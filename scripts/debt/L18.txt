@@ -3,15 +3,3 @@
 # TimeSource or OpenedClock (`scripts/lint.sh --debt-owner <OWNER>`). `scripts/lint.sh --gate` refuses any entry develop
 # does not have, so the list only shrinks. Converting a site leaves the highest number of its class in that file
 # stale: delete that line.
-Sources/FabricHost/Control/HostController+Identity.swift:clock-now#1  # H-CLOCK: real clock read
-Sources/FabricHost/Control/HostController+Identity.swift:clock-now#2  # H-CLOCK: real clock read
-Sources/FabricHost/Control/HostController+Identity.swift:task-sleep#1  # H-CLOCK: Task.sleep
-Sources/FabricHost/Control/HostOutput.swift:clock-now#1  # H-CLOCK: real clock read
-Sources/FabricHost/Control/HostOutput.swift:clock-now#2  # H-CLOCK: real clock read
-Sources/FabricHost/Environment/HostClock.swift:clock-construction#1  # H-CLOCK: real clock constructed
-Sources/FabricHost/Environment/HostClock.swift:clock-construction#2  # H-CLOCK: real clock constructed
-Sources/FabricHost/Environment/HostClock.swift:clock-now#1  # H-CLOCK: real clock read
-Sources/FabricHost/Environment/HostEnvironment.swift:system-time#1  # H-CLOCK: TimeSource.system
-Sources/FabricHost/Environment/HostEnvironment.swift:system-time#2  # H-CLOCK: TimeSource.system
-Sources/FabricHost/Launch/HostProcess.swift:task-sleep#1  # H-CLOCK: Task.sleep
-Sources/FabricRuntime/Ownership/RoleLocks.swift:system-time#1  # H-CLOCK: TimeSource.system in the acquireApp overload of FabricHost's role start and AgentBundleGuiTests

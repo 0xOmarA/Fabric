@@ -122,7 +122,9 @@ private struct ProcessTableRow: Sendable {
             arguments: arguments.split(separator: " ").map(String.init))
     }
 
-    /// The trimmed output of `ps` with `options` for `pid`, `nil` when it found no row or could not run.
+    /// The trimmed output of `ps` with `options` for `pid`, `nil` when it found no row or could not run. The process's
+    /// end is an external wait (backbone 3.7) that its termination handler ends; its one line of output stays in the
+    /// pipe until then.
     private static func column(_ options: [String], pid: Int32) async -> String? {
         let process = Process()
         process.executableURL = URL(filePath: "/bin/ps")
@@ -130,17 +132,18 @@ private struct ProcessTableRow: Sendable {
         let pipe = Pipe()
         process.standardOutput = pipe
         process.standardError = FileHandle.nullDevice
-        let ended = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
-        process.terminationHandler = { _ in ended.continuation.yield() }
-        do {
-            try process.run()
-        } catch {
+        let started = await ExternalWait.wait(on: "host.processTable") { (resumer: TrackedResumer<Bool, Never>) in
+            process.terminationHandler = { _ in _ = resumer.resume(returning: true) }
+            do {
+                try process.run()
+            } catch {
+                _ = resumer.resume(returning: false)
+            }
+        }
+        guard started else {
             return nil
         }
         let output = (try? pipe.fileHandleForReading.readToEnd()) ?? Data()
-        for await _ in ended.stream {
-            break
-        }
         let line = String(decoding: output, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
         guard process.terminationStatus == 0, !line.isEmpty else {
             return nil

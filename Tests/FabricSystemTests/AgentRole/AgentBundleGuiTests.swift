@@ -135,7 +135,7 @@ struct AgentBundleGuiTests {
         let observed = try await BundledAgentScenario.with(keepAlive: true) { context in
             let oldPid = try await context.root.waitForPhase(.running, build: context.bundle.build)
             let paths = FabricPaths(root: context.root.root)
-            guard case .acquired(let appLock) = await RoleLock.acquireApp(paths, retryFor: .seconds(5)) else {
+            guard case .acquired(let appLock) = await RoleLock.acquireApp(paths, retryFor: .seconds(5), time: .system) else {
                 throw AgentRigError.tool("app.lock could not be taken")
             }
             let newJob = try AgentJob(bundle: newer, root: context.root.root, keychainRun: AgentRoot.keychainRun, keepAlive: true)
