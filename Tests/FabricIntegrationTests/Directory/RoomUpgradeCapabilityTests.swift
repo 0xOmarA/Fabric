@@ -28,7 +28,7 @@ import Testing
 /// holding (`CommitWait`), or for the backend's own answer, which ends with the commit that made it; the directory
 /// backend's bound on following a join runs on a clock the tests never move.
 @MainActor
-@Suite(.serialized, .scratchDirectory, .reservedServerSlots(1))
+@Suite(.serialized, .scratchDirectory)
 struct RoomUpgradeCapabilityTests {
     /// One server's advertised versions as the app sees them, and the query parameter name a join's or knock's servers
     /// must travel under.
@@ -37,8 +37,6 @@ struct RoomUpgradeCapabilityTests {
         let rules: [ScenarioProxyRule]
         /// The query parameter name.
         let parameter: String
-        /// The instance folder's suite name.
-        let suite: String
         /// The case's name in the test report.
         let testDescription: String
     }
@@ -46,14 +44,14 @@ struct RoomUpgradeCapabilityTests {
     /// tuwunel's own versions (which include v1.12 and later) get `via`; `/versions` answered `["v1.11"]` gets
     /// `server_name`.
     nonisolated static let routingCases = [
-        RoutingCase(rules: [], parameter: "via", suite: "ag-upgrades-own", testDescription: "tuwunel's own versions"),
+        RoutingCase(rules: [], parameter: "via", testDescription: "tuwunel's own versions"),
         RoutingCase(
             rules: [
                 ScenarioProxyRule(
                     match: .exactPath("/_matrix/client/versions", method: .get),
                     fault: .replace(ReplacementResponse(status: 200, body: .json(["versions": ["v1.11"]])), forward: .never))
             ],
-            parameter: "server_name", suite: "ag-upgrades-v111", testDescription: "versions rewritten to v1.11"),
+            parameter: "server_name", testDescription: "versions rewritten to v1.11"),
     ]
 
     /// Bob and Alice share Bob's room, which Alice has marked a favourite, and Bob upgrades it. Alice's Go to New Room
@@ -69,10 +67,10 @@ struct RoomUpgradeCapabilityTests {
     /// the successor's state, so Go to Earlier Room is asked once the store holds the successor's `m.room.create`.
     @Test(arguments: routingCases)
     func goToNewRoomFollowsBobsUpgradeAndLeadsBack(_ routing: RoutingCase) async throws {
-        try await AppSurfaceScenario.with(InstanceVariant(suite: routing.suite), user: "alice", rules: routing.rules) { scenario in
+        try await AppSurfaceScenario.with(user: "alice", rules: routing.rules) { scenario in
             // Arrange
             let alice = scenario.user.userID
-            let bob = try await scenario.instance.registerUser(prefix: "bob")
+            let bob = try await scenario.server.registerUser(prefix: "bob")
             let old = try await PublishedRooms.create(["preset": "public_chat", "room_version": "11", "name": "Plans"], by: bob, in: scenario)
             try await UpgradeSteps.join(old, as: scenario.user, in: scenario)
             try await UpgradeSteps.favourite(old, as: scenario.user, in: scenario)
@@ -116,9 +114,9 @@ struct RoomUpgradeCapabilityTests {
     /// versions call for, and never under the other.
     @Test(arguments: routingCases)
     func directoryJoinAndKnockSendTheServerUnderTheAdvertisedName(_ routing: RoutingCase) async throws {
-        try await AppSurfaceScenario.with(InstanceVariant(suite: routing.suite), user: "alice", rules: routing.rules) { scenario in
+        try await AppSurfaceScenario.with(user: "alice", rules: routing.rules) { scenario in
             // Arrange
-            let bob = try await scenario.instance.registerUser(prefix: "bob")
+            let bob = try await scenario.server.registerUser(prefix: "bob")
             let open = try await PublishedRooms.publish(name: "Open Hall", rule: ["join_rule": "public"], by: bob, in: scenario)
             let knock = try await PublishedRooms.publish(name: "Knock Club", rule: ["join_rule": "knock"], by: bob, in: scenario)
             let directory = scenario.surface.forms.timingJoins(on: TestClock()).rooms(access: .member)
@@ -144,9 +142,9 @@ struct RoomUpgradeCapabilityTests {
     /// the server's successor is version 12 and lists Bob in its `m.room.create` `additional_creators` with the old
     /// room as its predecessor, and the old room's tombstone names it.
     @Test func upgradeFromRoomSettingsBackendKeepsTheCoCreatorOnTuwunel() async throws {
-        try await AppSurfaceScenario.with(InstanceVariant(suite: "ag-upgrades-creators"), user: "alice") { scenario in
+        try await AppSurfaceScenario.with(user: "alice") { scenario in
             // Arrange
-            let bob = try await scenario.instance.registerUser(prefix: "bob")
+            let bob = try await scenario.server.registerUser(prefix: "bob")
             let old = try await PublishedRooms.create(["preset": "private_chat", "room_version": "11", "name": "Plans"], by: scenario.user, in: scenario)
             let upgrader = scenario.surface.admin.upgrader
             let plan = try await UpgradeSteps.plan(of: old, offering: .known(.v12), by: upgrader, in: scenario)
@@ -171,21 +169,21 @@ struct RoomUpgradeCapabilityTests {
 enum UpgradeSteps {
     /// Joins `room` as `user` on the server directly, not through the app.
     static func join(_ room: RoomId, as user: TestAccount, in scenario: AppSurfaceScenario) async throws {
-        _ = try await scenario.instance.request(RawAdminRequest(method: .post, path: "/_matrix/client/v3/join/\(PublishedRooms.encoded(room.rawValue))", body: [:]), as: user)
+        _ = try await scenario.server.request(RawAdminRequest(method: .post, path: "/_matrix/client/v3/join/\(PublishedRooms.encoded(room.rawValue))", body: [:]), as: user)
             .requiring(status: 200..<300, path: "join")
     }
 
     /// Tags `room` `m.favourite` for `user` on the server directly.
     static func favourite(_ room: RoomId, as user: TestAccount, in scenario: AppSurfaceScenario) async throws {
         let path = "/_matrix/client/v3/user/\(PublishedRooms.encoded(user.userID.rawValue))/rooms/\(PublishedRooms.encoded(room.rawValue))/tags/m.favourite"
-        _ = try await scenario.instance.request(RawAdminRequest(method: .put, path: path, body: ["order": .number(try JSONNumber("0.5"))]), as: user)
+        _ = try await scenario.server.request(RawAdminRequest(method: .put, path: path, body: ["order": .number(try JSONNumber("0.5"))]), as: user)
             .requiring(status: 200..<300, path: "tags")
     }
 
     /// Upgrades `room` to `version` as `user` on the server directly; the replacement room.
     static func upgrade(_ room: RoomId, to version: String, as user: TestAccount, in scenario: AppSurfaceScenario) async throws -> RoomId {
         let path = "/_matrix/client/v3/rooms/\(PublishedRooms.encoded(room.rawValue))/upgrade"
-        let text = try await scenario.instance.request(RawAdminRequest(method: .post, path: path, body: ["new_version": .string(version)]), as: user)
+        let text = try await scenario.server.request(RawAdminRequest(method: .post, path: path, body: ["new_version": .string(version)]), as: user)
             .requiring(status: 200..<300, path: "upgrade").document().root.decode(String.self, at: "replacement_room")
         return try RoomId(text)
     }
@@ -194,7 +192,7 @@ enum UpgradeSteps {
     static func tombstone(of room: RoomId, readBy reader: TestAccount, in scenario: AppSurfaceScenario) async throws -> EventId {
         let path = "/_matrix/client/v3/rooms/\(PublishedRooms.encoded(room.rawValue))/messages"
         let query = ["dir": "b", "limit": "1", "filter": #"{"types":["m.room.tombstone"]}"#]
-        let root = try await scenario.instance.request(RawAdminRequest(method: .get, path: path, query: query), as: reader)
+        let root = try await scenario.server.request(RawAdminRequest(method: .get, path: path, query: query), as: reader)
             .requiring(status: 200..<300, path: "messages").document().root
         guard let first = try root.member("chunk").elements().first else {
             throw UpgradeStepsError.noTombstone(room)
@@ -217,7 +215,7 @@ enum UpgradeSteps {
     /// The content of `room`'s state event of `type` with an empty state key, as `reader` reads it from the server.
     static func state(_ type: String, of room: RoomId, readBy reader: TestAccount, in scenario: AppSurfaceScenario) async throws -> JSONObject {
         let path = "/_matrix/client/v3/rooms/\(PublishedRooms.encoded(room.rawValue))/state/\(type)/"
-        let root = try await scenario.instance.request(RawAdminRequest(method: .get, path: path), as: reader)
+        let root = try await scenario.server.request(RawAdminRequest(method: .get, path: path), as: reader)
             .requiring(status: 200..<300, path: type).document().root
         guard case .object(let content) = try root.value() else {
             throw UpgradeStepsError.notAnObject(type)
@@ -287,13 +285,25 @@ enum UpgradeSteps {
     /// while the proxy holds that edit's read of the tags (`tagsRead(of:)`), so the edit stays in the store.
     ///
     /// False at once when the navigation `outcome` did not join `successor`, or when the store holds neither the
-    /// migration (`sync.migrateRoomSettings`, recorded before Go to New Room answers) nor the edit it queues in the
-    /// commit that ends it, so a missing migration fails instead of waiting. The two hold one after the other without
+    /// migration (`sync.migrateRoomSettings`, submitted before Go to New Room answers) nor the edit it queues in the
+    /// commit that ends it, so a missing migration fails instead of waiting. The migration is only submitted to the
+    /// inbox by then; the importer, which imports in arrival order, may not have imported it yet, so the read waits
+    /// first for a room-opening command submitted after it to be recorded. The two hold one after the other without
     /// a gap, whichever the test reads, because the held edit cannot end. Otherwise it waits for the commit after which
     /// the migration is gone and answers whether its edit of the successor's tags is there.
     static func favouriteEditQueued(for successor: RoomId, after outcome: UpgradeNavigation, in scenario: AppSurfaceScenario) async throws -> Bool {
         let readers = scenario.surface.readers
         let lane = LaneKey.sharedDocument(.roomTags(successor)).encoded
+        _ = try await scenario.surface.commands.submit(try Command(RoomOpenedCommand(room: successor), lane: .independent, origin: .ui))
+        let imported = await CommitWait.until(feed: scenario.surface.feed) { () async -> Bool? in
+            let opened = try? await readers.read { snapshot throws(StoreFailure) in
+                try snapshot.query(RoomOpenedProbe.ofRoom, successor.rawValue).first
+            }.value
+            return opened == nil ? nil : true
+        }
+        guard imported != nil else {
+            throw UpgradeStepsError.stoppedWaiting("the import of the commands Go to New Room submitted")
+        }
         let read: @Sendable () async -> MigrationTrace? = {
             try? await readers.read { snapshot throws(StoreFailure) in
                 MigrationTrace(
@@ -391,6 +401,22 @@ private enum IntentLanesOfKindProbe: StoreQuery {
     var sql: StaticString { "SELECT lane FROM intent WHERE kind = ? AND lane IS NOT NULL ORDER BY created_commit" }
     /// `work`.
     var module: SchemaModuleID { SchemaModuleID("work") }
+}
+
+/// Whether the store recorded an opening of a room (`room_opened`, DC 16).
+private enum RoomOpenedProbe: StoreQuery {
+    /// By room ID.
+    case ofRoom
+
+    /// The room ID.
+    typealias Bindings = String
+    /// The room's integer.
+    typealias Row = Int64
+
+    /// The SQL.
+    var sql: StaticString { "SELECT o.room_nid FROM room_opened AS o JOIN room_ref AS r ON r.room_nid = o.room_nid WHERE r.room_id = ?1" }
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
 }
 
 /// The kinds of the store's intents.

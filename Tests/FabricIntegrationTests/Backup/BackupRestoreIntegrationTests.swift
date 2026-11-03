@@ -19,7 +19,7 @@ struct BackupRestoreIntegrationTests {
     /// back, and never posts a version, so the server still holds exactly the one version with its three keys.
     /// Level L1 (tuwunel) and L2 (vodozemac made every session and ciphertext). Weaker oracle: the recovery key
     /// reaches the backup key here through `BackupKeys.adopt`, not through secret storage, whose unlock is W8.2's.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(3)))
+    @Test
     func freshLoginVerifiedByRecoveryKeyCreatesNoVersion() async throws {
         try await BackupScenario.with { scenario in
             // Arrange
@@ -61,7 +61,7 @@ struct BackupRestoreIntegrationTests {
     /// fetches the other room: both rooms' sessions (made by vodozemac, backed up by another client) are held
     /// with provenance `backup(version)`, and the restore records both rooms done with five sessions imported.
     /// Level L1 (tuwunel) and L2 (vodozemac made every session and ciphertext).
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(3)))
+    @Test
     func historyShareBeforeFirstRestoreChunkLeavesOtherRoomsToTheRestore() async throws {
         try await BackupScenario.with { scenario in
             // Arrange
@@ -138,7 +138,7 @@ enum BackedUpSessions {
         }
         let body: JSONValue = ["rooms": [JSONKey(room.rawValue): ["sessions": .object(sessions)]]]
         let path = "/_matrix/client/v3/room_keys/keys"
-        _ = try await scenario.instance.request(
+        _ = try await scenario.server.request(
             RawAdminRequest(method: .put, path: path, query: ["version": version], body: body), as: scenario.alice
         ).requiring(status: 200..<300, path: path)
         return ids

@@ -92,7 +92,7 @@ struct TuwunelInstanceTests {
     /// observable state, no pause of a guessed length) and it holds no slot until the first is released.
     @Test func poolWaitsForAReleasedSlotWhenAllAreHeld() async throws {
         // Arrange
-        let pool = HarnessPool(environment: HarnessEnvironment(variables: ["FABRIC_MAX_SERVERS": "2"]))
+        let pool = HarnessPool(capacity: 2, environment: .current)
         let first = await pool.acquire()
         let second = await pool.acquire()
         let thirdHasSlot = Flag()
@@ -123,7 +123,7 @@ struct TuwunelInstanceTests {
     @Test func withInstanceReportsABodyFailureAsTheBodysOwnError() async {
         // Arrange
         let failure = HarnessFailure.timedOut(what: "the body")
-        let pool = HarnessPool(environment: HarnessEnvironment(variables: ["FABRIC_MAX_SERVERS": "1"]))
+        let pool = HarnessPool(capacity: 1, environment: .current)
         let slot = await pool.acquire()
 
         // Act
@@ -143,6 +143,6 @@ struct TuwunelInstanceTests {
     /// A slot of a one-slot pool of the calling test's own: the server it starts counts against no other test's pool,
     /// and no other test's start delays it. `withInstance` releases it when the instance stops.
     private static func ownSlot() async -> PoolSlot {
-        await HarnessPool(environment: HarnessEnvironment(variables: ["FABRIC_MAX_SERVERS": "1"])).acquire()
+        await HarnessPool(capacity: 1, environment: .current).acquire()
     }
 }

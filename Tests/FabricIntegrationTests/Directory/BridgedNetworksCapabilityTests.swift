@@ -29,7 +29,7 @@ import Testing
 /// `third_party_instance_id` is checked against the request body in `BridgedNetworksTests` (FabricPresentationTests); here the
 /// proxy's log shows the filtered `POST /publicRooms` the scope needs, where an unscoped listing is a `GET`.
 @MainActor
-@Suite(.serialized, .scratchDirectory, .reservedServerSlots(1))
+@Suite(.serialized, .scratchDirectory)
 struct BridgedNetworksCapabilityTests {
     /// The bridge's `irc` protocol: the specification's example fields and one instance.
     static let metadata = ##"""
@@ -42,7 +42,7 @@ struct BridgedNetworksCapabilityTests {
 
     /// Serves the bridge's protocol with FixtureHTTP, runs the scenario on a server whose registration names it as the
     /// bridge of `irc`, and stops the bridge afterwards, also when `body` throws.
-    static func withBridge(suite: String, _ body: @MainActor (AppSurfaceScenario) async throws -> Void) async throws {
+    static func withBridge(_ body: @MainActor (AppSurfaceScenario) async throws -> Void) async throws {
         let folder = try TestScratch.newFolder(named: "bridge")
         let file = folder.appending(path: "_matrix/app/v1/thirdparty/protocol/irc", directoryHint: .notDirectory)
         try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -50,7 +50,7 @@ struct BridgedNetworksCapabilityTests {
         let bridge = try await FixtureHTTP.serve(folder)
         do {
             let registration = AppserviceRegistration(id: "fixture", url: try bridge.baseURL, protocols: ["irc"])
-            try await AppSurfaceScenario.with(InstanceVariant(suite: suite, appservice: .registered(registration)), user: "alice", body)
+            try await AppSurfaceScenario.with(ServerConfiguration(appservice: .registered(registration)), user: "alice", body)
         } catch {
             await bridge.stop()
             throw error
@@ -70,9 +70,9 @@ struct BridgedNetworksCapabilityTests {
     /// R048: the bridged networks list `irc` with its one instance as the bridge describes it, and browsing that
     /// instance answers the server's filtered directory, which lists the room Bob published.
     @Test func bridgedNetworksListTheInstanceAndBrowseItsRooms() async throws {
-        try await Self.withBridge(suite: "ag-bridged-networks") { scenario in
+        try await Self.withBridge { scenario in
             // Arrange
-            let bob = try await scenario.instance.registerUser(prefix: "bob")
+            let bob = try await scenario.server.registerUser(prefix: "bob")
             let room = try await PublishedRooms.create(["preset": "public_chat", "visibility": "public", "name": "Bridged Hall"], by: bob, in: scenario)
             let capabilities = AccountCapabilities(access: .member, versions: scenario.surface.serverFacts.values.versions)
             guard case .available(let model) = scenario.surface.forms.bridgedNetworks(for: capabilities) else {

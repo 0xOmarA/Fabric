@@ -16,7 +16,9 @@ import Testing
 /// rotation at `POST /refresh`; every request passes the fault proxy, whose log is the oracle for what was sent.
 ///
 /// No test waits for a token to expire: the owner's proactive timer runs on the fixture's owner clock, which the test
-/// moves past half the lifetime, and tuwunel accepts a refresh at any time. A sign-in that asked for no refresh token
+/// moves past half the lifetime, and tuwunel accepts a refresh at any time. The answers' `Date` comes from the proxy's
+/// virtual clock, which the test moves with the owner's, so the renewed pair is issued at the moved instant and its
+/// own refresh is due a whole half-lifetime later, whatever the machine's clock did meanwhile. A sign-in that asked for no refresh token
 /// gets none from tuwunel, which each test checks before it drives the timer, so it fails instead of waiting.
 @Suite(.scratchDirectory)
 struct LegacyRenewalIntegrationTests {
@@ -29,7 +31,7 @@ struct LegacyRenewalIntegrationTests {
     /// reaches `whoami` as the same device.
     @Test(arguments: LegacySignIn.allCases)
     func legacySignInRenewsThroughTheRefresher(_ signIn: LegacySignIn) async throws {
-        try await SessionFixture.with(tokens: Self.tokens, suite: "a118-\(signIn)", signIn: signIn.session) { fixture in
+        try await SessionFixture.with(tokens: Self.tokens, signIn: signIn.session, serverTime: .virtual) { fixture in
             // Arrange
             guard case .issued(let refresh) = fixture.session.tokens.refresh else {
                 Issue.record("tuwunel issued no refresh token to the \(signIn) sign-in")
@@ -60,7 +62,7 @@ struct LegacyRenewalIntegrationTests {
     /// the refresher adopts it with tuwunel's refresh token, and the proactive refresher then renews it once through
     /// `POST /refresh`, so the resumed session no longer ends at its next expiry.
     @Test func sameDeviceReloginRenewsThroughTheRefresher() async throws {
-        try await SessionFixture.with(tokens: Self.tokens, suite: "a118-relogin", signIn: .password) { fixture in
+        try await SessionFixture.with(tokens: Self.tokens, signIn: .password, serverTime: .virtual) { fixture in
             // Arrange
             let keys = DeviceIdentityKeys(ed25519: "a118EdKey", curve25519: "a118CurveKey")
             _ = try await fixture.coordinator.send(
@@ -130,12 +132,12 @@ enum SessionSignIn: Sendable {
     case password
     /// `POST /login` with a login token the user's harness session generated.
     case loginToken
-    /// `POST /register` for a new user, answering the registration-token stage with the instance's token.
+    /// `POST /register` for a new user, answering the registration-token stage with the server's token.
     case registration
 
-    /// Signs in on `homeserver` (the proxy in front of `instance`) as `alice`, or as a new user for registration.
+    /// Signs in on `homeserver` (the proxy in front of `server`) as `alice`, or as a new user for registration.
     func session(
-        flows: SignInFlows, metadata: AuthServerMetadata, homeserver: HomeserverURL, instance: TuwunelInstance, alice: TestAccount
+        flows: SignInFlows, metadata: AuthServerMetadata, homeserver: HomeserverURL, server: ScenarioServer, alice: TestAccount
     ) async throws -> SignedInSession {
         let localpart = String(alice.userID.rawValue.dropFirst().prefix { $0 != ":" })
         switch self {
@@ -144,26 +146,22 @@ enum SessionSignIn: Sendable {
         case .password:
             return try await flows.signIn(user: .user(localpart), password: Passphrase(alice.password), on: homeserver)
         case .loginToken:
-            let token = try await Self.generatedLoginToken(instance: instance, alice: alice, localpart: localpart)
+            let token = try await Self.generatedLoginToken(server: server, alice: alice, localpart: localpart)
             return try await flows.signIn(loginToken: token, on: homeserver)
         case .registration:
-            let configuration = try String(contentsOf: instance.directory.appending(path: "tuwunel.toml"), encoding: .utf8)
-            guard let match = configuration.firstMatch(of: /registration_token = "([^"]+)"/) else {
-                throw SessionSignInError.noRegistrationToken
-            }
             return try await flows.register(
                 username: "carol\(UUID().uuidString.prefix(8).lowercased())", password: try StrongPassword("Carol-secret-1"),
                 on: ValidationHosts(homeserver: homeserver, identityServer: nil, issuer: nil),
-                responder: RegistrationTokenResponder(token: String(match.output.1)))
+                responder: RegistrationTokenResponder(token: server.registrationToken))
         }
     }
 
     /// A login token for `alice` from `POST /login/get_token` straight at tuwunel, its UIA answered with her password.
-    private static func generatedLoginToken(instance: TuwunelInstance, alice: TestAccount, localpart: String) async throws -> String {
+    private static func generatedLoginToken(server: ScenarioServer, alice: TestAccount, localpart: String) async throws -> String {
         let path = "/_matrix/client/v1/login/get_token"
-        let challenge = try await instance.request(RawAdminRequest(method: .post, path: path, body: [:]), as: alice)
+        let challenge = try await server.request(RawAdminRequest(method: .post, path: path, body: [:]), as: alice)
         let session = try challenge.document().root.decode(String.self, at: "session")
-        let answer = try await instance.request(
+        let answer = try await server.request(
             RawAdminRequest(
                 method: .post, path: path,
                 body: [
@@ -178,15 +176,9 @@ enum SessionSignIn: Sendable {
     }
 }
 
-/// Why a session fixture could not sign in.
-enum SessionSignInError: Error {
-    /// The instance's configuration names no registration token.
-    case noRegistrationToken
-}
-
 /// A UIA responder that answers the registration-token stage with one token and cancels anything else.
 struct RegistrationTokenResponder: UIAResponder {
-    /// The instance's registration token.
+    /// The server's registration token.
     let token: String
 
     /// The token for its stage, a cancel otherwise.
@@ -210,12 +202,14 @@ struct LegacyRenewal {
     let row: CredentialsSnapshot
 
     /// Lets the owner's estimate see a server `Date`, starts the proactive timer after a committed first segment,
-    /// moves the owner clock 61 s (past half of the 120 s lifetime) and waits for the refresher's next schedule.
+    /// moves the proxy's virtual clock (the server's `Date`) and the owner clock 61 s (past half of the 120 s lifetime)
+    /// and waits for the refresher's next schedule.
     static func run(_ fixture: SessionFixture) async throws -> LegacyRenewal {
         let owner = try fixture.owner
         let seen = try await fixture.coordinator.read(GetVersions(), scope: fixture.scope, options: ReadOptions(base: SendOptions(trace: .random())))
         owner.estimate.observe(seen.serverDate)
         let mark = try await fixture.logMark()
+        try await fixture.proxy.advanceClock(by: .seconds(61))
         let timer = ProactiveRefreshTimer(refresher: owner.refresher, time: fixture.ownerClocks.timeSource)
         let moments = TrackedStream<RefreshMoment>.makeStream()
         let feed = moments.continuation
@@ -223,7 +217,8 @@ struct LegacyRenewal {
         let schedule = await withTaskGroup(of: Void.self) { group -> TokenSchedule? in
             group.addTask { await timer.run(moments.stream) }
             feed.yield(.firstSegmentCommitted)
-            await fixture.ownerClocks.continuous.sleepers(atLeast: 1)
+            await timer.waitUntilParked(1)
+            await fixture.ownerClocks.settle()
             await fixture.ownerClocks.advance(by: .seconds(61))
             let next = await schedules.next()
             feed.finish()

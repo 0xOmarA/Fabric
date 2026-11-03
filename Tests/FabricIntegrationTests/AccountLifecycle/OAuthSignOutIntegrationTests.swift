@@ -20,7 +20,7 @@ struct OAuthSignOutIntegrationTests {
     /// endpoint.
     @Test func oauthSignOutRevokesBothTokensAtTheIssuer() async throws {
         let tokens = TokenPolicy.shortLived(access: .seconds(3_600), refresh: .seconds(3_600), grace: .zero, expiredRefresh: .hardLogout)
-        try await SessionFixture.with(tokens: tokens, suite: "a08-revoke", keychain: .writable) { fixture in
+        try await SessionFixture.with(tokens: tokens, keychain: .writable) { fixture in
             // Arrange
             guard case .oauth(let session) = fixture.session.api, let endpoint = session.revocationEndpoint,
                 case .issued(let refresh) = fixture.session.tokens.refresh
@@ -46,7 +46,7 @@ struct OAuthSignOutIntegrationTests {
             // Act
             let progress = await journal.resume(fixture.account)
             let posts = try await fixture.proxy.log(since: mark).filter { $0.method == "POST" }
-            let whoami = try await HarnessHTTP(baseURL: fixture.instance.baseURL).send(
+            let whoami = try await HarnessHTTP(baseURL: fixture.server.serverURL).send(
                 RawAdminRequest(method: .get, path: "/_matrix/client/v3/account/whoami"),
                 bearer: fixture.session.tokens.access.revealForAuthorizationHeader())
             let renewal = await netOutcome { () throws(NetworkFailure) in

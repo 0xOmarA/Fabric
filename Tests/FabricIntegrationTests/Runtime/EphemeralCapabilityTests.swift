@@ -19,17 +19,17 @@ import Testing
 /// stored one after the other: the second one's response came from a request issued after the first one's response
 /// was finished, typing and presence included, so the account's map is read only once it must hold the change.
 @MainActor
-@Suite(.serialized, .scratchDirectory, .reservedServerSlots(1))
+@Suite(.serialized, .scratchDirectory)
 struct EphemeralCapabilityTests {
     /// Bob starts typing in a room the account shares with him: a typing model built over the surface lists Bob. Bob
     /// stops: a model built afterwards lists nobody.
     @Test func otherUsersTypingReachesTheRoomsTypingModel() async throws {
-        try await AppSurfaceScenario.with(InstanceVariant(suite: "a79-typing"), user: "alice") { scenario in
+        try await AppSurfaceScenario.with(user: "alice") { scenario in
             // Arrange
             let surface = scenario.surface
-            let bob = ServerSide(try await scenario.instance.registerUser(prefix: "bob"), at: scenario.instance.baseURL)
+            let bob = ServerSide(try await scenario.server.registerUser(prefix: "bob"), at: scenario.server.serverURL)
             let room = try await bob.createRoom(inviting: [scenario.user.userID])
-            try await ServerSide(scenario.user, at: scenario.instance.baseURL).join(room)
+            try await ServerSide(scenario.user, at: scenario.server.serverURL).join(room)
             try await Self.barrier(bob, in: room, surface: surface)
             let before = await Self.typingOfNewModel(over: surface, room: room)
 
@@ -52,14 +52,14 @@ struct EphemeralCapabilityTests {
     /// began, the surface's on-demand read (`GET /presence/{userId}/status`) is the only way it can reach the app, and
     /// the account's map then holds both.
     @Test func otherUsersPresenceAndStatusReachTheAppOnDemand() async throws {
-        try await AppSurfaceScenario.with(InstanceVariant(suite: "a80-presence"), user: "alice") { scenario in
+        try await AppSurfaceScenario.with(user: "alice") { scenario in
             // Arrange
             let surface = scenario.surface
             _ = try await scenario.proxy.addRule(
                 ProxyMatch(path: "^" + NSRegularExpression.escapedPattern(for: "/_matrix/client/v3/sync") + "$"), .rewrite([.delete(path: "presence")]))
-            let bob = ServerSide(try await scenario.instance.registerUser(prefix: "bob"), at: scenario.instance.baseURL)
+            let bob = ServerSide(try await scenario.server.registerUser(prefix: "bob"), at: scenario.server.serverURL)
             let room = try await bob.createRoom(inviting: [scenario.user.userID])
-            try await ServerSide(scenario.user, at: scenario.instance.baseURL).join(room)
+            try await ServerSide(scenario.user, at: scenario.server.serverURL).join(room)
             try await Self.barrier(bob, in: room, surface: surface)
             try await bob.setPresence("unavailable", status: "In a meeting")
             let synced = surface.ephemeral.snapshot().presence[bob.account.userID]
@@ -82,10 +82,10 @@ struct EphemeralCapabilityTests {
     /// The user chooses "away" with the status message "In a meeting" through the surface's commands: once the choice is
     /// acknowledged, another device of the user reads both back from the server.
     @Test func ownStatusMessageIsPublishedAndReadBack() async throws {
-        try await AppSurfaceScenario.with(InstanceVariant(suite: "a80-status"), user: "alice") { scenario in
+        try await AppSurfaceScenario.with(user: "alice") { scenario in
             // Arrange
             let surface = scenario.surface
-            let otherDevice = ServerSide(scenario.user, at: scenario.instance.baseURL)
+            let otherDevice = ServerSide(scenario.user, at: scenario.server.serverURL)
             let choice = SetPresenceCommand(presence: .unavailable, status: .message(try PresenceStatusText("In a meeting")))
 
             // Act

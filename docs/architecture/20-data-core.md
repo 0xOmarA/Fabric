@@ -3214,7 +3214,13 @@ value the account's again forgets the room: sync storing the server's
 `m.marked_unread` document (`RoomAccountDataIngest`, the room ingest and the
 quarantine residue alike, whichever order a batch's receipts and account data
 apply in), the command's echo, and the reset intent a clearing receipt command
-ensures. `MarkedUnreadStanding` therefore distrusts a local `false` exactly
+ensures. While a `sync.publishMarker` intent of the room's flag is live, sync
+does not store the server's `m.marked_unread` document at all: the local flag is
+the value that intent publishes, and a document the server sends before the
+publication lands (the echo of an earlier publication) would otherwise replace it
+and become what `prepare` freezes, losing the user's latest choice; once the
+intent ends, the next document the server sends is stored (CR-W13-89).
+`MarkedUnreadStanding` therefore distrusts a local `false` exactly
 while its room is recorded, so a reset after a receipt from another client that
 never resets the flag is still published, while a receipt that cleared nothing
 (the server's document already said `false`), a batch whose server document

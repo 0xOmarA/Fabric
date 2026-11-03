@@ -21,17 +21,18 @@ struct AliasJoinIntegrationTests {
     /// with the proxy answering the first join 504 after forwarding it, and clicks "join" twice: she ends joined
     /// once, the room list holds one entry for it, the server counts one membership, and joining by the alias
     /// again finds the room already joined and queues nothing.
-    @Test(.engineGate(.shared), .reservedServerSlots(1), .timeLimit(.minutes(5)))
+    @Test(.engineGate(.shared), .timeLimit(.minutes(5)))
     func aliasJoinNoDuplicateAndJoin504StillJoins() async throws {
-        try await EngineFixture.with(suite: "w122-alias-join") { fixture in
+        try await EngineFixture.with { fixture in
             // Arrange
             let owner = try await AdminOwner.acquire(fixture, setup: SendSetup(fixture, temporary: try TestScratch.newFolder(named: "plain")))
-            let bob = try await fixture.net.instance.registerUser(prefix: "bob")
-            let executor = try EndpointExecutor(instance: fixture.net.instance)
+            let bob = try await fixture.net.server.registerUser(prefix: "bob")
+            let executor = try EndpointExecutor(server: fixture.net.server)
+            let lounge = fixture.net.server.name("bobs-lounge")
             let room = try await executor.expect(
-                CreateRoom(request: CreateRoomRequest(visibility: .public, roomAliasName: "bobs-lounge", name: "Bob's Lounge", preset: .publicChat)), as: bob
+                CreateRoom(request: CreateRoomRequest(visibility: .public, roomAliasName: lounge, name: "Bob's Lounge", preset: .publicChat)), as: bob
             ).roomId
-            let alias = try RoomAlias("#bobs-lounge:\(fixture.net.instance.serverName)")
+            let alias = try RoomAlias("#\(lounge):\(fixture.net.server.serverName)")
             let reader = DirectoryReader(device: owner.own, sender: fixture.net.coordinator)
             _ = try await fixture.net.proxy.addRule(
                 ProxyMatch(method: .post, path: "^/_matrix/client/v3/join/"),
@@ -65,8 +66,8 @@ struct AliasJoinIntegrationTests {
 
             // Assert
             #expect(outcome.resolved.room == room)
-            #expect(outcome.resolved.servers == [try ServerName(fixture.net.instance.serverName)])
-            #expect(outcome.plan == .join(MembershipCommand(room: room, action: .join(via: [try ServerName(fixture.net.instance.serverName)]))))
+            #expect(outcome.resolved.servers == [try ServerName(fixture.net.server.serverName)])
+            #expect(outcome.plan == .join(MembershipCommand(room: room, action: .join(via: [try ServerName(fixture.net.server.serverName)]))))
             #expect(!outcome.settlements.contains(.failed) && !outcome.settlements.contains(.parked))
             #expect(outcome.again == .alreadyJoined(room))
             #expect(outcome.listed.filter { $0 == room }.count == 1)

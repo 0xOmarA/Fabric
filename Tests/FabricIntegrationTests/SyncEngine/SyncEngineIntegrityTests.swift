@@ -12,14 +12,20 @@ import Testing
 /// What a response may never do to the store (backbone 2.6, 2.7, 8.2; BB-A5, BB-A13; C46, C47).
 @Suite(.scratchDirectory)
 struct SyncEngineIntegrityTests {
+    /// The most held continuations the key test lets go before it gives up on the key: nio sends the key in the
+    /// response after its message at the latest, and a long poll may take a second release to end.
+    static let continuationLimit = 8
+
     /// BB-A5: Bob's room key reaches Alice's device over Olm; the proxy holds every `/sync` continuation at its
     /// arrival, and when it holds the one that follows the response carrying the key, the store already holds the
     /// decrypted message and the session: the request that acknowledges the to-device event starts only after the
-    /// commit that wrote its effects. The writer connection reports `fullfsync` (store probe: weaker oracle for
-    /// "the commit is power-safe").
-    @Test(.engineGate(.shared), .reservedServerSlots(1), .timeLimit(.minutes(4)))
+    /// commit that wrote its effects. The test lets one held continuation go at a time, on the proxy's virtual clock,
+    /// and reads the store each time the next one is held and nothing else is open, so a key that nio's to-device send
+    /// brings one response later costs one more release, not a wait on the machine's clock. The writer connection
+    /// reports `fullfsync` (store probe: weaker oracle for "the commit is power-safe").
+    @Test(.engineGate(.shared))
     func toDeviceAcknowledgedOnlyAfterPowerSafeCommit() async throws {
-        try await EngineFixture.with(suite: "w61-ack", proxyClock: .virtual) { fixture in
+        try await EngineFixture.with(proxyClock: .virtual) { fixture in
             // Arrange
             let bob = try await fixture.peer("bob")
             let owner = try await fixture.acquire()
@@ -30,17 +36,18 @@ struct SyncEngineIntegrityTests {
             try await fixture.net.proxy.addRule(ProxyMatch(path: "^/_matrix/client/v3/sync$", since: .present), .delay(.seconds(3_600), at: .request))
             let stop = SyncStopSwitch()
             let task = owner.start(owner.parts(), stop: stop)
-            try await eventually("the proxy holds the first continuation") { try await fixture.net.proxy.pending().waitingMilliseconds.count == 1 }
+            try await fixture.net.proxy.awaitPending(.waiting, .exactly(1))
             let heldFirst = try await owner.read { snapshot throws(StoreFailure) in try EngineProbes.decryptedBody(event, snapshot) }
 
             // Act
-            try await fixture.net.proxy.advanceClock(by: .seconds(3_600))
-            try await eventually("the proxy holds the next continuation", timeout: .seconds(30)) {
-                let held = try await fixture.net.proxy.pending().waitingMilliseconds.count == 1
-                let decrypted = try await owner.read { snapshot throws(StoreFailure) in try EngineProbes.decryptedBody(event, snapshot) } != nil
-                return held && decrypted
+            var body: String?
+            var releases = 0
+            while body == nil, releases < Self.continuationLimit {
+                try await fixture.net.proxy.advanceClock(by: .seconds(3_600))
+                releases += 1
+                try await fixture.net.proxy.awaitParked(.exactly(1))
+                body = try await owner.read { snapshot throws(StoreFailure) in try EngineProbes.decryptedBody(event, snapshot) }
             }
-            let body = try await owner.read { snapshot throws(StoreFailure) in try EngineProbes.decryptedBody(event, snapshot) }
             let durability = try await owner.writer.durabilityReport()
             stop.request(.terminating)
             _ = try await task.value
@@ -57,10 +64,11 @@ struct SyncEngineIntegrityTests {
 
     /// BB-A13: one response carries a 300-byte user ID, an event without `type`, a lone surrogate, power levels with
     /// `users: "nope"` and an unknown join rule: every other event commits, the room's summary exists, and the position
-    /// advances to the response's `next_batch` (a token tuwunel issued, so the stream continues).
-    @Test(.engineGate(.shared), .reservedServerSlots(1), .timeLimit(.minutes(3)))
+    /// advances to the response's `next_batch` (a token tuwunel issued, so the stream continues). The proxy holds the
+    /// continuation from that token, so no later answer moves the position on before the test reads it.
+    @Test(.engineGate(.shared), .timeLimit(.minutes(3)))
     func poisonItemsDoNotBlockBatchOrRoom() async throws {
-        try await EngineFixture.with(suite: "w61-poison") { fixture in
+        try await EngineFixture.with { fixture in
             // Arrange
             let room = try await fixture.createRoom(name: "Poison")
             let owner = try await fixture.acquire()
@@ -69,6 +77,8 @@ struct SyncEngineIntegrityTests {
             try await fixture.send("moves the server's stream", to: room)
             let next = try await fixture.nextToken(after: since)
             let body = PoisonBody.text(room: room, alice: fixture.alice, nextBatch: next)
+            try await fixture.net.proxy.addRule(
+                ProxyMatch(path: "^/_matrix/client/v3/sync$", query: ["since": next.rawValue]), .hold(name: "after the poison", until: .release))
             try await fixture.net.proxy.addRule(
                 ProxyMatch(path: "^/_matrix/client/v3/sync$", since: .present), .replace(ReplacementResponse(status: 200, body: .text(body)), forward: .never), times: 1)
 
@@ -101,9 +111,9 @@ struct SyncEngineIntegrityTests {
     /// `use_state_after` dropped from requests, so state arrives as legacy `state` plus timeline) and its
     /// lazy-everywhere profile (member events of non-senders stripped): the store's order equals tuwunel's and a
     /// state change made in the timeline reaches the state map.
-    @Test(.engineGate(.shared), .reservedServerSlots(2), .timeLimit(.minutes(4)), arguments: [ProxyProfile.specMinimum, .lazyEverywhere])
+    @Test(.engineGate(.shared), .timeLimit(.minutes(4)), arguments: [ProxyProfile.specMinimum, .lazyEverywhere])
     func profileRunsKeepStreamCorrect(_ profile: ProxyProfile) async throws {
-        try await EngineFixture.with(suite: "w61-profile") { fixture in
+        try await EngineFixture.with { fixture in
             // Arrange
             try await fixture.net.proxy.setProfiles([profile])
             let room = try await fixture.createRoom(name: "Profiles")

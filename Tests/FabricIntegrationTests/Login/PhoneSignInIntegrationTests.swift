@@ -14,7 +14,7 @@ import Testing
 /// number is the proxy's (weaker oracle, ES 4.2), while what Fabric put on the wire is read from the transport.
 ///
 /// Every wait is on the sheet's own state changes, which the server's answers bring (docs/TESTING.md 2, "Waiting").
-@Suite(.reservedServerSlots(1))
+@Suite
 @MainActor
 struct PhoneSignInIntegrationTests {
     /// The path of the sign-in endpoint.
@@ -38,7 +38,7 @@ struct PhoneSignInIntegrationTests {
     /// country "US" and, once the pop-up says France, "FR"; "+44 7700 900123" sends country "US" and the number as typed;
     /// "12345" sends `m.id.phone` and its refusal carries the user-name hint, while "@12345:example.org" sends `m.id.user`.
     @Test func eachEntryOfThePasswordPageSendsItsIdentifierAndTheDigitsOnlyRefusalCarriesTheHint() async throws {
-        try await LoginEnvironment.with(variant: InstanceVariant(suite: "n10-phone")) { @MainActor env in
+        try await LoginEnvironment.with { @MainActor env in
             // Arrange
             let model = SignInModel(
                 backend: env.flows, accounts: NoSessionCompletion(), deviceName: nil, time: ManualTimeSource().timeSource,

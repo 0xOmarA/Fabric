@@ -13,7 +13,7 @@ extension IdentityOperationTests {
     /// version still holds 1,000 keys and carries the new master's signature, and `m.megolm_backup.v1` under N
     /// opens it with no copy under any other key (the checker, given only N); the reset never asked for a restore
     /// or adopted a version, and sent no version create or delete, only the one signature update.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(5)))
+    @Test(.timeLimit(.minutes(5)))
     func resetIdentityCarriesBackupForwardWithoutRestore() async throws {
         try await IdentityScenario.with { scenario in
             // Arrange

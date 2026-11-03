@@ -39,11 +39,6 @@ package enum HarnessFailure: Error, Sendable, Equatable {
     case counterpart(CounterpartFailure)
     /// A disk image command failed.
     case diskImage(command: String, reason: String)
-    /// A test asked to reserve fewer than one server slot or more than the pool has, which could never be granted.
-    case reservationRefused(requested: Int, poolSize: Int)
-    /// A test started a server while every slot of its reservation was in use (it runs more servers at once than
-    /// it reserved) or after the reservation ended.
-    case reservationExhausted(reserved: Int)
     /// A test asked `ServerFarm` for a tenant of a configuration no shared server may have
     /// (`ServerConfiguration.sharing`); such a test owns its server through `TuwunelInstance.start`.
     case unshareable(ExclusiveReason)

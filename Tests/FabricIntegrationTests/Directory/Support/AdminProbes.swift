@@ -48,7 +48,7 @@ extension AdminOwner {
 extension EngineFixture {
     /// Tags `room` for Alice with `tag` at `order`.
     func tag(_ room: RoomId, _ tag: String, order: String) async throws {
-        _ = try await net.instance.request(
+        _ = try await net.server.request(
             RawAdminRequest(
                 method: .put, path: "/_matrix/client/v3/user/\(alice.rawValue)/rooms/\(room.rawValue)/tags/\(tag)",
                 body: ["order": .number(try JSONNumber(order))]), as: net.alice
@@ -57,14 +57,14 @@ extension EngineFixture {
 
     /// Creates Alice's push rule `rule` of `kind` with `body`.
     func putPushRule(_ kind: String, _ rule: String, _ body: JSONValue) async throws {
-        _ = try await net.instance.request(
+        _ = try await net.server.request(
             RawAdminRequest(method: .put, path: "/_matrix/client/v3/pushrules/global/\(kind)/\(rule)", body: body), as: net.alice
         ).requiring(status: 200..<300, path: "pushrules")
     }
 
     /// The tags the server holds for Alice in `room`.
     func tags(of room: RoomId) async throws -> JSONValue {
-        let response = try await net.instance.request(
+        let response = try await net.server.request(
             RawAdminRequest(method: .get, path: "/_matrix/client/v3/user/\(alice.rawValue)/rooms/\(room.rawValue)/tags"), as: net.alice
         ).requiring(status: 200..<300, path: "tags")
         return try response.document().root.member("tags").value()
@@ -72,7 +72,7 @@ extension EngineFixture {
 
     /// Alice's global push rules of `kind` as the server holds them.
     func pushRules(_ kind: String) async throws -> [JSONValue] {
-        let response = try await net.instance.request(
+        let response = try await net.server.request(
             RawAdminRequest(method: .get, path: "/_matrix/client/v3/pushrules/"), as: net.alice
         ).requiring(status: 200..<300, path: "pushrules")
         return try response.document().root.member("global").member(JSONKey(kind)).elements().map { try $0.value() }
@@ -80,7 +80,7 @@ extension EngineFixture {
 
     /// The content of the state event of `room` with `type`, as the server holds it.
     func stateContent(_ type: String, of room: RoomId) async throws -> JSONValue {
-        let response = try await net.instance.request(
+        let response = try await net.server.request(
             RawAdminRequest(method: .get, path: "/_matrix/client/v3/rooms/\(room.rawValue)/state/\(type)/"), as: net.alice
         ).requiring(status: 200..<300, path: "state")
         return try response.document().root.value()

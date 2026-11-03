@@ -21,12 +21,12 @@ import Testing
 /// its formatter's calendar, asks the server for the first event after it, and the window re-anchors on the message
 /// it lands on: the first read around it, after the answer, shows it and settles the focus. The oracle is what tuwunel stamped the messages with and what the proxy saw.
 @MainActor
-@Suite(.serialized, .scratchDirectory, .reservedServerSlots(1))
+@Suite(.serialized, .scratchDirectory)
 struct JumpToDateCompositionTests {
     /// Alice sends three messages; a jump forward to the day of the last one asks `/timestamp_to_event` for the start of
     /// that day (UTC) once, lands on the day's first message, and the window shows it, re-anchored around it.
     @Test func jumpToDateOpensTheTranscriptAtThatDay() async throws {
-        try await AppSurfaceScenario.with(InstanceVariant(suite: "a61-jump-day"), user: "alice") { scenario in
+        try await AppSurfaceScenario.with(user: "alice") { scenario in
             // Arrange
             let room = try await DayRoom.create(in: scenario)
             var sent: [SentMessage] = []
@@ -76,7 +76,7 @@ private enum DayRoom {
 
     /// A private room the scenario's user creates.
     static func create(in scenario: AppSurfaceScenario) async throws -> RoomId {
-        let text = try await scenario.instance.request(
+        let text = try await scenario.server.request(
             RawAdminRequest(method: .post, path: "/_matrix/client/v3/createRoom", body: ["preset": "private_chat", "name": "jump to a day"]),
             as: scenario.user
         ).requiring(status: 200..<300, path: "createRoom").document().root.decode(String.self, at: "room_id")
@@ -86,11 +86,11 @@ private enum DayRoom {
     /// Sends `body` to `room` as the scenario's user, and reads back the timestamp tuwunel stamped it with.
     static func send(_ body: String, to room: RoomId, in scenario: AppSurfaceScenario) async throws -> SentMessage {
         let path = "/_matrix/client/v3/rooms/\(room.rawValue)/send/m.room.message/\(UUID().uuidString)"
-        let sent = try await scenario.instance.request(
+        let sent = try await scenario.server.request(
             RawAdminRequest(method: .put, path: path, body: ["msgtype": "m.text", "body": .string(body)]), as: scenario.user
         ).requiring(status: 200..<300, path: "send").document().root.decode(String.self, at: "event_id")
         let event = try EventId(sent)
-        let read = try await scenario.instance.request(
+        let read = try await scenario.server.request(
             RawAdminRequest(method: .get, path: "/_matrix/client/v3/rooms/\(room.rawValue)/event/\(event.rawValue)"), as: scenario.user
         ).requiring(status: 200..<300, path: "event")
         return SentMessage(event: event, timestamp: try read.document().root.decode(Int64.self, at: "origin_server_ts"))

@@ -14,7 +14,7 @@ import Foundation
 /// and a `HoldingSender`; peers (nio, other users' raw requests) talk to tuwunel directly.
 struct GateScenario: Sendable {
     /// The server.
-    let instance: TuwunelInstance
+    let server: ScenarioServer
     /// The proxy in front of it for Fabric's requests.
     let proxy: FaultProxy
     /// Fabric's user.
@@ -26,14 +26,14 @@ struct GateScenario: Sendable {
 
     /// Runs `body` against a fresh server, proxy, coordinator and device, and tears everything down.
     static func with<Result: Sendable>(_ body: @Sendable (GateScenario) async throws -> Result) async throws -> Result {
-        let instance = try await TuwunelInstance.start(InstanceVariant(suite: "identity-gate"))
+        let server = try await ScenarioServer.open(.standard)
         let proxy: FaultProxy
         let alice: TestAccount
         do {
-            proxy = try await FaultProxy.start(upstream: instance.baseURL)
-            alice = try await instance.registerUser(prefix: "alice")
+            proxy = try await server.proxy(clock: .real)
+            alice = try await server.registerUser(prefix: "alice")
         } catch {
-            await instance.stop(retaining: .keep)
+            await server.close(retaining: .keep)
             throw error
         }
         let account = try AccountKey("7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a")
@@ -53,7 +53,7 @@ struct GateScenario: Sendable {
                 let device = try await GateDevice.create(
                     own: OwnDevice(user: alice.userID, device: alice.deviceID, account: account), homeserver: homeserver, sender: sender)
                 created = device
-                let scenario = GateScenario(instance: instance, proxy: proxy, alice: alice, sender: sender, device: device)
+                let scenario = GateScenario(server: server, proxy: proxy, alice: alice, sender: sender, device: device)
                 try await scenario.bringUp()
                 result = .success(try await body(scenario))
             } catch {
@@ -64,12 +64,7 @@ struct GateScenario: Sendable {
             await group.waitForAll()
             return result
         }
-        await proxy.stop()
-        switch result {
-        case .success: await instance.stop()
-        case .failure: await instance.stop(retaining: .keep)
-        }
-        return try result.get()
+        return try await server.close(proxy, after: result)
     }
 
     /// The first acquisition after login: the bootstrap item confirms the gate and the first upload publishes
@@ -95,19 +90,19 @@ struct GateScenario: Sendable {
 
     /// Registers another user.
     func register(_ prefix: String) async throws -> TestAccount {
-        try await instance.registerUser(prefix: prefix)
+        try await server.registerUser(prefix: prefix)
     }
 
     /// Starts a nio peer as `account` with the EI peer extensions.
     func nio(_ account: TestAccount) async throws -> NioPeer {
         let extensions = HarnessEnvironment.current.peersDirectory.appending(path: "EI", directoryHint: .isDirectory)
-        return try await NioPeer.start(account: account, homeserver: instance.baseURL, extensions: [extensions])
+        return try await NioPeer.start(account: account, homeserver: server.serverURL, extensions: [extensions])
     }
 
     /// A room `peer` creates with encryption, inviting alice; alice joins, Fabric and the peer sync.
     func encryptedRoom(createdBy peer: NioPeer) async throws -> RoomId {
         let room = try await peer.createRoom(name: "gate", encryption: .encrypted, invite: [alice.userID])
-        _ = try await instance.request(
+        _ = try await server.request(
             RawAdminRequest(method: .post, path: "/_matrix/client/v3/join/\(room.rawValue)", body: .object(JSONObject())), as: alice
         ).requiring(status: 200..<300, path: "join")
         try await sync()
@@ -121,7 +116,7 @@ struct GateScenario: Sendable {
     func claimAliceKeys(_ count: Int, as account: TestAccount) async throws -> [String] {
         var claimed: [String] = []
         for _ in 0..<count {
-            let response = try await instance.request(
+            let response = try await server.request(
                 RawAdminRequest(
                     method: .post, path: "/_matrix/client/v3/keys/claim",
                     body: ["one_time_keys": [JSONKey(alice.userID.rawValue): [JSONKey(alice.deviceID.rawValue): "signed_curve25519"]]]),
@@ -137,7 +132,7 @@ struct GateScenario: Sendable {
 
     /// Alice's rollback marker as tuwunel holds it, read directly; `nil` when there is none.
     func markerOnServer() async throws -> JSONValue? {
-        let response = try await instance.request(
+        let response = try await server.request(
             RawAdminRequest(method: .get, path: "/_matrix/client/v3/user/\(alice.userID.rawValue)/account_data/\(markerType)"), as: alice)
         guard response.status != 404 else {
             return nil
@@ -147,7 +142,7 @@ struct GateScenario: Sendable {
 
     /// The watermark alice's marker on tuwunel names; `nil` when there is no marker.
     func markerWatermark() async throws -> Int64? {
-        let response = try await instance.request(
+        let response = try await server.request(
             RawAdminRequest(method: .get, path: "/_matrix/client/v3/user/\(alice.userID.rawValue)/account_data/\(markerType)"), as: alice)
         guard response.status != 404 else {
             return nil
@@ -157,7 +152,7 @@ struct GateScenario: Sendable {
 
     /// Writes alice's rollback marker directly on tuwunel, as another store of the same device would.
     func putMarker(_ content: JSONValue) async throws {
-        _ = try await instance.request(
+        _ = try await server.request(
             RawAdminRequest(method: .put, path: "/_matrix/client/v3/user/\(alice.userID.rawValue)/account_data/\(markerType)", body: content),
             as: alice
         ).requiring(status: 200..<300, path: "marker")
@@ -168,7 +163,7 @@ struct GateScenario: Sendable {
     /// user-interactive authentication parks it, and returns the parked intent.
     func parkDeletionOfSecondDevice() async throws -> IntentID {
         let localpart = String(alice.userID.rawValue.dropFirst().prefix { $0 != ":" })
-        let login = try await instance.request(
+        let login = try await server.request(
             RawAdminRequest(
                 method: .post, path: "/_matrix/client/v3/login",
                 body: [

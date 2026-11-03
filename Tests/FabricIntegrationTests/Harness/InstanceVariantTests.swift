@@ -32,7 +32,7 @@ struct InstanceVariantTests {
         case .shared:
             return try await ServerFarm.shared.tenant(configuration).request(request, as: nil).status
         case .exclusive:
-            let pool = HarnessPool(environment: HarnessEnvironment(variables: ProcessInfo.processInfo.environment.merging(["FABRIC_MAX_SERVERS": "1"]) { _, new in new }))
+            let pool = HarnessPool(capacity: 1, environment: .current)
             let instance = try await TuwunelInstance.start(
                 InstanceVariant(suite: "variants", configuration: configuration), using: await pool.acquire())
             let status: Int

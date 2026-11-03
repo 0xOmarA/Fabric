@@ -86,12 +86,14 @@ package struct FaultProxy: Sendable {
         }
     }
 
-    /// Removes one rule.
+    /// Removes one rule. A `rewrite` rule rewrites no answer from then on, also not the answer of a request it matched
+    /// before and that is still in flight (a long poll that began while the rule was there), so a fault the test ends
+    /// reaches the client no more.
     package func removeRule(_ rule: ProxyRuleID) async throws(HarnessFailure) {
         _ = try await host.send("remove_rule", to: listener, ["rule": .number(JSONNumber(rule.rawValue))])
     }
 
-    /// Removes every rule.
+    /// Removes every rule; as with `removeRule(_:)`, no answer still in flight is rewritten afterwards.
     package func clearRules() async throws(HarnessFailure) {
         _ = try await host.send("clear_rules", to: listener)
     }

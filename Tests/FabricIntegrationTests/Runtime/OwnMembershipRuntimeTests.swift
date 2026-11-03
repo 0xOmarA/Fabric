@@ -16,23 +16,24 @@ struct OwnMembershipRuntimeTests {
     /// Bob sends 25 messages, so the join reaches the runtime in a limited batch whose 20 events are all Bob's and
     /// whose state holds no member event of the user. The runtime reads the user's member event back once and the
     /// room becomes joined; without the read it would stay an invite.
-    @Test(.engineGate(.shared), .reservedServerSlots(1), .timeLimit(.minutes(4)))
+    @Test(.engineGate(.shared))
     func joinMadeElsewhereBehindALazyServerIsReadBackAndJoined() async throws {
-        try await RuntimeScenario.with(time: .system, proxyClock: .virtual) { scenario in
+        try await RuntimeScenario.with(proxyClock: .virtual) { scenario in
             // Arrange
             let device = try await scenario.signIn("lazyjoin")
-            let bob = try await scenario.instance.registerUser(prefix: "bob")
+            let bob = try await scenario.server.registerUser(prefix: "bob")
             try await scenario.proxy.setProfiles([.lazyEverywhere])
             let runtime = try scenario.processRuntime()
             let running = Task { await runtime.run() }
             let owner = try await scenario.owner(of: device, in: runtime)
             let room = try await scenario.lazyRoom(by: bob, inviting: device)
-            try await Self.waitForOwnMembership(.invited, of: room, in: owner.readers)
+            try await Self.waitForOwnMembership(.invited, of: room, in: owner)
+            try await scenario.proxy.awaitParked(.exactly(1))
+            let polling = try await scenario.proxy.log().filter { $0.path == RuntimeScenario.syncPath && $0.progress == .inFlight }.map(\.index)
             let gate = try await scenario.proxy.addRule(RuntimeScenario.continuation, .delay(Self.hold, at: .request))
             try await scenario.putAccountData("app.fabric.test.flush", ["at": .string(UUID().uuidString)], as: device)
-            try await eventually("the next continuation is held", timeout: .seconds(60), interval: .milliseconds(50)) {
-                !(try await scenario.proxy.pending().waitingMilliseconds.isEmpty)
-            }
+            _ = try await scenario.proxy.finishedLog { polling.contains($0.index) }
+            try await scenario.proxy.awaitParked(.exactly(1))
             try await scenario.join(room, as: device)
             for index in 0..<25 {
                 try await scenario.send("lazy \(index)", in: room, as: bob)
@@ -42,7 +43,7 @@ struct OwnMembershipRuntimeTests {
             // Act
             try await scenario.proxy.removeRule(gate)
             try await scenario.proxy.advanceClock(by: Self.hold)
-            try await Self.waitForOwnMembership(.joined, of: room, in: owner.readers)
+            try await Self.waitForOwnMembership(.joined, of: room, in: owner)
             let reads = try await scenario.proxy.log(since: mark).filter { $0.method == "GET" && $0.path.contains("/state/m.room.member/") }
             await runtime.quit(.terminating)
             await running.value
@@ -56,11 +57,19 @@ struct OwnMembershipRuntimeTests {
     /// How long the gate holds a continuation, on the proxy's virtual clock.
     private static let hold = Duration.seconds(3_600)
 
-    /// Waits until the store holds `membership` as the user's own membership in `room`.
-    private static func waitForOwnMembership(_ membership: OwnMembership, of room: RoomId, in readers: ReaderPool) async throws {
-        try await eventually("the room's own membership is \(membership)", timeout: .seconds(90), interval: .milliseconds(100)) {
-            try await readers.read { snapshot throws(StoreFailure) in try snapshot.query(OwnMembershipProbe.ofRoom, room.rawValue) }.value
-                .first == membership.rawValue
+    /// Waits until `owner`'s store holds `membership` as the user's own membership in `room`: read now and after each
+    /// of its commits, with no deadline (a wait that never ends is the runner watchdog's, which names it).
+    private static func waitForOwnMembership(_ membership: OwnMembership, of room: RoomId, in owner: AccountRuntime) async throws {
+        let readers = owner.readers
+        let found = await PendingWaits.shared.awaiting("the room's own membership is \(membership)") { () async -> Bool? in
+            await CommitWait.until(feed: owner.feed) { () async -> Bool? in
+                let code = try? await readers.read { snapshot throws(StoreFailure) in try snapshot.query(OwnMembershipProbe.ofRoom, room.rawValue) }
+                    .value.first
+                return code == membership.rawValue ? true : nil
+            }
+        }
+        guard found != nil else {
+            throw OwnMembershipWaitEnded.beforeMembership(membership)
         }
     }
 }
@@ -68,7 +77,7 @@ struct OwnMembershipRuntimeTests {
 extension RuntimeScenario {
     /// Creates an unencrypted room as `creator` that invites `device`'s user, directly at the server; returns its ID.
     func lazyRoom(by creator: TestAccount, inviting device: RuntimeDevice) async throws -> RoomId {
-        let created = try await HarnessHTTP(baseURL: instance.baseURL).send(
+        let created = try await HarnessHTTP(baseURL: server.serverURL).send(
             RawAdminRequest(
                 method: .post, path: "/_matrix/client/v3/createRoom",
                 body: ["name": "lazy", "preset": "private_chat", "invite": [.string(device.user.userID.rawValue)]]),
@@ -79,14 +88,14 @@ extension RuntimeScenario {
 
     /// Joins `room` as `device`'s user, directly at the server, as another client of the user does.
     func join(_ room: RoomId, as device: RuntimeDevice) async throws {
-        _ = try await HarnessHTTP(baseURL: instance.baseURL).send(
+        _ = try await HarnessHTTP(baseURL: server.serverURL).send(
             RawAdminRequest(method: .post, path: "/_matrix/client/v3/rooms/\(Self.encoded(room))/join", body: [:]), bearer: device.user.accessToken
         ).requiring(status: 200..<300, path: "join")
     }
 
     /// Sends a text message of `body` into `room` as `sender`, directly at the server.
     func send(_ body: String, in room: RoomId, as sender: TestAccount) async throws {
-        _ = try await HarnessHTTP(baseURL: instance.baseURL).send(
+        _ = try await HarnessHTTP(baseURL: server.serverURL).send(
             RawAdminRequest(
                 method: .put, path: "/_matrix/client/v3/rooms/\(Self.encoded(room))/send/m.room.message/\(UUID().uuidString)",
                 body: ["msgtype": "m.text", "body": .string(body)]),
@@ -98,6 +107,12 @@ extension RuntimeScenario {
     private static func encoded(_ room: RoomId) -> String {
         room.rawValue.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed.subtracting(CharacterSet(charactersIn: "!:"))) ?? room.rawValue
     }
+}
+
+/// Why a wait for the user's own membership ended without it.
+private enum OwnMembershipWaitEnded: Error {
+    /// The account's commit feed ended (or the wait was cancelled) before the store held this membership.
+    case beforeMembership(OwnMembership)
 }
 
 /// The user's own membership code of a room.

@@ -72,11 +72,11 @@ final class IdentityDevice: Sendable {
 
     /// Runs the engine until `id` settles, parks or the engine stops, then lets the other live intents (the own
     /// device-list query an identity change asks for) settle.
-    func drive(_ id: IntentID, timeout: Duration = .seconds(120)) async throws -> IntentOutcome {
+    func drive(_ id: IntentID) async throws -> IntentOutcome {
         let engine = makeEngine()
         let task = Task { try await engine.run() }
         defer { task.cancel() }
-        let outcome = try await Deadline.await(timeout, "identity operation settles") { await engine.handle(for: id).outcome() }
+        let outcome = await NamedWait.until("identity operation settles") { await engine.handle(for: id).outcome() }
         if case .engineStopped = outcome {
             task.cancel()
             _ = await task.result
@@ -85,7 +85,7 @@ final class IdentityDevice: Sendable {
         while let next = try await store.read({ txn throws(StoreFailure) in try txn.query(LiveIntentProbe.live, NoBindings()) }).first,
             next.id != id
         {
-            _ = try await Deadline.await(timeout, "intent \(next.kind) settles") { await engine.handle(for: next.id).outcome() }
+            _ = await NamedWait.until("intent \(next.kind) settles") { await engine.handle(for: next.id).outcome() }
         }
         task.cancel()
         _ = await task.result
@@ -117,12 +117,12 @@ final class IdentityDevice: Sendable {
     }
 
     /// Runs the engine until no E2EE intent is live.
-    func settle(timeout: Duration = .seconds(120)) async throws {
+    func settle() async throws {
         let engine = makeEngine()
         let task = Task { try await engine.run() }
         defer { task.cancel() }
         while let next = try await store.read({ txn throws(StoreFailure) in try txn.query(LiveIntentProbe.live, NoBindings()) }).first {
-            let outcome = try await Deadline.await(timeout, "intent \(next.kind) settles") { await engine.handle(for: next.id).outcome() }
+            let outcome = await NamedWait.until("intent \(next.kind) settles") { await engine.handle(for: next.id).outcome() }
             if case .engineStopped = outcome {
                 throw E2EEDeviceError.engineStopped(next.kind)
             }
@@ -148,9 +148,9 @@ final class IdentityDevice: Sendable {
 
     /// Mirrors the own published cross-signing keys into the store as a `/keys/query` application would, without
     /// running the engine (which would also resume a stopped identity operation).
-    func mirrorOwnKeys(from instance: TuwunelInstance, as account: TestAccount) async throws {
+    func mirrorOwnKeys(from server: ScenarioServer, as account: TestAccount) async throws {
         let user = own.user
-        let response = try await instance.request(
+        let response = try await server.request(
             RawAdminRequest(method: .post, path: "/_matrix/client/v3/keys/query", body: ["device_keys": [JSONKey(user.rawValue): .array([])]]),
             as: account
         ).requiring(status: 200..<300, path: "keys/query")
@@ -165,11 +165,11 @@ final class IdentityDevice: Sendable {
     }
 
     /// Mirrors secret storage's account data and `m.key_backup` from the server into the store, as sync would.
-    func mirrorAccountData(from instance: TuwunelInstance, as account: TestAccount) async throws {
+    func mirrorAccountData(from server: ScenarioServer, as account: TestAccount) async throws {
         var documents: [String: JSONObject?] = [:]
         let fixed = ["m.secret_storage.default_key", "m.key_backup", "m.megolm_backup.v1"] + SecretName.crossSigning.map(\.wireValue)
         for type in fixed {
-            documents[type] = try await Self.accountData(type, from: instance, as: account)
+            documents[type] = try await Self.accountData(type, from: server, as: account)
         }
         var ids = Set<String>()
         if case .some(.some(let pointer)) = documents["m.secret_storage.default_key"], case .some(.string(let id)) = pointer["key"] {
@@ -181,7 +181,7 @@ final class IdentityDevice: Sendable {
             }
         }
         for id in ids {
-            documents["m.secret_storage.key.\(id)"] = try await Self.accountData("m.secret_storage.key.\(id)", from: instance, as: account)
+            documents["m.secret_storage.key.\(id)"] = try await Self.accountData("m.secret_storage.key.\(id)", from: server, as: account)
         }
         let rows = documents
         try await store.write { txn throws(StoreFailure) in
@@ -195,8 +195,8 @@ final class IdentityDevice: Sendable {
     }
 
     /// Mirrors the server's current backup version into `backup_state`, as `e2ee.readBackupVersion` would.
-    func mirrorBackupVersion(from instance: TuwunelInstance, as account: TestAccount) async throws {
-        let response = try await instance.request(RawAdminRequest(method: .get, path: "/_matrix/client/v3/room_keys/version"), as: account)
+    func mirrorBackupVersion(from server: ScenarioServer, as account: TestAccount) async throws {
+        let response = try await server.request(RawAdminRequest(method: .get, path: "/_matrix/client/v3/room_keys/version"), as: account)
         if response.status == 404 {
             try await store.write { txn throws(StoreFailure) in try BackupRows.recordAbsent(in: &txn) }
             return
@@ -244,9 +244,9 @@ final class IdentityDevice: Sendable {
     }
 
     /// The content of one global account-data document, `nil` for a 404.
-    static func accountData(_ type: String, from instance: TuwunelInstance, as account: TestAccount) async throws -> JSONObject? {
+    static func accountData(_ type: String, from server: ScenarioServer, as account: TestAccount) async throws -> JSONObject? {
         let user = account.userID.rawValue.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? account.userID.rawValue
-        let response = try await instance.request(
+        let response = try await server.request(
             RawAdminRequest(method: .get, path: "/_matrix/client/v3/user/\(user)/account_data/\(type)"), as: account)
         if response.status == 404 {
             return nil

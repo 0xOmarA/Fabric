@@ -18,7 +18,7 @@ struct PaginationIntegrationTests {
     /// through the island's newer gap reaches main, folds the island into it, and main then holds the server's
     /// order from the island's first event to the live end, every event once.
     @Test func permalinkColdCacheCentresAndMergesToLiveEnd() async throws {
-        try await HistoryFixture.with(suite: "w52-permalink") { fixture in
+        try await HistoryFixture.with { fixture in
             // Arrange
             let room = try await fixture.sharedRoom(name: "permalink")
             let sent = try await fixture.bobSends(80, prefix: "permalink", in: room)
@@ -59,7 +59,7 @@ struct PaginationIntegrationTests {
     /// R1-B1: another demand (a visible-gap scroll) fills and closes the gap first; the notification gap fill
     /// then finds no work and succeeds without a request of its own, and every event is placed once.
     @Test func gapFillClosedByAnotherDemandSucceedsWithoutRequest() async throws {
-        try await HistoryFixture.with(suite: "w52-r1b1") { fixture in
+        try await HistoryFixture.with { fixture in
             // Arrange
             let room = try await fixture.sharedRoom(name: "r1b1")
             try await fixture.bobSends(3, prefix: "before", in: room)
@@ -94,7 +94,7 @@ struct PaginationIntegrationTests {
     /// gap, the refusal makes it `unavailable`, and no boundary is ever placed; after the user's retry tuwunel's
     /// real pages close the gap onto the older events.
     @Test func emptyPagesForbiddenThenEventsNeverRoomStart() async throws {
-        try await HistoryFixture.with(suite: "w52-empty") { fixture in
+        try await HistoryFixture.with { fixture in
             // Arrange
             let room = try await fixture.sharedRoom(name: "empty pages")
             try await fixture.bobSends(3, prefix: "before", in: room)
@@ -145,7 +145,7 @@ struct PaginationIntegrationTests {
     /// reply target from five places at once and asks tuwunel for each exactly once; unknown IDs are asked once
     /// and remembered as not found; a new loader over the same store (a relaunch) asks for nothing.
     @Test func coldStartFetchesEachMissingIdOnce() async throws {
-        try await HistoryFixture.with(suite: "w52-coldstart") { fixture in
+        try await HistoryFixture.with { fixture in
             // Arrange
             let room = try await fixture.sharedRoom(name: "cold start")
             let targets = try await fixture.bobSends(10, prefix: "target", in: room)
@@ -200,7 +200,7 @@ struct PaginationIntegrationTests {
     /// state (the state map and every row derived from it) is the same before and after, and equals tuwunel's
     /// `/state`; every historical state event is placed in main, which then holds the server's order.
     @Test func backPaginating500LeavesLiveStateHashUnchanged() async throws {
-        try await HistoryFixture.with(suite: "w52-c23-history") { fixture in
+        try await HistoryFixture.with { fixture in
             // Arrange
             let room = try await fixture.sharedRoom(name: "history")
             let historical = try await fixture.writeStateHistory(rounds: 100, in: room).map(\.rawValue)

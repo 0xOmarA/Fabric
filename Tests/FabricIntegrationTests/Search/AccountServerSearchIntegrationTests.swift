@@ -24,7 +24,7 @@ struct AccountServerSearchIntegrationTests {
     /// event once; opening the oldest result finds it placed in that island with no `/context` request; and the next
     /// local-only query finds all twenty.
     @Test func serverResultsStoredAsIndexedIslandsOpenWithoutRequest() async throws {
-        try await ServerSearchFixture.with(suite: "search-adapter") { fixture in
+        try await ServerSearchFixture.with { fixture in
             // Arrange
             let room = try await fixture.net.createRoom(name: "Budgets")
             var sent: [EventId] = []
@@ -102,8 +102,8 @@ struct ServerSearchFixture: Sendable {
     let focus: ContextLoader
 
     /// Runs `body` with a fresh server and store.
-    static func with(suite: String, body: @Sendable (ServerSearchFixture) async throws -> Void) async throws {
-        try await NetFixture.with(variant: InstanceVariant(suite: suite)) { net in
+    static func with(body: @Sendable (ServerSearchFixture) async throws -> Void) async throws {
+        try await NetFixture.with { net in
             let fixture = try await make(net: net)
             do {
                 try await body(fixture)

@@ -11,7 +11,7 @@ import Testing
 
 /// A guest's upgrade (EI 1.36): the journal checks what the server did, and every attempt that changes nothing ends
 /// typed with the guest as it was.
-@Suite(.serialized, .scratchDirectory, .reservedServerSlots(1), .timeLimit(.minutes(10)))
+@Suite(.serialized, .scratchDirectory)
 struct GuestUpgradeIntegrationTests {
 
     /// In place (the emulation turns the tuwunel guest into a full user with the same device, keeping its token, EI T8;

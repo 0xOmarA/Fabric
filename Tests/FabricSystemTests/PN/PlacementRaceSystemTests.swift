@@ -19,7 +19,7 @@ struct PlacementRaceSystemTests {
     /// `/messages` request held in flight) waits. The user paginates the evicted range back again: none of the history
     /// gets a candidate (it lies below the horizon the eviction moved, PN 1.7.3); the other room's pending fill is never
     /// evicted, keeps its work, and once its page goes through it notifies its mention exactly once.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(6)))
+    @Test(.timeLimit(.minutes(6)))
     func evictedAndRepaginatedHistoryNeverNotifies() async throws {
         try await SystemScenario.with { scenario in
             // Arrange

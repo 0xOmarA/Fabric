@@ -20,9 +20,9 @@ struct SyncEngineDecryptionPathTests {
     /// placeholder with neither a decrypted payload nor an undecryptable row, which late keys could never find again.
     /// The lease's own controller, which the app's timelines and the host's `paginate` line keep, is built by
     /// `AccountRuntime.paginationController`; `LeasePaginationDecryptionTests` checks that wiring's sources.
-    @Test(.engineGate(.shared), .reservedServerSlots(1), .timeLimit(.minutes(5)))
+    @Test(.engineGate(.shared), .timeLimit(.minutes(5)))
     func encryptedMessagesPagedIntoALimitedSyncGapDecrypt() async throws {
-        try await EngineFixture.with(suite: "fix-paged-decrypt") { fixture in
+        try await EngineFixture.with { fixture in
             // Arrange
             let bob = try await fixture.keyPeer("bob")
             let owner = try await fixture.acquire()
@@ -80,9 +80,9 @@ struct SyncEngineDecryptionPathTests {
     /// timeline left out), and also carries a redaction of the message that the server served unredacted. The bundled
     /// reply decrypts in that response's transaction like a timeline event, and the redacted message is never
     /// decrypted: it has neither a decrypted payload nor an undecryptable row, so no plaintext of it was written.
-    @Test(.engineGate(.shared), .reservedServerSlots(1), .timeLimit(.minutes(5)))
+    @Test(.engineGate(.shared), .timeLimit(.minutes(5)))
     func syncDecryptsBundledReplyAndNeverARedactedMessage() async throws {
-        try await EngineFixture.with(suite: "fix-sync-decrypt") { fixture in
+        try await EngineFixture.with { fixture in
             // Arrange
             let bob = try await fixture.keyPeer("bob")
             let owner = try await fixture.acquire()

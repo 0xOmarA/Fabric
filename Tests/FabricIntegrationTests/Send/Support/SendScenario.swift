@@ -25,7 +25,7 @@ extension EngineFixture {
             if let from {
                 query["from"] = from
             }
-            let response = try await net.instance.request(
+            let response = try await net.server.request(
                 RawAdminRequest(method: .get, path: "/_matrix/client/v3/rooms/\(room.rawValue)/messages", query: query), as: reader
             ).requiring(status: 200..<300, path: "messages")
             let root = try response.document().root
@@ -42,14 +42,14 @@ extension EngineFixture {
 
     /// The rooms Alice is joined to, as the server reports them.
     func joinedRooms() async throws -> [String] {
-        let response = try await net.instance.request(RawAdminRequest(method: .get, path: "/_matrix/client/v3/joined_rooms"), as: net.alice)
+        let response = try await net.server.request(RawAdminRequest(method: .get, path: "/_matrix/client/v3/joined_rooms"), as: net.alice)
             .requiring(status: 200..<300, path: "joined_rooms")
         return try response.document().root.decode([String].self, at: "joined_rooms")
     }
 
     /// The members the server reports joined to `room`.
     func joinedMembers(of room: RoomId) async throws -> Set<String> {
-        let response = try await net.instance.request(
+        let response = try await net.server.request(
             RawAdminRequest(method: .get, path: "/_matrix/client/v3/rooms/\(room.rawValue)/joined_members"), as: net.alice
         ).requiring(status: 200..<300, path: "joined_members")
         return Set(try response.document().root.member("joined").members().map(\.key.rawValue))
@@ -57,7 +57,7 @@ extension EngineFixture {
 
     /// The bytes the server serves for `uri`.
     func download(_ uri: MxcUri) async throws -> Data {
-        let response = try await net.instance.request(
+        let response = try await net.server.request(
             RawAdminRequest(method: .get, path: "/_matrix/client/v1/media/download/\(uri.server.rawValue)/\(uri.mediaId)"), as: net.alice
         ).requiring(status: 200..<300, path: "download")
         return response.body

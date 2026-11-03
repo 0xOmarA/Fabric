@@ -20,9 +20,9 @@ struct EncryptedSendTests {
     /// C34: a send typed offline goes out when the path returns, its first `PUT` answered 503; the process is then
     /// killed, and the next owner resends exactly the committed ciphertext under the same transaction ID; nio
     /// decrypts it and the server holds it once.
-    @Test(.engineGate(.shared), .reservedServerSlots(1), .timeLimit(.minutes(5)))
+    @Test(.engineGate(.shared), .timeLimit(.minutes(5)))
     func offlineEncryptedSendSurvives503AndKillWithIdenticalCiphertext() async throws {
-        try await EngineFixture.with(suite: "w71-c34") { fixture in
+        try await EngineFixture.with { fixture in
             // Arrange
             let bob = try await fixture.peer("bob")
             let room = try await fixture.sharedRoom(with: bob, encrypted: true)
@@ -67,9 +67,9 @@ struct EncryptedSendTests {
     /// BB-A12: the process dies after the encrypting transaction committed (ratchet advanced, ciphertext and
     /// transaction ID frozen) and before the `PUT`; the next owner sends exactly that ciphertext under that
     /// transaction ID, nio decrypts it, and the session encrypted one message only (no second index used).
-    @Test(.engineGate(.exclusive), .reservedServerSlots(1), .timeLimit(.minutes(5)))
+    @Test(.engineGate(.exclusive), .timeLimit(.minutes(5)))
     func ciphertextCommittedBeforeRelease() async throws {
-        try await EngineFixture.with(suite: "w71-a12", gate: .exclusive) { fixture in
+        try await EngineFixture.with(gate: .exclusive) { fixture in
             // Arrange
             let bob = try await fixture.peer("bob")
             let room = try await fixture.sharedRoom(with: bob, encrypted: true)
@@ -125,9 +125,9 @@ struct EncryptedSendTests {
     /// EI 1.7: an encrypted send's `PUT` waits until the custody mirror holds the watermark committed with its
     /// ciphertext; a mirror that becomes unavailable meanwhile keeps it in the readiness wait, which writes nothing
     /// and resumes when the keychain unlocks.
-    @Test(.engineGate(.shared), .reservedServerSlots(1), .timeLimit(.minutes(5)))
+    @Test(.engineGate(.shared), .timeLimit(.minutes(5)))
     func transmitWaitsForCustodyMirror() async throws {
-        try await EngineFixture.with(suite: "w71-mirror") { fixture in
+        try await EngineFixture.with { fixture in
             // Arrange
             let bob = try await fixture.peer("bob")
             let room = try await fixture.sharedRoom(with: bob, encrypted: true)
@@ -179,9 +179,9 @@ struct EncryptedSendTests {
     /// Attack R3-INTEGRITY-11: messages typed while the keychain is locked freeze nothing; an edit rewrites the
     /// queued message in place and a cancel deletes the other one without a redaction, so after the unlock the
     /// server holds one message with the edited text, no `m.replace` and no redaction.
-    @Test(.engineGate(.shared), .reservedServerSlots(1), .timeLimit(.minutes(5)))
+    @Test(.engineGate(.shared), .timeLimit(.minutes(5)))
     func encryptedSendTypedWhileKeychainLockedStaysEditable() async throws {
-        try await EngineFixture.with(suite: "w71-locked") { fixture in
+        try await EngineFixture.with { fixture in
             // Arrange
             let bob = try await fixture.peer("bob")
             let room = try await fixture.sharedRoom(with: bob, encrypted: true)
