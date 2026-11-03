@@ -19,7 +19,7 @@ struct SyncEngineIntegrityTests {
     /// "the commit is power-safe").
     @Test(.engineGate(.shared), .timeLimit(.minutes(4)))
     func toDeviceAcknowledgedOnlyAfterPowerSafeCommit() async throws {
-        try await EngineFixture.with(suite: "w61-ack", proxyClock: .virtual) { fixture in
+        try await EngineFixture.with(proxyClock: .virtual) { fixture in
             // Arrange
             let bob = try await fixture.peer("bob")
             let owner = try await fixture.acquire()
@@ -60,7 +60,7 @@ struct SyncEngineIntegrityTests {
     /// advances to the response's `next_batch` (a token tuwunel issued, so the stream continues).
     @Test(.engineGate(.shared), .timeLimit(.minutes(3)))
     func poisonItemsDoNotBlockBatchOrRoom() async throws {
-        try await EngineFixture.with(suite: "w61-poison") { fixture in
+        try await EngineFixture.with { fixture in
             // Arrange
             let room = try await fixture.createRoom(name: "Poison")
             let owner = try await fixture.acquire()
@@ -103,7 +103,7 @@ struct SyncEngineIntegrityTests {
     /// state change made in the timeline reaches the state map.
     @Test(.engineGate(.shared), .timeLimit(.minutes(4)), arguments: [ProxyProfile.specMinimum, .lazyEverywhere])
     func profileRunsKeepStreamCorrect(_ profile: ProxyProfile) async throws {
-        try await EngineFixture.with(suite: "w61-profile") { fixture in
+        try await EngineFixture.with { fixture in
             // Arrange
             try await fixture.net.proxy.setProfiles([profile])
             let room = try await fixture.createRoom(name: "Profiles")

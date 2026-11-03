@@ -64,7 +64,7 @@ final class AlertDevice: Sendable {
     static func create(user: UserId, device: DeviceId, account: AccountKey, sender: any RequestSender, time: ManualTimeSource) async throws -> AlertDevice {
         let own = OwnDevice(user: user, device: device, account: account)
         let clock = ObservedHomeserverClock(continuous: time.continuous)
-        let store = try await Self.store(own: own, clock: clock)
+        let store = try await Self.store(own: own, clock: clock, time: time.timeSource)
         let custody = ImmediateCustody()
         var kinds = IntentKindRegistry()
         try kinds.register(UploadKeysKind(device: own, sender: sender, custody: custody))
@@ -90,8 +90,9 @@ final class AlertDevice: Sendable {
         return created
     }
 
-    /// The account store with the ledger's modules and projections, acquired as the app, with its identity binding.
-    private static func store(own: OwnDevice, clock: ObservedHomeserverClock) async throws -> E2EEStore {
+    /// The account store with the ledger's modules and projections, acquired as the app, with its identity binding, its
+    /// commits stamped on `time`.
+    private static func store(own: OwnDevice, clock: ObservedHomeserverClock, time: TimeSource) async throws -> E2EEStore {
         let location = StoreLocation(root: FabricPaths(root: try TestScratch.newFolder(named: "alerts")), account: own.account)
         let modules = try SchemaModuleSet.accountStore(
             AccountSchema.dataCoreModules + [AccountModule.self, E2EEModule.self, VoIPModule.self, NotifyModule.self])
@@ -114,7 +115,7 @@ final class AlertDevice: Sendable {
         ScenarioAudit.register(store: location, sealing: keys, projections: projections)
         let writer = try FencedWriter(store: location, lease: lease, registry: try ProjectionRegistry(projections), sealing: keys, feed: feed)
         let readers = try ReaderPool(store: location, connections: ReaderCount(2), profile: .host, sealing: keys)
-        let store = E2EEStore(location: location, writer: writer, readers: readers, feed: feed)
+        let store = E2EEStore(location: location, writer: writer, readers: readers, feed: feed, time: time)
         try await store.write { txn throws(StoreFailure) in try txn.execute(TestBinding.insert, NoBindings(), effect: .bookkeeping) }
         return store
     }

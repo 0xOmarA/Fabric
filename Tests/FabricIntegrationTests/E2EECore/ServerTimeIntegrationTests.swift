@@ -66,7 +66,7 @@ struct ServerTimeIntegrationTests {
 
     /// Creates a room with alice in it and one message from `bob`, so the next sync carries event timestamps.
     private static func roomWithMessage(_ scenario: E2EEScenario, from bob: TestAccount) async throws -> String {
-        let created = try await scenario.instance.request(
+        let created = try await scenario.server.request(
             RawAdminRequest(
                 method: .post, path: "/_matrix/client/v3/createRoom",
                 body: ["invite": [.string(scenario.alice.userID.rawValue)]]),
@@ -74,7 +74,7 @@ struct ServerTimeIntegrationTests {
         ).requiring(status: 200..<300, path: "createRoom")
         let room = try created.document().root.decode(String.self, at: "room_id")
         try await scenario.joinAsAlice(try RoomId(room))
-        _ = try await scenario.instance.request(
+        _ = try await scenario.server.request(
             RawAdminRequest(
                 method: .put, path: "/_matrix/client/v3/rooms/\(room)/send/m.room.message/\(UUID().uuidString)",
                 body: ["msgtype": "m.text", "body": "timestamped"]),

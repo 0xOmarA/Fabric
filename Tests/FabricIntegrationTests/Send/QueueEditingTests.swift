@@ -22,7 +22,7 @@ struct QueueEditingTests {
     /// offline is sent once with the edited text and no `m.replace`.
     @Test(.engineGate(.shared), .timeLimit(.minutes(5)))
     func editAfterFrozenBytesBecomesReplacement() async throws {
-        try await EngineFixture.with(suite: "w71-a31") { fixture in
+        try await EngineFixture.with { fixture in
             // Arrange
             let bob = try await fixture.peer("bob")
             let room = try await fixture.sharedRoom(with: bob, encrypted: false)
@@ -84,7 +84,7 @@ struct QueueEditingTests {
     /// and tuwunel serves Alice's only message with its content stripped and her redaction with the reason.
     @Test(.engineGate(.shared), .timeLimit(.minutes(5)))
     func redactionOfSentMessageRedactsItOnTheServer() async throws {
-        try await EngineFixture.with(suite: "w71-redact") { fixture in
+        try await EngineFixture.with { fixture in
             // Arrange
             let bob = try await fixture.peer("bob")
             let room = try await fixture.sharedRoom(with: bob, encrypted: false)

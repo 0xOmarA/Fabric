@@ -20,7 +20,7 @@ struct UpgradeIntegrationTests {
     /// joined to the new room, and the intent keeps the replacement for the producer.
     @Test(.engineGate(.shared), .timeLimit(.minutes(5)))
     func roomUpgradesBehaveAgainstTuwunel() async throws {
-        try await EngineFixture.with(suite: "w122-upgrade") { fixture in
+        try await EngineFixture.with { fixture in
             // Arrange
             let owner = try await AdminOwner.acquire(fixture, setup: SendSetup(fixture, temporary: try TestScratch.newFolder(named: "plain")))
             let old = try await fixture.createRoom(name: "Plans")
@@ -54,7 +54,7 @@ struct UpgradeIntegrationTests {
     /// settings where they were.
     @Test(.engineGate(.shared), .timeLimit(.minutes(6)))
     func upgradeShowsOneEntryCarriesTagsAndRules() async throws {
-        try await EngineFixture.with(suite: "w122-upgrade-settings") { fixture in
+        try await EngineFixture.with { fixture in
             // Arrange
             let owner = try await AdminOwner.acquire(fixture, setup: SendSetup(fixture, temporary: try TestScratch.newFolder(named: "plain")))
             let old = try await fixture.createRoom(name: "Old Plans")
@@ -112,7 +112,7 @@ struct UpgradeIntegrationTests {
     /// reported to the list's owner, DC 9.8.)
     @Test(.engineGate(.shared), .timeLimit(.minutes(5)))
     func tombstoneLoopKeepsSyncing() async throws {
-        try await EngineFixture.with(suite: "w122-tombstone-loop") { fixture in
+        try await EngineFixture.with { fixture in
             // Arrange
             let owner = try await AdminOwner.acquire(fixture, setup: SendSetup(fixture, temporary: try TestScratch.newFolder(named: "plain")))
             let first = try await fixture.createRoom(name: "Loop One")

@@ -44,7 +44,7 @@ extension HistoryFixture {
 
     /// tuwunel's `GET /rooms/{roomId}/state` as Alice, as `type|state_key|event_id`, sorted.
     func serverState(of room: RoomId) async throws -> [String] {
-        let response = try await net.instance.request(
+        let response = try await net.server.request(
             RawAdminRequest(method: .get, path: "/_matrix/client/v3/rooms/\(room.rawValue)/state"), as: net.alice
         ).requiring(status: 200..<300, path: "state")
         return try response.document().root.elements().map { event in
@@ -83,7 +83,7 @@ extension HistoryFixture {
 
     /// Writes Alice's room account data `type` on the server.
     func putRoomAccountData(_ type: String, content: JSONValue, in room: RoomId) async throws {
-        _ = try await net.instance.request(
+        _ = try await net.server.request(
             RawAdminRequest(
                 method: .put, path: "/_matrix/client/v3/user/\(alice.rawValue)/rooms/\(room.rawValue)/account_data/\(type)", body: content),
             as: net.alice

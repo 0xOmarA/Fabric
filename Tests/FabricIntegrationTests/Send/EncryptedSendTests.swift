@@ -22,7 +22,7 @@ struct EncryptedSendTests {
     /// decrypts it and the server holds it once.
     @Test(.engineGate(.shared), .timeLimit(.minutes(5)))
     func offlineEncryptedSendSurvives503AndKillWithIdenticalCiphertext() async throws {
-        try await EngineFixture.with(suite: "w71-c34") { fixture in
+        try await EngineFixture.with { fixture in
             // Arrange
             let bob = try await fixture.peer("bob")
             let room = try await fixture.sharedRoom(with: bob, encrypted: true)
@@ -69,7 +69,7 @@ struct EncryptedSendTests {
     /// transaction ID, nio decrypts it, and the session encrypted one message only (no second index used).
     @Test(.engineGate(.exclusive), .timeLimit(.minutes(5)))
     func ciphertextCommittedBeforeRelease() async throws {
-        try await EngineFixture.with(suite: "w71-a12", gate: .exclusive) { fixture in
+        try await EngineFixture.with(gate: .exclusive) { fixture in
             // Arrange
             let bob = try await fixture.peer("bob")
             let room = try await fixture.sharedRoom(with: bob, encrypted: true)
@@ -127,7 +127,7 @@ struct EncryptedSendTests {
     /// and resumes when the keychain unlocks.
     @Test(.engineGate(.shared), .timeLimit(.minutes(5)))
     func transmitWaitsForCustodyMirror() async throws {
-        try await EngineFixture.with(suite: "w71-mirror") { fixture in
+        try await EngineFixture.with { fixture in
             // Arrange
             let bob = try await fixture.peer("bob")
             let room = try await fixture.sharedRoom(with: bob, encrypted: true)
@@ -181,7 +181,7 @@ struct EncryptedSendTests {
     /// server holds one message with the edited text, no `m.replace` and no redaction.
     @Test(.engineGate(.shared), .timeLimit(.minutes(5)))
     func encryptedSendTypedWhileKeychainLockedStaysEditable() async throws {
-        try await EngineFixture.with(suite: "w71-locked") { fixture in
+        try await EngineFixture.with { fixture in
             // Arrange
             let bob = try await fixture.peer("bob")
             let room = try await fixture.sharedRoom(with: bob, encrypted: true)

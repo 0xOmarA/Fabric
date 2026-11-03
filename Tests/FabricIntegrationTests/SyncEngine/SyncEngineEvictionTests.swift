@@ -23,7 +23,7 @@ struct SyncEngineEvictionTests {
     /// and decrypts to what Bob sent, with the same inbound sessions and no key request.
     @Test(.engineGate(.shared), .timeLimit(.minutes(8)))
     func evictedRangePaginatesAgainAndDecryptsLocally() async throws {
-        try await EngineFixture.with(suite: "w123-evict", schema: .production) { fixture in
+        try await EngineFixture.with(schema: .production) { fixture in
             // Arrange
             let bob = try await fixture.peer("bob")
             let owner = try await fixture.acquire()

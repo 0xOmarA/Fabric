@@ -20,7 +20,7 @@ struct LedgerQuarantineIntegrationTests {
     /// `/messages` order; every placed event has exactly one candidate, and each mention notifies exactly once.
     @Test(.timeLimit(.minutes(6)))
     func quarantineGapFillBeforeNextBatchPlacesEveryEvent() async throws {
-        try await LedgerHistoryFixture.with(suite: "w72-quarantine-fill") { fixture in
+        try await LedgerHistoryFixture.with { fixture in
             // Arrange
             let limitedRoom = try await fixture.sharedRoom(name: "limited")
             let shortRoom = try await fixture.sharedRoom(name: "short")
@@ -74,7 +74,7 @@ struct LedgerQuarantineIntegrationTests {
     /// the counts are zero.
     @Test(.timeLimit(.minutes(5)))
     func readElsewhereInsideQuarantinedDeltaNotNotified() async throws {
-        try await LedgerHistoryFixture.with(suite: "w72-read-elsewhere") { fixture in
+        try await LedgerHistoryFixture.with { fixture in
             // Arrange
             let room = try await fixture.sharedRoom(name: "read elsewhere")
             try await fixture.syncer.sync(limit: 50)
@@ -105,7 +105,7 @@ struct LedgerQuarantineIntegrationTests {
     /// ID, its one work row keeps its intent, that one fill completes the room, and no work row is stranded.
     @Test(.timeLimit(.minutes(6)))
     func coalescingWhileGapFillQueuedOrInFlightKeepsOneFill() async throws {
-        try await LedgerHistoryFixture.with(suite: "w72-coalescing") { fixture in
+        try await LedgerHistoryFixture.with { fixture in
             // Arrange
             let queued = try await fixture.sharedRoom(name: "queued")
             let inFlight = try await fixture.sharedRoom(name: "in flight")

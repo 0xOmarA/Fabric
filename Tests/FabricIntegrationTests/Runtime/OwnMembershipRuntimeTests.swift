@@ -18,10 +18,10 @@ struct OwnMembershipRuntimeTests {
     /// room becomes joined; without the read it would stay an invite.
     @Test(.engineGate(.shared), .timeLimit(.minutes(4)))
     func joinMadeElsewhereBehindALazyServerIsReadBackAndJoined() async throws {
-        try await RuntimeScenario.with(time: .system, proxyClock: .virtual) { scenario in
+        try await RuntimeScenario.with(proxyClock: .virtual) { scenario in
             // Arrange
             let device = try await scenario.signIn("lazyjoin")
-            let bob = try await scenario.instance.registerUser(prefix: "bob")
+            let bob = try await scenario.server.registerUser(prefix: "bob")
             try await scenario.proxy.setProfiles([.lazyEverywhere])
             let runtime = try scenario.processRuntime()
             let running = Task { await runtime.run() }
@@ -68,7 +68,7 @@ struct OwnMembershipRuntimeTests {
 extension RuntimeScenario {
     /// Creates an unencrypted room as `creator` that invites `device`'s user, directly at the server; returns its ID.
     func lazyRoom(by creator: TestAccount, inviting device: RuntimeDevice) async throws -> RoomId {
-        let created = try await HarnessHTTP(baseURL: instance.baseURL).send(
+        let created = try await HarnessHTTP(baseURL: server.serverURL).send(
             RawAdminRequest(
                 method: .post, path: "/_matrix/client/v3/createRoom",
                 body: ["name": "lazy", "preset": "private_chat", "invite": [.string(device.user.userID.rawValue)]]),
@@ -79,14 +79,14 @@ extension RuntimeScenario {
 
     /// Joins `room` as `device`'s user, directly at the server, as another client of the user does.
     func join(_ room: RoomId, as device: RuntimeDevice) async throws {
-        _ = try await HarnessHTTP(baseURL: instance.baseURL).send(
+        _ = try await HarnessHTTP(baseURL: server.serverURL).send(
             RawAdminRequest(method: .post, path: "/_matrix/client/v3/rooms/\(Self.encoded(room))/join", body: [:]), bearer: device.user.accessToken
         ).requiring(status: 200..<300, path: "join")
     }
 
     /// Sends a text message of `body` into `room` as `sender`, directly at the server.
     func send(_ body: String, in room: RoomId, as sender: TestAccount) async throws {
-        _ = try await HarnessHTTP(baseURL: instance.baseURL).send(
+        _ = try await HarnessHTTP(baseURL: server.serverURL).send(
             RawAdminRequest(
                 method: .put, path: "/_matrix/client/v3/rooms/\(Self.encoded(room))/send/m.room.message/\(UUID().uuidString)",
                 body: ["msgtype": "m.text", "body": .string(body)]),

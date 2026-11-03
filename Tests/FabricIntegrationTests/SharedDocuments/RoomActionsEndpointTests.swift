@@ -32,7 +32,7 @@ struct RoomActionsEndpointTests {
     /// delete their tags; a removal of a tag the room does not hold sends no request.
     @Test(.engineGate(.shared))
     func roomActionsReachTheTagAndMarkerEndpoints() async throws {
-        try await RuntimeScenario.with(time: .system) { scenario in
+        try await RuntimeScenario.with { scenario in
             // Arrange
             let device = try await scenario.signIn("actions")
             let room = try await scenario.emojiRoom(as: device)
@@ -272,7 +272,7 @@ extension RuntimeScenario {
     /// `device`'s user's tags on `room` as tuwunel holds them, read straight from the server.
     func roomTags(of room: RoomId, as device: RuntimeDevice) async throws -> ServerRoomTags {
         let path = GetRoomTags(userId: device.user.userID, roomId: room).target
-        let response = try await instance.request(RawAdminRequest(method: .get, path: path), as: device.user)
+        let response = try await server.request(RawAdminRequest(method: .get, path: path), as: device.user)
         return ServerRoomTags(body: try JSONObject(json: try response.requiring(status: 200..<300, path: path).document().root))
     }
 

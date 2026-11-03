@@ -19,7 +19,7 @@ struct TypingTests {
     /// command: the stop is Fabric's request, not only the server's 10 s timeout).
     @Test(.engineGate(.shared), .timeLimit(.minutes(5)))
     func typingBehavesAgainstTuwunel() async throws {
-        try await EngineFixture.with(suite: "w61-typing") { fixture in
+        try await EngineFixture.with { fixture in
             // Arrange
             let bob = try await fixture.keyPeer("bob")
             let room = try await fixture.createRoom(name: "Typing", invite: [bob.account.userID])

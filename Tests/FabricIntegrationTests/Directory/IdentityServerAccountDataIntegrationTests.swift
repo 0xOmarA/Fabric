@@ -17,7 +17,7 @@ struct IdentityServerAccountDataIntegrationTests {
     /// the store as written, and turn the selection into that server and then `disabled`.
     @Test(.engineGate(.shared))
     func identityServerChoiceAndNullRoundTripThroughTuwunel() async throws {
-        try await LedgerEngine.with(suite: "w122-identity-server") { fixture in
+        try await LedgerEngine.with { fixture in
             // Arrange
             let owner = try await LedgerEngine.acquire(fixture)
             let editor = SharedDocumentEditor(account: fixture.alice, accountKey: fixture.net.account, sender: fixture.net.coordinator)

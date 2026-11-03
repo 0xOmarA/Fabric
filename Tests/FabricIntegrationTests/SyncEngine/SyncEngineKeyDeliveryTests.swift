@@ -24,7 +24,7 @@ struct SyncEngineKeyDeliveryTests {
     /// key's transaction. (Only Alice's two rooms are compared: tuwunel also puts her in its server-notices room.)
     @Test(.engineGate(.shared), .timeLimit(.minutes(5)))
     func lateKeyReordersAndHighlightsWithoutAnotherMessage() async throws {
-        try await EngineFixture.with(suite: "w61-latekey") { fixture in
+        try await EngineFixture.with { fixture in
             // Arrange
             let bob = try await fixture.keyPeer("bob")
             let alice = fixture.alice
@@ -75,7 +75,7 @@ struct SyncEngineKeyDeliveryTests {
     /// becomes `redecrypt_mark` work, and `e2ee.redecrypt` drains the other 200 events in two chunks of 100.
     @Test(.engineGate(.shared), .timeLimit(.minutes(15)))
     func fourHundredEventsUnlockedByOneResponseDecryptAtMostTwoHundredInline() async throws {
-        try await EngineFixture.with(suite: "w61-forwards") { fixture in
+        try await EngineFixture.with { fixture in
             // Arrange
             let bob = try await fixture.keyPeer("bob")
             let second = try await fixture.keyPeer(account: try await fixture.aliceSecondDevice())
@@ -139,7 +139,7 @@ struct SyncEngineKeyDeliveryTests {
     /// notifications with no recount pending, while an unmuted room's message counts one.
     @Test(.engineGate(.shared), .timeLimit(.minutes(5)))
     func roomsBeforeHeadBodyAppliesHeadFirst() async throws {
-        try await EngineFixture.with(suite: "w61-headfirst") { fixture in
+        try await EngineFixture.with { fixture in
             // Arrange
             let bob = try await fixture.keyPeer("bob")
             let alice = fixture.alice

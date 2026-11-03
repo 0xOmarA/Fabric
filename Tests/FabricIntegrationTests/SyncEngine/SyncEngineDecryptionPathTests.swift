@@ -22,7 +22,7 @@ struct SyncEngineDecryptionPathTests {
     /// `AccountRuntime.paginationController`; `LeasePaginationDecryptionTests` checks that wiring's sources.
     @Test(.engineGate(.shared), .timeLimit(.minutes(5)))
     func encryptedMessagesPagedIntoALimitedSyncGapDecrypt() async throws {
-        try await EngineFixture.with(suite: "fix-paged-decrypt") { fixture in
+        try await EngineFixture.with { fixture in
             // Arrange
             let bob = try await fixture.keyPeer("bob")
             let owner = try await fixture.acquire()
@@ -82,7 +82,7 @@ struct SyncEngineDecryptionPathTests {
     /// decrypted: it has neither a decrypted payload nor an undecryptable row, so no plaintext of it was written.
     @Test(.engineGate(.shared), .timeLimit(.minutes(5)))
     func syncDecryptsBundledReplyAndNeverARedactedMessage() async throws {
-        try await EngineFixture.with(suite: "fix-sync-decrypt") { fixture in
+        try await EngineFixture.with { fixture in
             // Arrange
             let bob = try await fixture.keyPeer("bob")
             let owner = try await fixture.acquire()

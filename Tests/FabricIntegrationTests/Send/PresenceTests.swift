@@ -20,7 +20,7 @@ struct PresenceTests {
     /// values back in turn, and the proxy saw exactly two presence `PUT`s, both answered 200.
     @Test(.engineGate(.shared), .timeLimit(.minutes(5)))
     func chosenPresenceIsPublishedAndReadBackFromTuwunel() async throws {
-        try await EngineFixture.with(suite: "w61-presence") { fixture in
+        try await EngineFixture.with { fixture in
             // Arrange
             let bob = try await fixture.keyPeer("bob")
             let room = try await fixture.createRoom(name: "Presence", invite: [bob.account.userID])

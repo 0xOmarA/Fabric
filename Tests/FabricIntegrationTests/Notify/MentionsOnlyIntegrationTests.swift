@@ -44,7 +44,7 @@ struct MentionsOnlyIntegrationTests {
     /// equals tuwunel's on the twin.
     @Test(.engineGate(.shared), .timeLimit(.minutes(6)))
     func mentionsOnlyEncryptedRoomMatchesTuwunelOnThePlaintextTwin() async throws {
-        try await LedgerEngine.with(suite: "w72-mentions-only") { fixture in
+        try await LedgerEngine.with { fixture in
             // Arrange
             let bob = try await fixture.peer("bob")
             let carol = try await fixture.peer("carol")

@@ -19,7 +19,7 @@ struct DirectInviteTests {
     /// Fabric accepts the direct invite through `sync.membership`; the join's recording queues the `m.direct` edit.
     @Test(.engineGate(.shared), .timeLimit(.minutes(5)))
     func acceptingDirectInviteListsTheRoomUnderTheInviter() async throws {
-        try await EngineFixture.with(suite: "w71-dm-accept") { fixture in
+        try await EngineFixture.with { fixture in
             // Arrange
             let bob = try await fixture.peer("bob")
             let room = try await bob.createDirectRoom(inviting: fixture.alice)
@@ -51,7 +51,7 @@ struct DirectInviteTests {
     /// invite and queues the same `m.direct` edit.
     @Test(.engineGate(.shared), .timeLimit(.minutes(5)))
     func directInviteAcceptedElsewhereIsListedFromSync() async throws {
-        try await EngineFixture.with(suite: "w71-dm-elsewhere") { fixture in
+        try await EngineFixture.with { fixture in
             // Arrange
             let bob = try await fixture.peer("bob")
             let room = try await bob.createDirectRoom(inviting: fixture.alice)

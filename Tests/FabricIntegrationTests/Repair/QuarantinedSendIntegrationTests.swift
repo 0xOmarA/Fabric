@@ -26,7 +26,7 @@ struct QuarantinedSendIntegrationTests {
     /// `notJoined`.
     @Test(.engineGate(.shared), .timeLimit(.minutes(5)))
     func faultInOneRoomQuarantinesItAndBlocksPlaintextUntilRepair() async throws {
-        try await EngineFixture.with(suite: "w52-c20-plaintext") { fixture in
+        try await EngineFixture.with { fixture in
             // Arrange
             let bob = try await fixture.peer("bob")
             let other = try await fixture.createRoom(name: "unaffected")

@@ -22,7 +22,7 @@ struct MarkedUnreadRuntimeTests {
     /// once its sync delivered it.
     @Test(.engineGate(.shared), .timeLimit(.minutes(4)))
     func markedUnreadPublishedThroughTheRuntimeFlipsOnServerAndReturnsThroughSync() async throws {
-        try await RuntimeScenario.with(time: .system) { scenario in
+        try await RuntimeScenario.with { scenario in
             // Arrange
             let first = try await scenario.signIn("marker")
             let second = try await scenario.signInAgain(first)
@@ -83,7 +83,7 @@ extension RuntimeScenario {
     /// when the server has none (404).
     func markedUnread(of room: RoomId, as device: RuntimeDevice) async throws -> JSONObject? {
         let path = GetAccountDataPerRoom(userId: device.user.userID, roomId: room, type: "m.marked_unread").target
-        let response = try await instance.request(RawAdminRequest(method: .get, path: path), as: device.user)
+        let response = try await server.request(RawAdminRequest(method: .get, path: path), as: device.user)
         guard response.status != 404 else {
             return nil
         }

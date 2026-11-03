@@ -37,11 +37,11 @@ struct EngineFixture: Sendable {
     /// the time limit started); otherwise the scenario fails at once with `EngineGateFailure` instead of waiting for
     /// the gate inside the limit.
     static func with(
-        suite: String, proxyClock: ProxyClock = .real, spill: SpillHandling = .memoryOnly, gate: GateMode = .shared,
+        proxyClock: ProxyClock = .real, spill: SpillHandling = .memoryOnly, gate: GateMode = .shared,
         schema: EngineSchema = .syncAndCrypto, body: @Sendable (EngineFixture) async throws -> Void
     ) async throws {
         try EngineTestGate.require(gate)
-        try await NetFixture.with(variant: InstanceVariant(suite: suite), proxyClock: proxyClock, spill: try spill.location()) { net in
+        try await NetFixture.with(proxyClock: proxyClock, spill: try spill.location()) { net in
             let fixture = try Self.make(net: net, root: try spill.root(), schema: schema)
             try await body(fixture)
         }
@@ -81,7 +81,7 @@ struct EngineFixture: Sendable {
                 ])
             body = .object(object)
         }
-        let response = try await net.instance.request(RawAdminRequest(method: .post, path: "/_matrix/client/v3/createRoom", body: body), as: net.alice)
+        let response = try await net.server.request(RawAdminRequest(method: .post, path: "/_matrix/client/v3/createRoom", body: body), as: net.alice)
             .requiring(status: 200..<300, path: "createRoom")
         return try RoomId(try response.document().root.decode(String.self, at: "room_id"))
     }
@@ -95,7 +95,7 @@ struct EngineFixture: Sendable {
     /// Sends a state event as Alice directly on the server.
     @discardableResult
     func sendState(_ type: String, key: String = "", content: JSONValue, to room: RoomId) async throws -> EventId {
-        let response = try await net.instance.request(
+        let response = try await net.server.request(
             RawAdminRequest(method: .put, path: "/_matrix/client/v3/rooms/\(room.rawValue)/state/\(type)/\(key)", body: content), as: net.alice
         ).requiring(status: 200..<300, path: "state")
         return try EventId(try response.document().root.decode(String.self, at: "event_id"))
@@ -103,7 +103,7 @@ struct EngineFixture: Sendable {
 
     /// Registers another user and starts a nio peer for them.
     func peer(_ prefix: String) async throws -> NioPeer {
-        try await NioPeer.start(account: try await net.instance.registerUser(prefix: prefix), homeserver: net.instance.baseURL)
+        try await NioPeer.start(account: try await net.server.registerUser(prefix: prefix), homeserver: net.server.serverURL)
     }
 
     /// The server's own order of `room`'s events, oldest first, paged with `/messages` as Alice.
@@ -115,7 +115,7 @@ struct EngineFixture: Sendable {
             if let from {
                 query["from"] = from
             }
-            let response = try await net.instance.request(
+            let response = try await net.server.request(
                 RawAdminRequest(method: .get, path: "/_matrix/client/v3/rooms/\(room.rawValue)/messages", query: query), as: net.alice
             ).requiring(status: 200..<300, path: "messages")
             let root = try response.document().root

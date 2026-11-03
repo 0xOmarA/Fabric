@@ -21,7 +21,7 @@ struct MembershipRetryTests {
     /// states `join`, not the requested `leave`, so the refusal stands and the intent fails.
     @Test(.engineGate(.shared), .timeLimit(.minutes(5)))
     func unbanOfMemberWhoIsNotBannedStillFails() async throws {
-        try await EngineFixture.with(suite: "w71-unban-refused") { fixture in
+        try await EngineFixture.with { fixture in
             // Arrange
             let bob = try await fixture.peer("bob")
             let room = try await fixture.createRoom(name: "Unban refused", encrypted: false, invite: [bob.account.userID])
@@ -54,7 +54,7 @@ struct MembershipRetryTests {
     /// store keeps the room joined, and the server still lists Alice.
     @Test(.engineGate(.shared), .timeLimit(.minutes(5)))
     func refusedOwnLeaveStaysJoined() async throws {
-        try await EngineFixture.with(suite: "w121-leave-refused") { fixture in
+        try await EngineFixture.with { fixture in
             // Arrange
             let room = try await fixture.createRoom(name: "Server Notices", encrypted: false)
             let setup = SendSetup(fixture, temporary: try TestScratch.newFolder(named: "plain"))

@@ -90,7 +90,7 @@ extension E2EEScenario {
     /// The Ed25519 key tuwunel lists for `account`'s device, asked by another user.
     func listedEd25519(of account: TestAccount) async throws -> String {
         let observer = try await register("observer")
-        let response = try await instance.request(
+        let response = try await server.request(
             RawAdminRequest(
                 method: .post, path: "/_matrix/client/v3/keys/query",
                 body: ["device_keys": [JSONKey(account.userID.rawValue): .array([])]]),

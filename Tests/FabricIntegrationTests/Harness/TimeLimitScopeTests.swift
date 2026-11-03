@@ -49,7 +49,7 @@ struct TimeLimitScopeTests {
 
         // Act
         let failure = await #expect(throws: EngineGateFailure.self) {
-            try await EngineFixture.with(suite: "ungated") { _ in bodyRan.raise() }
+            try await EngineFixture.with { _ in bodyRan.raise() }
         }
 
         // Assert
@@ -66,7 +66,7 @@ struct TimeLimitScopeTests {
 
         // Act
         let failure = await #expect(throws: EngineGateFailure.self) {
-            try await RuntimeScenario.with(time: .system) { _ in bodyRan.raise() }
+            try await RuntimeScenario.with { _ in bodyRan.raise() }
         }
 
         // Assert
@@ -82,7 +82,7 @@ struct TimeLimitScopeTests {
 
         // Act
         let failure = await #expect(throws: EngineGateFailure.self) {
-            try await EngineFixture.with(suite: "ungated-crash", gate: .exclusive) { _ in bodyRan.raise() }
+            try await EngineFixture.with(gate: .exclusive) { _ in bodyRan.raise() }
         }
 
         // Assert

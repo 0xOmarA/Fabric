@@ -21,10 +21,10 @@ struct HeldRoomRuntimeTests {
     /// stays a member's row throughout.
     @Test(.engineGate(.shared))
     func removalAndBanStayHeldAcrossRelaunchAndContinuityReset() async throws {
-        try await RuntimeScenario.with(time: .system) { scenario in
+        try await RuntimeScenario.with { scenario in
             // Arrange
             let device = try await scenario.signIn("held")
-            let bob = try await NioPeer.start(account: try await scenario.instance.registerUser(prefix: "bob"), homeserver: scenario.instance.baseURL)
+            let bob = try await NioPeer.start(account: try await scenario.server.registerUser(prefix: "bob"), homeserver: scenario.server.serverURL)
             let me = device.user.userID
             let kicked = try await bob.createRoom(name: "Kicked", invite: [me])
             let banned = try await bob.createRoom(name: "Banned", invite: [me])
@@ -91,10 +91,10 @@ struct HeldRoomRuntimeTests {
     /// removal (reason "spam") and the ban are held, while a room the user left themselves never enters the store.
     @Test(.engineGate(.shared))
     func newStoreLearnsHeldRoomsThroughIncludeLeave() async throws {
-        try await RuntimeScenario.with(time: .system) { scenario in
+        try await RuntimeScenario.with { scenario in
             // Arrange
             let device = try await scenario.signIn("fresh")
-            let bob = try await NioPeer.start(account: try await scenario.instance.registerUser(prefix: "bob"), homeserver: scenario.instance.baseURL)
+            let bob = try await NioPeer.start(account: try await scenario.server.registerUser(prefix: "bob"), homeserver: scenario.server.serverURL)
             let me = device.user.userID
             let kicked = try await bob.createRoom(name: "Kicked", invite: [me])
             let banned = try await bob.createRoom(name: "Banned", invite: [me])
@@ -131,17 +131,17 @@ struct HeldRoomRuntimeTests {
     /// neither is held.
     @Test(.engineGate(.shared))
     func ownLeaveAndLeaveFromAnotherDeviceDropTheRoom() async throws {
-        try await RuntimeScenario.with(time: .system) { scenario in
+        try await RuntimeScenario.with { scenario in
             // Arrange
             let device = try await scenario.signIn("leaver")
-            let bob = try await NioPeer.start(account: try await scenario.instance.registerUser(prefix: "bob"), homeserver: scenario.instance.baseURL)
+            let bob = try await NioPeer.start(account: try await scenario.server.registerUser(prefix: "bob"), homeserver: scenario.server.serverURL)
             let me = device.user.userID
             let here = try await bob.createRoom(name: "Here", invite: [me])
             let elsewhere = try await bob.createRoom(name: "Elsewhere", invite: [me])
             for room in [here, elsewhere] {
                 try await scenario.join(room, as: device)
             }
-            let other = try await NioPeer.start(account: try await scenario.secondSession(of: device), homeserver: scenario.instance.baseURL)
+            let other = try await NioPeer.start(account: try await scenario.secondSession(of: device), homeserver: scenario.server.serverURL)
             let run = try await HeldRoomRun.start(scenario, owning: device)
             _ = try await run.until("both rooms joined") { snapshot throws(StoreFailure) in
                 try HeldView.read([here, elsewhere], account: me, in: snapshot).listed.count == 2 ? true : nil
@@ -171,10 +171,10 @@ struct HeldRoomRuntimeTests {
     /// An unban turns a held ban into a held removal, and a new invite turns a held removal into an invite row.
     @Test(.engineGate(.shared))
     func unbanMakesItRemovedAndAnInviteMakesItAnInvite() async throws {
-        try await RuntimeScenario.with(time: .system) { scenario in
+        try await RuntimeScenario.with { scenario in
             // Arrange
             let device = try await scenario.signIn("unban")
-            let bob = try await NioPeer.start(account: try await scenario.instance.registerUser(prefix: "bob"), homeserver: scenario.instance.baseURL)
+            let bob = try await NioPeer.start(account: try await scenario.server.registerUser(prefix: "bob"), homeserver: scenario.server.serverURL)
             let me = device.user.userID
             let banned = try await bob.createRoom(name: "Banned", invite: [me])
             let kicked = try await bob.createRoom(name: "Kicked", invite: [me])
@@ -225,10 +225,10 @@ struct HeldRoomRuntimeTests {
     /// whose recorded opening shows that the importer, which imports in arrival order, has imported the removal.
     @Test(.engineGate(.shared))
     func removeFromListSendsNothingAndTheRoomStaysGoneAfterRelaunch() async throws {
-        try await RuntimeScenario.with(time: .system) { scenario in
+        try await RuntimeScenario.with { scenario in
             // Arrange
             let device = try await scenario.signIn("remover")
-            let bob = try await NioPeer.start(account: try await scenario.instance.registerUser(prefix: "bob"), homeserver: scenario.instance.baseURL)
+            let bob = try await NioPeer.start(account: try await scenario.server.registerUser(prefix: "bob"), homeserver: scenario.server.serverURL)
             let me = device.user.userID
             let kicked = try await bob.createRoom(name: "Kicked", invite: [me])
             try await scenario.join(kicked, as: device)
@@ -276,10 +276,10 @@ struct HeldRoomRuntimeTests {
     /// reset from the store alone, while a new device of the user learns no held room.
     @Test(.engineGate(.shared))
     func forcedForgetServerKeepsHeldRoomsOnlyInTheStore() async throws {
-        try await RuntimeScenario.with(time: .system) { scenario in
+        try await RuntimeScenario.with { scenario in
             // Arrange
             let device = try await scenario.signIn("forced")
-            let bob = try await NioPeer.start(account: try await scenario.instance.registerUser(prefix: "bob"), homeserver: scenario.instance.baseURL)
+            let bob = try await NioPeer.start(account: try await scenario.server.registerUser(prefix: "bob"), homeserver: scenario.server.serverURL)
             let me = device.user.userID
             _ = try await scenario.proxy.addRule(
                 ProxyMatch(path: "^/_matrix/client/v3/capabilities$"),

@@ -21,12 +21,12 @@ struct AliasAndDirectoryTests {
     /// server gave), and removing it leaves nothing to resolve.
     @Test(.engineGate(.shared), .timeLimit(.minutes(4)))
     func directoryBehavesAgainstTuwunel() async throws {
-        try await EngineFixture.with(suite: "w122-directory") { fixture in
+        try await EngineFixture.with { fixture in
             // Arrange
             let owner = try await AdminOwner.acquire(fixture, setup: SendSetup(fixture, temporary: try TestScratch.newFolder(named: "plain")))
             let room = try await fixture.createRoom(name: "Plans")
             let other = try await fixture.createRoom(name: "Other")
-            let alias = try RoomAlias("#plans:\(fixture.net.instance.serverName)")
+            let alias = try RoomAlias("#plans:\(fixture.net.server.serverName)")
             let reader = DirectoryReader(device: owner.own, sender: fixture.net.coordinator)
             let unknown = try ErrorCode("M_UNKNOWN")
 
@@ -50,7 +50,7 @@ struct AliasAndDirectoryTests {
             // Assert
             #expect(outcome.published == .succeeded)
             #expect(outcome.resolved.room == room)
-            #expect(outcome.resolved.servers == [try ServerName(fixture.net.instance.serverName)])
+            #expect(outcome.resolved.servers == [try ServerName(fixture.net.server.serverName)])
             #expect(outcome.aliases == [alias])
             #expect(outcome.again == .succeeded)
             #expect(outcome.clashed == .failed)
@@ -64,7 +64,7 @@ struct AliasAndDirectoryTests {
     /// continue by token, and leaves them when it is unlisted; the room's own visibility reads back as set.
     @Test(.engineGate(.shared), .timeLimit(.minutes(4)))
     func listPublicRoomsBehavesAgainstTuwunel() async throws {
-        try await EngineFixture.with(suite: "w122-public-rooms") { fixture in
+        try await EngineFixture.with { fixture in
             // Arrange
             let owner = try await AdminOwner.acquire(fixture, setup: SendSetup(fixture, temporary: try TestScratch.newFolder(named: "plain")))
             let first = try await fixture.createRoom(name: "Needle Haystack One")

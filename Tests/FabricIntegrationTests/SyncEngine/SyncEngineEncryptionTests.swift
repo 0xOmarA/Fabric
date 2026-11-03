@@ -24,7 +24,7 @@ struct SyncEngineEncryptionTests {
             if: HarnessEnvironment.current.profileSweep.runs(.lazyEverywhere),
             "it counts the members the stream delivers, which a lazy server withholds; Fabric then fetches them on demand"))
     func carolJoinedDuringGapDecryptsFirstMessageAfterReconnect() async throws {
-        try await EngineFixture.with(suite: "w61-carol") { fixture in
+        try await EngineFixture.with { fixture in
             // Arrange
             let bob = try await fixture.peer("bob")
             let carol = try await fixture.peer("carol")
@@ -65,7 +65,7 @@ struct SyncEngineEncryptionTests {
             if: HarnessEnvironment.current.profileSweep.runs(.lazyEverywhere),
             "it expects the stream's member list to stay complete, which a lazy server prevents; the list then reads partial"))
     func incrementalBatchAfterGapKeepsMemberCoverageComplete() async throws {
-        try await EngineFixture.with(suite: "w61-coverage") { fixture in
+        try await EngineFixture.with { fixture in
             // Arrange
             let bob = try await fixture.peer("bob")
             let dave = try await fixture.peer("dave")
@@ -85,7 +85,7 @@ struct SyncEngineEncryptionTests {
             try await owner.syncOnce { snapshot throws(StoreFailure) in try EngineProbes.placed(last, in: room, snapshot) }
             let coverage = try await owner.read { snapshot throws(StoreFailure) in try EngineProbes.coverage(of: room, snapshot) }
             let members = try await owner.read { snapshot throws(StoreFailure) in try EngineProbes.joinedMembers(of: room, snapshot) }
-            let server = try await fixture.net.instance.request(
+            let server = try await fixture.net.server.request(
                 RawAdminRequest(method: .get, path: "/_matrix/client/v3/rooms/\(room.rawValue)/joined_members"), as: fixture.net.alice
             ).requiring(status: 200..<300, path: "joined_members").document().root.member("joined").members().count
             await bob.stop()
@@ -104,7 +104,7 @@ struct SyncEngineEncryptionTests {
     /// encrypted.
     @Test(.engineGate(.shared), .timeLimit(.minutes(4)))
     func redactedOriginalHidesEditEverywhereAndKeepsEncryption() async throws {
-        try await EngineFixture.with(suite: "w61-redacted-edit") { fixture in
+        try await EngineFixture.with { fixture in
             // Arrange
             let bob = try await fixture.peer("bob")
             let owner = try await fixture.acquire()

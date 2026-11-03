@@ -23,7 +23,7 @@ struct MediaIntegrationTests {
     /// encrypted.
     @Test(.timeLimit(.minutes(2)))
     func everyMediaSurfaceUsesAuthenticatedEndpoints() async throws {
-        try await MediaFixture.with(variant: InstanceVariant(suite: "media-auth", previews: .localFixtures)) { media in
+        try await MediaFixture.with(configuration: ServerConfiguration(previews: .localFixtures)) { media in
             // Arrange
             let png = generatedPNG(width: 300, height: 200)
             let uri = try await media.upload(png, contentType: "image/png")
@@ -101,7 +101,7 @@ struct MediaIntegrationTests {
     /// is written anywhere, while an intact nio upload opens.
     @Test(.timeLimit(.minutes(2)))
     func corruptedAttachmentShowsHashMismatch() async throws {
-        try await MediaFixture.with(variant: InstanceVariant(suite: "media-hash")) { media in
+        try await MediaFixture.with { media in
             // Arrange
             let nio = try await media.startNio()
             let corrupted = try await media.nioEncryptedUpload(nio, generatedPNG(width: 40, height: 40), flip: 100)
@@ -134,7 +134,7 @@ struct MediaIntegrationTests {
         let volumeRoot = try TestScratch.newFolder(named: "disk")
         let disk = try DiskImage.create(in: volumeRoot)
         defer { disk.detach() }
-        try await MediaFixture.with(variant: InstanceVariant(suite: "media-full"), cacheFolder: disk.mountPoint) { media in
+        try await MediaFixture.with(cacheFolder: disk.mountPoint) { media in
             // Arrange
             let store = disk.mountPoint.appending(path: "accounts/k/store.sqlite")
             try FileManager.default.createDirectory(at: store.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -179,7 +179,7 @@ struct MediaIntegrationTests {
     /// request, whatever links they hold; the same links in an unencrypted room make exactly one.
     @Test(.timeLimit(.minutes(2)))
     func encryptedRoomMakesNoPreviewRequests() async throws {
-        try await MediaFixture.with(variant: InstanceVariant(suite: "media-preview", previews: .localFixtures)) { media in
+        try await MediaFixture.with(configuration: ServerConfiguration(previews: .localFixtures)) { media in
             // Arrange
             let site = media.scratch.appending(path: "site", directoryHint: .isDirectory)
             try FileManager.default.createDirectory(at: site, withIntermediateDirectories: true)

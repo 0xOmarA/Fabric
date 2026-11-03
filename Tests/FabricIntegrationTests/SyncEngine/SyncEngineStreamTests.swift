@@ -17,7 +17,7 @@ struct SyncEngineStreamTests {
     /// through incremental requests, every one carrying `since`, in tuwunel's order.
     @Test(.engineGate(.shared), .timeLimit(.minutes(3)))
     func skeletonInitializesAndIncrementalsFollowServerOrder() async throws {
-        try await EngineFixture.with(suite: "w61-stream") { fixture in
+        try await EngineFixture.with { fixture in
             // Arrange
             let room = try await fixture.createRoom(name: "Stream")
             let owner = try await fixture.acquire()
@@ -47,7 +47,7 @@ struct SyncEngineStreamTests {
     /// request carries `since`, and the stored position never goes back to awaiting a skeleton.
     @Test(.engineGate(.shared), .timeLimit(.minutes(5)))
     func fiftyRestartsAlwaysCarrySince() async throws {
-        try await EngineFixture.with(suite: "w61-restarts") { fixture in
+        try await EngineFixture.with { fixture in
             // Arrange
             let room = try await fixture.createRoom(name: "Restarts")
             let owner = try await fixture.acquire()

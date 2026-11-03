@@ -24,7 +24,7 @@ struct ScenarioAuditTests {
 
         // Act
         try await ScenarioAudit.$reporting.withValue(.collecting(findings)) {
-            try await EngineFixture.with(suite: "bb-a9-drift") { fixture in
+            try await EngineFixture.with { fixture in
                 let room = try await fixture.createRoom(name: "Drift")
                 let event = try await fixture.send("counted", to: room)
                 let owner = try await fixture.acquire()
@@ -54,7 +54,7 @@ struct ScenarioAuditTests {
 
         // Act
         try await ScenarioAudit.$reporting.withValue(.collecting(findings)) {
-            try await EngineFixture.with(suite: "bb-a9-recount") { fixture in
+            try await EngineFixture.with { fixture in
                 let bob = try await fixture.keyPeer("bob")
                 let owner = try await fixture.acquire()
                 let room = try await fixture.sharedRoom(with: bob, encrypted: false)

@@ -22,7 +22,7 @@ struct RateLimitIntegrationTests {
     /// and W13.1's).
     @Test(.timeLimit(.minutes(3)))
     func rateLimitPausesOperationAndHonoursRetryAfter() async throws {
-        try await NetFixture.with(variant: InstanceVariant(suite: "net-ratelimit", media: .createRateLimited)) { fixture in
+        try await NetFixture.with(configuration: ServerConfiguration(media: .createRateLimited)) { fixture in
             // Arrange
             let created = await netOutcome { () throws(NetworkFailure) in
                 try await fixture.coordinator.send(CreateContent(), scope: fixture.scope, options: fixture.options())
@@ -57,12 +57,12 @@ struct RateLimitIntegrationTests {
             }
             try await Task.sleep(for: .milliseconds(1_500))
             let duringPause = try await fixture.proxy.counters().requests
-            try await fixture.advance(by: .seconds(5), step: .milliseconds(100))
+            await fixture.advance(by: .seconds(5), step: .milliseconds(100))
             let createAfterPause = await pausedCreate
-            try await fixture.advance(by: .seconds(15), step: .milliseconds(500))
+            await fixture.advance(by: .seconds(15), step: .milliseconds(500))
             let profileAfterPause = await pausedProfile
             let beforeIdle = try await fixture.proxy.log().count
-            try await fixture.advance(by: .seconds(600), step: .seconds(5))
+            await fixture.advance(by: .seconds(600), step: .seconds(5))
             try await Task.sleep(for: .milliseconds(300))
             let afterIdle = try await fixture.proxy.log().count
 
@@ -87,7 +87,7 @@ struct RateLimitIntegrationTests {
     /// bound failing on a loaded machine (1.16 s) with nothing held.
     @Test(.timeLimit(.minutes(2)))
     func joinRateLimitDoesNotDelayMessageSends() async throws {
-        try await NetFixture.with(variant: InstanceVariant(suite: "net-join")) { fixture in
+        try await NetFixture.with { fixture in
             // Arrange
             let joinTarget = try await fixture.createRoom(name: "Space child")
             let chat = try await fixture.createRoom(name: "Chat")
@@ -117,10 +117,10 @@ struct RateLimitIntegrationTests {
             let sends = [await message.networkFailure, await receipt.networkFailure]
             let clockAfterSends = fixture.clocks.continuous.now
             let joinsDuringPause = Self.count(try await fixture.proxy.counters().requests, "POST /_matrix/client/v3/rooms/", suffix: "/join")
-            try await fixture.advance(by: .seconds(29), step: .seconds(1))
+            await fixture.advance(by: .seconds(29), step: .seconds(1))
             try await Task.sleep(for: .milliseconds(200))
             let joinsBeforeDelay = Self.count(try await fixture.proxy.counters().requests, "POST /_matrix/client/v3/rooms/", suffix: "/join")
-            try await fixture.advance(by: .seconds(1), step: .milliseconds(100))
+            await fixture.advance(by: .seconds(1), step: .milliseconds(100))
             let joined = await secondJoin
 
             // Assert

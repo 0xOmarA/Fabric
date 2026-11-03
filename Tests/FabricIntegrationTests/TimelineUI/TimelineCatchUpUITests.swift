@@ -17,7 +17,7 @@ struct TimelineCatchUpUITests {
     /// it page by page, every window shown on the way holds runs of the server's order separated only by gap rows,
     /// and at the end the window shows the room from its start with no gap and the store holds the server's order.
     @Test(.timeLimit(.minutes(10))) func catchUpOf500MessagesShowsLatestWithGapThenFillsInOrder() async throws {
-        try await HistoryFixture.with(suite: "w112-catchup") { fixture in
+        try await HistoryFixture.with { fixture in
             // Arrange
             let room = try await fixture.sharedRoom(name: "catch-up")
             try await fixture.bobSends(3, prefix: "before", in: room)

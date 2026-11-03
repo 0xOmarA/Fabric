@@ -9,15 +9,17 @@ import Foundation
 import Testing
 
 /// The generated endpoints against a real tuwunel: the requests FabricAPI builds are accepted, and the
-/// answers decode into FabricAPI's typed models. The counterpart is the server, never Fabric itself.
+/// answers decode into FabricAPI's typed models. The counterpart is the server, never Fabric itself: each test is a
+/// tenant of the test process's shared server of its configuration (`ScenarioServer`), with users of its own, and
+/// names what other tenants can see (an alias) with its tenant's name.
 @Suite(.scratchDirectory)
 struct EndpointBehaviourTests {
     /// The discovery machine runs against the server: `/versions` first, then the sign-in probes in
     /// parallel, and it ends with a legacy profile whose flows offer a password login.
     @Test func discoveryMachineBehavesAgainstTuwunel() async throws {
-        try await TuwunelInstance.withInstance(InstanceVariant(suite: "api-discovery")) { instance in
+        try await ScenarioServer.with(.standard) { server, _ in
             // Arrange
-            let executor = try EndpointExecutor(instance: instance)
+            let executor = try EndpointExecutor(server: server)
             var machine = DiscoveryMachine(input: .url(executor.homeserver))
 
             // Act
@@ -52,10 +54,10 @@ struct EndpointBehaviourTests {
     /// same event), state, history, members, tags, account data, receipts, profile, push rules, typing,
     /// redaction and a sync, each answer decoded into its model.
     @Test func roomEndpointsBehaveAgainstTuwunel() async throws {
-        try await TuwunelInstance.withInstance(InstanceVariant(suite: "api-rooms")) { instance in
+        try await ScenarioServer.with(.standard) { server, _ in
             // Arrange
-            let alice = try await instance.registerUser(prefix: "alice")
-            let executor = try EndpointExecutor(instance: instance)
+            let alice = try await server.registerUser(prefix: "alice")
+            let executor = try EndpointExecutor(server: server)
             let content = JSONObject(members: [JSONObject.Member(key: "msgtype", value: "m.text"), JSONObject.Member(key: "body", value: "hello from fabric")])
 
             // Act
@@ -123,10 +125,10 @@ struct EndpointBehaviourTests {
     /// UIA exchange of the model: the 401 decodes into a challenge, the planner picks the password stage, a
     /// wrong password is rejected with the stage error, and the right one completes the deletion.
     @Test func loginAndUiaBehaveAgainstTuwunel() async throws {
-        try await TuwunelInstance.withInstance(InstanceVariant(suite: "api-uia")) { instance in
+        try await ScenarioServer.with(.standard) { server, _ in
             // Arrange
-            let alice = try await instance.registerUser(prefix: "alice")
-            let executor = try EndpointExecutor(instance: instance)
+            let alice = try await server.registerUser(prefix: "alice")
+            let executor = try EndpointExecutor(server: server)
             let identifier = UserIdentifier.user(alice.userID.rawValue)
 
             // Act
@@ -170,10 +172,10 @@ struct EndpointBehaviourTests {
     /// authenticated download that returns the same bytes with the declared type, the direct upload and the
     /// upload limit.
     @Test func mediaEndpointsBehaveAgainstTuwunel() async throws {
-        try await TuwunelInstance.withInstance(InstanceVariant(suite: "api-media")) { instance in
+        try await ScenarioServer.with(.standard) { server, _ in
             // Arrange
-            let alice = try await instance.registerUser(prefix: "alice")
-            let executor = try EndpointExecutor(instance: instance)
+            let alice = try await server.registerUser(prefix: "alice")
+            let executor = try EndpointExecutor(server: server)
             let locator = MediaLocator(generation: .authenticated)
             let bytes = Data((0..<4096).map { UInt8(truncatingIfNeeded: $0 &* 31) })
             let file = try TestScratch.newFolder(named: "api").appending(path: "blob.bin", directoryHint: .notDirectory)
@@ -202,20 +204,22 @@ struct EndpointBehaviourTests {
         }
     }
 
-    /// Error answers decode into typed kinds: a missing alias is `M_NOT_FOUND`, a token the server does not
+    /// Error answers decode into typed kinds: a missing alias (the tenant's own name, which no test creates) is
+    /// `M_NOT_FOUND`, a token the server does not
     /// know is `M_UNKNOWN_TOKEN` with the default `soft_logout`, and a send to a room the user is not in is
     /// `M_FORBIDDEN`.
     @Test func errorAnswersBehaveAgainstTuwunel() async throws {
-        try await TuwunelInstance.withInstance(InstanceVariant(suite: "api-errors")) { instance in
+        try await ScenarioServer.with(.standard) { server, _ in
             // Arrange
-            let alice = try await instance.registerUser(prefix: "alice")
-            let bob = try await instance.registerUser(prefix: "bob")
-            let executor = try EndpointExecutor(instance: instance)
+            let alice = try await server.registerUser(prefix: "alice")
+            let bob = try await server.registerUser(prefix: "bob")
+            let executor = try EndpointExecutor(server: server)
             let bogus = TestAccount(userID: alice.userID, deviceID: alice.deviceID, accessToken: "not-a-token", password: "")
             let bobsRoom = try await executor.expect(CreateRoom(request: CreateRoomRequest(preset: .privateChat)), as: bob).roomId
 
             // Act
-            let missing = try await executor.send(GetRoomIdByAlias(roomAlias: try RoomAlias("#nowhere:fabric.test")), as: alice)
+            let missing = try await executor.send(
+                GetRoomIdByAlias(roomAlias: try RoomAlias("#\(server.name("nowhere")):\(server.serverName)")), as: alice)
             let unknownToken = try await executor.send(GetTokenOwner(), as: bogus)
             let stranger = try await executor.send(
                 SendMessage(
@@ -233,14 +237,58 @@ struct EndpointBehaviourTests {
         }
     }
 
+    /// Refresh tokens through the typed models: a login that asks for one gets a token pair with its lifetime, the
+    /// refresh endpoint answers at once with a rotated pair whose access token works and the old one's does not
+    /// (tuwunel's own rotation, no lifetime waited for), and a token past its lifetime is `M_UNKNOWN_TOKEN` with
+    /// `soft_logout` as the server words it, here the proxy listener's emulation of tuwunel's answer
+    /// (`FaultProxy.expireAccessToken`), which `/refresh` passes as the spec exempts it.
+    @Test func refreshRotationAndProxyExpiryBehaveAgainstTuwunel() async throws {
+        let tokens = TokenPolicy.shortLived(access: .seconds(3_600), refresh: .seconds(3_600), grace: .zero, expiredRefresh: .softLogout)
+        try await ScenarioServer.with(ServerConfiguration(tokens: tokens), proxyClock: .virtual) { server, proxy in
+            // Arrange
+            let alice = try await server.registerUser(prefix: "alice")
+            let executor = try EndpointExecutor(base: proxy.url)
+            let login = try await executor.expect(
+                Login(
+                    request: LoginRequest(
+                        type: .password, identifier: .user(alice.userID.rawValue), password: Passphrase(alice.password), refreshToken: true)))
+            let session = TestAccount(
+                userID: login.userId, deviceID: login.deviceId, accessToken: login.accessToken.revealForAuthorizationHeader(), password: "")
+            let fresh = try await executor.send(GetTokenOwner(), as: session)
+
+            // Act
+            try await proxy.expireAccessToken(session.accessToken, logout: .soft)
+            let expired = try await executor.send(GetTokenOwner(), as: session)
+            let refreshed = try await executor.expect(Refresh(request: RefreshRequest(refreshToken: try #require(login.refreshToken))))
+            let rotated = TestAccount(
+                userID: login.userId, deviceID: login.deviceId, accessToken: refreshed.accessToken.revealForAuthorizationHeader(), password: "")
+            let after = try await executor.send(GetTokenOwner(), as: rotated)
+            let replaced = try await HarnessHTTP(baseURL: server.serverURL).send(
+                RawAdminRequest(method: .get, path: "/_matrix/client/v3/account/whoami"), bearer: session.accessToken)
+
+            // Assert
+            #expect(login.expiresInMs.map { $0 > 0 && $0 <= 3_600_000 } == true)
+            #expect(login.refreshToken != nil)
+            #expect(fresh.response.status == 200)
+            #expect(expired.response.status == 401)
+            #expect(try expired.errorBody().kind == .unknownToken(.soft))
+            #expect(refreshed.accessToken != login.accessToken)
+            #expect(refreshed.refreshToken != login.refreshToken)
+            #expect(refreshed.expiresInMs.map { $0 > 0 } == true)
+            #expect(after.response.status == 200)
+            #expect(try GetTokenOwner.decode(after.response).userId == alice.userID)
+            #expect(replaced.status == 401)
+        }
+    }
+
     /// The OAuth models against tuwunel's native OAuth server: discovery ends with OAuth metadata, Fabric's
     /// client metadata registers, the device grant answers a code that is pending until the user approves,
     /// a refresh token the server never issued is `invalid_grant`, and the authorisation URL of an attempt
     /// is accepted by the authorisation endpoint.
     @Test func oauthEndpointsBehaveAgainstTuwunel() async throws {
-        try await TuwunelInstance.withInstance(InstanceVariant(suite: "api-oauth", listening: .reserved, oauth: .native)) { instance in
+        try await ScenarioServer.with(ServerConfiguration(listening: .reserved, oauth: .native)) { server, _ in
             // Arrange
-            let executor = try EndpointExecutor(instance: instance)
+            let executor = try EndpointExecutor(server: server)
             var machine = DiscoveryMachine(input: .url(executor.homeserver))
             var step = machine.start()
             var outcome: DiscoveryOutcome?

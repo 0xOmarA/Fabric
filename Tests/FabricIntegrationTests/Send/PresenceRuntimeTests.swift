@@ -28,7 +28,7 @@ struct PresenceRuntimeTests {
     /// `unavailable`.
     @Test(.engineGate(.shared), .timeLimit(.minutes(4)))
     func chosenPresenceSubmittedToTheRuntimeIsPutToTuwunel() async throws {
-        try await RuntimeScenario.with(time: .system) { scenario in
+        try await RuntimeScenario.with { scenario in
             // Arrange
             let device = try await scenario.signIn("presence")
             try await scenario.swallowContinuations()
@@ -98,14 +98,14 @@ extension RuntimeScenario {
     /// The rooms `device`'s user has joined, as tuwunel lists them.
     func joinedRooms(of device: RuntimeDevice) async throws -> [RoomId] {
         let path = "/_matrix/client/v3/joined_rooms"
-        return try await instance.request(RawAdminRequest(method: .get, path: path), as: device.user)
+        return try await server.request(RawAdminRequest(method: .get, path: path), as: device.user)
             .requiring(status: 200..<300, path: path).document().root.decode([String].self, at: "joined_rooms").map { try RoomId($0) }
     }
 
     /// `device`'s user's presence as tuwunel reports it to that user, read straight from the server.
     func presence(of device: RuntimeDevice) async throws -> String {
         let path = GetPresence(userId: device.user.userID).target
-        return try await instance.request(RawAdminRequest(method: .get, path: path), as: device.user)
+        return try await server.request(RawAdminRequest(method: .get, path: path), as: device.user)
             .requiring(status: 200..<300, path: path).document().root.decode(String.self, at: "presence")
     }
 

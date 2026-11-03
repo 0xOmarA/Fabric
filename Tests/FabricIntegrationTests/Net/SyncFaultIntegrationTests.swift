@@ -16,7 +16,7 @@ struct SyncFaultIntegrationTests {
     /// the message alice sent meanwhile.
     @Test(.timeLimit(.minutes(2)))
     func errorSequence503HtmlRateLimitMalformedJsonKeepsSyncing() async throws {
-        try await NetFixture.with(variant: InstanceVariant(suite: "net-errors")) { fixture in
+        try await NetFixture.with { fixture in
             // Arrange
             let room = try await fixture.createRoom(name: "Errors")
             let since = try await EpochIntegrationTests.initialSync(fixture)
@@ -32,7 +32,7 @@ struct SyncFaultIntegrationTests {
             for fault in faults {
                 try await fixture.proxy.addRule(sync, fault, times: 1)
                 outcomes.append(await Self.poll(fixture, since: since))
-                try await fixture.advance(by: .seconds(2), step: .milliseconds(100))
+                await fixture.advance(by: .seconds(2), step: .milliseconds(100))
             }
             let eventId = try await fixture.sendText("after the faults", to: room)
             let final = await Self.poll(fixture, since: since)

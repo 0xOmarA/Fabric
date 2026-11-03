@@ -19,7 +19,7 @@ struct SendEchoBudgetTests {
     /// reaches the store's outgoing row afterwards.
     @Test(.engineGate(.shared), .timeLimit(.minutes(8)))
     func echoWithin100msDuring300RoomCatchUp() async throws {
-        try await EngineFixture.with(suite: "w71-echo") { fixture in
+        try await EngineFixture.with { fixture in
             // Arrange
             var rooms: [RoomId] = []
             for index in 0..<300 {

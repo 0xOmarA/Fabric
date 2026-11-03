@@ -18,7 +18,7 @@ struct SyncEngineIslandTests {
     /// two neighbouring events of main skip a server event without a gap between them (no gapless hole).
     @Test(.engineGate(.shared), .timeLimit(.minutes(4)))
     func heldSyncPermalinkIslandIsSplicedIntoMain() async throws {
-        try await EngineFixture.with(suite: "w61-island") { fixture in
+        try await EngineFixture.with { fixture in
             // Arrange
             let bob = try await fixture.peer("bob")
             let owner = try await fixture.acquire()

@@ -17,7 +17,7 @@ struct ReplyQuoteIntegrationTests {
     /// The reply's row first quotes a loading placeholder, then Bob's message as tuwunel holds it; the target is asked
     /// for once and stays out of the timeline's rows.
     @Test func replyToUnstoredMessageFetchesItFromTuwunelAndTheQuoteResolves() async throws {
-        try await HistoryFixture.with(suite: "w102-replyquote") { fixture in
+        try await HistoryFixture.with { fixture in
             // Arrange
             let room = try await fixture.sharedRoom(name: "reply quote")
             let target = try await fixture.bob.sendText("lunch at noon?", to: room)

@@ -13,7 +13,7 @@ struct CatchUpPresentationBudgetTests {
     /// unavailable for more than 50 ms, and the list ends showing every room's missed message.
     @Test(.engineGate(.shared), .timeLimit(.minutes(10)))
     func catchUpKeepsEveryMainActorIntervalUnderFiftyMilliseconds() async throws {
-        try await RuntimeScenario.with(time: .system) { scenario in
+        try await RuntimeScenario.with { scenario in
             // Arrange
             let budget = Duration.milliseconds(50)
 

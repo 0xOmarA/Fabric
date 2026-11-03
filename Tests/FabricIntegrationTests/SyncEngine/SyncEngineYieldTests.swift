@@ -22,7 +22,7 @@ struct SyncEngineYieldTests {
     /// returns within a second, the stored position is unchanged and no further request is issued.
     @Test(.engineGate(.shared), .timeLimit(.minutes(3)))
     func yieldBeforeFirstByteCancelsAtOnce() async throws {
-        try await EngineFixture.with(suite: "w61-yield-idle") { fixture in
+        try await EngineFixture.with { fixture in
             // Arrange
             _ = try await fixture.createRoom(name: "Yield")
             let owner = try await fixture.acquire()
@@ -59,7 +59,7 @@ struct SyncEngineYieldTests {
     /// An untagged long poll sent first stands for that real one, so every run holds an untagged entry after `mark`.
     @Test(.engineGate(.shared), .timeLimit(.minutes(3)))
     func yieldBeforeFirstByteIgnoresPreviousEngineLongPollArrivingLate() async throws {
-        try await EngineFixture.with(suite: "w61-yield-late") { fixture in
+        try await EngineFixture.with { fixture in
             // Arrange
             _ = try await fixture.createRoom(name: "Late")
             let owner = try await fixture.acquire()

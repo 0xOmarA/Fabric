@@ -20,7 +20,7 @@ struct DownloadResumeIntegrationTests {
     /// with no partial file or record left.
     @Test(.timeLimit(.minutes(1)))
     func downloadInterruptedAtSixtyPercentResumesWithOnlyTheRemainingBytes() async throws {
-        try await NetFixture.with(variant: InstanceVariant(suite: "net-resume")) { fixture in
+        try await NetFixture.with { fixture in
             // Arrange
             let resume = try await ResumeScenario.make(fixture)
             try await fixture.proxy.addRule(resume.match, .serveRanges(RangeServing()))
@@ -51,7 +51,7 @@ struct DownloadResumeIntegrationTests {
     /// (never splicing the new tail onto the old head) and installs exactly the server's bytes.
     @Test(.timeLimit(.minutes(1)))
     func changedValidatorRestartsTheDownloadFromTheFirstByte() async throws {
-        try await NetFixture.with(variant: InstanceVariant(suite: "net-resume-changed")) { fixture in
+        try await NetFixture.with { fixture in
             // Arrange
             let resume = try await ResumeScenario.make(fixture)
             try await fixture.proxy.addRule(resume.match, .serveRanges(RangeServing(entityTag: "\"v1\"")), times: 1)
@@ -80,7 +80,7 @@ struct DownloadResumeIntegrationTests {
     /// asks once more for the whole body without `Range` and installs exactly the server's bytes.
     @Test(.timeLimit(.minutes(1)))
     func rangeAnsweredFromAnotherOffsetIsNeverSplicedAndRestartsWhole() async throws {
-        try await NetFixture.with(variant: InstanceVariant(suite: "net-resume-misreport")) { fixture in
+        try await NetFixture.with { fixture in
             // Arrange
             let resume = try await ResumeScenario.make(fixture)
             try await fixture.proxy.addRule(resume.match, .serveRanges(RangeServing()), times: 1)
@@ -107,7 +107,7 @@ struct DownloadResumeIntegrationTests {
     /// a continuation safe), and the next download asks for the whole body again.
     @Test(.timeLimit(.minutes(1)))
     func interruptedDownloadFromServerWithoutRangesRestartsWhole() async throws {
-        try await NetFixture.with(variant: InstanceVariant(suite: "net-resume-none")) { fixture in
+        try await NetFixture.with { fixture in
             // Arrange
             let resume = try await ResumeScenario.make(fixture)
             try await fixture.proxy.addRule(resume.match, .dropAfterBytes(ResumeScenario.cut), times: 1)

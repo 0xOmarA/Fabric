@@ -24,9 +24,9 @@ struct HierarchyFixture {
     let cache: SpaceHierarchyCache
 
     /// Runs `body` with a fresh server, coordinator and store; pages hold `pageSize` rooms.
-    static func with(suite: String, pageSize: Int64, body: @Sendable (HierarchyFixture) async throws -> Void) async throws {
-        try await NetFixture.with(variant: InstanceVariant(suite: suite)) { net in
-            let bob = try await net.instance.registerUser(prefix: "bob")
+    static func with(pageSize: Int64, body: @Sendable (HierarchyFixture) async throws -> Void) async throws {
+        try await NetFixture.with { net in
+            let bob = try await net.server.registerUser(prefix: "bob")
             let store = try await HierarchyStore.make()
             let cache = SpaceHierarchyCache(
                 sender: net.coordinator, account: net.account, writer: store.writer, readers: store.readers, time: .system,
@@ -50,14 +50,14 @@ struct HierarchyFixture {
     func addChild(_ child: RoomId, to space: RoomId, as account: TestAccount) async throws {
         let path = "/_matrix/client/v3/rooms/\(Self.segment(space.rawValue))/state/m.space.child/\(Self.segment(child.rawValue))"
         let via = JSONValue.string(account.userID.server.rawValue)
-        _ = try await net.instance.request(RawAdminRequest(method: .put, path: path, body: ["via": [via]]), as: account)
+        _ = try await net.server.request(RawAdminRequest(method: .put, path: path, body: ["via": [via]]), as: account)
             .requiring(status: 200..<300, path: path)
     }
 
     /// tuwunel's whole hierarchy of `space` as Alice sees it, in server order, read in one raw request.
     func serverHierarchy(of space: RoomId) async throws -> [RoomId] {
         let path = "/_matrix/client/v1/rooms/\(Self.segment(space.rawValue))/hierarchy"
-        let document = try await net.instance.request(RawAdminRequest(method: .get, path: path, query: ["limit": "100"]), as: net.alice)
+        let document = try await net.server.request(RawAdminRequest(method: .get, path: path, query: ["limit": "100"]), as: net.alice)
             .requiring(status: 200..<300, path: path).document()
         return try document.root.member("rooms").elements().map { try $0.decode(RoomId.self, at: "room_id") }
     }
@@ -103,7 +103,7 @@ struct HierarchyFixture {
 
     /// Creates a room with `body` as `account`.
     private func createRoom(_ body: JSONValue, as account: TestAccount) async throws -> RoomId {
-        let response = try await net.instance.request(RawAdminRequest(method: .post, path: "/_matrix/client/v3/createRoom", body: body), as: account)
+        let response = try await net.server.request(RawAdminRequest(method: .post, path: "/_matrix/client/v3/createRoom", body: body), as: account)
             .requiring(status: 200..<300, path: "createRoom")
         return try RoomId(try response.document().root.decode(String.self, at: "room_id"))
     }

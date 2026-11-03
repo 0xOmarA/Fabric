@@ -21,7 +21,7 @@ struct SendDurabilityTests {
     /// the restart: only the second owner's `PUT` can learn the outcome.
     @Test(.engineGate(.shared), .timeLimit(.minutes(4)))
     func sendResumesWithSameTransactionId() async throws {
-        try await EngineFixture.with(suite: "w71-resume") { fixture in
+        try await EngineFixture.with { fixture in
             // Arrange
             let room = try await fixture.createRoom(name: "Resume")
             let setup = SendSetup(fixture, temporary: try TestScratch.newFolder(named: "plain"))
@@ -62,7 +62,7 @@ struct SendDurabilityTests {
     /// process killed; after a restart online the three land exactly once, in the order they were typed.
     @Test(.engineGate(.shared), .timeLimit(.minutes(4)))
     func offlineThreeSendsSurviveNavigationAndKill() async throws {
-        try await EngineFixture.with(suite: "w71-offline") { fixture in
+        try await EngineFixture.with { fixture in
             // Arrange
             let room = try await fixture.createRoom(name: "Offline")
             let other = try await fixture.createRoom(name: "Elsewhere")
@@ -107,7 +107,7 @@ struct SendDurabilityTests {
     /// behind it wait, none skipping it; after the user's retry all five land once, in order.
     @Test(.engineGate(.shared), .timeLimit(.minutes(4)))
     func firstOfFiveFailsThenSucceedsOrderPreserved() async throws {
-        try await EngineFixture.with(suite: "w71-order") { fixture in
+        try await EngineFixture.with { fixture in
             // Arrange
             let room = try await fixture.createRoom(name: "Order")
             let setup = SendSetup(fixture, temporary: try TestScratch.newFolder(named: "plain"))

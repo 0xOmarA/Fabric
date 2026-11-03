@@ -26,7 +26,7 @@ struct KeywordRulesIntegrationTests {
     /// for what sync delivers (the membership, the server's rules, Bob's message), not for the reads under test.
     @Test(.engineGate(.shared))
     func keywordDotNetAndSlashAreAcceptedAndNotify() async throws {
-        try await LedgerEngine.with(suite: "w72-keywords") { fixture in
+        try await LedgerEngine.with { fixture in
             // Arrange
             let bob = try await fixture.peer("bob")
             let owner = try await LedgerEngine.acquire(fixture)

@@ -21,18 +21,18 @@ struct ReportIntegrationTests {
     /// as unknown and the intent fails with that code.
     @Test(.engineGate(.shared))
     func reportContentBehavesAgainstTuwunel() async throws {
-        try await EngineFixture.with(suite: "w122-report") { fixture in
+        try await EngineFixture.with { fixture in
             // Arrange
             let owner = try await AdminOwner.acquire(fixture, setup: SendSetup(fixture, temporary: try TestScratch.newFolder(named: "plain")))
-            let bob = try await fixture.net.instance.registerUser(prefix: "bob")
-            let executor = try EndpointExecutor(instance: fixture.net.instance)
+            let bob = try await fixture.net.server.registerUser(prefix: "bob")
+            let executor = try EndpointExecutor(server: fixture.net.server)
             let room = try await fixture.createRoom(name: "Moderated", invite: [bob.userID])
             _ = try await executor.expect(JoinRoom(roomIdOrAlias: .room(room)), as: bob)
             let content = JSONObject(members: [JSONObject.Member(key: "msgtype", value: "m.text"), JSONObject.Member(key: "body", value: "buy my coins")])
             let offending = try await executor.expect(
                 SendMessage(roomId: room, eventType: try EventType("m.room.message"), txnId: .generate(), content: content), as: bob
             ).eventId
-            let unknown = try EventId("$neverseen:\(fixture.net.instance.serverName)")
+            let unknown = try EventId("$neverseen:\(fixture.net.server.serverName)")
 
             // Act
             let outcome = try await owner.running(sync: .off) { _ in
@@ -47,8 +47,8 @@ struct ReportIntegrationTests {
                 return ReportOutcome(event: event, room: wholeRoom, user: person, missing: missing, missingReason: try await owner.terminalReason(of: missingIntent))
             }
             await owner.release()
-            let adminRoom = try RoomId(try await fixture.net.instance.adminRoomID())
-            let adminMessages = try await fixture.history(of: adminRoom, as: try await fixture.net.instance.admin()).compactMap(\.body)
+            let adminRoom = try RoomId(try await fixture.net.server.adminRoomID())
+            let adminMessages = try await fixture.history(of: adminRoom, as: try await fixture.net.server.operatorAccount()).compactMap(\.body)
             let notFound = try ErrorCode("M_NOT_FOUND")
 
             // Assert

@@ -24,7 +24,7 @@ struct GuestThreadFillIntegrationTests {
     /// span first, and the demand then closes the thread gap from stored rows with no request.
     @Test(.engineGate(.shared), .timeLimit(.minutes(8)))
     func roomMessagesRouteClosesThreadGapsFromStoredRowsOrFillsThroughMessages() async throws {
-        try await EngineFixture.with(suite: "guest-thread-fill") { fixture in
+        try await EngineFixture.with { fixture in
             // Arrange
             let bob = try await fixture.peer("bob")
             let owner = try await fixture.acquire()

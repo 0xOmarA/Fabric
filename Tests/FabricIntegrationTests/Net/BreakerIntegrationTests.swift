@@ -19,7 +19,7 @@ struct BreakerIntegrationTests {
     /// removed, the next probe closes the breaker and the users are queried again at the tracker's pace.
     @Test(.timeLimit(.minutes(5)))
     func deadRemoteServerYieldsAtMostTwoKeyQueriesPerTenMinutes() async throws {
-        try await NetFixture.with(variant: InstanceVariant(suite: "net-breaker")) { fixture in
+        try await NetFixture.with { fixture in
             // Arrange
             let dead = try ServerName("dead.test")
             let deadUser = "@bob:dead.test"
@@ -56,7 +56,7 @@ struct BreakerIntegrationTests {
     /// answers (the image loads without reopening the room).
     @Test(.timeLimit(.minutes(5)))
     func thumbnailAnswering500IsRequestedAtMostFiveTimesPerHour() async throws {
-        try await NetFixture.with(variant: InstanceVariant(suite: "net-thumbnail")) { fixture in
+        try await NetFixture.with { fixture in
             // Arrange
             let uri = try await fixture.upload(Data(Self.onePixelPNG))
             let failing = try await fixture.proxy.addRule(
@@ -80,7 +80,7 @@ struct BreakerIntegrationTests {
             }
             try await fixture.proxy.removeRule(failing)
             let beforeWake = try await Self.thumbnailRequests(fixture)
-            try await fixture.observe(.wake)
+            await fixture.observe(.wake)
             let afterWake = await netOutcome { () throws(NetworkFailure) in
                 try await fixture.coordinator.read(endpoint, scope: fixture.scope, options: options)
             }

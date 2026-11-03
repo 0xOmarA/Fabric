@@ -22,7 +22,7 @@ struct ThreadFillIntegrationTests {
     /// tuwunel's order, with no gap left.
     @Test(.engineGate(.shared), .timeLimit(.minutes(5)))
     func threadGapIsFilledWithEveryReplyNioSentInOrder() async throws {
-        try await EngineFixture.with(suite: "fix-thread-fill") { fixture in
+        try await EngineFixture.with { fixture in
             // Arrange
             let bob = try await fixture.peer("bob")
             let owner = try await fixture.acquire()

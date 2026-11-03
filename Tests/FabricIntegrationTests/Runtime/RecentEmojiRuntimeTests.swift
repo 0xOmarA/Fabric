@@ -24,7 +24,7 @@ struct RecentEmojiRuntimeTests {
     /// dropped; a message then records each distinct emoji of its body, so the last new one ends up first.
     @Test(.engineGate(.shared), .timeLimit(.minutes(4)))
     func reactionsAndMessagesSentThroughTheRuntimeUpdateRecentEmoji() async throws {
-        try await RuntimeScenario.with(time: .system) { scenario in
+        try await RuntimeScenario.with { scenario in
             // Arrange
             let device = try await scenario.signIn("emoji")
             let room = try await scenario.emojiRoom(as: device)
@@ -76,7 +76,7 @@ struct RecentUse: Sendable, Equatable {
 extension RuntimeScenario {
     /// Creates an unencrypted private room as `device`'s user, directly at the server; returns its ID.
     func emojiRoom(as device: RuntimeDevice) async throws -> RoomId {
-        let created = try await HarnessHTTP(baseURL: instance.baseURL).send(
+        let created = try await HarnessHTTP(baseURL: server.serverURL).send(
             RawAdminRequest(method: .post, path: "/_matrix/client/v3/createRoom", body: ["name": "emoji", "preset": "private_chat"]),
             bearer: device.user.accessToken
         ).requiring(status: 200..<300, path: "createRoom")
@@ -86,7 +86,7 @@ extension RuntimeScenario {
     /// Sends a text message of `body` into `room` as `device`'s user, directly at the server; returns its event ID.
     func sendText(_ body: String, in room: RoomId, as device: RuntimeDevice) async throws -> EventId {
         let encodedRoom = room.rawValue.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed.subtracting(CharacterSet(charactersIn: "!:"))) ?? room.rawValue
-        let sent = try await HarnessHTTP(baseURL: instance.baseURL).send(
+        let sent = try await HarnessHTTP(baseURL: server.serverURL).send(
             RawAdminRequest(
                 method: .put, path: "/_matrix/client/v3/rooms/\(encodedRoom)/send/m.room.message/\(UUID().uuidString)",
                 body: ["msgtype": "m.text", "body": .string(body)]),
@@ -97,7 +97,7 @@ extension RuntimeScenario {
 
     /// Replaces the global account data of `type` for `device`'s user, as another client of the user does.
     func putAccountData(_ type: String, _ content: JSONValue, as device: RuntimeDevice) async throws {
-        _ = try await HarnessHTTP(baseURL: instance.baseURL).send(
+        _ = try await HarnessHTTP(baseURL: server.serverURL).send(
             RawAdminRequest(method: .put, path: accountDataPath(type, of: device), body: content), bearer: device.user.accessToken
         ).requiring(status: 200..<300, path: "account_data")
     }
@@ -105,7 +105,7 @@ extension RuntimeScenario {
     /// The server's `m.recent_emoji` of `device`'s user once `condition` holds for its entries.
     func recentEmoji(of device: RuntimeDevice, once condition: @escaping @Sendable ([RecentUse]) -> Bool) async throws -> [RecentUse] {
         try await eventuallyFinds("m.recent_emoji reaches the expected order", timeout: .seconds(90), interval: .milliseconds(200)) {
-            let response = try await HarnessHTTP(baseURL: instance.baseURL).send(
+            let response = try await HarnessHTTP(baseURL: server.serverURL).send(
                 RawAdminRequest(method: .get, path: accountDataPath("m.recent_emoji", of: device)), bearer: device.user.accessToken)
             guard response.status == 200 else {
                 return nil

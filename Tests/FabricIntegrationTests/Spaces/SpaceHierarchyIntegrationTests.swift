@@ -15,7 +15,7 @@ struct SpaceHierarchyIntegrationTests {
     /// expired token) makes `loadMore` restart from the first page: the first page is fetched again without
     /// `from`, it replaces the cache, and no second page is stored (DC 18.3 "Rooms: space graph").
     @Test func invalidHierarchyTokenRestarts() async throws {
-        try await HierarchyFixture.with(suite: "hierarchy-restart", pageSize: 2) { fixture in
+        try await HierarchyFixture.with(pageSize: 2) { fixture in
             // Arrange
             let alice = fixture.net.alice
             let space = try await fixture.createSpace("Restart", as: alice)
@@ -53,7 +53,7 @@ struct SpaceHierarchyIntegrationTests {
     /// commit later it is stale, and opening the space refetches it, so a child added on the server meanwhile
     /// appears (DC 9.6: stale means older than 10,000 commits).
     @Test func pageOlderThanTenThousandCommitsIsRefetchedWhenSpaceOpens() async throws {
-        try await HierarchyFixture.with(suite: "hierarchy-stale", pageSize: 10) { fixture in
+        try await HierarchyFixture.with(pageSize: 10) { fixture in
             // Arrange
             let alice = fixture.net.alice
             let space = try await fixture.createSpace("Stale", as: alice)
@@ -86,7 +86,7 @@ struct SpaceHierarchyIntegrationTests {
     /// subspace Alice never joined and the room below it, and each page is cached under its number with the
     /// bytes tuwunel sent; the last page has no `next_batch`.
     @Test func pagesFollowNextBatchToGrandchildThroughUnjoinedSubspace() async throws {
-        try await HierarchyFixture.with(suite: "hierarchy-pages", pageSize: 2) { fixture in
+        try await HierarchyFixture.with(pageSize: 2) { fixture in
             // Arrange
             let alice = fixture.net.alice
             let space = try await fixture.createSpace("Top", as: alice)

@@ -97,7 +97,6 @@ Tests/FabricIntegrationTests/Guests/Support/GuestScenario.swift:system-time#4  #
 Tests/FabricIntegrationTests/Harness/FootprintChild.swift:task-sleep#1  # LK-STREAMING: Task.sleep
 Tests/FabricIntegrationTests/Harness/HarnessSupportTests.swift:task-sleep#1  # I-HARNESS: Task.sleep
 Tests/FabricIntegrationTests/Harness/HarnessTestSupport.swift:task-sleep#1  # I-HARNESS: Task.sleep
-Tests/FabricIntegrationTests/Harness/TimeLimitScopeTests.swift:system-time#1  # I-HARNESS: TimeSource.system
 Tests/FabricIntegrationTests/IdentityGate/Support/GateDevice.swift:clock-construction#1  # I-QUIRKS: real clock constructed
 Tests/FabricIntegrationTests/IdentityGate/Support/GateDevice.swift:system-time#1  # I-QUIRKS: TimeSource.system
 Tests/FabricIntegrationTests/IdentityGate/Support/GateOwner+Traffic.swift:task-sleep#1  # I-QUIRKS: Task.sleep
@@ -141,9 +140,6 @@ Tests/FabricIntegrationTests/Runtime/HeldRoomRuntimeTests.swift:system-time#5  #
 Tests/FabricIntegrationTests/Runtime/HeldRoomRuntimeTests.swift:system-time#6  # I-QUIRKS: TimeSource.system
 Tests/FabricIntegrationTests/Runtime/OwnMembershipRuntimeTests.swift:system-time#1  # I-QUIRKS: TimeSource.system
 Tests/FabricIntegrationTests/Runtime/RecentEmojiRuntimeTests.swift:system-time#1  # I-QUIRKS: TimeSource.system
-Tests/FabricIntegrationTests/Runtime/Support/RuntimeScenario.swift:clock-now#1  # I-FIXTURES: real clock read
-Tests/FabricIntegrationTests/Runtime/Support/RuntimeScenario.swift:system-time#1  # I-FIXTURES: TimeSource.system
-Tests/FabricIntegrationTests/Runtime/Support/RuntimeScenario.swift:system-time#2  # I-FIXTURES: TimeSource.system
 Tests/FabricIntegrationTests/Runtime/UserTagRuntimeTests.swift:system-time#1  # I-QUIRKS: TimeSource.system
 Tests/FabricIntegrationTests/Search/LocalSearchStore.swift:clock-now#1  # I-QUIRKS: real clock read
 Tests/FabricIntegrationTests/Search/PeopleSearchIntegrationTests.swift:system-time#1  # I-QUIRKS: TimeSource.system

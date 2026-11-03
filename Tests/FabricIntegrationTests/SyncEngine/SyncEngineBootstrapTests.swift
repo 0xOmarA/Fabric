@@ -18,7 +18,7 @@ struct SyncEngineBootstrapTests {
     /// message; no request with `since` is issued while the chunks run.
     @Test(.engineGate(.shared), .timeLimit(.minutes(4)))
     func bootstrapChunksNeverConsumeToDevice() async throws {
-        try await EngineFixture.with(suite: "w61-bootstrap-todevice") { fixture in
+        try await EngineFixture.with { fixture in
             // Arrange
             let bob = try await fixture.peer("bob")
             let owner = try await fixture.acquire()
@@ -61,7 +61,7 @@ struct SyncEngineBootstrapTests {
     /// every point lands inside a chunk with units left, and the final job resumes what the last round left.
     @Test(.engineGate(.shared), .timeLimit(.minutes(6)))
     func bootstrapKilledAt20PointsResumesAndEqualsReference() async throws {
-        try await EngineFixture.with(suite: "w61-bootstrap-kill") { fixture in
+        try await EngineFixture.with { fixture in
             // Arrange
             var rooms: [RoomId] = []
             for index in 0..<12 {
@@ -117,11 +117,11 @@ struct SyncEngineBootstrapTests {
     /// name renders.
     @Test(.engineGate(.shared), .timeLimit(.minutes(4)))
     func unencryptedLazySkeletonRoomNamesSendersOnDemand() async throws {
-        try await EngineFixture.with(suite: "w61-senders") { fixture in
+        try await EngineFixture.with { fixture in
             // Arrange
             let bob = try await fixture.peer("bob")
             let carol = try await fixture.peer("carol")
-            _ = try await fixture.net.instance.request(
+            _ = try await fixture.net.server.request(
                 RawAdminRequest(
                     method: .put, path: "/_matrix/client/v3/profile/\(carol.account.userID.rawValue)/displayname", body: ["displayname": "Carol Example"]),
                 as: carol.account
@@ -175,7 +175,7 @@ enum BootstrapBulk {
 enum BootstrapReference {
     /// The non-member state keys of `room` with their event IDs, `type|state_key -> event_id`, sorted.
     static func nonMemberState(of room: RoomId, fixture: EngineFixture) async throws -> [String] {
-        let response = try await fixture.net.instance.request(
+        let response = try await fixture.net.server.request(
             RawAdminRequest(method: .get, path: "/_matrix/client/v3/rooms/\(room.rawValue)/state"), as: fixture.net.alice
         ).requiring(status: 200..<300, path: "state")
         return try response.document().root.elements().compactMap { event -> String? in

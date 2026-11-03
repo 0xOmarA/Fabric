@@ -19,10 +19,10 @@ struct UserTagRuntimeTests {
     /// it, then none.
     @Test(.engineGate(.shared))
     func userTagEditRoundTrips() async throws {
-        try await RuntimeScenario.with(time: .system) { scenario in
+        try await RuntimeScenario.with { scenario in
             // Arrange
             let device = try await scenario.signIn("tagger")
-            let bob = try await NioPeer.start(account: try await scenario.instance.registerUser(prefix: "bob"), homeserver: scenario.instance.baseURL)
+            let bob = try await NioPeer.start(account: try await scenario.server.registerUser(prefix: "bob"), homeserver: scenario.server.serverURL)
             let room = try await bob.createRoom(name: "Tagged", invite: [device.user.userID])
             try await scenario.join(room, as: device)
             await bob.stop()

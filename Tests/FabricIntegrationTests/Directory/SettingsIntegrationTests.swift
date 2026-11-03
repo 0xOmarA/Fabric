@@ -31,7 +31,7 @@ struct SettingsIntegrationTests {
     /// to guests reads as `can_join`, and the ACL reads as its lists with the literal flag.
     @Test(.engineGate(.shared), .timeLimit(.minutes(6)))
     func settingsRoundTripThroughTuwunelSyncAndReaders() async throws {
-        try await EngineFixture.with(suite: "w122-settings") { fixture in
+        try await EngineFixture.with { fixture in
             // Arrange
             let owner = try await AdminOwner.acquire(fixture, setup: SendSetup(fixture, temporary: try TestScratch.newFolder(named: "plain")))
             let home = try await fixture.createRoom(name: "Home")
@@ -94,15 +94,15 @@ struct SettingsIntegrationTests {
     /// failed intent this test shows tuwunel producing.)
     @Test(.engineGate(.shared), .timeLimit(.minutes(4)))
     func invitePermissionBehavesAgainstTuwunel() async throws {
-        try await EngineFixture.with(suite: "w122-invite-permission") { fixture in
+        try await EngineFixture.with { fixture in
             // Arrange
             let owner = try await AdminOwner.acquire(fixture, setup: SendSetup(fixture, temporary: try TestScratch.newFolder(named: "plain")))
-            let bob = try await fixture.net.instance.registerUser(prefix: "bob")
-            let executor = try EndpointExecutor(instance: fixture.net.instance)
+            let bob = try await fixture.net.server.registerUser(prefix: "bob")
+            let executor = try EndpointExecutor(server: fixture.net.server)
             let bobsRoom = try await executor.expect(CreateRoom(request: CreateRoomRequest(name: "Bob's room", preset: .privateChat)), as: bob)
                 .roomId
             let alicesRoom = try await fixture.createRoom(name: "Alice's room")
-            let bobSender = try AccountSender(instance: fixture.net.instance, account: bob)
+            let bobSender = try AccountSender(server: fixture.net.server, account: bob)
             let key = fixture.net.account
             let block = try KeyedDocumentEdit(.invitePermission(.setDefaultAction(.block)))
             let allow = try KeyedDocumentEdit(.invitePermission(.setDefaultAction(.allow)))

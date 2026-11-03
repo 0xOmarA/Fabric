@@ -23,7 +23,7 @@ struct MediaSendTests {
     /// flight; after the restart the photo lands exactly once, before the text, and the server serves its bytes.
     @Test(.engineGate(.shared), .timeLimit(.minutes(5)))
     func throttledUploadKilledHalfwayLandsOnceBeforeFollowingText() async throws {
-        try await EngineFixture.with(suite: "w71-c33") { fixture in
+        try await EngineFixture.with { fixture in
             // Arrange
             let room = try await fixture.createRoom(name: "Photo")
             let scratch = try TestScratch.newFolder(named: "media")
@@ -66,7 +66,7 @@ struct MediaSendTests {
     /// copy) and sends the event exactly once; nio decrypts the event and the file.
     @Test(.engineGate(.shared), .timeLimit(.minutes(6)))
     func killDuringEncryptedVideoUploadSendsExactlyOnce() async throws {
-        try await EngineFixture.with(suite: "w71-c91") { fixture in
+        try await EngineFixture.with { fixture in
             // Arrange
             let bob = try await fixture.mediaPeer("bob")
             let room = try await fixture.sharedRoom(with: bob, encrypted: true)
@@ -114,7 +114,7 @@ struct MediaSendTests {
     /// nothing is uploaded, and the item shows the limit.
     @Test(.engineGate(.shared), .timeLimit(.minutes(4)))
     func fileAboveUploadLimitFailsBeforeAnyTransfer() async throws {
-        try await EngineFixture.with(variant: InstanceVariant(suite: "w71-limit", media: .uploadLimit(bytes: 10_485_760))) { fixture in
+        try await EngineFixture.with(configuration: ServerConfiguration(media: .uploadLimit(bytes: 10_485_760))) { fixture in
             // Arrange
             let room = try await fixture.createRoom(name: "Limit")
             let limit = try await fixture.mediaConfigLimit()
@@ -150,7 +150,7 @@ struct MediaSendTests {
     /// `m.room.encrypted`, the server holds the staged ciphertext, and nio decrypts the image.
     @Test(.engineGate(.shared), .timeLimit(.minutes(5)))
     func imageSentWhileEncryptionTurnsOnMidPreparationIsEncrypted() async throws {
-        try await EngineFixture.with(suite: "w71-c94") { fixture in
+        try await EngineFixture.with { fixture in
             // Arrange
             let bob = try await fixture.mediaPeer("bob")
             let room = try await fixture.createRoom(name: "Turns on", invite: [bob.account.userID])
@@ -202,7 +202,7 @@ struct MediaSendTests {
     /// byte-identical and decrypts the encrypted one to the original.
     @Test(.engineGate(.shared), .timeLimit(.minutes(6)))
     func stagedMediaIsNeverPlaintextOnDisk() async throws {
-        try await EngineFixture.with(suite: "w71-plain") { fixture in
+        try await EngineFixture.with { fixture in
             // Arrange
             let bob = try await fixture.mediaPeer("bob")
             let plainRoom = try await fixture.createRoom(name: "Plain", invite: [bob.account.userID])
@@ -279,16 +279,16 @@ struct MediaSendTests {
 extension EngineFixture {
     /// `m.upload.size` as the server states it.
     func mediaConfigLimit() async throws -> Int64 {
-        let response = try await net.instance.request(RawAdminRequest(method: .get, path: "/_matrix/client/v1/media/config"), as: net.alice)
+        let response = try await net.server.request(RawAdminRequest(method: .get, path: "/_matrix/client/v1/media/config"), as: net.alice)
             .requiring(status: 200..<300, path: "media/config")
         return try response.document().root.decode(Int64.self, at: "m.upload.size")
     }
 
-    /// Runs `body` against a fresh server of `variant` and a fresh store, as `with(suite:)` does for the plain server,
+    /// Runs `body` against a server of `configuration` and a fresh store, as `with` does for the plain server,
     /// in a test that holds the engine gate (its `engineGate` trait).
-    static func with(variant: InstanceVariant, body: @Sendable (EngineFixture) async throws -> Void) async throws {
+    static func with(configuration: ServerConfiguration, body: @Sendable (EngineFixture) async throws -> Void) async throws {
         try EngineTestGate.require(.shared)
-        try await NetFixture.with(variant: variant) { net in
+        try await NetFixture.with(configuration: configuration) { net in
             let root = try TestScratch.folder().appending(path: "fabric-root", directoryHint: .isDirectory)
             let store = StoreLocation(root: FabricPaths(root: root), account: net.account)
             let modules = try SchemaModuleSet.accountStore(AccountSchema.dataCoreModules + [AccountModule.self, E2EEModule.self])

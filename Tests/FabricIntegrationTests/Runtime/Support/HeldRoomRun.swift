@@ -99,7 +99,7 @@ extension RuntimeScenario {
     /// A second session of `device`'s user, as another client of the user (nio) logs in.
     func secondSession(of device: RuntimeDevice) async throws -> TestAccount {
         let user = device.user
-        let login = try await instance.request(
+        let login = try await server.request(
             RawAdminRequest(
                 method: .post, path: "/_matrix/client/v3/login",
                 body: [
@@ -116,7 +116,7 @@ extension RuntimeScenario {
     /// Leaves `room` as `device`'s user directly at the server, as another client of the user does.
     func leave(_ room: RoomId, as device: RuntimeDevice) async throws {
         let path = "/_matrix/client/v3/rooms/\(room.rawValue.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? room.rawValue)/leave"
-        _ = try await HarnessHTTP(baseURL: instance.baseURL).send(RawAdminRequest(method: .post, path: path, body: [:]), bearer: device.user.accessToken)
+        _ = try await HarnessHTTP(baseURL: server.serverURL).send(RawAdminRequest(method: .post, path: path, body: [:]), bearer: device.user.accessToken)
             .requiring(status: 200..<300, path: "leave")
     }
 
@@ -126,7 +126,7 @@ extension RuntimeScenario {
         let store = StoreLocation(root: paths, account: device.account.key)
         let lease = try await FileLeaseAcquirer(modules: try AccountComposition.accountModules()).acquire(store, as: .app, wait: .immediate)
         let writer = try FencedWriter(store: store, lease: lease, registry: .empty, sealing: custodian.sealingKey(for: device.account.key), feed: ChangeFeed())
-        _ = try await writer.write(.commandImport(TraceID.random()), context: Self.context) { txn throws(StoreFailure) in
+        _ = try await writer.write(.commandImport(TraceID.random()), context: context) { txn throws(StoreFailure) in
             try txn.execute(FilterDigestOverwrite.stale, NoBindings(), effect: .bookkeeping)
         }
         await writer.release()

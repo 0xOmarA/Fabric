@@ -20,7 +20,7 @@ struct SyncEngineDeadlineTests {
     /// long poll with the next attempt's deadline (30 s + 120 s), never as a computed request.
     @Test(.engineGate(.shared), .timeLimit(.minutes(3)))
     func longPollFirstByteTimeoutEscalatesDeadline() async throws {
-        try await EngineFixture.with(suite: "w61-firstbyte") { fixture in
+        try await EngineFixture.with { fixture in
             // Arrange
             let room = try await fixture.createRoom(name: "Deadline")
             let owner = try await fixture.acquire()
@@ -33,7 +33,7 @@ struct SyncEngineDeadlineTests {
             try await eventually("the proxy swallows the long poll") { try await fixture.net.proxy.pending().blackHoles == 1 }
 
             // Act
-            try await fixture.net.advance(by: .seconds(46), step: .seconds(1))
+            await fixture.net.advance(by: .seconds(46), step: .seconds(1))
             try await eventually("the long poll is repeated") { recorder.syncs.count == 3 }
             let event = try await fixture.send("after the timeout", to: room)
             try await eventually("the message arrives") { try await owner.read { snapshot throws(StoreFailure) in try EngineProbes.placed(event, in: room, snapshot) } }
@@ -53,12 +53,12 @@ struct SyncEngineDeadlineTests {
     /// (after its 2 s debounce), and the engine's reissue reaches the server within two seconds of the epoch.
     @Test(.engineGate(.shared), .timeLimit(.minutes(3)))
     func blackHoledLongPollThenInterfaceChangeReissuesWithinTwoSeconds() async throws {
-        try await EngineFixture.with(suite: "w61-interface") { fixture in
+        try await EngineFixture.with { fixture in
             // Arrange
             _ = try await fixture.createRoom(name: "Interface")
             let owner = try await fixture.acquire()
             try await owner.syncOnce { snapshot throws(StoreFailure) in try EngineProbes.streaming(snapshot) }
-            try await fixture.net.observe(.pathSatisfied(PrimaryInterface(name: "en0")))
+            await fixture.net.observe(.pathSatisfied(PrimaryInterface(name: "en0")))
             try await fixture.net.proxy.addRule(
                 ProxyMatch(path: "^/_matrix/client/v3/sync$", since: .present, query: ["timeout": "30000"]), .blackHole, times: 1)
             let stop = SyncStopSwitch()
@@ -67,8 +67,8 @@ struct SyncEngineDeadlineTests {
             let before = try await fixture.continuations()
 
             // Act
-            try await fixture.net.observe(.pathSatisfied(PrimaryInterface(name: "en7")))
-            try await fixture.net.advance(by: .seconds(2), step: .milliseconds(100))
+            await fixture.net.observe(.pathSatisfied(PrimaryInterface(name: "en7")))
+            await fixture.net.advance(by: .seconds(2), step: .milliseconds(100))
             let epochAt = ContinuousClock.now
             try await eventually("the engine reissues", timeout: .seconds(5)) { try await fixture.continuations() > before }
             let elapsed = ContinuousClock.now - epochAt
@@ -87,7 +87,7 @@ struct SyncEngineDeadlineTests {
     /// BB-A24: one runtime, no agent role, no watchdog, no ledger or poster; the full test runs in W10.3).
     @Test(.engineGate(.shared), .timeLimit(.minutes(3)))
     func computedFirstByteAfterNinetySecondsIsNotCutBySyncEngine() async throws {
-        try await EngineFixture.with(suite: "w61-computed", proxyClock: .virtual) { fixture in
+        try await EngineFixture.with(proxyClock: .virtual) { fixture in
             // Arrange
             let room = try await fixture.createRoom(name: "Computed")
             let owner = try await fixture.acquire()
@@ -104,7 +104,7 @@ struct SyncEngineDeadlineTests {
             // Act
             for _ in 0..<18 {
                 try await fixture.net.proxy.advanceClock(by: .seconds(5))
-                try await fixture.net.advance(by: .seconds(5), step: .seconds(1))
+                await fixture.net.advance(by: .seconds(5), step: .seconds(1))
             }
             try await eventually("the computed response is applied") {
                 try await owner.read { snapshot throws(StoreFailure) in try EngineProbes.placed(event, in: room, snapshot) }
@@ -125,7 +125,7 @@ struct SyncEngineDeadlineTests {
     /// `initialized` and the proxy saw one request without `since` (attack R1-P1).
     @Test(.engineGate(.shared), .timeLimit(.minutes(3)))
     func slowFirstByteSkeletonCompletes() async throws {
-        try await EngineFixture.with(suite: "w61-skeleton", proxyClock: .virtual) { fixture in
+        try await EngineFixture.with(proxyClock: .virtual) { fixture in
             // Arrange
             _ = try await fixture.createRoom(name: "Slow skeleton")
             let owner = try await fixture.acquire()
@@ -137,7 +137,7 @@ struct SyncEngineDeadlineTests {
             // Act
             for _ in 0..<18 {
                 try await fixture.net.proxy.advanceClock(by: .seconds(5))
-                try await fixture.net.advance(by: .seconds(5), step: .seconds(1))
+                await fixture.net.advance(by: .seconds(5), step: .seconds(1))
             }
             try await eventually("the store is initialized") { try await owner.read { snapshot throws(StoreFailure) in try EngineProbes.streaming(snapshot) } }
             stop.request(.terminating)

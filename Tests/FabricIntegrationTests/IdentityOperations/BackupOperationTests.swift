@@ -35,7 +35,7 @@ extension IdentityOperationTests {
 
             // Assert
             let current = try await scenario.driver.send("get_backup_version").member("version").decode(String.self, at: "version")
-            let oldVersion = try await scenario.instance.request(
+            let oldVersion = try await scenario.server.request(
                 RawAdminRequest(method: .get, path: "/_matrix/client/v3/room_keys/version/\(old.rawValue)"), as: scenario.alice)
             let report = try await scenario.checker.check(keys: [identity.keyBase64])
             #expect(outcome == .succeeded || outcome == .removed)
@@ -64,7 +64,7 @@ extension IdentityOperationTests {
 
             // Act
             async let ended = device.drive(id)
-            let restored = try await Deadline.await(.seconds(90), "the reset asks for a restore") { await restores.first { _ in true } }
+            let restored = await NamedWait.until("the reset asks for a restore") { await restores.first { _ in true } }
             try await device.write { txn throws(StoreFailure) in try BackupRows.finishRestore(of: old, in: &txn) }
             let outcome = try await ended
 
@@ -101,9 +101,9 @@ extension IdentityOperationTests {
 
             // Act
             async let ended = device.drive(id)
-            let restored = try await Deadline.await(.seconds(90), "the reset asks for a restore") { await restores.first { _ in true } }
+            let restored = await NamedWait.until("the reset asks for a restore") { await restores.first { _ in true } }
             try await device.write { txn throws(StoreFailure) in try BackupRows.finishRestore(of: old, in: &txn) }
-            let move = try await Deadline.await(.seconds(90), "the reset adopts a new version or ends") {
+            let move = await NamedWait.until("the reset adopts a new version or ends") {
                 await ResetMove.first(of: id, adoptingOtherThan: old, adoptions: adoptions, on: device)
             }
             try await device.write { txn throws(StoreFailure) in try BackupRows.markAllUploaded(in: &txn) }
@@ -140,7 +140,7 @@ extension IdentityOperationTests {
 
             // Act
             async let ended = device.drive(id)
-            _ = try await Deadline.await(.seconds(90), "the reset asks for a restore") { await restores.first { _ in true } }
+            _ = await NamedWait.until("the reset asks for a restore") { await restores.first { _ in true } }
             try await device.write { txn throws(StoreFailure) in try BackupRows.finishRestore(of: old, in: &txn) }
             _ = try await ended
             let status = try await device.status(id)

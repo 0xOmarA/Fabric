@@ -22,7 +22,7 @@ struct SyncEngineBootstrapResumeTests {
     /// pending room (its rooms spent their attempts) returns at once, and the final job then applies nothing.
     @Test(.engineGate(.shared), .timeLimit(.minutes(4)))
     func chunkCancelledAtTheServerMoreTimesThanTheAttemptLimitStillCompletes() async throws {
-        try await EngineFixture.with(suite: "w61-bootstrap-resume") { fixture in
+        try await EngineFixture.with { fixture in
             // Arrange
             var rooms: [RoomId] = []
             for index in 0..<4 {
@@ -77,7 +77,7 @@ struct SyncEngineBootstrapResumeTests {
     /// applies all of them.
     @Test(.engineGate(.shared), .timeLimit(.minutes(4)))
     func unavailableServerSpendsNoAttemptAndTheChunkCompletesAfterward() async throws {
-        try await EngineFixture.with(suite: "w61-bootstrap-unavailable") { fixture in
+        try await EngineFixture.with { fixture in
             // Arrange
             for index in 0..<2 {
                 _ = try await fixture.createRoom(name: "Unavailable \(index)")

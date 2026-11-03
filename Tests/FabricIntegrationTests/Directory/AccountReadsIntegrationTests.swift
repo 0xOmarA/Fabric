@@ -168,7 +168,7 @@ struct AccountReadsIntegrationTests {
     /// with that code instead of retrying.
     @Test(.engineGate(.shared))
     func thirdPartyMembershipBehavesAgainstTuwunel() async throws {
-        try await EngineFixture.with(suite: "w122-3pid-invite") { fixture in
+        try await EngineFixture.with { fixture in
             // Arrange
             let owner = try await AdminOwner.acquire(fixture, setup: SendSetup(fixture, temporary: try TestScratch.newFolder(named: "plain")))
             let room = try await fixture.createRoom(name: "Invites")
