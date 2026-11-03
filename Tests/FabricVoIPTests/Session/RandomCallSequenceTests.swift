@@ -7,27 +7,51 @@ import Testing
 /// V4 of ES 1.6: a call is never tied to the interface, and every phase reaches `ended` with everything
 /// released, whatever order user actions, remote events, engine events, failures and time arrive in.
 @Suite struct RandomCallSequenceTests {
+    /// The number of random sequences.
+    static let sequenceCount = 1_000
+    /// The shards the sequences run in, each a case of its own of 50 sequences.
+    static let sequenceShards = 20
+    /// The seed of sequence `index`.
+    static func seed(_ index: Int) -> UInt64 {
+        UInt64(index) &* 0x2545_F491_4F6C_DD1D &+ 7
+    }
+
     /// 1,000 random sequences of up to 60 steps over two rooms with the fake engine, holds, resumes, upgrades, shares,
-    /// hold and video offers and selected rejects among them: after every step the engine's live media sessions are
-    /// exactly those the live sessions hold and at most one session is active; after hanging up whatever is left and
-    /// collecting every change's outcome, the registry holds nothing, every media session the engine prepared was
-    /// ended and its event stream finished.
-    @Test func randomCallEventSequencesAlwaysEndWithEverythingReleased() async throws {
+    /// hold and video offers and selected rejects among them, fifty per case: after every step the engine's live
+    /// media sessions are exactly those the live sessions hold and at most one session is active; after hanging up
+    /// whatever is left and collecting every change's outcome, the registry holds nothing, every media session the
+    /// engine prepared was ended and its event stream finished.
+    @Test(arguments: 0..<RandomCallSequenceTests.sequenceShards) func randomCallEventSequencesAlwaysEndWithEverythingReleased(shard: Int) async throws {
         // Arrange
-        let seeds = (0..<1_000).map { UInt64($0) &* 0x2545_F491_4F6C_DD1D &+ 7 }
+        let length = Self.sequenceCount / Self.sequenceShards
+        let seeds = (shard * length..<(shard + 1) * length).map(Self.seed)
         var violations: [SequenceViolation] = []
+
+        // Act
+        for seed in seeds {
+            let outcome = await RandomCallRun(seed: seed).play(steps: 60)
+            violations += outcome.violations
+        }
+
+        // Assert
+        #expect(seeds.count == length)
+        #expect(violations.isEmpty, "first violations: \(violations.prefix(3))")
+    }
+
+    /// The random sequences reach every phase a call passes through, so the invariants above are checked in each:
+    /// sequences 0, 1, 2, 8 and 353 of the thousand (the first to reach a phase not reached before) between them
+    /// prepare an invite, invite, ring, answer, connect, become connected and renegotiate.
+    @Test func randomCallEventSequencesReachEveryPhase() async throws {
+        // Arrange
+        let seeds = [0, 1, 2, 8, 353].map(Self.seed)
         var reachedPhases: Set<String> = []
 
         // Act
         for seed in seeds {
-            let run = RandomCallRun(seed: seed)
-            let outcome = await run.play(steps: 60)
-            violations += outcome.violations
-            reachedPhases.formUnion(outcome.phases)
+            reachedPhases.formUnion(await RandomCallRun(seed: seed).play(steps: 60).phases)
         }
 
         // Assert
-        #expect(violations.isEmpty, "first violations: \(violations.prefix(3))")
         #expect(reachedPhases.isSuperset(of: ["preparingInvite", "inviting", "incoming", "answering", "connecting", "connected", "renegotiating"]))
     }
 }

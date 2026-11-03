@@ -40,9 +40,7 @@ extension FabricMCPSuite {
                 _ = await client.nextLine()
                 client.send(Self.listen(5, uris: 1, lists: false))
                 let fifth = await client.nextLine()
-                while handler.recordedInterests.count < 4 {
-                    await Task.yield()
-                }
+                await handler.untilInterests(4)
                 handler.announce(.resourceUpdated(uri: "fabric://n/5"))
                 handler.announce(.resourceUpdated(uri: "fabric://n/131"))
                 handler.announce(.resourceUpdated(uri: "fabric://n/132"))

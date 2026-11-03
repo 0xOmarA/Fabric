@@ -1,11 +1,16 @@
 /// The seeded fuzz corpus of ES 1.7.9 for layout: mutated real shapes, broken UTF-8 and lone surrogates, 1,000-deep
 /// HTML, 64 KiB bodies, emoji and combining sequences, and mixed-direction text.
+///
+/// Each input is generated from the corpus seed and its own index (`SeededGenerator(seed:item:)`), so a test splits
+/// a corpus into shards that run as separate cases: every shard generates exactly its own inputs, and together the
+/// shards check every input of the corpus.
 enum LayoutCorpus {
-    /// `count` HTML inputs from `seed`.
-    static func inputs(seed: UInt64, count: Int) -> [String] {
-        var random = SeededGenerator(seed: seed)
-        return (0..<count).map { index in
-            switch index % 500 {
+    /// The HTML inputs at `indices` of the corpus seeded with `seed`. Every 500 inputs hold one 64 KiB body, fifteen
+    /// 1,000-deep nests, fifty broken encodings, seventy-five cluster runs and 359 mutated shapes.
+    static func inputs(seed: UInt64, indices: some Sequence<Int>) -> [String] {
+        indices.map { index in
+            var random = SeededGenerator(seed: seed, item: index)
+            return switch index % 500 {
             case 0: body64KiB(&random)
             case 1...15: deeplyNested(&random)
             case 16...65: brokenEncoding(&random)
@@ -13,6 +18,19 @@ enum LayoutCorpus {
             default: mutated(&random)
             }
         }
+    }
+
+    /// The index range of shard `shard` when a corpus of `size` inputs is split into `shards` equal shards.
+    static func slice(_ shard: Int, of shards: Int, size: Int) -> Range<Int> {
+        let length = size / shards
+        return (shard * length)..<(shard == shards - 1 ? size : (shard + 1) * length)
+    }
+
+    /// The indices of shard `shard` when a corpus of `size` inputs is dealt round-robin into `shards` shards: every
+    /// `shards`-th index from `shard`. With a shard count that shares no factor with the corpus's period of 500, the
+    /// heavy inputs at the start of each period (the 64 KiB body and the 1,000-deep nests) fall into different shards.
+    static func dealt(_ shard: Int, of shards: Int, size: Int) -> [Int] {
+        Array(stride(from: shard, to: size, by: shards))
     }
 
     /// Fragments mutations insert.

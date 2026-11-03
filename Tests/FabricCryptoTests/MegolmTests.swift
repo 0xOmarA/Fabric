@@ -10,22 +10,55 @@ struct MegolmTests {
         try MegolmRatchet(parts: SecretBytes(Array(repeating: fill, count: 128)), index: MessageIndex(index))
     }
 
-    /// Jumping the ratchet to an index gives the same value as stepping there one index at a time,
-    /// across the 2^8 and 2^16 re-seeding boundaries and from a non-zero start.
-    @Test func ratchetJumpEqualsStepByStep() throws {
+    /// Jumping the ratchet gives the same value as stepping one index at a time, for every jump between two
+    /// indices of the 33 around a part boundary: R3 carrying into R2 (2^8), a later R2 carry (512), R2 into R1
+    /// (2^16) and R1 into R0 (2^24). The enumeration starts inside and outside every carry, so each digit of the
+    /// counter is both stepped and skipped; the long jumps are checked against vodozemac below.
+    @Test(arguments: [256, 512, 65_536, 16_777_216] as [UInt32]) func ratchetJumpEqualsStepByStep(boundary: UInt32) throws {
         // Arrange
-        let start = try Self.ratchet(at: 250, fill: 0x5A)
-        let targets: [UInt32] = [250, 251, 255, 256, 257, 511, 512, 1_000, 65_535, 65_536, 65_800]
-
-        // Act
-        let stepped = (250..<65_800).reduce(into: [start]) { ratchets, _ in
+        let first = try Self.ratchet(at: boundary - 16, fill: 0x5A)
+        let stepped = (0..<32).reduce(into: [first]) { ratchets, _ in
             ratchets.append(ratchets[ratchets.count - 1].advanced())
         }
-        let jumped = targets.map { start.advanced(to: MessageIndex($0)) }
+        let pairs = stepped.indices.flatMap { from in stepped.indices[from...].map { to in JumpPair(from: from, to: to) } }
+
+        // Act
+        let mismatched = pairs.filter { pair in
+            let jumped = stepped[pair.from].advanced(to: stepped[pair.to].index)
+            return jumped.index != stepped[pair.to].index || jumped.parts.revealed != stepped[pair.to].parts.revealed
+        }
 
         // Assert
-        #expect(jumped.map(\.index.value) == targets)
-        #expect(jumped.map(\.parts.revealed) == targets.map { stepped[Int($0) - 250].parts.revealed })
+        #expect(stepped.map(\.index.value) == Array((boundary - 16)...(boundary + 16)))
+        #expect(pairs.count == 561)
+        #expect(mismatched.isEmpty, "jumps that differ from stepping: \(mismatched.prefix(5))")
+    }
+
+    /// Long jumps from index 250, across up to three R2 carries, the 2^16 boundary and the 2^24 boundary, give the
+    /// ratchet vodozemac gives (third-party oracle): the values were written once by `InboundGroupSession.export_at`
+    /// on a session imported at index 250 with every byte 0x5A, so no long walk runs here.
+    @Test func ratchetLongJumpsMatchVodozemacKnownAnswers() throws {
+        // Arrange
+        let start = try Self.ratchet(at: 250, fill: 0x5A)
+        let expected: [(UInt32, String)] = [
+            (1_000, "5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a"
+                + "c6071a41ec8150614d39fc44629b62bd2870bee00d68d14fa308e94727628f8f80014fbf235cb538a36812f3eff1576aad5f75b6c0bb4aa924b7c927c08e1d89"),
+            (65_535, "5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a"
+                + "cf35a5f295ab497df605c53b37313bb645bfe032d2b4c2b99634699d80c6c5bde1278548b56e2811b0e8808a54d6518b596e29a185bdbad89c0bd7419b50524a"),
+            (65_536, "5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5ad135461faae19c2be32a6ae43db70d12e1c6666a5756c6cad05426e6217cc1c6"
+                + "e434e3e5b00ff7f5cee416e79ea8f37ee8412270ba41fa4dc9d1c76972b16260fa154d2a44bc5922767cbf65e40c9bbaeed5eda4db819f566afb539975b8d32d"),
+            (65_800, "5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5ad135461faae19c2be32a6ae43db70d12e1c6666a5756c6cad05426e6217cc1c6"
+                + "4c0cfb42c33ed66e6edf5c5432baac1c2d35c45618cdbf56ac26571668736c78648e8d92da022039ac0f31e275d82258f87f2dc579c5fb6d74f1d1e8669d36d0"),
+            (16_777_300, "dee608825e1622b7903718ab16e2cedfea7737f626b1966ff864b2005b26cb18d135461faae19c2be32a6ae43db70d12e1c6666a5756c6cad05426e6217cc1c6"
+                + "e434e3e5b00ff7f5cee416e79ea8f37ee8412270ba41fa4dc9d1c76972b16260f807108709c883315cd477fdab503046594834051a5ce6a2033e4fa37852058b")
+        ]
+
+        // Act
+        let jumped = expected.map { start.advanced(to: MessageIndex($0.0)) }
+
+        // Assert
+        #expect(jumped.map(\.index.value) == expected.map(\.0))
+        #expect(jumped.map { Hex.string($0.parts.revealed) } == expected.map(\.1))
     }
 
     /// Jumping in two hops through the 2^24 boundary equals one jump, and a jump can start from any index.
@@ -179,5 +212,18 @@ struct MegolmTests {
         #expect(restoredInbound.origin == .exportedKey)
         #expect(restoredInbound.firstKnownIndex == MessageIndex(1))
         #expect(decrypted.plaintext.revealed == Array("b".utf8))
+    }
+}
+
+/// Two positions in a list of stepped ratchets: a jump from the first to the second's index.
+private struct JumpPair: CustomStringConvertible {
+    /// The position jumped from.
+    let from: Int
+    /// The position jumped to.
+    let to: Int
+
+    /// `from->to`, for a failure message.
+    var description: String {
+        "\(from)->\(to)"
     }
 }

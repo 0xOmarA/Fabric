@@ -3009,6 +3009,16 @@ No phase needs the network, a keychain prompt or another server to advance
   by timestamp.
 - Entries are streamed to the file (bounded memory, MEM-09) after the
   recovery-key and token scan of backbone 7.6.
+- `OSLogExporter` only reads: it maps each store entry to a `LogExportEntry`,
+  and `LogExportFile` formats, scans and writes entries in the order given, so
+  the writing, the scan and the merge are tested on entries a test hands in and
+  no gating test reads the unified log (CR-W13-83). Taking each store entry,
+  reading it and writing its line run in one autorelease pool per entry. Entries
+  dated before the export's start are left out by the exporter as well as by the
+  store position, because the current process's store hands out all of the
+  process's entries. The query filter and the level mapping are tested on
+  values; the read of the real store runs in the opt-in `LogExportStoreChecks`
+  (FabricPlatformChecks).
 
 ### 1.15 Budgets and agent resource limits
 

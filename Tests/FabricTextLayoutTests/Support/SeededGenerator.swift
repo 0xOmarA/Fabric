@@ -9,6 +9,14 @@ struct SeededGenerator: RandomNumberGenerator {
         state = seed
     }
 
+    /// The generator of item `index` of a corpus seeded with `seed`. Its seed is the `index`-th output of SplitMix64
+    /// from `seed`, so an item's inputs depend only on the corpus seed and its index: a shard of a corpus generates
+    /// exactly its own items, in any order, and the same items every run.
+    init(seed: UInt64, item index: Int) {
+        var base = SeededGenerator(seed: seed &+ UInt64(truncatingIfNeeded: index) &* 0x9E37_79B9_7F4A_7C15)
+        state = base.next()
+    }
+
     /// The next 64 random bits.
     mutating func next() -> UInt64 {
         state &+= 0x9E37_79B9_7F4A_7C15
