@@ -31,18 +31,18 @@ struct MarkedUnreadRuntimeTests {
             let running = Task { await runtime.run() }
             let marking = try await scenario.owner(of: first, in: runtime)
             let observing = try await scenario.owner(of: second, in: runtime)
-            let initial = try await Self.countedFlag(of: room, user: first.user.userID, in: observing, otherThan: nil)
+            let initial = try await Self.countedFlag(of: room, user: first.user.userID, in: observing, equalTo: nil)
             let serverBefore = try await scenario.markedUnread(of: room, as: first)
 
             // Act
             _ = try await marking.submitter.submit(try Command(SetMarkedUnreadCommand(room: room, flag: .yes), lane: .independent, origin: .ui))
             try await Self.published(.yes, in: room, user: first.user.userID, by: marking)
             let serverAfterYes = try await scenario.markedUnread(of: room, as: first)
-            let seenAfterYes = try await Self.countedFlag(of: room, user: first.user.userID, in: observing, otherThan: initial)
+            let seenAfterYes = try await Self.countedFlag(of: room, user: first.user.userID, in: observing, equalTo: Self.flag(of: serverAfterYes))
             _ = try await marking.submitter.submit(try Command(SetMarkedUnreadCommand(room: room, flag: .no), lane: .independent, origin: .ui))
             try await Self.published(.no, in: room, user: first.user.userID, by: marking)
             let serverAfterNo = try await scenario.markedUnread(of: room, as: first)
-            let seenAfterNo = try await Self.countedFlag(of: room, user: first.user.userID, in: observing, otherThan: seenAfterYes)
+            let seenAfterNo = try await Self.countedFlag(of: room, user: first.user.userID, in: observing, equalTo: Self.flag(of: serverAfterNo))
             let puts = try await scenario.markedUnreadPuts(of: room, by: first)
             await runtime.quit(.terminating)
             await running.value
@@ -58,14 +58,15 @@ struct MarkedUnreadRuntimeTests {
         }
     }
 
-    /// The room's `m.marked_unread` flag in `owner`'s store once the store counts the room and the flag differs from
-    /// `previous` (`nil` waits only for the room to be counted): read now and after each of the store's commits, with
-    /// no deadline (a wait that never ends is the runner watchdog's, which names it).
-    private static func countedFlag(of room: RoomId, user: UserId, in owner: AccountRuntime, otherThan previous: MarkedUnread?) async throws
+    /// The room's `m.marked_unread` flag in `owner`'s store once the store counts the room with the flag `expected`
+    /// (`nil` waits only for the room to be counted): read now and after each of the store's commits, with no deadline
+    /// (a wait that never ends is the runner watchdog's, which names it). The second device waits for the flag the
+    /// server holds, so a wrong publication fails the test at its assertions instead of leaving it waiting.
+    private static func countedFlag(of room: RoomId, user: UserId, in owner: AccountRuntime, equalTo expected: MarkedUnread?) async throws
         -> MarkedUnread
     {
         let readers = owner.readers
-        let found = await PendingWaits.shared.awaiting("the store counts the room with a marked-unread flag other than \(String(describing: previous))") {
+        let found = await PendingWaits.shared.awaiting("the store counts the room with the marked-unread flag \(String(describing: expected))") {
             () async -> MarkedUnread? in
             await CommitWait.until(feed: owner.feed) { () async -> MarkedUnread? in
                 let flag = try? await readers.read { snapshot throws(StoreFailure) -> MarkedUnread? in
@@ -74,7 +75,7 @@ struct MarkedUnreadRuntimeTests {
                     case .notCounted: nil
                     }
                 }.value
-                return flag == previous ? nil : flag
+                return expected == nil || flag == expected ? flag : nil
             }
         }
         guard let found else {
@@ -102,6 +103,12 @@ struct MarkedUnreadRuntimeTests {
         guard done != nil else {
             throw MarkedUnreadWaitEnded.beforePublication
         }
+    }
+
+    /// The flag a server document says: `yes` only for `unread: true`, as the counts read it (an absent document is
+    /// `no`).
+    private static func flag(of document: JSONObject?) -> MarkedUnread {
+        document?["unread"] == .bool(true) ? .yes : .no
     }
 
     /// The canonical text of `object`, so the server's key order never matters.
