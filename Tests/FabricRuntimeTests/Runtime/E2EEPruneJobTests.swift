@@ -5,6 +5,7 @@ import FabricRuntime
 import FabricStore
 import FabricTestScratchTesting
 import FabricWork
+import FabricTestTime
 import Testing
 
 /// `e2ee.prune` (EI 1.34): the job finds nothing due in a store within its retentions, and removes the published
@@ -16,7 +17,7 @@ struct E2EEPruneJobTests {
     @Test func publishedOneTimeKeysBeyondRetentionArePruned() async throws {
         // Arrange
         let bound = try await CryptoStore.bound()
-        let job = E2EEPruneJob(own: try UserId("@alice:fabric.test"), clock: ObservedHomeserverClock(continuous: ContinuousClock()))
+        let job = E2EEPruneJob(own: try UserId("@alice:fabric.test"), clock: ObservedHomeserverClock(continuous: ManualClock()))
         let readers = try bound.fixture.readers()
         try await PruneSeeds.publishOneTimeKeys(1_010, writer: bound.writer)
 
