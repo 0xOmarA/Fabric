@@ -272,7 +272,7 @@ or acceptance tests named in that document, written with the document's prefix (
 | C94 Media decides encryption separately | One decision for every content type (EI 1.17, 1.29) | ES `imageSentWhileEncryptionTurnsOnMidPreparationIsEncrypted` |
 | C95 Fragile separate search index | FTS5 projection in the account store, sampled verification, local rebuild (DC 14) | DC `searchIndexingHaltedAtEveryChunkMatchesTheOracle`, `flippedStructureByteIsDetectedAndRebuiltToIdenticalResults` |
 | C96 Incomplete search coverage | Index on plaintext availability, coverage per room, resumable back-fill (DC 14.4, 14.7) | DC `thousandMessagesWithMalformedAndUtdsCoverageThenKeys`, EI `lateKeyMakesEventsSearchable` |
-| C97 Poison events crash rendering | Total rendering pipeline; unsupported rows (ES 1.7.9) | ES `everyEventOfATwoHundredEventPoisonCorpusBuildsTheOneRowItsFamilyCallsFor`; the view-level render of the corpus is owed (`scripts/test-verdicts.txt`) |
+| C97 Poison events crash rendering | Total rendering pipeline; unsupported rows (ES 1.7.9) | ES `everyEventOfATwoHundredEventPoisonCorpusBuildsTheOneRowItsFamilyCallsFor` (row builder), `everyEventOfAThreeHundredEventPoisonCorpusRendersAsOneLabelledRowOfItsKindScrollingToTheStart` (timeline view) |
 | C98 User text re-scanned | Single-pass formatter; visible Markdown shortcuts (ES 1.7.7, 1.8.13) | ES `adversarialComposerCorpusSendsVisibleText` |
 | C99 Secret-store failure as no secret | `CustodyRead.unavailable`; agent waits and notifies (EI 1.6; PN 2.1) | EI `agentLaunchWithKeychainUnavailableWaitsWithoutNewDevice`, PN-S38 |
 | C100 Locks hang or race | `flock` on dedicated files; staleness is process death (BB 3.2; PN 1.3) | BB-A2, BB-A3, PN-S33, PN-S34 |
