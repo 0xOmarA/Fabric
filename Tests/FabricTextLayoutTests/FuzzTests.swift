@@ -8,20 +8,25 @@ import Testing
 struct FuzzTests {
     /// The corpus size of ES 1.7.9.
     static let corpusSize = 10_000
-    /// The shards the corpus runs in, each a case of its own of 250 inputs, so every case stays well under a second.
-    static let corpusShards = 40
+    /// The shards the corpus runs in, each a case of its own of about 244 inputs dealt round-robin, so every case stays
+    /// well under a second: 41 shares no factor with the corpus's period of 500, so no shard holds two 64 KiB bodies or
+    /// two 1,000-deep nests of one period.
+    static let corpusShards = 41
 
     /// The shards hold every index of the corpus exactly once, so the sharded test below lays out every input the
-    /// whole-corpus run laid out.
+    /// whole-corpus run laid out, and no shard holds two of the corpus's 64 KiB bodies.
     @Test func corpusShardsCoverEveryInputOnce() {
         // Arrange
         let shards = 0..<Self.corpusShards
 
         // Act
-        let covered = shards.flatMap { Array(LayoutCorpus.slice($0, of: Self.corpusShards, size: Self.corpusSize)) }
+        let dealt = shards.map { LayoutCorpus.dealt($0, of: Self.corpusShards, size: Self.corpusSize) }
+        let covered = dealt.flatMap { $0 }
 
         // Assert
-        #expect(covered == Array(0..<Self.corpusSize))
+        #expect(covered.sorted() == Array(0..<Self.corpusSize))
+        #expect(covered.count == Self.corpusSize)
+        #expect(shards.allSatisfy { shard in dealt[shard].filter { $0 % 500 == 0 }.count <= 1 })
     }
 
     /// Every input of the shard yields finite geometry, lines that tile the text without gaps or overlaps (only a
@@ -29,7 +34,7 @@ struct FuzzTests {
     /// prepared text's.
     @Test(arguments: 0..<FuzzTests.corpusShards) func fuzzCorpusLaysOutWithConsistentGeometry(shard: Int) async throws {
         // Arrange
-        let indices = LayoutCorpus.slice(shard, of: Self.corpusShards, size: Self.corpusSize)
+        let indices = LayoutCorpus.dealt(shard, of: Self.corpusShards, size: Self.corpusSize)
         let requests = try LayoutCorpus.inputs(seed: 0xF022_7E57, indices: indices).map { try LayoutFixtures.request(html: $0, width: 320) }
 
         // Act
