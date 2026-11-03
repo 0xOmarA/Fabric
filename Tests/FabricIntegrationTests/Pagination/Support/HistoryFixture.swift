@@ -8,21 +8,17 @@ import FabricSync
 import FabricTestDoubles
 import FabricTestHarness
 import FabricTestScratch
+import FabricTestStore
+import FabricTestTime
 import FabricWork
 import Foundation
 import Synchronization
 
-/// Room history against tuwunel (DC 6.9, 7.4, 7.5, 8.8): Alice's account store with DC's projections, her
-/// sync responses applied by `SyncDriver`, and W5.2's parts wired as the owner wires them over the real
-/// coordinator, which reaches tuwunel through the fault proxy. Bob is a nio peer who writes the room's history;
-/// Alice's second device, also nio, reads it. PN's work rows are faked with PN's rules (`IntegrationGapWork`).
-struct HistoryFixture: Sendable {
-    /// The server, proxy and coordinator.
-    let net: NetFixture
-    /// Bob's nio peer.
-    let bob: NioPeer
-    /// Alice's second device, a nio peer.
-    let aliceElsewhere: NioPeer
+/// Alice's account store with DC's projections and W5.2's parts, wired as the owner wires them over the real coordinator,
+/// which reaches tuwunel through the scenario's proxy listener (DC 6.9, 7.4, 7.5, 8.8): her sync responses applied by
+/// `SyncDriver`, PN's work rows faked with PN's rules (`IntegrationGapWork`). Every component runs on the coordinator's
+/// manual clocks (`NetFixture.clocks`), which only the test moves.
+struct HistoryParts: Sendable {
     /// The account store.
     let store: StoreLocation
     /// The writer.
@@ -43,49 +39,23 @@ struct HistoryFixture: Sendable {
     let work: IntegrationGapWork
     /// Alice's sync, applied to the store.
     let syncer: SyncDriver
-    /// The process clock of the exchange, the loaders and the controller's retry instants.
-    let clock: IntegrationClock
-    /// The clocks every component of the fixture is given, over `clock`.
+    /// The clocks every component is given: the coordinator's manual clocks.
     let time: TimeSource
     /// DC's projections, as registered on the writer.
     let projections: [any Projection]
 
-    /// Runs `body` with a fresh server, peers and store, the proxy showing the server to Fabric as `face`.
-    static func with(face: ServerFace = .asIs, body: @Sendable (HistoryFixture) async throws -> Void) async throws {
-        try await NetFixture.with(face: face) { net in
-            let bobAccount = try await net.server.registerUser(prefix: "bob")
-            let bob = try await NioPeer.start(account: bobAccount, homeserver: net.server.serverURL)
-            let elsewhere: NioPeer
-            do {
-                elsewhere = try await NioPeer.start(account: try await secondDevice(of: net), homeserver: net.server.serverURL)
-            } catch {
-                await bob.stop()
-                throw error
-            }
-            do {
-                try await body(try await make(net: net, bob: bob, elsewhere: elsewhere))
-            } catch {
-                await bob.stop()
-                await elsewhere.stop()
-                throw error
-            }
-            await bob.stop()
-            await elsewhere.stop()
-        }
-    }
-
-    /// Builds the store and the parts.
-    private static func make(net: NetFixture, bob: NioPeer, elsewhere: NioPeer) async throws -> HistoryFixture {
+    /// Builds the store and the parts over `net`.
+    static func make(net: NetFixture) async throws -> HistoryParts {
         let folder = try TestScratch.newFolder(named: "history")
         let store = StoreLocation(root: FabricPaths(root: folder), account: net.account)
         let modules = try AccountSchema.dataCoreModuleSet()
-        _ = try AccountStoreFile.create(store, modules: modules, creator: .app)
+        _ = try await StoreTemplates.createAccountStore(store, modules: modules, creator: .app)
         let secrets = EphemeralSecretStore()
         try secrets.provisionSealingKey(.sealingKey, seed: 7)
         let keys = secrets.sealingKeyProvider(for: .sealingKey)
         let lease = try await FileLeaseAcquirer(modules: modules, build: BuildIdentity.buildNumber).acquire(store, as: .app, wait: .immediate)
         let me = net.alice.userID
-        let projections = Self.projections(for: me)
+        let projections = HistoryFixture.projections(for: me)
         let feed = ChangeFeed()
         ScenarioAudit.register(store: store, sealing: keys, projections: projections)
         let writer = try FencedWriter(store: store, lease: lease, registry: try ProjectionRegistry(projections), sealing: keys, feed: feed)
@@ -96,57 +66,61 @@ struct HistoryFixture: Sendable {
         try kinds.register(RepairRoomKind(steps: steps, account: me, projections: projections))
         try kinds.register(RefreshRoomStateKind(steps: steps))
         let anomalies = RoomAnomalies(kinds: kinds)
-        let clock = IntegrationClock()
-        let time = clock.timeSource
+        let time = net.clocks.timeSource
         let exchange = PageExchange(
             sender: net.coordinator, account: net.account, writer: writer, settlement: settlement, anomalies: anomalies, time: time)
         let work = IntegrationGapWork()
         try kinds.register(NotificationGapFillKind(exchange: exchange, readers: readers, work: work, throttle: GapFillThrottle()))
         let focus = ContextLoader(sender: net.coordinator, account: net.account, readers: readers, writer: writer, settlement: settlement, time: time)
-        return HistoryFixture(
-            net: net, bob: bob, aliceElsewhere: elsewhere, store: store, writer: writer, readers: readers, feed: feed, kinds: kinds,
-            anomalies: anomalies,
+        return HistoryParts(
+            store: store, writer: writer, readers: readers, feed: feed, kinds: kinds, anomalies: anomalies,
             controller: PaginationController(
                 exchange: exchange, readers: readers, focus: focus,
                 threads: ThreadLoader(sender: net.coordinator, account: net.account, readers: readers, writer: writer, settlement: settlement, time: time)),
             loader: EventLoader(sender: net.coordinator, account: net.account, readers: readers, writer: writer, settlement: settlement, time: time),
-            work: work, syncer: SyncDriver(net: net, writer: writer, quarantine: QuarantineWrite(account: me, anomalies: anomalies)), clock: clock,
-            time: time, projections: projections)
+            work: work, syncer: SyncDriver(net: net, writer: writer, quarantine: QuarantineWrite(account: me, anomalies: anomalies)), time: time,
+            projections: projections)
     }
+}
 
-    /// DC's projections, as the runtime registers them.
-    static func projections(for me: UserId) -> [any Projection] {
-        let words = ProjectionVocabulary(spoiler: "spoiler", hiddenSpoiler: "spoiler, hidden", quote: "quote", codeBlock: "code block", listItem: "list item")
-        return [
-            RelationsIndex(ownUser: me, plaintext: NoDecryptedPayloads()),
-            RoomSummary(ownUser: me, plaintext: NoDecryptedPayloads(), previewWords: words),
-            UnreadCounts(account: me, plaintext: NoDecryptedPayloads()), RoomListOrder(), SpaceGraph(),
-        ]
-    }
+/// A scenario over Alice's history parts and the server behind her proxy listener: what the pagination, repair and
+/// contract tests read and drive, whoever wrote the room's history (a nio Bob at run time, `HistoryFixture`, or the seed
+/// of `PaginationHistory`, `SeededHistoryFixture`).
+protocol RoomHistoryScenario: Sendable {
+    /// The server, proxy and coordinator.
+    var net: NetFixture { get }
+    /// Alice's store and parts.
+    var parts: HistoryParts { get }
+}
 
+/// The parts by name, and the reads and runs every history scenario shares.
+extension RoomHistoryScenario {
+    /// The account store.
+    var store: StoreLocation { parts.store }
+    /// The writer.
+    var writer: FencedWriter { parts.writer }
+    /// The readers.
+    var readers: ReaderPool { parts.readers }
+    /// The change feed.
+    var feed: ChangeFeed { parts.feed }
+    /// The registered intent kinds.
+    var kinds: IntentKindRegistry { parts.kinds }
+    /// The anomaly reporter.
+    var anomalies: RoomAnomalies { parts.anomalies }
+    /// The pagination controller.
+    var controller: PaginationController { parts.controller }
+    /// The loader of events by ID.
+    var loader: EventLoader { parts.loader }
+    /// PN's work rows, faked.
+    var work: IntegrationGapWork { parts.work }
+    /// Alice's sync, applied to the store.
+    var syncer: SyncDriver { parts.syncer }
+    /// The clocks every component of the scenario is given.
+    var time: TimeSource { parts.time }
+    /// DC's projections, as registered on the writer.
+    var projections: [any Projection] { parts.projections }
     /// Alice's user ID.
     var alice: UserId { net.alice.userID }
-
-    /// A room Alice created, which Bob joined.
-    func sharedRoom(name: String) async throws -> RoomId {
-        let room = try await net.createRoom(name: name)
-        _ = try await net.server.request(
-            RawAdminRequest(method: .post, path: "/_matrix/client/v3/rooms/\(room.rawValue)/invite", body: ["user_id": .string(bob.account.userID.rawValue)]),
-            as: net.alice
-        ).requiring(status: 200..<300, path: "invite")
-        try await bob.join(room)
-        return room
-    }
-
-    /// Bob sends `count` messages `<prefix> 0` to `<prefix> count-1`; returns their IDs in send order.
-    @discardableResult
-    func bobSends(_ count: Int, prefix: String, in room: RoomId) async throws -> [EventId] {
-        var sent: [EventId] = []
-        for index in 0..<count {
-            sent.append(try await bob.sendText("\(prefix) \(index)", to: room))
-        }
-        return sent
-    }
 
     /// Every event of `room` in the server's order, oldest first, paged with `/messages` as Alice.
     func serverOrder(of room: RoomId) async throws -> [String] {
@@ -174,14 +148,19 @@ struct HistoryFixture: Sendable {
         return StoredOrder(rows: rows, face: net.face)
     }
 
-    /// Runs an intent engine until `intent` settles, then stops it.
-    func run(_ intent: IntentID) async -> IntentOutcome {
-        let engine = IntentEngine(writer: writer, readers: readers, feed: feed, kinds: kinds, conditions: AlwaysOnline(), time: .system, jitter: .none)
-        let task = Task { try await engine.run() }
-        let outcome = await engine.handle(for: intent).outcome()
-        task.cancel()
-        _ = await task.result
-        return outcome
+    /// Runs an intent engine on the scenario's clocks until everything it set in motion is idle, then stops it, and
+    /// returns the outcome of `intent`: the outcome it settled with, or `engineStopped` when it still waited for a retry
+    /// timer only the test's clock can end. Idle (`Activity.idle()`) is stronger than quiescent: no tracked task is busy
+    /// and none waits for tuwunel's answer, so the engine has gone as far as it can without the clock moving. The engine
+    /// has no jitter, so a retry is an exact backoff on the clock, never a real wait. The watch is registered before the
+    /// engine starts, so the outcome never races it.
+    func run(_ intent: IntentID) async throws -> IntentOutcome {
+        let engine = IntentEngine(writer: writer, readers: readers, feed: feed, kinds: kinds, conditions: AlwaysOnline(), time: time, jitter: .none)
+        let watch = await engine.watch(intent)
+        _ = try await engine.runUntilQuiescent()
+        _ = await time.activity.idle()
+        await engine.stop()
+        return await watch.outcome()
     }
 
     /// Creates a notification gap fill of `gap` and assigns it in the fake work rows.
@@ -192,9 +171,9 @@ struct HistoryFixture: Sendable {
         return intent
     }
 
-    /// Runs `body` in one fenced write.
+    /// Runs `body` in one fenced write, begun at the scenario's continuous clock.
     func write<Value: Sendable>(_ body: @Sendable (inout WriteTransaction) throws(StoreFailure) -> Value) async throws -> Value {
-        let now = ContinuousClock.now
+        let now = time.continuousNow
         return try await writer.write(.commandImport(.random()), context: CommitContext(attention: .none, now: now, receivedAt: now), body).value
     }
 
@@ -207,18 +186,107 @@ struct HistoryFixture: Sendable {
     func fabricRequests(startingWith prefix: String) async throws -> Int {
         try await net.proxy.counters().requests.filter { ($0.key.removingPercentEncoding ?? $0.key).contains(prefix) }.values.reduce(0, +)
     }
+}
 
-    /// Logs Alice in on a second device with her password.
-    private static func secondDevice(of net: NetFixture) async throws -> TestAccount {
+/// Room history against tuwunel written at run time (DC 6.9, 7.4, 7.5, 8.8): Alice's parts over a tenant of the shared
+/// server, and Bob, a nio peer who writes the room's history.
+struct HistoryFixture: RoomHistoryScenario {
+    /// The server, proxy and coordinator.
+    let net: NetFixture
+    /// Bob's nio peer.
+    let bob: NioPeer
+    /// Alice's store and parts.
+    let parts: HistoryParts
+
+    /// Runs `body` with a fresh tenant, Bob's peer and Alice's store, the proxy showing the server to Fabric as `face`.
+    static func with(face: ServerFace = .asIs, body: @Sendable (HistoryFixture) async throws -> Void) async throws {
+        try await NetFixture.with(face: face) { net in
+            let bobAccount = try await net.server.registerUser(prefix: "bob")
+            let bob = try await NioPeer.start(account: bobAccount, homeserver: net.server.serverURL)
+            do {
+                try await body(HistoryFixture(net: net, bob: bob, parts: try await HistoryParts.make(net: net)))
+            } catch {
+                await bob.stop()
+                throw error
+            }
+            await bob.stop()
+        }
+    }
+
+    /// DC's projections, as the runtime registers them.
+    static func projections(for me: UserId) -> [any Projection] {
+        let words = ProjectionVocabulary(spoiler: "spoiler", hiddenSpoiler: "spoiler, hidden", quote: "quote", codeBlock: "code block", listItem: "list item")
+        return [
+            RelationsIndex(ownUser: me, plaintext: NoDecryptedPayloads()),
+            RoomSummary(ownUser: me, plaintext: NoDecryptedPayloads(), previewWords: words),
+            UnreadCounts(account: me, plaintext: NoDecryptedPayloads()), RoomListOrder(), SpaceGraph(),
+        ]
+    }
+
+    /// A room Alice created, which Bob joined.
+    func sharedRoom(name: String) async throws -> RoomId {
+        let room = try await net.createRoom(name: name)
+        _ = try await net.server.request(
+            RawAdminRequest(method: .post, path: "/_matrix/client/v3/rooms/\(room.rawValue)/invite", body: ["user_id": .string(bob.account.userID.rawValue)]),
+            as: net.alice
+        ).requiring(status: 200..<300, path: "invite")
+        try await bob.join(room)
+        return room
+    }
+
+    /// Bob sends `count` messages `<prefix> 0` to `<prefix> count-1`, one after another, as raw HTTP straight to
+    /// tuwunel (the content nio's `send_text` sends, without its RPC); returns their IDs in send order.
+    @discardableResult
+    func bobSends(_ count: Int, prefix: String, in room: RoomId) async throws -> [EventId] {
+        var sent: [EventId] = []
+        for index in 0..<count {
+            sent.append(try await bobSends("\(prefix) \(index)", in: room))
+        }
+        return sent
+    }
+
+    /// Bob sends the text `body` as raw HTTP straight to tuwunel and returns its ID.
+    @discardableResult
+    func bobSends(_ body: String, in room: RoomId) async throws -> EventId {
+        let response = try await net.server.request(
+            RawAdminRequest(
+                method: .put, path: "/_matrix/client/v3/rooms/\(room.rawValue)/send/m.room.message/\(UUID().uuidString)",
+                body: ["msgtype": "m.text", "body": .string(body)]),
+            as: bob.account
+        ).requiring(status: 200..<300, path: "send")
+        return try EventId(try response.document().root.decode(String.self, at: "event_id"))
+    }
+
+    /// Alice logged in on a second device with her password, as raw HTTP: the device that reads elsewhere.
+    func secondDevice() async throws -> TestAccount {
         let body: JSONValue = [
             "type": "m.login.password", "identifier": ["type": "m.id.user", "user": .string(net.alice.userID.rawValue)],
-            "password": .string(net.alice.password), "initial_device_display_name": "nio",
+            "password": .string(net.alice.password), "initial_device_display_name": "elsewhere",
         ]
         let root = try await net.server.request(RawAdminRequest(method: .post, path: "/_matrix/client/v3/login", body: body), as: nil)
             .requiring(status: 200..<300, path: "login").document().root
         return TestAccount(
             userID: net.alice.userID, deviceID: try DeviceId(try root.decode(String.self, at: "device_id")),
             accessToken: try root.decode(String.self, at: "access_token"), password: net.alice.password)
+    }
+}
+
+/// The seeded pagination history (`PaginationHistory`) read as its Alice: her parts over the process's seeded server,
+/// behind a proxy listener of the test's own, with no peer and no registration.
+struct SeededHistoryFixture: RoomHistoryScenario {
+    /// The server, proxy and coordinator.
+    let net: NetFixture
+    /// Alice's store and parts.
+    let parts: HistoryParts
+    /// The seeded rooms and their events.
+    let manifest: PaginationHistoryManifest
+
+    /// Runs `body` as the seed's Alice with a fresh store, her proxy listener showing the server to Fabric as `face`.
+    static func with(face: ServerFace = .asIs, body: @Sendable (SeededHistoryFixture) async throws -> Void) async throws {
+        let history = try await PaginationHistory.shared()
+        try await NetFixture.with(seeded: history, as: history.manifest.alice, face: face) { net in
+            try await body(SeededHistoryFixture(net: net, parts: try await HistoryParts.make(net: net), manifest: history.manifest))
+        }
     }
 }
 
@@ -368,41 +436,14 @@ enum GapFillCodeQuery: StoreQuery {
     var module: SchemaModuleID { .sync }
 }
 
-/// A continuous clock the test moves by hand, whose instants are `ContinuousClock` instants starting at the real
-/// current instant, so every component given its `timeSource` shares one timeline.
-final class IntegrationClock: ContinuousInstantClock, Sendable {
-    /// The current reading.
-    private let reading = Mutex(ContinuousClock.now)
-
-    /// A clock at the real current instant.
-    init() {}
-
-    /// The current reading.
-    var now: ContinuousClock.Instant {
-        reading.withLock { $0 }
-    }
-
-    /// The current reading, which is already a `ContinuousClock` instant.
-    var continuousInstant: ContinuousClock.Instant {
-        now
-    }
-
-    /// One nanosecond.
-    var minimumResolution: Duration { .nanoseconds(1) }
-
-    /// Nothing the fixture runs sleeps on this clock (retries are instants compared with `now`), so a sleep is refused
-    /// as a cancellation rather than waited for in real time.
-    func sleep(until deadline: ContinuousClock.Instant, tolerance: Duration?) async throws {
-        throw CancellationError()
-    }
-
-    /// Both clocks of a time source are this clock.
-    var timeSource: TimeSource {
-        TimeSource(continuous: self, suspending: self, activity: .untracked)
-    }
-
-    /// Moves the reading forward.
-    func advance(by duration: Duration) {
-        reading.withLock { $0 += duration }
+/// Gap IDs from stored-order items.
+enum GapIDs {
+    /// The gap of a `gap:<id>:<cause>` item.
+    static func parse(_ item: String) -> GapID? {
+        let parts = item.split(separator: ":")
+        guard parts.count == 3, parts[0] == "gap", let raw = Int64(parts[1]) else {
+            return nil
+        }
+        return try? GapID(raw)
     }
 }

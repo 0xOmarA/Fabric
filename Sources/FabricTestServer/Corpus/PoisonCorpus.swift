@@ -1,25 +1,23 @@
-import FabricJSON
-
-/// A seeded corpus of 10,000 timeline events built to break a renderer (ES 1.7.9, C97): mutated real message shapes,
-/// every hard kind of text (emoji sequences, combining marks, right-to-left and bidirectional controls, zero-width
-/// characters), HTML from the allowlist and outside it, unclosed and 1,000-deep markup, 40 KB bodies, contents that
-/// fail their schema, unknown event types and media with contradictory metadata.
+/// A seeded corpus of timeline events built to break a renderer (ES 1.7.9, C97): mutated real message shapes, every
+/// hard kind of text (emoji sequences, combining marks, right-to-left and bidirectional controls, zero-width characters),
+/// HTML from the allowlist and outside it, unclosed and 1,000-deep markup, 40 KB bodies, contents that fail their
+/// schema, unknown event types and media with contradictory metadata.
 ///
-/// The same seed always yields the same events, so a failure names an index that reproduces. Every event is one a
-/// timeline shows as exactly one row: a message, a media row, or an unsupported row for content that fails its
-/// schema or a type Fabric does not know.
-enum PoisonCorpus {
-    /// The corpus size.
-    static let count = 10_000
-
-    /// The events, in send order.
-    static func events(seed: UInt64 = 0xC97) -> [PoisonEvent] {
-        var random = SplitMix(seed: seed)
+/// Event `n` belongs to family `n % 10`; the extremes come at fixed indexes (1,000-deep markup at every index `100k +
+/// 2`, a 40,000-character body at every index `500k + 3`), so the first 1,000 events hold every family a hundred times
+/// and both extremes, and a prefix of any length is the same events. The same seed always yields the same events, so
+/// a failure names an index that reproduces. Every event is one a timeline shows as exactly one row: a message, a media
+/// row, or an unsupported row for content that fails its schema or a type Fabric does not know. The presentation row
+/// builder reads it (`PoisonCorpusRowTests`).
+package enum PoisonCorpus {
+    /// The first `count` events, in send order.
+    package static func events(count: Int, seed: UInt64 = 0xC97) -> [PoisonEvent] {
+        var random = PoisonRandom(seed: seed)
         return (0..<count).map { index in event(index, random: &random) }
     }
 
     /// Event `index`.
-    private static func event(_ index: Int, random: inout SplitMix) -> PoisonEvent {
+    private static func event(_ index: Int, random: inout PoisonRandom) -> PoisonEvent {
         switch index % 10 {
         case 0:
             return message(#"{"msgtype":"m.text","body":\#(json(words(random: &random, count: 4 + random.below(30))))}"#, .row)
@@ -54,7 +52,7 @@ enum PoisonCorpus {
     }
 
     /// An `m.room.message` with `content`.
-    private static func message(_ content: String, _ expectation: RowExpectation) -> PoisonEvent {
+    private static func message(_ content: String, _ expectation: PoisonRowExpectation) -> PoisonEvent {
         PoisonEvent(type: "m.room.message", content: content, expectation: expectation)
     }
 
@@ -65,12 +63,12 @@ enum PoisonCorpus {
     ]
 
     /// `count` pieces joined by spaces.
-    private static func words(random: inout SplitMix, count: Int) -> String {
+    private static func words(random: inout PoisonRandom, count: Int) -> String {
         (0..<count).map { _ in pieces[random.below(pieces.count)] }.joined(separator: " ")
     }
 
     /// Random markup up to `depth` levels: allowlisted and forbidden tags, attributes, and unclosed elements.
-    private static func markup(random: inout SplitMix, depth: Int) -> String {
+    private static func markup(random: inout PoisonRandom, depth: Int) -> String {
         let tags = ["b", "i", "u", "s", "code", "pre", "blockquote", "ul", "li", "ol", "a href=\"https://example.org\"", "span data-mx-spoiler",
             "font color=\"#ff0000\"", "script", "iframe src=\"x\"", "img src=\"mxc://example.org/e\" alt=\"e\"", "table", "tr", "td", "details", "summary"]
         guard depth > 0 else {
@@ -104,22 +102,17 @@ enum PoisonCorpus {
 }
 
 /// One event of the corpus.
-struct PoisonEvent: Sendable {
+package struct PoisonEvent: Sendable {
     /// The event type.
-    let type: String
+    package let type: String
     /// The content as JSON text.
-    let content: String
+    package let content: String
     /// How its row must render.
-    let expectation: RowExpectation
-
-    /// The content as a JSON value for the send request.
-    func body() throws -> JSONValue {
-        try JSONValue(json: try JSONDocument.parse(Array(content.utf8)).root)
-    }
+    package let expectation: PoisonRowExpectation
 }
 
 /// How an event's row must render.
-enum RowExpectation: Sendable {
+package enum PoisonRowExpectation: Sendable, Equatable {
     /// As a message or media row.
     case row
     /// As an unsupported row.
@@ -127,7 +120,7 @@ enum RowExpectation: Sendable {
 }
 
 /// SplitMix64, the corpus's deterministic generator.
-struct SplitMix {
+struct PoisonRandom {
     /// The state.
     private var state: UInt64
 
@@ -151,6 +144,7 @@ struct SplitMix {
     }
 }
 
+/// Zero padding for the corpus's `\u` escapes.
 extension String {
     /// The string padded with zeros on the left to `length` characters.
     fileprivate func leftPadded(to length: Int) -> String {
