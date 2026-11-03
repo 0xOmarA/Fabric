@@ -16,7 +16,7 @@
 
 # Executables the tests launch from the build products folder, and the self-tests of test-support modules whose
 # test target is not named after them.
-FabricHost -> FabricSystemTests FabricInteropTests  # SystemHost and ProtocolLayerInteropTests launch FABRIC_HOST_BIN
+FabricHost -> FabricSystemTests FabricInteropTests FabricHostTests  # SystemHost and ProtocolLayerInteropTests launch FABRIC_HOST_BIN; FabricHostTests are the host's own tests, of the FabricHostKit entry point HostMain runs
 Fabric -> FabricSystemTests FabricPlatformChecks  # AgentRoleProcessTests and RoleDispatchTests run the Fabric executable
 FabricMCPBridge -> FabricMCPRelayTests  # BridgeExecutableTests runs fabric-mcp from the build products folder
 FabricPlatformProbe -> FabricPlatformChecks  # scripts/bundle.sh bundles it for the platform checks

@@ -1,5 +1,5 @@
 import FabricCore
-@testable import FabricHost
+@testable import FabricHostKit
 import FabricRuntime
 import FabricTestScratch
 import FabricTestScratchTesting
@@ -17,9 +17,10 @@ struct HostEnvironmentCensusTests {
         // Arrange
         let root = try TestScratch.newFolder(named: "host-census")
         let options = try HostOptions.parse(["--host-role", "agent", "--root", root.path(percentEncoded: false)])
+        let output = HostOutput()
 
         // Act
-        let environment = try await HostEnvironment.build(options, output: HostOutput())
+        let environment = try await HostEnvironment.build(options, platform: .process(options, output: output), output: output)
         let snapshot = environment.runtime.resources.snapshot()
 
         // Assert
@@ -35,9 +36,10 @@ struct HostEnvironmentCensusTests {
         // Arrange
         let root = try TestScratch.newFolder(named: "host-transport-census")
         let options = try HostOptions.parse(["--host-role", "agent", "--root", root.path(percentEncoded: false)])
+        let output = HostOutput()
 
         // Act
-        let environment = try await HostEnvironment.build(options, output: HostOutput())
+        let environment = try await HostEnvironment.build(options, platform: .process(options, output: output), output: output)
         let snapshot = environment.runtime.resources.snapshot()
 
         // Assert

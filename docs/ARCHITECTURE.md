@@ -112,8 +112,8 @@ while an MCP client runs it.
 | 7 | `FabricRuntime` |
 | 8 | `FabricPlatform`, `FabricPresentation`, `FabricAgentAccess` (AA), `FabricTestDoubles` (test) |
 | 9 | `FabricUI`, `FabricAgentRole`, `FabricAgentAccessFixtures` (test) |
-| 10 | `FabricAppRole`, `FabricHost` (test), `FabricBench` (test), `FabricPlatformProbe` (test), `FabricTestDriver` (test) |
-| 11 | `Fabric` (the one executable: role dispatch only; both roles) |
+| 10 | `FabricAppRole`, `FabricHostKit` (test: the test host as a library, BB CR-W13-102), `FabricBench` (test), `FabricPlatformProbe` (test), `FabricTestDriver` (test) |
+| 11 | `Fabric` (the one executable: role dispatch only; both roles), `FabricHost` (test: the test host's entry point) |
 
 ## 3. Key decisions
 
