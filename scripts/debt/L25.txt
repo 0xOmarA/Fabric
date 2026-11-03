@@ -1,0 +1,13 @@
+# Migration debt of lint L25 (process-wide crash arming, `terminate` and process kills in tests): suites that still
+# kill hosts or arm crash points process-wide. One entry per line, `path:function  # OWNER: what`; the owning package
+# ports or deletes the test and deletes the entry. Debt only shrinks (`scripts/lint.sh --gate`).
+Tests/FabricIntegrationTests/Send/EncryptedSendTests.swift:ciphertextCommittedBeforeRelease  # I-SEND-DOCS: arms a crash point process-wide instead of in a crash scope
+Tests/FabricSystemTests/Backbone/HandoverBudgetTests.swift:killedOwnerIsReplacedWithinOneSecond  # P-LATENCY-UI: a handover budget test that kills its owner; the budget tests are deleted
+Tests/FabricSystemTests/Backbone/QuietStopTests.swift:holderThatKeepsTheWriteLockIsNeverLeftFrozen  # S-REAL-PROCESS: kills the write-lock holder; QuietStop is ported without kills
+Tests/FabricSystemTests/Backbone/QuietStopTests.swift:holderTakesTheWriteLockOnceAnotherWriterLetsGo  # S-REAL-PROCESS: kills the write-lock holder; QuietStop is ported without kills
+Tests/FabricSystemTests/Backbone/QuietStopTests.swift:holderIsFrozenOnlyAfterItReleasesTheWriteLock  # S-REAL-PROCESS: kills the write-lock holder; QuietStop is ported without kills
+Tests/FabricSystemTests/Backbone/ResumableWorkSystemTests.swift:bootstrapChunkInterruptedByAcquisitionReRunsFromPending  # S-PORT-REST: kills a host mid-chunk; the port halts in process
+Tests/FabricSystemTests/CreationRecovery/Support/HalfCreation.swift:rule  # CR-LIFECYCLE: parses a terminating rule to kill a host in account creation; the matrix halts in process
+Tests/FabricSystemTests/EI/Support/ResetKillPoint.swift:rule  # CR-LIFECYCLE: terminating rules kill a host in an identity reset; the reset halts in process
+Tests/FabricSystemTests/Guests/Support/GuestSystem.swift:arm  # CR-LIFECYCLE: arms a host's process-wide crash points to kill a guest upgrade; the matrix halts in process
+Tests/FabricSystemTests/PN/LifecycleSystemTests.swift:run  # S-REAL-PROCESS: arms a host's crash points to terminate it; Lifecycle keeps only its signal subset
