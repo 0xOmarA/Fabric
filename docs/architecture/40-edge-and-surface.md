@@ -5135,6 +5135,29 @@ or, in that interop suite, through tuwunel; a fork of it (`fork(over:)`, its
 state copied, its counts at zero) talks to another connection, so a crash
 matrix judges every case with the peer its seed made (CR-W13-80).
 
+The app role's scene (`AppScene`, FabricAppRoleTests' support, CR-W13-91)
+composes the production app in process over a scratch root cloned from a
+per-process signed-in template, a Keychain in memory, hand-driven frames and
+off-screen windows. One `ManualTimeSource` drives `AppSystem`, the custodian,
+`InterfaceParts` and the scene's own commits, and the composition's run is a
+tracked root, so its tasks and model tasks are the activity the scene watches.
+`settle(until:)` wakes on frames asked for, launch milestones, requests leaving
+and answered, observed model changes and the composition coming to rest (the
+activity idle but for waits only the test ends); what it does at rest depends on
+the wire. Over a `MemoryHomeserver` (`AppScene(wire: .homeserver)`, every request
+parked until the test answers it) a condition that does not hold fails there with
+the clock's report. Over the counting wire, which fails unscripted requests as not
+connected, the first unscripted request to a method and path per clock reading
+fails at once and a repeat is held until the scene rests or the clock moves; at
+rest the scene fails the held requests and, when it owns its clock, moves the
+clock to its next deadline, so retries and timeouts run in deadline order while
+nothing else can happen, bounded by a count of rests. A call the test awaits runs
+through `settled(_:)` (a tracked root the scene settles on), and a lock a foreign
+holder keeps (`holdLeaseAsForeignProcess`) counts as rest only where the test says
+so (`settle(restingOn:until:)`), because a lease acquisition's wait also covers
+its own SQLite work. The perf scenarios' readings are the scene's clock, so a
+scenario's counts and the figures its pauses decide are exact.
+
 #### 1.13.6 The runner
 
 `scripts/test.sh <suite> [--coverage] [-- extra swift test arguments]`, suites
