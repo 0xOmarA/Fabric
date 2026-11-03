@@ -4,7 +4,9 @@ import FabricTestHarness
 import Foundation
 
 /// One `FabricHost` process of a system test (backbone 1.5; PN 4.4), driven over its JSON-lines control channel with
-/// the harness's `JSONLinePeer` and controlled as a process (kill, stop, resume) with `ProcessController`.
+/// the harness's `JSONLinePeer` and controlled as a process (kill, stop, resume) with `ProcessController`. It is a
+/// `HostEndpoint`, so its waits (`waitForOwning` and the others) are the event-driven ones an in-process `RigHost`
+/// has.
 ///
 /// The host's standard input is its lifeline: a test process that dies closes it and the host quits. Events (ownership
 /// transitions, health, receipts, activations) are buffered from launch, so a test reads them whenever it looks.
@@ -14,7 +16,7 @@ import Foundation
 /// let generation = try await agent.waitForOwning(account.key)
 /// try await agent.kill()
 /// ```
-final class SystemHost: Sendable {
+final class SystemHost: HostEndpoint {
     /// The role the host runs.
     let role: HostRoleArgument
     /// The process.
@@ -69,10 +71,26 @@ final class SystemHost: Sendable {
         controller.process.exit != nil
     }
 
+    /// The process's name.
+    var name: String {
+        controller.process.name
+    }
+
     /// Sends a control line and returns its result.
     @discardableResult
-    func command(_ name: String, _ arguments: JSONValue = [:]) async throws -> JSONView {
-        try await channel.send(name, arguments)
+    func command(_ command: String, _ arguments: JSONValue) async throws -> JSONView {
+        try await channel.send(command, arguments)
+    }
+
+    /// Every event named `name` the host wrote so far.
+    func events(named name: String) -> [PeerEvent] {
+        channel.events(named: name)
+    }
+
+    /// The first event named `name` whose data satisfies `predicate`, waiting for it; a host whose output ends first
+    /// (it exited) fails the wait with its exit and log tail.
+    func next(event name: String, where predicate: (JSONView) -> Bool) async throws -> PeerEvent {
+        try await channel.waitForEvent(named: name, where: predicate)
     }
 
     /// Signs `user` in as an account of the root through this host; returns the account.
@@ -86,64 +104,28 @@ final class SystemHost: Sendable {
         return SystemAccount(user: user, key: try result.decode(AccountKey.self, at: "account"))
     }
 
-    /// Every ownership event of `account` so far, oldest first.
-    func ownership(of account: AccountKey) -> [OwnershipEvent] {
-        channel.events(named: "ownership").compactMap { OwnershipEvent($0) }.filter { $0.account == account }
-    }
-
-    /// Waits until the host owns `account` with a generation above `previous` (any generation when `nil`); returns it.
-    @discardableResult
-    func waitForOwning(_ account: AccountKey, after previous: Int64? = nil, timeout: Duration = .seconds(60)) async throws -> Int64 {
-        try await eventuallyFinds("\(controller.process.name) owns the account", timeout: timeout, interval: .milliseconds(20)) {
-            if let exit = controller.process.exit {
-                throw HarnessFailure.processExited(name: controller.process.name, exit: exit, logTail: controller.process.logTail(lines: 80))
-            }
-            return ownership(of: account).compactMap(\.generation).last { generation in previous.map { generation > $0 } ?? true }
-        }
-    }
-
-    /// Waits for an ownership event of `account` in `state` after the first `skipping` events; returns it.
-    @discardableResult
-    func waitForState(_ state: String, of account: AccountKey, skipping: Int = 0, timeout: Duration = .seconds(60)) async throws -> OwnershipEvent {
-        try await eventuallyFinds("\(controller.process.name) reaches \(state)", timeout: timeout, interval: .milliseconds(20)) {
-            ownership(of: account).dropFirst(skipping).first { $0.state == state }
-        }
-    }
-
-    /// Waits for an ownership event of `account` in `observing` whose blocking reason names `block` (an
-    /// `OwnershipBlock` case, such as `custody`); returns it. Until the block's cause changes the host does not try to
-    /// acquire again, so the account stays unowned by this host from that event on.
-    @discardableResult
-    func waitForBlocked(_ account: AccountKey, by block: String, timeout: Duration = .seconds(60)) async throws -> OwnershipEvent {
-        try await eventuallyFinds("\(controller.process.name) is blocked by \(block)", timeout: timeout, interval: .milliseconds(20)) {
-            ownership(of: account).first { $0.state == "observing" && ($0.reason?.contains("blocked(") ?? false) && ($0.reason?.contains(block) ?? false) }
-        }
-    }
-
-    /// Asks the host to quit and waits until it exited.
-    func quit(timeout: Duration = .seconds(60)) async throws {
+    /// Asks the host to quit and waits until it exited: there is no deadline, each exit follows from the quit alone
+    /// (a host that never exits is a hang the runner's watchdog reports). It throws nothing itself; callers keep `try`
+    /// for the hosts whose quit can fail.
+    func quit() async throws {
         _ = try? await channel.send("quit", [:])
-        let process = controller.process
-        guard (try? await withinDeadline("\(process.name) to quit", timeout: timeout) { await process.exited() }) != nil else {
-            throw HarnessFailure.timedOut(what: "\(controller.process.name) to quit")
-        }
+        _ = await controller.process.exited()
     }
 
-    /// Waits up to `timeout` for the host to die at an armed crash point; `false` (after quitting it) when it is still
-    /// running then. A crash point ends the process with `SIGKILL`, but in a process with several threads the
-    /// `_exit(EXIT_FAILURE)` that follows the self-signal can win the race (`CrashPoint.reach()`), so an exit with status
-    /// 1 and no `exited` event counts as the crash too; any other end is a failure.
-    func waitForCrashPoint(timeout: Duration = .seconds(60)) async throws -> Bool {
-        let process = controller.process
-        switch try? await withinDeadline("\(process.name) to reach its crash point", timeout: timeout, { await process.exited() }) {
-        case .none:
-            try await quit()
-            return false
+    /// Waits for the host to die at an armed crash point: `true` when it did, `false` when it exited cleanly first (it
+    /// wrote `exited` and ended with status 0, never reaching the point). A crash point ends the process with
+    /// `SIGKILL`, but in a process with several threads the `_exit(EXIT_FAILURE)` that follows the self-signal can win
+    /// the race (`CrashPoint.reach()`), so an exit with status 1 and no `exited` event counts as the crash too; any
+    /// other end is a failure. There is no deadline: a host that neither reaches its point nor ends is a hang.
+    func waitForCrashPoint() async throws -> Bool {
+        switch await controller.process.exited() {
         case .signaled(SIGKILL):
             return true
         case .exited(EXIT_FAILURE) where channel.events(named: "exited").isEmpty:
             return true
-        case .some(let other):
+        case .exited(EXIT_SUCCESS) where !channel.events(named: "exited").isEmpty:
+            return false
+        case let other:
             throw HarnessFailure.processExited(name: controller.process.name, exit: other, logTail: controller.process.logTail(lines: 40))
         }
     }
@@ -151,65 +133,6 @@ final class SystemHost: Sendable {
     /// Ends the host with `SIGKILL`.
     func kill() async throws {
         await controller.kill()
-    }
-
-    /// The answer of a store probe of `account`.
-    func probe(_ probe: String, account: AccountKey, room: RoomId? = nil) async throws -> JSONView {
-        var arguments: [JSONObject.Member] = [
-            JSONObject.Member(key: "account", value: .string(account.rawValue)), JSONObject.Member(key: "probe", value: .string(probe)),
-        ]
-        if let room {
-            arguments.append(JSONObject.Member(key: "room", value: .string(room.rawValue)))
-        }
-        return try await command("probe", .object(JSONObject(members: arguments)))
-    }
-
-    /// The main sequence of `room` in `account`'s store.
-    func timeline(of room: RoomId, account: AccountKey) async throws -> [TimelineEntry] {
-        try await probe("timeline", account: account, room: room).member("events").elements().map { element in
-            TimelineEntry(
-                event: try element.decode(String.self, at: "event"), type: try element.decode(String.self, at: "type"),
-                body: try? element.decode(String.self, at: "body"))
-        }
-    }
-
-    /// The placements and decrypted bodies of `events` in `account`'s store, read without the rest of their rooms.
-    func eventStates(_ events: [EventId], account: AccountKey) async throws -> [EventState] {
-        try await command("probe", ["account": .string(account.rawValue), "probe": "events", "events": .array(events.map { .string($0.rawValue) })])
-            .member("events").elements().map { element in
-                EventState(
-                    event: try element.decode(String.self, at: "event"), placements: try element.decode(Int64.self, at: "placements"),
-                    body: try? element.decode(String.self, at: "body"))
-            }
-    }
-
-    /// The stored `next_batch` of `account`, `nil` before the first committed batch.
-    func syncToken(of account: AccountKey) async throws -> String? {
-        try? await probe("position", account: account).decode(String.self, at: "token")
-    }
-
-    /// Writes a text message to `room` into `account`'s inbox; returns its transaction ID.
-    @discardableResult
-    func submitText(_ body: String, to room: RoomId, account: AccountKey, transaction: String? = nil) async throws -> String {
-        try await submitSend(body, to: room, account: account, transaction: transaction).transaction
-    }
-
-    /// Writes a text message to `room` into `account`'s inbox, under `commandKind` when given (the payload stays a
-    /// `sync.sendRoomEvent` command's); returns the command and its transaction ID.
-    func submitSend(_ body: String, to room: RoomId, account: AccountKey, transaction: String? = nil, commandKind: String? = nil)
-        async throws -> SubmittedSend
-    {
-        var send: [JSONObject.Member] = [
-            JSONObject.Member(key: "room", value: .string(room.rawValue)), JSONObject.Member(key: "body", value: .string(body)),
-        ]
-        if let transaction {
-            send.append(JSONObject.Member(key: "transaction", value: .string(transaction)))
-        }
-        if let commandKind {
-            send.append(JSONObject.Member(key: "commandKind", value: .string(commandKind)))
-        }
-        let result = try await command("submit", ["account": .string(account.rawValue), "send": .object(JSONObject(members: send))])
-        return SubmittedSend(command: try result.decode(String.self, at: "command"), transaction: try result.decode(String.self, at: "transaction"))
     }
 }
 
@@ -252,15 +175,20 @@ struct OwnershipEvent: Sendable, Equatable {
 
     /// The event of a peer event, `nil` when it is not one.
     init?(_ event: PeerEvent) {
-        guard let account = try? event.data.decode(AccountKey.self, at: "account"), let state = try? event.data.decode(String.self, at: "state"),
-            let at = try? event.data.decode(Int64.self, at: "at")
+        self.init(data: event.data)
+    }
+
+    /// The event of an `ownership` event's data, `nil` when it is not one.
+    init?(data: JSONView) {
+        guard let account = try? data.decode(AccountKey.self, at: "account"), let state = try? data.decode(String.self, at: "state"),
+            let at = try? data.decode(Int64.self, at: "at")
         else {
             return nil
         }
         self.account = account
         self.state = state
-        generation = try? event.data.decode(Int64.self, at: "generation")
-        reason = try? event.data.decode(String.self, at: "reason")
+        generation = try? data.decode(Int64.self, at: "generation")
+        reason = try? data.decode(String.self, at: "reason")
         self.at = at
     }
 }

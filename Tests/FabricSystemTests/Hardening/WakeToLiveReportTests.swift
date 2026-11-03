@@ -61,7 +61,7 @@ enum WakeToLive {
     static func run(_ manifest: LargeAccountManifest, in scenario: SystemScenario) async throws -> WakeToLiveRun {
         let agent = try await scenario.launch(.agent)
         let account = try await agent.provision(manifest.main, homeserver: scenario.homeserver)
-        try await agent.waitForOwning(account.key, timeout: .seconds(600))
+        try await agent.waitForOwning(account.key)
         try await LargeAccountPeer.allowCalls(from: manifest.peer, in: manifest.directRooms[0], by: manifest.main, scenario: scenario)
         let ready = try await scenario.sendDirect("m.room.message", ["msgtype": "m.text", "body": "caught up"], to: manifest.directRooms[0], as: manifest.peer)
         try await scenario.waitForPlaced([ready], account: account, through: agent, timeout: .seconds(1_200))

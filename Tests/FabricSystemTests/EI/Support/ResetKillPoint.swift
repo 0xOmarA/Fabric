@@ -110,7 +110,7 @@ enum ResetKillPoint: Sendable, CustomTestStringConvertible {
     private static func resume(
         after doomed: SystemHost, answer: JSONView?, survivor: DriverReset?, oldKey: String, account: SystemAccount, in scenario: SystemScenario
     ) async throws -> ResetKillRun {
-        let killed = try await doomed.waitForCrashPoint(timeout: .seconds(30))
+        let killed = try await doomed.waitForCrashPoint()
         let resumed = try await scenario.launch(.app)
         try await resumed.waitForOwning(account.key)
         let status = try await resumed.identity("status", account: account)

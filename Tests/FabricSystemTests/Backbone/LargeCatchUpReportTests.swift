@@ -48,7 +48,7 @@ enum LargeCatchUpReportRun {
     static func run(_ manifest: LargeAccountManifest, in scenario: SystemScenario, handovers: Int) async throws -> LargeCatchUpReport {
         let agent = try await scenario.launch(.agent)
         let account = try await agent.provision(manifest.main, homeserver: scenario.homeserver)
-        var agentGeneration = try await agent.waitForOwning(account.key, timeout: .seconds(600))
+        var agentGeneration = try await agent.waitForOwning(account.key)
         let fresh = try await scenario.sendDirect(
             "m.room.message", ["msgtype": "m.text", "body": "caught up"], to: manifest.directRooms[0], as: manifest.peer)
         try await scenario.waitForPlaced([fresh], account: account, through: agent, timeout: .seconds(1_200))
@@ -57,10 +57,10 @@ enum LargeCatchUpReportRun {
         for _ in 0..<handovers {
             let start = ContinuousClock.now
             let app = try await scenario.launch(.app)
-            let appGeneration = try await app.waitForOwning(account.key, after: agentGeneration, timeout: .seconds(120))
+            let appGeneration = try await app.waitForOwning(account.key, after: agentGeneration)
             samples.append(start.duration(to: ContinuousClock.now))
             try await app.quit()
-            agentGeneration = try await agent.waitForOwning(account.key, after: appGeneration, timeout: .seconds(120))
+            agentGeneration = try await agent.waitForOwning(account.key, after: appGeneration)
         }
         return LargeCatchUpReport(peakFootprint: peak, handovers: samples)
     }
