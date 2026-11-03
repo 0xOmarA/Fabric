@@ -53,8 +53,7 @@ extension RequestCoordinator {
         let signpost = Signposts.begin(request.transfer == nil ? .netRequest : .netTransfer)
         let exchange = Exchange(id: inFlight.nextID(), facts: facts, clock: clock, board: progress) { finished in
             signpost.end()
-            table.remove(finished)
-            slots.release(grant)
+            Self.settle(finished, returning: grant, to: slots) { table.remove($0) }
         }
         let key: SingleFlightKey? =
             switch request.sharing {
@@ -69,6 +68,16 @@ extension RequestCoordinator {
         let handle = configuration.transport.start(transportRequest, observer: exchange)
         exchange.begin(handle)
         return exchange
+    }
+
+    /// Hands back what the completed exchange `finished` held: first `grant` to `slots`, then its entry, through
+    /// `leave` (the in-flight table's removal). A task waiting for the slot counts busy from the release, before the
+    /// in-flight count falls, so a manual host's `settle {untilExchanges}` never answers between the two with that task
+    /// still parked (backbone 3.7, ES 1.3.1). It matters most when no caller is attached any more (every caller left
+    /// while the transport still ran): nothing else of the exchange is then busy when its count falls.
+    static func settle(_ finished: Exchange, returning grant: SlotGrant, to slots: RateClassGate, leaving leave: (Exchange) -> Void) {
+        slots.release(grant)
+        leave(finished)
     }
 
     /// Waits for the attached exchange under its deadline watch.

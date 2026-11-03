@@ -17,15 +17,17 @@ internal import Foundation
 /// | Part | Host | Role |
 /// |---|---|---|
 /// | Keychain | `HostKeychain`, one file per root | `SystemKeychain` |
-/// | Process signals | `HostSignals` over `DistributedNotificationCenter`, scoped to the root | `DistributedProcessSignals` |
+/// | Process signals | `HostSignals`: over `DistributedNotificationCenter`, scoped to the root, or relayed as events and control lines (`--signals relay`) | `DistributedProcessSignals` |
 /// | Presenter | `RecordingPresenter` over the root's shared notification center | `UserNotificationPresenter` |
 /// | System events, input idle | control lines | `WorkspaceSystemEvents`, `SystemInputIdle` |
-/// | Clocks | `HostTime`: real speed or accelerated, plus `advanceClock` jumps | the system clocks |
+/// | Clocks | `HostTime`: one manual source moved by `advanceClock` (`--clock manual`), or the system clocks | the system clocks |
 /// | Lock holder probe | `HostHolderProbe` (app), from the process table | `RunningProcessProbe` |
 /// | Activity assertions | `HostActivity`: each sync batch and reconciler pass reported as `activity` events | `ProcessActivityAssertions` (agent), none (app) |
 ///
-/// The request coordinator always runs on the system clocks, so a server's long poll and a proxy's delays take the
-/// real time they take, whatever the host's own clocks do.
+/// Every part takes its time from `HostTime.source`: the coordinator's deadlines, the custodian, the idle source, the
+/// receipts and the runtime. On a manual clock a request's deadline therefore fires only when a test advances the host,
+/// and the coordinator's real-time backstops are off (`CoordinatorBackstops.following`), so a server that holds a
+/// request holds it until the test moves time past its deadline.
 struct HostEnvironment: Sendable {
     /// The command line.
     let options: HostOptions
@@ -51,6 +53,9 @@ struct HostEnvironment: Sendable {
     let logouts: PendingServerLogouts
     /// The request coordinator.
     let coordinator: RequestCoordinator
+    /// The coordinator's exchanges on the wire (`net.inFlight` of the host's census), which every answer states and
+    /// `settle` awaits.
+    let exchanges: LiveCounter
     /// The root's one notification center.
     let center: SharedNotificationCenter
     /// This host's recording presenter over it.
@@ -77,18 +82,24 @@ struct HostEnvironment: Sendable {
         paths.root.appending(path: "host-keychain.json", directoryHint: .notDirectory)
     }
 
-    /// Builds the environment of `options`, reporting presenter calls to `output`.
-    static func build(_ options: HostOptions, output: HostOutput) async throws(HostStartFailure) -> HostEnvironment {
+    /// Builds the environment of `options`, reporting presenter calls and relayed signals to `output`, its requests going
+    /// out through the transport `wire` makes over the host's census: the system's URL loading in the process, an
+    /// in-process homeserver's transport in FabricHostTests.
+    static func build(
+        _ options: HostOptions, output: HostOutput,
+        wire: @Sendable (ResourceCensus) -> any HTTPTransport = { systemTransport(appVersion: "fabric-host", census: $0) }
+    ) async throws(HostStartFailure) -> HostEnvironment {
         let paths = options.paths
         do {
             try FileManager.default.createDirectory(at: paths.root, withIntermediateDirectories: true)
         } catch {
             throw .root(String(describing: error))
         }
+        let time = await HostTime.start(options.clock)
         let keychain = HostKeychain(file: keychainFile(of: paths), output: output)
         let namespace = KeychainNamespace.testRun("host")
-        let custodian = KeyCustodian(backend: keychain, namespace: namespace, time: .system)
-        let platformSignals = HostSignals(root: paths, yieldRequests: options.yieldRequests)
+        let custodian = KeyCustodian(backend: keychain, namespace: namespace, time: time.source)
+        let platformSignals = HostSignals(root: paths, yieldRequests: options.yieldRequests, channel: options.signals.channel(output: output))
         let signals = LoopbackSignals(platform: platformSignals)
         let profile = RuntimeRole.host(options.role.behaviour).connectionProfile
         let registry: AccountRegistry
@@ -117,15 +128,13 @@ struct HostEnvironment: Sendable {
             throw .agentStore(error)
         }
         let credentials = CredentialStore(registry: registry)
-        let time = HostTime(timing: options.timing)
-        time.sleepMachine(for: options.sleptBeforeLaunch)
         let census = ResourceCensus(activity: time.source.activity)
         let coordinator = RequestCoordinator(
             configuration: CoordinatorConfiguration(
                 accounts: HostEndpoints(registry: registry, choice: options.homeserver), credentials: credentials,
-                transport: systemTransport(appVersion: "fabric-host", census: census), time: .system, receipts: time.source,
-                spill: .accounts(paths), census: census))
-        let idle = HostInputIdle(clock: time.suspending)
+                transport: wire(census), time: time.source, spill: .accounts(paths), census: census))
+        let idle = HostInputIdle(clock: OpenedClock.suspending(of: time.source))
+        let machine = HostMachine(system: HostIdentity(), boot: options.bootSession)
         let events = HostSystemEvents()
         let center = SharedNotificationCenter(file: options.notificationCenter)
         let presenter = RecordingPresenter(center: center, build: options.build, label: options.role.name, listing: options.deliveredList)
@@ -141,7 +150,7 @@ struct HostEnvironment: Sendable {
         let attention = AttentionSource(idle: idle, time: time.source)
         let runtime = RuntimeEnvironment(
             role: .host(options.role.behaviour), paths: paths, network: RuntimeNetwork(coordinator: coordinator), registry: registry,
-            credentials: credentials, custodian: custodian, host: HostMachine(system: HostIdentity(), boot: options.bootSession),
+            credentials: credentials, custodian: custodian, host: machine,
             bindings: StoreBindingReader(profile: profile), signals: signals, systemEvents: events, presenter: reported,
             authorization: AuthorizationMonitor(presenter: reported, role: options.role.authorizationRole, presence: idle, time: time.source, sink: board),
             board: board, attention: attention, time: time.source, build: options.build,
@@ -151,12 +160,21 @@ struct HostEnvironment: Sendable {
             deliveredList: options.deliveredList, probe: options.role.holderProbe(output: output),
             resources: census,
             registrations: options.registrations, activity: HostActivity(output: output), boundaryYield: options.yieldRequests.boundaryYield,
-            creationRecoveries: HostCreationRecoveries(output: output))
+            creationRecoveries: HostCreationRecoveries(output: output), machine: time.stamping(host: machine))
         return HostEnvironment(
             options: options, paths: paths, keychain: keychain, namespace: namespace, custodian: custodian, signals: signals,
             platformSignals: platformSignals, preferences: preferences, registry: registry, logouts: logouts, coordinator: coordinator,
+            exchanges: census.counter(CensusName("net.inFlight")),
             center: center, presenter: presenter, reportedPresenter: reported, time: time, idle: idle, events: events, attention: attention,
             agentStore: agentStore, uiState: uiState, runtime: runtime)
+    }
+
+    /// The quiescence of a host on a manual clock; `nil` on the system clocks, which no control line moves or settles.
+    var quiescence: HostQuiescence? {
+        switch time {
+        case .manual(let manual, _): HostQuiescence(time: manual, exchanges: exchanges)
+        case .system: nil
+        }
     }
 
     /// How `agent.sqlite` opened.

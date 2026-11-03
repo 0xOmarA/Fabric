@@ -996,10 +996,16 @@ against a pause's or breaker's end by `OpenedClock.wait(until:or:since:)`; a
 slot wait is a `TrackedContinuation` granted by the release; a caller on the
 wire waits for the transport's completion as an `ExternalWait` on
 `net.exchange`, with the deadline watch beside it as the tracked child
-`net.exchange.deadlines`; credential waits read `CredentialSource`'s
-`TrackedStream`; the epoch debounce timers are tracked children of `follow`.
-A test on `ManualTimeSource` runs its calls as tracked tasks, so `settle()`
-returns once each caller has reached one of these waits.
+`net.exchange.deadlines`, and the completion counts its callers busy, then
+returns the slot (the slot waiter it grants counts busy from that moment), then
+takes the exchange out of the in-flight table, and resumes its callers after (a
+completed exchange takes no joiner), so the in-flight count never falls while a
+caller with its answer or a task granted its slot is parked, even when no
+caller is attached any more (CR-W13-87); credential waits
+read `CredentialSource`'s `TrackedStream`; the epoch debounce timers are
+tracked children of `follow`. A test on `ManualTimeSource` runs its calls as
+tracked tasks, so `settle()` returns once each caller has reached one of these
+waits.
 
 #### 1.3.2 API
 

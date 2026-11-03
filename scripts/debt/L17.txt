@@ -212,9 +212,6 @@ Tests/FabricSystemTests/AppRole/Support/AppBundleRig.swift:system-time#1  # I-QU
 Tests/FabricSystemTests/Backbone/HandoverBudgetTests.swift:clock-now#1  # P-LATENCY-UI: real clock read
 Tests/FabricSystemTests/Backbone/HandoverBudgetTests.swift:clock-now#2  # P-LATENCY-UI: real clock read
 Tests/FabricSystemTests/PN/AlertSystemTests.swift:date#1  # S-IDLE-RESIDUE: Date()
-Tests/FabricSystemTests/PN/Support/HealthRecords.swift:task-sleep#1  # S-IDLE-RESIDUE: Task.sleep
-Tests/FabricSystemTests/PN/Support/Offline.swift:clock-now#1  # S-IDLE-RESIDUE: real clock read
-Tests/FabricSystemTests/PN/Support/Offline.swift:clock-now#2  # S-IDLE-RESIDUE: real clock read
 Tests/FabricUITests/Timeline/TimelineBudgetTests.swift:clock-construction#1  # P-LATENCY-UI: real clock constructed
 Tests/FabricUITests/Timeline/TimelineBudgetTests.swift:clock-construction#2  # P-LATENCY-UI: real clock constructed
 Tests/FabricUITests/Timeline/TimelineBudgetTests.swift:clock-construction#3  # P-LATENCY-UI: real clock constructed

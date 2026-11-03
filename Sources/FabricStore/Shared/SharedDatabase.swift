@@ -42,7 +42,7 @@ package actor SharedDatabase {
         _ url: URL, kind: StoreFileKind, modules: SchemaModuleSet, profile: ConnectionProfile,
         sealing: DatabaseSealing = .notUsed, build: BuildNumber = BuildIdentity.buildNumber
     ) async throws(StoreFailure) -> SharedDatabaseOpening {
-        let result = await DedicatedThread.run {
+        let result = await DedicatedThread.run(.localWork) {
             Result { () throws(StoreFailure) in
                 SharedDatabase(
                     url, kind: kind, sealing: sealing,
