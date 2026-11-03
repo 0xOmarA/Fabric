@@ -125,6 +125,126 @@ struct RigTimeTests {
             }
         }
     }
+
+    /// The machine asleep moves the members' continuous clocks and leaves their suspending clocks where they were,
+    /// while the server, another machine, runs on: the server's and the app's continuous sleepers wake (the server's
+    /// first, at the same instant), the app's suspending one does not. Awake time for the app alone then moves only its clocks: its suspending sleeper wakes
+    /// and neither the server's clock nor the agent's moves.
+    @Test func machineSleepMovesOnlyTheMembersContinuousClocksAndOneMembersAdvanceMovesOnlyItsOwn() async throws {
+        try await HostRig.with(named: "rig-time-sleep") { rig in
+            // Arrange
+            let app = try await rig.launch(.app)
+            let agent = try await rig.launch(.agent)
+            let journal = RigWakeJournal()
+            let starts = RigStarts(server: rig.serverTime, app: app.time, agent: agent.time)
+            let plans = [
+                RigClockSleeper(name: "app.suspending", clock: app.time.suspending, source: app.time),
+                RigClockSleeper(name: "app.continuous", clock: app.time.continuous, source: app.time),
+                RigClockSleeper(name: "server.continuous", clock: rig.serverTime.continuous, source: rig.serverTime),
+            ]
+            for plan in plans {
+                let deadline = ManualClock.Instant(offset: plan.clock.now.offset + .seconds(10))
+                plan.source.activity.root(plan.name) {
+                    try? await plan.clock.sleep(until: deadline, tolerance: nil)
+                    journal.append(RigWake(name: plan.name, clocks: starts.moved))
+                }
+            }
+            try await rig.time.settle()
+
+            // Act
+            try await rig.time.sleepMachine(for: .seconds(30))
+            let asleep = journal.wakes
+            try await rig.time.advance(member: app, by: .seconds(10))
+
+            // Assert
+            #expect(asleep.map(\.name) == ["server.continuous", "app.continuous"])
+            #expect(journal.wakes.map(\.name) == ["server.continuous", "app.continuous", "app.suspending"])
+            #expect(journal.wakes.last?.clocks == "server=30s/30s app=40s/10s agent=30s/0s")
+            #expect(starts.moved == "server=30s/30s app=40s/10s agent=30s/0s")
+            #expect(rig.time.machineElapsed == .seconds(30))
+            #expect(rig.time.violations.isEmpty)
+        }
+    }
+
+    /// A paused member's clocks move with the rig's but its timers do not fire: the running member's sleeper wakes at
+    /// its deadline, the paused one's only once it resumes, reading the clock the rig moved on to, as a stopped
+    /// process's timer fires once it is continued.
+    @Test func aPausedMembersTimerFiresOnlyOnceItResumes() async throws {
+        try await HostRig.with(named: "rig-time-pause") { rig in
+            // Arrange
+            let app = try await rig.launch(.app)
+            let agent = try await rig.launch(.agent)
+            let journal = RigWakeJournal()
+            for member in [app, agent] {
+                let deadline = ManualClock.Instant(offset: member.time.continuous.now.offset + .seconds(10))
+                let start = member.time.continuous.now.offset
+                member.time.activity.root("\(member.name).timer") {
+                    try? await member.time.continuous.sleep(until: deadline, tolerance: nil)
+                    journal.append(RigWake(name: member.name, clocks: "\((member.time.continuous.now.offset - start).components.seconds)s"))
+                }
+            }
+            try await rig.time.settle()
+            try agent.pause()
+
+            // Act
+            try await rig.time.advance(by: .seconds(25))
+            let whilePaused = journal.wakes
+            try await agent.resume()
+            try await rig.time.settle()
+
+            // Assert
+            #expect(whilePaused == [RigWake(name: app.name, clocks: "10s")])
+            #expect(journal.wakes == [RigWake(name: app.name, clocks: "10s"), RigWake(name: agent.name, clocks: "25s")])
+            #expect(agent.time.continuous.now.offset == app.time.continuous.now.offset)
+            #expect(rig.time.violations.isEmpty)
+        }
+    }
+
+    /// Work in a member after a settle and before any stimulus (a write in its crash world, a task of its activity that
+    /// ran) is found at the next settle, which fails with it, and so does the teardown.
+    @Test(arguments: [StrayWork.write, StrayWork.task])
+    func strayWorkAfterASettleFailsTheNextSettle(_ work: StrayWork) async throws {
+        let expected = RigSettleViolation(participant: "agent-1", breach: work.breach)
+        await #expect(throws: RigFailure.activityAfterSettle([expected])) {
+            try await HostRig.with(named: "rig-time-stray") { rig in
+                // Arrange
+                let agent = try await rig.launch(.agent)
+                try await rig.time.settle()
+
+                // Act
+                await work.run(in: agent, root: rig.root)
+                var refusal: RigFailure?
+                do {
+                    try await rig.time.settle()
+                } catch let failure as RigFailure {
+                    refusal = failure
+                }
+
+                // Assert
+                #expect(refusal == .activityAfterSettle([expected]))
+                #expect(rig.time.violations == [expected])
+            }
+        }
+    }
+
+    /// The same work after a stimulus the test declares (`stimulus()`, for a call the rig does not see) is no
+    /// violation: the next settle returns and the rig ends clean.
+    @Test(arguments: [StrayWork.write, StrayWork.task])
+    func workAfterADeclaredStimulusIsNoViolation(_ work: StrayWork) async throws {
+        try await HostRig.with(named: "rig-time-declared") { rig in
+            // Arrange
+            let agent = try await rig.launch(.agent)
+            try await rig.time.settle()
+
+            // Act
+            rig.time.stimulus()
+            await work.run(in: agent, root: rig.root)
+            try await rig.time.settle()
+
+            // Assert
+            #expect(rig.time.violations.isEmpty)
+        }
+    }
 }
 
 /// One wake order and the sleepers' names in the order they woke.
@@ -137,6 +257,75 @@ struct RigOrderCase: Sendable, CustomTestStringConvertible {
     /// The order, as the test list shows it.
     var testDescription: String {
         "\(order)"
+    }
+}
+
+/// Work a member does with no stimulus, standing for what a wait the rig does not track sets off.
+enum StrayWork: String, Sendable, CaseIterable, CustomTestStringConvertible {
+    /// A write in the member's crash world (every commit passes a store boundary): a boundary no production path reaches.
+    case write
+    /// A tracked task of the member's activity that runs and ends.
+    case task
+
+    /// What the self-check finds.
+    var breach: RigSettleBreach {
+        switch self {
+        case .write: .crashPoints(["rig.strayWrite#1"])
+        case .task: .tasksRan([])
+        }
+    }
+
+    /// Does it in `member`, whose world is `root`, and returns once it is done.
+    func run(in member: RigHost, root: URL) async {
+        switch self {
+        case .write:
+            let file = root.appending(path: "stray.sqlite")
+            await CrashPoints.withScope(member.scope) {
+                _ = CrashPoint("rig.strayWrite", writing: file).reach()
+            }
+        case .task:
+            member.time.activity.root("rig.stray") {}
+            await member.time.activity.quiescent()
+        }
+    }
+
+    /// The case, as the test list shows it.
+    var testDescription: String {
+        rawValue
+    }
+}
+
+/// A sleeper on one clock of a source.
+private struct RigClockSleeper: Sendable {
+    /// Its task's label.
+    let name: String
+    /// The clock it sleeps on.
+    let clock: ManualClock
+    /// The source whose activity counts it.
+    let source: ManualTimeSource
+}
+
+/// Both clocks of the server and of two members, read as the time each moved since the test began.
+private struct RigStarts: Sendable {
+    /// The sources, server first.
+    let sources: [ManualTimeSource]
+    /// Where each clock started: continuous, suspending.
+    let starts: [Duration]
+
+    /// The three sources, read from where they are now.
+    init(server: ManualTimeSource, app: ManualTimeSource, agent: ManualTimeSource) {
+        sources = [server, app, agent]
+        starts = sources.flatMap { [$0.continuous.now.offset, $0.suspending.now.offset] }
+    }
+
+    /// `server=30s/30s app=40s/10s agent=30s/0s`: how far each clock moved, continuous then suspending.
+    var moved: String {
+        let names = ["server", "app", "agent"]
+        return sources.enumerated().map { index, source in
+            let continuous = (source.continuous.now.offset - starts[2 * index]).components.seconds
+            let suspending = (source.suspending.now.offset - starts[2 * index + 1]).components.seconds
+            return "\(names[index])=\(continuous)s/\(suspending)s"
+        }.joined(separator: " ")
     }
 }
 
