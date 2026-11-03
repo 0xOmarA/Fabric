@@ -432,10 +432,15 @@ struct SendQueueCompositionTests {
         try await open.session.surface.echoes.echoes(in: room).filter { $0.kind == .reaction }
     }
 
-    /// The first non-nil `read`, read now and after every commit of the window's feed; the runner's no-progress watchdog
-    /// bounds the wait.
+    /// The first non-nil `read`, read at every event of the scene until there is one; the scene fails the wait at rest
+    /// or after its last rest, and its counting wire's held requests fail as it rests.
     static func firstRead<Value: Sendable>(of open: OpenWindow, _ read: @escaping @Sendable () async -> Value?) async -> Value? {
-        await CommitWait.until(feed: open.session.surface.feed, read)
+        var found: Value?
+        await open.scene.settle(untilAsync: {
+            found = await read()
+            return found != nil
+        })
+        return found
     }
 
     /// The outgoing item `transaction` once `accept` takes it, merged as the window reads it.
@@ -490,24 +495,16 @@ struct SendQueueCompositionTests {
         }
     }
 
-    /// Every distinct reading of the account's own message's row, at each commit, until `done` takes one, which ends the
-    /// list.
+    /// Every distinct reading of the account's own message's row, at each event of the scene, until `done` takes one,
+    /// which ends the list.
     static func ownRows(in open: OpenWindow, until done: @escaping @Sendable (OwnRow) -> Bool) async -> [OwnRow] {
-        let subscription = open.session.surface.feed.subscribeToEveryCommit()
-        var wakeups = subscription.wakeups.makeAsyncIterator()
         var history: [OwnRow] = []
-        while !Task.isCancelled {
+        await open.scene.settle(untilAsync: {
             if let row = await timelineRow(try? EventId("$own:fabric.test"), in: open), history.last != row {
                 history.append(row)
-                if done(row) {
-                    return history
-                }
             }
-            guard await wakeups.next() != nil else {
-                return history
-            }
-            _ = subscription.drain()
-        }
+            return history.last.map(done) ?? false
+        })
         return history
     }
 
