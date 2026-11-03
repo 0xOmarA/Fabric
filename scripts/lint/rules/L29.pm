@@ -6,6 +6,11 @@
 # Font sizes: `ofSize:`, `pointSize:`, `.system(size:` and `withSize(` with a number literal. Symbols: a string
 # literal passed as `systemSymbolName:`, `systemImage:`, `systemName:` or `symbolName:`. Each goes through
 # `FabricColor`, `FabricFont`, `FabricMetric` or `FabricSymbol`.
+# Glass and materials (DESIGN.md 2.9.5, 2.9.7 rule 5, 2.9.13; R3-1, W14.16): no view outside the folder creates an
+# `NSVisualEffectView` (`NSVisualEffectView(`), uses SwiftUI's `Material` (`Material.`, `.ultraThinMaterial`,
+# `.thinMaterial`, `.regularMaterial`, `.thickMaterial`, `.ultraThickMaterial`, `.bar` as a material) or sets a tint on
+# a glass view (`tintColor =` in a file that names `NSGlassEffectView`); Fabric's list frost is drawn, never sampled,
+# and tint on glass comes only from `tintProminence` and `bezelColor` on the controls 2.9.2 names.
 package Lint::Rule::L29;
 
 use strict;
@@ -18,6 +23,9 @@ my $COLOUR_NAMES = 'system(Red|Orange|Yellow|Green|Mint|Teal|Cyan|Blue|Indigo|Pu
 my $COLOUR = Lint::pattern("(^|[^A-Za-z0-9_])(NSColor)?\\.(${COLOUR_NAMES})([^A-Za-z0-9_]|\$)|NSColor\\.(white|black|red|green|blue|orange|yellow|gray|purple|brown|cyan|magenta|darkGray|lightGray)([^A-Za-z0-9_]|\$)|(NSColor|CGColor)[[:space:]]*\\([[:space:]]*(srgbRed|red|calibratedRed|deviceRed|displayP3Red|white|calibratedWhite|deviceWhite|genericGamma22White|hue|calibratedHue|deviceHue|gray|genericGrayGamma2_2Gray)[[:space:]]*:[[:space:]]*[0-9.]|(^|[^A-Za-z0-9_])Color\\.(red|orange|yellow|green|mint|teal|cyan|blue|indigo|purple|pink|brown|gray|white|black|primary|secondary|accentColor)([^A-Za-z0-9_]|\$)|(^|[^A-Za-z0-9_])Color[[:space:]]*\\([[:space:]]*(red|white|hue|\\.sRGB|\\.displayP3)|\\.(foregroundStyle|foregroundColor|tint|background|fill|stroke)[[:space:]]*\\([[:space:]]*\\.(red|orange|yellow|green|mint|teal|cyan|blue|indigo|purple|pink|brown|gray|white|black|accentColor)([^A-Za-z0-9_]|\$)");
 my $FONT = Lint::pattern('ofSize:[[:space:]]*[0-9.]|pointSize:[[:space:]]*[0-9.]|\.system\([[:space:]]*size:[[:space:]]*[0-9.]|withSize\([[:space:]]*[0-9.]');
 my $SYMBOL = Lint::pattern('(systemSymbolName|systemImage|systemName|symbolName)[[:space:]]*:[[:space:]]*"');
+my $MATERIAL = Lint::pattern('NSVisualEffectView[[:space:]]*\\(|(^|[^A-Za-z0-9_])Material\\.|\\.(ultraThin|thin|regular|thick|ultraThick)Material([^A-Za-z0-9_]|$)');
+my $TINT = Lint::pattern('(^|[^A-Za-z0-9_])tintColor[[:space:]]*=[^=]');
+my $GLASS = Lint::pattern('NSGlassEffectView');
 
 return {
     id => 'L29',
@@ -35,6 +43,12 @@ return {
             'literal font size outside Sources/FabricUI/Design/; use a FabricFont role (DESIGN.md 2.2)') } } Lint::hits($file->nostr, $FONT);
         push @findings, map { { phase => $phase, text => Lint::finding('L29', $rel, $_,
             'literal SF Symbol name outside Sources/FabricUI/Design/; use a FabricSymbol role (DESIGN.md 2.8)') } } Lint::hits($file->code, $SYMBOL);
+        push @findings, map { { phase => $phase, text => Lint::finding('L29', $rel, $_,
+            'NSVisualEffectView or SwiftUI Material outside Sources/FabricUI/Design/; the frost is drawn by ListWashView and glass is NSGlassEffectView (DESIGN.md 2.9.5)') } } Lint::hits($file->nostr, $MATERIAL);
+        if (Lint::hits($file->nostr, $GLASS)) {
+            push @findings, map { { phase => $phase, text => Lint::finding('L29', $rel, $_,
+                'a tint set on glass; tint comes only from tintProminence and bezelColor on 2.9.2\'s controls (DESIGN.md 2.9.7 rule 5)') } } Lint::hits($file->nostr, $TINT);
+        }
         return (\@findings);
     },
 };

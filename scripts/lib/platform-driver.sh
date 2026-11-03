@@ -4,10 +4,11 @@
 #
 # Every wait on the driver is counted in ticks, never measured: a tick is one `driver_tick`, a pause of a tenth of a
 # second (`runner_sleep 0.1`) between two looks at the channel, so a deadline of S seconds is S*10 ticks. Everything
-# this file does to the driver's processes goes through four more seams: `driver_launch APP CHANNEL` starts the
+# this file does to the driver's processes goes through five more seams: `driver_launch APP CHANNEL` starts the
 # driver (`open`), `driver_alive PID` says whether a pid lives (`kill -0`), `driver_processes` lists the live
-# processes whose command line names the channel (`pgrep`) and `driver_signal SIGNAL PID...` signals them (`kill`).
-# The runner's own tests replace the five functions with a scripted driver that answers inside `driver_tick`, in the
+# processes whose command line names the channel (`pgrep`) and `driver_signal SIGNAL PID...` signals them (`kill`);
+# `driver_keep_awake PID` keeps the display awake while the runner lives (`caffeinate`). The runner's own tests replace
+# the six functions with a scripted driver that answers inside `driver_tick`, in the
 # file FABRIC_DRIVER_TEST_OVERRIDES names (scripts/test.sh sources it right after this file), so the outcome of every
 # exchange and the exact number of ticks it took are fixed by the script, never by how fast a machine runs.
 
@@ -37,6 +38,12 @@ driver_signal() {
     local signal="$1"; shift
     [[ $# -gt 0 ]] || return 0
     kill "-$signal" "$@" 2>/dev/null || true
+}
+
+# driver_keep_awake PID: keeps the display awake until process PID (the runner) exits, in the background, because a
+# locked or sleeping screen fails every interface step and screen capture; caffeinate ends by itself with PID.
+driver_keep_awake() {
+    /usr/bin/caffeinate -d -i -w "$1" &
 }
 
 # The platform suite's interface driver (PN 4.2), reached over the JSON-lines files of its channel folder. A check
@@ -292,6 +299,10 @@ driver_start() {
     fi
     trust="$(jq -r '.result.status.report.accessibility' <<<"$hello")"
     journal="$(jq -r '.result.status.report.journalPath' <<<"$hello")"
+    if [[ "$(jq -r '.result.status.report.screen' <<<"$hello")" == locked ]]; then
+        driver_quit
+        fail "screen locked: no interface step or screen capture can run while the Mac's screen is locked. Unlock it, then run scripts/test.sh platform --opt-in again."
+    fi
     if [[ "$journal" != "$DRIVER_JOURNAL" ]]; then
         driver_quit
         fail "the test driver journals settings in $journal, not in $DRIVER_JOURNAL beside the run lock"
@@ -306,6 +317,7 @@ driver_start() {
         fail "settings left changed by an earlier run could not be restored, so no check starts"
     fi
     export FABRIC_TEST_DRIVER_CHANNEL="$DRIVER_CHANNEL"
+    driver_keep_awake $$
 }
 
 # driver_stop: restores every setting the tests changed, quits the driver and only then releases the run lock (runs
