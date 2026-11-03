@@ -303,7 +303,6 @@ Tests/FabricSystemTests/PN/DecryptionNotificationSystemTests.swift:newOwnerDecry
 Tests/FabricSystemTests/PN/DismissalSystemTests.swift:inviteNotifiesOnceFromStrippedStateWithoutFetch  # S-IDLE-RESIDUE: per-test time limit; the watchdog is the hang guard
 Tests/FabricSystemTests/PN/FocusReceiptSystemTests.swift:focusedRoomAtLiveEdgeIsSuppressedOtherwisePosted  # S-IDLE-RESIDUE: per-test time limit; the watchdog is the hang guard
 Tests/FabricSystemTests/PN/FocusReceiptSystemTests.swift:receiptsOnlyAfterAttentiveDisplay  # S-IDLE-RESIDUE: per-test time limit; the watchdog is the hang guard
-Tests/FabricSystemTests/PN/HealthSystemTests.swift:agentDyingOnOneCatchUpStopsAfterThreeAttemptsAndSaysSo  # S-IDLE-RESIDUE: per-test time limit; the watchdog is the hang guard
 Tests/FabricSystemTests/PN/HealthSystemTests.swift:agentNeverCreatesAStoreOrADevice  # S-IDLE-RESIDUE: per-test time limit; the watchdog is the hang guard
 Tests/FabricSystemTests/PN/HealthSystemTests.swift:unavailableSealingKeyInTheAgentNeverWritesAndIsVisible  # S-IDLE-RESIDUE: per-test time limit; the watchdog is the hang guard
 Tests/FabricSystemTests/PN/LifecycleSystemTests.swift:agentStandbyNeverOwnsLoggingOutAccountAndWipeCompletes  # S-REAL-PROCESS: per-test time limit; the watchdog is the hang guard

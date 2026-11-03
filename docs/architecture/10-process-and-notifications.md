@@ -3447,10 +3447,12 @@ FabricHost --host-role=app|agent --root <dir> --build-id <hex> --presenter recor
 `--clock manual` puts every clock of the host on one `ManualTimeSource`
 (backbone 3.7, docs/TESTING.md 2): the coordinator's request deadlines, the
 custodian, the idle source, the receipts, every commit context, the receipt
-gate, the reconciler, the role lock's retries and the agent's stop bound move
-only when a control line advances them, and the coordinator's real-time
-backstops are off, so a request a server holds ends only when an advance
-reaches its deadline. Receipts are stamped with `MachineClock.manual` from
+gate, the reconciler and the agent's stop bound move only when a control line
+advances them, and the coordinator's real-time backstops are off, so a request
+a server holds ends only when an advance reaches its deadline. An app host
+takes `app.lock` before it reads any control line, so under `manual` it makes
+one attempt and no retry: a second app host beside a running one is refused at
+once with `failed`, where under `system` it retries for 5 s (PN-S33). Receipts are stamped with `MachineClock.manual` from
 `--clock-epoch` (the machine clock's reading at the source's start, 0 unless
 given) plus the continuous clock's offset, so the hosts of one test, which share
 the epoch, compare receipts as processes of one machine do (CR-W13-37).
@@ -3480,8 +3482,9 @@ the host is settled with the reading below; every event the advance caused is
 written before the answer), `clock` (the reading, moving nothing), `settle`
 (answers once the host is settled after an outside stimulus; with
 `untilExchanges: n`, once the coordinator also has exactly `n` exchanges on the
-wire, so a response a real server delivered in between is consumed before any
-clock moves, and refused when the host is settled with fewer), `signal` (a
+wire, read while the host stayed settled, so a response a real server delivered
+before that read is consumed before any clock moves, and refused when the host
+is settled with fewer), `signal` (a
 relayed signal: `signal`, `account`), `census` (the host's `ResourceCensus`:
 every count by measure, every meter's peak), `sleep`,
 `wake`, `displaysAsleep`, `displaysAwake`, `lock`, `unlock`, `quit`,

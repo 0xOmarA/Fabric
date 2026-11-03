@@ -19,12 +19,6 @@ enum SystemSync {
 }
 
 extension SystemScenario {
-
-    /// The `/sync` entries of the proxy log from position `mark`.
-    func syncLog(since mark: Int) async throws -> [ProxyLogEntry] {
-        try await proxy.log(since: mark).filter { $0.path == SystemSync.path }
-    }
-
     /// The index of the proxy's next logged request: a mark for later reads (`FaultProxy.logMark()`).
     func logMark() async throws -> Int {
         try await proxy.logMark()

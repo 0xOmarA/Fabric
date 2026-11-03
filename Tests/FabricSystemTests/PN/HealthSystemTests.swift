@@ -8,9 +8,10 @@ import FabricTestScratchTesting
 import Foundation
 import Testing
 
-/// Delivery health and "notifications paused" (PN 1.8.1, 1.10; PN-S38, PN-S39, PN-S59; C2, C16, C52): problems
-/// become visible exactly once, lose nothing, and clear on recovery. PN-S13 jumped system-clock hosts' clocks, which
-/// `FabricHost` no longer does; S-PORT-PN replaces it on manual clocks (scripts/test-verdicts.txt).
+/// Delivery health and "notifications paused" (PN 1.8.1, 1.10; PN-S38, PN-S39; C2, C16, C52): problems become visible
+/// exactly once, lose nothing, and clear on recovery. PN-S13 jumped system-clock hosts' clocks, which `FabricHost` no
+/// longer does, and PN-S59 waited on real time for a standby agent racing its crash point's disarm; S-PORT-PN replaces
+/// both on manual clocks (scripts/test-verdicts.txt).
 @Suite(.serialized, .scratchDirectory)
 struct HealthSystemTests {
     /// PN-S38: the agent's view of the keychain is locked (its secret store answers `unavailable`): while the app runs,
@@ -88,66 +89,5 @@ struct HealthSystemTests {
             #expect(deviceRequests.isEmpty)
             #expect(notice.add.presenter == "agent")
         }
-    }
-
-    /// PN-S59: only the agent runs; a large catch-up (360 messages in 12 rooms, more than one segment) waits for the
-    /// account and a crash point after its first room segment fires in every agent instance (each relaunched at once, as
-    /// launchd would): after the third death at that position the next agent
-    /// stays observing, shows one `catchUpKeepsFailing` notice, and the proxy saw exactly three `/sync` requests from
-    /// that position; an app (without the crash point) then syncs past it, and after it quits the agent owns again (its
-    /// crash point disarmed while the app still owns, so the catch-up it starts on acquiring never reaches it, whatever
-    /// moment the app's release wakes it). Ten quick app launches and quits with no new events never block the agent.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(10)))
-    func agentDyingOnOneCatchUpStopsAfterThreeAttemptsAndSaysSo() async throws {
-        try await SystemScenario.with { scenario in
-            // Arrange
-            let first = try await scenario.launch(.agent)
-            let user = try await scenario.registerUser("dying")
-            let bob = try await scenario.peer("bob")
-            let carol = try await scenario.registerUser("carol")
-            let rooms = try await scenario.groupRooms(12, named: "Dying", by: bob.account, members: [user, carol])
-            let account = try await scenario.provision(user, through: first)
-            try await first.quit()
-            let night = try await NightSends.send(perRoom: 30, rooms: rooms, mentions: [:], prefix: "dying-s59", account: account, bob: bob, scenario: scenario)
-            let center = CenterRecords(file: scenario.center)
-            let mark = try await scenario.logMark()
-            let doomedRule = CrashPointRule(name: "sync.afterSegment", index: .exactly(0), action: .terminate)
-
-            // Act
-            var deaths = 0
-            for _ in 0..<3 where try await scenario.launch(.agent, crashPoints: [doomedRule]).waitForCrashPoint(timeout: .seconds(90)) {
-                deaths += 1
-            }
-            let blocked = try await scenario.launch(.agent, crashPoints: [doomedRule])
-            try await blocked.waitForState("observing", of: account.key)
-            let notice = try await center.waitForHealthNotice("catchUpKeepsFailing")
-            let attempts = try await scenario.syncLog(since: mark).count
-            let app = try await scenario.launch(.app)
-            try await app.waitForOwning(account.key)
-            try await scenario.waitForPlaced(night.events.flatMap { $0 }, account: account, through: app, timeout: .seconds(180))
-            try await blocked.command("disarm", ["name": "sync.afterSegment"])
-            try await app.quit()
-            try await blocked.waitForOwning(account.key)
-            for _ in 0..<10 {
-                let quick = try await scenario.launch(.app)
-                try await quick.waitForOwning(account.key)
-                try await quick.quit()
-            }
-            try await blocked.waitForOwning(account.key, after: blocked.ownership(of: account.key).compactMap(\.generation).last)
-
-            // Assert
-            #expect(deaths == 3)
-            #expect(attempts == 3)
-            #expect(try center.healthNotices().filter { $0.problem == "catchUpKeepsFailing" }.alertingCount == 1)
-            #expect(notice.add.presenter == "agent")
-            #expect(!blocked.hasExited)
-        }
-    }
-}
-
-extension Array where Element == HealthNoticeAdd {
-    /// The notices among these adds that alerted.
-    var alertingCount: Int {
-        filter(\.add.alerts).count
     }
 }
