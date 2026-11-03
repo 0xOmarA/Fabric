@@ -15,13 +15,18 @@ internal import FabricTestTime
 /// settle while a local external wait runs (a Keychain lane, a child process, a lease's SQLite work or its first lock
 /// attempt), whose answer would come on its own and make the host busy after it had answered. `settle` with a number
 /// of exchanges also waits until the coordinator has exactly that many on the wire, so a response the server delivered
-/// in between is consumed before the test moves any clock: an exchange's callers count busy before it leaves the table
-/// and stay busy until they park again (`Exchange`). It loops:
+/// before the answer's count was read is consumed before the test moves any clock. An exchange's callers count busy
+/// before it leaves the table and stay busy until they park again (`Exchange`), and the count is read only between
+/// two activity snapshots that show the host settled with no quiescence in between: no task was busy at any moment
+/// of the read, so a completion that ran on a transport's thread after the host settled (claiming its caller, then
+/// lowering the count) makes the read inconsistent and settle waits again. It loops:
 ///
 /// ```
-/// settled; exchanges == n → answer
-///          exchanges > n  → wait until at most n are on the wire, then again
-///          exchanges < n  → refuse: nothing that runs can start another without a stimulus
+/// settled; host stayed settled across the count read:
+///              exchanges == n → answer
+///              exchanges > n  → wait until at most n are on the wire, then again
+///              exchanges < n  → refuse: nothing that runs can start another without a stimulus
+///          a task was busy around the read → again
 /// ```
 ///
 /// Every wait is event-driven: quiescence is resumed by the task whose park makes it, the exchange count by the
@@ -36,8 +41,13 @@ struct HostQuiescence: Sendable {
     func settle(untilExchanges target: Int?) async throws(ControlFailure) {
         while true {
             try await settled()
-            let count = exchanges.current
-            guard let target, count != target else {
+            guard let target else {
+                return
+            }
+            guard case .read(let count) = steadyCount() else {
+                continue
+            }
+            guard count != target else {
                 return
             }
             guard count > target else {
@@ -71,6 +81,23 @@ struct HostQuiescence: Sendable {
         }
     }
 
+    /// The exchanges on the wire, read while the host stays settled: the activity is snapshotted before and after the
+    /// read, and the read counts only when both snapshots show no busy task and only `outsideWaits`, with the same
+    /// number of quiescences (every task that became busy in between and parked again added one). A completion between
+    /// `settled()` and the read claims its callers busy before it lowers the count, so it shows in one of the two
+    /// snapshots and the read is `.moved`.
+    private func steadyCount() -> SteadyCount {
+        let before = time.activity.snapshot
+        let count = exchanges.current
+        let after = time.activity.snapshot
+        guard let before, let after else {
+            return .read(count)
+        }
+        let steady = before.busy == 0 && after.busy == 0 && before.quiescences == after.quiescences
+            && after.external.allSatisfy(Self.outsideWaits.contains)
+        return steady ? .read(count) : .moved
+    }
+
     /// The clocks, the next deadline, the busy tasks and the exchanges on the wire, read now: `{"continuous": ms,
     /// "suspending": ms, "nextDeadline": ms or null, "nextDeadlineClock": "continuous" or "suspending" (absent with no
     /// deadline), "sleepers": n, "running": [labels], "exchangesInFlight": n}`. `nextDeadline` is the awake advance, in
@@ -100,6 +127,14 @@ struct HostQuiescence: Sendable {
         case .suspending: "suspending"
         }
     }
+}
+
+/// What one consistent read of the exchange count found.
+private enum SteadyCount {
+    /// The host stayed settled across the read: the count then.
+    case read(Int)
+    /// A task was busy around the read, so the count may belong to a host that is not settled: settle again.
+    case moved
 }
 
 /// The exchanges a coordinator has on the wire, as `settle` reads and awaits them: the census's `net.inFlight`

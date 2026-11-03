@@ -119,6 +119,51 @@ struct HostSettleTests {
         #expect(settled[member: "running"] == [])
     }
 
+    /// A response delivered on another thread at the moment `settle {untilExchanges: 0}` reads the count, after the host
+    /// had settled, claims its caller busy and empties the wire before the read returns: settle does not answer while
+    /// the caller still holds the response. Asked by a cancelled task, which answers only when no wait is needed, it
+    /// fails as cancelled while the caller works on the response (an untracked wait keeps it busy, as processing does);
+    /// once the caller has used the response and ended, it answers.
+    @Test func settleUntilExchangesDoesNotAnswerWhileACallerAnsweredAtTheCountReadIsBusy() async throws {
+        // Arrange
+        let host = try await ComposedHost.build(named: "settle-count-read", Self.manualApp)
+        let manual = try host.manual
+        let consumed = Mutex<[String]>([])
+        let (finishing, finish) = AsyncStream<Void>.makeStream()
+        let coordinator = host.environment.coordinator
+        let homeserver = try HomeserverURL(validating: ComposedHost.homeserver)
+        let read = manual.activity.root("test.read") {
+            let versions = try? await coordinator.read(
+                GetVersions(), scope: .anonymous(homeserver), options: ReadOptions(base: SendOptions(trace: .random())))
+            for await _ in finishing {
+                break
+            }
+            consumed.withLock { $0 = versions?.value.versions ?? [] }
+        }
+        _ = await host.server.awaitRequest(Self.versions)
+        try await HostQuiescence(time: manual, exchanges: host.environment.exchanges).settle(untilExchanges: nil)
+        let server = host.server
+        let delivering = CountReadDelivery(exchanges: host.environment.exchanges) {
+            _ = server.answer(Self.versions, with: .ok(["versions": ["v1.11"]]))
+        }
+        let quiescence = HostQuiescence(time: manual, exchanges: delivering)
+
+        // Act
+        let whileBusy = await Self.settleAtOnce(quiescence, untilExchanges: 0)
+        let usedWhileBusy = consumed.withLock { $0 }
+        finish.yield()
+        await read.value
+        let afterUse = await Self.settleAtOnce(quiescence, untilExchanges: 0)
+        let used = consumed.withLock { $0 }
+
+        // Assert
+        #expect(delivering.deliveries == 1)
+        #expect(whileBusy == .failed(.hostFailure("settle was cancelled")))
+        #expect(usedWhileBusy == [])
+        #expect(afterUse == .settled)
+        #expect(used == ["v1.11"])
+    }
+
     /// A timer an advance wakes starts a local external wait (a Keychain lane, whose answer comes without any stimulus):
     /// `advanceClock` does not answer while the lane runs, where the manual source's own advance has already returned
     /// at quiescence. Cancelled while the lane is pending, the advance fails as still settling; once the lane answers
@@ -220,12 +265,12 @@ struct HostSettleTests {
         #expect(generation == held + 1)
     }
 
-    /// `settle` asked by a task cancelled before it waits: it answers only when the host is settled already, and fails
-    /// as cancelled when it would have had to wait.
-    static func settleAtOnce(_ quiescence: HostQuiescence) async -> SettleAnswer {
+    /// `settle` (with `untilExchanges` when given) asked by a task cancelled before it waits: it answers only when the
+    /// host is settled already, and fails as cancelled when it would have had to wait.
+    static func settleAtOnce(_ quiescence: HostQuiescence, untilExchanges target: Int? = nil) async -> SettleAnswer {
         let asking = Task { () async -> SettleAnswer in
             do throws(ControlFailure) {
-                try await quiescence.settle(untilExchanges: nil)
+                try await quiescence.settle(untilExchanges: target)
                 return .settled
             } catch {
                 return .failed(error)
@@ -286,6 +331,49 @@ private final class DeliveringExchanges: ExchangeCount {
             deliver()
         }
         return await exchanges.untilLive(atMost: limit)
+    }
+}
+
+/// The coordinator's exchange count, whose first read first delivers a scripted response on the reading thread: the
+/// response arrives after `settle` saw the host settled and before it has the count, as a server's answer arrives on
+/// a URLSession delegate queue at any moment.
+private final class CountReadDelivery: ExchangeCount {
+    /// The coordinator's count.
+    private let exchanges: LiveCounter
+    /// Delivers the response.
+    private let deliver: @Sendable () -> Void
+    /// The deliveries so far.
+    private let delivered = Mutex(0)
+
+    /// A count over `exchanges` that runs `deliver` at its first read.
+    init(exchanges: LiveCounter, deliver: @escaping @Sendable () -> Void) {
+        self.exchanges = exchanges
+        self.deliver = deliver
+    }
+
+    /// The deliveries so far.
+    var deliveries: Int {
+        delivered.withLock { $0 }
+    }
+
+    /// Delivers the response at the first read, then reads the coordinator's count.
+    var current: Int {
+        let first = delivered.withLock { count -> Bool in
+            guard count == 0 else {
+                return false
+            }
+            count = 1
+            return true
+        }
+        if first {
+            deliver()
+        }
+        return exchanges.current
+    }
+
+    /// Waits on the coordinator's count.
+    func untilLive(atMost limit: Int) async -> ActivityWaitEnd {
+        await exchanges.untilLive(atMost: limit)
     }
 }
 
