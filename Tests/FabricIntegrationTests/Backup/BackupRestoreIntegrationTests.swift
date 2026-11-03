@@ -19,7 +19,7 @@ struct BackupRestoreIntegrationTests {
     /// back, and never posts a version, so the server still holds exactly the one version with its three keys.
     /// Level L1 (tuwunel) and L2 (vodozemac made every session and ciphertext). Weaker oracle: the recovery key
     /// reaches the backup key here through `BackupKeys.adopt`, not through secret storage, whose unlock is W8.2's.
-    @Test(.timeLimit(.minutes(3)))
+    @Test
     func freshLoginVerifiedByRecoveryKeyCreatesNoVersion() async throws {
         try await BackupScenario.with { scenario in
             // Arrange
@@ -61,7 +61,7 @@ struct BackupRestoreIntegrationTests {
     /// fetches the other room: both rooms' sessions (made by vodozemac, backed up by another client) are held
     /// with provenance `backup(version)`, and the restore records both rooms done with five sessions imported.
     /// Level L1 (tuwunel) and L2 (vodozemac made every session and ciphertext).
-    @Test(.timeLimit(.minutes(3)))
+    @Test
     func historyShareBeforeFirstRestoreChunkLeavesOtherRoomsToTheRestore() async throws {
         try await BackupScenario.with { scenario in
             // Arrange

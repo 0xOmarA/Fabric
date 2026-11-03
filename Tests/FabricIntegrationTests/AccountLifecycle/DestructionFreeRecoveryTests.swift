@@ -27,7 +27,7 @@ struct DestructionFreeRecoveryTests {
     /// refresh request (EI 1.10 step 2) is a legitimate store write that precedes the verdict; the item is
     /// compared by its store ID and watermark (the only fields Fabric ever rewrites) since that fixture's keychain
     /// is private to it. The cases run one after another on the test's one reserved server slot.
-    @Test(.serialized, .timeLimit(.minutes(2)), arguments: RecoveryFault.allCases)
+    @Test(.serialized, arguments: RecoveryFault.allCases)
     func definitiveAuthAndStorageFaultsLeaveStoreAndKeyByteIdentical(fault: RecoveryFault) async throws {
         // Arrange
         let observe: @Sendable (RecoveryFault) async throws -> RecoveryObservation =

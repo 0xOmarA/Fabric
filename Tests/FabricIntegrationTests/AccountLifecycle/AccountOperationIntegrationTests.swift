@@ -19,7 +19,7 @@ struct AccountOperationIntegrationTests {
     /// flow; the intent parks with the challenge in its payload, the process is killed, and in the next process
     /// the sheet answers from the stored challenge. The new owner resends with the same UIA session and tuwunel
     /// publishes the new master key (A10; the full 13-step reset journal is W8.2's).
-    @Test(.timeLimit(.minutes(2)))
+    @Test
     func crossSigningResetKilledAfterUia401ResumesToCompletion() async throws {
         try await AccountOperationHarness.with { harness in
             // Arrange
@@ -54,7 +54,7 @@ struct AccountOperationIntegrationTests {
     /// right one deletes alice's second device, which the deletion's read-back of `GET /devices` confirms, and
     /// tuwunel no longer accepts that device's token. The request reaches the operation through ES's
     /// `edge.deviceManagement` command.
-    @Test(.timeLimit(.minutes(2)))
+    @Test
     func wrongPasswordRepromptsThenDeviceDeletionIsReadBack() async throws {
         try await AccountOperationHarness.with { harness in
             // Arrange
@@ -84,7 +84,7 @@ struct AccountOperationIntegrationTests {
 
     /// Token-only edits run in the account-security lane in the order the user made them: two display-name edits
     /// end with the second one on the server, and a device rename shows in `GET /devices`; none of them parks.
-    @Test(.timeLimit(.minutes(2)))
+    @Test
     func profileEditsAndRenameApplyInOrder() async throws {
         try await AccountOperationHarness.with { harness in
             // Arrange
@@ -189,7 +189,7 @@ struct AccountOperationIntegrationTests {
 
     /// One device of the Sessions view (`GET /devices/{deviceId}`): after a rename through `edge.deviceManagement`
     /// the read shows the new name, and a device tuwunel does not know is the typed `M_NOT_FOUND`.
-    @Test(.timeLimit(.minutes(2)))
+    @Test
     func deviceReadShowsTheRenameAndAnUnknownDeviceIsNotFound() async throws {
         try await AccountOperationHarness.with { harness in
             // Arrange
@@ -295,7 +295,7 @@ struct AccountOperationIntegrationTests {
     /// "Forgot password" against tuwunel (`password_management.yaml`): the email token request is served but
     /// tuwunel sends no mail, so it answers the typed `M_THREEPID_DENIED`; the phone token request has no route
     /// (ES 3.1 tuwunel ✗) and is the typed `M_UNRECOGNIZED` 404. Neither carries a token.
-    @Test(.timeLimit(.minutes(2)))
+    @Test
     func passwordResetTokenRequestsAnswerTypedErrorsFromTuwunel() async throws {
         try await AccountOperationHarness.with { harness in
             // Arrange

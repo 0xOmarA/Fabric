@@ -43,8 +43,8 @@ struct DirectoryJoinRuleIntegrationTests {
 
             // Act
             let answer = await directory.join(row, as: row.joinAction, via: nil, reason: .stated("Hi, I'm Bob"))
-            let stored = try await PublishedRooms.ownMembership(in: room, of: scenario)
-            let member = try await PublishedRooms.memberEvent(of: scenario.user.userID, in: room, readBy: alice, in: scenario)
+            let stored = try await PublishedRooms.ownMembership(in: room.id, of: scenario)
+            let member = try await PublishedRooms.memberEvent(of: scenario.user.userID, in: room.id, readBy: alice, in: scenario)
             let sent = try await PublishedRooms.membershipRequests(since: mark, in: scenario)
 
             // Assert
@@ -74,7 +74,7 @@ struct DirectoryJoinRuleIntegrationTests {
             let answer = await directory.join(row, as: row.joinAction, via: nil, reason: .none)
             let barrier = await directory.join(row, as: .knock, via: nil, reason: .none)
             let sent = try await PublishedRooms.membershipRequests(since: mark, in: scenario)
-            let member = try await PublishedRooms.memberEvent(of: scenario.user.userID, in: room, readBy: alice, in: scenario)
+            let member = try await PublishedRooms.memberEvent(of: scenario.user.userID, in: room.id, readBy: alice, in: scenario)
 
             // Assert
             #expect(row.joinRule == .invite)
@@ -109,7 +109,7 @@ struct DirectoryJoinRuleIntegrationTests {
             let joined = await directory.join(row, as: row.joinAction, via: nil, reason: .none)
             let afterJoin = try await PublishedRooms.membershipRequests(since: mark, in: scenario)
             let knocked = await directory.join(row, as: .knock, via: nil, reason: .stated("Let me in"))
-            let member = try await PublishedRooms.memberEvent(of: scenario.user.userID, in: room, readBy: alice, in: scenario)
+            let member = try await PublishedRooms.memberEvent(of: scenario.user.userID, in: room.id, readBy: alice, in: scenario)
 
             // Assert
             #expect(row.joinRule == .knockRestricted)
@@ -153,14 +153,17 @@ struct DirectoryJoinRuleIntegrationTests {
 
 /// The rooms, rows and reads of the directory join-rule tests.
 enum PublishedRooms {
-    /// Creates a room published in the directory with `name` and the `m.room.join_rules` content `rule`, version 10, as
-    /// `creator`.
-    static func publish(name: String, rule: JSONValue, by creator: TestAccount, in scenario: AppSurfaceScenario) async throws -> RoomId {
-        try await create(
+    /// Creates a room published in the directory with the `m.room.join_rules` content `rule`, version 10, as `creator`,
+    /// named `name` made the scenario's own on its server (`ScenarioServer.name(_:)`): the directory of a shared server
+    /// lists every tenant's public rooms, so only a name no other tenant uses finds this one.
+    static func publish(name: String, rule: JSONValue, by creator: TestAccount, in scenario: AppSurfaceScenario) async throws -> PublishedRoom {
+        let listed = scenario.server.name(name)
+        let id = try await create(
             [
-                "preset": "private_chat", "visibility": "public", "name": .string(name), "room_version": "10",
+                "preset": "private_chat", "visibility": "public", "name": .string(listed), "room_version": "10",
                 "initial_state": [["type": "m.room.join_rules", "state_key": "", "content": rule]],
             ], by: creator, in: scenario)
+        return PublishedRoom(id: id, name: listed)
     }
 
     /// Creates a room from the `createRoom` body `body` as `creator`.
@@ -170,16 +173,17 @@ enum PublishedRooms {
         return try RoomId(text)
     }
 
-    /// The row of `room` in the first page of the account's own directory, as the backend lists it, read once: tuwunel
-    /// publishes a room created with `visibility: public` while it handles `createRoom`, before it answers, so a room
-    /// the directory leaves out is a failure, not something to wait for.
-    static func row(of room: RoomId, in directory: any RoomDirectorySearching) async throws -> PublicRoomSummary {
-        let answer = await directory.search(DirectoryQuery(text: "", server: nil), since: nil)
+    /// The row of `room` in the account's own directory, as the backend lists it for a search by the room's name, read
+    /// once: tuwunel publishes a room created with `visibility: public` while it handles `createRoom`, before it answers,
+    /// so a room the directory leaves out is a failure, not something to wait for. The search names the room because
+    /// the first page of an unfiltered directory on a shared server is other tenants' rooms as often as not.
+    static func row(of room: PublishedRoom, in directory: any RoomDirectorySearching) async throws -> PublicRoomSummary {
+        let answer = await directory.search(DirectoryQuery(text: room.name, server: nil), since: nil)
         guard case .page(let page) = answer else {
             throw PublishedRoomsError.directory("\(answer)")
         }
-        guard let row = page.rooms.first(where: { $0.id == room }) else {
-            throw PublishedRoomsError.notListed(room)
+        guard let row = page.rooms.first(where: { $0.id == room.id }) else {
+            throw PublishedRoomsError.notListed(room.id)
         }
         return row
     }
@@ -220,6 +224,14 @@ enum PublishedRooms {
     static func encoded(_ text: String) -> String {
         text.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? text
     }
+}
+
+/// A room published in the directory, with the name it is listed under.
+struct PublishedRoom: Sendable, Equatable {
+    /// The room.
+    let id: RoomId
+    /// Its name, which carries the scenario's tag on a shared server.
+    let name: String
 }
 
 /// Why a directory row could not be had.

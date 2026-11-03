@@ -13,11 +13,12 @@ import Testing
 /// Deadlines and network epochs on the wire (C52, C82; attacks R1-P1, R1-P11, R2-PERFORMANCE-03,
 /// R3-PERFORMANCE-01): the real coordinator talks to tuwunel through the fault proxy, which withholds,
 /// black-holes and throttles answers; the test plays the sync engine, reissuing at once whenever the
-/// coordinator reports `networkChanged`.
+/// coordinator reports `networkChanged`. "At once" and "within one second" are read on the coordinator's own clocks,
+/// which only the test moves: the cancel and the reissue take none of their time, whatever the machine's load.
 @Suite(.scratchDirectory)
 struct EpochIntegrationTests {
     /// A long poll stuck on a stale connection (black-holed, never reset) is cancelled by a wake and its
-    /// reissue reaches the server within one second.
+    /// reissue reaches the server within one second: no time of the coordinator's clocks passes in between.
     @Test(.timeLimit(.minutes(2)))
     func wakeCancelsBlackHoledLongPollAndReissuesWithinOneSecond() async throws {
         try await NetFixture.with { fixture in
@@ -32,7 +33,7 @@ struct EpochIntegrationTests {
             try await eventually("the proxy swallows the long poll") { try await fixture.proxy.pending().blackHoles == 1 }
 
             // Act
-            let wokeAt = ContinuousClock.now
+            let wokeAt = fixture.clocks.continuous.now
             await fixture.observe(.wake)
             let stuckFailure = await stuck.networkFailure
             async let reissued = netOutcome { () throws(NetworkFailure) in
@@ -41,12 +42,12 @@ struct EpochIntegrationTests {
                     scope: fixture.scope, options: fixture.options())
             }
             try await eventually("the reissued long poll reaches the server") { try await fixture.syncContinuations() == 2 }
-            let elapsed = ContinuousClock.now - wokeAt
+            let elapsed = wokeAt.duration(to: fixture.clocks.continuous.now)
             let answer = await reissued
 
             // Assert
             #expect(stuckFailure == .connectivity(.networkChanged))
-            #expect(elapsed < .seconds(1))
+            #expect(elapsed == .zero)
             #expect(answer.networkFailure == nil)
         }
     }
@@ -80,8 +81,9 @@ struct EpochIntegrationTests {
     }
 
     /// A computed `/sync` still waiting for its first byte when the primary interface changes 15 s in is
-    /// cancelled at the epoch (2 s later) and reissued on a new connection within one second; the proxy sees
-    /// two continuations and the second answer is applied (attack R3-PERFORMANCE-01).
+    /// cancelled at the epoch (2 s later) and reissued on a new connection within one second (no time of the
+    /// coordinator's clocks passes after the epoch); the proxy sees two continuations and the second answer is applied
+    /// (attack R3-PERFORMANCE-01).
     @Test(.timeLimit(.minutes(2)))
     func interfaceChangeReissuesByteLessComputedRequestAtOnce() async throws {
         try await NetFixture.with(proxyClock: .virtual) { fixture in
@@ -100,16 +102,16 @@ struct EpochIntegrationTests {
             // Act
             await fixture.observe(.pathSatisfied(PrimaryInterface(name: "en7")))
             await fixture.advance(by: .seconds(2), step: .milliseconds(100))
-            let epochAt = ContinuousClock.now
+            let epochAt = fixture.clocks.continuous.now
             let cancelled = await computing.networkFailure
             let reissued = await netOutcome { () throws(NetworkFailure) in
                 try await fixture.coordinator.send(Sync(since: since, serverTimeout: .zero, profile: .computed(attempt: 0)), scope: fixture.scope, options: fixture.options())
             }
-            let elapsed = ContinuousClock.now - epochAt
+            let elapsed = epochAt.duration(to: fixture.clocks.continuous.now)
 
             // Assert
             #expect(cancelled == .connectivity(.networkChanged))
-            #expect(elapsed < .seconds(1))
+            #expect(elapsed == .zero)
             #expect(try await fixture.syncContinuations() == 2)
             #expect((try? reissued.get()).map { (try? nextBatch(of: $0.value)) != nil } == true)
             #expect(await fixture.coordinator.currentEpoch.value == 1)
@@ -117,7 +119,8 @@ struct EpochIntegrationTests {
     }
 
     /// A computed `/sync` issued before the Mac slept, black-holed by a connection that died meanwhile, is
-    /// cancelled at the wake and reissued within one second (attack R2-PERFORMANCE-03).
+    /// cancelled at the wake and reissued within one second, no time of the coordinator's clocks passing after the wake
+    /// (attack R2-PERFORMANCE-03).
     @Test(.timeLimit(.minutes(2)))
     func wakeCancelsComputedRequestIssuedBeforeSleep() async throws {
         try await NetFixture.with { fixture in
@@ -131,17 +134,17 @@ struct EpochIntegrationTests {
 
             // Act
             await fixture.clocks.sleepMachine(for: .seconds(40))
-            let wokeAt = ContinuousClock.now
+            let wokeAt = fixture.clocks.continuous.now
             await fixture.observe(.wake)
             let cancelled = await beforeSleep.networkFailure
             let reissued = await netOutcome { () throws(NetworkFailure) in
                 try await fixture.coordinator.send(Sync(since: since, serverTimeout: .zero, profile: .computed(attempt: 0)), scope: fixture.scope, options: fixture.options())
             }
-            let elapsed = ContinuousClock.now - wokeAt
+            let elapsed = wokeAt.duration(to: fixture.clocks.continuous.now)
 
             // Assert
             #expect(cancelled == .connectivity(.networkChanged))
-            #expect(elapsed < .seconds(1))
+            #expect(elapsed == .zero)
             #expect(reissued.networkFailure == nil)
             #expect(try await fixture.syncContinuations() == 2)
         }

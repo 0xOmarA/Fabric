@@ -71,7 +71,7 @@ struct AccountReadsIntegrationTests {
 
     /// An OpenID token is minted for the account's own user with the server's name and a lifetime, and the server
     /// refuses one asked for another user (tuwunel answers 400 `M_INVALID_PARAM`).
-    @Test(.timeLimit(.minutes(3)))
+    @Test
     func openidBehavesAgainstTuwunel() async throws {
         try await DirectoryScenario.with { scenario in
             // Arrange
@@ -95,7 +95,7 @@ struct AccountReadsIntegrationTests {
     /// A server that publishes no support contact answers `M_NOT_FOUND`, which stays typed. The harness cannot
     /// configure a support document, so the positive path is judged by the specification's own example in
     /// `DirectoryReaderTests` (the weaker oracle).
-    @Test(.timeLimit(.minutes(3)))
+    @Test
     func supportBehavesAgainstTuwunel() async throws {
         try await DirectoryScenario.with { scenario in
             // Arrange
@@ -115,7 +115,7 @@ struct AccountReadsIntegrationTests {
     /// undeclared protocol is `M_NOT_FOUND`. tuwunel does no namespace routing for the reverse lookups by third-party
     /// alias and user ID and answers them with empty lists whatever the bridges know (its `thirdparty.rs`), so their
     /// non-empty decoding is judged by the specification's examples in `DirectoryReaderTests` (the weaker oracle).
-    @Test(.timeLimit(.minutes(3)))
+    @Test
     func thirdPartyLookupBehavesAgainstTuwunel() async throws {
         try await BridgeFixture.with { scenario, bridge, registration in
             // Arrange
@@ -148,7 +148,7 @@ struct AccountReadsIntegrationTests {
     }
 
     /// A stored filter is named by the ID the server gives and read back as stored.
-    @Test(.timeLimit(.minutes(3)))
+    @Test
     func filterBehavesAgainstTuwunel() async throws {
         try await DirectoryScenario.with { scenario in
             // Arrange

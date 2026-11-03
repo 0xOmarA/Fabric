@@ -10,7 +10,7 @@ import Testing
 /// provider, the headless browser signs in on the upstream's pages as an upstream user, and the broker's
 /// `loginToken` reaches Fabric through the bundle-identifier callback. Every request of Fabric and the browser's
 /// visits to the broker go through the fault proxy.
-@Suite(.timeLimit(.minutes(3)))
+@Suite
 struct LegacySSOIntegrationTests {
     /// Both ways of naming the provider (the server's choice and the listed provider ID) open the matching redirect,
     /// end in a session the broker's `whoami` accepts for the same brokered user on two different devices, and

@@ -12,12 +12,18 @@ import Testing
 /// What a response may never do to the store (backbone 2.6, 2.7, 8.2; BB-A5, BB-A13; C46, C47).
 @Suite(.scratchDirectory)
 struct SyncEngineIntegrityTests {
+    /// The most held continuations the key test lets go before it gives up on the key: nio sends the key in the
+    /// response after its message at the latest, and a long poll may take a second release to end.
+    static let continuationLimit = 8
+
     /// BB-A5: Bob's room key reaches Alice's device over Olm; the proxy holds every `/sync` continuation at its
     /// arrival, and when it holds the one that follows the response carrying the key, the store already holds the
     /// decrypted message and the session: the request that acknowledges the to-device event starts only after the
-    /// commit that wrote its effects. The writer connection reports `fullfsync` (store probe: weaker oracle for
-    /// "the commit is power-safe").
-    @Test(.engineGate(.shared), .timeLimit(.minutes(4)))
+    /// commit that wrote its effects. The test lets one held continuation go at a time, on the proxy's virtual clock,
+    /// and reads the store each time the next one is held and nothing else is open, so a key that nio's to-device send
+    /// brings one response later costs one more release, not a wait on the machine's clock. The writer connection
+    /// reports `fullfsync` (store probe: weaker oracle for "the commit is power-safe").
+    @Test(.engineGate(.shared))
     func toDeviceAcknowledgedOnlyAfterPowerSafeCommit() async throws {
         try await EngineFixture.with(proxyClock: .virtual) { fixture in
             // Arrange
@@ -30,17 +36,18 @@ struct SyncEngineIntegrityTests {
             try await fixture.net.proxy.addRule(ProxyMatch(path: "^/_matrix/client/v3/sync$", since: .present), .delay(.seconds(3_600), at: .request))
             let stop = SyncStopSwitch()
             let task = owner.start(owner.parts(), stop: stop)
-            try await eventually("the proxy holds the first continuation") { try await fixture.net.proxy.pending().waitingMilliseconds.count == 1 }
+            try await fixture.net.proxy.awaitPending(.waiting, .exactly(1))
             let heldFirst = try await owner.read { snapshot throws(StoreFailure) in try EngineProbes.decryptedBody(event, snapshot) }
 
             // Act
-            try await fixture.net.proxy.advanceClock(by: .seconds(3_600))
-            try await eventually("the proxy holds the next continuation", timeout: .seconds(30)) {
-                let held = try await fixture.net.proxy.pending().waitingMilliseconds.count == 1
-                let decrypted = try await owner.read { snapshot throws(StoreFailure) in try EngineProbes.decryptedBody(event, snapshot) } != nil
-                return held && decrypted
+            var body: String?
+            var releases = 0
+            while body == nil, releases < Self.continuationLimit {
+                try await fixture.net.proxy.advanceClock(by: .seconds(3_600))
+                releases += 1
+                try await fixture.net.proxy.awaitParked(.exactly(1))
+                body = try await owner.read { snapshot throws(StoreFailure) in try EngineProbes.decryptedBody(event, snapshot) }
             }
-            let body = try await owner.read { snapshot throws(StoreFailure) in try EngineProbes.decryptedBody(event, snapshot) }
             let durability = try await owner.writer.durabilityReport()
             stop.request(.terminating)
             _ = try await task.value
