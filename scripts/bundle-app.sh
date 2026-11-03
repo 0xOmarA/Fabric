@@ -86,43 +86,58 @@ app_package_deployment_target() {
     echo "$major.0"
 }
 
-# app_icon APP: the Icon Composer document Packaging/AppIcon.icon compiled by Xcode's actool for macOS (ES 1.12 step
-# 4, E15): Contents/Resources/Assets.car with the AppIcon stacks of every appearance (default, dark, tinted), the
-# static Contents/Resources/AppIcon.icns fallback with every size from 16 to 1024 pixels for anything that reads only
-# CFBundleIconFile, and CFBundleIconName and CFBundleIconFile (both AppIcon) from actool's partial Info.plist.
+# app_icon APP: the app's one asset catalogue, compiled by Xcode's actool for macOS (ES 1.12 step 4, E15): the Icon
+# Composer document Packaging/AppIcon.icon, Packaging/Assets.xcassets (AccentColor, DESIGN.md 2.6.7's four accent
+# values) and FabricUI's Sources/FabricUI/Design/Symbols.xcassets (2.8's custom symbols, which FabricUI's
+# SymbolCatalogue finds in the main bundle; CR-W14-55) into Contents/Resources/Assets.car, with the AppIcon stacks of
+# every appearance (default, dark, tinted); the static Contents/Resources/AppIcon.icns fallback with every size from 16
+# to 1024 pixels for anything that reads only CFBundleIconFile; and CFBundleIconName, CFBundleIconFile (both AppIcon)
+# and NSAccentColorName (AccentColor) from actool's partial Info.plist. An actool error or warning, or a catalogue
+# without the accent or one of the custom symbols, fails the step.
 app_icon() {
     local app="$1" document="$REPO_ROOT/Packaging/AppIcon.icon" resources="$1/Contents/Resources" plist="$1/Contents/Info.plist"
-    local actool target work partial key value
+    local assets="$REPO_ROOT/Packaging/Assets.xcassets" symbols="$REPO_ROOT/Sources/FabricUI/Design/Symbols.xcassets"
+    local actool target work partial key value expected listing name
     [[ -f "$document/icon.json" ]] || app_fail "the icon document $document is missing" || return 1
+    [[ -f "$assets/AccentColor.colorset/Contents.json" ]] || app_fail "the accent colour $assets/AccentColor.colorset is missing" || return 1
+    [[ -f "$symbols/Contents.json" ]] || app_fail "the symbol catalogue $symbols is missing" || return 1
     actool="$(xcrun --find actool 2>/dev/null)" \
         || app_fail "Xcode's actool is missing (xcrun --find actool); the bundle needs Xcode to compile its icon (E15)" || return 1
     target="$(app_package_deployment_target)" || return 1
     mkdir -p "$resources" || app_fail "cannot create $resources" || return 1
     work="$(mktemp -d "${TMPDIR:-/tmp}/fabric-icon.XXXXXX")" || app_fail "cannot create the icon work folder" || return 1
     partial="$work/AppIcon-partial.plist"
-    if ! "$actool" "$document" --compile "$resources" --platform macosx --minimum-deployment-target "$target" \
-        --app-icon AppIcon --standalone-icon-behavior all --output-partial-info-plist "$partial" \
+    if ! "$actool" "$document" "$assets" "$symbols" --compile "$resources" --platform macosx --minimum-deployment-target "$target" \
+        --app-icon AppIcon --accent-color AccentColor --standalone-icon-behavior all --output-partial-info-plist "$partial" \
         --output-format human-readable-text --errors --warnings >"$work/actool.log" 2>&1; then
         cat "$work/actool.log" >&2
         rm -rf "$work"
-        app_fail "actool could not compile $document"
+        app_fail "actool could not compile $document, $assets and $symbols"
         return 1
     fi
     if grep -q -i -E '(error|warning):' "$work/actool.log"; then
         cat "$work/actool.log" >&2
         rm -rf "$work"
-        app_fail "actool reported problems with $document"
+        app_fail "actool reported problems with $document, $assets or $symbols"
         return 1
     fi
-    for key in CFBundleIconName CFBundleIconFile; do
+    for key in CFBundleIconName CFBundleIconFile NSAccentColorName; do
+        expected=AppIcon
+        [[ "$key" == NSAccentColorName ]] && expected=AccentColor
         value="$(plutil -extract "$key" raw -o - "$partial" 2>/dev/null)" \
             || { rm -rf "$work"; app_fail "actool's partial Info.plist has no $key"; return 1; }
-        [[ "$value" == AppIcon ]] || { rm -rf "$work"; app_fail "actool named the icon $value for $key, not AppIcon"; return 1; }
+        [[ "$value" == "$expected" ]] || { rm -rf "$work"; app_fail "actool named $value for $key, not $expected"; return 1; }
         plutil -replace "$key" -string "$value" "$plist" || { rm -rf "$work"; app_fail "cannot write $key"; return 1; }
     done
     rm -rf "$work"
     [[ -s "$resources/Assets.car" && -s "$resources/AppIcon.icns" ]] \
-        || app_fail "actool wrote no Assets.car or AppIcon.icns into $resources"
+        || app_fail "actool wrote no Assets.car or AppIcon.icns into $resources" || return 1
+    listing="$(xcrun assetutil --info "$resources/Assets.car" 2>/dev/null)" || app_fail "assetutil cannot read $resources/Assets.car" || return 1
+    for name in AccentColor "$symbols"/*.symbolset; do
+        name="${name##*/}"
+        name="${name%.symbolset}"
+        [[ "$listing" == *"\"Name\" : \"$name\""* ]] || app_fail "$resources/Assets.car has no $name" || return 1
+    done
 }
 
 # app_localisation APP: Localization/<lang>.lproj folders into Contents/Resources (ES 1.8.13); the base table

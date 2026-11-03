@@ -33,7 +33,7 @@ package enum OffscreenGlass {
 
     /// Replaces `view`'s own `labelColor` tint or text colour with the opaque one, returning how many it replaced.
     private static func opaque(_ view: NSView) -> Int {
-        let label = FabricColor.color(.label)
+        let label = FabricColor.color(.glassLabel)
         let full = opaqueLabel(in: view.effectiveAppearance)
         switch view {
         case let button as NSButton where button.contentTintColor == label:
@@ -52,7 +52,7 @@ package enum OffscreenGlass {
 
     /// `labelColor` as `appearance` draws it, at full opacity.
     private static func opaqueLabel(in appearance: NSAppearance) -> NSColor {
-        let value = FabricColor.resolved(.label, in: DesignAppearance(appearance))
+        let value = FabricColor.resolved(.glassLabel, in: DesignAppearance(appearance))
         return SRGBValue(red: value.red, green: value.green, blue: value.blue).color
     }
 }
