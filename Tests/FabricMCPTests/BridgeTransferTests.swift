@@ -94,12 +94,13 @@ extension FabricMCPSuite {
         }
 
         /// The connection's close ends a read in progress with `gone` after the chunks that came, delists the
-        /// connection, and answers a later stat `gone` at once.
+        /// connection, and answers a later read `gone` at once.
         @Test func closedConnectionEndsItsTransfersAndIsDelisted() async throws {
             // Arrange
             let directory = BridgeTransferDirectory()
             let client = RigClient(transfers: directory)
             let parts = PartLog()
+            let lateParts = PartLog()
 
             // Act
             let (transfers, reading) = try await withServer(client) { client in
@@ -115,14 +116,15 @@ extension FabricMCPSuite {
                 client.drop()
                 return (transfers, reading)
             }
-            let late = await transfers.stat("/Users/alice/b.txt")
+            let late = transfers.read("/Users/alice/b.txt", expected: Self.identity, maxBytes: 10) { lateParts.record($0) }
 
             // Assert
             withExtendedLifetime(reading) {}
+            withExtendedLifetime(late) {}
             #expect(parts.all == [.chunk(Data("ab".utf8)), .gone])
             #expect(directory.transfers(for: 1) == nil)
             #expect(directory.connectionCount == 0)
-            #expect(late == .gone)
+            #expect(lateParts.all == [.gone])
             #expect(transfers.openCount == 0)
         }
 
