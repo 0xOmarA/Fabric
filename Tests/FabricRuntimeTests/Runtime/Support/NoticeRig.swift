@@ -4,10 +4,14 @@ import FabricNotify
 import FabricRuntime
 import FabricStore
 import FabricTestScratch
+import FabricTestTime
 
 /// The agent's health notices over a real registry, `agent.sqlite` and `app.lock` (PN 1.10.3): one signed-in
-/// account, the unit's health board, a `NoticeCenter` as the bundle's presenter, and a noticer over them.
+/// account, the unit's health board, a `NoticeCenter` as the bundle's presenter, and a noticer over them, every clock
+/// of them one manual source the test drives.
 struct NoticeRig: Sendable {
+    /// The clocks and tracked activity of the unit and the noticer.
+    let time: ManualTimeSource
     /// The runtime unit (registry, board, permission monitor, data root).
     let unit: RuntimeUnit
     /// The presenter.
@@ -21,11 +25,13 @@ struct NoticeRig: Sendable {
 
     /// A rig with one active account and no problem reported.
     static func make() async throws -> NoticeRig {
+        let time = ManualTimeSource()
         let center = NoticeCenter()
-        let unit = try await RuntimeUnit.make(role: .agent, presenting: .given(center))
+        let unit = try await RuntimeUnit.make(role: .agent, presenting: .given(center), time: time.timeSource)
         let account = try await unit.signIn()
         let store = try await AgentStatusStore.open(unit.paths, profile: .host)
-        return NoticeRig(unit: unit, center: center, store: store, noticer: noticer(unit: unit, center: center, store: store), account: account)
+        return NoticeRig(
+            time: time, unit: unit, center: center, store: store, noticer: noticer(unit: unit, center: center, store: store), account: account)
     }
 
     /// A noticer of `unit` recording into `store`.
@@ -52,6 +58,14 @@ struct NoticeRig: Sendable {
             notices: HealthNotices(presenter: center, records: fresh, renderer: environment.renderer, authorization: environment.authorization),
             inputs: HealthNoticerInputs(board: board, registry: environment.registry, paths: unit.paths, time: environment.time))
         return RestartedAgent(noticer: noticer, store: fresh)
+    }
+
+    /// Takes `app.lock` as a UI role does (it is free, so at once).
+    func launchApp() async throws -> HeldRoleLock {
+        guard case .acquired(let app) = await RoleLock.acquireApp(unit.paths, retryFor: .zero, time: time.timeSource) else {
+            throw NoticeRigFailure.appLockHeld
+        }
+        return app
     }
 
     /// Reports `problem` for the account from `source`.
@@ -88,4 +102,10 @@ struct RestartedAgent: Sendable {
     let noticer: HealthNoticer
     /// Its `agent.sqlite`.
     let store: AgentStatusStore
+}
+
+/// Why a notice rig could not do what a test asked.
+enum NoticeRigFailure: Error {
+    /// `app.lock` was held by something else.
+    case appLockHeld
 }
