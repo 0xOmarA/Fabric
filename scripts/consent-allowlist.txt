@@ -17,3 +17,5 @@ Sources/FabricHostKit/Control/HostController+Lifecycle.swift
 Sources/FabricHostKit/Control/HostController+Guests.swift
 # FabricAppRole: confirming Clear Media Cache builds the consent for deleting every opened account's media cache (W12.1).
 Sources/FabricAppRole/Settings/LocalPanes.swift
+# FabricRuntime: the step-consent submitter builds the consent for an allowed agent step of a needsConsent kind, after StepAllowCheck (AA 4.7, W12.7c).
+Sources/FabricRuntime/AgentAccess/AppSide/StepConsentSubmitter.swift
