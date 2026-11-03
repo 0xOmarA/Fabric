@@ -228,7 +228,7 @@ package enum ArrivalRecordingState: Sendable, Hashable {
     case off
 }
 
-/// Whether an account has a grant row (agent access 4.3, 8.2): agent access's registry module, read by the owner (W12.7
+/// Whether an account has a grant row (agent access 4.3, 8.2): agent access's registry module, read by the owner (W12.7d
 /// implements it over its stores; a forged row can only switch the journal on, which grants nothing).
 package protocol AgentGrantPresence: Sendable {
     /// Whether agent access is on and at least one grant row names `account`.

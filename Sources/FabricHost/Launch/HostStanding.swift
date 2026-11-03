@@ -201,7 +201,7 @@ struct HostStandingSource: AgentStandingSource {
 }
 
 /// The accounts the test-only `setAccessDemand` line names (agent access 17.3): the host's stand-in for agent access's
-/// `AccessDemand`, which W12.7 wires.
+/// `AccessDemand` (W12.7b), which W12.7e wires.
 final class HostDemand: Sendable {
     /// The demanded set and the wakes of its readers.
     private let state = Mutex(Set<AccountKey>())

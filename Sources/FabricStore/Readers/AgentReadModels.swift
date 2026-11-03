@@ -47,7 +47,7 @@ package enum GrantRoomFilter: Sendable, Hashable {
 
 /// A room the grant's resolver returned (agent access 4.10): the only key a room-scoped read model is built from.
 ///
-/// Its one initialiser is the resolver's (`AccountReads.visibleRoom(_:in:)`, W12.7), which answers
+/// Its one initialiser is the resolver's (`AccountReads.visibleRoom(_:in:)`, W12.7e), which answers
 /// `conversation_not_found` for a room the grant hides exactly as for an unknown one; lint AA-L7 refuses its
 /// construction in tool code.
 package struct VisibleRoom: Sendable, Hashable {
