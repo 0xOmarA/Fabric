@@ -61,6 +61,30 @@ struct LedgerView: Sendable {
         }
     }
 
+    /// The number of candidates of each event of `room`, counted in one pass over its candidates: for a property
+    /// test that checks every event after every step.
+    func candidateCounts(of room: RoomId) -> [EventNid: Int] {
+        var counts: [EventNid: Int] = [:]
+        for candidate in candidates[room] ?? [] {
+            if let event = candidate.event {
+                counts[event, default: 0] += 1
+            }
+        }
+        return counts
+    }
+
+    /// The number of presented rows of each event subject, of any revision state, counted in one pass over the rows
+    /// (each identifier parsed once): for a property test that checks every event after every step.
+    func presentedCounts() -> [EventNid: Int] {
+        var counts: [EventNid: Int] = [:]
+        for row in presented {
+            if case .event(_, let subject)? = try? row.row.identifier.parts.subject {
+                counts[subject, default: 0] += 1
+            }
+        }
+        return counts
+    }
+
     /// The presented rows of alerts (quarantine, verification, failed replies) still pending or delivered.
     var liveAlerts: [PresentedNotification] {
         presented.filter { row in

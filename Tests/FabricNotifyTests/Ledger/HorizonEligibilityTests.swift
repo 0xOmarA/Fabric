@@ -182,11 +182,13 @@ struct HorizonEligibilityTests {
         guard let horizon = view.horizons[room] else {
             return violations + ["step \(step): no horizon"]
         }
+        let candidates = view.candidateCounts(of: room)
+        let presented = view.presentedCounts()
         for event in server {
             guard let nid = view.nids[event.id] else {
                 continue
             }
-            let count = view.candidateCount(room, event.id)
+            let count = candidates[nid] ?? 0
             let eligible = main.contains(nid) && event.sender != LedgerFixture.me && view.keys[event.id].map { !$0.lexicographicallyPrecedes(horizon.key) } == true
             if eligible && count != 1 {
                 violations.append("step \(step): eligible \(event.id) has \(count) candidates")
@@ -194,8 +196,8 @@ struct HorizonEligibilityTests {
             if !eligible && count != 0 {
                 violations.append("step \(step): ineligible \(event.id) has \(count) candidates")
             }
-            if view.presented(of: event.id).count > 1 {
-                violations.append("step \(step): \(event.id) has \(view.presented(of: event.id).count) presented rows")
+            if let rows = presented[nid], rows > 1 {
+                violations.append("step \(step): \(event.id) has \(rows) presented rows")
             }
         }
         let gaps = Set(view.gaps[room] ?? [])

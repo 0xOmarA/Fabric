@@ -54,7 +54,7 @@ struct FinalSegmentWorkTests {
             let segment: BatchSegment = last ? .final(index: start / roomsPerSegment) : .partial(index: start / roomsPerSegment)
             try await fixture.syncMany(timelines, origin: LedgerOrigins.catchUp(segment, since: "night"))
         }
-        let view = try await fixture.inspect(ids, events: [])
+        let view = try await fixture.inspect(ids, events: [], presented: .rowsOnly)
         var individual = 0
         var summaries = 0
         for row in view.presented {
@@ -73,29 +73,26 @@ struct FinalSegmentWorkTests {
         return outcome
     }
 
-    /// Responses of 15 rooms of 8 and of 16 messages: the final segment evaluates each of the 120 or 240 candidates
+    /// A response of 15 rooms of 8 or of 16 messages: the final segment evaluates each of the 120 or 240 candidates
     /// once to rank it and only the 20 individual grants again to present them; it holds one room's views at a time
     /// (8 or 16), and the ranker keeps each room's best and its 3 slots, 60 views at both sizes; 20 individual
-    /// presents, one summary per room, every other candidate summarised and none pending.
-    @Test func finalSegmentEvaluatesEachCandidateOnceAndHoldsOneRoomsViewsAtATime() async throws {
+    /// presents, one summary per room, every other candidate summarised and none pending. Each size is its own case,
+    /// so a case pays for one response; the expected outcome at each size is exact, so together the cases show the
+    /// ranker's views and the grant evaluations do not grow with the response while the ranking evaluations do.
+    @Test(arguments: [8, 16])
+    func finalSegmentEvaluatesEachCandidateOnceAndHoldsOneRoomsViewsAtATime(eventsPerRoom: Int) async throws {
         // Arrange
         let slots = CatchUpPolicy.standard.individualPerRoom
+        let candidates = Self.rooms * eventsPerRoom
+        let expected = Outcome(
+            work: CatchUpWork(rankingEvaluations: Int64(candidates), grantEvaluations: 20, peakRoomViews: eventsPerRoom), rankerViews: Self.rooms * (1 + slots),
+            individual: 20, summaries: Self.rooms, summarised: candidates - 20, pending: 0)
 
         // Act
-        let small = try await Self.respond(eventsPerRoom: 8)
-        let large = try await Self.respond(eventsPerRoom: 16)
+        let outcome = try await Self.respond(eventsPerRoom: eventsPerRoom)
 
         // Assert
-        #expect(
-            small
-                == Outcome(
-                    work: CatchUpWork(rankingEvaluations: 120, grantEvaluations: 20, peakRoomViews: 8), rankerViews: Self.rooms * (1 + slots),
-                    individual: 20, summaries: 15, summarised: 100, pending: 0))
-        #expect(
-            large
-                == Outcome(
-                    work: CatchUpWork(rankingEvaluations: 240, grantEvaluations: 20, peakRoomViews: 16), rankerViews: Self.rooms * (1 + slots),
-                    individual: 20, summaries: 15, summarised: 220, pending: 0))
+        #expect(outcome == expected)
     }
 
     /// A ranking view is a few words (room, subject, order key, tweaks, size, age: 73 bytes), so holding one per kept
