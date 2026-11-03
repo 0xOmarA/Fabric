@@ -20,10 +20,12 @@ import Synchronization
 /// - `pause()` and `resume()` are the rig's `SIGSTOP` and `SIGCONT`: the app's probe finds a paused member stopped,
 ///   and its signals are held until it resumes. `signalTerminate()` is `SIGTERM`: the member's own stop path.
 /// - `abandon()` stands for the process's death (after an injected `fail`, or while a point is paused): from that
-///   instant its world is dead (every later crash point fails, the homeserver drops its calls, a paused point fails
-///   when let go), its lock files are released (`MemberFiles`), its signals and lines go nowhere, and its run is
-///   brought to its end on its own clock; a task parked at an outside wait only another member ends (an agent standing
-///   by on the app's `app.lock`) stays parked, inert, until the rig's teardown ends it.
+///   instant its world is dead (every later crash point fails, the homeserver drops its calls, the shared keychain and
+///   notification-center files refuse its calls, a paused point fails when let go), its lock files are released
+///   (`MemberFiles`), its signals and lines go nowhere, and its run is brought to its end on its own clock; a task
+///   parked at an outside wait only another member ends (an agent standing by on the app's `app.lock`) stays parked,
+///   inert, until the rig's teardown ends it. A process's tasks die with it; a member's cannot be cut off from outside,
+///   so its run is ended by its own stop path, which runs in the dead world and so changes nothing another member sees.
 ///
 /// ```swift
 /// let agent = try await rig.launch(.agent)
@@ -210,15 +212,18 @@ final class RigHost: HostEndpoint {
     }
 
     /// The instant of the member's death. From here its crash world is dead (every later point fails, so no store of it
-    /// commits again; the homeserver drops its calls and never delivers an answer to it; a point parked at a pause fails
-    /// once let go), its lock files are released (`files.heldLocks` is 0, so another member takes `app.lock`,
-    /// `agent.lock` and `owner.lock` at once), its signals reach no one and nothing reaches it, and its later lines are
-    /// dropped. Its tasks are still there until `bringToEnd(_:)`.
+    /// commits again; the homeserver drops its calls and never delivers an answer to it; the shared keychain and
+    /// notification-center files refuse its calls; a point parked at a pause fails once let go), its lock files are
+    /// released (`files.heldLocks` is 0, so another member takes `app.lock`, `agent.lock` and `owner.lock` at once),
+    /// its signals reach no one and nothing reaches it, and its later lines are dropped. A keychain read held for the
+    /// user (`awaitingUser`), the dialog of a process that is gone, answers "not available" and its lane ends. Its tasks
+    /// are still there until `bringToEnd(_:)`.
     func sever() {
         life.withLock { $0.phase = .abandoned }
         lines.end(.abandoned)
         bus.remove(identity.pid)
         scope.abandon()
+        member.environment.keychain.releaseReadsOfDeadWorld()
     }
 
     /// Ends a severed member's run: it is asked to stop inside its dead world, as `SIGTERM` asks (an agent then ends at
@@ -226,10 +231,12 @@ final class RigHost: HostEndpoint {
     ///
     /// Some of its tasks may be parked at an external wait that only another member ends: an agent standing by on
     /// `app.lock` blocks in `flock` until the app lets go, and its run returns only after that. With `.leave` the call
-    /// returns once nothing is left but such waits (the tasks are inert in the dead world, and the rig's teardown ends
-    /// them); with `.await`, which the teardown uses once every member is severed and the server is shut down, it waits
-    /// for each of them, event-driven (`Activity.idle()`), until the run returned. Fails when the run has neither a
-    /// deadline nor an outside wait left and has not ended, or still schedules work after `abandonSteps` steps.
+    /// returns once nothing is left but such waits, each on one of `HostQuiescence.outsideWaits` (a local wait, a
+    /// keychain lane, ends on its own and is waited for, as `settle()` does); the tasks are inert in the dead world, and
+    /// the rig's teardown ends them. With `.await`, which the teardown uses once every member is severed and the server
+    /// is shut down, it waits for each of them, event-driven (`Activity.idle()`), until the run returned. Fails when the
+    /// run has neither a deadline nor an outside wait left and has not ended, or still schedules work after
+    /// `abandonSteps` steps.
     func bringToEnd(_ outsideWaits: OutsideWaits) async throws {
         let stop = life.withLock { life -> Bool in
             guard !life.stopping, life.ran == nil else {
@@ -250,7 +257,7 @@ final class RigHost: HostEndpoint {
         for _ in 0..<Self.abandonSteps {
             switch outsideWaits {
             case .await: _ = await time.activity.idle()
-            case .leave: await time.settle()
+            case .leave: try await settle()
             }
             if hasRunEnded {
                 return
@@ -259,7 +266,11 @@ final class RigHost: HostEndpoint {
                 await time.advance(by: deadline.after)
                 continue
             }
-            if case .leave = outsideWaits, let external = time.activity.snapshot?.external, !external.isEmpty {
+            if case .leave = outsideWaits, let snapshot = time.activity.snapshot, !snapshot.external.isEmpty {
+                guard snapshot.busy == 0, snapshot.external.allSatisfy(HostQuiescence.outsideWaits.contains) else {
+                    // A task became busy again after the settle: settle again.
+                    continue
+                }
                 return
             }
             throw RigFailure.abandonedMemberDidNotEnd(member: name, report: String(describing: time.report))
@@ -272,9 +283,22 @@ final class RigHost: HostEndpoint {
         life.withLock { $0.ran != nil }
     }
 
-    /// Returns once the member's tasks are quiescent: each has reached a tracked wait or ended.
-    func settle() async {
-        await time.settle()
+    /// Returns once the member is settled as a host's `settle` line settles it (`HostQuiescence`): no tracked task is
+    /// busy and every external wait it is parked at is one only something outside it ends (`HostQuiescence.outsideWaits`:
+    /// a request on the wire, a standby on `app.lock`, a lease waiting for another holder's `owner.lock`). A local
+    /// external wait (a keychain lane, a lease's first lock attempt) ends on its own and makes the member busy again, so
+    /// a member is not settled while one runs; once it is, it does nothing more without a stimulus, which is what
+    /// `pause()` needs. Throws `HarnessFailure.cancelled` when the calling task is cancelled before it settles.
+    func settle() async throws {
+        guard case .reached = await time.activity.quiescent(waitingOnlyOn: HostQuiescence.outsideWaits) else {
+            throw HarnessFailure.cancelled(what: "\(name) to settle")
+        }
+    }
+
+    /// How the member's run ended, waiting for it to return: the instant `probedProcess` finds the member gone. Its
+    /// `exited` line comes before that, written by the run itself, so a test that reads what the end changed waits here.
+    func runEnd() async -> MemberEnd {
+        MemberEnd(await runEnded())
     }
 
     /// How the member's run ended, absent while it runs.
