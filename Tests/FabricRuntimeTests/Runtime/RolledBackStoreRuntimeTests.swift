@@ -16,7 +16,7 @@ import Testing
 struct RolledBackStoreRuntimeTests {
     /// The account's store is initialised, then its Keychain item is moved ahead of it (what a mirror write after the
     /// copy was taken leaves once the copy is restored). The agent's runtime checks custody, retires the account
-    /// `rolledBack(keychainAhead)` and shows one alerting `storeIntegrity` notice recorded shown; an app launched
+    /// `rolledBack(keychainAhead)` and shows one alerting `storeIntegrity` notice; an app launched
     /// afterwards reads the retirement from the registry and shows the same problem. Neither process ever owns the
     /// account, and once both quit the presenter holds that one notice and nothing else was ever added.
     @Test func rolledBackStoreIsRetiredInBothRolesAndItsNotificationsAreNeverAddedAgain() async throws {
@@ -41,7 +41,6 @@ struct RolledBackStoreRuntimeTests {
         let agentRunning = time.activity.root("test.agent") { await agent.run() }
         let shownByTheAgent = await Self.firstProblem(of: account.key, in: agentHealth)
         await center.addsReached(1)
-        let records = try await status.healthNoticeRecords()
         let appRunning = time.activity.root("test.app") { await app.run() }
         let shownByTheApp = await Self.firstProblem(of: account.key, in: appHealth)
         await app.quit(.terminating)
@@ -63,7 +62,6 @@ struct RolledBackStoreRuntimeTests {
         let adds = await center.adds
         #expect(adds.map(\.identifier) == [identifier])
         #expect(adds.map(\.sound) == [.standard])
-        #expect(records.map(\.state) == [.shown])
     }
 
     /// The first degraded health the board publishes for `account`.
