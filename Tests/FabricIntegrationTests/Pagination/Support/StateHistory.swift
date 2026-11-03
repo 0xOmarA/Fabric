@@ -6,38 +6,9 @@ import FabricSync
 import FabricTestHarness
 import Foundation
 
-/// A room whose history holds state that later state supersedes, and the digest of the room's live state that
-/// back-pagination must leave alone (DC 7.4, C23): the state map and every row derived from current state.
-extension HistoryFixture {
-    /// Writes `rounds` rounds of five events into `room`: Alice renames the room, changes its topic and Bob's power
-    /// level, Bob writes a message, and Carol joins (even rounds) or leaves (odd rounds) the public room. The final
-    /// state is then written once more (name, topic, power levels, Carol joined) and Bob writes the live end, so
-    /// every state event of the rounds is superseded. Returns the rounds' state event IDs in send order.
-    func writeStateHistory(rounds: Int, in room: RoomId) async throws -> [EventId] {
-        let carol = try await net.server.registerUser(prefix: "carol")
-        try await sendState("m.room.join_rules", content: ["join_rule": "public"], in: room)
-        var state: [EventId] = []
-        for round in 0..<rounds {
-            state.append(try await sendState("m.room.name", content: ["name": .string("name \(round)")], in: room))
-            state.append(try await sendState("m.room.topic", content: ["topic": .string("topic \(round)")], in: room))
-            state.append(try await sendState("m.room.power_levels", content: powerLevels(bob: round % 50), in: room))
-            _ = try await bob.sendText("history \(round)", to: room)
-            if round.isMultiple(of: 2) {
-                state.append(try await membership(of: carol, path: "/_matrix/client/v3/join/\(room.rawValue)", in: room))
-            } else {
-                state.append(try await membership(of: carol, path: "/_matrix/client/v3/rooms/\(room.rawValue)/leave", in: room))
-            }
-        }
-        try await sendState("m.room.name", content: ["name": "Lounge"], in: room)
-        try await sendState("m.room.topic", content: ["topic": "The final topic"], in: room)
-        try await sendState("m.room.power_levels", content: powerLevels(bob: 75), in: room)
-        if !rounds.isMultiple(of: 2) {
-            _ = try await membership(of: carol, path: "/_matrix/client/v3/join/\(room.rawValue)", in: room)
-        }
-        _ = try await bob.sendText("live end", to: room)
-        return state
-    }
-
+/// The digest of a room's live state that back-pagination must leave alone (DC 7.4, C23): the state map and every row
+/// derived from current state, and the paging of a room's history to its start.
+extension RoomHistoryScenario {
     /// The digest of `room`'s live state as Alice's store holds it.
     func liveStateDigest(of room: RoomId) async throws -> LiveStateDigest {
         let state = try await storedState(of: room)
@@ -62,32 +33,6 @@ extension HistoryFixture {
             results.append(await controller.paginate(.visibleGap(gap, targetVisibleItems: try VisibleItemTarget(500))))
         }
         return results
-    }
-
-    /// Puts a state event as Alice straight to tuwunel and returns its ID.
-    @discardableResult
-    private func sendState(_ type: String, content: JSONValue, in room: RoomId) async throws -> EventId {
-        let response = try await net.server.request(
-            RawAdminRequest(method: .put, path: "/_matrix/client/v3/rooms/\(room.rawValue)/state/\(type)/", body: content), as: net.alice
-        ).requiring(status: 200..<300, path: "state")
-        return try EventId(try response.document().root.decode(String.self, at: "event_id"))
-    }
-
-    /// Carol's join or leave through `path`, and the member event it wrote, read back from `/state`.
-    private func membership(of carol: TestAccount, path: String, in room: RoomId) async throws -> EventId {
-        _ = try await net.server.request(RawAdminRequest(method: .post, path: path, body: [:]), as: carol)
-            .requiring(status: 200..<300, path: "membership")
-        let response = try await net.server.request(
-            RawAdminRequest(method: .get, path: "/_matrix/client/v3/rooms/\(room.rawValue)/state/m.room.member/\(carol.userID.rawValue)", query: ["format": "event"]),
-            as: net.alice
-        ).requiring(status: 200..<300, path: "member state")
-        return try EventId(try response.document().root.decode(String.self, at: "event_id"))
-    }
-
-    /// Power levels that give Bob `level`; Alice keeps her rights as the room's creator, whom room version 12 does
-    /// not allow in `users`.
-    private func powerLevels(bob level: Int) -> JSONValue {
-        ["users": .object(JSONObject(members: [JSONObject.Member(key: JSONKey(bob.account.userID.rawValue), value: .number(JSONNumber(level)))]))]
     }
 }
 

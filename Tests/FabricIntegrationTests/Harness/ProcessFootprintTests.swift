@@ -2,11 +2,11 @@ import FabricTestHarness
 import Foundation
 import Testing
 
-/// `ProcessFootprint`, the in-process footprint reading of the footprint budgets, and `BacklogPeak`, the high-water
-/// mark those budgets compare (BB-A22's backlog, the scaled key import): the lifetime maximum is the kernel's
-/// high-water mark of the reading process, so memory touched and given back between two readings still shows in the
-/// second while the current footprint has dropped. Measured in an exit-test child, because the other suites of the
-/// target share this process and move its footprint.
+/// `ProcessFootprint`, the in-process footprint reading of the footprint reports, and its lifetime maximum, the
+/// high-water mark they compare: the lifetime maximum is the kernel's high-water mark of the reading process, so
+/// memory touched and given back between two readings still shows in the second while the current footprint has
+/// dropped. Measured in an exit-test child, because the other suites of the target share this process and move its
+/// footprint.
 @Suite(.serialized)
 struct ProcessFootprintTests {
     /// The size of the mapping the child touches and unmaps.
@@ -23,10 +23,9 @@ struct ProcessFootprintTests {
 
         // Act
         let result = await #expect(processExitsWith: .success, observing: [\.standardOutputContent]) {
-            let probe = BacklogPeak()
-            let before = try probe.peak()
+            let before = try ProcessFootprint.read().lifetimeMaximum
             let sample = try TransientPages.touchAndRelease(bytes: Self.touched)
-            let peak = try probe.peak()
+            let peak = try ProcessFootprint.read().lifetimeMaximum
             let current = try ProcessFootprint.read().current
             let report = FootprintPeakReport(before: before, peak: peak, current: current, sample: sample)
             print(Self.reportMarker + String(decoding: try JSONEncoder().encode(report), as: UTF8.self))
