@@ -2484,7 +2484,7 @@ Four layers, back to front. Every view belongs to exactly one. Checked by
 | 1 Content | The field (2.9.4), the rail, the conversation, thread, profile and search cards and everything in them, the contents of sheets and of every other window | Opaque | Fabric |
 | 2 Navigation | The list pane | Frost: Fabric's drawn wash over the field (2.9.5), covering the sidebar split item's own material completely | Fabric, over [Sys] |
 | 3 Floating controls | The elements of 2.9.2 | Liquid Glass, regular. Clear glass only in the call window | [Sys], placed by Fabric |
-| 4 System overlays | Menus, popovers, sheets, alerts, tooltips, Quick Look, and Fabric's menu-style panels | System glass. The panels stand in for a menu where a menu cannot take typing and are not glass: R12 (4.2) never showed a glass panel beside a real `NSMenu` drawing one edge and one shadow, so they take 2.9.9's opaque form in every appearance, `floatingPillOpaque` with a 1 pt `hairline` edge at the panel's radius (CR-W14-57) | [Sys] |
+| 4 System overlays | Menus, popovers, sheets, alerts, tooltips, Quick Look, and Fabric's menu-style panels | System glass. The panels stand in for a menu where a menu cannot take typing and are not glass: R12 (4.2) never showed a glass panel beside a real `NSMenu` drawing one edge and one shadow, so they take 2.9.9's opaque form in every appearance, `floatingPillOpaque` with a 1 pt `hairline` edge at the panel's radius (CR-W14-57). They are the search suggestions [C63], the composer's autocomplete [C58] (`@`, `#`, `:`, `/`) and the New Message recipient suggestions (3.6, 3.11, 3.17): a borderless, non-activating child `NSPanel` (`canBecomeKey` false, so it is never key) whose content view is a layer-backed view in that form, at a fixed 12 pt radius under or above its field; rows are plain content with the accent selection fill, and autocomplete keeps ES's popup rules (at most 50 results). 2.9.2 lists glass only, so they have no row there | [Sys]; Fabric draws the panels' form |
 
 The rail is content on the field, not part of the sidebar item (REC §15), so
 the band and the rail are one surface and hiding the list leaves the rail.
@@ -2514,11 +2514,10 @@ This table lists every glass shape Fabric shows. Nothing else is glass.
 | "Unread mentions" capsule | highlights scrolled out of view in the list | 28 pt capsule at the bottom of the list pane, above the health lines; present only while such rows are out of view | `NSGlassEffectView` capsule with a transparent button | none | REC §5.2 |
 | Call capsule | a one-to-one call while its window is hidden (3.25) | 36 pt capsule over the conversation card's bottom trailing corner: avatar, mute, End | `NSGlassEffectContainerView` with one `NSGlassEffectView` capsule; End is an `NSButton` with `bezelStyle = .glass` | End: `systemRed`, `tintProminence = .secondary` | REC §11.7 |
 | Call window controls and the title capsule over video | 3.25 | one container of clear glass; `mediaDim` behind it while the video is bright; region `call-controls` | `NSGlassEffectView.style = .clear` | End: `systemRed`, `tintProminence = .primary` | GLASS §3 [g077, g078] |
-| Ring mirror | the in-app mirror of a ringing call (3.25.3) | 244 x 100 pt card, radius 16, regular glass, with Decline and Accept as two 28 pt glass capsules over its bottom row, merged with the card (container `spacing = 10`), region `ring-mirror`; a menu-style panel over the list pane (or, with the list pane collapsed or the main window closed, where 3.25.3 places it), except that its radius is 16 pt and it can become key for Full Keyboard Access | a borderless, non-activating `NSPanel` (a child of the main window while it is shown) whose content view is an `NSGlassEffectContainerView` holding the card's `NSGlassEffectView` and the two `NSButton`s (`bezelStyle = .glass`, `borderShape = .capsule`) | Accept: `primaryGreen`, `tintProminence = .primary`; the mirror is its own tint area | `huddles/049`, `huddles/050` |
+| Ring mirror | the in-app mirror of a ringing call (3.25.3) | 244 x 100 pt card, radius 16, regular glass, with Decline and Accept as two 28 pt glass capsules over its bottom row, merged with the card (container `spacing = 10`), region `ring-mirror`; a panel in the menu-style panels' window form (2.9.1 layer 4) over the list pane (or, with the list pane collapsed or the main window closed, where 3.25.3 places it), except that its content is glass (R12's opaque form is for a panel beside a menu, and no menu opens beside the mirror), its radius is 16 pt and it can become key for Full Keyboard Access | a borderless, non-activating `NSPanel` (a child of the main window while it is shown) whose content view is an `NSGlassEffectContainerView` holding the card's `NSGlassEffectView` and the two `NSButton`s (`bezelStyle = .glass`, `borderShape = .capsule`) | Accept: `primaryGreen`, `tintProminence = .primary`; the mirror is its own tint area | `huddles/049`, `huddles/050` |
 | Audio call window controls | a call with no negotiated video (3.25.4) | the call control 44 pt circles and the 84 x 44 pt End capsule, regular glass, one container, `spacing = 0`, region `call-audio-controls` | as the video window's controls with `NSGlassEffectView.style = .regular` | End: `systemRed`, `tintProminence = .primary` | `huddles/031`, `huddles/032` |
 | Ended call window actions | Close and Call Back after a call ends (3.25.4) | two 36 pt regular glass capsules, 12 pt apart, one container, `spacing = 0`, region `call-ended-actions`; Call Back only where the placing fact holds | `NSButton`, `bezelStyle = .glass`, `borderShape = .capsule`, `controlSize = .large` | Call Back: `primaryGreen`, `tintProminence = .primary` | REC §11.7 |
 | Photo grid: Back, Reply, Save… | a photo group's grid ([C43]), where 2.11 keeps these controls | a 28 pt glass circle (Back) and two 28 pt glass capsules (Reply, Save…) in one container, region `photo-grid-controls`: the circle at the grid's top leading corner, the capsules at its top trailing corner | `NSGlassEffectContainerView` holding `NSButton`s with `bezelStyle = .glass`, `.circle` for Back and `.capsule` for Reply and Save… | none | DESIGN rev 2 C25 |
-| Menu-style panels: search suggestions [C63], composer autocomplete [C58] (`@`, `#`, `:`, `/`), New Message recipient suggestions | 3.6, 3.11, 3.17; never key; autocomplete keeps ES's popup rules (at most 50 results) | fixed 12 pt radius, under or above its field; rows are plain content with the accent selection fill | a borderless, non-activating child `NSPanel` (`canBecomeKey` false) whose content view is an `NSGlassEffectView` | none | GLASS §3 [g032] |
 | Toasts [C70] | a transient confirmation ("Copied"); errors are never toasts (3.31) | capsule, transient, 28 pt; no button and not focusable (C70, [D53]) | `NSGlassEffectView` capsule in the card's floating-controls view | none | GLASS §3 |
 | Menus (the message menu [C65]), popovers (the reaction picker [C50], readers, reactions [C66], profile card, "Why?"), sheets (room details, verification and the rest), alerts [C68], tooltips, Quick Look | | [Sys] | `NSMenu`, `NSPopover` (`.transient`), `beginSheet(_:)`, `NSAlert.beginSheetModal(for:)`, `QLPreviewPanel`. Fabric sets no background, material or tint on them | none | REC §5.1 [Sys] |
 
@@ -2790,7 +2789,7 @@ fixed radii and glass is not interactive.
 | Header capsules, hover bar, pills, call capsule | `NSGlassEffectContainerView` and `NSGlassEffectView` capsules; `NSButton` `.glass` with `.circle` or `.capsule` and `controlSize = .large` or `.extraLarge` | `glassEffectTransition(.materialize)` is the system's way for glass to appear (GLASS §11) and needs a hosted SwiftUI view. R8 (4.2) showed hosted SwiftUI glass draws nothing offscreen, so the hover bar, pills and toasts fade their alpha over `quick` (2.10) and no SwiftUI glass is used |
 | Call window | `NSGlassEffectView.style = .clear`; a `mediaDim` layer behind the controls | |
 | Toolbar | `NSToolbar`, `.toggleSidebar`, `NSToolbarItemGroup`, `NSSearchToolbarItem` in `centeredItemIdentifiers` with `preferredWidthForSearchField`, `NSToolbarItem.style = .prominent` with `backgroundTintColor` | |
-| Menu-style panels | `NSPanel` with `[.borderless, .nonactivatingPanel]`, `canBecomeKey` false, added with `addChildWindow(_:ordered: .above)`, content `NSGlassEffectView` | |
+| Menu-style panels | `NSPanel` with `[.borderless, .nonactivatingPanel]`, `canBecomeKey` false, added with `addChildWindow(_:ordered: .above)`, content a layer-backed view in 2.9.9's opaque form: `floatingPillOpaque` with a 1 pt `hairline` edge at the 12 pt radius (R12, 4.2; CR-W14-57) | |
 | Menus, popovers, sheets, alerts | `NSMenu` (`preferredImageVisibility = .visible` on the message menu and the header ⋯ menu only), `NSPopover` `.transient`, `beginSheet(_:)`, `NSAlert.beginSheetModal(for:)` | `.contextMenu`, `.popover`, `.sheet` |
 | Settings and key state | `NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency`, `…IncreaseContrast`, `…ReduceMotion`, `accessibilityDisplayOptionsDidChangeNotification`; the window and application key and active notifications | |
 | On-screen capture, tests only | ScreenCaptureKit: `SCShareableContent`, `SCContentFilter(desktopIndependentWindow:)`, `SCScreenshotManager.captureImage(contentFilter:configuration:)` | |
@@ -5965,8 +5964,8 @@ C23) are listed at the end under "Carried to part 1", so none is lost.
   returns at most 50 results, and the panel never takes key status; arrows,
   Tab, Return and Escape reach it through `doCommand(by:)` only while it is
   visible (I18N-03).
-- Panel (`composer/005`, `composer/006`, `composer/032`): 2.9's menu-style
-  panel, the same recipe as the search suggestions [C63]: a borderless,
+- Panel (`composer/005`, `composer/006`, `composer/032`): 2.9.1 layer 4's
+  menu-style panel, the same recipe as the search suggestions [C63]: a borderless,
   non-activating child panel (`canBecomeKey` false) with a fixed 12 pt radius
   in 2.9.9's opaque form in every appearance (`floatingPillOpaque` with a 1 pt
   `hairline` edge; R12 in 4.2, CR-W14-57), rows drawn as plain content with
@@ -6574,7 +6573,7 @@ Additions of CR-W14-22:
   never drawn as a token.
 - ⌘F makes the field first responder inside the shortcut handler (ES
   guarantee, DESKTOP-05), so no key typed after ⌘F is lost.
-- Suggestions panel (`search/005`, `search/006`): 2.9's menu-style panel, a
+- Suggestions panel (`search/005`, `search/006`): 2.9.1 layer 4's menu-style panel, a
   borderless child panel in 2.9.9's opaque form (R12) that never becomes key, its leading edge on the
   field's, 6 pt below it, as wide as the field but at least 560 pt, kept 8 pt
   inside the window, as tall as its rows up to 480 pt, radius 12, no scrim
@@ -8638,8 +8637,8 @@ draws it.
 The panel ([C63], with the field) drops from the field as Slack's does (`search/005`, `search/006`): a borderless
 child panel of the window, its leading edge on the field's, 6 pt below the field, as wide as the field but at least
 560 pt, kept 8 pt inside the window, as tall as its rows up to 480 pt, corner radius 12. Its content view is a
-layer-backed view in 2.9.9's opaque form in every appearance, `floatingPillOpaque` with a 1 pt `hairline` edge (2.9.2
-menu-style panel; R12 in 4.2, CR-W14-57); rows are plain content, never vibrant; the selected row takes the
+layer-backed view in 2.9.9's opaque form in every appearance, `floatingPillOpaque` with a 1 pt `hairline` edge (2.9.1
+layer 4's menu-style panel; R12 in 4.2, CR-W14-57); rows are plain content, never vibrant; the selected row takes the
 `accent` fill with white text, as C58's (`search/007`). There is no scrim and no arrow. Rows are 32 pt with 12 pt
 horizontal insets; section headers are 12 pt Semibold `metaText`, 24 pt tall. The panel never becomes key: the field
 keeps focus, and ↑, ↓, Return and Escape reach the panel through the field's `doCommand(by:)` (the recipe 3.11.9's
@@ -10227,8 +10226,8 @@ with and without Hide Preview).
 the main thread, the next keystroke cancels it, at most 50 results, and the panel never takes key status; arrows, Tab,
 Return and Escape reach it through `doCommand(by:)` only while it is visible.
 
-- Panel. The recipe of the search suggestions panel [S6]: a child panel on system glass, anchored to the composer,
-  never key. Its bottom edge is 6 pt above the glass's top edge, so it never covers the composer; its leading edge is
+- Panel. The recipe of the search suggestions panel [S6]: a child panel in 2.9.9's opaque form (`floatingPillOpaque`
+  with a 1 pt `hairline` edge at its 12 pt radius; R12 in 4.2, CR-W14-57), anchored to the composer, never key. Its bottom edge is 6 pt above the glass's top edge, so it never covers the composer; its leading edge is
   12 pt before the trigger character's x, clamped to the card's 16 pt insets (`composer/022`, `030`). Width 320 pt for
   `@`, `#` and `:`, 380 pt for `/`, never wider than the composer. Up to 8 rows of 32 pt or 6 rows of 44 pt are
   visible, then it scrolls. With no result it closes; there is no "No results" row.
@@ -12788,8 +12787,8 @@ closes.
   chevron opens the chip's menu: Remove and Copy User ID (and Co-creator in 3.17.2). Backspace at the start of the
   typed text selects the last chip; a second Backspace removes it. A chip that finds no one has no fill, a 1 pt
   `controlEdge`, no avatar and its text in `metaText`, with the help text "No one with this ID".
-- Suggestions: typing shows [C63]'s suggestions panel (2.9.2's menu-style panel: a borderless child panel in
-  2.9.9's opaque form (R12), 12 pt radius) attached under the field's leading edge, 360 pt wide, with at most eight rows
+- Suggestions: typing shows [C63]'s suggestions panel (2.9.1 layer 4's menu-style panel: a borderless child panel
+  in 2.9.9's opaque form (R12), 12 pt radius) attached under the field's leading edge, 360 pt wide, with at most eight rows
   before it scrolls. Rows are 32 pt: 8 pt padding, a 20 pt [C28] (radius 5) with its [C29]'s presence mark, 8 pt, the
   name in 14 pt Bold, then 6 pt and the user ID in 13 pt `metaText` only when two suggestions share a name. The
   highlighted row takes [C63]'s selection (the system's selected content colour), as Slack's highlight (`people/043`)
@@ -16340,8 +16339,9 @@ notification is the only ringing sound. It takes the place and anatomy of Slack'
   bottom, over the conversation card, for as long as the call rings. Otherwise it sits at the bottom trailing corner
   of the active screen's visible frame, 16 pt in, so it never lies under the system's ring banner at the top
   trailing corner.
-- Window: a borderless, non-activating `NSPanel` whose content is the container above, the form of 2.9.2's
-  menu-style panels, with two differences that row records: its radius is 16 pt, and it can become key
+- Window: a borderless, non-activating `NSPanel` whose content is the container above, the window form of 2.9.1
+  layer 4's menu-style panels, with the differences 2.9.2's Ring mirror row records (its content is glass, not their
+  opaque form, since no menu opens beside it): its radius is 16 pt, and it can become key
   (`canBecomeKey` true, `becomesKeyOnlyIfNeeded` true) so Full Keyboard Access reaches its buttons; it never makes
   Fabric active. Answering from it changes neither the main window's account nor its selection.
 - Keyboard and VoiceOver: Full Keyboard Access reaches Decline and Accept, and Return activates Accept while the
@@ -19528,7 +19528,7 @@ Availability, in Fabric's terms (`Package.swift` sets macOS 26): 26.0 symbols ne
 |------|------|--------------|---------|
 | Window | `NSWindow` with `.fullSizeContentView`, `titlebarAppearsTransparent`, `titleVisibility = .hidden`, `titlebarSeparatorStyle = .none`, `toolbarStyle = .unifiedCompact`, `minSize`, `setFrameAutosaveName`, `setFrame(_:display:)`, `isVisible`, `occlusionState` (`.visible`), `standardWindowButton(_:)`, `appearance`, `effectiveAppearance.bestMatch(from:)`, `initialFirstResponder`, `addChildWindow(_:ordered:)`, `beginSheet(_:completionHandler:)`; `didBecomeKeyNotification`, `didResignKeyNotification`; `NSApplication.didBecomeActiveNotification`, `didResignActiveNotification`, `userInterfaceLayoutDirection`, `orderFrontCharacterPalette(_:)`; `NSAppearance(named:)` with `.aqua`, `.darkAqua`, `.accessibilityHighContrastAqua`, `.accessibilityHighContrastDarkAqua` | 10.x to 11.0 | 2.9.10, 3.3, 5.4 |
 | Toolbar | `NSToolbar.centeredItemIdentifiers`, `allowsUserCustomization`, `displayMode`, `insertItem(withItemIdentifier:at:)`, `removeItem(at:)`; identifiers `.toggleSidebar`, `.space`, `.flexibleSpace`, `.sidebarTrackingSeparator`; `NSSearchToolbarItem.preferredWidthForSearchField`, `searchField`; `NSToolbarItemGroup.subitems`; `NSToolbarItem.style = .prominent`, `backgroundTintColor`, `isBordered`, `visibilityPriority`, `badge` (`NSItemBadge`: `.count(_:)`, `.text(_:)`, `.indicator`); `NSMenuToolbarItem.menu` | 11.0; `style`, `backgroundTintColor`, `badge` 26.0; `NSToolbarItemGroup.role` 27.0 | 2.9.2, 3.3.2 |
-| Panels | `NSPanel` with `[.borderless, .nonactivatingPanel]` and a `canBecomeKey` override returning false, its `contentView` a layer-backed view in 2.9.9's opaque form (R12, 4.2) | 10.x | 2.9.2 menu-style panels [C58], [C63] |
+| Panels | `NSPanel` with `[.borderless, .nonactivatingPanel]` and a `canBecomeKey` override returning false, its `contentView` a layer-backed view in 2.9.9's opaque form (R12, 4.2) | 10.x | 2.9.1 layer 4's menu-style panels [C58], [C63] |
 | Split view and accessories | `NSSplitViewController` with a `splitView(_:constrainSplitPosition:ofSubviewAt:)` override; `NSSplitView` subclass overriding `dividerThickness` and `drawDivider(in:)`; `NSSplitViewItem(sidebarWithViewController:)`, `(viewController:)`, `(inspectorWithViewController:)`, `allowsFullHeightLayout`, `titlebarSeparatorStyle`, `minimumThickness`, `maximumThickness`, `canCollapse`, `canCollapseFromWindowResize`, `holdingPriority`, animated `isCollapsed`, `isSpringLoaded`, `behavior`, `automaticallyAdjustsSafeAreaInsets`, `addTopAlignedAccessoryViewController(_:)`, `addBottomAlignedAccessoryViewController(_:)`; `NSSplitViewItemAccessoryViewController.automaticallyAppliesContentInsets`, `isHidden`, `preferredScrollEdgeEffectStyle` (`.hard`, `.automatic`, `.soft`); `NSTitlebarAccessoryViewController.preferredScrollEdgeEffectStyle` | 10.11 to 11.0; accessories and `automaticallyAdjustsSafeAreaInsets` 26.0; scroll edge styles 26.1 | 2.9.8, 2.9.10, 2.9.12, 3.3.3 |
 | Glass | `NSGlassEffectView` (`contentView`, `cornerRadius`, `style` `.regular` and `.clear`, `tintColor` read only to assert nil, `effectIsInteractive`); `NSGlassEffectContainerView()` with `spacing` and `contentView`; `NSButton.bezelStyle = .glass`, `borderShape` (`.capsule`, `.circle`), `controlSize` (`.large`, `.extraLarge`, `.small`, `.mini`), `tintProminence` (`.primary`, `.secondary`, `.none`), `bezelColor`, `contentTintColor`, `hasDestructiveAction`, `isBordered`, `setButtonType(.radio)`; `NSSegmentedControl.role = .tabs`, `segmentStyle`, `borderShape`; `NSSlider.tintProminence`; `NSSearchField.borderShape` | 26.0; `effectIsInteractive` and `NSSegmentedControl.role` 27.0 | 2.9.2, 2.9.7, [C35], [C51], [C55], [C60], [C62] |
 | Corners | overriding the get-only `NSView.cornerConfiguration` with `NSViewCornerConfiguration.corners(topLeftRadius:topRightRadius:bottomLeftRadius:bottomRightRadius:)`, `.capsule`, `.uniformCorners(radius:)`; `NSViewCornerRadius.fixed(_:)`, `.containerConcentric`, `.containerConcentric(_:)`; `effectiveCornerRadii` (`NSViewCornerRadii.bottomRight`); `viewDidChangeEffectiveCornerRadii()`; `invalidateCornerConfiguration()`; `CALayer.cornerCurve = .continuous` | 27.0; `cornerCurve` 10.15 | 2.4, 2.9.6, [C30] |
