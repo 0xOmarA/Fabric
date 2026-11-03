@@ -318,7 +318,8 @@ struct ScratchBundle {
 enum AuthorizationSetup {
     /// Authorise them (through the driver if needed), as every check but PN-M8 needs.
     case ensureAuthorized
-    /// Leave the permission as it is, so PN-M8 can observe `.notDetermined`.
+    /// Leave the permission as it is, so PN-M8 can observe `.notDetermined`, and so the agent-access legs, which post
+    /// no notification, never depend on System Settings (AA 0.4).
     case leaveUndecided
 }
 

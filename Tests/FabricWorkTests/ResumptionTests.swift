@@ -13,26 +13,30 @@ import Testing
     /// and succeeds without a second PUT, so the other device's entry survives.
     @Test func rebaseKindNeverResendsAfterRestart() async throws {
         // Arrange
-        let fixture = try WorkFixture.fresh()
+        let fixture = try await WorkFixture.fresh()
         let server = FakeServer()
         await server.script(.putDocument, [.deliverAndDropResponse])
-        let clock = ManualClock()
+        let time = ManualTimeSource()
         let edit = newIntent(DocumentKind.self, DocumentPayload(patch: "X"))
-        let first = try EngineHarness(owner: try await fixture.owner(), server: server, time: .manual(clock))
+        let first = try EngineHarness(owner: try await fixture.owner(), server: server, time: time.timeSource)
         _ = try await first.insert(edit)
-        let firstRun = first.startEngine()
-        try await eventually("the lost PUT recorded") { try await first.owner.header(edit.id).attempts == 1 }
-        await firstRun.stop()
+        let firstEngine = first.engine()
+        _ = try await firstEngine.runUntilQuiescent()
+        let attemptsAfterTheLostPut = try await first.owner.header(edit.id).attempts
+        await firstEngine.stop()
         await first.owner.release()
         await server.editDocument("base,X,Y")
-        let second = try EngineHarness(owner: try await fixture.owner(role: .host), server: server, time: .manual(clock))
+        let second = try EngineHarness(owner: try await fixture.owner(role: .host), server: server, time: time.timeSource)
+        let secondEngine = second.engine()
 
         // Act
-        let secondRun = second.startEngine()
-        try await eventually("the edit settles") { try await second.owner.header(edit.id) == .noRow }
-        await secondRun.stop()
+        _ = try await secondEngine.runUntilQuiescent()
+        let row = try await second.owner.header(edit.id)
+        await secondEngine.stop()
 
         // Assert
+        #expect(attemptsAfterTheLostPut == 1)
+        #expect(row == .noRow)
         #expect(await server.requests(of: .putDocument).map(\.body) == ["base,X"])
         #expect(await server.requests(of: .fetchDocument).count == 2)
         #expect(await server.document == "base,X,Y")
@@ -43,25 +47,29 @@ import Testing
     /// outcome unknown with `requiresVerification` verifies first, after a restart or handover too).
     @Test func createRoomWithLostResponseIsReadBackBeforeAnyResendAfterHandover() async throws {
         // Arrange
-        let fixture = try WorkFixture.fresh()
+        let fixture = try await WorkFixture.fresh()
         let server = FakeServer()
         await server.script(.createRoom, [.deliverAndDropResponse])
-        let clock = ManualClock()
+        let time = ManualTimeSource()
         let create = newIntent(CreateRoomKind.self, KeyPayload(key: "dm"))
-        let first = try EngineHarness(owner: try await fixture.owner(), server: server, time: .manual(clock))
+        let first = try EngineHarness(owner: try await fixture.owner(), server: server, time: time.timeSource)
         _ = try await first.insert(create)
-        let firstRun = first.startEngine()
-        try await eventually("the lost response recorded") { try await first.owner.header(create.id).attempts == 1 }
-        await firstRun.stop()
+        let firstEngine = first.engine()
+        _ = try await firstEngine.runUntilQuiescent()
+        let attemptsAfterTheLostResponse = try await first.owner.header(create.id).attempts
+        await firstEngine.stop()
         await first.owner.release()
-        let second = try EngineHarness(owner: try await fixture.owner(role: .host), server: server, time: .manual(clock))
+        let second = try EngineHarness(owner: try await fixture.owner(role: .host), server: server, time: time.timeSource)
+        let secondEngine = second.engine()
 
         // Act
-        let secondRun = second.startEngine()
-        try await eventually("the creation settles") { try await second.owner.header(create.id) == .noRow }
-        await secondRun.stop()
+        _ = try await secondEngine.runUntilQuiescent()
+        let row = try await second.owner.header(create.id)
+        await secondEngine.stop()
 
         // Assert
+        #expect(attemptsAfterTheLostResponse == 1)
+        #expect(row == .noRow)
         #expect(await server.rooms == ["dm"])
         #expect(await server.requests(of: .createRoom).count == 1)
         #expect(await server.requests.map(\.operation) == [.findRoom, .createRoom, .findRoom])
@@ -72,26 +80,29 @@ import Testing
     /// R2-INTEGRITY-10).
     @Test func rebaseToCheckStepRerunsTheCheckAfterLostResponse() async throws {
         // Arrange
-        let fixture = try WorkFixture.fresh()
+        let fixture = try await WorkFixture.fresh()
         let server = FakeServer()
         await server.script(.write, [.deliverAndDropResponse])
-        let clock = ManualClock()
-        let harness = try EngineHarness(owner: try await fixture.owner(), server: server, time: .manual(clock))
+        let time = ManualTimeSource()
+        let harness = try EngineHarness(owner: try await fixture.owner(), server: server, time: time.timeSource)
         let write = newIntent(CheckedWriteKind.self, CheckedPayload(expected: "A", newValue: "B"))
         _ = try await harness.insert(write)
-        let running = harness.startEngine()
-        try await eventually("the write rebased to its check after the lost response") {
-            let row = try await harness.owner.header(write.id)
-            return row.step == CheckedStep.check.rawValue && row.attempts == 1 && clock.sleeperCount == 1
-        }
+        let engine = harness.engine()
+        _ = try await engine.runUntilQuiescent()
+        let rebased = try await harness.owner.header(write.id)
+        let sleepersAfterTheLostResponse = time.sleeperCount
         await server.setCheckedValue("Z")
 
         // Act
-        await clock.advance(by: .seconds(2))
-        try await eventually("the intent fails its check") { try await harness.owner.header(write.id).state == .failed }
-        await running.stop()
+        await time.advance(by: RetryPolicy.backoff(profile: CheckedWriteKind.profile, attempt: .first, jitter: .none))
+        let state = try await harness.owner.header(write.id).state
+        await engine.stop()
 
         // Assert
+        #expect(rebased.step == CheckedStep.check.rawValue)
+        #expect(rebased.attempts == 1)
+        #expect(sleepersAfterTheLostResponse == 1)
+        #expect(state == .failed)
         #expect(await server.requests.map(\.operation) == [.check, .write, .check])
         let failed = try await harness.owner.header(write.id)
         #expect(failed.terminalReason == .known(.rejected(try ErrorCode("M_CONFLICT"))))
@@ -104,29 +115,34 @@ import Testing
     /// R2-INTEGRITY-10).
     @Test func storageTroubleAfterADeliveredPutRebasesInsteadOfResending() async throws {
         // Arrange
-        let fixture = try WorkFixture.fresh()
+        let fixture = try await WorkFixture.fresh()
         let server = FakeServer()
         let faults = StoreFaults([.busy])
-        let clock = ManualClock()
+        let time = ManualTimeSource()
         var kinds = IntentKindRegistry()
         try kinds.register(DocumentKind(server: server, putRecordFaults: faults))
         let harness = EngineHarness(
-            owner: try await fixture.owner(), kinds: kinds, conditions: TestConditions(), time: .manual(clock))
+            owner: try await fixture.owner(), kinds: kinds, conditions: TestConditions(), time: time.timeSource)
         let edit = newIntent(DocumentKind.self, DocumentPayload(patch: "X"))
         _ = try await harness.insert(edit)
-        let running = harness.startEngine()
-        try await eventually("the recording of the delivered PUT failed") {
-            await server.requests(of: .putDocument).count == 1 && faults.remaining.isEmpty && clock.sleeperCount == 1
-        }
+        let engine = harness.engine()
+        _ = try await engine.runUntilQuiescent()
+        let putsAfterTrouble = await server.requests(of: .putDocument).count
+        let faultsLeft = faults.remaining
+        let sleepersAfterTrouble = time.sleeperCount
         let rowAfterTrouble = try await harness.owner.header(edit.id)
         await server.editDocument("base,X,Y")
 
         // Act
-        await clock.advance(by: .seconds(60))
-        try await eventually("the edit settles") { try await harness.owner.header(edit.id) == .noRow }
-        await running.stop()
+        await time.advance(by: .seconds(60))
+        let row = try await harness.owner.header(edit.id)
+        await engine.stop()
 
         // Assert
+        #expect(putsAfterTrouble == 1)
+        #expect(faultsLeft.isEmpty)
+        #expect(sleepersAfterTrouble == 1)
+        #expect(row == .noRow)
         #expect(rowAfterTrouble.step == DocumentStep.put.rawValue)
         #expect(rowAfterTrouble.state == .pending)
         #expect(await server.requests(of: .putDocument).map(\.body) == ["base,X"])
@@ -140,23 +156,27 @@ import Testing
     /// made while it was parked survives (attack R1-IC-07).
     @Test func putParkedAfterItsRequestRebasesWhenReopened() async throws {
         // Arrange
-        let fixture = try WorkFixture.fresh()
+        let fixture = try await WorkFixture.fresh()
         let server = FakeServer()
         await server.script(.putDocument, [.failBeforeDelivery(.needsUser)])
-        let harness = try EngineHarness(owner: try await fixture.owner(), server: server)
+        let time = ManualTimeSource()
+        let harness = try EngineHarness(owner: try await fixture.owner(), server: server, time: time.timeSource)
         let edit = newIntent(DocumentKind.self, DocumentPayload(patch: "X"))
         _ = try await harness.insert(edit)
-        let running = harness.startEngine()
-        try await eventually("the PUT parked") { try await harness.owner.header(edit.id).state == .parked }
+        let engine = harness.engine()
+        _ = try await engine.runUntilQuiescent()
         let parked = try await harness.owner.header(edit.id)
         await server.editDocument("base,Y")
 
         // Act
-        let reopened = try await running.engine.reopen(edit.id)
-        try await eventually("the edit settles") { try await harness.owner.header(edit.id) == .noRow }
-        await running.stop()
+        let reopened = try await engine.reopen(edit.id)
+        await time.settle()
+        let row = try await harness.owner.header(edit.id)
+        await engine.stop()
 
         // Assert
+        #expect(parked.state == .parked)
+        #expect(row == .noRow)
         #expect(parked.step == DocumentStep.put.rawValue)
         #expect(parked.parkReason == .known(.accountRestricted))
         #expect(reopened == .reopened)
@@ -169,29 +189,35 @@ import Testing
     /// order, with their original transaction IDs (C32 engine part).
     @Test func offlineSendsSurviveOwnerChangeInOrderWithTheirTransactionIds() async throws {
         // Arrange
-        let fixture = try WorkFixture.fresh()
+        let fixture = try await WorkFixture.fresh()
         let server = FakeServer()
         let room = try TestRooms.r()
         let sends = (1...3).map { newIntent(SendKind.self, SendPayload(room: room, body: "message \($0)", txnId: .generate())) }
+        let time = ManualTimeSource()
         let offline = try EngineHarness(
-            owner: try await fixture.owner(), server: server, conditions: TestConditions(path: .unsatisfied))
+            owner: try await fixture.owner(), server: server, conditions: TestConditions(path: .unsatisfied),
+            time: time.timeSource)
         for send in sends {
             _ = try await offline.insert(send)
         }
-        let offlineRun = offline.startEngine()
-        try await eventually("the head composed") {
-            try await offline.owner.header(sends[0].id).step == SendStep.freeze.rawValue
-        }
-        await offlineRun.stop()
+        let offlineEngine = offline.engine()
+        _ = try await offlineEngine.runUntilQuiescent()
+        let headStepOffline = try await offline.owner.header(sends[0].id).step
+        let requestsOffline = await server.requests.count
+        await offlineEngine.stop()
         await offline.owner.release()
-        let online = try EngineHarness(owner: try await fixture.owner(role: .host), server: server)
+        let online = try EngineHarness(owner: try await fixture.owner(role: .host), server: server, time: time.timeSource)
+        let onlineEngine = online.engine()
 
         // Act
-        let onlineRun = online.startEngine()
-        try await eventually("three sends delivered") { await server.timeline.count == 3 }
-        await onlineRun.stop()
+        _ = try await onlineEngine.runUntilQuiescent()
+        let rows = try await online.owner.allIntents()
+        await onlineEngine.stop()
 
         // Assert
+        #expect(headStepOffline == SendStep.freeze.rawValue)
+        #expect(requestsOffline == 0)
+        #expect(rows.isEmpty)
         #expect(await server.timeline == ["message 1", "message 2", "message 3"])
         #expect(await server.requests(of: .send).map(\.key) == sends.map(\.payload.txnId.rawValue))
     }

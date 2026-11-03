@@ -16,7 +16,7 @@ import Testing
     /// and removes the one queued behind it.
     @Test func withdrawRemovesARemoteIntentQueuedBehindItsLaneButNeverTheHead() async throws {
         // Arrange
-        let fixture = try WorkFixture.fresh()
+        let fixture = try await WorkFixture.fresh()
         var kinds = try TestRegistry.kinds(server: FakeServer())
         try kinds.register(LaneRemoteKind())
         let harness = EngineHarness(owner: try await fixture.owner(), kinds: kinds, conditions: TestConditions(), time: ManualTimeSource().timeSource)

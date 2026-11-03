@@ -186,29 +186,3 @@ Tests/FabricSystemTests/PN/AlertSystemTests.swift:date#1  # S-IDLE-RESIDUE: Date
 Tests/FabricUITests/Timeline/TimelineBudgetTests.swift:clock-construction#1  # P-LATENCY-UI: real clock constructed
 Tests/FabricUITests/Timeline/TimelineBudgetTests.swift:clock-construction#2  # P-LATENCY-UI: real clock constructed
 Tests/FabricUITests/Timeline/TimelineBudgetTests.swift:clock-construction#3  # P-LATENCY-UI: real clock constructed
-Tests/FabricWorkTests/CommandImportTests.swift:system-time#1  # U-WORK: TimeSource.system
-Tests/FabricWorkTests/CommandImportTests.swift:system-time#2  # U-WORK: TimeSource.system
-Tests/FabricWorkTests/CommandImportTests.swift:system-time#3  # U-WORK: TimeSource.system
-Tests/FabricWorkTests/CommandImportTests.swift:system-time#4  # U-WORK: TimeSource.system
-Tests/FabricWorkTests/CommandImportTests.swift:system-time#5  # U-WORK: TimeSource.system
-Tests/FabricWorkTests/CommandImportTests.swift:system-time#6  # U-WORK: TimeSource.system
-Tests/FabricWorkTests/CommandImportTests.swift:system-time#7  # U-WORK: TimeSource.system
-Tests/FabricWorkTests/FreezeAndEditTests.swift:system-time#1  # U-WORK: TimeSource.system
-Tests/FabricWorkTests/ImportPagingTests.swift:system-time#1  # U-WORK: TimeSource.system
-Tests/FabricWorkTests/JobDrainTests.swift:system-time#1  # U-WORK: TimeSource.system
-Tests/FabricWorkTests/JobDrainTests.swift:system-time#2  # U-WORK: TimeSource.system
-Tests/FabricWorkTests/JobDrainTests.swift:system-time#3  # U-WORK: TimeSource.system
-Tests/FabricWorkTests/JobDrainTests.swift:system-time#4  # U-WORK: TimeSource.system
-Tests/FabricWorkTests/JobDrainTests.swift:system-time#5  # U-WORK: TimeSource.system
-Tests/FabricWorkTests/JobDrainTests.swift:system-time#6  # U-WORK: TimeSource.system
-Tests/FabricWorkTests/JobDrainTests.swift:system-time#7  # U-WORK: TimeSource.system
-Tests/FabricWorkTests/LaneTests.swift:system-time#1  # U-WORK: TimeSource.system
-Tests/FabricWorkTests/PayloadVersionTests.swift:system-time#1  # U-WORK: TimeSource.system
-Tests/FabricWorkTests/RegistryVariantTests.swift:system-time#1  # U-WORK: TimeSource.system
-Tests/FabricWorkTests/RegistryVariantTests.swift:system-time#2  # U-WORK: TimeSource.system
-Tests/FabricWorkTests/StartOrderTests.swift:system-time#1  # U-WORK: TimeSource.system
-Tests/FabricWorkTests/Support/EngineHarness.swift:clock-now#1  # U-WORK: real clock read
-Tests/FabricWorkTests/Support/EngineHarness.swift:clock-now#2  # U-WORK: real clock read
-Tests/FabricWorkTests/Support/EngineHarness.swift:default-clock#1  # U-WORK: real clock as a default
-Tests/FabricWorkTests/Support/EngineHarness.swift:task-sleep#1  # U-WORK: Task.sleep
-Tests/FabricWorkTests/Support/WorkFixture.swift:clock-now#1  # U-WORK: real clock read

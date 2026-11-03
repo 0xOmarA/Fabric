@@ -14,7 +14,7 @@ import Testing
     /// the engine is quiescent, with no timer left behind (the gating half of the handover budget's 2,900 intents).
     @Test func sendsInTwelveRoomsAllSucceedBeforeTheEngineIsQuiescent() async throws {
         // Arrange
-        let fixture = try WorkFixture.fresh()
+        let fixture = try await WorkFixture.fresh()
         let server = FakeServer()
         let time = ManualTimeSource()
         let harness = try EngineHarness(owner: try await fixture.owner(), server: server, time: time.timeSource)
@@ -45,7 +45,7 @@ import Testing
     /// the four sends that never got a slot stay pending at their freeze step with no attempt counted.
     @Test func stoppedEngineStartsNoPlanBeyondTheTwoItHeld() async throws {
         // Arrange
-        let fixture = try WorkFixture.fresh()
+        let fixture = try await WorkFixture.fresh()
         let server = FakeServer()
         let time = ManualTimeSource()
         let gate = ReadinessGate()
@@ -84,7 +84,7 @@ import Testing
     /// nanosecond earlier, and the retry timer is the only sleeper meanwhile.
     @Test func failedSendGoesOutAgainAtExactlyItsBackoff() async throws {
         // Arrange
-        let fixture = try WorkFixture.fresh()
+        let fixture = try await WorkFixture.fresh()
         let server = FakeServer()
         await server.script(.send, [.failBeforeDelivery(.serverTransient)])
         let time = ManualTimeSource()
@@ -118,7 +118,7 @@ import Testing
     /// so the outcome never depends on whether the waiter or the cancel came first, and it is absent until then.
     @Test func watchRegisteredBeforeTheCancelResolvesCancelled() async throws {
         // Arrange
-        let fixture = try WorkFixture.fresh()
+        let fixture = try await WorkFixture.fresh()
         let time = ManualTimeSource()
         let harness = try EngineHarness(
             owner: try await fixture.owner(), server: FakeServer(), conditions: TestConditions(path: .unsatisfied),
@@ -141,11 +141,39 @@ import Testing
         #expect(outcome == .cancelled)
     }
 
+    /// A path that comes up after the engine was built but before its loop listens is seen when the loop starts: the
+    /// conditions stream replays nothing, so an engine that kept the path it read when it was built would hold the send
+    /// offline until the next path change. Here the send goes out once and leaves no row.
+    @Test func pathThatComesUpBeforeTheLoopListensLetsTheWaitingSendGoOut() async throws {
+        // Arrange
+        let fixture = try await WorkFixture.fresh()
+        let server = FakeServer()
+        let time = ManualTimeSource()
+        let conditions = TestConditions(path: .unsatisfied)
+        let harness = try EngineHarness(
+            owner: try await fixture.owner(), server: server, conditions: conditions, time: time.timeSource)
+        let send = newIntent(SendKind.self, SendPayload(room: try TestRooms.r(), body: "online", txnId: .generate()))
+        _ = try await harness.insert(send)
+        let engine = harness.engine()
+        conditions.setPath(.satisfied)
+
+        // Act
+        let state = try await engine.runUntilQuiescent()
+        let row = try await harness.owner.header(send.id)
+        await engine.stop()
+
+        // Assert
+        #expect(state == .waiting)
+        #expect(row == .noRow)
+        #expect(await server.timeline == ["online"])
+        #expect(await server.requests(of: .send).count == 1)
+    }
+
     /// A stopped engine hands out watches that are already resolved `engineStopped`, and its open watches resolve
     /// the same way when it stops.
     @Test func stoppingResolvesOpenWatchesAndLaterOnesEngineStopped() async throws {
         // Arrange
-        let fixture = try WorkFixture.fresh()
+        let fixture = try await WorkFixture.fresh()
         let time = ManualTimeSource()
         let harness = try EngineHarness(
             owner: try await fixture.owner(), server: FakeServer(), conditions: TestConditions(path: .unsatisfied),
@@ -171,7 +199,7 @@ import Testing
     /// loop that `run()` started on a task no activity counts.
     @Test func quiescenceIsRefusedOnSystemClocksAndForAnUntrackedLoop() async throws {
         // Arrange
-        let fixture = try WorkFixture.fresh()
+        let fixture = try await WorkFixture.fresh()
         let time = ManualTimeSource()
         let owner = try await fixture.owner()
         let onSystemClocks = try EngineHarness(owner: owner, server: FakeServer(), time: .system).engine()

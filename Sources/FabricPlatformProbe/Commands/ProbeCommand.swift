@@ -27,6 +27,9 @@ enum ProbeCommand: Equatable {
     /// Record what the backend learns about this pid: `NSRunningApplication(processIdentifier:)` (W0-12, BB F24) or
     /// `RunningProcessProbe`'s classification.
     case resolveApplication(pid: Int32)
+    /// Read the Electron fuses of the framework binary at this path with `ElectronFuses`, as the measurement does for an
+    /// Electron application (AA 3.5 step 6, AA-P7): the installed desktop client's fuses, read with no session of it.
+    case readElectronFuses(path: String)
     /// Launch a fresh UI-role instance of this bundle with `--activation <sequence>` (PN 1.8.7, PN-P3).
     case openFreshInstance(sequence: Int)
     /// Post the process signal the headless role records when it arrives (PN-P4).
@@ -98,6 +101,7 @@ extension ProbeRequest {
                 throw .badArgument(name)
             }
             return .resolveApplication(pid: pid)
+        case "readElectronFuses": return .readElectronFuses(path: try text(argument))
         case "openFreshInstance":
             guard let sequence = Int(try text(argument)), sequence > 0 else {
                 throw .badArgument(name)
