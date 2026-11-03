@@ -41,14 +41,34 @@ struct NetFixture: Sendable {
     ) async throws -> Result {
         try await ScenarioAudit.scope {
             try await ScenarioServer.with(configuration, proxyClock: proxyClock) { server, proxy in
-                try await run(server: server, proxy: proxy, spill: spill, body: body)
+                try await run(server: server, proxy: proxy, alice: try await server.registerUser(prefix: "alice"), spill: spill, body: body)
             }
         }
     }
 
-    /// Registers alice, builds the coordinator and runs `body` while the coordinator follows the network feed.
+    /// Runs `body` as `alice`, a seeded account of the process's pagination-history server (`PaginationHistory`), behind
+    /// a proxy listener of the scenario's own, with a fresh coordinator; nothing is registered, and the server keeps
+    /// running for the other contract tests. Audited as one scenario, as `with(configuration:proxyClock:spill:body:)`.
+    static func with<Result: Sendable>(
+        seeded history: PaginationHistory, as alice: TestAccount, proxyClock: ProxyClock = .real,
+        body: @Sendable (NetFixture) async throws -> Result
+    ) async throws -> Result {
+        try await ScenarioAudit.scope {
+            let server = ScenarioServer.seeded(history)
+            let proxy = try await server.proxy(clock: proxyClock)
+            let outcome: Swift.Result<Result, any Error>
+            do {
+                outcome = .success(try await run(server: server, proxy: proxy, alice: alice, spill: .memoryOnly, body: body))
+            } catch {
+                outcome = .failure(error)
+            }
+            return try await server.close(proxy, after: outcome)
+        }
+    }
+
+    /// Builds the coordinator for `alice` and runs `body` while the coordinator follows the network feed.
     private static func run<Result: Sendable>(
-        server: ScenarioServer, proxy: FaultProxy, spill: SpillLocation, body: @Sendable (NetFixture) async throws -> Result
+        server: ScenarioServer, proxy: FaultProxy, alice: TestAccount, spill: SpillLocation, body: @Sendable (NetFixture) async throws -> Result
     ) async throws -> Result {
         let account = try AccountKey("00112233445566778899aabbccddeeff")
         if case .accounts(let paths) = spill {
@@ -56,7 +76,6 @@ struct NetFixture: Sendable {
             // spill never creates the account directory.
             try FileManager.default.createDirectory(at: paths.account(account).spill, withIntermediateDirectories: true)
         }
-        let alice = try await server.registerUser(prefix: "alice")
         let clocks = TestTimeSource()
         let homeserver = try HomeserverURL(validating: proxy.url.absoluteString)
         let coordinator = RequestCoordinator(

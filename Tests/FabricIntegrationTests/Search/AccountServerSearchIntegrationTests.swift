@@ -8,6 +8,7 @@ import FabricTestDoubles
 import FabricTestHarness
 import FabricTestScratch
 import FabricTestScratchTesting
+import FabricTestTime
 import FabricWork
 import Foundation
 import Testing
@@ -133,7 +134,7 @@ struct ServerSearchFixture: Sendable {
         let writer = try FencedWriter(store: store, lease: lease, registry: try ProjectionRegistry(projections), sealing: keys, feed: ChangeFeed())
         let readers = try ReaderPool(store: store, connections: ReaderCount(2), profile: .host, sealing: keys)
         let settlement = FetchedEventSettlement(account: me, payloads: NoStoredPayloads())
-        let time = IntegrationClock().timeSource
+        let time = net.clocks.timeSource
         let islands = ServerSearchIslands(writer: writer, settlement: settlement, time: time)
         return ServerSearchFixture(
             net: net, writer: writer, readers: readers,
