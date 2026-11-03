@@ -88,6 +88,52 @@ struct FakeServerModelInteropTests {
         #expect(real == expected)
     }
 
+    /// A kick: a non-member's kick is refused, a joined user's kick by a member makes the target leave, a kick repeated
+    /// after the target left (a retry after a lost response) is refused with `M_FORBIDDEN` like a real refusal, and
+    /// `GET /joined_rooms` lists a room for its joined members only, the kicked user no longer.
+    @Test func kickMakesTheTargetLeaveARepeatIsRefusedAndJoinedRoomsFollow() async throws {
+        // Arrange
+        let tuwunel = try await TuwunelRuleServer.make(guests: false)
+
+        // Act
+        let model = try await Self.kickFacts(on: ModelRuleServer())
+        let real = try await Self.kickFacts(on: tuwunel)
+
+        // Assert
+        let expected = [
+            "joined rooms of the joined member: true", "kick by a non-member: 403 M_FORBIDDEN", "kick: 200", "membership after the kick: leave",
+            "repeated kick: 403 M_FORBIDDEN", "joined rooms of the kicked user: false", "joined rooms of the kicker: true",
+        ]
+        #expect(model == expected)
+        #expect(real == expected)
+    }
+
+    /// The facts of `kickMakesTheTargetLeaveARepeatIsRefusedAndJoinedRoomsFollow` on `server`.
+    static func kickFacts(on server: some RuleServer) async throws -> [String] {
+        let alice = try await server.user("alice")
+        let bob = try await server.user("bob")
+        let carol = try await server.user("carol")
+        let room = try await server.createRoom(alice, ["invite": [.string(bob.userId)]])
+        let roomPath = "rooms/\(RulePath.segment(room))"
+        _ = try await server.call(.post, "\(roomPath)/join", body: [:], as: bob)
+        func lists(_ account: RuleAccount) async throws -> Bool {
+            guard case .array(let rooms)? = try await server.call(.get, "joined_rooms", as: account).json.field("joined_rooms") else {
+                return false
+            }
+            return rooms.contains(.string(room))
+        }
+        let kick: JSONValue = ["user_id": .string(bob.userId)]
+        var facts = ["joined rooms of the joined member: \(try await lists(bob))"]
+        facts.append("kick by a non-member: " + (try await server.call(.post, "\(roomPath)/kick", body: kick, as: carol)).outcome)
+        facts.append("kick: " + (try await server.call(.post, "\(roomPath)/kick", body: kick, as: alice)).outcome)
+        let member = try await server.call(.get, "\(roomPath)/state/m.room.member/\(RulePath.segment(bob.userId))", as: alice)
+        facts.append("membership after the kick: " + (member.json.field("membership")?.textValue ?? member.outcome))
+        facts.append("repeated kick: " + (try await server.call(.post, "\(roomPath)/kick", body: kick, as: alice)).outcome)
+        facts.append("joined rooms of the kicked user: \(try await lists(bob))")
+        facts.append("joined rooms of the kicker: \(try await lists(alice))")
+        return facts
+    }
+
     /// Joining a room the server does not hold, by room ID or through `/join`, with an ID naming the server itself or
     /// a room-version-12 ID naming none, is 500 `M_UNKNOWN`: the server has no other server to join through.
     @Test func joiningAnUnknownRoomFindsNoServerToJoinThrough() async throws {

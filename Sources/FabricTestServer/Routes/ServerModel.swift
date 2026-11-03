@@ -229,6 +229,8 @@ package final class ServerModel: Sendable {
                 case (3, "leave"): .answer(.response(state.leave(request.segments[1], by: try device(), now: now)))
                 case (3, "invite"):
                     .answer(.response(try state.invite(request.segments[1], request, by: try device(), now: now)))
+                case (3, "kick"):
+                    .answer(.response(try state.kick(request.segments[1], request, by: try device(), now: now)))
                 default: .pass
                 }
             },
@@ -263,6 +265,9 @@ package final class ServerModel: Sendable {
                                 by: try device())))
                 }
                 return .pass
+            },
+            route("model.joinedRooms", .get, exact: client + "joined_rooms") { state, _, device, _ throws(ModelRefusal) in
+                .answer(.response(state.joinedRooms(of: try device())))
             },
             route("model.sync", .get, exact: client + "sync") { state, request, device, _ throws(ModelRefusal) in
                 let since = request.query("since")

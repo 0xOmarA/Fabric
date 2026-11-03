@@ -25,6 +25,11 @@ import FabricJSON
 ///   the whole state, as from tuwunel.
 /// - `PUT /send/{type}/{txnId}` is idempotent per device: the same transaction ID from the same device answers the
 ///   event it made; another device of the same user makes a new event.
+/// - A kick is a leave event of the target that the kicker writes; only a joined user kicks, and only a user who is
+///   joined or invited is kicked: a kick of a user who already left (a kick repeated after a lost response) is 403
+///   `M_FORBIDDEN`, the code of a real refusal too, as from tuwunel. The model checks no power levels, as for its other
+///   membership changes.
+/// - `GET /joined_rooms` lists the rooms the caller is joined to, in creation order.
 extension ModelState {
     /// `POST /createRoom`.
     mutating func createRoom(_ request: ModelRequest, by device: DeviceRef, now: ServerInstant) throws(ModelRefusal)
@@ -147,6 +152,34 @@ extension ModelState {
             to: room, sender: device.user, type: "m.room.member", stateKey: invitee,
             content: memberContent("invite", of: invitee), now: now)
         return .ok(.members([]))
+    }
+
+    /// `POST /rooms/{roomId}/kick`: the target's leave event, written by the kicker, with the request's reason.
+    mutating func kick(_ room: String, _ request: ModelRequest, by device: DeviceRef, now: ServerInstant)
+        throws(ModelRefusal) -> ServerResponse
+    {
+        let body = try request.requireJSON()
+        guard let target = body.field("user_id")?.textValue else {
+            throw .badJSON("user_id is missing")
+        }
+        guard let record = rooms[room], record.membership(of: device.user) == "join" else {
+            throw .forbidden("You must be joined in the room you are trying to kick from.")
+        }
+        guard ["join", "invite"].contains(record.membership(of: target)) else {
+            throw .forbidden("Auth check failed: cannot kick a user who is not joined or invited")
+        }
+        var members = [ModelMember("membership", "leave")]
+        if let reason = body.field("reason")?.textValue {
+            members.append(ModelMember("reason", .string(reason)))
+        }
+        append(to: room, sender: device.user, type: "m.room.member", stateKey: target, content: .members(members), now: now)
+        return .ok(.members([]))
+    }
+
+    /// `GET /joined_rooms`: the rooms the caller is joined to, in creation order.
+    func joinedRooms(of device: DeviceRef) -> ServerResponse {
+        let joined = roomOrder.filter { rooms[$0]?.membership(of: device.user) == "join" }
+        return .ok(.members([ModelMember("joined_rooms", .array(joined.map(JSONValue.string)))]))
     }
 
     /// `PUT /rooms/{roomId}/send/{eventType}/{txnId}`.
