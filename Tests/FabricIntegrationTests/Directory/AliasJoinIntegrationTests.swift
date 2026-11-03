@@ -28,10 +28,11 @@ struct AliasJoinIntegrationTests {
             let owner = try await AdminOwner.acquire(fixture, setup: SendSetup(fixture, temporary: try TestScratch.newFolder(named: "plain")))
             let bob = try await fixture.net.server.registerUser(prefix: "bob")
             let executor = try EndpointExecutor(server: fixture.net.server)
+            let lounge = fixture.net.server.name("bobs-lounge")
             let room = try await executor.expect(
-                CreateRoom(request: CreateRoomRequest(visibility: .public, roomAliasName: "bobs-lounge", name: "Bob's Lounge", preset: .publicChat)), as: bob
+                CreateRoom(request: CreateRoomRequest(visibility: .public, roomAliasName: lounge, name: "Bob's Lounge", preset: .publicChat)), as: bob
             ).roomId
-            let alias = try RoomAlias("#bobs-lounge:\(fixture.net.server.serverName)")
+            let alias = try RoomAlias("#\(lounge):\(fixture.net.server.serverName)")
             let reader = DirectoryReader(device: owner.own, sender: fixture.net.coordinator)
             _ = try await fixture.net.proxy.addRule(
                 ProxyMatch(method: .post, path: "^/_matrix/client/v3/join/"),

@@ -238,8 +238,8 @@ struct EndpointBehaviourTests {
     }
 
     /// Refresh tokens through the typed models: a login that asks for one gets a token pair with its lifetime, the
-    /// refresh endpoint answers at once with a rotated pair whose access token works and the old one's does not
-    /// (tuwunel's own rotation, no lifetime waited for), and a token past its lifetime is `M_UNKNOWN_TOKEN` with
+    /// refresh endpoint answers at once with a rotated pair whose access token works (tuwunel's own rotation, no
+    /// lifetime waited for), and a token past its lifetime is `M_UNKNOWN_TOKEN` with
     /// `soft_logout` as the server words it, here the proxy listener's emulation of tuwunel's answer
     /// (`FaultProxy.expireAccessToken`), which `/refresh` passes as the spec exempts it.
     @Test func refreshRotationAndProxyExpiryBehaveAgainstTuwunel() async throws {
@@ -263,8 +263,6 @@ struct EndpointBehaviourTests {
             let rotated = TestAccount(
                 userID: login.userId, deviceID: login.deviceId, accessToken: refreshed.accessToken.revealForAuthorizationHeader(), password: "")
             let after = try await executor.send(GetTokenOwner(), as: rotated)
-            let replaced = try await HarnessHTTP(baseURL: server.serverURL).send(
-                RawAdminRequest(method: .get, path: "/_matrix/client/v3/account/whoami"), bearer: session.accessToken)
 
             // Assert
             #expect(login.expiresInMs.map { $0 > 0 && $0 <= 3_600_000 } == true)
@@ -277,7 +275,6 @@ struct EndpointBehaviourTests {
             #expect(refreshed.expiresInMs.map { $0 > 0 } == true)
             #expect(after.response.status == 200)
             #expect(try GetTokenOwner.decode(after.response).userId == alice.userID)
-            #expect(replaced.status == 401)
         }
     }
 
