@@ -1777,8 +1777,9 @@ How a step reaches the client, decided from the `RequestPeer` of the request bei
   answer, then reports `succeeded`, `cancelled` (Don't Allow) or `waiting(for_you_in_fabric)` with the handle. It never
   plans again. `decline` and `cancel` both leave the step pending for the user to answer in Fabric: in the spec
   `decline` means the user declined to open the URL, not that they refused the action, so Fabric never records it as
-  Don't Allow, and the report then reads `waiting(for_you_in_fabric)` with the text "The step was dismissed in your
-  app; it is still waiting in Fabric." The handle reaches the model in every case, because the retry's
+  Don't Allow, and the report then reads `waiting(for_you_in_fabric)` with `needs_you_in_fabric: true`, the same report
+  as any pending step (as built, CR-W12-107: the retry does not read the answer's `action`, and the report has no
+  free-text member that could carry a sentence). The handle reaches the model in every case, because the retry's
   result is always a complete result carrying it. A client that drops the call instead of retrying loses nothing that
   has happened: before the user's Allow nothing was submitted, and a later call with the same arguments joins the
   pending step and gets its handle. The URL route is used only for these steps before submission, never for an
@@ -1907,7 +1908,14 @@ emoji comparison of a verification. These are framework work now, not per tool:
   allow check now refuses. A pending step's operation reads `waiting(for_you_in_fabric)` with `needs_you_in_fabric:
   true` (`OperationReports` sets it for that reason), and `cancelled` once refused, withdrawn or expired. The URL route
   is `StepRoute`, from `ApprovedClient.stepURLs` (`StepURLRendering`, from `InteractionQuirks.opensCustomSchemeURL`) and
-  the request's era; the legacy `elicitationId`s are `StepElicitations`, whose completions are `AccessServer.changes`.
+  the request's era; the legacy `elicitationId`s are `StepElicitations`, whose completions are `AccessServer.changes`:
+  each listen stream and legacy feed takes a change feed that is held only until its stream ends (its consumer is
+  cancelled or releases it, or the connection closes), so the agent holds only the feeds open now. A step's retry
+  reads the stored step only; it does not read the URL request's `action`, so after `decline` or `cancel` the report is
+  the pending step's `waiting(for_you_in_fabric)` with `needs_you_in_fabric: true` and no sentence of its own (the retry
+  bullet above). A step's or a confirmation's `requestState`, and a confirmation token, name the tool in their
+  associated data, so one presented to another tool with the same arguments opens to nothing there: that tool plans
+  and asks for itself.
   Confirmations: `Interaction.confirm(_:)` throws `confirmation_required` in its `.asked` form, which only the dispatcher
   sees; the `ConfirmationLedger` holds the `AgentStartEpoch` and the used set; the form request is one boolean
   (`ConfirmationForm`), and `decline` and `cancel` both answer `confirmation_declined`.
@@ -3460,11 +3468,16 @@ definition (19.5).
   is step 11's, so text over it answers `too_large` before any decoding. The catalog finds a `FileInput` field by its
   schema's properties and refuses one in a class whose admission row takes no files (`CatalogFailure
   .fileInputWithoutFiles`). Step 11 is `FileIntakeStep`, run by command tools only: a path is stat-ed through
-  `BridgeFileTransfers`, which `FileTransferSource` gives per connection and the composition adapts to the relay's
-  `statFile` and `readFile` frames (W12.7e), judged by `FileReadPolicy`, size-checked against 100 MiB, charged to the
+  `BridgeFileTransfers`, which `FileTransferSource` gives per connection, judged by `FileReadPolicy`, size-checked against 100 MiB, charged to the
   `upload` bucket and `UploadQuota` (persisted by W12.7d), and, under `FileStepPolicy.askEachTime` (the grant's
   default), gated by the `file_from_this_mac` step, whose digest covers the path, device, inode, size and modification
-  time; the read streams into `StagingStream` in `StagingFolders`' account folder. The body takes a staged file through
+  time; the read streams into `StagingStream` in `StagingFolders`' account folder. The production
+  `FileTransferSource` is `RelayFileTransfers` over FabricMCP's `BridgeTransferDirectory`: each `ConnectionServer` lists
+  its `ConnectionTransfers` there from its admission until it closes, numbers every `statFile` and `readFile` it sends
+  on the connection's ordered outbound queue, and routes the bridge's `fileStat`, `fileChunk`, `fileEnd` and
+  `fileRefused` frames back to the transfer they name; the connection's close answers every open transfer `gone`
+  (`file_unreadable(clientGone)`), and a caller that stops reading leaves nothing open. The composition passes one
+  directory to both `MCPServer` and `RelayFileTransfers` (W12.7e). The body takes a staged file through
   `CommandContext.files`; the rest are deleted when the call ends. A call whose file step was allowed submits under the
   step's `CommandID` (`CallIdentity.step`), and its body step's id is derived from the file step's. The server's
   `m.upload.size` limit and the attachment preparation (`AttachmentPreparer`) are the first file tool's (19.5), which
