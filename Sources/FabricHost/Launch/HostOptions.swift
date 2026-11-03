@@ -12,21 +12,29 @@ internal import Foundation
 /// ```
 /// FabricHost --host-role=app|agent --root <dir> --build-id <hex> --presenter record
 ///            --notification-center <file> --presenter-authorization authorized|denied|alertsOff|notDetermined
-///            --response-routing ui|headless --timing production|accelerated --homeserver <url>
-///            --delivered-list shared|codeIdentityBound --boot-session <32 hex digits> --runtime immediate|held
-///            --registrations current|next --ignore-yields true|false --machine-slept <milliseconds>
+///            --response-routing ui|headless --clock manual|system --clock-epoch <nanoseconds> --homeserver <url>
+///            --signals relay|platform --delivered-list shared|codeIdentityBound --boot-session <32 hex digits>
+///            --runtime immediate|held --registrations current|next --ignore-yields true|false
+///            --machine-slept <milliseconds>
 /// ```
 ///
 /// Every option but `--host-role` and `--root` has a default: build `01`, the root's `notification-center.jsonl`,
-/// the center's permission left as it is, routing by role (an app host navigates, an agent host relays), production
-/// timing, each account's own homeserver, the shared delivered list, this Mac's boot session and a runtime that starts
-/// at once (`held` waits for a `start` line, so a test can inspect the root after the files opened and before any
-/// account is acquired) and this build's kinds and handlers (`next` stands in for the release after it, so a host of
-/// each is a newer and an older build on one root, BB-A30) and a machine that has not slept since the last host
-/// (`--machine-slept` starts the continuous clock that far ahead, as a night the machine slept through before this
-/// process started moves every process's clock, BB CR-W13-4). A value may follow its option as the next element or after `=`; an unknown option, a repeated
-/// one or a malformed value is refused with the option's name. PN 4.4's `--health-thresholds` is not accepted: the
-/// runtime's thresholds are constants, and the tests reach them by jumping the host's clocks (`advanceClock`).
+/// the center's permission left as it is, routing by role (an app host navigates, an agent host relays), the system
+/// clocks, each account's own homeserver, signals over the platform's channel, the shared delivered list, this Mac's
+/// boot session and a runtime that starts at once (`held` waits for a `start` line, so a test can inspect the root
+/// after the files opened and before any account is acquired) and this build's kinds and handlers (`next` stands in for
+/// the release after it, so a host of each is a newer and an older build on one root, BB-A30).
+///
+/// `--clock manual` puts every clock of the host on one manual time source that moves only through `advanceClock`
+/// (backbone 3.7; docs/TESTING.md 2); `--clock-epoch` is the machine clock's reading, in nanoseconds since boot, at
+/// that source's start (0 unless given), which every host of one test shares so receipt stamps compare across them
+/// (CR-W13-37), and `--machine-slept` starts the continuous clock that far ahead, as a night the machine slept
+/// through before this process started moves every process's clock (BB CR-W13-4). Both need the manual clock: the
+/// system clocks cannot be moved. `--signals relay` writes each signal the host posts as a `signal` event and takes
+/// the other hosts' signals as `signal` lines, so the harness orders them (PN 4.4). A value may follow its option as
+/// the next element or after `=`; an unknown option, a repeated one or a malformed value is refused with the option's
+/// name. PN 4.4's `--health-thresholds` and `--timing` are not accepted: the runtime's thresholds are constants, and
+/// the tests reach them by advancing a manual clock.
 struct HostOptions: Sendable {
     /// The behaviour of the runtime.
     let role: HostRole
@@ -40,8 +48,10 @@ struct HostOptions: Sendable {
     let authorization: AuthorizationSetting
     /// Where activations of notification responses go.
     let routing: RoutingChoice
-    /// How the host's clocks run.
-    let timing: HostTiming
+    /// Which clocks the host runs on.
+    let clock: HostClockChoice
+    /// How the host's process signals reach the other hosts of the root.
+    let signals: SignalChannelChoice
     /// Where every account's requests go.
     let homeserver: HomeserverChoice
     /// Whether the delivered list survives builds.
@@ -54,8 +64,6 @@ struct HostOptions: Sendable {
     let registrations: RegistrationRelease
     /// Whether the host handles the yield requests other hosts post.
     let yieldRequests: YieldRequestHandling
-    /// How long the machine slept before this host started: its continuous clock starts that far ahead.
-    let sleptBeforeLaunch: Duration
 
     /// The options of `arguments` (without the executable's own path).
     static func parse(_ arguments: [String]) throws(HostOptionError) -> HostOptions {
@@ -75,14 +83,15 @@ struct HostOptions: Sendable {
                 ?? root.appending(path: "notification-center.jsonl", directoryHint: .notDirectory),
             authorization: try values.take("presenter-authorization").map(AuthorizationSetting.init(parsing:)) ?? .unchanged,
             routing: try values.take("response-routing").map(RoutingChoice.init(parsing:)) ?? .byRole,
-            timing: try values.take("timing").map(HostTiming.init(parsing:)) ?? .production,
+            clock: try HostClockChoice(
+                clock: values.take("clock"), epoch: values.take("clock-epoch"), slept: values.take("machine-slept")),
+            signals: try values.take("signals").map(SignalChannelChoice.init(parsing:)) ?? .platform,
             homeserver: try values.take("homeserver").map(HomeserverChoice.init(parsing:)) ?? .perAccount,
             deliveredList: try values.take("delivered-list").map(Self.deliveredList(parsing:)) ?? .shared,
             bootSession: try values.take("boot-session").map(BootSessionChoice.init(parsing:)) ?? .system,
             start: try values.take("runtime").map(RuntimeStart.init(parsing:)) ?? .immediate,
             registrations: try values.take("registrations").map(Self.registrations(parsing:)) ?? .current,
-            yieldRequests: try values.take("ignore-yields").map(YieldRequestHandling.init(parsing:)) ?? .handled,
-            sleptBeforeLaunch: try values.take("machine-slept").map(Self.slept(parsing:)) ?? .zero)
+            yieldRequests: try values.take("ignore-yields").map(YieldRequestHandling.init(parsing:)) ?? .handled)
         if let presenter = values.take("presenter"), presenter != "record" {
             throw .malformed("--presenter", presenter)
         }
@@ -90,14 +99,6 @@ struct HostOptions: Sendable {
             throw .unknown(unknown)
         }
         return options
-    }
-
-    /// A sleep before launch from whole milliseconds, none negative.
-    private static func slept(parsing text: String) throws(HostOptionError) -> Duration {
-        guard let milliseconds = Int64(text), milliseconds >= 0 else {
-            throw .malformed("--machine-slept", text)
-        }
-        return .milliseconds(milliseconds)
     }
 
     /// A build stamp from hex digits.
@@ -187,27 +188,75 @@ enum RoutingChoice: Sendable, Equatable {
     }
 }
 
-/// How the host's clocks run (PN 4.4 `--timing`, PN-S28c).
-enum HostTiming: Sendable, Equatable {
-    /// At real speed; `advanceClock` still moves them forward.
-    case production
-    /// A thousand times real speed: the 5-minute safety pass every 300 ms of real time.
-    case accelerated
+/// Which clocks the host runs on (`--clock`, backbone 3.7, docs/TESTING.md 2).
+enum HostClockChoice: Sendable, Equatable {
+    /// One manual time source for every clock of the host, moved only by `advanceClock`, from `start`.
+    case manual(ManualClockStart)
+    /// The system clocks: the one real-time smoke test per role.
+    case system
 
-    /// The timing of `production` or `accelerated`.
-    init(parsing text: String) throws(HostOptionError) {
-        switch text {
-        case "production": self = .production
-        case "accelerated": self = .accelerated
-        default: throw .malformed("--timing", text)
+    /// The choice of `--clock` (`system` when absent) with the manual clock's `--clock-epoch` and `--machine-slept`,
+    /// which the system clocks refuse.
+    init(clock: String?, epoch: String?, slept: String?) throws(HostOptionError) {
+        switch clock ?? "system" {
+        case "manual":
+            self = .manual(
+                ManualClockStart(
+                    epochNanoseconds: try epoch.map(Self.epoch(parsing:)) ?? 0, slept: try slept.map(Self.slept(parsing:)) ?? .zero))
+        case "system":
+            if epoch != nil {
+                throw .needsManualClock("--clock-epoch")
+            }
+            if slept != nil {
+                throw .needsManualClock("--machine-slept")
+            }
+            self = .system
+        case let other:
+            throw .malformed("--clock", other)
         }
     }
 
-    /// How many clock seconds pass per real second.
-    var rate: Int64 {
-        switch self {
-        case .production: 1
-        case .accelerated: 1_000
+    /// A machine-clock epoch from whole nanoseconds since boot, none negative.
+    private static func epoch(parsing text: String) throws(HostOptionError) -> Int64 {
+        guard let nanoseconds = Int64(text), nanoseconds >= 0 else {
+            throw .malformed("--clock-epoch", text)
+        }
+        return nanoseconds
+    }
+
+    /// A sleep before launch from whole milliseconds, none negative.
+    private static func slept(parsing text: String) throws(HostOptionError) -> Duration {
+        guard let milliseconds = Int64(text), milliseconds >= 0 else {
+            throw .malformed("--machine-slept", text)
+        }
+        return .milliseconds(milliseconds)
+    }
+}
+
+/// Where a manual clock starts: the shared epoch its receipts are stamped from and the machine sleep before launch.
+struct ManualClockStart: Sendable, Equatable {
+    /// The machine clock's reading, in nanoseconds since boot, at the manual clock's start (`--clock-epoch`): a receipt
+    /// is stamped with it plus the continuous clock's offset (`MachineClock.manual`).
+    let epochNanoseconds: Int64
+    /// How long the machine slept before this host started (`--machine-slept`): the continuous clock starts that far
+    /// ahead.
+    let slept: Duration
+}
+
+/// How the host's process signals travel (`--signals`, PN 4.4).
+enum SignalChannelChoice: Sendable, Equatable {
+    /// Over `DistributedNotificationCenter`, the platform's channel: the one test of the real channel.
+    case platform
+    /// As `signal` events out and `signal` lines in, which the harness carries between the hosts of a root, so a
+    /// signal reaches a host exactly when the test's timeline delivers it.
+    case relay
+
+    /// The channel of `platform` or `relay`.
+    init(parsing text: String) throws(HostOptionError) {
+        switch text {
+        case "platform": self = .platform
+        case "relay": self = .relay
+        default: throw .malformed("--signals", text)
         }
     }
 }
@@ -354,6 +403,8 @@ enum HostOptionError: Error, Sendable, Equatable {
     case repeated(String)
     /// An option whose value is not one of its forms.
     case malformed(String, String)
+    /// An option only `--clock manual` takes, given with the system clocks.
+    case needsManualClock(String)
 }
 
 /// What one `FabricHost` process runs. W12.10's part (agent access 3.10, 17.3): `--mcp-relay`, the shipped relay pump

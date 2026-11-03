@@ -11,7 +11,10 @@ internal import Synchronization
 /// never asked for. It records when bytes arrive, which is all the deadline watch and the epoch rule need,
 /// and reports counts to the progress board. When the transport completes it, `settled` runs once, from
 /// whatever thread completed it, to return the slot and leave the in-flight table; the first caller to
-/// receive the settled outcome is the one that records its effects (`OutcomeDuty`).
+/// receive the settled outcome is the one that records its effects (`OutcomeDuty`). Its waiting callers count
+/// busy before `settled` runs and resume after it (backbone 3.7): a resumed caller never finds its exchange
+/// still in flight, and a manual host's `settle`, which waits for the in-flight count to fall, never sees it
+/// fall while a caller that has the response is still parked.
 final class Exchange: TransportObserver, Sendable {
     /// The identity in the in-flight table.
     let id: Int
@@ -65,10 +68,11 @@ final class Exchange: TransportObserver, Sendable {
     }
 
     /// A caller joining through single flight, or `nil` when the exchange's cancellation is already decided
-    /// (its last caller left, an epoch, a yield or a deadline), so the caller must start its own exchange.
+    /// (its last caller left, an epoch, a yield or a deadline) or the transport completed it (it is about to
+    /// leave the table), so the caller must start its own exchange.
     func join() -> Int? {
         state.withLock { state in
-            guard state.cancellation == nil else {
+            guard state.cancellation == nil, state.outcome == nil else {
                 return nil
             }
             return state.issueTicket()
@@ -243,8 +247,9 @@ final class Exchange: TransportObserver, Sendable {
         }
         board.recordReceived(settlement.receivedBytes, trace: facts.trace, publication: .final)
         board.endReceived(trace: facts.trace.id)
+        let resumptions = settlement.waiters.map { $0.resumer.claim(returning: $0.outcome) }
         settled(self)
-        settlement.waiters.forEach { $0.resumer.resume(returning: $0.outcome) }
+        resumptions.forEach { $0.run() }
     }
 
     /// The outcome a completion stands for, given why Fabric cancelled the exchange, if it did.

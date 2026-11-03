@@ -53,8 +53,8 @@ struct HostStandingTests {
         let account = try await stores.write(HostStandingRow(delivery: .off, access: .on, accounts: .some))
         let demand = HostDemand()
         let standing = HostStanding(
-            preferences: stores.preferences, registry: stores.registry, platform: HostSignals(root: stores.paths, yieldRequests: .handled),
-            demand: demand, clock: FabricTestTime.ManualClock(), output: HostOutput())
+            preferences: stores.preferences, registry: stores.registry, platform: HostSignals(root: stores.paths, yieldRequests: .handled, channel: .relay(HostOutput())),
+            demand: demand, time: ManualTimeSource().timeSource, output: HostOutput())
         let idle = await standing.serving.apply(.reread)
         let waiting = Task { await standing.waitUntilServing(quit: WakeSignal()) }
 
