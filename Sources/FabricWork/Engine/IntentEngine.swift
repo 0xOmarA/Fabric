@@ -53,7 +53,7 @@ package actor IntentEngine {
     /// Runs plans in child tasks.
     let runner: StepRunner
     /// Where each scheduling snapshot counts while it lives: `work.engineSnapshots` and the rows it holds in
-    /// `work.engineSnapshotRows` (backbone 6.4, 9.1).
+    /// `work.engineSnapshotRows`, beside the waited-for headers a reconcile keeps (backbone 6.4, 9.1).
     let census: ResourceCensus
     /// Whether the loop runs.
     var runState: EngineRun = .notStarted

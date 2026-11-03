@@ -55,16 +55,16 @@ extension IntentEngine {
     }
 
     /// Records a snapshot's live set and resolves handles of intents that settled. It keeps the identifiers of the
-    /// live rows, the headers of the waited-for ones only, and forgets the tracking of rows no longer live in place:
-    /// a dictionary of every live header and a rebuilt tracking table were blocks of hundreds of kilobytes on every
-    /// reconcile of a large catch-up (backbone 9.1).
+    /// live rows, the headers of the waited-for ones only (`WaitedHeaders`, counted with the snapshot's rows), and
+    /// forgets the tracking of rows no longer live in place: a dictionary of every live header and a rebuilt tracking
+    /// table were blocks of hundreds of kilobytes on every reconcile of a large catch-up (backbone 9.1).
     func absorbSnapshot(_ snapshot: EngineSnapshot) {
         var live = Set<IntentID>(minimumCapacity: snapshot.headers.count)
-        var waitedLive: [IntentID: IntentHeader] = [:]
+        var waitedLive = WaitedHeaders(census: census)
         for header in snapshot.headers {
             live.insert(header.id)
-            if waiters[header.id] != nil, waitedLive[header.id] == nil {
-                waitedLive[header.id] = header
+            if waiters[header.id] != nil {
+                waitedLive.keep(header)
             }
         }
         seen.formUnion(live)

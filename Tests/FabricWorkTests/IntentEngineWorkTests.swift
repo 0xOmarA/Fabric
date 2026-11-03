@@ -173,8 +173,10 @@ struct IntentEngineWorkTests {
     /// With 200 and then 2,000 room creations waiting for the path, the engine reads three scheduling snapshots (the
     /// first and one per credential renewal) and holds one at a time: the rows its snapshots hold peak at exactly the
     /// live rows of one snapshot, and once it is quiescent between reconciles no snapshot and no row is held, at either
-    /// size. A snapshot kept past its reconcile would leave one live with its rows and double the peak; this replaces a
-    /// footprint reading of the same property with exact counts (docs/TESTING.md rule 3).
+    /// size. A snapshot kept past its reconcile would leave one live with its rows and double the peak, and so would a
+    /// reconcile that kept every live header for its waits (none waits here); with
+    /// `reconcileKeepsBesideItsSnapshotOnlyTheHeadersHandlesWaitFor` and `StartOrderingInPlaceTests`, this replaces a
+    /// footprint reading of the same properties with exact counts (docs/TESTING.md rule 3).
     @Test func reconcileHoldsOneSnapshotOfRowsAtTwoHundredAndTwoThousandIntents() async throws {
         // Arrange
         var held: [Int: SnapshotCensusReading] = [:]
@@ -206,6 +208,47 @@ struct IntentEngineWorkTests {
         }
     }
 
+    /// With 200 and then 2,000 room creations waiting for the path and three handles registered before the engine
+    /// runs (two on the first creation, one on an intent the store never held), the one reconcile holds the snapshot's
+    /// rows and beside them only the header of the one live intent a handle waits for: the rows meter peaks at exactly
+    /// the live rows plus one, at either size, and reads 0 once the engine is quiescent, with no handle resolved. A
+    /// reconcile that kept every live header for its waits would peak at twice the live rows; with no handle waiting
+    /// the peak is the live rows alone (`reconcileHoldsOneSnapshotOfRowsAtTwoHundredAndTwoThousandIntents`).
+    @Test func reconcileKeepsBesideItsSnapshotOnlyTheHeadersHandlesWaitFor() async throws {
+        // Arrange
+        var held: [Int: SnapshotCensusReading] = [:]
+        var statistics: [Int: EngineLoopStatistics] = [:]
+        var settled: [Int: [IntentOutcome?]] = [:]
+        var engines: [Int: SnapshotCensusEngine] = [:]
+        var watches: [Int: [IntentWatch]] = [:]
+        for count in [200, 2_000] {
+            let subject = try await SnapshotCensusEngine.make(intents: count)
+            engines[count] = subject
+            watches[count] = [
+                await subject.engine.watch(subject.seed), await subject.engine.watch(subject.seed),
+                await subject.engine.watch(IntentID.random()),
+            ]
+        }
+
+        // Act
+        for count in [200, 2_000] {
+            let subject = try #require(engines[count])
+            _ = try await subject.engine.runUntilQuiescent()
+            held[count] = SnapshotCensusReading(subject.census.snapshot())
+            statistics[count] = await subject.engine.statistics
+            settled[count] = try #require(watches[count]).map(\.settled)
+            await subject.engine.stop()
+        }
+
+        // Assert
+        for count in [200, 2_000] {
+            #expect(statistics[count]?.reconciles == 1, "\(count) intents")
+            #expect(statistics[count]?.rowsRead == count, "\(count) intents")
+            #expect(settled[count] == [nil, nil, nil], "\(count) intents")
+            #expect(held[count] == SnapshotCensusReading(snapshots: 0, rows: 0, peakRows: count + 1, imbalances: 0), "\(count) intents")
+        }
+    }
+
     /// Inserts `count` independent room creations in one transaction.
     static func insertRoomCreations(_ count: Int, through harness: EngineHarness) async throws {
         let creator = IntentCreator(kinds: harness.kinds)
@@ -229,6 +272,8 @@ struct SnapshotCensusEngine {
     let census: ResourceCensus
     /// The engine, not started.
     let engine: IntentEngine
+    /// The creation the others were copied from.
+    let seed: IntentID
 
     /// A fresh owner holding `count` room creations, with the path down: one made by the creator and the rest copied
     /// from it by one set-based statement, each with an ID and key of its own. The engine reads only their headers, since
@@ -244,7 +289,8 @@ struct SnapshotCensusEngine {
         try await harness.owner.write { txn throws(StoreFailure) in
             try txn.execute(IntentCopies.ofSeed, Parameters(Int64(count - 1), seed.id.bytes), effect: .bookkeeping)
         }
-        return SnapshotCensusEngine(harness: harness, time: time, census: census, engine: harness.engine(census: census))
+        return SnapshotCensusEngine(
+            harness: harness, time: time, census: census, engine: harness.engine(census: census), seed: seed.id)
     }
 }
 

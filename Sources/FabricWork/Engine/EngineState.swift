@@ -281,8 +281,9 @@ struct EngineSnapshot: Sendable {
 /// One scheduling snapshot as the engine's census counts it (backbone 6.4, 9.1): one live `work.engineSnapshots` and its
 /// live rows in `work.engineSnapshotRows` (a count of rows, not bytes), from the read that made it until its last copy
 /// goes. A reconcile holds one snapshot and drops it before the next, so the rows meter peaks at one snapshot's rows
-/// and both read zero between reconciles; a snapshot kept past its reconcile, or a second copy of the rows kept with
-/// it, shows as an exact count instead of a footprint reading.
+/// (plus the waited-for headers `WaitedHeaders` keeps beside it) and both read zero between reconciles; a snapshot
+/// kept past its reconcile shows as an exact count instead of a footprint reading. Copies the scheduling makes of the
+/// rows are not seen here: `StartOrdering` is shown to reorder them in place by counting its reads and writes.
 final class SnapshotHolding: Sendable {
     /// The snapshot's place in `work.engineSnapshots`.
     private let live: LiveToken
@@ -294,6 +295,37 @@ final class SnapshotHolding: Sendable {
         live = census.counter(CensusName("work.engineSnapshots")).token()
         rows = HeldAmount(in: census.heldBytes(CensusName("work.engineSnapshotRows")))
         rows.holds(count)
+    }
+}
+
+/// The headers of the live intents that handles wait for, kept while a reconcile absorbs its snapshot so their parks
+/// and failures settle the handles (`IntentEngine.absorbSnapshot`). Every header kept counts in
+/// `work.engineSnapshotRows` beside the snapshot's own rows until the map goes: the map once kept every live header,
+/// a second copy of a large catch-up's rows, and with this count that copy shows as a doubled peak instead of a
+/// footprint reading.
+struct WaitedHeaders {
+    /// The kept headers by intent.
+    private var headers: [IntentID: IntentHeader] = [:]
+    /// The kept headers' count in the census.
+    private let held: HeldAmount
+
+    /// Keeping nothing, counted in `census`.
+    init(census: ResourceCensus) {
+        held = HeldAmount(in: census.heldBytes(CensusName("work.engineSnapshotRows")))
+    }
+
+    /// Keeps `header` unless a header of its intent is kept already (the first one stands).
+    mutating func keep(_ header: IntentHeader) {
+        guard headers[header.id] == nil else {
+            return
+        }
+        headers[header.id] = header
+        held.holds(headers.count)
+    }
+
+    /// The kept header of `id`, if any.
+    subscript(id: IntentID) -> IntentHeader? {
+        headers[id]
     }
 }
 
