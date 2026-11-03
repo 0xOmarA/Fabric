@@ -4,8 +4,6 @@
 # entry develop does not have, so the list only shrinks. Converting a site leaves the highest number of its class in
 # that file stale: delete that line.
 Tests/FabricAppRoleTests/Launch/AppLaunchBudgetTests.swift:clock-construction#1  # P-LATENCY-UI: real clock constructed
-Tests/FabricAppRoleTests/Window/SendQueueCompositionTests.swift:default-clock#1  # U-APP-WINDOW: real clock as a default
-Tests/FabricAppRoleTests/Window/WindowCommandsTests.swift:default-clock#1  # U-APP-WINDOW: real clock as a default
 Tests/FabricCallMediaTests/RemoteStreamRoutingEngineTests.swift:system-time#1  # S-CALLS: TimeSource.system
 Tests/FabricCallMediaTests/RemoteStreamRoutingEngineTests.swift:system-time#2  # S-CALLS: TimeSource.system
 Tests/FabricCallMediaTests/RemoteStreamRoutingEngineTests.swift:system-time#3  # S-CALLS: TimeSource.system
