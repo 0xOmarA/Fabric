@@ -25,7 +25,7 @@ enum CatchUpScenario {
     @MainActor
     static func run(_ scenario: RuntimeScenario) async throws -> CatchUpRun {
         let device = try await scenario.signIn("catchup")
-        let bob = try await scenario.instance.registerUser(prefix: "bob")
+        let bob = try await scenario.server.registerUser(prefix: "bob")
         let rooms = try await joinedRooms(of: device, createdBy: bob, in: scenario)
         let first = try scenario.processRuntime()
         let firstRun = Task { await first.run() }
@@ -36,7 +36,7 @@ enum CatchUpScenario {
         }
         await first.quit(.terminating)
         await firstRun.value
-        let nio = try await NioPeer.start(account: bob, homeserver: scenario.instance.baseURL)
+        let nio = try await NioPeer.start(account: bob, homeserver: scenario.server.serverURL)
         var expected: [RoomId: String] = [:]
         for (index, room) in rooms.enumerated() {
             let body = "missed while offline \(index)"
@@ -94,7 +94,7 @@ enum CatchUpScenario {
     /// The creations run one after another (tuwunel refuses concurrent creations by one user), the joins eight at a
     /// time.
     private static func joinedRooms(of device: RuntimeDevice, createdBy bob: TestAccount, in scenario: RuntimeScenario) async throws -> [RoomId] {
-        let http = HarnessHTTP(baseURL: scenario.instance.baseURL)
+        let http = HarnessHTTP(baseURL: scenario.server.serverURL)
         var rooms: [RoomId] = []
         for index in 0..<roomCount {
             let created = try await http.send(

@@ -20,7 +20,7 @@ struct SelfVerificationTuwunelTests {
     /// key over Olm: Fabric decrypts nio's message, validates the key against the published one, signs its own device
     /// and reads the signature back from tuwunel, which lists it; Fabric holds the key from the secret share and keeps
     /// waiting for the master and user-signing keys.
-    @Test(.reservedServerSlots(1))
+    @Test
     func selfSigningKeyFromNioIsUsedAndTuwunelListsFabricsSelfSignature() async throws {
         try await VerificationScenario.with { scenario in
             // Arrange

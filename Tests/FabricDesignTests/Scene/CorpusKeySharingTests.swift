@@ -16,7 +16,7 @@ struct CorpusKeySharingTests {
     /// Seeding the corpus stores the account's choice `crossSignedOrIdentityless` before any row runs, so it is in the
     /// store after seeding no row at all, and under it a device like the nio peers' (its owner publishes no
     /// cross-signing identity and did not cross-sign it) receives room keys.
-    @Test(.reservedServerSlots(1))
+    @Test
     func seedingChoosesTheKeySharingPolicyOfPeersThatNeverCrossSign() async throws {
         // Arrange
         let nioDevice = DeviceStanding(identity: .noIdentity, crossSigning: .notCrossSigned)

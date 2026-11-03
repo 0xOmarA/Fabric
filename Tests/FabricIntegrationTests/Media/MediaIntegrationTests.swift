@@ -21,9 +21,9 @@ struct MediaIntegrationTests {
     /// does for those endpoints only with a valid token, and the proxy sees no request under the legacy
     /// `/_matrix/media/` prefix. nio's attachment decrypts and hash-verifies to exactly the bytes nio
     /// encrypted.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(2)))
+    @Test(.timeLimit(.minutes(2)))
     func everyMediaSurfaceUsesAuthenticatedEndpoints() async throws {
-        try await MediaFixture.with(variant: InstanceVariant(suite: "media-auth", previews: .localFixtures)) { media in
+        try await MediaFixture.with(configuration: ServerConfiguration(previews: .localFixtures)) { media in
             // Arrange
             let png = generatedPNG(width: 300, height: 200)
             let uri = try await media.upload(png, contentType: "image/png")
@@ -99,9 +99,9 @@ struct MediaIntegrationTests {
     /// C61: an attachment whose served ciphertext differs by one byte from what nio hashed shows "file is
     /// corrupted" (`hashMismatch`, retried only on user action), leaves nothing in the cache, and no plaintext
     /// is written anywhere, while an intact nio upload opens.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(2)))
+    @Test(.timeLimit(.minutes(2)))
     func corruptedAttachmentShowsHashMismatch() async throws {
-        try await MediaFixture.with(variant: InstanceVariant(suite: "media-hash")) { media in
+        try await MediaFixture.with { media in
             // Arrange
             let nio = try await media.startNio()
             let corrupted = try await media.nioEncryptedUpload(nio, generatedPNG(width: 40, height: 40), flip: 100)
@@ -129,12 +129,12 @@ struct MediaIntegrationTests {
     /// C79: with the media cache on a full 64 MB volume, a 4 MiB attachment (larger than what APFS keeps in
     /// reserve) shows the storage placeholder (`storage(.full)`, retried later), the store file on the same
     /// volume keeps every byte, and once space is freed the retry loads the file.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(2)))
+    @Test(.timeLimit(.minutes(2)))
     func mediaCacheOnFullDiskShowsPlaceholderAndLeavesStoreIntact() async throws {
         let volumeRoot = try TestScratch.newFolder(named: "disk")
         let disk = try DiskImage.create(in: volumeRoot)
         defer { disk.detach() }
-        try await MediaFixture.with(variant: InstanceVariant(suite: "media-full"), cacheFolder: disk.mountPoint) { media in
+        try await MediaFixture.with(cacheFolder: disk.mountPoint) { media in
             // Arrange
             let store = disk.mountPoint.appending(path: "accounts/k/store.sqlite")
             try FileManager.default.createDirectory(at: store.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -177,9 +177,9 @@ struct MediaIntegrationTests {
 
     /// MEDIA-08: messages in an encrypted room and in a room of unknown encryption make no `preview_url`
     /// request, whatever links they hold; the same links in an unencrypted room make exactly one.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(2)))
+    @Test(.timeLimit(.minutes(2)))
     func encryptedRoomMakesNoPreviewRequests() async throws {
-        try await MediaFixture.with(variant: InstanceVariant(suite: "media-preview", previews: .localFixtures)) { media in
+        try await MediaFixture.with(configuration: ServerConfiguration(previews: .localFixtures)) { media in
             // Arrange
             let site = media.scratch.appending(path: "site", directoryHint: .isDirectory)
             try FileManager.default.createDirectory(at: site, withIntermediateDirectories: true)

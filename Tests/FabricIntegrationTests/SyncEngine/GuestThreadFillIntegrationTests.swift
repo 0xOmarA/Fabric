@@ -22,9 +22,9 @@ struct GuestThreadFillIntegrationTests {
     /// gap through `/messages` in at least three pages, places every reply once in tuwunel's order with no other event
     /// of the pages in the thread, and sends no `/relations`. In a second room `main`'s own back-pagination covers the
     /// span first, and the demand then closes the thread gap from stored rows with no request.
-    @Test(.engineGate(.shared), .reservedServerSlots(1), .timeLimit(.minutes(8)))
+    @Test(.engineGate(.shared), .timeLimit(.minutes(8)))
     func roomMessagesRouteClosesThreadGapsFromStoredRowsOrFillsThroughMessages() async throws {
-        try await EngineFixture.with(suite: "guest-thread-fill") { fixture in
+        try await EngineFixture.with { fixture in
             // Arrange
             let bob = try await fixture.peer("bob")
             let owner = try await fixture.acquire()

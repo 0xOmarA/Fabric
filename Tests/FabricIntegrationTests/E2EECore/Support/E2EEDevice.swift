@@ -12,7 +12,8 @@ import Synchronization
 
 /// One Fabric device's E2EE core against a real homeserver: its store, the five intent kinds of this package,
 /// `CryptoIngest`, an intent engine run on demand, and a test-side `/sync` that feeds each response's head
-/// sections to the ingest in one transaction, as DC's batch applier will (backbone 2.2 steps 2 and 3).
+/// sections to the ingest in one transaction, as DC's batch applier will (backbone 2.2 steps 2 and 3). The engine and
+/// the store run on the scenario's test clocks, so a backoff or deadline of the engine never passes on its own.
 final class E2EEDevice: Sendable {
     /// The device.
     let own: OwnDevice
@@ -42,10 +43,13 @@ final class E2EEDevice: Sendable {
         self.sender = sender
     }
 
-    /// A device of `account` sending through `sender`, with its Olm account created and its first upload queued.
-    static func create(user: UserId, device: DeviceId, account: AccountKey, sender: any RequestSender) async throws -> E2EEDevice {
+    /// A device of `account` sending through `sender` on `time`, with its Olm account created and its first upload
+    /// queued.
+    static func create(
+        user: UserId, device: DeviceId, account: AccountKey, sender: any RequestSender, time: TimeSource
+    ) async throws -> E2EEDevice {
         let own = OwnDevice(user: user, device: device, account: account)
-        let store = try await E2EEStore.create(account: account)
+        let store = try await E2EEStore.create(account: account, time: time)
         let custody = ImmediateCustody()
         var kinds = IntentKindRegistry()
         try kinds.register(UploadKeysKind(device: own, sender: sender, custody: custody))
@@ -62,13 +66,14 @@ final class E2EEDevice: Sendable {
         return created
     }
 
-    /// Runs the intent engine until no E2EE intent is pending, then stops it.
-    func settle(timeout: Duration = .seconds(90)) async throws {
+    /// Runs the intent engine until no E2EE intent is pending, then stops it. Each intent's outcome is a pending wait
+    /// of the test with no deadline: an intent that never settles is reported by the runner's watchdog.
+    func settle() async throws {
         let engine = makeEngine()
         let task = Task { try await engine.run() }
         defer { task.cancel() }
         while let next = try await store.read({ txn throws(StoreFailure) in try txn.query(LiveIntentProbe.live, NoBindings()) }).first {
-            let outcome = try await Deadline.await(timeout, "intent \(next.kind) settles") { await engine.handle(for: next.id).outcome() }
+            let outcome = await NamedWait.until("intent \(next.kind) settles") { await engine.handle(for: next.id).outcome() }
             if case .engineStopped = outcome {
                 throw E2EEDeviceError.engineStopped(next.kind)
             }
@@ -79,11 +84,11 @@ final class E2EEDevice: Sendable {
 
     /// Runs the engine until `signal` fires, then stops it the way a killed process stops: whatever step was in
     /// flight never records.
-    func run(untilSignalled signal: AsyncStream<Void>, timeout: Duration = .seconds(60)) async throws {
+    func run(untilSignalled signal: AsyncStream<Void>) async throws {
         let engine = makeEngine()
         let task = Task { try await engine.run() }
         defer { task.cancel() }
-        try await Deadline.await(timeout, "the held request is issued") {
+        await NamedWait.until("the held request is issued") {
             var iterator = signal.makeAsyncIterator()
             _ = await iterator.next()
         }
@@ -131,7 +136,7 @@ final class E2EEDevice: Sendable {
     /// An engine over this device's store and kinds.
     private func makeEngine() -> IntentEngine {
         IntentEngine(
-            writer: store.writer, readers: store.readers, feed: store.feed, kinds: kinds, conditions: AlwaysOnline(), time: .system,
+            writer: store.writer, readers: store.readers, feed: store.feed, kinds: kinds, conditions: AlwaysOnline(), time: store.time,
             jitter: .none)
     }
 }
@@ -223,20 +228,12 @@ struct LiveIntent: Sendable, SQLRowDecodable {
     }
 }
 
-/// A wait bounded by a deadline: the deadline is a guard against a hang, never a synchronisation.
-enum Deadline {
-    /// The value of `body`, or `HarnessFailure.timedOut` naming `what` once `timeout` passes, whether or not `body`
-    /// has ended: `withinDeadline` never awaits the body, so an engine `outcome()` that ignores cancellation fails the
-    /// run at the deadline instead of hanging it.
-    static func await<Value: Sendable>(
-        _ timeout: Duration, _ what: String, _ body: @escaping @Sendable () async -> Value
-    ) async throws(HarnessFailure) -> Value {
-        try await withinDeadline(what, timeout: timeout, body)
+/// A wait that names what it waits for (docs/TESTING.md section 2, Waiting): it has no deadline, so its outcome never
+/// depends on the machine's speed, and it is a pending wait of the running test, so a wait that never ends is reported
+/// by the runner's no-progress watchdog with these words.
+enum NamedWait {
+    /// The value of `body`, awaited as a pending wait for `what`.
+    static func until<Value: Sendable>(_ what: String, _ body: @Sendable () async -> Value) async -> Value {
+        await PendingWaits.shared.awaiting(what) { await body() }
     }
-}
-
-/// A deadline passed.
-enum DeadlineError: Error {
-    /// Waiting for this passed its deadline.
-    case passed(String)
 }

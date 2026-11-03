@@ -15,7 +15,7 @@ import Testing
     /// exactly those, strips `transport` from the STUN URI, and the call proceeds: the engine is prepared with
     /// the valid servers and the invite is submitted.
     @Test func invalidTurnUriIsDroppedAndCallProceeds() async throws {
-        try await NetFixture.with(variant: InstanceVariant(suite: "voip", turn: .configured(ttl: .seconds(3_600)))) { fixture in
+        try await NetFixture.with(configuration: ServerConfiguration(turn: .configured(ttl: .seconds(3_600)))) { fixture in
             // Arrange
             try await fixture.proxy.addRule(
                 .exactPath("/_matrix/client/v3/voip/turnServer", method: .get),

@@ -101,6 +101,11 @@ class RuleSet:
     def clear(self):
         self._rules.clear()
 
+    def holds(self, fault):
+        """Whether the rule ``fault`` came from is still in the set: a rule the test removed (or cleared) no longer
+        rewrites the answer of a request it matched while it was there, which is still in flight."""
+        return any(rule["fault"] is fault for rule in self._rules.values())
+
     def take_matching(self, context):
         """The faults of every eligible rule that matches the request, marking each as applied."""
         faults = []

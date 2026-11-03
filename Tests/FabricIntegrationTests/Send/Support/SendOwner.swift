@@ -286,9 +286,9 @@ struct SendRun: Sendable {
     let engineTask: Task<Void, any Error>
 
     /// Waits until the intent engine stopped by itself (an armed crash point ends the run as a lost lease does).
-    func engineStopped(timeout: Duration = .seconds(60)) async throws {
+    func engineStopped() async throws {
         let task = engineTask
-        _ = try await Deadline.await(timeout, "the intent engine stops") { await task.result }
+        _ = await NamedWait.until("the intent engine stops") { await task.result }
     }
 }
 

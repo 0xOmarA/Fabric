@@ -67,29 +67,33 @@ struct CrashRun: Sendable {
     }
 
     /// Runs `prepared` with `name(k)` armed to fail, resuming after each stop with the point disarmed, until the
-    /// operation settles; then a fresh engine runs once more on the same store, which must find nothing to do.
+    /// operation settles; then a fresh engine runs once more on the same store, which must find nothing to do. The
+    /// point is armed in a crash scope of this run's tasks (the engines it starts inherit it), so an identity
+    /// operation of another test that reaches the same point goes on.
     private static func run(_ prepared: PreparedIdentityOperation, in scenario: IdentityScenario, armed name: String, at k: Int) async throws
         -> EndedRun
     {
-        CrashPoints.arm(CrashPointRule(name: name, index: .exactly(k), action: .fail))
-        defer { CrashPoints.disarm(name: name) }
-        let started = try await scenario.device.perform(prepared)
-        var outcome = started.outcome
-        var crashes = 0
-        for _ in 0..<Self.roundLimit {
-            switch outcome {
-            case .parked(.interactiveAuthRequired):
-                outcome = try await scenario.device.answer(started.id, password: scenario.alice.password)
-            case .engineStopped:
-                crashes += 1
-                CrashPoints.disarm(name: name)
-                outcome = try await scenario.device.drive(started.id)
-            case .succeeded, .removed, .failed, .parked, .cancelled:
-                try await scenario.device.settle()
-                return EndedRun(id: started.id, outcome: outcome == .removed ? .succeeded : outcome, crashes: crashes)
+        let scope = CrashScope(
+            world: scenario.device.store.location.paths.directory, rules: [CrashScopeRule(name: name, match: .index(k), action: .fail)])
+        return try await CrashPoints.withScope(scope) { () async throws -> EndedRun in
+            let started = try await scenario.device.perform(prepared)
+            var outcome = started.outcome
+            var crashes = 0
+            for _ in 0..<Self.roundLimit {
+                switch outcome {
+                case .parked(.interactiveAuthRequired):
+                    outcome = try await scenario.device.answer(started.id, password: scenario.alice.password)
+                case .engineStopped:
+                    crashes += 1
+                    scope.disarm(name: name)
+                    outcome = try await scenario.device.drive(started.id)
+                case .succeeded, .removed, .failed, .parked, .cancelled:
+                    try await scenario.device.settle()
+                    return EndedRun(id: started.id, outcome: outcome == .removed ? .succeeded : outcome, crashes: crashes)
+                }
             }
+            throw IdentitySetupError.operationDidNotSucceed("resumed reset", String(describing: outcome))
         }
-        throw IdentitySetupError.operationDidNotSucceed("resumed reset", String(describing: outcome))
     }
 
     /// The most stops, prompts and resumptions one run may take.

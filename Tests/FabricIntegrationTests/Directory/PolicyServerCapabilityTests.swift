@@ -29,7 +29,7 @@ import Testing
 /// the account's own server, the only one with a user joined to the room, as `m.room.policy.yaml` requires. Nothing
 /// waits on a clock: each write is followed by Room Settings' own follower until the server took or refused it.
 @MainActor
-@Suite(.serialized, .scratchDirectory, .reservedServerSlots(1))
+@Suite(.serialized, .scratchDirectory)
 struct PolicyServerCapabilityTests {
     /// The Ed25519 key the policy server publishes.
     static let key = "kDwRqPaZcbIdNyv7ShHjvYfAdXjdt+LdE6Pgg3bHs08"
@@ -46,7 +46,7 @@ struct PolicyServerCapabilityTests {
     /// server and its published key, and saving it lands `m.room.policy` with that server as `via` and the key as
     /// `public_keys.ed25519`; Remove then empties the event.
     @Test func setPolicyServerThenRemoveItReadsBack() async throws {
-        try await AppSurfaceScenario.with(InstanceVariant(suite: "ag-policy-server"), user: "alice", rules: Self.rules, wire: .serverNameThroughProxy) {
+        try await AppSurfaceScenario.with(user: "alice", rules: Self.rules, wire: .serverNameThroughProxy) {
             scenario in
             // Arrange
             let room = try await RoomAdminSteps.roomHeld(["preset": "private_chat", "name": "Plans"], in: scenario)

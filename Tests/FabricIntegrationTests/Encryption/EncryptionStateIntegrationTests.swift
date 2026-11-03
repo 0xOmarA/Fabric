@@ -18,7 +18,7 @@ struct EncryptionStateIntegrationTests {
     /// authenticate. The next send's `prepareShares` fails with `corruptRow` naming the row, `encrypt` with the
     /// earlier session fails the same way, and nothing more reaches the server: no room event and no room key.
     /// Level L1 (tuwunel, nio; store hook).
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(3)))
+    @Test(.timeLimit(.minutes(3)))
     func corruptStoreStopsEncryptedSends() async throws {
         try await EncryptionScenario.with { scenario in
             // Arrange
@@ -65,7 +65,7 @@ struct EncryptionStateIntegrationTests {
     /// which `m.room.encryption` was removed. DC keeps the room encrypted and records the downgrade warning, and
     /// an image, a reaction and a text all go out as `m.room.encrypted`, which nio decrypts; no plaintext event
     /// reaches the server (C62). Level L1 (tuwunel, nio, proxy).
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(3)))
+    @Test(.timeLimit(.minutes(3)))
     func strippedEncryptionStateNeverSendsPlaintext() async throws {
         try await EncryptionScenario.with { scenario in
             // Arrange

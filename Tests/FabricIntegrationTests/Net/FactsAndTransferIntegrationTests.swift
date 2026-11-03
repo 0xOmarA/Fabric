@@ -18,11 +18,11 @@ struct FactsAndTransferIntegrationTests {
     /// `/versions` through the job equals the server's raw answer, and its v1.11 advertisement selects the
     /// authenticated media endpoints; the signed-in refresh carries the account's token to `/versions`
     /// (versions.yaml:37-40), and the server still answers it.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(1)))
+    @Test(.timeLimit(.minutes(1)))
     func versionsBehavesAgainstTuwunel() async throws {
-        try await NetFixture.with(variant: InstanceVariant(suite: "net-versions")) { fixture in
+        try await NetFixture.with { fixture in
             // Arrange
-            let raw = try await fixture.instance.request(RawAdminRequest(method: .get, path: "/_matrix/client/versions"), as: nil)
+            let raw = try await fixture.server.request(RawAdminRequest(method: .get, path: "/_matrix/client/versions"), as: nil)
                 .requiring(status: 200..<300, path: "versions")
             let expected = try raw.document().root.decode([String].self, at: "versions")
 
@@ -41,11 +41,11 @@ struct FactsAndTransferIntegrationTests {
 
     /// `/capabilities` through the job decodes the server's default room version and marks it available as
     /// the raw answer does.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(1)))
+    @Test(.timeLimit(.minutes(1)))
     func capabilitiesBehavesAgainstTuwunel() async throws {
-        try await NetFixture.with(variant: InstanceVariant(suite: "net-capabilities")) { fixture in
+        try await NetFixture.with { fixture in
             // Arrange
-            let raw = try await fixture.instance.request(RawAdminRequest(method: .get, path: "/_matrix/client/v3/capabilities"), as: fixture.alice)
+            let raw = try await fixture.server.request(RawAdminRequest(method: .get, path: "/_matrix/client/v3/capabilities"), as: fixture.alice)
                 .requiring(status: 200..<300, path: "capabilities")
             let versions = try raw.document().root.member("capabilities").member("m.room_versions")
             let expectedDefault = try versions.decode(String.self, at: "default")
@@ -66,11 +66,11 @@ struct FactsAndTransferIntegrationTests {
 
     /// `/media/config` (authenticated) through the job reports the server's `max_request_size`; the server
     /// without OAuth answers `auth_metadata` with 404, which makes that never-known fact `confirmedAbsent`.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(1)))
+    @Test(.timeLimit(.minutes(1)))
     func authedContentRepoConfigBehavesAgainstTuwunel() async throws {
-        try await NetFixture.with(variant: InstanceVariant(suite: "net-mediaconfig", media: .uploadLimit(bytes: 20 * 1_024 * 1_024))) { fixture in
+        try await NetFixture.with(configuration: ServerConfiguration(media: .uploadLimit(bytes: 20 * 1_024 * 1_024))) { fixture in
             // Arrange
-            let rawMetadata = try await fixture.instance.request(RawAdminRequest(method: .get, path: "/_matrix/client/v1/auth_metadata"), as: nil)
+            let rawMetadata = try await fixture.server.request(RawAdminRequest(method: .get, path: "/_matrix/client/v1/auth_metadata"), as: nil)
 
             // Act
             let update = await ServerFactsJob(sender: fixture.coordinator).refresh(account: fixture.account, previous: .neverFetched, trace: .random())
@@ -85,9 +85,9 @@ struct FactsAndTransferIntegrationTests {
     /// A media ID created and filled through the transfer path holds exactly the staged bytes (read back from
     /// the server without Fabric code), the download returns them into the destination file, and both
     /// transfers publish a final progress of the full size.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(1)))
+    @Test(.timeLimit(.minutes(1)))
     func uploadedMediaIsServedBackByteExactWithProgress() async throws {
-        try await NetFixture.with(variant: InstanceVariant(suite: "net-transfer")) { fixture in
+        try await NetFixture.with { fixture in
             // Arrange
             let bytes = Data((0..<300_000).map { UInt8(($0 * 7) % 256) })
             let staged = try RateLimitIntegrationTests.stagedFile(bytes: 0)
@@ -107,7 +107,7 @@ struct FactsAndTransferIntegrationTests {
             let downloaded = try await fixture.coordinator.download(
                 DownloadRequest(scope: fixture.scope, download: MediaLocator(generation: .authenticated).download(created, name: .serverChoice), options: fixture.options(.visible)),
                 into: DownloadTarget(destination: destination), progress: downloadID)
-            let raw = try await fixture.instance.request(
+            let raw = try await fixture.server.request(
                 RawAdminRequest(method: .get, path: "/_matrix/client/v1/media/download/\(created.server.rawValue)/\(created.mediaId)"), as: fixture.alice)
             let uploadFinal = await Self.last(of: uploadProgress, reaching: Int64(bytes.count))
             let downloadFinal = await Self.last(of: downloadProgress, reaching: Int64(bytes.count))
@@ -126,9 +126,9 @@ struct FactsAndTransferIntegrationTests {
     /// with the name `report final.pdf` arrives byte for byte, the proxy sees the request on the authenticated
     /// download path that carries the name, and the server's `Content-Disposition` for that request names
     /// the override, not the upload name (read without Fabric code).
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(1)))
+    @Test(.timeLimit(.minutes(1)))
     func authedContentRepoDownloadWithOverrideNameBehavesAgainstTuwunel() async throws {
-        try await NetFixture.with(variant: InstanceVariant(suite: "net-transfer-named")) { fixture in
+        try await NetFixture.with { fixture in
             // Arrange
             let bytes = Data((0..<20_000).map { UInt8(($0 * 11) % 256) })
             let staged = try RateLimitIntegrationTests.stagedFile(bytes: 0)
@@ -149,7 +149,7 @@ struct FactsAndTransferIntegrationTests {
                 into: DownloadTarget(destination: destination), progress: TransferID(owner: "named-test", part: .thumbnail))
             let seen = try await fixture.proxy.counters().requests
                 .filter { ($0.key.removingPercentEncoding ?? $0.key) == "GET \(namedPath)" }.values.reduce(0, +)
-            let raw = try await fixture.instance.request(RawAdminRequest(method: .get, path: download.path.encoded), as: fixture.alice)
+            let raw = try await fixture.server.request(RawAdminRequest(method: .get, path: download.path.encoded), as: fixture.alice)
                 .requiring(status: 200..<300, path: "named download")
             let disposition = raw.headers["content-disposition"] ?? ""
 
@@ -167,9 +167,9 @@ struct FactsAndTransferIntegrationTests {
     /// A download onto a destination that already holds a file replaces it in place (ES 1.3.8 atomic
     /// rename): the destination holds exactly the server's bytes afterwards and no temporary file is left in
     /// the destination's directory.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(1)))
+    @Test(.timeLimit(.minutes(1)))
     func downloadOntoExistingFileReplacesItAndLeavesNoTemporaryFile() async throws {
-        try await NetFixture.with(variant: InstanceVariant(suite: "net-transfer-replace")) { fixture in
+        try await NetFixture.with { fixture in
             // Arrange
             let bytes = Data((0..<50_000).map { UInt8(($0 * 13) % 256) })
             let staged = try RateLimitIntegrationTests.stagedFile(bytes: 0)
@@ -199,10 +199,10 @@ struct FactsAndTransferIntegrationTests {
     /// A `/sync` body above 4 MiB is collected in `staging/spill/sync.json` of the account (backbone 2.1, DC 6.3
     /// step 3): the answer's body reads from that file byte for byte as the server's proxy sent it, and no
     /// partial file is left behind; a small body stays in memory.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(1)))
+    @Test(.timeLimit(.minutes(1)))
     func largeSyncBodySpillsToTheAccountSpillFile() async throws {
         let root = try TestScratch.newFolder(named: "spill")
-        try await NetFixture.with(variant: InstanceVariant(suite: "net-spill"), spill: .accounts(FabricPaths(root: root))) { fixture in
+        try await NetFixture.with(spill: .accounts(FabricPaths(root: root))) { fixture in
             // Arrange
             let padding = String(repeating: "y", count: 5 * 1_024 * 1_024)
             let small = await netOutcome { () throws(NetworkFailure) in

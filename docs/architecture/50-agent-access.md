@@ -5179,7 +5179,7 @@ struct LeaveConversationToolTests: ToolCaseProvider {
     static let toolCase = ToolCase("leave_conversation", arguments: ["conversation": .room(.scratch)])
 
     /// An approved read-and-send client leaves the plain room; nio sees alice leave once and the operation succeeds.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(5)), arguments: MCPOwner.allCases)
+    @Test(arguments: MCPOwner.allCases)
     func leaveReachesNioOnce(owner: MCPOwner) async throws {
         try await MCPScenario.with(owner: owner) { kit in
             // Arrange
@@ -5197,7 +5197,7 @@ struct LeaveConversationToolTests: ToolCaseProvider {
     }
 
     /// Leaving a room alice is only invited to is refused with `not_in_conversation` and changes nothing at nio.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(5)))
+    @Test
     func leavingAnInvitedRoomIsRefused() async throws {
         try await MCPScenario.with(owner: .agent) { kit in
             // Arrange

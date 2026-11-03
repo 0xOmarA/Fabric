@@ -18,17 +18,15 @@ import Testing
 ///
 /// Every wait is on the sheet's settling (its picture fetches are work it settles on) and the proxy's finished log; the
 /// fetches' 5 s run on a manual clock that never moves.
-@Suite(.reservedServerSlots(1))
+@Suite
 @MainActor
 struct ProviderPictureIntegrationTests {
     /// The variant whose tuwunel answers the legacy media reads.
-    private static func variant(_ suite: String) -> InstanceVariant {
-        InstanceVariant(suite: suite, media: .legacyReadsAllowed)
-    }
+    private static let configuration = ServerConfiguration(media: .legacyReadsAllowed)
 
     /// Uploads the PNG as alice, straight to tuwunel, and returns its content URI.
     private static func uploadIcon(_ env: LoginEnvironment) async throws -> String {
-        let response = try await HarnessHTTP(baseURL: env.instance.baseURL).send(
+        let response = try await HarnessHTTP(baseURL: env.server.serverURL).send(
             RawAdminRequest(method: .post, path: "/_matrix/media/v3/upload", upload: .init(data: generatedPNG(width: 64, height: 64), contentType: "image/png")),
             bearer: env.alice.accessToken
         ).requiring(status: 200..<300, path: "upload")
@@ -63,7 +61,7 @@ struct ProviderPictureIntegrationTests {
     /// The icon served through the proxy is fetched without a token from the unauthenticated thumbnail and leads its
     /// provider's button; the provider with a brand and no icon is not fetched and shows its name alone.
     @Test func iconServedThroughTheProxyIsFetchedWithoutATokenAndBrandDrawsNothing() async throws {
-        try await LoginEnvironment.with(variant: Self.variant("n07-picture")) { @MainActor env in
+        try await LoginEnvironment.with(configuration: Self.configuration) { @MainActor env in
             // Arrange
             let icon = try await Self.uploadIcon(env)
             let mxc = try MxcUri(icon)
@@ -89,7 +87,7 @@ struct ProviderPictureIntegrationTests {
 
     /// Under the `spec-minimum` profile, with the thumbnail answering 404, the button shows the name alone.
     @Test func thumbnailAnswering404UnderSpecMinimumLeavesTheNameAlone() async throws {
-        try await LoginEnvironment.with(variant: Self.variant("n07-picture-404")) { @MainActor env in
+        try await LoginEnvironment.with(configuration: Self.configuration) { @MainActor env in
             // Arrange
             let icon = try await Self.uploadIcon(env)
             try await Self.offerProviders(icon: icon, on: env.proxy)

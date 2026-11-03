@@ -7,7 +7,7 @@ import Testing
 /// milliseconds: the mark taken while a long poll is in flight, so only the next poll can satisfy it. The proxy ends long
 /// polls on its virtual clock and holds their answers until the test releases them, so the test reaches that phase by
 /// the proxy's events, never by reading its log on a clock.
-@Suite(.serialized, .scratchDirectory, .reservedServerSlots(1))
+@Suite(.serialized, .scratchDirectory)
 struct GuestSyncOracleIntegrationTests {
     /// The guest's first long poll is held at the proxy, so it is still in flight when the mark is taken, and is answered
     /// 200 before the oracle runs; the next long poll's answer is held at its first byte, as a slow server would, until

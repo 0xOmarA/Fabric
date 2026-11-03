@@ -17,9 +17,9 @@ struct TypingTests {
     /// Alice's typing command, imported as the owner does, reaches Bob: nio's sync shows her among the room's typers;
     /// her stop then clears her from the list. The proxy saw exactly two typing `PUT`s, both answered 200 (one per
     /// command: the stop is Fabric's request, not only the server's 10 s timeout).
-    @Test(.engineGate(.shared), .reservedServerSlots(1), .timeLimit(.minutes(5)))
+    @Test(.engineGate(.shared), .timeLimit(.minutes(5)))
     func typingBehavesAgainstTuwunel() async throws {
-        try await EngineFixture.with(suite: "w61-typing") { fixture in
+        try await EngineFixture.with { fixture in
             // Arrange
             let bob = try await fixture.keyPeer("bob")
             let room = try await fixture.createRoom(name: "Typing", invite: [bob.account.userID])
