@@ -75,7 +75,7 @@ struct CrashRun: Sendable {
         -> EndedRun
     {
         let rule = CrashScopeRule(name: name, match: .index(k), action: .halt)
-        let world = scenario.device.store.location.root.root
+        let world = scenario.device.store.location.paths.directory
         let doomed = try await CrashPoints.withRules([rule], world: world) { scope async throws -> DoomedRun in
             let started = try await scenario.device.perform(prepared)
             var outcome = started.outcome
