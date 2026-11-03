@@ -8,7 +8,7 @@ import Testing
 struct BenchScriptTests {
     /// On a machine half as fast as the previous milestone's, with every figure over its target, the report still
     /// exits 0 and marks each figure as a work item beside the median of the runs and the previous figure.
-    @Test func benchReportExitsZeroOnASlowerMachineAndMarksWorkItems() throws {
+    @Test func benchReportExitsZeroOnASlowerMachineAndMarksWorkItems() async throws {
         // Arrange
         let fixture = try ReportFixture()
         try fixture.writeMilestone("w13", recordedAt: "2026-10-17T00:00:00Z", medians: ["store.fence": 4_000])
@@ -16,7 +16,7 @@ struct BenchScriptTests {
             of: "store.fence", medians: [8_000, 9_000, 30_000, 8_500, 8_200], target: .init(.median, limit: 5_000))
 
         // Act
-        let result = try fixture.report()
+        let result = try await fixture.report()
 
         // Assert
         #expect(result.status == 0)
@@ -30,7 +30,7 @@ struct BenchScriptTests {
 
     /// A figure exactly 10% worse than the previous milestone and within its target is no work item; one more than
     /// 10% worse is, though the run still passes.
-    @Test func benchReportMarksAWorkItemOnlyAboveTenPercentWorse() throws {
+    @Test func benchReportMarksAWorkItemOnlyAboveTenPercentWorse() async throws {
         // Arrange
         let fixture = try ReportFixture()
         try fixture.writeMilestone("w13", recordedAt: "2026-10-17T00:00:00Z", medians: ["sync.commit": 40_000, "job.chunk": 40_000])
@@ -38,7 +38,7 @@ struct BenchScriptTests {
         try fixture.writeRuns(of: "job.chunk", medians: [44_001])
 
         // Act
-        let result = try fixture.report()
+        let result = try await fixture.report()
 
         // Assert
         #expect(result.status == 0)
@@ -49,7 +49,7 @@ struct BenchScriptTests {
     }
 
     /// The target is held against the statistic it names: a p95 target reads the runs' p95, not their median.
-    @Test func benchReportHoldsTheTargetsStatistic() throws {
+    @Test func benchReportHoldsTheTargetsStatistic() async throws {
         // Arrange
         let fixture = try ReportFixture()
         try fixture.writeRuns(
@@ -57,7 +57,7 @@ struct BenchScriptTests {
             target: .init(.p95, limit: 16_000_000))
 
         // Act
-        let result = try fixture.report()
+        let result = try await fixture.report()
 
         // Assert
         #expect(result.status == 0)
@@ -67,7 +67,7 @@ struct BenchScriptTests {
     }
 
     /// The previous milestone is the host's report with the latest `recordedAt`, whatever its file name says.
-    @Test func benchReportComparesWithTheLatestRecordedMilestone() throws {
+    @Test func benchReportComparesWithTheLatestRecordedMilestone() async throws {
         // Arrange
         let fixture = try ReportFixture()
         try fixture.writeMilestone("z-oldest", recordedAt: "2026-09-01T00:00:00Z", medians: ["store.fence": 1_000])
@@ -75,7 +75,7 @@ struct BenchScriptTests {
         try fixture.writeRuns(of: "store.fence", medians: [2_000])
 
         // Act
-        let result = try fixture.report()
+        let result = try await fixture.report()
 
         // Assert
         #expect(result.status == 0)
@@ -85,14 +85,14 @@ struct BenchScriptTests {
 
     /// `--commit-milestone` writes the aggregated report to `<root>/<host>/<name>.json` with the host, milestone,
     /// time and every scenario's figures, and leaves the earlier milestones alone.
-    @Test func benchCommitMilestoneWritesTheReportUnderTheHostFolder() throws {
+    @Test func benchCommitMilestoneWritesTheReportUnderTheHostFolder() async throws {
         // Arrange
         let fixture = try ReportFixture()
         try fixture.writeMilestone("w13", recordedAt: "2026-10-17T00:00:00Z", medians: ["store.fence": 4_000])
         try fixture.writeRuns(of: "store.fence", medians: [3_000, 3_100, 2_900], target: .init(.median, limit: 5_000))
 
         // Act
-        let result = try fixture.report(extra: ["--commit-milestone", "w14"])
+        let result = try await fixture.report(extra: ["--commit-milestone", "w14"])
         let written = try fixture.milestone("w14")
         let earlier = try fixture.milestone("w13")
 
@@ -107,14 +107,14 @@ struct BenchScriptTests {
     }
 
     /// A milestone is recorded once: naming an existing one is a usage error that leaves the file as it was.
-    @Test func benchCommitMilestoneRefusesAnExistingMilestone() throws {
+    @Test func benchCommitMilestoneRefusesAnExistingMilestone() async throws {
         // Arrange
         let fixture = try ReportFixture()
         try fixture.writeMilestone("w13", recordedAt: "2026-10-17T00:00:00Z", medians: ["store.fence": 4_000])
         try fixture.writeRuns(of: "store.fence", medians: [9_000])
 
         // Act
-        let result = try fixture.report(extra: ["--commit-milestone", "w13"])
+        let result = try await fixture.report(extra: ["--commit-milestone", "w13"])
         let kept = try fixture.milestone("w13")
 
         // Assert
@@ -125,13 +125,13 @@ struct BenchScriptTests {
 
     /// A scenario whose functional check fails (its FabricBench run exits non-zero) fails the report with status
     /// 70 and records no milestone, while the other scenarios' figures are still printed.
-    @Test func benchReportFailsWithSeventyWhenAScenarioFailsAndRecordsNothing() throws {
+    @Test func benchReportFailsWithSeventyWhenAScenarioFailsAndRecordsNothing() async throws {
         // Arrange
         let fixture = try ReportFixture()
         let bench = try fixture.writeBenchStandIn(passing: "store.fence", failing: "e2ee.coldStartZeroDecryptions")
 
         // Act
-        let result = try fixture.run(
+        let result = try await fixture.run(
             arguments: ["--report", "--runs", "2", "--commit-milestone", "w14"], environment: ["FABRIC_BENCH_BIN": bench.path()])
 
         // Assert
@@ -143,7 +143,7 @@ struct BenchScriptTests {
     }
 
     /// Figures a `*ReportTests` suite wrote (here bytes) join the report through `--include`, in their own unit.
-    @Test func benchReportIncludesTheReportSuitesFigures() throws {
+    @Test func benchReportIncludesTheReportSuitesFigures() async throws {
         // Arrange
         let fixture = try ReportFixture()
         try fixture.writeRuns(of: "store.fence", medians: [1_000])
@@ -152,7 +152,7 @@ struct BenchScriptTests {
             .write(to: included.appending(path: "agent.footprint.json"), atomically: true, encoding: .utf8)
 
         // Act
-        let result = try fixture.report(extra: ["--include", included.path(percentEncoded: false)])
+        let result = try await fixture.report(extra: ["--include", included.path(percentEncoded: false)])
 
         // Assert
         #expect(result.status == 0)
@@ -162,7 +162,7 @@ struct BenchScriptTests {
 
     /// A figure of a format version the script does not know is refused with status 70 rather than skipped, even
     /// when it carries every key of format 3.
-    @Test func benchReportRefusesAFigureOfAnotherFormat() throws {
+    @Test func benchReportRefusesAFigureOfAnotherFormat() async throws {
         // Arrange
         let fixture = try ReportFixture()
         try fixture.writeRaw(
@@ -170,7 +170,7 @@ struct BenchScriptTests {
                 of: #""formatVersion": 3"#, with: #""formatVersion": 4"#), named: "future.json")
 
         // Act
-        let result = try fixture.report()
+        let result = try await fixture.report()
 
         // Assert
         #expect(result.status == 70)
@@ -178,13 +178,13 @@ struct BenchScriptTests {
     }
 
     /// The retired gate modes are unknown options now: nothing compares against a baseline or records one.
-    @Test func benchScriptRefusesTheRetiredGateModes() throws {
+    @Test func benchScriptRefusesTheRetiredGateModes() async throws {
         // Arrange
         let script = Tooling.script("bench.sh")
 
         // Act
-        let compare = try Tooling.run(script, arguments: ["--compare"])
-        let record = try Tooling.run(script, arguments: ["--record"])
+        let compare = try await Tooling.run(script, arguments: ["--compare"])
+        let record = try await Tooling.run(script, arguments: ["--record"])
 
         // Assert
         #expect(compare.status == 64)
@@ -194,12 +194,12 @@ struct BenchScriptTests {
     }
 
     /// Unknown options are a usage error.
-    @Test func benchScriptRejectsAnUnknownOption() throws {
+    @Test func benchScriptRejectsAnUnknownOption() async throws {
         // Arrange
         let option = "--frobnicate"
 
         // Act
-        let result = try Tooling.run(Tooling.script("bench.sh"), arguments: [option])
+        let result = try await Tooling.run(Tooling.script("bench.sh"), arguments: [option])
 
         // Assert
         #expect(result.status == 64)
@@ -292,13 +292,13 @@ private struct ReportFixture {
     }
 
     /// Runs `--report` over the fixture's figures, with `extra` arguments.
-    func report(extra: [String] = []) throws -> ProcessResult {
-        try run(arguments: ["--report", "--measurements", figuresURL.path(percentEncoded: false)] + extra, environment: [:])
+    func report(extra: [String] = []) async throws -> ProcessResult {
+        try await run(arguments: ["--report", "--measurements", figuresURL.path(percentEncoded: false)] + extra, environment: [:])
     }
 
     /// Runs `scripts/bench.sh` with `arguments` against the fixture's milestone root and host.
-    func run(arguments: [String], environment: [String: String]) throws -> ProcessResult {
-        try Tooling.run(
+    func run(arguments: [String], environment: [String: String]) async throws -> ProcessResult {
+        try await Tooling.run(
             Tooling.script("bench.sh"), arguments: arguments + ["--reports-root", rootURL.path(percentEncoded: false)],
             environment: ["FABRIC_BENCH_HOST": "test-host", "FABRIC_BENCH_RECORDED_AT": Self.recordedAt].merging(environment) { _, new in new })
     }

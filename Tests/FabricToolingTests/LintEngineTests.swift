@@ -22,16 +22,16 @@ struct LintRoot {
     }
 
     /// Runs `scripts/lint.sh` on this root with `arguments` after `--root`.
-    func lint(_ arguments: [String], environment: [String: String] = [:]) throws -> ProcessResult {
-        try Tooling.run(
+    func lint(_ arguments: [String], environment: [String: String] = [:]) async throws -> ProcessResult {
+        try await Tooling.run(
             Tooling.script("lint.sh"), arguments: ["--root", url.path(percentEncoded: false)] + arguments,
             environment: environment)
     }
 
     /// Runs git in the root with the fixed identity and configuration of ``Tooling/gitIsolation``, failing the
     /// test's setup when git fails.
-    func git(_ arguments: [String]) throws {
-        let result = try Tooling.run(URL(filePath: "/usr/bin/git"), arguments: ["-C", url.path(percentEncoded: false)] + arguments)
+    func git(_ arguments: [String]) async throws {
+        let result = try await Tooling.run(URL(filePath: "/usr/bin/git"), arguments: ["-C", url.path(percentEncoded: false)] + arguments)
         guard result.status == 0 else {
             throw ToolingError.scratchSetupFailed("git \(arguments.joined(separator: " ")): \(result.standardError)")
         }
@@ -97,7 +97,7 @@ struct LintEngineTests {
 
     /// The walk excludes Fixtures folders by their path inside the root, so a root that itself lies in a folder
     /// called Fixtures is still scanned (the former script excluded every file of such a root and printed clean).
-    @Test func lintScansARootThatLiesInsideAFixturesFolder() throws {
+    @Test func lintScansARootThatLiesInsideAFixturesFolder() async throws {
         // Arrange
         let root = LintRoot(
             url: try Tooling.makeScratchDirectory().appending(path: "Fixtures/root", directoryHint: .isDirectory))
@@ -105,7 +105,7 @@ struct LintEngineTests {
         try root.write("Sources/FabricCore/Fixtures/Skipped.swift", "func skipped() { print(\"x\") }\n")
 
         // Act
-        let result = try root.lint(["--rules", "L4"])
+        let result = try await root.lint(["--rules", "L4"])
 
         // Assert
         #expect(result.status == 1)
@@ -117,13 +117,13 @@ struct LintEngineTests {
 
     /// A rule that examined no file while the folder it guards holds Swift files has proved nothing, so the run
     /// ends with the internal-error status instead of clean.
-    @Test func lintRefusesARuleThatExaminedNoFileWhileItsFolderHoldsSwiftFiles() throws {
+    @Test func lintRefusesARuleThatExaminedNoFileWhileItsFolderHoldsSwiftFiles() async throws {
         // Arrange
         let root = try LintRoot.make()
         try root.write("Sources/FabricCore/Plain.swift", "/// Nothing.\nstruct Plain {}\n")
 
         // Act
-        let result = try root.lint(["--rules", "L90", "--rule-dir", Self.fixtureRules.path(percentEncoded: false)])
+        let result = try await root.lint(["--rules", "L90", "--rule-dir", Self.fixtureRules.path(percentEncoded: false)])
 
         // Assert
         #expect(result.status == 70)
@@ -133,7 +133,7 @@ struct LintEngineTests {
 
     /// Findings print in the order of the former script whichever worker read the file: each check of a rule
     /// goes over every file in path order before the next check starts.
-    @Test func lintPrintsEachCheckOverEveryFileInPathOrderBeforeTheNextCheck() throws {
+    @Test func lintPrintsEachCheckOverEveryFileInPathOrderBeforeTheNextCheck() async throws {
         // Arrange
         let root = try LintRoot.make()
         let names = (10..<22).map { "File\($0)" }
@@ -147,7 +147,7 @@ struct LintEngineTests {
             + names.map { "L4 Sources/FabricCore/\($0).swift:2: \(dateMessage)\n" }.joined()
 
         // Act
-        let result = try root.lint(["--rules", "L4"])
+        let result = try await root.lint(["--rules", "L4"])
 
         // Assert
         #expect(result.status == 1)
@@ -158,7 +158,7 @@ struct LintEngineTests {
     /// Allowlist and debt entries lift findings by path and symbol; an entry without a reason, a stale entry and a
     /// folder entry for a rule of files are findings of the rule.
     @Test(arguments: ListCase.all)
-    func listMechanicsDecideEachCase(listCase: ListCase) throws {
+    func listMechanicsDecideEachCase(listCase: ListCase) async throws {
         // Arrange
         let root = try LintRoot.make()
         try root.write("Sources/FabricCore/A.swift", "forbiddenCall(alpha)\nforbiddenCall(beta)\n")
@@ -167,7 +167,7 @@ struct LintEngineTests {
         if let debt = listCase.debt { try root.write("scripts/debt/L91.txt", debt) }
 
         // Act
-        let result = try root.lint(["--rules", "L91", "--rule-dir", Self.fixtureRules.path(percentEncoded: false)])
+        let result = try await root.lint(["--rules", "L91", "--rule-dir", Self.fixtureRules.path(percentEncoded: false)])
 
         // Assert
         #expect(result.standardOutput == listCase.output)
@@ -176,21 +176,21 @@ struct LintEngineTests {
 
     /// `--gate` compares the debt list with the base revision: an entry the base does not have is a finding, so
     /// debt only shrinks; an entry the base has stays lifted.
-    @Test func gateRefusesADebtEntryTheBaseDoesNotHave() throws {
+    @Test func gateRefusesADebtEntryTheBaseDoesNotHave() async throws {
         // Arrange
         let root = try LintRoot.make()
         try root.write("Sources/FabricCore/A.swift", "forbiddenCall(alpha)\n")
         try root.write("scripts/debt/L91.txt", "Sources/FabricCore/A.swift  # converted by package X\n")
-        try root.git(["init", "-q", "-b", "develop"])
-        try root.git(["add", "-A"])
-        try root.git(["commit", "-q", "-m", "base"])
+        try await root.git(["init", "-q", "-b", "develop"])
+        try await root.git(["add", "-A"])
+        try await root.git(["commit", "-q", "-m", "base"])
         try root.write("Sources/FabricCore/B.swift", "forbiddenCall(beta)\n")
         try root.write(
             "scripts/debt/L91.txt",
             "Sources/FabricCore/A.swift  # converted by package X\nSources/FabricCore/B.swift  # converted by package Y\n")
 
         // Act
-        let result = try root.lint([
+        let result = try await root.lint([
             "--rules", "L91", "--rule-dir", Self.fixtureRules.path(percentEncoded: false), "--gate", "--base", "develop",
         ])
 
@@ -204,21 +204,21 @@ struct LintEngineTests {
 
     /// `--changed` hands per-file rules only the files that differ from the base's merge base, untracked ones
     /// included; an unchanged file with the same violation is not read.
-    @Test func changedScanReadsOnlyTheFilesThatDifferFromTheBase() throws {
+    @Test func changedScanReadsOnlyTheFilesThatDifferFromTheBase() async throws {
         // Arrange
         let root = try LintRoot.make()
         try root.write("Sources/FabricCore/A.swift", "func a() { print(1) }\n")
         try root.write("Sources/FabricCore/B.swift", "func b() { print(2) }\n")
-        try root.git(["init", "-q", "-b", "develop"])
-        try root.git(["add", "-A"])
-        try root.git(["commit", "-q", "-m", "base"])
-        try root.git(["checkout", "-q", "-b", "work"])
+        try await root.git(["init", "-q", "-b", "develop"])
+        try await root.git(["add", "-A"])
+        try await root.git(["commit", "-q", "-m", "base"])
+        try await root.git(["checkout", "-q", "-b", "work"])
         try root.write("Sources/FabricCore/B.swift", "func b() {\n    print(3)\n}\n")
         try root.write("Sources/FabricCore/C.swift", "func c() { print(4) }\n")
         let message = "forbidden logging call, use os.Logger through Log (BB 7)"
 
         // Act
-        let result = try root.lint(["--rules", "L4", "--changed", "--base", "develop"])
+        let result = try await root.lint(["--rules", "L4", "--changed", "--base", "develop"])
 
         // Assert
         #expect(

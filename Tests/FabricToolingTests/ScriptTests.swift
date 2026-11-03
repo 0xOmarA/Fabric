@@ -6,59 +6,68 @@ import Testing
 @Suite(.scratchDirectory)
 struct TestRunnerScriptTests {
     /// A missing tuwunel binary stops the runner in preflight, before lint or any build starts, and names the
-    /// path.
+    /// path. Runs in a `RunnerStandIns` repository, so no lock, sweep or tool of the real checkout is touched.
     @Test("testScriptFailsWhenAToolIsMissing")
-    func runnerScriptFailsNamingTheMissingTuwunel() throws {
+    func runnerScriptFailsNamingTheMissingTuwunel() async throws {
         // Arrange
-        let environment = ["FABRIC_TUWUNEL": "/nonexistent/tuwunel"]
+        let repository = try await RunnerStandIns.make()
+        let environment = repository.environment.merging(["FABRIC_TUWUNEL": "/nonexistent/tuwunel"]) { _, new in new }
 
         // Act
-        let result = try Tooling.run(
-            Tooling.script("test.sh"), arguments: ["unit"], environment: environment)
+        let result = try await Tooling.run(repository.runner, arguments: ["unit"], environment: environment)
 
         // Assert
         #expect(result.status == 1)
         #expect(result.standardError.contains("test.sh: tuwunel is missing or does not run: /nonexistent/tuwunel"))
         #expect(!result.standardError.contains("lint"))
+        #expect(try repository.lines(of: repository.lintLog).isEmpty)
+        #expect(try repository.lines(of: repository.swiftLog).isEmpty)
     }
 
     /// A Python without the interop modules fails the preflight naming the first missing module, never a
-    /// silent skip.
-    @Test func runnerScriptFailsNamingAMissingPythonModule() throws {
+    /// silent skip, and nothing runs after it. The stand-in Python lacks only `nio`.
+    @Test func runnerScriptFailsNamingAMissingPythonModule() async throws {
         // Arrange
-        let environment = ["FABRIC_PYTHON": "/usr/bin/python3"]
+        let repository = try await RunnerStandIns.make()
+        let python = repository.scratch.appending(path: "python-without-nio")
+        try "#!/bin/sh\n[ \"$2\" = \"import nio\" ] && exit 1\nexit 0\n".write(to: python, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: python.path(percentEncoded: false))
+        let environment = repository.environment.merging(["FABRIC_PYTHON": python.path(percentEncoded: false)]) { _, new in new }
 
         // Act
-        let result = try Tooling.run(
-            Tooling.script("test.sh"), arguments: ["unit"], environment: environment)
+        let result = try await Tooling.run(repository.runner, arguments: ["unit"], environment: environment)
 
         // Assert
         #expect(result.status == 1)
-        #expect(result.standardError.contains("test.sh: python module nio is missing in /usr/bin/python3"))
+        #expect(result.standardError.contains("test.sh: python module nio is missing in \(python.path(percentEncoded: false))"))
+        #expect(try repository.lines(of: repository.lintLog).isEmpty)
+        #expect(try repository.lines(of: repository.swiftLog).isEmpty)
     }
 
-    /// A missing interpreter fails the preflight with its path.
-    @Test func runnerScriptFailsNamingAMissingPython() throws {
+    /// A missing interpreter fails the preflight with its path, and nothing runs after it.
+    @Test func runnerScriptFailsNamingAMissingPython() async throws {
         // Arrange
-        let environment = ["FABRIC_PYTHON": "/nonexistent/python"]
+        let repository = try await RunnerStandIns.make()
+        let environment = repository.environment.merging(["FABRIC_PYTHON": "/nonexistent/python"]) { _, new in new }
 
         // Act
-        let result = try Tooling.run(
-            Tooling.script("test.sh"), arguments: ["unit"], environment: environment)
+        let result = try await Tooling.run(repository.runner, arguments: ["unit"], environment: environment)
 
         // Assert
         #expect(result.status == 1)
         #expect(result.standardError.contains("test.sh: python is missing: /nonexistent/python"))
+        #expect(try repository.lines(of: repository.lintLog).isEmpty)
+        #expect(try repository.lines(of: repository.swiftLog).isEmpty)
     }
 
     /// Opt-in suites (here the platform suite, which changes settings of this Mac) never start without an
     /// explicit `--opt-in`.
-    @Test func runnerScriptRefusesAnOptInSuiteWithoutTheFlag() throws {
+    @Test func runnerScriptRefusesAnOptInSuiteWithoutTheFlag() async throws {
         // Arrange
         let suite = "platform"
 
         // Act
-        let result = try Tooling.run(Tooling.script("test.sh"), arguments: [suite])
+        let result = try await Tooling.run(Tooling.script("test.sh"), arguments: [suite])
 
         // Assert
         #expect(result.status == 1)
@@ -67,12 +76,12 @@ struct TestRunnerScriptTests {
     }
 
     /// A mistyped suite name is an error, not an empty run that reports success.
-    @Test func runnerScriptRefusesAnUnknownSuite() throws {
+    @Test func runnerScriptRefusesAnUnknownSuite() async throws {
         // Arrange
         let suite = "everything"
 
         // Act
-        let result = try Tooling.run(Tooling.script("test.sh"), arguments: [suite])
+        let result = try await Tooling.run(Tooling.script("test.sh"), arguments: [suite])
 
         // Assert
         #expect(result.status == 1)
@@ -81,7 +90,7 @@ struct TestRunnerScriptTests {
 
     /// The dispatch-only subcommands hand their arguments to the script owned by a later package and run
     /// nothing else.
-    @Test func runnerScriptDispatchesProfilingToItsScriptWhenPresent() throws {
+    @Test func runnerScriptDispatchesProfilingToItsScriptWhenPresent() async throws {
         // Arrange
         let scratch = try Tooling.makeScratchDirectory()
         defer { try? FileManager.default.removeItem(at: scratch) }
@@ -94,7 +103,7 @@ struct TestRunnerScriptTests {
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: standURL.path())
 
         // Act
-        let result = try Tooling.run(copy.appending(path: "test.sh"), arguments: ["gui-notify"])
+        let result = try await Tooling.run(copy.appending(path: "test.sh"), arguments: ["gui-notify"])
 
         // Assert
         #expect(result.status == 0)
@@ -104,7 +113,7 @@ struct TestRunnerScriptTests {
     /// A `--filter` narrows `swift test` suites only: each dispatch-only subcommand refuses one instead of dropping
     /// it and running everything, and its script never starts.
     @Test(arguments: ["profile", "gui-automation", "gui-notify"])
-    func runnerScriptRefusesAFilterForADispatchOnlySubcommand(subcommand: String) throws {
+    func runnerScriptRefusesAFilterForADispatchOnlySubcommand(subcommand: String) async throws {
         // Arrange
         let scratch = try Tooling.makeScratchDirectory()
         defer { try? FileManager.default.removeItem(at: scratch) }
@@ -119,7 +128,7 @@ struct TestRunnerScriptTests {
         }
 
         // Act
-        let result = try Tooling.run(copy.appending(path: "test.sh"), arguments: [subcommand, "--", "--filter", "agentIdleSoak"])
+        let result = try await Tooling.run(copy.appending(path: "test.sh"), arguments: [subcommand, "--", "--filter", "agentIdleSoak"])
 
         // Assert
         #expect(result.status == 1)
@@ -127,8 +136,38 @@ struct TestRunnerScriptTests {
         #expect(!result.standardOutput.contains("dispatched with"))
     }
 
+    /// `--print-calls` is a dry run: a subcommand that runs more than `swift test` refuses it before anything
+    /// starts. A dispatch-only subcommand's script (a stand-in that records every start) never runs, and bench, the
+    /// opted-in platform suite and admit neither lint, build, test, bench nor assemble a driver.
+    @Test(arguments: [["gui-notify"], ["profile"], ["bench"], ["platform", "--opt-in"], ["admit"]])
+    func runnerScriptRefusesPrintCallsForASubcommandThatRunsMoreThanSwiftTest(invocation: [String]) async throws {
+        // Arrange
+        let repository = try await RunnerStandIns.make()
+        let dispatchLog = repository.scratch.appending(path: "dispatch.log")
+        let scripts = repository.runner.deletingLastPathComponent()
+        for name in ["profile.sh", "gui-automation.sh"] {
+            let standURL = scripts.appending(path: name)
+            try "#!/bin/sh\necho \"\(name) $*\" >> \"$DISPATCH_LOG\"\n".write(to: standURL, atomically: true, encoding: .utf8)
+            try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: standURL.path())
+        }
+        let environment = repository.environment.merging(["DISPATCH_LOG": dispatchLog.path(percentEncoded: false)]) { _, new in new }
+
+        // Act
+        let result = try await Tooling.run(repository.runner, arguments: invocation + ["--print-calls"], environment: environment)
+
+        // Assert
+        #expect(result.status == 1)
+        #expect(result.standardError.contains(
+            "--print-calls prints the swift test calls of a suite; \(invocation[0]) selects or starts more than that"))
+        #expect(try repository.lines(of: dispatchLog).isEmpty)
+        #expect(try repository.lines(of: repository.swiftLog).isEmpty)
+        #expect(try repository.lines(of: repository.lintLog).isEmpty)
+        #expect(try repository.lines(of: repository.benchLog).isEmpty)
+        #expect(try repository.lines(of: repository.bundleLog).isEmpty)
+    }
+
     /// A dispatch target that a later package has not delivered yet fails with the script's name.
-    @Test func runnerScriptReportsADispatchTargetThatDoesNotExistYet() throws {
+    @Test func runnerScriptReportsADispatchTargetThatDoesNotExistYet() async throws {
         // Arrange
         let scratch = try Tooling.makeScratchDirectory()
         defer { try? FileManager.default.removeItem(at: scratch) }
@@ -137,7 +176,7 @@ struct TestRunnerScriptTests {
         try FileManager.default.copyItem(at: Tooling.script("test.sh"), to: copy.appending(path: "test.sh"))
 
         // Act
-        let result = try Tooling.run(copy.appending(path: "test.sh"), arguments: ["profile"])
+        let result = try await Tooling.run(copy.appending(path: "test.sh"), arguments: ["profile"])
 
         // Assert
         #expect(result.status == 1)
@@ -161,17 +200,17 @@ struct FetchWebRTCScriptTests {
     }
 
     /// Zips a one-file framework folder and records the archive digest, so the script can be pointed at it.
-    private func makeArchive() throws -> FakeArchive {
+    private func makeArchive() async throws -> FakeArchive {
         let scratch = try Tooling.makeScratchDirectory()
         let payload = scratch.appending(path: "payload/WebRTC.xcframework", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: payload, withIntermediateDirectories: true)
         try "fake framework".write(to: payload.appending(path: "Info.plist"), atomically: true, encoding: .utf8)
         let archive = scratch.appending(path: "WebRTC.xcframework.zip")
-        let zip = try Tooling.run(
+        let zip = try await Tooling.run(
             URL(filePath: "/usr/bin/zip"), arguments: ["-q", "-r", archive.path(), "WebRTC.xcframework"],
             currentDirectory: scratch.appending(path: "payload"))
         #expect(zip.status == 0)
-        let digest = try Tooling.run(URL(filePath: "/usr/bin/shasum"), arguments: ["-a", "256", archive.path()])
+        let digest = try await Tooling.run(URL(filePath: "/usr/bin/shasum"), arguments: ["-a", "256", archive.path()])
         let sha256 = String(digest.standardOutput.prefix(64))
         return FakeArchive(
             scratch: scratch, url: archive.absoluteString, sha256: sha256,
@@ -189,14 +228,14 @@ struct FetchWebRTCScriptTests {
 
     /// A tampered or truncated archive is never unpacked: the digest check runs before anything lands in the
     /// destination.
-    @Test func fetchFailsAndInstallsNothingWhenTheHashDoesNotMatch() throws {
+    @Test func fetchFailsAndInstallsNothingWhenTheHashDoesNotMatch() async throws {
         // Arrange
-        let archive = try makeArchive()
+        let archive = try await makeArchive()
         defer { try? FileManager.default.removeItem(at: archive.scratch) }
         let wrong = String(repeating: "0", count: 64)
 
         // Act
-        let result = try Tooling.run(
+        let result = try await Tooling.run(
             Tooling.script("fetch-webrtc.sh"), environment: environment(for: archive, sha256: wrong))
 
         // Assert
@@ -208,13 +247,13 @@ struct FetchWebRTCScriptTests {
     }
 
     /// The happy path installs the unpacked framework into the destination folder.
-    @Test func fetchInstallsTheFrameworkWhenTheHashMatches() throws {
+    @Test func fetchInstallsTheFrameworkWhenTheHashMatches() async throws {
         // Arrange
-        let archive = try makeArchive()
+        let archive = try await makeArchive()
         defer { try? FileManager.default.removeItem(at: archive.scratch) }
 
         // Act
-        let result = try Tooling.run(
+        let result = try await Tooling.run(
             Tooling.script("fetch-webrtc.sh"), environment: environment(for: archive, sha256: archive.sha256))
         let installed = try String(
             contentsOf: archive.destination.appending(path: "WebRTC.xcframework/Info.plist"), encoding: .utf8)
@@ -225,16 +264,16 @@ struct FetchWebRTCScriptTests {
     }
 
     /// An installed framework makes the script a silent no-op, with no download and no digest check.
-    @Test func fetchDoesNothingWhenTheFrameworkIsAlreadyPresent() throws {
+    @Test func fetchDoesNothingWhenTheFrameworkIsAlreadyPresent() async throws {
         // Arrange
-        let archive = try makeArchive()
+        let archive = try await makeArchive()
         defer { try? FileManager.default.removeItem(at: archive.scratch) }
         let present = archive.destination.appending(path: "WebRTC.xcframework", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: present, withIntermediateDirectories: true)
         let wrong = String(repeating: "0", count: 64)
 
         // Act
-        let result = try Tooling.run(
+        let result = try await Tooling.run(
             Tooling.script("fetch-webrtc.sh"), environment: environment(for: archive, sha256: wrong))
 
         // Assert
@@ -243,15 +282,15 @@ struct FetchWebRTCScriptTests {
     }
 
     /// A failed download exits non-zero and leaves the destination without a framework.
-    @Test func fetchFailsWhenTheArchiveCannotBeDownloaded() throws {
+    @Test func fetchFailsWhenTheArchiveCannotBeDownloaded() async throws {
         // Arrange
-        let archive = try makeArchive()
+        let archive = try await makeArchive()
         defer { try? FileManager.default.removeItem(at: archive.scratch) }
         var settings = environment(for: archive, sha256: archive.sha256)
         settings["FABRIC_WEBRTC_URL"] = "file:///nonexistent/WebRTC.zip"
 
         // Act
-        let result = try Tooling.run(Tooling.script("fetch-webrtc.sh"), environment: settings)
+        let result = try await Tooling.run(Tooling.script("fetch-webrtc.sh"), environment: settings)
 
         // Assert
         #expect(result.status != 0)

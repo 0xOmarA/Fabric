@@ -14,13 +14,13 @@ struct ProxyUnitCheckTests {
 
     /// Every check of the module passes, and the module ran as many checks as it holds.
     @Test(arguments: ProxyCheckModule.allCases)
-    func proxyCheckModulePassesEveryCheck(module: ProxyCheckModule) throws {
+    func proxyCheckModulePassesEveryCheck(module: ProxyCheckModule) async throws {
         // Arrange
         let python = Tooling.repositoryRoot.appending(path: ".tools/venv/bin/python")
         let folder = Self.proxyFolder.path(percentEncoded: false)
 
         // Act
-        let result = try Tooling.run(
+        let result = try await Tooling.run(
             python, arguments: ["-I", "-B", "-m", "unittest", "discover", "-s", folder, "-t", folder, "-p", "\(module.rawValue).py"])
 
         // Assert
