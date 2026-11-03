@@ -22,8 +22,11 @@ import Foundation
 ///   own manual clocks (`--clock manual`) and their own crash scope bound to the rig root. They share the root's files
 ///   (`registry.sqlite`, the account stores, the keychain file, the notification center), as processes do, and their
 ///   role locks exclude each other as processes' do.
-/// - The rig's teardown abandons every member still running (`RigHost.abandon()`), so none is left behind, then shuts
-///   the server down.
+/// - `time` (`RigTime`) moves the members' clocks and the server's as one timeline (`advance(by:)`, `sleepMachine(for:)`,
+///   `advance(member:by:)`, `settle()`) and fails the rig on work after a settle and before the next stimulus; a member
+///   launched later starts its clocks at the rig machine's elapsed time.
+/// - The rig's teardown concludes the self-check, abandons every member still running (`RigHost.abandon()`), so none
+///   is left behind, then shuts the server down.
 ///
 /// ```swift
 /// try await HostRig.with(named: "handover") { rig in
