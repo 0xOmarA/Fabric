@@ -288,9 +288,14 @@ final class RigHost: HostEndpoint {
     /// a request on the wire, a standby on `app.lock`, a lease waiting for another holder's `owner.lock`). A local
     /// external wait (a keychain lane, a lease's first lock attempt) ends on its own and makes the member busy again, so
     /// a member is not settled while one runs; once it is, it does nothing more without a stimulus, which is what
-    /// `pause()` needs. Throws `HarnessFailure.cancelled` when the calling task is cancelled before it settles.
+    /// `pause()` needs. Throws `HarnessFailure.cancelled` when the calling task is cancelled before it settles. The wait
+    /// is a pending wait of the test ("<member> to settle"), so a local wait that never ends is named in a hang report.
     func settle() async throws {
-        guard case .reached = await time.activity.quiescent(waitingOnlyOn: HostQuiescence.outsideWaits) else {
+        let activity = time.activity
+        let end = await PendingWaits.shared.awaiting("\(name) to settle") {
+            await activity.quiescent(waitingOnlyOn: HostQuiescence.outsideWaits)
+        }
+        guard case .reached = end else {
             throw HarnessFailure.cancelled(what: "\(name) to settle")
         }
     }
