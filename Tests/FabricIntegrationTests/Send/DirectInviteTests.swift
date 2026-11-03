@@ -11,9 +11,10 @@ import Foundation
 import Testing
 
 /// A direct invite stays direct once accepted (DC 9.5; spec "Direct Messaging": the invitee's client records the
-/// room in `m.direct` too): nio invites Alice with `is_direct`, and whether Fabric accepts it or another client of
-/// Alice's does, Fabric lists the room under the inviter in `m.direct` on tuwunel, its summary stays direct, and the
-/// lookup half of `openDM(inviter)` finds the room instead of creating a second chat.
+/// room in `m.direct` too): nio invites Alice with `is_direct`, Fabric accepts it, lists the room under the inviter in
+/// `m.direct` on tuwunel, its summary stays direct, and the lookup half of `openDM(inviter)` finds the room instead of
+/// creating a second chat. The invite another client of Alice's accepts is FabricSyncTests'
+/// `DirectInviteJoinFromSyncTests`, on scripted answers.
 @Suite(.scratchDirectory)
 struct DirectInviteTests {
     /// Fabric accepts the direct invite through `sync.membership`; the join's recording queues the `m.direct` edit.
@@ -32,37 +33,6 @@ struct DirectInviteTests {
             let found = try await owner.running { _ in
                 let join = try await owner.submit(MembershipCommand(room: room, action: .join(via: [])), lane: .serial(.room(room)))
                 _ = try await owner.settled(join, "the join settles", timeout: .seconds(90))
-                return try await owner.awaitListedDirect(room, with: bob.account.userID)
-            }
-            let directness = try await owner.read { snapshot throws(StoreFailure) in try DirectProbes.directness(of: room, snapshot) }
-            await owner.release()
-            let direct = try await fixture.accountData("m.direct")
-            await bob.stop()
-
-            // Assert
-            #expect(invited == DirectProbes.direct)
-            #expect(direct[bob.account.userID.rawValue] == [.string(room.rawValue)])
-            #expect(directness == DirectProbes.direct)
-            #expect(found == .existing(room))
-        }
-    }
-
-    /// Another client of Alice's accepts the direct invite while Fabric syncs; the applier sees the join replace the
-    /// invite and queues the same `m.direct` edit.
-    @Test(.engineGate(.shared), .timeLimit(.minutes(5)))
-    func directInviteAcceptedElsewhereIsListedFromSync() async throws {
-        try await EngineFixture.with { fixture in
-            // Arrange
-            let bob = try await fixture.peer("bob")
-            let room = try await bob.createDirectRoom(inviting: fixture.alice)
-            let setup = SendSetup(fixture, temporary: try TestScratch.newFolder(named: "plain"))
-            let owner = try await SendOwner.acquire(fixture, setup: setup)
-            try await owner.settle(prefix: "e2ee.uploadKeys")
-            let invited = try await owner.awaitDirectInvite(room)
-
-            // Act
-            let found = try await owner.running { _ in
-                try await fixture.join(room)
                 return try await owner.awaitListedDirect(room, with: bob.account.userID)
             }
             let directness = try await owner.read { snapshot throws(StoreFailure) in try DirectProbes.directness(of: room, snapshot) }
