@@ -9,7 +9,7 @@ import Testing
 
 /// The pagination controller against a scripted homeserver (DC 7.4): targets, budget, single flight, the
 /// progress rule, failures and stale pages. The scripted server is a weaker oracle (written by Fabric's
-/// authors); `PaginationIntegrationTests` checks the same rules against tuwunel.
+/// authors); `PaginationContractTests` checks what they depend on in tuwunel's answers.
 @Suite(.serialized, .scratchDirectory)
 struct PaginationControllerTests {
     /// A visible gap is paged backward until enough rows were added: one page of 50 satisfies a target of 30,
