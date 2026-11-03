@@ -19,9 +19,9 @@ struct MembershipActionTests {
     /// another room `leave` applies Alice's `left` membership and tuwunel's member event states `leave`, then
     /// `forget` succeeds, tuwunel stops listing the room in a sync that includes left rooms, and the room waits for
     /// the compaction job's deletion.
-    @Test(.engineGate(.shared), .reservedServerSlots(1), .timeLimit(.minutes(5)))
+    @Test(.engineGate(.shared), .timeLimit(.minutes(5)))
     func leavingBehavesAgainstTuwunel() async throws {
-        try await EngineFixture.with(suite: "w71-leave-forget") { fixture in
+        try await EngineFixture.with { fixture in
             // Arrange
             let bob = try await fixture.peer("bob")
             let room = try await fixture.createRoom(name: "Leaving", encrypted: false, invite: [bob.account.userID])
@@ -76,12 +76,12 @@ struct MembershipActionTests {
     /// showing Bob banned, or after the observation deadline by the member event read back), sync stores Bob's
     /// `ban`, and tuwunel's member event states it; the unban that follows leaves both `leave`.
     @Test(
-        .engineGate(.shared), .reservedServerSlots(1), .timeLimit(.minutes(5)),
+        .engineGate(.shared), .timeLimit(.minutes(5)),
         .disabled(
             if: HarnessEnvironment.current.profileSweep.runs(.lazyEverywhere),
             "its oracle is Bob's stored member event, which a lazy server leaves out of `state_after` while Bob sends nothing"))
     func banThenUnbanBehavesAgainstTuwunel() async throws {
-        try await EngineFixture.with(suite: "w71-ban") { fixture in
+        try await EngineFixture.with { fixture in
             // Arrange
             let bob = try await fixture.peer("bob")
             let room = try await fixture.createRoom(name: "Banning", encrypted: false, invite: [bob.account.userID])
@@ -125,9 +125,9 @@ struct MembershipActionTests {
     /// shows Alice's own membership `knocked` as soon as the server answered, and the intent is confirmed by that
     /// stored membership, never by the observation deadline's read-back of the member event (Alice's user is not
     /// interned in a store that never synced the room); Bob sees her `knock`.
-    @Test(.engineGate(.shared), .reservedServerSlots(1), .timeLimit(.minutes(5)))
+    @Test(.engineGate(.shared), .timeLimit(.minutes(5)))
     func knockOnAKnockRoomIsAppliedAndConfirmed() async throws {
-        try await EngineFixture.with(suite: "w71-knock") { fixture in
+        try await EngineFixture.with { fixture in
             // Arrange
             let bob = try await fixture.peer("bob")
             let room = try await fixture.knockRoom(by: bob.account)
@@ -158,9 +158,9 @@ struct MembershipActionTests {
 
     /// The same knock refused with `M_FORBIDDEN` by a scripted server: the member event read back does not state
     /// `knock`, so the refusal stands, the intent fails, and the store never shows Alice knocked.
-    @Test(.engineGate(.shared), .reservedServerSlots(1), .timeLimit(.minutes(5)))
+    @Test(.engineGate(.shared), .timeLimit(.minutes(5)))
     func knockRefusedWithForbiddenFailsAndRecordsNothing() async throws {
-        try await EngineFixture.with(suite: "w71-knock-refused") { fixture in
+        try await EngineFixture.with { fixture in
             // Arrange
             let bob = try await fixture.peer("bob")
             let room = try await fixture.knockRoom(by: bob.account)
@@ -273,7 +273,7 @@ private enum MemberCodeProbe: StoreQuery {
 extension EngineFixture {
     /// `user`'s `m.room.member` membership in `room` as `viewer` reads it from tuwunel, or `nil` when there is none.
     func membership(of user: UserId, in room: RoomId, as viewer: TestAccount) async throws -> String? {
-        let response = try await net.instance.request(
+        let response = try await net.server.request(
             RawAdminRequest(method: .get, path: "/_matrix/client/v3/rooms/\(room.rawValue)/state/m.room.member/\(user.rawValue)"), as: viewer)
         guard response.status != 404 else {
             return nil
@@ -284,7 +284,7 @@ extension EngineFixture {
     /// The rooms an initial sync that includes left rooms lists in `rooms.leave` for Alice; a forgotten room is not
     /// among them.
     func leftRoomsInSync() async throws -> Set<String> {
-        let response = try await net.instance.request(
+        let response = try await net.server.request(
             RawAdminRequest(method: .get, path: "/_matrix/client/v3/sync", query: ["filter": #"{"room":{"include_leave":true}}"#, "timeout": "0"]),
             as: net.alice
         ).requiring(status: 200..<300, path: "sync")
@@ -299,7 +299,7 @@ extension EngineFixture {
         let body: JSONValue = [
             "name": "Knocking", "initial_state": [["type": "m.room.join_rules", "state_key": "", "content": ["join_rule": "knock"]]],
         ]
-        let response = try await net.instance.request(RawAdminRequest(method: .post, path: "/_matrix/client/v3/createRoom", body: body), as: creator)
+        let response = try await net.server.request(RawAdminRequest(method: .post, path: "/_matrix/client/v3/createRoom", body: body), as: creator)
             .requiring(status: 200..<300, path: "createRoom")
         return try RoomId(try response.document().root.decode(String.self, at: "room_id"))
     }

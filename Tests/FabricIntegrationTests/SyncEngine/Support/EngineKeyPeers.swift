@@ -9,21 +9,21 @@ import Foundation
 extension EngineFixture {
     /// Registers another user and starts a nio peer for them with the key-delivery extensions.
     func keyPeer(_ prefix: String) async throws -> NioPeer {
-        try await keyPeer(account: try await net.instance.registerUser(prefix: prefix))
+        try await keyPeer(account: try await net.server.registerUser(prefix: prefix))
     }
 
     /// Starts a nio peer as `account` with the key-delivery extensions.
     func keyPeer(account: TestAccount) async throws -> NioPeer {
         let peers = HarnessEnvironment.current.peersDirectory
         return try await NioPeer.start(
-            account: account, homeserver: net.instance.baseURL,
+            account: account, homeserver: net.server.serverURL,
             extensions: [peers.appending(path: "sync", directoryHint: .isDirectory), peers.appending(path: "EI", directoryHint: .isDirectory)])
     }
 
     /// Logs Alice in again on the server: a second device of her account, which a nio peer can drive.
     func aliceSecondDevice() async throws -> TestAccount {
         let alice = net.alice
-        let login = try await net.instance.request(
+        let login = try await net.server.request(
             RawAdminRequest(
                 method: .post, path: "/_matrix/client/v3/login",
                 body: [
@@ -41,7 +41,7 @@ extension EngineFixture {
     /// of her engine would receive, with the same to-device events, which tuwunel deletes only once a later `since`
     /// acknowledges them.
     func directSync(after since: SyncToken) async throws -> JSONDocument {
-        let response = try await net.instance.request(
+        let response = try await net.server.request(
             RawAdminRequest(method: .get, path: "/_matrix/client/v3/sync", query: ["since": since.rawValue, "timeout": "0"]), as: net.alice
         ).requiring(status: 200..<300, path: "sync")
         return try response.document()

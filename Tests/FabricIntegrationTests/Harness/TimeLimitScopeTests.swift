@@ -3,29 +3,26 @@ import FabricTestScratchTesting
 import Foundation
 import Testing
 
-/// What a test's time limit measures (ES 1.13.1): only the test's own run. The shared waits a test makes before its
-/// work (a server slot of the pool, the engine gate that crash tests hold for minutes) happen in the scope Swift
-/// Testing runs once per test function, outside the limit of each case, through the `reservedServerSlots` and
-/// `engineGate` traits; a timed scenario that lacks them fails at once with a failure that says so, instead of
-/// waiting inside its limit until the limit runs out.
+/// What a test's time limit measures (ES 1.13.1): only the test's own run. The shared wait a test makes before its
+/// work (the engine gate that crash tests hold for minutes) happens in the scope Swift Testing runs once per test
+/// function, outside the limit of each case, through the `engineGate` trait; a scenario that lacks it fails at once
+/// with a failure that says so, instead of waiting inside its limit until the limit runs out. Servers need no such
+/// wait: a scenario's server is a tenant of a shared one (`ServerFarm`), which takes no slot.
 @Suite(.scratchDirectory)
 struct TimeLimitScopeTests {
-    /// Both traits scope the test function as a whole and never a single case: Swift Testing runs a case's scope
-    /// inside the case's time limit, so a wait there would count against it. (The test carries the gate trait,
-    /// whose scope serves only functions that declare it.)
-    @Test(.engineGate(.shared)) func slotAndGateTraitsScopeTheTestFunctionAndNeverACase() throws {
+    /// The gate trait scopes the test function as a whole and never a single case: Swift Testing runs a case's scope
+    /// inside the case's time limit, so a wait there would count against it. (The test carries the trait, whose scope
+    /// serves only functions that declare it.)
+    @Test(.engineGate(.shared)) func gateTraitScopesTheTestFunctionAndNeverACase() throws {
         // Arrange
         let test = try #require(Test.current)
         let testCase = try #require(Test.Case.current)
-        let slots = ReservedServerSlots(count: 1)
         let gate = EngineGateTrait(mode: .shared)
 
         // Act
-        let slotScopes = ScopeView(function: slots.scopeProvider(for: test, testCase: nil) != nil, testCase: slots.scopeProvider(for: test, testCase: testCase) != nil)
         let gateScopes = ScopeView(function: gate.scopeProvider(for: test, testCase: nil) != nil, testCase: gate.scopeProvider(for: test, testCase: testCase) != nil)
 
         // Assert
-        #expect(slotScopes == ScopeView(function: true, testCase: false))
         #expect(gateScopes == ScopeView(function: true, testCase: false))
     }
 
@@ -34,57 +31,14 @@ struct TimeLimitScopeTests {
     @Test func gateIsTakenInTheStrongestModeTheTraitsAskFor() {
         // Arrange
         let sharedOnly: [any Trait] = [.engineGate(.shared), .engineGate(.shared)]
-        let mixed: [any Trait] = [.engineGate(.shared), .reservedServerSlots(1), .engineGate(.exclusive)]
-        let none: [any Trait] = [.reservedServerSlots(1)]
+        let mixed: [any Trait] = [.engineGate(.shared), .serialized, .engineGate(.exclusive)]
+        let none: [any Trait] = [.serialized]
 
         // Act
         let modes = [EngineGateTrait.strongestMode(in: sharedOnly), EngineGateTrait.strongestMode(in: mixed), EngineGateTrait.strongestMode(in: none)]
 
         // Assert
         #expect(modes == [.shared, .exclusive, nil])
-    }
-
-    /// A test with a time limit but no reservation is refused before its scenario starts a server, naming the test,
-    /// instead of waiting for a pool slot inside the limit.
-    @Test(.timeLimit(.minutes(1))) func timedScenarioWithoutAReservationIsRefusedBeforeItsServerStarts() async throws {
-        // Arrange
-        let name = try #require(Test.current).name
-        let bodyRan = Flag()
-
-        // Act
-        let failure = await #expect(throws: ServerSlotFailure.self) {
-            try await NetFixture.with(variant: InstanceVariant(suite: "unreserved-timed")) { _ in bodyRan.raise() }
-        }
-
-        // Assert
-        #expect(failure == .unreservedTimedTest(name: name))
-        #expect(bodyRan.isRaised == false)
-    }
-
-    /// A timed test that holds its reservation, and a test without a time limit, pass the check.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(1))) func reservedTimedTestPassesTheReservationCheck() async {
-        // Arrange
-        let check = { () throws(ServerSlotFailure) in try ReservedServerSlots.requireReservationWhenTimed() }
-
-        // Act
-        let outcome = Result(catching: check)
-
-        // Assert
-        #expect(throws: Never.self) { try outcome.get() }
-        #expect(SlotReservation.current?.size == 1)
-    }
-
-    /// Without a time limit nothing is counted against one, so an unreserved test may wait for the pool.
-    @Test func untimedTestPassesTheReservationCheck() async {
-        // Arrange
-        let check = { () throws(ServerSlotFailure) in try ReservedServerSlots.requireReservationWhenTimed() }
-
-        // Act
-        let outcome = Result(catching: check)
-
-        // Assert
-        #expect(throws: Never.self) { try outcome.get() }
-        #expect(SlotReservation.current == nil)
     }
 
     /// An engine scenario in a test without the gate trait fails at once, before any server starts, rather than
@@ -95,7 +49,7 @@ struct TimeLimitScopeTests {
 
         // Act
         let failure = await #expect(throws: EngineGateFailure.self) {
-            try await EngineFixture.with(suite: "ungated") { _ in bodyRan.raise() }
+            try await EngineFixture.with { _ in bodyRan.raise() }
         }
 
         // Assert
@@ -112,7 +66,7 @@ struct TimeLimitScopeTests {
 
         // Act
         let failure = await #expect(throws: EngineGateFailure.self) {
-            try await RuntimeScenario.with(time: .system) { _ in bodyRan.raise() }
+            try await RuntimeScenario.with { _ in bodyRan.raise() }
         }
 
         // Assert
@@ -128,7 +82,7 @@ struct TimeLimitScopeTests {
 
         // Act
         let failure = await #expect(throws: EngineGateFailure.self) {
-            try await EngineFixture.with(suite: "ungated-crash", gate: .exclusive) { _ in bodyRan.raise() }
+            try await EngineFixture.with(gate: .exclusive) { _ in bodyRan.raise() }
         }
 
         // Assert

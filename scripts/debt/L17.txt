@@ -64,8 +64,6 @@ Tests/FabricIntegrationTests/Backup/Support/BackupDevice.swift:system-time#1  # 
 Tests/FabricIntegrationTests/Backup/Support/BackupDevice.swift:system-time#2  # I-E2EE: TimeSource.system
 Tests/FabricIntegrationTests/Backup/Support/BackupScenario.swift:system-time#1  # I-E2EE: TimeSource.system
 Tests/FabricIntegrationTests/Backup/Support/HistoryScenario.swift:system-time#1  # I-E2EE: TimeSource.system
-Tests/FabricIntegrationTests/Credentials/SessionFixture.swift:clock-now#1  # I-FIXTURES: real clock read
-Tests/FabricIntegrationTests/Credentials/SessionFixture.swift:system-time#1  # I-FIXTURES: TimeSource.system
 Tests/FabricIntegrationTests/Directory/Support/AdminOwner.swift:clock-now#1  # I-QUIRKS: real clock read
 Tests/FabricIntegrationTests/Directory/Support/AdminOwner.swift:system-time#1  # I-QUIRKS: TimeSource.system
 Tests/FabricIntegrationTests/Directory/Support/AdminOwner.swift:system-time#2  # I-QUIRKS: TimeSource.system
@@ -76,9 +74,6 @@ Tests/FabricIntegrationTests/Directory/Support/AdminOwner.swift:system-time#6  #
 Tests/FabricIntegrationTests/Directory/Support/AdminOwner.swift:system-time#7  # I-QUIRKS: TimeSource.system
 Tests/FabricIntegrationTests/Directory/Support/AppSurfaceScenario.swift:system-time#1  # I-QUIRKS: TimeSource.system
 Tests/FabricIntegrationTests/E2EECore/ServerTimeIntegrationTests.swift:date#1  # I-QUIRKS: Date()
-Tests/FabricIntegrationTests/E2EECore/Support/E2EEDevice.swift:system-time#1  # I-FIXTURES: TimeSource.system
-Tests/FabricIntegrationTests/E2EECore/Support/E2EEScenario.swift:system-time#1  # I-FIXTURES: TimeSource.system
-Tests/FabricIntegrationTests/E2EECore/Support/E2EEStore.swift:clock-now#1  # I-FIXTURES: real clock read
 Tests/FabricIntegrationTests/Encryption/BlockedSendReleaseTests.swift:system-time#1  # I-E2EE: TimeSource.system
 Tests/FabricIntegrationTests/Encryption/BlockedSendReleaseTests.swift:system-time#2  # I-E2EE: TimeSource.system
 Tests/FabricIntegrationTests/Encryption/BlockedSendReleaseTests.swift:system-time#3  # I-E2EE: TimeSource.system
@@ -95,7 +90,6 @@ Tests/FabricIntegrationTests/Guests/Support/GuestScenario.swift:system-time#3  #
 Tests/FabricIntegrationTests/Guests/Support/GuestScenario.swift:system-time#4  # I-GUEST: TimeSource.system
 Tests/FabricIntegrationTests/Harness/HarnessSupportTests.swift:task-sleep#1  # I-HARNESS: Task.sleep
 Tests/FabricIntegrationTests/Harness/HarnessTestSupport.swift:task-sleep#1  # I-HARNESS: Task.sleep
-Tests/FabricIntegrationTests/Harness/TimeLimitScopeTests.swift:system-time#1  # I-HARNESS: TimeSource.system
 Tests/FabricIntegrationTests/IdentityGate/Support/GateDevice.swift:clock-construction#1  # I-QUIRKS: real clock constructed
 Tests/FabricIntegrationTests/IdentityGate/Support/GateDevice.swift:system-time#1  # I-QUIRKS: TimeSource.system
 Tests/FabricIntegrationTests/IdentityGate/Support/GateOwner+Traffic.swift:task-sleep#1  # I-QUIRKS: Task.sleep
@@ -110,12 +104,6 @@ Tests/FabricIntegrationTests/IdentityOperations/Support/IdentityScenario.swift:s
 Tests/FabricIntegrationTests/Login/HeadlessBrowser.swift:date#1  # I-QUIRKS: Date()
 Tests/FabricIntegrationTests/Login/SignInIntegrationTests.swift:date#1  # I-QUIRKS: Date()
 Tests/FabricIntegrationTests/Login/SignInIntegrationTests.swift:system-time#1  # I-QUIRKS: TimeSource.system
-Tests/FabricIntegrationTests/Net/EpochIntegrationTests.swift:clock-now#1  # I-SYNC-ENGINE: real clock read
-Tests/FabricIntegrationTests/Net/EpochIntegrationTests.swift:clock-now#2  # I-SYNC-ENGINE: real clock read
-Tests/FabricIntegrationTests/Net/EpochIntegrationTests.swift:clock-now#3  # I-SYNC-ENGINE: real clock read
-Tests/FabricIntegrationTests/Net/EpochIntegrationTests.swift:clock-now#4  # I-SYNC-ENGINE: real clock read
-Tests/FabricIntegrationTests/Net/EpochIntegrationTests.swift:clock-now#5  # I-SYNC-ENGINE: real clock read
-Tests/FabricIntegrationTests/Net/EpochIntegrationTests.swift:clock-now#6  # I-SYNC-ENGINE: real clock read
 Tests/FabricIntegrationTests/Net/RateLimitIntegrationTests.swift:task-sleep#1  # I-QUIRKS: Task.sleep
 Tests/FabricIntegrationTests/Net/RateLimitIntegrationTests.swift:task-sleep#2  # I-QUIRKS: Task.sleep
 Tests/FabricIntegrationTests/Net/RateLimitIntegrationTests.swift:task-sleep#3  # I-QUIRKS: Task.sleep
@@ -130,22 +118,7 @@ Tests/FabricIntegrationTests/Pagination/Support/HistoryFixture.swift:clock-now#2
 Tests/FabricIntegrationTests/Pagination/Support/HistoryFixture.swift:system-time#1  # I-PAGINATION-REPAIR: TimeSource.system
 Tests/FabricIntegrationTests/Pagination/Support/SyncDriver.swift:clock-now#1  # I-PAGINATION-REPAIR: real clock read
 Tests/FabricIntegrationTests/Presentation/Support/PosterFixture.swift:clock-now#1  # I-PAGINATION-REPAIR: real clock read
-Tests/FabricIntegrationTests/Receipts/MarkedUnreadRuntimeTests.swift:system-time#1  # I-QUIRKS: TimeSource.system
-Tests/FabricIntegrationTests/Runtime/HeldRoomRuntimeTests.swift:system-time#1  # I-QUIRKS: TimeSource.system
-Tests/FabricIntegrationTests/Runtime/HeldRoomRuntimeTests.swift:system-time#2  # I-QUIRKS: TimeSource.system
-Tests/FabricIntegrationTests/Runtime/HeldRoomRuntimeTests.swift:system-time#3  # I-QUIRKS: TimeSource.system
-Tests/FabricIntegrationTests/Runtime/HeldRoomRuntimeTests.swift:system-time#4  # I-QUIRKS: TimeSource.system
-Tests/FabricIntegrationTests/Runtime/HeldRoomRuntimeTests.swift:system-time#5  # I-QUIRKS: TimeSource.system
-Tests/FabricIntegrationTests/Runtime/HeldRoomRuntimeTests.swift:system-time#6  # I-QUIRKS: TimeSource.system
-Tests/FabricIntegrationTests/Runtime/OwnMembershipRuntimeTests.swift:system-time#1  # I-QUIRKS: TimeSource.system
-Tests/FabricIntegrationTests/Runtime/RecentEmojiRuntimeTests.swift:system-time#1  # I-QUIRKS: TimeSource.system
-Tests/FabricIntegrationTests/Runtime/Support/RuntimeScenario.swift:clock-now#1  # I-FIXTURES: real clock read
-Tests/FabricIntegrationTests/Runtime/Support/RuntimeScenario.swift:system-time#1  # I-FIXTURES: TimeSource.system
-Tests/FabricIntegrationTests/Runtime/Support/RuntimeScenario.swift:system-time#2  # I-FIXTURES: TimeSource.system
-Tests/FabricIntegrationTests/Runtime/UserTagRuntimeTests.swift:system-time#1  # I-QUIRKS: TimeSource.system
 Tests/FabricIntegrationTests/Search/LocalSearchStore.swift:clock-now#1  # I-QUIRKS: real clock read
-Tests/FabricIntegrationTests/Search/PeopleSearchIntegrationTests.swift:system-time#1  # I-QUIRKS: TimeSource.system
-Tests/FabricIntegrationTests/Send/PresenceRuntimeTests.swift:system-time#1  # I-SEND-DOCS: TimeSource.system
 Tests/FabricIntegrationTests/Send/SendEchoBudgetTests.swift:clock-now#1  # P-LATENCY-UI: real clock read
 Tests/FabricIntegrationTests/Send/SendEchoBudgetTests.swift:clock-now#2  # P-LATENCY-UI: real clock read
 Tests/FabricIntegrationTests/Send/Support/SendDoubles.swift:date#1  # I-SEND-DOCS: Date()
@@ -157,7 +130,6 @@ Tests/FabricIntegrationTests/Send/Support/SendOwner.swift:system-time#4  # I-SEN
 Tests/FabricIntegrationTests/Send/Support/SendOwner.swift:system-time#5  # I-SEND-DOCS: TimeSource.system
 Tests/FabricIntegrationTests/SharedDocuments/DocumentFixture.swift:default-clock#1  # I-SEND-DOCS: real clock as a default
 Tests/FabricIntegrationTests/SharedDocuments/DocumentFixture.swift:system-time#1  # I-SEND-DOCS: TimeSource.system
-Tests/FabricIntegrationTests/SharedDocuments/RoomActionsEndpointTests.swift:system-time#1  # I-SEND-DOCS: TimeSource.system
 Tests/FabricIntegrationTests/Spaces/HierarchyFixture.swift:clock-now#1  # I-QUIRKS: real clock read
 Tests/FabricIntegrationTests/Spaces/HierarchyFixture.swift:system-time#1  # I-QUIRKS: TimeSource.system
 Tests/FabricIntegrationTests/SyncEngine/Support/EngineOwner.swift:clock-now#1  # I-SYNC-ENGINE: real clock read
@@ -171,7 +143,6 @@ Tests/FabricIntegrationTests/SyncEngine/SyncEngineDecryptionPathTests.swift:syst
 Tests/FabricIntegrationTests/SyncEngine/SyncEngineIslandTests.swift:system-time#1  # I-SYNC-ENGINE: TimeSource.system
 Tests/FabricIntegrationTests/SyncEngine/SyncEngineYieldTests.swift:clock-now#1  # I-SYNC-ENGINE: real clock read
 Tests/FabricIntegrationTests/SyncEngine/SyncEngineYieldTests.swift:clock-now#2  # I-SYNC-ENGINE: real clock read
-Tests/FabricIntegrationTests/ViewModels/CatchUpPresentationBudgetTests.swift:system-time#1  # I-QUIRKS: TimeSource.system
 Tests/FabricIntegrationTests/ViewModels/Support/CatchUpScenario.swift:clock-construction#1  # I-QUIRKS: real clock constructed
 Tests/FabricIntegrationTests/ViewModels/Support/CatchUpScenario.swift:clock-construction#2  # I-QUIRKS: real clock constructed
 Tests/FabricInteropTests/Backup/BackupImportInteropTests.swift:system-time#1  # I-SEND-DOCS: TimeSource.system

@@ -15,7 +15,7 @@ import Testing
 struct AgentSoakReportTests {
     /// nio sends 10,000 events into 100 rooms while the agent owns the account; every 500 events the account goes to an
     /// app-role host and back (the middle handover with a 5 MB catch-up waiting); then the agent idles 10 minutes.
-    @Test(.reservedServerSlots(1))
+    @Test
     func agentFootprintAndIdleCpuOverTenThousandEventsReport() async throws {
         let run = try await SystemScenario.with { scenario in
             // Arrange

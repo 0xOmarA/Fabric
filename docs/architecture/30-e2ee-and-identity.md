@@ -1753,7 +1753,8 @@ after each commit that changes trust inputs or account data and evaluates this
 item (and, once it is done or declined, `heldVerificationsSigned`, below; no
 other item's work restarts) when that records
 something: while no master key is published the evaluation starts the silent
-`bootstrapCrossSigning` (or finds it running), and once this device reads back
+`bootstrapCrossSigning` once this device's keys are published (below), or finds
+it running, and once this device reads back
 as verified by the new identity it marks the item done. An identity that has
 not verified this device waits for the verification prompt (`awaitingUser`,
 recorded at the next acquisition); the user's deferral is recorded as
@@ -1770,6 +1771,43 @@ publication: neither the loop nor an acquisition starts a second bootstrap
 query that reads the identity back). A recorded bootstrap that ended otherwise
 or whose journal row is gone is not restarted by the loop; the next
 acquisition's evaluation is its retry (CR-W9-15).
+
+The silent bootstrap comes after `deviceKeysPublished`. A server holds no keys
+of a device before the upload that carries them and refuses a signature over
+them (a `failures` entry, or a 400), while a new account starts
+`e2ee.uploadKeys` (independent lane) with nothing else ordering the two. So
+`CrossSigningDriver` starts no bootstrap while `olm_account.device_keys_state`
+is not `published` (it records no work, `awaitingUser`), and
+`CrossSigningReadinessLoop`, which reads the publication with the own
+cross-signing, only watches then; the commit that records the publication
+marks `trust` (`OlmAccountStore.setDeviceKeysState`), so the loop evaluates
+the item at that commit and the bootstrap starts. The bootstrap therefore
+never takes `.serial(.accountSecurity)` or publishes an identity before the
+server holds the keys its device signature covers. An upload that fails for
+good (`UploadKeysKind.interpret` reads every rejection as broken local state)
+leaves the account with no identity and the lane free; the next acquisition's
+`deviceKeysPublished` evaluation asks for a new upload, and the loop starts the
+bootstrap once it lands.
+
+The device signature of every identity operation (the bootstrap's step 4,
+`resetIdentity`'s step 4 and `adoptIdentity`'s step 2 of 1.28, which the user
+may start before the upload landed, and a bootstrap an earlier build started
+before it) is planned only once the keys are `published` too. Until then the
+phase waits (`drain`) as long as a live `e2ee.uploadKeys` intent (pending,
+awaiting observation or parked, retried as `mustSucceed`) may still publish
+them, woken by the commit that records the upload or ends it, and is planned
+again. When no live upload is left (it failed for good, or was cancelled) the
+operation ends `deviceSignatureNotVisible` without sending the signature, so
+the wait never outlives the upload and the lane moves on. A signature the
+server refuses while a live upload may still publish this device's keys (one
+an earlier build sent before they were, since it planned the signature without
+waiting) is the same wait: the phase waits and signs again. A refusal of a
+device whose keys the server confirmed, or whose keys no upload is left to
+publish, ends the operation `deviceSignatureNotVisible`. Before, any refusal
+ended the bootstrap, which the rule above does not restart before the next
+acquisition, so a new account whose upload had not landed stayed without
+cross-signing: other users saw its device unverified and its other devices
+could not be cross-signed (CR-W13-106).
 
 `heldVerificationsSigned` can become unmet again after it is done. A
 verification completed on a device that does not hold the user-signing key
@@ -2986,7 +3024,7 @@ R3-NOTIFICATIONS-06):
 | 1 | Generate master, self-signing and user-signing keys and a new secret-storage key N (no backup key: the backup is carried forward, step 12); record the current default key ID O (or none) as seen; seal into `identity_operation.material` | local | nothing | rerun only if step 2 never started |
 | 2 | `POST /keys/device_signing/upload` with the new public keys | remote, parks `interactiveAuthRequired` (UIA or `m.oauth` with `org.matrix.cross_signing_reset`) | replaces published keys | identical bytes on retry; identical re-upload needs no UIA (T4) |
 | 3 | `/keys/query`: published master equals generated | readBack | | mismatch: typed failure `resetSuperseded`, operation parks with diagnostics |
-| 4 | Sign this device with the new self-signing key, `POST /keys/signatures/upload`, read back | remote, readBack | | idempotent |
+| 4 | Sign this device with the new self-signing key, `POST /keys/signatures/upload`, read back | remote, readBack | | idempotent; planned only once this device's keys are published: until then the step (and a refusal) waits while an upload of them is live, and ends `deviceSignatureNotVisible` once none is left (1.12) |
 | 5 | Check: the published master (`/keys/query`) still equals the generated one | readBack | | otherwise compensation, then terminal `concurrentReset` (steps 6 and 7 resume from this check, so a write of theirs whose response was lost may have landed; with nothing planned yet it ends at once) |
 | 6 | `m.secret_storage.key.N`: `describeKey(N)` | remote, shared-document lane | nothing (new ID) | `.rebaseFrom(5)`; a latest copy that already holds the description succeeds without a PUT |
 | 7 | Each cross-signing secret: `addEncryption(N)` with the new private key; nothing is written under O or any other key ID, and every existing entry is kept | remote, shared-document lane | nothing | `.rebaseFrom(5)` |

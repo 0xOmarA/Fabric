@@ -88,7 +88,7 @@ enum RoomAdminSteps {
         _ type: String, stateKey: String = "", of room: RoomId, readBy reader: TestAccount, in scenario: AppSurfaceScenario
     ) async throws -> JSONObject? {
         let path = "/_matrix/client/v3/rooms/\(PublishedRooms.encoded(room.rawValue))/state/\(type)/\(PublishedRooms.encoded(stateKey))"
-        let response = try await scenario.instance.request(RawAdminRequest(method: .get, path: path), as: reader)
+        let response = try await scenario.server.request(RawAdminRequest(method: .get, path: path), as: reader)
         guard response.status != 404 else {
             return nil
         }
@@ -102,7 +102,7 @@ enum RoomAdminSteps {
     /// The response of a `GET` of `path` (`/_matrix/client/v3/...`) as `reader`: its status and, for a 2xx answer, its
     /// object.
     static func serverRead(_ path: String, readBy reader: TestAccount, in scenario: AppSurfaceScenario) async throws -> ServerRead {
-        let response = try await scenario.instance.request(RawAdminRequest(method: .get, path: path), as: reader)
+        let response = try await scenario.server.request(RawAdminRequest(method: .get, path: path), as: reader)
         guard (200..<300).contains(response.status) else {
             return ServerRead(status: response.status, content: nil)
         }
@@ -117,7 +117,7 @@ enum RoomAdminSteps {
         _ type: String, stateKey: String = "", of room: RoomId, content: JSONValue, as writer: TestAccount, in scenario: AppSurfaceScenario
     ) async throws {
         let path = "/_matrix/client/v3/rooms/\(PublishedRooms.encoded(room.rawValue))/state/\(type)/\(PublishedRooms.encoded(stateKey))"
-        _ = try await scenario.instance.request(RawAdminRequest(method: .put, path: path, body: content), as: writer)
+        _ = try await scenario.server.request(RawAdminRequest(method: .put, path: path, body: content), as: writer)
             .requiring(status: 200..<300, path: type)
     }
 

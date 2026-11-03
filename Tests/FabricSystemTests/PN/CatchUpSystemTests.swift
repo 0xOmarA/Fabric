@@ -17,7 +17,7 @@ struct CatchUpSystemTests {
     /// PN-S51: while the agent owns and is offline, nio sends three DMs and the second session reads the first two; the
     /// server then answers the agent's next continuation with `M_UNKNOWN_POS`: the resync skeleton (one latest event per
     /// room, with receipts) yields exactly one notification, for the unread third DM, and none for the two read ones.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(6)))
+    @Test(.timeLimit(.minutes(6)))
     func streamResetSkeletonNotifiesNewestUnreadOnly() async throws {
         try await SystemScenario.with { scenario in
             // Arrange

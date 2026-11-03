@@ -29,9 +29,9 @@ struct SettingsIntegrationTests {
     /// back through Fabric's readers after sync: the pack a user enabled globally comes before the room's own pack,
     /// recent emoji are ordered by recency and by count, a blocked-invites setting reads as blocking, a room opened
     /// to guests reads as `can_join`, and the ACL reads as its lists with the literal flag.
-    @Test(.engineGate(.shared), .reservedServerSlots(1), .timeLimit(.minutes(6)))
+    @Test(.engineGate(.shared), .timeLimit(.minutes(6)))
     func settingsRoundTripThroughTuwunelSyncAndReaders() async throws {
-        try await EngineFixture.with(suite: "w122-settings") { fixture in
+        try await EngineFixture.with { fixture in
             // Arrange
             let owner = try await AdminOwner.acquire(fixture, setup: SendSetup(fixture, temporary: try TestScratch.newFolder(named: "plain")))
             let home = try await fixture.createRoom(name: "Home")
@@ -92,17 +92,17 @@ struct SettingsIntegrationTests {
     /// (`FailedIntentDismissal`) and that user lifts the block, the same command invites them. (FabricIntegrationTests cannot link
     /// FabricAppRole; `RoomFormsCompositionTests.inviteBlockedIsReportedNotInvited` drives the app's inviter over the
     /// failed intent this test shows tuwunel producing.)
-    @Test(.engineGate(.shared), .reservedServerSlots(1), .timeLimit(.minutes(4)))
+    @Test(.engineGate(.shared), .timeLimit(.minutes(4)))
     func invitePermissionBehavesAgainstTuwunel() async throws {
-        try await EngineFixture.with(suite: "w122-invite-permission") { fixture in
+        try await EngineFixture.with { fixture in
             // Arrange
             let owner = try await AdminOwner.acquire(fixture, setup: SendSetup(fixture, temporary: try TestScratch.newFolder(named: "plain")))
-            let bob = try await fixture.net.instance.registerUser(prefix: "bob")
-            let executor = try EndpointExecutor(instance: fixture.net.instance)
+            let bob = try await fixture.net.server.registerUser(prefix: "bob")
+            let executor = try EndpointExecutor(server: fixture.net.server)
             let bobsRoom = try await executor.expect(CreateRoom(request: CreateRoomRequest(name: "Bob's room", preset: .privateChat)), as: bob)
                 .roomId
             let alicesRoom = try await fixture.createRoom(name: "Alice's room")
-            let bobSender = try AccountSender(instance: fixture.net.instance, account: bob)
+            let bobSender = try AccountSender(server: fixture.net.server, account: bob)
             let key = fixture.net.account
             let block = try KeyedDocumentEdit(.invitePermission(.setDefaultAction(.block)))
             let allow = try KeyedDocumentEdit(.invitePermission(.setDefaultAction(.allow)))

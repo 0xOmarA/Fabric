@@ -17,7 +17,7 @@ struct PushRuleSystemTests {
     /// messages arrive in one batch: only the mention's notification sounds, the three others are added silently, and
     /// none of the four is ever added again with a sound, also after an edit of one of them (a silent update) and a
     /// later message in its own batch (which sounds).
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(5)))
+    @Test(.timeLimit(.minutes(5)))
     func oneSoundPerBatchAndQuietEventsNeverAlertAgain() async throws {
         try await SystemScenario.with(proxyClock: .virtual) { scenario in
             // Arrange
@@ -58,7 +58,7 @@ struct PushRuleSystemTests {
     /// intentional mention, the keyword and the moderator's `@room`, and nothing for the plain message or the
     /// member's `@room`; each of Fabric's decisions on the decrypted event equals tuwunel's on the same message sent in
     /// an unencrypted twin room with the same members, power levels and rules (`GET /notifications`).
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(10)), arguments: [RuleDefaults.server, RuleDefaults.spec])
+    @Test(.timeLimit(.minutes(10)), arguments: [RuleDefaults.server, RuleDefaults.spec])
     func mentionsOnlyEncryptedRoomMatchesTuwunelOnThePlaintextTwin(defaults: RuleDefaults) async throws {
         try await SystemScenario.with { scenario in
             // Arrange
@@ -78,7 +78,7 @@ struct PushRuleSystemTests {
     /// account's `m.push_rules` (tuwunel refuses to store one): the other rules keep notifying, a plain message and a
     /// keyword message are both posted. tuwunel's default rules are compared with the spec's predefined rules and the
     /// difference is attached to the test's results.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(5)))
+    @Test(.timeLimit(.minutes(5)))
     func ruleChangeInTheSameBatchAppliesAndMalformedRuleIsSkipped() async throws {
         try await SystemScenario.with(proxyClock: .virtual) { scenario in
             // Arrange
@@ -117,7 +117,7 @@ struct PushRuleSystemTests {
     /// PN-S27: with the master rule enabled by nio's user's other client, nothing is posted for new messages (a
     /// message sent afterwards is placed, so its decision is committed, and has no notification); switching
     /// "Notifications on this Mac" off and on again writes no push rule (no `PUT` under `/pushrules` in the proxy log).
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(5)))
+    @Test(.timeLimit(.minutes(5)))
     func masterRuleAndDeviceSwitchShowOffWithoutWritingRules() async throws {
         try await SystemScenario.with { scenario in
             // Arrange

@@ -19,7 +19,7 @@ struct DeviceBootstrapIntegrationTests {
     /// launch the checklist, evaluated again, finds the same upload intent still driving `deviceKeysPublished`
     /// (no second upload is queued), the new owner's engine sends the same bytes, tuwunel lists the device with
     /// identical keys, and the next evaluation marks the item done.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(2)))
+    @Test(.timeLimit(.minutes(2)))
     func firstKeysUpload500ThenKilledStillUploads() async throws {
         try await E2EEScenario.with { scenario in
             // Arrange
@@ -90,7 +90,7 @@ extension E2EEScenario {
     /// The Ed25519 key tuwunel lists for `account`'s device, asked by another user.
     func listedEd25519(of account: TestAccount) async throws -> String {
         let observer = try await register("observer")
-        let response = try await instance.request(
+        let response = try await server.request(
             RawAdminRequest(
                 method: .post, path: "/_matrix/client/v3/keys/query",
                 body: ["device_keys": [JSONKey(account.userID.rawValue): .array([])]]),

@@ -18,9 +18,9 @@ import Testing
 struct UpgradeIntegrationTests {
     /// An upgrade replaces the room: the old room carries the server's tombstone naming the replacement, the user is
     /// joined to the new room, and the intent keeps the replacement for the producer.
-    @Test(.engineGate(.shared), .reservedServerSlots(1), .timeLimit(.minutes(5)))
+    @Test(.engineGate(.shared), .timeLimit(.minutes(5)))
     func roomUpgradesBehaveAgainstTuwunel() async throws {
-        try await EngineFixture.with(suite: "w122-upgrade") { fixture in
+        try await EngineFixture.with { fixture in
             // Arrange
             let owner = try await AdminOwner.acquire(fixture, setup: SendSetup(fixture, temporary: try TestScratch.newFolder(named: "plain")))
             let old = try await fixture.createRoom(name: "Plans")
@@ -52,9 +52,9 @@ struct UpgradeIntegrationTests {
     /// Upgrading shows one entry for the chain in the room list, the new room, and carries the old room's tag, its
     /// room-specific push rules and their enabled state to it as shared-document edits, leaving the old room's
     /// settings where they were.
-    @Test(.engineGate(.shared), .reservedServerSlots(1), .timeLimit(.minutes(6)))
+    @Test(.engineGate(.shared), .timeLimit(.minutes(6)))
     func upgradeShowsOneEntryCarriesTagsAndRules() async throws {
-        try await EngineFixture.with(suite: "w122-upgrade-settings") { fixture in
+        try await EngineFixture.with { fixture in
             // Arrange
             let owner = try await AdminOwner.acquire(fixture, setup: SendSetup(fixture, temporary: try TestScratch.newFolder(named: "plain")))
             let old = try await fixture.createRoom(name: "Old Plans")
@@ -77,11 +77,11 @@ struct UpgradeIntegrationTests {
                 guard case .found(let kept) = payload, case .upgraded(let replacement) = kept.stage else {
                     throw UpgradeTestFailure.noReplacement
                 }
-                try await eventually("the migration and its edits are done and the list shows the new room", timeout: .seconds(120)) {
+                try await eventually("the migration and its edits are done and the list shows the new room alone", timeout: .seconds(120)) {
                     let migrations = try await owner.liveIntents("sync.migrateRoomSettings")
                     let edits = try await owner.liveIntents("sync.sharedDocumentEdit")
                     let listed = try await owner.listedRooms()
-                    return migrations == 0 && edits == 0 && listed.contains(replacement)
+                    return migrations == 0 && edits == 0 && listed.contains(replacement) && !listed.contains(old)
                 }
                 return UpgradeSettingsOutcome(settled: settled, replacement: replacement, listed: try await owner.listedRooms())
             }
@@ -110,9 +110,9 @@ struct UpgradeIntegrationTests {
     /// loop never hides every room of it. (The list may also still show the other room of the loop: `RoomListOrder`
     /// re-evaluates a predecessor only through the successor's `m.room.create`, which a tombstone-only loop lacks;
     /// reported to the list's owner, DC 9.8.)
-    @Test(.engineGate(.shared), .reservedServerSlots(1), .timeLimit(.minutes(5)))
+    @Test(.engineGate(.shared), .timeLimit(.minutes(5)))
     func tombstoneLoopKeepsSyncing() async throws {
-        try await EngineFixture.with(suite: "w122-tombstone-loop") { fixture in
+        try await EngineFixture.with { fixture in
             // Arrange
             let owner = try await AdminOwner.acquire(fixture, setup: SendSetup(fixture, temporary: try TestScratch.newFolder(named: "plain")))
             let first = try await fixture.createRoom(name: "Loop One")

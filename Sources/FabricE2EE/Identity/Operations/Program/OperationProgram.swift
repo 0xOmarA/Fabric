@@ -186,7 +186,7 @@ enum Phase: Sendable, Equatable {
     case check(CheckKind)
     /// A group of secret-storage patches.
     case patches(PatchGroup, resume: PatchResume, onPrecondition: PreconditionPolicy)
-    /// Sign this device with the self-signing key, then read it back.
+    /// Sign this device with the self-signing key once its keys are published (EI 1.12), then read it back.
     case signDevice
     /// Add this account's master signature to the backup version's `auth_data` (re-read, add, read back).
     case signBackup

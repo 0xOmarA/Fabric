@@ -310,6 +310,22 @@ class AnswerDateTests(unittest.TestCase):
         self.assertEqual(headers, {"Content-Type": "application/json", "Date": "Thu, 01 Jan 2026 00:00:20 GMT"})
 
 
+class RuleRemovalTests(unittest.TestCase):
+    def test_rule_set_holds_a_used_up_rule_until_it_is_removed(self):
+        # Arrange
+        rules = RuleSet()
+        identifier = rules.add({}, {"kind": "rewrite", "rules": []}, 1)
+        faults = rules.take_matching(_Context())
+        used_up = rules.holds(faults[0])
+
+        # Act
+        rules.remove(identifier)
+
+        # Assert
+        self.assertTrue(used_up)
+        self.assertFalse(rules.holds(faults[0]))
+
+
 class _Context:
     method = "GET"
     path = "/_matrix/media/v3/upload"

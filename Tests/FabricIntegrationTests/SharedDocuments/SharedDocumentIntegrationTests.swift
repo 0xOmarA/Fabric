@@ -18,7 +18,7 @@ struct SharedDocumentIntegrationTests {
     /// included; an edit that must change a user's value that is not an array waits for the user without
     /// writing, and "replace this entry" then overwrites only that value.
     @Test func directPutPreservesMalformedEntryOrWaits() async throws {
-        try await DocumentFixture.with(suite: "documents-malformed") { fixture in
+        try await DocumentFixture.with { fixture in
             // Arrange
             let path = fixture.accountDataPath("m.direct")
             let malformed: JSONValue = [

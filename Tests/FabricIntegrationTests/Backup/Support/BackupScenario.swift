@@ -12,7 +12,7 @@ import Foundation
 /// proxy and a `ChunkHoldingSender`; other clients (raw requests, nio) talk to tuwunel directly.
 struct BackupScenario: Sendable {
     /// The server.
-    let instance: TuwunelInstance
+    let server: ScenarioServer
     /// The proxy in front of it for Fabric's requests.
     let proxy: FaultProxy
     /// Fabric's user.
@@ -25,14 +25,14 @@ struct BackupScenario: Sendable {
     /// Runs `body` against a fresh server, proxy, coordinator and device, with the device's keys published, and
     /// tears everything down.
     static func with<Result: Sendable>(_ body: @Sendable (BackupScenario) async throws -> Result) async throws -> Result {
-        let instance = try await TuwunelInstance.start(InstanceVariant(suite: "e2ee-backup"))
+        let server = try await ScenarioServer.open(.standard)
         let proxy: FaultProxy
         let alice: TestAccount
         do {
-            proxy = try await FaultProxy.start(upstream: instance.baseURL)
-            alice = try await instance.registerUser(prefix: "alice")
+            proxy = try await server.proxy(clock: .real)
+            alice = try await server.registerUser(prefix: "alice")
         } catch {
-            await instance.stop(retaining: .keep)
+            await server.close(retaining: .keep)
             throw error
         }
         let account = try AccountKey("0123456789abcdef0123456789abcdef")
@@ -50,7 +50,7 @@ struct BackupScenario: Sendable {
                 let sender = ChunkHoldingSender(upstream: coordinator)
                 let device = try await BackupDevice.create(user: alice.userID, device: alice.deviceID, account: account, sender: sender)
                 try await device.settle()
-                result = .success(try await body(BackupScenario(instance: instance, proxy: proxy, alice: alice, sender: sender, device: device)))
+                result = .success(try await body(BackupScenario(server: server, proxy: proxy, alice: alice, sender: sender, device: device)))
             } catch {
                 result = .failure(error)
             }
@@ -58,29 +58,24 @@ struct BackupScenario: Sendable {
             await group.waitForAll()
             return result
         }
-        await proxy.stop()
-        switch result {
-        case .success: await instance.stop()
-        case .failure: await instance.stop(retaining: .keep)
-        }
-        return try result.get()
+        return try await server.close(proxy, after: result)
     }
 
     /// Registers another user.
     func register(_ prefix: String) async throws -> TestAccount {
-        try await instance.registerUser(prefix: prefix)
+        try await server.registerUser(prefix: prefix)
     }
 
     /// Starts a nio peer as `account` with the EI peer extensions.
     func nio(_ account: TestAccount) async throws -> NioPeer {
         let extensions = HarnessEnvironment.current.peersDirectory.appending(path: "EI", directoryHint: .isDirectory)
-        return try await NioPeer.start(account: account, homeserver: instance.baseURL, extensions: [extensions])
+        return try await NioPeer.start(account: account, homeserver: server.serverURL, extensions: [extensions])
     }
 
     /// Sends a raw request as `account` straight to tuwunel and returns the response body.
     @discardableResult
     func raw(_ method: FabricTestHarness.HTTPMethod, _ path: String, body: JSONValue? = nil, as account: TestAccount) async throws -> JSONValue {
-        let response = try await instance.request(RawAdminRequest(method: method, path: path, body: body), as: account)
+        let response = try await server.request(RawAdminRequest(method: method, path: path, body: body), as: account)
             .requiring(status: 200..<300, path: path)
         return try response.document().root.value()
     }
@@ -89,7 +84,7 @@ struct BackupScenario: Sendable {
     func createVersion(for key: BackupPrivateKey, as account: TestAccount) async throws -> String {
         let path = "/_matrix/client/v3/room_keys/version"
         let body: JSONValue = ["algorithm": "m.megolm_backup.v1.curve25519-aes-sha2", "auth_data": ["public_key": .string(key.publicKey.base64)]]
-        let response = try await instance.request(RawAdminRequest(method: .post, path: path, body: body), as: account)
+        let response = try await server.request(RawAdminRequest(method: .post, path: path, body: body), as: account)
             .requiring(status: 200..<300, path: path)
         return try response.document().root.decode(String.self, at: "version")
     }
@@ -97,7 +92,7 @@ struct BackupScenario: Sendable {
     /// The server's current version for `account` and the number of keys it holds.
     func serverVersion(of account: TestAccount) async throws -> ServerBackup {
         let path = "/_matrix/client/v3/room_keys/version"
-        let response = try await instance.request(RawAdminRequest(method: .get, path: path, body: nil), as: account)
+        let response = try await server.request(RawAdminRequest(method: .get, path: path, body: nil), as: account)
             .requiring(status: 200..<300, path: path)
         let root = try response.document().root
         return ServerBackup(version: try root.decode(String.self, at: "version"), count: try root.decode(Int64.self, at: "count"))

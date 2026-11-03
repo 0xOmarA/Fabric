@@ -29,7 +29,7 @@ import Testing
 /// write has been seen to list another, unchanged key instead (an `m.room.guest_access` repeated, the avatar left out), so
 /// the map can lag the server for good while the timeline always carries the event.
 @MainActor
-@Suite(.serialized, .scratchDirectory, .reservedServerSlots(1))
+@Suite(.serialized, .scratchDirectory)
 struct RoomPhotoAndUploadLimitCapabilityTests {
     /// The upload limit tuwunel is configured with: 10 MiB, the smallest `max_request_size` it accepts.
     static let limit = 10 * 1_024 * 1_024
@@ -40,10 +40,10 @@ struct RoomPhotoAndUploadLimitCapabilityTests {
     /// read-back of `m.room.avatar` names an `mxc` URI whose authenticated download is an 8 by 6 image of the size the
     /// event states, and the second has no `url`.
     @Test func changeRoomPhotoThenRemoveItReadsBack() async throws {
-        try await AppSurfaceScenario.with(InstanceVariant(suite: "a88-photo"), user: "alice") { scenario in
+        try await AppSurfaceScenario.with(user: "alice") { scenario in
             // Arrange
             let surface = scenario.surface
-            let otherDevice = ServerSide(scenario.user, at: scenario.instance.baseURL)
+            let otherDevice = ServerSide(scenario.user, at: scenario.server.serverURL)
             let room = try await otherDevice.createRoom(inviting: [])
             try await Self.untilStored(surface, "the room") { snapshot throws(StoreFailure) in
                 try Self.state("m.room.create", of: room, user: scenario.user.userID, in: snapshot).map { _ in true }
@@ -84,10 +84,10 @@ struct RoomPhotoAndUploadLimitCapabilityTests {
     /// rooms, so a composer's file let through, which then waits for the user at the head of its room's lane, never holds
     /// the staged one back.
     @Test func fileOverTheServersConfiguredMaximumIsRefusedBeforeUpload() async throws {
-        try await AppSurfaceScenario.with(InstanceVariant(suite: "a87-limit", media: .uploadLimit(bytes: Self.limit)), user: "alice") { scenario in
+        try await AppSurfaceScenario.with(ServerConfiguration(media: .uploadLimit(bytes: Self.limit)), user: "alice") { scenario in
             // Arrange
             let surface = scenario.surface
-            let otherDevice = ServerSide(scenario.user, at: scenario.instance.baseURL)
+            let otherDevice = ServerSide(scenario.user, at: scenario.server.serverURL)
             let room = try await otherDevice.createRoom(inviting: [])
             let otherRoom = try await otherDevice.createRoom(inviting: [])
             let limit = try await Self.untilStored(surface, "the rooms and the limit") { snapshot throws(StoreFailure) -> UploadLimit? in
@@ -146,14 +146,14 @@ struct RoomPhotoAndUploadLimitCapabilityTests {
     /// `m.room.avatar`'s content as the server serves it to the account's other client.
     static func served(_ room: RoomId, scenario: AppSurfaceScenario) async throws -> JSONValue {
         let path = "/_matrix/client/v3/rooms/\(Self.segment(room.rawValue))/state/m.room.avatar/"
-        let response = try await scenario.instance.request(RawAdminRequest(method: .get, path: path), as: scenario.user)
+        let response = try await scenario.server.request(RawAdminRequest(method: .get, path: path), as: scenario.user)
             .requiring(status: 200..<300, path: "state m.room.avatar")
         return try response.document().root.value()
     }
 
     /// The bytes the server serves for `uri`, through the authenticated download.
     static func download(_ uri: MxcUri, scenario: AppSurfaceScenario) async throws -> [UInt8] {
-        let response = try await scenario.instance.request(
+        let response = try await scenario.server.request(
             RawAdminRequest(method: .get, path: "/_matrix/client/v1/media/download/\(uri.server.rawValue)/\(uri.mediaId)"), as: scenario.user
         ).requiring(status: 200..<300, path: "download")
         return Array(response.body)

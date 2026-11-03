@@ -18,7 +18,7 @@ struct HistoryBundleReceiveIntegrationTests {
     /// since none can be attributed, and keeps the bundle `importing` instead of marking it imported; it starts
     /// following alice, whose list the engine then queries; the next drain imports all three sessions with provenance
     /// `historyBundle(alice)` and marks the bundle imported. Level L1 (tuwunel to-device, media and `/keys/query`).
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(4)))
+    @Test(.timeLimit(.minutes(4)))
     func bundleImportWaitsForTheInvitersDeviceList() async throws {
         try await HistoryScenario.with { scenario in
             // Arrange
@@ -53,7 +53,7 @@ struct HistoryBundleReceiveIntegrationTests {
     /// her invite to one room now and to another 25 hours ago, then receives a bundle for each. The bundle of the
     /// recent join is importable as soon as it arrives and is imported; the other stays `stored`, because its join is
     /// outside the 24-hour window, and the drain removes that closed window while keeping the open one.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(4)))
+    @Test(.timeLimit(.minutes(4)))
     func bundleArrivingAfterItsJoinIsImportedWithinTheWindowOnly() async throws {
         try await HistoryScenario.with { scenario in
             // Arrange

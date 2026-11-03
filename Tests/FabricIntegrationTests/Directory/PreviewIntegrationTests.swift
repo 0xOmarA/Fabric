@@ -20,13 +20,14 @@ struct PreviewIntegrationTests {
     /// (tuwunel leaves `join_rule` out for a public room, which the specification reads as public, so the summary
     /// has none and the pane offers a join), and the user's own membership follows their join; a room nobody knows
     /// is refused as forbidden, as tuwunel does not tell a missing room from a hidden one.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(3)))
+    @Test
     func roomSummaryBehavesAgainstTuwunel() async throws {
-        try await DirectoryScenario.with(suite: "w122-summary") { scenario in
+        try await DirectoryScenario.with { scenario in
             // Arrange
-            let room = try await scenario.createPublicRoom(name: "Summary Room", topic: "What the room is for", alias: "summary-room")
-            let alias = try RoomAlias("#summary-room:\(scenario.instance.serverName)")
-            let unknown = try RoomId("!nobody:\(scenario.instance.serverName)")
+            let address = scenario.server.name("summary-room")
+            let room = try await scenario.createPublicRoom(name: "Summary Room", topic: "What the room is for", alias: address)
+            let alias = try RoomAlias("#\(address):\(scenario.server.serverName)")
+            let unknown = try RoomId("!nobody:\(scenario.server.serverName)")
 
             // Act
             let byId = try await scenario.bobReader.summary(of: .room(room), via: [])
@@ -55,9 +56,9 @@ struct PreviewIntegrationTests {
     /// through `/events` from the token the first read gave; the preview pane's model does the same by itself, so a
     /// message sent while the preview is shown appears below the peeked ones; a room that is not world-readable refuses
     /// with `M_FORBIDDEN` and shows nothing.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(1)))
+    @Test
     func peekingEventsBehavesAgainstTuwunel() async throws {
-        try await DirectoryScenario.with(suite: "w122-peek") { scenario in
+        try await DirectoryScenario.with(use: .outsiderReadsWorldReadableRoom) { scenario in
             // Arrange
             let open = try await scenario.createPublicRoom(name: "Open Air", worldReadable: true)
             let closed = try await scenario.createPublicRoom(name: "Closed Door")
@@ -93,13 +94,13 @@ struct PreviewIntegrationTests {
 
     /// `initialSync` of a world-readable room, asked as someone outside it, answers the room's visibility, the user's
     /// absent membership, its newest events and its state, as the specification lists them.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(3)))
+    @Test
     func roomInitialSyncBehavesAgainstTuwunel() async throws {
-        try await DirectoryScenario.with(suite: "w122-initial-sync") { scenario in
+        try await DirectoryScenario.with(use: .outsiderReadsWorldReadableRoom) { scenario in
             // Arrange
             let room = try await scenario.createPublicRoom(name: "Initial", worldReadable: true)
             try await scenario.say("hello outsiders", in: room, as: scenario.alice)
-            let sender = try AccountSender(instance: scenario.instance, account: scenario.bob)
+            let sender = try AccountSender(server: scenario.server, account: scenario.bob)
             let key = try AccountKey("00112233445566778899aabbccddeeff")
 
             // Act
@@ -115,9 +116,9 @@ struct PreviewIntegrationTests {
 
     /// Moderation policy rules written into a policy room read as tiles: each rule with its entity pattern,
     /// recommendation and reason, and a rule removed by empty content as a removal.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(3)))
+    @Test
     func moderationPoliciesBehaveAgainstTuwunel() async throws {
-        try await DirectoryScenario.with(suite: "w122-policies") { scenario in
+        try await DirectoryScenario.with { scenario in
             // Arrange
             let room = try await scenario.createPublicRoom(name: "Policy list", worldReadable: true)
             func rule(_ type: String, _ key: String, _ content: JSONObject) async throws {
@@ -163,9 +164,9 @@ struct PreviewIntegrationTests {
 
     /// The rooms two users share are the rooms both are joined to, as the server lists them; a user the account
     /// shares nothing with has none.
-    @Test(.reservedServerSlots(1))
+    @Test
     func mutualRoomsBehavesAgainstTuwunel() async throws {
-        try await DirectoryScenario.with(suite: "w122-mutual") { scenario in
+        try await DirectoryScenario.with { scenario in
             // Arrange
             let shared = try await scenario.createPublicRoom(name: "Shared One")
             let alsoShared = try await scenario.createPublicRoom(name: "Shared Two")
@@ -175,7 +176,7 @@ struct PreviewIntegrationTests {
 
             // Act
             let read = try await scenario.aliceReader.mutualRooms(with: scenario.bob.userID)
-            let noneRead = try await scenario.aliceReader.mutualRooms(with: try UserId("@nobody:\(scenario.instance.serverName)"))
+            let noneRead = try await scenario.aliceReader.mutualRooms(with: try UserId("@nobody:\(scenario.server.serverName)"))
             guard case .page(let page) = read, case .page(let none) = noneRead else {
                 Issue.record("tuwunel, which advertises v1.19, did not serve the list: \(read), \(noneRead)")
                 return

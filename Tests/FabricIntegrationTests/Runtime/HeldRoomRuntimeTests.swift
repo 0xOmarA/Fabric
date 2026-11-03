@@ -19,12 +19,12 @@ struct HeldRoomRuntimeTests {
     /// conversation is open: both stay listed as held rooms with their kind, Bob as sender and the reason, after a
     /// relaunch, and after a continuity reset whose skeleton (with `include_leave`) delivers them again; the third room
     /// stays a member's row throughout.
-    @Test(.engineGate(.shared), .reservedServerSlots(1))
+    @Test(.engineGate(.shared))
     func removalAndBanStayHeldAcrossRelaunchAndContinuityReset() async throws {
-        try await RuntimeScenario.with(time: .system) { scenario in
+        try await RuntimeScenario.with { scenario in
             // Arrange
             let device = try await scenario.signIn("held")
-            let bob = try await NioPeer.start(account: try await scenario.instance.registerUser(prefix: "bob"), homeserver: scenario.instance.baseURL)
+            let bob = try await NioPeer.start(account: try await scenario.server.registerUser(prefix: "bob"), homeserver: scenario.server.serverURL)
             let me = device.user.userID
             let kicked = try await bob.createRoom(name: "Kicked", invite: [me])
             let banned = try await bob.createRoom(name: "Banned", invite: [me])
@@ -89,12 +89,12 @@ struct HeldRoomRuntimeTests {
 
     /// A new device's store learns the held rooms from its first sync, a skeleton that includes left rooms: the
     /// removal (reason "spam") and the ban are held, while a room the user left themselves never enters the store.
-    @Test(.engineGate(.shared), .reservedServerSlots(1))
+    @Test(.engineGate(.shared))
     func newStoreLearnsHeldRoomsThroughIncludeLeave() async throws {
-        try await RuntimeScenario.with(time: .system) { scenario in
+        try await RuntimeScenario.with { scenario in
             // Arrange
             let device = try await scenario.signIn("fresh")
-            let bob = try await NioPeer.start(account: try await scenario.instance.registerUser(prefix: "bob"), homeserver: scenario.instance.baseURL)
+            let bob = try await NioPeer.start(account: try await scenario.server.registerUser(prefix: "bob"), homeserver: scenario.server.serverURL)
             let me = device.user.userID
             let kicked = try await bob.createRoom(name: "Kicked", invite: [me])
             let banned = try await bob.createRoom(name: "Banned", invite: [me])
@@ -129,19 +129,19 @@ struct HeldRoomRuntimeTests {
 
     /// The user's own leave through Fabric drops the room, and so does a leave from nio's session of the same user;
     /// neither is held.
-    @Test(.engineGate(.shared), .reservedServerSlots(1))
+    @Test(.engineGate(.shared))
     func ownLeaveAndLeaveFromAnotherDeviceDropTheRoom() async throws {
-        try await RuntimeScenario.with(time: .system) { scenario in
+        try await RuntimeScenario.with { scenario in
             // Arrange
             let device = try await scenario.signIn("leaver")
-            let bob = try await NioPeer.start(account: try await scenario.instance.registerUser(prefix: "bob"), homeserver: scenario.instance.baseURL)
+            let bob = try await NioPeer.start(account: try await scenario.server.registerUser(prefix: "bob"), homeserver: scenario.server.serverURL)
             let me = device.user.userID
             let here = try await bob.createRoom(name: "Here", invite: [me])
             let elsewhere = try await bob.createRoom(name: "Elsewhere", invite: [me])
             for room in [here, elsewhere] {
                 try await scenario.join(room, as: device)
             }
-            let other = try await NioPeer.start(account: try await scenario.secondSession(of: device), homeserver: scenario.instance.baseURL)
+            let other = try await NioPeer.start(account: try await scenario.secondSession(of: device), homeserver: scenario.server.serverURL)
             let run = try await HeldRoomRun.start(scenario, owning: device)
             _ = try await run.until("both rooms joined") { snapshot throws(StoreFailure) in
                 try HeldView.read([here, elsewhere], account: me, in: snapshot).listed.count == 2 ? true : nil
@@ -169,12 +169,12 @@ struct HeldRoomRuntimeTests {
     }
 
     /// An unban turns a held ban into a held removal, and a new invite turns a held removal into an invite row.
-    @Test(.engineGate(.shared), .reservedServerSlots(1))
+    @Test(.engineGate(.shared))
     func unbanMakesItRemovedAndAnInviteMakesItAnInvite() async throws {
-        try await RuntimeScenario.with(time: .system) { scenario in
+        try await RuntimeScenario.with { scenario in
             // Arrange
             let device = try await scenario.signIn("unban")
-            let bob = try await NioPeer.start(account: try await scenario.instance.registerUser(prefix: "bob"), homeserver: scenario.instance.baseURL)
+            let bob = try await NioPeer.start(account: try await scenario.server.registerUser(prefix: "bob"), homeserver: scenario.server.serverURL)
             let me = device.user.userID
             let banned = try await bob.createRoom(name: "Banned", invite: [me])
             let kicked = try await bob.createRoom(name: "Kicked", invite: [me])
@@ -223,12 +223,12 @@ struct HeldRoomRuntimeTests {
     /// Remove from List drops a held room without sending anything about it (no write names the room: no forget, no
     /// leave), and the room stays out of the list after a relaunch. The command is followed by a room-opening command,
     /// whose recorded opening shows that the importer, which imports in arrival order, has imported the removal.
-    @Test(.engineGate(.shared), .reservedServerSlots(1))
+    @Test(.engineGate(.shared))
     func removeFromListSendsNothingAndTheRoomStaysGoneAfterRelaunch() async throws {
-        try await RuntimeScenario.with(time: .system) { scenario in
+        try await RuntimeScenario.with { scenario in
             // Arrange
             let device = try await scenario.signIn("remover")
-            let bob = try await NioPeer.start(account: try await scenario.instance.registerUser(prefix: "bob"), homeserver: scenario.instance.baseURL)
+            let bob = try await NioPeer.start(account: try await scenario.server.registerUser(prefix: "bob"), homeserver: scenario.server.serverURL)
             let me = device.user.userID
             let kicked = try await bob.createRoom(name: "Kicked", invite: [me])
             try await scenario.join(kicked, as: device)
@@ -274,12 +274,12 @@ struct HeldRoomRuntimeTests {
     /// On a server whose `m.forget_forced_upon_leave` is enabled (the proxy rewrites `/capabilities` and, as such a
     /// server forgets the room, takes the left rooms out of every skeleton), a held removal still survives a continuity
     /// reset from the store alone, while a new device of the user learns no held room.
-    @Test(.engineGate(.shared), .reservedServerSlots(1))
+    @Test(.engineGate(.shared))
     func forcedForgetServerKeepsHeldRoomsOnlyInTheStore() async throws {
-        try await RuntimeScenario.with(time: .system) { scenario in
+        try await RuntimeScenario.with { scenario in
             // Arrange
             let device = try await scenario.signIn("forced")
-            let bob = try await NioPeer.start(account: try await scenario.instance.registerUser(prefix: "bob"), homeserver: scenario.instance.baseURL)
+            let bob = try await NioPeer.start(account: try await scenario.server.registerUser(prefix: "bob"), homeserver: scenario.server.serverURL)
             let me = device.user.userID
             _ = try await scenario.proxy.addRule(
                 ProxyMatch(path: "^/_matrix/client/v3/capabilities$"),

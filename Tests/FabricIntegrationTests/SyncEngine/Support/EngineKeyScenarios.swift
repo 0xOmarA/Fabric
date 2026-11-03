@@ -61,7 +61,7 @@ enum ForwardedKeyScenario {
 extension EngineFixture {
     /// Mutes `room` for Alice: a `room` push rule with no actions, so its messages never notify.
     func muteRoom(_ room: RoomId) async throws {
-        _ = try await net.instance.request(
+        _ = try await net.server.request(
             RawAdminRequest(method: .put, path: "/_matrix/client/v3/pushrules/global/room/\(room.rawValue)", body: ["actions": .array([])]), as: net.alice
         ).requiring(status: 200..<300, path: "pushrules")
     }

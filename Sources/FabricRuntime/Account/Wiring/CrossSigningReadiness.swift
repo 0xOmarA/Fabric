@@ -41,19 +41,41 @@ enum OwnCrossSigning: Sendable, Equatable, CaseIterable {
     }
 }
 
-/// Starts the silent cross-signing bootstrap once the own keys show that the account has no identity (EI 1.12, 1.28),
-/// and re-checks `heldVerificationsSigned` after every trust commit once `crossSigningReady` is settled, even when it is
-/// done (PLAN W12.5).
+/// Whether this device's keys are published, which the silent bootstrap waits for (EI 1.12: `deviceKeysPublished` comes
+/// before `crossSigningReady`'s work). A server holds no keys of a device before the upload that carries them and
+/// refuses a signature of it, so a bootstrap started earlier would publish an identity it cannot sign this device with.
+enum OwnDeviceKeys: Sendable, Equatable, CaseIterable {
+    /// `olm_account.device_keys_state` is `published`.
+    case published
+    /// Not yet (unpublished or uploading), or the store holds no Olm account.
+    case unpublished
+
+    /// The standing in `source` (the owner's transaction or a reader snapshot).
+    static func standing<Source: CryptoStateSource & ~Copyable>(in source: borrowing Source) throws(StoreFailure) -> OwnDeviceKeys {
+        switch try OlmAccountStore.deviceKeysState(in: source) {
+        case .found(.published): .published
+        case .found(.unpublished), .found(.uploading), .confirmedAbsent: .unpublished
+        }
+    }
+}
+
+/// Starts the silent cross-signing bootstrap once the own keys show that the account has no identity and this device's
+/// keys are published (EI 1.12, 1.28), and re-checks `heldVerificationsSigned` after every trust commit once
+/// `crossSigningReady` is settled, even when it is done (PLAN W12.5).
 ///
-/// The checklist is evaluated in the acquisition's first transaction, but on a new account the own `/keys/query` has
-/// not run yet then, so whether an identity exists is unknown and the bootstrap cannot start. This loop reads the own
-/// cross-signing and the items after each commit that changes trust inputs (an own or peer key query applied, a pin, a
-/// private key stored) or account data, and writes only when there is something to record. For `crossSigningReady`:
-/// while no identity is published and no bootstrap runs it evaluates the item (which starts the bootstrap), and once
-/// this device reads back as verified it evaluates the item a last time, which marks it done. Between the bootstrap's
-/// publication and the own keys' next query this device is not yet verified locally, so it keeps watching while its
-/// bootstrap runs or has succeeded, and never evaluates then: a stale own query that still reads "no master key" after
-/// the bootstrap succeeded must not start a second one. An identity this loop did not create that has not verified this
+/// The checklist is evaluated in the acquisition's first transaction, but on a new account the own `/keys/query` and
+/// the key upload have not run yet then, so whether an identity exists is unknown and the bootstrap cannot start. This
+/// loop reads the own cross-signing, this device's key publication and the items after each commit that changes trust
+/// inputs (an own or peer key query applied, a pin, a private key stored, the key upload's record) or account data, and
+/// writes only when there is something to record. For `crossSigningReady`: while no identity is published, no bootstrap
+/// runs and this device's keys are published it evaluates the item (which starts the bootstrap), and once this device
+/// reads back as verified it evaluates the item a last time, which marks it done. While the keys are unpublished it
+/// only watches: the bootstrap never takes `.serial(.accountSecurity)` or publishes an identity before the server holds
+/// the keys its device signature covers, and an upload that fails for good leaves the account with no identity, which
+/// the next acquisition's upload and evaluation retry. Between the bootstrap's publication and the own keys' next query
+/// this device is not yet verified locally, so it keeps watching while its bootstrap runs or has succeeded, and never
+/// evaluates then: a stale own query that still reads "no master key" after the bootstrap succeeded must not start a
+/// second one. An identity this loop did not create that has not verified this
 /// device is the user's to answer, and a bootstrap that ended otherwise is retried by the next acquisition's
 /// evaluation, not by this loop.
 ///
@@ -120,13 +142,13 @@ package struct CrossSigningReadinessLoop: SupervisedLoop {
         do {
             reading = try await readers.read { snapshot throws(StoreFailure) in
                 ReadinessReading(
-                    standing: try OwnCrossSigning.standing(of: own, in: snapshot), item: try BootstrapRecord.of(in: snapshot),
-                    held: try HeldRecord.of(own, in: snapshot))
+                    standing: try OwnCrossSigning.standing(of: own, in: snapshot), keys: try OwnDeviceKeys.standing(in: snapshot),
+                    item: try BootstrapRecord.of(in: snapshot), held: try HeldRecord.of(own, in: snapshot))
             }.value
         } catch {
             throw LoopExit(error)
         }
-        let cross = Self.decision(item: reading.item, standing: reading.standing)
+        let cross = Self.decision(item: reading.item, standing: reading.standing, keys: reading.keys)
         let crossEvaluates: Bool =
             switch cross {
             case .evaluateAndWatch, .evaluateAndFinish: true
@@ -145,8 +167,8 @@ package struct CrossSigningReadinessLoop: SupervisedLoop {
     }
 
     /// EI 1.12's table for one reading: only a pending item without a recorded bootstrap over an account with no master
-    /// key starts one, and a device read back as verified marks the item done.
-    static func decision(item: BootstrapRecord, standing: OwnCrossSigning) -> ReadinessDecision {
+    /// key starts one, once this device's keys are published, and a device read back as verified marks the item done.
+    static func decision(item: BootstrapRecord, standing: OwnCrossSigning, keys: OwnDeviceKeys) -> ReadinessDecision {
         switch (item, standing) {
         case (.settled, _):
             .finish
@@ -154,7 +176,10 @@ package struct CrossSigningReadinessLoop: SupervisedLoop {
             (.bootstrapSucceeded, .needsUser):
             .watch
         case (.noBootstrap, .noIdentity):
-            .evaluateAndWatch
+            switch keys {
+            case .published: .evaluateAndWatch
+            case .unpublished: .watch
+            }
         case (_, .verified):
             .evaluateAndFinish
         case (.noBootstrap, .needsUser), (.bootstrapEnded, .noIdentity), (.bootstrapEnded, .needsUser):
@@ -207,10 +232,12 @@ package struct CrossSigningReadinessLoop: SupervisedLoop {
     private static let job = JobName("runtime.crossSigningReadiness")
 }
 
-/// What one read found: the own cross-signing and the two items' records.
+/// What one read found: the own cross-signing, this device's key publication and the two items' records.
 private struct ReadinessReading: Sendable {
     /// The own cross-signing.
     let standing: OwnCrossSigning
+    /// This device's key publication.
+    let keys: OwnDeviceKeys
     /// The `crossSigningReady` row.
     let item: BootstrapRecord
     /// The `heldVerificationsSigned` row and its condition.
@@ -245,7 +272,7 @@ struct HeldRecord: Sendable, Equatable {
 enum ReadinessDecision: Sendable, Equatable {
     /// Nothing now; read again after the next relevant commit.
     case watch
-    /// Evaluate the item (which starts the bootstrap).
+    /// Evaluate the item (which starts the bootstrap, this device's keys being published).
     case evaluateAndWatch
     /// Evaluate the item (which marks it done); `heldVerificationsSigned` is checked in the same pass.
     case evaluateAndFinish

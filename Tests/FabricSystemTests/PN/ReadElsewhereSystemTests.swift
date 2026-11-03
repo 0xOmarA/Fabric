@@ -16,7 +16,7 @@ struct ReadElsewhereSystemTests {
     /// PN-S22: a redaction withdraws its notification; a message sent and redacted while Fabric is offline is never
     /// posted (nothing is added between reconnecting and the next message's notification); an edit adds no new
     /// identifier, only one silent passive update of the same one with the new text.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(6)))
+    @Test(.timeLimit(.minutes(6)))
     func redactionWithdrawsAndEditUpdatesInPlace() async throws {
         try await SystemScenario.with { scenario in
             // Arrange
@@ -59,7 +59,7 @@ struct ReadElsewhereSystemTests {
     /// PN-S23: a thread reply is posted once, grouped under its thread (its thread identifier carries the root); the
     /// reply action on it sends a message with `rel_type: m.thread` to the root, and that own reply withdraws the
     /// notification.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(5)))
+    @Test(.timeLimit(.minutes(5)))
     func threadReplyGroupedAndQuickReplyCarriesThread() async throws {
         try await SystemScenario.with { scenario in
             // Arrange
@@ -98,7 +98,7 @@ struct ReadElsewhereSystemTests {
     /// PN-S31: the proxy rewrites every room's `unread_notifications` to 99 notifications and 42 highlights; after
     /// three messages (one a mention) and no reads, the room's stored counts are 3 notifications and 1 highlight, and
     /// the rooms the Dock badge counts are exactly that room (the oracle: nio's sends and no reads).
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(5)))
+    @Test(.timeLimit(.minutes(5)))
     func localCountsIgnoreInjectedServerCounts() async throws {
         try await SystemScenario.with { scenario in
             // Arrange
@@ -140,7 +140,7 @@ struct ReadElsewhereSystemTests {
     /// is placed. The notification gap fill then places messages 1 to 10: messages 1 to 5 are never posted (read once
     /// their event arrives) and 6 to 10 are. A later receipt at message 2 (older) leaves the position unchanged:
     /// messages 3 to 5 are still never posted and 6 to 10 stay delivered.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(6)))
+    @Test(.timeLimit(.minutes(6)))
     func receiptBeforeEventAndOlderReceiptsNeverMoveBack() async throws {
         try await SystemScenario.with { scenario in
             // Arrange
