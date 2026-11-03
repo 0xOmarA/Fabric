@@ -6,6 +6,7 @@ import FabricTestScratchTesting
 import FabricTestServer
 import FabricTestTime
 import Foundation
+import Synchronization
 import Testing
 
 /// `MemoryHomeserver`: requests park until something answers them, long polls end on the server clock, the request log
@@ -304,6 +305,36 @@ struct MemoryHomeserverTests {
         #expect(Self.text(of: synced) == #"{"next_batch":"s9"}"#)
         #expect(server.exchanges.map(\.disposition) == [.answered(status: 200, by: .stimulus)])
         #expect(time.sleeperCount == 0)
+    }
+
+    /// The stimulus observer hears every stimulus the test gives the server, each before it acts (the answered and the
+    /// failed long poll are still parked when it hears them), and an in-process peer's request; a request through
+    /// `receive` (a member's wire) and what the server does on its own are not stimuli.
+    @Test func stimulusObserverHearsEachTestStimulusBeforeItActsAndNoWireRequest() async throws {
+        // Arrange
+        let time = ManualTimeSource()
+        let server = MemoryHomeserver(time: time)
+        let journal = StimulusJournal()
+        server.observeStimuli { [unowned server] in
+            journal.append(server.parked.count)
+        }
+        let versions = RequestPattern(.get, "/_matrix/client/versions")
+        server.receive(Self.longPoll(since: "s1"), ticket: server.issueTicket()) { _ in }
+        await time.settle()
+        let afterWire = journal.parkedCounts
+
+        // Act
+        server.answer(.sync, with: .ok(["next_batch": "s2"]))
+        server.receive(Self.longPoll(since: "s2"), ticket: server.issueTicket()) { _ in }
+        server.fail(.sync, with: .connectionLost)
+        server.answerAlways(versions, with: .response(.ok(["versions": []])))
+        server.update { _ in }
+        _ = await server.exchange(ServerRequest(.get, "/_matrix/client/versions"))
+        server.shutDown()
+
+        // Assert
+        #expect(afterWire.isEmpty)
+        #expect(journal.parkedCounts == [1, 1, 0, 0, 0, 0])
     }
 
     /// Cancelling the task of a parked long poll withdraws it: the caller gets a refusal, the log says withdrawn and the
@@ -707,5 +738,24 @@ struct MemoryHomeserverTests {
         } catch {
             return error
         }
+    }
+}
+
+/// What a server's stimulus observer heard: the parked requests at each stimulus, in order.
+private final class StimulusJournal: Sendable {
+    /// The counts.
+    private let counts = Mutex<[Int]>([])
+
+    /// An empty journal.
+    init() {}
+
+    /// Records one stimulus with `parked` requests parked.
+    func append(_ parked: Int) {
+        counts.withLock { $0.append(parked) }
+    }
+
+    /// The parked counts heard so far.
+    var parkedCounts: [Int] {
+        counts.withLock { $0 }
     }
 }

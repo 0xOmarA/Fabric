@@ -52,6 +52,8 @@ final class RigHost: HostEndpoint {
     let files: MemberFiles
     /// The rig's signal bus.
     private let bus: RigSignalBus
+    /// The rig's time, told of every stimulus this member is given.
+    private let timeline: RigTime
     /// Where it is in its life.
     private let life = Mutex(MemberLife())
 
@@ -62,7 +64,7 @@ final class RigHost: HostEndpoint {
     /// A member over its composed parts; `start()` runs it.
     init(
         name: String, role: HostRole, identity: ProcessIdentity, member: HostMember, lines: MemberLines, time: ManualTimeSource, scope: CrashScope,
-        bus: RigSignalBus
+        bus: RigSignalBus, timeline: RigTime
     ) {
         self.name = name
         self.role = role
@@ -72,6 +74,7 @@ final class RigHost: HostEndpoint {
         self.time = time
         self.scope = scope
         self.bus = bus
+        self.timeline = timeline
         files = MemberFiles(scope: scope, census: member.environment.runtime.resources)
     }
 
@@ -93,6 +96,7 @@ final class RigHost: HostEndpoint {
     @discardableResult
     func command(_ command: String, _ arguments: JSONValue) async throws -> JSONView {
         try requireRunning(for: "the \(command) line")
+        timeline.stimulus()
         let identifier = lines.nextIdentifier()
         let line: JSONValue = ["id": .number(JSONNumber(identifier)), "cmd": .string(command), "args": arguments]
         let text = String(decoding: line.encoded(), as: UTF8.self)
@@ -140,6 +144,7 @@ final class RigHost: HostEndpoint {
     @discardableResult
     func quit() async throws -> MemberEnd {
         try requireRunning(for: "quit")
+        timeline.stimulus()
         let member = member
         await CrashPoints.withScope(scope) {
             await member.quit()
@@ -165,6 +170,7 @@ final class RigHost: HostEndpoint {
         guard deliver else {
             return
         }
+        timeline.stimulus()
         let member = member
         let scope = scope
         time.activity.root("rig.\(name).sigterm") {
@@ -174,9 +180,10 @@ final class RigHost: HostEndpoint {
         }
     }
 
-    /// The rig's `SIGSTOP`: the app's probe finds the member stopped from now on, its signals are held, and it takes no
-    /// control line until `resume()`. A test pauses a member that has settled, since a member's tasks cannot be frozen
-    /// in place; with every stimulus held, a settled member does nothing.
+    /// The rig's `SIGSTOP`: the app's probe finds the member stopped from now on, its signals are held, its clocks'
+    /// wakeups are held (they move with the rig's, but a stopped process's timers fire only once it is continued), and
+    /// it takes no control line until `resume()`. A test pauses a member that has settled, since a member's tasks cannot
+    /// be frozen in place; with every stimulus held, a settled member does nothing.
     func pause() throws {
         try life.withLock { life throws(RigFailure) in
             guard case .running = life.phase, life.ran == nil else {
@@ -184,11 +191,13 @@ final class RigHost: HostEndpoint {
             }
             life.phase = .paused
         }
+        time.holdWakeups()
         bus.pause(identity.pid)
     }
 
-    /// The rig's `SIGCONT`: held signals are delivered in order, then a `SIGTERM` that came while paused.
-    func resume() throws {
+    /// The rig's `SIGCONT`: the wakeups held while it was stopped are delivered one at a time in the order they became
+    /// due (`ManualTimeSource.releaseWakeups()`), then held signals in order, then a `SIGTERM` that came while paused.
+    func resume() async throws {
         let pendingTerminate = try life.withLock { life throws(RigFailure) -> Bool in
             guard case .paused = life.phase else {
                 throw .memberNotRunning(member: name, doing: "resume")
@@ -197,6 +206,8 @@ final class RigHost: HostEndpoint {
             defer { life.pendingTerminate = false }
             return life.pendingTerminate
         }
+        timeline.stimulus()
+        await time.releaseWakeups()
         bus.resume(identity.pid)
         if pendingTerminate {
             signalTerminate()
@@ -220,6 +231,7 @@ final class RigHost: HostEndpoint {
     /// is gone, answers "not available" and its lane ends. Its tasks are still there, running on in the dead world,
     /// until `bringToEnd(_:)`.
     func sever() {
+        timeline.stimulus()
         life.withLock { $0.phase = .abandoned }
         lines.end(.abandoned)
         bus.remove(identity.pid)
@@ -239,6 +251,9 @@ final class RigHost: HostEndpoint {
     /// run has neither a deadline nor an outside wait left and has not ended, or still schedules work after
     /// `abandonSteps` steps.
     func bringToEnd(_ outsideWaits: OutsideWaits) async throws {
+        timeline.stimulus()
+        // A member severed while paused still holds its clocks' wakeups; its tasks need them to unwind.
+        await time.releaseWakeups()
         let stop = life.withLock { life -> Bool in
             guard !life.stopping, life.ran == nil else {
                 return false
@@ -400,6 +415,8 @@ final class RigHost: HostEndpoint {
 
 /// Why a rig or one of its members could not do what a test asked.
 enum RigFailure: Error, Equatable {
+    /// The rig's self-check found work after a settle and before the next stimulus (`RigTime`): a quiescence bug.
+    case activityAfterSettle([RigSettleViolation])
     /// The member ended (or was abandoned) while a test waited for something of it.
     case memberEnded(member: String, end: MemberEnd, waitingFor: String)
     /// The member is paused, ended or abandoned, so it takes no control line, quit, pause or resume.

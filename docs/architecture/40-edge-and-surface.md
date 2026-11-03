@@ -5185,6 +5185,11 @@ omitted fields, lazy members). Components that take a `RequestSender` use
 `sender(time:)` with their own time source, which stamps their receipts (the
 server clock only dates the answers); runtime and app compositions reach it
 through FabricNet's real coordinator over `MemoryTransport` (FabricTestDoubles).
+It tells an observer (`observeStimuli`) of every stimulus the test gives it, an
+answer, a failure, a standing answer, an update, the shutdown or the request of
+an in-process peer, before the stimulus acts; a request through `MemoryTransport`
+and what the server does on its own are not stimuli. A `HostRig`'s self-check is
+that observer (CR-W13-107).
 
 Its stateful routes are the server model (`ServerModel`, CR-W13-59): accounts,
 guests and the guest upgrade, rooms and membership, sends idempotent per
@@ -5212,7 +5217,11 @@ or, when it wrote events after the leave, only what they changed; a room the
 server does not hold with an empty timeline and a stand-in leave), the user's own
 and room mates' key uploads in the `device_lists.changed` of an initial
 `/sync` as of an incremental one, guests not restricted, a guest upgrade
-ignored as T7 says). Three differences from tuwunel are deliberate and no
+ignored as T7 says, a kick by a joined user of a joined or invited one and a
+repeated kick 403 `M_FORBIDDEN`, `/joined_rooms`, `/members` with the current
+member events and state reads with `format=event`, each event with its
+`room_id`, and a joined room's `summary` counts whenever they changed since
+`since`, CR-W13-113). Three differences from tuwunel are deliberate and no
 fact compares them: a device's creation is no device-list change in the
 model; its room-mate test for `device_lists.changed` uses the rooms the users
 share at the `/sync`, not those the uploader was in at the upload; and a left
