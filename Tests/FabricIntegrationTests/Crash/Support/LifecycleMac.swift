@@ -99,7 +99,7 @@ final class LifecycleMac: Sendable {
             RequestPattern(.get, "/.well-known/matrix/client"), with: .response(.matrixError(status: 404, errcode: "M_NOT_FOUND", message: "none")))
         keychain = MemoryKeychain()
         namespace = KeychainNamespace.testRun("cr-life-\(UUID().uuidString.prefix(8))")
-        ledger = RegistryLedger(paths: paths)
+        ledger = RegistryLedger(paths: paths, copies: try TestScratch.newFolder(named: "ledger"))
     }
 
     /// Runs one incarnation of the Mac arming `rules`: `body` gets a launcher of the incarnation's processes.
@@ -565,18 +565,22 @@ final class ResolutionLog: CreationRecoveryObserver {
 
 /// Every registry commit of a Mac's incarnations, judged at the commit against EI 1.8 and 1.36: no two ownable rows of
 /// one user, and no ownable row whose registry access is `member` while its store's `credentials.access` is a guest's
-/// (the token's access is committed with the token, before the registry's access follows it). The store is read with a
-/// plain read-only connection inside the commit's report, so the check sees the store as it was when the registry
-/// committed.
+/// (the token's access is committed with the token, before the registry's access follows it). The store is read inside
+/// the commit's report, so the check sees the store as it was when the registry committed, from a copy of its file and
+/// write-ahead log: a connection to the store itself would meet the locks of whichever process opens or recovers it at
+/// that moment, which no test orders.
 final class RegistryLedger: Sendable {
     /// The data root.
     private let paths: FabricPaths
     /// What the commits showed.
     private let state = Mutex(LedgerState())
+    /// The folder the store copies are read from, one read at a time.
+    private let copies: Mutex<URL>
 
-    /// A ledger of the Mac at `paths`.
-    init(paths: FabricPaths) {
+    /// A ledger of the Mac at `paths` that reads stores from copies in `copies`.
+    init(paths: FabricPaths, copies: URL) {
         self.paths = paths
+        self.copies = Mutex(copies)
     }
 
     #if DEBUG
@@ -588,7 +592,7 @@ final class RegistryLedger: Sendable {
                 found.append("two ownable rows of \(user.rawValue): \(rows.map { "\($0.key.rawValue) \($0.stage)" })")
             }
             for row in ownable where row.access == .member {
-                let stored = Self.storedAccess(of: row.key, in: paths)
+                let stored = storedAccess(of: row.key)
                 if stored != 1 {
                     found.append("\(row.key.rawValue) is a member in the registry while its store's access is \(stored.map(String.init) ?? "unreadable")")
                 }
@@ -626,20 +630,37 @@ final class RegistryLedger: Sendable {
         state.withLock { $0.stages[account] ?? [] }
     }
 
-    /// `credentials.access` of `account`'s store (1 member, 2 guest), read with a plain read-only connection; `nil` when
-    /// the store or its row cannot be read.
-    static func storedAccess(of account: AccountKey, in paths: FabricPaths) -> Int64? {
-        let file = StoreLocation(root: paths, account: account).paths.store
-        guard let connection = try? SQLiteConnection(path: file.path(percentEncoded: false), mode: .readOnly) else {
-            return nil
+    /// `credentials.access` of `account`'s store (1 member, 2 guest), read from a copy of `store.sqlite` and its
+    /// `-wal` (the file first, then the log, whose frames win at the copy's recovery); `nil` when the store or its row
+    /// cannot be read.
+    func storedAccess(of account: AccountKey) -> Int64? {
+        let store = StoreLocation(root: paths, account: account).paths.store
+        return copies.withLock { folder -> Int64? in
+            let manager = FileManager.default
+            let copy = folder.appending(path: "store.sqlite", directoryHint: .notDirectory)
+            for suffix in ["", "-wal", "-shm"] {
+                try? manager.removeItem(at: URL(filePath: copy.path(percentEncoded: false) + suffix))
+            }
+            guard (try? manager.copyItem(at: store, to: copy)) != nil else {
+                return nil
+            }
+            let log = URL(filePath: store.path(percentEncoded: false) + "-wal")
+            if manager.fileExists(atPath: log.path(percentEncoded: false)) {
+                guard (try? manager.copyItem(at: log, to: URL(filePath: copy.path(percentEncoded: false) + "-wal"))) != nil else {
+                    return nil
+                }
+            }
+            guard let connection = try? SQLiteConnection(path: copy.path(percentEncoded: false), mode: .existingOnly) else {
+                return nil
+            }
+            defer { connection.close() }
+            guard let statement = try? connection.prepareUncached("SELECT access FROM credentials WHERE id = 1"), (try? statement.step()) == .row,
+                case .integer(let code) = statement.column(at: 0)
+            else {
+                return nil
+            }
+            return code
         }
-        defer { connection.close() }
-        guard let statement = try? connection.prepareUncached("SELECT access FROM credentials WHERE id = 1"), (try? statement.step()) == .row,
-            case .integer(let code) = statement.column(at: 0)
-        else {
-            return nil
-        }
-        return code
     }
 }
 

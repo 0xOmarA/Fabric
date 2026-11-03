@@ -1624,7 +1624,7 @@ struct UpgradeRound: Sendable {
             creatingAtLaunch: creatingAtLaunch, resolvedAtLaunch: resolved,
             creatingAtEnd: rows.filter { if case .creating = $0.stage { true } else { false } }.map(\.key),
             mismatchedAccess: rows.filter(\.stage.isOwnable).compactMap { row in
-                let stored = RegistryLedger.storedAccess(of: row.key, in: mac.paths)
+                let stored = mac.ledger.storedAccess(of: row.key)
                 let expected: Int64 = row.access == .member ? 1 : 2
                 return stored == expected ? nil : "\(row.key.rawValue) \(row.access) with store access \(stored.map(String.init) ?? "unreadable")"
             },
@@ -1658,7 +1658,7 @@ struct UpgradeRound: Sendable {
         guard case .none = journal else {
             return .other
         }
-        let stored = RegistryLedger.storedAccess(of: guest.key, in: mac.paths)
+        let stored = mac.ledger.storedAccess(of: guest.key)
         switch (row.access, stored) {
         case (.guest, 2): return .unchangedGuest
         case (.member, 1): return finished ? .memberAfterFinish : .memberInPlace
