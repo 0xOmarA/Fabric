@@ -49,6 +49,13 @@ package struct ObjectShape<Object: Sendable>: Sendable {
         storage.descriptors
     }
 
+    /// The wire name of the field that reads `property`, or `nil` when no field does: how agent access names the
+    /// argument a gate or a raising rule points at by key path, and how its catalog refuses a key path that names no
+    /// field (agent access 5.8).
+    package func fieldName(reading property: AnyKeyPath) -> FieldName? {
+        storage.fieldName(reading: property)
+    }
+
     /// Decodes an object; unknown members fail, absent optional members and JSON `null` decode as absent.
     package func decode(_ json: JSONView) throws(SchemaFault) -> Object {
         guard json.kind == .object, let members = try? json.members() else {
@@ -121,6 +128,11 @@ package struct Field<Object: Sendable, Value: SchemaValue>: Sendable {
             throw .invalid(path, rule.kind)
         }
         return value
+    }
+
+    /// Whether this field reads `property`.
+    func reads(_ property: AnyKeyPath) -> Bool {
+        (self.property as AnyKeyPath) == property
     }
 
     /// The member for `object`, or none when an optional value is absent.
@@ -235,6 +247,8 @@ private protocol ShapeStorage<Object>: Sendable {
     func decode(_ json: JSONView) throws(SchemaFault) -> Object
     /// Encodes every present field.
     func encode(_ object: Object) -> [JSONObject.Member]
+    /// The name of the field that reads `property`.
+    func fieldName(reading property: AnyKeyPath) -> FieldName?
 }
 
 /// The storage of one shape: `make` and its fields as a pack.
@@ -267,5 +281,15 @@ private struct PackedShape<Object: Sendable, each Value: SchemaValue>: ShapeStor
             }
         }
         return members
+    }
+
+    /// The name of the first field whose key path equals `property`.
+    func fieldName(reading property: AnyKeyPath) -> FieldName? {
+        for field in repeat each fields {
+            if field.reads(property) {
+                return field.name
+            }
+        }
+        return nil
     }
 }

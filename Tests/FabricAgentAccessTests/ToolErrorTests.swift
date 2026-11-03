@@ -1,0 +1,89 @@
+import FabricAgentAccess
+import FabricCore
+import FabricJSON
+import FabricMCP
+import FabricRuntime
+import FabricTestScratchTesting
+import Testing
+
+/// `ToolError`'s wire forms (agent access 10.1, 10.2): the code first in the text, the error object, and the fixed
+/// JSON-RPC code of a read per era.
+@Suite(.scratchDirectory)
+struct ToolErrorTests {
+    /// One value of every case.
+    private static let samples: [ToolError] = [
+        .invalidArgument(.missing(JSONPointer.root)), .accountRequired([]), .accountNotFound, .accountUnavailable(.locked),
+        .conversationNotFound, .notInConversation(.joined), .eventNotFound, .personNotFound, .operationNotFound,
+        .notSupported(GateFact(text: "spec:v1.16")), .needsFullAccount(.guestAccount), .factsUnknown(GateFact(text: "power:unknown")),
+        .notPermittedInConversation(GateFact(text: "power:kick:50/0")), .scopeInsufficient(.readAndSend), .clientNotApproved,
+        .clientDenied, .clientUnidentifiable, .rateLimited(retryAfter: .seconds(2)), .busy(retryAfter: .milliseconds(1)), .tooManyWaits,
+        .cursorInvalid, .cursorExpired, .waitingForOwner, .serverUnreachable, .resultTooLarge, .fabricRestarted,
+        .internalFault(FaultReference(random: 0xDEAD_BEEF)),
+    ]
+
+    /// Every message starts with its code and a colon, every common code is in `commonCodes` (so no domain failure can
+    /// take one), and no two cases share a code.
+    @Test func everyMessageStartsWithItsOwnCode() {
+        // Arrange
+        let errors = Self.samples
+
+        // Act
+        let codes = errors.map(\.code)
+
+        // Assert
+        #expect(errors.allSatisfy { $0.message.hasPrefix($0.code + ": ") })
+        #expect(Set(codes) == ToolError.commonCodes)
+        #expect(Set(codes).count == codes.count)
+    }
+
+    /// `retry_after_seconds` is the delay rounded up to whole seconds, at least one, and the fact travels in the
+    /// error object.
+    @Test func errorObjectCarriesTheDelayAndTheFact() {
+        // Arrange
+        let limited = ToolError.rateLimited(retryAfter: .milliseconds(1_500))
+        let busy = ToolError.busy(retryAfter: .milliseconds(1))
+        let refused = ToolError.notPermittedInConversation(GateFact(text: "power:kick:50/0"))
+
+        // Act
+        let objects = [limited.errorObject, busy.errorObject, refused.errorObject]
+
+        // Assert
+        #expect(
+            objects == [
+                ["code": "rate_limited", "retryable": true, "retry_after_seconds": 2],
+                ["code": "busy", "retryable": true, "retry_after_seconds": 1],
+                ["code": "not_permitted_in_conversation", "retryable": false, "fact": "power:kick:50/0"],
+            ])
+    }
+
+    /// A read that hits a not-found case answers `-32602` in the modern era and `-32002` in the legacy ones; the
+    /// other rows of 10.1's table hold in both.
+    @Test func readFaultsFollowTheResourceTablePerEra() {
+        // Arrange
+        let eras: [MCPEra] = [.modern, .legacy(.legacy), .legacy(.legacyJune)]
+
+        // Act
+        let notFound = eras.map { ToolError.conversationNotFound.readCode(era: $0) }
+        let others = [
+            ToolError.clientDenied, .busy(retryAfter: .seconds(1)), .factsUnknown(GateFact(text: "x")), .scopeInsufficient(.read),
+            .resultTooLarge, .cursorExpired, .accountRequired([]), .internalFault(FaultReference(random: 1)), .fabricRestarted,
+        ].map { $0.readCode(era: .modern) }
+
+        // Assert
+        #expect(notFound == [.invalidParams, .resourceNotFound, .resourceNotFound])
+        #expect(
+            others == [.notApproved, .busy, .unavailable, .refused, .tooLarge, .cursorExpired, .invalidParams, .internalError, .restarted])
+    }
+
+    /// A fault reference is eight hex digits of its random value.
+    @Test func faultReferenceIsEightHexDigits() {
+        // Arrange
+        let random: UInt32 = 0x0012_ABCD
+
+        // Act
+        let reference = FaultReference(random: random)
+
+        // Assert
+        #expect(reference.text == "0012abcd")
+    }
+}

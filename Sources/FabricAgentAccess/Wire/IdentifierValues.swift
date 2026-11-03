@@ -1,0 +1,176 @@
+package import FabricCore
+package import FabricJSON
+package import FabricMCP
+
+/// A FabricCore identifier crossing the MCP edge (agent access 5.1): `string` with the type's `format`, a `pattern`
+/// for its sigil and server part, `maxLength: 255` and the labelled-identifier description of 4.9. Decoding goes
+/// through FabricCore's own parser, so the edge accepts exactly what the engine accepts.
+package protocol EdgeIdentifier: SchemaValue, Hashable {
+    /// The JSON Schema `format` (`matrix-user-id`).
+    static var format: StaticString { get }
+    /// The JSON Schema `pattern`.
+    static var pattern: StaticString { get }
+    /// Parses the identifier with FabricCore's grammar.
+    init(edgeText: String) throws(IdentifierError)
+    /// The identifier's text.
+    var edgeText: String { get }
+}
+
+/// The description every identifier field carries (4.9): identifiers are authoritative, names are for reading.
+package let labelledIdentifierDescription =
+    "An identifier. Identifiers are exact and authoritative; names next to them are for reading only."
+
+extension EdgeIdentifier {
+    /// `string` with `format`, `pattern`, `maxLength` and the labelled-identifier description.
+    package static var schema: JSONSchema {
+        JSONSchema([
+            "type": "string", "format": .string(format.description), "pattern": .string(pattern.description), "maxLength": 255,
+            "description": .string(labelledIdentifierDescription),
+        ])
+    }
+
+    /// Decodes a string with FabricCore's parser; a non-string is a type fault, an unparsable or over-long string a
+    /// pattern fault, neither carrying the value.
+    package init(schemaJSON: JSONView) throws(SchemaFault) {
+        guard schemaJSON.kind == .string, let text = try? schemaJSON.string() else {
+            throw .invalid(JSONPointer.root, .type(.string))
+        }
+        guard text.utf8.count <= 255, let value = try? Self(edgeText: text) else {
+            throw .invalid(JSONPointer.root, .pattern)
+        }
+        self = value
+    }
+
+    /// The identifier's text.
+    package func schemaJSON() -> JSONValue {
+        .string(edgeText)
+    }
+}
+
+extension UserId: EdgeIdentifier {
+    /// `matrix-user-id`.
+    package static var format: StaticString { "matrix-user-id" }
+    /// A sigil, a localpart and a server name.
+    package static var pattern: StaticString { "^@[^:]+:.+$" }
+
+    /// Parses with the lenient grammar the engine applies to received IDs.
+    package init(edgeText: String) throws(IdentifierError) {
+        try self.init(edgeText)
+    }
+
+    /// The ID text.
+    package var edgeText: String { rawValue }
+}
+
+extension RoomId: EdgeIdentifier {
+    /// `matrix-room-id`.
+    package static var format: StaticString { "matrix-room-id" }
+    /// A sigil and an opaque body (room version 12 IDs carry no server name).
+    package static var pattern: StaticString { "^![^:]+(:.+)?$" }
+
+    /// Parses with the engine's grammar.
+    package init(edgeText: String) throws(IdentifierError) {
+        try self.init(edgeText)
+    }
+
+    /// The ID text.
+    package var edgeText: String { rawValue }
+}
+
+extension EventId: EdgeIdentifier {
+    /// `matrix-event-id`.
+    package static var format: StaticString { "matrix-event-id" }
+    /// A sigil and an opaque body.
+    package static var pattern: StaticString { "^\\$.+$" }
+
+    /// Parses with the engine's grammar.
+    package init(edgeText: String) throws(IdentifierError) {
+        try self.init(edgeText)
+    }
+
+    /// The ID text.
+    package var edgeText: String { rawValue }
+}
+
+/// The account a call acts on, as the client names it: the account's own user ID (agent access 5.1, 5.6). Listing
+/// narrows its schema to an `enum` of the accounts a client's grants offer the tool on.
+package struct AccountRef: SchemaValue, Hashable {
+    /// The account's user ID.
+    package let user: UserId
+
+    /// A reference to `user`'s account.
+    package init(_ user: UserId) {
+        self.user = user
+    }
+
+    /// As `UserId`.
+    package static var schema: JSONSchema {
+        UserId.schema.adding(["description": "The account to act as, by its user ID."])
+    }
+
+    /// Decodes as a user ID.
+    package init(schemaJSON: JSONView) throws(SchemaFault) {
+        user = try UserId(schemaJSON: schemaJSON)
+    }
+
+    /// The user ID.
+    package func schemaJSON() -> JSONValue {
+        user.schemaJSON()
+    }
+}
+
+/// A conversation as a client names it: a room ID or an alias, one `pattern` with two alternatives, never `oneOf`
+/// (5.2). Inputs only; the framework resolves it through the grant's resolver (4.10).
+package enum ConversationRef: SchemaValue, Hashable {
+    /// A room ID.
+    case room(RoomId)
+    /// An alias the server resolves.
+    case alias(RoomAlias)
+
+    /// `string`, `format: matrix-room-id-or-alias`.
+    package static var schema: JSONSchema {
+        JSONSchema([
+            "type": "string", "format": "matrix-room-id-or-alias", "pattern": "^([!][^:]+(:.+)?|#[^:]+:.+)$", "maxLength": 255,
+            "description": .string(labelledIdentifierDescription),
+        ])
+    }
+
+    /// Decodes by sigil with FabricCore's parsers.
+    package init(schemaJSON: JSONView) throws(SchemaFault) {
+        guard schemaJSON.kind == .string, let text = try? schemaJSON.string() else {
+            throw .invalid(JSONPointer.root, .type(.string))
+        }
+        guard text.utf8.count <= 255 else {
+            throw .invalid(JSONPointer.root, .pattern)
+        }
+        if text.hasPrefix("!"), let room = try? RoomId(text) {
+            self = .room(room)
+        } else if text.hasPrefix("#"), let alias = try? RoomAlias(text) {
+            self = .alias(alias)
+        } else {
+            throw .invalid(JSONPointer.root, .pattern)
+        }
+    }
+
+    /// The ID or alias text.
+    package func schemaJSON() -> JSONValue {
+        switch self {
+        case .room(let room): .string(room.rawValue)
+        case .alias(let alias): .string(alias.rawValue)
+        }
+    }
+}
+
+extension Field where Value == AccountRef? {
+    /// The shared optional `account` field (at most one per shape; the framework resolves it, 5.9).
+    package static func account(_ property: any KeyPath<Object, AccountRef?> & Sendable) -> Field {
+        Field("account", property, doc: "The account to act as. Optional when the client has one account.")
+    }
+}
+
+extension Field where Value == ConversationRef {
+    /// The shared `conversation` field.
+    package static func conversation(_ property: any KeyPath<Object, ConversationRef> & Sendable) -> Field {
+        Field("conversation", property, doc: "The conversation, by room ID (!...) or alias (#...).")
+    }
+}
