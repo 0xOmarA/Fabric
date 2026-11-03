@@ -16,6 +16,5 @@ Tests/FabricToolingTests/AgentPlistEnvironmentTests.swift:MallocSpaceEfficient  
 Tests/FabricToolingTests/LintMeasurementRuleTests.swift:FABRIC_QUIET  # lint's own test of L21 names the marker in the finding it expects
 Tests/FabricToolingTests/RunnerPreflightTests.swift:FABRIC_PROXY_PROFILE  # proves that scripts/test.sh refuses the variable before anything runs
 Tests/FabricUITests/Design/ComponentGalleryTests.swift:galleryRendersIntoTheRenderFolder  # generator the owner runs by hand (FABRIC_DESIGN_RENDERS) to write the gallery renders; no gating test
-Tests/FabricUITests/Design/ReferenceMeasurementTests.swift:referenceMeasurementsReproduceFromOwnerCaptures  # generator the owner runs by hand on their own captures (FABRIC_OWNER_CAPTURES); no gating test
 Tests/Platform/PermissionChecks.swift:onlyTheInterfaceRolesRequestNeedsToPromptAndTheHeadlessRoleSharesTheAnswer  # opt-in platform suite: PN-M8 runs once per machine (PN 4.2)
 Tests/Platform/PlatformChecks.swift:PlatformChecks  # opt-in platform suite (scripts/test.sh platform --opt-in)

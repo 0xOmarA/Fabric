@@ -13,6 +13,8 @@ enum ProbeInvocation: Equatable {
     case interface(ActivationRequest)
     /// A probe that does one thing and exits, for checks that compare launch paths (EI K13).
     case oneShot(OneShotProbe)
+    /// `--platform-probe=glass-shell`: the glass probe shell of DESIGN.md 4.2, which stays up until told to quit.
+    case glassShell
 }
 
 /// Whether an interface-role launch carries a relayed activation (PN 1.8.7 `--activation <seq>`).
@@ -41,6 +43,9 @@ extension ProbeInvocation {
     /// FabricPlatform's `ApplicationLauncher` writes, so both backends' launches parse alike.
     static let activationOption = ActivationArgument.option
 
+    /// The probe name of the glass probe shell.
+    static let glassShellName = "glass-shell"
+
     /// Combines the role chosen by `LaunchRole.select` with the probe's own arguments. Ignores `arguments[0]`.
     ///
     /// A probe option or an activation together with the agent role is refused, because launchd never passes
@@ -65,7 +70,11 @@ extension ProbeInvocation {
             guard activation == .plainLaunch else {
                 throw .activationWithOneShot
             }
-            guard let probe = OneShotProbe(rawValue: String(option.dropFirst(probeOptionPrefix.count))) else {
+            let name = String(option.dropFirst(probeOptionPrefix.count))
+            if name == glassShellName {
+                return .glassShell
+            }
+            guard let probe = OneShotProbe(rawValue: name) else {
                 throw .unknownProbe
             }
             return .oneShot(probe)
