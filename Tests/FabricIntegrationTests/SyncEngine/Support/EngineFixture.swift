@@ -31,17 +31,17 @@ struct EngineFixture: Sendable {
     /// The store's sealing key.
     let keys: TestSealingKey
 
-    /// Runs `body` against a fresh server and store.
+    /// Runs `body` against a fresh server and store, the proxy showing the server to Fabric as `face`.
     ///
     /// The test must already hold the engine gate in a mode that covers `gate` (its `engineGate` trait took it before
     /// the time limit started); otherwise the scenario fails at once with `EngineGateFailure` instead of waiting for
     /// the gate inside the limit.
     static func with(
-        proxyClock: ProxyClock = .real, spill: SpillHandling = .memoryOnly, gate: GateMode = .shared,
+        proxyClock: ProxyClock = .real, face: ServerFace = .asIs, spill: SpillHandling = .memoryOnly, gate: GateMode = .shared,
         schema: EngineSchema = .syncAndCrypto, body: @Sendable (EngineFixture) async throws -> Void
     ) async throws {
         try EngineTestGate.require(gate)
-        try await NetFixture.with(proxyClock: proxyClock, spill: try spill.location()) { net in
+        try await NetFixture.with(proxyClock: proxyClock, face: face, spill: try spill.location()) { net in
             let fixture = try Self.make(net: net, root: try spill.root(), schema: schema)
             try await body(fixture)
         }

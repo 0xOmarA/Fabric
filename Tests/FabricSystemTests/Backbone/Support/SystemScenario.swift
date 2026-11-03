@@ -14,6 +14,10 @@ import Synchronization
 /// Teardown closes every host's lifeline (killing what does not quit), stops the peers, the proxy and the server, and
 /// keeps the server's folder when the body failed.
 ///
+/// This is the fixture of the system tests that still run on the system clocks; they move to `ProcessRig` (real
+/// processes on manual clocks, a `ServerFarm` tenant, one timeline) or to `HostRig` (in process) as run-17's
+/// S-REAL-PROCESS and S-PORT-REST port them, and the fixture goes with the last of them.
+///
 /// ```swift
 /// try await SystemScenario.with { scenario in
 ///     let agent = try await scenario.launch(.agent)
