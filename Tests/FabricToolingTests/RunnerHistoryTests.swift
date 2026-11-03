@@ -10,16 +10,16 @@ import Testing
 struct RunnerHistoryTests {
     /// A pass and then a failure of one test on one tree: the first run passes and reaches no verdict, the second
     /// fails as FLAKY, lists a `flaky` work item and leaves one verdict row naming both outcomes.
-    @Test func oppositeOutcomesOnOneTreeGiveAVerdictAndAFailedRun() throws {
+    @Test func oppositeOutcomesOnOneTreeGiveAVerdictAndAFailedRun() async throws {
         // Arrange
         let history = try ScratchHistory.make()
         let passing = try EventStream.recorded("recorded-parallel").onlyBundle(of: "RecorderBetaTests")
         let failing = try passing.recordingFailure(of: Self.beta)
 
         // Act
-        let first = try history.judge([.init(label: "unit", status: 0, stream: passing)], on: .branch)
-        let second = try history.judge([.init(label: "unit", status: 1, stream: failing)], on: .branch)
-        let verdicts = try history.verdicts()
+        let first = try await history.judge([.init(label: "unit", status: 0, stream: passing)], on: .branch)
+        let second = try await history.judge([.init(label: "unit", status: 1, stream: failing)], on: .branch)
+        let verdicts = try await history.verdicts()
 
         // Assert
         #expect(first.status == 0, "\(first.failures)")
@@ -37,23 +37,23 @@ struct RunnerHistoryTests {
     /// A test that recorded a failure and then never ended (its process hung or was killed) beside an earlier pass on
     /// the same tree: the run fails for the hang, but an unfinished outcome is no failure, so there is no verdict; the
     /// hang is a hang item.
-    @Test func unfinishedOutcomeBesideAPassGivesNoVerdict() throws {
+    @Test func unfinishedOutcomeBesideAPassGivesNoVerdict() async throws {
         // Arrange
         let history = try ScratchHistory.make()
         let passing = try EventStream.recorded("recorded-parallel").onlyBundle(of: "RecorderBetaTests")
         let hanging = try passing.recordingFailure(of: Self.beta).cutAfter(kind: "issueRecorded", of: Self.beta)
 
         // Act
-        let first = try history.judge([.init(label: "unit", status: 0, stream: passing)], on: .branch)
-        let second = try history.judge([.init(label: "unit", status: 1, stream: hanging)], on: .branch)
-        let hangs = try history.query("hang", as: HangEntry.self)
+        let first = try await history.judge([.init(label: "unit", status: 0, stream: passing)], on: .branch)
+        let second = try await history.judge([.init(label: "unit", status: 1, stream: hanging)], on: .branch)
+        let hangs = try await history.query("hang", as: HangEntry.self)
 
         // Assert
         #expect(first.status == 0, "\(first.failures)")
         #expect(second.status == 1)
         #expect(second.failures.contains { $0.hasPrefix("UNFINISHED \(Self.beta) (unit)") })
         #expect(!second.failures.contains { $0.hasPrefix("FLAKY") })
-        #expect(try history.verdicts().isEmpty)
+        await #expect(try history.verdicts().isEmpty)
         #expect(hangs.map(\.testID) == [Self.beta] && hangs.first?.times == 1)
     }
 
@@ -62,29 +62,29 @@ struct RunnerHistoryTests {
     /// `branch` when the flip is the branch tree's alone, including when the merge base shows another test's flip.
     /// Every run holds both recorded bundles, so the merge base's history holds the other test too.
     @Test(arguments: Attribution.allCases)
-    func flipIsAttributedToDevelopOnlyWhenDevelopShowsIt(attribution: Attribution) throws {
+    func flipIsAttributedToDevelopOnlyWhenDevelopShowsIt(attribution: Attribution) async throws {
         // Arrange
         let history = try ScratchHistory.make()
         let both = try EventStream.recorded("recorded-parallel")
         let base = CodeUnderTest.forkPoint
         switch attribution {
         case .branchOnly:
-            try history.judge([.init(label: "unit", status: 1, stream: both)], on: base)
+            try await history.judge([.init(label: "unit", status: 1, stream: both)], on: base)
         case .treeOnDevelop:
             break
         case .mergeBaseShowsTheFlip:
-            try history.judge([.init(label: "unit", status: 1, stream: both)], on: base)
-            try history.judge([.init(label: "unit", status: 1, stream: both.recordingFailure(of: Self.beta))], on: base)
+            try await history.judge([.init(label: "unit", status: 1, stream: both)], on: base)
+            try await history.judge([.init(label: "unit", status: 1, stream: both.recordingFailure(of: Self.beta))], on: base)
         case .mergeBaseShowsAnotherTestsFlip:
-            try history.judge([.init(label: "unit", status: 1, stream: both)], on: base)
-            try history.judge([.init(label: "unit", status: 1, stream: both.recordingFailure(of: Self.alpha))], on: base)
+            try await history.judge([.init(label: "unit", status: 1, stream: both)], on: base)
+            try await history.judge([.init(label: "unit", status: 1, stream: both.recordingFailure(of: Self.alpha))], on: base)
         }
         let code = attribution == .treeOnDevelop ? CodeUnderTest.developTree : CodeUnderTest.branch
 
         // Act
-        try history.judge([.init(label: "unit", status: 1, stream: both)], on: code)
-        let flip = try history.judge([.init(label: "unit", status: 1, stream: both.recordingFailure(of: Self.beta))], on: code)
-        let verdict = try history.verdicts().first { $0.testID == Self.beta && $0.tree == code.tree }
+        try await history.judge([.init(label: "unit", status: 1, stream: both)], on: code)
+        let flip = try await history.judge([.init(label: "unit", status: 1, stream: both.recordingFailure(of: Self.beta))], on: code)
+        let verdict = try await history.verdicts().first { $0.testID == Self.beta && $0.tree == code.tree }
 
         // Assert
         #expect(flip.status == 1)
@@ -97,52 +97,52 @@ struct RunnerHistoryTests {
 
     /// A pass on one tree and a failure on another are two codes' outcomes, never a flip: the failing run fails for
     /// its failure alone.
-    @Test func outcomesOfDifferentTreesNeverMakeAFlip() throws {
+    @Test func outcomesOfDifferentTreesNeverMakeAFlip() async throws {
         // Arrange
         let history = try ScratchHistory.make()
         let passing = try EventStream.recorded("recorded-parallel").onlyBundle(of: "RecorderBetaTests")
 
         // Act
-        try history.judge([.init(label: "unit", status: 0, stream: passing)], on: .forkPoint)
-        let failed = try history.judge([.init(label: "unit", status: 1, stream: passing.recordingFailure(of: Self.beta))], on: .branch)
+        try await history.judge([.init(label: "unit", status: 0, stream: passing)], on: .forkPoint)
+        let failed = try await history.judge([.init(label: "unit", status: 1, stream: passing.recordingFailure(of: Self.beta))], on: .branch)
 
         // Assert
         #expect(failed.status == 1)
         #expect(failed.failures.contains { $0.hasPrefix("FAILED \(Self.beta) (unit)") })
         #expect(failed.flaky.isEmpty)
-        #expect(try history.verdicts().isEmpty)
+        await #expect(try history.verdicts().isEmpty)
     }
 
     /// A parameterized test whose case `2` fails in every run while its other cases pass is deterministic: outcomes
     /// are compared case by case, so two identical runs reach no verdict; the same goes for `fails()`, which fails in
     /// both.
-    @Test func caseThatFailsInEveryRunIsNoFlipOfTheCasesThatPass() throws {
+    @Test func caseThatFailsInEveryRunIsNoFlipOfTheCasesThatPass() async throws {
         // Arrange
         let history = try ScratchHistory.make()
         let stream = try EventStream.recorded("recorded-parallel")
 
         // Act
-        try history.judge([.init(label: "unit", status: 1, stream: stream)], on: .branch)
-        let second = try history.judge([.init(label: "unit", status: 1, stream: stream)], on: .branch)
+        try await history.judge([.init(label: "unit", status: 1, stream: stream)], on: .branch)
+        let second = try await history.judge([.init(label: "unit", status: 1, stream: stream)], on: .branch)
 
         // Assert
         #expect(second.status == 1)
         #expect(second.failures.contains { $0.hasPrefix("FAILED RecorderAlphaTests.OutcomeTests/cases(value:) (unit)") })
         #expect(second.flaky.isEmpty)
-        #expect(try history.verdicts().isEmpty)
+        await #expect(try history.verdicts().isEmpty)
     }
 
     /// The case that failed in one run and passed in the next is the flip, and the verdict names that case alone.
-    @Test func caseThatFlipsIsAVerdictNamingTheCase() throws {
+    @Test func caseThatFlipsIsAVerdictNamingTheCase() async throws {
         // Arrange
         let history = try ScratchHistory.make()
         let failing = try EventStream.recorded("recorded-parallel")
         let passing = try failing.droppingIssues(of: Self.cases)
 
         // Act
-        try history.judge([.init(label: "unit", status: 1, stream: failing)], on: .branch)
-        let second = try history.judge([.init(label: "unit", status: 1, stream: passing)], on: .branch)
-        let verdict = try history.verdicts().first { $0.testID == Self.cases }
+        try await history.judge([.init(label: "unit", status: 1, stream: failing)], on: .branch)
+        let second = try await history.judge([.init(label: "unit", status: 1, stream: passing)], on: .branch)
+        let verdict = try await history.verdicts().first { $0.testID == Self.cases }
 
         // Assert
         #expect(second.flaky.map(\.testID) == [Self.cases])
@@ -152,14 +152,14 @@ struct RunnerHistoryTests {
 
     /// Each locale of the locale suite is its own condition: a test that fails under one locale and passes under
     /// another in the same run is a deterministic locale failure, not a flip.
-    @Test func failureUnderOneLocaleOnlyIsNoFlip() throws {
+    @Test func failureUnderOneLocaleOnlyIsNoFlip() async throws {
         // Arrange
         let history = try ScratchHistory.make()
         let passing = try EventStream.recorded("recorded-parallel").onlyBundle(of: "RecorderBetaTests")
         let failing = try passing.recordingFailure(of: Self.beta)
 
         // Act
-        let judged = try history.judge(
+        let judged = try await history.judge(
             [.init(label: "locale-tr_TR", status: 1, stream: failing), .init(label: "locale-ar_EG", status: 0, stream: passing)],
             on: .branch)
 
@@ -171,14 +171,14 @@ struct RunnerHistoryTests {
 
     /// A serial `cost` run tests the same suite as the parallel run: a test that passed in one and failed in the
     /// other on one tree depends on scheduling, so it is a flip.
-    @Test func flipBetweenAParallelAndACostRunIsAVerdict() throws {
+    @Test func flipBetweenAParallelAndACostRunIsAVerdict() async throws {
         // Arrange
         let history = try ScratchHistory.make()
         let passing = try EventStream.recorded("recorded-parallel").onlyBundle(of: "RecorderBetaTests")
 
         // Act
-        try history.judge([.init(label: "unit", status: 0, stream: passing)], on: .branch)
-        let cost = try history.judge(
+        try await history.judge([.init(label: "unit", status: 0, stream: passing)], on: .branch)
+        let cost = try await history.judge(
             [.init(label: "cost-unit", status: 1, stream: passing.recordingFailure(of: Self.beta))], on: .branch, mode: .cost)
 
         // Assert
@@ -189,14 +189,14 @@ struct RunnerHistoryTests {
 
     /// A repeated run (`--repeat-until fail`, as admission runs) whose second iteration of a test failed records each
     /// iteration's outcome, so the one run is already a flip.
-    @Test func failureInOneIterationOfARepeatedRunIsAVerdict() throws {
+    @Test func failureInOneIterationOfARepeatedRunIsAVerdict() async throws {
         // Arrange
         let history = try ScratchHistory.make()
         let repeated = try EventStream.recorded("recorded-parallel").onlyBundle(of: "RecorderBetaTests")
             .repeatedOnce(failingTheRepetitionOf: Self.beta)
 
         // Act
-        let judged = try history.judge([.init(label: "unit", status: 1, stream: repeated)], on: .branch)
+        let judged = try await history.judge([.init(label: "unit", status: 1, stream: repeated)], on: .branch)
 
         // Assert
         #expect(judged.status == 1)
@@ -206,15 +206,15 @@ struct RunnerHistoryTests {
 
     /// A cost run's test over its class target is recorded as a slow item, apart from its passed outcome: the run
     /// passes, and `query slow` names the test, its breach and its own duration.
-    @Test func slowTestOfACostRunIsASlowItemAndStaysAPass() throws {
+    @Test func slowTestOfACostRunIsASlowItemAndStaysAPass() async throws {
         // Arrange
         let history = try ScratchHistory.make()
         let slow = try EventStream.recorded("recorded-parallel").onlyBundle(of: "RecorderBetaTests")
             .delayingEnd(of: Self.beta, bySeconds: 4)
 
         // Act
-        let judged = try history.judge([.init(label: "cost-unit", status: 0, stream: slow)], on: .branch, mode: .cost)
-        let entries = try history.query("slow", as: SlowEntry.self)
+        let judged = try await history.judge([.init(label: "cost-unit", status: 0, stream: slow)], on: .branch, mode: .cost)
+        let entries = try await history.query("slow", as: SlowEntry.self)
 
         // Assert
         #expect(judged.status == 0, "\(judged.failures)")
@@ -225,20 +225,20 @@ struct RunnerHistoryTests {
 
     /// The queries only read: one against a database that does not exist answers an empty history and creates
     /// nothing, and one against a recorded history leaves its database and its log as they were.
-    @Test func queriesNeverWriteTheHistory() throws {
+    @Test func queriesNeverWriteTheHistory() async throws {
         // Arrange
         let history = try ScratchHistory.make()
-        let missing = try history.query("flaky", as: VerdictEntry.self)
+        let missing = try await history.query("flaky", as: VerdictEntry.self)
         let createdByAQuery = FileManager.default.fileExists(atPath: history.database.path(percentEncoded: false))
         let passing = try EventStream.recorded("recorded-parallel").onlyBundle(of: "RecorderBetaTests")
-        try history.judge([.init(label: "unit", status: 0, stream: passing)], on: .branch)
-        try history.judge([.init(label: "unit", status: 1, stream: passing.recordingFailure(of: Self.beta))], on: .branch)
+        try await history.judge([.init(label: "unit", status: 0, stream: passing)], on: .branch)
+        try await history.judge([.init(label: "unit", status: 1, stream: passing.recordingFailure(of: Self.beta))], on: .branch)
         let before = try history.files()
 
         // Act
-        let flaky = try history.query("flaky", as: VerdictEntry.self)
-        let hangs = try history.query("hang", as: HangEntry.self)
-        let slow = try history.query("slow", as: SlowEntry.self)
+        let flaky = try await history.query("flaky", as: VerdictEntry.self)
+        let hangs = try await history.query("hang", as: HangEntry.self)
+        let slow = try await history.query("slow", as: SlowEntry.self)
 
         // Assert
         #expect(missing.isEmpty && !createdByAQuery)
@@ -248,17 +248,17 @@ struct RunnerHistoryTests {
 
     /// A history whose last writer left no log files (SQLite removes them when the last connection closes) is still
     /// answered, and the query leaves the database file as it was: the writer checkpointed its run into it.
-    @Test func queryOfAHistoryWithoutItsLogFilesAnswersAndWritesNothing() throws {
+    @Test func queryOfAHistoryWithoutItsLogFilesAnswersAndWritesNothing() async throws {
         // Arrange
         let history = try ScratchHistory.make()
         let passing = try EventStream.recorded("recorded-parallel").onlyBundle(of: "RecorderBetaTests")
-        try history.judge([.init(label: "unit", status: 0, stream: passing)], on: .branch)
-        try history.judge([.init(label: "unit", status: 1, stream: passing.recordingFailure(of: Self.beta))], on: .branch)
+        try await history.judge([.init(label: "unit", status: 0, stream: passing)], on: .branch)
+        try await history.judge([.init(label: "unit", status: 1, stream: passing.recordingFailure(of: Self.beta))], on: .branch)
         try history.removeLogFiles()
         let before = try Data(contentsOf: history.database)
 
         // Act
-        let flaky = try history.query("flaky", as: VerdictEntry.self)
+        let flaky = try await history.query("flaky", as: VerdictEntry.self)
 
         // Assert
         #expect(flaky.map(\.testID) == [Self.beta])
@@ -269,14 +269,14 @@ struct RunnerHistoryTests {
     /// reason, writes no report and leaves the database as it was: a run that recorded nothing must not pass, or the
     /// flip it would have shown goes unseen; a database of another layout is refused, never rewritten.
     @Test(arguments: UnwritableHistory.allCases)
-    func historyThatCannotBeWrittenFailsTheRun(unwritable: UnwritableHistory) throws {
+    func historyThatCannotBeWrittenFailsTheRun(unwritable: UnwritableHistory) async throws {
         // Arrange
         let passing = try EventStream.recorded("recorded-parallel").onlyBundle(of: "RecorderBetaTests")
-        let history = try unwritable.make(recording: passing)
+        let history = try await unwritable.make(recording: passing)
         let before = try history.files()
 
         // Act
-        let attempt = try history.attempt([.init(label: "unit", status: 0, stream: passing)], on: .branch)
+        let attempt = try await history.attempt([.init(label: "unit", status: 0, stream: passing)], on: .branch)
 
         // Assert
         #expect(attempt.result.status == 2, "\(attempt.result.standardError)")
@@ -300,14 +300,14 @@ struct RunnerHistoryTests {
 struct RunnerHistoryRecordingTests {
     /// A clean work tree is named by HEAD's tree. A dirty one by the tree of its content, tracked and untracked: equal
     /// in two worktrees of one repository with the same changes, and never HEAD's.
-    @Test func equalContentInTwoWorktreesHashesEqual() throws {
+    @Test func equalContentInTwoWorktreesHashesEqual() async throws {
         // Arrange
-        let repository = try RunnerStandIns.make()
+        let repository = try await RunnerStandIns.make()
         defer { try? FileManager.default.removeItem(at: repository.scratch) }
         let other = repository.scratch.appending(path: "other", directoryHint: .isDirectory)
-        try repository.git(["worktree", "add", "-q", "-b", "feature", other.path(percentEncoded: false)])
-        let head = try repository.git(["rev-parse", "HEAD^{tree}"]).standardOutput
-        let clean = try Tooling.run(repository.runner, arguments: ["tree"], environment: repository.environment)
+        try await repository.git(["worktree", "add", "-q", "-b", "feature", other.path(percentEncoded: false)])
+        let head = try await repository.git(["rev-parse", "HEAD^{tree}"]).standardOutput
+        let clean = try await Tooling.run(repository.runner, arguments: ["tree"], environment: repository.environment)
         for root in [repository.repositoryRoot, other] {
             let classes = root.appending(path: "scripts/test-classes.txt")
             try (String(contentsOf: classes, encoding: .utf8) + "RecorderBetaTests unit\n").write(to: classes, atomically: true, encoding: .utf8)
@@ -315,8 +315,8 @@ struct RunnerHistoryRecordingTests {
         }
 
         // Act
-        let here = try Tooling.run(repository.runner, arguments: ["tree"], environment: repository.environment)
-        let there = try Tooling.run(other.appending(path: "scripts/test.sh"), arguments: ["tree"], environment: repository.environment)
+        let here = try await Tooling.run(repository.runner, arguments: ["tree"], environment: repository.environment)
+        let there = try await Tooling.run(other.appending(path: "scripts/test.sh"), arguments: ["tree"], environment: repository.environment)
 
         // Assert
         #expect(clean.status == 0 && here.status == 0 && there.status == 0, "\(here.standardError)\(there.standardError)")
@@ -328,25 +328,25 @@ struct RunnerHistoryRecordingTests {
     /// A dirty work tree's hash covers every untracked, unignored file: an untracked file alone makes it differ from
     /// HEAD's, a change to that file's content alone makes it differ again (so a run before a new file and one after
     /// it never share a history), and a file in an ignored folder changes nothing.
-    @Test func untrackedContentChangesTheTreeAndIgnoredContentDoesNot() throws {
+    @Test func untrackedContentChangesTheTreeAndIgnoredContentDoesNot() async throws {
         // Arrange
-        let repository = try RunnerStandIns.make()
+        let repository = try await RunnerStandIns.make()
         defer { try? FileManager.default.removeItem(at: repository.scratch) }
         let notes = repository.repositoryRoot.appending(path: "notes.txt")
         let ignored = repository.repositoryRoot.appending(path: "build", directoryHint: .isDirectory)
-        let tree = { () throws -> ProcessResult in
-            try Tooling.run(repository.runner, arguments: ["tree"], environment: repository.environment)
+        let tree = { () async throws -> ProcessResult in
+            try await Tooling.run(repository.runner, arguments: ["tree"], environment: repository.environment)
         }
-        let clean = try tree()
+        let clean = try await tree()
 
         // Act
         try "first\n".write(to: notes, atomically: true, encoding: .utf8)
-        let first = try tree()
+        let first = try await tree()
         try "second\n".write(to: notes, atomically: true, encoding: .utf8)
-        let second = try tree()
+        let second = try await tree()
         try FileManager.default.createDirectory(at: ignored, withIntermediateDirectories: true)
         try "ignored\n".write(to: ignored.appending(path: "notes.txt"), atomically: true, encoding: .utf8)
-        let withIgnored = try tree()
+        let withIgnored = try await tree()
 
         // Assert
         #expect([clean, first, second, withIgnored].allSatisfy { $0.status == 0 },
@@ -360,20 +360,20 @@ struct RunnerHistoryRecordingTests {
     /// last one's restore) is hashed: git trusts a file's stat data, in whole seconds, only for an entry older than
     /// the index file, so the tree is the rewritten content's, never HEAD's. The repository ignores change times
     /// because a test cannot set them; the race needs them equal too.
-    @Test func sameSizeRewriteInTheSecondOfARefreshGetsATreeOfItsOwn() throws {
+    @Test func sameSizeRewriteInTheSecondOfARefreshGetsATreeOfItsOwn() async throws {
         // Arrange
-        let repository = try RunnerStandIns.make()
+        let repository = try await RunnerStandIns.make()
         defer { try? FileManager.default.removeItem(at: repository.scratch) }
         let value = repository.repositoryRoot.appending(path: "value.txt")
         try "value = 60\n".write(to: value, atomically: true, encoding: .utf8)
-        try repository.git(["add", "value.txt"])
-        try repository.git(["commit", "-q", "-m", "Add the value"])
-        try repository.git(["config", "core.trustctime", "false"])
-        let head = try repository.git(["rev-parse", "HEAD^{tree}"]).standardOutput
+        try await repository.git(["add", "value.txt"])
+        try await repository.git(["commit", "-q", "-m", "Add the value"])
+        try await repository.git(["config", "core.trustctime", "false"])
+        let head = try await repository.git(["rev-parse", "HEAD^{tree}"]).standardOutput
         let second = [FileAttributeKey.modificationDate: Date(timeIntervalSince1970: 1_000_000_000)]
         try "value = 60\n".write(to: value, atomically: true, encoding: .utf8)
         try FileManager.default.setAttributes(second, ofItemAtPath: value.path(percentEncoded: false))
-        try repository.git(["update-index", "-q", "--refresh"])
+        try await repository.git(["update-index", "-q", "--refresh"])
         try FileManager.default.setAttributes(
             second, ofItemAtPath: repository.repositoryRoot.appending(path: ".git/index").path(percentEncoded: false))
         let handle = try FileHandle(forWritingTo: value)
@@ -382,12 +382,12 @@ struct RunnerHistoryRecordingTests {
         try FileManager.default.setAttributes(second, ofItemAtPath: value.path(percentEncoded: false))
 
         // Act
-        let tree = try Tooling.run(repository.runner, arguments: ["tree"], environment: repository.environment)
+        let tree = try await Tooling.run(repository.runner, arguments: ["tree"], environment: repository.environment)
 
         // Assert
-        let status = try repository.git(["--no-optional-locks", "status", "--porcelain"]).standardOutput
-        let blob = try repository.git(["hash-object", "value.txt"]).standardOutput
-        let recorded = try repository.git(["rev-parse", "\(tree.standardOutput.trimmingCharacters(in: .newlines)):value.txt"])
+        let status = try await repository.git(["--no-optional-locks", "status", "--porcelain"]).standardOutput
+        let blob = try await repository.git(["hash-object", "value.txt"]).standardOutput
+        let recorded = try await repository.git(["rev-parse", "\(tree.standardOutput.trimmingCharacters(in: .newlines)):value.txt"])
         #expect(status == " M value.txt\n")
         #expect(tree.status == 0, "\(tree.standardError)")
         #expect(tree.standardOutput != head)
@@ -395,15 +395,15 @@ struct RunnerHistoryRecordingTests {
     }
 
     /// A git status that fails is no clean work tree: `tree` fails, saying so, and prints no tree.
-    @Test func failingGitStatusIsAnError() throws {
+    @Test func failingGitStatusIsAnError() async throws {
         // Arrange
-        let repository = try RunnerStandIns.make()
+        let repository = try await RunnerStandIns.make()
         defer { try? FileManager.default.removeItem(at: repository.scratch) }
         try "not an index\n".write(
             to: repository.repositoryRoot.appending(path: ".git/index"), atomically: true, encoding: .utf8)
 
         // Act
-        let tree = try Tooling.run(repository.runner, arguments: ["tree"], environment: repository.environment)
+        let tree = try await Tooling.run(repository.runner, arguments: ["tree"], environment: repository.environment)
 
         // Assert
         #expect(tree.status == 1)
@@ -413,9 +413,9 @@ struct RunnerHistoryRecordingTests {
     }
 
     /// A history the runner cannot record in fails the run although every test passed, naming the history.
-    @Test func runWhoseHistoryCannotBeWrittenFails() throws {
+    @Test func runWhoseHistoryCannotBeWrittenFails() async throws {
         // Arrange
-        let repository = try RunnerStandIns.make()
+        let repository = try await RunnerStandIns.make()
         defer { try? FileManager.default.removeItem(at: repository.scratch) }
         try repository.classify("RecorderBetaTests", as: "unit")
         let streams = try RunnerStreams(in: repository)
@@ -424,7 +424,7 @@ struct RunnerHistoryRecordingTests {
         try "not a database\n".write(to: repository.history, atomically: true, encoding: .utf8)
 
         // Act
-        let run = try Tooling.run(repository.runner, arguments: ["unit"], environment: streams.passing)
+        let run = try await Tooling.run(repository.runner, arguments: ["unit"], environment: streams.passing)
 
         // Assert
         #expect(run.status == 1)
@@ -436,20 +436,20 @@ struct RunnerHistoryRecordingTests {
     /// Two runs of a dirty work tree with opposite outcomes: the second fails as FLAKY, attributed to the branch, and
     /// neither run changes a tracked file, the index, HEAD or the verdict file; the outcomes are in the repository's
     /// history.
-    @Test func runNeverModifiesATrackedFile() throws {
+    @Test func runNeverModifiesATrackedFile() async throws {
         // Arrange
-        let repository = try RunnerStandIns.make()
+        let repository = try await RunnerStandIns.make()
         defer { try? FileManager.default.removeItem(at: repository.scratch) }
         try repository.classify("RecorderBetaTests", as: "unit")
         try "an untracked file\n".write(to: repository.repositoryRoot.appending(path: "notes.txt"), atomically: true, encoding: .utf8)
         let streams = try RunnerStreams(in: repository)
-        let before = try TrackedState(of: repository)
+        let before = try await TrackedState(of: repository)
 
         // Act
-        let first = try Tooling.run(repository.runner, arguments: ["unit"], environment: streams.passing)
-        let second = try Tooling.run(repository.runner, arguments: ["unit"], environment: streams.failing)
-        let after = try TrackedState(of: repository)
-        let verdicts = try Tooling.run(repository.runner, arguments: ["report", "flaky", "--json"], environment: repository.environment)
+        let first = try await Tooling.run(repository.runner, arguments: ["unit"], environment: streams.passing)
+        let second = try await Tooling.run(repository.runner, arguments: ["unit"], environment: streams.failing)
+        let after = try await TrackedState(of: repository)
+        let verdicts = try await Tooling.run(repository.runner, arguments: ["report", "flaky", "--json"], environment: repository.environment)
         let entries = try JSONDecoder().decode([VerdictEntry].self, from: Data(verdicts.standardOutput.utf8))
 
         // Assert
@@ -464,29 +464,29 @@ struct RunnerHistoryRecordingTests {
     /// whose tree a develop commit also has (its merge base shows nothing), is attributed to develop and its verdict
     /// line names that develop commit; a flip on a branch commit of its own is attributed to the branch.
     @Test(arguments: RunnerCommit.allCases)
-    func runnerAttributesAFlipByWhereItsTreeLies(commit: RunnerCommit) throws {
+    func runnerAttributesAFlipByWhereItsTreeLies(commit: RunnerCommit) async throws {
         // Arrange
-        let repository = try RunnerStandIns.make()
+        let repository = try await RunnerStandIns.make()
         defer { try? FileManager.default.removeItem(at: repository.scratch) }
         let streams = try RunnerStreams(in: repository)
         if commit == .branch {
-            try repository.git(["checkout", "-q", "-b", "feature"])
+            try await repository.git(["checkout", "-q", "-b", "feature"])
         }
         try repository.classify("RecorderBetaTests", as: "unit")
-        try repository.git(["commit", "-q", "-a", "-m", "Classify the recorder"])
-        let developCommit = try repository.git(["rev-parse", "develop"]).standardOutput.trimmingCharacters(in: .newlines)
+        try await repository.git(["commit", "-q", "-a", "-m", "Classify the recorder"])
+        let developCommit = try await repository.git(["rev-parse", "develop"]).standardOutput.trimmingCharacters(in: .newlines)
         if commit == .branchWithADevelopTree {
-            try repository.git(["checkout", "-q", "-b", "feature", "HEAD~1"])
+            try await repository.git(["checkout", "-q", "-b", "feature", "HEAD~1"])
             try repository.classify("RecorderBetaTests", as: "unit")
-            try repository.git(["commit", "-q", "-a", "-m", "Classify the recorder on the branch"])
+            try await repository.git(["commit", "-q", "-a", "-m", "Classify the recorder on the branch"])
         }
-        let head = try repository.git(["rev-parse", "HEAD"]).standardOutput.trimmingCharacters(in: .newlines)
+        let head = try await repository.git(["rev-parse", "HEAD"]).standardOutput.trimmingCharacters(in: .newlines)
         let named = commit == .branch ? head : developCommit
 
         // Act
-        let first = try Tooling.run(repository.runner, arguments: ["unit"], environment: streams.passing)
-        let second = try Tooling.run(repository.runner, arguments: ["unit"], environment: streams.failing)
-        let verdicts = try Tooling.run(repository.runner, arguments: ["report", "flaky", "--json"], environment: repository.environment)
+        let first = try await Tooling.run(repository.runner, arguments: ["unit"], environment: streams.passing)
+        let second = try await Tooling.run(repository.runner, arguments: ["unit"], environment: streams.failing)
+        let verdicts = try await Tooling.run(repository.runner, arguments: ["report", "flaky", "--json"], environment: repository.environment)
         let entries = try JSONDecoder().decode([VerdictEntry].self, from: Data(verdicts.standardOutput.utf8))
 
         // Assert
@@ -500,14 +500,14 @@ struct RunnerHistoryRecordingTests {
 
     /// `report` reads the history and nothing else: it builds nothing, and asking it for anything but flaky, slow or
     /// hang is refused.
-    @Test func reportReadsTheHistoryWithoutBuilding() throws {
+    @Test func reportReadsTheHistoryWithoutBuilding() async throws {
         // Arrange
-        let repository = try RunnerStandIns.make()
+        let repository = try await RunnerStandIns.make()
         defer { try? FileManager.default.removeItem(at: repository.scratch) }
 
         // Act
-        let hang = try Tooling.run(repository.runner, arguments: ["report", "hang"], environment: repository.environment)
-        let unknown = try Tooling.run(repository.runner, arguments: ["report", "budget"], environment: repository.environment)
+        let hang = try await Tooling.run(repository.runner, arguments: ["report", "hang"], environment: repository.environment)
+        let unknown = try await Tooling.run(repository.runner, arguments: ["report", "budget"], environment: repository.environment)
 
         // Assert
         #expect(hang.status == 0, "\(hang.standardError)")
@@ -573,15 +573,15 @@ enum UnwritableHistory: String, CaseIterable, Sendable, CustomTestStringConverti
     var testDescription: String { rawValue }
 
     /// The history in its unwritable state; `passing` is the stream a recorded history holds.
-    func make(recording passing: EventStream) throws -> ScratchHistory {
+    func make(recording passing: EventStream) async throws -> ScratchHistory {
         switch self {
         case .foreignLayout:
             let history = try ScratchHistory.make()
-            try history.execute("CREATE TABLE runs (run INTEGER PRIMARY KEY); PRAGMA user_version = 7;")
+            try await history.execute("CREATE TABLE runs (run INTEGER PRIMARY KEY); PRAGMA user_version = 7;")
             return history
         case .readOnlyDatabase:
             let history = try ScratchHistory.make()
-            try history.judge([.init(label: "unit", status: 0, stream: passing)], on: .branch)
+            try await history.judge([.init(label: "unit", status: 0, stream: passing)], on: .branch)
             try FileManager.default.setAttributes(
                 [.posixPermissions: 0o444], ofItemAtPath: history.database.path(percentEncoded: false))
             return history
@@ -683,8 +683,8 @@ struct ScratchHistory {
     /// Writes the streams of one run and its manifest into a fresh subfolder and judges them with the history of
     /// `code`; a report that refused its inputs throws.
     @discardableResult
-    func judge(_ calls: [ReportRun.Call], on code: CodeUnderTest, mode: ReportRun.Mode = .run) throws -> HistoryJudgement {
-        let attempt = try self.attempt(calls, on: code, mode: mode)
+    func judge(_ calls: [ReportRun.Call], on code: CodeUnderTest, mode: ReportRun.Mode = .run) async throws -> HistoryJudgement {
+        let attempt = try await self.attempt(calls, on: code, mode: mode)
         guard attempt.result.status != 2 else {
             throw ToolingError.runnerCallsUnexpected("the report refused its inputs: \(attempt.result.standardError)")
         }
@@ -696,7 +696,7 @@ struct ScratchHistory {
 
     /// Writes the streams of one run and its manifest into a fresh subfolder and runs the report on them with the
     /// history of `code`, whatever it answers: its exit status and output, and where its reports would be.
-    func attempt(_ calls: [ReportRun.Call], on code: CodeUnderTest, mode: ReportRun.Mode = .run) throws -> HistoryAttempt {
+    func attempt(_ calls: [ReportRun.Call], on code: CodeUnderTest, mode: ReportRun.Mode = .run) async throws -> HistoryAttempt {
         let run = try Tooling.makeScratchDirectory()
         var manifest = ""
         for (index, call) in calls.enumerated() {
@@ -728,13 +728,13 @@ struct ScratchHistory {
             arguments += ["--base-commit", base.commit, "--base-tree", base.tree]
         }
         return HistoryAttempt(
-            result: try Tooling.run(URL(filePath: "/usr/bin/python3"), arguments: arguments),
+            result: try await Tooling.run(URL(filePath: "/usr/bin/python3"), arguments: arguments),
             report: run.appending(path: "report.json"), workItems: run.appending(path: "work-items.json"))
     }
 
     /// Runs `sql` on the database with Python's sqlite3, as another writer would; a failure throws.
-    func execute(_ sql: String) throws {
-        let result = try Tooling.run(
+    func execute(_ sql: String) async throws {
+        let result = try await Tooling.run(
             URL(filePath: "/usr/bin/python3"),
             arguments: [
                 "-I", "-c", "import sqlite3, sys; c = sqlite3.connect(sys.argv[1]); c.executescript(sys.argv[2]); c.close()",
@@ -746,8 +746,8 @@ struct ScratchHistory {
     }
 
     /// The JSON answer of `query kind` over the database.
-    func query<Entry: Decodable>(_ kind: String, as type: Entry.Type) throws -> [Entry] {
-        let result = try Tooling.run(
+    func query<Entry: Decodable>(_ kind: String, as type: Entry.Type) async throws -> [Entry] {
+        let result = try await Tooling.run(
             URL(filePath: "/usr/bin/python3"),
             arguments: [
                 "-I", Tooling.script("test-report.py").path(percentEncoded: false), "query", kind,
@@ -760,8 +760,8 @@ struct ScratchHistory {
     }
 
     /// Every verdict the database holds.
-    func verdicts() throws -> [VerdictEntry] {
-        try query("flaky", as: VerdictEntry.self)
+    func verdicts() async throws -> [VerdictEntry] {
+        try await query("flaky", as: VerdictEntry.self)
     }
 
     /// Removes the write-ahead log and the shared-memory index, as SQLite does when the last connection closes.
@@ -903,10 +903,10 @@ struct TrackedState: Equatable {
     let verdicts: String
 
     /// The repository's state now.
-    init(of repository: RunnerStandIns) throws {
-        status = try repository.git(["--no-optional-locks", "status", "--porcelain=v1", "--untracked-files=all"]).standardOutput
+    init(of repository: RunnerStandIns) async throws {
+        status = try await repository.git(["--no-optional-locks", "status", "--porcelain=v1", "--untracked-files=all"]).standardOutput
         index = try Data(contentsOf: repository.repositoryRoot.appending(path: ".git/index"))
-        head = try repository.git(["rev-parse", "HEAD"]).standardOutput
+        head = try await repository.git(["rev-parse", "HEAD"]).standardOutput
         verdicts = try String(contentsOf: repository.verdicts, encoding: .utf8)
     }
 }

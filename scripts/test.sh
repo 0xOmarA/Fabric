@@ -1,13 +1,19 @@
 #!/usr/bin/env bash
 # The one entry point for Fabric's test suites (ES 1.13.6, BB 1.5).
 #
-# Usage: scripts/test.sh <suite> [--coverage] [--opt-in] [--scratch-path DIR] [-- extra swift test arguments]
+# Usage: scripts/test.sh <suite> [--coverage] [--opt-in] [--scratch-path DIR] [--print-calls] [-- extra swift test arguments]
 #        scripts/test.sh cost [unit|integration|interop|calls|system|ui|locale] [options as above]
 #        scripts/test.sh admit|gate [--base REF] [--scratch-path DIR]
 #
 #   --scratch-path DIR  SwiftPM build folder for every `swift build` and `swift test` call of the run (and for
 #                       lint.sh), so parallel verifiers and worktrees do not collide on `.build`; the
 #                       FABRIC_SCRATCH_PATH environment value does the same, the option wins
+#   --print-calls       print the `swift test` calls the run would make instead of making them, one line each: the
+#                       call's label, then its selection arguments (the serial flag, --filter and --skip patterns as
+#                       `narrow` builds them, the pass's repetitions, the extra arguments), separated by tabs; exits 0
+#                       before anything is written, locked, built or started. Only for the suites above that run
+#                       nothing but `swift test` (unit, integration, interop, calls, system, ui, locale, design,
+#                       keychain, gui, all and cost); the runner's selection tests read it
 #
 # A `--filter PATTERN` after `--` narrows the suite: it runs the tests of the suite that PATTERN also matches, never
 # tests of another suite (`scripts/test.sh integration -- --filter TuwunelInstanceTests` runs that one integration
@@ -146,7 +152,11 @@
 # Environment overrides: FABRIC_TUWUNEL, FABRIC_PYTHON, FABRIC_KEEP_RUN_DIRS=1, FABRIC_SCRATCH_PATH,
 # FABRIC_WATCHDOG_SECONDS and FABRIC_WATCHDOG_GRACE_SECONDS (whole seconds, the interval at least 1),
 # FABRIC_LSREGISTER (LaunchServices' lsregister, replaced only by the runner's own tests), FABRIC_WATCHDOG_TICKS (the
-# watchdog's tick FIFO, set only by the runner's own tests; see `WATCHDOG`).
+# watchdog's tick FIFO, set only by the runner's own tests; see `WATCHDOG`). Set only by the runner's own tests (run-17
+# package U-TOOLING), so none of them waits on a clock or touches the Mac: FABRIC_SLEEP (the program every pause of
+# the runner runs, `runner_sleep`), FABRIC_MOUNT and FABRIC_HDIUTIL (the tools that list and detach the volumes a killed
+# test left mounted) and FABRIC_DRIVER_TEST_OVERRIDES (a file sourced after scripts/lib/platform-driver.sh that
+# replaces the platform driver's tick and process seams with a scripted driver).
 # Refused: FABRIC_PROXY_PROFILE. A whole suite never runs under one fault-proxy profile; a test whose behaviour depends
 # on a server quirk names its profiles as cases of its own (docs/TESTING.md, PLAN section 0), so a run with the
 # variable set is refused before anything starts rather than run under a profile its tests no longer expect.
@@ -162,6 +172,13 @@ TOOLS="$REPO_ROOT/.tools"
 SWIFTPM_CACHE="$TOOLS/swiftpm-cache"
 
 fail() { echo "test.sh: $*" >&2; exit 1; }
+
+# runner_sleep SECONDS: every pause of the runner (the platform driver's ticks, the grace before a kill at the end of
+# a run) goes through FABRIC_SLEEP, `/bin/sleep` unless the runner's own tests name a stand-in that records the pause
+# and returns at once, so none of them waits on a clock.
+runner_sleep() {
+    "${FABRIC_SLEEP:-/bin/sleep}" "$1"
+}
 
 [[ -z "${FABRIC_PROXY_PROFILE+set}" ]] \
     || fail "FABRIC_PROXY_PROFILE is set; whole-suite profile runs no longer exist (profiles are cases of the tests that need them), so unset it"
@@ -193,6 +210,7 @@ if [[ "$SUITE" == report ]]; then
 fi
 COVERAGE=0
 OPT_IN=0
+PRINT_CALLS=0
 SCRATCH_PATH="${FABRIC_SCRATCH_PATH:-}"
 EXTRA=()
 # The suites a `cost` run measures, in order: the one named after `cost`, or every suite of `all` but lint.
@@ -211,6 +229,7 @@ while [[ $# -gt 0 ]]; do
             AFFECTED_BASE="$2"; shift 2 ;;
         --coverage) COVERAGE=1; shift ;;
         --opt-in) OPT_IN=1; shift ;;
+        --print-calls) PRINT_CALLS=1; shift ;;
         --scratch-path)
             [[ $# -ge 2 ]] || fail "--scratch-path needs a folder"
             SCRATCH_PATH="$2"; shift 2 ;;
@@ -252,6 +271,15 @@ case "$SUITE" in
     *) fail "unknown suite $SUITE" ;;
 esac
 
+# --print-calls is a dry run: it is refused here, before a dispatch-only subcommand execs its script and before any
+# suite that runs more than `swift test` locks, builds or starts anything, so the flag can never start a real run.
+if [[ $PRINT_CALLS -eq 1 ]]; then
+    case "$SUITE" in
+        unit | integration | interop | calls | system | ui | locale | design | all | cost | keychain | gui) ;;
+        *) fail "--print-calls prints the swift test calls of a suite; $SUITE selects or starts more than that" ;;
+    esac
+fi
+
 # Dispatch-only subcommands never reach swift test. A --filter narrows a swift test suite; these scripts select
 # their own runs, so a filter given to one of them is refused rather than dropped (the run it would have narrowed
 # would run everything).
@@ -280,6 +308,159 @@ case "$SUITE" in
         [[ $OPT_IN -eq 1 ]] || fail "the platform suite is opt-in: it changes settings of this Mac and restores them; pass --opt-in" ;;
 esac
 
+# narrow ARGS...: sets NARROWED to ARGS with the suite's own --filter patterns ANDed with the caller's (USER_FILTERS,
+# see the header): one lookahead pattern per pair, so a test runs only when its ID matches both. A suite selected by
+# skips alone (unit) takes the caller's patterns as they are; without caller patterns ARGS stay as they were. Every
+# suite pattern matches a selected test's own ID, which holds its suites' IDs: each is an unanchored name, and the
+# calls suite's pattern also matches the IDs inside such a suite (CALLS_SUITES).
+narrow() {
+    local own=() pattern mine
+    NARROWED=()
+    while [[ $# -gt 0 ]]; do
+        if [[ "$1" == --filter && $# -ge 2 ]]; then
+            own+=("$2"); shift 2
+        else
+            NARROWED+=("$1"); shift
+        fi
+    done
+    if [[ ${#USER_FILTERS[@]} -eq 0 ]]; then
+        for pattern in ${own[@]+"${own[@]}"}; do NARROWED+=(--filter "$pattern"); done
+    elif [[ ${#own[@]} -eq 0 ]]; then
+        for mine in "${USER_FILTERS[@]}"; do NARROWED+=(--filter "$mine"); done
+    else
+        for pattern in "${own[@]}"; do
+            for mine in "${USER_FILTERS[@]}"; do NARROWED+=(--filter "^(?=.*(?:$pattern))(?=.*(?:$mine))"); done
+        done
+    fi
+}
+
+# Set while a `cost` run measures a suite: its calls run serially and are labelled cost-<label>.
+COST=0
+# The serial flag of `cost` and of the admission's serial pass, the only runs that measure a test's own duration: in a
+# parallel run a test's duration includes the others' (docs/TESTING.md 6).
+COST_SERIAL=(--no-parallel)
+# Set while an admission pass runs (repeat, contention or serial): its calls are labelled admit-<pass>-<label> and get
+# PASS_ARGS, the pass's repetitions; the serial pass runs with COST_SERIAL (see the header).
+ADMIT_PASS=""
+PASS_ARGS=()
+ADMIT_REPETITIONS=20
+ADMIT_CONTENTION_REPETITIONS=5
+ADMIT_SERIAL_REPETITIONS=3
+
+# swift_test LABEL ARGS...: one `swift test` run, narrowed by the caller's --filter patterns (`narrow`), writing its
+# event stream and xUnit report into the run folder and listing them in STREAMS; a filter that matches nothing is
+# announced, not hidden. SWT_EXPERIMENTAL_EVENT_STREAM_FIELDS_ENABLED makes each parameterized case's events carry the
+# case's ID, so the report pairs cases that run in parallel (the stream's format is pinned by the recorded fixtures in
+# Tests/FabricToolingTests/Fixtures/events). With --print-calls it only prints the call's label and its selection
+# arguments, tab-separated, and runs nothing (see the header).
+swift_test() {
+    local label="$1" suite="$1" serial=(); shift
+    [[ $COST -eq 1 ]] && label="cost-$label"
+    [[ -n "$ADMIT_PASS" ]] && label="admit-$ADMIT_PASS-$label"
+    [[ $COST -eq 1 || "$ADMIT_PASS" == serial ]] && serial=("${COST_SERIAL[@]}")
+    narrow "$@"
+    if [[ $PRINT_CALLS -eq 1 ]]; then
+        printf '%s' "$label"
+        printf '\t%s' ${serial[@]+"${serial[@]}"} ${NARROWED[@]+"${NARROWED[@]}"} ${PASS_ARGS[@]+"${PASS_ARGS[@]}"} \
+            ${EXTRA[@]+"${EXTRA[@]}"}
+        printf '\n'
+        return 0
+    fi
+    # The interval follows the suite the label names (before the cost and admission prefixes), so each run_suite line
+    # keeps the `suite) swift_test suite ARGS` shape the affected selection and its oracle read.
+    local interval="$WATCHDOG_SECONDS"
+    [[ "$suite" == design ]] && interval="$DESIGN_WATCHDOG_SECONDS"
+    local log="$FABRIC_RUN_DIR/swift-test-$label.log" stream="$FABRIC_RUN_DIR/events-$label.jsonl"
+    local xunit="$FABRIC_RUN_DIR/xunit-$label.xml" status started=$SECONDS
+    local waits="$FABRIC_RUN_DIR/waits-$label.jsonl" hang="$FABRIC_RUN_DIR/hang-$label.json"
+    rm -f "$stream" "$waits" "$hang"
+    : > "$waits"
+    (cd "$REPO_ROOT" && SWT_EXPERIMENTAL_EVENT_STREAM_FIELDS_ENABLED=1 FABRIC_PENDING_WAITS="$waits" \
+        perl -e "$WATCHDOG" "$interval" "$WATCHDOG_GRACE_SECONDS" "$TMPDIR" "$stream" "$hang" -- \
+        swift test --skip-build "${SWIFT_FLAGS[@]}" \
+        ${serial[@]+"${serial[@]}"} --event-stream-output-path "$stream" --xunit-output "$xunit" \
+        ${NARROWED[@]+"${NARROWED[@]}"} ${PASS_ARGS[@]+"${PASS_ARGS[@]}"} ${EXTRA[@]+"${EXTRA[@]}"}) 2>&1 | tee "$log"
+    status="${PIPESTATUS[0]}"
+    printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$label" "$status" "$stream" "$((SECONDS - started))" "$xunit" "$hang" >> "$STREAMS"
+    if grep -q "No matching test cases were run" "$log"; then
+        echo "test.sh: NOTICE suite $label matched no tests" >&2
+    fi
+    return "$status"
+}
+
+# The calls suite's selector, anchored the same way: suites whose type name ends in `CallsTests`
+# (`AiortcMediaCallsTests`). A bare `Calls` also caught every test whose name or file held the word
+# (`firstFrameMakesZeroRequestsAndZeroDecryptCalls`, `twoLogCallsOfTheSameTextCountTwice`), so `unit` left them out and
+# `calls` ran them, and ran a system test (`endedOrExpiredCallsNeverRing`) a second time.
+CALLS_SUITES='CallsTests(/|$)'
+
+# Everything `unit` leaves to another suite: the five integration-style targets (design's among them), the app role's
+# tests that `ui` runs with them, the opt-in suites that are selected by name (an opt-in test in a library test target
+# must not run without the owner present) and the suites that run on their own (CALLS_SUITES, WireBytes, and the
+# wall-clock Budget suites, which run with bench so a loaded machine cannot fail them) so no test runs twice. The target
+# suites (integration, interop, system, ui, design) skip the Budget suites of their targets for the same reason: a debug
+# build cannot meet a release budget.
+UNIT_SKIPS=(
+    --skip FabricIntegrationTests --skip FabricInteropTests --skip FabricSystemTests --skip FabricUITests --skip FabricDesignTests
+    --skip FabricAppRoleTests --skip Keychain --skip FabricPlatformChecks --skip Gui --skip "$CALLS_SUITES" --skip WireBytes
+    --skip Budget
+)
+
+run_suite() {
+    case "$1" in
+        unit) swift_test unit "${UNIT_SKIPS[@]}" ;;
+        integration) swift_test integration --filter FabricIntegrationTests --skip Budget ;;
+        interop) swift_test interop --filter FabricInteropTests --skip "$CALLS_SUITES" --skip Budget ;;
+        calls) swift_test calls --filter "$CALLS_SUITES" ;;
+        system) swift_test system --filter FabricSystemTests --skip Budget ;;
+        ui) swift_test ui --filter FabricUITests --filter FabricAppRoleTests --skip Budget ;;
+        design) swift_test design --filter FabricDesignTests --skip Budget ;;
+        keychain) swift_test keychain --filter Keychain ;;
+        platform)
+            local status=0 restore=complete
+            swift_test platform --filter FabricPlatformChecks || status=1
+            driver_stop || { status=1; restore=incomplete; }
+            scratch_sweep_run || status=1
+            platform_summary "$status" "$restore" || status=1
+            return $status ;;
+        gui) swift_test gui --filter Gui ;;
+        locale)
+            local locale status=0
+            for locale in tr_TR ar_EG fa_IR; do
+                LANG="$locale.UTF-8" LC_ALL="$locale.UTF-8" FABRIC_LOCALE="$locale" swift_test "locale-$locale" --filter WireBytes || status=1
+            done
+            return $status ;;
+        bench)
+            [[ -x "$SCRIPT_DIR/bench.sh" ]] || { echo "test.sh: scripts/bench.sh is not present yet (owned by W0.6)" >&2; return 1; }
+            local status=0 log="$FABRIC_RUN_DIR/swift-test-budget.log"
+            narrow --filter Budget
+            if (cd "$REPO_ROOT" && swift build --build-tests "${BUDGET_FLAGS[@]}"); then
+                (cd "$REPO_ROOT" && swift test --skip-build "${BUDGET_FLAGS[@]}" "${NARROWED[@]}" --no-parallel) 2>&1 | tee "$log"
+                [[ "${PIPESTATUS[0]}" -eq 0 ]] || status=1
+                grep -q "No matching test cases were run" "$log" && echo "test.sh: NOTICE suite budget matched no tests" >&2
+            else
+                echo "test.sh: the release build of the Budget suites failed" >&2
+                status=1
+            fi
+            "$SCRIPT_DIR/bench.sh" ${EXTRA[@]+"${EXTRA[@]}"} || status=1
+            return $status ;;
+    esac
+}
+
+# --print-calls (see the header): every `swift test` call of the run, printed by `swift_test`, then the end of the
+# run; nothing before this point writes a file, takes a lock or starts a tool.
+if [[ $PRINT_CALLS -eq 1 ]]; then
+    case "$SUITE" in
+        all) for suite in unit integration interop calls system ui locale; do run_suite "$suite"; done ;;
+        cost)
+            [[ ${#COST_SUITES[@]} -gt 0 ]] || COST_SUITES=(unit integration interop calls system ui locale)
+            COST=1
+            for suite in "${COST_SUITES[@]}"; do run_suite "$suite"; done ;;
+        *) run_suite "$SUITE" ;;
+    esac
+    exit 0
+fi
+
 # 0. Temporary files of the run stay in the repository. SwiftPM creates TemporaryDirectory.* folders in $TMPDIR on
 # every call (even a `swift test` that matches nothing), and the per-user temporary folder is never emptied, so
 # TMPDIR points into a folder of this run under .build/test-tmp, and the scratch facility of the tests
@@ -294,6 +475,10 @@ esac
 # process, CR-W0-11) can be taken. Sweeping and creating happen under .build/test-tmp/.runs.lock (descriptor 8,
 # released once this run's folder is locked), so a sweep never sees a folder whose run.lock is not locked yet.
 TEST_TMP_ROOT="$REPO_ROOT/.build/test-tmp"
+# The tools that list and detach mounted volumes; the runner's own tests name stand-ins (FABRIC_MOUNT, FABRIC_HDIUTIL)
+# that list a fake mount and record the detach, so no test attaches a real disk image.
+MOUNT_TOOL="${FABRIC_MOUNT:-/sbin/mount}"
+HDIUTIL_TOOL="${FABRIC_HDIUTIL:-/usr/bin/hdiutil}"
 command -v perl >/dev/null 2>&1 || fail "required tool perl is missing from PATH (it takes the run folder's locks)"
 
 # lock_descriptor FD wait|now: an exclusive flock on the open file of descriptor FD, which this shell and every
@@ -310,8 +495,8 @@ lock_descriptor() {
 # be deleted, so a killed run would keep its folder for good.
 detach_volumes_under() {
     local point
-    /sbin/mount | DIR="$1" perl -ne 'print "$1\n" if m{ on (\Q$ENV{DIR}\E/.*) \([^()]*\)$}' | sort -r | while IFS= read -r point; do
-        /usr/bin/hdiutil detach -force -quiet "$point" >/dev/null 2>&1 || true
+    "$MOUNT_TOOL" | DIR="$1" perl -ne 'print "$1\n" if m{ on (\Q$ENV{DIR}\E/.*) \([^()]*\)$}' | sort -r | while IFS= read -r point; do
+        "$HDIUTIL_TOOL" detach -force -quiet "$point" >/dev/null 2>&1 || true
     done
 }
 
@@ -319,7 +504,7 @@ detach_volumes_under() {
 # the volumes a killed test left mounted in it (detach_volumes_under); a folder without run.lock is half made or
 # from an older runner, and no run can be making one during the sweep.
 sweep_run_folders() {
-    perl -MFcntl=:flock -e '
+    MOUNT_TOOL="$MOUNT_TOOL" HDIUTIL_TOOL="$HDIUTIL_TOOL" perl -MFcntl=:flock -e '
         my $root = $ARGV[0];
         opendir(my $listing, $root) or exit 0;
         my @runs = grep { /^run-/ && -d "$root/$_" } readdir($listing);
@@ -336,8 +521,10 @@ sweep_run_folders() {
                 if (flock($fh, LOCK_EX | LOCK_NB)) { push @held, $fh } else { $busy = 1; last }
             }
             next if $busy;
-            my @points = reverse sort map { m{ on (\Q$folder\E/.*) \([^()]*\)$} ? $1 : () } `/sbin/mount`;
-            system("/usr/bin/hdiutil", "detach", "-force", "-quiet", $_) for @points;
+            my @mounts;
+            if (open(my $listing, "-|", $ENV{MOUNT_TOOL})) { @mounts = <$listing>; close($listing); }
+            my @points = reverse sort map { m{ on (\Q$folder\E/.*) \([^()]*\)$} ? $1 : () } @mounts;
+            system($ENV{HDIUTIL_TOOL}, "detach", "-force", "-quiet", $_) for @points;
             system("rm", "-rf", $folder) == 0 or print STDERR "test.sh: cannot delete the abandoned run folder $folder\n";
         }' "$1"
 }
@@ -543,338 +730,14 @@ if [[ "$SUITE" != bench ]]; then
     fi
 fi
 
-# The platform suite's interface driver (PN 4.2), reached over the JSON-lines files of its channel folder. A check
-# whose driver died starts a replacement on the same folder (Tests/Platform/Support/TestDriver.swift), which says
-# hello there too, so the runner always asks the folder which drivers are alive instead of remembering one pid.
-DRIVER_CHANNEL=""
-
-# The platform suite's machine-wide state (Tests/Platform/Support/PlatformState.swift): the driver's settings
-# journal, PN-M8's record and the run lock, a symbolic link whose target is the pid of the runner that holds it.
-# Focus, Login Items and notification settings belong to the Mac, not to a checkout, so none of these may live
-# under build/, which every worktree and clone has its own copy of.
-PLATFORM_STATE="$HOME/Library/Application Support/Fabric Test Driver"
-DRIVER_JOURNAL="$PLATFORM_STATE/settings-journal.jsonl"
-PLATFORM_LOCK="$PLATFORM_STATE/platform-run.lock"
-PLATFORM_RECORD="$PLATFORM_STATE/platform-facts-PN-M8.json"
-PLATFORM_LOCKED=0
-
-# platform_lock: takes the machine-wide run lock for this runner ($$) or refuses the run, naming the live run that
-# holds it. A lock whose runner is dead (a crashed or killed run) is moved aside and taken over; the move is checked,
-# so a lock another run took in the meantime is put back instead of removed.
-platform_lock() {
-    local attempt holder aside="$PLATFORM_LOCK.stale-$$"
-    mkdir -p "$PLATFORM_STATE" || fail "cannot create $PLATFORM_STATE"
-    for attempt in 1 2 3; do
-        if ln -s "$$" "$PLATFORM_LOCK" 2>/dev/null; then
-            PLATFORM_LOCKED=1
-            export FABRIC_PLATFORM_LOCK_HOLDER="$$"
-            return 0
-        fi
-        holder="$(readlink "$PLATFORM_LOCK" 2>/dev/null)" || continue
-        if [[ "$holder" =~ ^[0-9]+$ ]] && kill -0 "$holder" 2>/dev/null; then
-            fail "another platform run holds $PLATFORM_LOCK (pid $holder: $(ps -o command= -p "$holder" 2>/dev/null))." \
-                "The settings it changes belong to the whole Mac, so only one platform run at a time; wait for it to end," \
-                "or delete the lock if that process is no platform run"
-        fi
-        if mv "$PLATFORM_LOCK" "$aside" 2>/dev/null; then
-            if [[ "$(readlink "$aside" 2>/dev/null)" == "$holder" ]]; then
-                rm -f "$aside"
-                echo "test.sh: NOTICE took over the platform run lock of pid $holder, which is no longer running" >&2
-            else
-                mv -n "$aside" "$PLATFORM_LOCK" 2>/dev/null || rm -f "$aside"
-            fi
-        fi
-    done
-    fail "cannot take the platform run lock $PLATFORM_LOCK"
-}
-
-# platform_unlock: releases the run lock if this runner holds it; fails, loudly, when the lock no longer names it.
-platform_unlock() {
-    [[ $PLATFORM_LOCKED -eq 1 ]] || return 0
-    PLATFORM_LOCKED=0
-    if [[ "$(readlink "$PLATFORM_LOCK" 2>/dev/null)" == "$$" ]]; then
-        rm -f "$PLATFORM_LOCK"
-        return 0
-    fi
-    echo "test.sh: FAILURE the platform run lock $PLATFORM_LOCK no longer names this run (pid $$)" >&2
-    return 1
-}
-
-# The platform suite's scratch bundles (Tests/Platform/Support/ScratchBundle.swift) carry PN's scratch identifier or one
-# of its suffixed variants (PN-M8's `.permission`) and are assembled in <run>/platform/. LaunchServices registers each
-# copy it sees, and an open by identifier, a notification click or a login item may start any registered copy, so every
-# check's teardown unregisters and deletes its bundle, the end of a platform run sweeps whatever of this run is left,
-# and the start of one unregisters every copy earlier runs left, before anything is assembled.
-LSREGISTER_DEFAULT="/System/Library/Frameworks/CoreServices.framework/Versions/A/Frameworks/LaunchServices.framework"
-LSREGISTER="${FABRIC_LSREGISTER:-$LSREGISTER_DEFAULT/Versions/A/Support/lsregister}"
-SCRATCH_IDENTIFIER="app.fabric.mac.platformtest"
-
-# scratch_registered: prints, one per line, the path of every existing bundle LaunchServices has registered under the
-# scratch identifier or one of its suffixed variants. A registered path that no longer exists has nothing to launch.
-scratch_registered() {
-    local registered
-    "$LSREGISTER" -dump 2>/dev/null | awk -v id="$SCRATCH_IDENTIFIER" '
-        /^-+$/ { path = "" }
-        /^path:/ { path = $0; sub(/^path:[[:space:]]+/, "", path); sub(/ \(0x[0-9a-f]+\)$/, "", path) }
-        /^identifier:/ { if (($2 == id || index($2, id ".") == 1) && path != "") print path; path = "" }' \
-        | sort -u | while IFS= read -r registered; do
-            [[ -e "$registered" ]] && printf '%s\n' "$registered"
-        done
-}
-
-# scratch_remove APP: unregisters APP from LaunchServices and deletes it; fails, naming it, when it stays on disk.
-# `lsregister -u` exits non-zero for a bundle that was never registered, so only the deletion is checked here and the
-# start of the next run (`scratch_sweep_earlier`) checks LaunchServices itself.
-scratch_remove() {
-    "$LSREGISTER" -u "$1" >/dev/null 2>&1 || true
-    rm -rf "$1" 2>/dev/null
-    [[ ! -e "$1" ]] && return 0
-    echo "test.sh: FAILURE cannot delete the scratch bundle $1" >&2
-    return 1
-}
-
-# scratch_sweep_earlier: unregisters every scratch bundle LaunchServices still knows (left by an earlier run of any
-# worktree or clone, or by a run that ended before its teardown) and deletes the copies left in the run folders of
-# .tools/run; fails, naming each one, when a copy stays registered or cannot be deleted. Runs under the run lock, so no
-# other platform run's bundle is touched.
-scratch_sweep_earlier() {
-    local app status=0
-    while IFS= read -r app; do
-        "$LSREGISTER" -u "$app" >/dev/null 2>&1 || true
-    done < <(scratch_registered)
-    for app in "$RUN_ROOT"/*/platform/*.app; do
-        [[ -e "$app" ]] || continue
-        scratch_remove "$app" || status=1
-    done
-    while IFS= read -r app; do
-        echo "test.sh: FAILURE LaunchServices still lists the scratch bundle $app after lsregister -u" >&2
-        status=1
-    done < <(scratch_registered)
-    return $status
-}
-
-# scratch_sweep_run: unregisters and deletes every scratch bundle of this run that a check's teardown left (none,
-# normally); fails, naming it, when one cannot be deleted.
-scratch_sweep_run() {
-    local app status=0
-    for app in "$FABRIC_RUN_DIR"/platform/*.app; do
-        [[ -e "$app" ]] || continue
-        echo "test.sh: NOTICE a check left the scratch bundle $app; unregistering and deleting it" >&2
-        scratch_remove "$app" || status=1
-    done
-    return $status
-}
-
-# driver_pids: prints every live driver of this run's channel, one pid per line: the pid of the latest hello in the
-# response file (the driver a check started last, if the first one died) and every process whose command line names
-# the channel (a driver that has not said hello yet, or an earlier one still running).
-driver_pids() {
-    local hello
-    hello="$(jq -r 'select(.id == "hello") | .result.status.report.pid' "$DRIVER_CHANNEL/responses.jsonl" 2>/dev/null \
-        | tail -n 1)"
-    {
-        [[ "$hello" =~ ^[0-9]+$ ]] && kill -0 "$hello" 2>/dev/null && echo "$hello"
-        pgrep -f -- "--channel $DRIVER_CHANNEL"
-    } | sort -u
-}
-
-# driver_await ID SECONDS: prints the driver's response line with ID once it appears; fails after SECONDS, or at
-# once when a driver has said hello on the channel and none of its drivers is alive any more. Liveness is looked at
-# before the response file, so an answer the last driver wrote just before exiting (as `quit` does) is still read.
-driver_await() {
-    local id="$1" limit=$(( $2 * 10 )) waited=0 line gone
-    while [[ $waited -lt $limit ]]; do
-        gone=0
-        if jq -e 'select(.id == "hello")' "$DRIVER_CHANNEL/responses.jsonl" >/dev/null 2>&1 \
-            && [[ -z "$(driver_pids)" ]]; then
-            gone=1
-        fi
-        line="$(jq -c --arg id "$id" 'select(.id == $id)' "$DRIVER_CHANNEL/responses.jsonl" 2>/dev/null | tail -n 1)"
-        if [[ -n "$line" ]]; then
-            printf '%s\n' "$line"
-            return 0
-        fi
-        [[ $gone -eq 0 ]] || return 1
-        sleep 0.1
-        waited=$((waited + 1))
-    done
-    return 1
-}
-
-# driver_request NAME COMMAND_JSON TIMEOUT_MS: sends one request and prints its response line.
-driver_request() {
-    local id="$1-$$-$RANDOM"
-    printf '{"id":"%s","timeoutMilliseconds":%s,"command":%s}\n' "$id" "$3" "$2" >> "$DRIVER_CHANNEL/requests.jsonl" \
-        || return 1
-    driver_await "$id" $(( $3 / 1000 + 15 ))
-}
-
-# driver_kill: ends every live driver of this run's channel (`driver_pids`) whether or not it answers, so neither a
-# driver that hangs or never said hello nor a replacement a check started ever outlives the run.
-driver_kill() {
-    local pids
-    pids="$(driver_pids)"
-    [[ -n "$pids" ]] || return 0
-    kill -TERM $pids 2>/dev/null || true
-    sleep 1
-    kill -KILL $(driver_pids) 2>/dev/null || true
-}
-
-# driver_quit: asks the driver to quit, gives every driver of the channel 5 s to exit, kills whichever is still
-# running, and forgets the channel; so when it returns no driver of this run is working any more.
-driver_quit() {
-    local waited=0
-    driver_request quit '{"quit":{}}' 5000 >/dev/null
-    while [[ -n "$(driver_pids)" && $waited -lt 50 ]]; do
-        sleep 0.1
-        waited=$((waited + 1))
-    done
-    driver_kill
-    DRIVER_CHANNEL=""
-}
-
-# driver_restore: sends restoreAll; succeeds only on a `restored` answer with nothing remaining (each setting dropped
-# because its target is gone is named), otherwise (settings remaining, or any other answer, such as `failed`,
-# `accessibilityNotGranted` or `timedOut`, or none) names every setting that stays changed and how to settle it, and
-# fails.
-driver_restore() {
-    local answer
-    if answer="$(driver_request restore '{"restoreAll":{}}' 120000)" \
-        && jq -e '.result.restored.report.remaining | type == "array" and length == 0' <<<"$answer" >/dev/null; then
-        jq -r '.result.restored.report.dropped // [] | .[] | "test.sh: NOTICE dropped a journaled setting whose target is gone: \(tojson)"' \
-            <<<"$answer" >&2
-        return 0
-    fi
-    echo "test.sh: FAILURE these settings changed by the test driver could not be restored:" >&2
-    if jq -e '.result.restored.report.remaining' <<<"$answer" >/dev/null 2>&1; then
-        jq -r '.result.restored.report.remaining[] | "  - \(.setting | tojson): \(.reason)"' <<<"$answer" >&2
-    else
-        echo "  the driver answered: ${answer:-nothing within the deadline}" >&2
-        [[ -s "$DRIVER_JOURNAL" ]] && sed 's/^/  - /' "$DRIVER_JOURNAL" >&2
-    fi
-    echo "test.sh: they stay journaled in $DRIVER_JOURNAL and every run restores them before any check;" \
-        "to settle one by hand, put it back in System Settings or Control Center and delete its line there" >&2
-    return 1
-}
-
-# driver_journal_failures HELLO: names, as failures, every setting the hello status still lists in the journal (or
-# why the journal cannot be read); used when the driver cannot restore them, so they are never passed over silently.
-driver_journal_failures() {
-    jq -r --arg file "$DRIVER_JOURNAL" '.result.status.report.journal
-        | if has("entries") then
-            .entries.settings[]
-            | "test.sh: FAILURE a setting an earlier run changed stays changed and cannot be restored without the grant: \(tojson)"
-          else
-            "test.sh: FAILURE the settings journal \($file) cannot be read: \(.unreadable.reason)"
-          end' <<<"$1" >&2
-    if ! jq -e '.result.status.report.journal.entries.settings | length == 0' <<<"$1" >/dev/null 2>&1; then
-        echo "test.sh: they stay journaled in $DRIVER_JOURNAL; the first run with the grant restores them before any check," \
-            "or put each back in System Settings or Control Center and delete its line there" >&2
-    fi
-}
-
-# driver_start: takes the machine-wide run lock (before the bundle is replaced, so a second run of the same checkout
-# never deletes the running driver), unregisters the scratch bundles earlier runs left, assembles and starts the driver,
-# refuses a driver that journals anywhere but beside the lock, refuses the run with the owner's one-time step (and every
-# setting an earlier run left changed) when it is not trusted for Accessibility, restores whatever an earlier run left
-# changed (refusing the run, with every setting named, when that is impossible), and exports the channel for the tests.
-driver_start() {
-    local app hello trust journal
-    platform_lock
-    scratch_sweep_earlier \
-        || fail "scratch bundles left by an earlier run could not be unregistered and deleted, so no check starts"
-    app="$("$SCRIPT_DIR/bundle-test-driver.sh" --scratch-path "$REPO_ROOT/build/platform-swiftpm" | tail -n 1)" \
-        || fail "the test driver could not be assembled (scripts/bundle-test-driver.sh)"
-    DRIVER_CHANNEL="$FABRIC_RUN_DIR/driver"
-    mkdir -p "$DRIVER_CHANNEL" && : > "$DRIVER_CHANNEL/requests.jsonl" && : > "$DRIVER_CHANNEL/responses.jsonl" \
-        || fail "cannot create the driver channel $DRIVER_CHANNEL"
-    open -g -n "$app" --args --channel "$DRIVER_CHANNEL" || fail "LaunchServices could not start $app"
-    if ! hello="$(driver_await hello 20)"; then
-        driver_kill
-        DRIVER_CHANNEL=""
-        fail "the test driver did not answer in $FABRIC_RUN_DIR/driver/responses.jsonl"
-    fi
-    trust="$(jq -r '.result.status.report.accessibility' <<<"$hello")"
-    journal="$(jq -r '.result.status.report.journalPath' <<<"$hello")"
-    if [[ "$journal" != "$DRIVER_JOURNAL" ]]; then
-        driver_quit
-        fail "the test driver journals settings in $journal, not in $DRIVER_JOURNAL beside the run lock"
-    fi
-    if [[ "$trust" != granted ]]; then
-        driver_journal_failures "$hello"
-        driver_quit
-        fail "Accessibility is not granted to the test driver, so the platform suite cannot run unattended. $(jq -r '.result.status.report.instruction' <<<"$hello") Then run scripts/test.sh platform --opt-in again."
-    fi
-    if ! driver_restore; then
-        driver_quit
-        fail "settings left changed by an earlier run could not be restored, so no check starts"
-    fi
-    export FABRIC_TEST_DRIVER_CHANNEL="$DRIVER_CHANNEL"
-}
-
-# driver_stop: restores every setting the tests changed, quits the driver and only then releases the run lock (runs
-# after the suite and on every exit); fails when a setting stays changed.
-driver_stop() {
-    local status=0
-    if [[ -n "$DRIVER_CHANNEL" ]]; then
-        driver_restore || status=1
-        driver_quit
-    fi
-    platform_unlock || status=1
-    return $status
-}
-
-# platform_check_results XML: prints one JSON object mapping every test case of a Swift Testing xunit report
-# (`<suite class>/<test name>`) to passed, failed or skipped.
-platform_check_results() {
-    "$FABRIC_PYTHON" - "$1" <<'PYTHON'
-import json
-import sys
-import xml.etree.ElementTree as tree
-
-def outcome(case):
-    if case.find("failure") is not None or case.find("error") is not None:
-        return "failed"
-    if case.find("skipped") is not None:
-        return "skipped"
-    return "passed"
-
-cases = tree.parse(sys.argv[1]).iter("testcase")
-print(json.dumps({f'{case.get("classname", "")}/{case.get("name", "")}': outcome(case) for case in cases}, sort_keys=True))
-PYTHON
-}
-
-# platform_summary STATUS RESTORE: merges every recorded platform fact into <run>/platform-facts/summary.json
-# (one key per check; `_run` with the outcome and whether the final restore was complete; `_checks` with each
-# test's pass, fail or skip from the xunit report) and copies it to build/platform-facts-summary.json. PN-M8 runs
-# once per machine, so its machine-wide record stands in for it when this run skipped it.
-platform_summary() {
-    local facts="$FABRIC_RUN_DIR/platform-facts" outcome=passed file checks
-    local xunit="$FABRIC_RUN_DIR/xunit-platform-swift-testing.xml" once="$PLATFORM_RECORD"
-    [[ "$1" -eq 0 ]] || outcome=failed
-    mkdir -p "$facts" || return 1
-    if [[ -f "$xunit" ]]; then
-        checks="$(platform_check_results "$xunit")" || { echo "test.sh: cannot read $xunit" >&2; return 1; }
-    else
-        checks='{"_missing": "swift test wrote no xunit report"}'
-    fi
-    {
-        jq -n --arg outcome "$outcome" --arg restore "$2" --arg run "$FABRIC_RUN_DIR" --argjson checks "$checks" \
-            '{"_run": {"outcome": $outcome, "settingsRestore": $restore, "folder": $run}, "_checks": $checks}'
-        for file in "$facts"/*.json; do
-            [[ -f "$file" && "${file##*/}" != summary.json ]] || continue
-            jq --arg check "$(basename "$file" .json)" '{($check): .}' "$file"
-        done
-        if [[ ! -f "$facts/PN-M8.json" && -f "$once" ]]; then
-            jq '{"PN-M8": .}' "$once"
-        fi
-    } | jq -s 'add' > "$facts/summary.json.tmp" && mv "$facts/summary.json.tmp" "$facts/summary.json" || {
-        echo "test.sh: cannot write $facts/summary.json" >&2
-        return 1
-    }
-    mkdir -p "$REPO_ROOT/build" && cp "$facts/summary.json" "$REPO_ROOT/build/platform-facts-summary.json" || return 1
-    echo "test.sh: platform facts of $(( $(jq 'length' "$facts/summary.json") - 2 )) checks in $facts/summary.json (copied to build/platform-facts-summary.json)"
-}
+# The platform suite's lock, LaunchServices sweep and interface driver (PN 4.2), counted in driver ticks; the runner's
+# own tests replace its process seams with a scripted driver (FABRIC_DRIVER_TEST_OVERRIDES, see the library).
+# shellcheck source=lib/platform-driver.sh
+source "$SCRIPT_DIR/lib/platform-driver.sh" || fail "cannot read scripts/lib/platform-driver.sh"
+if [[ -n "${FABRIC_DRIVER_TEST_OVERRIDES:-}" ]]; then
+    # shellcheck disable=SC1090
+    source "$FABRIC_DRIVER_TEST_OVERRIDES" || fail "cannot read the driver overrides $FABRIC_DRIVER_TEST_OVERRIDES"
+fi
 
 # 5. Afterwards (runs on every exit): restore and quit the driver (a setting that stays changed fails the run), kill
 # what still holds this run directory or its temporary folder, unregister and delete the platform run's scratch
@@ -888,7 +751,7 @@ cleanup() {
     pids="$({ lsof -t +D "$FABRIC_RUN_DIR"; lsof -t +D "$RUN_TMP"; } 2>/dev/null | sort -u | grep -vx "$$" || true)"
     for pid in $pids; do kill -TERM "$pid" 2>/dev/null || true; done
     if [[ -n "$pids" ]]; then
-        sleep 2
+        runner_sleep 2
         for pid in $pids; do kill -KILL "$pid" 2>/dev/null || true; done
     fi
     if [[ "$SUITE" == platform ]]; then
@@ -944,47 +807,9 @@ case "$SUITE" in
     keychain | platform | gui) export FABRIC_OPT_IN_SUITE="$SUITE" ;;
 esac
 
-# narrow ARGS...: sets NARROWED to ARGS with the suite's own --filter patterns ANDed with the caller's (USER_FILTERS,
-# see the header): one lookahead pattern per pair, so a test runs only when its ID matches both. A suite selected by
-# skips alone (unit) takes the caller's patterns as they are; without caller patterns ARGS stay as they were. Every
-# suite pattern matches a selected test's own ID, which holds its suites' IDs: each is an unanchored name, and the
-# calls suite's pattern also matches the IDs inside such a suite (CALLS_SUITES).
-narrow() {
-    local own=() pattern mine
-    NARROWED=()
-    while [[ $# -gt 0 ]]; do
-        if [[ "$1" == --filter && $# -ge 2 ]]; then
-            own+=("$2"); shift 2
-        else
-            NARROWED+=("$1"); shift
-        fi
-    done
-    if [[ ${#USER_FILTERS[@]} -eq 0 ]]; then
-        for pattern in ${own[@]+"${own[@]}"}; do NARROWED+=(--filter "$pattern"); done
-    elif [[ ${#own[@]} -eq 0 ]]; then
-        for mine in "${USER_FILTERS[@]}"; do NARROWED+=(--filter "$mine"); done
-    else
-        for pattern in "${own[@]}"; do
-            for mine in "${USER_FILTERS[@]}"; do NARROWED+=(--filter "^(?=.*(?:$pattern))(?=.*(?:$mine))"); done
-        done
-    fi
-}
-
 # The run's `swift test` calls, one line each (label, exit status, event stream, seconds, xUnit report), which
 # scripts/test-report.py judges when the suites are done (`report_run`).
 STREAMS="$FABRIC_RUN_DIR/streams.tsv"
-# Set while a `cost` run measures a suite: its calls run serially and are labelled cost-<label>.
-COST=0
-# The serial flag of `cost` and of the admission's serial pass, the only runs that measure a test's own duration: in a
-# parallel run a test's duration includes the others' (docs/TESTING.md 6).
-COST_SERIAL=(--no-parallel)
-# Set while an admission pass runs (repeat, contention or serial): its calls are labelled admit-<pass>-<label> and get
-# PASS_ARGS, the pass's repetitions; the serial pass runs with COST_SERIAL (see the header).
-ADMIT_PASS=""
-PASS_ARGS=()
-ADMIT_REPETITIONS=20
-ADMIT_CONTENTION_REPETITIONS=5
-ADMIT_SERIAL_REPETITIONS=3
 
 # The no-progress watchdog every `swift_test` call runs under (see the header): perl WATCHDOG INTERVAL GRACE TMPDIR
 # STREAM HANG -- COMMAND... runs COMMAND as its child and exits with the child's status (128 + the signal for one a
@@ -1114,39 +939,6 @@ print STDERR "test.sh: HANG no test ended for $interval s: stopped swift test ("
 exit 124;
 '
 
-# swift_test LABEL ARGS...: one `swift test` run, narrowed by the caller's --filter patterns (`narrow`), writing its
-# event stream and xUnit report into the run folder and listing them in STREAMS; a filter that matches nothing is
-# announced, not hidden. SWT_EXPERIMENTAL_EVENT_STREAM_FIELDS_ENABLED makes each parameterized case's events carry the
-# case's ID, so the report pairs cases that run in parallel (the stream's format is pinned by the recorded fixtures in
-# Tests/FabricToolingTests/Fixtures/events).
-swift_test() {
-    local label="$1"; shift
-    # The interval follows the suite the label names (before the cost and admission prefixes), so each run_suite line
-    # keeps the `suite) swift_test suite ARGS` shape the affected selection and its oracle read.
-    local interval="$WATCHDOG_SECONDS"
-    [[ "$label" == design ]] && interval="$DESIGN_WATCHDOG_SECONDS"
-    [[ $COST -eq 1 ]] && label="cost-$label"
-    [[ -n "$ADMIT_PASS" ]] && label="admit-$ADMIT_PASS-$label"
-    local log="$FABRIC_RUN_DIR/swift-test-$label.log" stream="$FABRIC_RUN_DIR/events-$label.jsonl"
-    local xunit="$FABRIC_RUN_DIR/xunit-$label.xml" status started=$SECONDS serial=()
-    local waits="$FABRIC_RUN_DIR/waits-$label.jsonl" hang="$FABRIC_RUN_DIR/hang-$label.json"
-    [[ $COST -eq 1 || "$ADMIT_PASS" == serial ]] && serial=("${COST_SERIAL[@]}")
-    narrow "$@"
-    rm -f "$stream" "$waits" "$hang"
-    : > "$waits"
-    (cd "$REPO_ROOT" && SWT_EXPERIMENTAL_EVENT_STREAM_FIELDS_ENABLED=1 FABRIC_PENDING_WAITS="$waits" \
-        perl -e "$WATCHDOG" "$interval" "$WATCHDOG_GRACE_SECONDS" "$TMPDIR" "$stream" "$hang" -- \
-        swift test --skip-build "${SWIFT_FLAGS[@]}" \
-        ${serial[@]+"${serial[@]}"} --event-stream-output-path "$stream" --xunit-output "$xunit" \
-        ${NARROWED[@]+"${NARROWED[@]}"} ${PASS_ARGS[@]+"${PASS_ARGS[@]}"} ${EXTRA[@]+"${EXTRA[@]}"}) 2>&1 | tee "$log"
-    status="${PIPESTATUS[0]}"
-    printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$label" "$status" "$stream" "$((SECONDS - started))" "$xunit" "$hang" >> "$STREAMS"
-    if grep -q "No matching test cases were run" "$log"; then
-        echo "test.sh: NOTICE suite $label matched no tests" >&2
-    fi
-    return "$status"
-}
-
 # report_run MODE: judges every call in STREAMS with scripts/test-report.py (`run` for the ordinary suites, `cost`
 # for a cost run), records the outcomes in the history under the run's tree (IDENTITY) and writes
 # build/test-report.md, build/test-work-items.json and <run>/test-report.json; fails when the report finds a reason to
@@ -1218,64 +1010,6 @@ run_admission() {
     return $status
 }
 
-# The calls suite's selector, anchored the same way: suites whose type name ends in `CallsTests`
-# (`AiortcMediaCallsTests`). A bare `Calls` also caught every test whose name or file held the word
-# (`firstFrameMakesZeroRequestsAndZeroDecryptCalls`, `twoLogCallsOfTheSameTextCountTwice`), so `unit` left them out and
-# `calls` ran them, and ran a system test (`endedOrExpiredCallsNeverRing`) a second time.
-CALLS_SUITES='CallsTests(/|$)'
-
-# Everything `unit` leaves to another suite: the five integration-style targets (design's among them), the app role's
-# tests that `ui` runs with them, the opt-in suites that are selected by name (an opt-in test in a library test target
-# must not run without the owner present) and the suites that run on their own (CALLS_SUITES, WireBytes, and the
-# wall-clock Budget suites, which run with bench so a loaded machine cannot fail them) so no test runs twice. The target
-# suites (integration, interop, system, ui, design) skip the Budget suites of their targets for the same reason: a debug
-# build cannot meet a release budget.
-UNIT_SKIPS=(
-    --skip FabricIntegrationTests --skip FabricInteropTests --skip FabricSystemTests --skip FabricUITests --skip FabricDesignTests
-    --skip FabricAppRoleTests --skip Keychain --skip FabricPlatformChecks --skip Gui --skip "$CALLS_SUITES" --skip WireBytes
-    --skip Budget
-)
-
-run_suite() {
-    case "$1" in
-        unit) swift_test unit "${UNIT_SKIPS[@]}" ;;
-        integration) swift_test integration --filter FabricIntegrationTests --skip Budget ;;
-        interop) swift_test interop --filter FabricInteropTests --skip "$CALLS_SUITES" --skip Budget ;;
-        calls) swift_test calls --filter "$CALLS_SUITES" ;;
-        system) swift_test system --filter FabricSystemTests --skip Budget ;;
-        ui) swift_test ui --filter FabricUITests --filter FabricAppRoleTests --skip Budget ;;
-        design) swift_test design --filter FabricDesignTests --skip Budget ;;
-        keychain) swift_test keychain --filter Keychain ;;
-        platform)
-            local status=0 restore=complete
-            swift_test platform --filter FabricPlatformChecks || status=1
-            driver_stop || { status=1; restore=incomplete; }
-            scratch_sweep_run || status=1
-            platform_summary "$status" "$restore" || status=1
-            return $status ;;
-        gui) swift_test gui --filter Gui ;;
-        locale)
-            local locale status=0
-            for locale in tr_TR ar_EG fa_IR; do
-                LANG="$locale.UTF-8" LC_ALL="$locale.UTF-8" FABRIC_LOCALE="$locale" swift_test "locale-$locale" --filter WireBytes || status=1
-            done
-            return $status ;;
-        bench)
-            [[ -x "$SCRIPT_DIR/bench.sh" ]] || { echo "test.sh: scripts/bench.sh is not present yet (owned by W0.6)" >&2; return 1; }
-            local status=0 log="$FABRIC_RUN_DIR/swift-test-budget.log"
-            narrow --filter Budget
-            if (cd "$REPO_ROOT" && swift build --build-tests "${BUDGET_FLAGS[@]}"); then
-                (cd "$REPO_ROOT" && swift test --skip-build "${BUDGET_FLAGS[@]}" "${NARROWED[@]}" --no-parallel) 2>&1 | tee "$log"
-                [[ "${PIPESTATUS[0]}" -eq 0 ]] || status=1
-                grep -q "No matching test cases were run" "$log" && echo "test.sh: NOTICE suite budget matched no tests" >&2
-            else
-                echo "test.sh: the release build of the Budget suites failed" >&2
-                status=1
-            fi
-            "$SCRIPT_DIR/bench.sh" ${EXTRA[@]+"${EXTRA[@]}"} || status=1
-            return $status ;;
-    esac
-}
 
 # 4. Suites, then the report over their event streams (bench runs no `swift_test` and is judged by bench.sh).
 OVERALL=0

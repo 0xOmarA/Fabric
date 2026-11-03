@@ -33,21 +33,21 @@ struct RunnerHangGuardTests {
     /// unfinished hang item listing exactly the waits still pending for it (an ended wait and a line the kill cut
     /// short are not), a wait outside any test is listed with the call, the bundle that ended keeps its outcome, the
     /// run fails, and the history holds hang items and no verdict.
-    @Test func swiftThatNeverExitsIsKilledAndItsInFlightTestsAreHangItemsWithTheirPendingWaits() throws {
+    @Test func swiftThatNeverExitsIsKilledAndItsInFlightTestsAreHangItemsWithTheirPendingWaits() async throws {
         // Arrange
-        let repository = try RunnerStandIns.make()
+        let repository = try await RunnerStandIns.make()
         defer { try? FileManager.default.removeItem(at: repository.scratch) }
-        let hang = try HangingSwift(in: repository, mode: "ignoring-term")
+        let hang = try await HangingSwift(in: repository, mode: "ignoring-term")
 
         // Act
-        let run = try Tooling.run(repository.runner, arguments: ["unit"], environment: hang.environment)
+        let run = try await Tooling.run(repository.runner, arguments: ["unit"], environment: hang.environment)
         let items = try JSONDecoder().decode(
             [HangWorkItem].self, from: Data(contentsOf: repository.repositoryRoot.appending(path: "build/test-work-items.json")))
         let report = try HangReport.latest(in: repository)
-        let flaky = try Tooling.run(repository.runner, arguments: ["report", "flaky", "--json"], environment: repository.environment)
-        let hangs = try Tooling.run(repository.runner, arguments: ["report", "hang", "--json"], environment: repository.environment)
+        let flaky = try await Tooling.run(repository.runner, arguments: ["report", "flaky", "--json"], environment: repository.environment)
+        let hangs = try await Tooling.run(repository.runner, arguments: ["report", "hang", "--json"], environment: repository.environment)
         let standIn = try #require(try repository.lines(of: repository.hangLog).first)
-        let alive = try Tooling.run(URL(filePath: "/bin/ps"), arguments: ["-p", standIn])
+        let alive = try await Tooling.run(URL(filePath: "/bin/ps"), arguments: ["-p", standIn])
 
         // Assert
         #expect(run.status == 1)
@@ -71,14 +71,14 @@ struct RunnerHangGuardTests {
 
     /// A `swift test` that never exits but honours SIGTERM ends with the SIGTERM: the watchdog waits out no grace
     /// (the injected grace is a day) and sends no SIGKILL, and the run still fails with the hang.
-    @Test func swiftThatHonoursSigtermIsStoppedBySigtermAlone() throws {
+    @Test func swiftThatHonoursSigtermIsStoppedBySigtermAlone() async throws {
         // Arrange
-        let repository = try RunnerStandIns.make()
+        let repository = try await RunnerStandIns.make()
         defer { try? FileManager.default.removeItem(at: repository.scratch) }
-        let hang = try HangingSwift(in: repository, mode: "honouring-term", graceSeconds: 86400)
+        let hang = try await HangingSwift(in: repository, mode: "honouring-term", graceSeconds: 86400)
 
         // Act
-        let run = try Tooling.run(repository.runner, arguments: ["unit"], environment: hang.environment)
+        let run = try await Tooling.run(repository.runner, arguments: ["unit"], environment: hang.environment)
         let report = try HangReport.latest(in: repository)
 
         // Assert
@@ -91,14 +91,14 @@ struct RunnerHangGuardTests {
     /// design suite, whose renders take minutes inside one test: under the machine queue's 1800 s limit for a filtered
     /// run, so a hung design run gets its hang report.
     @Test(arguments: [DefaultInterval(suite: "unit", seconds: 300), DefaultInterval(suite: "design", seconds: 900)])
-    func watchdogIntervalDefaultsToFiveMinutesAndFifteenMinutesForDesign(expected: DefaultInterval) throws {
+    func watchdogIntervalDefaultsToFiveMinutesAndFifteenMinutesForDesign(expected: DefaultInterval) async throws {
         // Arrange
-        let repository = try RunnerStandIns.make()
+        let repository = try await RunnerStandIns.make()
         defer { try? FileManager.default.removeItem(at: repository.scratch) }
-        let hang = try HangingSwift(in: repository, mode: "honouring-term", intervalSeconds: nil)
+        let hang = try await HangingSwift(in: repository, mode: "honouring-term", intervalSeconds: nil)
 
         // Act
-        let run = try Tooling.run(repository.runner, arguments: [expected.suite], environment: hang.environment)
+        let run = try await Tooling.run(repository.runner, arguments: [expected.suite], environment: hang.environment)
         let report = try HangReport.latest(in: repository)
 
         // Assert
@@ -116,14 +116,14 @@ struct RunnerWatchdogProgressTests {
     /// however many more ticks than its interval pass: each tick finds progress and starts the count again, and the
     /// run ends on its own and passes.
     @Test(arguments: ["testEnded", "testCaseEnded"])
-    func endedTestBeforeEveryTickKeepsTheWatchdogQuietPastItsInterval(kind: String) throws {
+    func endedTestBeforeEveryTickKeepsTheWatchdogQuietPastItsInterval(kind: String) async throws {
         // Arrange
-        let repository = try RunnerStandIns.make()
+        let repository = try await RunnerStandIns.make()
         defer { try? FileManager.default.removeItem(at: repository.scratch) }
-        let ticking = try TickingSwift(in: repository, ticks: 4, progress: kind, stream: .own, intervalTicks: 2)
+        let ticking = try await TickingSwift(in: repository, ticks: 4, progress: kind, stream: .own, intervalTicks: 2)
 
         // Act
-        let run = try Tooling.run(repository.runner, arguments: ["unit"], environment: ticking.environment)
+        let run = try await Tooling.run(repository.runner, arguments: ["unit"], environment: ticking.environment)
         let report = try HangReport.latest(in: repository)
         let acknowledged = try repository.lines(of: ticking.log)
 
@@ -140,14 +140,14 @@ struct RunnerWatchdogProgressTests {
     /// a tick still pending when it goes to sleep wakes it. A watchdog that slept in a call a pending signal does not
     /// end (`waitpid`), or with the mask it inherited, never sees the first tick and the run hangs; one that handed
     /// its own mask on would leave `swift test` deaf to the SIGTERM that stops it.
-    @Test func runStartedWithTheTickBlockedWakesTheWatchdogForEveryTickAndHandsSwiftTestThatMask() throws {
+    @Test func runStartedWithTheTickBlockedWakesTheWatchdogForEveryTickAndHandsSwiftTestThatMask() async throws {
         // Arrange
-        let repository = try RunnerStandIns.make()
+        let repository = try await RunnerStandIns.make()
         defer { try? FileManager.default.removeItem(at: repository.scratch) }
-        let ticking = try TickingSwift(in: repository, ticks: 4, progress: "testEnded", stream: .own, intervalTicks: 2)
+        let ticking = try await TickingSwift(in: repository, ticks: 4, progress: "testEnded", stream: .own, intervalTicks: 2)
 
         // Act
-        let run = try Tooling.run(
+        let run = try await Tooling.run(
             URL(filePath: "/usr/bin/perl"),
             arguments: ["-MPOSIX", "-e", Self.withTheTickBlocked, repository.runner.path(percentEncoded: false), "unit"],
             environment: ticking.environment)
@@ -175,15 +175,15 @@ struct RunnerWatchdogProgressTests {
         NoProgress(kind: "testStarted", stream: .own), NoProgress(kind: "testEnded", stream: .unterminated),
         NoProgress(kind: "testEnded", stream: .earlier),
     ])
-    func ticksWithoutATestEndingFireTheWatchdogOnTheIntervalsTick(noProgress: NoProgress) throws {
+    func ticksWithoutATestEndingFireTheWatchdogOnTheIntervalsTick(noProgress: NoProgress) async throws {
         // Arrange
-        let repository = try RunnerStandIns.make()
+        let repository = try await RunnerStandIns.make()
         defer { try? FileManager.default.removeItem(at: repository.scratch) }
-        let ticking = try TickingSwift(
+        let ticking = try await TickingSwift(
             in: repository, ticks: 5, progress: noProgress.kind, stream: noProgress.stream, intervalTicks: 3)
 
         // Act
-        let run = try Tooling.run(repository.runner, arguments: ["unit"], environment: ticking.environment)
+        let run = try await Tooling.run(repository.runner, arguments: ["unit"], environment: ticking.environment)
         let report = try HangReport.latest(in: repository)
         let acknowledged = try repository.lines(of: ticking.log)
 
@@ -233,9 +233,9 @@ struct TickingSwift {
     /// Makes the FIFO in the repository's scratch folder; `ticks` is how many ticks the stand-in sends unless the
     /// watchdog stops it first, appending one `progress` event into `stream` before each, and `intervalTicks` the
     /// watchdog's interval, counted in ticks. The grace is a day, so a stop the watchdog makes is the SIGTERM alone.
-    init(in repository: RunnerStandIns, ticks: Int, progress: String, stream: TickStream, intervalTicks: Int) throws {
+    init(in repository: RunnerStandIns, ticks: Int, progress: String, stream: TickStream, intervalTicks: Int) async throws {
         let fifo = repository.scratch.appending(path: "watchdog-ticks.fifo")
-        let made = try Tooling.run(URL(filePath: "/usr/bin/mkfifo"), arguments: [fifo.path(percentEncoded: false)])
+        let made = try await Tooling.run(URL(filePath: "/usr/bin/mkfifo"), arguments: [fifo.path(percentEncoded: false)])
         guard made.status == 0 else {
             throw ToolingError.scratchSetupFailed("mkfifo: \(made.standardError)")
         }
@@ -272,7 +272,7 @@ struct HangingSwift {
     /// Writes the streams, the journal and the FIFO into the repository's scratch folder; `mode` is the stand-in's
     /// `FAKE_SWIFT_HANGS`, `graceSeconds` the watchdog's grace and `intervalSeconds` its interval (the runner's
     /// default when nil).
-    init(in repository: RunnerStandIns, mode: String, graceSeconds: Int = 0, intervalSeconds: Int? = 86400) throws {
+    init(in repository: RunnerStandIns, mode: String, graceSeconds: Int = 0, intervalSeconds: Int? = 86400) async throws {
         let recorded = try EventStream.recorded("recorded-parallel")
         let streams = repository.scratch.appending(path: "hang-streams", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: streams, withIntermediateDirectories: true)
@@ -294,7 +294,7 @@ struct HangingSwift {
             #"{"wait":5,"process":41,"test":"\#(crashes)","awa"#,
         ].map { $0 + "\n" }.joined().write(to: journal, atomically: true, encoding: .utf8)
         let block = repository.scratch.appending(path: "never-written.fifo")
-        let made = try Tooling.run(URL(filePath: "/usr/bin/mkfifo"), arguments: [block.path(percentEncoded: false)])
+        let made = try await Tooling.run(URL(filePath: "/usr/bin/mkfifo"), arguments: [block.path(percentEncoded: false)])
         guard made.status == 0 else {
             throw ToolingError.scratchSetupFailed("mkfifo: \(made.standardError)")
         }
