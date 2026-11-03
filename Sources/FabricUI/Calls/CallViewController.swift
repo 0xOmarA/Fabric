@@ -91,7 +91,7 @@ package final class CallViewController: NSViewController {
         nameLabel.font = LegacyStyle.callNameFont
         nameLabel.alignment = .center
         statusLabel.font = LegacyStyle.callStatusFont
-        statusLabel.textColor = FabricColor.color(.secondaryLabel)
+        statusLabel.textColor = LegacyStyle.color(.secondaryLabel)
         statusLabel.alignment = .center
         pictureArea.wantsLayer = true
         pictureArea.layer?.backgroundColor = LegacyStyle.callPictureBackground.cgColor

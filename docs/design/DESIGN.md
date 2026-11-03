@@ -86,8 +86,8 @@ applies the rubric of section 5.6.
    servers only (Ava Chen, Ben Ortiz, `#design-review`, `example.org`).
 4. Nothing of Slack's ships: no logo, wordmark, icon, icon font, illustration,
    sound, Lato or Slack's display face. Type is SF Pro, SF Pro Rounded and SF
-   Mono. Symbols are SF Symbols plus the three custom symbols of 2.8 (Add
-   Reaction, slash commands, waiting for keys), built in the SF Symbols app
+   Mono. Symbols are SF Symbols plus the four custom symbols of 2.8 (the
+   emoji face, Add Reaction, slash commands, waiting for keys), built in the SF Symbols app
    from SF Symbols.
 5. Colour is matched to the real product, one appearance at a time. Light
    values come from Slack's light captures, dark values from Slack's dark
@@ -362,8 +362,8 @@ full.
     against colour literals outside `Design/`.
 19. **Fictional people, system assets.** Renders, mockups, the gallery and the
     design corpus show fictional people, rooms and servers only, and only SF
-    Pro, SF Pro Rounded, SF Mono, SF Symbols, the three custom symbols of 2.8
-    (Add Reaction, slash commands, waiting for keys), the app icon and user
+    Pro, SF Pro Rounded, SF Mono, SF Symbols, the four custom symbols of 2.8
+    (the emoji face, Add Reaction, slash commands, waiting for keys), the app icon and user
     content. No reference capture is tracked in the repository.
     Checked by 3.0's `imagesAreSystemSymbolsOrContent`, `SymbolAudit`,
     `fontsAreSystemFonts` (every font in a render's sidecar is SF Pro, SF Pro
@@ -412,7 +412,7 @@ is judged on them, light and dark.
 | G8 | Does every text use a type role of 2.2, heavy names over a plain body, with no Light weights and no all-caps? |
 | G9 | Do margins, gaps and row pitches match 2.3 to 2.5 within tolerance? |
 | G10 | Do avatars, names, bodies, times and blocks keep their columns and baselines, and do header edges align across the cards? |
-| G11 | Are all symbols SF Symbols or the three custom symbols of 2.8 (Add Reaction, slash commands, waiting for keys), monochrome on glass except the hover bar's emoji, matching the weight of the text beside them? |
+| G11 | Are all symbols SF Symbols or the four custom symbols of 2.8 (the emoji face, Add Reaction, slash commands, waiting for keys), monochrome on glass except the hover bar's emoji, matching the weight of the text beside them? |
 | G12 | Do light and dark have the same layout, each reading as Slack's own mode, with no dark-on-dark or light-on-light text? |
 | G13 | In the Increase Contrast and Reduce Transparency renders, are the edges and opaque fallbacks present and every text pair clearly legible? |
 | G14 | Are the words Slack's patterns for shared things and Fabric's for Matrix things (principle 7), in title case on buttons and menus and sentence case in sentences, with names instead of Matrix IDs? |
@@ -949,7 +949,7 @@ revision 3. Decisions marked [CP2] are shown to the owner at checkpoint 2.
 | D12 | Failed sends: red only for definitive failure; "Not delivered · <reason>" in red with Try Again and a ⋯ menu whose first item explains the reason, and a red `exclamationmark.circle.fill` in the avatar gutter. | Fabric's rule; Slack's failed-message idiom. | Stands; look revised. [CP2] |
 | D13 | Settings is a macOS 27 Settings window in Slack's Preferences layout (3.24): a sidebar pane list (account rows, Add Account…, eight panes) and the chosen pane's stacked sections. Owner decision 4 is superseded by 19. [CP2] | Owner decision 4 chose a form style for the Messages look, which the owner replaced on 2026-10-28; Slack's Preferences window is the pattern for the look the owner chose. | Revised 2026-10-28 (owner decision 4 retired with the Messages look; superseded by 19). |
 | D14 | The generic noun is "conversation". "Room" stays in Public Rooms, room addresses, Room Settings and the list's Rooms section. Fabric never says Channel for a Matrix room, Workspace for an account, Starred, Huddle or Slackbot ("Find a Channel" names a bridged network's channel, [S16]). | Fabric's vocabulary; Slack's nouns name Slack's concepts. | Stands, amended 2026-10-28 (the Rooms section and the Slack nouns Fabric never uses). |
-| D15 | Search lives in the toolbar's centred field (⌘F): a 28 pt glass capsule, 38 percent of the window (280 to 640 pt). Focused and empty, it offers recent conversations and photos; typing lists matching conversations first (the quick switcher) and parsed "Open #room:server" and "Message @user:server" rows; Return opens the results [D52]. Find in Conversation ⌥⌘F sets the scope to the room. ⌘K is Format > Add Link. | Slack's top-bar search; ⌘F kept from revision 2. | Revised 2026-10-28 (was: the sidebar field). |
+| D15 | Search lives in the toolbar's centred field (⌘F): a 28 pt glass capsule at the system's width, 325 pt (R4 in 4.2 measured it; 2.12 SM4; it was 38 percent of the window, 280 to 640 pt, which the compact toolbar does not take). Focused and empty, it offers recent conversations and photos; typing lists matching conversations first (the quick switcher) and parsed "Open #room:server" and "Message @user:server" rows; Return opens the results [D52]. Find in Conversation ⌥⌘F sets the scope to the room. ⌘K is Format > Add Link. | Slack's top-bar search; ⌘F kept from revision 2. | Revised 2026-10-28 (was: the sidebar field). |
 | D16 | ⌘E is Conversation > Edit Last Message, which starts edit in place. Use Selection for Find keeps its menu item without a key. | A messaging app's meaning wins (MAP Q4). | Stands. |
 | D17 | One checkbox, "Send read receipts", also controls typing notifications. Its help text says so. | One privacy control. | Stands. |
 | D18 | A date divider marks each day: a 30 pt band with a hairline and a 24 pt centred pill reading "Today", "Yesterday", "Monday, October 26" within the year or "October 26, 2025" before it, localised by the system's formatter. The pill opens Jump to Date's presets [D51]. While scrolling, the pill floats under the header as glass and fades 1.5 s after scrolling stops. Lull lines and date lines above system rows are gone. | Slack's dividers. With a time in every name row, lull lines add nothing. | Revised 2026-10-28 (was: date lines at days, lulls and system events). [CP2] |
@@ -1091,8 +1091,8 @@ a role listed in section 2; lint L29 (BB 1.7, `docs/TESTING.md`; numbered L17 un
 | `FabricMetric` | The spacing, radii and sizes of 2.3 to 2.5, as `CGFloat` constants or as functions of `TranscriptScale`, `ListSize`, the window width and the card width (the gutters, the search field width, the readable measure, the composer maximum, the card widths of 2.5). |
 | `FabricColor` | The colour roles of 2.6. Each is either a system colour alias (the AppKit colour itself, so vibrancy applies) or an `NSColor(name:dynamicProvider:)` that resolves with `appearance.bestMatch(from: [.accessibilityHighContrastDarkAqua, .accessibilityHighContrastAqua, .darkAqua, .aqua])`, high contrast first because a high-contrast appearance also descends from its standard one; views that hold `DisplayOptions` resolve with `DesignAppearance(_:contrast:)` (CR-W14-31). `ContrastRules` holds the text pairs of 2.6's contrast rules and the pairs C28 to C70 register. |
 | `FabricTheme` (new) | The theme as data: every role that 2.6 and 2.9.4 mark as a theme role (from [Dir 6.5] and 3.0: the field's base and glows, the inactive veil, the list wash and its opaque form, the list selection and its window-not-key pair, the list count pill, the rail's tile fills, badge and ring, and the tab underline), each with its four values. One theme ships, `FabricTheme.aubergine`, and `FabricTheme.current` returns it. No preference, menu item, Settings row or command chooses a theme. A later theme is a new value of this type and changes nothing else. |
-| `MonogramPalette` (new) | The eight monogram hues of 2.6 and C28's rule that picks one: FNV-1a (64-bit) over the UTF-8 bytes of the full Matrix ID as received (the user ID for a person, the room ID for a room or a space), modulo 8. Swift's seeded `Hasher` and `hashValue` are never used, because they change from one process to the next. `MonogramHue.index(for:)` in FabricPresentation computes it (C28). |
-| `FabricSymbol` | The symbol table of 2.8: role to SF Symbol name, point size, weight and rendering mode, and the three custom symbols. |
+| `MonogramPalette` (new) | The eight monogram hues of 2.6 and C28's rule that picks one: FNV-1a (64-bit) over the UTF-8 bytes of the full Matrix ID as received (the user ID for a person, the room ID for a room or a space), its top three bits (Appendix C.1 item 3). Swift's seeded `Hasher` and `hashValue` are never used, because they change from one process to the next. `MonogramHue.index(for:)` in FabricPresentation computes it (C28). |
+| `FabricSymbol` | The symbol table of 2.8: role to SF Symbol name, point size, weight and rendering mode, and the four custom symbols. |
 | `FabricMotion` | The durations, delays and Reduce Motion substitutes of 2.10. |
 | `DisplayOptions` | The four accessibility display flags. Production reads `NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency`, `...IncreaseContrast`, `...ReduceMotion` and `...DifferentiateWithoutColor` and observes `NSWorkspace.accessibilityDisplayOptionsDidChangeNotification` (`DisplayOptionsSource.system()`). Tests and the render harness inject values (`DisplayOptionsSource.fixed(_:)`). Increase Contrast also selects Fabric's high-contrast colour values where Fabric resolves colours itself, since no offscreen appearance reports it (5.4). Only Fabric's own drawing reads it; system controls follow the real setting. |
 | `TranscriptScale` | The seven text-size steps (D36, revised for the 14 pt body): body 11, 12, 13, **14**, 17, 21 and 28 pt, the default the fourth, the factor body / 14 (0.79 to 2.0, so the top step reaches 200 percent, WCAG 1.4.4). Settings > General > Text size and View > Bigger (⌘+), Smaller (⌘−) and Actual Size set it. It scales the message rows of the conversation card, the right card, the Pins tab and the search preview, the composers, the inline editor, and the join and replacement bars (3.0). The rail, the list pane, the toolbar, the card headers, search results, menus, popovers, sheets and forms keep their sizes. |
@@ -1118,11 +1118,11 @@ Rules and their checks:
   or accessibility label that chooses a theme; `FeatureAudit`'s string list (1.4) gains "Theme", "Themes", "Sidebar
   Theme" and "Aubergine".
 - Monogram hues are stable. `monogramHueIsStableAcrossRuns` and C28's `monogramHueFollowsTheId` check, in two
-  separate processes, vectors that include: `@ava:example.org` 0xA7756381DE0B5587, hue 7; `@ben:example.org`
-  0x112E9CA0FD482EF8, hue 0; `@noor:example.org` 0x426E84E96036CED5, hue 5; `!design:example.org`
-  0x3CBFF252849B2526, hue 6; `@élodie:example.net` 0xE85914566D238711, hue 1. Over 10,000 seeded synthetic user IDs
-  every hue gets between 0.85 and 1.15 of the mean (the reference implementation gives 0.94 to 1.04). A changed
-  display name never changes the hue.
+  separate processes, vectors that include (the hue is the hash's top three bits, Appendix C.1 item 3, recomputed by
+  W14.16): `@ava:example.org` 0xA7756381DE0B5587, hue 5; `@ben:example.org` 0x112E9CA0FD482EF8, hue 0;
+  `@noor:example.org` 0x426E84E96036CED5, hue 2; `!design:example.org` 0x3CBFF252849B2526, hue 1;
+  `@élodie:example.net` 0xE85914566D238711, hue 7. Over 10,000 seeded synthetic user IDs every hue gets between 0.85
+  and 1.15 of the mean (W14.16's implementation gives 0.97 to 1.03). A changed display name never changes the hue.
 - `transcriptScaleHasSevenStepsWithFourteenInTheMiddle` (replaces `...WithThirteenInTheMiddle`): seven steps, the
   body sizes above, the default the fourth with three steps on either side, ⌘+ and ⌘− move one step and stop at the
   ends, Actual Size returns to 14, and the top factor is exactly 2.0.
@@ -1538,9 +1538,9 @@ Checks:
 
 Sizes are for a 1440 × 900 window, the medium sidebar size and the default text size unless a row says otherwise.
 Where the direction's mockup CSS and C29 to C70 or 3.3 differ by a point or two (the rail hairline at y 282, the row
-glyph column from x 16, the section label at x 30, the 26 pt list pill, trailing glyphs at 14 pt 4 apart, the search
-field at exactly 38 percent), the tokens follow 2.11 and 3.3 and the renders are 1 to 5 pt off; the Slack measurements
-of 2.12 sit within tolerance of both.
+glyph column from x 16, the section label at x 30, the 26 pt list pill, trailing glyphs at 14 pt 4 apart), the tokens
+follow 2.11 and 3.3 and the renders are 1 to 5 pt off; the Slack measurements of 2.12 sit within tolerance of both.
+The search field's width is the system's (R4 in 4.2), so neither the mockup's 38 percent nor Slack's share sets it.
 
 | Token | Value | Notes | Source |
 |-------|-------|-------|--------|
@@ -1551,7 +1551,7 @@ of 2.12 sit within tolerance of both.
 | `toolbarItem` | 28 | every glass item in the band: Show Sidebar, the Back and Forward capsule, the search field, the in-call item | [Dir 4.2]; [SM3] |
 | `showSidebarLeading` | 84 | the Show Sidebar circle's leading edge from the window's leading edge | 3.3.2 |
 | `backForward` | 66 × 28 | one capsule ending 8 before the search field | 3.3.2 |
-| `searchFieldWidth` | 38 percent of the window width, 280 to 640, centred on the window | 289 at 760, 418 at 1100, 547 at 1440, 640 at 1680 and wider | 3.3.2; [SM4] |
+| `searchFieldWidth` | 325, the system's width, centred on the window | the compact toolbar's centred `NSSearchToolbarItem` keeps it at window widths of 760, 1100, 1440 and 1680 whatever `preferredWidthForSearchField` asks, so Fabric sets no width and draws no custom field (R4 in 4.2) | 3.3.2; [SM4] |
 | `railWidth` | 72 | on the field, outside the sidebar split item; every tile centred on x 36 | [C31]; [SM5] |
 | `railTile` | 36 | the account tile, tab tiles, space tiles, the + circle and the own avatar | [C31]; [SM6] |
 | `railTabPitch` | 60 | tab tiles at y 102, 162 and 222; tile 36, gap 3, an 11 pt label line, then the next tile | [C31]; [SM8] |
@@ -1667,7 +1667,8 @@ on 2026-10-28 after comparing it side by side with the lilac frost of the first 
 #### 2.6.1 How to read the tables
 
 - Four values. Every custom role has a light, a dark, a light Increase Contrast (L IC) and a dark Increase Contrast
-  (D IC) value (`customRolesHaveFourValues`). "Same" repeats the value to its left.
+  (D IC) value (`customRolesHaveFourValues`). "Same" in the dark column repeats the light value; in an Increase Contrast
+  column it repeats that mode's standard value (L IC the light value, D IC the dark one), and "same as dark" says so.
 - Alpha is written after the colour: "#2B1031 90%", "white 5%". A value with no percentage is opaque. A translucent
   role is composited over the surface named in "Sits on", and "renders" gives the result on that surface.
 - System roles are named by their AppKit name with [Sys]. The bracketed hex after one is what the HTML mockups paint
@@ -1930,7 +1931,7 @@ exemption for code.
 | `glassSecondary` [Sys] | `secondaryLabelColor` | same | same | same | glass | system | C55 tools and + symbol, C56 |
 | `placeholder` (also `placeholderText`) [Sys] | `secondaryLabelColor` | same | same | same | composer glass | system; stand-in L ink 46%, D white 52%, 4.58:1 m | C55; 2.2 `composerText` placeholder |
 | `disabledGlyph` [Sys] | `tertiaryLabelColor` | same | same | same | glass | system | C55 Send without content, C56 |
-| `glassFill` [Sys] | `quaternarySystemFill` | same | `tertiarySystemFill` | same | glass | system | C55 + circle, C56 fill rows |
+| `glassFill` [Sys] | `quaternarySystemFill` | same | `tertiarySystemFill` | `tertiarySystemFill` | glass | system | C55 + circle, C56 fill rows |
 
 Red stays for a send that definitely failed, for destructive actions (3.0) and for a refusal of what the user typed
 (`inputError`); there is no red banner. `systemRed` is not used for text: on white it gives 3.55:1, under 4.5:1. The call window's End and the in-call item keep `systemRed`
@@ -2318,7 +2319,7 @@ documents have none; it would need an owner decision and a row in Settings > App
 ### 2.8 Symbols
 
 Every symbol is an SF Symbol from the system, configured with `NSImage.SymbolConfiguration(pointSize:weight:scale:)`
-at the size and weight given and the `.medium` scale. Fabric ships no icon images besides its app icon and the three
+at the size and weight given and the `.medium` scale. Fabric ships no icon images besides its app icon and the four
 custom symbols below, which are SF Symbols templates composed in the SF Symbols app from system symbols, with the
 standard weights and three scales, in `Design/Symbols.xcassets`. Nothing is taken from Slack's icon set. Sizes are the
 component's or surface's; the column repeats them so `SymbolAudit` can check each use.
@@ -2355,7 +2356,7 @@ component's or surface's; the column repeats them so `SymbolAudit` can check eac
 | Reply context | `arrowshape.turn.up.left` | the name row's "replied to …" (11), the composer's reply row (13) | `metaText` | [C52], [C56] |
 | Hover bar and message actions | `arrowshape.turn.up.left` (Reply), `text.bubble` (Reply in Thread), `arrowshape.turn.up.right` (Forward), `ellipsis` (More) | the hover bar (15) and the message menu (13.5) | template | [C51], [C65] |
 | Add Reaction | `fabric.face.smiling.badge.plus` (custom) | the hover bar (15), the Add Reaction pill (14, `metaText`), the message menu (13.5) | template | [C49], [C51] |
-| Emoji | `face.smiling.inverse` | the composer's Emoji tool (15); the picker's Smileys category (15) | template; on macOS 27 `face.smiling.inverse` draws the outline face and `face.smiling` a solid disc (rendered and compared 2026-10-28, as revision 2's 2.8 found) | [C50], [C55] |
+| Emoji | `fabric.face.smiling` (custom) | the composer's Emoji tool (15); the picker's Smileys category (15) | template; the outline face in every appearance. On macOS 27 the system's `face.smiling` draws the outline face in light and a solid disc in dark, and `face.smiling.inverse` the reverse (rendered in both appearances 2026-11-02; the 2026-10-28 comparison saw dark only), so neither keeps one shape across appearances (GL4, CR-W14-55) | [C50], [C55] |
 | Formatting toggle | `textformat` | the composer's Aa tool | 15 regular | [C55] |
 | Slash commands | `fabric.slash.square` (custom) | the composer's Commands tool | 15 regular | [C55]; 3.11 |
 | Send | `paperplane.fill` | the composer's Send | 15; white on `primaryGreen` while there is something to send, `placeholderText` otherwise | [C55] |
@@ -2388,21 +2389,24 @@ component's or surface's; the column repeats them so `SymbolAudit` can check eac
 | New Message row | `person.crop.circle` | the New Message row in Direct Messages | 17, `listSelectedText` | [C34]; [S17] |
 | Retry | `arrow.clockwise` | inline errors with Try Again | 12 regular | revision 2 |
 | Offline | `wifi.slash` | the tier 1 health line | 13, `listMeta` | [C36] |
-| Banners | `exclamationmark.triangle.fill` (warning, and tier-2 health lines with multicolour rendering),  `info.circle.fill` (information) | tier-3 banners (20, hierarchical, in the kind's glyph role) | | [C36], [C37] |
+| Banners | `exclamationmark.triangle.fill` (warning, and tier-2 health lines with multicolour rendering),  `info.circle.fill` (information) | tier-3 banners (20, monochrome, every layer in the kind's glyph role) | | [C36], [C37] |
+| Monogram fallback | `person.fill` | a person whose name yields no character, on the monogram's hue | 70 percent of the tile, `monogramText`, its lowest point on the tile's bottom edge | [C28] |
 | Locked or suspended account | `person.crop.circle.badge.exclamationmark` | the full-page state | 48 regular, `metaText` | [C38]; padlock rule |
 | Store unavailable | `externaldrive.badge.exclamationmark` | the full-page state | 48 regular, `metaText` | [C38]; revision 2 |
 | Federated server | `globe` | the "On Server" chip of a server-only search hit | 9 regular | [C64] |
 | Search contexts | `number`, `lock`, `text.bubble`, `bubble.left` | a result card's context line: a room, "Thread in #room", a DM; a Mentions row's context | 12 regular, `metaText` | [C34], [C64] |
-| Picker categories | `clock`, `face.smiling.inverse`, `leaf`, `fork.knife`, `sportscourt`, `car`, `lightbulb`, `heart`, `flag`; each image pack shows its own image | the reaction picker's category strip | 15 regular, template | [C50] |
+| Picker categories | `clock`, `fabric.face.smiling`, `leaf`, `fork.knife`, `sportscourt`, `car`, `lightbulb`, `heart`, `flag`; each image pack shows its own image | the reaction picker's category strip | 15 regular, template | [C50] |
 | Opens the server's website | `arrow.up.forward.app`, trailing on the button | Settings buttons that open the account page [S24] | system button image | revision 2 [R] |
 | Contact addresses | `envelope`, `phone`, hierarchical | Settings > Accounts email and phone list | | revision 2 [R] |
 | Settings panes | `gearshape`, `at`, `bell.badge`, `hand.raised`, `photo.on.rectangle`, `video`, `internaldrive`, `ellipsis.circle`, `app.connected.to.app.below.fill` | the Settings toolbar (General, Accounts, Notifications, Privacy & Security, Media, Calls, Storage, Advanced, Agents) | system toolbar | revision 2 style; Privacy & Security changes from `lock.shield` to keep the padlock rule absolute |
 | Call controls | `mic.fill`, `mic.slash.fill`, `video.fill`, `video.slash.fill`, `rectangle.on.rectangle`, `ellipsis`, `xmark`, `phone.down.fill` | the call window and the call capsule (End in `systemRed`) | clear glass; template white | revision 2 |
 
-Custom symbols, the only three, each built from system symbols in the SF Symbols app:
+Custom symbols, the only four, each built from system symbols in the SF Symbols app and drawn with one shape in
+every appearance:
 
-- `fabric.face.smiling.badge.plus` (Add Reaction): `face.smiling.inverse` with a `plus` badge at its top trailing
-  corner, the plus at 50 percent of the face's size in bold, on a knockout.
+- `fabric.face.smiling` (Emoji): the outline face, `face.smiling` as macOS 27 draws it in light (CR-W14-55).
+- `fabric.face.smiling.badge.plus` (Add Reaction): the outline face of `fabric.face.smiling` with a `plus` badge at
+  its top trailing corner, the plus at 50 percent of the face's size in bold, on a knockout.
 - `fabric.slash.square` (slash commands): `square` with `line.diagonal` at 52 percent of its size, centred.
   (`square.slash` exists on this Mac but draws a "not allowed" square; rendered and rejected 2026-10-28.)
 - `fabric.shield.dotted` (waiting for keys): `shield`'s outline drawn as dots, the way `circle.dotted` draws a circle.
@@ -2418,7 +2422,7 @@ Encryption never changes the room glyph.
 Rendering rules (LANG §9):
 
 - Template monochrome everywhere, in the colour role of the text beside it and with its weight: regular beside
-  regular, semibold beside unread and selected rows. Hierarchical only for devices, contact addresses and banners;
+  regular, semibold beside unread and selected rows. Hierarchical only for devices and contact addresses (banners draw monochrome in their glyph role, CR-W14-53);
   multicolour only for the tier-2 warning triangle; the verified seal is monochrome `accent`; Send is white on green.
   Emoji are text and keep their colours: the hover bar's three recent reactions are the one place colour sits on
   glass [Dir 15].
@@ -2436,7 +2440,7 @@ Rendering rules (LANG §9):
 
 Checks:
 
-- `SymbolAudit` (every render): every symbol image is in this table or is one of the three custom names, exists on
+- `SymbolAudit` (every render): every symbol image is in this table or is one of the four custom names, exists on
   this Mac, and has the table's size and weight within 0.5 pt and one weight step. All 148 system names in this table's second column
   resolved with `NSImage(systemSymbolName:accessibilityDescription:)` on this Mac on 2026-10-28.
 - `encryptionNeverUsesThePadlock` (3.14.1, part of `SymbolAudit`, every render): `lock` appears only at the
@@ -2480,7 +2484,7 @@ Four layers, back to front. Every view belongs to exactly one. Checked by
 | 1 Content | The field (2.9.4), the rail, the conversation, thread, profile and search cards and everything in them, the contents of sheets and of every other window | Opaque | Fabric |
 | 2 Navigation | The list pane | Frost: Fabric's drawn wash over the field (2.9.5), covering the sidebar split item's own material completely | Fabric, over [Sys] |
 | 3 Floating controls | The elements of 2.9.2 | Liquid Glass, regular. Clear glass only in the call window | [Sys], placed by Fabric |
-| 4 System overlays | Menus, popovers, sheets, alerts, tooltips, Quick Look, and Fabric's menu-style panels | System glass. The panels are Fabric glass standing in for a menu where a menu cannot take typing | [Sys] |
+| 4 System overlays | Menus, popovers, sheets, alerts, tooltips, Quick Look, and Fabric's menu-style panels | System glass. The panels stand in for a menu where a menu cannot take typing and are not glass: R12 (4.2) never showed a glass panel beside a real `NSMenu` drawing one edge and one shadow, so they take 2.9.9's opaque form in every appearance, `floatingPillOpaque` with a 1 pt `hairline` edge at the panel's radius (CR-W14-57). They are the search suggestions [C63], the composer's autocomplete [C58] (`@`, `#`, `:`, `/`) and the New Message recipient suggestions (3.6, 3.11, 3.17): a borderless, non-activating child `NSPanel` (`canBecomeKey` false, so it is never key) whose content view is a layer-backed view in that form, at a fixed 12 pt radius under or above its field; rows are plain content with the accent selection fill, and autocomplete keeps ES's popup rules (at most 50 results). 2.9.2 lists glass only, so they have no row there | [Sys]; Fabric draws the panels' form |
 
 The rail is content on the field, not part of the sidebar item (REC §15), so
 the band and the rail are one surface and hiding the list leaves the rail.
@@ -2494,7 +2498,7 @@ This table lists every glass shape Fabric shows. Nothing else is glass.
 |---------|----------------|--------------------|-----|------|--------|
 | Show Sidebar | show and hide the list pane | 28 pt circle, alone | `NSToolbarItem.Identifier.toggleSidebar` | none | REC §5.2 [Sys] |
 | Back, Forward | navigation history (3.29) | one 66 x 28 pt capsule; Forward at the disabled alpha when there is nothing forward | `NSToolbarItemGroup` of two `NSToolbarItem`s | none | REC §5.2 [Sys] |
-| Search field | Search All and Find in Conversation (3.6) | 28 pt capsule centred on the window, width per 2.5 | `NSSearchToolbarItem` in `centeredItemIdentifiers`, `preferredWidthForSearchField` | none | REC §4.2 [Sys] |
+| Search field | Search All and Find in Conversation (3.6) | 28 pt capsule centred on the window, at the system's width (2.5's `searchFieldWidth`, 325 pt; R4) | `NSSearchToolbarItem` in `centeredItemIdentifiers`; no `preferredWidthForSearchField`, which has no effect on the centred item (R4) | none | REC §4.2 [Sys] |
 | In-call item | a one-to-one call in progress (3.25) | 28 pt capsule with the duration, trailing; present only during a call | `NSToolbarItem.style = .prominent`, `backgroundTintColor = .systemGreen` | the toolbar area's one tint (status) | GLASS §3 [g011] |
 | Header members facepile | the member list (3.13) | 28 pt capsule: three 20 pt avatars and the count as one button | `NSGlassEffectView` capsule, `effectIsInteractive = true`, a transparent full-size `NSButton` in its `contentView` | none | REC §5.2 |
 | Header actions: notification level, Find in Conversation, the room's ⋯ menu | 3.7, 3.29 | 28 pt capsule with 30 pt cells, 8 pt after the facepile; facepile and actions in one `NSGlassEffectContainerView` | `NSGlassEffectView` capsule with borderless `NSButton`s in its `contentView`; container `spacing = 0` | none | REC §5.2 |
@@ -2510,11 +2514,10 @@ This table lists every glass shape Fabric shows. Nothing else is glass.
 | "Unread mentions" capsule | highlights scrolled out of view in the list | 28 pt capsule at the bottom of the list pane, above the health lines; present only while such rows are out of view | `NSGlassEffectView` capsule with a transparent button | none | REC §5.2 |
 | Call capsule | a one-to-one call while its window is hidden (3.25) | 36 pt capsule over the conversation card's bottom trailing corner: avatar, mute, End | `NSGlassEffectContainerView` with one `NSGlassEffectView` capsule; End is an `NSButton` with `bezelStyle = .glass` | End: `systemRed`, `tintProminence = .secondary` | REC §11.7 |
 | Call window controls and the title capsule over video | 3.25 | one container of clear glass; `mediaDim` behind it while the video is bright; region `call-controls` | `NSGlassEffectView.style = .clear` | End: `systemRed`, `tintProminence = .primary` | GLASS §3 [g077, g078] |
-| Ring mirror | the in-app mirror of a ringing call (3.25.3) | 244 x 100 pt card, radius 16, regular glass, with Decline and Accept as two 28 pt glass capsules over its bottom row, merged with the card (container `spacing = 10`), region `ring-mirror`; a menu-style panel over the list pane (or, with the list pane collapsed or the main window closed, where 3.25.3 places it), except that its radius is 16 pt and it can become key for Full Keyboard Access | a borderless, non-activating `NSPanel` (a child of the main window while it is shown) whose content view is an `NSGlassEffectContainerView` holding the card's `NSGlassEffectView` and the two `NSButton`s (`bezelStyle = .glass`, `borderShape = .capsule`) | Accept: `primaryGreen`, `tintProminence = .primary`; the mirror is its own tint area | `huddles/049`, `huddles/050` |
+| Ring mirror | the in-app mirror of a ringing call (3.25.3) | 244 x 100 pt card, radius 16, regular glass, with Decline and Accept as two 28 pt glass capsules over its bottom row, merged with the card (container `spacing = 10`), region `ring-mirror`; a panel in the menu-style panels' window form (2.9.1 layer 4) over the list pane (or, with the list pane collapsed or the main window closed, where 3.25.3 places it), except that its content is glass (R12's opaque form is for a panel beside a menu, and no menu opens beside the mirror), its radius is 16 pt and it can become key for Full Keyboard Access | a borderless, non-activating `NSPanel` (a child of the main window while it is shown) whose content view is an `NSGlassEffectContainerView` holding the card's `NSGlassEffectView` and the two `NSButton`s (`bezelStyle = .glass`, `borderShape = .capsule`) | Accept: `primaryGreen`, `tintProminence = .primary`; the mirror is its own tint area | `huddles/049`, `huddles/050` |
 | Audio call window controls | a call with no negotiated video (3.25.4) | the call control 44 pt circles and the 84 x 44 pt End capsule, regular glass, one container, `spacing = 0`, region `call-audio-controls` | as the video window's controls with `NSGlassEffectView.style = .regular` | End: `systemRed`, `tintProminence = .primary` | `huddles/031`, `huddles/032` |
 | Ended call window actions | Close and Call Back after a call ends (3.25.4) | two 36 pt regular glass capsules, 12 pt apart, one container, `spacing = 0`, region `call-ended-actions`; Call Back only where the placing fact holds | `NSButton`, `bezelStyle = .glass`, `borderShape = .capsule`, `controlSize = .large` | Call Back: `primaryGreen`, `tintProminence = .primary` | REC §11.7 |
 | Photo grid: Back, Reply, Save… | a photo group's grid ([C43]), where 2.11 keeps these controls | a 28 pt glass circle (Back) and two 28 pt glass capsules (Reply, Save…) in one container, region `photo-grid-controls`: the circle at the grid's top leading corner, the capsules at its top trailing corner | `NSGlassEffectContainerView` holding `NSButton`s with `bezelStyle = .glass`, `.circle` for Back and `.capsule` for Reply and Save… | none | DESIGN rev 2 C25 |
-| Menu-style panels: search suggestions [C63], composer autocomplete [C58] (`@`, `#`, `:`, `/`), New Message recipient suggestions | 3.6, 3.11, 3.17; never key; autocomplete keeps ES's popup rules (at most 50 results) | fixed 12 pt radius, under or above its field; rows are plain content with the accent selection fill | a borderless, non-activating child `NSPanel` (`canBecomeKey` false) whose content view is an `NSGlassEffectView` | none | GLASS §3 [g032] |
 | Toasts [C70] | a transient confirmation ("Copied"); errors are never toasts (3.31) | capsule, transient, 28 pt; no button and not focusable (C70, [D53]) | `NSGlassEffectView` capsule in the card's floating-controls view | none | GLASS §3 |
 | Menus (the message menu [C65]), popovers (the reaction picker [C50], readers, reactions [C66], profile card, "Why?"), sheets (room details, verification and the rest), alerts [C68], tooltips, Quick Look | | [Sys] | `NSMenu`, `NSPopover` (`.transient`), `beginSheet(_:)`, `NSAlert.beginSheetModal(for:)`, `QLPreviewPanel`. Fabric sets no background, material or tint on them | none | REC §5.1 [Sys] |
 
@@ -2783,10 +2786,10 @@ fixed radii and glass is not interactive.
 | Thread and profile card | a plain `NSSplitViewItem`, not an inspector; `canCollapse`, animated `isCollapsed` | |
 | Headers | top-aligned `NSSplitViewItemAccessoryViewController`, `preferredScrollEdgeEffectStyle = .hard` | `safeAreaBar(edge:)` and `scrollEdgeEffectStyle(_:for:)` only inside SwiftUI scroll views |
 | Composer and bars | bottom-aligned accessory, `.automatic`; `NSGlassEffectContainerView`, `NSGlassEffectView` (`cornerRadius`, `effectIsInteractive`), `NSButton` with `bezelStyle = .glass`, `borderShape`, `tintProminence`, `bezelColor`; growth by animating the glass view's frame | not used. A hosted `GlassEffectContainer` with `glassEffectID` would give the morph, and is allowed only if the probe below shows hosted SwiftUI glass renders offscreen as `NSGlassEffectView` does |
-| Header capsules, hover bar, pills, call capsule | `NSGlassEffectContainerView` and `NSGlassEffectView` capsules; `NSButton` `.glass` with `.circle` or `.capsule` and `controlSize = .large` or `.extraLarge` | `glassEffectTransition(.materialize)` is the system's way for glass to appear (GLASS §11) and needs a hosted SwiftUI view. It is used for the hover bar, pills and toasts only if the probe below shows hosted SwiftUI glass renders offscreen as `NSGlassEffectView` does; otherwise they fade their alpha over `quick` (2.10) |
+| Header capsules, hover bar, pills, call capsule | `NSGlassEffectContainerView` and `NSGlassEffectView` capsules; `NSButton` `.glass` with `.circle` or `.capsule` and `controlSize = .large` or `.extraLarge` | `glassEffectTransition(.materialize)` is the system's way for glass to appear (GLASS §11) and needs a hosted SwiftUI view. R8 (4.2) showed hosted SwiftUI glass draws nothing offscreen, so the hover bar, pills and toasts fade their alpha over `quick` (2.10) and no SwiftUI glass is used |
 | Call window | `NSGlassEffectView.style = .clear`; a `mediaDim` layer behind the controls | |
-| Toolbar | `NSToolbar`, `.toggleSidebar`, `NSToolbarItemGroup`, `NSSearchToolbarItem` in `centeredItemIdentifiers` with `preferredWidthForSearchField`, `NSToolbarItem.style = .prominent` with `backgroundTintColor` | |
-| Menu-style panels | `NSPanel` with `[.borderless, .nonactivatingPanel]`, `canBecomeKey` false, added with `addChildWindow(_:ordered: .above)`, content `NSGlassEffectView` | |
+| Toolbar | `NSToolbar`, `.toggleSidebar`, `NSToolbarItemGroup`, `NSSearchToolbarItem` in `centeredItemIdentifiers` at the system's width (`preferredWidthForSearchField` has no effect on the centred item, R4, so no custom field), `NSToolbarItem.style = .prominent` with `backgroundTintColor` | |
+| Menu-style panels | `NSPanel` with `[.borderless, .nonactivatingPanel]`, `canBecomeKey` false, added with `addChildWindow(_:ordered: .above)`, content a layer-backed view in 2.9.9's opaque form: `floatingPillOpaque` with a 1 pt `hairline` edge at the 12 pt radius (R12, 4.2; CR-W14-57) | |
 | Menus, popovers, sheets, alerts | `NSMenu` (`preferredImageVisibility = .visible` on the message menu and the header ⋯ menu only), `NSPopover` `.transient`, `beginSheet(_:)`, `NSAlert.beginSheetModal(for:)` | `.contextMenu`, `.popover`, `.sheet` |
 | Settings and key state | `NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency`, `…IncreaseContrast`, `…ReduceMotion`, `accessibilityDisplayOptionsDidChangeNotification`; the window and application key and active notifications | |
 | On-screen capture, tests only | ScreenCaptureKit: `SCShareableContent`, `SCContentFilter(desktopIndependentWindow:)`, `SCScreenshotManager.captureImage(contentFilter:configuration:)` | |
@@ -2794,8 +2797,8 @@ fixed radii and glass is not interactive.
 To probe before a package depends on it (4.2): a card view's
 `cornerConfiguration` with mixed fixed and concentric corners in this split
 view; `titlebarAppearsTransparent` with 26 and 27 toolbar glass (the band must
-show only the field and the items' glass); `NSSearchToolbarItem` at 2.5's
-width in a compact toolbar; the rail outside the sidebar item next to the
+show only the field and the items' glass); `NSSearchToolbarItem` at revision 3's
+first widths in a compact toolbar (R4: the system keeps 325 pt); the rail outside the sidebar item next to the
 traffic lights, during the sidebar toggle and in full screen; SwiftUI
 `glassEffect` hosted in an offscreen window; card layer shadows in
 `cacheDisplay`; a glass menu-style panel next to a real `NSMenu`; Send's glass
@@ -2809,10 +2812,10 @@ server composites appears in them (API §5).
 | Part | In an offscreen render | Needs a window on screen |
 |------|------------------------|--------------------------|
 | The field, its glows and veil, the list frost | exact, since Fabric draws them | nothing |
-| Cards, rims, edges, rows, all content | exact; nothing Fabric draws is vibrant. Card layer shadows: per the probe, else listed as an artefact | nothing |
+| Cards, rims, edges, rows, all content | exact; nothing Fabric draws is vibrant. Card layer shadows do not draw (R9): an artefact of every render, and the sidecar records the separation | the shadow |
 | Fabric's `NSGlassEffectView`s | the system's opaque fallback (near-white in light, near-black in dark, with a hairline). Shape, radius, frame and content are right; `OffscreenGlass` draws label roles at full opacity | translucency, refraction, the light and dark flip, merging, the interactive response, clear glass, the glass setting |
 | Glass `NSButton`s and toolbar items | the symbol only; renders paint the platters by 5.4's two-pass emulation | the real platters |
-| Tints (Send, the bars, the in-call item, End) | not visible on the control; the sidecar records `tintProminence` and the bezel colour's role | the real tint and the contrast of glyphs and titles on it, `GlassScreenCheck` item 9 |
+| Tints (Send, the bars, the in-call item, End; push buttons tinted through `bezelColor`, such as the full page's `primaryGreen` button) | not visible on the control (an offscreen window is never key, so a tinted push button draws grey); the sidecar records `tintProminence` and the bezel colour's role, and the critic pass paints the tint (5.4, CR-W14-54) | the real tint and the contrast of glyphs and titles on it, `GlassScreenCheck` item 9 |
 | Soft and automatic scroll edges | blank the whole pane; renders force `.hard` and hide the `NSScrollPocket` decoration | the real edge |
 | The system sidebar material | hidden by the wash in both | the seam check, `GlassScreenCheck` item 2 |
 | Menus, popovers, menu-style panels | menus cannot render and are checked by reading the `NSMenu`; popover and panel content views render alone | the real presentation |
@@ -2855,7 +2858,9 @@ W0.7's driver). It never uses Instruments. It measures:
    its border under Increase Contrast, on the toolbar, the header capsules and
    the composer.
 7. Inactive window: the glass recedes; Send is untinted.
-8. Traffic lights centred 20 pt from the top at x 20, 40 and 60 within 1 pt,
+8. Traffic lights centred 20 pt from the top at x 19, 42 and 65 within 1 pt
+   (where macOS 27 puts them beside the compact toolbar, measured by W14.16's
+   probe shell; CR-W14-56),
    clear of the account tile.
 9. Tinted glass controls (Send in S1, the join bar, the edit Save): glyph at
    3:1 or more and title at 4.5:1 or more against the captured platter, in
@@ -2910,7 +2915,7 @@ pt), and set B renders at 760 x 480.
 
 | Check | Asserts | Over |
 |-------|---------|------|
-| `GlassAudit` | every glass view or glass bezel is an element of 2.9.2 in its allowed host (the toolbar, a header container, a side card header, a card's floating-controls view (hover bar, pills, toasts), a bottom accessory, the edited row's editor, the list pane's capsule host, the call capsule, the call window's `call-controls`, `call-audio-controls` and `call-ended-actions`, the ring mirror's `ring-mirror`, the photo grid's `photo-grid-controls` region, a menu-style panel); none descends from another glass view's `contentView`, a table row other than the edited row, a card's document view, or a never-glass element of 2.9.3; neighbouring glass shares a container; only `contentView`s hold subviews; every glass shape holds an enabled control, except C70 toasts, which are transient confirmations and must hold none (`toastNeverCarriesAButton`) | every render |
+| `GlassAudit` | every glass view or glass bezel is an element of 2.9.2 in its allowed host (the toolbar, a header container, a side card header, a card's floating-controls view (hover bar, pills, toasts), a bottom accessory, the edited row's editor, the list pane's capsule host, the call capsule, the call window's `call-controls`, `call-audio-controls` and `call-ended-actions`, the ring mirror's `ring-mirror`, the photo grid's `photo-grid-controls` region); none descends from another glass view's `contentView`, a table row other than the edited row, a card's document view, or a never-glass element of 2.9.3; neighbouring glass shares a container; only `contentView`s hold subviews; every glass shape holds an enabled control, except C70 toasts, which are transient confirmations and must hold none (`toastNeverCarriesAButton`) | every render |
 | `GlassTintAudit` | `tintColor` is nil on every `NSGlassEffectView`; tint prominence other than `.none` and `.prominent` toolbar items appear only on 2.9.2's tint column, at most one per area; Send, Save and the bars' forward action are untinted when the window is not key | every render |
 | `MaterialAudit` | every `NSVisualEffectView` in the tree is AppKit's own and fully covered by the wash; no view in the list pane returns `allowsVibrancy = true`; no shadow, border or filter on glass; no translucent full-area layer except `mediaDim` | every render |
 | `ScrollEdgeAudit` | each accessory's live `preferredScrollEdgeEffectStyle` matches 2.9.8 | every render |
@@ -2948,7 +2953,7 @@ For readers of citations to revision 2's 2.9:
 - Rows are no longer vibrant on a system material; the list pane is Fabric's
   drawn frost and rows draw exact roles.
 - New: the field, the frost, the hover bar, toasts, the "Unread mentions"
-  capsule, the menu-style panels on glass, the edge-to-edge fallback and
+  capsule, the menu-style panels (opaque by R12), the edge-to-edge fallback and
   `GlassScreenCheck`.
 - Unchanged in substance: the composer's and the bars' recipes, edit in
   place, the jump pills, clear glass and `mediaDim` in calls, no shadow and no
@@ -2975,13 +2980,13 @@ For readers of citations to revision 2's 2.9:
 
 | Event | Motion | Reduce Motion |
 |-------|--------|---------------|
-| Hover bar appears | `glassEffectTransition(.materialize)` over `quick`, no delay, no bounce | fade |
+| Hover bar appears | a fade over `quick`, no delay, no bounce (R8: hosted SwiftUI glass draws nothing offscreen, so no `glassEffectTransition`) | fade |
 | Menus, popovers, sheets | the system's presentations, springing from their control | system |
 | Right card opens | slides in over `standard` | crossfade over `quick` |
 | Composer grows or shrinks | `glassEffectID` morph over `standard` | instant |
 | Composer becomes the inline editor | matched geometry from the composer's glass to the row's editor over `standard` | crossfade over `quick` |
 | Sticky date pill | the content pill crossfades into glass as it detaches (`quick`); fades after `datePillLinger` | appears and hides with no fade |
-| Jump pills, "Unread mentions" capsule | materialise in and out over `quick` | fade |
+| Jump pills, "Unread mentions" capsule | fade in and out over `quick` (R8) | fade |
 | Reaction added | `reactionAdd` | fade, no scale, no roll |
 | Jump to a message | scroll, then `jumpFlash` | the flash without the scroll animation |
 | New line | stays; fades after `newLineLinger` | removed at once |
@@ -3171,7 +3176,8 @@ label colours only (2.9.7 rule 7).
   (ES 1.2.6, kept from revision 2). Offline: the cached image or the monogram, never an empty tile. While the image
   loads the monogram shows, and the image crossfades in over `quick` (at once under Reduce Motion). Avatars have no
   skeleton.
-- Monogram hue: index = FNV-1a 64 over the UTF-8 bytes of the full Matrix ID, modulo 8. People use their user ID
+- Monogram hue: index = the top three bits (`hash >> 61`) of FNV-1a 64 over the UTF-8 bytes of the full Matrix ID
+  (Appendix C.1 item 3). People use their user ID
   (`@ava:example.org`), rooms and spaces their room ID. Never the display name: a rename never recolours anyone,
   and a person has the same hue on every Mac, account and appearance [D35]. `MonogramHue.index(for:)` in
   FabricPresentation (W14.1) is revision 2's room-monogram function, now applied to every ID. The fill is a vertical
@@ -3280,8 +3286,10 @@ label colours only (2.9.7 rule 7).
   at 60 percent under Reduce Motion (2.10).
 - Inactive window: marks stay as they are (3.0); on the selected row they follow `listSelectedInactiveText`.
 - Accessibility: marks are not elements. Their meaning is in the label of the row [C34] or tile [C31].
-- API: `CountPillView` (`count`, `isMention`, `style`: `.list`, `.listSelected`, `.rail`, `.iconOnly`),
-  `UnreadDotView` (`.filled`, `.hollow`, `.invitation`), `PresenceMarkView` (`.online`, `.away`; it asks its
+- API: `CountPillView` (`count`, `isMention`, `style`: `.list(row)`, `.rail`, `.iconOnly(row)`), `UnreadDotView`
+  (`.list(dot, on: row)` for the unread, hollow, invitation and icon-only dots, `.rail`, `.tab`), where the row
+  (`MarkRow`: unselected, selected, selected in a window that is not key) picks the selected pair and a dot keeps its
+  shape and size on every row (CR-W14-54), `PresenceMarkView` (`.online`, `.away`; it asks its
   `AvatarView` for the cut-out), `TypingDotsView`, `CountFormat`.
 - Checks: `countFormatCapsAt99` (en_US, de_DE, ar_EG: 1, 9, 10, 99, 100, 5,000); `countPillShowsHighlightsWithAt`
   (3.4.4's rule over notification and highlight counts and marked unread); `markGeometryMatchesSpec` (pills with
@@ -3800,7 +3808,8 @@ Title row, leading to trailing, vertically centred on y 22:
   one-per-account ranking apply only in the conversation card. Sections 1, 3.14 and 3.24 cite this view as
   [Banner card] or [Account status card].
 - Anatomy: a 12 pt continuous-corner rectangle in the kind's fill; padding 12 pt top and bottom, 14 pt leading,
-  12 pt trailing (36 pt with a close button); the kind's glyph at 20 pt, hierarchical, in the kind's glyph role,
+  12 pt trailing (36 pt with a close button); the kind's glyph at 20 pt, monochrome with every layer in the kind's
+  glyph role (hierarchical rendering drew the triangle's body near 1.5:1, under 2.6.10's 3:1), at its own size,
   top-aligned with the title's cap height; 12 pt; the text column: the title in 13 pt Bold `bodyText` (two lines at
   most), the body in 13/18 pt `bodyText` (three lines at most, tail-truncated, the whole text in the tooltip and
   label), and an optional quote line ("example.org says: …") in 12.5/17 pt `metaText`, two lines at most.
@@ -4039,8 +4048,8 @@ in the gallery of 5.3, or an item of the critic rubric (5.6).
   placement and interaction only. Features come from the Matrix
   specification and Fabric's documents. Nothing Slack-only is drawn: no
   workflows, apps, canvases, lists, Clips, reminders, scheduled send, saved
-  for later, huddle notes or Slack AI. Symbols are SF Symbols and 2.8's three
-  custom symbols (`fabric.face.smiling.badge.plus`, `fabric.slash.square`,
+  for later, huddle notes or Slack AI. Symbols are SF Symbols and 2.8's four
+  custom symbols (`fabric.face.smiling`, `fabric.face.smiling.badge.plus`, `fabric.slash.square`,
   `fabric.shield.dotted`); 2.8's table is the source for every name and
   size, and `SymbolAudit` resolves each.
 - Strings in quotation marks are Fabric's. Mockups and renders use the
@@ -4899,8 +4908,8 @@ C23) are listed at the end under "Carried to part 1", so none is lost.
   `localNoticeFill`, 8 pt padding top and bottom. In the avatar column a
   36 pt tile, radius 8, of `cardBackground` with a 17 pt symbol in
   `metaText` at 20 pt (`person.badge.shield.checkmark` for a verification
-  request, `person.badge.shield.exclamationmark` for an identity change,
-  2.8). In the text column:
+  request, `exclamationmark.shield` for an identity change, as 2.8's
+  "identity changed" row gives it). In the text column:
   "Only visible to you" in 12 pt `metaText` after an 11 pt `eye`
   (`localNoticeLabel`), the sentence in 14 pt Bold (`localNoticeTitle`), an
   optional detail in 13/18 `metaText`, then the buttons 8 pt below in one
@@ -5144,7 +5153,7 @@ C23) are listed at the end under "Carried to part 1", so none is lost.
   [C55]. The system draws its glass; Fabric sets nothing on it. 344 pt wide,
   up to 420 pt tall.
 - Category strip, 32 pt: 24 pt cells with 15 pt symbols: `clock` (Frequently
-  Used), `face.smiling.inverse`, `leaf`, `fork.knife`, `sportscourt`, `car`,
+  Used), `fabric.face.smiling`, `leaf`, `fork.knife`, `sportscourt`, `car`,
   `lightbulb`, `heart`, `flag`, then one 20 pt pack avatar per image pack
   with emoticon usage available in this conversation (`image_packs.md`). The
   active category carries a 2 pt `tabUnderline` bar. Clicking a cell scrolls
@@ -5541,8 +5550,8 @@ C23) are listed at the end under "Carried to part 1", so none is lost.
   14 pt Medium in `glassSecondary`, 8 pt from the glass's leading edge; the
   text from 10 pt after the circle to 8 pt before the first tool, one 21 pt
   line; the tools in 30 x 30 pt cells with no gap and 15 pt symbols in
-  `glassSecondary`: Aa (`textformat`), Emoji (`face.smiling.inverse`, which
-  draws the outline face on macOS 27, 2.8), Mention
+  `glassSecondary`: Aa (`textformat`), Emoji (the custom `fabric.face.smiling`,
+  the outline face in every appearance, 2.8), Mention
   (`at`), Commands (the custom symbol `fabric.slash.square`, built from
   `square` and `line.diagonal`); a 1 x 18 pt `hairline` 6 pt from the last
   tool and from Send; Send, a 40 x 28 pt capsule with `paperplane.fill` at
@@ -5955,10 +5964,12 @@ C23) are listed at the end under "Carried to part 1", so none is lost.
   returns at most 50 results, and the panel never takes key status; arrows,
   Tab, Return and Escape reach it through `doCommand(by:)` only while it is
   visible (I18N-03).
-- Panel (`composer/005`, `composer/006`, `composer/032`): 2.9's menu-style
-  panel, the same recipe as the search suggestions [C63]: a borderless,
+- Panel (`composer/005`, `composer/006`, `composer/032`): 2.9.1 layer 4's
+  menu-style panel, the same recipe as the search suggestions [C63]: a borderless,
   non-activating child panel (`canBecomeKey` false) with a fixed 12 pt radius
-  on system glass, rows drawn as plain content with fills and vibrancy. Its
+  in 2.9.9's opaque form in every appearance (`floatingPillOpaque` with a 1 pt
+  `hairline` edge; R12 in 4.2, CR-W14-57), rows drawn as plain content with
+  fills. Its
   bottom edge is 6 pt above the composer's glass, so it never covers the
   composer; its leading edge is 12 pt before the trigger character's x,
   clamped to the card's 16 pt insets. 320 pt wide for `@`, `#` and `:`, 380
@@ -6562,8 +6573,8 @@ Additions of CR-W14-22:
   never drawn as a token.
 - ⌘F makes the field first responder inside the shortcut handler (ES
   guarantee, DESKTOP-05), so no key typed after ⌘F is lost.
-- Suggestions panel (`search/005`, `search/006`): 2.9's menu-style panel, a
-  borderless child panel that never becomes key, its leading edge on the
+- Suggestions panel (`search/005`, `search/006`): 2.9.1 layer 4's menu-style panel, a
+  borderless child panel in 2.9.9's opaque form (R12) that never becomes key, its leading edge on the
   field's, 6 pt below it, as wide as the field but at least 560 pt, kept 8 pt
   inside the window, as tall as its rows up to 480 pt, radius 12, no scrim
   and no arrow. Rows are 32 pt with 12 pt horizontal insets; section headers
@@ -6798,7 +6809,7 @@ Additions of CR-W14-22:
   (below). Return triggers the primary, Escape cancels. A sheet's contents
   are content layer (2.9), so nothing inside it is glass. Widths
   (`sheetWidth`, 2.5; this list and 2.5 are the single source, and no sheet
-  takes another width): 420 pt (a short form), 520 pt (standard), 560 pt (a
+  takes another width): 420 pt (a short form), 520 pt (standard), 640 pt (a
   sheet with tabs, such as room details, or one with the seven-tile
   verification row). Height at most 80 percent of the window; the content scrolls,
   the title and the buttons stay.
@@ -6980,7 +6991,7 @@ Additions of CR-W14-22:
   label colour, 12 pt horizontal padding. Centred on the card the action
   came from (the conversation or the thread card), 12 pt above the top of
   its composer or join bar.
-- Time: `materialize` in (`quick`), 2.5 s on screen, paused while the
+- Time: a fade in over `quick` (R8: no hosted SwiftUI glass), 2.5 s on screen, paused while the
   pointer is over it, then out. Reduce Motion: fade. Reduce Transparency:
   an opaque `floatingPillOpaque` capsule with a 1 pt `hairline` (2.9). It may cover content for those 2.5 s; resting
   states stay clear of glass (2.9 rule 5).
@@ -7093,7 +7104,7 @@ cannot hide.
 | SM1 | body type equivalence | SF Pro 14: x-height 7.369 | Lato 15: x-height 7.60 (0.5065 em) | visual-language/017 (Lato is Slack's default face, SF Pro its "System" choice) | | SF Pro measured on this Mac with `NSFont.systemFont(ofSize: 14).xHeight` (13: 6.843; 15: 7.896); Lato from its published metrics (x-height 1013 of 2000 units) | x-height: Fabric is 3.0 percent smaller | 4 percent |
 | SM2 | `toolbarBand` | 40 | 40 | shell/020 (2x) | content card top at y 80 px, x 1100 | measured; visual-language/023 (2x) card top at y 80 px, x 2400; index shell/001 and shell/002 "about 40", shell/003 "about 38" | equal | 1 |
 | SM3 | `toolbarItem` | 28 | 28 | shell/020 (2x) | search field y 12 to 67 px at x 1300 | measured; visual-language/023 y 12 to 67 px at x 1200 | equal | 1 |
-| SM4 | `searchFieldWidth` | 38 percent | 39 to 45 percent | shell/001, shell/002, search/002 | the top bar | index: about 500 of 1280 pt, about 460 of 1049 pt, about 45 percent | equal | 7 points |
+| SM4 | `searchFieldWidth` | the system's width: 325 pt at window widths of 760, 1100, 1440 and 1680 pt (R4, macOS 27 compact toolbar, `onscreen-probes.json`) | 39 to 45 percent | shell/001, shell/002, search/002 | the top bar | index: about 500 of 1280 pt, about 460 of 1049 pt, about 45 percent; probe: R4 in 4.2 measured the centred `NSSearchToolbarItem` at 325 pt at each of the four widths whatever `preferredWidthForSearchField` asked (`Prototypes/Evidence/W14.16/onscreen-probes.json`), so Slack's share cannot be taken | system | |
 | SM5 | `railWidth` | 72 | 70 | sidebar/039 (1x) | rail x 0 to 69, divider x 70, at y 600 | measured; visual-language/023 (2x) rail x 0 to 139 px at y 1300 | equal | 2 |
 | SM6 | `railTile` | 36 | 36 | sidebar/039 (1x) | Home tile y 111 to 146 at x 35 | measured; index visual-language/002 to 005, shell/001 | equal | 0.5 |
 | SM7 | `railTileRadius` | 10 | 9 to 10 | visual-language/002, shell/003, shell/002 | the workspace and Home tiles | index | equal | 1 |
@@ -7360,18 +7371,21 @@ References: `shell/003`, `shell/020`, `shell/040`, `shell/041`, `shell/063`,
   `toolbarItemsAreInOrder` (identifiers in order, the centred item, the
   in-call item absent with no call).
 - Geometry (`api.md` 2.4; probe in 3.3.8). Traffic lights centred 20 pt below
-  the window top at x 20, 40 and 60. Show Sidebar is a 28 pt glass circle
+  the window top at x 19, 42 and 65 (macOS 27's places, CR-W14-56). Show Sidebar is a 28 pt glass circle
   whose leading edge is at x 84. Back and Forward share one 66 x 28 pt glass
   capsule (`NSToolbarItemGroup`) that ends 8 pt before the search field.
-  The search field [C63] (`NSSearchToolbarItem`,
-  `preferredWidthForSearchField`) is a 28 pt glass capsule centred on the
-  window, 38 percent of the window's width rounded to the nearest point and
-  clamped to 280 to 640 pt: 289 pt at 760, 418 at 1100, 547 at 1440, 640 at
-  1680 and wider (3.6.1 uses the same rule). The trailing side is empty
+  The search field [C63] (`NSSearchToolbarItem`) is a 28 pt glass capsule
+  centred on the window at the system's width, 2.5's `searchFieldWidth`:
+  325 pt at window widths of 760, 1100, 1440 and 1680 pt. R4 (4.2) measured
+  it on macOS 27's compact toolbar, where `preferredWidthForSearchField` has
+  no effect on the centred item, so Fabric sets no width and draws no custom
+  field (2.12 SM4; 3.6.1 uses the same width). The trailing side is empty
   except for the in-call item. Check: `toolbarGeometryMatchesSpec` (frames at
   760, 1100, 1440 and 1680 pt, read on screen, since toolbar items do not lay
-  out offscreen); `GlassScreenCheck` item 8 (traffic lights at x 20, 40 and
-  60 within 1 pt, clear of the account tile).
+  out offscreen; W14.3 confirms the 325 pt width on the production window,
+  and a different width changes the token only through W14.15 with a new
+  2.12 row); `GlassScreenCheck` item 8 (traffic lights at x 19, 42 and
+  65 within 1 pt, clear of the account tile).
 - Toolbar glass sits on the band, so it takes its dark look in both modes:
   glyphs in `toolbarGlassInk`, the search placeholder in `toolbarPlaceholder`.
   The theme colour never appears on a glyph. Forward draws at 42 percent while
@@ -8594,13 +8608,13 @@ draws it.
 #### 3.6.1 The field
 
 - The search field [C63] is an `NSSearchToolbarItem` in the toolbar's `centeredItemIdentifiers` ([S3]). The system
-  draws it as a 28 pt capsule of toolbar glass, centred on the window, with 2.5's `searchFieldWidth`: 38 percent of the
-  window width, 280 to 640 pt (289 at 760, 418 at 1100, 547 at 1440, 640 at 1680), the rule 3.3.2 uses. Fabric sets
-  no tint, blur or shadow on it. The glass sits on the dark band, so it takes its dark look in both appearances: the
-  13.5 pt semibold `magnifyingglass`, the typed text (13.5 pt) and the clear button (`xmark.circle.fill`, 13 pt) are
-  `toolbarGlassInk`, the placeholder `toolbarPlaceholder`. Its focus ring is the system's. Check:
-  `searchFieldIsTheToolbarsCentredItem` (the identifier is in `centeredItemIdentifiers`); the frames are 3.3's
-  `toolbarGeometryMatchesSpec`.
+  draws it as a 28 pt capsule of toolbar glass, centred on the window, at 2.5's `searchFieldWidth`: the system's
+  width, 325 pt at window widths of 760, 1100, 1440 and 1680 pt (R4 in 4.2; 2.12 SM4), the width 3.3.2 uses. Fabric
+  sets no width, tint, blur or shadow on it. The glass sits on the dark band, so it takes its dark look in both
+  appearances: the 13.5 pt semibold `magnifyingglass`, the typed text (13.5 pt) and the clear button
+  (`xmark.circle.fill`, 13 pt) are `toolbarGlassInk`, the placeholder `toolbarPlaceholder`. Its focus ring is the
+  system's. Check: `searchFieldIsTheToolbarsCentredItem` (the identifier is in `centeredItemIdentifiers`); the frames
+  are 3.3's `toolbarGeometryMatchesSpec`.
 - Placeholder: "Search all of example.org", naming the server of this window's account. When two signed-in accounts
   share that server, it names the full user ID instead: "Search @noor:example.org" (DIR §4.3). These are the words
   3.19 uses. Check: 3.19's `windowTitleAndSearchPlaceholderNameTheAccount`.
@@ -8625,8 +8639,9 @@ draws it.
 
 The panel ([C63], with the field) drops from the field as Slack's does (`search/005`, `search/006`): a borderless
 child panel of the window, its leading edge on the field's, 6 pt below the field, as wide as the field but at least
-560 pt, kept 8 pt inside the window, as tall as its rows up to 480 pt, corner radius 12. Its content view is an
-`NSGlassEffectView` (2.9.2 menu-style panel); rows are plain content, never vibrant; the selected row takes the
+560 pt, kept 8 pt inside the window, as tall as its rows up to 480 pt, corner radius 12. Its content view is a
+layer-backed view in 2.9.9's opaque form in every appearance, `floatingPillOpaque` with a 1 pt `hairline` edge (2.9.1
+layer 4's menu-style panel; R12 in 4.2, CR-W14-57); rows are plain content, never vibrant; the selected row takes the
 `accent` fill with white text, as C58's (`search/007`). There is no scrim and no arrow. Rows are 32 pt with 12 pt
 horizontal insets; section headers are 12 pt Semibold `metaText`, 24 pt tall. The panel never becomes key: the field
 keeps focus, and ↑, ↓, Return and Escape reach the panel through the field's `doCommand(by:)` (the recipe 3.11.9's
@@ -9931,7 +9946,7 @@ What changed from revision 2:
 | + | 28 pt circle in `glassFill`, `plus` 14 pt medium in `glassSecondary`; 8 pt from the glass's leading edge; vertically centred in the 44 pt row or the 40 pt tool row |
 | Text, one row | starts 10 pt after the + circle, ends 8 pt before the first tool; one 21 pt line, vertically centred |
 | Text, two rows | 12 pt from the glass's leading and trailing edges; top inset 12 pt, or 8 pt under the last fill row; 11 pt between the last text line and the tool row, or 8 pt above the chip band |
-| Tools | Aa (`textformat`), Emoji (`face.smiling.inverse`, the outline face of 2.8), Mention (`at`), Commands (custom symbol `fabric.slash.square`, built from `square` and `line.diagonal`), in that order; 30 x 30 pt cells with no gap, 15 pt symbols in `glassSecondary` |
+| Tools | Aa (`textformat`), Emoji (`fabric.face.smiling`, the outline face of 2.8), Mention (`at`), Commands (custom symbol `fabric.slash.square`, built from `square` and `line.diagonal`), in that order; 30 x 30 pt cells with no gap, 15 pt symbols in `glassSecondary` |
 | Hairline | 1 x 18 pt in `hairline`, 6 pt from the last tool and from Send |
 | Send | 40 x 28 pt capsule, `paperplane.fill` 15 pt; 8 pt from the glass's trailing edge |
 | Tool row (two rows) | 40 pt at the bottom of the glass: + on the leading side, the tools, hairline and Send on the trailing side, at the one-row positions |
@@ -10214,11 +10229,12 @@ with and without Hide Preview).
 the main thread, the next keystroke cancels it, at most 50 results, and the panel never takes key status; arrows, Tab,
 Return and Escape reach it through `doCommand(by:)` only while it is visible.
 
-- Panel. The recipe of the search suggestions panel [S6]: a child panel on system glass, anchored to the composer,
-  never key. Its bottom edge is 6 pt above the glass's top edge, so it never covers the composer; its leading edge is
-  12 pt before the trigger character's x, clamped to the card's 16 pt insets (`composer/022`, `030`). Width 320 pt for
-  `@`, `#` and `:`, 380 pt for `/`, never wider than the composer. Up to 8 rows of 32 pt or 6 rows of 44 pt are
-  visible, then it scrolls. With no result it closes; there is no "No results" row.
+- Panel. The recipe of the search suggestions panel [S6]: a child panel in 2.9.9's opaque form (`floatingPillOpaque`
+  with a 1 pt `hairline` edge at its 12 pt radius; R12 in 4.2, CR-W14-57), anchored to the composer, never key. Its
+  bottom edge is 6 pt above the glass's top edge, so it never covers the composer; its leading edge is 12 pt before
+  the trigger character's x, clamped to the card's 16 pt insets (`composer/022`, `030`). Width 320 pt for `@`, `#` and
+  `:`, 380 pt for `/`, never wider than the composer. Up to 8 rows of 32 pt or 6 rows of 44 pt are visible, then it
+  scrolls. With no result it closes; there is no "No results" row.
 - Selection: the system menu selection (`accent` fill, white text, secondary text white at 80 percent), first row
   selected on open. Return, Tab or a click chooses; Escape closes the panel and keeps the typed text; typing refines.
   Matched characters are Semibold.
@@ -12775,14 +12791,14 @@ closes.
   chevron opens the chip's menu: Remove and Copy User ID (and Co-creator in 3.17.2). Backspace at the start of the
   typed text selects the last chip; a second Backspace removes it. A chip that finds no one has no fill, a 1 pt
   `controlEdge`, no avatar and its text in `metaText`, with the help text "No one with this ID".
-- Suggestions: typing shows [C63]'s suggestions panel (2.9.2's menu-style panel: a borderless child panel with the
-  system's popover glass, 12 pt radius) attached under the field's leading edge, 360 pt wide, with at most eight rows
-  before it scrolls. Rows are 32 pt: 8 pt padding, a 20 pt [C28] (radius 5) with its [C29]'s presence mark, 8 pt, the
-  name in 14 pt Bold, then 6 pt and the user ID in 13 pt `metaText` only when two suggestions share a name. The
+- Suggestions: typing shows [C63]'s suggestions panel (2.9.1 layer 4's menu-style panel: a borderless child panel in
+  2.9.9's opaque form (R12), 12 pt radius) attached under the field's leading edge, 360 pt wide, with at most eight
+  rows before it scrolls. Rows are 32 pt: 8 pt padding, a 20 pt [C28] (radius 5) with its [C29]'s presence mark, 8 pt,
+  the name in 14 pt Bold, then 6 pt and the user ID in 13 pt `metaText` only when two suggestions share a name. The
   highlighted row takes [C63]'s selection (the system's selected content colour), as Slack's highlight (`people/043`)
   and the system's menus do. Known people come first (people with a direct conversation, then members of shared
-  rooms), then directory results (`POST /user_directory/search`, `users.yaml`). While the directory read is out, a
-  28 pt row with a small `NSProgressIndicator` and "Searching example.org…" in 13 pt `metaText` ends the list; its
+  rooms), then directory results (`POST /user_directory/search`, `users.yaml`). While the directory read is out, a 28
+  pt row with a small `NSProgressIndicator` and "Searching example.org…" in 13 pt `metaText` ends the list; its
   results take its place.
 - The people picker (`plus`): [C66]'s popover list frame (300 pt wide, up to 420 pt tall) with a search field in place
   of its title row and the same rows, known people first, then the directory. Choosing a row adds its chip and keeps
@@ -16327,8 +16343,9 @@ notification is the only ringing sound. It takes the place and anatomy of Slack'
   bottom, over the conversation card, for as long as the call rings. Otherwise it sits at the bottom trailing corner
   of the active screen's visible frame, 16 pt in, so it never lies under the system's ring banner at the top
   trailing corner.
-- Window: a borderless, non-activating `NSPanel` whose content is the container above, the form of 2.9.2's
-  menu-style panels, with two differences that row records: its radius is 16 pt, and it can become key
+- Window: a borderless, non-activating `NSPanel` whose content is the container above, the window form of 2.9.1
+  layer 4's menu-style panels, with the differences 2.9.2's Ring mirror row records (its content is glass, not their
+  opaque form, since no menu opens beside it): its radius is 16 pt, and it can become key
   (`canBecomeKey` true, `becomesKeyOnlyIfNeeded` true) so Full Keyboard Access reaches its buttons; it never makes
   Fabric active. Answering from it changes neither the main window's account nor its selection.
 - Keyboard and VoiceOver: Full Keyboard Access reaches Decline and Accept, and Return activates Accept while the
@@ -18762,7 +18779,7 @@ Rules for every wave-14 package, in addition to PLAN §0 and `docs/TESTING.md`:
 - Slack's captures guide look, feel, layout and interaction only. A surface offers exactly the features the Matrix
   specification and Fabric's documents give it (1.4, 1.5); nothing on 1.6's list of Slack-only features (workflows,
   apps, canvases, lists, Clips, reminders, scheduled send, Slack AI, huddle notes) is drawn, stubbed or hinted at
-  (`FeatureAudit`). Public AppKit and SwiftUI API only. SF Symbols and 2.8's three custom symbols only, and never a
+  (`FeatureAudit`). Public AppKit and SwiftUI API only. SF Symbols and 2.8's four custom symbols only, and never a
   Slack asset.
 - Renders, mockups, fixtures and the gallery use only 5.2's fictional cast. Reference images stay in
   `.build/design-refs/slack/` (git-ignored): nothing copies them into the repository, and no text describes the real
@@ -19081,7 +19098,9 @@ Known render artefacts. The critic is given this list and never fails a render f
   own rect only, then tinted, rimmed and shadowed) and its content drawn again on top. Toolbar platters are painted
   with the dark look in both modes and their glyphs recoloured to the dark look's label role. A tinted control (Send,
   a bar's forward action, the in-call item, End) is painted with its bezel colour's role at the primary prominence
-  from the sidecar. The emulation is for the critic only; the critic never judges translucency, refraction, tint
+  from the sidecar. A push button tinted through `bezelColor` (the full page's `primaryGreen` button, [D44]) draws
+  grey offscreen, since the window is never key; the critic pass paints its bezel (a capsule at its alignment
+  rectangle) in the role's colour with the title in `onPrimary` (`OffscreenTints`, CR-W14-54). The emulation is for the critic only; the critic never judges translucency, refraction, tint
   strength or vibrancy from it.
 - No vibrancy on glass: label roles on glass resolve at their alpha. `OffscreenGlass` makes every label role inside an
   `NSGlassEffectView` opaque just before caching.
@@ -19141,7 +19160,7 @@ pass or a fail with its numbers to the run's verdict file, and the captures go t
 | `themeIsDataOnly` | S1 and S2 in light and dark with `FabricTheme.aubergine` and with a test theme: identical sidecar frames, every changed pixel maps to a theme role, no pixel of another role changes | `design` |
 | `noThemeChoiceExists` | no item, control or accessibility label in Settings, the menu bar, any menu or any sheet chooses a theme | `design`, menu test |
 | `fieldIsStatic`, `listWashMatchesTheField`, `displayOptionsAndKeyStateRedrawOnce`, `fieldShowsOnlyInItsRegions` | 2.9.4, 2.9.5 and 2.9.9 | W14.1 unit tests; `design` |
-| Geometry check (`GeometryAudit`) | from the sidecar, against `FabricMetric` (never a second copy of a token), within 0.5 pt unless 2.5 states another tolerance: the 40 pt band and 28 pt toolbar items; the search field's width rule, centred; the traffic lights centred 20 pt from the top at x 20, 40 and 60; the 72 pt rail, its 36 pt tiles at radius 10, its tab and space-tile pitches; the list pane's width and its 0 pt join with the rail; the list header; rows on the list size's pitch with the 8 pt selection inset and radius 6; section headers; 8 pt gutters above 980 pt and none below, 12 pt card corners and 2.9.12's corners in each layout; 78 pt headers with the hairline at their bottom, and the hairlines of side-by-side cards at one y; the 36 pt message avatar at 20 pt and the text column at 68 pt; text frames ending within the readable measure; the hover bar's height, cells, rise and trailing inset; reaction pills and gaps; the replies bar; the date divider and New line bands; the composer's insets, row heights and Send; the typing strip; the right card's and the results card's widths | every render |
+| Geometry check (`GeometryAudit`) | from the sidecar, against `FabricMetric` (never a second copy of a token), within 0.5 pt unless 2.5 states another tolerance: the 40 pt band and 28 pt toolbar items; the search field at the system's 325 pt, centred; the traffic lights centred 20 pt from the top at x 19, 42 and 65; the 72 pt rail, its 36 pt tiles at radius 10, its tab and space-tile pitches; the list pane's width and its 0 pt join with the rail; the list header; rows on the list size's pitch with the 8 pt selection inset and radius 6; section headers; 8 pt gutters above 980 pt and none below, 12 pt card corners and 2.9.12's corners in each layout; 78 pt headers with the hairline at their bottom, and the hairlines of side-by-side cards at one y; the 36 pt message avatar at 20 pt and the text column at 68 pt; text frames ending within the readable measure; the hover bar's height, cells, rise and trailing inset; reaction pills and gaps; the replies bar; the date divider and New line bands; the composer's insets, row heights and Send; the typing strip; the right card's and the results card's widths | every render |
 | `GlassAudit` | 2.9.13's rules: every glass view or bezel is an element of 2.9.2 inside its allowed host; none descends from another glass view's `contentView`, a table row other than the edited row, a card's document view or a never-glass element of 2.9.3; neighbouring glass shares a container; only `contentView`s hold subviews; every glass shape holds an enabled control. Hosts and content are named by design region (below). The inventory rule (glass only on 2.9.2's elements) is the `glassOnlyOnListedSurfaces` that 1.1 cites. Includes `mainWindowGlassInventory` (2.9.13, 3.3.7): S1 shows exactly six glass shapes and one tint, Send | every render |
 | `GlassTintAudit` | `tintColor` is nil on every `NSGlassEffectView`; tint prominence other than `.none`, and the toolbar's `.prominent` style, appear only on 2.9.2's tint column, at most one per area (the per-area rule is the `oneTintedGlassControlPerArea` that 1.1 cites); Send, Save and the bars' forward action are untinted when the window is not key | every render |
 | `MaterialAudit` | every `NSVisualEffectView` in the tree is AppKit's own and fully covered by the wash; no view under the list pane returns `allowsVibrancy = true`; no shadow, border, `backgroundFilters` or `compositingFilter` on glass or between it and its container; no translucent full-area layer except `mediaDim`. This audit and `GlassTintAudit`'s nil `tintColor` rule together are `noFabricBlurOrTintOnGlass` | every render |
@@ -19149,7 +19168,7 @@ pass or a fail with its numbers to the run's verdict file, and the captures go t
 | `CustomViewAudit` | every `NSView` subclass in the tree is AppKit's, SwiftUI's, another system framework's, one of 2.1's base views (`FieldView`, `ListFrostView`, `CardView`), a component of 2.11 (C28 to C70), or on a package's registered list with a reason; a class `LegacyStyle` lists is allowed until the package that removes it lands, and that list only shrinks | every render |
 | `ColourAudit` | every resolved colour maps to a role of 2.6 within ΔE 1 for the render's appearance, or belongs to an image; the red roles (`failure`, `destructive`, `destructiveFill`, `listFailure`) appear only on a failed send's glyph and line and on destructive controls, with one exception, the `otherUsersDevice` shield in `failure` (3.14.1); `newLine` only on the New line with its label (principle 5); theme roles appear only in the frame (field, band, rail, list pane, selection, badges, count pills, rail tile fills, rings) and, inside a card, only as the tab underline and the jump flash (principle 13); inside a glass subtree only label roles, 2.9.2's status tints and images (the hover bar's emoji) (2.9.7 rule 7); in dark, cards, rows, pills, code blocks, dividers, hover fills and notice bands resolve to neutral roles (`noticeSurfacesAreNeutralInDark`); the Settings window carries no theme colour outside its Appearance examples (`settingsCarriesNoThemeColourOutsideExamples`) | every render |
 | `shellRendersRoleValues` | in the production window in all four appearances, the field, rail, list pane, selection, cards, header and composer pixels sit within ΔE 1 of their 2.6 roles, sampled from the regions the sidecar names with text excluded (principle 12) | W14.3 |
-| `SymbolAudit` | every symbol in a view or a menu item is in 2.8's table or is one of its three custom symbols, exists on this Mac, and has the table's point size within 0.5 pt and its weight within one step; `encryptionNeverUsesThePadlock` (2.8, 3.14.1): `lock` only at the join-rule positions and never beside an encryption string, a shield-family symbol only on encryption, verification and device-trust roles and never at a join-rule position, and `lock.fill`, `lock.open`, `lock.shield`, `lock.slash` and `lock.circle.dotted` nowhere | every render and its menus |
+| `SymbolAudit` | every symbol in a view or a menu item is in 2.8's table or is one of its four custom symbols, exists on this Mac, and has the table's point size within 0.5 pt and its weight within one step; `encryptionNeverUsesThePadlock` (2.8, 3.14.1): `lock` only at the join-rule positions and never beside an encryption string, a shield-family symbol only on encryption, verification and device-trust roles and never at a join-rule position, and `lock.fill`, `lock.open`, `lock.shield`, `lock.slash` and `lock.circle.dotted` nowhere | every render and its menus |
 | `FeatureAudit` | no menu item title, control title, control label or symbol matches 1.4's exclusion table (the last column, with Fabric's own words allowed); every menu item maps to a row of 1.5's trace; `localizedStringsUseFabricWords` holds over the string catalogue | every render, the menu test, the string catalogue |
 | String table test | every string in the catalogue follows principle 7's pattern table (Slack's patterns for shared things, Fabric's words for Matrix things) and is in title case on buttons, menu items and section names and in sentence case in sentences; the toast strings equal [C70]'s list ("Link copied", "Copied", "Forwarded to …") and no other string reaches a toast (principles 7 and 17) | W14.1 unit tests |
 | `fontsAreSystemFonts` | every font in each render's sidecar and every `NSFont` in the window tree is SF Pro, SF Pro Rounded or SF Mono; no Lato and no Slack display face (principle 19) | every render |
@@ -19175,7 +19194,7 @@ into the wrong container is caught wherever it moves.
 
 | Kind | Regions |
 |------|---------|
-| Glass hosts | `toolbar`, `header-capsules`, `side-card-header`, `floating-controls` (each card's view for the hover bar, jump pills, the floating date pill and toasts), `bottom-accessory` (the composer and the bars that replace it), `edited-row-editor`, `list-capsule-host`, `call-capsule`, `call-controls`, `photo-grid-controls`, `menu-style-panel` |
+| Glass hosts | `toolbar`, `header-capsules`, `side-card-header`, `floating-controls` (each card's view for the hover bar, jump pills, the floating date pill and toasts), `bottom-accessory` (the composer and the bars that replace it), `edited-row-editor`, `list-capsule-host`, `call-capsule`, `call-controls`, `photo-grid-controls` |
 | Content (never glass) | `field`, `rail`, `list-pane`, `card`, `card-document`, `table-row`, `conversation-header` (its title row and tab row), `sheet-content`, `settings-window` |
 | Retired with the Messages look | `composer-container`, `edit-field-group`, `floating-button-host`, `details-top-bar`, `details-tabs`, `photos-bottom-bar`, `tapback-picker-panel`, `invite-bar`, `new-message-capsule`, `transcript-document` |
 
@@ -19512,8 +19531,8 @@ Availability, in Fabric's terms (`Package.swift` sets macOS 26): 26.0 symbols ne
 | Area | APIs | Availability | Used by |
 |------|------|--------------|---------|
 | Window | `NSWindow` with `.fullSizeContentView`, `titlebarAppearsTransparent`, `titleVisibility = .hidden`, `titlebarSeparatorStyle = .none`, `toolbarStyle = .unifiedCompact`, `minSize`, `setFrameAutosaveName`, `setFrame(_:display:)`, `isVisible`, `occlusionState` (`.visible`), `standardWindowButton(_:)`, `appearance`, `effectiveAppearance.bestMatch(from:)`, `initialFirstResponder`, `addChildWindow(_:ordered:)`, `beginSheet(_:completionHandler:)`; `didBecomeKeyNotification`, `didResignKeyNotification`; `NSApplication.didBecomeActiveNotification`, `didResignActiveNotification`, `userInterfaceLayoutDirection`, `orderFrontCharacterPalette(_:)`; `NSAppearance(named:)` with `.aqua`, `.darkAqua`, `.accessibilityHighContrastAqua`, `.accessibilityHighContrastDarkAqua` | 10.x to 11.0 | 2.9.10, 3.3, 5.4 |
-| Toolbar | `NSToolbar.centeredItemIdentifiers`, `allowsUserCustomization`, `displayMode`, `insertItem(withItemIdentifier:at:)`, `removeItem(at:)`; identifiers `.toggleSidebar`, `.space`, `.flexibleSpace`, `.sidebarTrackingSeparator`; `NSSearchToolbarItem.preferredWidthForSearchField`, `searchField`; `NSToolbarItemGroup.subitems`; `NSToolbarItem.style = .prominent`, `backgroundTintColor`, `isBordered`, `visibilityPriority`, `badge` (`NSItemBadge`: `.count(_:)`, `.text(_:)`, `.indicator`); `NSMenuToolbarItem.menu` | 11.0; `style`, `backgroundTintColor`, `badge` 26.0; `NSToolbarItemGroup.role` 27.0 | 2.9.2, 3.3.2 |
-| Panels | `NSPanel` with `[.borderless, .nonactivatingPanel]` and a `canBecomeKey` override returning false, its `contentView` an `NSGlassEffectView` | 10.x | 2.9.2 menu-style panels [C58], [C63] |
+| Toolbar | `NSToolbar.centeredItemIdentifiers`, `allowsUserCustomization`, `displayMode`, `insertItem(withItemIdentifier:at:)`, `removeItem(at:)`; identifiers `.toggleSidebar`, `.space`, `.flexibleSpace`, `.sidebarTrackingSeparator`; `NSSearchToolbarItem.searchField` (`preferredWidthForSearchField` only in R4's probe, where it had no effect); `NSToolbarItemGroup.subitems`; `NSToolbarItem.style = .prominent`, `backgroundTintColor`, `isBordered`, `visibilityPriority`, `badge` (`NSItemBadge`: `.count(_:)`, `.text(_:)`, `.indicator`); `NSMenuToolbarItem.menu` | 11.0; `style`, `backgroundTintColor`, `badge` 26.0; `NSToolbarItemGroup.role` 27.0 | 2.9.2, 3.3.2 |
+| Panels | `NSPanel` with `[.borderless, .nonactivatingPanel]` and a `canBecomeKey` override returning false, its `contentView` a layer-backed view in 2.9.9's opaque form (R12, 4.2) | 10.x | 2.9.1 layer 4's menu-style panels [C58], [C63] |
 | Split view and accessories | `NSSplitViewController` with a `splitView(_:constrainSplitPosition:ofSubviewAt:)` override; `NSSplitView` subclass overriding `dividerThickness` and `drawDivider(in:)`; `NSSplitViewItem(sidebarWithViewController:)`, `(viewController:)`, `(inspectorWithViewController:)`, `allowsFullHeightLayout`, `titlebarSeparatorStyle`, `minimumThickness`, `maximumThickness`, `canCollapse`, `canCollapseFromWindowResize`, `holdingPriority`, animated `isCollapsed`, `isSpringLoaded`, `behavior`, `automaticallyAdjustsSafeAreaInsets`, `addTopAlignedAccessoryViewController(_:)`, `addBottomAlignedAccessoryViewController(_:)`; `NSSplitViewItemAccessoryViewController.automaticallyAppliesContentInsets`, `isHidden`, `preferredScrollEdgeEffectStyle` (`.hard`, `.automatic`, `.soft`); `NSTitlebarAccessoryViewController.preferredScrollEdgeEffectStyle` | 10.11 to 11.0; accessories and `automaticallyAdjustsSafeAreaInsets` 26.0; scroll edge styles 26.1 | 2.9.8, 2.9.10, 2.9.12, 3.3.3 |
 | Glass | `NSGlassEffectView` (`contentView`, `cornerRadius`, `style` `.regular` and `.clear`, `tintColor` read only to assert nil, `effectIsInteractive`); `NSGlassEffectContainerView()` with `spacing` and `contentView`; `NSButton.bezelStyle = .glass`, `borderShape` (`.capsule`, `.circle`), `controlSize` (`.large`, `.extraLarge`, `.small`, `.mini`), `tintProminence` (`.primary`, `.secondary`, `.none`), `bezelColor`, `contentTintColor`, `hasDestructiveAction`, `isBordered`, `setButtonType(.radio)`; `NSSegmentedControl.role = .tabs`, `segmentStyle`, `borderShape`; `NSSlider.tintProminence`; `NSSearchField.borderShape` | 26.0; `effectIsInteractive` and `NSSegmentedControl.role` 27.0 | 2.9.2, 2.9.7, [C35], [C51], [C55], [C60], [C62] |
 | Corners | overriding the get-only `NSView.cornerConfiguration` with `NSViewCornerConfiguration.corners(topLeftRadius:topRightRadius:bottomLeftRadius:bottomRightRadius:)`, `.capsule`, `.uniformCorners(radius:)`; `NSViewCornerRadius.fixed(_:)`, `.containerConcentric`, `.containerConcentric(_:)`; `effectiveCornerRadii` (`NSViewCornerRadii.bottomRight`); `viewDidChangeEffectiveCornerRadii()`; `invalidateCornerConfiguration()`; `CALayer.cornerCurve = .continuous` | 27.0; `cornerCurve` 10.15 | 2.4, 2.9.6, [C30] |
@@ -19521,7 +19540,7 @@ Availability, in Fabric's terms (`Package.swift` sets macOS 26): 26.0 symbols ne
 | Lists | `NSOutlineView.style = .plain`, `backgroundColor = .clear`, `rowSizeStyle`, `effectiveRowSizeStyle`, `usesAutomaticRowHeights`, `floatsGroupRows`, `refusesFirstResponder`, `noteHeightOfRows(withIndexesChanged:)`, `rowActionsVisible`; delegate `outlineView(_:heightOfRowByItem:)`, `outlineView(_:rowViewForItem:)`; `NSTableViewDelegate.tableView(_:rowActionsForRow:edge:)`; `NSTableViewRowAction(style:title:handler:)` with `image` and `backgroundColor`; `NSTableRowView` overriding `drawSelection(in:)`, reading `isEmphasized` and `interiorBackgroundStyle`; `NSScrollView.drawsBackground`; `NSClipView.postsBoundsChangedNotifications`; `NSView.boundsDidChangeNotification`; `NSTrackingArea` with `[.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect]` | 10.x to 11.0 | 2.9.5, 3.4, [C34], [C40] |
 | Menus, popovers, alerts, controls | `NSMenu(title:)`, `presentationStyle = .palette`, `selectionMode`, `selectedItems`; `NSMenuItem.keyEquivalentModifierMask`, `image`, `preferredImageVisibility = .visible`, `subtitle`, `badge` (`NSMenuItemBadge(count:)`), `sectionHeader(title:)`, `.separator()`; `NSPopover.behavior = .transient`, `contentViewController`, `show(relativeTo:of:preferredEdge:)`; `NSAlert.showsSuppressionButton`, `addButton(withTitle:)`, `beginSheetModal(for:completionHandler:)`; `NSTextView`; `NSTextField(labelWithString:)`, `maximumNumberOfLines`, `lineBreakMode`, `placeholderAttributedString`, `focusRingType`, `toolTip`; `NSTokenField.tokenStyle = .rounded`; `NSProgressIndicator.style = .bar`; `NSSwitch`; `NSDatePicker.datePickerStyle`; `NSPopUpButton`; `NSOpenPanel`; `NSCursor.pointingHand`; `NSSharingServicePicker` | 10.x to 14.0; `preferredImageVisibility` 27.0 | [D54], [C50], [C65] to [C69], 3.29, 3.30 |
 | Accessibility and settings | `NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency`, `...IncreaseContrast`, `...ReduceMotion`, `...DifferentiateWithoutColor`; `NSWorkspace.accessibilityDisplayOptionsDidChangeNotification`; `NSWorkspace.icon(for:)`, `open(_:)`; `setAccessibilityRole(.tabGroup)`, `setAccessibilityLabel(_:)`, `setAccessibilityCustomActions(_:)` with `NSAccessibilityCustomAction(name:handler:)`; `NSAccessibility.post(element:notification: .layoutChanged)`; `registerForDraggedTypes(_:)` | 10.x to 11.0 | 2.1 `DisplayOptions`, 2.9.9, 3.0, 3.7.3 |
-| Type, colour, symbols | `NSFont.systemFont(ofSize:weight:)` with `.heavy`, `.bold`, `.semibold`; `monospacedSystemFont(ofSize:weight:)`; `monospacedDigitSystemFont(ofSize:weight:)`; `preferredFont(forTextStyle:)`; `NSFontDescriptor.withDesign(.rounded)`; `NSAttributedString.Key.tracking` and `.kern`; `NSColor(name:dynamicProvider:)`; `labelColor`, `secondaryLabelColor`, `tertiaryLabelColor`, `quaternaryLabelColor`, `separatorColor`, `textBackgroundColor`, `controlAccentColor`, `linkColor`, `placeholderTextColor`, `systemRed`, `systemGreen`, `systemBlue`, `systemIndigo`, `quaternarySystemFill`, `findHighlightColor`, `unemphasizedSelectedContentBackgroundColor`, `selectedContentBackgroundColor`; `NSImage(systemSymbolName:accessibilityDescription:)`, `withSymbolConfiguration(_:)`; `NSImage.SymbolConfiguration(pointSize:weight:scale:)`, `(paletteColors:)`, `(colorRenderingMode: .gradient)`, `applying(_:)`; `NSImage(symbolName:bundle:variableValue:)` for the three custom symbols | 10.x to 13.0; `tracking` 11.0; `colorRenderingMode` 26.0 | 2.1, 2.2, 2.6, 2.8 |
+| Type, colour, symbols | `NSFont.systemFont(ofSize:weight:)` with `.heavy`, `.bold`, `.semibold`; `monospacedSystemFont(ofSize:weight:)`; `monospacedDigitSystemFont(ofSize:weight:)`; `preferredFont(forTextStyle:)`; `NSFontDescriptor.withDesign(.rounded)`; `NSAttributedString.Key.tracking` and `.kern`; `NSColor(name:dynamicProvider:)`; `labelColor`, `secondaryLabelColor`, `tertiaryLabelColor`, `quaternaryLabelColor`, `separatorColor`, `textBackgroundColor`, `controlAccentColor`, `linkColor`, `placeholderTextColor`, `systemRed`, `systemGreen`, `systemBlue`, `systemIndigo`, `quaternarySystemFill`, `findHighlightColor`, `unemphasizedSelectedContentBackgroundColor`, `selectedContentBackgroundColor`; `NSImage(systemSymbolName:accessibilityDescription:)`, `withSymbolConfiguration(_:)`; `NSImage.SymbolConfiguration(pointSize:weight:scale:)`, `(paletteColors:)`, `(colorRenderingMode: .gradient)`, `applying(_:)`; `NSImage(symbolName:bundle:variableValue:)` for the four custom symbols | 10.x to 13.0; `tracking` 11.0; `colorRenderingMode` 26.0 | 2.1, 2.2, 2.6, 2.8 |
 | Layers and motion | `CAGradientLayer.type` (`.axial`, `.radial`) with a `mask`; `CAShapeLayer` with `NSBezierPath.cgPath`; `CALayer.shadowPath`, `animationKeys()`; `CASpringAnimation` (`mass`, `stiffness`, `damping`, `settlingDuration`); `CAKeyframeAnimation`; `CATransaction.setDisableActions(_:)`; `NSView.displayLink(target:selector:)` | 10.x to 14.0 | 2.9.6, 2.10, `MotionRecorder` |
 | Offscreen rendering | `cacheDisplay(in:to:)`; `CIContext.createCGImage(_:from:format:colorSpace:)` and `NSBitmapImageRep(cgImage:)` for the explicit sRGB bitmap (CR-W13-54), `representation(using: .png, properties:)`; `NSEvent.enterExitEvent(with:location:modifierFlags:timestamp:windowNumber:context:eventNumber:trackingNumber:userData:)` with `mouseEntered(with:)` | 10.x | 5.4 |
 | On-screen capture (tests only) | `SCShareableContent.excludingDesktopWindows(_:onScreenWindowsOnly:)`; `SCContentFilter(desktopIndependentWindow:)`; `SCStreamConfiguration` `width`, `height`; `SCScreenshotManager.captureImage(contentFilter:configuration:)` | 14.0 | 2.9.11 `GlassScreenCheck` |
@@ -19587,12 +19606,14 @@ SwiftUI `MeshGradient` (2.9.4 draws the field with Core Graphics instead), `Mate
   `NSImage(systemSymbolName:accessibilityDescription:)`, and so does every symbol named elsewhere in revision 3 and
   in DIR §14.
 - `shield.dotted` does not exist, which is why 2.8 draws the custom `fabric.shield.dotted` for a message waiting for
-  its keys. The three custom symbols (`fabric.face.smiling.badge.plus`, `fabric.slash.square`,
+  its keys. The four custom symbols (`fabric.face.smiling`, `fabric.face.smiling.badge.plus`, `fabric.slash.square`,
   `fabric.shield.dotted`) are not system symbols; they load from Fabric's asset catalogue through
-  `NSImage(symbolName:bundle:variableValue:)` (typechecked), and `SymbolAudit` checks them against 2.8's three
+  `NSImage(symbolName:bundle:variableValue:)` (typechecked), the app's own `Assets.car` in the bundle and FabricUI's
+  resource bundle beside a test runner (ES 1.12 step 4, CR-W14-55), and `SymbolAudit` checks them against 2.8's four
   custom names.
-- 2.8 records that on macOS 27 `face.smiling` draws the solid disc and `face.smiling.inverse` the outline face, and
-  which one each use takes.
+- On macOS 27 `face.smiling` draws the outline face in light and a solid disc in dark, and `face.smiling.inverse` the
+  reverse (rendered in both appearances 2026-11-02). 2.8 therefore draws the emoji face as the custom
+  `fabric.face.smiling` and builds Add Reaction from it, so both keep one shape in every appearance (CR-W14-55).
 - `SymbolAudit`'s `sdkNames` map keeps resolving revision 2's renamed names (`mic.fill` is `microphone.fill`) for the
   calls window.
 

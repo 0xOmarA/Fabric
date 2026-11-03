@@ -28,7 +28,7 @@ FabricTestStore -> FabricStoreTests  # StoreTemplateEquivalenceTests and the cra
 # Python peers, by folder: the areas that start them or send their ext_<owner>_ commands, and the harness folders
 # that do it for them.
 Tests/Peers/ -> @FabricTestHarness/Environment  # HarnessEnvironment locates the peers folder
-Tests/Peers/EI/ -> FabricIntegrationTests/Backup FabricIntegrationTests/E2EECore FabricIntegrationTests/Encryption FabricIntegrationTests/IdentityOperations FabricIntegrationTests/Notify FabricIntegrationTests/SyncEngine FabricIntegrationTests/Verification FabricInteropTests/Crypto FabricRuntimeTests FabricSystemTests/Backbone FabricSystemTests/EI FabricSystemTests/PN @FabricTestHarness/Design  # identity drivers, the vodozemac oracle and ext_ei_ commands
+Tests/Peers/EI/ -> FabricIntegrationTests/Backup FabricIntegrationTests/E2EECore FabricIntegrationTests/Encryption FabricIntegrationTests/IdentityOperations FabricIntegrationTests/Notify FabricIntegrationTests/SyncEngine FabricIntegrationTests/Verification FabricInteropTests/Backup FabricInteropTests/Crypto FabricRuntimeTests FabricSystemTests/Backbone FabricSystemTests/EI FabricSystemTests/PN @FabricTestHarness/Design  # identity drivers, the vodozemac oracle and ext_ei_ commands
 Tests/Peers/calls/ -> FabricCallMediaTests FabricSystemTests/AppRole  # the aiortc call peer and its frame code
 Tests/Peers/design/ -> @FabricTestHarness/Design  # ext_design_ commands of the design corpus
 Tests/Peers/mcp/ -> @FabricTestHarness/AgentAccess  # the MCP client peer
@@ -47,7 +47,7 @@ Tests/Fixtures/spec/ -> FabricAPITests  # SpecFixtures reads the checked-in spec
 Tests/Fixtures/unicode/ -> FabricSyncTests  # ReactionKeyTests reads emoji-variation-sequences.txt
 Tests/FabricStoreTests/Fixtures/ -> FabricRuntimeTests FabricSyncTests  # schema fixtures shared with the runtime and sync tests
 Tests/FabricDesignTests/Fixtures/ -> FabricUITests/Design  # ReferenceMeasurementTests reads ReferenceMeasurements.json
-Localization/ -> FabricStringsTests  # the strings tests check en.strings against the generated catalogue
+Localization/ -> FabricStringsTests FabricUITests/Design  # the strings tests check en.strings against the generated catalogue; ThemeTests reads en.strings to prove no theme choice exists
 Packaging/ -> FabricToolingTests FabricSystemTests/Backbone FabricPlatformChecks  # bundle templates, icons and the agent plist
 Packaging/Sounds/ -> FabricUITests/Media FabricAppRoleTests  # MediaPlaybackCheckTests and SelfTestTests decode the bundled ring sound (CR-W12-88)
 scripts/bench.sh -> FabricBenchTests FabricTestScratchTests  # bench tests and the scratch facility's bench folder test
@@ -62,6 +62,7 @@ scripts/test.sh -> FabricAccountTests FabricTestScratchTests  # SignedBundleLaun
 Sources/Fabric/main.swift -> FabricToolingTests  # ManifestTests and AgentRoleManifestTests read the role dispatch
 Sources/FabricTestDriver/Channel/DriverProtocol.swift -> FabricToolingTests  # DriverProtocolCopyTests compares it with the platform copy
 Tests/Platform/Support/DriverProtocol.swift -> FabricToolingTests  # the platform checks' copy of the driver protocol
+Sources/FabricUI/Design/Symbols.xcassets/ -> FabricToolingTests  # AppIconCatalogTests compiles the custom symbols into the scratch app with bundle-app.sh (CR-W14-55)
 Sources/FabricAgentRole/ -> FabricAccountTests  # SealingKeyCreatorConstructionTests scans the agent role's sources
 
 # Paths nothing builds or reads, or that only opt-in, interface-driven runs use.

@@ -25,7 +25,7 @@ struct HealthBannerView: View {
             let content = BannerContent(banner)
             HStack(spacing: 12) {
                 Image(systemName: content.severity == .attention ? LegacyStyle.healthAttentionSymbol : LegacyStyle.healthWaitingSymbol)
-                    .foregroundStyle(Color(nsColor: content.severity == .attention ? LegacyStyle.healthAttentionColour : FabricColor.color(.secondaryLabel)))
+                    .foregroundStyle(Color(nsColor: content.severity == .attention ? LegacyStyle.healthAttentionColour : LegacyStyle.color(.secondaryLabel)))
                     .accessibilityHidden(true)
                 Text(BannerCopy.text(of: banner))
                     .fixedSize(horizontal: false, vertical: true)
