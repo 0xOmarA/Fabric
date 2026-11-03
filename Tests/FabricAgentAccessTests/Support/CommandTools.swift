@@ -1,5 +1,6 @@
 import FabricAPI
 import Foundation
+import Synchronization
 import FabricAccount
 import FabricAgentAccess
 import FabricCore
@@ -584,8 +585,9 @@ enum StalledRead: QueryTool {
     static let scope = ScopeRule<Input>.read
     static let effect = ToolEffect.readsLocalState
 
-    /// Waits until cancelled.
+    /// Signals its arrival, then waits until cancelled.
     static func run(_ input: Input, _ context: QueryContext) async throws(ToolError) -> Output {
+        Arrivals.shared.arrive()
         let pair = TrackedStream<Void>.makeStream()
         var waiting = pair.stream.makeAsyncIterator()
         _ = await waiting.next()
@@ -629,4 +631,63 @@ enum RouteProbe: CommandTool {
     static func outcome(of operation: FinishedOperation, _ context: OutcomeContext) async throws(ToolError) -> ProbeOutcome {
         ProbeOutcome(kind: OperationCode("none"), label: nil)
     }
+}
+
+/// Counts bodies that reached their wait, without holding them, so a test knows a call is inside its body before it
+/// moves the clock.
+final class Arrivals: Sendable {
+    /// The one counter.
+    static let shared = Arrivals()
+
+    /// The arrivals and the waiters for a count.
+    private let state = Mutex(ArrivalState())
+
+    /// One more arrival; wakes the waiters it satisfies.
+    func arrive() {
+        let ready = state.withLock { state -> [CheckedContinuation<Void, Never>] in
+            state.count += 1
+            let count = state.count
+            let ready = state.waiters.filter { $0.count <= count }.map(\.resume)
+            state.waiters.removeAll { $0.count <= count }
+            return ready
+        }
+        ready.forEach { $0.resume() }
+    }
+
+    /// Returns once `count` arrivals happened in all.
+    func reached(_ count: Int) async {
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            let now = state.withLock { state -> Bool in
+                guard state.count < count else {
+                    return true
+                }
+                state.waiters.append(ArrivalWaiter(count: count, resume: continuation))
+                return false
+            }
+            if now {
+                continuation.resume()
+            }
+        }
+    }
+
+    /// The arrivals so far.
+    var count: Int {
+        state.withLock { $0.count }
+    }
+}
+
+/// The state of `Arrivals`.
+private struct ArrivalState {
+    /// Arrivals so far.
+    var count = 0
+    /// Waiters for a count.
+    var waiters: [ArrivalWaiter] = []
+}
+
+/// One waiter for a number of arrivals.
+private struct ArrivalWaiter {
+    /// The count.
+    let count: Int
+    /// Its continuation.
+    let resume: CheckedContinuation<Void, Never>
 }

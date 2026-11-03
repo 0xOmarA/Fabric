@@ -76,15 +76,17 @@ struct PageTests {
         await world.finish()
     }
 
-    /// A cursor used by another client, with other filters, or with one character changed is `cursor_invalid`,
-    /// never another page.
-    @Test func cursorOfAnotherClientOrFiltersOrTamperedIsInvalid() async throws {
+    /// A cursor used by another client, with other filters, or with one character of its ciphertext changed is
+    /// `cursor_invalid`, never another page. The changed character is the ninth, inside the ciphertext: the last
+    /// character of base64url may carry spare bits a decoder drops, so changing it may change nothing.
+    @Test func cursorOfAnotherClientOrFiltersOrChangedCiphertextIsInvalid() async throws {
         // Arrange
         let world = CommandWorld()
         let server = try Self.server(world)
         let first = await server.callTool(try AccessWorld.call("number_pages", #"{"from":0,"count":10}"#), for: AccessWorld.peer())
         let cursor = try #require(Self.cursor(first))
-        let tampered = String(cursor.dropLast()) + (cursor.hasSuffix("A") ? "B" : "A")
+        let position = cursor.index(cursor.startIndex, offsetBy: 8)
+        let tampered = String(cursor[..<position]) + (cursor[position] == "A" ? "B" : "A") + String(cursor[cursor.index(after: position)...])
 
         // Act
         let codes = [

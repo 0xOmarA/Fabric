@@ -54,7 +54,7 @@ struct FollowUpTests {
         let waiting = try AccessWorld.call("probe_converse", #"{"plan":"acts_converse","label":"a","wait_seconds":3}"#)
 
         // Act
-        let call = Task { await server.callTool(waiting, for: AccessWorld.peer()) }
+        let call = world.time.activity.root("test.call") { await server.callTool(waiting, for: AccessWorld.peer()) }
         await world.alice.subscribers(atLeast: 1)
         await world.time.settle()
         let id = try #require(world.alice.submitted.first?.id)

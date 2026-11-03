@@ -135,8 +135,10 @@ struct DispatchOrderTests {
         let stalled = try AccessWorld.call("stalled_read", "{}")
 
         // Act
-        let call = Task { await server.callTool(stalled, for: AccessWorld.peer()) }
-        _ = await time.continuous.sleepers(atLeast: 2)
+        let arrived = Arrivals.shared.count
+        let call = time.activity.root("test.call") { await server.callTool(stalled, for: AccessWorld.peer()) }
+        await Arrivals.shared.reached(arrived + 1)
+        await time.settle()
         await time.advance(by: .seconds(20))
         let outcome = await call.value
 
