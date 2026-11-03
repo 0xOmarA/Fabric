@@ -166,7 +166,7 @@ and tested where 4.4 exercises it.
 | Fabric (11, executable, PN) | `main.swift` role dispatch | | Exactly the canonical dispatch of backbone 1.4.1: `LaunchRole.select(CommandLine.arguments)` before any other work; the agent argument calls `AgentRole.run()`, no role argument calls `AppRole.run()` (`FabricAppRole`, level 10, ES), and any other role-like argument exits with `EX_USAGE` and a `fault` log, so a plist and parser that disagree fail loudly at launch instead of starting a UI from launchd (backbone G8, L15, BB-A32; 1.2.5; round 3: R3-NOTIFICATIONS-02). |
 | FabricPlatformProbe (10, executable, test only) | wave-0 probes | | The platform probes that need code of their own (backbone 1.1), bundled only by the `platform` suite under the scratch identifier with its own `--platform-probe=<name>`; probes about the two roles start the production `Fabric` executable (0.3, 4.2). |
 | FabricTestDriver (10, executable, test only) | Accessibility driver | JSON lines | Drives macOS's own interface for the platform suite (banners, Notification Center, the permission prompt, System Settings, Control Center, Dock and menu-bar presence) so PN-M1 to PN-M8 run unattended; its own bundle `build/Fabric Test Driver.app`, never part of `Fabric.app` (ES 1.13.7). |
-| FabricHost (10, test) | headless runtime in role `.app` or `.agent` | JSON lines | System tests (4.4). |
+| FabricHost (11, test) and FabricHostKit (10, test support) | headless runtime in role `.app` or `.agent` | JSON lines | System tests (4.4). The executable holds only its entry point; the host is the library FabricHostKit, so an in-process rig composes the same host (backbone 1.1, CR-W13-102). |
 | `scripts/bundle.sh` | bundle assembly | script | Layout, plists, build ID, sound, signing with the Apple Development identity (1.2.1, 1.2.2). |
 
 ### 1.2 Bundle, registration and the agent process
@@ -3471,7 +3471,12 @@ one real-time smoke test per role; it refuses `--clock-epoch`,
 `--machine-slept`, `advanceClock`, `clock` and `settle`. Every task of the host
 but the control reader and the `SIGTERM` wait is a tracked task, so the host's
 quiescence covers the runtime, the reporter, the receipt gate, the standing and
-the relay. `--signals relay` writes each signal the host posts as an event
+the relay. The host is FabricHostKit's `HostMember` on the process's
+`HostPlatform` (its own pid and instance, `HostSignals`, the process-table
+holder probe, standard input and `SIGTERM` as its lifeline); an in-process rig
+composes members on platforms of its own, each with its own pid and instance in
+the holder records, stores and signals it writes, whose runs return instead of
+exiting (backbone CR-W13-102). `--signals relay` writes each signal the host posts as an event
 `{"event": "signal", "data": {"signal": code, "account": key}}` and takes the
 other hosts' signals as `signal` lines, which the harness carries between the
 hosts of a root, so a signal reaches a host when the test's timeline delivers it;

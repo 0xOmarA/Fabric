@@ -4597,9 +4597,9 @@ try await MCPScenario.with(owner: .app, era: .modern, fixtures: .off) { kit in
   19.4 adds no world role.
 - Tests send raw JSON and read `structuredContent` as `JSONView`; they never use the production `Input` and `Output`
   types, so the wire contract agents see is what the tests pin.
-- `FabricHost` gains (CR-W12-48), in `Sources/FabricHost/Launch/HostOptions.swift` (options),
-  `Sources/FabricHost/Control/ControlRequest.swift` and `HostController.swift` (control lines) and
-  `Sources/FabricHost/Probes/HostProbe.swift` and `ProbeQueries.swift` (probes), each package of the chain adding its
+- `FabricHost` gains (CR-W12-48), in `Sources/FabricHostKit/Launch/HostOptions.swift` (options),
+  `Sources/FabricHostKit/Control/ControlRequest.swift` and `HostController.swift` (control lines) and
+  `Sources/FabricHostKit/Probes/HostProbe.swift` and `ProbeQueries.swift` (probes), each package of the chain adding its
   own named part (PLAN 0): W12.10 the `--mcp-relay` mode and the protocol-only host mode over a fake `MCPHandler`,
   which `sdkSpeaksToTheProtocolLayerInBothEras` runs against; W12.11 the probes `agentOperations`, `servingPlan`,
   `arrivalJournal` and `parkedAgentWork` and the test-only control line `setAccessDemand {accounts}`, which feeds
@@ -5240,7 +5240,7 @@ BB 1.7 gains these rows (CR-W12-55); `scripts/lint.sh` runs them with the others
 | AA-L2 Reveal | No `reveal` call in `Sources/FabricAgentAccess/Tools/`; `Sources/FabricAgentAccess/Wire/TextValues.swift` is the only agent-access file on `scripts/reveal-allowlist.txt`. |
 | AA-L3 Tool text | Tool titles and descriptions are `StaticString` literals with no interpolation; descriptions are at most 1,200 characters. |
 | AA-L4 Descriptors only | `Tests/FabricSystemTests/AgentAccess/` uses from `FabricAgentAccess` only the descriptor types (`ToolDescriptor`, `EventKindDescriptor`, `ResourceDescriptor`, `GateFact`), so the generic tests never build the server. |
-| AA-L5 One composition | Only `AgentAccess.compose` constructs `AccessServer`; `AgentRole.swift` and `HostProcess.swift` reach it only through that call. |
+| AA-L5 One composition | Only `AgentAccess.compose` constructs `AccessServer`; `AgentRole.swift` and the test host's `HostMember.swift` (FabricHostKit, BB CR-W13-102) reach it only through that call. |
 | AA-L6 Consent and grants | No file of `FabricAgentAccess`, `FabricAgentRole` or `FabricPlatform/AgentAccess` names `AccessGrantWriter` or `StepConsentSubmitter`, or writes the grant anchor; the only agent-access file on `scripts/consent-allowlist.txt` is `Sources/FabricRuntime/AgentAccess/AppSide/StepConsentSubmitter.swift`, constructible only from the app role's `AccessGrantWriter` (4.7). |
 | AA-L7 Engine seam | `Sources/FabricAgentAccess/Tools/` and `Events/Kinds/` name no `DatabaseReader`, SQL string or store row type, and construct no `VisibleRoom`; they reach the engine only through `AccountReads`, `DirectoryReads`, `DeviceReads` and `CommandDrafts` (6.0). |
 | AA-L8 Generated indexes | `Sources/FabricAgentAccess/Catalog/Generated/ProductionCatalogIndex.swift` equals what `scripts/generate-catalog-index.sh` writes from `Tools/`, `Events/Kinds/` and `Resources/Production/` (5.8), and `Tests/FabricSystemTests/AgentAccess/Support/Generated/ToolCaseIndex.swift` equals what `scripts/generate-tool-case-index.sh` writes from the scenario files' `ToolCase` and `LeakProbeProvider` declarations (17.5). |
