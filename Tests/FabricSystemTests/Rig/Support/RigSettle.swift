@@ -53,6 +53,19 @@ struct RigSettleReading: Sendable, Equatable {
     let quiescences: Int
     /// Whether it is settled now.
     let state: RigParticipantState
+
+    /// `quiescences` and `state` as given.
+    init(quiescences: Int, state: RigParticipantState) {
+        self.quiescences = quiescences
+        self.state = state
+    }
+
+    /// The reading of an activity whose settled state is the condition `activity` was read for; an untracked activity
+    /// (`nil`) counts nothing and is settled.
+    init(_ activity: ActivityReading?) {
+        quiescences = activity?.quiescences ?? 0
+        state = (activity?.condition ?? .holds) == .holds ? .settled : .active
+    }
 }
 
 /// Whether a participant is settled.
@@ -78,11 +91,10 @@ struct RigMemberSettling: RigSettleParticipant {
         await time.activity.quiescent(waitingOnlyOn: HostQuiescence.outsideWaits)
     }
 
-    /// The member's activity now.
+    /// The member's activity now, read without its labels (`Activity.reading(_:)`): a whole settle reads every member
+    /// after each wake.
     var reading: RigSettleReading {
-        let snapshot = time.activity.snapshot
-        let settled = (snapshot?.busy ?? 0) == 0 && (snapshot?.external.allSatisfy(HostQuiescence.outsideWaits.contains) ?? true)
-        return RigSettleReading(quiescences: snapshot?.quiescences ?? 0, state: settled ? .settled : .active)
+        RigSettleReading(time.activity.reading(.quiescentWaitingOnlyOn(HostQuiescence.outsideWaits)))
     }
 }
 
@@ -97,9 +109,8 @@ struct RigServerSettling: RigSettleParticipant {
         return .reached
     }
 
-    /// The server's activity now.
+    /// The server's activity now, read without its labels.
     var reading: RigSettleReading {
-        let snapshot = time.activity.snapshot
-        return RigSettleReading(quiescences: snapshot?.quiescences ?? 0, state: (snapshot?.busy ?? 0) == 0 ? .settled : .active)
+        RigSettleReading(time.activity.reading(.quiescent))
     }
 }
