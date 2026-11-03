@@ -1,53 +1,56 @@
 package import QuartzCore
 
-/// The transcript's text size: Messages' seven steps [M 45a] with the middle one as the default (DESIGN.md D36).
+/// The transcript's text size: seven steps with the 14 pt body in the middle (DESIGN.md 2.1, D36 revised for the
+/// 14 pt body).
 ///
-/// Settings > General > Text size and ⌘+ / ⌘− move it one step. It scales the transcript, the composer and the reply
-/// overlay only (every token marked "× s" in DESIGN.md 2.2 and 2.3); the sidebar, the toolbar and the panels keep their
-/// sizes. Each step is named by the body size it gives, so no step can be a number between two steps.
+/// Settings > General > Text size and View > Bigger (⌘+), Smaller (⌘−) and Actual Size set it. It scales the message
+/// rows of the conversation card, the right card, the Pins tab and the search preview, the composers, the inline
+/// editor and the join and replacement bars (every role and token marked "× s" in 2.2 and 2.3); the rail, the list
+/// pane, the toolbar, card headers, menus, sheets and forms keep their sizes. Each step is named by its body size, so
+/// no step can lie between two.
 ///
 /// ```swift
-/// let font = FabricFont.font(.bubbleBody, scale: .size16)     // 16 pt body
-/// let larger = TranscriptScale.standard.larger                // .size16
+/// let font = FabricFont.font(.messageBody, scale: .size17)   // 17 pt body
+/// let larger = TranscriptScale.standard.larger               // .size17
 /// ```
 nonisolated package enum TranscriptScale: Int, CaseIterable, Sendable, Comparable {
-    /// Body text at 10 pt.
-    case size10
     /// Body text at 11 pt.
     case size11
     /// Body text at 12 pt.
     case size12
-    /// Body text at 13 pt, Messages' default.
+    /// Body text at 13 pt.
     case size13
-    /// Body text at 16 pt.
-    case size16
-    /// Body text at 20 pt.
-    case size20
-    /// Body text at 26 pt (200 percent, WCAG 1.4.4).
-    case size26
+    /// Body text at 14 pt, the default.
+    case size14
+    /// Body text at 17 pt.
+    case size17
+    /// Body text at 21 pt.
+    case size21
+    /// Body text at 28 pt: 200 percent, WCAG 1.4.4.
+    case size28
 
-    /// The default step, the middle of the seven.
-    package static let standard = TranscriptScale.size13
+    /// The default step, the fourth of seven.
+    package static let standard = TranscriptScale.size14
 
     /// The body text size of this step in points.
     package var bodyPointSize: CGFloat {
         switch self {
-        case .size10: 10
         case .size11: 11
         case .size12: 12
         case .size13: 13
-        case .size16: 16
-        case .size20: 20
-        case .size26: 26
+        case .size14: 14
+        case .size17: 17
+        case .size21: 21
+        case .size28: 28
         }
     }
 
-    /// The factor `s` every "× s" token is multiplied by: the body size over the default body size.
+    /// The factor every "× s" token is multiplied by: the body size over 14 (0.79 to exactly 2.0).
     package var factor: CGFloat {
         bodyPointSize / TranscriptScale.standard.bodyPointSize
     }
 
-    /// The next larger step (⌘+), or nothing at the largest.
+    /// The next larger step (⌘+), or nothing at the largest, where ⌘+ stops.
     package var larger: TranscriptScale? {
         TranscriptScale(rawValue: rawValue &+ 1)
     }

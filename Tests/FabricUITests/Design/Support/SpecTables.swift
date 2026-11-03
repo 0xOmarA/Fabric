@@ -8,12 +8,11 @@ enum SpecTables {
         .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         .deletingLastPathComponent()
 
-    /// The spec's text, read once per process. The tokens these tests check are W14.1's, built to revision 2, so they
-    /// read revision 2's copy in `docs/archive/design-r2/` until W14.16 reworks them to revision 3 and points this back
-    /// at `docs/design/DESIGN.md` (DESIGN.md 4.3, CR-W14-38).
+    /// The spec's text, read once per process: revision 3's `docs/design/DESIGN.md`, which W14.16's tokens follow
+    /// (CR-W14-38 pointed these tests at revision 2's archived copy until then).
     private static let text = Result { () throws(SpecTableError) -> String in
         do {
-            return try String(contentsOf: repositoryRoot.appending(path: "docs/archive/design-r2/DESIGN.md"), encoding: .utf8)
+            return try String(contentsOf: repositoryRoot.appending(path: "docs/design/DESIGN.md"), encoding: .utf8)
         } catch {
             throw .unreadable(String(describing: error))
         }
@@ -21,6 +20,34 @@ enum SpecTables {
 
     /// The spec's lines, split once per process.
     private static let lines = text.map { $0.components(separatedBy: "\n") }
+
+    /// The rows of every table between the heading that starts with `heading` and the next heading of its level or
+    /// above, each row its cells with the surrounding spaces trimmed; each table's header and separator rows are left out.
+    static func tables(under heading: String) throws(SpecTableError) -> [[[String]]] {
+        let lines = try lines.get()
+        guard let start = lines.firstIndex(where: { $0.hasPrefix(heading) }) else {
+            throw .missingHeading(heading)
+        }
+        let level = heading.prefix { $0 == "#" }.count
+        var tables: [[[String]]] = []
+        var current: [[String]]?
+        for line in lines[(start + 1)...] {
+            let marks = line.prefix { $0 == "#" }
+            if !marks.isEmpty, marks.count <= level, line.dropFirst(marks.count).hasPrefix(" ") {
+                break
+            }
+            if line.hasPrefix("|") {
+                current = (current ?? []) + [cells(of: line)]
+            } else if let table = current {
+                tables.append(Array(table.dropFirst(2)))
+                current = nil
+            }
+        }
+        if let table = current {
+            tables.append(Array(table.dropFirst(2)))
+        }
+        return tables
+    }
 
     /// The rows of the first table under the heading that starts with `heading` (for example "### 2.3"), each row
     /// its cells with the surrounding spaces trimmed; the header and the separator row are left out.

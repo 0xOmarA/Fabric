@@ -3,7 +3,7 @@ package import AppKit
 /// The sidecar JSON beside a gallery render (DESIGN.md 5.4 step 6): the sheet's size, appearance, display options and
 /// scale, and for every cell its state and frame and every view in it with its class, frame, visibility, alpha, glass,
 /// layer colours in sRGB (and the colours a view draws itself, with their roles), text runs, accessibility role and
-/// label, and for bubbles the tail, selection, waiting state and fill stops.
+/// label, and for the field and the wash the theme, glow count and veil.
 nonisolated package struct GallerySidecar: Sendable, Codable, Equatable {
     /// The sheet's name.
     package let sheet: String
@@ -96,14 +96,18 @@ nonisolated package struct GallerySidecar: Sendable, Codable, Equatable {
         package let glass: String?
         /// Colours of the view's layers, `RRGGBBAA` in sRGB, each with the layer property it fills.
         package let colours: [String]
-        /// The text the view shows.
-        package let text: TextRun?
+        /// The text the view shows, one run per span of equal attributes, read from its attributed string so each
+        /// run's real font, size, weight and colour are recorded (rubric G8), not the field's default font.
+        package let text: [TextRun]
+        /// The role and resolved colour of a push button's `bezelColor` ("primaryGreen 007A5AFF"): offscreen the
+        /// system does not draw the tint, so this is where a render shows it (2.9.11).
+        package let bezel: String?
         /// The accessibility role.
         package let accessibilityRole: String?
         /// The accessibility label.
         package let accessibilityLabel: String?
-        /// For a bubble: its tail and its fill stops (top first).
-        package let bubble: Bubble?
+        /// For the field and the wash: the theme, the glow count and the veil (2.9.11).
+        package let field: FieldRecord?
     }
 
     /// A text run.
@@ -114,24 +118,30 @@ nonisolated package struct GallerySidecar: Sendable, Codable, Equatable {
         package let font: String
         /// The size in points.
         package let size: Double
+        /// The weight, as `NSFont.Weight`'s raw value (0 regular, 0.4 bold).
+        package let weight: Double
         /// The colour, `RRGGBBAA` in sRGB.
         package let colour: String
     }
 
-    /// A bubble's drawn state.
-    package struct Bubble: Sendable, Codable, Equatable {
-        /// The side.
-        package let side: String
-        /// The tail.
-        package let tail: String
-        /// Whether it is selected or pressed (`bubbleSelected`).
-        package let selection: String
-        /// Whether it is waiting (`bubblePending`); the view's `alpha` gives the opacity the waiting state applies.
-        package let waiting: String
-        /// The fill stops, top first, `RRGGBBAA` in sRGB.
-        package let fillStops: [String]
-        /// Whether the edge stroke shows.
-        package let edge: Bool
+    /// What the field or the wash drew (2.9.11's sidecar fields).
+    package struct FieldRecord: Sendable, Codable, Equatable {
+        /// The theme's name.
+        package let theme: String
+        /// How many lifts it drew.
+        package let glows: Int
+        /// Whether the inactive veil applied.
+        package let veil: Bool
+        /// Whether it drew the flat form.
+        package let flat: Bool
+
+        /// A record.
+        package init(theme: String, glows: Int, veil: Bool, flat: Bool) {
+            self.theme = theme
+            self.glows = glows
+            self.veil = veil
+            self.flat = flat
+        }
     }
 
     /// Every view in `view`'s tree, `view` included, framed in `root`.
@@ -146,25 +156,33 @@ nonisolated package struct GallerySidecar: Sendable, Codable, Equatable {
     @MainActor
     private static func collect(_ view: NSView, root: NSView, appearance: DesignAppearance, into found: inout [View]) {
         let layers = view.layer.map { [$0] + ($0.sublayers ?? []) } ?? []
-        let bubble = layers.lazy.compactMap { $0 as? BubbleLayer }.first.flatMap { layer -> Bubble? in
-            guard let style = layer.appliedStyle else {
-                return nil
-            }
-            return Bubble(
-                side: "\(style.side)", tail: "\(style.tail)", selection: "\(style.selection)", waiting: "\(style.waiting)",
-                fillStops: layer.fillStops.map { hex($0) }, edge: !layer.edge.isHidden)
-        }
         found.append(
             View(
                 className: String(describing: type(of: view)), frame: Frame(view.convert(view.bounds, to: root)),
                 hidden: view.isHiddenOrHasHiddenAncestor, alpha: Double(view.alphaValue),
                 glass: (view as? NSGlassEffectView).map { "\($0.style)" },
                 colours: layers.flatMap { colours(of: $0, appearance: appearance) } + drawnColours(of: view, appearance: appearance),
-                text: textRun(of: view, appearance: appearance), accessibilityRole: view.accessibilityRole()?.rawValue,
-                accessibilityLabel: view.accessibilityLabel(), bubble: bubble))
+                text: textRuns(of: view, appearance: appearance), bezel: bezel(of: view, appearance: appearance),
+                accessibilityRole: view.accessibilityRole()?.rawValue,
+                accessibilityLabel: view.accessibilityLabel(), field: fieldRecord(of: view)))
         for subview in view.subviews {
             collect(subview, root: root, appearance: appearance, into: &found)
         }
+    }
+
+    /// The field's or the wash's record.
+    @MainActor
+    private static func fieldRecord(of view: NSView) -> FieldRecord? {
+        let painter: FieldPainter
+        if let field = view as? FieldView {
+            painter = field.painter
+        } else if let wash = view as? ListWashView, let field = wash.field {
+            painter = field.painter
+        } else {
+            return nil
+        }
+        return FieldRecord(
+            theme: painter.theme.name, glows: painter.lifts.count, veil: painter.conditions.keyState == .notKey, flat: painter.conditions.drawsFlatForm)
     }
 
     /// The colours a layer fills or strokes with, each named by its property.
@@ -196,23 +214,63 @@ nonisolated package struct GallerySidecar: Sendable, Codable, Equatable {
             return []
         }
         return source.drawnColours.map { drawn in
-            "\(drawn.property) \(drawn.role.rawValue) " + hex(FabricColor.resolved(drawn.role, in: appearance))
+            "\(drawn.property) \(drawn.role.name) " + hex(FabricColor.resolved(drawn.role, in: appearance))
         }
     }
 
-    /// The text of a text field.
+    /// The text runs of a text field or a button's title: each run Core Text lays the attributed string out in, with
+    /// the font it draws (a fallback font for characters the chosen one lacks) and its colour, falling back to the
+    /// control's font and text colour where the string sets none.
     @MainActor
-    private static func textRun(of view: NSView, appearance: DesignAppearance) -> TextRun? {
-        guard let field = view as? NSTextField, let font = field.font else {
+    private static func textRuns(of view: NSView, appearance: DesignAppearance) -> [TextRun] {
+        let string: NSAttributedString
+        let defaultFont: NSFont?
+        let defaultColour: NSColor
+        switch view {
+        case let field as NSTextField:
+            string = field.attributedStringValue
+            defaultFont = field.font
+            defaultColour = field.textColor ?? FabricColor.color(.bodyText)
+        case let button as NSButton where !button.title.isEmpty:
+            string = button.attributedTitle
+            defaultFont = button.font
+            defaultColour = FabricColor.color(.bodyText)
+        default:
+            return []
+        }
+        let line = CTLineCreateWithAttributedString(string)
+        let runs = CTLineGetGlyphRuns(line) as? [CTRun] ?? []
+        return runs.compactMap { run in
+            let attributes = CTRunGetAttributes(run) as NSDictionary
+            guard let font = attributes[NSAttributedString.Key.font] as? NSFont ?? defaultFont else {
+                return nil
+            }
+            let range = CTRunGetStringRange(run)
+            let colour = attributes[NSAttributedString.Key.foregroundColor] as? NSColor ?? defaultColour
+            return TextRun(
+                string: string.attributedSubstring(from: NSRange(location: range.location, length: range.length)).string, font: font.fontName,
+                size: Double(font.pointSize), weight: Double(weight(of: font)), colour: hex(FabricColor.components(of: colour, in: appearance)))
+        }
+    }
+
+    /// A font's weight trait.
+    private static func weight(of font: NSFont) -> CGFloat {
+        let traits = font.fontDescriptor.object(forKey: .traits) as? [NSFontDescriptor.TraitKey: Any]
+        return traits?[.weight] as? CGFloat ?? 0
+    }
+
+    /// A tinted push button's bezel role and colour.
+    @MainActor
+    private static func bezel(of view: NSView, appearance: DesignAppearance) -> String? {
+        guard let button = view as? TintedPushButton else {
             return nil
         }
-        let colour = FabricColor.components(of: field.textColor ?? FabricColor.color(.label), in: appearance)
-        return TextRun(string: field.stringValue, font: font.fontName, size: Double(font.pointSize), colour: hex(colour))
+        return button.bezelRole.rawValue + " " + hex(FabricColor.resolved(button.bezelRole, in: appearance))
     }
 
     /// `RRGGBBAA` of a colour, or nothing when it has no sRGB form (a pattern).
     private static func hex(_ colour: CGColor) -> String? {
-        guard let srgb = colour.converted(to: CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB(), intent: .defaultIntent, options: nil),
+        guard let srgb = colour.converted(to: SRGBValue.colourSpace, intent: .defaultIntent, options: nil),
             let parts = srgb.components, parts.count >= 4
         else {
             return nil
@@ -242,7 +300,7 @@ nonisolated package struct GalleryDrawnColour: Sendable, Hashable {
     /// What the colour paints.
     package let property: GalleryPaintedProperty
     /// The role resolved.
-    package let role: ColourRole
+    package let role: PaintRole
 }
 
 /// What a drawn colour paints.

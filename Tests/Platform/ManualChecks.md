@@ -16,15 +16,23 @@ because the manifest excludes it by that name.
 The driver is `build/Fabric Test Driver.app` (bundle identifier
 `app.fabric.mac.testdriver`), assembled by `scripts/bundle-test-driver.sh` and
 signed with the Apple Development identity of `Packaging/Identity.plist`.
-macOS keys the Accessibility grant to its designated requirement (identifier
-plus certificate, no cdhash), so it is given once and survives every rebuild:
+macOS keys the Accessibility and Screen Recording grants to its designated
+requirement (identifier plus certificate, no cdhash), so each is given once and
+survives every rebuild:
 
 1. Run `scripts/bundle-test-driver.sh` (or `scripts/test.sh platform --opt-in`,
    which builds it and stops with this instruction when the grant is missing).
-2. Open System Settings > Privacy & Security > Accessibility, click +, choose
-   `build/Fabric Test Driver.app` in the repository and switch "Fabric Test
-   Driver" on. (`open "build/Fabric Test Driver.app" --args
-   --request-accessibility` first makes macOS add the entry, switched off.)
+2. Run `open "build/Fabric Test Driver.app" --args --request-accessibility`,
+   which makes macOS list the driver and open System Settings > Privacy &
+   Security > Device Control and Data Access (macOS 27's Accessibility page);
+   switch "Fabric Test Driver" on (click + and choose the app if it is not
+   listed).
+3. For the glass checks (DESIGN.md 2.9.11): run `open "build/Fabric Test
+   Driver.app" --args --request-screen-recording` and switch Fabric Test Driver
+   on in Privacy & Security > Screen & System Audio Recording; if macOS offers
+   to quit and reopen the app, choose Later. The driver's status read confirms
+   both grants, and a run stops with the exact step when one is missing or the
+   screen is locked.
 
 Nothing else needs the owner: the scratch identifier's notification permission
 is answered by the driver, and every setting the driver changes (Do Not Disturb

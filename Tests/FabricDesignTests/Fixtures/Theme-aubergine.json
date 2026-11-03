@@ -1,0 +1,496 @@
+{
+  "name": "Aubergine",
+  "field": {
+    "base": {
+      "light": {
+        "angle": 100,
+        "stops": [
+          {
+            "colour": "#4A154B",
+            "location": 0
+          },
+          {
+            "colour": "#3F0E40",
+            "location": 0.7
+          },
+          {
+            "colour": "#3A0C3B",
+            "location": 1
+          }
+        ]
+      },
+      "dark": {
+        "angle": 180,
+        "stops": [
+          {
+            "colour": "#28062A",
+            "location": 0
+          },
+          {
+            "colour": "#260528",
+            "location": 1
+          }
+        ]
+      },
+      "lightIC": {
+        "angle": 100,
+        "stops": [
+          {
+            "colour": "#3F0E40",
+            "location": 0
+          },
+          {
+            "colour": "#3A0C3B",
+            "location": 1
+          }
+        ]
+      },
+      "darkIC": {
+        "angle": 100,
+        "stops": [
+          {
+            "colour": "#3A0E3F",
+            "location": 0
+          },
+          {
+            "colour": "#2C0830",
+            "location": 0.6
+          },
+          {
+            "colour": "#250427",
+            "location": 1
+          }
+        ]
+      }
+    },
+    "lifts": {
+      "light": [],
+      "dark": [
+        {
+          "centreX": 1440,
+          "centreY": 900,
+          "radiusX": 700,
+          "radiusY": 420,
+          "colour": "#3A0E3E",
+          "stops": [
+            {
+              "alpha": 0.85,
+              "location": 0
+            },
+            {
+              "alpha": 0,
+              "location": 0.8
+            }
+          ]
+        },
+        {
+          "centreX": 330,
+          "centreY": -40,
+          "radiusX": 800,
+          "radiusY": 760,
+          "colour": "#431249",
+          "stops": [
+            {
+              "alpha": 1,
+              "location": 0
+            },
+            {
+              "alpha": 0.7,
+              "location": 0.4
+            },
+            {
+              "alpha": 0.33,
+              "location": 0.7
+            },
+            {
+              "alpha": 0,
+              "location": 0.95
+            }
+          ]
+        }
+      ],
+      "lightIC": [],
+      "darkIC": []
+    },
+    "veil": {
+      "brightness": 0.9,
+      "saturation": 0.85
+    }
+  },
+  "colours": {
+    "railGlyph": {
+      "light": "#FFFFFF",
+      "dark": "#FBEFFF",
+      "lightIC": "#FFFFFF",
+      "darkIC": "#FFFFFF"
+    },
+    "railLabel": {
+      "light": "#FFFFFF",
+      "dark": "#FBEFFF 90%",
+      "lightIC": "#FFFFFF",
+      "darkIC": "#FFFFFF"
+    },
+    "railTileSelected": {
+      "light": "#FFFFFF 24%",
+      "dark": "#FFFFFF 22%",
+      "lightIC": "#FFFFFF 32%",
+      "darkIC": "#FFFFFF 26%"
+    },
+    "railTileSelectedEdge": {
+      "light": null,
+      "dark": null,
+      "lightIC": "#FFFFFF",
+      "darkIC": "#FFFFFF"
+    },
+    "railTileHover": {
+      "light": "#FFFFFF 14%",
+      "dark": "#FFFFFF 12%",
+      "lightIC": "#FFFFFF 20%",
+      "darkIC": "#FFFFFF 18%"
+    },
+    "railCreateFill": {
+      "light": "#FFFFFF 16%",
+      "dark": "#FFFFFF 14%",
+      "lightIC": "#FFFFFF 22%",
+      "darkIC": "#FFFFFF 20%"
+    },
+    "railHairline": {
+      "light": "#FFFFFF 26%",
+      "dark": "#FFFFFF 16%",
+      "lightIC": "#FFFFFF 50%",
+      "darkIC": "#FFFFFF 40%"
+    },
+    "railBadge": {
+      "light": "#EABEFB",
+      "dark": "#CC9ED6",
+      "lightIC": "#EABEFB",
+      "darkIC": "#CC9ED6"
+    },
+    "railBadgeText": {
+      "light": "#3B0537",
+      "dark": "#300338",
+      "lightIC": "#3B0537",
+      "darkIC": "#300338"
+    },
+    "railDot": {
+      "light": "#FFFFFF",
+      "dark": "#FBEFFF",
+      "lightIC": "#FFFFFF",
+      "darkIC": "#FBEFFF"
+    },
+    "railRing": {
+      "light": "#FFFFFF",
+      "dark": "#EDE3F0",
+      "lightIC": "#FFFFFF",
+      "darkIC": "#EDE3F0"
+    },
+    "accountTile": {
+      "light": "#FFFFFF 95%",
+      "dark": "#CFC9D1",
+      "lightIC": "#FFFFFF",
+      "darkIC": "#CFC9D1"
+    },
+    "accountTileText": {
+      "light": "#4A154B",
+      "dark": "#241027",
+      "lightIC": "#4A154B",
+      "darkIC": "#241027"
+    },
+    "railSkeleton": {
+      "light": "#FFFFFF 16%",
+      "dark": "#FFFFFF 10%",
+      "lightIC": "#FFFFFF 24%",
+      "darkIC": "#FFFFFF 16%"
+    },
+    "presenceOnTheme": {
+      "light": "#3DBB83",
+      "dark": "#3DBB83",
+      "lightIC": "#5FD39F",
+      "darkIC": "#5FD39F"
+    },
+    "presenceOnThemeOnSelected": {
+      "light": "#0A6E42",
+      "dark": "#3DBB83",
+      "lightIC": "#075A36",
+      "darkIC": "#5FD39F"
+    },
+    "listWashOpaque": {
+      "light": "#552557",
+      "dark": "#201024",
+      "lightIC": "#552557",
+      "darkIC": "#201024"
+    },
+    "listTextUnread": {
+      "light": "#FFFFFF",
+      "dark": "#FEF6FF",
+      "lightIC": "#FFFFFF",
+      "darkIC": "#FFFFFF"
+    },
+    "listText": {
+      "light": "#F7E0F9",
+      "dark": "#BFAFC4",
+      "lightIC": "#FAEBFB",
+      "darkIC": "#D3C6D8"
+    },
+    "listMeta": {
+      "light": "#E6C0EB",
+      "dark": "#B8A8BC",
+      "lightIC": "#F4DAF6",
+      "darkIC": "#CFC2D4"
+    },
+    "listHover": {
+      "light": "#FFFFFF 6%",
+      "dark": "#FFFFFF 5%",
+      "lightIC": "#FFFFFF 9%",
+      "darkIC": "#FFFFFF 8%"
+    },
+    "listSelected": {
+      "light": "#FAEDFF",
+      "dark": "#7D3886",
+      "lightIC": "#FFFFFF",
+      "darkIC": "#7D3886"
+    },
+    "listSelectedText": {
+      "light": "#2A0F2D",
+      "dark": "#FFFFFF",
+      "lightIC": "#2A0F2D",
+      "darkIC": "#FFFFFF"
+    },
+    "listSelectedInactive": {
+      "light": "#FFFFFF 16%",
+      "dark": "#3A2D3E",
+      "lightIC": "#FFFFFF 16%",
+      "darkIC": "#3A2D3E"
+    },
+    "listSelectedInactiveText": {
+      "light": "#FFFFFF",
+      "dark": "#E8DDEB",
+      "lightIC": "#FFFFFF",
+      "darkIC": "#FFFFFF"
+    },
+    "listSelectedEdge": {
+      "light": null,
+      "dark": null,
+      "lightIC": "#2A0F2D",
+      "darkIC": "#FFFFFF 90%"
+    },
+    "listFocusRing": {
+      "light": "#FFFFFF",
+      "dark": "#FBEFFF",
+      "lightIC": "#FFFFFF",
+      "darkIC": "#FFFFFF"
+    },
+    "listCountPill": {
+      "light": "#E9BCFA",
+      "dark": "#CDA1DB",
+      "lightIC": "#F0CCFC",
+      "darkIC": "#DDB8E8"
+    },
+    "listCountText": {
+      "light": "#3B0D48",
+      "dark": "#2E0E38",
+      "lightIC": "#3B0D48",
+      "darkIC": "#2E0E38"
+    },
+    "listTile": {
+      "light": "#FFFFFF 14%",
+      "dark": "#FFFFFF 8%",
+      "lightIC": "#FFFFFF 14%",
+      "darkIC": "#FFFFFF 8%"
+    },
+    "listTileEdge": {
+      "light": "#FFFFFF 18%",
+      "dark": "#80648C 25%",
+      "lightIC": "#FFFFFF 30%",
+      "darkIC": "#80648C 50%"
+    },
+    "listDropTarget": {
+      "light": "#FFFFFF 8%",
+      "dark": "#FFFFFF 8%",
+      "lightIC": "#FFFFFF 12%",
+      "darkIC": "#FFFFFF 12%"
+    },
+    "listSkeleton": {
+      "light": "#FFFFFF 8%",
+      "dark": "#FFFFFF 8%",
+      "lightIC": "#FFFFFF 12%",
+      "darkIC": "#FFFFFF 12%"
+    },
+    "listMentionPill": {
+      "light": "#FBE7A6",
+      "dark": "#F2B634 22%",
+      "lightIC": "#F5D46B",
+      "darkIC": "#F2B634 28%"
+    },
+    "listMentionText": {
+      "light": "#5A4300",
+      "dark": "#F2C94C",
+      "lightIC": "#3D2D00",
+      "darkIC": "#FFE6A6"
+    },
+    "listPresence": {
+      "light": "#3DBB83",
+      "dark": "#3DBB83",
+      "lightIC": "#5FD39F",
+      "darkIC": "#5FD39F"
+    },
+    "listPresenceOnSelected": {
+      "light": "#0A6E42",
+      "dark": "#3DBB83",
+      "lightIC": "#075A36",
+      "darkIC": "#5FD39F"
+    },
+    "listFailure": {
+      "light": "#FF6961",
+      "dark": "#FF6961",
+      "lightIC": "#FF8A80",
+      "darkIC": "#FF8A80"
+    },
+    "listFailureOnSelected": {
+      "light": "#BE1E2B",
+      "dark": "#FFFFFF",
+      "lightIC": "#A3121F",
+      "darkIC": "#FFFFFF"
+    },
+    "tabUnderline": {
+      "light": "#611F69",
+      "dark": "#DCD3E3",
+      "lightIC": "#4A154B",
+      "darkIC": "#F1ECF4"
+    },
+    "jumpFlashTint": {
+      "light": "#F6ECF9",
+      "dark": "#FFFFFF 6%",
+      "lightIC": "#EEDCF3",
+      "darkIC": "#FFFFFF 9%"
+    },
+    "jumpFlashBar": {
+      "light": "#8C3D98",
+      "dark": "#8A8D91",
+      "lightIC": "#6E2079",
+      "darkIC": "#B0B3B7"
+    }
+  },
+  "listWash": {
+    "light": {
+      "stops": [
+        {
+          "colour": "#502452 84%",
+          "location": 0
+        },
+        {
+          "colour": "#4E2250 86%",
+          "location": 0.5
+        },
+        {
+          "colour": "#4C1F4E 88%",
+          "location": 1
+        }
+      ]
+    },
+    "dark": {
+      "stops": [
+        {
+          "colour": "#1E1122 86%",
+          "location": 0
+        },
+        {
+          "colour": "#1C0F20 87%",
+          "location": 0.5
+        },
+        {
+          "colour": "#180D1C 89%",
+          "location": 1
+        }
+      ]
+    },
+    "lightIC": {
+      "opaque": "#552557"
+    },
+    "darkIC": {
+      "stops": [
+        {
+          "colour": "#1E1122 92%",
+          "location": 0
+        },
+        {
+          "colour": "#1C0F20 92%",
+          "location": 0.5
+        },
+        {
+          "colour": "#180D1C 92%",
+          "location": 1
+        }
+      ]
+    }
+  },
+  "listMuted": {
+    "light": 0.72,
+    "dark": 0.72,
+    "lightIC": 0.8,
+    "darkIC": 0.8
+  },
+  "driftLimits": {
+    "regions": [
+      {
+        "mode": "dark",
+        "region": "field",
+        "hueLower": 312,
+        "hueUpper": 330,
+        "chromaFloor": 0.02,
+        "lightnessMax": 0.31,
+        "chromaMax": 0.11
+      },
+      {
+        "mode": "dark",
+        "region": "listPane",
+        "hueLower": 312,
+        "hueUpper": 330,
+        "chromaFloor": 0.02,
+        "lightnessMax": 0.24,
+        "chromaMax": 0.06
+      },
+      {
+        "mode": "dark",
+        "region": "selectedRow",
+        "hueLower": 312,
+        "hueUpper": 330,
+        "chromaFloor": 0.02,
+        "lightnessMax": 0.47,
+        "chromaMax": 0.145
+      },
+      {
+        "mode": "light",
+        "region": "field",
+        "hueLower": 318,
+        "hueUpper": 334,
+        "chromaFloor": 0.02,
+        "lightnessMax": 0.33,
+        "chromaMax": 0.12
+      },
+      {
+        "mode": "light",
+        "region": "listPane",
+        "hueLower": 318,
+        "hueUpper": 334,
+        "chromaFloor": 0.02,
+        "lightnessMax": 0.4,
+        "chromaMax": 0.11
+      },
+      {
+        "mode": "light",
+        "region": "selectedRow",
+        "hueLower": 312,
+        "hueUpper": 334,
+        "chromaFloor": 0.02,
+        "chromaMax": 0.09
+      }
+    ],
+    "neutral": {
+      "chromaMax": 0.015,
+      "hueChroma": 0.005,
+      "hueLower": 220,
+      "hueUpper": 290
+    }
+  }
+}

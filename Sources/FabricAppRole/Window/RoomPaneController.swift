@@ -96,7 +96,7 @@ package final class RoomPaneController: NSViewController {
         composerScroll.borderType = .noBorder
         container.addSubview(composerScroll)
         status.alignment = .center
-        status.textColor = FabricColor.color(.secondaryLabel)
+        status.textColor = LegacyStyle.color(.secondaryLabel)
         status.setAccessibilityRole(.staticText)
         container.addSubview(status)
         view = container

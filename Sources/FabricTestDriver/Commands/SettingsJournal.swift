@@ -91,9 +91,35 @@ extension SettingValue {
         case (.notification(let app, let setting), .notification(let otherApp, let otherSetting)):
             app.bundleIdentifier == otherApp.bundleIdentifier && setting.kind == otherSetting.kind
         case (.focus, .focus): true
-        case (.loginItem, _), (.notification, _), (.focus, _): false
+        case (.display(let setting), .display(let other)): setting.kind == other.kind
+        case (.loginItem, _), (.notification, _), (.focus, _), (.display, _): false
         }
     }
+}
+
+/// The display setting without its value.
+extension DisplaySetting {
+    /// Which setting this is, without its value.
+    var kind: DisplaySettingKind {
+        switch self {
+        case .increaseContrast: .increaseContrast
+        case .reduceTransparency: .reduceTransparency
+        case .glassTint: .glassTint
+        case .sidebarIconSize: .sidebarIconSize
+        }
+    }
+}
+
+/// The display settings without their values.
+enum DisplaySettingKind: Equatable {
+    /// "Increase contrast".
+    case increaseContrast
+    /// "Reduce transparency".
+    case reduceTransparency
+    /// The Liquid Glass tint.
+    case glassTint
+    /// "Sidebar icon size".
+    case sidebarIconSize
 }
 
 /// The setting without its value.

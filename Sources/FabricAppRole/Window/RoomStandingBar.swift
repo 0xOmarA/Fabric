@@ -28,7 +28,7 @@ package final class RoomStandingBar: NSView {
         self.actions = actions
         super.init(frame: NSRect(x: 0, y: 0, width: 400, height: RoomPaneController.composerHeight))
         line.alignment = .center
-        line.textColor = FabricColor.color(.secondaryLabel)
+        line.textColor = LegacyStyle.color(.secondaryLabel)
         line.setAccessibilityRole(.staticText)
         acceptButton.target = self
         acceptButton.action = #selector(accept(_:))
