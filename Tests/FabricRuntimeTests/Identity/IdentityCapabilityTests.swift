@@ -68,8 +68,11 @@ struct IdentityCapabilityTests {
     }
 
     /// An email address validated at the identity server through the owner's session and bound with the window's
-    /// `edge.threePid` command reaches the homeserver's `/account/3pid/bind` with the identity server's sid and the
-    /// session's token, which the command never held.
+    /// `edge.threePid` command reaches the homeserver's `/account/3pid/bind` once, with the identity server's sid and
+    /// the session's token, which the command never held, and its intent succeeds. The test waits for the intent's end,
+    /// not for the request: the request comes before the end, so both are read once the intent ended. An account
+    /// operation's row is deleted in the transaction that records its success, so the end is `succeeded` when the row is
+    /// gone after the bind reached the double, which only the intent's run sends.
     @Test func ownerCompositionValidatesAndBindsAnEmail() async throws {
         // Arrange
         let identity = IdentityServerDouble(time: ManualTimeSource())
@@ -87,12 +90,16 @@ struct IdentityCapabilityTests {
         let confirmed = try await validation.submit(IdentityServerDouble.validationCode, for: opened, interaction: .none, trace: TraceID.random())
         let command = try Command(ThreePidCommand(.bind(opened.binding)), lane: .serial(.accountSecurity), origin: .ui)
         let receipt = try await runtime.submitter.submit(command)
-        let reached = try await Self.sentOrEnded(.bind3PID, intent: IntentID(receipt.id), owned: owned, identity: identity)
+        let ended = try await Self.end(of: IntentID(receipt.id), owned: owned) {
+            identity.requests.contains { $0.operation == .bind3PID }
+        }
         await owned.end()
 
         // Assert
-        let bind = try #require(identity.requests.first { $0.operation == .bind3PID })
-        #expect(reached == .sent)
+        let binds = identity.requests.filter { $0.operation == .bind3PID }
+        let bind = try #require(binds.first)
+        #expect(binds.count == 1)
+        #expect(ended == .succeeded)
         #expect(confirmed)
         #expect(
             try Bind3PIDRequest(json: JSONDocument.parse(Array(bind.body.utf8)).root)
@@ -100,39 +107,23 @@ struct IdentityCapabilityTests {
         #expect(!String(decoding: command.payload.encoded(), as: UTF8.self).contains("id-token"))
     }
 
-    /// Returns once the identity double received a request of `operation`, or the owner's intent `intent` ended or
-    /// parked without one: read now and after each commit of the account's owner, never on a clock, so an owner that
-    /// never sends ends the wait with the intent's state instead of hanging it.
-    private static func sentOrEnded(_ operation: OperationID, intent: IntentID, owned: OwnedAccount, identity: IdentityServerDouble)
-        async throws -> IntentReach
-    {
-        let runtime = try #require(await owned.runtime.coordinator.runtime(of: owned.account.key))
-        let readers = runtime.readers
-        let reach = await CommitWait.until(feed: runtime.feed) { () async -> IntentReach? in
-            if identity.requests.contains(where: { $0.operation == operation }) {
-                return .sent
-            }
-            let header = try? await readers.read { snapshot throws(StoreFailure) in try IntentRecords.header(of: intent, in: snapshot) }.value
-            guard case .some(.found(let row)) = header else {
-                return nil
-            }
-            switch row.state {
-            case .failed, .parked, .cancelled, .succeeded: return .ended(row.state)
-            case .pending, .awaitingObservation: return nil
-            }
-        }
-        return try #require(reach)
-    }
-
     /// The state the owner's intent `intent` ended or parked in: read now and after each commit of the account's owner,
-    /// never on a clock.
-    private static func end(of intent: IntentID, owned: OwnedAccount) async throws -> IntentState {
+    /// never on a clock. A kind that deletes its row in the transaction recording its success (an account operation's;
+    /// `IntentOutcome.removed`) passes `ranOnce`, a read of something only the intent's run makes: a row missing once
+    /// `ranOnce` held was imported before and is gone, and in these tests only its success deletes it, so it reads
+    /// `succeeded` (a failed, parked or cancelled row stays and reads as its state).
+    /// `ranOnce` is read before the row, so a row that is missing because it was not imported yet never reads as ended.
+    private static func end(of intent: IntentID, owned: OwnedAccount, ranOnce: @escaping @Sendable () -> Bool = { false }) async throws -> IntentState {
         let runtime = try #require(await owned.runtime.coordinator.runtime(of: owned.account.key))
         let readers = runtime.readers
         let state = await CommitWait.until(feed: runtime.feed) { () async -> IntentState? in
+            let ran = ranOnce()
             let header = try? await readers.read { snapshot throws(StoreFailure) in try IntentRecords.header(of: intent, in: snapshot) }.value
             guard case .some(.found(let row)) = header else {
-                return nil
+                guard ran, case .some(.noRow) = header else {
+                    return nil
+                }
+                return .succeeded
             }
             switch row.state {
             case .failed, .parked, .cancelled, .succeeded: return row.state
@@ -182,12 +173,4 @@ struct IdentityRouting: RequestSender {
         }
         return [.requestOpenIdToken, .inviteBy3PID, .inviteUser, .bind3PID].contains(operation)
     }
-}
-
-/// How far an owner's intent got: its request reached the server, or it ended or parked without it.
-enum IntentReach: Equatable {
-    /// The request arrived.
-    case sent
-    /// The intent reached this state first.
-    case ended(IntentState)
 }
