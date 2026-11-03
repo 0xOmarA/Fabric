@@ -11,12 +11,80 @@ import Testing
 /// ledger judges a ring's time since receipt and the late-sound window as a transaction's `now` minus an earlier
 /// receipt, so a deadline or a reconciler record committed after the process clock jumped (a machine sleep in a test
 /// host) must begin at the jumped instant, never at the system clock behind it.
+///
+/// The ledger's deadlines run as a tracked root of the fixture's manual clock: `settle()` returns once they have
+/// subscribed and parked, and a machine sleep wakes their timer at its deadline, so the commit's beginning is an exact
+/// reading of the injected continuous clock (docs/TESTING.md 2).
 @Suite(.scratchDirectory, .scenarioAudit)
 struct JobClockTests {
     /// The other member.
     static let bob = try! UserId("@bob:example.org")
     /// A direct room.
     static let room = try! RoomId("!dm:example.org")
+
+    /// A ringing call's end is a timer of the ledger's deadlines on the continuous clock: an hour of machine sleep wakes
+    /// it at its deadline, and the deadlines job commits the end then, beginning exactly that far into the sleep on the
+    /// injected clock (the system clock behind it has hardly moved). Before the sleep nothing of the job is committed.
+    @Test func ringEndCommittedDuringAMachineSleepBeginsAtItsDeadlineOnTheInjectedClock() async throws {
+        // Arrange
+        let fixture = try await PosterFixture.make()
+        fixture.homeserver.set(ServerInstant(milliseconds: 1_700_000_000_000))
+        try await fixture.createRoom(Self.room, members: [Self.bob])
+        try await fixture.sync(Self.room, [.invite("$call", from: Self.bob, call: "c1")])
+        let deadlines = LedgerDeadlines(
+            ledger: fixture.ledger, writer: fixture.writer, readers: fixture.readers, feed: fixture.feed, homeserver: fixture.homeserver,
+            time: fixture.time.timeSource)
+        let running = fixture.time.activity.root("ledgerDeadlines.test") { try? await deadlines.run() }
+        await fixture.time.settle()
+        try await fixture.sync(Self.room, [.text("$m1", from: Self.bob, "are you there")])
+        await fixture.time.settle()
+        let ringEnd = try #require(fixture.time.continuous.nextDeadline)
+        let before = fixture.jobs.beginnings(of: NotificationLedger.deadlinesJob).count
+        let start = fixture.time.timeSource.continuousNow
+
+        // Act
+        await fixture.time.sleepMachine(for: .seconds(3_600))
+        let beginnings = fixture.jobs.beginnings(of: NotificationLedger.deadlinesJob).map { start.duration(to: $0) }
+        running.cancel()
+        await running.value
+
+        // Assert
+        #expect(ringEnd.after > .zero && ringEnd.after < .seconds(3_600))
+        #expect(before == 0)
+        #expect(beginnings == [ringEnd.after])
+        await fixture.release()
+    }
+
+    /// A ring a previous owner left open, whose end passed while the machine slept an hour, is ended by the new owner's
+    /// ring resumption at its first final segment, in a commit that begins at the moved instant of the injected clock.
+    @Test func ringResumedAfterAnHourOfMachineSleepCommitsItsEndAtTheMovedInstant() async throws {
+        // Arrange
+        let fixture = try await PosterFixture.make()
+        fixture.homeserver.set(ServerInstant(milliseconds: 1_700_000_000_000))
+        try await fixture.createRoom(Self.room, members: [Self.bob])
+        try await fixture.sync(Self.room, [.invite("$call", from: Self.bob, call: "c1")])
+        fixture.homeserver.set(ServerInstant(milliseconds: 1_700_003_600_000))
+        let deadlines = LedgerDeadlines(
+            ledger: fixture.ledger, writer: fixture.writer, readers: fixture.readers, feed: fixture.feed, homeserver: fixture.homeserver,
+            time: fixture.time.timeSource)
+        let running = fixture.time.activity.root("ledgerDeadlines.test") { try? await deadlines.run() }
+        await fixture.time.settle()
+        let start = fixture.time.timeSource.continuousNow
+        await fixture.time.sleepMachine(for: .seconds(3_600))
+        let beforeTheSegment = fixture.jobs.beginnings(of: NotificationLedger.deadlinesJob).count
+
+        // Act
+        try await fixture.sync(Self.room, [.text("$m1", from: Self.bob, "are you there")])
+        await fixture.time.settle()
+        let beginnings = fixture.jobs.beginnings(of: NotificationLedger.deadlinesJob).map { start.duration(to: $0) }
+        running.cancel()
+        await running.value
+
+        // Assert
+        #expect(beforeTheSegment == 0)
+        #expect(beginnings == [.seconds(3_600)])
+        await fixture.release()
+    }
 
     /// A dismissal the reconciler learns after an hour of machine sleep is recorded at the moved instant.
     @Test func reconcilerRecordBeginsAtTheInjectedClocksInstant() async throws {
@@ -37,31 +105,4 @@ struct JobClockTests {
         #expect(fixture.jobs.beginnings(of: PresentationReconciler.job).map { start.duration(to: $0) } == [.seconds(3_600)])
         await fixture.release()
     }
-
-    /// Waits until `feed` has `count` subscribers, so a commit made next reaches the component that subscribed.
-    private static func subscribers(_ count: Int, of feed: ChangeFeed) async throws {
-        for _ in 0..<schedulerTurns where feed.subscriberCount < count {
-            await Task.yield()
-        }
-        try #require(feed.subscriberCount >= count)
-    }
-
-    /// Waits for a commit of `job` on `subscription`.
-    private static func commit(of job: JobName, on subscription: ChangeSubscription) async throws {
-        for await _ in subscription.wakeups {
-            let found = subscription.drain().contains { record in
-                if case .job(job, _) = record.origin {
-                    return true
-                }
-                return false
-            }
-            if found {
-                return
-            }
-        }
-        Issue.record("the feed ended before a commit of \(job)")
-    }
-
-    /// How many times a wait yields before it gives up.
-    private static let schedulerTurns = 100_000
 }

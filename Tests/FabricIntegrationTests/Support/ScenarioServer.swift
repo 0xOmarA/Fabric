@@ -27,6 +27,9 @@ enum ScenarioServer: Sendable {
     /// A server of the scenario's own, for a configuration whose state another test would change
     /// (`ServerConfiguration.sharing`); it stops when the scenario ends.
     case exclusive(TuwunelInstance)
+    /// The process's server of the seeded pagination history (`PaginationHistory`), which every contract test reads as
+    /// the same seeded Alice: nobody registers or writes there, and it keeps running when the scenario ends.
+    case seeded(PaginationHistory)
 
     /// Runs `body` with a server of `configuration` and the scenario's proxy listener in front of it, whose delays
     /// and `/sync` long polls wait on `proxyClock` and which shows Fabric's requests the server as `face` makes it
@@ -109,6 +112,7 @@ enum ScenarioServer: Sendable {
         switch self {
         case .tenant(let tenant): tenant.serverURL
         case .exclusive(let instance): instance.serverURL
+        case .seeded(let history): history.serverURL
         }
     }
 
@@ -117,6 +121,7 @@ enum ScenarioServer: Sendable {
         switch self {
         case .tenant(let tenant): tenant.serverName
         case .exclusive(let instance): instance.serverName
+        case .seeded(let history): history.serverName
         }
     }
 
@@ -125,6 +130,7 @@ enum ScenarioServer: Sendable {
         switch self {
         case .tenant(let tenant): tenant.registrationToken
         case .exclusive(let instance): instance.registrationToken
+        case .seeded(let history): history.registrationToken
         }
     }
 
@@ -134,7 +140,7 @@ enum ScenarioServer: Sendable {
     func name(_ base: String) -> String {
         switch self {
         case .tenant(let tenant): tenant.name(base)
-        case .exclusive: base
+        case .exclusive, .seeded: base
         }
     }
 
@@ -144,6 +150,7 @@ enum ScenarioServer: Sendable {
         switch self {
         case .tenant(let tenant): try await tenant.registerUser(prefix: prefix)
         case .exclusive(let instance): try await instance.registerUser(prefix: prefix)
+        case .seeded: throw .invalidVariant(reason: "the seeded pagination history's accounts are fixed; its scenarios only read")
         }
     }
 
@@ -152,6 +159,7 @@ enum ScenarioServer: Sendable {
         switch self {
         case .tenant(let tenant): try await tenant.request(request, as: account)
         case .exclusive(let instance): try await instance.request(request, as: account)
+        case .seeded(let history): try await history.request(request, as: account)
         }
     }
 
@@ -161,6 +169,7 @@ enum ScenarioServer: Sendable {
         switch self {
         case .tenant(let tenant): try tenant.operatorAccount()
         case .exclusive(let instance): try await instance.admin()
+        case .seeded: throw .invalidVariant(reason: "a prebuilt database names no operator account")
         }
     }
 
@@ -185,6 +194,7 @@ enum ScenarioServer: Sendable {
         switch self {
         case .tenant(let tenant): try await tenant.proxy(clock: clock)
         case .exclusive(let instance): try await FaultProxy.start(upstream: instance.serverURL, clock: clock)
+        case .seeded(let history): try await history.proxy(clock: clock)
         }
     }
 
@@ -193,6 +203,7 @@ enum ScenarioServer: Sendable {
         switch self {
         case .tenant(let tenant): tenant.logTail(lines: lines)
         case .exclusive(let instance): instance.logTail(lines: lines)
+        case .seeded(let history): history.logTail(lines: lines)
         }
     }
 
@@ -200,7 +211,7 @@ enum ScenarioServer: Sendable {
     /// scenario's own stops and keeps its folder when `retaining` says so.
     func close(retaining: DirectoryRetention) async {
         switch self {
-        case .tenant: break
+        case .tenant, .seeded: break
         case .exclusive(let instance): await instance.stop(retaining: retaining)
         }
     }
