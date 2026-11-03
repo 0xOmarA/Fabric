@@ -10,6 +10,8 @@ internal import CoreText
 struct GlyphMap {
     /// Each line with its glyphs.
     private let lines: [LineGlyphs]
+    /// Each line's UTF-16 range, in line order, for finding the lines a range touches without visiting the others.
+    private let ranges: [Range<Int>]
 
     /// The map of `lines`.
     init(_ lines: [PreparedLine]) {
@@ -17,6 +19,38 @@ struct GlyphMap {
             let runs = CTLineGetGlyphRuns(line.line) as? [CTRun] ?? []
             return LineGlyphs(line: line, extents: runs.flatMap(CoreTextBridge.glyphExtents(of:)))
         }
+        ranges = lines.map(\.range.utf16Range)
+    }
+
+    /// The positions in `ranges` of the ranges that share a UTF-16 unit with `wanted`, found by binary search.
+    ///
+    /// The typesetter hands out lines in text order, each starting where the one before ended, so the ranges are
+    /// ascending and disjoint and the ones `wanted` touches are one run of positions. A text's every span is located
+    /// this way, so a search that visited every line would make a long body's layout grow with its spans times its
+    /// lines (a 64 KiB body holds about a thousand of each).
+    static func lineIndices(overlapping wanted: Range<Int>, in ranges: [Range<Int>]) -> Range<Int> {
+        guard !wanted.isEmpty else {
+            return 0..<0
+        }
+        let first = partition(ranges) { $0.upperBound > wanted.lowerBound }
+        let end = partition(ranges) { $0.lowerBound >= wanted.upperBound }
+        return first..<max(first, end)
+    }
+
+    /// The first position in `ranges` whose range satisfies `isAfter`, which is false up to some position and true
+    /// from there on; `ranges.count` when none does.
+    private static func partition(_ ranges: [Range<Int>], where isAfter: (Range<Int>) -> Bool) -> Int {
+        var low = 0
+        var high = ranges.count
+        while low < high {
+            let middle = low + (high - low) / 2
+            if isAfter(ranges[middle]) {
+                high = middle
+            } else {
+                low = middle + 1
+            }
+        }
+        return low
     }
 
     /// The line-box rectangles that `range` covers, top to bottom and left to right within a line.
@@ -32,7 +66,7 @@ struct GlyphMap {
             return []
         }
         let wanted = range.utf16Range
-        return lines.filter { $0.line.range.overlaps(wanted) }.flatMap { glyphs in
+        return lines[Self.lineIndices(overlapping: wanted, in: ranges)].flatMap { glyphs in
             let intervals = glyphs.extents.filter { wanted.contains($0.stringIndex) }
                 .map { HorizontalInterval(start: $0.x, end: $0.x + $0.advance) }
             return HorizontalInterval.merged(intervals).map { interval in
