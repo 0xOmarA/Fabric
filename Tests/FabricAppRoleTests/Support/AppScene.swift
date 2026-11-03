@@ -97,9 +97,10 @@ final class AppScene {
     /// The AppKit parts.
     let parts: InterfaceParts
     /// The external waits that only the test ends (`Activity.quiescent(waitingOnlyOn:)`): while the composition waits on
-    /// nothing else, it is at rest. Requests a wire holds (`net.exchange`) and a lease acquisition blocked on another
-    /// holder (`store.lockHolder`, which only a test's foreign holder can keep) are among them, and so is the Keychain lane
-    /// while the test holds the sealing reads (`holdSealingReads(of:)`).
+    /// nothing else, it is at rest. Requests a wire holds (`net.exchange`) are among them, and so are a lease acquisition
+    /// blocked on another holder (`store.lockHolder`) while a test's foreign holder keeps the lock
+    /// (`holdLeaseAsForeignProcess(of:as:)`) and the Keychain lane while the test holds the sealing reads
+    /// (`holdSealingReads(of:)`).
     private(set) var testEndedWaits: Set<String>
     /// What `settle` does when the scene comes to rest with its condition false.
     let restPolicy: SceneRestPolicy
@@ -141,7 +142,7 @@ final class AppScene {
             let counting = CountingTransport(wake: wake) { clock.now.offset }
             self.wire = .counting(counting)
             transport = counting
-            testEndedWaits = Self.answeredByScriptedDoubles.union([SceneHomeserverWire.parkedExchange, FileLeaseAcquirer.holderWaitSource])
+            testEndedWaits = Self.answeredByScriptedDoubles.union([SceneHomeserverWire.parkedExchange])
             restPolicy =
                 switch driver {
                 case .scene: .passesDeadlinesAtRest
@@ -151,7 +152,7 @@ final class AppScene {
             let server = MemoryHomeserver(time: ManualTimeSource())
             self.wire = .homeserver(server)
             transport = SceneHomeserverWire(server: server, wake: wake)
-            testEndedWaits = Self.answeredByScriptedDoubles.union([SceneHomeserverWire.parkedExchange, FileLeaseAcquirer.holderWaitSource])
+            testEndedWaits = Self.answeredByScriptedDoubles.union([SceneHomeserverWire.parkedExchange])
             restPolicy = .failsAtRest
         }
         system = AppSystem(
@@ -457,11 +458,14 @@ final class AppScene {
     /// names another), never yielded until the test lets it go (`release(_:)`). The app's acquisition, blocked on the
     /// holder (`store.lockHolder`), is then a wait only the test ends, so the scene rests while it waits.
     func holdLeaseAsForeignProcess(of account: AccountKey, as role: ProcessRole = .agent) async throws -> ForeignLeaseHolder {
-        try await ForeignLeaseHolder.hold(StoreLocation(root: paths, account: account), as: role)
+        let holder = try await ForeignLeaseHolder.hold(StoreLocation(root: paths, account: account), as: role)
+        testEndedWaits.insert(FileLeaseAcquirer.holderWaitSource)
+        return holder
     }
 
-    /// Lets a foreign holder's lease go: the app's wait for the lock ends.
+    /// Lets a foreign holder's lease go: the app's wait for the lock ends by itself from now on.
     func release(_ holder: ForeignLeaseHolder) {
+        testEndedWaits.remove(FileLeaseAcquirer.holderWaitSource)
         holder.release()
     }
 
