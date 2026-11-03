@@ -86,6 +86,31 @@ struct DocumentHarness {
         return outcome
     }
 
+    /// Starts an intent engine on `time` watching `intent` and returns it once it has nothing left to do
+    /// (`runUntilQuiescent()`): the test reads, adds a stimulus (a document another device wrote, a clock advance)
+    /// followed by `DocumentRun.settle()`, and stops the engine with `DocumentRun.stop()`, which is how an owner is killed
+    /// between two steps: the next engine resumes from the store alone.
+    func launch(watching intent: IntentID) async throws -> DocumentRun {
+        let engine = IntentEngine(
+            writer: writer, readers: readers, feed: feed, kinds: kinds, conditions: AlwaysOnline(), time: time.timeSource, jitter: .none)
+        let watch = await engine.watch(intent)
+        _ = try await engine.runUntilQuiescent()
+        return DocumentRun(engine: engine, watch: watch)
+    }
+
+    /// The stored header of `intent`.
+    func header(of intent: IntentID) async throws -> IntentLookup<IntentHeader> {
+        try await readers.read { snapshot throws(StoreFailure) in try IntentRecords.header(of: intent, in: snapshot) }.value
+    }
+
+    /// The failure the engine recorded for `intent`'s current step (`intent.last_failure`), `nil` when none is recorded
+    /// or the row is gone.
+    func lastFailure(of intent: IntentID) async throws -> String? {
+        try await readers.read { snapshot throws(StoreFailure) -> String? in
+            try snapshot.query(LastFailureProbe.ofIntent, intent.bytes).first?.text
+        }.value
+    }
+
     /// Joins `room` from a complete snapshot of `state`.
     func join(_ room: RoomId, state: [Decoded<TimelineEvent>]) async throws {
         try await apply(try RoomEvents.join(RoomEvents.fullSnapshot(state), in: room))
@@ -135,6 +160,56 @@ struct DocumentHarness {
         } catch {
             throw .corruptRow(RowLocation(module: .sync, column: "room_state.content", defect: .undecodableJSON))
         }
+    }
+}
+
+/// An intent engine a harness started on its manual clock, with the wait registered for the edit the test watches.
+struct DocumentRun {
+    /// The engine.
+    let engine: IntentEngine
+    /// The watched edit's wait.
+    let watch: IntentWatch
+
+    /// Returns once the engine and everything it set in motion wait for a stimulus.
+    func settle() async throws {
+        _ = try await engine.runUntilQuiescent()
+    }
+
+    /// How the watched edit ended so far: `nil` while it has not settled.
+    var outcome: IntentOutcome? {
+        watch.settled
+    }
+
+    /// Stops the engine as a killed owner stops; returns once its loop has ended.
+    func stop() async {
+        await engine.stop()
+    }
+}
+
+/// The recorded failure of one intent's current step.
+private enum LastFailureProbe: StoreQuery {
+    /// By intent ID.
+    case ofIntent
+
+    /// The intent ID's bytes.
+    typealias Bindings = [UInt8]
+    /// `last_failure`.
+    typealias Row = LastFailureRow
+
+    /// The SQL.
+    var sql: StaticString { "SELECT last_failure FROM intent WHERE intent_id = ?" }
+    /// `work`.
+    var module: SchemaModuleID { WorkModule.id }
+}
+
+/// One intent's `last_failure`.
+private struct LastFailureRow: Sendable, SQLRowDecodable {
+    /// The recorded failure, absent when none is.
+    let text: String?
+
+    /// Decodes column 0.
+    init(row: borrowing RowCursor) throws(StoreFailure) {
+        text = try row.optionalText(0)
     }
 }
 
