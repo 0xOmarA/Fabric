@@ -1,4 +1,5 @@
 package import FabricCore
+package import FabricRuntime
 package import FabricStore
 package import FabricWork
 
@@ -25,21 +26,34 @@ package struct CommandContext: Sendable {
     package let drafts: CommandDrafts
     /// How this request can be asked a question (4.7), chosen from its `RequestPeer`.
     package let interaction: Interaction
+    /// The files step 11 staged for this call, by field (7.7); a file the plan does not take is deleted at the end of
+    /// the call.
+    package let files: StagedFiles
 }
 
 /// What a command body returns (agent access 5.3). When the operation is done is the command kind's own registered
-/// status (6.3), so a plan carries no completion closure. A step plan (`afterFabricStep`) joins with the Fabric-side
-/// steps (W12.7c); until then a payload whose class needs a step has no plan that submits it.
+/// status (6.3), so a plan carries no completion closure. A payload whose class needs a step (4.2) has only the step
+/// plan: `.submit` of one is refused as `internal_fault`.
 package enum CommandPlan<Outcome: ToolOutput>: Sendable {
     /// Submit `command`, first taking one token of each extra rate class in `charges` (`newConversation`); if one is
     /// refused, nothing is submitted.
     case submit(PreparedCommand, charges: [AccessRateClass])
+    /// Ask `step` in Fabric's step sheet first (4.7): the framework stores the step and `command` sealed together,
+    /// submits nothing and answers with the operation, whose `CommandID` comes from the step id; the command is
+    /// submitted once the user allows it and the allow check passes. The charges are taken when the step is stored. The
+    /// framework stores `.shown` for a payload whose class needs a step, whatever `step` says.
+    case afterFabricStep(FabricStep, PreparedCommand, charges: [AccessRateClass])
     /// The requested state already holds: no command, a `succeeded` report with `already_done: true` and no handle.
     case alreadyDone(Outcome)
 
     /// Submit `command` with no extra charge.
     package static func submit(_ command: PreparedCommand) -> CommandPlan {
         .submit(command, charges: [])
+    }
+
+    /// Ask `step` before submitting `command`, with no extra charge.
+    package static func afterFabricStep(_ step: FabricStep, _ command: PreparedCommand) -> CommandPlan {
+        .afterFabricStep(step, command, charges: [])
     }
 }
 

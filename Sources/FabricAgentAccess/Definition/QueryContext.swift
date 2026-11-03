@@ -16,6 +16,11 @@ package struct QueryContext: Sendable {
     package let accounts: [AccountReads]
     /// The rooms the room gates resolved and checked, by the name of the argument that named them.
     private let gatedRooms: [FieldName: GatedRoom]
+    /// The conversation a room gate resolved, when the call has one: the first by field name (a file step names it,
+    /// 7.7).
+    var gatedRoom: RoomId? {
+        gatedRooms.sorted { $0.key.rawValue < $1.key.rawValue }.first?.value.room
+    }
     /// Characters left in this result (5.10).
     package let budget: ResultBudget
     /// Progress for the call; does nothing when the client sent no progress token.
