@@ -32,9 +32,11 @@ package actor AccountRegistry {
         private var commitObserver: RegistryCommitObserver?
     #endif
 
-    /// Opens (creating if missing) `registry.sqlite` under `paths` with this target's registry module.
+    /// Opens (creating if missing) `registry.sqlite` under `paths` with this target's registry module; its connections
+    /// count in `census` (`SharedDatabase.open`: standalone in every composition, CR-W13-112).
     package static func open(
-        _ paths: FabricPaths, writer: RegistryWriter, profile: ConnectionProfile, signals: any ProcessSignals
+        _ paths: FabricPaths, writer: RegistryWriter, profile: ConnectionProfile, signals: any ProcessSignals,
+        census: ResourceCensus = .standalone()
     ) async throws(RegistryFailure) -> AccountRegistry {
         let modules: SchemaModuleSet
         do {
@@ -42,17 +44,17 @@ package actor AccountRegistry {
         } catch {
             throw .store(.constraint(ConstraintName(kind: .storeInvariant, detail: "registry module set: \(error)")))
         }
-        return try await open(paths, writer: writer, profile: profile, signals: signals, modules: modules)
+        return try await open(paths, writer: writer, profile: profile, signals: signals, modules: modules, census: census)
     }
 
     /// Opens `registry.sqlite` with `modules`, the registry module and the ones other subsystems keep in the
-    /// same file (PN's `device_preference`).
+    /// same file (PN's `device_preference`); its connections count in `census`.
     package static func open(
         _ paths: FabricPaths, writer: RegistryWriter, profile: ConnectionProfile, signals: any ProcessSignals,
-        modules: SchemaModuleSet
+        modules: SchemaModuleSet, census: ResourceCensus = .standalone()
     ) async throws(RegistryFailure) -> AccountRegistry {
         do throws(StoreFailure) {
-            let opening = try await SharedDatabase.open(paths.registry, kind: .registry, modules: modules, profile: profile)
+            let opening = try await SharedDatabase.open(paths.registry, kind: .registry, modules: modules, profile: profile, census: census)
             return AccountRegistry(database: opening.database, writer: writer, signals: signals)
         } catch {
             throw .store(error)
@@ -64,6 +66,13 @@ package actor AccountRegistry {
         self.database = database
         self.writer = writer
         self.signals = signals
+    }
+
+    /// Closes this instance's connections to `registry.sqlite` (`SharedDatabase.close()`), as the end of the process
+    /// that opened them does: a crash world's end action, so a simulated process gives its descriptors back (CR-W13-112).
+    /// No composition root calls it. Every later read or write fails with `.store`; closing again does nothing more.
+    package func close() async {
+        await database.close()
     }
 
     #if DEBUG

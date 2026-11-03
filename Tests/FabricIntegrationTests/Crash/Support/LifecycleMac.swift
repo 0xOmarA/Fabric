@@ -28,7 +28,9 @@ import Testing
 /// and the clock, whose tracked activity counts every task of every process. Each incarnation builds the production `RuntimeEnvironment` and `ProcessRuntime` of its role over the
 /// root, as a process launch does; a `halt` rule kills it in process, and the next incarnation opens what the kill
 /// left. Every registry of every incarnation reports its commits to the Mac's `RegistryLedger`, which judges EI 1.8's
-/// invariants at each commit.
+/// invariants at each commit. The end of an incarnation closes every `registry.sqlite` connection its processes opened,
+/// killed or not, as the descriptors of a process that ends are given back; `incarnation(rules:_:)` checks that none
+/// stays open (docs/TESTING.md rule 3, open files), since every simulated process lives in the test process.
 final class LifecycleMac: Sendable {
     /// The password every scripted sign-in and upgrade uses.
     static let password = Passphrase("chosen-pw")
@@ -72,6 +74,9 @@ final class LifecycleMac: Sendable {
     let salvageChunk: SalvageChunkSize
     /// Whether the server parks the next registration request for the test to answer.
     let registrationHold = RegistrationHold()
+    /// Every connection the Mac's processes open on `registry.sqlite` (each process's registry and pending logouts, with
+    /// their checkpointers), as `sqlite.connections` from its open to its close: none once an incarnation ended.
+    let registryConnections = ResourceCensus(activity: .untracked)
 
     /// The external waits only something outside a process ends, as the test host's settle counts them (PN 4.4): a
     /// request on the wire (the server answers it when its clock or a stimulus says so), the app's standby behind the
@@ -102,15 +107,29 @@ final class LifecycleMac: Sendable {
         ledger = RegistryLedger(paths: paths, copies: try TestScratch.newFolder(named: "ledger"))
     }
 
-    /// Runs one incarnation of the Mac arming `rules`: `body` gets a launcher of the incarnation's processes.
+    /// Runs one incarnation of the Mac arming `rules`: `body` gets a launcher of the incarnation's processes. Throws
+    /// when a registry connection of the incarnation is still open after its end, which closes them all. The count is
+    /// read while every environment the incarnation built is still held, so it shows what the end closed, never what
+    /// the release of those objects happened to close.
     func incarnation<Value: Sendable>(
         rules: [CrashScopeRule] = [], _ body: @escaping @Sendable (LifecycleIncarnation) async throws -> Value
     ) async throws -> FabricTestStore.CrashRun<Value, any Error> {
         let mac = self
+        let built = BuiltParts()
         let run: FabricTestStore.CrashRun<Value, any Error> = try await world.run(rules: rules) { (process: CrashProcess) async throws(any Error) -> Value in
-            try await body(LifecycleIncarnation(mac: mac, process: process))
+            try await body(LifecycleIncarnation(mac: mac, process: process, built: built))
+        }
+        let open = openRegistryConnections
+        withExtendedLifetime(built) {}
+        guard open == 0 else {
+            throw LifecycleFailure.unexpected("\(open) registry.sqlite connections stayed open after the incarnation ended (\(run.end))")
         }
         return run
+    }
+
+    /// The `registry.sqlite` connections of the Mac's processes open now.
+    var openRegistryConnections: Int {
+        registryConnections.snapshot()[.live(CensusName("sqlite.connections"))]
     }
 
     /// The environment of a process of `role` over the root, as its composition root builds it, reporting its
@@ -122,7 +141,7 @@ final class LifecycleMac: Sendable {
             case .app: .app
             case .agent: .agent
             }
-        let registry = try await AccountRegistry.open(paths, writer: writer, profile: .host, signals: signals)
+        let registry = try await AccountRegistry.open(paths, writer: writer, profile: .host, signals: signals, census: registryConnections)
         #if DEBUG
             let ledger = ledger
             await registry.observeCommits { commit in ledger.record(commit) }
@@ -145,7 +164,8 @@ final class LifecycleMac: Sendable {
             temporary: TemporaryPlaintextRoot(url: try TestScratch.newFolder(named: "plaintext")), deliveredList: .shared,
             probe: NoHolderProbe(), resources: ResourceCensus(activity: source.activity), creationRecoveries: recoveries, syncJitter: .none,
             salvageChunk: salvageChunk)
-        return LifecycleProcessParts(environment: environment, logouts: try await PendingServerLogouts.open(paths, profile: .host))
+        return LifecycleProcessParts(
+            environment: environment, logouts: try await PendingServerLogouts.open(paths, profile: .host, census: registryConnections))
     }
 
     /// The guest `account` as the server registered it, with the session guest sign-in stores.
@@ -214,6 +234,24 @@ struct LifecycleProcessParts: Sendable {
     let environment: RuntimeEnvironment
     /// The pending server logouts.
     let logouts: PendingServerLogouts
+
+    /// Closes the process's `registry.sqlite` connections, as its end does: its registry's and its pending logouts'.
+    func close() async {
+        await environment.registry.close()
+        await logouts.close()
+    }
+}
+
+/// Every process part an incarnation built, held until the Mac has checked that the incarnation's end closed their
+/// registry connections.
+final class BuiltParts: Sendable {
+    /// The parts, in the order they were built.
+    private let parts = Mutex<[LifecycleProcessParts]>([])
+
+    /// Holds `built`.
+    func hold(_ built: LifecycleProcessParts) {
+        parts.withLock { $0.append(built) }
+    }
 }
 
 /// One incarnation of a Mac as its body sees it: the launcher of its processes and the incarnation itself.
@@ -222,6 +260,8 @@ struct LifecycleIncarnation: Sendable {
     let mac: LifecycleMac
     /// The incarnation.
     let process: CrashProcess
+    /// What the incarnation built, held for the Mac's check after its end.
+    let built: BuiltParts
 
     /// Whether no `halt` killed the incarnation.
     var isAlive: Bool {
@@ -238,11 +278,13 @@ struct LifecycleIncarnation: Sendable {
         process.arm(CrashScopeRule(name: name, match: .occurrence(reaches(of: name) + count), action: .halt))
     }
 
-    /// Launches a process of `role`: its environment and its runtime, started after its ownership watch began; its quit is one of the incarnation's end actions, so a killed process's runtime ends with the
-    /// incarnation.
+    /// Launches a process of `role`: its environment and its runtime, started after its ownership watch began. Its quit
+    /// and then the close of its registry connections are the incarnation's end actions (the close is added first, so it
+    /// runs after the quit), so a killed process's runtime ends with the incarnation and gives its descriptors back.
     func launch(_ role: RuntimeRole) async throws -> LifecycleProcess {
         let recoveries = ResolutionLog()
         let parts = try await mac.environment(role: role, signals: LoopbackSignals(platform: CountingSignals()), recoveries: recoveries)
+        closeAtTheEnd(parts)
         let runtime = try ProcessRuntime(environment: parts.environment, agentStatus: .none, logouts: parts.logouts)
         let log = OwningWatch(runtime.coordinator, activity: mac.time.activity)
         let finished = RunFinished()
@@ -258,9 +300,18 @@ struct LifecycleIncarnation: Sendable {
     }
 
     /// The environment of an app process that is built but not run, as a held launch's: for creations and removals that
-    /// run before any runtime.
+    /// run before any runtime. Its registry connections close at the incarnation's end, as a launched process's do.
     func heldApp() async throws -> LifecycleProcessParts {
-        try await mac.environment(role: .app, signals: LoopbackSignals(platform: CountingSignals()), recoveries: ResolutionLog())
+        let parts = try await mac.environment(role: .app, signals: LoopbackSignals(platform: CountingSignals()), recoveries: ResolutionLog())
+        closeAtTheEnd(parts)
+        return parts
+    }
+
+    /// Makes the close of `parts`' registry connections one of the incarnation's end actions, and holds `parts` for the
+    /// Mac's check that the end closed them.
+    private func closeAtTheEnd(_ parts: LifecycleProcessParts) {
+        built.hold(parts)
+        process.onEnd { await parts.close() }
     }
 }
 
@@ -478,7 +529,8 @@ final class LifecycleProcess: Sendable {
     /// waits left, then reads the mark the run's own task sets as its last step, and otherwise advances to the next
     /// deadline (a refresh settled within its bound, a request's cancellation). A run that has not ended once nothing
     /// sleeps or the bound is reached is stuck: the test records an issue with the clock's report and the run is not
-    /// awaited, so the test fails instead of hanging.
+    /// awaited, so the test fails instead of hanging. Either way the ownership watch stops, so its reading task ends with
+    /// the process instead of staying parked on a coordinator stream that is never finished.
     func quit() async {
         let first = ended.withLock { ended in
             defer { ended = true }
@@ -487,6 +539,7 @@ final class LifecycleProcess: Sendable {
         guard first else {
             return
         }
+        defer { log.stop() }
         let runtime = runtime
         await PendingWaits.shared.awaiting("the \(environment.role) runtime to accept its quit") {
             await runtime.quit(.terminating)
@@ -718,6 +771,12 @@ final class OwningWatch: Sendable {
 
     /// Stops recording.
     deinit {
+        reading.cancel()
+    }
+
+    /// Stops recording once the process quit: its coordinator emits nothing more, and the stream is never finished, so
+    /// the reading task would otherwise stay parked as long as the watch lives. The states recorded stay readable.
+    func stop() {
         reading.cancel()
     }
 
