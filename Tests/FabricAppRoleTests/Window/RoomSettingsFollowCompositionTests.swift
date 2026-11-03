@@ -427,31 +427,31 @@ struct RoomSettingsFollowCompositionTests {
             follower: settings.follower, directory: settings.directory, sender: settings.sender)
     }
 
-    /// Returns once the lease's own import passes ran, read now and after each commit of the window's feed: `probe`,
-    /// recorded before the launch, was imported by the lease's first pass (its row is stored, and kept once it
-    /// succeeded), and its tombstone was pruned by the second, which found the inbox without its row. With nothing else
-    /// recorded since, the importer then waits for its next wakeup. An import that left no row of the probe fails the
-    /// test at once instead of leaving it waiting for a row that cannot come (`importStanding(of:readers:inbox:)`).
-    ///
-    /// A second pass that leaves the tombstone still leaves this waiting: nothing the test can observe marks that pass
-    /// (docs/TESTING.md 2, known waits without an end).
+    /// Returns once the lease's own import passes ran (`AccountRuntime.importPassEnds` counts both): `probe`, recorded
+    /// before the launch, was imported by the first, and the second, which found the inbox without its row, pruned its
+    /// tombstone. With nothing else recorded since, the importer then waits for its next wakeup. The store is read once
+    /// both passes ended, so an import that left no row of the probe, or a second pass that left its tombstone, fails the
+    /// test at once. The probe's row is the one `RoomAdminKind` keeps once it succeeded (`keepForDisplay`), so whatever
+    /// the probe's request did meanwhile, its row is there.
     static func untilTheLeasesImportPassesRan(probe: Command, in open: OpenWindow) async throws {
-        let readers = try open.scene.readers(of: open.account.key)
-        let inbox = try await Self.inbox(of: open)
-        let intent = IntentID(probe.id)
-        let ran = await CommitWait.until(feed: open.session.surface.feed) { () async -> Bool? in
-            guard let imported = await Self.importStanding(of: intent, readers: readers, inbox: inbox) else {
-                return nil
-            }
-            guard imported else {
-                return false
-            }
-            let tombstones = try? await readers.read { snapshot throws(StoreFailure) -> Int64 in
-                try snapshot.query(CommandTombstones.ofCommand, intent.bytes).first ?? 0
-            }.value
-            return tombstones == 0 ? true : nil
+        let runtime = try #require(await open.session.surface.owner.runtime())
+        let passes = runtime.importPassEnds
+        var ended = passes.generation
+        while ended < 2, !Task.isCancelled {
+            await passes.wait(since: ended)
+            ended = passes.generation
         }
-        try #require(ran == true)
+        let intent = IntentID(probe.id)
+        let (stored, tombstones) = try await open.scene.read(open.account.key) { snapshot throws(StoreFailure) -> (Bool, Int64) in
+            let header = try IntentRecords.header(of: intent, in: snapshot)
+            let tombstones = try snapshot.query(CommandTombstones.ofCommand, intent.bytes).first ?? 0
+            guard case .found = header else {
+                return (false, tombstones)
+            }
+            return (true, tombstones)
+        }
+        try #require(stored, "the lease's first import pass left no row of the probe")
+        try #require(tombstones == 0, "the lease's second import pass left the probe's tombstone")
     }
 
     /// Returns once the write `intent` settled: its request to `path` was sent, and neither its row nor an echo row of it

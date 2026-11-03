@@ -134,7 +134,8 @@ struct GuestWindowCompositionTests {
     /// A guest accepts an invite to a room whose stripped state says nothing of guests; the server refuses the join with
     /// 403 `M_FORBIDDEN` (the member event read back is absent), and the bar shows "This room doesn't allow guests." with
     /// the invite still there and Decline only. Decline then leaves: its request reaches the server although the refused
-    /// join stood first in the room's lane, and the refused join is gone from the store.
+    /// join stood first in the room's lane, and the refused join is gone from the store. The waits for the bar and for the
+    /// leave have no other end yet (docs/TESTING.md 2, known waits without an end).
     @Test func aGuestsRefusedAcceptIsWordedAndDeclineStillWorks() async throws {
         // Arrange
         let invited = try RoomId("!inv:fabric.test")
@@ -295,7 +296,11 @@ struct GuestWindowCompositionTests {
     /// paths only and asks no TURN credentials (`GET /voip/turnServer` is not on the list, ES 1.4.7); a member's call asks
     /// for them before its invite. The calls' policy says so too, since the coordinator's guest refusal would keep a
     /// guest's request off the wire even if the calls asked. This is the guest's one offered action the system host cannot
-    /// reach (`everyActionAGuestIsOfferedWorksBehindGuestStrict`).
+    /// reach (`everyActionAGuestIsOfferedWorksBehindGuestStrict`). The start returns once the call's media is prepared,
+    /// and the call sends its invite after that, so the wait for the invite also ends once the start returned with no
+    /// call in the registry, or the call it placed ended (`intentKinds(holding:orOnceEnded:)`); the wait for the call's
+    /// session ends once the window took any phase of it. A start that sends nothing, or a call that ends at once, fails
+    /// the test instead of hanging it.
     @Test(arguments: [WindowAccess.member, .guest])
     func aCallPlacedFromTheWindowAsksForTURNOnlyForAMember(_ access: WindowAccess) async throws {
         // Arrange
@@ -316,17 +321,43 @@ struct GuestWindowCompositionTests {
         let offered = open.window.canPerform(.startVoiceCall)
 
         // Act
+        let room = open.rooms[0]
+        let registry = open.session.calls.registry
         open.window.perform(.startVoiceCall)
-        try await open.scene.waitForIntent("sync.sendRoomEvent", of: open.account.key, feed: open.session.surface.feed)
-        await open.scene.settle { open.session.calls.live[open.rooms[0]] != nil }
+        let kinds = try await open.intentKinds(holding: "sync.sendRoomEvent") {
+            await open.commandsSettled()
+            guard await registry.sessions().contains(where: { $0.call.room == room }) else {
+                return
+            }
+            await open.scene.settle { Self.callPhases(of: room, in: open).contains(.ended) }
+        }
+        guard kinds.contains("sync.sendRoomEvent") else {
+            Issue.record("the call sent no invite: \(kinds)")
+            await open.close()
+            return
+        }
+        await open.scene.settle { !Self.callPhases(of: room, in: open).isEmpty }
+        let phases = Self.callPhases(of: room, in: open)
         let turnAsks = open.scene.transport.count(.get, "/_matrix/client/v3/voip/turnServer")
         let policy = open.session.calls.turnRequests
         await open.close()
 
         // Assert
+        #expect(phases.contains { $0 != .ended }, "the call's phases: \(phases)")
         #expect(offered)
         #expect(policy == (access.expectations.asksTurn ? TurnRequests.asked : .never))
         #expect((turnAsks > 0) == access.expectations.asksTurn, "\(turnAsks) TURN requests")
+    }
+
+    /// The phases the window took of `room`'s call so far, in order: `AccountCalls` records each as it applies the
+    /// registry's sessions, and holds the call in `live` while its phase is not `ended`.
+    static func callPhases(of room: RoomId, in open: OpenWindow) -> [CallPhaseName] {
+        open.scene.milestones.milestones.compactMap { milestone in
+            guard case .callPhase(room: room, phase: let phase) = milestone else {
+                return nil
+            }
+            return phase
+        }
     }
 
     /// An own text message of the scene's first room.

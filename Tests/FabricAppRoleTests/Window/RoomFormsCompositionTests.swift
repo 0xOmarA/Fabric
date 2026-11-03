@@ -99,7 +99,8 @@ struct RoomFormsCompositionTests {
 
     /// Every report target sends its own request with the body `report_content.yaml` asks for, through the window's
     /// reporter (`sync.roomAdmin` intents): a room's and a user's always carry `reason`, blank or not, and an event's
-    /// carries it only when the user gave one.
+    /// carries it only when the user gave one. The reports' follow has no other end yet (docs/TESTING.md 2, known waits
+    /// without an end).
     @Test func reportEachTargetSendsItsBody() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1, messages: 1)

@@ -146,6 +146,49 @@ import Testing
         #expect(time.sleeperCount == 0)
     }
 
+    /// `passEnds` counts every call of `importPending()` once it ended, after its deletes: a call that imported a command
+    /// and one that found nothing add one each, and so does a call that threw because the owner had released the store.
+    /// The one delete (the first call's) still read the generation from before that call.
+    @Test func passEndsCountsEveryCallOnceItsDeletesRanHoweverItEnded() async throws {
+        // Arrange
+        let fixture = try WorkFixture.fresh()
+        let inbox = try await fixture.inbox()
+        let submitter = InboxCommandSubmitter(
+            inbox: inbox, account: fixture.account, role: .app, signals: SilentSignals(), localImports: ImportTrigger())
+        let command = try Command(CreateRoomCommand(key: "counted"), lane: .independent, origin: .ui)
+        _ = try await submitter.submit(command)
+        let owner = try await fixture.owner()
+        let watching = PassWatchingInbox(inbox)
+        let importer = CommandImporter(
+            inbox: watching, writer: owner.writer,
+            handlers: try TestRegistry.handlers(kinds: try TestRegistry.kinds(server: FakeServer())), time: ManualTimeSource().timeSource)
+        watching.watch(importer.passEnds)
+
+        // Act
+        let before = importer.passEnds.generation
+        let importing = try await importer.importPending()
+        let afterImporting = importer.passEnds.generation
+        let empty = try await importer.importPending()
+        let afterEmpty = importer.passEnds.generation
+        await owner.release()
+        var fenced = false
+        do {
+            _ = try await importer.importPending()
+        } catch .fenced {
+            fenced = true
+        } catch {
+            Issue.record("the released owner's pass failed with \(error)")
+        }
+        let afterThrowing = importer.passEnds.generation
+
+        // Assert
+        #expect(importing.imported == [command.id])
+        #expect(empty == ImportReport())
+        #expect(fenced)
+        #expect([before, afterImporting, afterEmpty, afterThrowing] == [0, 1, 2, 3])
+        #expect(watching.generationsAtDeletes == [0])
+    }
+
     /// With more than a page of commands in the inbox and every delete failing, one call pages past the
     /// finished rows it cannot delete and imports all of them; a later call finds them already imported and
     /// creates no second intent; once deletes work again the rows leave the inbox, and the next call prunes

@@ -10,6 +10,7 @@ import FabricStore
 import FabricSync
 import FabricTestScratchTesting
 import FabricUI
+import FabricWork
 import Foundation
 import Testing
 
@@ -116,7 +117,9 @@ struct TimelineActionsTests {
 
     /// A moderator (power 50, the default `redact` level) may remove another member's message: the room's capabilities
     /// say so, `RoomActions.redact` with a reason queues `sync.redact` carrying it, and the request the owner sends is
-    /// `PUT /rooms/{roomId}/redact/{eventId}/{txnId}` with that `reason` in its body (`redaction.yaml`).
+    /// `PUT /rooms/{roomId}/redact/{eventId}/{txnId}` with that `reason` in its body (`redaction.yaml`). The wait for the
+    /// request also ends once the redaction left pending without it (a failed one's row is removed), so a redaction that
+    /// fails before its request fails the test at once.
     @Test func aModeratorsRemovalOfAnotherMembersMessageSendsItsReason() async throws {
         // Arrange
         let moderator = SceneState(type: "m.room.power_levels", content: #"{"users":{"@me:fabric.test":50,"@alice:fabric.test":100}}"#)
@@ -135,7 +138,16 @@ struct TimelineActionsTests {
             await open.close()
             return
         }
-        await open.scene.settle { !transport.requests(.put, under: prefix).isEmpty }
+        await withTaskGroup(of: Void.self) { group in
+            group.addTask { await open.scene.settle { !transport.requests(.put, under: prefix).isEmpty } }
+            group.addTask {
+                _ = try? await open.scene.waitForIntentStates(RedactKind.id.rawValue, of: open.account.key, feed: open.session.surface.feed) { states in
+                    !states.contains(IntentState.pending.rawValue)
+                }
+            }
+            await group.next()
+            group.cancelAll()
+        }
         let sent = transport.requests(.put, under: prefix).first.flatMap { try? JSONDocument.parse($0.body).root.decode(String.self, at: "reason") }
         await open.close()
 
