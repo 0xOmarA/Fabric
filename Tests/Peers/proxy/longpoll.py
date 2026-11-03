@@ -25,9 +25,9 @@ between carries the new state event in its timeline and, in ``state_after``, the
 state of the room's last event falls back to the room's current state, ``shortstatehash_after``): the state the event
 replaced, or no change at all (seen 2026-11-03: an unban in the timeline with the ban in ``state_after``, a ban with an
 empty ``state_after``). A client that follows MSC4222 keeps that older state, and the stream never sends the room's
-state again. The more tenants write to a shared server, the more often an answer lands in that window. So every
-``/sync`` answer of a listener with ``long_poll: virtual`` (long polls, catch-ups and initial syncs alike) is checked
-before it goes to the client: an answer ``torn`` finds (a room's ``state_after`` does not hold the last state event its
+state again. The more tenants write to a shared server, the more often an answer lands in that window, but a server
+of a test's own has it too (seen for a guest's join). So every ``/sync`` answer of every listener (long polls virtual
+or forwarded, catch-ups and initial syncs alike) is checked before it goes to the client: an answer ``torn`` finds (a room's ``state_after`` does not hold the last state event its
 timeline has under some type and state key) is asked again with the client's own query and ``timeout=0``, at most
 ``TORN_ANSWER_LIMIT`` times, and the first answer that is not torn goes to the client. Nothing waits on a clock for it: the ask after a torn answer reaches the server after the room's state was
 set, and the limit only stops a server that keeps answering torn (one whose state resolution rejected a timeline

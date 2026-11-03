@@ -471,7 +471,7 @@ class Listener:
             status, headers, payload = await self._long_poll(request, context, body, target, long_poll)
         else:
             status, headers, payload = await self._forward(request, context, body, target, strip_ranges=bool(range_faults))
-            if self.long_poll == "virtual" and not routes and context.method == "GET" and longpoll.SYNC_PATH.search(context.path):
+            if not routes and context.method == "GET" and longpoll.SYNC_PATH.search(context.path):
                 status, headers, payload = await self._untorn(request, context, body, target, status, headers, payload)
         self.host.learn_tokens(self, context, status, payload)
         payload = self._rewrite(context, faults, headers, payload)

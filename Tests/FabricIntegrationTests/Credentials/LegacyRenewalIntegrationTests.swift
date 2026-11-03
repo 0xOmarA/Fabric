@@ -16,7 +16,9 @@ import Testing
 /// rotation at `POST /refresh`; every request passes the fault proxy, whose log is the oracle for what was sent.
 ///
 /// No test waits for a token to expire: the owner's proactive timer runs on the fixture's owner clock, which the test
-/// moves past half the lifetime, and tuwunel accepts a refresh at any time. A sign-in that asked for no refresh token
+/// moves past half the lifetime, and tuwunel accepts a refresh at any time. The answers' `Date` comes from the proxy's
+/// virtual clock, which the test moves with the owner's, so the renewed pair is issued at the moved instant and its
+/// own refresh is due a whole half-lifetime later, whatever the machine's clock did meanwhile. A sign-in that asked for no refresh token
 /// gets none from tuwunel, which each test checks before it drives the timer, so it fails instead of waiting.
 @Suite(.scratchDirectory)
 struct LegacyRenewalIntegrationTests {
@@ -29,7 +31,7 @@ struct LegacyRenewalIntegrationTests {
     /// reaches `whoami` as the same device.
     @Test(arguments: LegacySignIn.allCases)
     func legacySignInRenewsThroughTheRefresher(_ signIn: LegacySignIn) async throws {
-        try await SessionFixture.with(tokens: Self.tokens, signIn: signIn.session) { fixture in
+        try await SessionFixture.with(tokens: Self.tokens, signIn: signIn.session, serverTime: .virtual) { fixture in
             // Arrange
             guard case .issued(let refresh) = fixture.session.tokens.refresh else {
                 Issue.record("tuwunel issued no refresh token to the \(signIn) sign-in")
@@ -60,7 +62,7 @@ struct LegacyRenewalIntegrationTests {
     /// the refresher adopts it with tuwunel's refresh token, and the proactive refresher then renews it once through
     /// `POST /refresh`, so the resumed session no longer ends at its next expiry.
     @Test func sameDeviceReloginRenewsThroughTheRefresher() async throws {
-        try await SessionFixture.with(tokens: Self.tokens, signIn: .password) { fixture in
+        try await SessionFixture.with(tokens: Self.tokens, signIn: .password, serverTime: .virtual) { fixture in
             // Arrange
             let keys = DeviceIdentityKeys(ed25519: "a118EdKey", curve25519: "a118CurveKey")
             _ = try await fixture.coordinator.send(
@@ -200,12 +202,14 @@ struct LegacyRenewal {
     let row: CredentialsSnapshot
 
     /// Lets the owner's estimate see a server `Date`, starts the proactive timer after a committed first segment,
-    /// moves the owner clock 61 s (past half of the 120 s lifetime) and waits for the refresher's next schedule.
+    /// moves the proxy's virtual clock (the server's `Date`) and the owner clock 61 s (past half of the 120 s lifetime)
+    /// and waits for the refresher's next schedule.
     static func run(_ fixture: SessionFixture) async throws -> LegacyRenewal {
         let owner = try fixture.owner
         let seen = try await fixture.coordinator.read(GetVersions(), scope: fixture.scope, options: ReadOptions(base: SendOptions(trace: .random())))
         owner.estimate.observe(seen.serverDate)
         let mark = try await fixture.logMark()
+        try await fixture.proxy.advanceClock(by: .seconds(61))
         let timer = ProactiveRefreshTimer(refresher: owner.refresher, time: fixture.ownerClocks.timeSource)
         let moments = TrackedStream<RefreshMoment>.makeStream()
         let feed = moments.continuation

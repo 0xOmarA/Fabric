@@ -75,16 +75,24 @@ final class SessionFixture: Sendable {
     /// `signIn`, its items in a `keychain` double, and tears everything down afterwards. `tokens` should outlast the
     /// test: a lifetime a test can cross in real time makes its outcome depend on the machine's speed, and a test
     /// makes a token expire with `expire(_:)` instead.
+    ///
+    /// `serverTime` says where the `Date` of the answers comes from: as tuwunel served it, or from the listener's
+    /// virtual clock from before the sign-in on (`SessionServerTime.virtual`), for a test that moves the owner's clock
+    /// and the proxy's together so the token issue instants the refresher reads move with it.
     static func with<Result: Sendable>(
         tokens: TokenPolicy, keychain: SessionKeychain = .readOnly, signIn: SessionSignIn = .oauth,
-        body: @Sendable (SessionFixture) async throws -> Result
+        serverTime: SessionServerTime = .asServed, body: @Sendable (SessionFixture) async throws -> Result
     ) async throws -> Result {
         let use: ServerUse =
             switch signIn {
             case .oauth: .nativeOAuthSignIn
             case .password, .loginToken, .registration: .tenant
             }
-        return try await ScenarioServer.with(ServerConfiguration(listening: .reserved, oauth: .native, tokens: tokens), use: use) { server, proxy in
+        let configuration = ServerConfiguration(listening: .reserved, oauth: .native, tokens: tokens)
+        return try await ScenarioServer.with(configuration, proxyClock: serverTime.proxyClock, use: use) { server, proxy in
+            if case .virtual = serverTime {
+                try await proxy.setServerTime(age: .asServed, date: .fromVirtualClock)
+            }
             let alice = try await server.registerUser(prefix: "alice")
             let network = NetworkFeed()
             let fixture = try await SessionFixture.make(
@@ -356,6 +364,22 @@ final class SessionFixture: Sendable {
         self.credentials = credentials
         self.network = network
         current = Mutex(nil)
+    }
+}
+
+/// Where the `Date` of a session fixture's answers comes from (`SessionFixture.with(serverTime:)`).
+enum SessionServerTime: Sendable, Equatable {
+    /// As tuwunel served it: the machine's wall clock.
+    case asServed
+    /// The listener's virtual clock, which only the test moves (`FaultProxy.advanceClock(by:)`).
+    case virtual
+
+    /// The clock of the fixture's proxy listener.
+    var proxyClock: ProxyClock {
+        switch self {
+        case .asServed: .real
+        case .virtual: .virtual
+        }
     }
 }
 

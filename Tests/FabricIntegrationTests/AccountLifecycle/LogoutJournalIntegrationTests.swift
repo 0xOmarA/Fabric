@@ -18,7 +18,8 @@ struct LogoutJournalIntegrationTests {
     /// With the network path down, the journal wipes everything local (store directory, caches, sealing key,
     /// notifications) and waits at `serverLogout` with the pending-logout item; nothing reaches the server and
     /// the token still works. Once the path is back the server logout goes out, tuwunel rejects the token, and the
-    /// item and both registry rows are gone.
+    /// item and both registry rows are gone. The offline state is read once the row has reached `serverLogout`: the
+    /// wipe deletes the sealing key before its compare-and-set moves the stage on.
     @Test(.timeLimit(.minutes(2)))
     func logoutWithoutNetworkWipesLocallyThenLogsOutServer() async throws {
         try await LogoutScenario.with { scenario in
@@ -28,9 +29,14 @@ struct LogoutJournalIntegrationTests {
             let journal = scenario.journal()
             _ = try await journal.beginLogout(device.account, consent: scenario.consent(device))
             async let finished = journal.resume(device.account)
-            try await eventually("the local wipe finishes while offline", timeout: .seconds(30)) {
+            try await eventually("the local wipe finishes while offline and the journal waits at the server logout", timeout: .seconds(30)) {
                 let remains = try await scenario.remains(of: device)
-                return remains.registryRow && !remains.directory && !remains.sealingKey
+                guard remains.registryRow, !remains.directory, !remains.sealingKey,
+                    case .found(let row) = try await scenario.registry.account(device.account)
+                else {
+                    return false
+                }
+                return row.stage == .loggingOut(.serverLogout)
             }
             let offline = try await scenario.remains(of: device)
             let stageOffline = try await scenario.registry.account(device.account)

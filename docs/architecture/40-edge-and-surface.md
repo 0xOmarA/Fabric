@@ -4918,15 +4918,15 @@ began the long poll, makes it ask once more from the client's `since` with
 client's `since`. The client never gets an answer built from a token the
 listener chose: a swallowed answer's `next_batch` can count an event tuwunel had
 not finished writing when it built the answer, and only the answer from the
-client's own token is sure to hold it (CR-W13-86). Every `/sync` answer of a
-virtual listener (long polls, catch-ups and initial syncs alike) is also checked
-for a *torn* answer before it goes on: tuwunel 1.9.3 wakes the long polls of a
+client's own token is sure to hold it (CR-W13-86). Every `/sync` answer of
+every listener (virtual or forwarded long polls, catch-ups and initial syncs
+alike) is also checked for a *torn* answer before it goes on: tuwunel 1.9.3 wakes the long polls of a
 new event in `append_pdu` and sets the room's current state only afterwards, so
 an answer built in between lists the new state event in its timeline while its
 `state_after` still ends at the room's state from before it (the event it
 replaced, or no change at all), and a client that follows MSC4222 keeps that
 state for good (seen 2026-11-03 for an unban, a ban and a kick under the load of
-many tenants). An answer is torn when a room's `state_after` lists, under the
+many tenants, and for a guest's join on a server of the test's own). An answer is torn when a room's `state_after` lists, under the
 type and state key of the last state event of its timeline, another event, or,
 for an `m.room.member` event, none (a changed member is always in the delta; a
 type filter may leave other types out). Such an answer is asked again with the
