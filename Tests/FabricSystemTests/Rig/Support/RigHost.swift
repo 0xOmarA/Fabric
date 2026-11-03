@@ -22,7 +22,8 @@ import Synchronization
 /// - `abandon()` stands for the process's death (after an injected `fail`, or while a point is paused): from that
 ///   instant its world is dead (every later crash point fails, the homeserver drops its calls, a paused point fails
 ///   when let go), its lock files are released (`MemberFiles`), its signals and lines go nowhere, and its run is
-///   brought to its end on its own clock, so no task of it is left behind.
+///   brought to its end on its own clock; a task parked at an outside wait only another member ends (an agent standing
+///   by on the app's `app.lock`) stays parked, inert, until the rig's teardown ends it.
 ///
 /// ```swift
 /// let agent = try await rig.launch(.agent)
@@ -52,7 +53,7 @@ final class RigHost: HostEndpoint {
     /// Where it is in its life.
     private let life = Mutex(MemberLife())
 
-    /// The most clock steps `abandon()` takes to bring an abandoned member's run to its end: a run that still has a
+    /// The most clock steps `bringToEnd(_:)` takes to bring an abandoned member's run to its end: a run that still has a
     /// deadline after that many steps keeps scheduling work for good, which is a defect to report, not to wait out.
     static let abandonSteps = 1_000
 
