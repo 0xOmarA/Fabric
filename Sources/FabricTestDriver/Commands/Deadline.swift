@@ -8,19 +8,28 @@ internal import Foundation
 struct Deadline {
     /// The instant itself.
     let instant: ContinuousClock.Instant
+    /// Where the deadline reads the time.
+    let clock: DeadlineClock
 
-    /// A deadline `milliseconds` from now.
+    /// A deadline `milliseconds` from now on the system's continuous clock, which the driver waits on: the windows and
+    /// processes it drives answer in real time.
     static func after(milliseconds: Int) -> Deadline {
-        Deadline(instant: .now + .milliseconds(milliseconds))
+        after(milliseconds: milliseconds, on: .system)
+    }
+
+    /// A deadline `milliseconds` from `clock`'s reading now, read on `clock` from then on; the driver's tests pass a
+    /// clock they move by hand.
+    static func after(milliseconds: Int, on clock: DeadlineClock) -> Deadline {
+        Deadline(instant: clock.now() + .milliseconds(milliseconds), clock: clock)
     }
 
     /// Whether the deadline has passed.
-    var hasPassed: Bool { ContinuousClock.now >= instant }
+    var hasPassed: Bool { clock.now() >= instant }
 
     /// A deadline that ends at `milliseconds` from now or at this one, whichever comes first, for a step that must
     /// leave time to clean up (quitting System Settings, closing Notification Center).
     func capped(atMilliseconds milliseconds: Int) -> Deadline {
-        Deadline(instant: min(instant, .now + .milliseconds(milliseconds)))
+        Deadline(instant: min(instant, clock.now() + .milliseconds(milliseconds)), clock: clock)
     }
 
     /// Calls `attempt` until it returns a value or the deadline passes, spinning the run loop between attempts.
@@ -43,4 +52,14 @@ struct Deadline {
             _ = RunLoop.current.run(mode: .default, before: Date(timeIntervalSinceNow: 0.05))
         }
     }
+}
+
+/// The time a deadline is read against: the system's continuous clock in the driver, a reading the test moves in its
+/// tests, so a walk's deadline handling is checked without waiting.
+struct DeadlineClock: Sendable {
+    /// The current reading.
+    let now: @Sendable () -> ContinuousClock.Instant
+
+    /// The system's continuous clock.
+    static let system = DeadlineClock { .now }
 }

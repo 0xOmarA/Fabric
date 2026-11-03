@@ -99,7 +99,8 @@ package enum AttachmentCipher {
     /// The meter of the chunks a whole-file pass holds (backbone 6.4).
     private static let chunksName = CensusName("crypto.attachmentChunks")
 
-    /// Consecutive ranges of at most `chunkSize` bytes covering `0..<byteCount`.
+    /// Consecutive ranges of at most `chunkSize` bytes covering `0..<byteCount`. Internal rather than private so a test
+    /// can plan the ranges of a file of more than 2^32 bytes without reading one (`AttachmentKeystreamLargeOffsetTests`).
     static func ranges(of byteCount: Int, chunkSize: Int) -> [Range<Int>] {
         let size = max(chunkSize, 1)
         return stride(from: 0, to: byteCount, by: size).map { $0..<min($0 + size, byteCount) }

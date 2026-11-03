@@ -8,11 +8,12 @@ import FabricTestScratchTesting
 import Foundation
 import Testing
 
-/// Focus suppression and the receipt gate in the app role (PN 1.7.9, 1.11.3; PN-S11, PN-S29, PN-S44; N18,
-/// R1-B2): attention facts published through the app host's `attention` line, system input idle through `idle`, and
-/// the receipts the gate sends observed as host events and at the proxy. A locked session or sleeping displays are
-/// both delivered as the operating-system event and published as an inactive session, which is what ES's attention
-/// publisher does with them in the UI role (PN 1.3.6); the host has no publisher of its own.
+/// Focus suppression and the receipt gate in the app role (PN 1.7.9, 1.11.3; PN-S11, PN-S29; N18, R1-B2; PN-S44 jumped
+/// a system-clock host's clocks, which `FabricHost` no longer does, and S-PORT-PN replaces it on manual clocks):
+/// attention facts published through the app host's `attention` line, system input idle through `idle`, and the
+/// receipts the gate sends observed as host events and at the proxy. A locked session or sleeping displays are both
+/// delivered as the operating-system event and published as an inactive session, which is what ES's attention publisher
+/// does with them in the UI role (PN 1.3.6); the host has no publisher of its own.
 @Suite(.serialized, .scratchDirectory)
 struct FocusReceiptSystemTests {
     /// PN-S11: a message in the room an attentive user shows at its live edge in the key window is not posted; with the
@@ -88,48 +89,6 @@ struct FocusReceiptSystemTests {
             #expect(try receipt.data.decode(String.self, at: "event") == event.rawValue)
             #expect(allRequests.filter { $0.path.contains("/receipt/") }.count == 1)
             #expect(app.channel.events(named: "receipt").count == 1)
-        }
-    }
-
-    /// PN-S44: the app publishes facts once: room R at its live edge, input now, system idle growing with the clock. A
-    /// message in R is suppressed, and its row, published visible, is receipted a second later by the gate's own timer
-    /// with no further fact. Then nothing is published while the app's clocks move five minutes on (jumps of its awake
-    /// time, which its attention facts, idle time and commit contexts follow, CR-W6-4): a mention in R is posted,
-    /// because the user is idle by the clock at the mention's commit.
-    @Test(.timeLimit(.minutes(10)))
-    func idleUserIsNotFocusedWithoutRepublishedFacts() async throws {
-        try await SystemScenario.with { scenario in
-            // Arrange
-            let app = try await scenario.launch(.app)
-            let account = try await scenario.signedIn("idle", through: app)
-            let bob = try await scenario.peer("bob")
-            let room = try await scenario.sharedRoom(account, with: bob, encryption: .plain)
-            let center = CenterRecords(file: scenario.center)
-            try await app.command("idle", ["seconds": 0, "growWithClock": true])
-            try await app.showRoom(room, rows: [], account: account)
-
-            // Act
-            let suppressed = try await bob.sendText("recent-s44", to: room)
-            try await scenario.waitForPlaced([suppressed], account: account, through: app)
-            let suppressedAdds = try center.eventAdds(containing: "recent-s44")
-            try await app.command(
-                "attention",
-                [
-                    "window": "keyAndVisible", "session": "active", "lastInputMilliseconds": 0,
-                    "timeline": [
-                        "account": .string(account.key.rawValue), "room": .string(room.rawValue), "liveEdge": "visible",
-                        "rows": [["event": .string(suppressed.rawValue), "visibleSinceMilliseconds": 0]],
-                    ],
-                ])
-            let receipt = try await app.channel.waitForEvent(named: "receipt")
-            try await app.advanceAwake(by: .seconds(310))
-            try await bob.sendMention("later-s44", of: account.user.userID, to: room)
-            let later = try await center.waitForEvents(["later-s44"])
-
-            // Assert
-            #expect(suppressedAdds.isEmpty)
-            #expect(try receipt.data.decode(String.self, at: "event") == suppressed.rawValue)
-            #expect(later["later-s44"]?.count == 1)
         }
     }
 }

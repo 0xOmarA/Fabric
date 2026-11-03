@@ -25,12 +25,20 @@ extension FabricJSONSuite {
             return String(decoding: bytes, as: UTF8.self)
         }
 
+        /// The number of random objects compared with the Python counterpart.
+        static let corpusSize = 10_000
+        /// The shards the objects run in, each a case of its own with one Python process.
+        static let corpusShards = 8
+
         /// Third-party oracle: the Python counterpart's `json` module running the specification's
-        /// `canonical_json` over the same texts.
-        @Test func canonicalJsonMatchesPythonOn10000Objects() throws {
+        /// `canonical_json` over the same texts, for all 10,000 random objects, a shard of 1,250 per case; each
+        /// object is generated from the corpus seed and its own index.
+        @Test(arguments: 0..<CanonicalJSONTests.corpusShards) func canonicalJsonMatchesPythonOn10000Objects(shard: Int) throws {
             // Arrange
-            var corpus = JSONCorpus(seed: 0xC0FFEE)
-            let texts = (0..<10_000).map { _ in
+            let length = Self.corpusSize / Self.corpusShards
+            let indices = (shard * length)..<((shard + 1) * length)
+            let texts = indices.map { index in
+                var corpus = JSONCorpus(seed: 0xC0FFEE, item: index)
                 let value = corpus.object(maxDepth: 4)
                 return corpus.text(of: value)
             }
@@ -46,8 +54,9 @@ extension FabricJSONSuite {
             #expect(python.status == 0, "\(python.standardError)")
             let expected = String(decoding: python.standardOutput, as: UTF8.self).split(separator: "\n")
                 .map { Data(base64Encoded: String($0)).map { [UInt8]($0) } ?? [] }
-            #expect(expected.count == 10_000)
-            let mismatches = zip(fabric, expected).enumerated().filter { $0.element.0 != $0.element.1 }.map(\.offset)
+            #expect(expected.count == length)
+            #expect(length * Self.corpusShards == Self.corpusSize)
+            let mismatches = zip(indices, zip(fabric, expected)).filter { $0.1.0 != $0.1.1 }.map(\.0)
             #expect(mismatches.isEmpty, "first mismatching documents: \(mismatches.prefix(5))")
         }
 

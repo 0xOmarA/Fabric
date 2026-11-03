@@ -6,10 +6,10 @@ internal import FabricRuntime
 internal import FabricTestDoubles
 internal import os
 
-/// The control lines that drive the host's simulated machine: input idle, clock jumps, operating-system events, the
-/// shared permission, user dismissals and the keychain's availability (PN 4.3 rows "Sleep and wake", "Presenter
-/// permission states", "Clock jumps"), and the reconciler's settlement, which tells a test when such a change can no
-/// longer reach a pass that an earlier trigger began (PN 4.4).
+/// The control lines that drive the host's simulated machine: input idle, operating-system events, the shared
+/// permission, user dismissals and the keychain's availability (PN 4.3 rows "Sleep and wake", "Presenter permission
+/// states"), and the reconciler's settlement, which tells a test when such a change can no longer reach a pass that an
+/// earlier trigger began (PN 4.4). The clock lines are `HostController+Time`'s.
 extension HostController {
     /// Sets the system-wide input idle time: `{"seconds": 30}` fixes it, `{"seconds": 0, "growWithClock": true}` lets it
     /// grow with the host's suspending clock from that value.
@@ -22,21 +22,6 @@ extension HostController {
             environment.idle.fix(idle)
         }
         return [:]
-    }
-
-    /// Jumps the host's clocks: `{"milliseconds": 600000}` is awake time (both clocks), with `"asleep": true` it is
-    /// machine sleep (only the continuous clock).
-    func advanceClock(_ arguments: JSONView) throws(ControlFailure) -> JSONValue {
-        let milliseconds = try arguments.required(Int64.self, "milliseconds", of: "advanceClock")
-        guard milliseconds >= 0 else {
-            throw .badRequest("advanceClock moves the clocks forward only")
-        }
-        if try arguments.optional(Bool.self, "asleep", of: "advanceClock") == true {
-            environment.time.sleepMachine(for: .milliseconds(milliseconds))
-        } else {
-            environment.time.advanceAwake(by: .milliseconds(milliseconds))
-        }
-        return ["continuous": .number(JSONNumber(HostDurations.milliseconds(of: environment.time.continuous.now.offset)))]
     }
 
     /// Whether the owner's reconciler of `account` has nothing to do until a new trigger (`ReconcilerSettlement`):

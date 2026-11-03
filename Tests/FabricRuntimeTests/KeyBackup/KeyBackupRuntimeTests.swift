@@ -90,6 +90,38 @@ struct KeyBackupRuntimeTests {
         #expect(answers == BackupAnswers(session: .noUsableBackup, configuration: .disabled))
     }
 
+    /// The version is read before this device holds its key (untrusted), and another device's `m.key_backup
+    /// {"enabled": true}` arrives by `/sync`: the preference is enabled in the batch that stores it, and `backupDecided`
+    /// waits, since no key is at hand. Then the key arrives (as secret sharing after verification stores it): backup is
+    /// turned on without asking (the version becomes `keyMatchesTrustedKey`), `backupDecided` is done with the
+    /// preference still enabled, and the next room key is uploaded. Each step waits for the commit that made it, so the
+    /// key's commit never races the batch's (the order the deleted `keyBackupEnabledAtSignInWithAnObtainableKeyIsTurnedOn`
+    /// left to the scheduler, where a key that landed first settled the item on its own, its preference unset).
+    @Test func aKeyArrivingAfterKeyBackupWasEnabledElsewhereTurnsBackupOnAndUploads() async throws {
+        // Arrange
+        let launch = try await BackupLaunch.start()
+        let key = try BackupPrivateKey.generate()
+        try await launch.seedRooms()
+        await launch.answerVersionRead(1, with: "1", openedBy: key)
+        _ = try await launch.follow { $0.state.known != nil }
+        try await launch.syncKeyBackup(#"{"enabled":true}"#, batch: "s1")
+        let enabled = try await launch.follow { $0.keyBackupStored }
+
+        // Act
+        try await launch.hold(key)
+        let decided = try await launch.follow { $0.decided == .done }
+        try await launch.createRoomKey(in: BackupLaunch.rooms[0])
+        let upload = await launch.server.awaitRequest(BackupLaunch.upload)
+        await launch.quit()
+
+        // Assert
+        #expect(enabled.state.preference == .enabled)
+        #expect(enabled.decided == .pending)
+        #expect(decided.state.preference == .enabled)
+        #expect(decided.state.trust == .keyMatchesTrustedKey)
+        #expect(upload != .shutDown)
+    }
+
     /// `m.key_backup` whose `enabled` is not a boolean, or missing, is stored like any document, and the preference stays
     /// `unset` in the same batch; `backupDecided` stays pending.
     @Test(arguments: [#"{"enabled":"yes"}"#, "{}"])

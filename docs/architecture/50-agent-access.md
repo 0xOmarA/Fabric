@@ -4706,10 +4706,10 @@ they claim.
   existing fact is still checked on both sides for itself. Rate classes cross AA-G10 per class, not per tool. Every
   other test is tool × era.
 - **Deadlines under test.** AA-G8's black-hole case would otherwise wait out each tool's real deadline (20 s by
-  default, 8 or 20 s for directory reads, `wait_seconds` for commands) in each era. It runs the agent host with the
-  accelerated clock (`--timing accelerated`, `TestTimeSource`), which scales every deadline, so the case proves "no hang
-  past the deadline" in well under a second per tool; one unaccelerated case per latency class keeps the real numbers
-  honest.
+  default, 8 or 20 s for directory reads, `wait_seconds` for commands) in each era. It runs the agent host on the manual
+  clock (`--clock manual`, `ManualTimeSource`), which a test advances to each deadline, so the case proves "no hang
+  past the deadline" in well under a second per tool; one case per latency class on the system clocks keeps the real
+  numbers honest (PN 4.4, CR-W13-87).
 - **Budget.** The generic suite runs in at most 15 minutes on the reference Mac with today's catalog plus fixtures
   (about 36 tools), and a new tool may add at most 30 seconds; `GenericSuiteBudgetTests` (in `system`, measured on
   every sweep) fails when either is passed, so a slow case is found when it is added, not in a W13.1-style sweep.
@@ -4915,7 +4915,7 @@ Fault injection:
 | Sealing key withheld, account removed, store replaced | `EphemeralSecretStore`, host lines | AA-G8, AA-S18 |
 | Power levels, room versions, memberships | nio | AA-G6, AA-G14 |
 | Grant generation changes mid-call, forged rows, forged control rows, a deleted or re-created anchor | app host lines, direct registry writes in a test, `deleteGrantAnchor`, `writeGrantAnchor` | AA-S3, AA-S4 |
-| Clock acceleration | `--timing accelerated`, `TestTimeSource` | AA-S7, AA-G8, AA-B12, AA-B13, AA-T11, AA-T13 |
+| Manual clocks | `--clock manual`, `ManualTimeSource` | AA-S7, AA-G8, AA-B12, AA-B13, AA-T11, AA-T13 |
 | A limited sync in a muted room | fault proxy (`limited` rewrite of one room's timeline) | AA-S19, AA-S10, `mutedRoomGapReturnsMessagesMissingThenTheMessages` |
 
 ---

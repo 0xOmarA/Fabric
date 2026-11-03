@@ -10,6 +10,11 @@ internal import os
 /// written), check the lifecycle for the agent, bump the generation in a power-safe transaction, empty
 /// `staging/spill/`, and hand back the lease. Any failure releases the lock before it is reported.
 ///
+/// The caller waits at an external wait (backbone 3.7) whose source says who ends it: `store.lock` while the thread
+/// does the local work (a lock attempt that does not wait, SQLite), which answers on its own, and
+/// `holderWaitSource` while a waiting acquisition blocks for a holder that a first, non-blocking attempt found, which
+/// only that holder ends. A manual host settles at the second and not the first (PN 4.4 `settle`).
+///
 /// The account directory is never created here: it is gone only once the logout journal moved it to its tombstone
 /// (EI 1.11), so a missing directory, before the lock or after a wait for it, fails `accountDirectoryMissing` with
 /// nothing created, held or written.
@@ -47,7 +52,7 @@ package struct FileLeaseAcquirer: LeaseAcquirer {
     {
         let interval = Signposts.begin(.ownershipAcquire)
         defer { interval.end() }
-        let outcome = await DedicatedThread.run { [self] in acquireBlocking(store, as: role, wait: wait) }
+        let outcome = await acquisition(store, as: role, wait: wait)
         switch outcome {
         case .acquired(let lock, let generation):
             Log.ownership.notice(
@@ -59,10 +64,24 @@ package struct FileLeaseAcquirer: LeaseAcquirer {
         }
     }
 
-    /// The whole protocol; blocks the calling thread while waiting for the lock and on SQLite.
-    private func acquireBlocking(_ store: StoreLocation, as role: ProcessRole, wait: LockWait) -> AcquisitionOutcome {
+    /// The source a waiting acquisition is listed under in an activity snapshot while another holder has `owner.lock`.
+    package static let holderWaitSource = "store.lockHolder"
+
+    /// The protocol on dedicated threads: one attempt that does not wait, and for `untilReleased` when the lock is held,
+    /// a wait for the holder and the rest of the protocol after it.
+    private func acquisition(_ store: StoreLocation, as role: ProcessRole, wait: LockWait) async -> AcquisitionOutcome {
+        let first = await DedicatedThread.run(.localWork) { [self] in owning(store, as: role, attempt: LockFile.lock(store.paths.ownerLock, wait: .immediate)) }
+        guard case .failed(.heldBy) = first, case .untilReleased = wait else {
+            return first
+        }
+        let attempt = await DedicatedThread.run(.holder) { LockFile.lock(store.paths.ownerLock, wait: .untilReleased) }
+        return await DedicatedThread.run(.localWork) { [self] in owning(store, as: role, attempt: attempt) }
+    }
+
+    /// The protocol after the lock attempt `attempt`; blocks the calling thread on SQLite.
+    private func owning(_ store: StoreLocation, as role: ProcessRole, attempt: LockAttempt) -> AcquisitionOutcome {
         let lock: LockDescriptor
-        switch LockFile.lock(store.paths.ownerLock, wait: wait) {
+        switch attempt {
         case .locked(let handle):
             lock = LockDescriptor(handle)
             LockFile.writeRecord(
@@ -206,22 +225,38 @@ private enum AcquisitionOutcome: Sendable {
 /// Blocking work on a thread of its own, so `flock` waits and SQLite I/O never occupy the cooperative pool
 /// (backbone 3.2, 6.1).
 ///
-/// The caller waits at an external wait (backbone 3.7): a `flock` can wait for another process to let go of the
-/// lock, which no tracked task of this process ends, so a tracked caller counts as idle meanwhile and a manual clock
-/// never waits on the other process.
+/// The caller waits at an external wait (backbone 3.7), so a tracked caller counts as idle meanwhile and a manual
+/// clock never waits on the thread: a `flock` can wait for another process to let go of the lock, which no tracked
+/// task of this process ends. The wait's source tells a manual host's `settle` whether only another holder ends it.
 enum DedicatedThread {
-    /// The source an acquisition's wait is listed under in an activity snapshot.
+    /// The source of local blocking work's wait (SQLite, a lock attempt that does not wait).
     static let waitSource = "store.lock"
 
-    /// Runs `work` on a new thread and resumes with its result.
+    /// Runs `work` on a new thread and resumes with its result, waiting as `kind` says.
     /// The thread runs in the caller's crash scope (`CrashPoints.bound`), which a task-local value does not
     /// follow onto a new thread by itself.
-    static func run<Result: Sendable>(_ work: @escaping @Sendable () -> Result) async -> Result {
+    static func run<Result: Sendable>(_ kind: DedicatedWork, _ work: @escaping @Sendable () -> Result) async -> Result {
         let scoped = CrashPoints.bound(work)
-        return await ExternalWait.wait(on: waitSource) { (resumer: TrackedResumer<Result, Never>) in
+        return await ExternalWait.wait(on: kind.source) { (resumer: TrackedResumer<Result, Never>) in
             let thread = Thread { resumer.resume(returning: scoped()) }
             thread.name = "app.fabric.store.lock"
             thread.start()
+        }
+    }
+}
+
+/// What a dedicated thread's work waits for, which names its external wait.
+enum DedicatedWork {
+    /// Local blocking work, which ends on its own (`store.lock`).
+    case localWork
+    /// A blocking `flock` for a lock another holder has (`FileLeaseAcquirer.holderWaitSource`), which only it ends.
+    case holder
+
+    /// The external wait's source.
+    var source: String {
+        switch self {
+        case .localWork: DedicatedThread.waitSource
+        case .holder: FileLeaseAcquirer.holderWaitSource
         }
     }
 }

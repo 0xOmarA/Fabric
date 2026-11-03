@@ -19,11 +19,12 @@ struct WakeToLiveReportTests {
     /// The agent-role host owns the seeded large account (`LargeAccount`: 3,000 rooms, 200 encrypted rooms of 300
     /// members) and has caught up. The machine goes to sleep (the host hears `willSleep` and is stopped), and while it
     /// sleeps 20,000 events arrive in 1,500 rooms: 1,400 encrypted messages nio sends into 100 encrypted rooms and
-    /// 18,600 messages the small rooms' members send. The machine wakes 48 hours later on the host's clocks; 30 s after
-    /// the wake nio sends one message into each of the 20 direct rooms and a call invite (60 s lifetime). Reported: the
-    /// p95 of the 20 messages' times from send to notification (budget 30 s) and the invite's lifetime left when it rang
-    /// (budget at least 20 s). Asserted: all 20 are notified within 10 minutes, and the invite is presented as a ring or
-    /// as a missed call.
+    /// 18,600 messages the small rooms' members send. The machine wakes once they are in (the host runs on the system
+    /// clocks, which no line moves since H-CLOCK; the 48-hour night returns when the report runs on manual clocks);
+    /// 30 s after the wake nio sends one message into each of the 20 direct rooms and a call invite (60 s lifetime).
+    /// Reported: the p95 of the 20 messages' times from send to notification (budget 30 s) and the invite's lifetime
+    /// left when it rang (budget at least 20 s). Asserted: all 20 are notified within 10 minutes, and the invite is
+    /// presented as a ring or as a missed call.
     @Test
     func wakeToLiveLargeAccountReport() async throws {
         // Arrange
@@ -70,7 +71,6 @@ enum WakeToLive {
         try await LargeAccountPeer.backlog(manifest, nio: nio, scenario: scenario)
         let wakeMark = try await scenario.proxy.logMark()
         try await agent.controller.resume()
-        try await agent.command("advanceClock", ["milliseconds": .number(JSONNumber(48 * 3_600 * 1_000)), "asleep": true])
         try await agent.command("wake")
         let wake = ContinuousClock.now
         try await Task.sleep(until: wake + afterWake, clock: .continuous)

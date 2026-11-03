@@ -49,12 +49,6 @@ package enum RoleLock {
         }
     }
 
-    /// `acquireApp(_:retryFor:time:)` on the system clocks, for the callers that do not inject their clocks into the lock
-    /// yet (FabricHost's role start until H-CLOCK, the agent bundle's system test) until they pass theirs.
-    package static func acquireApp(_ paths: FabricPaths, retryFor: Duration) async -> RoleLockAttempt {
-        await acquireApp(paths, retryFor: retryFor, time: .system)
-    }
-
     /// Takes `agent.lock` exclusively without waiting (PN 1.2.4: a second agent instance exits).
     package static func acquireAgent(_ paths: FabricPaths) async -> RoleLockAttempt {
         switch lock(paths.agentLock, operation: LOCK_EX | LOCK_NB) {
@@ -103,9 +97,24 @@ package enum RoleLock {
         return .free
     }
 
-    /// Blocks on a dedicated thread in `flock(app.lock, LOCK_SH)` (zero CPU) until no UI role holds it, then
-    /// releases it at once (the agent's standby, backbone 3.3).
+    /// The source the agent's standby is listed under in an activity snapshot while a UI role holds `app.lock`: a wait
+    /// only another process ends, by quitting, so a manual host settles while a task stands by (backbone 3.7, PN 4.4).
+    package static let appStandbyWaitSource = "runtime.appStandby"
+
+    /// Returns once no UI role holds `app.lock` (the agent's standby, backbone 3.3). A non-blocking attempt on the
+    /// calling task returns at once when none does (or the lock cannot be taken at all); otherwise a dedicated thread
+    /// blocks in `flock(app.lock, LOCK_SH)` (zero CPU) until the holder lets go and releases it at once, awaited as the
+    /// external wait `appStandbyWaitSource`, which only the holder's quit ends.
     package static func waitForAppToQuit(_ paths: FabricPaths) async {
+        switch lock(paths.appLock, operation: LOCK_SH | LOCK_NB) {
+        case .locked(let handle):
+            unlock(handle)
+            return
+        case .failed:
+            return
+        case .held:
+            break
+        }
         await DedicatedLockThread.run {
             if case .locked(let handle) = lock(paths.appLock, operation: LOCK_SH) {
                 unlock(handle)
@@ -229,11 +238,12 @@ private enum FlockResult {
 }
 
 /// Blocking lock work on a thread of its own, so `flock` waits never occupy the cooperative pool (backbone 6.1); the
-/// caller waits on it as an external wait (backbone 3.7), since only the lock's holder ends it.
+/// caller waits on it as the external wait `RoleLock.appStandbyWaitSource` (backbone 3.7), since only the lock's holder
+/// ends it: it runs only once a non-blocking attempt found the lock held.
 private enum DedicatedLockThread {
     /// Runs `work` on a new thread and resumes with its result.
     static func run<Result: Sendable>(_ work: @escaping @Sendable () -> Result) async -> Result {
-        await ExternalWait.wait(on: "runtime.rolelock") { (resumer: TrackedResumer<Result, Never>) in
+        await ExternalWait.wait(on: RoleLock.appStandbyWaitSource) { (resumer: TrackedResumer<Result, Never>) in
             let thread = Thread { resumer.resume(returning: work()) }
             thread.name = "app.fabric.runtime.rolelock"
             thread.start()

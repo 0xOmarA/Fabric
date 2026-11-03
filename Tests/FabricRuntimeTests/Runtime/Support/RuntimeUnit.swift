@@ -10,6 +10,7 @@ import FabricStore
 import FabricStrings
 import FabricSync
 import FabricTestScratch
+import FabricTestStore
 import FabricTestTime
 import FabricWork
 import Foundation
@@ -17,7 +18,9 @@ import Foundation
 /// One app process's environment over a scratch data root, for the ownership tests (PN 1.3.2, EI 1.7, 1.11): the
 /// real registry, stores, custody and runtime, over a Keychain double whose updates can be held, a homeserver that
 /// never answers, and a presenter that counts. `signIn()` leaves an account as login does: a store bound to its
-/// sealing-key item, an Olm account, a sealed access token and an `active` registry row.
+/// sealing-key item, an Olm account, a sealed access token and an `active` registry row. Its store is cloned from the
+/// process's template (`StoreTemplates`, docs/TESTING.md 2) rather than created, and every clock of the unit is the
+/// manual source the test passes, so no Keychain or teardown deadline passes unless the test advances past it.
 final class RuntimeUnit: Sendable {
     /// The data root.
     let paths: FabricPaths
@@ -191,7 +194,7 @@ final class RuntimeUnit: Sendable {
         let device = try DeviceId("RUNTIMEDEV")
         let store = StoreLocation(root: paths, account: account)
         let modules = try AccountComposition.accountModules()
-        let storeID = try AccountStoreFile.create(store, modules: modules, creator: .app)
+        let storeID = try await StoreTemplates.createAccountStore(store, modules: modules, creator: .app)
         let key = (0..<32).map { UInt8(($0 * 7 + 3) % 256) }
         keychain.place(namespace.sealingKeyItem(account), bytes: [1] + storeID.bytes + key + Array(repeating: 0, count: 8))
         let host = FixedHost()
@@ -301,6 +304,16 @@ final class RuntimeUnit: Sendable {
     func holdLockElsewhere(_ account: AccountKey) async throws -> LeaseHolder {
         let store = StoreLocation(root: paths, account: account)
         return LeaseHolder(try await FileLeaseAcquirer(modules: try AccountComposition.accountModules()).acquire(store, as: .host, wait: .immediate))
+    }
+
+    /// Rewrites the custody watermark the sealing-key item of `account` records (its last eight bytes, big-endian) to
+    /// `watermark`, as a later owner's mirror write leaves it once the store was restored from an older copy: the
+    /// Keychain is then ahead of the store, which the next custody check retires as rolled back (EI 1.6, 1.7).
+    func setMirroredWatermark(of account: AccountKey, to watermark: UInt64) {
+        let item = namespace.sealingKeyItem(account)
+        let bytes = keychain.value(of: item) ?? []
+        let field = (0..<8).map { UInt8(truncatingIfNeeded: watermark >> (8 * (7 - UInt64($0)))) }
+        keychain.place(item, bytes: Array(bytes.dropLast(8)) + field)
     }
 
     /// The custody watermark the sealing-key item records (its last eight bytes, big-endian).

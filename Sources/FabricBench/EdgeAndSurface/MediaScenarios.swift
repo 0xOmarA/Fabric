@@ -68,15 +68,17 @@ package struct MediaDecode: BenchScenario {
 
     /// An uncompressed 24-bit BMP of `width` × `height` with smooth gradients and a little sensor-like noise,
     /// which ImageIO re-encodes at quality 0.85 into about 2.7 MB: the size of a 12-megapixel camera JPEG, since
-    /// entropy decoding, not scaling, dominates the decode.
+    /// entropy decoding, not scaling, dominates the decode. The 64 distinct band rows are computed once and copied
+    /// into one preallocated buffer, so `prepare` costs a copy per row rather than a computation per byte.
     private static func bitmap(width: Int, height: Int) -> Data {
         let header = bitmapHeader(width: width, height: height)
         let stride = rowBytes(width)
+        let bands = (0..<64).map { row(band: $0, width: width) }
         var bytes = [UInt8](repeating: 0, count: header.count + stride * height)
         bytes.replaceSubrange(0..<header.count, with: header)
         for line in 0..<height {
             let start = header.count + line * stride
-            bytes.replaceSubrange(start..<(start + stride), with: row(band: (line / 47) % 64, width: width))
+            bytes.replaceSubrange(start..<(start + stride), with: bands[(line / 47) % 64])
         }
         return Data(bytes)
     }

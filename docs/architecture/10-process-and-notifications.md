@@ -3009,6 +3009,16 @@ No phase needs the network, a keychain prompt or another server to advance
   by timestamp.
 - Entries are streamed to the file (bounded memory, MEM-09) after the
   recovery-key and token scan of backbone 7.6.
+- `OSLogExporter` only reads: it maps each store entry to a `LogExportEntry`,
+  and `LogExportFile` formats, scans and writes entries in the order given, so
+  the writing, the scan and the merge are tested on entries a test hands in and
+  no gating test reads the unified log (CR-W13-83). Taking each store entry,
+  reading it and writing its line run in one autorelease pool per entry. Entries
+  dated before the export's start are left out by the exporter as well as by the
+  store position, because the current process's store hands out all of the
+  process's entries. The query filter and the level mapping are tested on
+  values; the read of the real store runs in the opt-in `LogExportStoreChecks`
+  (FabricPlatformChecks).
 
 ### 1.15 Budgets and agent resource limits
 
@@ -3063,7 +3073,7 @@ platform tests) or to backbone acceptance tests (`A…`).
 | C10 | Ratchet state and position not atomic and durable | … backbone 2.3, 2.4, 2.6; the ledger's decisions and presented rows commit in the batch transaction; every add follows the commit of its row (commit before act) in the same power-safe store. | Per-store ordering patches. One transaction per input. | PN-S4, BB-A4 |
 | C11 | Lease locks fail under suspension | … ownership is `flock` released only by the kernel; PN's escalation sends `SIGTERM`, which a stopped agent handles only when continued; no timer ever transfers ownership; awake time comes from `SuspendingClock`. | rust-sdk lease rows renewed by timers let a suspended holder resume after expiry (#6404). There is no expiry here. | PN-S34, BB-A2, BB-A3 |
 | C12 | Two sync consumers or two instances for one device | … `app.lock` admits one app per channel root; `agent.lock` admits one agent; channels have separate roots; the app re-registers exactly one agent from its own bundle; old builds cannot write. | Single-tab lock in 2023; lingering old processes after updates. Fabric's locks cover every copy of the bundle and every build of a channel. | PN-S33, PN-S35 |
-| C13 | Restored or copied store rolls back Olm (process side) | … EI's detection yields `storeIntegrity`; the runtime builds no owner components for that account and raises the problem in both processes: the process whose custody check retires the account reports it at once, and every process shows each account in stage `retired(reason)` as `storeIntegrity(.retired(reason))` from the registry, since a process started later runs no ownership loop and no check for it (CR-W9-8); a registry read that fails keeps every retirement shown until a read succeeds, never clearing it as "no retirement" (`RetirementDisplay`, CR-W9-14), and a transient failure is read again after backbone 4.6's backoff (`AccountSetRetry`, CR-W9-17). | No rollback detection in Element. | PN-S42 (integrity variant), `registryReadsFailingWhileTheProcessRunsKeepTheRetirementShown`, `registryReadFailingAtLaunchIsRetriedAfterTheBackoff` (UT, through `ProcessRuntime`) |
+| C13 | Restored or copied store rolls back Olm (process side) | … EI's detection yields `storeIntegrity`; the runtime builds no owner components for that account and raises the problem in both processes: the process whose custody check retires the account reports it at once, and every process shows each account in stage `retired(reason)` as `storeIntegrity(.retired(reason))` from the registry, since a process started later runs no ownership loop and no check for it (CR-W9-8); a registry read that fails keeps every retirement shown until a read succeeds, never clearing it as "no retirement" (`RetirementDisplay`, CR-W9-14), and a transient failure is read again after backbone 4.6's backoff (`AccountSetRetry`, CR-W9-17). | No rollback detection in Element. | PN-S42 (integrity variant), `failedRegistryReadsInLaterSafetyPassesKeepTheRetirementShown`, `aRegistryBusyAtLaunchIsReadAgainAfterTwoSecondsAndShowsTheRetirement` (UT, through `ProcessRuntime`) |
 | C14 | Caches stale after another process writes | … PN holds no cache across transactions; lease-scoped timers are rebuilt from the store; readers are keyed by `StoreVersion` (backbone 3.5). | Cache clears on specific events (foreground, regeneration). Validity here is structural. | PN-S37, BB-A7 |
 | C15 | Broken store kept running or transient errors treated as permanent | … each `StoreFailure` class has a fixed policy (backbone 5.2) and maps to a `DeliveryProblem`; posting waits instead of dropping; nothing is deleted. | Store errors unclassified. One classification point, one health model. | PN-S42, BB-A10 |
 | C42 | Server counts trusted though wrong for E2EE | … counts come from DC's projection over stored events and receipts with PN's single classifier; server counts are hints never used for encrypted rooms; the Dock badge is computed by the app from those rows (1.11). | Element X switched its badge to local counts in Sept 2026 after three years of server-driven badges. Local computation from the start. | PN-S31 |
@@ -3305,7 +3315,7 @@ System (`FabricSystemTests`: `FabricHost` processes, tuwunel with `client_sync_t
 | PN-S39 | `agentNeverCreatesAStoreOrADevice` | Registry entry without a store: `storeNotInitialized`, no request with that device's token, health shown. |
 | PN-S40 | `notificationClickOpensTheEventOfflineOnColdLaunch` | The built `Fabric` executable launched by `NSWorkspace` with an `ActivationURL`, network blocked: the app reports navigation to the event, rendered from the store. |
 | PN-S41 | `logoutRemovesEveryNotificationOfTheAccount` | Notifications posted by both roles; logout with the agent owning and nio sending throughout, the journal run by either role with the network blocked: after `wipingLocal` none of the account's identifiers is delivered, and none appears afterwards (no last pass, no reconciler under the wipe's lease); a crash between the removal and the directory deletion repeats the removal at resume, and a store deleted by a crash is cleaned by the prefix sweep at the next start. A `softLoggedOut` account with delivered notifications survives ten agent restarts and an app launch with every notification still delivered and none recorded `dismissed`; an account whose stage an old agent reads as `unknown` is never swept (round 3: R3-NOTIFICATIONS-10, R3-NOTIFICATIONS-11, R3-INTEGRITY-08). |
-| PN-S42 | `storeFailuresBecomeHealthOnManualBackoffAndLoseNothing` (disk full, FabricRuntimeTests; CR-W13-74), `StoreDamageSystemTests/corruptAccountStoreBecomesHealthAndLosesNothing` (account-store corruption); the integrity variant and the `agent.sqlite` damage cases are pending U-RT-UNIT (`scripts/test-verdicts.txt`) | Injected disk full: a TestVFS fault under the agent role's running owner, its sync backoff and its poster's supervised restart on the manual clock with fixed jitter. Health shows `storageUnavailable(full)` and its notice is added once with an alert; while the disk is full the store's files, every Keychain item, the stored events and the position stay unchanged; after recovery every message is stored once, each message sent while full is added to the presenter exactly once, and the notice is withdrawn without a second add. Corruption and integrity problem: health shown, no posts lost or repeated after recovery (a repeat judged as in PN-S4: an update, or the quiet re-add of an unrecorded later revision, is none; CR-W13-8, CR-W13-10). A corrupted `agent.sqlite` (byte flips) and one rolled back by a forced WAL restart, while the disk-full notice is wanted (pending U-RT-UNIT): the file is recreated or rewritten (the `agentStatus` opening says which), a health notice already shown is neither touched, repeated nor lost and stays delivered, and the click relayed after the damage is at a position newer than the one consumed in the old file (a recreated file has a new identity, a rolled-back one keeps it; 1.8.7, 1.10.2; BB-A29). |
+| PN-S42 | `storeFailuresBecomeHealthOnManualBackoffAndLoseNothing` (disk full, FabricRuntimeTests; CR-W13-74), `StoreDamageSystemTests/corruptAccountStoreBecomesHealthAndLosesNothing` (account-store corruption), `RolledBackStoreRuntimeTests/rolledBackStoreIsRetiredInBothRolesAndItsNotificationsAreNeverAddedAgain` (the integrity variant, FabricRuntimeTests), `AgentFileDamageTests/aDamagedAgentFileOpensAsItsDamageSaysAndTheShownNoticeStaysDeliveredOnce` (the `agent.sqlite` damage cases, FabricRuntimeTests) | Injected disk full: a TestVFS fault under the agent role's running owner, its sync backoff and its poster's supervised restart on the manual clock with fixed jitter. Health shows `storageUnavailable(full)` and its notice is added once with an alert; while the disk is full the store's files, every Keychain item, the stored events and the position stay unchanged; after recovery every message is stored once, each message sent while full is added to the presenter exactly once, and the notice is withdrawn without a second add. Corruption and integrity problem: health shown, no posts lost or repeated after recovery (a repeat judged as in PN-S4: an update, or the quiet re-add of an unrecorded later revision, is none; CR-W13-8, CR-W13-10). A torn `agent.sqlite` (the header and second page of the file and its log flipped) and one rolled back to an older copy, while the `storageUnavailable(full)` notice is wanted, both while no agent runs: the next agent recreates the torn file with a new identity and opens the rolled-back one as it is (the store's `opening` says which), a health notice already shown is neither touched, repeated nor lost and stays delivered, and the click relayed after the damage is at a position newer than the one a UI holds then: the one it consumed in the old file after a recreation, which a UI outlives, and none after a rollback, since the power cut a rollback stands for ends every UI (a recreated file has a new identity, a rolled-back one keeps it; 1.8.7, 1.10.2; BB-A29). |
 | PN-S43 | `acquisitionAfterUnobservedNightClassifiesByAge` | The app quits while the agent cannot read the account's sealing key (its `EphemeralSecretStore` answers `unavailable`); 300 messages arrive over a simulated night; the app relaunches: catch-up limits, no flood (attacks R1-IC-03, R1-B4). A handover with events seconds old: every event individual. An awake 3-hour blackhole (window over 120 s): events older than 120 s get catch-up limits (attack R1-P14). |
 | PN-S44 | `idleUserIsNotFocusedWithoutRepublishedFacts` | FabricHost publishes facts once (room R at live edge, input at t0) and nothing after, system idle growing with the clock; a mention arrives at t0 + 20 min: posted (not suppressed). A message in R while input is recent: suppressed, and a receipt is sent 1 s after its row became visible with no further fact (attack R1-B2). The same scenario runs through the real `AttentionPublisher` in ES's UI suite (ES 4.1). |
 | PN-S44b | `readingALiveConversationWithoutInputIsFocused` | Room R open at the live edge, key window, no input in Fabric for 3 minutes while system idle stays under 5 minutes, nio posts every 10 s: no notification for R; receipts for rows that became visible within 120 s of the last input; after the first input anywhere (idle reset, no Fabric event), every visible row is receipted within 5 s; after 5 minutes of system-wide idle the next message is posted (round 2: R2-NOTIFICATIONS-06). |
@@ -3439,23 +3449,74 @@ Optional Xcode layer (Xcode is installed; the core suites stay runnable with
 ```
 FabricHost --host-role=app|agent --root <dir> --build-id <hex> --presenter record
            --notification-center <file> --presenter-authorization authorized|denied|alertsOff|notDetermined
-           --response-routing ui|headless --timing production|accelerated
-           --health-thresholds production|fast --homeserver <url>
+           --response-routing ui|headless --clock manual|system --clock-epoch <nanoseconds>
+           --signals relay|platform --homeserver <url>
            --ignore-yields true|false --machine-slept <milliseconds>
 ```
+
+`--clock manual` puts every clock of the host on one `ManualTimeSource`
+(backbone 3.7, docs/TESTING.md 2): the coordinator's request deadlines, the
+custodian, the idle source, the receipts, every commit context, the receipt
+gate, the reconciler and the agent's stop bound move only when a control line
+advances them, and the coordinator's real-time backstops are off, so a request
+a server holds ends only when an advance reaches its deadline. An app host
+takes `app.lock` before it reads any control line, so under `manual` it makes
+one attempt and no retry: a second app host beside a running one is refused at
+once with `failed`, where under `system` it retries for 5 s (PN-S33). Receipts are stamped with `MachineClock.manual` from
+`--clock-epoch` (the machine clock's reading at the source's start, 0 unless
+given) plus the continuous clock's offset, so the hosts of one test, which share
+the epoch, compare receipts as processes of one machine do (CR-W13-37).
+`--clock system` (the default) is the system clocks, which nothing moves: the
+one real-time smoke test per role; it refuses `--clock-epoch`,
+`--machine-slept`, `advanceClock`, `clock` and `settle`. Every task of the host
+but the control reader and the `SIGTERM` wait is a tracked task, so the host's
+quiescence covers the runtime, the reporter, the receipt gate, the standing and
+the relay. `--signals relay` writes each signal the host posts as an event
+`{"event": "signal", "data": {"signal": code, "account": key}}` and takes the
+other hosts' signals as `signal` lines, which the harness carries between the
+hosts of a root, so a signal reaches a host when the test's timeline delivers it;
+`--signals platform` (the default) is `DistributedNotificationCenter`, for the
+one test of the real channel. `--health-thresholds` and `--timing` are gone: the
+thresholds are constants that an advance reaches (CR-W13-87).
 
 Control lines on stdin (JSON): `attention` (a full `AttentionFacts` value whose
 instants are offsets from the host's clock; that clock also stamps the
 coordinator's receipts, every commit context and the receipt gate's readings,
 so `advanceClock` with `asleep` opens an observation window over 120 s without
-a real outage, while request deadlines stay on the system clock because the
-server is real, backbone 3.7, CR-W6-4; the answer numbers the publication,
+a real outage, backbone 3.7, CR-W6-4; the answer numbers the publication,
 `{"publication": n}`, which the gate's `gate` event names once it has judged
 those facts, CR-W11-16), `idle` (system input idle in
-seconds, or `growWithClock`), `advanceClock` (test time source), `sleep`,
+seconds, or `growWithClock`), `advanceClock` (`milliseconds`, `asleep`: moves
+the manual clocks, waking each due sleeper in deadline order, and answers once
+the host is settled with the reading below; every event the advance caused is
+written before the answer), `clock` (the reading, moving nothing), `settle`
+(answers once the host is settled after an outside stimulus; with
+`untilExchanges: n`, once the coordinator also has exactly `n` exchanges on the
+wire, read while the host stayed settled, so a response a real server delivered
+before that read is consumed before any clock moves, and refused when the host
+is settled with fewer), `signal` (a
+relayed signal: `signal`, `account`), `census` (the host's `ResourceCensus`:
+every count by measure, every meter's peak), `sleep`,
 `wake`, `displaysAsleep`, `displaysAwake`, `lock`, `unlock`, `quit`,
 `crashAt`, `setAuthorization`, `dismiss` (an identifier), `respond` (a typed
 `NotificationResponse`, delivered to the host the routing flag names), `status`.
+A host is settled when no tracked task is busy and every external wait it is
+parked at is one only something outside the process ends
+(`Activity.quiescent(waitingOnlyOn:)` with `HostQuiescence.outsideWaits`): a
+request on the wire, the agent's standby on an `app.lock` an app holds, or a
+lease acquisition waiting for another holder's `owner.lock`, so an agent host
+settles while an app host runs. A local external wait (a Keychain lane, a child
+process, a lease's SQLite work or first lock attempt) answers on its own and
+would make the host busy after it had answered. An exchange's callers count busy
+before it leaves the in-flight table, so `untilExchanges` never answers before a
+delivered response is used (BB 3.7, CR-W13-87). The reading of `advanceClock`,
+`clock` and `settle` is `{"continuous", "suspending"}` in milliseconds,
+`nextDeadline` (the awake advance, rounded up to a millisecond, that wakes the
+first sleeper, or `null`) with `nextDeadlineClock`, `sleepers`, `running` (the
+busy tracked tasks) and `exchangesInFlight`; every answer, refusals included,
+states `exchangesInFlight`, which a timeline sums across hosts. Events carry
+`at`, real milliseconds since the host started (a `Stopwatch` reading), for the
+transcript only.
 Each line runs in its own child task of a discarding task group, so a slow line
 never holds back the next and an answered line leaves nothing behind in the
 host: a plain task group keeps every ended child until it is awaited, about
@@ -3487,7 +3548,7 @@ while it runs:
 | `reconciler` (`account`; *owner*) | nothing a user does: whether the owner's reconciler has nothing to do until a new trigger (`ReconcilerSettlement`): `settled` with `timedPassInMilliseconds`, the awake time to its timed pass (the safety pass or a waiting row's staleness), when its loop waits for a signal, no pass runs, no trigger arrived since the last pass read the signal and the change feed holds no ledger commit for it; `working` otherwise. A test that changes what the next pass would do (PN-S4's `midLastPass` gives the permission back so only the yield's last pass adds) waits for `settled` with the timed pass beyond its next clock jump, since the end of one pass does not show that a trigger landing during it scheduled no other (CR-W13-9) |
 | `logCanary` (`text`) | nothing a user does: one `debug` entry with the text as `.private` data, the control canary of backbone 7.6's secrets audit (BB-A17), which the audit must find to show its run persisted debug entries and private data (BB CR-W13-3) |
 | `--ignore-yields true\|false` | an owner whose loop never handles `yieldRequested`: the host drops those signals, and its owner never yields at its own boundaries either (the `app.lock` check at every commit and before every sync request, backbone 3.3's stand-in for a lost signal; `RuntimeEnvironment.boundaryYield` `never`, CR-W9-11), so only the requester's escalation ends its ownership however much the owner still commits (1.3.3; PN-S34) |
-| `--machine-slept <milliseconds>` | a machine that slept that long before this host started: its continuous clock starts that far ahead, as a night moves the continuous clock of every process, so a host launched after a simulated night sees a window from the receipt the previous owner stored (DC 6.3 step 4) that spans the night (CR-W13-4; PN-S43, PN-S55) |
+| `--machine-slept <milliseconds>` (`--clock manual`) | a machine that slept that long before this host started: its continuous clock starts that far ahead, as a night moves the continuous clock of every process, so a host launched after a simulated night sees a window from the receipt the previous owner stored (DC 6.3 step 4) that spans the night (CR-W13-4; PN-S43, PN-S55) |
 | `footprint` | the host's own physical footprint (`phys_footprint` and its lifetime maximum from `proc_pid_rusage` on its own pid, read in the host's BB 1.6 island `OwnFootprintIsland.swift`; the kernel moves the lifetime maximum after the footprint it tracks, so one reading can show the current figure above it by a page or a few hundred KB, and the host answers as the maximum the largest of the kernel's mark and every footprint it has read (`FootprintHighWater`), never below `bytes` and never falling between two answers; the app's `AppFootprint` and the test harness's `ProcessFootprint` fold the same way, CR-W13-6), and `heapInUse`, the bytes in use in every malloc zone (`malloc_zone_statistics`, `OwnHeap` in the same island), which follows what the host still references where the footprint absorbs growth in the allocator's free space (CR-W13-14), which PN-S28's 10,000-event `system` variant and PN-S28c sample instead of inspecting the host from outside (CR-W11-13, CR-W11-15; PN-S28's long `gui` run measures the bundled agent, not a host) |
 | `leases` (W11.1) | the runtime's lease census (`LeaseCensus`): every watched lease's generation, whether it ended, and the names of its owner components still allocated, held through weak references; PN-S28 checks after each handover that nothing of the previous lease is left (MP14). The same census logs a fault at each safety pass for a lease that ended before the previous pass and still has a live component, which is how the bundled agent's run of PN-S28 sees it |
 
@@ -3499,7 +3560,8 @@ re-read on `agentStatusChanged` or `accountsChanged` finds it on; switched off
 while its runtime runs, it quits, as the agent whose job the app unregisters
 ends (F-PN4). Like the agent role on launchd's `SIGTERM` (1.2.4, backbone 3.3),
 an agent host that receives `SIGTERM` or is switched off ends at most 5 s
-after it began to quit, even when a lease has not ended by then (an account
+of its continuous clock after it began to quit (on a manual clock, once an
+advance reaches it), even when a lease has not ended by then (an account
 standing by on `app.lock` waits in a lock call only the app's quit ends); its
 `exited` event then carries `bounded: true`. The app host confirms a lock holder
 before escalating with `HostHolderProbe`, the host's `RunningProcessProbe`: from

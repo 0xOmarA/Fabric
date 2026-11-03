@@ -7,8 +7,9 @@ import FabricTestScratchTesting
 import Foundation
 import Testing
 
-/// Late keys, placeholders and decryption across owners (PN 1.7.6; PN-S37, PN-S53; C4): nio holds a
-/// message's room key back from Fabric's device and releases it later.
+/// Late keys, placeholders and decryption across owners (PN 1.7.6; PN-S37; C4): nio holds a message's room key back
+/// from Fabric's device and releases it later. PN-S53's night jumped a system-clock host's clocks, which `FabricHost`
+/// no longer does; S-PORT-PN replaces it on manual clocks (scripts/test-verdicts.txt).
 @Suite(.serialized, .scratchDirectory)
 struct DecryptionNotificationSystemTests {
 
@@ -40,43 +41,6 @@ struct DecryptionNotificationSystemTests {
             #expect(posted["next-s37"]?.first?.request.category == .message)
             #expect(states.first?.body == "next-s37")
             #expect(!app.hasExited)
-        }
-    }
-
-    /// PN-S53: nio withholds the keys of three DMs it sends while the host sleeps (no network, more than 120 s, ages
-    /// skewed an hour older): at wake the DM is notified as a placeholder or in the room's summary, with no "unable to
-    /// decrypt" text; the rooms the badge counts are exactly the rooms with something shown (the DM); a key arriving
-    /// later updates a placeholder in place (the same identifier, the text, silent).
-    @Test(.timeLimit(.minutes(8)))
-    func overnightUndecryptableDMsAreNotifiedAtWake() async throws {
-        try await SystemScenario.with { scenario in
-            // Arrange
-            try KeyWithholding.enable(in: scenario)
-            let agent = try await scenario.launch(.agent)
-            let account = try await scenario.signedIn("overnight", through: agent)
-            let bob = try await scenario.peer("bob")
-            let room = try await scenario.sharedRoom(account, with: bob, encryption: .encrypted)
-            let center = CenterRecords(file: scenario.center)
-            let night = try await Night.begin(scenario, account: account, through: agent) { try await bob.sendText("evening-s53", to: room) }
-            let withheld = try await KeyWithholding.send(["dm-1-s53", "dm-2-s53", "dm-3-s53"], to: room, from: bob, withholdingFrom: account)
-
-            // Act
-            try await night.end(waking: [agent])
-            try await scenario.waitForPlaced(withheld.map(\.event), account: account, through: agent)
-            let shown = try await center.waitForAdd("the DM's notification at wake") { add in
-                (add.kind == .event && add.request.category == .placeholder) || add.kind == .summary
-            }
-            let store = StoreRows(account, in: scenario)
-            let badgeRooms = try store.roomsWithNotifications()
-            try await KeyWithholding.release(withheld, from: bob, to: account)
-            try await scenario.waitForDecrypted(withheld.map(\.event), account: account, through: agent)
-            let updates = try await DecryptedUpdates.wait(after: shown, in: center)
-
-            // Assert
-            #expect(!shown.text.lowercased().contains("decrypt"))
-            #expect(badgeRooms == [room.rawValue])
-            #expect(updates.allSatisfy { $0.request.sound == .none })
-            #expect(updates.allSatisfy { $0.request.interruption == .passive })
         }
     }
 }

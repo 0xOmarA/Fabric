@@ -176,6 +176,9 @@ final class ScriptedTurnServer: RequestSender {
         case failure(NetworkFailure)
     }
 
+    /// The arrival instant every answer carries: a manual clock's reading, never the real clock's. The cache times
+    /// its entries on its own clock and never reads it.
+    private static let receivedAt = ManualTimeSource().continuous.continuousInstant
     /// The remaining answers and the request count.
     private let state: Mutex<ScriptState>
 
@@ -204,7 +207,7 @@ final class ScriptedTurnServer: RequestSender {
             do throws(ResponseDecodingError) {
                 let value = try E.decode(HTTPResponse(status: 200, body: .memory(body.encoded())))
                 return Received(
-                    value: value, receivedAt: ContinuousClock.now, serverDate: .unknown(.notReportedByServer),
+                    value: value, receivedAt: Self.receivedAt, serverDate: .unknown(.notReportedByServer),
                     trace: RequestTrace(id: options.trace, attempt: 1))
             } catch {
                 throw .protocolViolation(error)
