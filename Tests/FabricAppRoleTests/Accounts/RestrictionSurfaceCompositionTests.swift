@@ -42,6 +42,7 @@ struct RestrictionSurfaceCompositionTests {
         let open = try await OpenWindow.launch(rooms: 1, time: clock, syncJitter: .none)
         await open.waitUntilOwned()
         open.scene.transport.answer(.get, AccountRestrictionCompositionTests.syncPath, status: 401, body: AccountRestrictionCompositionTests.lockedBody)
+        AccountRestrictionCompositionTests.refuseTheOwnersStartAsLocked(on: open.scene.transport)
         let process = try #require(open.composition.process)
         let health = open.session.health
         let key = open.account.key
@@ -53,6 +54,7 @@ struct RestrictionSurfaceCompositionTests {
 
         // Act
         open.scene.transport.answer(.get, AccountRestrictionCompositionTests.syncPath, status: 200, body: #"{"next_batch":"lifted"}"#)
+        AccountRestrictionCompositionTests.acceptTheOwnersStart(on: open.scene.transport)
         await clock.advance(by: AccountRestrictionCompositionTests.lockedBackoff)
         await open.scene.settle { health.selection == .none }
         let cleared = await Self.storedLock(of: key, in: open) { $0 == .unlocked }
@@ -106,6 +108,7 @@ struct RestrictionSurfaceCompositionTests {
             let agent = try await AccountRegistry.open(scene.paths, writer: .agent, profile: .host, signals: NoProcessSignals())
             try await agent.storeLock(AccountLock(reason: UserText("Locked while you were away")), for: account.key)
             scene.transport.answer(.get, AccountRestrictionCompositionTests.syncPath, status: 401, body: Self.lockedBody(reason: "Locked while you were away"))
+            AccountRestrictionCompositionTests.refuseTheOwnersStartAsLocked(on: scene.transport, body: Self.lockedBody(reason: "Locked while you were away"))
         }
         let process = try #require(open.composition.process)
         let key = open.account.key
@@ -119,6 +122,7 @@ struct RestrictionSurfaceCompositionTests {
 
         // Act
         open.scene.transport.answer(.get, AccountRestrictionCompositionTests.syncPath, status: 200, body: #"{"next_batch":"lifted"}"#)
+        AccountRestrictionCompositionTests.acceptTheOwnersStart(on: open.scene.transport)
         await clock.advance(by: AccountRestrictionCompositionTests.lockedBackoff)
         await open.scene.settle { health.selection == .none }
         let cleared = await Self.storedLock(of: key, in: open) { $0 == .unlocked }
@@ -214,6 +218,7 @@ struct RestrictionSurfaceCompositionTests {
         let clock = ManualTimeSource()
         let open = try await OpenWindow.launch(rooms: 1, time: clock, syncJitter: .none) { scene, _ in
             scene.transport.answer(.get, AccountRestrictionCompositionTests.syncPath, status: 401, body: AccountRestrictionCompositionTests.lockedBody)
+            AccountRestrictionCompositionTests.refuseTheOwnersStartAsLocked(on: scene.transport)
         }
         await open.waitUntilOwned()
         open.scene.transport.answer(

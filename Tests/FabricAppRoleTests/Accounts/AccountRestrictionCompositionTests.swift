@@ -295,6 +295,7 @@ struct AccountRestrictionCompositionTests {
         let clock = ManualTimeSource()
         let open = try await OpenWindow.launch(rooms: 1, time: clock, syncJitter: .none) { scene, _ in
             scene.transport.answer(.get, Self.syncPath, status: 401, body: Self.lockedBody)
+            Self.refuseTheOwnersStartAsLocked(on: scene.transport)
         }
         await open.waitUntilOwned()
         let transport = open.scene.transport
@@ -313,6 +314,7 @@ struct AccountRestrictionCompositionTests {
         // Act
         transport.answer(.put, pathPrefix: sendPrefix, status: 200, body: #"{"event_id":"$sent:fabric.test"}"#)
         transport.answer(.get, Self.syncPath, status: 200, body: #"{"next_batch":"lifted"}"#)
+        Self.acceptTheOwnersStart(on: transport)
         await clock.advance(by: Self.lockedBackoff)
         let lifted = await Self.first(of: signals, in: open.scene) { [key = open.account.key] in $0 == .lifted(key) }
         let sent = await Self.queue(of: send.transaction, in: Self.refusedRoom, surface: surface, scene: open.scene) { $0 == .finished }
@@ -339,6 +341,7 @@ struct AccountRestrictionCompositionTests {
         let clock = ManualTimeSource()
         let open = try await OpenWindow.launch(rooms: 1, time: clock, syncJitter: .none) { scene, _ in
             scene.transport.answer(.get, Self.syncPath, status: 401, body: Self.lockedBody)
+            Self.refuseTheOwnersStartAsLocked(on: scene.transport)
         }
         await open.waitUntilOwned()
         let transport = open.scene.transport
@@ -355,6 +358,7 @@ struct AccountRestrictionCompositionTests {
 
         // Act
         transport.answer(.get, Self.syncPath, status: 200, body: #"{"next_batch":"after-the-lock"}"#)
+        Self.acceptTheOwnersStart(on: transport)
         await clock.advance(by: Self.lockedBackoff)
         let position = await open.scene.committed(feed: surface.feed) { () async -> String? in
             let token = try? await open.scene.read(key) { snapshot throws(StoreFailure) -> String? in
@@ -404,6 +408,24 @@ struct AccountRestrictionCompositionTests {
         // Assert
         #expect(ended == .ended(.parked(.accountRestricted)))
         #expect(requests == 1)
+    }
+
+    /// Answers the owner's first outbound requests as a locked account's server answers them, `401 M_USER_LOCKED`
+    /// (`body`): its rollback marker and its key upload, which the scene's server otherwise takes. A server that locked
+    /// the account refuses every authenticated request, so no answer of the owner's start reads as the lock lifted.
+    static func refuseTheOwnersStartAsLocked(on transport: HeldTransport, body: String = lockedBody) {
+        transport.answer(.get, pathPrefix: AppScene.rollbackMarkerPrefix, status: 401, body: body)
+        transport.answer(.put, pathPrefix: AppScene.rollbackMarkerPrefix, status: 401, body: body)
+        transport.answer(.post, "/_matrix/client/v3/keys/upload", status: 401, body: body)
+    }
+
+    /// Answers the owner's first outbound requests again as the scene's server does once the server lifted the lock: the
+    /// rollback marker and the key upload taken.
+    static func acceptTheOwnersStart(on transport: HeldTransport) {
+        AppScene.backgroundAnswers.filter { answer in
+            [HTTPMethod.get, .put].contains(answer.method) && answer.covers(AppScene.rollbackMarkerPrefix)
+                || answer.method == .post && answer.covers("/_matrix/client/v3/keys/upload")
+        }.forEach { $0.script(on: transport) }
     }
 
     /// The path every send of a text message into `room` starts with, before its transaction ID.

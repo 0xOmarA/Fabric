@@ -977,6 +977,14 @@ struct SceneAnswer: Sendable {
         SceneAnswer(method: method, path: .prefix(prefix), status: 503, body: unavailableBody)
     }
 
+    /// Whether the answer answers requests to `path`: its own path, or a prefix of it.
+    func covers(_ path: String) -> Bool {
+        switch self.path {
+        case .exact(let own): own == path
+        case .prefix(let prefix): path.hasPrefix(prefix) || prefix == path
+        }
+    }
+
     /// Scripts the answer on `wire`.
     func script(on wire: HeldTransport) {
         switch path {
