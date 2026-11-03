@@ -88,6 +88,11 @@ package struct AccessCatalog: Sendable {
             throw .duplicateField(tool.name)
         }
         try InputSchemaRules.check(tool.inputSchema, tool: tool.name)
+        // A room gate and a raising rule are decided under the one account step 8 resolves; a tool with no account
+        // field resolves none when the client has several, and one account's facts must never decide for another.
+        guard tool.hasAccountField || (tool.roomGates.isEmpty && tool.raises.isEmpty) else {
+            throw .accountFieldMissing(tool.name)
+        }
         for actionClass in tool.listedClasses {
             guard ScopeAdmission.admission(of: actionClass, at: tool.baseScope) != .refused else {
                 throw .classRefusedAtScope(tool.name, actionClass)
@@ -183,6 +188,8 @@ package enum CatalogFailure: Error, Sendable, Hashable {
     case domainCodeConflict(ToolName, String)
     /// More than one account field.
     case accountFields(ToolName)
+    /// A room gate or a raising rule on a tool with no account field.
+    case accountFieldMissing(ToolName)
 }
 
 extension ToolError {

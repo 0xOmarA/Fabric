@@ -57,6 +57,20 @@ struct CatalogTests {
             ])
     }
 
+    /// A room gate and a raising rule are decided under the one account step 8 resolves, so a tool with either and no
+    /// account field is refused: with two accounts it would resolve none, and one account's room or power levels would
+    /// decide for the other.
+    @Test func roomGatesAndRaisesNeedAnAccountField() throws {
+        // Arrange
+        let entries: [[AccessCatalogEntry]] = [[.tool(RoomGateWithoutAccount.self)], [.tool(RaiseWithoutAccount.self)], [.tool(GatedRoomRead.self)]]
+
+        // Act
+        let failures = entries.map(Self.failure(building:))
+
+        // Assert
+        #expect(failures == [.accountFieldMissing("room_gate_without_account"), .accountFieldMissing("raise_without_account"), nil])
+    }
+
     /// The failure building `entries` throws, or `nil` when it builds.
     private static func failure(building entries: [AccessCatalogEntry]) -> CatalogFailure? {
         do throws(CatalogFailure) {
@@ -121,12 +135,14 @@ private enum ModeratingQuery: QueryTool {
 
 /// A query tool whose raising rule acts in `moderation`, which needs a Fabric step.
 private enum RaiseIntoModeration: QueryTool {
-    /// One Boolean argument.
+    /// The account and one Boolean argument.
     struct Input: ToolInput {
+        /// The account.
+        let account: AccountRef?
         /// Whether to kick.
         let kick: Bool
         /// The shape.
-        static let shape = ObjectShape(Input.init(kick:), Field("kick", \.kick, doc: "Kick.", default: false))
+        static let shape = ObjectShape(Input.init(account:kick:), .account(\.account), Field("kick", \.kick, doc: "Kick.", default: false))
     }
 
     typealias Output = NoArguments.Output
@@ -194,6 +210,53 @@ private enum ReusedCode: QueryTool {
     static let title: StaticString = "Reused"
     static let description: ToolDescription = "Refused."
     static let scope = ScopeRule<Input>.read
+    static let effect = ToolEffect.reads
+
+    /// Never runs.
+    static func run(_ input: Input, _ context: QueryContext) async throws(ToolError) -> Output {
+        Output(accounts: 0)
+    }
+}
+
+/// A room-gated tool with no account field.
+private enum RoomGateWithoutAccount: QueryTool {
+    /// One conversation argument.
+    struct Input: ToolInput {
+        /// The conversation.
+        let conversation: ConversationRef
+        /// The shape.
+        static let shape = ObjectShape(Input.init(conversation:), .conversation(\.conversation))
+    }
+
+    typealias Output = NoArguments.Output
+    static let name: ToolName = "room_gate_without_account"
+    static let title: StaticString = "Room Gate Without Account"
+    static let description: ToolDescription = "Refused."
+    static let scope = ScopeRule<Input>.read
+    static let effect = ToolEffect.reads
+    static let gate: ToolGate<Input> = .room(.membership([.joined]), at: \.conversation)
+
+    /// Never runs.
+    static func run(_ input: Input, _ context: QueryContext) async throws(ToolError) -> Output {
+        Output(accounts: 0)
+    }
+}
+
+/// A tool whose raising rule acts in `converse` with no account field.
+private enum RaiseWithoutAccount: QueryTool {
+    /// One Boolean argument.
+    struct Input: ToolInput {
+        /// Whether to publish a read receipt.
+        let markAsRead: Bool
+        /// The shape.
+        static let shape = ObjectShape(Input.init(markAsRead:), Field("mark_as_read", \.markAsRead, doc: "Publish a read receipt.", default: false))
+    }
+
+    typealias Output = NoArguments.Output
+    static let name: ToolName = "raise_without_account"
+    static let title: StaticString = "Raise Without Account"
+    static let description: ToolDescription = "Refused."
+    static let scope = ScopeRule<Input>.read.raising(to: .readAndSend, when: \.markAsRead, effect: .reachesState, class: .converse)
     static let effect = ToolEffect.reads
 
     /// Never runs.
