@@ -74,16 +74,46 @@ struct AgentRolePartsTests {
         #expect(suiteDefaults.dataJob == .released)
     }
 
-    /// Each phase maps to its own `agent_status.phase` code, the dormant reason folded in.
+    /// Each phase maps to its own `agent_status.phase` code, the dormant reason and the serving mode folded in.
     @Test func everyPhaseHasItsOwnStoredCode() {
         // Arrange
-        let phases: [AgentPhase] = [.launching, .dormant(.userTurnedOff), .dormant(.noAccounts), .dormant(.notTheRegisteredCopy), .running, .stopping]
+        let phases: [AgentPhase] = [
+            .launching, .dormant(.userTurnedOff), .dormant(.noAccounts), .dormant(.notTheRegisteredCopy), .running, .serving(.noAccounts),
+            .serving(.onDemand), .stopping,
+        ]
 
         // Act
         let codes = phases.map(\.code)
 
         // Assert
-        #expect(codes == [.launching, .dormantUserTurnedOff, .dormantNoAccounts, .dormantNotTheRegisteredCopy, .running, .stopping])
+        #expect(
+            codes == [
+                .launching, .dormantUserTurnedOff, .dormantNoAccounts, .dormantNotTheRegisteredCopy, .running, .servingNoAccounts, .servingOnDemand,
+                .stopping,
+            ])
+    }
+
+    /// A serving phase is written to the status row the registrar reads under its own code (agent access 2.3), so the
+    /// app reads a serving agent, not a dormant or running one.
+    @Test func servingPhasesAreWrittenToTheStatusRow() async throws {
+        // Arrange
+        let paths = FabricPaths(root: try TestScratch.newFolder(named: "agent-root"))
+        let store = try await AgentStatusStore.open(paths, profile: .host)
+        let recorder = AgentStatusRecorder(store: store, build: BuildStamp(bytes: Array(repeating: 1, count: 16)), presenter: FixedPermissionPresenter(.alertsOff))
+
+        // Act
+        _ = await recorder.record(.serving(.noAccounts))
+        let noAccounts = try await store.status()
+        _ = await recorder.record(.serving(.onDemand))
+        let onDemand = try await store.status()
+
+        // Assert
+        guard case .reported(let first) = noAccounts, case .reported(let second) = onDemand else {
+            Issue.record("no status row was written")
+            return
+        }
+        #expect(first.phase == .known(.servingNoAccounts))
+        #expect(second.phase == .known(.servingOnDemand))
     }
 
     /// An `x-fabric-open:` URL is relayed to its destination; any other URL opens the UI on its last state.

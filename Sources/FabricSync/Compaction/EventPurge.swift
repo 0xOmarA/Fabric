@@ -2,7 +2,8 @@ internal import FabricCore
 internal import FabricStore
 
 /// Deletes events and everything derived from them inside a compaction chunk (DC 16 "Events of encrypted rooms",
-/// "Interning"): the raw event, its relation, effective-content, thread and reaction rows, its own transaction ID, and
+/// "Interning"): the raw event, its relation, effective-content, thread and reaction rows, its own transaction ID, its
+/// arrival journal rows (agent access 8.2), and
 /// through the participants its search rows, decrypted payload and replay-guard row; then its `event_ref` row unless a
 /// kept row still names its integer. An integer kept only because a kept row named it is recorded as interning residue
 /// (`InterningResidue`), which a later compaction run releases once nothing names it any more, so the residue stays
@@ -352,6 +353,9 @@ enum EventPurgeStatement: StoreStatement, CaseIterable {
     case timelineItem
     /// Its own transaction ID.
     case transaction
+    /// Its arrival journal rows, its settle rows included (agent access 8.2): no journal row keeps the `event_ref`
+    /// row alive or names an event that is gone (R2-PERFORMANCE-07).
+    case arrival
     /// The raw event.
     case event
 
@@ -372,6 +376,7 @@ enum EventPurgeStatement: StoreStatement, CaseIterable {
         case .threadState: "DELETE FROM thread_state WHERE root_nid = ?1"
         case .timelineItem: "DELETE FROM timeline_item WHERE event_nid = ?1"
         case .transaction: "DELETE FROM event_txn WHERE event_nid = ?1"
+        case .arrival: "DELETE FROM access_arrival WHERE event_nid = ?1"
         case .event: "DELETE FROM event WHERE event_nid = ?1"
         }
     }

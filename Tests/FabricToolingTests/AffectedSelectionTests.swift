@@ -132,6 +132,21 @@ struct AffectedSelectionTests {
         #expect(result.suites["integration"]?.contains("SyncEngineStreamTests") == true)
     }
 
+    /// A change to the attachment preparation core or the in-memory attachment reads (AA 7.6, 7.7) selects the agent
+    /// access interop area, whose AgentAttachmentInteropTests check that code against nio, and not only FabricSync's
+    /// DataCore interop suites the package graph reaches.
+    @Test func agentAttachmentCodeChangeSelectsTheAgentAttachmentInteropTests() async throws {
+        // Arrange
+        let paths = ["Sources/FabricSync/Send/Media/Prepare/ImageRewriter.swift", "Sources/FabricSync/Media/AttachmentReads.swift"]
+
+        // Act
+        let result = try await AffectedRepository.map(paths, perPath: true)
+
+        // Assert
+        #expect(paths.map { result.paths?[$0]?.tests.contains("FabricInteropTests/AgentAccess") } == [true, true])
+        #expect(result.suites["interop"]?.contains("AgentAttachmentInteropTests") == true)
+    }
+
     /// A diff of documents only runs lint and no suite.
     @Test func docsOnlyChangeRunsLintOnly() async throws {
         // Arrange

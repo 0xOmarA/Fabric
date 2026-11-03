@@ -265,8 +265,6 @@ Tests/FabricSystemTests/AgentRole/AgentAllocatorModeTests.swift:freedMemoryLeave
 Tests/FabricSystemTests/Backbone/CommandKindsSystemTests.swift:unknownCommandKindWaitsInInboxAndRunsAfterUpdate  # S-PORT-REST: per-test time limit; the watchdog is the hang guard
 Tests/FabricSystemTests/Backbone/HandoverBudgetTests.swift:killedOwnerIsReplacedWithinOneSecond  # P-LATENCY-UI: per-test time limit; the watchdog is the hang guard
 Tests/FabricSystemTests/Backbone/HandoverCryptoSystemTests.swift:agentReceivedOlmSessionUsedByAppAfterHandover  # S-HANDOVER: per-test time limit; the watchdog is the hang guard
-Tests/FabricSystemTests/Backbone/HostControlLineSystemTests.swift:agentStartedWhileBackgroundDeliveryIsOffStaysDormantUntilItIsOn  # S-PORT-REST: per-test time limit; the watchdog is the hang guard
-Tests/FabricSystemTests/Backbone/HostControlLineSystemTests.swift:backgroundDeliveryOffEndsARunningAgentHost  # S-PORT-REST: per-test time limit; the watchdog is the hang guard
 Tests/FabricSystemTests/Backbone/HostControlLineSystemTests.swift:deviceDeliveryLineWritesOnlyTheLocalPreference  # S-PORT-REST: per-test time limit; the watchdog is the hang guard
 Tests/FabricSystemTests/Backbone/HostControlLineSystemTests.swift:identityLineSetsUpRecoveryAndAnswersTheNotedKeyAfterARestart  # S-PORT-REST: per-test time limit; the watchdog is the hang guard
 Tests/FabricSystemTests/Backbone/HostControlLineSystemTests.swift:ignoredYieldRequestsEndOnlyAtTheEscalation  # S-PORT-REST: per-test time limit; the watchdog is the hang guard
@@ -320,7 +318,6 @@ Tests/FabricSystemTests/PN/HealthSystemTests.swift:agentNeverCreatesAStoreOrADev
 Tests/FabricSystemTests/PN/HealthSystemTests.swift:missingPermissionStopsPostingInBothRolesAndIsVisible  # S-IDLE-RESIDUE: per-test time limit; the watchdog is the hang guard
 Tests/FabricSystemTests/PN/HealthSystemTests.swift:unavailableSealingKeyInTheAgentNeverWritesAndIsVisible  # S-IDLE-RESIDUE: per-test time limit; the watchdog is the hang guard
 Tests/FabricSystemTests/PN/LifecycleSystemTests.swift:agentStandbyNeverOwnsLoggingOutAccountAndWipeCompletes  # S-REAL-PROCESS: per-test time limit; the watchdog is the hang guard
-Tests/FabricSystemTests/PN/LifecycleSystemTests.swift:backgroundDeliveryOffLeavesNoSyncingAgent  # S-REAL-PROCESS: per-test time limit; the watchdog is the hang guard
 Tests/FabricSystemTests/PN/LifecycleSystemTests.swift:logoutRemovesEveryNotificationOfTheAccount  # S-REAL-PROCESS: per-test time limit; the watchdog is the hang guard
 Tests/FabricSystemTests/PN/LifecycleSystemTests.swift:notificationResponseIsHandledWhicheverRoleReceivesIt  # S-REAL-PROCESS: per-test time limit; the watchdog is the hang guard
 Tests/FabricSystemTests/PN/LifecycleSystemTests.swift:prefixSweepCleansADeletedStoreAndNeverAnUnknownStage  # S-REAL-PROCESS: per-test time limit; the watchdog is the hang guard

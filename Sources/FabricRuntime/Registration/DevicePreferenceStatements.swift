@@ -35,6 +35,41 @@ enum PreferenceQuery: StoreQuery {
     var module: SchemaModuleID { .devicePreference }
 }
 
+/// Writes of `agent_access_preference`.
+enum AccessPreferenceStatement: StoreStatement {
+    /// Inserts or replaces the one row.
+    case upsert
+
+    /// The preference code.
+    typealias Bindings = Int64
+
+    /// The SQL.
+    var sql: StaticString {
+        """
+        INSERT INTO agent_access_preference (singleton, agent_access) VALUES (1, ?)
+        ON CONFLICT (singleton) DO UPDATE SET agent_access = excluded.agent_access
+        """
+    }
+    /// `device_preference`.
+    var module: SchemaModuleID { .devicePreference }
+}
+
+/// Reads of `agent_access_preference`.
+enum AccessPreferenceQuery: StoreQuery {
+    /// The one row's code.
+    case current
+
+    /// No parameters.
+    typealias Bindings = NoBindings
+    /// The code.
+    typealias Row = Int64
+
+    /// The SQL.
+    var sql: StaticString { "SELECT agent_access FROM agent_access_preference WHERE singleton = 1" }
+    /// `device_preference`.
+    var module: SchemaModuleID { .devicePreference }
+}
+
 /// Writes of `agent_registration`.
 enum StampStatement: StoreStatement {
     /// Inserts or replaces the one row.
