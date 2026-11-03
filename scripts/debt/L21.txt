@@ -171,9 +171,7 @@ Tests/FabricIntegrationTests/Notify/MentionsOnlyIntegrationTests.swift:mentionsO
 Tests/FabricIntegrationTests/Pagination/ReplyQuoteIntegrationTests.swift:ReplyQuoteIntegrationTests  # I-PAGINATION-REPAIR: per-test time limit; the watchdog is the hang guard
 Tests/FabricIntegrationTests/Presentation/CenterListingTests.swift:listingDoesNotWaitForAnAppendHoldingTheJournalLock  # I-PAGINATION-REPAIR: per-test time limit; the watchdog is the hang guard
 Tests/FabricIntegrationTests/Presentation/ReconcilerActivityTests.swift:ReconcilerActivityTests  # I-PAGINATION-REPAIR: per-test time limit; the watchdog is the hang guard
-Tests/FabricIntegrationTests/Receipts/MarkedUnreadRuntimeTests.swift:markedUnreadPublishedThroughTheRuntimeFlipsOnServerAndReturnsThroughSync  # I-QUIRKS: per-test time limit; the watchdog is the hang guard
 Tests/FabricIntegrationTests/Repair/QuarantinedSendIntegrationTests.swift:faultInOneRoomQuarantinesItAndBlocksPlaintextUntilRepair  # I-PAGINATION-REPAIR: per-test time limit; the watchdog is the hang guard
-Tests/FabricIntegrationTests/Runtime/OwnMembershipRuntimeTests.swift:joinMadeElsewhereBehindALazyServerIsReadBackAndJoined  # I-QUIRKS: per-test time limit; the watchdog is the hang guard
 Tests/FabricIntegrationTests/Runtime/RecentEmojiRuntimeTests.swift:reactionsAndMessagesSentThroughTheRuntimeUpdateRecentEmoji  # I-QUIRKS: per-test time limit; the watchdog is the hang guard
 Tests/FabricIntegrationTests/Search/PeopleSearchIntegrationTests.swift:localMemberAndDirectoryOnlyUserAreMergedAndLabelled  # I-QUIRKS: per-test time limit; the watchdog is the hang guard
 Tests/FabricIntegrationTests/Send/DirectInviteTests.swift:acceptingDirectInviteListsTheRoomUnderTheInviter  # I-SEND-DOCS: per-test time limit; the watchdog is the hang guard
