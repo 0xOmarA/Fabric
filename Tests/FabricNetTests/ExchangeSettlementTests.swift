@@ -40,7 +40,11 @@ struct ExchangeSettlementTests {
 
     /// An exchange whose every caller has left completes while another task waits for its slot (authentication takes
     /// one slot at a time): the waiter the release grants already counts busy, and is no longer parked, when the
-    /// exchange leaves the table, so the in-flight count never falls while it is still parked behind the slot.
+    /// exchange leaves the table, so the in-flight count never falls while it is still parked behind the slot. The
+    /// release resumes the waiter at once, so without a hold it could take its grant and end on another thread before
+    /// the removal reads the activity; after its grant it waits on an untracked stream the test opens only after the
+    /// completion, so at the removal it is either resumed but not yet scheduled or held there, and both states count
+    /// as running and not parked.
     @Test func slotWaiterBehindAnExchangeWithNoCallerCountsBusyWhenTheExchangeLeavesTheTable() async throws {
         // Arrange
         let time = ManualTimeSource()
@@ -54,14 +58,20 @@ struct ExchangeSettlementTests {
             }
         }
         exchange.detach(exchange.attach())
+        let (holding, hold) = AsyncStream<Void>.makeStream()
         let waiter = time.activity.throwingRoot("test.slotWaiter") {
-            try await gate.acquire(key, priority: .userInitiated)
+            let granted = try await gate.acquire(key, priority: .userInitiated)
+            for await _ in holding {
+                break
+            }
+            return granted
         }
         await time.settle()
         let parked = time.activity.snapshot
 
         // Act
         exchange.transportFinished(.cancelled(.started))
+        hold.yield()
         let granted = try await waiter.value
         gate.release(granted)
         let removal = atRemoval.withLock { $0 }
