@@ -25,22 +25,18 @@ package struct TuwunelConfiguration: Sendable, Equatable {
     let registrationToken: String
     /// The upstream provider of a legacy SSO variant, registered before start; `nil` for every other configuration.
     let identityProvider: IdentityProviderSettings?
-    /// The address the server tells clients to use (`[global.well_known] client`, which native OAuth's issuer
-    /// follows).
-    let advertised: AdvertisedAddress
 
     /// The configuration of a server of `configuration` in `directory`; a legacy SSO configuration also needs its
-    /// `identityProvider`, and a server behind a sweep's proxy advertises the proxy.
+    /// `identityProvider`.
     init(
         configuration: ServerConfiguration, directory: URL, port: UInt16?, registrationToken: String,
-        identityProvider: IdentityProviderSettings? = nil, advertised: AdvertisedAddress = .ownAddress
+        identityProvider: IdentityProviderSettings? = nil
     ) {
         self.configuration = configuration
         self.directory = directory
         self.port = port
         self.registrationToken = registrationToken
         self.identityProvider = identityProvider
-        self.advertised = advertised
     }
 
     /// The file the configuration is written to.
@@ -259,15 +255,8 @@ package struct TuwunelConfiguration: Sendable, Equatable {
         case .disabled:
             return []
         case .native:
-            let client: URL
-            switch advertised {
-            case .ownAddress:
-                guard let baseURL else {
-                    throw .invalidVariant(reason: "native OAuth needs its URL before start; use Listening.reserved")
-                }
-                client = baseURL
-            case .proxy(let url):
-                client = url
+            guard let client = baseURL else {
+                throw .invalidVariant(reason: "native OAuth needs its URL before start; use Listening.reserved")
             }
             return ["", "[global.well_known]", "client = \(Self.string(client.absoluteString))"]
         }
@@ -308,13 +297,4 @@ package struct TuwunelConfiguration: Sendable, Equatable {
     private static func seconds(_ duration: Duration) -> Int {
         max(1, Int(duration.components.seconds))
     }
-}
-
-/// The address a server tells its clients (`[global.well_known] client`).
-enum AdvertisedAddress: Sendable, Equatable {
-    /// Its own listening address.
-    case ownAddress
-    /// The fault-matrix sweep's proxy in front of it (`ProfileSweep`), so clients that follow the server's metadata
-    /// (well-known discovery, the OAuth issuer's endpoints) stay behind the profile.
-    case proxy(URL)
 }

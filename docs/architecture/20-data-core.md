@@ -1802,15 +1802,23 @@ resumes safely. A repair that ends `failed` stays visible with the room's
 | `/relations` order differs between servers (relations mode 7) | Responses normalised by `dir` per spec before merge. |
 | Bundled aggregations absent unless configured (`bundle_edit_relations` false by default on tuwunel) | Bundles are hints only (8.9). |
 
-Proxy profiles (`FabricTestHarness.ProxyProfile`) run the integration suite:
+Proxy profiles (`FabricTestHarness.ProxyProfile`) are the faces of the
+server-quirk cases (`ServerFace`, tagged `.serverQuirks`; ES 1.13.3,
+docs/TESTING.md rule 7), which run in the normal suites rather than as
+whole-suite sweeps:
 `spec-minimum` (strip optional fields, omit empty arrays, omit `end` at room
 start, omit zero OTK counts, remove `state_after` support by dropping
 `use_state_after` from requests; the entries of maps such as `failures` and a
 non-zero OTK count or the unused fallback key types, which the spec requires,
 stay, BB CR-W13-3), `lazy-everywhere` (strip member events not
-required by spec from every response, including encrypted rooms), and
+required by spec from every response, including encrypted rooms),
 `hostile` (duplicates, cross-section rooms, future timestamps, malformed
-items).
+items) and `skewed-age` (PN-S17's clock skew). A test is tagged when the Fabric
+path under test decodes or reasons over a response a profile changes on purpose:
+the rows of this table (sync state completeness, D24, and legacy `state`; lazy
+members; duplicate or misplaced rooms and events; optional key counts and
+`/messages` `end`), timestamps and age (PN 1.3.4, PN-S17) and the guest version
+gate.
 
 ---
 ## 7. Timeline model
@@ -4019,7 +4027,7 @@ mechanism is backbone-wide and DC's part is named.
 | C35 | Sending into an unsynced room | Prerequisites read the store (own join observed, encryption known, members complete); DM creation and first send are dependent intents (9.5, 12.4). | Wait-until-synced was added per flow. Fabric's prerequisites are part of the one send kind. | `encryptedDmFirstMessageWithin10msDecryptsForNio` [T N P] |
 | C44 | Gaps lost between layers | Gap rows in the store, gap items in every window, `LiveEdgeState`; no window presents events across a gap as contiguous (7.8). | rust-sdk's timeline flattened the event cache's gaps (#4632). Fabric's presentation receives gaps as typed items from the one window query. | `coldRestartShowsCachedRunsGapAndFillsExactly` [T N P], `heldSyncPermalinkIslandIsSplicedIntoMain` [T N P: hold the sync response, open a permalink to a fresh message with more than 10 unknown predecessors, release; one candidate per event, no gapless hole, `syncBatchEventsAlwaysLandInMain` (property)] |
 | C45 | Overlaps spliced in the wrong place | One slot per event (unique index, D18); one merge algorithm that never moves stored events and places unknown runs next to known neighbours (7.3); property test against a model. | rust-sdk kept duplicates in old positions and inserted new events at a wrongly placed gap; uniqueness came in 2026. Fabric enforces uniqueness in the schema from the start and records no gap for empty batches. | `overlappingPaginationProducesAtoF` [P], `mergeMatchesReferenceModel` (property) |
-| C46 | Spec-optional fields required | OpenAPI-derived optionality; `spec-minimum` profile (6.10). | Developed against Synapse only. The suite runs against tuwunel and a stripped profile. | integration suite under `spec-minimum` [T P] |
+| C46 | Spec-optional fields required | OpenAPI-derived optionality; `spec-minimum` profile (6.10). | Developed against Synapse only. The suite runs against tuwunel and a stripped profile. | `.serverQuirks` cases under `ServerFace.specMinimum` (ES 1.13.3), plus unit-level decoding of spec-minimum-pruned responses per operation [T P] |
 | C47 | Poison item | `Decoded<T>`, container room IDs, invalid state as absent, per-room savepoints (6.4, 6.6). | Strict decoding patched per field for three years. Decoding is total by type. | BB-A13, `poisonItemsKeepSyncAndPreserveMalformedDirectKey` [T P] |
 | C48 | Auth edge cases (data side) | The engine waits in `blocked(.credentials)`; intents park `signedOut`; no data is touched (EI decides recovery). | Element mapped transient failures to logout. DC has no logout path. | `tokenExpiryDuringSyncResumesWithoutLossOrDuplicate` [T P] |
 | C49 | Server state resets | Encryption monotonic (9.4); deltas never delete (6.6); complete snapshots replace; own-membership contradictions verified with the state endpoint before acting (9.1). | Element Android remembered encryption ad hoc; the proxy refused "already seen" state. Fabric always applies the latest authoritative snapshot and keeps only security state monotonic. | `olderStateAfterKeepsEncryptingWarnsAndLaterCorrects` [T P], `ownLeaveWithoutEventVerifiedBeforeRemoval` [T P] |
@@ -4134,7 +4142,7 @@ mechanism is backbone-wide and DC's part is named.
 | Rooms: DM start | 9.5. | `draftSurvivesBeforeCreateAndSecondOpenReusesRoom` [T N] |
 | Rooms: bulk membership | 9.9. | `leaveSpaceThirtyRoomsUnderRateLimitKeepsDms` [T P] |
 | Rooms: large-room members | 9.3. | `tenThousandMembersFirstPageUnder200ms` (bench) |
-| Rooms: server variance | 6.10. | membership suite under `lazy-everywhere` |
+| Rooms: server variance | 6.10. | membership tests tagged `.serverQuirks` (case `lazyEverywhere`; `StreamServerQuirkTests`) |
 | Room list: latest event | 10.3. | `latestEventRules` (table) and the sync preview test |
 | Room list: sort keys | 10.4, 10.5. | `activityOrderUnaffectedByTopicAndReaction` [T N], `sortKeyIsTotal` (property) |
 | Room list: names and avatars | 10.2. | `nameFallbacksAliasHeroesEmptyWas` [T N] |

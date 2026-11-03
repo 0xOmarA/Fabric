@@ -32,15 +32,15 @@ enum ScenarioServer: Sendable {
     case seeded(PaginationHistory)
 
     /// Runs `body` with a server of `configuration` and the scenario's proxy listener in front of it, whose delays
-    /// and `/sync` long polls wait on `proxyClock`, and closes both afterwards; `use` says whether the server may be a
-    /// shared one.
+    /// and `/sync` long polls wait on `proxyClock` and which shows Fabric's requests the server as `face` makes it
+    /// (`ServerFace.apply(to:)`), and closes both afterwards; `use` says whether the server may be a shared one.
     ///
     /// When `body` returned, the scenario also fails with `ScenarioServerFailure.foreignTokens` if its listener
     /// refused another tenant's token: a request of this test carried a credential of a test it shares the server
     /// with, which only a leak between tests makes happen. An exclusive server's listener belongs to no tenant and
     /// counts none.
     static func with<Result: Sendable>(
-        _ configuration: ServerConfiguration, proxyClock: ProxyClock = .real, use: ServerUse = .tenant,
+        _ configuration: ServerConfiguration, proxyClock: ProxyClock = .real, face: ServerFace = .asIs, use: ServerUse = .tenant,
         _ body: @Sendable (ScenarioServer, FaultProxy) async throws -> Result
     ) async throws -> Result {
         let server = try await open(configuration, use: use)
@@ -50,6 +50,11 @@ enum ScenarioServer: Sendable {
         } catch {
             await server.close(retaining: .keep)
             throw error
+        }
+        do {
+            try await face.apply(to: proxy)
+        } catch {
+            return try await server.close(proxy, after: Swift.Result<Result, any Error>.failure(error))
         }
         let outcome: Swift.Result<Result, any Error>
         do {
