@@ -31,7 +31,7 @@ struct SlashCommandsCompositionTests {
 
         // Act
         await open.sendInComposer("/invite @bob:fabric.test")
-        let memberships = try await open.payloads(of: MembershipKind.self, count: 1)
+        let memberships = try await open.payloads(of: MembershipKind.self, count: 1, orOnceEnded: { await open.commandWorkEnded() })
         let composerText = open.window.pane.composer?.textView.string
         await open.close()
 
@@ -57,7 +57,7 @@ struct SlashCommandsCompositionTests {
 
         // Act
         await open.sendInComposer("/invite @bob:fabric.test")
-        await open.scene.settle { !open.scene.prompts.informations.isEmpty }
+        await open.commandsSettled()
         let told = open.scene.prompts.informations
         await open.close()
 
@@ -74,7 +74,7 @@ struct SlashCommandsCompositionTests {
 
         // Act
         await open.sendInComposer("/topic Weekly sync on Fridays")
-        let changes = try await open.payloads(of: SetStateKind.self, count: 1).map(\.command)
+        let changes = try await open.payloads(of: SetStateKind.self, count: 1, orOnceEnded: { await open.commandWorkEnded() }).map(\.command)
         await open.close()
 
         // Assert
@@ -92,7 +92,7 @@ struct SlashCommandsCompositionTests {
 
         // Act
         await open.sendInComposer("/myroomnick Captain")
-        let changes = try await open.payloads(of: SetStateKind.self, count: 1).map(\.command)
+        let changes = try await open.payloads(of: SetStateKind.self, count: 1, orOnceEnded: { await open.commandWorkEnded() }).map(\.command)
         await open.close()
 
         // Assert
@@ -113,12 +113,13 @@ struct SlashCommandsCompositionTests {
 
         // Act
         await open.sendInComposer("/myroomnick Captain")
-        await open.scene.settle { !open.scene.prompts.informations.isEmpty }
+        await open.commandsSettled()
+        let told = open.scene.prompts.informations
         let kinds = try await open.scene.intentKinds(of: open.account.key)
         await open.close()
 
         // Assert
-        #expect(open.scene.prompts.informations == [AppCopy.roomNickMemberEventUnreadable])
+        #expect(told == [AppCopy.roomNickMemberEventUnreadable])
         #expect(kinds.contains(SetStateKind.id.rawValue) == false)
     }
 
@@ -133,7 +134,7 @@ struct SlashCommandsCompositionTests {
         // Act
         await open.sendInComposer("/ban @carol:fabric.test posting spam")
         await open.sendInComposer("/kick @alice:fabric.test")
-        let memberships = try await open.payloads(of: MembershipKind.self, count: 2)
+        let memberships = try await open.payloads(of: MembershipKind.self, count: 2, orOnceEnded: { await open.commandWorkEnded() })
         await open.close()
 
         // Assert
@@ -158,7 +159,7 @@ struct SlashCommandsCompositionTests {
 
         // Act
         await open.sendInComposer("/join !elsewhere:fabric.test")
-        let memberships = try await open.payloads(of: MembershipKind.self, count: 1)
+        let memberships = try await open.payloads(of: MembershipKind.self, count: 1, orOnceEnded: { await open.commandWorkEnded() })
         await open.close()
 
         // Assert
@@ -186,7 +187,8 @@ struct SlashCommandsCompositionTests {
         // Act
         open.scene.prompts.confirmation = .confirmed
         await open.sendInComposer("/leave")
-        await open.scene.settle { open.session.shownRoom == nil }
+        await open.commandsSettled()
+        let shown = open.session.shownRoom
         let leaves = open.scene.transport.count(.post, "/_matrix/client/v3/rooms/!room0:fabric.test/leave")
         await open.close()
 
@@ -194,7 +196,7 @@ struct SlashCommandsCompositionTests {
         #expect(open.scene.prompts.confirmations.map(\.confirmTitle) == [AppCopy.leaveConfirm, AppCopy.leaveConfirm])
         #expect(kindsAfterCancel.contains("sync.membership") == false)
         #expect(leaves == 1)
-        #expect(open.session.shownRoom == nil)
+        #expect(shown == nil)
     }
 }
 
@@ -226,6 +228,17 @@ extension OpenWindow {
             found = try await payloads(of: kind)
         }
         return found
+    }
+
+    /// The payloads of the account's intents of `kind`, in creation order, once there are at least `count` of them, or
+    /// as the store holds them once `ended` returned and every command recorded by then was imported
+    /// (`recorded(_:until:orOnceEnded:)`): a command the window refused, or one imported without a row, ends the wait
+    /// with fewer for the test's expectations.
+    func payloads<Kind: IntentKind>(of kind: Kind.Type, count: Int, orOnceEnded ended: @escaping @MainActor @Sendable () async -> Void) async throws
+        -> [Kind.Payload] where Kind.Payload: Sendable
+    {
+        let open = self
+        return try await recorded({ try await open.payloads(of: kind) }, until: { $0.count >= count }, orOnceEnded: ended)
     }
 
     /// The payloads of the account's intents of `kind`, in creation order.

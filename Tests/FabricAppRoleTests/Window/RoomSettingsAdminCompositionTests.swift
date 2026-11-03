@@ -163,21 +163,19 @@ struct RoomSettingsAdminCompositionTests {
     }
 
     /// The account's room-admin commands and shared-document edits in the order the owner imported them, read once the
-    /// store holds the intent `outcome` queued (now, or after the commit that imports it); none when it queued nothing.
+    /// store holds the intent `outcome` queued, or shows that the owner imported its command without one, so a command
+    /// whose import recorded nothing is missing from the list instead of being waited for
+    /// (`RoomSettingsFollowCompositionTests.importStanding(of:readers:inbox:)`), now or after the commit that imports it;
+    /// none when it queued nothing.
     static func addressWork(importedThrough outcome: AdminEditOutcome, in open: OpenWindow) async throws -> [AddressWork] {
         guard case .queued(let change) = outcome else {
             return []
         }
         let last = change.intent
         let readers = try open.scene.readers(of: open.account.key)
+        let inbox = try await RoomSettingsFollowCompositionTests.inbox(of: open)
         let imported = await CommitWait.until(feed: open.session.surface.feed) { () async -> Bool? in
-            let found = try? await readers.read { snapshot throws(StoreFailure) -> Bool in
-                guard case .found = try IntentRecords.header(of: last, in: snapshot) else {
-                    return false
-                }
-                return true
-            }.value
-            return found == true ? true : nil
+            await RoomSettingsFollowCompositionTests.importStanding(of: last, readers: readers, inbox: inbox)
         }
         guard imported != nil else {
             return []
@@ -350,10 +348,98 @@ extension OpenWindow {
     /// imports commands in the order they were recorded, and its import always comes, since it is in the inbox once
     /// `submit` returns. A test of a backend whose outcome names no intent reads the store once after this.
     func untilEveryRecordedCommandIsImported() async throws {
-        let probe = try Command(RoomAdminCommand(.setDirectoryVisibility(rooms[0], .listed)), lane: .independent, origin: .ui)
-        let receipt = try await session.surface.commands.submit(probe)
-        try await RoomSettingsFollowCompositionTests.untilImported(IntentID(receipt.id), in: self)
+        try #require(try await everyRecordedCommandImported() == true)
     }
+
+    /// How the probe of `untilEveryRecordedCommandIsImported()` was imported, read now and after each commit of the
+    /// window's feed: `true` with its row stored, `false` without one (`importStanding(of:readers:inbox:)`), `nil` when
+    /// the waiting task was cancelled first.
+    func everyRecordedCommandImported() async throws -> Bool? {
+        let probe = try Command(RoomAdminCommand(.setDirectoryVisibility(rooms[0], .listed)), lane: .independent, origin: .ui)
+        let readers = try scene.readers(of: account.key)
+        let inbox = try await RoomSettingsFollowCompositionTests.inbox(of: self)
+        let intent = IntentID(try await session.surface.commands.submit(probe).id)
+        return await CommitWait.until(feed: session.surface.feed) { () async -> Bool? in
+            await RoomSettingsFollowCompositionTests.importStanding(of: intent, readers: readers, inbox: inbox)
+        }
+    }
+
+    /// What `read` finds once `found` takes it, read now and after each commit of the window's feed; or, once `ended`
+    /// returned (the work that records the commands ended: the window's commands, a form's model) and every command
+    /// recorded by then was imported (`everyRecordedCommandImported()`), what `read` finds then, whatever it is. So work
+    /// that refused, or a command imported without a row, ends the wait with that read for the test's expectations
+    /// instead of leaving it waiting for a row that cannot come, and work that never ends (it follows a request nobody
+    /// answers) leaves the commits to end it.
+    func recorded<Value: Sendable>(
+        _ read: @escaping @Sendable () async throws -> Value, until found: @escaping @Sendable (Value) -> Bool,
+        orOnceEnded ended: @escaping @MainActor @Sendable () async -> Void
+    ) async throws -> Value {
+        let feed = session.surface.feed
+        let open = self
+        let answer = await withTaskGroup(of: RecordedRead<Value>.self) { group -> RecordedRead<Value> in
+            group.addTask {
+                let value = await CommitWait.until(feed: feed) { () async -> Value? in
+                    guard let value = try? await read(), found(value) else {
+                        return nil
+                    }
+                    return value
+                }
+                return value.map(RecordedRead.read) ?? .cancelled
+            }
+            group.addTask {
+                await ended()
+                guard !Task.isCancelled else {
+                    return .cancelled
+                }
+                guard (try? await open.everyRecordedCommandImported()) != nil else {
+                    return Task.isCancelled ? .cancelled : .unread
+                }
+                return (try? await read()).map(RecordedRead.read) ?? .unread
+            }
+            for await answer in group where !answer.isCancelled {
+                group.cancelAll()
+                return answer
+            }
+            return .unread
+        }
+        guard case .read(let value) = answer else {
+            Issue.record("the store could not be read once the recording work ended")
+            throw RecordedReadFailure.unread
+        }
+        return value
+    }
+
+    /// The kinds of the account's intents in creation order once they hold `kind`, or as the store holds them once
+    /// `ended` returned and every command recorded by then was imported (`recorded(_:until:orOnceEnded:)`).
+    func intentKinds(holding kind: String, orOnceEnded ended: @escaping @MainActor @Sendable () async -> Void) async throws -> [String] {
+        let scene = scene
+        let key = account.key
+        return try await recorded({ try await scene.intentKinds(of: key) }, until: { $0.contains(kind) }, orOnceEnded: ended)
+    }
+}
+
+/// How one side of `OpenWindow.recorded(_:until:orOnceEnded:)` ended.
+private enum RecordedRead<Value: Sendable>: Sendable {
+    /// It read this.
+    case read(Value)
+    /// The work ended, but the probe could not be recorded or the store read.
+    case unread
+    /// It was cancelled, or its feed ended, before it read anything.
+    case cancelled
+
+    /// Whether it was cancelled: the other side decides.
+    var isCancelled: Bool {
+        if case .cancelled = self {
+            return true
+        }
+        return false
+    }
+}
+
+/// Why `OpenWindow.recorded(_:until:orOnceEnded:)` returned nothing.
+enum RecordedReadFailure: Error {
+    /// The store could not be read once the recording work ended.
+    case unread
 }
 
 /// One recorded command of an address change: a room-admin request or a shared-document edit.

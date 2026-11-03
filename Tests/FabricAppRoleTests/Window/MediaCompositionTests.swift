@@ -86,7 +86,7 @@ struct MediaCompositionTests {
         let open = try await OpenWindow.launch(rooms: 1, extra: [Self.image("$beach:fabric.test", media: "beach")])
         open.session.open(open.rooms[0], origin: .keyboard)
         open.window.perform(.roomInfo)
-        await open.scene.settle { open.window.inspector.shown is RoomInfoController }
+        await open.commandsSettled()
         let info = try #require(open.window.inspector.shown as? RoomInfoController)
 
         // Act
@@ -114,12 +114,14 @@ struct MediaCompositionTests {
 
         // Act
         composer.send()
-        try await open.scene.waitForIntent("sync.sendRoomEvent", of: open.account.key, feed: open.session.surface.feed)
-        await open.scene.settle { open.window.statistics.filesSent == 1 }
+        let kinds = try await open.intentKinds(holding: "sync.sendRoomEvent", orOnceEnded: { await open.commandsSettled() })
+        await open.commandsSettled()
         let staged = try Self.stagedFiles(of: open)
         await open.close()
 
         // Assert
+        #expect(kinds.contains("sync.sendRoomEvent"))
+        #expect(open.window.statistics.filesSent == 1)
         #expect(composer.attachments.isEmpty)
         #expect(staged.isEmpty == false)
         #expect(staged.allSatisfy { $0 != Self.png })
@@ -134,11 +136,12 @@ struct MediaCompositionTests {
 
         // Act
         open.window.pane.composer(composer, sendAsFile: String(repeating: "a long line of text\n", count: 4_000))
-        try await open.scene.waitForIntent("sync.sendRoomEvent", of: open.account.key, feed: open.session.surface.feed)
-        await open.scene.settle { open.window.statistics.filesSent == 1 }
+        let kinds = try await open.intentKinds(holding: "sync.sendRoomEvent", orOnceEnded: { await open.commandsSettled() })
+        await open.commandsSettled()
         await open.close()
 
         // Assert
+        #expect(kinds.contains("sync.sendRoomEvent"))
         #expect(open.window.statistics.filesSent == 1)
     }
 

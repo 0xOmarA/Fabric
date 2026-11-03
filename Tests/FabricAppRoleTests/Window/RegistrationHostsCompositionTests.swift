@@ -147,7 +147,7 @@ struct RegistrationHostsCompositionTests {
         signIn.model.submitServer(serverName)
         await scene.settle { if case .discovering = signIn.model.state { false } else { true } }
         signIn.model.requestRegistration()
-        await scene.settle { signIn.registration != nil }
+        await scene.settle { signIn.registration != nil || !SignInCompositionTests.asksForRegistration(signIn.model.state) }
         return try #require(signIn.registration, "\(signIn.model.state)")
     }
 
