@@ -206,8 +206,23 @@ enum ServerUse: Sendable, Equatable {
     /// As a tenant of the farm's server, when the configuration may be shared: the default.
     case tenant
     /// On a server of its own, because the scenario acts with an account every tenant of a shared server would share
-    /// (`reason` says which); a configuration no tenant may share gets one whatever the use.
+    /// or reads what tuwunel answers wrongly while other tests write to it (`reason` says which); a configuration no
+    /// tenant may share gets one whatever the use.
     case own(reason: String)
+
+    /// The use of a scenario that reads a world-readable room as a user outside it (room `initialSync`, `/events`
+    /// peeking): tuwunel 1.9.3 leaves the room's newest events out of those answers while other tenants write to the
+    /// same server at the same moment (seen 2026-11-03 in repeated runs, never on a server of the test's own), so such
+    /// a test reads on a server no other test writes to.
+    static let outsiderReadsWorldReadableRoom = ServerUse.own(
+        reason: "tuwunel leaves a world-readable room's newest events out of an outsider's reads while other tenants write")
+
+    /// The use of a scenario whose browser signs in on tuwunel's native OAuth pages: tuwunel 1.9.3 answers the sign-in
+    /// form's `POST /_tuwunel/oidc/native` 429 once a few sign-ins from one client address come together, whatever
+    /// `oidc_rc_*` says (seen 2026-11-03), and every tenant signs in from 127.0.0.1, so such a scenario signs in on a
+    /// server no other test signs in on.
+    static let nativeOAuthSignIn = ServerUse.own(
+        reason: "tuwunel throttles its native OAuth sign-in form per client address, and every tenant signs in from 127.0.0.1")
 }
 
 /// Why a scenario failed after its body passed.

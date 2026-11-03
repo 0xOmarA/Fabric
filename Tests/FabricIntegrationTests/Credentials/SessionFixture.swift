@@ -18,14 +18,17 @@ import Synchronization
 /// a bound account store whose `credentials` row the sign-in wrote, an `active` registry row, the
 /// `CredentialStore` attached with the owner's `TokenRefresher`, and the owner can change.
 ///
-/// The server is a tenant of the test process's shared native-OIDC server of the token policy (`ScenarioServer`).
+/// The server is a tenant of the test process's shared native-OIDC server of the token policy (`ScenarioServer`), or one
+/// of the fixture's own when the account signs in on tuwunel's OAuth pages (`ServerUse.nativeOAuthSignIn`).
 /// Tokens never expire on tuwunel's own clock while a test runs: a test makes the server reject a token through the
 /// proxy (`expire(_:)`), which answers it as tuwunel answers a token past its lifetime, and the refresh that follows
 /// reaches tuwunel, which rotates the pair for real.
 ///
 /// Two test clocks: `clocks` drives the coordinator (deadlines, the stable-path hold, network epochs) and
-/// `ownerClocks` the owner's refresher, its homeserver-clock estimate, the custodian and the store's commit instants,
-/// so a test can let the Mac "sleep" for the owner without timing out requests, and the other way round.
+/// `ownerClocks` the owner's refresher, its homeserver-clock estimate and the store's commit instants, so a test can let
+/// the Mac "sleep" for the owner without timing out requests, and the other way round. The custodian's custody deadlines
+/// run on clocks of their own that nothing moves, so a custody check never times out and never parks a sleeper on the
+/// owner's clocks, where a test counts the refresher's.
 final class SessionFixture: Sendable {
     /// The server.
     let server: ScenarioServer
@@ -76,7 +79,12 @@ final class SessionFixture: Sendable {
         tokens: TokenPolicy, keychain: SessionKeychain = .readOnly, signIn: SessionSignIn = .oauth,
         body: @Sendable (SessionFixture) async throws -> Result
     ) async throws -> Result {
-        try await ScenarioServer.with(ServerConfiguration(listening: .reserved, oauth: .native, tokens: tokens)) { server, proxy in
+        let use: ServerUse =
+            switch signIn {
+            case .oauth: .nativeOAuthSignIn
+            case .password, .loginToken, .registration: .tenant
+            }
+        return try await ScenarioServer.with(ServerConfiguration(listening: .reserved, oauth: .native, tokens: tokens), use: use) { server, proxy in
             let alice = try await server.registerUser(prefix: "alice")
             let network = NetworkFeed()
             let fixture = try await SessionFixture.make(
@@ -242,7 +250,12 @@ final class SessionFixture: Sendable {
         guard case .ready(let profile) = await flows.discover(.url(homeserver)), case .oauth(let metadata, _) = profile.auth else {
             throw SessionSetupError.noOAuth
         }
-        let session = try await signIn.session(flows: flows, metadata: metadata, homeserver: homeserver, server: server, alice: alice)
+        let session: SignedInSession
+        do {
+            session = try await signIn.session(flows: flows, metadata: metadata, homeserver: homeserver, server: server, alice: alice)
+        } catch {
+            throw SessionSetupError.signInFailed(String(describing: error), browser: await browser.failures)
+        }
         let store = StoreLocation(root: paths, account: account)
         let modules = try SchemaModuleSet.accountStore([DataCoreModule.self, AccountModule.self])
         let keychain: any PlacingKeychain =
@@ -251,7 +264,7 @@ final class SessionFixture: Sendable {
             case .writable: MemoryKeychain()
             }
         let namespace = KeychainNamespace.testRun("w43-session")
-        let custodian = KeyCustodian(backend: keychain, namespace: namespace, time: ownerClocks.timeSource)
+        let custodian = KeyCustodian(backend: keychain, namespace: namespace, time: TestTimeSource().timeSource)
         try await bind(
             store, modules: modules, session: session, account: account, keychain: keychain, namespace: namespace,
             custodian: custodian, root: paths, context: context(ownerClocks))
@@ -380,6 +393,8 @@ struct SessionOwner: Sendable {
 enum SessionSetupError: Error {
     /// Discovery found no OAuth server.
     case noOAuth
+    /// The sign-in failed with this error; `browser` holds why each of the test browser's real flows failed.
+    case signInFailed(String, browser: [String])
     /// The custody check did not find the store usable.
     case custody
     /// The registry did not reach `active`.

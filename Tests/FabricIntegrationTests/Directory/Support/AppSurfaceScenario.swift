@@ -42,14 +42,14 @@ final class AppSurfaceScenario {
     /// everything down. `rules` go on the proxy before the sign-in, so the app sees the server through them from its
     /// first request (a `/versions` answer the sign-in records); `wire` says what the app's URL loading system reaches
     /// besides the proxy. The server is a tenant of the shared one, or the scenario's own when it loads the test's own
-    /// appservice registration.
+    /// appservice registration or `use` asks for one.
     static func with<Result: Sendable>(
-        _ configuration: ServerConfiguration = .standard, user prefix: String, rules: [ScenarioProxyRule] = [], wire: ScenarioWire = .direct,
-        _ body: @MainActor (AppSurfaceScenario) async throws -> Result
+        _ configuration: ServerConfiguration = .standard, use requested: ServerUse = .tenant, user prefix: String,
+        rules: [ScenarioProxyRule] = [], wire: ScenarioWire = .direct, _ body: @MainActor (AppSurfaceScenario) async throws -> Result
     ) async throws -> Result {
         let use: ServerUse =
             switch configuration.appservice {
-            case .none: .tenant
+            case .none: requested
             case .registered: .own(reason: "the server loads the test's own appservice registration")
             }
         let server = try await ScenarioServer.open(configuration, use: use)

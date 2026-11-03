@@ -27,13 +27,13 @@ struct DirectoryScenario: Sendable {
     let bobReader: DirectoryReader
 
     /// Runs `body` against a server that loads `appservice`: a tenant of the shared server without one, a server of the
-    /// scenario's own for a registration of the test's own (no other test's server loads it).
+    /// scenario's own for a registration of the test's own (no other test's server loads it) or when `use` asks for one.
     static func with<Value: Sendable>(
-        appservice: AppserviceSupport = .none, _ body: @Sendable (DirectoryScenario) async throws -> Value
+        appservice: AppserviceSupport = .none, use requested: ServerUse = .tenant, _ body: @Sendable (DirectoryScenario) async throws -> Value
     ) async throws -> Value {
         let use: ServerUse =
             switch appservice {
-            case .none: .tenant
+            case .none: requested
             case .registered: .own(reason: "the server loads the test's own appservice registration")
             }
         return try await ScenarioServer.with(ServerConfiguration(appservice: appservice), use: use) { server, proxy in

@@ -222,7 +222,8 @@ struct CredentialRefreshIntegrationTests {
             let schedule = await withTaskGroup(of: Void.self) { group -> TokenSchedule? in
                 group.addTask { await timer.run(moments.stream) }
                 feed.yield(.firstSegmentCommitted)
-                await fixture.ownerClocks.continuous.sleepers(atLeast: 1)
+                await timer.waitUntilParked(1)
+                await fixture.ownerClocks.settle()
                 await fixture.ownerClocks.advance(by: .seconds(61))
                 let next = await schedules.next()
                 feed.finish()

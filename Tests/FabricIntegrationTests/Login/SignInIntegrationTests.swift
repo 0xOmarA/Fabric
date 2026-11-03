@@ -23,7 +23,7 @@ struct SignInIntegrationTests {
     /// registration request reaches the server), and each session keeps the `client_id` it was given; tuwunel may
     /// answer identical client metadata with the same `client_id`, so the two are not compared.
     @Test func oauthLoginWithClockSkewAndDuplicateCallback() async throws {
-        try await LoginEnvironment.with(configuration: ServerConfiguration(listening: .reserved, oauth: .native)) { env in
+        try await LoginEnvironment.with(configuration: ServerConfiguration(listening: .reserved, oauth: .native), use: .nativeOAuthSignIn) { env in
             // Arrange
             try await env.proxy.setProfiles([.skewedAge(age: .zero, timestamp: .zero, date: .seconds(7_200))])
             let metadata = try await env.oauthMetadata()
@@ -338,12 +338,13 @@ struct LoginEnvironment: Sendable {
     /// What the coordinator put on the wire.
     let sent: SentRequests
 
-    /// Runs `body` against an environment on a server of `configuration` whose browser signs in as `browserUser`.
+    /// Runs `body` against an environment on a server of `configuration` whose browser signs in as `browserUser`; `use`
+    /// says whether the server may be a shared one (a test whose browser signs in on tuwunel's OAuth pages needs its own).
     static func with<Result: Sendable>(
-        configuration: ServerConfiguration = .standard, signingInAs browserUser: BrowserUser = .environmentUser,
+        configuration: ServerConfiguration = .standard, use: ServerUse = .tenant, signingInAs browserUser: BrowserUser = .environmentUser,
         body: @Sendable (LoginEnvironment) async throws -> Result
     ) async throws -> Result {
-        try await ScenarioServer.with(configuration) { server, proxy in
+        try await ScenarioServer.with(configuration, use: use) { server, proxy in
             try await body(try await make(server: server, proxy: proxy, browserUser: browserUser))
         }
     }

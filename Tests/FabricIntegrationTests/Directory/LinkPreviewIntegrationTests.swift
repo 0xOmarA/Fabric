@@ -49,7 +49,7 @@ struct LinkPreviewIntegrationTests {
     /// Alice creates a world-readable room and says something in it. Bob's composed preview of a link to it shows the
     /// summary and then the peeked message, without joining.
     @Test func worldReadableRoomPreviewPeeksEvents() async throws {
-        try await AppSurfaceScenario.with(user: "bob") { scenario in
+        try await AppSurfaceScenario.with(use: .outsiderReadsWorldReadableRoom, user: "bob") { scenario in
             // Arrange
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let visibility: JSONValue = ["type": "m.room.history_visibility", "state_key": "", "content": ["history_visibility": "world_readable"]]

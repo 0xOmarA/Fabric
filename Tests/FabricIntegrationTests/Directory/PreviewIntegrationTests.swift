@@ -58,7 +58,7 @@ struct PreviewIntegrationTests {
     /// with `M_FORBIDDEN` and shows nothing.
     @Test(.timeLimit(.minutes(1)))
     func peekingEventsBehavesAgainstTuwunel() async throws {
-        try await DirectoryScenario.with { scenario in
+        try await DirectoryScenario.with(use: .outsiderReadsWorldReadableRoom) { scenario in
             // Arrange
             let open = try await scenario.createPublicRoom(name: "Open Air", worldReadable: true)
             let closed = try await scenario.createPublicRoom(name: "Closed Door")
@@ -96,7 +96,7 @@ struct PreviewIntegrationTests {
     /// absent membership, its newest events and its state, as the specification lists them.
     @Test(.timeLimit(.minutes(3)))
     func roomInitialSyncBehavesAgainstTuwunel() async throws {
-        try await DirectoryScenario.with { scenario in
+        try await DirectoryScenario.with(use: .outsiderReadsWorldReadableRoom) { scenario in
             // Arrange
             let room = try await scenario.createPublicRoom(name: "Initial", worldReadable: true)
             try await scenario.say("hello outsiders", in: room, as: scenario.alice)
