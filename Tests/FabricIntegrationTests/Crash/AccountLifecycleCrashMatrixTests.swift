@@ -231,6 +231,35 @@ struct AccountLifecycleCrashMatrixTests {
         #expect(round.ledgerViolations == [])
     }
 
+    /// A guest's token rejected while its upgrade's exchange is held (EI 1.10 step 5, 1.36): while the store holds the
+    /// upgrade's journal row, a definitive rejection makes the guest `softLoggedOut(.upgradeInterrupted)`, never
+    /// `retired`, since the server may have replaced the token with the upgraded account's; the attempt's end decides.
+    /// The guest's long poll ends on a message of Bob's and its next `/sync` meets the rejection: the old token refused
+    /// from the server's held in-place answer on, a soft logout once, or the token revoked for good. Once the answer is
+    /// released, the first ends `upgraded`, `active` with member access on the same device, and stays so once nothing of
+    /// the old token is in flight; once the held registration is refused (`M_FORBIDDEN`, before any stage), the second
+    /// ends `notOffered` and `active` with guest access again, and the third `notOffered` and only then
+    /// `retired(deviceRevoked(hardLogout))`. No commit shows the guest retired while the exchange was held.
+    @Test(arguments: HeldTokenRejection.allCases)
+    func rejectedGuestTokenDuringTheUpgradeExchangeInterruptsAndNeverRetiresBeforeItsEnd(_ rejection: HeldTokenRejection) async throws {
+        // Arrange
+        let mac = try LifecycleMac(upgrade: rejection.serverAnswer)
+        let guest = try await GuestSeed.signIn(on: mac)
+        let bob = try InProcessPeer(connection: mac.server, account: try mac.model.registerUser("bob"))
+
+        // Act
+        let round = try await TokenRejectionRound.run(rejection, guest: guest, bob: bob, on: mac)
+
+        // Assert
+        #expect(round.whileHeld == ["softLoggedOut(upgradeInterrupted)", "softLoggedOut(upgradeInterrupted)"])
+        #expect(round.stagesWhileHeld == ["creating", "creating", "active", "softLoggedOut(upgradeInterrupted)"])
+        #expect(round.outcome == rejection.expectedOutcome)
+        #expect(round.end == rejection.expectedEnd)
+        #expect(round.sameDevice)
+        #expect(round.oldTokenParked == 0)
+        #expect(round.ledgerViolations == [])
+    }
+
     /// A guest's removal with "Leave conversations" killed between the local wipe and the leaves (EI 1.11, 1.36;
     /// `logout.afterSealingKeyDeleted`): the guest holds two joined rooms and one invite. At the kill no leave was sent and
     /// the account's folder is gone. The next launch of either role resumes the journal from the registry alone: exactly

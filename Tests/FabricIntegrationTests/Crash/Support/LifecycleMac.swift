@@ -70,6 +70,8 @@ final class LifecycleMac: Sendable {
     let ledger: RegistryLedger
     /// Sessions per salvage transaction in every process of the Mac.
     let salvageChunk: SalvageChunkSize
+    /// Whether the server parks the next registration request for the test to answer.
+    let registrationHold = RegistrationHold()
 
     /// The external waits only something outside a process ends, as the test host's settle counts them (PN 4.4): a
     /// request on the wire (the server answers it when its clock or a stimulus says so), the app's standby behind the
@@ -85,6 +87,7 @@ final class LifecycleMac: Sendable {
         paths = FabricPaths(root: world.root)
         time = ManualTimeSource()
         server = MemoryHomeserver(time: time)
+        server.addRoute(registrationHold.route)
         model = ServerModel(server: server)
         model.setGuestUpgrade(upgrade)
         server.answerAlways(Self.loginFlows, with: .response(.ok(["flows": [["type": "m.login.password"]]])))
@@ -163,6 +166,35 @@ final class LifecycleMac: Sendable {
     func answerDevices(of user: UserId) {
         let listed: [JSONValue] = model.devices(of: user).map { device in ["device_id": .string(device.id.rawValue)] }
         server.answerAlways(Self.devices, with: .response(.ok(["devices": .array(listed)])))
+    }
+
+    /// Parks the next `POST /register` before the model sees it, until `answerHeldRegistration(with:)`: an upgrade's
+    /// first exchange (after its journal's `requested` row) held by the server.
+    func holdNextRegistration() {
+        registrationHold.arm()
+    }
+
+    /// Answers the parked registration with `outcome` and stops holding; `false` when none was parked.
+    @discardableResult
+    func answerHeldRegistration(with outcome: ServerOutcome) -> Bool {
+        registrationHold.disarm()
+        var answered = false
+        server.update { context in
+            for parked in context.parked where parked.request.method == .post && parked.request.path == "/_matrix/client/v3/register" {
+                context.answer(parked.exchange, with: outcome)
+                answered = true
+            }
+        }
+        return answered
+    }
+
+    /// The requests parked at the server now that present `token`.
+    func parkedRequests(presenting token: AccessToken) -> Int {
+        var count = 0
+        server.update { context in
+            count = context.parked.filter { $0.request.caller == .bearer(token) }.count
+        }
+        return count
     }
 
     /// Scripts the next `POST /login` answer: `account`'s user, device and token, as a server answers a password login.
@@ -402,6 +434,36 @@ final class LifecycleProcess: Sendable {
             advanced = moved
         }
         await running.value
+    }
+}
+
+/// The server's hold of a registration: a route asked before the model's, parking the first `POST /register` while
+/// armed.
+final class RegistrationHold: Sendable {
+    /// Whether the next registration is parked.
+    private let armed = Mutex(false)
+
+    /// Parks the next registration.
+    func arm() {
+        armed.withLock { $0 = true }
+    }
+
+    /// Lets every later one through.
+    func disarm() {
+        armed.withLock { $0 = false }
+    }
+
+    /// The route.
+    var route: MemoryRoute {
+        MemoryRoute("test.registrationHold", serving: RequestPattern(.post, "/_matrix/client/v3/register")) { [self] request, _ in
+            self.armed.withLock { holding in
+                guard holding else {
+                    return .pass
+                }
+                holding = false
+                return .park
+            }
+        }
     }
 }
 

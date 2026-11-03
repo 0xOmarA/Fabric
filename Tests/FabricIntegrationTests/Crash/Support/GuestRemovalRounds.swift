@@ -1,6 +1,7 @@
 import FabricAPI
 import FabricAccount
 import FabricCore
+import FabricJSON
 import FabricRuntime
 import FabricStore
 import FabricSync
@@ -58,6 +59,7 @@ enum RemovalWords {
         case .softLoggedOut(.upgradeInterrupted): "softLoggedOut(upgradeInterrupted)"
         case .retired(.replacedAtUpgrade): "retired(replacedAtUpgrade)"
         case .retired(.storeMissing): "retired(storeMissing)"
+        case .retired(.deviceRevoked(let evidence)): "retired(deviceRevoked(\(evidence)))"
         case .loggingOut(let step): "loggingOut(\(step))"
         case .softLoggedOut, .retired, .unknown: "\(stage)"
         }
@@ -437,4 +439,125 @@ private struct OldSessionReading: Sendable {
     let after: String
     /// Whether the guest row exists at the end.
     let guestRow: Bool
+}
+
+/// How a guest's token is rejected while its upgrade's exchange is held (EI 1.10 step 5, 1.36).
+enum HeldTokenRejection: String, CaseIterable, Sendable, CustomTestStringConvertible {
+    /// The server performs an in-place upgrade, refuses the old token from the stage answer on, and holds the answer.
+    case revokedBeforeAnswer
+    /// The guest's next `/sync` is answered once with a soft logout; the held registration is then refused before any
+    /// stage.
+    case softLogoutOnce
+    /// The guest's token is revoked for every request; the held registration is then refused before any stage.
+    case revokedForGood
+
+    /// How the server answers the upgrade.
+    var serverAnswer: FabricTestServer.GuestUpgrade {
+        switch self {
+        case .revokedBeforeAnswer: .inPlace(.revokedBeforeAnswer)
+        case .softLogoutOnce, .revokedForGood: .inPlace(.kept)
+        }
+    }
+
+    /// The attempt's outcome.
+    var expectedOutcome: String {
+        switch self {
+        case .revokedBeforeAnswer: "upgraded"
+        case .softLogoutOnce, .revokedForGood: "notOffered"
+        }
+    }
+
+    /// The guest's row once everything settled, as `stage access`.
+    var expectedEnd: String {
+        switch self {
+        case .revokedBeforeAnswer: "active member"
+        case .softLogoutOnce: "active guest"
+        case .revokedForGood: "retired(deviceRevoked(hardLogout)) guest"
+        }
+    }
+
+    /// The name in test results.
+    var testDescription: String {
+        rawValue
+    }
+}
+
+/// A guest's upgrade whose exchange the server holds while the guest's token is rejected, and how it ends.
+struct TokenRejectionRound: Sendable {
+    /// The guest's stage once settled while the exchange was held, read twice (a second settle changes nothing).
+    let whileHeld: [String]
+    /// The attempt's outcome.
+    let outcome: String
+    /// The guest's row once everything settled, as `stage access`.
+    let end: String
+    /// Whether the row kept the guest's device.
+    let sameDevice: Bool
+    /// The stages the ledger showed for the guest before the exchange was answered.
+    let stagesWhileHeld: [String]
+    /// Requests of the guest's first token still parked at the server at the end.
+    let oldTokenParked: Int
+    /// The registry ledger's violations.
+    let ledgerViolations: [String]
+
+    /// Runs `rejection` against `guest`, who joined Bob's room so a message of Bob's ends its long poll.
+    static func run(_ rejection: HeldTokenRejection, guest: GuestSeed, bob: InProcessPeer, on mac: LifecycleMac) async throws -> TokenRejectionRound {
+        let ran = try await mac.incarnation { life -> TokenRejectionRound in
+            let app = try await life.launch(.app)
+            try await app.settle(owning: guest.key)
+            let room = try await bob.createRoom(inviting: [guest.model.userId], encrypted: false)
+            try await app.settle()
+            try await RemovalRound.submit(MembershipCommand(room: room, action: .join(via: [])), lane: .serial(.room(room)), as: guest.key, in: app)
+            try await app.settle()
+            if rejection != .revokedBeforeAnswer {
+                mac.holdNextRegistration()
+            }
+            let upgrade = app.upgrade
+            let attempt = mac.time.activity.root("test.upgrade") {
+                await upgrade.attempt(guest.key, password: LifecycleMac.password, responder: ModelTokenAnswer())
+            }
+            try await app.settle()
+            switch rejection {
+            case .revokedBeforeAnswer:
+                break
+            case .softLogoutOnce:
+                mac.server.enqueue(
+                    .response(.json(status: 401, ["errcode": "M_UNKNOWN_TOKEN", "error": "soft", "soft_logout": true])),
+                    for: RequestPattern(.get, "/_matrix/client/v3/sync"))
+            case .revokedForGood:
+                _ = try mac.model.signInAgain(guest.model)
+            }
+            _ = try await bob.send(text: "wake", in: room)
+            let interrupted = AccountStage.softLoggedOut(.upgradeInterrupted)
+            try await app.settle { try await Self.stage(of: guest, in: app) == interrupted }
+            let first = try await Self.stage(of: guest, in: app).map(RemovalWords.describe) ?? "gone"
+            try await app.settle()
+            let second = try await Self.stage(of: guest, in: app).map(RemovalWords.describe) ?? "gone"
+            let stagesWhileHeld = mac.ledger.stages(of: guest.key).map(RemovalWords.describe)
+            switch rejection {
+            case .revokedBeforeAnswer:
+                mac.model.releaseHeldUpgrade()
+            case .softLogoutOnce, .revokedForGood:
+                mac.answerHeldRegistration(with: .response(.matrixError(status: 403, errcode: "M_FORBIDDEN", message: "no upgrade")))
+            }
+            try await app.settle()
+            let outcome = RemovalWords.describe(await attempt.value)
+            try await app.settle { try await Self.stage(of: guest, in: app) != interrupted }
+            guard case .found(let row) = try await app.registry.account(guest.key) else {
+                throw LifecycleFailure.noRow(guest.key)
+            }
+            return TokenRejectionRound(
+                whileHeld: [first, second], outcome: outcome, end: "\(RemovalWords.describe(row.stage)) \(row.access)",
+                sameDevice: row.deviceId == guest.model.deviceId, stagesWhileHeld: stagesWhileHeld,
+                oldTokenParked: mac.parkedRequests(presenting: guest.model.accessToken), ledgerViolations: mac.ledger.violations)
+        }
+        return try ran.outcome.get()
+    }
+
+    /// The guest's stage now.
+    private static func stage(of guest: GuestSeed, in app: LifecycleProcess) async throws -> AccountStage? {
+        guard case .found(let row) = try await app.registry.account(guest.key) else {
+            return nil
+        }
+        return row.stage
+    }
 }
