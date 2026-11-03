@@ -136,7 +136,9 @@ struct OwnerParts: Sendable {
             refresher = .absent
         }
         switch refresher {
-        case .running(let running): await environment.credentials.attach(context.key, readers: readers, route: .owner(running))
+        case .running(let running):
+            await environment.credentials.attach(context.key, readers: readers, route: .owner(running))
+            await Self.prepareRequests(running)
         case .absent: await environment.credentials.attach(context.key, readers: readers, route: .nonOwner(PassiveRefreshRequests()))
         }
         let trigger = ImportTrigger()
@@ -166,6 +168,19 @@ struct OwnerParts: Sendable {
             drainWakeups: TrackedFanOut(buffering: .bufferingNewest(1)), refreshMoments: TrackedFanOut(buffering: .bufferingNewest(64)),
             conditions: AccountWorkConditions(process: conditions, generation: CredentialEpoch(0)),
             processConditions: conditions, crashLoop: crashLoop, ephemeral: ephemeral, presenceReads: presenceReads)
+    }
+
+    /// EI 1.10 step 4, before the lease's first sync and first intent: a refresh a kill, a yield or a transient failure
+    /// left `inFlight` is replayed as this owner's first request, inside the server's reuse grace, and a token the
+    /// homeserver-clock estimate shows expired is refreshed before any request is spent on a certain rejection. Its
+    /// outcome is the refresher's to act on (a refresh that ends the session ends it there); the owner only logs it.
+    private static func prepareRequests(_ refresher: TokenRefresher) async {
+        switch await refresher.prepareForRequests() {
+        case .unchanged:
+            break
+        case .attempted(let outcome):
+            Log.identity.notice("the owner prepared its first request with a refresh: \(String(describing: outcome), privacy: .public)")
+        }
     }
 
     /// The user's retired accounts on this Mac, read from the registry before the first transaction (EI 1.11, 1.12): the

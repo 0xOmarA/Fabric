@@ -1489,7 +1489,8 @@ Refresh sequence (single flight per account inside the owner):
    (`refresh_token_reuse_grace`, T3). Whoever owns the account next (this
    process after a restart, or the other process after a handover) finds
    `refresh_state = inFlight` and replays the same refresh token as its very
-   first request, before sync or any intent, so a kill, yield or `SIGTERM`
+   first request, before sync or any intent (`TokenRefresher.prepareForRequests`,
+   which the owner's start calls once its refresher is attached, CR-W13-103), so a kill, yield or `SIGTERM`
    between the server's rotation and Fabric's commit is repaired within
    seconds, inside the grace window (attack R1-P12). A yield waits up to 5 s for
    an in-flight refresh to commit before closing the writer (backbone 3.3):
@@ -1612,7 +1613,9 @@ producer. W12.5 builds it as follows, for every account.
   never records the verdict. It then opens readers on the source with that
   key (`StoreOpening.openReaders`, `query_only` connections that never
   checkpoint, so the retired store stays byte-identical) and reads the next
-  500 `inbound_megolm` rows after the cursor, unsealed with the source's key
+  chunk of `inbound_megolm` rows after the cursor (`SalvageChunkSize`: 500 in
+  every composition root; `RuntimeEnvironment.salvageChunk` lets a crash test
+  choose fewer, CR-W13-103), unsealed with the source's key
   and resolved to room and user IDs through the source's own interning. It
   reads only the columns the e2ee module has had since its first version, so
   a store retired under an earlier build, which nothing migrates, reads the
@@ -4263,7 +4266,7 @@ decisions). Every EI test states its level in its documentation comment.
 | Verification | nio legacy to-device SAS | `Sas`, `calculate_mac`, `calculate_mac_invalid_base64` | `verify_driver.py` (request/ready, in-room, crafted mismatches; no QR commands yet, CR-W7-23) | QR example, decimal layout; QR codes of other clients built byte by byte from the spec in the machine tests (modes 0x00 to 0x02, wrong keys, wrong secret) | `nioSasAsInitiatorAndResponderWithDuplicatedEvents`, `macNamingAKeyOutsideTheStartCancelsWithKeyMismatchOverTheRelay`, `qrMode01OwnDeviceTrustingMasterVerifiesBothWays` |
 | Secret storage and recovery | tuwunel account data | | `ssss_driver.py`, `checker.py` | recovery-key encoding | `eachInconsistentConfigurationReportsVerdictAndRepairs` |
 | Key backup | tuwunel backup endpoints | `PkEncryption`/`PkDecryption` | `backup_driver.py` (signatures, malformed sessions) | | `simultaneousBackupEnableYieldsOneVersion`, `malformedBackupSessionsImportedOrRejectedLikeVodozemac` |
-| Identity operations | tuwunel UIA and MSC3967 | | `checker.py` | | `identityResetConvergesAfterKillAtEveryStep` |
+| Identity operations | tuwunel UIA and MSC3967 | | `checker.py` | | `identityResetConvergesAfterCrashAtEveryStepInOneProcess` (each step killed by a scoped `halt`) |
 | Attachments | nio `encrypt_attachment`/`decrypt_attachment` | | | | `attachmentsInteropBothDirections`, `tamperedAttachmentNeverExposed` |
 | History sharing | tuwunel media and to-device | Megolm export | `bundle_driver.py` | | `inviteeGetsSharedHistoryOnly` |
 | Key export | nio `export_keys`/`import_keys` | | | | `keyExportsCrossBetweenFabricAndNioAndEachSideDecryptsTheSameMessages` |
@@ -4277,6 +4280,7 @@ decisions). Every EI test states its level in its documentation comment.
 | Fault | How | Used by |
 |-------|-----|---------|
 | Process kill at EI crash points | Debug `CrashPoint` (backbone): `afterToDevice(k)`, `afterOlmSuccessorBeforeCommit`, `afterShareCommitBeforePut`, `afterToDevicePutBeforeRecord`, `afterMegolmEncryptCommit`, `afterKeyBatchGenerated`, `afterKeyUploadPutBeforeRecord`, `afterRefreshMarkedInFlight`, `afterTokenResponseBeforeCommit`, `afterWatermarkCommitBeforeMirror`, `afterBootChangeCommit`, `afterPrepareSharesBeforeEncrypt`, `afterIdentityStep(k)`, `afterCompensationStep(k)`, `afterBackupChunkPutBeforeRecord`, `afterLogoutStep(step)` | C10, C13, C36, C37, C39, C40, C57, C66, C67, C72 rows |
+| Account-lifecycle kills | In-process crash worlds (docs/TESTING.md rule 5): the production `ProcessRuntime` over one data root, killed by a `halt` rule at the guest upgrade's journal points, the creation's points, `logout.afterSealingKeyDeleted`, `carryHeld.afterRead`, `salvage.beforeCommit(k)` and the refresh's `inFlight` points, with the Keychain, `ServerModel` and clock shared across incarnations; a debug-only `AccountRegistry.observeCommits` observer judges every registry commit (no two ownable rows of a user, no member row whose store holds a guest token). `AccountLifecycleCrashMatrixTests` (FabricIntegrationTests), CR-W13-103 | C9, C29, C58, 1.9, 1.10, 1.11, 1.36 |
 | Handover storms | Two or three `FabricHost` processes, forced yield every 3 s | C3, C8, C14, C41 |
 | Keychain behaviour | `KeychainDouble` in FabricTestDoubles (EI folder): per call `present`, `absent`, each OSStatus class, a blocking call that never returns, a value overwritten by a foreign writer. The unit fixtures' copy (FabricAccountTests `Support/`) counts its calls with awaitable waits (`waitForReads(atLeast:)`, `waitForUpdates(atLeast:)`), and the custodian over it measures its deadlines on a manual Keychain clock of the fixture's own that only a deadline test advances, by exactly the 50 ms launch or 2 s background bound, so every other call ends with the double's answer (CR-W13-49) | C6, C29, C56, C99 |
 | Host identity | `HostIdentityDouble` returning another host UUID or another boot session | C13, C101, gate and rotation tests |

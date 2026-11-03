@@ -162,6 +162,105 @@ struct AccountLifecycleCrashMatrixTests {
         #expect(round.retiredStoreUnchanged)
         #expect(round.ledgerViolations == [])
     }
+
+    /// A token refresh killed in flight (EI 1.10 steps 2 to 4; the defect re-addressed to this package: the owner never
+    /// replayed an `inFlight` refresh): a member's access token was revoked behind its back, so its first `/sync` is
+    /// refused and the owner refreshes, and the app is killed after `refresh_state = inFlight` committed (before the
+    /// request, or after the server rotated the pair but before the commit). The next launch's owner replays the refresh
+    /// with the same refresh token as its very first request of the account, inside the server's reuse grace, before any
+    /// `/sync` or intent: one refresh, then the account syncs with the new token, `active`.
+    @Test(arguments: ["account.afterRefreshMarkedInFlight", "account.afterTokenResponseBeforeCommit"])
+    func refreshKilledInFlightIsReplayedAsTheNextOwnersFirstRequest(_ point: String) async throws {
+        // Arrange
+        let mac = try LifecycleMac(upgrade: .asTuwunel)
+        let device = try mac.model.registerUser("alice")
+        let renewed = try mac.model.signInAgain(device)
+        mac.server.answerAlways(
+            LifecycleMac.refresh,
+            with: .response(
+                .ok([
+                    "access_token": .string(renewed.accessToken.revealForAuthorizationHeader()), "refresh_token": "refresh-2",
+                    "expires_in_ms": 3_600_000,
+                ])))
+
+        // Act
+        let round = try await RefreshRound.run(killedAt: point, device: device, renewed: renewed, on: mac)
+
+        // Assert
+        #expect(round.killedAt == point)
+        #expect(round.firstRequestAfterKill == "POST /_matrix/client/v3/refresh refresh-1")
+        #expect(round.refreshesAfterKill == 1)
+        #expect(round.syncedWithRenewedToken)
+        #expect(round.stage == .active)
+        #expect(round.ledgerViolations == [])
+    }
+}
+
+/// A refresh killed in flight, and the next owner's first requests.
+struct RefreshRound: Sendable {
+    /// Where the app died.
+    let killedAt: String?
+    /// The account's first request after the kill (a refresh, or one carrying an access token), as `METHOD path
+    /// refresh_token`.
+    let firstRequestAfterKill: String?
+    /// `/refresh` requests after the kill.
+    let refreshesAfterKill: Int
+    /// Whether a `/sync` carried the renewed token after the kill.
+    let syncedWithRenewedToken: Bool
+    /// The account's stage once the next launch settled.
+    let stage: AccountStage?
+    /// The registry ledger's violations.
+    let ledgerViolations: [String]
+
+    /// Creates `device`'s account with the first refresh token, runs it until the refresh its refused `/sync` starts is
+    /// killed at `point`, then launches again.
+    static func run(killedAt point: String, device: ModelAccount, renewed: ModelAccount, on mac: LifecycleMac) async throws -> RefreshRound {
+        let session = SignedInSession(
+            homeserver: try HomeserverURL(validating: LifecycleMac.homeserver), userId: device.userId, deviceId: device.deviceId, api: .legacy,
+            tokens: IssuedTokens(
+                access: device.accessToken, refresh: .issued(RefreshToken("refresh-1")), lifetime: .limited(.seconds(3_600)),
+                issuedAt: .unknown(.notReportedByServer)))
+        let rule = CrashScopeRule(name: point, match: .occurrence(1), action: .halt)
+        let killed = try await mac.incarnation(rules: [rule]) { life -> AccountKey in
+            let parts = try await life.heldApp()
+            let creation = AccountCreation(stores: AppStoreCreation(environment: parts.environment), recovery: parts.environment.creationRecovery)
+            let account = try await creation.create(for: .member(session))
+            let app = try await life.launch(.app)
+            try? await app.settle { !life.isAlive }
+            return account
+        }
+        let account = try killed.outcome.get()
+        let killedAt: String? =
+            switch killed.end {
+            case .survived: nil
+            case .killed(let boundary): boundary.point.name
+            }
+        let before = mac.server.exchanges.count
+        let next = try await mac.incarnation { life -> AccountStage? in
+            let app = try await life.launch(.app)
+            await app.log.waitForOwning(account)
+            try await app.settle()
+            guard case .found(let row) = try await app.registry.account(account) else {
+                return nil
+            }
+            return row.stage
+        }
+        let stage = try next.outcome.get()
+        let after = mac.server.exchanges.dropFirst(before).map(\.request)
+        let first = after.first { $0.path == LifecycleMac.refresh.pathText || $0.caller != .anonymous }
+        return RefreshRound(
+            killedAt: killedAt, firstRequestAfterKill: first.map(Self.describe), refreshesAfterKill: after.filter { $0.path == LifecycleMac.refresh.pathText }.count,
+            syncedWithRenewedToken: after.contains { $0.path == "/_matrix/client/v3/sync" && $0.caller == .bearer(renewed.accessToken) }, stage: stage,
+            ledgerViolations: mac.ledger.violations)
+    }
+
+    /// `request` as `METHOD path refresh_token` (the last part only for a body that carries one).
+    private static func describe(_ request: ServerRequest) -> String {
+        guard case .parsed(let document) = request.body.json, let token = try? document.root.decode(String.self, at: "refresh_token") else {
+            return "\(request.method.rawValue) \(request.path)"
+        }
+        return "\(request.method.rawValue) \(request.path) \(token)"
+    }
 }
 
 /// A user's revoked device with Bob's Megolm sessions of several rooms, retired as the server's revocation leaves it.

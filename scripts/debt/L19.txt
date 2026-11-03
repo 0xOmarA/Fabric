@@ -202,13 +202,11 @@ Tests/FabricSystemTests/Backbone/Support/SystemHost.swift:eventually-finds#3  # 
 Tests/FabricSystemTests/Backbone/Support/SystemHost.swift:within-deadline#1  # H-RIG-CORE: withinDeadline
 Tests/FabricSystemTests/Backbone/Support/SystemHost.swift:within-deadline#2  # H-RIG-CORE: withinDeadline
 Tests/FabricSystemTests/Backbone/Support/SystemScenario.swift:eventually#1  # H-PROCESS-RIG: eventually poll
-Tests/FabricSystemTests/CreationRecovery/CreationRecoverySystemTests.swift:eventually-finds#1  # CR-LIFECYCLE: eventuallyFinds poll
 Tests/FabricSystemTests/EI/AccountStoreSwapSystemTests.swift:eventually-finds#1  # S-PORT-REST: eventuallyFinds poll
 Tests/FabricSystemTests/EI/IdentityOperationSystemTests.swift:eventually-finds#1  # CR-LIFECYCLE: eventuallyFinds poll
 Tests/FabricSystemTests/EI/Support/IdentityChecker.swift:eventually#1  # S-PORT-REST: eventually poll
 Tests/FabricSystemTests/EI/Support/IdentityChecker.swift:eventually-finds#1  # S-PORT-REST: eventuallyFinds poll
 Tests/FabricSystemTests/EI/Support/ResetKillPoint.swift:eventually#1  # S-PORT-REST: eventually poll
-Tests/FabricSystemTests/Guests/GuestRemovalSystemTests.swift:eventually#1  # CR-LIFECYCLE: eventually poll
 Tests/FabricSystemTests/Guests/GuestVerificationSystemTests.swift:eventually#1  # CR-LIFECYCLE: eventually poll
 Tests/FabricSystemTests/Guests/GuestVerificationSystemTests.swift:eventually#2  # CR-LIFECYCLE: eventually poll
 Tests/FabricSystemTests/Guests/GuestVerificationSystemTests.swift:eventually#3  # CR-LIFECYCLE: eventually poll
