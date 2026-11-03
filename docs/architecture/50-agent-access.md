@@ -543,6 +543,14 @@ the app holds `app.lock`, acquires exactly those when the lock is released; an a
 handover is not acquired. AA-S7 covers it. A merely connected client demands nothing: Claude
 Code keeps a server connected for hours, and an idle connection must not keep sync running (AA-B2).
 
+As built by W12.7b (CR-W12-106), `AccessDemand` takes the accounts each call resolves at step 8 (`called`, a
+120-second window whose end is the only timer, on the injected clock), holds (`hold` and `release`, for W12.7d's
+waits, subscriptions and channel connections), and the operation rule of the accounts it follows (`follow`, the
+granted accounts), read through a `DemandOperationsSource` at each coalesced change of the account; it publishes each
+changed set to an `AccessDemandSink`, which W12.7e's lifecycle feeds to `ServingStanding.apply(.demand(_:))`. An
+operation waiting `for_you_in_fabric` demands nothing, as one that needs the user does; a read of the statuses that
+fails keeps the last reading.
+
 What a call sees while its account is being acquired:
 
 - **Store reads** answer from the store at once. When the store's last completed sync is older than 60 seconds and
@@ -2283,6 +2291,15 @@ package enum CommandPlan<Outcome: ToolOutput>: Sendable {
 }
 ```
 
+As built by W12.7b (CR-W12-106): `CommandPlan` has `.submit(_:charges:)` and `.alreadyDone`; `.afterFabricStep` joins
+with the Fabric-side steps (W12.7c), so until then a payload whose class needs a step has no plan that submits it and
+the gateway refuses it. `OperationReport<Outcome>` takes any `SchemaValue` outcome, so `get_operation` reports a
+`CatalogOutcome` (the outcome as its own tool encoded it). A paged tool's `Item` is a `PageItem`, which names the page
+member that lists it (`conversations`), and `PageResult` carries each item with the position after it
+(`PageEntry`) and whether more follow, so the framework can stop at any item the budget reaches. `OutcomeContext`
+offers `tokens()` for the origin client. `CommandContext.interaction` carries the route chosen from the request's
+`RequestPeer` (`InteractionRoute`: `inputRequired`, `legacyElicitation`, `tokenFallback`); `confirm` comes with W12.7c.
+
 Because a command body has no submitter and calls `interaction.confirm` before it returns its plan, a body cannot
 submit before it confirms: the type rules it out, and no run-time check is needed. Reads before a confirmation are
 idempotent, so running the body again with the answer is safe. `charges` names extra rate classes the framework takes
@@ -2412,6 +2429,13 @@ package enum RoomGate: Sendable, Hashable {
   granted to the client answers `account_not_found`; naming a granted account where the gate fails answers the gate's
   error with its fact (below); and when the tool is listed on no account, the choices are every granted account
   holding its scope, so the call reaches the gate and is refused with the fact rather than an account error.
+  Listing reads an account's facts only for the account gates that decide it, those outside `.when`, `.room` and a
+  choice's cases (`ToolGate.listingReadsAccountFacts`, CR-W12-106): a tool with no such gate, including one whose
+  only account gates sit under `.when`, is offered on every holding grant without a read, so it stays listed on an
+  account whose facts cannot be read, where a call with the condition false runs; a call with the condition true
+  reads the fact at step 9 and is refused with `facts_unknown` or the fact. A tool whose listing does need a fact is
+  not offered on such an account (unknown is not offered). These facts are read at step 8 and not before it, so a
+  call refused at step 6 or 7 has read no account fact.
 - **Calls.** Every part is checked for the resolved account and room before the body runs. A failure is a typed error
   naming the fact: `not_supported` ("@alice:example.org's server does not allow changing display names
   (capability:m.set_displayname)."), `needs_full_account`, `not_permitted_in_conversation` ("You need power level 50
@@ -2570,6 +2594,19 @@ enum ProductionCatalogIndex {
   (W12.7c), events, resources and the stored grants (W12.7d), `AgentAccess.compose` with the agent-role and FabricHost
   wiring (W12.7e), and the fixtures, the test kit and lint (W12.7f) are not built yet, so no process serves the
   framework (CR-W12-105).
+- **As built by W12.7b (CR-W12-106).** `CommandTool`, `PagedTool` and the framework's `OperationTool` (the protocol
+  `get_operation` and `cancel_operation` conform to: a body that reaches only the caller's operations through
+  `OperationDesk`) join `QueryTool`; `AccessCatalogEntry.tool(_:)` and the builder take each, and the generator scans
+  `Tools/` for all four. Each descriptor carries its `ToolKind` and its `frameworkFields` (`cursor` and `limit`, or
+  `client_request_id` and `wait_seconds`, from `PageArguments` and `CommandArguments`), which the listed input schema
+  adds and step 6 strips; a paged tool's `limit` lists 1, its own maximum and its default. The checks added: a command
+  tool declares a command effect at `.readAndSend`, has an account field and no raising rule; a paged tool's page size
+  lies within 1 to 200 with its default within it, and it has an account field (its cursor is sealed under one
+  account); no input field takes a framework argument's name; an operation tool only reads (`readsLocalState`) or
+  withdraws (`command(.removes)`) in class `read`. An operation tool's `outcome` is listed as `anyOf` the command
+  tools' outcome schemas, generated when the catalog is built. `get_operation` and `cancel_operation` are in the
+  generated index; `cancel_operation` is listed whenever the catalog is, since the production kinds always include
+  a cancellable one (`sync.sendRoomEvent`).
 
 ### 5.9 The dispatch pipeline
 
@@ -2950,6 +2987,25 @@ in both ownership states.
 
 `.alreadyDone` has no `CommandID`: its report is `succeeded` with `already_done: true` and no `operation`, and there
 is nothing for `get_operation` to answer later.
+
+**As built by W12.7b (CR-W12-106).** The gateway reaches an account through `AccountOperations` (submit, the record of
+a command with its kind, origin, payload and status, one sender read, and the coalesced change feed), which the
+agent's composition backs with `ProcessAccess.submitter(for:)`, `OperationStatusReader` over the account's readers
+and inbox, and `CommitWait` (W12.7e); the framework tests back it with an in-process double. `drafts.prepare(_:in:)`
+puts a command on the room's lane when it is given a `VisibleRoom` and on the independent lane otherwise (the
+command's lane orders import only; the intent's lane is its kind's). The `CommandID` is the first 16 bytes of
+HMAC-SHA256 under the account's command key over the client, the account, the tool and either `request|<id>` or
+`line|<relay hex>|<sequence>`, so a request id reused on another tool or account names another command; the argument
+digest is SHA-256 over the decoded input in schema order. A command whose name already exists is answered with its
+report when its origin (client, tool and digest) is the call's own, else `request_id_conflict`. The `access_operation`
+row is written before the submission. The follow-up stops at a final status or one that needs the user, or when
+`wait_seconds`, capped by the tool's deadline, pass on the injected clock. The cancel route builds an imported
+command's cancel value from its own payload through `CancelValues`, one typed builder per kind whose `CancelRule` names
+the cancel kind (production: `sync.sendRoomEvent` to `sync.cancelOutgoing`); a builder whose target's rule names
+another kind is left out. A query body submits through `local.submit(_:in:)` and `raised?.submit(_:in:)`, which take a
+registered payload and pass the gateway's checks; their commands are named at random with the call's origin. The
+account keys come from `AccessKeySource`, which derives them with HKDF from the input key the composition reads for
+the account (`AccountAccessKeys`, infos `fabric.agentAccess.token.v1` and `fabric.agentAccess.command.v1`).
 
 ### 6.4 Owner-only work
 
@@ -3924,6 +3980,19 @@ case does not compile until it is mapped (unit test AA-T9 enumerates them):
 
 A failure the tool learns before or while submitting is an `isError` result; a failure of a durable command after it
 was accepted is a `failed` report with the same code, because the command was accepted and has a handle.
+
+As built by W12.7b (CR-W12-106), `Errors/ToolErrorMapping.swift` maps `CommandSubmitFailure`, `StoreFailure` (a lost
+lease or a moved position waits for the owner, a full disk and a locked key are their own `account_unavailable`
+reasons, everything else is `storage`), `FailureClass` and a directory read's `NetworkFailure` (with the read's own
+`notFound` error for `M_NOT_FOUND`) to `ToolError`, and `KindFailure` to `OperationFailure`: a registered reason with
+its code, retry advice and sentence; `rejected(code)` as `server_refused` with the code as `errcode`;
+`notPermittedByServer` as `not_supported`; `gaveUp`, `concurrentEditing` and `preconditionFailed` under their own
+snake_case codes; `localFault` as `internal_fault`; a cancelled intent's report is `cancelled`. A park reaches a report
+through `OperationStatusReader`'s park mapping (6.3): user-interactive auth, a policy block and a document needing
+attention are `needsUser`, a signed-out account waits `for_sign_in`, and the account's restriction, a failed dependency
+and unavailable storage wait `for_owner`; the rows of the table above that map those parks to `failed` are superseded
+by it. The `ToolError` cases this needs are `server_unreachable` naming the account's server, `server_refused` with the
+typed error code, `request_id_conflict` and `not_cancellable`; `no_pending_invite` joins them for `respond_to_invite`.
 
 ---
 

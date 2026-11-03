@@ -67,21 +67,22 @@ enum CallPipeline {
             let context = CommandContext(
                 reads: call.context.withoutRaised, drafts: CommandDrafts(),
                 interaction: Interaction(route: InteractionRoute(peer: invocation.peer, rendering: invocation.client.elicitation)))
-            let plan = try await begin(Tool.self, invocation, account: grant) { () async throws(ToolError) -> CommandPlan<Tool.Outcome> in
-                try await Tool.plan(call.input, context)
-            }
-            let report: Tool.Output
-            switch plan {
-            case .alreadyDone(let outcome):
-                report = OperationReports.alreadyDone(tool: Tool.name, outcome: outcome)
-            case .submit(let prepared, let charges):
-                let identity: CallIdentity = call.framework.clientRequestID.map(CallIdentity.request) ?? invocation.line
-                let wait = min(Duration.seconds(call.framework.waitSeconds), Tool.deadline.duration)
-                let commandCall = CommandCall(
-                    client: invocation.client.key, grant: grant, tool: Tool.name, classes: Set([Tool.actionClass]).union(Tool.alsoActsIn),
-                    digest: try CommandIdentity.digest(of: Tool.Input.shape.encode(call.input)), identity: identity, wait: wait)
-                let record = try await invocation.services.gateway.submit(prepared, charges: charges, call: commandCall)
-                report = try await reportOf(Tool.self, record, grant: grant, keys: invocation.services.gateway.keys)
+            let report = try await held(Tool.self, invocation) { () async throws(ToolError) -> Tool.Output in
+                let plan = try await withinDeadline(Tool.self, invocation, account: grant) { () async throws(ToolError) -> CommandPlan<Tool.Outcome> in
+                    try await Tool.plan(call.input, context)
+                }
+                switch plan {
+                case .alreadyDone(let outcome):
+                    return OperationReports.alreadyDone(tool: Tool.name, outcome: outcome)
+                case .submit(let prepared, let charges):
+                    let identity: CallIdentity = call.framework.clientRequestID.map(CallIdentity.request) ?? invocation.line
+                    let wait = min(Duration.seconds(call.framework.waitSeconds), Tool.deadline.duration)
+                    let commandCall = CommandCall(
+                        client: invocation.client.key, grant: grant, tool: Tool.name, classes: Set([Tool.actionClass]).union(Tool.alsoActsIn),
+                        digest: try CommandIdentity.digest(of: Tool.Input.shape.encode(call.input)), identity: identity, wait: wait)
+                    let record = try await invocation.services.gateway.submit(prepared, charges: charges, call: commandCall)
+                    return try await reportOf(Tool.self, record, grant: grant, keys: invocation.services.gateway.keys)
+                }
             }
             return try encode(Tool.Output.shape.encode(report))
         }
@@ -182,12 +183,20 @@ enum CallPipeline {
         return PreparedCall(input: input, framework: frameworkValues, accounts: accounts, context: context)
     }
 
-    /// Step 12 and the body of step 13: the `access.call` signpost, the activity assertion (never during a wait) and the
-    /// deadline, which answers `waiting_for_owner` for a store read or a plan, and `server_unreachable` for a read
-    /// that asks the server, never a hang.
+    /// Steps 12 and 13 for a body that answers by itself: the begin step around the body under its deadline.
     private static func begin<Tool: AccessTool, Result: Sendable>(
         _ tool: Tool.Type, _ invocation: ToolInvocation, account: AccessGrant?,
         _ body: @escaping @Sendable () async throws(ToolError) -> Result
+    ) async throws(ToolError) -> Result {
+        try await held(Tool.self, invocation) { () async throws(ToolError) -> Result in
+            try await withinDeadline(Tool.self, invocation, account: account, body)
+        }
+    }
+
+    /// Step 12's signpost (`access.call`) and activity assertion (never during a wait), held until `work` returns; a
+    /// command's assertion covers its plan, the gateway and the follow-up.
+    private static func held<Tool: AccessTool, Result: Sendable>(
+        _ tool: Tool.Type, _ invocation: ToolInvocation, _ work: () async throws(ToolError) -> Result
     ) async throws(ToolError) -> Result {
         let signpost = Signposts.begin(.accessCall)
         defer {
@@ -201,6 +210,16 @@ enum CallPipeline {
         defer {
             held?.end()
         }
+        return try await work()
+    }
+
+    /// Step 13 under the tool's deadline, which answers `waiting_for_owner` for a store read or a plan, and
+    /// `server_unreachable` naming the account's server for a read that asks it, never a hang. A command's follow-up
+    /// is bounded by its own `wait_seconds` and answers the operation's current state.
+    private static func withinDeadline<Tool: AccessTool, Result: Sendable>(
+        _ tool: Tool.Type, _ invocation: ToolInvocation, account: AccessGrant?,
+        _ body: @escaping @Sendable () async throws(ToolError) -> Result
+    ) async throws(ToolError) -> Result {
         let onDeadline: ToolError =
             switch (Tool.latency, account) {
             case (.homeserverRead, .some(let grant)): .serverUnreachable(grant.user.server)

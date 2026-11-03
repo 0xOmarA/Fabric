@@ -130,12 +130,13 @@ package struct LocalCommands: Sendable {
         self.submitter = submitter
     }
 
-    /// Submits `command`; a value of another kind or class is `internal_fault` with nothing submitted.
-    package func submit(_ command: PreparedCommand) async throws(ToolError) -> CommandID {
+    /// Submits `payload`, on `room`'s lane when given; a value of another kind or class is `internal_fault` with nothing
+    /// submitted.
+    package func submit<Payload: RegisteredCommandPayload>(_ payload: Payload, in room: VisibleRoom?) async throws(ToolError) -> CommandID {
         guard let submitter else {
             throw .internalFault(FaultReference.logged("a local submission on a call that resolved no account"))
         }
-        return try await submitter.gateway.submitFromQuery(command, rule: .local, call: submitter.call)
+        return try await submitter.gateway.submitFromQuery(try CommandDrafts().prepare(payload, in: room), rule: .local, call: submitter.call)
     }
 }
 
@@ -153,9 +154,10 @@ package struct RaisedCommands: Sendable {
         self.actionClass = actionClass
     }
 
-    /// Submits `command`; a value of another class is `internal_fault` with nothing submitted.
-    package func submit(_ command: PreparedCommand) async throws(ToolError) -> CommandID {
-        try await submitter.gateway.submitFromQuery(command, rule: .raised(actionClass), call: submitter.call)
+    /// Submits `payload`, on `room`'s lane when given; a value of another class is `internal_fault` with nothing
+    /// submitted.
+    package func submit<Payload: RegisteredCommandPayload>(_ payload: Payload, in room: VisibleRoom?) async throws(ToolError) -> CommandID {
+        try await submitter.gateway.submitFromQuery(try CommandDrafts().prepare(payload, in: room), rule: .raised(actionClass), call: submitter.call)
     }
 }
 
