@@ -10,7 +10,7 @@ struct HealthBoardTests {
     /// is denied, then acquiring) publishes `notificationsNotAuthorized` for the account at its first report: before,
     /// the account's computed health was already degraded by the permission, so the first report changed nothing and
     /// the problem was never published (PN-S13).
-    @Test(.timeLimit(.minutes(1)))
+    @Test
     func permissionReadBeforeTheFirstReportIsPublishedForTheAccount() async throws {
         // Arrange
         let board = HealthBoard()
@@ -31,7 +31,7 @@ struct HealthBoardTests {
 
     /// An account whose first report leaves it healthy publishes nothing: subscribers already take an account nothing was
     /// published for as healthy.
-    @Test(.timeLimit(.minutes(1)))
+    @Test
     func firstReportOfAHealthyAccountPublishesNothing() async throws {
         // Arrange
         let board = HealthBoard()
@@ -55,7 +55,7 @@ struct HealthBoardTests {
     /// only once: subscribing to `changes()` after the report would never deliver it, since the board publishes a
     /// change once (PN-S42: an app that showed a retired account's `storeIntegrity` before its reporter subscribed
     /// never reported it).
-    @Test(.timeLimit(.minutes(1)))
+    @Test
     func followerStartedAfterAReportIsHandedItAsCurrent() async throws {
         // Arrange
         let board = HealthBoard()

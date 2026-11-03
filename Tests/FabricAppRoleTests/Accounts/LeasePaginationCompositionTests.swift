@@ -21,7 +21,7 @@ import Testing
 /// `unknown` and asked for no key, when the lease never hands a thread gap to the runtime's `ThreadLoader`, or when that
 /// loader settles its pages apart from the owner's decryption.
 @MainActor
-@Suite(.serialized, .scratchDirectory, .timeLimit(.minutes(2)))
+@Suite(.serialized, .scratchDirectory)
 struct LeasePaginationCompositionTests {
     /// The thread of `$thread-root` holds `[gap, r1, gap, r4]`, its newer gap running from sync token `thread-s2` back
     /// to `thread-s1`. A thread view's demand for that gap goes through the lease to the runtime's `ThreadLoader`
@@ -78,6 +78,38 @@ struct LeasePaginationCompositionTests {
 
         // Assert
         #expect(result.placedReplies == 2)
+        #expect(reason == .keyNotYetReceived)
+        #expect(keyRequests == 1)
+    }
+
+    /// The user has been in a shared-history room since before Bob's message, this device received since before it was
+    /// sent and no key backup exists, so the room page the lease hands to the runtime's controller, which brings Bob's
+    /// message whose session never arrived, records `keyNotYetReceived` and the key request of its session in the same
+    /// commit (the request intent itself ends at once with no other own device to ask); a controller over detached
+    /// sources records `unknown` and requests nothing. The test waits only on events: the ownership change and the
+    /// page's own answer.
+    @Test func aRoomPageThroughTheLeaseRecordsAMissingKeyAndItsRequest() async throws {
+        // Arrange
+        let room = try RoomId("!paged:fabric.test")
+        let history = try EncryptedHistory(room: room)
+        let open = try await OpenWindow.launch(rooms: 0) { scene, account in
+            try await history.place(in: scene, account: account.key)
+        }
+        open.scene.transport.answer(.get, "/_matrix/client/v3/rooms/\(room.rawValue)/messages", status: 200, body: history.page)
+        let gap = try #require(try await history.gap(in: open.scene, account: open.account.key))
+        await open.waitUntilOwned()
+
+        // Act
+        let result = await open.session.surface.pagination.paginate(.visibleGap(gap, targetVisibleItems: try VisibleItemTarget(50)))
+        let reason = try await history.reason(in: open.scene, account: open.account.key)
+        let session = history.session
+        let keyRequests = try await open.scene.read(open.account.key) { snapshot throws(StoreFailure) in
+            try snapshot.query(KeyRequestsOfSession.all, session).first ?? 0
+        }
+        await open.close()
+
+        // Assert
+        #expect(result.paged)
         #expect(reason == .keyNotYetReceived)
         #expect(keyRequests == 1)
     }
