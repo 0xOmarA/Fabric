@@ -16,7 +16,11 @@ internal import Foundation
 /// | `respond` | `identifier`, `category`, `action`, `text`, `activation` | a notification response, through the router |
 /// | `attention` | `window`, `session`, `lastInputMilliseconds`, `timeline` | publishes attention facts (instants are offsets from now) |
 /// | `idle` | `seconds`, `growWithClock` | the system-wide input idle time |
-/// | `advanceClock` | `milliseconds`, `asleep` | a jump of the host's clocks (awake time, or machine sleep) |
+/// | `advanceClock` | `milliseconds`, `asleep` | moves the manual clocks (awake time, or machine sleep) and answers once the host is quiescent, with the clock reading (`HostQuiescence.reading`) |
+/// | `clock` | | the clock reading, without moving anything |
+/// | `settle` | `untilExchanges` | answers once the host is quiescent (with exactly `untilExchanges` exchanges on the wire), with the clock reading |
+/// | `signal` | `signal`, `account` | delivers a signal another host posted (`--signals relay`) |
+/// | `census` | | the host's resource census: every count by measure, and every meter's peak |
 /// | `reconciler` | `account` | whether the owner's reconciler has nothing to do until a new trigger, and when its timed pass falls (owner) |
 /// | `sleep`, `wake`, `displaysAsleep`, `displaysAwake`, `lock`, `unlock`, `path` | | an operating-system event |
 /// | `setAuthorization` | `value` | the shared permission |
@@ -39,7 +43,8 @@ internal import Foundation
 /// | `prune` | `account`, `retainedDecisions`, `retainedCommits` | runs `notify.prune` at lowered retention until drained (owner) |
 ///
 /// Lines marked "owner" write the account's store and need this host to own the account, as the app does while it
-/// runs; the others work in any host.
+/// runs; the others work in any host. `advanceClock`, `clock` and `settle` need `--clock manual`, `signal` needs
+/// `--signals relay`. Every answer states the coordinator's exchanges on the wire as `exchangesInFlight`.
 struct HostController: Sendable {
     /// The environment.
     let environment: HostEnvironment
@@ -60,13 +65,14 @@ struct HostController: Sendable {
         do {
             request = try ControlRequest.parse(line)
         } catch {
-            output.failure(error.id, error.failure)
+            output.failure(error.id, error.failure, exchangesInFlight: environment.exchanges.current)
             return
         }
         do {
-            output.answer(request.id, try await carryOut(request))
+            let result = try await carryOut(request)
+            output.answer(request.id, result, exchangesInFlight: environment.exchanges.current)
         } catch {
-            output.failure(request.id, error)
+            output.failure(request.id, error, exchangesInFlight: environment.exchanges.current)
         }
     }
 
@@ -82,7 +88,11 @@ struct HostController: Sendable {
         case "respond": return try await respond(arguments)
         case "attention": return try await attention(arguments)
         case "idle": return try idle(arguments)
-        case "advanceClock": return try advanceClock(arguments)
+        case "advanceClock": return try await advanceClock(arguments)
+        case "clock": return try clock()
+        case "settle": return try await settle(arguments)
+        case "signal": return try signal(arguments)
+        case "census": return census()
         case "reconciler": return try await reconciler(arguments)
         case "sleep": return deliver(.willSleep)
         case "wake": return deliver(.didWake)

@@ -41,13 +41,13 @@ final class HostSystemEvents: SystemEvents {
 ///
 /// Until the first `idle` line the user typed a second ago, so an app host publishing facts is attended.
 final class HostInputIdle: InputIdleSource {
-    /// The clock a growing idle time follows.
-    private let clock: HostClock
+    /// The host's suspending clock, which a growing idle time follows.
+    private let clock: OpenedClock
     /// The current setting.
     private let setting: Mutex<IdleSetting>
 
     /// An idle source on `clock`, one second idle.
-    init(clock: HostClock) {
+    init(clock: OpenedClock) {
         self.clock = clock
         setting = Mutex(.fixed(.seconds(1)))
     }
@@ -77,7 +77,7 @@ private enum IdleSetting: Sendable {
     /// A fixed idle time.
     case fixed(Duration)
     /// An idle time that started at a value and grows with the clock.
-    case growing(from: Duration, since: HostClock.Instant)
+    case growing(from: Duration, since: ClockReading)
 }
 
 /// Where each account's requests go (`AccountEndpoints`): the homeserver of its registry row, or one URL for every

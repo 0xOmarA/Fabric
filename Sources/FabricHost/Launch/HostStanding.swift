@@ -30,17 +30,18 @@ struct HostStanding: Sendable {
     /// Where events go.
     let output: HostOutput
 
-    /// Waits until background delivery is wanted (`started`), or until `quit` is notified first (`quitting`).
+    /// Waits until background delivery is wanted (`started`), or until `quit` is notified first (`quitting`). The two
+    /// watchers are tracked children of the caller's activity.
     func waitUntilWanted(quit: WakeSignal) async -> StandingWait {
         let changes = platform.incoming()
         let wake = WakeSignal()
-        return await withTaskGroup(of: Void.self) { group in
-            group.addTask {
+        return await withTrackedTaskGroup(in: Activity.current, of: Void.self) { group in
+            group.addTask("host.standing.signals") {
                 for await signal in changes where Self.mayChangeStanding(signal) {
                     wake.notify()
                 }
             }
-            group.addTask {
+            group.addTask("host.standing.quit") {
                 await quit.wait(since: 0)
                 wake.notify()
             }

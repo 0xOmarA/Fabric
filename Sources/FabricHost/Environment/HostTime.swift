@@ -1,0 +1,63 @@
+internal import FabricAccount
+internal import FabricCore
+internal import FabricRuntime
+internal import FabricSync
+internal import FabricTestTime
+
+/// The host's clocks (backbone 3.7; docs/TESTING.md 2), chosen by `--clock`: every component of the host takes its time
+/// from `source`, so the coordinator's deadlines, the custodian, the receipt gate, the reconciler, the stop bound and the
+/// receipts' stamps all move together.
+///
+/// Under `manual` they are one `ManualTimeSource`, which moves only when a control line advances it: `advanceClock`
+/// wakes the due sleepers one at a time in deadline order and answers once every tracked task of the host has reached
+/// its next wait, so a test steps the host's timers exactly and never waits on real time. Its receipts are stamped
+/// with `MachineClock.manual` from the shared epoch, so the hosts of one test compare receipts as processes of one
+/// machine do. Under `system` they are the system clocks, which nothing moves; that mode exists for the one real-time
+/// smoke test per role.
+///
+/// ```swift
+/// let time = await HostTime.start(options.clock)
+/// let coordinator = RequestCoordinator(configuration: CoordinatorConfiguration(..., time: time.source, ...))
+/// ```
+enum HostTime: Sendable {
+    /// One manual source, and the epoch its receipts are stamped from: the machine clock's reading at the source's start,
+    /// before the machine sleep before launch moved it.
+    case manual(ManualTimeSource, MachineEpoch)
+    /// The system clocks.
+    case system
+
+    /// The clocks of `choice`: a manual source moved by the machine sleep before launch, or the system clocks.
+    static func start(_ choice: HostClockChoice) async -> HostTime {
+        switch choice {
+        case .manual(let start):
+            let manual = ManualTimeSource()
+            let epoch = MachineEpoch(nanosecondsSinceBoot: start.epochNanoseconds, origin: manual.timeSource.continuousNow)
+            await manual.sleepMachine(for: start.slept)
+            return .manual(manual, epoch)
+        case .system:
+            return .system
+        }
+    }
+
+    /// The clocks in the shape components take them.
+    var source: TimeSource {
+        switch self {
+        case .manual(let manual, _): manual.timeSource
+        case .system: TimeSource.system
+        }
+    }
+
+    /// How the runtime stamps its receipts: from the epoch on a manual clock (in the boot session `host` reports, none
+    /// when it cannot be read), from the machine's clock otherwise.
+    func stamping(host: any HostIdentitySource) -> MachineStamping {
+        switch self {
+        case .manual(_, let epoch):
+            guard let boot = try? host.bootSession() else {
+                return .clock(.unavailable)
+            }
+            return .clock(.manual(epoch: epoch, bootSession: boot.bytes))
+        case .system:
+            return .hostBootSession
+        }
+    }
+}
