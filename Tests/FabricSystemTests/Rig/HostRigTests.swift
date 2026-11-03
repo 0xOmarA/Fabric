@@ -95,6 +95,36 @@ struct HostRigTests {
         }
     }
 
+    /// A member parked at a point in its own crash world (`lease.afterBump`, its acquisition's bump committed) and then
+    /// abandoned never owns: the abandon lets the pause go and the point fails in the dead world. The point fired once,
+    /// in that member's world only, and the next member owns the account with the generation after the dead one's bump.
+    @Test func memberAbandonedWhileParkedAtAPointNeverOwnsAndTheNextOneDoes() async throws {
+        try await HostRig.with(named: "rig-paused-abandon") { rig in
+            // Arrange
+            let first = try await rig.launch(.agent)
+            let account = try await rig.signIn("dave", through: first)
+            let owned = try await first.waitForOwning(account.key)
+            try await first.quit()
+            let parked = try await rig.launch(.agent, ["--runtime", "held"])
+            let pause = CrashPause()
+            parked.scope.arm(CrashScopeRule(name: "lease.afterBump", match: .every, action: .pause(pause)))
+            try await parked.command("start")
+            let boundary = await pause.arrival()
+
+            // Act
+            try await parked.abandon()
+            let app = try await rig.launch(.app)
+            let next = try await app.waitForOwning(account.key, after: owned)
+
+            // Assert
+            #expect(boundary.text == "lease.afterBump#1")
+            #expect(parked.ownership(of: account.key).allSatisfy { $0.state != "owning" })
+            #expect(parked.scope.occurrences(of: "lease.afterBump") == 1)
+            #expect(app.scope.occurrences(of: "lease.afterBump") == 1)
+            #expect(next == owned + 2)
+        }
+    }
+
     /// Every request a rig's members make goes through the rig's wire to its in-process homeserver: a member that signs
     /// an account in and owns it sent requests, every one of them reached the server's log, and none named another host.
     @Test func membersSendEveryRequestToTheInProcessHomeserver() async throws {
