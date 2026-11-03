@@ -5237,10 +5237,18 @@ composes the production app in process over a scratch root cloned from a
 per-process signed-in template, a Keychain in memory, hand-driven frames and
 off-screen windows. One `ManualTimeSource` drives `AppSystem`, the custodian,
 `InterfaceParts` and the scene's own commits, and the composition's run is a
-tracked root, so its tasks and model tasks are the activity the scene watches.
+tracked root, so its tasks and model tasks are the activity the scene watches; a
+pane the composition builds lazily (sessions, login token, security actions,
+notification settings, shared conversations, the account security backend) and
+the timeline's layout jobs count their tasks in the account's or the window's
+census, so their work is the composition's wherever the pane was first asked for.
 The wire holds every request until the test answers it: the held wire
 (`HeldTransport`) answers what the test scripts per method and path (an answer
-scripted later answering the held requests it applies to) and fails nothing by itself; its server answers the
+scripted later answering the held requests it applies to) and fails nothing by itself. A standing `/sync`
+answer that carries data is served once per position: a poll from the `next_batch` it leads to is held, as a
+server holds a long poll with nothing new, so a script never keeps sync applying one batch in a loop that never
+parks and keeps the scene from resting (an answer that names the poll's own position and nothing else still
+answers, spaced by sync's non-advancing guard). Its server answers the
 owner's rollback marker and key upload as a server with nothing stored does and
 answers `503` to the other background requests a test is not about. A
 `MemoryHomeserver` (`AppScene(wire: .homeserver)`) parks every request likewise.
@@ -5252,6 +5260,9 @@ short timers run (deadlines within a second of the wait on the scene's own clock
 half a second on a clock the test passes in, such as the commit signal's 100 ms
 window) and otherwise fails there with the clock's report and
 the held requests; a backoff, a timeout or a schedule is the test's to advance.
+A client that asks for a frame at every frame while the rest of the composition
+rests fails a wait after 1,000 such frames (a perf run's `run(until:)` after
+100,000), never running frames until the runner's watchdog.
 Every wait a test makes goes through the scene: `settled(_:)` for an awaited
 composition call, `committed(feed:_:)` for a store value, `waitForSleeper(ahead:)`
 before an advance, and the wire's and milestones' own waits. A quit settles
