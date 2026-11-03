@@ -9,6 +9,7 @@ import FabricRuntime
 import FabricStore
 import FabricSync
 import FabricTestScratchTesting
+import FabricTestTime
 import FabricWork
 import Foundation
 import Testing
@@ -16,8 +17,9 @@ import Testing
 /// EI 1.12's `crossSigningReady` item and EI 1.28's silent bootstrap, as production's `CrossSigningDriver` and
 /// `CrossSigningReadinessLoop` decide them over a real store: the bootstrap runs only for an account with no master key,
 /// never over a published identity, never a second time after one succeeded, and a bootstrap that ended otherwise is not
-/// restarted by every later trust commit.
-@Suite(.scratchDirectory, .timeLimit(.minutes(1)))
+/// restarted by every later trust commit. Nothing here reads or waits on the time: the backup waits and the commit
+/// contexts use manual clocks.
+@Suite(.scratchDirectory)
 struct CrossSigningReadinessTests {
     /// Another device published a valid master key that has not verified this device and nothing was recorded for the
     /// item: the loop writes nothing for it (it keeps watching for the held verifications, PLAN W12.5), so no bootstrap
@@ -139,7 +141,7 @@ private struct ReadinessUnit {
         let context = IdentityOperationContext(
             device: own, sender: sender,
             editing: SharedDocumentSecretEditor(editor: SharedDocumentEditor(account: own.user, accountKey: own.account, sender: sender)),
-            backupJobs: BackupJobs(), progress: BackupRowWaiter(readers: readers, feed: feed, time: .system), creator: IntentCreator(kinds: kinds))
+            backupJobs: BackupJobs(), progress: BackupRowWaiter(readers: readers, feed: feed, time: ManualTimeSource().timeSource), creator: IntentCreator(kinds: kinds))
         try kinds.register(IdentityOperationsKind(context: context))
         return ReadinessUnit(bound: BoundStore(fixture: fixture, writer: writer), feed: feed, kinds: kinds, own: own)
     }
@@ -184,7 +186,7 @@ private struct ReadinessUnit {
     func runLoop() async throws -> LoopProgress {
         let loop = CrossSigningReadinessLoop(
             writer: bound.writer, readers: try bound.fixture.readers(), feed: feed, own: own, kinds: kinds,
-            context: { CommitContext(attention: .none, now: ContinuousClock.now, receivedAt: ContinuousClock.now) })
+            context: { Self.commitContext })
         let liveness = LivenessReporter(loop: CrossSigningReadinessLoop.name)
         let running = Task { try await loop.run(liveness: liveness) }
         let progress = await withTaskGroup(of: LoopProgress.self) { group -> LoopProgress in
@@ -205,6 +207,12 @@ private struct ReadinessUnit {
             throw failure
         }
         return progress
+    }
+
+    /// The commit context of the loop's writes: an instant of a manual clock, since nothing here reads the time.
+    static var commitContext: CommitContext {
+        let now = ManualClock().continuousInstant
+        return CommitContext(attention: .none, now: now, receivedAt: now)
     }
 
     /// The bootstrap intents that are live (pending or awaiting observation).

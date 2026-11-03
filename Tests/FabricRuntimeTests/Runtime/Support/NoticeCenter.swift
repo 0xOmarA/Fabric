@@ -1,11 +1,14 @@
 import FabricCore
 import FabricNotify
+import FabricTestTime
 import Foundation
 
 /// A presenter double for the health-notice tests: a delivered list keyed by identifier with each notification's
 /// marker, every add and removal recorded, a settable permission whose reads are counted, adds that can be made to
 /// fail, listings that can be held (each takes its snapshot when called and returns it when released, so a test sees
-/// whether two passes list at once), and a wait for a number of adds so a test synchronises on the add itself.
+/// whether two passes list at once), and a wait for a number of adds so a test synchronises on the add itself. Both
+/// waits are tracked (`ClockFreeLatch`, `CountWaiters`): a pass held at a listing is idle to its manual clock's
+/// `settle()`, and a test waiting for an add is resumed by the add, never by a deadline (docs/TESTING.md 2).
 actor NoticeCenter: NotificationPresenter {
     /// What is delivered, by identifier.
     private var deliveredRequests: [NotificationIdentifier: PresenterRequest] = [:]
@@ -19,19 +22,21 @@ actor NoticeCenter: NotificationPresenter {
     private var permission = PresenterAuthorization.authorized
     /// Whether adds fail.
     private var addOutcome = AddOutcome.succeed
-    /// Callers waiting for a number of adds.
-    private var waiters: [UUID: NoticeWaiter] = [:]
+    /// The adds so far, for the callers waiting for a number of them.
+    private let addCount = CountWaiters()
     /// How many times the permission was read.
     private(set) var authorizationReads = 0
-    /// Whether listings return at once or wait for `releaseListings()`.
-    private var listingGate = NoticeListingGate.open
-    /// Listings waiting for `releaseListings()`.
-    private var heldListings: [CheckedContinuation<Void, Never>] = []
-    /// The most listings that waited at the same time.
+    /// The gate every listing passes after taking its snapshot: open unless the test holds listings.
+    private let listingGate = ClockFreeLatch()
+    /// The listings between their snapshot and their return now.
+    private var listingsInProgress = 0
+    /// The most listings that were in progress at the same time.
     private(set) var mostListingsAtOnce = 0
 
-    /// An empty, authorized center.
-    init() {}
+    /// An empty, authorized center whose listings return at once.
+    init() {
+        listingGate.open()
+    }
 
     /// The permission; counts the read.
     func authorization() async -> PresenterAuthorization {
@@ -47,32 +52,27 @@ actor NoticeCenter: NotificationPresenter {
     /// The delivered list as it is when called, returned at once or, while listings are held, once released.
     func delivered() async throws(PresenterFailure) -> [DeliveredNotification] {
         listings += 1
+        listingsInProgress += 1
+        mostListingsAtOnce = max(mostListingsAtOnce, listingsInProgress)
         let snapshot = deliveredRequests.values.map { DeliveredNotification(identifier: $0.identifier, marker: $0.marker) }
-        if case .held = listingGate {
-            await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-                heldListings.append(continuation)
-                mostListingsAtOnce = max(mostListingsAtOnce, heldListings.count)
-            }
-        }
+        await listingGate.pass()
+        listingsInProgress -= 1
         return snapshot
     }
 
     /// Makes later listings wait for `releaseListings()`.
-    func holdListings() {
-        listingGate = .held
+    nonisolated func holdListings() {
+        listingGate.close()
     }
 
     /// Lets every waiting and later listing return.
-    func releaseListings() {
-        listingGate = .open
-        let released = heldListings
-        heldListings = []
-        released.forEach { $0.resume() }
+    nonisolated func releaseListings() {
+        listingGate.open()
     }
 
-    /// How many listings wait now.
-    var waitingListings: Int {
-        heldListings.count
+    /// Returns once at least `count` listings wait at the hold.
+    nonisolated func untilListingsHeld(_ count: Int) async {
+        await listingGate.untilHeld(atLeast: count)
     }
 
     /// Records the add, or fails as configured.
@@ -82,9 +82,7 @@ actor NoticeCenter: NotificationPresenter {
         }
         deliveredRequests[request.identifier] = request
         adds.append(request)
-        let due = waiters.filter { $0.value.count <= adds.count }
-        due.keys.forEach { waiters[$0] = nil }
-        due.values.forEach { $0.continuation.resume() }
+        addCount.increment()
     }
 
     /// Records and applies the removal.
@@ -108,35 +106,11 @@ actor NoticeCenter: NotificationPresenter {
         deliveredRequests.keys.map(\.rawValue).sorted()
     }
 
-    /// Returns once `count` adds were made, or when the calling task is cancelled (a test's time limit), so a missing
-    /// add fails the test instead of hanging it.
-    func addsReached(_ count: Int) async {
-        let ticket = UUID()
-        await withTaskCancellationHandler {
-            await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-                guard adds.count < count, !Task.isCancelled else {
-                    continuation.resume()
-                    return
-                }
-                waiters[ticket] = NoticeWaiter(count: count, continuation: continuation)
-            }
-        } onCancel: {
-            Task { await self.release(ticket) }
-        }
+    /// Returns once `count` adds were made, or when the calling task is cancelled; a missing add leaves the test
+    /// waiting, which the runner's no-progress watchdog reports with this wait.
+    nonisolated func addsReached(_ count: Int) async {
+        await addCount.wait(atLeast: count)
     }
-
-    /// Resumes and forgets the waiter of `ticket`, if it still waits.
-    private func release(_ ticket: UUID) {
-        waiters.removeValue(forKey: ticket)?.continuation.resume()
-    }
-}
-
-/// Whether the center's listings return at once.
-private enum NoticeListingGate {
-    /// They return at once.
-    case open
-    /// They wait for a release.
-    case held
 }
 
 /// Whether the center's adds succeed.
@@ -145,12 +119,4 @@ enum AddOutcome: Sendable {
     case succeed
     /// They fail as unavailable.
     case fail
-}
-
-/// A caller waiting for a number of adds.
-private struct NoticeWaiter {
-    /// The count it waits for.
-    let count: Int
-    /// How to wake it.
-    let continuation: CheckedContinuation<Void, Never>
 }
