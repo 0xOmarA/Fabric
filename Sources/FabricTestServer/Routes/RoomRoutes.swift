@@ -29,7 +29,12 @@ import FabricJSON
 ///   joined or invited is kicked: a kick of a user who already left (a kick repeated after a lost response) is 403
 ///   `M_FORBIDDEN`, the code of a real refusal too, as from tuwunel. The model checks no power levels, as for its other
 ///   membership changes.
+/// - `GET /rooms/{roomId}/state/{type}/{stateKey}` answers the content, or with `format=event` the whole client event
+///   (`event_id`, `sender`, `type`, `state_key`, `content`, `origin_server_ts`), as tuwunel does.
 /// - `GET /joined_rooms` lists the rooms the caller is joined to, in creation order.
+/// - `GET /rooms/{roomId}/members` gives the room's current member events to a caller who may read its state, and 403
+///   `M_FORBIDDEN` to anyone else, as tuwunel does; an `at` position is not modelled (the list is always the current
+///   one), so a test that depends on a historical member list needs tuwunel.
 extension ModelState {
     /// `POST /createRoom`.
     mutating func createRoom(_ request: ModelRequest, by device: DeviceRef, now: ServerInstant) throws(ModelRefusal)
@@ -176,6 +181,15 @@ extension ModelState {
         return .ok(.members([]))
     }
 
+    /// `GET /rooms/{roomId}/members`: the room's current member events.
+    func members(_ room: String, by device: DeviceRef) throws(ModelRefusal) -> ServerResponse {
+        guard let record = rooms[room], record.maySeeState(device.user) else {
+            throw .forbidden("You don't have permission to view this room.")
+        }
+        let members = record.events(of: record.state).filter { $0.type == "m.room.member" }
+        return .ok(.members([ModelMember("chunk", .array(members.map { $0.clientEvent(for: device.user) }))]))
+    }
+
     /// `GET /joined_rooms`: the rooms the caller is joined to, in creation order.
     func joinedRooms(of device: DeviceRef) -> ServerResponse {
         let joined = roomOrder.filter { rooms[$0]?.membership(of: device.user) == "join" }
@@ -220,7 +234,7 @@ extension ModelState {
     }
 
     /// `GET /rooms/{roomId}/state/{eventType}/{stateKey}`, and `GET /rooms/{roomId}/state` when `type` is absent.
-    func getState(_ room: String, type: String?, stateKey: String, by device: DeviceRef) throws(ModelRefusal)
+    func getState(_ room: String, type: String?, stateKey: String, format: String? = nil, by device: DeviceRef) throws(ModelRefusal)
         -> ServerResponse
     {
         guard let record = rooms[room], record.maySeeState(device.user) else {
@@ -232,10 +246,10 @@ extension ModelState {
         guard let type else {
             return .ok(.array(record.events(of: record.state).map { $0.clientEvent(for: device.user) }))
         }
-        guard let content = record.content(type, stateKey) else {
+        guard let index = record.state[StateKey(type: type, key: stateKey)] else {
             throw .notFound("M_NOT_FOUND: State event not found.")
         }
-        return .ok(content)
+        return .ok(format == "event" ? record.events[index].clientEvent(for: device.user) : record.events[index].content)
     }
 
     /// The power levels of a new room: room version 12 lists no creator, whose power is above every level.

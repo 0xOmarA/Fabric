@@ -89,8 +89,10 @@ struct FakeServerModelInteropTests {
     }
 
     /// A kick: a non-member's kick is refused, a joined user's kick by a member makes the target leave, a kick repeated
-    /// after the target left (a retry after a lost response) is refused with `M_FORBIDDEN` like a real refusal, and
-    /// `GET /joined_rooms` lists a room for its joined members only, the kicked user no longer.
+    /// after the target left (a retry after a lost response) is refused with `M_FORBIDDEN` like a real refusal, `GET
+    /// /joined_rooms` lists a room for its joined members only, the kicked user no longer, `GET /members` gives the
+    /// members' current member events to a member and refuses a non-member, and a state read with `format=event` gives
+    /// the whole member event the kick wrote.
     @Test func kickMakesTheTargetLeaveARepeatIsRefusedAndJoinedRoomsFollow() async throws {
         // Arrange
         let tuwunel = try await TuwunelRuleServer.make(guests: false)
@@ -101,8 +103,11 @@ struct FakeServerModelInteropTests {
 
         // Assert
         let expected = [
-            "joined rooms of the joined member: true", "kick by a non-member: 403 M_FORBIDDEN", "kick: 200", "membership after the kick: leave",
-            "repeated kick: 403 M_FORBIDDEN", "joined rooms of the kicked user: false", "joined rooms of the kicker: true",
+            "joined rooms of the joined member: true", "members: kicker join,target join", "members for a non-member: 403 M_FORBIDDEN",
+            "kick by a non-member: 403 M_FORBIDDEN", "kick: 200", "membership after the kick: leave", "repeated kick: 403 M_FORBIDDEN",
+            "members after the kick: kicker join,target leave",
+            "member event with format=event: type m.room.member, state key is the target true, sender is the kicker true, event ID true, membership leave",
+            "joined rooms of the kicked user: false", "joined rooms of the kicker: true",
         ]
         #expect(model == expected)
         #expect(real == expected)
@@ -122,13 +127,33 @@ struct FakeServerModelInteropTests {
             }
             return rooms.contains(.string(room))
         }
+        func members(as account: RuleAccount) async throws -> String {
+            let answer = try await server.call(.get, "\(roomPath)/members", as: account)
+            guard case .array(let chunk)? = answer.json.field("chunk") else {
+                return answer.outcome
+            }
+            let labels = chunk.map { event -> String in
+                let key = event.field("state_key")?.textValue
+                let who = key == alice.userId ? "kicker" : key == bob.userId ? "target" : "other"
+                return "\(who) \(event.field("content")?.field("membership")?.textValue ?? "?")"
+            }
+            return labels.sorted().joined(separator: ",")
+        }
         let kick: JSONValue = ["user_id": .string(bob.userId)]
         var facts = ["joined rooms of the joined member: \(try await lists(bob))"]
+        facts.append("members: " + (try await members(as: alice)))
+        facts.append("members for a non-member: " + (try await members(as: carol)))
         facts.append("kick by a non-member: " + (try await server.call(.post, "\(roomPath)/kick", body: kick, as: carol)).outcome)
         facts.append("kick: " + (try await server.call(.post, "\(roomPath)/kick", body: kick, as: alice)).outcome)
         let member = try await server.call(.get, "\(roomPath)/state/m.room.member/\(RulePath.segment(bob.userId))", as: alice)
         facts.append("membership after the kick: " + (member.json.field("membership")?.textValue ?? member.outcome))
         facts.append("repeated kick: " + (try await server.call(.post, "\(roomPath)/kick", body: kick, as: alice)).outcome)
+        facts.append("members after the kick: " + (try await members(as: alice)))
+        let event = try await server.call(.get, "\(roomPath)/state/m.room.member/\(RulePath.segment(bob.userId))", query: ["format": "event"], body: nil, as: alice)
+        facts.append(
+            "member event with format=event: type \(event.json.field("type")?.textValue ?? "-"), state key is the target "
+                + "\(event.json.field("state_key")?.textValue == bob.userId), sender is the kicker \(event.json.field("sender")?.textValue == alice.userId), "
+                + "event ID \(event.json.field("event_id")?.textValue != nil), membership \(event.json.field("content")?.field("membership")?.textValue ?? "-")")
         facts.append("joined rooms of the kicked user: \(try await lists(bob))")
         facts.append("joined rooms of the kicker: \(try await lists(alice))")
         return facts

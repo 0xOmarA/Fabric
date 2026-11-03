@@ -257,12 +257,15 @@ package final class ServerModel: Sendable {
                 if request.matches(["rooms", nil, "state"]) {
                     return .answer(.response(try state.getState(segments[1], type: nil, stateKey: "", by: try device())))
                 }
+                if request.matches(["rooms", nil, "members"]) {
+                    return .answer(.response(try state.members(segments[1], by: try device())))
+                }
                 if request.matches(["rooms", nil, "state", nil]) || request.matches(["rooms", nil, "state", nil, nil]) {
                     return .answer(
                         .response(
                             try state.getState(
                                 segments[1], type: segments[3], stateKey: segments.count == 5 ? segments[4] : "",
-                                by: try device())))
+                                format: request.query("format"), by: try device())))
                 }
                 return .pass
             },
