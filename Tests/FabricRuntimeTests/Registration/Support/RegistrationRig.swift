@@ -96,24 +96,40 @@ struct RegistrationRig {
 
     /// `registrar`'s reconcile started as a tracked task of the rig's time source and settled, with no time passed.
     func startReconcile(_ registrar: AgentRegistrar) async -> Task<Result<RegistrationState, RegistrarFailure>, Never> {
-        let reconciling = time.activity.root("test.registrar.reconcile") { () async -> Result<RegistrationState, RegistrarFailure> in
-            do throws(RegistrarFailure) {
-                return .success(try await registrar.reconcile())
-            } catch {
-                return .failure(error)
-            }
-        }
-        await time.settle()
-        return reconciling
+        await start("test.registrar.reconcile") { () async throws(RegistrarFailure) -> RegistrationState in try await registrar.reconcile() }
     }
 
     /// `registrar`'s reconcile with the awake time advanced through both verification windows, where a reconcile that
     /// accepts no agent gives up.
     func reconcileThroughBothWindows(_ registrar: AgentRegistrar) async throws(RegistrarFailure) -> RegistrationState {
-        let reconciling = await startReconcile(registrar)
+        try await throughBothWindows { () async throws(RegistrarFailure) -> RegistrationState in try await registrar.reconcile() }
+    }
+
+    /// `call` (a registrar call that reconciles, such as a preference write) with the awake time advanced through both
+    /// verification windows, so a call whose verification accepts no agent returns `notRunning(.noLiveAgent)` instead of
+    /// polling on a clock nobody advances; one that is accepted at once returns before the first advance.
+    func throughBothWindows(
+        _ call: @escaping @Sendable () async throws(RegistrarFailure) -> RegistrationState
+    ) async throws(RegistrarFailure) -> RegistrationState {
+        let calling = await start("test.registrar.call", call)
         await time.advance(by: Self.bound)
         await time.advance(by: Self.bound)
-        return try await reconciling.value.get()
+        return try await calling.value.get()
+    }
+
+    /// `call` started as a tracked task of the rig's time source, labelled `label`, and settled, with no time passed.
+    private func start(
+        _ label: String, _ call: @escaping @Sendable () async throws(RegistrarFailure) -> RegistrationState
+    ) async -> Task<Result<RegistrationState, RegistrarFailure>, Never> {
+        let calling = time.activity.root(label) { () async -> Result<RegistrationState, RegistrarFailure> in
+            do throws(RegistrarFailure) {
+                return .success(try await call())
+            } catch {
+                return .failure(error)
+            }
+        }
+        await time.settle()
+        return calling
     }
 
     /// The standing of an agent running from `path`, read from the stores now.

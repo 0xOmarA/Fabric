@@ -66,10 +66,13 @@ struct ProcessAccessTests {
     /// The rest of what agent access 2.6 lists beside the sender: ownership reads `notOwned` while idle, `owned` once the
     /// episode owns the account and `notOwned` again after it ended; the facts carry the stored server facts and the
     /// capabilities of the account's registry row (a guest's are a guest's), idle or not; and the change source's feed,
-    /// started while idle, carries the owner's commit once the episode owns the account.
+    /// started while idle, carries the owner's own record of a commit made once the episode owns the account. The source
+    /// and the episode run as tracked tasks of the unit's clocks and the test settles after each step, so the relay has
+    /// followed the switch and the acquisition before the commit, whatever order the scheduler runs the tasks in.
     @Test func processAccessReadsOwnershipFactsAndChangesAcrossEpisodes() async throws {
         // Arrange
-        let unit = try await RuntimeUnit.make(role: .app)
+        let time = ManualTimeSource()
+        let unit = try await RuntimeUnit.make(role: .app, time: time.timeSource)
         let member = try await unit.signIn()
         let guest = try await unit.signIn(access: .guest)
         for account in [member, guest] {
@@ -84,30 +87,30 @@ struct ProcessAccessTests {
         let unregistered = await access.facts(of: try AccountKey("cccccccccccccccccccccccccccccccc"))
         let changes = await access.changes(of: member.key)
         let subscription = changes.feed.subscribeToEveryCommit()
-        let following = Task { await changes.run() }
+        let following = time.activity.root("test.changes") { await changes.run() }
+        await time.settle()
         let recorder = OwnershipRecorder(episode.coordinator, account: member.key)
         await episode.apply(OwnershipPlan(scope: .only([member.key]), posting: .standard))
         await access.switchTo(ProcessAccess.Episode(runtime: episode))
-        let running = Task { await episode.run() }
+        let running = time.activity.root("test.episode") { await episode.run() }
         await recorder.waitForOwning()
+        await time.settle()
+        _ = subscription.drain()
 
         // Act
         let owned = await access.ownership(of: member.key)
         let writer = try #require(await episode.coordinator.runtime(of: member.key)?.writer)
-        _ = try await writer.write(.commandImport(TraceID.random()), context: RuntimeUnit.context) { txn throws(StoreFailure) in
+        let committed = try await writer.write(.commandImport(TraceID.random()), context: RuntimeUnit.context) { txn throws(StoreFailure) in
             try txn.execute(ProbeCommit.touch, NoBindings(), effect: .changes([.serverFacts: [.account]]))
         }
-        var wakeups = subscription.wakeups.makeAsyncIterator()
-        var carried: [CommitRecord] = []
-        while !carried.contains(where: { $0.changes.kinds.contains(.serverFacts) }), await wakeups.next() != nil {
-            carried += subscription.drain()
-        }
+        await time.settle()
+        let carried = subscription.drain()
+        following.cancel()
+        await following.value
         await episode.quit(.terminating)
         await running.value
         await access.episodeEnded()
         let ended = await access.ownership(of: member.key)
-        following.cancel()
-        await following.value
 
         // Assert
         #expect(idleOwnership == .notOwned)
@@ -121,7 +124,48 @@ struct ProcessAccessTests {
         #expect(memberFacts.capabilities.tokenAccess == AccountAccess.member.tokenAccess)
         #expect(guestOnes.capabilities.tokenAccess == AccountAccess.guest.tokenAccess)
         #expect(unregistered == .unavailable)
-        #expect(carried.contains { $0.changes.kinds.contains(.serverFacts) })
+        #expect(carried.first == committed.record)
+    }
+
+    /// A change source carries every commit made after `changes(of:)` returned, however late its `run()` first runs: with
+    /// the episode owning the account, the source is handed out, the owner commits, and only then does `run()` start. The
+    /// source's starting position is the version read when it was handed out, so its relay finds the store past it and
+    /// publishes a record at the commit's version; a position read when `run()` starts would already include the
+    /// commit, and the feed would carry nothing.
+    @Test func changeSourceRunAfterTheOwnersCommitStillCarriesIt() async throws {
+        // Arrange
+        let time = ManualTimeSource()
+        let unit = try await RuntimeUnit.make(role: .app, time: time.timeSource)
+        let member = try await unit.signIn()
+        try await unit.writeAsOwner(of: member.key) { txn throws(StoreFailure) in try txn.setLifecycle(.initialized) }
+        let spare = try unit.processRuntime()
+        let episode = try unit.processRuntime()
+        let access = ProcessAccess(initial: spare)
+        let recorder = OwnershipRecorder(episode.coordinator, account: member.key)
+        await episode.apply(OwnershipPlan(scope: .only([member.key]), posting: .standard))
+        await access.switchTo(ProcessAccess.Episode(runtime: episode))
+        let running = time.activity.root("test.episode") { await episode.run() }
+        await recorder.waitForOwning()
+        await time.settle()
+        let changes = await access.changes(of: member.key)
+        let subscription = changes.feed.subscribeToEveryCommit()
+        let writer = try #require(await episode.coordinator.runtime(of: member.key)?.writer)
+        let committed = try await writer.write(.commandImport(TraceID.random()), context: RuntimeUnit.context) { txn throws(StoreFailure) in
+            try txn.execute(ProbeCommit.touch, NoBindings(), effect: .changes([.serverFacts: [.account]]))
+        }
+        await time.settle()
+
+        // Act
+        let following = time.activity.root("test.changes") { await changes.run() }
+        await time.settle()
+        let carried = subscription.drain()
+        following.cancel()
+        await following.value
+        await episode.quit(.terminating)
+        await running.value
+
+        // Assert
+        #expect(carried.map { $0.version >= committed.record.version } == [true])
     }
 
     /// While no episode runs, a sender wait parks on `ProcessAccess`'s switch signal with no time wait and gives no

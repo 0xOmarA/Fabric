@@ -218,7 +218,9 @@ struct AgentRegistrarTests {
 
     /// Agent access 2.3: a live agent serving `serving(.noAccounts)` (agent access on, no account) and one serving
     /// `serving(.onDemand)` (an account, delivery off) are each verified at launch from their serving phase, with no
-    /// unregister-register pair, and published as `serving` with the reason.
+    /// unregister-register pair, and published as `serving` with the reason. The reconcile runs as a tracked task
+    /// through both verification windows, so a registrar that rejects a serving agent gives up with
+    /// `notRunning(.noLiveAgent)` and fails the assertions instead of polling on a clock nobody advances.
     @Test(arguments: ServingCase.allCases)
     func servingAgentPassesRegistrationVerify(serving: ServingCase) async throws {
         // Arrange
@@ -232,15 +234,19 @@ struct AgentRegistrarTests {
         let launchd = rig.launchd(status: .enabled, agent: .runs)
 
         // Act
-        let state = try await rig.registrar(launchd).reconcile()
+        let state = try await rig.reconcileThroughBothWindows(rig.registrar(launchd))
+        let sleepers = rig.time.sleeperCount
 
         // Assert
         #expect(state == .serving(AgentInstance(pid: LaunchdStandIn.agentPid, build: RegistrationRig.build), serving.reason))
         #expect(launchd.calls.isEmpty)
+        #expect(sleepers == 0)
     }
 
     /// With agent access on, turning background delivery off keeps the item registered: the agent launchd starts reads
-    /// itself `serving(.onDemand)` and is verified; only both preferences off unregister.
+    /// itself `serving(.onDemand)` and is verified; only both preferences off unregister. Each preference write runs as
+    /// a tracked task through both verification windows, so a registrar that rejects the serving agent gives up and
+    /// fails the assertions instead of polling on a clock nobody advances.
     @Test func deliveryOffWithAgentAccessOnKeepsTheAgentRegistered() async throws {
         // Arrange
         let rig = try await RegistrationRig.make(agentAccess: .written(.on))
@@ -249,8 +255,13 @@ struct AgentRegistrarTests {
         let registrar = rig.registrar(launchd)
 
         // Act
-        let serving = try await registrar.setBackgroundDelivery(.off)
-        let neither = try await registrar.setAgentAccess(.off)
+        let serving = try await rig.throughBothWindows { () async throws(RegistrarFailure) -> RegistrationState in
+            try await registrar.setBackgroundDelivery(.off)
+        }
+        let neither = try await rig.throughBothWindows { () async throws(RegistrarFailure) -> RegistrationState in
+            try await registrar.setAgentAccess(.off)
+        }
+        let sleepers = rig.time.sleeperCount
 
         // Assert
         #expect(serving == .serving(AgentInstance(pid: LaunchdStandIn.agentPid, build: RegistrationRig.build), .deliveryOff))
@@ -258,6 +269,7 @@ struct AgentRegistrarTests {
         #expect(neither == .notWanted(.userTurnedOff))
         #expect(launchd.calls == ["register", "unregister"])
         #expect(try await rig.preferences.agentAccess() == .known(.off))
+        #expect(sleepers == 0)
     }
 }
 

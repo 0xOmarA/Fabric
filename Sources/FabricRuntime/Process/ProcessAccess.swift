@@ -23,7 +23,7 @@ internal import os
 /// | readers, inbox | the episode's `ProcessAccounts` | the never-run runtime's |
 /// | request sender | the episode's | waits for an episode |
 /// | ownership | the episode's coordinator | `notOwned` |
-/// | change source | an `AccountFeedRelay` over the episode's coordinator, restarted at each switch from the version it reached | the same over the never-run coordinator, which owns nothing, so the relay watches commits across processes |
+/// | change source | from the store version the current source's readers showed when `changes(of:)` handed it out, an `AccountFeedRelay` over the episode's coordinator, restarted at each switch from the version it reached | the same over the never-run coordinator, which owns nothing, so the relay watches commits across processes |
 /// | facts | `ServerFactsRecord` from the account's store and `AccountCapabilities` with its registry row's access | the same |
 ///
 /// ```swift
@@ -146,9 +146,18 @@ package actor ProcessAccess: ResponseSubmitters, AccountReaders {
         return .facts(AccountFacts(server: stored, capabilities: capabilities))
     }
 
-    /// A change source of `account`: a feed kept moving, whoever owns the account, while its `run()` runs.
-    package func changes(of account: AccountKey) -> AccountChangeSource {
-        AccountChangeSource(account: account, access: self, time: environment.time)
+    /// A change source of `account`: a feed kept moving, whoever owns the account, while its `run()` runs, that carries
+    /// every commit made after this call returns. Its starting position is read here, not when `run()` first runs: a
+    /// caller starts `run()` in a task the scheduler may run after the owner's next commit, and a position read then
+    /// would already include that commit, so the feed would never carry it. When the store cannot be read now the
+    /// position is `unread`, and the first relay that reads the store publishes one coarse record.
+    package func changes(of account: AccountKey) async -> AccountChangeSource {
+        let start: FeedPosition
+        switch await current.accounts.readers(for: account) {
+        case .readers(let readers): start = await FeedPosition.current(of: readers)
+        case .unavailable: start = .unread
+        }
+        return AccountChangeSource(account: account, access: self, time: environment.time, start: start)
     }
 
     /// Whether an episode runs now (the host's `servingPlan` probe and tests).
@@ -160,21 +169,18 @@ package actor ProcessAccess: ResponseSubmitters, AccountReaders {
     }
 
     /// One round of `account`'s change source: a relay over the current source's coordinator into `feed`, from
-    /// `position`, with the switch generation it belongs to; `unavailable` when the store cannot be read now.
+    /// `position`, with the switch generation it belongs to; `unavailable` when the store cannot be read now. An `unread`
+    /// position stays `unread`, so the relay's first read of the store publishes one coarse record that covers every
+    /// commit since the source was handed out.
     func relayRound(of account: AccountKey, into feed: ChangeFeed, from position: FeedPosition) async -> RelayRound {
         let generation = switched.generation
         let episode = current
         guard case .readers(let readers) = await episode.accounts.readers(for: account) else {
             return .unavailable(generation)
         }
-        let start: FeedPosition
-        switch position {
-        case .seen: start = position
-        case .unread: start = await FeedPosition.current(of: readers)
-        }
         let relay = AccountFeedRelay(
             account: account, ownership: episode.coordinator, readers: readers, feed: feed, signals: environment.signals,
-            sealing: environment.custodian.sealingKey(for: account), time: environment.time, position: start)
+            sealing: environment.custodian.sealingKey(for: account), time: environment.time, position: position)
         return .relay(relay, generation)
     }
 
@@ -192,9 +198,9 @@ package actor ProcessAccess: ResponseSubmitters, AccountReaders {
     }
 }
 
-/// One account's change source (agent access 2.6): `feed` carries a record for every commit of the account's store,
-/// precise while this process owns it and coarse otherwise (`AccountFeedRelay`), across episode switches. `CommitWait`
-/// waits on it.
+/// One account's change source (agent access 2.6): `feed` carries a record for every commit of the account's store made
+/// after `ProcessAccess.changes(of:)` handed the source out, precise while this process owns it and coarse otherwise
+/// (`AccountFeedRelay`), across episode switches and however late `run()` first runs. `CommitWait` waits on it.
 ///
 /// ```swift
 /// let changes = await access.changes(of: key)
@@ -210,11 +216,14 @@ package struct AccountChangeSource: Sendable {
     let access: ProcessAccess
     /// The clocks and activity the relay's children run in.
     let time: TimeSource
+    /// The store version the readers showed when `changes(of:)` handed the source out, where the first relay starts.
+    let start: FeedPosition
 
-    /// Keeps `feed` moving until the calling task is cancelled: a relay over the current episode's coordinator until the
-    /// next switch, then a new one from the store version the last reached, so a commit made during a switch is not lost.
+    /// Keeps `feed` moving until the calling task is cancelled: from `start`, a relay over the current episode's
+    /// coordinator until the next switch, then a new one from the store version the last reached, so neither a commit
+    /// made before `run()` first runs nor one made during a switch is lost.
     package func run() async {
-        var position = FeedPosition.unread
+        var position = start
         while !Task.isCancelled {
             switch await access.relayRound(of: account, into: feed, from: position) {
             case .relay(let relay, let generation):

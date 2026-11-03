@@ -620,7 +620,9 @@ package enum AgentAccess {
 same object (CR-W12-53). It forwards to the newest episode, as `EpisodeAccounts` does, and adds what tools need: the
 episode's `RequestSender` (`requestSender(for:)` is async: with no episode owning the account in `serving(.onDemand)`
 it waits for the demanded episode, 2.4), the change source for an account (`AccountFeedRelay`, moved from
-FabricAppRole to FabricRuntime, and `CommitWait`, in FabricStore beside `ChangeFeed` since CR-W13-28), whether this process owns an account now, and the account's facts (`ServerFactsRecord`,
+FabricAppRole to FabricRuntime, and `CommitWait`, in FabricStore beside `ChangeFeed` since CR-W13-28; it carries every
+commit made after `changes(of:)` returns, from the store version read when it is handed out, however late its relay
+first runs), whether this process owns an account now, and the account's facts (`ServerFactsRecord`,
 `AccountCapabilities`, the profile-field policy). The notification response router keeps using it through its existing
 protocols. `AgentAccessNotices` is declared in FabricRuntime and implemented in FabricPlatform (G2).
 
