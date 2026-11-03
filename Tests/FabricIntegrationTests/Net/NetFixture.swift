@@ -213,4 +213,6 @@ enum NetTestFailure: Error {
     case spilledBody
     /// The coordinator answered a request with an unexpected failure.
     case unexpected(NetworkFailure)
+    /// A progress stream ended before the bytes a test awaited on it.
+    case progressEnded
 }

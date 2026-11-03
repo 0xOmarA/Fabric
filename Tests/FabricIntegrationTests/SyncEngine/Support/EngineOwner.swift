@@ -140,18 +140,27 @@ struct EngineOwner: Sendable {
         return reason
     }
 
-    /// Runs an intent engine on the fixture's clocks until no live intent of `prefix` is left.
+    /// Runs an intent engine on the fixture's clocks until no live intent of `prefix` is left. With `observation`
+    /// `.windowOf(duration)`, the kind's intents first await the observation of their effect for `duration` before
+    /// they send (an `e2ee.requestKey` gives the key 10 s to arrive by itself): the wait then lets every intent of the
+    /// kind reach that wait, moves the clocks by `duration`, and waits for them to settle.
     ///
-    /// The engine runs as tracked work of the clocks (`IntentEngine.runUntilQuiescent`), and the wait reads the store
-    /// now and after each commit (`untilCommitted`): it ends when the last such intent settles, and fails at once when
-    /// the clocks' work goes idle (no request on the wire, nothing busy) while one is still live, since nothing can
-    /// settle it then without a new stimulus. Nothing is polled and no wall-clock deadline bounds it.
-    func settleIntents(prefix: String) async throws {
+    /// The engine runs as tracked work of the clocks (`IntentEngine.runUntilQuiescent`), and each wait reads the store
+    /// now and after each commit (`untilCommitted`): it ends when the last such intent moves on, and fails at once when
+    /// the clocks' work goes idle (no request on the wire, nothing busy) while one is still there, since nothing can
+    /// move it then without a new stimulus. Nothing is polled and no wall-clock deadline bounds it.
+    func settleIntents(prefix: String, observation: ObservationWait = .none) async throws {
         let engine = IntentEngine(
             writer: writer, readers: readers, feed: feed, kinds: kinds, conditions: AlwaysOnline(), time: fixture.net.clocks.timeSource, jitter: .none)
+        let pattern = prefix + "%"
         do {
             _ = try await engine.runUntilQuiescent()
-            let pattern = prefix + "%"
+            if case .windowOf(let window) = observation {
+                _ = try await untilCommitted("every \(prefix) intent awaits its observation") { snapshot throws(StoreFailure) -> Bool? in
+                    try snapshot.query(LiveIntentsOfKind.pending, pattern).isEmpty ? true : nil
+                }
+                await fixture.net.clocks.advance(by: window)
+            }
             _ = try await untilCommitted("every \(prefix) intent settles") { snapshot throws(StoreFailure) -> Bool? in
                 try snapshot.query(LiveIntentsOfKind.live, pattern).isEmpty ? true : nil
             }
@@ -253,10 +262,20 @@ private enum BindingProbe: StoreQuery {
     var module: SchemaModuleID { .account }
 }
 
+/// Whether the intents `EngineOwner.settleIntents` runs first await the observation of their effect for a window.
+enum ObservationWait: Sendable {
+    /// They send at once.
+    case none
+    /// They wait this long for their effect before they send.
+    case windowOf(Duration)
+}
+
 /// The live intents whose kind matches a pattern.
 enum LiveIntentsOfKind: StoreQuery {
     /// Pending or awaiting observation.
     case live
+    /// Pending: the request is still to be sent.
+    case pending
 
     /// The `LIKE` pattern.
     typealias Bindings = String
@@ -264,7 +283,12 @@ enum LiveIntentsOfKind: StoreQuery {
     typealias Row = String
 
     /// The SQL.
-    var sql: StaticString { "SELECT kind FROM intent WHERE kind LIKE ?1 AND state IN (1, 2)" }
+    var sql: StaticString {
+        switch self {
+        case .live: "SELECT kind FROM intent WHERE kind LIKE ?1 AND state IN (1, 2)"
+        case .pending: "SELECT kind FROM intent WHERE kind LIKE ?1 AND state = 1"
+        }
+    }
     /// `work`.
     var module: SchemaModuleID { WorkModule.id }
 }

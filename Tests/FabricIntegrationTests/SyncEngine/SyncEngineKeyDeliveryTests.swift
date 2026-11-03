@@ -66,23 +66,24 @@ struct SyncEngineKeyDeliveryTests {
     }
 
     /// Attack R2-PERFORMANCE-11 through a real sync response (DC 18.3; W5.1's transaction-level variant runs on
-    /// vodozemac alone): Bob sends 400 messages in 50 Megolm sessions of 8, whose keys nio shares with Alice's second
-    /// device (a nio peer cross-signed by Alice's identity) but not with her Fabric device. Fabric stores the 400
-    /// events undecryptable and asks its cross-signed own device for each session; nio answers with 50
-    /// `m.forwarded_room_key` events, which arrive in one response and are imported in one head unit (a head unit
-    /// holds at most 100 to-device events, `SegmentBudget`): exactly 200 of the 400 waiting events they unlock decrypt
-    /// in that transaction, the 100 notification candidates among them first, every session with events left over
-    /// becomes `redecrypt_mark` work, and `e2ee.redecrypt` drains the other 200 events in two chunks of 100.
+    /// vodozemac alone), on a lowered inline budget: Bob sends 16 messages in 4 Megolm sessions of 4, whose keys nio
+    /// shares with Alice's second device (a nio peer cross-signed by Alice's identity) but not with her Fabric device.
+    /// Fabric stores the 16 events undecryptable and asks its cross-signed own device for each session; nio answers
+    /// with 4 `m.forwarded_room_key` events, which arrive in one response and are imported in one head unit: exactly
+    /// the inline budget's 8 of the 16 waiting events they unlock decrypt in that transaction, the 4 notification
+    /// candidates among them first, every session with events left over becomes `redecrypt_mark` work, and
+    /// `e2ee.redecrypt` drains the other 8 events in two chunks of 4. The budget and the chunk are lowered from the
+    /// production 200 and 100 (`DecryptionBudget`, `RedecryptLimits`), so 16 events cross them as 400 do in production.
     @Test
-    func fourHundredEventsUnlockedByOneResponseDecryptAtMostTwoHundredInline() async throws {
-        try await EngineFixture.with { fixture in
+    func sixteenEventsUnlockedByOneResponseDecryptEightInlineAndTheRestInChunksOfFour() async throws {
+        try await EngineFixture.with(proxyClock: .virtual) { fixture in
             // Arrange
             let bob = try await fixture.keyPeer("bob")
             let second = try await fixture.keyPeer(account: try await fixture.aliceSecondDevice())
             let alice = fixture.alice
             let device = fixture.net.alice.deviceID
             let relevance = MarkedRelevance()
-            let owner = try await fixture.acquire(relevance: relevance, membership: VisibleMembershipAtEvent())
+            let owner = try await fixture.acquire(relevance: relevance, membership: VisibleMembershipAtEvent(), inline: DecryptionBudget(inlineEvents: 8))
             try await owner.recordDeviceSinceEpoch()
             try await owner.publishDeviceKeys()
             let room = try await fixture.sharedRoom(with: bob, encrypted: true)
@@ -93,40 +94,37 @@ struct SyncEngineKeyDeliveryTests {
             let secondDevice = second.account.deviceID
             try await owner.syncOnce { snapshot throws(StoreFailure) in try EngineProbes.ownMembership(of: room, snapshot) == 1 }
             try await owner.settleIntents(prefix: "e2ee.queryKeys")
-            try await eventually("Fabric knows the cross-signed second device", timeout: .seconds(60)) {
-                try await owner.syncOnce { _ throws(StoreFailure) in true }
-                try await owner.settleIntents(prefix: "e2ee.queryKeys")
-                return try await owner.read { snapshot throws(StoreFailure) in try EngineProbes.crossSignedDeviceKnown(secondDevice, of: alice, snapshot) }
-            }
+            try await ForwardedKeyScenario.learnCrossSigned(secondDevice, of: alice, owner: owner)
             let sent = try await ForwardedKeyScenario.sendWithheld(
-                400, from: bob, to: room, owner: owner, relevance: relevance, withholdingFrom: device, of: alice)
+                16, perSession: 4, from: bob, to: room, owner: owner, relevance: relevance, withholdingFrom: device, of: alice)
             let events = sent.map(\.event)
             let candidates = events.enumerated().filter { ForwardedKeyScenario.isCandidate($0.offset) }.map(\.element)
             try await second.syncOnce()
-            try await owner.settleIntents(prefix: "e2ee.requestKey")
-            let answered = try await second.answerKeyRequests(expecting: 50, timeout: .seconds(180))
+            try await owner.settleIntents(prefix: "e2ee.requestKey", observation: .windowOf(RequestKeyKind.arrivalWait))
+            let answered = try await second.answerKeyRequests(expecting: 4)
 
             // Act
             try await owner.syncOnce { snapshot throws(StoreFailure) in
-                try EngineProbes.keyRequestStates(snapshot).allSatisfy { $0 == 3 }
+                let states = try EngineProbes.keyRequestStates(snapshot)
+                return !states.isEmpty && states.allSatisfy { $0 == 3 }
             }
             let inline = try await owner.read { snapshot throws(StoreFailure) in try EngineProbes.decrypted(events, snapshot) }
             let marked = try await owner.read { snapshot throws(StoreFailure) in try EngineProbes.redecryptMarks(snapshot) }
-            let chunks = try await ForwardedKeyScenario.drainRedecryption(owner)
+            let chunks = try await ForwardedKeyScenario.drainRedecryption(owner, limits: RedecryptLimits(eventsPerChunk: 4, sessionsPerChunk: 4))
             let all = try await owner.read { snapshot throws(StoreFailure) in try EngineProbes.decrypted(events, snapshot) }
             await bob.stop()
             await second.stop()
 
             // Assert
             let deferred = Set(sent.filter { !inline.contains($0.event) }.map(\.session))
-            #expect(answered == 50)
-            #expect(Set(sent.map(\.session)).count == 50)
-            #expect(inline.count == 200)
+            #expect(answered == 4)
+            #expect(Set(sent.map(\.session)).count == 4)
+            #expect(inline.count == 8)
             #expect(Set(candidates).isSubset(of: Set(inline)))
             #expect(!deferred.isEmpty)
             #expect(marked == Int64(deferred.count))
-            #expect(chunks == [100, 100])
-            #expect(all.count == 400)
+            #expect(chunks == [4, 4])
+            #expect(all.count == 16)
             await owner.release()
         }
     }

@@ -128,7 +128,8 @@ struct SyncEngineBootstrapTests {
     /// exactly one throttled request per chunk the job applied (a cut chunk asked for again would show as one more),
     /// each finished with status 200 and together carrying the whole bulk state; no chunk failed or restarted, the
     /// chunk was applied in several units of a lowered budget and spilled above a lowered threshold, every plan row is
-    /// done and every room is at full state coverage.
+    /// done and every room is at full state coverage. (The proxy waits out one more step after a throttled body's last
+    /// bytes before it ends the answer, so the test moves its clock once more before reading the finished log.)
     @Test
     func virtualThrottleInitialSyncCompletesWithNoAbortedRequest() async throws {
         try await EngineFixture.with(proxyClock: .virtual) { fixture in
@@ -159,6 +160,7 @@ struct SyncEngineBootstrapTests {
             // Act
             let drained = try await throttle.drain(job)
             let flowed = startedAt.duration(to: fixture.net.clocks.continuous.now)
+            try await fixture.net.proxy.advanceClock(by: .seconds(1))
             let throttled = try await fixture.net.proxy.finishedLog(since: logStart) {
                 $0.path == "/_matrix/client/v3/sync" && $0.faults.contains("throttle")
             }
