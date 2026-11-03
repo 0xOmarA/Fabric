@@ -9,7 +9,7 @@ import FabricTestHarness
 
 /// Self-tests of the multiplexed fault proxy (ES 1.13.3) on an in-process `CannedUpstream`: the listeners of one host
 /// keep their rules, counters and credentials apart, waits run on the listener's virtual clock, the listener reports
-/// its open and parked requests, and stopping cancels what is in flight at once. No real-time wait: every wait is a
+/// its open, parked, abandoned and received requests, and stopping cancels what is in flight at once. No real-time wait: every wait is a
 /// proxy answer to `await_pending`, `await_parked` or `await_finished`, or a client's own answer. Only the tenant test
 /// uses tuwunel (a farm server), since the tokens it guards are the ones the tenant's registrations issue.
 @Suite(.scratchDirectory) struct ProxyListenerTests {
@@ -439,6 +439,57 @@ import FabricTestHarness
         #expect(own.status == 200)
         #expect(counters.foreignToken == 1)
         #expect(counters.requests == ["GET /_matrix/client/v3/account/whoami": 2])
+    }
+
+    /// A request that reaches the listener and finishes leaves its open count as it was and moves its received count by
+    /// exactly one, which is how a timeline comparing two readings sees a request that came and went between them.
+    @Test func requestThatArrivedAndFinishedMovesTheReceivedCountByOneAndLeavesOpenAsItWas() async throws {
+        try await ListenerFixture.with(clock: .virtual) { fixture in
+            // Arrange
+            let before = try await fixture.proxy.pending()
+
+            // Act
+            let response = try await fixture.client.send(ListenerFixture.versions)
+            let after = try await fixture.proxy.awaitParked(.everyOpenRequest)
+
+            // Assert
+            #expect(response.status == 200)
+            #expect(after.received == before.received + 1)
+            #expect(after.inFlight == before.inFlight)
+        }
+    }
+
+    /// A held request whose client gives up (its task cancelled, which closes the connection) stays open and parked at
+    /// the listener, which counts it abandoned until the release ends it; then nothing is open or abandoned.
+    @Test func heldRequestWhoseClientClosedItsConnectionCountsAbandonedUntilItEnds() async throws {
+        try await ListenerFixture.with(clock: .virtual) { fixture in
+            // Arrange
+            try await fixture.proxy.addRule(.exactPath(ListenerFixture.versionsPath), .hold(name: "held", until: .release))
+            let client = Task { try await fixture.client.send(ListenerFixture.versions) }
+            let held = try await fixture.proxy.awaitPending(.holdsNamed("held"), .atLeast(1))
+
+            // Act
+            client.cancel()
+            let abandoned = try await fixture.proxy.awaitPending(.abandoned, .exactly(1))
+            let released = try await fixture.proxy.release(name: "held")
+            let ended = try await fixture.proxy.awaitParked(.everyOpenRequest)
+            let outcome: ClientOutcome
+            do {
+                outcome = .answered(try await client.value.status)
+            } catch {
+                outcome = .failed
+            }
+
+            // Assert
+            #expect(held.abandoned == 0)
+            #expect(abandoned.inFlight == 1)
+            #expect(abandoned.parked == 1)
+            #expect(abandoned.abandoned == 1)
+            #expect(released == 1)
+            #expect(ended.inFlight == 0)
+            #expect(ended.abandoned == 0)
+            #expect(outcome == .failed)
+        }
     }
 
     /// A frozen listener parks an arriving request before forwarding it, as a stopped server would leave it; the thaw
