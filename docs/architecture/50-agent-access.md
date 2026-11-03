@@ -1437,7 +1437,7 @@ contradict owner decision 17's answer A. So:
 | `access_grant` | same module | app only | `client_key`, `account_key`, `generation`, `body`: sealed `{scope, options, consented_classes, granted_at}` with associated data `agent_access|access_grant|body|<client_key><account_key><generation>` (the sealing codec of BB 3.1) |
 | `access_control` | same module | app only | the module's generation; `clear_activity_before` and `forget_all` requests, each with one MAC per account it covers; step answers the app received (`step_id`, answer, MAC). The agent acts on no row whose MAC does not verify (11). |
 | `access_request` | `agent.sqlite` | agent | the measured `ClientCode`, host kind, display name, the signer's team name and icon path, declared name, request code, first and last seen, prompt counters, and one MAC per registered account (below); at most 64 rows, oldest last-seen evicted first (12.2) |
-| `access_step` | `agent.sqlite` | agent | Fabric-side steps (4.7): `step_id`, client, account, step kind, state (`pending`, `allowed`, `refused`, `withdrawn`, `done`, `expired`), the sealed `{step, prepared command, activation token hash}` with associated data `agent|access_step|body|<step_id><client_key><account_key><step kind>`, expiry |
+| `access_step` | `agent.sqlite` | agent | Fabric-side steps (4.7): `step_id`, client, account, step kind, the tool and the call's argument digest (so a repeated call joins a pending step), the `CommandID` derived from the step id (so `get_operation` finds a step before its command exists), state (`pending`, `allowed`, `refused`, `withdrawn`, `done`, `expired`, moved only by compare-and-set), the sealed `{step, action, activation token hash}` with associated data `agent|access_step|body|<step_id><client_key><account_key><step kind>`, and the expiry as a `ServerInstant` on the account's homeserver clock (BB Law 14); closed rows past the newest 1,024 are trimmed (CR-W12-107) |
 | `access_catalog` | `agent.sqlite` | agent | the catalog summary the running agent publishes at start, in one transaction: the catalog's digest and build, and per tool its name, title, action classes, whether it takes files and whether it is a command tool; the app reads it for the sheet's sentence, `consentedClasses`, the file option, "New abilities to review" and the activity pane's titles |
 | `access_operation` | `agent.sqlite` | agent | `operation_id` (= `CommandID`), account, tool: an index that names the tool for `get_operation`, the newest 4,096 kept by insertion order (no row holds a time, BB Law 14); ownership comes from the command's origin in the inbox, the import tombstone or the intent, not from this row (4.8, 11) |
 | Keychain item `agent-access.grant-anchor` | the login Keychain, access limited to Fabric's designated requirement (EI's custody rules) | app only | per account with grant rows, `{current, next}`: HMAC-SHA256 under the account's anchor key (HKDF-SHA256 from the account's sealing key, info `fabric.agentAccess.grantAnchor.v1`) over the sorted list of `(client_key, account_key, generation)` of that account's grant rows |
@@ -1777,8 +1777,9 @@ How a step reaches the client, decided from the `RequestPeer` of the request bei
   answer, then reports `succeeded`, `cancelled` (Don't Allow) or `waiting(for_you_in_fabric)` with the handle. It never
   plans again. `decline` and `cancel` both leave the step pending for the user to answer in Fabric: in the spec
   `decline` means the user declined to open the URL, not that they refused the action, so Fabric never records it as
-  Don't Allow, and the report then reads `waiting(for_you_in_fabric)` with the text "The step was dismissed in your
-  app; it is still waiting in Fabric." The handle reaches the model in every case, because the retry's
+  Don't Allow, and the report then reads `waiting(for_you_in_fabric)` with `needs_you_in_fabric: true`, the same report
+  as any pending step (as built, CR-W12-107: the retry does not read the answer's `action`, and the report has no
+  free-text member that could carry a sentence). The handle reaches the model in every case, because the retry's
   result is always a complete result carrying it. A client that drops the call instead of retrying loses nothing that
   has happened: before the user's Allow nothing was submitted, and a later call with the same arguments joins the
   pending step and gets its handle. The URL route is used only for these steps before submission, never for an
@@ -1883,6 +1884,41 @@ emoji comparison of a verification. These are framework work now, not per tool:
   answer lives in the store and replaying its state only re-reads that answer. Form elicitation never asks for a
   secret (a unit test scans every prompt's schema).
 - No initial tool asks for a client-side confirmation; `fixture_confirm` proves the mechanism.
+- **As built by W12.7c (CR-W12-107).** The values both roles share are FabricRuntime's `AgentAccess/Steps/`:
+  `FabricStep` with `StepTemplate` (a placeholder that is not a `StepSlotKind`, `{client}`, `{account}`, `{count}`,
+  `{size}` or `{level}`, is refused, and every slot a template names needs exactly one value), `StepRow` with labels
+  from a closed set and values that are a user, a room or data, and the sealed `StepBody`: the step, its `StepAction`
+  (`.submit` of a `StepSubmission`, the command with its step-derived `CommandID`, kind, version, lane, `.agentAccess`
+  origin and payload, the class it resolved to, `StepSubmitter.agent` or `.app` from the kind's `ConsentRule`, and its
+  room; or `.readFile` of a `FileReadApproval` for the framework's file step) and the SHA-256 of the activation token.
+  The agent seals the body with AES-GCM under a fifth per-account key, info `fabric.agentAccess.step.v1` (4.8), and the
+  step's activation token is 16 bytes of HMAC-SHA256 under that key over the step id, so the agent hands it to the
+  client that made the step on every answer without storing it. A step's expiry is a `ServerInstant` 24 hours on the
+  account's homeserver clock (`AccessServerClock`); while that clock is unknown, storing a step answers
+  `waiting_for_owner`. A step's `requestState` seals only the step and the argument digest: it lives as long as the step.
+  `StepAllowCheck` runs over `StepGrantReading` (the client's current anchored grant, or not granted, anchor unverified
+  or access off, and room visibility), and `StepAnswerReading` and `StepAnswerRecording` are the interfaces W12.7d backs
+  with the `access_control` rows. `StepConsentSubmitter`'s initialiser is module-internal, for `AccessGrantWriter`
+  (W12.7d), and it reads the step through `AppStepReading` (the row and its body opened, or damaged), names the consent
+  through `StepConsentRule` and writes through `ConsentedSubmission`; a step of a kind the agent submits only has its
+  answer recorded. The gateway stores, joins, settles and withdraws steps (`CommandGateway`'s step extension): one
+  `settle` reads the answer, expires, runs the allow check and submits, used by a call's wait, `get_operation`, the
+  cancel route (which withdraws an open step) and the agent's step runner, `AccessServer.settleSteps()`, which the
+  composition runs at each change of the answers (W12.7e); `AccessServer.accessChanged()` withdraws every open step the
+  allow check now refuses. A pending step's operation reads `waiting(for_you_in_fabric)` with `needs_you_in_fabric:
+  true` (`OperationReports` sets it for that reason), and `cancelled` once refused, withdrawn or expired. The URL route
+  is `StepRoute`, from `ApprovedClient.stepURLs` (`StepURLRendering`, from `InteractionQuirks.opensCustomSchemeURL`) and
+  the request's era; the legacy `elicitationId`s are `StepElicitations`, whose completions are `AccessServer.changes`:
+  each listen stream and legacy feed takes a change feed that is held only until its stream ends (its consumer is
+  cancelled or releases it, or the connection closes), so the agent holds only the feeds open now. A step's retry
+  reads the stored step only; it does not read the URL request's `action`, so after `decline` or `cancel` the report is
+  the pending step's `waiting(for_you_in_fabric)` with `needs_you_in_fabric: true` and no sentence of its own (the retry
+  bullet above). A step's or a confirmation's `requestState`, and a confirmation token, name the tool in their
+  associated data, so one presented to another tool with the same arguments opens to nothing there: that tool plans
+  and asks for itself.
+  Confirmations: `Interaction.confirm(_:)` throws `confirmation_required` in its `.asked` form, which only the dispatcher
+  sees; the `ConfirmationLedger` holds the `AgentStartEpoch` and the used set; the form request is one boolean
+  (`ConfirmationForm`), and `decline` and `cancel` both answer `confirmation_declined`.
 
 ### 4.8 Tokens and handles
 
@@ -1895,14 +1931,15 @@ emoji comparison of a verification. These are framework work now, not per tool:
 | Confirmation token, MRTR `requestState` of a confirmation | sealed, 5-minute expiry, agent start epoch | client, account, tool, argument digest | single use; refused after an agent restart (4.7) |
 | MRTR `requestState` of a Fabric-side step | sealed, 24-hour expiry (a recorded departure from `mrtr.mdx`'s short expiry, 4.7) | client, account, tool, argument digest, step | re-reads the stored answer; replay is harmless |
 | Request notice activation token | 16 random bytes in the `fab1.a.request` notice's payload; the request row keeps its SHA-256 under the row's MAC | the notice | until the next notice for that request (4.4) |
-| Step activation token | 16 random bytes in the `fab1.a.step` notice's payload and in the URL elicitation sent to the client that made the step; the step's sealed body keeps its SHA-256 | the step | the step's lifetime (4.4, 4.7) |
+| Step activation token | 16 bytes of HMAC-SHA256 under the step key over the step id (CR-W12-107), in the `fab1.a.step` notice's payload and in the URL elicitation sent to the client that made the step; the step's sealed body keeps its SHA-256 | the step | the step's lifetime (4.4, 4.7) |
 
 Sealing uses a per-account key derived with HKDF-SHA256 from the account's sealing key, info
 `fabric.agentAccess.token.v1`; the agent already holds that key to read the store, so no key is new and tokens survive
 restarts. The other agent-access keys are derived the same way, each with its own info string so no key serves two
 purposes: `fabric.agentAccess.command.v1` (request ids, 6.3), `fabric.agentAccess.grantAnchor.v1` (4.3),
 `fabric.agentAccess.control.v1` (step answers and control rows, 4.7, 11), `fabric.agentAccess.request.v1` (request
-rows, 4.3). Associated data binds the client key, account
+rows, 4.3), `fabric.agentAccess.step.v1` (step bodies, step ids from request ids and step activation tokens, 4.7,
+CR-W12-107). Associated data binds the client key, account
 key, token kind or tool name, and store identity. Possession is never authorisation: every use re-checks the grant, and
 an operation handle is answered only for the client its command's origin names, which lives in the power-safe inbox and
 the intent, so it survives a recreated `agent.sqlite` (11). A token of another client, account, tool or store, or a
@@ -3427,6 +3464,24 @@ definition (19.5).
   under the inbound line bound, 3.7) and over it, a file changed between the Allow and the read, a JPEG with GPS
   metadata, and a client killed mid-transfer; AA-G21 covers the refused locations and the step for every tool that
   takes files.
+- **As built by W12.7c (CR-W12-107).** `FileInput` (`Files/FileInput.swift`) decodes `path` or `base64`; the 4 MiB cap
+  is step 11's, so text over it answers `too_large` before any decoding. The catalog finds a `FileInput` field by its
+  schema's properties and refuses one in a class whose admission row takes no files (`CatalogFailure
+  .fileInputWithoutFiles`). Step 11 is `FileIntakeStep`, run by command tools only: a path is stat-ed through
+  `BridgeFileTransfers`, which `FileTransferSource` gives per connection, judged by `FileReadPolicy`, size-checked against 100 MiB, charged to the
+  `upload` bucket and `UploadQuota` (persisted by W12.7d), and, under `FileStepPolicy.askEachTime` (the grant's
+  default), gated by the `file_from_this_mac` step, whose digest covers the path, device, inode, size and modification
+  time; the read streams into `StagingStream` in `StagingFolders`' account folder. The production
+  `FileTransferSource` is `RelayFileTransfers` over FabricMCP's `BridgeTransferDirectory`: each `ConnectionServer` lists
+  its `ConnectionTransfers` there from its admission until it closes, numbers every `statFile` and `readFile` it sends
+  on the connection's ordered outbound queue, and routes the bridge's `fileStat`, `fileChunk`, `fileEnd` and
+  `fileRefused` frames back to the transfer they name; the connection's close answers every open transfer `gone`
+  (`file_unreadable(clientGone)`), and a caller that stops reading leaves nothing open. The composition passes one
+  directory to both `MCPServer` and `RelayFileTransfers` (W12.7e). The body takes a staged file through
+  `CommandContext.files`; the rest are deleted when the call ends. A call whose file step was allowed submits under the
+  step's `CommandID` (`CallIdentity.step`), and its body step's id is derived from the file step's. The server's
+  `m.upload.size` limit and the attachment preparation (`AttachmentPreparer`) are the first file tool's (19.5), which
+  the engine's `checkLimits` backs meanwhile.
 
 ### 7.8 Several accounts
 

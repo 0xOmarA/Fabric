@@ -1,5 +1,6 @@
 package import FabricAccount
 internal import FabricCore
+internal import FabricRuntime
 package import FabricJSON
 package import FabricMCP
 package import FabricSync
@@ -16,7 +17,7 @@ package struct AnyAccessTool: Sendable {
     /// Whether the tool's account-level gate holds for an account with these capabilities, as listing reads it.
     let listingGate: @Sendable (AccountCapabilities) -> Bool
     /// Runs the typed steps of a call.
-    let invoke: @Sendable (ToolInvocation) async -> ToolResultBody
+    let invoke: @Sendable (ToolInvocation) async -> CallOutcome
     /// For a command tool, the builder of its operations' reports, which `get_operation` uses.
     let reporter: OperationReporter?
 
@@ -76,7 +77,7 @@ package struct AnyAccessTool: Sendable {
     /// A tool from its parts.
     private init(
         descriptor: AccessToolDescriptor, declarationFailure: CatalogFailure?, listingGate: @escaping @Sendable (AccountCapabilities) -> Bool,
-        invoke: @escaping @Sendable (ToolInvocation) async -> ToolResultBody, reporter: OperationReporter?
+        invoke: @escaping @Sendable (ToolInvocation) async -> CallOutcome, reporter: OperationReporter?
     ) {
         self.descriptor = descriptor
         self.declarationFailure = declarationFailure
@@ -124,6 +125,9 @@ private struct Declarations {
         }
         if shape.fields.contains(where: { Framework.names.contains($0.name.rawValue) }) {
             failure = .frameworkArgumentTaken(Tool.name)
+        }
+        if shape.fields.contains(where: FileFields.isFileInput), ScopeAdmission.row(Tool.actionClass).files == .noFiles {
+            failure = .fileInputWithoutFiles(Tool.name)
         }
         let hints = raises.first.map(\.effect.hints) ?? Tool.effect.hints
         descriptor = AccessToolDescriptor(
@@ -182,6 +186,12 @@ package struct ToolInvocation: Sendable {
     let peer: RequestPeer
     /// The line that carried the call, which names a command with no `client_request_id` (6.3).
     let line: CallIdentity
+    /// The answers to an earlier `inputRequired`, by request key (4.7).
+    let inputResponses: [String: JSONView]
+    /// The `requestState` the client echoed, when it carried one (4.7).
+    let requestState: String?
+    /// The connection the call came on, to which a legacy URL elicitation's completion goes (4.7).
+    let connection: Int
     /// The framework services.
     let services: CallServices
 }
@@ -196,6 +206,10 @@ struct CallServices: Sendable {
     let reporters: [ToolName: OperationReporter]
     /// The demanded accounts, which each call's resolved accounts join for 120 seconds (2.4).
     let demand: AccessDemand
+    /// The confirmations of this agent start: its epoch and used set (4.7).
+    let confirmations: ConfirmationLedger
+    /// Step 11's services (7.7).
+    let files: FileServices
 }
 
 /// The grants a tool is offered on (agent access 5.6).

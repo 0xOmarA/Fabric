@@ -2,7 +2,7 @@ internal import FabricCrypto
 internal import FabricCore
 package import FabricJSON
 package import FabricMCP
-internal import FabricStore
+package import FabricStore
 internal import FabricWork
 internal import Foundation
 
@@ -55,6 +55,9 @@ package enum CallIdentity: Sendable, Hashable {
     case request(ClientRequestID)
     /// The bridge's identity and the line's sequence number.
     case line(LineIdentity)
+    /// The command identity a Fabric-side step of the call derived (4.7): a call whose file step was allowed submits
+    /// under the step's identity.
+    case step(CommandID)
 }
 
 /// How the gateway names commands (agent access 6.3).
@@ -69,6 +72,7 @@ enum CommandIdentity {
         switch identity {
         case .request(let id): named = "request|\(id.rawValue)"
         case .line(let line): named = "line|\(HexBytes.text(line.bytes))"
+        case .step(let id): return id
         }
         let message = Array("fabric.agentAccess.command|\(client.hex)|\(account.rawValue)|\(tool.rawValue)|\(named)".utf8)
         guard let id = try? CommandID(bytes: Array(HMACSHA256.tag(key: key, message: message).prefix(16))) else {
