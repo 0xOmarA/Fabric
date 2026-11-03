@@ -2,6 +2,7 @@ import FabricAPI
 import FabricCore
 @testable import FabricHostKit
 import FabricNet
+import FabricTestHarness
 import FabricTestServer
 import FabricTestTime
 import Foundation
@@ -110,8 +111,10 @@ final class RigTime: Sendable {
     /// with `RigFailure.activityAfterSettle` once the self-check found a violation.
     func advance(by duration: Duration, order: WakeOrder = .registration) async throws {
         try enter()
-        try await ManualTimeline.advance(moves(members: .awake), by: duration, order: order) { () async throws in
-            try await settleEverything()
+        try await PendingWaits.shared.awaiting("the rig to advance by \(duration)") { () async throws in
+            try await ManualTimeline.advance(moves(members: .awake), by: duration, order: order) { () async throws in
+                try await settleEverything()
+            }
         }
         state.withLock { $0.machineElapsed += max(duration, .zero) }
         markSettled()
@@ -121,8 +124,10 @@ final class RigTime: Sendable {
     /// still, the server's clocks move (it runs on), and the due sleepers wake as `advance(by:order:)` wakes them.
     func sleepMachine(for duration: Duration, order: WakeOrder = .registration) async throws {
         try enter()
-        try await ManualTimeline.advance(moves(members: .asleep), by: duration, order: order) { () async throws in
-            try await settleEverything()
+        try await PendingWaits.shared.awaiting("the rig's machine to sleep for \(duration)") { () async throws in
+            try await ManualTimeline.advance(moves(members: .asleep), by: duration, order: order) { () async throws in
+                try await settleEverything()
+            }
         }
         state.withLock { $0.machineElapsed += max(duration, .zero) }
         markSettled()
@@ -132,8 +137,10 @@ final class RigTime: Sendable {
     /// time, each followed by `settle()` of the whole rig, since what it does reaches the others.
     func advance(member: RigHost, by duration: Duration, order: WakeOrder = .registration) async throws {
         try enter()
-        try await ManualTimeline.advance([TimelineMove(member.time, .awake)], by: duration, order: order) { () async throws in
-            try await settleEverything()
+        try await PendingWaits.shared.awaiting("the rig to advance \(member.name) by \(duration)") { () async throws in
+            try await ManualTimeline.advance([TimelineMove(member.time, .awake)], by: duration, order: order) { () async throws in
+                try await settleEverything()
+            }
         }
         markSettled()
     }
@@ -142,7 +149,9 @@ final class RigTime: Sendable {
     /// an absence.
     func settle() async throws {
         try enter()
-        try await settleEverything()
+        try await PendingWaits.shared.awaiting("the rig to settle") { () async throws in
+            try await settleEverything()
+        }
         markSettled()
     }
 
@@ -214,14 +223,18 @@ final class RigTime: Sendable {
 
     /// Settles every member and the server until one pass finds all of them settled with none moved since it settled:
     /// a member's work can make another busy (a request a route answers into another member's long poll, a signal), so
-    /// a single pass could end with an earlier one busy again. Each wait is event-driven; a pass repeats only when
-    /// something ran, which needs work to have been left.
+    /// a single pass could end with an earlier one busy again. Each member settles as `RigHost.settle()` does, without
+    /// a pending wait of its own: the driving call holds one for the whole rig, so a wake costs no journal line. Each
+    /// wait is event-driven; a pass repeats only when something ran, which needs work to have been left. Throws
+    /// `HarnessFailure.cancelled` when the calling task is cancelled first.
     private func settleEverything() async throws {
         let members = directory.members
         while true {
             var settled: [ParticipantReading] = []
             for member in members {
-                try await member.settle()
+                guard case .reached = await member.time.activity.quiescent(waitingOnlyOn: HostQuiescence.outsideWaits) else {
+                    throw HarnessFailure.cancelled(what: "the rig to settle")
+                }
                 settled.append(ParticipantReading(member.time))
             }
             await server.time.settle()

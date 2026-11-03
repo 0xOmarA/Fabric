@@ -126,6 +126,36 @@ struct RigTimeTests {
         }
     }
 
+    /// The rig's next deadline is the earliest across the server and every member, a tie going to the server; an
+    /// advance by exactly that distance wakes both tied sleepers, and the rig's sleeper count falls by exactly two.
+    @Test func nextDeadlineIsTheEarliestAcrossTheRigAndATieGoesToTheServer() async throws {
+        try await HostRig.with(named: "rig-time-next") { rig in
+            // Arrange
+            let agent = try await rig.launch(.agent)
+            let journal = RigWakeJournal()
+            for (name, source) in [("agent", agent.time), ("server", rig.serverTime)] {
+                let deadline = ManualClock.Instant(offset: source.continuous.now.offset + .milliseconds(1))
+                source.activity.root("rig.next.\(name)") {
+                    try? await source.continuous.sleep(until: deadline, tolerance: nil)
+                    journal.append(RigWake(name: name, clocks: ""))
+                }
+            }
+            try await rig.time.settle()
+            let sleepersBefore = rig.time.sleeperCount
+            let serverAt = rig.serverTime.continuous.now.offset + .milliseconds(1)
+
+            // Act
+            let next = try #require(rig.time.nextDeadline)
+            try await rig.time.advance(by: next.deadline.after)
+
+            // Assert
+            #expect(next == RigDeadline(participant: RigTime.serverName, deadline: ManualDeadline(on: .continuous, at: serverAt, after: .milliseconds(1))))
+            #expect(journal.wakes.map(\.name) == ["server", "agent"])
+            #expect(rig.time.sleeperCount == sleepersBefore - 2)
+            #expect(rig.time.violations.isEmpty)
+        }
+    }
+
     /// The machine asleep moves the members' continuous clocks and leaves their suspending clocks where they were,
     /// while the server, another machine, runs on: the server's and the app's continuous sleepers wake (the server's
     /// first, at the same instant), the app's suspending one does not. Awake time for the app alone then moves only its clocks: its suspending sleeper wakes
