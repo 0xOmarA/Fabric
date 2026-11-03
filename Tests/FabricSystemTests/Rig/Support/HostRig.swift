@@ -1,6 +1,7 @@
 import FabricCore
 @testable import FabricHostKit
 import FabricJSON
+import FabricNet
 import FabricRuntime
 import FabricStore
 import FabricTestDoubles
@@ -57,6 +58,8 @@ final class HostRig: Sendable {
     let wire: RigWire
     /// The members by pid.
     let directory: RigDirectory
+    /// The rig's time: the members' clocks and the server's as one timeline, and the self-check of its settles.
+    let time: RigTime
 
     /// A rig on a fresh scratch folder named `name` (the calling test's suite must have `.scratchDirectory`).
     init(named name: String) throws {
@@ -64,9 +67,10 @@ final class HostRig: Sendable {
         serverTime = ManualTimeSource()
         server = MemoryHomeserver(time: serverTime)
         model = ServerModel(server: server, serverName: Self.serverName)
-        signals = RigSignalBus()
-        wire = RigWire(servers: [Self.homeserverHost: server])
         directory = RigDirectory()
+        time = RigTime(server: server, directory: directory)
+        signals = RigSignalBus(timeline: time)
+        wire = RigWire(servers: [Self.homeserverHost: server], timeline: time)
     }
 
     /// Runs `body` on a fresh rig named `name`, then tears the rig down (every running member abandoned, the server
@@ -91,8 +95,18 @@ final class HostRig: Sendable {
 
     /// Launches a member in `role` with `arguments` added to its command line (`--ignore-yields true`, `--runtime held`);
     /// returns it once it wrote `ready`. A member refused its role lock (another member of the role runs) fails with
-    /// `RigFailure.launchFailed` naming `roleLockHeld`, as a second process of the role exits.
+    /// `RigFailure.launchFailed` naming `roleLockHeld`, as a second process of the role exits. Its clocks start at the
+    /// rig machine's elapsed time (`RigTime.launchArguments`) and move with the rig's from then on.
     func launch(_ role: HostRole, _ arguments: [String] = []) async throws -> RigHost {
+        try await launch(role, arguments, through: { $0 })
+    }
+
+    /// `launch(_:_:)` with the member's transport made by `transport` over its own wire to the rig: a fixture that
+    /// stands between a member and the server (a wait the rig does not track, for the self-check's own tests).
+    func launch(
+        _ role: HostRole, _ arguments: [String], through transport: @escaping @Sendable (RigMemberWire) -> any HTTPTransport
+    ) async throws -> RigHost {
+        time.stimulus()
         let number = directory.nextMember()
         let identity = ProcessIdentity(pid: number.pid, instance: .drawn())
         let name = "\(role.name)-\(number.number)"
@@ -100,7 +114,7 @@ final class HostRig: Sendable {
             [
                 "--root", root.path(percentEncoded: false), "--homeserver", Self.homeserver, "--host-role", role.name, "--clock", "manual",
                 "--boot-session", Self.bootSession,
-            ] + arguments)
+            ] + (arguments.contains("--clock-epoch") ? [] : time.launchArguments) + arguments)
         let lines = MemberLines(name: name)
         let output = HostOutput(sink: lines)
         let port = signals.port(for: identity.pid, yieldRequests: options.yieldRequests)
@@ -111,21 +125,22 @@ final class HostRig: Sendable {
             }
         let platform = HostPlatform(process: identity, signals: port, probe: probe, lifeline: .inProcess)
         let scope = CrashScope(world: root)
-        let wire = wire
+        let memberWire = transport(RigMemberWire(wire: wire, member: name))
         let member: HostMember
         do throws(HostStartFailure) {
             member = try await CrashPoints.withScope(scope) { () async throws(HostStartFailure) -> HostMember in
-                try await HostMember.start(options, platform: platform, output: output, wire: { _ in wire })
+                try await HostMember.start(options, platform: platform, output: output, wire: { _ in memberWire })
             }
         } catch {
             signals.remove(identity.pid)
             scope.abandon()
             throw RigFailure.launchFailed(role: role.name, reason: String(describing: error))
         }
-        guard case .manual(let time, _) = member.environment.time else {
+        guard case .manual(let memberTime, _) = member.environment.time else {
             throw RigFailure.systemClocks(member: name)
         }
-        let host = RigHost(name: name, role: role, identity: identity, member: member, lines: lines, time: time, scope: scope, bus: signals)
+        let host = RigHost(
+            name: name, role: role, identity: identity, member: member, lines: lines, time: memberTime, scope: scope, bus: signals, timeline: time)
         directory.add(host)
         host.start()
         return host
@@ -149,12 +164,13 @@ final class HostRig: Sendable {
         directory.members
     }
 
-    /// Severs every member still running, shuts the server down (every parked request fails, so no member waits on it),
-    /// brings every member's run to its end, outside waits included, and forgets the members; the first failure, if any.
-    /// Every member dies before any run is ended, so no run's end waits on a lock another member still holds (an agent
-    /// standing by on the app's `app.lock`).
+    /// Concludes the self-check of the last settle (`RigTime.conclude()`), severs every member still running, shuts the
+    /// server down (every parked request fails, so no member waits on it), brings every member's run to its end,
+    /// outside waits included, and forgets the members; the first failure, if any, the self-check's first. Every member
+    /// dies before any run is ended, so no run's end waits on a lock another member still holds (an agent standing by on
+    /// the app's `app.lock`).
     private func tearDown() async -> (any Error)? {
-        var failure: (any Error)?
+        var failure: (any Error)? = time.conclude()
         let members = directory.members
         for member in members where member.ending == nil {
             member.sever()
