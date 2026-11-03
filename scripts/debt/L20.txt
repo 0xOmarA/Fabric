@@ -20,22 +20,6 @@ Tests/FabricAppRoleTests/Launch/AppFootprintHighWaterTests.swift:aLaterReadingKe
 Tests/FabricAppRoleTests/Launch/AppFootprintHighWaterTests.swift:readingTheProcessFootprintFoldsItIntoTheProcessMark  # U-APP-SCENE: footprint, heap or rusage reading
 Tests/FabricAppRoleTests/Launch/AppLaunchBudgetTests.swift:AppLaunchBudgetTests  # P-LATENCY-UI: measurement suite name
 Tests/FabricAppRoleTests/Launch/PerfScenarioTests.swift:memoryReadsTheFootprintOnceARoomIsShown  # U-APP-SCENE: footprint, heap or rusage reading
-Tests/FabricCoreTests/FootprintProbe.swift:/usr/bin/footprint  # LK-STREAMING: footprint, heap or rusage reading
-Tests/FabricCoreTests/FootprintProbe.swift:FootprintAuxiliary  # LK-STREAMING: footprint, heap or rusage reading
-Tests/FabricCoreTests/FootprintProbe.swift:FootprintProbe  # LK-STREAMING: footprint, heap or rusage reading
-Tests/FabricCoreTests/FootprintProbe.swift:FootprintProbeError  # LK-STREAMING: footprint, heap or rusage reading
-Tests/FabricCoreTests/FootprintProbe.swift:FootprintProcess  # LK-STREAMING: footprint, heap or rusage reading
-Tests/FabricCoreTests/FootprintProbe.swift:FootprintReport  # LK-STREAMING: footprint, heap or rusage reading
-Tests/FabricCoreTests/FootprintProbe.swift:implausibleFootprint  # LK-STREAMING: footprint, heap or rusage reading
-Tests/FabricCoreTests/FootprintProbe.swift:physicalFootprint  # LK-STREAMING: footprint, heap or rusage reading
-Tests/FabricCoreTests/IsolatedFootprint.swift:FootprintProbe  # LK-STREAMING: footprint, heap or rusage reading
-Tests/FabricCoreTests/IsolatedFootprint.swift:FootprintProbeError  # LK-STREAMING: footprint, heap or rusage reading
-Tests/FabricCoreTests/IsolatedFootprint.swift:IsolatedFootprint  # LK-STREAMING: footprint, heap or rusage reading
-Tests/FabricCoreTests/IsolatedFootprint.swift:IsolatedFootprintError  # LK-STREAMING: footprint, heap or rusage reading
-Tests/FabricCoreTests/IsolatedFootprint.swift:physicalFootprint  # LK-STREAMING: footprint, heap or rusage reading
-Tests/FabricCoreTests/SpillWorkload.swift:FootprintProbe  # P-BENCH-REPORT: footprint, heap or rusage reading
-Tests/FabricCoreTests/SpillWorkload.swift:FootprintSample  # P-BENCH-REPORT: footprint, heap or rusage reading
-Tests/FabricCoreTests/SpillWorkload.swift:physicalFootprint  # P-BENCH-REPORT: footprint, heap or rusage reading
 Tests/FabricHostTests/FootprintHighWaterTests.swift:FootprintHighWater  # P-BENCH-REPORT: footprint, heap or rusage reading
 Tests/FabricHostTests/FootprintHighWaterTests.swift:FootprintHighWaterTests  # P-STORE-COUNTS: measurement suite name
 Tests/FabricHostTests/FootprintHighWaterTests.swift:OwnFootprint  # P-BENCH-REPORT: footprint, heap or rusage reading
@@ -43,21 +27,6 @@ Tests/FabricHostTests/FootprintHighWaterTests.swift:aKernelMaximumAPageBelowTheC
 Tests/FabricHostTests/FootprintHighWaterTests.swift:aKernelMaximumAboveTheCurrentFootprintIsAnsweredAsItIs  # P-BENCH-REPORT: footprint, heap or rusage reading
 Tests/FabricHostTests/FootprintHighWaterTests.swift:aLaterReadingKeepsAFootprintAnEarlierReadingSaw  # P-BENCH-REPORT: footprint, heap or rusage reading
 Tests/FabricHostTests/FootprintHighWaterTests.swift:readingTheProcessFootprintFoldsItIntoTheProcessMark  # P-BENCH-REPORT: footprint, heap or rusage reading
-Tests/FabricIntegrationTests/Harness/FootprintChild.swift:FootprintChild  # LK-STREAMING: footprint, heap or rusage reading
-Tests/FabricIntegrationTests/Harness/FootprintChild.swift:FootprintChildReport  # LK-STREAMING: footprint, heap or rusage reading
-Tests/FabricIntegrationTests/Harness/FootprintChild.swift:FootprintFailure  # LK-STREAMING: footprint, heap or rusage reading
-Tests/FabricIntegrationTests/Harness/FootprintChild.swift:FootprintMeasurement  # LK-STREAMING: footprint, heap or rusage reading
-Tests/FabricIntegrationTests/Harness/FootprintChild.swift:FootprintOutcome  # LK-STREAMING: footprint, heap or rusage reading
-Tests/FabricIntegrationTests/Harness/FootprintChild.swift:FootprintPeak  # LK-STREAMING: footprint, heap or rusage reading
-Tests/FabricIntegrationTests/Harness/FootprintChild.swift:FootprintSample  # LK-STREAMING: footprint, heap or rusage reading
-Tests/FabricIntegrationTests/Harness/FootprintChild.swift:FootprintSampler  # LK-STREAMING: footprint, heap or rusage reading
-Tests/FabricIntegrationTests/Harness/FootprintChild.swift:FootprintWorkload  # LK-STREAMING: footprint, heap or rusage reading
-Tests/FabricIntegrationTests/Harness/FootprintChild.swift:ProcessFootprint  # LK-STREAMING: footprint, heap or rusage reading
-Tests/FabricIntegrationTests/Harness/FootprintChild.swift:ProcessFootprintFailure  # LK-STREAMING: footprint, heap or rusage reading
-Tests/FabricIntegrationTests/Harness/FootprintChild.swift:physicalFootprint  # LK-STREAMING: footprint, heap or rusage reading
-Tests/FabricIntegrationTests/Harness/FootprintChildTests.swift:FootprintChild  # I-HARNESS: footprint, heap or rusage reading
-Tests/FabricIntegrationTests/Harness/FootprintChildTests.swift:FootprintChildTests  # I-HARNESS: measurement suite name
-Tests/FabricIntegrationTests/Harness/FootprintChildTests.swift:FootprintWorkload  # I-HARNESS: footprint, heap or rusage reading
 Tests/FabricIntegrationTests/Harness/ProcessFootprintHighWaterTests.swift:ProcessFootprint  # I-HARNESS: footprint, heap or rusage reading
 Tests/FabricIntegrationTests/Harness/ProcessFootprintHighWaterTests.swift:ProcessFootprintHighWater  # I-HARNESS: footprint, heap or rusage reading
 Tests/FabricIntegrationTests/Harness/ProcessFootprintHighWaterTests.swift:ProcessFootprintHighWaterTests  # I-HARNESS: measurement suite name
@@ -72,14 +41,6 @@ Tests/FabricIntegrationTests/Presentation/Support/BacklogWorkload.swift:ProcessF
 Tests/FabricIntegrationTests/Presentation/Support/BacklogWorkload.swift:ProcessFootprintFailure  # I-PAGINATION-REPAIR: footprint, heap or rusage reading
 Tests/FabricIntegrationTests/Send/SendEchoBudgetTests.swift:SendEchoBudgetTests  # P-LATENCY-UI: measurement suite name
 Tests/FabricIntegrationTests/ViewModels/CatchUpPresentationBudgetTests.swift:CatchUpPresentationBudgetTests  # I-QUIRKS: measurement suite name
-Tests/FabricNetTests/SessionDeliveryFootprintTests.swift:DeliveryFootprintReport  # LK-STREAMING: footprint, heap or rusage reading
-Tests/FabricNetTests/SessionDeliveryFootprintTests.swift:SessionDeliveryFootprintTests  # LK-STREAMING: measurement suite name
-Tests/FabricNetTests/Support/CollectorWorkload.swift:/usr/bin/footprint  # LK-STREAMING: footprint, heap or rusage reading
-Tests/FabricNetTests/Support/CollectorWorkload.swift:CollectorFootprintReport  # LK-STREAMING: footprint, heap or rusage reading
-Tests/FabricNetTests/Support/CollectorWorkload.swift:NetChildFootprint  # LK-STREAMING: footprint, heap or rusage reading
-Tests/FabricNetTests/Support/CollectorWorkload.swift:unreadableFootprint  # LK-STREAMING: footprint, heap or rusage reading
-Tests/FabricNetTests/Support/DeliveryWorkload.swift:DeliveryFootprintReport  # LK-STREAMING: footprint, heap or rusage reading
-Tests/FabricNetTests/Support/DeliveryWorkload.swift:NetChildFootprint  # LK-STREAMING: footprint, heap or rusage reading
 Tests/FabricSystemTests/AgentRole/AgentAllocatorModeTests.swift:freedMemoryLeavesTheFootprintOnlyInTheSpaceEfficientMode  # S-REAL-PROCESS: footprint, heap or rusage reading
 Tests/FabricSystemTests/AgentRole/AgentBundleGuiTests.swift:AgentFootprint  # S-REAL-PROCESS: footprint, heap or rusage reading
 Tests/FabricSystemTests/AgentRole/AgentBundleGuiTests.swift:FootprintRun  # S-REAL-PROCESS: footprint, heap or rusage reading
@@ -92,17 +53,7 @@ Tests/FabricSystemTests/Backbone/HandoverBudgetTests.swift:HandoverBudgetTests  
 Tests/FabricSystemTests/Backbone/HostControlLoopSystemTests.swift:heapInUse  # S-IDLE-RESIDUE: footprint, heap or rusage reading
 Tests/FabricSystemTests/Backbone/Support/HostFootprint.swift:HostFootprintReading  # S-PORT-REST: footprint, heap or rusage reading
 Tests/FabricSystemTests/Backbone/Support/HostFootprint.swift:heapInUse  # S-PORT-REST: footprint, heap or rusage reading
-Tests/FabricUITests/ListsSupport/ListsTestFootprint.swift:/usr/bin/footprint  # P-BENCH-REPORT: footprint, heap or rusage reading
-Tests/FabricUITests/ListsSupport/ListsTestFootprint.swift:ListsFootprint  # P-BENCH-REPORT: footprint, heap or rusage reading
-Tests/FabricUITests/ListsSupport/ListsTestFootprint.swift:ListsFootprintError  # P-BENCH-REPORT: footprint, heap or rusage reading
-Tests/FabricUITests/ListsSupport/ListsTestFootprint.swift:ListsFootprintFigures  # P-BENCH-REPORT: footprint, heap or rusage reading
-Tests/FabricUITests/ListsSupport/ListsTestFootprint.swift:ListsFootprintProcess  # P-BENCH-REPORT: footprint, heap or rusage reading
-Tests/FabricUITests/ListsSupport/ListsTestFootprint.swift:ListsFootprintReport  # P-BENCH-REPORT: footprint, heap or rusage reading
-Tests/FabricUITests/ListsSupport/ListsTestFootprint.swift:physicalFootprint  # P-BENCH-REPORT: footprint, heap or rusage reading
-Tests/FabricUITests/Timeline/TimelineBudgetTests.swift:ListsFootprint  # P-LATENCY-UI: footprint, heap or rusage reading
 Tests/FabricUITests/Timeline/TimelineBudgetTests.swift:TimelineBudgetTests  # P-LATENCY-UI: measurement suite name
-Tests/FabricUITests/Timeline/TimelineBudgetTests.swift:idleWithAThousandRoomsStaysWithinTheFootprintBudget  # P-LATENCY-UI: footprint, heap or rusage reading
-Tests/FabricUITests/Timeline/TimelineBudgetTests.swift:physicalFootprint  # P-LATENCY-UI: footprint, heap or rusage reading
 Tests/Platform/AgentAccess/Probes/AccessProbePrograms.swift:Footprint  # P-BENCH-REPORT: footprint, heap or rusage reading
 Tests/Platform/AgentAccess/Probes/AccessProbePrograms.swift:peakFootprint  # P-BENCH-REPORT: footprint, heap or rusage reading
 Tests/Platform/AgentAccess/Probes/AgentAccessBridgeBudget.swift:peakFootprint  # P-BENCH-REPORT: footprint, heap or rusage reading
