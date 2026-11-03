@@ -9,11 +9,14 @@
 #   <Module>.<Suite>/<name> | <reason class> | <first commit> | retired
 #   <Module>.<Suite>/<name> | <reason class> | <first commit> | pending <package id> (<the part still owed>); its <part>
 #     replaced-by <Module>.<Suite>/<new name>   (one line in the file)
+#   <Module>.<Suite>/<name> | <reason class> | <first commit> | retired (<the part no longer checked>); its <part>
+#     replaced-by <Module>.<Suite>/<new name>   (one line in the file)
 #
 # <first commit> is the develop commit the verdict was reached on (for the run-17 deletions, the baseline e15803ce).
 # A line becomes replaced-by only when the replacement, under a new name, has passed admission and its mutation proof;
 # until then it names the package that owes the replacement. A test whose replacement covers only part of it stays
-# pending for the rest: its line names the package and the part still owed, then the part already replaced. A deleted
+# pending for the rest: its line names the package and the part still owed, then the part already replaced; when the
+# rest checked something deleted with its code, that part is retired instead of pending. A deleted
 # test's name is never reused. A line is reported-by when the test only measured a figure, which a non-gating `*ReportTests` suite now writes into the release
 # report (TESTING.md rule 4; its gating counts are other tests'), and retired when the property it checked no longer
 # exists (the wall-clock bench gate) or is no test's oracle at all.
@@ -562,4 +565,42 @@ FabricUITests.SessionsAndLogExportTests/linksCarryTheActionAndDeviceOnlyForListe
 FabricUITests.SessionsAndLogExportTests/serverWithoutAnAccountPageHasNoLinks | merged | 77ce72f5 | replaced-by FabricAccountTests.AccountManagementPolicyTests/oauthServerWithoutAccountPageOffersNoNativeAccountActions
 FabricAppRoleTests.SettingsCompositionTests/sessionsPaneOfAnOAuthAccountGetsTheAccountManagementLinks | reversed-behaviour | 77ce72f5 | replaced-by FabricAppRoleTests.AccountSecurityCompositionTests/oauthAccountSessionsPaneRefersDeletionToTheAccountPage
 FabricAppRoleTests.AccountPolicyCompositionTests/settingsPolicyOfAnOAuthAccountRoutesAccountActionsToItsPage | reversed-behaviour | 77ce72f5 | replaced-by FabricAppRoleTests.AccountPolicyCompositionTests/settingsPolicyOfAnOAuthAccountLinksItsPageAndWithholdsWhatItDoesNotList
+FabricUITests.AvatarTests/placeholderGlyphIsSizedAndCutAsTheGenericContact | reversed-behaviour | 2a08d634 | replaced-by FabricUITests.MonogramDrawingTests/monogramFaceDrawsTheFigureAtSeventyPercentStandingOnTheBottomEdge
+FabricUITests.AvatarTests/monogramInitialsTakeTheMeasuredSize | reversed-behaviour | 2a08d634 | replaced-by FabricUITests.MonogramDrawingTests/monogramFaceDrawsTheInitialsAtTheirShareOfTheSideOnTheCapHeight
+FabricUITests.DisplayOptionsTests/displayOptionsReachFabricDrawing | reversed-behaviour | 2a08d634 | replaced-by FabricUITests.DisplayOptionsTests/displayOptionsAndKeyStateRedrawOnce
+FabricUITests.AvatarTests/roomMonogramColourIsStableAcrossRuns | reversed-behaviour | 2a08d634 | replaced-by FabricUITests.MonogramTests/monogramHueIsStableAcrossRuns
+FabricUITests.DesignTokenTests/transcriptScaleHasSevenStepsWithThirteenInTheMiddle | reversed-behaviour | 2a08d634 | replaced-by FabricUITests.DesignTokenTests/transcriptScaleHasSevenStepsWithFourteenInTheMiddle
+FabricUITests.ColourRoleTests/colourRolesResolveInFourAppearances | reversed-behaviour | 2a08d634 | replaced-by FabricUITests.ThemeTests/customRolesHaveFourValues
+FabricUITests.AvatarTests/compositePicksRecentSpeakers | reversed-behaviour | 2a08d634 | replaced-by FabricUITests.AvatarRuleTests/memberStackPicksRecentSpeakers
+FabricUITests.ComponentGalleryTests/renderedLabelsDrawTheirRoleColourOnce | reversed-behaviour | 2a08d634 | replaced-by FabricUITests.OffscreenLabelTests/translucentLabelTextCompositesOnceInARender
+FabricUITests.ComponentGalleryTests/offscreenLabelTextDrawsWhereTheFastPathDraws | reversed-behaviour | 2a08d634 | replaced-by FabricUITests.OffscreenLabelTests/renderedLabelInkLandsWhereTheFastPathPutsIt
+FabricUITests.ComponentGalleryTests/columnsSectionBreakSpansThePane | reversed-behaviour | 2a08d634 | replaced-by FabricUITests.FormColumnsDrawingTests/columnsSectionBreakRunsAcrossThePaneInsideItsInset
+FabricUITests.ComponentGalleryTests/formExplanationIsSecondaryAndTheGroupedSampleDoesNotScroll | reversed-behaviour | 2a08d634 | retired (the grouped sample's no-scroll check: the gallery's grouped form sample no longer exists); its explanation's secondary colour replaced-by FabricUITests.FormColumnsDrawingTests/columnsExplanationDrawsInTheSecondaryLabelColour
+FabricPresentationTests.RelativeTimeStyleTests/timeLinesFollowTheRules | reversed-behaviour | 2a08d634 | pending W14.5 (C45's dayDividersFollowTheRules; C34's row time in W14.4)
+FabricPresentationTests.RelativeTimeStyleTests/relativeTimesFollowMessagesRules | reversed-behaviour | 2a08d634 | pending W14.5 (C45's dayDividersFollowTheRules; C34's row time in W14.4)
+FabricUITests.BubbleShapeTests/bubbleEdgesRunStraightAlongTheBody | reversed-behaviour | 2a08d634 | retired
+FabricUITests.BubbleShapeTests/bubbleFillMeetsTheLayerFrameTopAndBottom | reversed-behaviour | 2a08d634 | retired
+FabricUITests.BubbleShapeTests/bubbleLayerFillsTheTailBelowTheBody | reversed-behaviour | 2a08d634 | retired
+FabricUITests.BubbleShapeTests/bubbleMasksCoverTheEdgesPathOnTheLayerFrame | reversed-behaviour | 2a08d634 | retired
+FabricUITests.BubbleShapeTests/bubbleWidthNeverExceedsTheMaximum | reversed-behaviour | 2a08d634 | retired
+FabricUITests.BubbleShapeTests/oneLineBubbleIsThirtyTwoPointsAtDefaultScale | reversed-behaviour | 2a08d634 | retired
+FabricUITests.BubbleShapeTests/onlyTheLastBubbleOfARunHasATail | reversed-behaviour | 2a08d634 | retired
+FabricUITests.BubbleShapeTests/rightToLeftMirrorsSides | reversed-behaviour | 2a08d634 | pending W14.5 (C40's rightToLeftMirrorsTheRow)
+FabricUITests.BubbleShapeTests/tailPathMatchesFrozenPoints | reversed-behaviour | 2a08d634 | retired
+FabricUITests.BubbleShapeTests/tailStaysInsideTheBodyWidth | reversed-behaviour | 2a08d634 | retired
+FabricUITests.ComponentTests/everyGalleryBubbleKeepsItsTextOnItsMeasuredLines | reversed-behaviour | 2a08d634 | retired
+FabricUITests.ComponentTests/pendingBubbleFadesWithItsText | reversed-behaviour | 2a08d634 | retired
+FabricUITests.ComponentTests/wrappedBubbleIsAsWideAsItsWidestLine | reversed-behaviour | 2a08d634 | retired
+FabricUITests.ComponentTests/cardsAndEmptyStatesFollowTheirLimits | reversed-behaviour | 2a08d634 | retired
+FabricUITests.ComponentTests/galleryCardsSayWhatTheSpecSays | reversed-behaviour | 2a08d634 | retired
+FabricUITests.ComponentTests/glassControlsCarryTheirSizesLabelsAndKeyboardReach | reversed-behaviour | 2a08d634 | retired (the four glass circle sizes, deleted with GlassCircleButton); its jump capsule's and floating jumps' words, width and keyboard reach replaced-by FabricUITests.ComponentTests/floatingJumpsNameTheirTargetsAndTheCapsuleGrowsWithItsCount
+FabricUITests.ComponentTests/searchEmptyStateDrawsAsMessages | reversed-behaviour | 2a08d634 | retired
+FabricUITests.ComponentTests/textOnlyEmptyStateSpacesItsBodyAsMessages | reversed-behaviour | 2a08d634 | retired
+FabricUITests.ColourRoleTests/sentFillFollowsTheSpanModel | reversed-behaviour | 2a08d634 | retired
+FabricUITests.ColourRoleTests/lightValuesAreSystemDefinitions | reversed-behaviour | 2a08d634 | retired
+FabricUITests.AvatarTests/monogramGradientMatchesReference | reversed-behaviour | 2a08d634 | retired
+FabricUITests.AvatarTests/pinnedAvatarCastsItsShadowInEveryAppearance | reversed-behaviour | 2a08d634 | retired
+FabricUITests.AvatarTests/compositeMembersOverlapInsideTheDisc | reversed-behaviour | 2a08d634 | retired
+FabricUITests.ReferenceMeasurementTests/referenceMeasurementsReproduceFromOwnerCaptures | reversed-behaviour | 2a08d634 | retired
+FabricUITests.UnreadMarkTests/unreadMarksSitAtTheirCentreAndMeetContrast | reversed-behaviour | 2a08d634 | retired
 FabricToolingTests.RunnerPreflightTests/allRunLintsOnceBeforeTheBuildAndLeavesTheBenchOut | reversed-behaviour | 8a3a1a93 | replaced-by FabricToolingTests.RunnerPreflightTests/allRunLintsAllButL6BeforeTheBuildAndL6OnItsGraphsAfterItAndLeavesTheBenchOut

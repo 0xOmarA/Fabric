@@ -56,10 +56,26 @@ package enum GalleryRenderer {
         try withSheet(sheet, appearance: appearance) { placed throws(GalleryRenderError) in placed.sidecar }
     }
 
+    /// The sidecar of `sheet` built, laid out and displayed in `appearance` as production views are, without the
+    /// preparations for caching a render makes (`OffscreenGlass` sets label colours of its own), so it records exactly
+    /// what the views hold.
+    package static func productionSidecar(of sheet: GallerySheet, appearance: DesignAppearance) throws(GalleryRenderError) -> GallerySidecar {
+        try withSheet(sheet, appearance: appearance, steps: .production) { placed throws(GalleryRenderError) in placed.sidecar }
+    }
+
+    /// The sidecar of `sheet` built, laid out and displayed in `change.from` in a window that stays open, then switched
+    /// to `change.to` in that same window and laid out and displayed again (DESIGN.md 2.7.2 and 3.0's
+    /// `rolesResolveAtDrawTime`: no colour is cached across an appearance change). Nothing is prepared for caching, as
+    /// in `productionSidecar(of:appearance:)`, and the cells are built with the display options of `change.from`, which
+    /// `change.to` shares.
+    package static func sidecar(of sheet: GallerySheet, after change: AppearanceChange) throws(GalleryRenderError) -> GallerySidecar {
+        try withSheet(sheet, appearance: change.from, steps: .switching(to: change.to)) { placed throws(GalleryRenderError) in placed.sidecar }
+    }
+
     /// `sheet` laid out and drawn in `appearance`, in memory: its sidecar and its bitmap, nothing encoded or written.
     package static func draw(_ sheet: GallerySheet, appearance: DesignAppearance) throws(GalleryRenderError) -> GalleryDrawing {
         try withSheet(sheet, appearance: appearance) { placed throws(GalleryRenderError) in
-            GalleryDrawing(sheet: sheet, appearance: appearance, sidecar: placed.sidecar, bitmap: try bitmap(of: placed.view))
+            GalleryDrawing(sheet: sheet, appearance: appearance, sidecar: placed.sidecar, bitmap: try bitmap(of: placed.view), bezels: placed.bezels)
         }
     }
 
@@ -108,9 +124,11 @@ package enum GalleryRenderer {
         return GalleryBandDrawing(sheet: sheet, appearance: appearance, sidecar: placed.sidecar, band: band, region: region, bitmap: try bitmap(of: placed.view, in: region))
     }
 
-    /// Encodes `drawing` as a PNG and writes it with its sidecar under `folder/gallery/`.
+    /// Encodes `drawing`'s critic pass (its plain pass with the tinted push buttons painted, `OffscreenTints`) as a PNG
+    /// and writes it with its sidecar under `folder/gallery/`.
     package static func write(_ drawing: GalleryDrawing, into folder: URL) throws(GalleryRenderError) -> GalleryRender {
-        guard let data = drawing.bitmap.representation(using: .png, properties: [:]) else {
+        let critic = try OffscreenTints.criticPass(of: drawing.bitmap, painting: drawing.bezels)
+        guard let data = critic.representation(using: .png, properties: [:]) else {
             throw .bitmap
         }
         let directory = folder.appending(path: "gallery", directoryHint: .isDirectory)
@@ -125,34 +143,38 @@ package enum GalleryRenderer {
         } catch {
             throw .write(png.path(percentEncoded: false), String(describing: error))
         }
-        return GalleryRender(sheet: drawing.sheet, appearance: drawing.appearance, png: png, sidecarURL: sidecarURL, sidecar: drawing.sidecar, bitmap: drawing.bitmap)
+        return GalleryRender(sheet: drawing.sheet, appearance: drawing.appearance, png: png, sidecarURL: sidecarURL, sidecar: drawing.sidecar, bitmap: critic)
     }
 
     /// Lays `sheet` out in `appearance` in a borderless window that is never ordered in, made ready for caching
     /// (`OffscreenLabels`, `OffscreenGlass`) so its sidecar records what a render draws, and hands it to `body`; the
     /// window is closed afterwards whatever `body` did. It all runs in its own autorelease pool: a sheet's window,
     /// views and drawing buffers (tens of megabytes at scale 2) go when the step ends, not when the caller's run loop
-    /// next drains, so a run of renders on the main actor does not pile them up.
+    /// next drains, so a run of renders on the main actor does not pile them up. The accent is pinned to Fabric's
+    /// Multicolor asset values throughout (`FabricColor.accentSource`), so the Mac's accent never leaks in (5.4 step 4).
     private static func withSheet<Value>(
-        _ sheet: GallerySheet, appearance: DesignAppearance, _ body: (PlacedSheet) throws(GalleryRenderError) -> Value
+        _ sheet: GallerySheet, appearance: DesignAppearance, steps: SheetSteps = .render, _ body: (PlacedSheet) throws(GalleryRenderError) -> Value
     ) throws(GalleryRenderError) -> Value {
-        try autoreleasepool { () -> Result<Value, GalleryRenderError> in
-            do throws(GalleryRenderError) {
-                return .success(try placed(sheet, appearance: appearance, body))
-            } catch {
-                return .failure(error)
+        try FabricColor.$accentSource.withValue(.multicolor) {
+            autoreleasepool { () -> Result<Value, GalleryRenderError> in
+                do throws(GalleryRenderError) {
+                    return .success(try placed(sheet, appearance: appearance, steps: steps, body))
+                } catch {
+                    return .failure(error)
+                }
             }
         }.get()
     }
 
     /// The body of `withSheet(_:appearance:_:)`, inside its autorelease pool.
     private static func placed<Value>(
-        _ sheet: GallerySheet, appearance: DesignAppearance, _ body: (PlacedSheet) throws(GalleryRenderError) -> Value
+        _ sheet: GallerySheet, appearance: DesignAppearance, steps: SheetSteps, _ body: (PlacedSheet) throws(GalleryRenderError) -> Value
     ) throws(GalleryRenderError) -> Value {
         let options = options(for: appearance)
         let cells = ComponentGallery.cells(of: sheet, appearance: appearance, options: options)
         let layout = SheetLayout(cells: cells, width: sheetWidth, cellWidth: cellWidth, padding: padding, captionHeight: captionHeight)
         let sheetView = GallerySheetView(frame: CGRect(origin: .zero, size: layout.size))
+        sheetView.contrast = options.contrast
         let window = NSWindow(contentRect: sheetView.frame, styleMask: [.borderless], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
         window.appearance = appearance.appearance
@@ -169,18 +191,31 @@ package enum GalleryRenderer {
         for cell in cells {
             cell.view.layoutSubtreeIfNeeded()
         }
-        OffscreenLabels.prepareForCaching(sheetView)
-        OffscreenGlass.prepareForCaching(sheetView)
+        if case .render = steps {
+            OffscreenLabels.prepareForCaching(sheetView)
+            OffscreenGlass.prepareForCaching(sheetView)
+        }
         sheetView.displayIfNeeded()
+        var shown = appearance
+        if case .switching(let next) = steps {
+            window.appearance = next.appearance
+            window.layoutIfNeeded()
+            sheetView.layoutSubtreeIfNeeded()
+            for cell in cells {
+                cell.view.layoutSubtreeIfNeeded()
+            }
+            sheetView.displayIfNeeded()
+            shown = next
+        }
         guard !window.isVisible else {
             throw .windowShown
         }
         let sidecar = GallerySidecar(
-            sheet: sheet.rawValue, appearance: appearance.rawValue, options: GallerySidecar.Options(options), scale: scale,
+            sheet: sheet.rawValue, appearance: shown.rawValue, options: GallerySidecar.Options(options), scale: scale,
             size: GallerySidecar.Size(layout.size), cells: zip(cells, layout.cellFrames).map { cell, frame in
-                GallerySidecar.Cell(state: cell.state, frame: GallerySidecar.Frame(frame), views: GallerySidecar.views(in: cell.view, root: sheetView, appearance: appearance))
+                GallerySidecar.Cell(state: cell.state, frame: GallerySidecar.Frame(frame), views: GallerySidecar.views(in: cell.view, root: sheetView, appearance: shown))
             })
-        return try body(PlacedSheet(view: sheetView, sidecar: sidecar))
+        return try body(PlacedSheet(view: sheetView, sidecar: sidecar, bezels: OffscreenTints.bezels(in: sheetView)))
     }
 
     /// `view` drawn into a new bitmap of `scale` pixels per point in sRGB, starting transparent, with AppKit's labels
@@ -228,6 +263,55 @@ package enum GalleryRenderer {
     }
 }
 
+/// What happens to a sheet in its offscreen window before its sidecar is taken.
+private enum SheetSteps {
+    /// Made ready for caching (`OffscreenLabels`, `OffscreenGlass`), as every render is.
+    case render
+    /// Laid out and displayed as production views are, nothing prepared.
+    case production
+    /// Laid out and displayed as production views are, then switched to another appearance in the same window and
+    /// displayed again.
+    case switching(to: DesignAppearance)
+}
+
+/// An appearance change with the window open between two appearances of one contrast, so the display options the
+/// sheet's views hold stay right (DESIGN.md 3.0 `rolesResolveAtDrawTime`).
+nonisolated package enum AppearanceChange: Sendable, Hashable, CaseIterable, CustomStringConvertible {
+    /// Light to dark.
+    case lightToDark
+    /// Dark to light.
+    case darkToLight
+    /// Light to dark, both with Increase Contrast.
+    case highContrastLightToDark
+    /// Dark to light, both with Increase Contrast.
+    case highContrastDarkToLight
+
+    /// The appearance the window opens in.
+    package var from: DesignAppearance {
+        switch self {
+        case .lightToDark: .light
+        case .darkToLight: .dark
+        case .highContrastLightToDark: .highContrastLight
+        case .highContrastDarkToLight: .highContrastDark
+        }
+    }
+
+    /// The appearance it switches to.
+    package var to: DesignAppearance {
+        switch self {
+        case .lightToDark: .dark
+        case .darkToLight: .light
+        case .highContrastLightToDark: .highContrastDark
+        case .highContrastDarkToLight: .highContrastLight
+        }
+    }
+
+    /// "light to dark", for test names.
+    package var description: String {
+        "\(from.rawValue) to \(to.rawValue)"
+    }
+}
+
 /// A sheet laid out in its offscreen window, for the duration of one render step.
 @MainActor
 private struct PlacedSheet {
@@ -235,6 +319,8 @@ private struct PlacedSheet {
     let view: NSView
     /// What the sheet holds, as a render records it.
     let sidecar: GallerySidecar
+    /// The tinted push buttons the critic pass paints.
+    let bezels: [TintedBezel]
 }
 
 /// One sheet drawn in memory: what `GalleryRenderer.write(_:into:)` encodes, and what render tests read without
@@ -247,8 +333,10 @@ package struct GalleryDrawing {
     package let appearance: DesignAppearance
     /// The sheet's sidecar.
     package let sidecar: GallerySidecar
-    /// The drawn sRGB bitmap, `GalleryRenderer.scale` pixels per point.
+    /// The plain pass: what AppKit drew, in sRGB, `GalleryRenderer.scale` pixels per point.
     package let bitmap: NSBitmapImageRep
+    /// The tinted push buttons the critic pass paints over the plain pass when the drawing is written.
+    package let bezels: [TintedBezel]
 
     /// The file name both files share, without extension: `<sheet>.<light|dark>.<standard|high>.<width>x<height>`.
     package var fileName: String {
@@ -349,7 +437,7 @@ package struct GalleryRender {
     package let sidecarURL: URL
     /// The sidecar's content.
     package let sidecar: GallerySidecar
-    /// The rendered sRGB bitmap.
+    /// The written sRGB bitmap: the critic pass.
     package let bitmap: NSBitmapImageRep
 }
 
@@ -398,6 +486,9 @@ private struct SheetLayout {
 
 /// The sheet: the window background with every cell's background, caption and component.
 private final class GallerySheetView: NSView {
+    /// The contrast the sheet is drawn with, for the cells' surfaces.
+    var contrast: ContrastSetting = .standard
+
     /// Sheets lay out top to bottom.
     override var isFlipped: Bool {
         true
@@ -405,11 +496,12 @@ private final class GallerySheetView: NSView {
 
     /// Adds `cell` in `frame`: its background, its caption above, its component centred below.
     func add(_ cell: GalleryCell, in frame: CGRect) {
-        let background = GalleryCellBackground(frame: frame, background: cell.background)
+        let background = GalleryCellBackground(frame: frame, background: cell.background, contrast: contrast)
         addSubview(background)
         let caption = NSTextField(labelWithString: cell.state)
-        caption.font = FabricFont.font(.searchMeta)
-        caption.textColor = FabricColor.color(.secondaryLabel)
+        caption.font = FabricFont.font(.popoverDetail)
+        let surface = cell.background.colour(in: DesignAppearance(effectiveAppearance, contrast: contrast))
+        caption.textColor = surface.relativeLuminance < 0.18 ? FabricColor.resolved(.listMeta, in: .dark).color : FabricColor.color(.metaText)
         caption.frame = CGRect(x: frame.minX + 8, y: frame.minY + 4, width: frame.width - 16, height: GalleryRenderer.captionHeight)
         addSubview(caption)
         let content = cell.view.frame.size
@@ -421,7 +513,7 @@ private final class GallerySheetView: NSView {
 
     /// Fills the window background.
     override func draw(_ dirtyRect: NSRect) {
-        FabricColor.color(.overlayOpaque).setFill()
+        FabricColor.color(.cardBackground).setFill()
         dirtyRect.fill()
     }
 }
@@ -430,10 +522,13 @@ private final class GallerySheetView: NSView {
 private final class GalleryCellBackground: NSView {
     /// What it stands for.
     let background: GalleryBackground
+    /// The contrast the sheet is drawn with.
+    let contrast: ContrastSetting
 
     /// A background of `background`.
-    init(frame: CGRect, background: GalleryBackground) {
+    init(frame: CGRect, background: GalleryBackground, contrast: ContrastSetting) {
         self.background = background
+        self.contrast = contrast
         super.init(frame: frame)
     }
 
@@ -442,9 +537,21 @@ private final class GalleryCellBackground: NSView {
         nil
     }
 
-    /// Fills the cell.
+    /// Fills the cell, and on a selected-pill cell draws the pill's 1 pt `listSelectedEdge` inside it where the
+    /// appearance has one (Increase Contrast, 2.6.5 and 2.9.9), so the stand-in is the pill its marks belong to.
     override func draw(_ dirtyRect: NSRect) {
-        background.colour.setFill()
-        NSBezierPath(roundedRect: bounds, xRadius: 8, yRadius: 8).fill()
+        let appearance = DesignAppearance(effectiveAppearance, contrast: contrast)
+        background.colour(in: appearance).color.setFill()
+        NSBezierPath(roundedRect: bounds, xRadius: Self.radius, yRadius: Self.radius).fill()
+        guard let edge = background.edge(in: appearance) else {
+            return
+        }
+        edge.color.setStroke()
+        let path = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: Self.radius - 0.5, yRadius: Self.radius - 0.5)
+        path.lineWidth = 1
+        path.stroke()
     }
+
+    /// The cell's corner radius.
+    static let radius: CGFloat = 8
 }
