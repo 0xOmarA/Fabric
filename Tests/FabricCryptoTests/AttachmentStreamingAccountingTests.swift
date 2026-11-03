@@ -85,7 +85,7 @@ private final class RecordingSource: JSONByteSource, Sendable {
         var offset = range.lowerBound
         while offset < range.upperBound {
             let blockEnd = min((offset / 4_096 + 1) * 4_096, range.upperBound)
-            bytes.append(contentsOf: repeatElement(UInt8(truncatingIfNeeded: offset / 4_096 &* 37 &+ 1), count: blockEnd - offset))
+            bytes += [UInt8](repeating: UInt8(truncatingIfNeeded: offset / 4_096 &* 37 &+ 1), count: blockEnd - offset)
             offset = blockEnd
         }
         return bytes

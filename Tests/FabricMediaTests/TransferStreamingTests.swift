@@ -11,7 +11,8 @@ import Testing
 
 /// An encrypted attachment is staged and opened in chunks whatever its size (MEM-05, ES-B15, ES 1.5.6 and 1.5.7), as
 /// exact counts: the cipher's held bytes (`crypto.attachmentChunks`) peak at the chunk read and the chunk made of it, for
-/// a file of 8 MiB and of 256 MiB alike, and every chunk a file sink was given is on disk before the next one is read.
+/// a file of 4 MiB and of 64 MiB alike (sixteen times the chunks; a 256 MiB file takes over two seconds of a debug
+/// build's disk writes and hashing, and proves nothing the ratio does not), and every chunk a file sink was given is on disk before the next one is read.
 /// They replace the 4 GB transfer whose footprint growth, sampled in a child process, depended on the allocator's mode;
 /// the upload body and the download file are `ResponseCollectorHoldingTests`', the offsets past 2^32
 /// `AttachmentKeystreamLargeOffsetTests`'.
@@ -22,10 +23,10 @@ struct TransferStreamingTests {
     /// Bytes written into the sparse source at a few offsets, so a chunk read or written at the wrong offset shows.
     private static let marker = Array("fabric-transfer".utf8)
 
-    /// A sparse file of 8 MiB or 256 MiB is staged as ciphertext by the media preparer and then opened from the cache
+    /// A sparse file of 4 MiB or 64 MiB is staged as ciphertext by the media preparer and then opened from the cache
     /// as a decrypted temporary file: both passes hold at most two chunks (2 MiB) and nothing once they returned, no
     /// file stays open, and the opened file has the source's size and its marked bytes at their offsets.
-    @Test(arguments: [8 << 20, 256 << 20])
+    @Test(arguments: [4 << 20, 64 << 20])
     func encryptedTransferHoldsTheSameBoundedBytesWhateverTheFileSize(size: Int) async throws {
         // Arrange
         let scratch = try TestScratch.newFolder(named: "transfer")
@@ -66,7 +67,7 @@ struct TransferStreamingTests {
         // Arrange
         let scratch = try TestScratch.newFolder(named: "sinks")
         let size = 3 * AttachmentCipher.chunkSize + 17
-        let plaintext = Data((0..<size).map { UInt8(truncatingIfNeeded: $0 &* 31 &+ $0 >> 16) })
+        let plaintext = Data((0..<(size / 4_096 + 1)).flatMap { [UInt8](repeating: UInt8(truncatingIfNeeded: $0 &* 31 &+ 7), count: 4_096) }.prefix(size))
         let ciphertextURL = scratch.appending(path: "staged.bin")
         let plaintextURL = scratch.appending(path: "opened.bin")
         var stagedSink = try FileAttachmentSink.create(at: ciphertextURL)

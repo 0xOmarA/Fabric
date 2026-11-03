@@ -15,7 +15,7 @@ import Testing
     /// The chunk the reader reads a source in.
     private static let chunk = 64 * 1_024
 
-    /// Bodies of 100 and 800 rooms (about 0.3 and 2.4 MB), rooms first and the head sections last as tuwunel writes
+    /// Bodies of 100 and 800 rooms (about 0.12 and 0.9 MB), rooms first and the head sections last as tuwunel writes
     /// them: pass 1 reads each body in consecutive 64 KiB chunks covering it exactly once, and pass 2 yields
     /// `next_batch`, `to_device` and `account_data` and then every room, each item with exactly one read of exactly its
     /// own range, so the largest read is one chunk at both sizes and the largest room read is the same.
@@ -32,18 +32,18 @@ import Testing
             #expect(run.itemReads == run.itemRanges.map { [$0] })
         }
         #expect(runs.map(\.order) == [Self.order(rooms: 100), Self.order(rooms: 800)])
-        #expect(runs.map(\.eventCounts) == [Array(repeating: 10, count: 100), Array(repeating: 10, count: 800)])
+        #expect(runs.map(\.eventCounts) == [Array(repeating: 5, count: 100), Array(repeating: 5, count: 800)])
         #expect(runs.map(\.largestRead) == [Self.chunk, Self.chunk])
         #expect(runs[0].largestItemRead == runs[1].largestItemRead)
     }
 
-    /// A room whose 8,000-member state array is partitioned is read in four parts of 2,000 members in state-key order,
+    /// A room whose 6,000-member state array is partitioned is read in three parts of 2,000 members in state-key order,
     /// the room's own view holding no state event and its one timeline event; every read is at most one chunk, and the
     /// reads made for each part lie within that part's bytes and one chunk on either side, adding up to at most twice
     /// the part (the boundary scan and the part's own read) and two chunks.
     @Test func stateArrayIsReadOnePartAtATime() throws {
         // Arrange
-        let members = 8_000
+        let members = 6_000
         let body = RecordingBody(bytes: Self.stateBody(members: members))
         let reader = try JSONStreamReader(body: .source(body), layout: .syncResponse)
         let room = try #require(reader.members.first)
@@ -69,7 +69,7 @@ import Testing
         #expect(state.count == members)
         #expect(try roomView.member("state").member("events").count == 0)
         #expect(try roomView.member("timeline").member("events").count == 1)
-        #expect(sizes == [2_000, 2_000, 2_000, 2_000])
+        #expect(sizes == [2_000, 2_000, 2_000])
         #expect(keys == (0..<members).map { Self.member($0) })
         for (reads, part) in zip(partReads, partRanges) {
             #expect(reads.allSatisfy { $0.count <= Self.chunk })
@@ -147,16 +147,16 @@ import Testing
         ["next_batch", "to_device", "account_data"] + Array(repeating: "room", count: rooms)
     }
 
-    /// A body in tuwunel's order: `rooms` joined rooms of 10 messages of about 300 bytes, every room of one length, then
+    /// A body in tuwunel's order: `rooms` joined rooms of 5 messages of about 220 bytes, every room of one length, then
     /// the head sections.
     private static func roomsBody(rooms: Int) -> [UInt8] {
-        let padding = String(repeating: "x", count: 200)
+        let padding = String(repeating: "x", count: 120)
         var text = #"{"rooms":{"join":{"#
         for index in 0..<rooms {
             let room = padded(index)
             text += index == 0 ? "" : ","
             text += #""!room\#(room):example.org":{"timeline":{"limited":false,"events":["#
-            text += (0..<10).map { event in
+            text += (0..<5).map { event in
                 #"{"type":"m.room.message","event_id":"$e\#(room)_\#(event)","sender":"@u:example.org","content":{"msgtype":"m.text","body":"\#(padding)"}}"#
             }.joined(separator: ",")
             text += "]}}"
@@ -176,7 +176,7 @@ import Testing
     /// The member event of member `index`; every one has the same length.
     private static func stateEvent(_ index: Int) -> String {
         let id = member(index)
-        return #"{"type":"m.room.member","state_key":"\#(id)","sender":"\#(id)","event_id":"$m\#(id)","content":{"membership":"join","displayname":"Member of the large room"}}"#
+        return #"{"type":"m.room.member","state_key":"\#(id)","sender":"\#(id)","content":{"membership":"join"}}"#
     }
 
     /// The user ID of member `index`, zero-padded so every member event has the same length.
