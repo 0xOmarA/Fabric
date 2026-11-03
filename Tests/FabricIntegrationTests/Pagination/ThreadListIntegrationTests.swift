@@ -20,7 +20,7 @@ struct ThreadListIntegrationTests {
     /// when its pagination reaches it) and each with its thread's summary from the reply bundled in it, which is
     /// what the threads panel lists.
     @Test func threadsListBehavesAgainstTuwunel() async throws {
-        try await HistoryFixture.with(suite: "w52-threads") { fixture in
+        try await HistoryFixture.with { fixture in
             // Arrange
             let room = try await fixture.sharedRoom(name: "threads")
             try await fixture.syncer.sync(limit: 50)
@@ -106,7 +106,7 @@ extension HistoryFixture {
             if let from {
                 query["from"] = from
             }
-            let response = try await net.instance.request(
+            let response = try await net.server.request(
                 RawAdminRequest(method: .get, path: "/_matrix/client/v1/rooms/\(room.rawValue)/threads", query: query), as: net.alice
             ).requiring(status: 200..<300, path: "threads")
             let root = try response.document().root

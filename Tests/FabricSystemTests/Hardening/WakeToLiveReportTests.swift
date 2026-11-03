@@ -25,7 +25,7 @@ struct WakeToLiveReportTests {
     /// Reported: the p95 of the 20 messages' times from send to notification (budget 30 s) and the invite's lifetime
     /// left when it rang (budget at least 20 s). Asserted: all 20 are notified within 10 minutes, and the invite is
     /// presented as a ring or as a missed call.
-    @Test(.reservedServerSlots(1))
+    @Test
     func wakeToLiveLargeAccountReport() async throws {
         // Arrange
         let large = try await LargeAccount.prepare(suite: "system")
@@ -61,7 +61,7 @@ enum WakeToLive {
     static func run(_ manifest: LargeAccountManifest, in scenario: SystemScenario) async throws -> WakeToLiveRun {
         let agent = try await scenario.launch(.agent)
         let account = try await agent.provision(manifest.main, homeserver: scenario.homeserver)
-        try await agent.waitForOwning(account.key, timeout: .seconds(600))
+        try await agent.waitForOwning(account.key)
         try await LargeAccountPeer.allowCalls(from: manifest.peer, in: manifest.directRooms[0], by: manifest.main, scenario: scenario)
         let ready = try await scenario.sendDirect("m.room.message", ["msgtype": "m.text", "body": "caught up"], to: manifest.directRooms[0], as: manifest.peer)
         try await scenario.waitForPlaced([ready], account: account, through: agent, timeout: .seconds(1_200))

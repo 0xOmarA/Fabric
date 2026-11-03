@@ -16,7 +16,7 @@ enum PhaseStage: Sendable, Equatable, JSONCodable {
     case signing(DeviceSignature)
     /// A backup version request.
     case backup(BackupStep)
-    /// Waiting for the backup jobs' rows.
+    /// Waiting for the backup jobs' rows, or for this device's keys to be published before its signature.
     case waiting
 
     /// Decodes the tagged form.

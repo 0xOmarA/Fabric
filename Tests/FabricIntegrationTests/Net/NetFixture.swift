@@ -10,12 +10,14 @@ import Synchronization
 
 /// The real coordinator (URLSession transport) talking to tuwunel through the fault proxy, on a test clock.
 ///
-/// The coordinator's deadlines, pauses, breakers and debounces run on `clocks`, which only the test moves;
-/// the proxy runs on its own clock (real, or virtual when a test must withhold an answer for 90 s). Network
-/// observations reach the coordinator through `network`, as PN's system events will in the runtime.
+/// The server is a tenant of the test process's shared server of the configuration (`ScenarioServer`), so a scenario
+/// pays for its registrations and never for a server start; its proxy listener is the scenario's own. The
+/// coordinator's deadlines, pauses, breakers and debounces run on `clocks`, which only the test moves; the proxy runs
+/// on its own clock (real, or virtual when a test must withhold an answer for 90 s). Network observations reach the
+/// coordinator through a `NetworkFeed`, as PN's system events will in the runtime.
 struct NetFixture: Sendable {
     /// The server.
-    let instance: TuwunelInstance
+    let server: ScenarioServer
     /// The proxy in front of it.
     let proxy: FaultProxy
     /// The signed-in user.
@@ -26,27 +28,27 @@ struct NetFixture: Sendable {
     let coordinator: RequestCoordinator
     /// Alice's account key.
     let account: AccountKey
-    /// Network observations for the coordinator; tests send them through `observe(_:)`, which waits for the
-    /// coordinator to apply each.
-    private let network: AsyncStream<NetworkObservation>.Continuation
+    /// Network observations for the coordinator; tests send them through `observe(_:)`, which returns once the
+    /// coordinator applied each.
+    private let network: NetworkFeed
 
-    /// Runs `body` against a fresh server, proxy and coordinator, and tears everything down afterwards; the body is
-    /// one scenario, so every account store opened inside it is audited when it ends (BB-A9, `ScenarioAudit`). A
-    /// timed test without `reservedServerSlots` fails at once (`ServerSlotFailure`) instead of waiting for a server
-    /// slot inside its limit.
+    /// Runs `body` against a server of `configuration`, a proxy listener and a fresh coordinator, and tears everything
+    /// down afterwards; the body is one scenario, so every account store opened inside it is audited when it ends
+    /// (BB-A9, `ScenarioAudit`).
     static func with<Result: Sendable>(
-        variant: InstanceVariant = InstanceVariant(suite: "net"), proxyClock: ProxyClock = .real,
+        configuration: ServerConfiguration = .standard, proxyClock: ProxyClock = .real,
         spill: SpillLocation = .memoryOnly, body: @Sendable (NetFixture) async throws -> Result
     ) async throws -> Result {
-        try ReservedServerSlots.requireReservationWhenTimed()
-        return try await ScenarioAudit.scope {
-            try await run(variant: variant, proxyClock: proxyClock, spill: spill, body: body)
+        try await ScenarioAudit.scope {
+            try await ScenarioServer.with(configuration, proxyClock: proxyClock) { server, proxy in
+                try await run(server: server, proxy: proxy, spill: spill, body: body)
+            }
         }
     }
 
-    /// Starts the server, proxy and coordinator, runs `body` and tears everything down.
+    /// Registers alice, builds the coordinator and runs `body` while the coordinator follows the network feed.
     private static func run<Result: Sendable>(
-        variant: InstanceVariant, proxyClock: ProxyClock, spill: SpillLocation, body: @Sendable (NetFixture) async throws -> Result
+        server: ScenarioServer, proxy: FaultProxy, spill: SpillLocation, body: @Sendable (NetFixture) async throws -> Result
     ) async throws -> Result {
         let account = try AccountKey("00112233445566778899aabbccddeeff")
         if case .accounts(let paths) = spill {
@@ -54,16 +56,7 @@ struct NetFixture: Sendable {
             // spill never creates the account directory.
             try FileManager.default.createDirectory(at: paths.account(account).spill, withIntermediateDirectories: true)
         }
-        let instance = try await TuwunelInstance.start(variant)
-        let proxy: FaultProxy
-        let alice: TestAccount
-        do {
-            proxy = try await FaultProxy.start(upstream: instance.baseURL, clock: proxyClock)
-            alice = try await instance.registerUser(prefix: "alice")
-        } catch {
-            await instance.stop(retaining: .keep)
-            throw error
-        }
+        let alice = try await server.registerUser(prefix: "alice")
         let clocks = TestTimeSource()
         let homeserver = try HomeserverURL(validating: proxy.url.absoluteString)
         let coordinator = RequestCoordinator(
@@ -71,29 +64,19 @@ struct NetFixture: Sendable {
                 accounts: SingleAccount(account: account, homeserver: homeserver),
                 credentials: StaticToken(token: AccessToken(alice.accessToken)),
                 transport: URLSessionTransport(appVersion: "test"), time: clocks.timeSource, spill: spill))
-        let (observations, network) = AsyncStream.makeStream(of: NetworkObservation.self)
+        let network = NetworkFeed()
         let fixture = NetFixture(
-            instance: instance, proxy: proxy, alice: alice, clocks: clocks, coordinator: coordinator, account: account,
+            server: server, proxy: proxy, alice: alice, clocks: clocks, coordinator: coordinator, account: account,
             network: network)
-        let result: Swift.Result<Result, any Error> = await withTaskGroup(of: Void.self) { group in
-            group.addTask { await coordinator.follow(observations) }
-            let result: Swift.Result<Result, any Error>
-            do {
-                result = .success(try await body(fixture))
-            } catch {
-                result = .failure(error)
-            }
-            network.finish()
-            await group.waitForAll()
-            return result
+        let follow = clocks.activity.root("net.follow") { await coordinator.follow(network.observations) }
+        let result: Swift.Result<Result, any Error>
+        do {
+            result = .success(try await body(fixture))
+        } catch {
+            result = .failure(error)
         }
-        await proxy.stop()
-        switch result {
-        case .success:
-            await instance.stop()
-        case .failure:
-            await instance.stop(retaining: .keep)
-        }
+        network.finish()
+        await follow.value
         return try result.get()
     }
 
@@ -107,7 +90,7 @@ struct NetFixture: Sendable {
 
     /// Creates a room as alice directly on the server and returns its ID.
     func createRoom(name: String) async throws -> RoomId {
-        let response = try await instance.request(
+        let response = try await server.request(
             RawAdminRequest(method: .post, path: "/_matrix/client/v3/createRoom", body: ["name": .string(name)]), as: alice
         ).requiring(status: 200..<300, path: "createRoom")
         return try RoomId(try response.document().root.decode(String.self, at: "room_id"))
@@ -115,7 +98,7 @@ struct NetFixture: Sendable {
 
     /// Sends a text as alice directly on the server and returns the event ID.
     func sendText(_ text: String, to room: RoomId) async throws -> String {
-        let response = try await instance.request(
+        let response = try await server.request(
             RawAdminRequest(
                 method: .put, path: "/_matrix/client/v3/rooms/\(room.rawValue)/send/m.room.message/\(UUID().uuidString)",
                 body: ["msgtype": "m.text", "body": .string(text)]),
@@ -126,7 +109,7 @@ struct NetFixture: Sendable {
 
     /// Uploads `data` directly to the server and returns its content URI.
     func upload(_ data: Data) async throws -> MxcUri {
-        let response = try await instance.request(
+        let response = try await server.request(
             RawAdminRequest(method: .post, path: "/_matrix/media/v3/upload", upload: RawAdminRequest.Upload(data: data, contentType: "application/octet-stream")),
             as: alice
         ).requiring(status: 200..<300, path: "upload")
@@ -139,31 +122,23 @@ struct NetFixture: Sendable {
     }
 
     /// Sends `observation` to the coordinator and returns once the coordinator has applied it: a wake once its
-    /// epoch advanced, a path change once its debounce timer started at the clock's current instant. Moving
-    /// the clock before that would start the timer late, and the next change could then cancel it.
-    func observe(_ observation: NetworkObservation) async throws {
-        let before = await coordinator.networkFollowProgress.observationsApplied
-        network.yield(observation)
-        try await eventually("the coordinator applies \(observation)") {
-            await coordinator.networkFollowProgress.observationsApplied > before
-        }
+    /// epoch advanced, a path change once its debounce timer started at the clock's current instant. Moving the clock
+    /// before that would start the timer late, and the next change could then cancel it.
+    func observe(_ observation: NetworkObservation) async {
+        await network.apply(observation)
     }
 
-    /// Moves the coordinator's clocks forward in steps, letting woken work run between them; after each step
-    /// it waits until a debounce whose settle time passed has advanced the epoch, so the next observation
-    /// never reaches a timer that is due but has not fired.
-    func advance(by duration: Duration, step: Duration) async throws {
+    /// Moves the coordinator's clocks forward by `duration` in steps of `step`: each step wakes the timers whose
+    /// deadlines it passes in deadline order and returns once what they woke has settled (`ManualTimeSource.advance`),
+    /// so a debounce that comes due advances the epoch before the next step, and a request a woken timer sends is
+    /// issued before the clock moves on.
+    func advance(by duration: Duration, step: Duration) async {
+        await clocks.settle()
         var moved = Duration.zero
         while moved < duration {
             let next = min(step, duration - moved)
             await clocks.advance(by: next)
             moved += next
-            for _ in 0..<50 {
-                await Task.yield()
-            }
-            try await eventually("the due epoch debounce fires") {
-                await coordinator.networkFollowProgress.debounce != .due
-            }
         }
     }
 }

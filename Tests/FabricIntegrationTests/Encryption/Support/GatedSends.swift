@@ -181,7 +181,7 @@ enum GatedSends {
         let engine = IntentEngine(writer: store.writer, readers: store.readers, feed: store.feed, kinds: kinds, conditions: AlwaysOnline(), time: .system, jitter: .none)
         let task = Task { try await engine.run() }
         defer { task.cancel() }
-        let outcome = try await Deadline.await(.seconds(30), "the gated send settles") { await engine.handle(for: id).outcome() }
+        let outcome = await NamedWait.until("the gated send settles") { await engine.handle(for: id).outcome() }
         task.cancel()
         _ = await task.result
         return outcome

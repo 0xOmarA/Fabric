@@ -20,9 +20,9 @@ struct SyncEngineBootstrapResumeTests {
     /// `BootstrapPlanStore.attemptLimit`), then a fifth runs unhindered: every room is still pending for it, so it
     /// applies all of them, every plan row is done and every room reaches full state coverage. A job that finds no
     /// pending room (its rooms spent their attempts) returns at once, and the final job then applies nothing.
-    @Test(.engineGate(.shared), .reservedServerSlots(1), .timeLimit(.minutes(4)))
+    @Test(.engineGate(.shared), .timeLimit(.minutes(4)))
     func chunkCancelledAtTheServerMoreTimesThanTheAttemptLimitStillCompletes() async throws {
-        try await EngineFixture.with(suite: "w61-bootstrap-resume") { fixture in
+        try await EngineFixture.with { fixture in
             // Arrange
             var rooms: [RoomId] = []
             for index in 0..<4 {
@@ -75,9 +75,9 @@ struct SyncEngineBootstrapResumeTests {
     /// one more chunk request than `BootstrapPlanStore.attemptLimit` with 503, each failure followed by a backoff on
     /// the job's own test clock, and the next request, forwarded to tuwunel, still finds every room pending and
     /// applies all of them.
-    @Test(.engineGate(.shared), .reservedServerSlots(1), .timeLimit(.minutes(4)))
+    @Test(.engineGate(.shared), .timeLimit(.minutes(4)))
     func unavailableServerSpendsNoAttemptAndTheChunkCompletesAfterward() async throws {
-        try await EngineFixture.with(suite: "w61-bootstrap-unavailable") { fixture in
+        try await EngineFixture.with { fixture in
             // Arrange
             for index in 0..<2 {
                 _ = try await fixture.createRoom(name: "Unavailable \(index)")

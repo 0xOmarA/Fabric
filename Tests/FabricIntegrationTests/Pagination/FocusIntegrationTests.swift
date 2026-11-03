@@ -14,11 +14,11 @@ import Testing
 /// Focused windows, jump to date and a thread's first open against tuwunel (DC 7.5, 8.5, 9.9): Bob (nio) writes the
 /// room's history, Alice's limited sync leaves it outside her store, and the production `TimelineModel` over the owner's
 /// pagination controller asks tuwunel for it. The oracle is what tuwunel accepted from Bob.
-@Suite(.serialized, .scratchDirectory, .reservedServerSlots(1))
+@Suite(.serialized, .scratchDirectory)
 struct FocusIntegrationTests {
     /// A link to an event tuwunel does not have: the timeline's focus state says not found.
     @Test func permalinkToUnknownEventReportsNotFound() async throws {
-        try await HistoryFixture.with(suite: "a60-focus-missing") { fixture in
+        try await HistoryFixture.with { fixture in
             // Arrange
             let room = try await fixture.sharedRoom(name: "missing link")
             try await fixture.bobSends(2, prefix: "filler", in: room)
@@ -36,7 +36,7 @@ struct FocusIntegrationTests {
     /// Bob sends a message and edits it, then enough messages that Alice's sync stores neither: a link to the edit opens
     /// the window on the original, which shows the edited text.
     @Test func permalinkToEditOpensTheOriginal() async throws {
-        try await HistoryFixture.with(suite: "a60-focus-edit") { fixture in
+        try await HistoryFixture.with { fixture in
             // Arrange
             let room = try await fixture.sharedRoom(name: "edit link")
             let original = try await fixture.bob.sendText("lunch at noon", to: room)
@@ -57,7 +57,7 @@ struct FocusIntegrationTests {
     /// Bob sends three messages; a jump forward from the instant tuwunel stamped the second lands on the second, placed
     /// with its context, within the range.
     @Test func jumpToDateOpensTheTranscriptAtTheFirstMessageAfterTheInstant() async throws {
-        try await HistoryFixture.with(suite: "a61-jump-date") { fixture in
+        try await HistoryFixture.with { fixture in
             // Arrange
             let room = try await fixture.sharedRoom(name: "jump to date")
             let sent = try await fixture.bobSends(3, prefix: "day", in: room)
@@ -82,7 +82,7 @@ struct FocusIntegrationTests {
     /// Bob starts a thread with four replies, then sends enough messages that Alice's first sync stores neither the root
     /// nor its replies: opening the thread through the production model shows every reply, in tuwunel's order.
     @Test func threadOlderThanTheFirstSyncWindowShowsEveryReplyOnOpen() async throws {
-        try await HistoryFixture.with(suite: "a62-thread-start") { fixture in
+        try await HistoryFixture.with { fixture in
             // Arrange
             let room = try await fixture.sharedRoom(name: "old thread")
             let root = try await fixture.bob.sendText("root", to: room)
@@ -104,7 +104,7 @@ struct FocusIntegrationTests {
     /// Bob reacts to a reply of an old thread: the thread's first open fills it through `/relations` with `recurse`, so
     /// the reply shows its reaction.
     @Test func backFilledThreadReplyShowsItsReactions() async throws {
-        try await HistoryFixture.with(suite: "a62-thread-reactions") { fixture in
+        try await HistoryFixture.with { fixture in
             // Arrange
             let room = try await fixture.sharedRoom(name: "reacted thread")
             let root = try await fixture.bob.sendText("root", to: room)
@@ -196,7 +196,7 @@ private enum FocusTimeline {
 
     /// When tuwunel stamped `event`.
     nonisolated static func timestamp(of event: EventId, in room: RoomId, fixture: HistoryFixture) async throws -> ServerInstant {
-        let response = try await fixture.net.instance.request(
+        let response = try await fixture.net.server.request(
             RawAdminRequest(method: .get, path: "/_matrix/client/v3/rooms/\(room.rawValue)/event/\(event.rawValue)"), as: fixture.net.alice
         ).requiring(status: 200..<300, path: "event")
         return ServerInstant(milliseconds: try response.document().root.decode(Int64.self, at: "origin_server_ts"))

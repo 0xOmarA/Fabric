@@ -19,8 +19,9 @@ import Testing
 struct IdentityCapabilityTests {
     /// Once the first sync delivers `m.identity_server`, a lookup through the owner turns alice's email address into her
     /// Matrix ID end to end (OpenID token, registration, the terms the user accepts, `/hash_details`, `/lookup`), and an
-    /// unbound email address recorded through the window's submitter reaches the homeserver's `/invite` as a
-    /// third-party invitation with the session's token.
+    /// unbound email address recorded through the window's submitter reaches the homeserver's `/invite` once, as a
+    /// third-party invitation with the session's token, and its intent succeeds. The test waits for the intent's end,
+    /// not for the request: the request comes before the end, so both are read once the intent ended.
     @Test func ownerCompositionLooksUpAnAddressAndInvitesByEmail() async throws {
         // Arrange
         let identity = IdentityServerDouble(time: ManualTimeSource())
@@ -45,11 +46,14 @@ struct IdentityCapabilityTests {
             await owned.end()
             return
         }
-        let reached = try await Self.sentOrEnded(.inviteBy3PID, intent: IntentID(receipt.id), owned: owned, identity: identity)
+        let ended = try await Self.end(of: IntentID(receipt.id), owned: owned)
         await owned.end()
 
         // Assert
-        let invite = try #require(identity.requests.first { $0.operation == .inviteBy3PID })
+        let invites = identity.requests.filter { $0.operation == .inviteBy3PID }
+        let invite = try #require(invites.first)
+        #expect(invites.count == 1)
+        #expect(ended == .succeeded)
         #expect(found.user(for: alice) == (try UserId("@alice:example.org")))
         #expect(presenter.asked.flatMap(\.policies).map(\.url) == ["https://id.example.org/terms"])
         #expect(
@@ -58,7 +62,6 @@ struct IdentityCapabilityTests {
                 "POST /_matrix/identity/v2/terms", "GET /_matrix/identity/v2/hash_details",
             ])
         #expect(identity.requests.first?.operation == .requestOpenIdToken)
-        #expect(reached == .sent)
         #expect(
             try Invite3pid(json: JSONDocument.parse(Array(invite.body.utf8)).root)
                 == Invite3pid(idServer: "id.example.org", idAccessToken: IdentityAccessToken("id-token-1"), medium: "email", address: "carol@example.org"))
@@ -119,6 +122,24 @@ struct IdentityCapabilityTests {
             }
         }
         return try #require(reach)
+    }
+
+    /// The state the owner's intent `intent` ended or parked in: read now and after each commit of the account's owner,
+    /// never on a clock.
+    private static func end(of intent: IntentID, owned: OwnedAccount) async throws -> IntentState {
+        let runtime = try #require(await owned.runtime.coordinator.runtime(of: owned.account.key))
+        let readers = runtime.readers
+        let state = await CommitWait.until(feed: runtime.feed) { () async -> IntentState? in
+            let header = try? await readers.read { snapshot throws(StoreFailure) in try IntentRecords.header(of: intent, in: snapshot) }.value
+            guard case .some(.found(let row)) = header else {
+                return nil
+            }
+            switch row.state {
+            case .failed, .parked, .cancelled, .succeeded: return row.state
+            case .pending, .awaitingObservation: return nil
+            }
+        }
+        return try #require(state)
     }
 
     /// The window's identity features of `owned`'s account, as `AccountSurface` builds them over the owner and the

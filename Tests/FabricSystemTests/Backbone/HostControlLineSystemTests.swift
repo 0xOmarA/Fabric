@@ -15,7 +15,7 @@ import Testing
 struct HostControlLineSystemTests {
     /// `provision` with the login answer's refresh token, lifetime and `Date`: the credentials row keeps the refresh
     /// token and schedules the proactive refresh at half the lifetime from the issue instant (EI 1.10).
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(3)))
+    @Test(.timeLimit(.minutes(3)))
     func provisionWithRefreshTokenSchedulesTheRefreshAtHalfLife() async throws {
         try await SystemScenario.with { scenario in
             // Arrange
@@ -45,7 +45,7 @@ struct HostControlLineSystemTests {
     /// lists it no more. The journal deletes the directory in `wipingLocal` and removes the registry row only after its
     /// `serverLogout` step, so the test waits for each of the two ends on its own instead of reading the registry once
     /// the directory is gone.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(3)))
+    @Test(.timeLimit(.minutes(3)))
     func logoutLineRunsTheJournalToTheWipe() async throws {
         try await SystemScenario.with { scenario in
             // Arrange
@@ -71,7 +71,7 @@ struct HostControlLineSystemTests {
 
     /// `notificationSettings` `deviceDelivery`: off and on again write the account's local preference row (PN 1.12) and
     /// never a push rule.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(3)))
+    @Test(.timeLimit(.minutes(3)))
     func deviceDeliveryLineWritesOnlyTheLocalPreference() async throws {
         try await SystemScenario.with { scenario in
             // Arrange
@@ -96,7 +96,7 @@ struct HostControlLineSystemTests {
 
     /// `notificationSettings` `backgroundDelivery` off with `agentAccess` off (PN 1.2.4, agent access 2.3): an agent host
     /// started while both are off is dormant and owns nothing, and once the app switches it on again and quits, that agent owns.
-    @Test(.reservedServerSlots(1))
+    @Test
     func agentStartedWhileBackgroundDeliveryIsOffStaysDormantUntilItIsOn() async throws {
         try await SystemScenario.with { scenario in
             // Arrange
@@ -125,7 +125,7 @@ struct HostControlLineSystemTests {
     /// `notificationSettings` `backgroundDelivery` off while an agent host runs with `agentAccess` off: the agent reports
     /// `dormant` and exits,
     /// as the agent whose job the app unregisters ends (F-PN4).
-    @Test(.reservedServerSlots(1))
+    @Test
     func backgroundDeliveryOffEndsARunningAgentHost() async throws {
         try await SystemScenario.with { scenario in
             // Arrange
@@ -147,7 +147,7 @@ struct HostControlLineSystemTests {
 
     /// `repair`: DC's `sync.repairRoom` runs for the room, which re-reads its state at the server (a `/state` request
     /// for that room after the line).
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(3)))
+    @Test(.timeLimit(.minutes(3)))
     func repairLineRunsTheRoomRepair() async throws {
         try await SystemScenario.with { scenario in
             // Arrange
@@ -172,7 +172,7 @@ struct HostControlLineSystemTests {
 
     /// `paginate`: in a muted room (no notification gap fill, PN-S48) a gappy batch leaves a gap at the live end; one
     /// scroll pages it and places the messages behind it.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(4)))
+    @Test(.timeLimit(.minutes(4)))
     func paginateLineFillsTheVisibleGap() async throws {
         try await SystemScenario.with { scenario in
             // Arrange
@@ -204,7 +204,7 @@ struct HostControlLineSystemTests {
 
     /// `prune` at retention zero: the presented row of a notification the user dismissed (terminal, PN 1.7.1) is
     /// deleted, while the delivered one stays.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(4)))
+    @Test(.timeLimit(.minutes(4)))
     func pruneLineDeletesTerminalRowsAtLoweredRetention() async throws {
         try await SystemScenario.with { scenario in
             // Arrange
@@ -239,7 +239,7 @@ struct HostControlLineSystemTests {
     /// `identity`: once the owner's silent bootstrap (EI 1.12's `crossSigningReady` item) published the identity,
     /// `setupRecovery` runs in the owner and answers the new key, the key a host started later answers for `status`;
     /// that key is the server's default key and holds the cross-signing secrets (EI's checker).
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(4)))
+    @Test(.timeLimit(.minutes(4)))
     func identityLineSetsUpRecoveryAndAnswersTheNotedKeyAfterARestart() async throws {
         try await SystemScenario.with { scenario in
             // Arrange

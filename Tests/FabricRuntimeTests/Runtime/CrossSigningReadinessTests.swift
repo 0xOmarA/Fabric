@@ -15,9 +15,9 @@ import Foundation
 import Testing
 
 /// EI 1.12's `crossSigningReady` item and EI 1.28's silent bootstrap, as production's `CrossSigningDriver` and
-/// `CrossSigningReadinessLoop` decide them over a real store: the bootstrap runs only for an account with no master key,
-/// never over a published identity, never a second time after one succeeded, and a bootstrap that ended otherwise is not
-/// restarted by every later trust commit. Nothing here reads or waits on the time: the backup waits and the commit
+/// `CrossSigningReadinessLoop` decide them over a real store: the bootstrap runs only for an account with no master key
+/// whose device keys are published, never over a published identity, never a second time after one succeeded, and a
+/// bootstrap that ended otherwise is not restarted by every later trust commit. Nothing here reads or waits on the time: the backup waits and the commit
 /// contexts use manual clocks.
 @Suite(.scratchDirectory)
 struct CrossSigningReadinessTests {
@@ -54,6 +54,25 @@ struct CrossSigningReadinessTests {
         #expect(standing == .awaitingUser)
         #expect(progress == .watching)
         #expect(try await unit.liveBootstraps() == 0)
+    }
+
+    /// The own query lists no master key, but this device's keys are not published yet: neither the acquisition's
+    /// evaluation nor the loop starts the bootstrap, whose device signature the server would refuse, and the loop keeps
+    /// watching for the commit that records the publication.
+    @Test func unpublishedDeviceKeysStartNoBootstrap() async throws {
+        // Arrange
+        let unit = try await ReadinessUnit.make(deviceKeys: .uploading)
+        try await unit.ownKeysQueried(master: .none)
+
+        // Act
+        let standing = try await unit.evaluateChecklist()
+        let progress = try await unit.runLoop()
+
+        // Assert
+        #expect(standing == .awaitingUser)
+        #expect(progress == .watching)
+        #expect(try await unit.liveBootstraps() == 0)
+        #expect(try await unit.recordedWork() == BootstrapWork.none)
     }
 
     /// The own query lists no master key, so the loop starts the silent bootstrap and keeps watching.
@@ -126,14 +145,20 @@ private struct ReadinessUnit {
     /// This device.
     let own: OwnDevice
 
-    /// A fresh store for `@alice:fabric.test` on `ALICEDEVICE`; nothing it registers reaches a server.
-    static func make() async throws -> ReadinessUnit {
+    /// A fresh store for `@alice:fabric.test` on `ALICEDEVICE` whose device keys got as far as `deviceKeys`; nothing it
+    /// registers reaches a server.
+    static func make(deviceKeys: Publication = .published) async throws -> ReadinessUnit {
         let fixture = try await CryptoStore.fresh()
         let feed = ChangeFeed()
         let lease = try await FileLeaseAcquirer(modules: fixture.modules).acquire(fixture.store, as: .app, wait: .immediate)
         let writer = try FencedWriter(store: fixture.store, lease: lease, registry: .empty, sealing: fixture.keys, feed: feed)
-        try await CryptoStore.write(writer) { txn throws(StoreFailure) in try RawBinding.insert(in: &txn) }
         let own = OwnDevice(user: try UserId("@alice:fabric.test"), device: try DeviceId("ALICEDEVICE"), account: fixture.store.account)
+        let account = try DeviceIdentity.generate(for: own)
+        try await CryptoStore.write(writer) { txn throws(StoreFailure) in
+            try RawBinding.insert(in: &txn)
+            try OlmAccountStore.create(account, in: &txn)
+            try OlmAccountStore.setDeviceKeysState(deviceKeys, in: &txn)
+        }
         let sender = UnreachableServer()
         var kinds = IntentKindRegistry()
         try kinds.register(QueryKeysKind(device: own, sender: sender))

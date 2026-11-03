@@ -20,9 +20,9 @@ import Testing
 struct SyncEngineYieldTests {
     /// A yield while the request has received no byte (black-holed by the proxy) cancels it at once: the engine
     /// returns within a second, the stored position is unchanged and no further request is issued.
-    @Test(.engineGate(.shared), .reservedServerSlots(1), .timeLimit(.minutes(3)))
+    @Test(.engineGate(.shared), .timeLimit(.minutes(3)))
     func yieldBeforeFirstByteCancelsAtOnce() async throws {
-        try await EngineFixture.with(suite: "w61-yield-idle") { fixture in
+        try await EngineFixture.with { fixture in
             // Arrange
             _ = try await fixture.createRoom(name: "Yield")
             let owner = try await fixture.acquire()
@@ -57,9 +57,11 @@ struct SyncEngineYieldTests {
     /// zero delay rule tags in the proxy's log, so the oracle reads only the tagged entry and the black-holed one:
     /// the arrange's own engine may still send its real long poll at any moment, and that untagged entry is ignored.
     /// An untagged long poll sent first stands for that real one, so every run holds an untagged entry after `mark`.
-    @Test(.engineGate(.shared), .reservedServerSlots(1), .timeLimit(.minutes(3)))
+    /// The listener ends long polls on its own clock and marks each it answers so (`virtual_long_poll`); that mark is
+    /// the listener's, not the test's, so the oracle leaves it out.
+    @Test(.engineGate(.shared), .timeLimit(.minutes(3)))
     func yieldBeforeFirstByteIgnoresPreviousEngineLongPollArrivingLate() async throws {
-        try await EngineFixture.with(suite: "w61-yield-late") { fixture in
+        try await EngineFixture.with { fixture in
             // Arrange
             _ = try await fixture.createRoom(name: "Late")
             let owner = try await fixture.acquire()
@@ -69,7 +71,7 @@ struct SyncEngineYieldTests {
             let mark = try await fixture.net.proxy.log().last.map { $0.index + 1 } ?? 0
             let untagged = try await Self.lateLongPoll(fixture, from: position, marking: .untagged)
             try await eventually("an untagged long poll reaches the proxy") {
-                try await fixture.net.proxy.log(since: mark).contains { $0.path == "/_matrix/client/v3/sync" && $0.faults.isEmpty }
+                try await fixture.net.proxy.log(since: mark).contains { $0.path == "/_matrix/client/v3/sync" && Self.ruleFaults(of: $0).isEmpty }
             }
             let late = try await Self.lateLongPoll(fixture, from: position, marking: .tagged)
             try await eventually("the late long poll reaches the proxy") {
@@ -84,7 +86,7 @@ struct SyncEngineYieldTests {
             stop.request(.requested)
             let reason = try await task.value
             let after = try await owner.read { snapshot throws(StoreFailure) in try EngineProbes.token(snapshot) }
-            let faults = try await fixture.net.proxy.log(since: mark).filter { $0.path == "/_matrix/client/v3/sync" }.map(\.faults)
+            let faults = try await fixture.net.proxy.log(since: mark).filter { $0.path == "/_matrix/client/v3/sync" }.map(Self.ruleFaults)
                 .filter { !$0.isEmpty }
             late.cancel()
             untagged.cancel()
@@ -98,6 +100,11 @@ struct SyncEngineYieldTests {
             #expect(recorder.syncs == [Self.freshEngineRequest(from: position)])
             await owner.release()
         }
+    }
+
+    /// The faults the test's rules applied to `entry`: its faults without the listener's own long-poll mark.
+    private static func ruleFaults(of entry: ProxyLogEntry) -> [String] {
+        entry.faults.filter { $0 != "virtual_long_poll" }
     }
 
     /// Black-holes the next `/sync` continuation that asks the server not to wait: the first request of a fresh

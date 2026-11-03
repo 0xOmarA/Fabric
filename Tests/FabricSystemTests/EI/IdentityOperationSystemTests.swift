@@ -15,7 +15,7 @@ struct IdentityOperationSystemTests {
     /// operation, yet the owner bootstraps cross-signing silently once its own `/keys/query` finds no master key; the
     /// server then lists a master key and this device signed by the published self-signing key, and the owner's
     /// checklist records the item done.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(4)), arguments: BootstrapOwner.allCases)
+    @Test(.timeLimit(.minutes(4)), arguments: BootstrapOwner.allCases)
     func freshAccountBootstrapsCrossSigningWithoutTheUser(owner: BootstrapOwner) async throws {
         try await SystemScenario.with { scenario in
             // Arrange
@@ -36,7 +36,7 @@ struct IdentityOperationSystemTests {
     /// C73: two devices of the user (two accounts of one root) enable the backup at the same moment: the server ends with
     /// exactly one backup version, and both devices use it: each operation ends `succeeded` (the loser adopted the
     /// winner's version instead of failing after deleting its own) and each store holds that one version.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(6)))
+    @Test(.timeLimit(.minutes(6)))
     func simultaneousBackupEnableYieldsOneVersion() async throws {
         try await SystemScenario.with { scenario in
             // Arrange
@@ -66,7 +66,7 @@ struct IdentityOperationSystemTests {
     /// Fabric code) uploaded vodozemac sessions into the current version, and the app's own store lists none of them.
     /// `resetBackup` either restores them first (the new version then holds each of them, and at least every key the
     /// old one held) or asks for consent naming how many keys would be lost (the server's count) and replaces nothing.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(6)))
+    @Test(.timeLimit(.minutes(6)))
     func resetWithServerOnlyKeysRestoresFirstOrNamesCount() async throws {
         try await SystemScenario.with { scenario in
             // Arrange
@@ -104,7 +104,7 @@ struct IdentityOperationSystemTests {
     /// first 50 while the app owns and the last 50 while only the agent runs: every one of their inbound sessions
     /// reaches the server's backup (weaker oracle: the backup's session list at tuwunel, not a vodozemac decryption of
     /// each session).
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(8)))
+    @Test(.timeLimit(.minutes(8)))
     func allSessionsReachBackupIncludingAgentOnly() async throws {
         try await SystemScenario.with { scenario in
             // Arrange

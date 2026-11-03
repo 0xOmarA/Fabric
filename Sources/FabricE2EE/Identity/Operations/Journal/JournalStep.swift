@@ -105,7 +105,8 @@ package enum IdentityOperationEnd: Int64, Sendable, Hashable, CaseIterable {
     case noIdentity = 10
     /// The backup version to replace changed while `resetBackup` ran.
     case backupVersionChanged = 11
-    /// This device's signature by the self-signing key never appeared in `/keys/query` (three read-backs).
+    /// This device's signature by the self-signing key never appeared in `/keys/query` (three read-backs), the server
+    /// refused it although it holds this device's keys, or no upload is left to publish those keys (EI 1.12).
     case deviceSignatureNotVisible = 12
     /// `resetBackup` found keys in the version it would replace that this device does not hold (the restore could not
     /// bring them in: their sender is unknown, their copy is unusable, their room is not in the store, or another

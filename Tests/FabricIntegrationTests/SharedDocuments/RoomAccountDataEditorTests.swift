@@ -18,7 +18,7 @@ struct RoomAccountDataEditorTests {
     /// The editor reads a missing room document as absent, writes it with one request, reads it back as
     /// written, and touches neither the global document of the same type nor the same type in another room.
     @Test func roomAccountDataFetchAndPutRoundTripThroughTuwunel() async throws {
-        try await DocumentFixture.with(suite: "documents-room-data") { fixture in
+        try await DocumentFixture.with { fixture in
             // Arrange
             let room = try await fixture.createRoom("room-data")
             let other = try await fixture.createRoom("room-data-other")

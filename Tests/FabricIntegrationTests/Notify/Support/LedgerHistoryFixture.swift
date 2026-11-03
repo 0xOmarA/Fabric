@@ -38,12 +38,12 @@ struct LedgerHistoryFixture: Sendable {
     let syncer: SyncDriver
 
     /// Runs `body` with a fresh server, peers and store.
-    static func with(suite: String, body: @Sendable (LedgerHistoryFixture) async throws -> Void) async throws {
-        try await NetFixture.with(variant: InstanceVariant(suite: suite)) { net in
-            let bob = try await NioPeer.start(account: try await net.instance.registerUser(prefix: "bob"), homeserver: net.instance.baseURL)
+    static func with(body: @Sendable (LedgerHistoryFixture) async throws -> Void) async throws {
+        try await NetFixture.with { net in
+            let bob = try await NioPeer.start(account: try await net.server.registerUser(prefix: "bob"), homeserver: net.server.serverURL)
             let elsewhere: NioPeer
             do {
-                elsewhere = try await NioPeer.start(account: try await secondDevice(of: net), homeserver: net.instance.baseURL)
+                elsewhere = try await NioPeer.start(account: try await secondDevice(of: net), homeserver: net.server.serverURL)
             } catch {
                 await bob.stop()
                 throw error
@@ -103,7 +103,7 @@ struct LedgerHistoryFixture: Sendable {
     /// A room Alice created, which Bob joined.
     func sharedRoom(name: String) async throws -> RoomId {
         let room = try await net.createRoom(name: name)
-        _ = try await net.instance.request(
+        _ = try await net.server.request(
             RawAdminRequest(method: .post, path: "/_matrix/client/v3/rooms/\(room.rawValue)/invite", body: ["user_id": .string(bob.account.userID.rawValue)]),
             as: net.alice
         ).requiring(status: 200..<300, path: "invite")
@@ -151,7 +151,7 @@ struct LedgerHistoryFixture: Sendable {
             if let from {
                 query["from"] = from
             }
-            let response = try await net.instance.request(
+            let response = try await net.server.request(
                 RawAdminRequest(method: .get, path: "/_matrix/client/v3/rooms/\(room.rawValue)/messages", query: query), as: net.alice
             ).requiring(status: 200..<300, path: "messages")
             let root = try response.document().root
@@ -183,7 +183,7 @@ struct LedgerHistoryFixture: Sendable {
             "type": "m.login.password", "identifier": ["type": "m.id.user", "user": .string(net.alice.userID.rawValue)],
             "password": .string(net.alice.password), "initial_device_display_name": "nio",
         ]
-        let root = try await net.instance.request(RawAdminRequest(method: .post, path: "/_matrix/client/v3/login", body: body), as: nil)
+        let root = try await net.server.request(RawAdminRequest(method: .post, path: "/_matrix/client/v3/login", body: body), as: nil)
             .requiring(status: 200..<300, path: "login").document().root
         return TestAccount(
             userID: net.alice.userID, deviceID: try DeviceId(try root.decode(String.self, at: "device_id")),

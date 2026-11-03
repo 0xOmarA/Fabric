@@ -18,12 +18,12 @@ struct TypedEndpointIntegrationTests {
     /// tuwunel answers the deprecated global `initialSync` and `/events/{id}` with 404 `M_UNRECOGNIZED`, `/events`
     /// without a room with 400 `M_BAD_JSON`, an appservice ping with a user's token with 401 `M_UNAUTHORIZED`, and the
     /// appservice room-directory listing and the policy-server document with 404 `M_UNRECOGNIZED`.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(3)))
+    @Test(.timeLimit(.minutes(3)))
     func typedOnlyEndpointsAreRefusedAsTypedErrors() async throws {
-        try await DirectoryScenario.with(suite: "w122-typed-only") { scenario in
+        try await DirectoryScenario.with { scenario in
             // Arrange
             let key = try AccountKey("00112233445566778899aabbccddeeff")
-            let sender = try AccountSender(instance: scenario.instance, account: scenario.alice)
+            let sender = try AccountSender(server: scenario.server, account: scenario.alice)
             let room = try await scenario.createPublicRoom(name: "Typed")
             let event = try await scenario.say("hello", in: room, as: scenario.alice)
             let options = SendOptions(trace: .random())

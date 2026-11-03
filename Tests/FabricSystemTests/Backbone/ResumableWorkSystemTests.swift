@@ -15,7 +15,7 @@ struct ResumableWorkSystemTests {
     /// in (the agent never bootstraps); an app takes over and its bootstrap job's chunk request is swallowed at the
     /// server's door; the app is killed and the agent acquires, which empties the spill folder; the next app's job
     /// finds the chunk's rooms pending again and applies them: every plan row is done and every room has full state.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(5)))
+    @Test(.timeLimit(.minutes(5)))
     func bootstrapChunkInterruptedByAcquisitionReRunsFromPending() async throws {
         try await SystemScenario.with { scenario in
             // Arrange

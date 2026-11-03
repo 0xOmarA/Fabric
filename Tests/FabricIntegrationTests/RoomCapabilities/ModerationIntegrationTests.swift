@@ -21,7 +21,7 @@ import Testing
 /// coordinator's ownership changes and commits of Alice's store, read until it holds the synced membership; no step
 /// polls or keeps a deadline.
 @MainActor
-@Suite(.serialized, .scratchDirectory, .reservedServerSlots(1))
+@Suite(.serialized, .scratchDirectory)
 struct ModerationIntegrationTests {
     /// Alice, admin of a public room Bob joined, bans Bob with a reason; her store's banned list then shows him banned by her
     /// for that reason. She unbans him through the unbanner, her store reads his membership back as `leave`, the banned

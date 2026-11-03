@@ -19,6 +19,11 @@ struct EndpointExecutor: Sendable {
         try self.init(base: instance.baseURL)
     }
 
+    /// An executor for a scenario's server, straight at its own address.
+    init(server: ScenarioServer) throws {
+        try self.init(base: server.serverURL)
+    }
+
     /// An executor for the homeserver at `base`, such as a fault proxy in front of an instance.
     init(base: URL) throws {
         homeserver = try HomeserverURL(validating: base.absoluteString)

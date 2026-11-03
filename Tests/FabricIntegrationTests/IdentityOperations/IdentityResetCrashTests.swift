@@ -16,7 +16,7 @@ extension IdentityOperationTests {
     /// signed by the new master and its key under N); every compensated reset leaves the other device's identity
     /// and default, with our N entries gone. Step 13's commit ends the journal, so its point is never reached and
     /// the run after it finds nothing to do.
-    @Test(.reservedServerSlots(1), arguments: ResetCrashPoint.all)
+    @Test(arguments: ResetCrashPoint.all)
     func identityResetConvergesAfterCrashAtEveryStepInOneProcess(_ point: ResetCrashPoint) async throws {
         // Arrange
         let expectedCrashes = point.isReachable ? 1 : 0

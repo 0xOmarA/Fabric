@@ -16,7 +16,7 @@ struct KeyDistributionIntegrationTests {
     /// The proxy answers the first three `PUT /sendToDevice/m.room.encrypted` with 500: the room event's `PUT`
     /// is issued only after the fourth succeeded, with the same transaction ID throughout, and nio decrypts the
     /// message with the key it received. Level L1 (tuwunel, nio).
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(3)))
+    @Test(.timeLimit(.minutes(3)))
     func roomEventFollowsSuccessfulToDevicePut() async throws {
         try await EncryptionScenario.with { scenario in
             // Arrange
@@ -56,7 +56,7 @@ struct KeyDistributionIntegrationTests {
     /// stopped before it reaches the proxy). The next owner sends the share with the frozen transaction ID and
     /// bytes, the send continues with the session prepared before the kill, and nio decrypts the message.
     /// Level L1 (tuwunel, nio).
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(3)))
+    @Test(.timeLimit(.minutes(3)))
     func killAfterRoomKeyEncryptionDeliversDecryptable() async throws {
         try await EncryptionScenario.with { scenario in
             // Arrange
@@ -103,7 +103,7 @@ struct KeyDistributionIntegrationTests {
     /// and the held message's `encrypt` is refused and prepared again onto that same new session. Both events use
     /// it, carol's device has no share of it, and nio (bob) decrypts both (attack R1-IC-06). Level L1 (tuwunel,
     /// nio).
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(3)))
+    @Test(.timeLimit(.minutes(3)))
     func callEventAndMessageInOneRoomBothDecrypt() async throws {
         try await EncryptionScenario.with { scenario in
             // Arrange

@@ -42,9 +42,9 @@ struct MentionsOnlyIntegrationTests {
     /// after the joins, Bob and Carol send the five messages into an encrypted room and its plaintext twin (a message
     /// from a sender whose list is still being queried waits for it, PN 1.7.6). The ledger notifies for the mention, the keyword and the moderator's `@room` only, and every decision
     /// equals tuwunel's on the twin.
-    @Test(.engineGate(.shared), .reservedServerSlots(1), .timeLimit(.minutes(6)))
+    @Test(.engineGate(.shared), .timeLimit(.minutes(6)))
     func mentionsOnlyEncryptedRoomMatchesTuwunelOnThePlaintextTwin() async throws {
-        try await LedgerEngine.with(suite: "w72-mentions-only") { fixture in
+        try await LedgerEngine.with { fixture in
             // Arrange
             let bob = try await fixture.peer("bob")
             let carol = try await fixture.peer("carol")

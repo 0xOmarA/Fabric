@@ -10,7 +10,7 @@ import Testing
 /// provider, the headless browser signs in on the upstream's pages as an upstream user, and the broker's
 /// `loginToken` reaches Fabric through the bundle-identifier callback. Every request of Fabric and the browser's
 /// visits to the broker go through the fault proxy.
-@Suite(.reservedServerSlots(2), .timeLimit(.minutes(3)))
+@Suite
 struct LegacySSOIntegrationTests {
     /// Both ways of naming the provider (the server's choice and the listed provider ID) open the matching redirect,
     /// end in a session the broker's `whoami` accepts for the same brokered user on two different devices, and
@@ -18,11 +18,12 @@ struct LegacySSOIntegrationTests {
     /// first callback's token is refused when it is presented again. Each sign-in's `redirectUrl` names its own
     /// attempt identifier, and tuwunel's redirect keeps that query, adding the token beside it.
     @Test func ssoThroughASecondInstanceSignsInWithEitherProviderChoice() async throws {
-        let upstreamVariant = InstanceVariant(suite: "w43-sso-upstream", listening: .reserved, oauth: .native)
-        try await TuwunelInstance.withInstance(upstreamVariant) { upstream in
+        try await ScenarioServer.with(ServerConfiguration(listening: .reserved, oauth: .native), use: .nativeOAuthSignIn) { upstream, _ in
             let ada = try await upstream.registerUser(prefix: "ada")
-            let brokerVariant = InstanceVariant(suite: "w43-sso", sso: .upstream(issuer: upstream.baseURL))
-            try await LoginEnvironment.with(variant: brokerVariant, signingInAs: .upstream(ada)) { env in
+            let broker = ServerConfiguration(sso: .upstream(issuer: upstream.serverURL))
+            try await LoginEnvironment.with(
+                configuration: broker, use: .own(reason: "it brokers to the test's own upstream"), signingInAs: .upstream(ada)
+            ) { env in
                 // Arrange
                 let providerID = try await env.ssoProviderID()
                 let mark = try await env.proxy.log().count

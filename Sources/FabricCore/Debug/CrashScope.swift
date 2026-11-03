@@ -19,6 +19,12 @@ internal import Synchronization
 /// `pause` (the reaching thread parks until the test releases the pause). None of them can be parsed from `FABRIC_CRASH_POINTS`, and `terminate`
 /// cannot be armed in a scope, so a scoped test can never kill the test process.
 ///
+/// A scope can also be *abandoned* (`abandon()`), which is how an in-process rig member stands for a process that is
+/// gone: every later point fails, a point parked at a pause fails once it is let go, every lock file the world's
+/// tasks hold (`hold(_:)`, debug builds) is released at that instant, as the kernel releases the locks of a process that
+/// died, and the lock code gives back any lock a task of the world takes afterwards (`ENOLCK`), so a dead world never
+/// fences anyone. A `halt` keeps its locks to the code's own failure path, since a crash matrix images the files instead.
+///
 /// ```swift
 /// try await CrashPoints.withRules([CrashScopeRule(name: "store.beforeCommit", match: .occurrence(2), action: .fail)], world: root) { scope in
 ///     try await scenario.run()
@@ -63,9 +69,50 @@ package final class CrashScope: Sendable {
         state.withLock { $0.faults }
     }
 
-    /// Whether a `halt` rule killed the world, and where.
+    /// Whether a `halt` rule killed the world, and where, or whether the world was abandoned.
     package var life: CrashWorldLife {
         state.withLock { $0.life }
+    }
+
+    /// Records `lock`, a lock file one of the world's tasks has just taken, so that abandoning the world releases it;
+    /// the scope keeps it weakly, so a lock its holder let go of normally is simply gone. A lock taken in a world that
+    /// is already abandoned is released at once, as a process that is gone holds nothing.
+    package func hold(_ lock: some WorldHeldLock) {
+        let abandoned = state.withLock { state -> Bool in
+            guard case .abandoned = state.life else {
+                state.held.removeAll { $0.lock == nil }
+                state.held.append(WeakHeldLock(lock: lock))
+                return false
+            }
+            return true
+        }
+        if abandoned {
+            lock.releaseWithWorld()
+        }
+    }
+
+    /// The lock files the world's tasks hold now, as `hold(_:)` recorded them and their holders have not released.
+    package var heldLocks: Int {
+        state.withLock { state in state.held.count(where: { $0.lock?.isHeldInWorld ?? false }) }
+    }
+
+    /// Abandons the world, as the death of the process it stands for: every later point fails, every pause armed in the
+    /// scope is let go (a point parked there fails), and every lock file the world holds is released now. A halted
+    /// world stays halted and still releases its locks. Abandoning twice does nothing more.
+    package func abandon() {
+        let ending = state.withLock { state -> AbandonedWorld in
+            if case .alive = state.life {
+                state.life = .abandoned
+            }
+            defer { state.held = [] }
+            return AbandonedWorld(pauses: state.rules.compactMap(\.pause), locks: state.held.compactMap(\.lock))
+        }
+        for pause in ending.pauses {
+            pause.release()
+        }
+        for lock in ending.locks {
+            lock.releaseWithWorld()
+        }
     }
 
     /// How many times the world reached a point named `name`.
@@ -96,7 +143,7 @@ package final class CrashScope: Sendable {
             return .proceed
         case .pause(let pause, let boundary):
             pause.park(at: boundary)
-            return .proceed
+            return life == .alive ? .proceed : .fail
         }
     }
 
@@ -133,10 +180,27 @@ package struct CrashBoundary: Sendable, Hashable {
 
 /// Whether a scope's world is still alive.
 package enum CrashWorldLife: Sendable, Hashable {
-    /// No `halt` rule has matched.
+    /// No `halt` rule has matched and nobody abandoned the world.
     case alive
     /// A `halt` rule matched at this boundary; every later point fails.
     case halted(CrashBoundary)
+    /// The world was abandoned (`CrashScope.abandon()`): the process it stands for is gone, every later point fails.
+    case abandoned
+}
+
+/// A lock file a crash world's task holds (an `owner.lock` lease, a role lock), recorded with `CrashScope.hold(_:)` so
+/// that abandoning the world releases it as the kernel releases the locks of a dead process.
+///
+/// ```swift
+/// #if DEBUG
+///     CrashPoints.scope?.hold(descriptor)
+/// #endif
+/// ```
+package protocol WorldHeldLock: AnyObject, Sendable {
+    /// Whether the lock is still held: its holder has not released it.
+    var isHeldInWorld: Bool { get }
+    /// Unlocks and closes the file once, as its holder's own release does; a later release by the holder does nothing.
+    func releaseWithWorld()
 }
 
 /// Something a world recorded that makes its crash test unsound.
@@ -167,6 +231,14 @@ package struct CrashScopeRule: Sendable {
         self.name = name
         self.match = match
         self.action = action
+    }
+
+    /// The pause the rule parks at, when its action is `pause`.
+    var pause: CrashPause? {
+        guard case .pause(let pause) = action else {
+            return nil
+        }
+        return pause
     }
 
     /// Whether the rule applies to `point`, reached for the `occurrence`-th time in the world.
@@ -303,11 +375,14 @@ private struct CrashScopeState {
     var faults: [CrashScopeFault] = []
     /// Whether the world is alive.
     var life: CrashWorldLife = .alive
+    /// The lock files the world's tasks took, weakly.
+    var held: [WeakHeldLock] = []
 
     /// Counts `point` and decides what its reach does.
     mutating func step(_ point: CrashPoint) -> CrashScopeStep {
-        if case .halted = life {
-            return .dead
+        switch life {
+        case .alive: break
+        case .halted, .abandoned: return .dead
         }
         let occurrence = counts[point.name, default: 0] &+ 1
         counts[point.name] = occurrence
@@ -323,6 +398,20 @@ private struct CrashScopeState {
         case .some(.pause(let pause)): return .pause(pause, boundary)
         }
     }
+}
+
+/// A lock file a world holds, kept weakly so the world never keeps a released lock's descriptor alive.
+private struct WeakHeldLock {
+    /// The lock, while its holder keeps it.
+    weak var lock: (any WorldHeldLock)?
+}
+
+/// What abandoning a world lets go of, collected under the scope's lock and released after it.
+private struct AbandonedWorld {
+    /// The pauses armed in the scope.
+    let pauses: [CrashPause]
+    /// The lock files the world held.
+    let locks: [any WorldHeldLock]
 }
 
 /// What one reach in a scope does, decided under the scope's lock and carried out after it.

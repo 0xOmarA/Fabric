@@ -15,7 +15,7 @@ import Testing
 struct AgentSoakReportTests {
     /// nio sends 10,000 events into 100 rooms while the agent owns the account; every 500 events the account goes to an
     /// app-role host and back (the middle handover with a 5 MB catch-up waiting); then the agent idles 10 minutes.
-    @Test(.reservedServerSlots(1))
+    @Test
     func agentFootprintAndIdleCpuOverTenThousandEventsReport() async throws {
         let run = try await SystemScenario.with { scenario in
             // Arrange
@@ -58,7 +58,7 @@ enum AgentSoakReportRun {
                 } else {
                     try await app.quit()
                 }
-                generation = try await agent.waitForOwning(account.key, after: generation, timeout: .seconds(120))
+                generation = try await agent.waitForOwning(account.key, after: generation)
             }
             let settle = try await traffic.send(perRoom: 1, label: "settle")
             try await scenario.waitForPlaced(settle, account: account, through: agent, timeout: .seconds(600))
