@@ -213,9 +213,7 @@ struct RoomFormsCompositionTests {
 
         // Act
         model.suggestions.search(InviteModel.lastEntry(in: "@bob:fabric.test @stranger:remote.test"))
-        await open.scene.settle {
-            if case .found = model.suggestions.state { true } else { false }
-        }
+        await model.suggestions.settled()
         let state = model.suggestions.state
         let paths = open.scene.transport.paths
         await open.close()
