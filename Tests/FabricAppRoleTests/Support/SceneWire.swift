@@ -148,6 +148,16 @@ private struct SceneExchangeHandle: TransportHandle {
     }
 }
 
+/// How a scene's wait for events ended.
+enum SceneWaitEnd: Sendable {
+    /// The condition held.
+    case held
+    /// The scene came to rest with the condition false; `generation` is the scene's wake generation it rested at.
+    case resting(generation: Int)
+    /// The test was cancelled.
+    case cancelled
+}
+
 /// What `settle(until:)` does when the scene comes to rest and its condition still does not hold.
 enum SceneRestPolicy: Sendable {
     /// Fails at once: a homeserver scene, whose every request waits for the test and whose rest is exact.

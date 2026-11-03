@@ -10,10 +10,12 @@ import Testing
 
 /// The `app.*` scenarios a bench bundle drives (ES 1.10, ES-S4), run in process over the production composition with a
 /// short pacing: each drives the window as its bench run does and writes a result with the samples the launcher's
-/// budget reads. The budgets themselves are checked on the bundle (`AppRoleGuiTests`), where the times are release
-/// times on the owner's Mac.
+/// budget reads. The scene runs on its manual clock: the driver's pauses sleep on it and `ScenarioRun.result()` passes
+/// each deadline in turn, its readings (`SteppedPerfReadings`) are fixed and its refreshes are dated by the frame meter's
+/// fixed pace, so every count below is exact on any machine. The figures themselves are the bench bundle's
+/// (`AppRoleGuiTests`), which never gates on them here.
 @MainActor
-@Suite(.serialized, .scratchDirectory, .timeLimit(.minutes(2)))
+@Suite(.scratchDirectory)
 struct PerfScenarioTests {
     /// The short pacing of these runs.
     static let pacing = PerfScenarioPacing(samples: 3, gap: .milliseconds(10), settle: .milliseconds(20), run: .milliseconds(300))
@@ -31,7 +33,6 @@ struct PerfScenarioTests {
 
         // Assert
         #expect(try result.decode([String].self, at: "switchSamples").count == 3)
-        #expect(UInt64(try result.decode(String.self, at: "switchP95")) ?? 0 > 0)
         #expect(try result.decode(String.self, at: "scenario") == "app.roomSwitchWarm")
     }
 
@@ -65,16 +66,72 @@ struct PerfScenarioTests {
         #expect(result[JSONKey("framesOver16ms")] != nil)
     }
 
-    /// `app.memory` reads the process's footprint with `/usr/bin/footprint` once a room is shown.
-    @Test func memoryReadsTheFootprintOnceARoomIsShown() async throws {
+    /// `app.typing` types ten keystrokes per sample, one every 33 ms of the scene's clock, while it records sends into
+    /// the other room: thirty keystroke samples, and the load's sends stored as send intents of the other room.
+    @Test func typingRecordsThirtyKeystrokesOnTheSceneClockWhileLoadSendsAreStored() async throws {
         // Arrange
-        let run = try await ScenarioRun.start(.memory, rooms: 2, messages: 2)
+        let run = try await ScenarioRun.start(.typing, rooms: 2, messages: 3)
+
+        // Act
+        let result = try await run.result(quitting: false)
+        let intents = try await run.scene.intentKinds(of: run.account.key)
+        await run.quit()
+
+        // Assert
+        #expect(try result.decode([String].self, at: "keystrokeSamples").count == 30)
+        #expect(intents.contains("sync.sendRoomEvent"))
+    }
+
+    /// `app.sendEcho` measures one send per sample, each ending at the refresh that shows its echo row.
+    @Test func sendEchoRecordsOneSampleForEachSendItsEchoRowShowed() async throws {
+        // Arrange
+        let run = try await ScenarioRun.start(.sendEcho, rooms: 1, messages: 3)
 
         // Act
         let result = try await run.result()
 
         // Assert
-        #expect(try result.decode(Int64.self, at: "physicalFootprintBytes") > 10_000_000)
+        #expect(try result.decode([String].self, at: "echoSamples").count == 3)
+    }
+
+    /// `app.idleCPU` reports the CPU and wall time of its three phases; each phase's wall time is the readings' span over
+    /// that phase, so the stepped readings make it exact.
+    @Test func idleCPUReportsCPUAndWallTimeForEachOfItsThreePhases() async throws {
+        // Arrange
+        let run = try await ScenarioRun.start(.idleCPU, rooms: 2, messages: 1)
+
+        // Act
+        let result = try await run.result()
+        let phases = try ["frontmost", "occluded", "minimised"].map { name in
+            try result.member(JSONKey(name))
+        }
+
+        // Assert
+        #expect(try phases.map { UInt64(try $0.decode(String.self, at: "cpuNanoseconds")) } == [0, 0, 0])
+        #expect(try phases.map { UInt64(try $0.decode(String.self, at: "wallNanoseconds")) }.allSatisfy { ($0 ?? 0) > 0 })
+    }
+
+    /// `app.mediaScroll` walks a room of 20 photos and 20 voice messages from its newest row to its oldest and back over
+    /// refreshes dated a fixed period apart, and the most media interest the window held at once stays within two
+    /// screens' rows of the viewport, counted rows, not a footprint: the footprint figures are only reported.
+    @Test func mediaScrollRequestsInterestWithinTwoScreensByCount() async throws {
+        // Arrange
+        let run = try await ScenarioRun.startMedia(photosAndVoices: 20)
+
+        // Act
+        let result = try await run.result()
+        let held = try result.decode(Int64.self, at: "maxHeldInterest")
+        let perScreen = try result.decode(Int64.self, at: "rowsPerScreen")
+
+        // Assert
+        #expect(try result.decode(Bool.self, at: "reachedOldest"))
+        #expect(try result.decode(Bool.self, at: "reachedNewest"))
+        #expect(try result.decode(Int64.self, at: "rows") == 40)
+        #expect(held > 0)
+        #expect(held <= 2 * perScreen)
+        #expect(result[JSONKey("startFootprintBytes")] != nil)
+        #expect(result[JSONKey("peakFootprintBytes")] != nil)
+        #expect(result[JSONKey("endFootprintBytes")] != nil)
     }
 
     /// An unknown scenario name is refused as unknown, so a launcher never waits for a run that cannot happen.
@@ -89,7 +146,6 @@ struct PerfScenarioTests {
         // Assert
         #expect(try unknownResult.decode(String.self, at: "error") == "unknown scenario")
     }
-
 }
 
 /// A composition driving one scenario over a seeded account until its result is written.
@@ -107,7 +163,7 @@ struct ScenarioRun {
     /// Seeds one room of `count` photos and `count` voice messages, alternating, and starts the composition driving
     /// `app.mediaScroll` with a pacing whose scroll may run long enough to walk the room both ways.
     static func startMedia(photosAndVoices count: Int) async throws -> ScenarioRun {
-        let scene = try AppScene()
+        let scene = try AppScene(wire: .homeserver)
         let account = try await scene.signIn()
         let room = try RoomId("!media:fabric.test")
         try await scene.join([SceneRoom(room: room, name: "Media")], in: account.key)
@@ -124,7 +180,7 @@ struct ScenarioRun {
             ]
         }
         try await scene.sync(messages, in: account.key)
-        let pacing = PerfScenarioPacing(samples: 1, gap: .milliseconds(10), settle: .milliseconds(20), run: .seconds(10))
+        let pacing = PerfScenarioPacing(samples: 1, gap: .milliseconds(10), settle: .milliseconds(20), run: .seconds(2))
         let launch = scene.composition(
             scenario: .mediaScroll, root: try TestScratch.newFolder(named: "perf-root"), pacing: pacing,
             pace: .fixed(try RefreshPeriod(milliseconds: PerfScenarioTests.refreshMilliseconds)))
@@ -135,7 +191,7 @@ struct ScenarioRun {
     /// Seeds `rooms` rooms of `messages` messages each and starts the composition driving `scenario` over hand-driven
     /// refreshes dated `PerfScenarioTests.refreshMilliseconds` apart.
     static func start(_ scenario: PerfScenarioName, rooms: Int, messages: Int) async throws -> ScenarioRun {
-        let scene = try AppScene()
+        let scene = try AppScene(wire: .homeserver)
         let account = try await scene.signIn()
         let ids = try (0..<rooms).map { try RoomId("!perf\($0):fabric.test") }
         try await scene.join(ids.enumerated().map { SceneRoom(room: $0.element, name: "Perf \($0.offset)") }, in: account.key)
@@ -150,11 +206,23 @@ struct ScenarioRun {
         return ScenarioRun(scene: scene, account: account, launch: launch, run: run)
     }
 
-    /// Runs frames until the result is written, quits, and returns the result.
-    func result() async throws -> JSONView {
+    /// The most clock deadlines a scenario run passes before its result is written: its pauses, plus the timers of the
+    /// composition that come due meanwhile.
+    static let deadlines = 2_000
+
+    /// Runs the scenario until its result is written, passing each clock deadline in turn whenever the scene is at rest,
+    /// quits unless `quitting` says otherwise, and returns the result.
+    func result(quitting: Bool = true) async throws -> JSONView {
         let path = launch.recording.result.path(percentEncoded: false)
-        await scene.settle { FileManager.default.fileExists(atPath: path) }
-        _ = await scene.quit(launch.composition, run: run)
+        await scene.run(until: { FileManager.default.fileExists(atPath: path) }, passingAtMost: Self.deadlines)
+        if quitting {
+            await quit()
+        }
         return try JSONDocument.parse(try Data(contentsOf: launch.recording.result)).root
+    }
+
+    /// Quits the composition and waits for its run to end.
+    func quit() async {
+        _ = await scene.quit(launch.composition, run: run)
     }
 }

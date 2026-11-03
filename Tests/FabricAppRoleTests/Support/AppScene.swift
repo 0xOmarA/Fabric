@@ -237,23 +237,58 @@ final class AppScene {
     /// condition that still does not hold fails there, at once, with the clock's report, instead of waiting for a time
     /// limit.
     func settle(until done: () -> Bool, sourceLocation: SourceLocation = #_sourceLocation) async {
-        await settle(observing: { observing(done) }, plain: { done() }, sourceLocation: sourceLocation)
+        while case .resting(let generation) = await waitForEvents(observing: { observing(done) }, plain: { done() }) {
+            switch restPolicy {
+            case .failsAtRest:
+                Issue.record("the scene came to rest before the condition held: \(time.report)", sourceLocation: sourceLocation)
+                return
+            case .waitsPastRest:
+                await wake.wait(since: generation)
+            }
+        }
     }
 
     /// `settle(until:)` for a condition that reads actor state (an ownership state, a store row): the same events wake
     /// it, except observed changes, and it fails the same way at rest.
     func settle(untilAsync done: () async -> Bool, sourceLocation: SourceLocation = #_sourceLocation) async {
-        await settle(observing: done, plain: done, sourceLocation: sourceLocation)
+        while case .resting(let generation) = await waitForEvents(observing: done, plain: done) {
+            switch restPolicy {
+            case .failsAtRest:
+                Issue.record("the scene came to rest before the condition held: \(time.report)", sourceLocation: sourceLocation)
+                return
+            case .waitsPastRest:
+                await wake.wait(since: generation)
+            }
+        }
     }
 
-    /// The loop of both waits: `observing` reads the condition while recording what wakes it, `plain` reads it again at
-    /// rest.
-    private func settle(observing: () async -> Bool, plain: () async -> Bool, sourceLocation: SourceLocation) async {
+    /// Settles until `done` holds, and each time the scene comes to rest before, moves the clock exactly to its next
+    /// deadline (the earliest sleeper's) and settles again: a run whose own pauses sleep on the scene's clock (a
+    /// benchmark driver's pacing) runs to its end in clock time, timers firing in deadline order as they would. At most
+    /// `deadlines` deadlines are passed; a run that needs more, or a rest with no sleeper left, fails there.
+    func run(until done: () -> Bool, passingAtMost deadlines: Int, sourceLocation: SourceLocation = #_sourceLocation) async {
+        for _ in 0...deadlines {
+            guard case .resting = await waitForEvents(observing: { observing(done) }, plain: { done() }) else {
+                return
+            }
+            guard let next = time.nextDeadline else {
+                Issue.record("the scene came to rest with no sleeper left: \(time.report)", sourceLocation: sourceLocation)
+                return
+            }
+            await time.advance(by: next.after)
+        }
+        Issue.record("the run needed more than \(deadlines) deadlines: \(time.report)", sourceLocation: sourceLocation)
+    }
+
+    /// Waits for events until the condition holds (`.held`), the scene is at rest with it false and nothing pending
+    /// (`.resting`), or the test is cancelled; `observing` reads the condition while recording what wakes it, `plain`
+    /// reads it again at rest.
+    private func waitForEvents(observing: () async -> Bool, plain: () async -> Bool) async -> SceneWaitEnd {
         var framed = false
         while !Task.isCancelled {
             let generation = wake.generation
             if await observing() {
-                return
+                return .held
             }
             if !framed, let source = frames.sources.last, source.running {
                 source.refresh()
@@ -266,26 +301,21 @@ final class AppScene {
             case .woken:
                 continue
             case .cancelled:
-                return
+                return .cancelled
             case .resting:
                 if frames.sources.last?.running == true {
                     continue
                 }
                 if await plain() {
-                    return
+                    return .held
                 }
                 if wake.generation != generation || wireAnswersPending {
                     continue
                 }
-                switch restPolicy {
-                case .failsAtRest:
-                    Issue.record("the scene came to rest before the condition held: \(time.report)", sourceLocation: sourceLocation)
-                    return
-                case .waitsPastRest:
-                    await wake.wait(since: generation)
-                }
+                return .resting(generation: generation)
             }
         }
+        return .cancelled
     }
 
     /// Holds every later read of `account`'s sealing item, as a Keychain that answers late does: the custodian's wait for
