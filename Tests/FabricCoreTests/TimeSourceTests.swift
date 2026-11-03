@@ -26,7 +26,7 @@ struct TimeSourceTests {
     @Test func copiesOfASourceShareOneTimelineThatMovesWithItsClock() {
         // Arrange
         let clock = SteppedClock()
-        let source = TimeSource(continuous: clock, suspending: clock)
+        let source = TimeSource(continuous: clock, suspending: clock, activity: .untracked)
         let copy = source
         let first = source.continuousNow
 
@@ -43,11 +43,11 @@ struct TimeSourceTests {
     @Test func statingClockGivesSourcesMadeAtDifferentTimesTheSameInstants() async {
         // Arrange
         let clock = ManualClock()
-        let early = TimeSource(continuous: clock, suspending: clock)
+        let early = TimeSource(continuous: clock, suspending: clock, activity: .untracked)
         await clock.advance(by: .seconds(130))
 
         // Act
-        let late = TimeSource(continuous: clock, suspending: clock)
+        let late = TimeSource(continuous: clock, suspending: clock, activity: .untracked)
 
         // Assert
         #expect(early.continuousNow == late.continuousNow)

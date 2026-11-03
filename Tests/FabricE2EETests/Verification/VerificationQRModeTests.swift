@@ -203,7 +203,7 @@ struct VerificationQRModeTests {
         case .confirmingSignatures(let pending): pending.subjects
         case .awaitingSecrets(let pending): pending.subjects
         case .done(.verified(let subjects)): subjects
-        case .requested, .ready, .sasNegotiating, .sasComparing, .sasConfirmed, .qrExchanging, .done: nil
+        case .requested, .ready, .sasNegotiating, .sasComparing, .sasConfirmed, .qrExchanging, .qrHeld, .done: nil
         }
     }
 }
