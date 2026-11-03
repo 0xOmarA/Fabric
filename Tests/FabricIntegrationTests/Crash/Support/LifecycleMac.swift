@@ -252,7 +252,7 @@ struct LifecycleIncarnation: Sendable {
         }
         let launched = LifecycleProcess(
             environment: parts.environment, runtime: runtime, running: running, finished: finished, recoveries: recoveries, log: log,
-            time: mac.time)
+            time: mac.time, server: mac.server)
         process.onEnd { await launched.quit() }
         return launched
     }
@@ -280,15 +280,18 @@ final class LifecycleProcess: Sendable {
     let log: OwningWatch
     /// The Mac's clock.
     let time: ManualTimeSource
+    /// The Mac's homeserver, whose parked requests a stuck settle names.
+    private let server: MemoryHomeserver
     /// Whether it quit.
     private let ended = Mutex(false)
 
     /// A process of its parts.
     init(
         environment: RuntimeEnvironment, runtime: ProcessRuntime, running: Task<Void, Never>, finished: RunFinished, recoveries: ResolutionLog,
-        log: OwningWatch, time: ManualTimeSource
+        log: OwningWatch, time: ManualTimeSource, server: MemoryHomeserver
     ) {
         self.time = time
+        self.server = server
         self.finished = finished
         self.environment = environment
         self.runtime = runtime
@@ -336,7 +339,8 @@ final class LifecycleProcess: Sendable {
                 return
             }
             guard let moved = await advance(after: advanced) else {
-                throw LifecycleFailure.unexpected("stuck with \(undecided.map(\.rawValue)) after \(advanced): \(time.report)")
+                throw LifecycleFailure.unexpected(
+                    "stuck with \(undecided.map(\.rawValue)) after \(advanced), requests parked at the server: \(parkedRequests()): \(time.report)")
             }
             advanced = moved
         }
@@ -358,6 +362,15 @@ final class LifecycleProcess: Sendable {
         }
     }
 
+    /// The requests parked at the server now, as `METHOD path`.
+    private func parkedRequests() -> [String] {
+        var parked: [String] = []
+        server.update { context in
+            parked = context.parked.map { "\($0.request.method.rawValue) \($0.request.path)" }
+        }
+        return parked
+    }
+
     /// Advances the clock to its next deadline when that keeps the total within `LifecycleMac.timeBound`; returns the
     /// total moved, or `nil` when nothing sleeps or the bound would be passed.
     private func advance(after advanced: Duration) async -> Duration? {
@@ -371,7 +384,33 @@ final class LifecycleProcess: Sendable {
     /// `account`'s sessions as Settings › Accounts lists them: `DeviceSessions` over the account's owner, built as the
     /// window and the test host build it (the server's `GET /devices` with this Mac's old sessions marked).
     func sessions(of account: AccountKey) async throws -> FabricUI.DeviceListing {
-        let owned = try await owner(of: account)
+        let sessions = try await deviceSessions(of: account)
+        return try await driven("test.listSessions") { await sessions.list() }
+    }
+
+    /// Runs `work` as the window's call does, from a task outside the Mac's tracked activity, and settles until it
+    /// ended, so whatever it waits for that only time moves (the owner's server facts, a backoff) moves on the clock; a
+    /// `work` that never ends throws as stuck instead of hanging the test.
+    func driven<Value: Sendable>(_ label: String, _ work: @escaping @Sendable () async -> Value) async throws -> Value {
+        let ended = RunFinished()
+        let task = Activity.untracked.root(label) {
+            let value = await work()
+            ended.mark()
+            return value
+        }
+        do {
+            try await settle { ended.isMarked }
+        } catch {
+            throw LifecycleFailure.unexpected("\(label) did not end: \(error)")
+        }
+        return await PendingWaits.shared.awaiting("\(label) to return after it marked its end") {
+            await task.value
+        }
+    }
+
+    /// `account`'s sessions pane manager, built as the window and the test host build it.
+    func deviceSessions(of account: AccountKey) async throws -> DeviceSessions {
+        let owned = try await PendingWaits.shared.awaiting("\(account.rawValue)'s owner for its sessions") { try await owner(of: account) }
         guard case .found(let registered) = try await registry.account(account) else {
             throw LifecycleFailure.noRow(account)
         }
@@ -385,10 +424,38 @@ final class LifecycleProcess: Sendable {
         let sender = environment.network.sender
         let reads = AccountReads(
             context: OperationContext(sender: sender, account: account, user: registered.userId, homeserver: registered.homeserver, facts: facts))
-        let sessions = DeviceSessions(
+        return DeviceSessions(
             device: own, sender: sender, operations: operations, offer: offer, commands: owned.submitter, restrictions: access,
             permissions: ServerAccountPermissions(stored: facts, sender: sender, scope: .account(account)), reads: reads)
-        return await sessions.list()
+    }
+
+    /// The old sessions of this Mac `sessions(of:)` lists, each with whether the server still lists it.
+    func oldSessions(of account: AccountKey) async throws -> [String] {
+        guard case .listed(let listed) = try await sessions(of: account) else {
+            throw LifecycleFailure.unexpected("\(account.rawValue)'s sessions could not be listed")
+        }
+        return listed.compactMap { session in
+            guard case .oldSessionOfThisMac(let listed) = session.origin else {
+                return nil
+            }
+            return "\(session.id.rawValue) \(listed ? "listed" : "unlisted")"
+        }
+    }
+
+    /// Answers the old-sessions offer of `account` as the pane does.
+    func answerOldSessions(_ answer: OldSessionsAnswer, of account: AccountKey) async throws -> Bool {
+        let sessions = try await deviceSessions(of: account)
+        return try await driven("test.answerOldSessions") { await sessions.answerOldSessions(answer) } == .done
+    }
+
+    /// The state of `account`'s `retiredSessionsOffered` checklist item.
+    func oldSessionsOffer(of account: AccountKey) async throws -> BootstrapState? {
+        let readers = try await owner(of: account).readers
+        return try await PendingWaits.shared.awaiting("a read of \(account.rawValue)'s old-sessions offer") {
+            try await readers.read { snapshot throws(StoreFailure) in
+                try DeviceBootstrap.rows(in: snapshot).first { $0.item == .retiredSessionsOffered }?.state
+            }.value
+        }
     }
 
     /// The sessions `sessions(of:)` lists other than this device, each offered for removal; throws when the list failed.
@@ -420,7 +487,10 @@ final class LifecycleProcess: Sendable {
         guard first else {
             return
         }
-        await runtime.quit(.terminating)
+        let runtime = runtime
+        await PendingWaits.shared.awaiting("the \(environment.role) runtime to accept its quit") {
+            await runtime.quit(.terminating)
+        }
         var advanced = Duration.zero
         while true {
             await quiet("the quit of \(environment.role)")
@@ -433,7 +503,10 @@ final class LifecycleProcess: Sendable {
             }
             advanced = moved
         }
-        await running.value
+        let running = running
+        await PendingWaits.shared.awaiting("the \(environment.role) run's task to return after it marked its end") {
+            await running.value
+        }
     }
 }
 

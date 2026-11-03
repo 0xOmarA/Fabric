@@ -319,7 +319,9 @@ struct AccountLifecycleCrashMatrixTests {
     /// only the chunks after the killed chunk's start (three, two, one; a salvage that started from the first session
     /// again would commit three every time), the new store holds exactly the old store's five sessions, each once and
     /// imported from the retired store, records the salvage done with five merged, decrypts Bob's five messages, and the
-    /// retired store's files are byte for byte as they were.
+    /// retired store's files are byte for byte as they were. Then the old device is offered (EI 1.12): the new account's
+    /// `retiredSessionsOffered` waits, its sessions list the old device as an old session of this Mac, and answering the
+    /// offer `removed` records the item done; the launch after offers no old session and runs no salvage chunk.
     @Test(arguments: [1, 2, 3])
     func revokedDeviceSalvageResumesAtEveryChunkCommit(chunk: Int) async throws {
         // Arrange
@@ -337,6 +339,11 @@ struct AccountLifecycleCrashMatrixTests {
         #expect(round.importedFromRetiredStore == old.sessions.count)
         #expect(round.bodies == old.bodies)
         #expect(round.retiredStoreUnchanged)
+        #expect(round.offer.before == .pending)
+        #expect(round.offer.listed == ["\(old.user.deviceId.rawValue) listed"])
+        #expect(round.offer.after == .done)
+        #expect(round.offer.listedAfterRelaunch == [])
+        #expect(round.offer.salvageCommitsAfterRelaunch == 0)
         #expect(round.ledgerViolations == [])
     }
 
@@ -515,6 +522,8 @@ struct SalvageRound: Sendable {
     let bodies: [String?]
     /// Whether the retired store's files are as they were.
     let retiredStoreUnchanged: Bool
+    /// The old-sessions offer and its answer.
+    let offer: OldSessionsOfferRound
     /// The registry ledger's violations.
     let ledgerViolations: [String]
 
@@ -569,11 +578,71 @@ struct SalvageRound: Sendable {
         }
         let end = try next.outcome.get()
         let folder = StoreLocation(root: mac.paths, account: old.account).paths.directory
+        let unchanged = try StoreFiles.read(folder) == old.files
+        let offer = try await OldSessionsOfferRound.run(old: old, account: account, on: mac)
         return SalvageRound(
             killedAt: killedAt, successorCommits: end.commits, progress: end.progress, sessions: end.sessions.map(\.sessionId).sorted(),
             importedFromRetiredStore: end.sessions.filter { $0.provenance.contains("retiredStore") }.count, bodies: end.bodies,
-            retiredStoreUnchanged: try StoreFiles.read(folder) == old.files, ledgerViolations: mac.ledger.violations)
+            retiredStoreUnchanged: unchanged, offer: offer, ledgerViolations: mac.ledger.violations)
     }
+}
+
+/// The old device of a salvaged store offered for removal and the offer answered, then a relaunch (EI 1.12).
+struct OldSessionsOfferRound: Sendable {
+    /// The offer's checklist state before the answer.
+    let before: BootstrapState?
+    /// The old sessions of this Mac the sessions list showed, as `device listed|unlisted`.
+    let listed: [String]
+    /// The offer's checklist state once answered.
+    let after: BootstrapState?
+    /// The old sessions the list showed after a relaunch.
+    let listedAfterRelaunch: [String]
+    /// The salvage commits of the relaunch's lease.
+    let salvageCommitsAfterRelaunch: Int
+
+    /// Lists and answers in one launch of the app owning `account`, then lists again in the next one.
+    static func run(old: SalvageSeed, account: AccountKey, on mac: LifecycleMac) async throws -> OldSessionsOfferRound {
+        mac.answerDevices(of: old.user.userId)
+        let answered = try await mac.incarnation { life -> OfferAnswer in
+            let app = try await life.launch(.app)
+            try await app.settle(owning: account)
+            let before = try await app.oldSessionsOffer(of: account)
+            let listed = try await app.oldSessions(of: account)
+            guard try await app.answerOldSessions(.removed, of: account) else {
+                throw LifecycleFailure.unexpected("the old-sessions answer was not submitted")
+            }
+            try await app.settle { try await app.oldSessionsOffer(of: account) != .pending }
+            return OfferAnswer(before: before, listed: listed, after: try await app.oldSessionsOffer(of: account))
+        }
+        let answer = try answered.outcome.get()
+        let relaunched = try await mac.incarnation { life -> RelaunchedOffer in
+            let app = try await life.launch(.app)
+            try await app.settle(owning: account)
+            return RelaunchedOffer(listed: try await app.oldSessions(of: account), commits: life.reaches(of: "salvage.beforeCommit"))
+        }
+        let relaunch = try relaunched.outcome.get()
+        return OldSessionsOfferRound(
+            before: answer.before, listed: answer.listed, after: answer.after, listedAfterRelaunch: relaunch.listed,
+            salvageCommitsAfterRelaunch: relaunch.commits)
+    }
+}
+
+/// The offer as one launch answered it.
+private struct OfferAnswer: Sendable {
+    /// The state before.
+    let before: BootstrapState?
+    /// The old sessions listed.
+    let listed: [String]
+    /// The state after.
+    let after: BootstrapState?
+}
+
+/// The offer as the next launch showed it.
+private struct RelaunchedOffer: Sendable {
+    /// The old sessions listed.
+    let listed: [String]
+    /// The salvage commits of the lease.
+    let commits: Int
 }
 
 /// What the next launch's new store holds.
