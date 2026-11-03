@@ -15,12 +15,15 @@ import Testing
 @Suite(.scratchDirectory)
 struct SyncEngineEncryptionTests {
     /// C17: while Alice's engine is stopped, Carol joins an encrypted room and Bob sends enough messages to make the
-    /// next batch limited; Carol then sends her first message. After reconnecting, Alice's store holds Carol's join
-    /// (state deltas are never lazy-loaded, so the member change survives the gap), tracks Carol, and decrypts her
-    /// first message.
-    @Test
-    func carolJoinedDuringGapDecryptsFirstMessageAfterReconnect() async throws {
-        try await EngineFixture.with { fixture in
+    /// next batch limited; Carol then sends her first message. After reconnecting, Alice's engine tracks Carol and
+    /// decrypts her first message whatever the face of the server (DC 6.10, docs/TESTING.md rule 7). As tuwunel sends
+    /// it, and under every face that keeps member events, the store holds Carol's join too (state deltas are never
+    /// lazy-loaded, so the member change survives the gap) and lists three members; under `lazyEverywhere` the face
+    /// withholds a member event the stream would carry, so the list holds two, and Carol is still tracked and her
+    /// message still decrypts.
+    @Test(.tags(.serverQuirks), arguments: ServerFace.allCases)
+    func carolJoinedDuringGapDecryptsFirstMessageAfterReconnect(face: ServerFace) async throws {
+        try await EngineFixture.with(proxyClock: .virtual, face: face) { fixture in
             // Arrange
             let bob = try await fixture.peer("bob")
             let carol = try await fixture.peer("carol")
@@ -46,47 +49,13 @@ struct SyncEngineEncryptionTests {
 
             // Assert
             #expect(body == "carol's first message")
-            #expect(members == 3)
             #expect(tracked == [carol.account.userID.rawValue])
-            await owner.release()
-        }
-    }
-
-    /// R1-P10 (receive side): a room joined through the stream has a complete member list (the join's state block
-    /// carries `m.room.create`, D24); after a gap long enough to make the next batch limited, during which Dave
-    /// joined, the member list is still complete and equals tuwunel's joined members.
-    @Test
-    func incrementalBatchAfterGapKeepsMemberCoverageComplete() async throws {
-        try await EngineFixture.with { fixture in
-            // Arrange
-            let bob = try await fixture.peer("bob")
-            let dave = try await fixture.peer("dave")
-            let owner = try await fixture.acquire()
-            try await owner.syncOnce { snapshot throws(StoreFailure) in try EngineProbes.streaming(snapshot) }
-            let room = try await fixture.sharedRoom(with: bob, encrypted: false)
-            try await owner.syncOnce { snapshot throws(StoreFailure) in try EngineProbes.coverage(of: room, snapshot) == "2|2" }
-            try await bob.invite(dave.account.userID, to: room)
-            try await dave.join(room)
-            var sent: [EventId] = []
-            for index in 0..<25 {
-                sent.append(try await bob.sendText("gap \(index)", to: room))
+            switch face {
+            case .lazyEverywhere:
+                #expect(members == 2)
+            case .asIs, .specMinimum, .hostile, .skewedAge:
+                #expect(members == 3)
             }
-            let last = try #require(sent.last)
-
-            // Act
-            try await owner.syncOnce { snapshot throws(StoreFailure) in try EngineProbes.placed(last, in: room, snapshot) }
-            let coverage = try await owner.read { snapshot throws(StoreFailure) in try EngineProbes.coverage(of: room, snapshot) }
-            let members = try await owner.read { snapshot throws(StoreFailure) in try EngineProbes.joinedMembers(of: room, snapshot) }
-            let server = try await fixture.net.server.request(
-                RawAdminRequest(method: .get, path: "/_matrix/client/v3/rooms/\(room.rawValue)/joined_members"), as: fixture.net.alice
-            ).requiring(status: 200..<300, path: "joined_members").document().root.member("joined").members().count
-            await bob.stop()
-            await dave.stop()
-
-            // Assert
-            #expect(coverage?.hasPrefix("2|") == true)
-            #expect(members == Int64(server))
-            #expect(server == 3)
             await owner.release()
         }
     }

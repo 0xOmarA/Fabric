@@ -32,15 +32,15 @@ struct TuwunelLauncher: Sendable {
     }
 
     /// Starts a server of `configuration` in `directory` from the database already cloned to `directory/db`; a legacy
-    /// SSO configuration brokers to `identityProvider`, and the server tells clients `advertised` as its address.
+    /// SSO configuration brokers to `identityProvider`.
     func start(
         configuration: ServerConfiguration, directory: URL, registrationToken: String, identityProvider: IdentityProviderSettings? = nil,
-        advertised: AdvertisedAddress = .ownAddress, phases: StartPhaseObserver = .unobserved
+        phases: StartPhaseObserver = .unobserved
     ) async throws(HarnessFailure) -> Running {
         guard FileManager.default.isExecutableFile(atPath: environment.tuwunel.path()) else {
             throw .toolMissing(name: "tuwunel", path: environment.tuwunel.path())
         }
-        let settings = LaunchSettings(token: registrationToken, identityProvider: identityProvider, advertised: advertised, phases: phases)
+        let settings = LaunchSettings(token: registrationToken, identityProvider: identityProvider, phases: phases)
         switch configuration.listening {
         case .ephemeral:
             return try await attempt(configuration: configuration, directory: directory, port: nil, settings: settings)
@@ -74,7 +74,7 @@ struct TuwunelLauncher: Sendable {
     ) async throws(HarnessFailure) -> Running {
         let configuration = TuwunelConfiguration(
             configuration: server, directory: directory, port: port, registrationToken: settings.token,
-            identityProvider: settings.identityProvider, advertised: settings.advertised)
+            identityProvider: settings.identityProvider)
         let text = try configuration.rendered()
         for file in configuration.files + [ConfigurationFile(location: configuration.file, text: text)] {
             do {
@@ -167,8 +167,6 @@ private struct LaunchSettings: Sendable {
     let token: String
     /// The upstream provider of a legacy SSO variant.
     let identityProvider: IdentityProviderSettings?
-    /// The address the server tells clients to use.
-    let advertised: AdvertisedAddress
     /// Where the start reports its steps.
     let phases: StartPhaseObserver
 }

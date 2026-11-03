@@ -4857,10 +4857,16 @@ before the handler returns) and, among them, its **parked** ones: waiting on
 what only the test ends (a sleep on the virtual clock until its deadline comes,
 a hold until it is released, a frozen request until the thaw, a black hole), so
 right after an advance or a release the requests it woke count as open and not
-parked. `pending()` reports both with the virtual clock's next deadline, and
+parked. An open request whose client closed its connection is **abandoned**:
+the handler is never cancelled (a forwarded request still reaches the server),
+so it stays open, and parked while what parks it lasts, until that ends it.
+`pending()` reports the three with the virtual clock's next deadline and
+the count of requests received since the listener opened (its log's next
+index, `received`: a request that arrived and finished between two readings
+leaves `open` as it was but moves it), and
 the test waits on the proxy's own answers, never by polling:
 `awaitPending(measure, count)` (holds, holds of a name, sleepers, black holes,
-open, parked, finishing; at least or exactly n), `awaitParked` (every open
+open, parked, abandoned, finishing; at least or exactly n), `awaitParked` (every open
 request parked, optionally exactly n of them: the proxy's half of ProcessRig's
 settle, docs/TESTING.md 2) and `finishedLog` (`await_finished` on the picked
 entries' indices; while it waits for entries in flight it counts as finishing,
@@ -5018,15 +5024,27 @@ counters; profiles `spec-minimum`, `lazy-everywhere`, `hostile` as
 | `guest_strict(tokens)` | a request carrying one of `tokens` whose operation (found through the spec index from method and path) is not on `guest_access.md`'s list is answered 403 `M_GUEST_ACCESS_FORBIDDEN` without being forwarded and counted in `guest_forbidden`; listed operations and token-less requests pass. The list is read from the spec copy's module text (its endpoint links, resolved to operations), and then narrowed by the module's prose, which the links alone do not carry: `PUT` and `DELETE /profile/{userId}/{keyName}` pass only when `keyName` is `displayname` ("Guest users may only modify their display name"), and `GET /events` passes only with a `room_id` query parameter, the peeking form the module allows for previews (the deprecated `getEvents` on the same path has none). It also follows the module's `added-in` markers against the newest version the server's `/versions` answer advertises as the client receives it (after the proxy's own rewrites): an entry added later than that version is refused like an unlisted one, so `DELETE /profile/{userId}/displayname` passes only when v1.16 or later is advertised and the authenticated media reads only from v1.12. The rule's own test (`guestStrictRefusesWhatTheModuleForbids`, PLAN W12.4) sends an avatar, an `m.tz` field and a `GET /events` without `room_id` on a guest token and expects three refusals, a display-name set and delete and a peek with `room_id` and expects them forwarded, and, with `/versions` rewritten to advertise up to v1.15, expects the display-name delete refused. The guest suites assert the counter is zero and read the log per token |
 | `upgrade_emulation(operator_token, old_token: .kept \| .revokedAtAnswer \| .revokedBeforeAnswer)`, `upgrade_answer(.anotherDevice \| .anotherUser \| .stillGuest \| .refused(errcode))` | a `POST /register` with `guest_access_token` is answered by the proxy: it checks the token with tuwunel's `whoami` (`is_guest: true`) and that `username` is its localpart, plays one UIA stage (`m.login.dummy`, or `m.login.registration_token` when the instance has a token) with a session, sets the password with tuwunel's `POST /_synapse/admin/v1/reset_password/{userId}` (`logout_devices: false`) under `operator_token`, signs in with `m.login.password` and the request's `device_id` (EI T8), and answers `user_id`, `access_token` and `device_id`. tuwunel keeps the guest's token valid (EI T8), so `old_token` chooses what the proxy does with it: `.kept` forwards it; `.revokedAtAnswer` answers every later request carrying it with 401 `M_UNKNOWN_TOKEN` (`soft_logout: false`) from the moment the answer is sent; `.revokedBeforeAnswer` does so from the moment the password is set, and holds the `/register` answer until a request carrying the old token has been answered 401 once, so the guest's own long poll meets the rejection during the exchange. For the outcome tests `upgrade_answer(.anotherDevice)` signs in without the request's `device_id`, so tuwunel makes a new device; `.anotherUser` registers a separate user and answers with it; `.stillGuest` answers the guest's own user, device and current token without changing anything, so `whoami` still says `is_guest: true`; `.refused(errcode)` answers 403 with `errcode` (`M_GUEST_ACCESS_FORBIDDEN`, `M_FORBIDDEN`) before any stage |
 
-The fault-matrix sweep (PLAN W13.1, BB CR-W13-3) runs whole suites under one
-profile: with `FABRIC_PROXY_PROFILE` set to `spec-minimum`, `lazy-everywhere`,
-`hostile` or `skewed-age` (PN-S17's +70 s age and −300 s timestamps), every
-`TuwunelInstance` the harness starts runs a proxy in front of its server with
-that profile scoped to Fabric's user agent and hands out the proxy's address
-as `baseURL` (registration and admin requests use `serverURL`, the server
-itself); any other value fails every server start, so a mistyped sweep never
-passes as a plain run. `FABRIC_PROXY_PROFILE=hostile scripts/test.sh
-integration` is one cell of the matrix.
+Server quirks are cases, not runs (docs/TESTING.md rule 7). A test whose
+Fabric path decodes or reasons over what a profile changes on purpose (state
+completeness and legacy `state`, lazy members, duplicated and misplaced rooms
+and events, timestamps and age, optional key counts and `/messages` `end`, the
+guest version gate) is written `@Test(.tags(.serverQuirks), arguments:
+ServerFace.allCases)`. `ServerFace` (FabricTestHarness) is `asIs`,
+`specMinimum`, `lazyEverywhere`, `hostile` or `skewedAge` (PN-S17's +70 s age
+and −300 s timestamps, the `Date` left as the homeserver's); the scenario
+fixtures take it (`ScenarioServer.with(_:proxyClock:face:use:_:)`,
+`NetFixture`, `EngineFixture`, `HistoryFixture`) and apply it to their own
+listener with `set_profiles` scoped to the `Fabric/` user agent, so nio and
+the harness's oracle requests see tuwunel as it is. An oracle whose expectation
+depends on the face reads it with `switch face`; `ServerFace.splicedEventIDs`
+names the malformed items `hostile` splices in. The tag is declared in each test
+target that has such cases (FabricTestHarness does not import Testing, BB G4).
+The cases run in the normal suite; no environment variable puts a whole run
+behind a profile, and field optionality per operation is proven at unit level.
+The starting set is FabricIntegrationTests' `StreamServerQuirkTests` (placement
+once in send order; a silent joiner behind a limited batch listed, or the list
+marked partial under `lazyEverywhere`) and `ProxyProfileTests`, which proves
+each face's rewrite on a canned upstream and the skewed age on the virtual clock.
 
 #### 1.13.4 Browser stand-in for OAuth and SSO
 
@@ -5453,6 +5471,59 @@ through the Accessibility API:
 | Screen Recording and the screen | `status` (and `hello`) reports `screenRecording` (`CGPreflightScreenCaptureAccess`, never a prompt) with its one-time step beside `accessibility`, and `screen` (`locked` while the session dictionary's `CGSSessionScreenIsLocked` is true or the session is not on the console). Every interface step and `capture` answers `screenLocked(instruction:)` at once on a locked screen, so nothing times out behind a lock screen; the runner refuses a platform run with a screen-locked reason and holds `caffeinate -d -i -w <runner>` for the run (CR-W14-52). |
 | Capture | `capture(windowNumber:path:)` captures one window, alone (`SCContentFilter(desktopIndependentWindow:)`), at the display's scale with ScreenCaptureKit and writes a PNG, answering `captured` with the pixel size, scale and window frame; without the grant it answers `screenRecordingNotGranted(instruction:)`. Waits are on ScreenCaptureKit's answers within the request's deadline. Used by `GlassScreenCheck` (DESIGN.md 2.9.11) on W14.16's probe shell, W14.3's production window and W14.15. |
 | Unsafe | `AXUIElementCopyAttributeValue`, `AXUIElementCopyActionNames`, `AXUIElementCopyAttributeNames` and `AXUIElementCopyElementAtPosition` return through out-pointers, so their calls and the narrowing of a `CFTypeRef` to `AXUIElement` live in one island file, `Sources/FabricTestDriver/Accessibility/AccessibilityCalls.swift` (backbone 1.6, CR-W0-10). |
+
+
+#### 1.13.8 Rigs: `ProcessRig` and the timeline
+
+The system suites run hosts in process on `HostRig` (docs/TESTING.md 2
+"Processes") and, only for what a process boundary shows, as real `FabricHost`
+processes on `ProcessRig` (`Tests/FabricSystemTests/Rig/Support`). A
+`ProcessRig` takes a `ServerFarm` tenant of the test's configuration and runs
+at most three hosts, each with `--clock manual --signals relay`, the rig's
+shared epoch (`--clock-epoch`: the epoch plus the rig's time at the host's
+launch, so every host's receipts compare as one machine's) and a listener of
+its own on the tenant (virtual clock, virtual long polls) that every request of
+the host goes through (`--homeserver`). One `Timeline`
+(`Sources/FabricTestHarness/Time`) holds the hosts and their listeners:
+
+- `settle()` repeats rounds until one shows every running host settled with
+  exactly as many exchanges in flight as its listener holds open and not
+  abandoned, every open one parked (`await_parked`), the listener's `open`,
+  `parked`, `abandoned` and `received` unchanged across the round, and no signal a host posted (its `signal`
+  events) left to deliver to the other hosts of its root (`signal` lines). A
+  request on its way to the listener or an answer on its way to the host makes
+  the two sides disagree; either ends without a clock moving, so the next round
+  reads both again, and an answer tuwunel gives a parked long poll between two
+  advances is consumed before any clock moves. A parked request its host
+  cancelled (a yield cancels a byte-less long poll) counts on
+  neither side: the host no longer has it on the wire and the listener counts
+  it abandoned until its own timer ends it, so the handover settles at once.
+- `advance(by:)` steps to each earliest deadline among the running hosts and
+  their listeners: the hosts move to one millisecond before the step's instant,
+  the listeners to it (the server's timers there run first, and their answers
+  are consumed), then the hosts the last millisecond, with a settle after each
+  move. `sleepMachine(for:)` steps the same way on the hosts' continuous clocks
+  only, bounded by continuous deadlines, while the listeners move as the
+  server's time passes.
+- A host whose next deadline comes before every other host's and listener's
+  advances alone (`advanceClock` with `untilOutside`, PN 4.4) with its
+  listener frozen, up to one millisecond before the next other deadline or the
+  end; it stops after the first wake that changed its exchanges on the wire or
+  posted a signal, every other clock moves to the instant it reached, and only
+  then does its listener thaw, so the request it started meets a listener at
+  its own instant. A host that polls a lock every second through two hours
+  costs two lines instead of 7,200 steps.
+- A host the test stops (`SIGSTOP`) is neither settled nor advanced until it is
+  resumed: its clocks stand still, the signals posted to it wait, and its
+  listener moves with the others. A host whose process ended is left out; its
+  listener keeps moving, so the requests it left parked end on its clock.
+
+Each rig writes a non-gating launch-phase report,
+`<run folder>/reports/process-rig/<tenant tag>.json`: each host's real time
+from spawn to `ready` and from `ready` to the first `owning` event a wait
+returned (`Stopwatch`), and the timeline's settles, rounds, transits, steps,
+lone advances and relayed signals, never gating. The system suite takes no
+`.reservedServerSlots` trait (CR-W13-109).
 
 ---
 

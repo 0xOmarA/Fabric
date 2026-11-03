@@ -62,11 +62,7 @@ struct RoomStateSendTests {
     /// C17, R1-P10: a large encrypted room whose timeline went limited while Alice was away, with a member joining
     /// during the gap; incremental deltas carried every membership change, so the next send needs no `GET /members`
     /// and the member who joined during the gap decrypts it.
-    @Test(
-        .timeLimit(.minutes(6)),
-        .disabled(
-            if: HarnessEnvironment.current.profileSweep.runs(.lazyEverywhere),
-            "it asserts that no member fetch is needed, which a lazy server makes necessary"))
+    @Test(.timeLimit(.minutes(6)))
     func gapInLargeEncryptedRoomNeedsNoMembersRefetch() async throws {
         try await EngineFixture.with { fixture in
             // Arrange

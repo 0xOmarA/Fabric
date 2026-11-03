@@ -20,6 +20,8 @@ struct NetFixture: Sendable {
     let server: ScenarioServer
     /// The proxy in front of it.
     let proxy: FaultProxy
+    /// How the proxy shows the server to Fabric's requests (`asIs` outside server-quirk cases).
+    let face: ServerFace
     /// The signed-in user.
     let alice: TestAccount
     /// The coordinator's clocks.
@@ -32,23 +34,23 @@ struct NetFixture: Sendable {
     /// coordinator applied each.
     private let network: NetworkFeed
 
-    /// Runs `body` against a server of `configuration`, a proxy listener and a fresh coordinator, and tears everything
-    /// down afterwards; the body is one scenario, so every account store opened inside it is audited when it ends
+    /// Runs `body` against a server of `configuration`, a proxy listener showing the server to Fabric as `face` and a
+    /// fresh coordinator, and tears everything down afterwards; the body is one scenario, so every account store opened inside it is audited when it ends
     /// (BB-A9, `ScenarioAudit`).
     static func with<Result: Sendable>(
-        configuration: ServerConfiguration = .standard, proxyClock: ProxyClock = .real,
+        configuration: ServerConfiguration = .standard, proxyClock: ProxyClock = .real, face: ServerFace = .asIs,
         spill: SpillLocation = .memoryOnly, body: @Sendable (NetFixture) async throws -> Result
     ) async throws -> Result {
         try await ScenarioAudit.scope {
-            try await ScenarioServer.with(configuration, proxyClock: proxyClock) { server, proxy in
-                try await run(server: server, proxy: proxy, spill: spill, body: body)
+            try await ScenarioServer.with(configuration, proxyClock: proxyClock, face: face) { server, proxy in
+                try await run(server: server, proxy: proxy, face: face, spill: spill, body: body)
             }
         }
     }
 
     /// Registers alice, builds the coordinator and runs `body` while the coordinator follows the network feed.
     private static func run<Result: Sendable>(
-        server: ScenarioServer, proxy: FaultProxy, spill: SpillLocation, body: @Sendable (NetFixture) async throws -> Result
+        server: ScenarioServer, proxy: FaultProxy, face: ServerFace, spill: SpillLocation, body: @Sendable (NetFixture) async throws -> Result
     ) async throws -> Result {
         let account = try AccountKey("00112233445566778899aabbccddeeff")
         if case .accounts(let paths, _) = spill {
@@ -66,7 +68,7 @@ struct NetFixture: Sendable {
                 transport: URLSessionTransport(appVersion: "test"), time: clocks.timeSource, spill: spill))
         let network = NetworkFeed()
         let fixture = NetFixture(
-            server: server, proxy: proxy, alice: alice, clocks: clocks, coordinator: coordinator, account: account,
+            server: server, proxy: proxy, face: face, alice: alice, clocks: clocks, coordinator: coordinator, account: account,
             network: network)
         let follow = clocks.activity.root("net.follow") { await coordinator.follow(network.observations) }
         let result: Swift.Result<Result, any Error>

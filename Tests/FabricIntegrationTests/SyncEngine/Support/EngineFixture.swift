@@ -31,15 +31,15 @@ struct EngineFixture: Sendable {
     /// The store's sealing key.
     let keys: TestSealingKey
 
-    /// Runs `body` against a fresh server and store.
+    /// Runs `body` against a fresh server and store, the proxy showing the server to Fabric as `face`.
     ///
     /// Scenarios run side by side with every other test of the process: crash points are armed only in the scope of
     /// the task that arms them (`CrashPoints.withRules`), so no engine of another test ever reaches them.
     static func with(
-        proxyClock: ProxyClock = .real, spill: SpillHandling = .memoryOnly,
+        proxyClock: ProxyClock = .real, face: ServerFace = .asIs, spill: SpillHandling = .memoryOnly,
         schema: EngineSchema = .syncAndCrypto, body: @Sendable (EngineFixture) async throws -> Void
     ) async throws {
-        try await NetFixture.with(proxyClock: proxyClock, spill: try spill.location()) { net in
+        try await NetFixture.with(proxyClock: proxyClock, face: face, spill: try spill.location()) { net in
             let fixture = try Self.make(net: net, root: try spill.root(), schema: schema)
             try await body(fixture)
         }
