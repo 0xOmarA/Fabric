@@ -22,6 +22,8 @@ internal import FabricWork
 /// | One own device accepts a fan-out request | the others get `m.accepted` |
 /// | User declines | `m.user` to every device asked |
 /// | A start to accept (a request-less one the user accepts, or one received in `ready`), the user's SAS start or QR scan, or the peer's `m.reciprocate.v1`, its peer device not listed while a query of its user's list is due | the step is held until that query is answered |
+/// | A `ready` from a device the store does not list | the peer's list is marked due, as a received request marks it |
+/// | The code a ready flow shows, a key its mode needs not stored | no code (never mode 0x02 from a device that trusts the master key); built when a query of the peer's list is answered with the key |
 /// | Starting SAS | needs a user action on this side (`startSas`, `accept`); never automatic |
 ///
 /// Unknown flow IDs and request age are decided before a flow exists (`VerificationService`).
