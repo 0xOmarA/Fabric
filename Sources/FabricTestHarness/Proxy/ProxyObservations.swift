@@ -130,6 +130,9 @@ package struct ProxyPending: Sendable, Equatable {
     /// Open requests parked on what only the test ends: a sleep on the virtual clock, a hold, a black hole, a freeze.
     /// A request waiting for its server, reading its body or writing its answer is open but not parked.
     package let parked: Int
+    /// Open requests whose client closed its connection: the listener still handles each until what holds it ends,
+    /// but no client has it in flight any more, so a settle compares a host's exchanges with `inFlight` less these.
+    package let abandoned: Int
     /// How far the earliest sleeper on the virtual clock is from now; `nil` when nothing sleeps (always on a real
     /// clock), so a test advances exactly to the next thing that happens.
     package let nextDeadline: Duration?

@@ -148,12 +148,16 @@ package enum HostClockKind: Sendable, Equatable {
 }
 
 /// What a listener's `pending` and `await_parked` answers say that a `Timeline` compares: how many requests are open,
-/// how many of them are parked, how many it received since it opened, and its first sleeper.
+/// how many of them are parked, how many of them their client gave up, how many it received since it opened, and its
+/// first sleeper.
 package struct ListenerReading: Sendable, Equatable {
     /// Requests received and not yet fully written back.
     package let open: Int
     /// Open requests parked on what only the test ends (the virtual clock, a hold, a black hole, a freeze).
     package let parked: Int
+    /// Open requests whose client closed its connection: a host that cancelled a parked long poll (a yield does) no
+    /// longer counts it, while the listener holds it until its own timer ends it.
+    package let abandoned: Int
     /// Requests received so far (the log's next index): a request that arrived and finished between two readings
     /// leaves `open` as it was but moves this.
     package let received: Int
@@ -161,16 +165,24 @@ package struct ListenerReading: Sendable, Equatable {
     package let nextDeadline: Duration?
 
     /// A reading from its parts.
-    package init(open: Int, parked: Int, received: Int, nextDeadline: Duration?) {
+    package init(open: Int, parked: Int, abandoned: Int, received: Int, nextDeadline: Duration?) {
         self.open = open
         self.parked = parked
+        self.abandoned = abandoned
         self.received = received
         self.nextDeadline = nextDeadline
     }
 
     /// The reading of a listener's pending state.
     package init(_ pending: ProxyPending) {
-        self.init(open: pending.inFlight, parked: pending.parked, received: pending.received, nextDeadline: pending.nextDeadline)
+        self.init(
+            open: pending.inFlight, parked: pending.parked, abandoned: pending.abandoned, received: pending.received,
+            nextDeadline: pending.nextDeadline)
+    }
+
+    /// The open requests a client still has in flight: what a settled host's exchanges on the wire must equal.
+    package var connected: Int {
+        open - abandoned
     }
 }
 

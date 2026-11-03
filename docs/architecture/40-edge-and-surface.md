@@ -4858,13 +4858,16 @@ before the handler returns) and, among them, its **parked** ones: waiting on
 what only the test ends (a sleep on the virtual clock until its deadline comes,
 a hold until it is released, a frozen request until the thaw, a black hole), so
 right after an advance or a release the requests it woke count as open and not
-parked. `pending()` reports both with the virtual clock's next deadline and
+parked. An open request whose client closed its connection is **abandoned**:
+the handler is never cancelled (a forwarded request still reaches the server),
+so it stays open, and parked while what parks it lasts, until that ends it.
+`pending()` reports the three with the virtual clock's next deadline and
 the count of requests received since the listener opened (its log's next
 index, `received`: a request that arrived and finished between two readings
 leaves `open` as it was but moves it), and
 the test waits on the proxy's own answers, never by polling:
 `awaitPending(measure, count)` (holds, holds of a name, sleepers, black holes,
-open, parked, finishing; at least or exactly n), `awaitParked` (every open
+open, parked, abandoned, finishing; at least or exactly n), `awaitParked` (every open
 request parked, optionally exactly n of them: the proxy's half of ProcessRig's
 settle, docs/TESTING.md 2) and `finishedLog` (`await_finished` on the picked
 entries' indices; while it waits for entries in flight it counts as finishing,
@@ -5473,14 +5476,17 @@ the host goes through (`--homeserver`). One `Timeline`
 (`Sources/FabricTestHarness/Time`) holds the hosts and their listeners:
 
 - `settle()` repeats rounds until one shows every running host settled with
-  exactly as many exchanges in flight as its listener holds open, every one of
-  them parked (`await_parked`), the listener's `open`, `parked` and `received`
-  unchanged across the round, and no signal a host posted (its `signal`
+  exactly as many exchanges in flight as its listener holds open and not
+  abandoned, every open one parked (`await_parked`), the listener's `open`,
+  `parked`, `abandoned` and `received` unchanged across the round, and no signal a host posted (its `signal`
   events) left to deliver to the other hosts of its root (`signal` lines). A
   request on its way to the listener or an answer on its way to the host makes
   the two sides disagree; either ends without a clock moving, so the next round
   reads both again, and an answer tuwunel gives a parked long poll between two
-  advances is consumed before any clock moves.
+  advances is consumed before any clock moves. A parked request its host
+  cancelled (a yield cancels a byte-less long poll) counts on
+  neither side: the host no longer has it on the wire and the listener counts
+  it abandoned until its own timer ends it, so the handover settles at once.
 - `advance(by:)` steps to each earliest deadline among the running hosts and
   their listeners: the hosts move to one millisecond before the step's instant,
   the listeners to it (the server's timers there run first, and their answers

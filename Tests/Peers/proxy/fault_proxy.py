@@ -36,7 +36,10 @@ hole, a frozen listener). A request waiting for its upstream, reading its body o
 parked. ``await_parked`` answers once every open request is parked, which is when nothing more happens at the proxy
 until the test moves the clock or releases something (the settle condition of ProcessRig, docs/TESTING.md 2). The
 pending state also carries ``received``, the log's next index: a request that arrived and finished between two
-readings leaves ``open`` as it was but moves it, so the timeline that compares two readings sees it.
+readings leaves ``open`` as it was but moves it, so the timeline that compares two readings sees it. ``abandoned``
+counts the open requests whose client closed its connection: a parked request stays open and parked until what parks
+it ends (the handlers are never cancelled, so a forwarded request still reaches the server as it would), but its
+client no longer has it in flight, and the timeline compares a host's exchanges with the open requests less these.
 
 **Tenant guard.** A listener opened for a tenant refuses, with 500 and the ``foreign_token`` counter, a request
 carrying an access token another tenant claimed (``claim_tokens``, or learned from a login, registration or refresh
@@ -91,7 +94,7 @@ DELIVERY_GRACE_SECONDS = 0.3
 THROTTLE_STEP_SECONDS = 0.1
 TOKEN_ISSUING_PATH = re.compile(r"^/_matrix/client/(r0|v3)/(login|register|refresh)$")
 FOREIGN_TOKEN = {"errcode": "M_UNKNOWN", "error": "fault proxy: the access token belongs to another tenant"}
-PENDING_MEASURES = ("holds", "waiting", "black_holes", "open", "parked", "finishing")
+PENDING_MEASURES = ("holds", "waiting", "black_holes", "open", "parked", "abandoned", "finishing")
 # A stray request (not the test's own) is answered 421 and its connection closed.
 MISDIRECTED_HEADERS = {"Connection": "close"}
 # How a listener's /sync long polls end (see the module documentation).
@@ -206,6 +209,9 @@ class Listener:
         self.black_holes = 0
         # Requests received and not yet fully written back; kept apart from the counters, which a test may reset.
         self.open = 0
+        # The connection of each open request, mapped to whether its client closed it (``abandoned``). A connection
+        # carries one request at a time, so the connection names the request.
+        self._connections = {}
         # The parks other than clock sleeps, each with the test that tells whether it still holds its request.
         self._parks = {}
         # ``await_finished`` commands waiting for entries still in flight: a test makes an entry finish only once the
@@ -244,7 +250,27 @@ class Listener:
         # handler and awaits its end before the runner shuts down.
         self.runner = web.AppRunner(application, handler_cancellation=False, access_log=None, shutdown_timeout=0)
         await self.runner.setup()
+        self._watch_connections(self.runner.server)
         await self._listen(port)
+
+    def _watch_connections(self, server):
+        """Marks an open request abandoned when its client closes the connection. aiohttp tells its server of every
+        lost connection (``Server.connection_lost``) and, with ``handler_cancellation=False``, nothing else: the handler
+        goes on. The watch wraps that call on this listener's server only."""
+        lost = server.connection_lost
+
+        def connection_lost(handler, exc=None):
+            lost(handler, exc)
+            if handler in self._connections:
+                self._connections[handler] = True
+                self.changes.notify()
+
+        server.connection_lost = connection_lost
+
+    @property
+    def abandoned(self):
+        """The open requests whose client closed its connection."""
+        return sum(1 for closed in self._connections.values() if closed)
 
     async def _listen(self, port):
         # SO_REUSEPORT lets ``refuse`` take the port with its holder while this socket still listens, and ``accept``
@@ -352,6 +378,8 @@ class Listener:
             return self.open
         if measure == "parked":
             return self.parked
+        if measure == "abandoned":
+            return self.abandoned
         if measure == "finishing":
             return self.finishing
         raise RuleError(f"unknown pending measure {measure!r}; known: {', '.join(PENDING_MEASURES)}")
@@ -363,6 +391,7 @@ class Listener:
             "black_holes": self.black_holes,
             "open": self.open,
             "parked": self.parked,
+            "abandoned": self.abandoned,
             "next_deadline_milliseconds": self.clock.next_deadline(),
             "frozen": self.frozen is not None,
             "finishing": self.finishing,
@@ -412,6 +441,8 @@ class Listener:
             body = await request.read()
             entry = self.counters.begin(context, len(body))
             self.open += 1
+            # A connection lost while the body was read is already gone: aiohttp cleared its transport.
+            self._connections[request.protocol] = request.transport is None
             self.changes.notify()
             await self._gate()
             if self.threepid is not None:
@@ -423,6 +454,7 @@ class Listener:
             if entry is not None:
                 self.counters.end(entry)
                 self.open -= 1
+                self._connections.pop(request.protocol, None)
             self.tasks.discard(task)
             self.changes.notify()
 
@@ -1061,7 +1093,7 @@ class ControlLoop:
 
     async def cmd_await_pending(self, listener, args):
         """Answers the pending state once ``measure`` (holds, optionally of one ``name``; waiting; black_holes; open;
-        parked; finishing) is ``at_least`` or ``equals`` a count."""
+        parked; abandoned; finishing) is ``at_least`` or ``equals`` a count."""
         measure = args.get("measure")
         name = args.get("name")
         listener.measure(measure, name)

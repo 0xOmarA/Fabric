@@ -172,7 +172,13 @@ private struct ScriptedHostState {
 
 /// A listener of a `Timeline` self-test: a virtual clock with sleepers at fixed instants, and readings a script gives one
 /// per `await_parked` and one per `pending` (the last one repeating).
+///
+/// It answers at most `maximumParkedReads` `await_parked` calls and fails the next: a timeline that kept settling against
+/// a script that does not change would otherwise never return, and a self-test should fail instead.
 final class ScriptedListener: TimelineListener {
+    /// The most `await_parked` calls a scripted listener answers; no self-test's settles take more rounds.
+    static let maximumParkedReads = 100
+
     /// The listener's name in the log.
     let name: String
     /// Where its calls are recorded.
@@ -196,7 +202,10 @@ final class ScriptedListener: TimelineListener {
     /// Answers the next scripted parked reading.
     func parkedReading() async throws(HarnessFailure) -> ListenerReading {
         log.record("\(name).parked")
-        return state.withLock { state in
+        return try state.withLock { state throws(HarnessFailure) in
+            guard state.parkedCalls < Self.maximumParkedReads else {
+                throw .malformed(what: "\(name)'s await_parked", reason: "asked more than \(Self.maximumParkedReads) times: the settle never ends")
+            }
             state.parkedCalls += 1
             let counts = state.parked.count > 1 ? state.parked.removeFirst() : state.parked.first ?? ScriptedCounts()
             return state.reading(counts)
@@ -233,10 +242,13 @@ final class ScriptedListener: TimelineListener {
     }
 }
 
-/// One scripted reading of a listener: `open` requests, all parked, `received` so far.
+/// One scripted reading of a listener: `open` requests, all parked, `abandoned` of them by their clients, `received` so
+/// far.
 struct ScriptedCounts: Sendable {
     /// Open requests, every one parked.
     var open = 0
+    /// Open requests whose client closed its connection.
+    var abandoned = 0
     /// Requests received so far.
     var received = 0
 }
@@ -257,6 +269,6 @@ private struct ScriptedListenerState {
     /// The reading of `counts` now.
     func reading(_ counts: ScriptedCounts) -> ListenerReading {
         ListenerReading(
-            open: counts.open, parked: counts.open, received: counts.received, nextDeadline: deadlines.filter { $0 > now }.min().map { $0 - now })
+            open: counts.open, parked: counts.open, abandoned: counts.abandoned, received: counts.received, nextDeadline: deadlines.filter { $0 > now }.min().map { $0 - now })
     }
 }

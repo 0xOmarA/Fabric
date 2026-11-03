@@ -352,6 +352,7 @@ package struct FaultProxy: Sendable {
                 blackHoles: try result.decode(Int.self, at: "black_holes"),
                 inFlight: try result.decode(Int.self, at: "open"),
                 parked: try result.decode(Int.self, at: "parked"),
+                abandoned: try result.decode(Int.self, at: "abandoned"),
                 nextDeadline: try nullable(Int.self, at: "next_deadline_milliseconds", in: result).map { .milliseconds($0) },
                 frozen: try result.decode(Bool.self, at: "frozen") ? .frozen : .serving,
                 finishing: try result.decode(Int.self, at: "finishing"),
@@ -419,6 +420,8 @@ package enum PendingMeasure: Sendable, Equatable {
     case open
     /// Open requests parked on what only the test ends.
     case parked
+    /// Open requests whose client closed its connection.
+    case abandoned
     /// `finishedLog` calls the proxy holds until entries they picked finish.
     case finishing
 
@@ -431,6 +434,7 @@ package enum PendingMeasure: Sendable, Equatable {
         case .blackHoles: ["measure": "black_holes"]
         case .open: ["measure": "open"]
         case .parked: ["measure": "parked"]
+        case .abandoned: ["measure": "abandoned"]
         case .finishing: ["measure": "finishing"]
         }
     }

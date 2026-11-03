@@ -11,16 +11,20 @@
 /// is parked on its virtual clock (or a hold, a black hole, a freeze). Neither alone says the whole is still: a request
 /// can be on its way to the listener, or tuwunel's answer on its way to the host, while both sides look settled. So
 /// `settle()` repeats rounds until one shows, for every running host, that the exchanges its coordinator has on the
-/// wire are exactly the requests its listener holds parked, with the listener's reading unchanged across the round
-/// and no relayed signal left to deliver:
+/// wire are exactly the requests its listener holds parked for a client still connected, with the listener's reading
+/// unchanged across the round and no relayed signal left to deliver:
 ///
 /// ```
-/// round:  each running host's listener: await_parked            → open == parked == p, received r
+/// round:  each running host's listener: await_parked            → open == parked == p, abandoned a, received r
 ///         each running host: settle                             → exchangesInFlight e
 ///         deliver every signal posted since the last round      → any delivered: next round
-///         e != p for a host                                     → next round (a request or an answer in transit)
-///         each listener again: pending                          → (p, p, r) unchanged: settled; else next round
+///         e != p − a for a host                                 → next round (a request or an answer in transit)
+///         each listener again: pending                          → (p, p, a, r) unchanged: settled; else next round
 /// ```
+///
+/// A request its host cancelled while the listener held it parked (a yield cancels the parked long poll) is abandoned:
+/// the host no longer counts it, and the listener keeps it parked until its own clock or the server ends it, as a
+/// server ends a long poll whose client left. So it counts on neither side, and the host is settled without it.
 ///
 /// A request in transit counts at its host and not yet at its listener; an answer in transit has left the listener
 /// and still counts at its host. Either ends on its own without any clock moving, so the next round reads both sides
@@ -145,7 +149,7 @@ package actor Timeline {
         if try await relaySignals() {
             return .moved
         }
-        guard running.allSatisfy({ readings[$0]?.exchangesInFlight == parked[$0]?.open }) else {
+        guard running.allSatisfy({ readings[$0]?.exchangesInFlight == parked[$0]?.connected }) else {
             statistics.transits += 1
             return .moved
         }

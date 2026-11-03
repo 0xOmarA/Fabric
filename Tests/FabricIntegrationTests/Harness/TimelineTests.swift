@@ -65,6 +65,25 @@ import Testing
         #expect(await timeline.statistics.transits == 1)
     }
 
+    /// A long poll the host cancelled while its listener held it parked (a yield does) is no longer on the host's wire,
+    /// and the listener reports it open, parked and abandoned until its own timer ends it: the requests a client still
+    /// has open are what the host's exchanges match, so the first round settles.
+    @Test func settleLeavesOutAParkedRequestItsClientAbandoned() async throws {
+        // Arrange
+        let log = TimelineCallLog()
+        let host = ScriptedHost("agent", log: log, exchanges: [0])
+        let listener = ScriptedListener("agent-listener", log: log, parked: [ScriptedCounts(open: 1, abandoned: 1, received: 7)])
+        let timeline = Timeline()
+        _ = await timeline.join(host, through: listener)
+
+        // Act
+        try await timeline.settle()
+
+        // Assert
+        #expect(await timeline.statistics.rounds == 1)
+        #expect(await timeline.statistics.transits == 0)
+    }
+
     /// A signal a host posted reaches every other host of its root once, and no host of another root nor the poster;
     /// the hosts are settled again after the delivery.
     @Test func settleRelaysAPostedSignalToTheOtherHostsOfItsRootOnly() async throws {

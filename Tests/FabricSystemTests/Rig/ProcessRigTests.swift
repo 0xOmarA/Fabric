@@ -45,6 +45,37 @@ struct ProcessRigTests {
         }
     }
 
+    /// The plain handover from a running agent, its long poll parked at its listener: an app launched on the root asks
+    /// the agent to yield, the agent cancels the byte-less poll and lets the account go, and the app owns it with
+    /// exactly the next generation, all in one settle. The agent's listener still holds the cancelled poll open and
+    /// parked until its own timer ends it; it counts it abandoned, so the timeline does not wait for an exchange the
+    /// agent no longer has.
+    @Test func runningAgentHandsItsAccountOverWhileItsCancelledPollIsStillParked() async throws {
+        try await ProcessRig.with { rig in
+            // Arrange
+            let agent = try await rig.launch(.agent)
+            let account = try await rig.signIn("alice", through: agent)
+            let first = try await agent.waitForOwning(account.key)
+            try await rig.settle()
+            let polling = try await agent.listener.pending()
+
+            // Act
+            let app = try await rig.launch(.app)
+            try await rig.settle()
+            let next = try await app.waitForOwning(account.key, after: first)
+            let left = try await agent.listener.pending()
+
+            // Assert
+            #expect(polling.inFlight == 1)
+            #expect(polling.abandoned == 0)
+            #expect(next == first + 1)
+            #expect(left.inFlight == 1)
+            #expect(left.parked == 1)
+            #expect(left.abandoned == 1)
+            #expect(agent.ownership(of: account.key).compactMap(\.generation) == [first])
+        }
+    }
+
     /// The agent's long poll is parked at its listener when a peer sends a message to its room: tuwunel answers the
     /// poll at once, between two advances. The timeline settles the agent with that answer consumed before it moves any
     /// clock, so through the next minute every `/sync` ends at its listener's virtual timeout with a 200 (none is cut by
