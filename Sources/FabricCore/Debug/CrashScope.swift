@@ -20,9 +20,10 @@ internal import Synchronization
 /// cannot be armed in a scope, so a scoped test can never kill the test process.
 ///
 /// A scope can also be *abandoned* (`abandon()`), which is how an in-process rig member stands for a process that is
-/// gone: every later point fails, a point parked at a pause fails once it is let go, and every lock file the world's
+/// gone: every later point fails, a point parked at a pause fails once it is let go, every lock file the world's
 /// tasks hold (`hold(_:)`, debug builds) is released at that instant, as the kernel releases the locks of a process that
-/// died. A `halt` keeps its locks to the code's own failure path, since a crash matrix images the files instead.
+/// died, and the lock code gives back any lock a task of the world takes afterwards (`ENOLCK`), so a dead world never
+/// fences anyone. A `halt` keeps its locks to the code's own failure path, since a crash matrix images the files instead.
 ///
 /// ```swift
 /// try await CrashPoints.withRules([CrashScopeRule(name: "store.beforeCommit", match: .occurrence(2), action: .fail)], world: root) { scope in

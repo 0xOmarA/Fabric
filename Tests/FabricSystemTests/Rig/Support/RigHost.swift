@@ -200,19 +200,19 @@ final class RigHost: HostEndpoint {
         }
     }
 
-    /// Abandons the member: it stands for a process that died here (`sever()`), and its run is then brought to its end
-    /// on its own clocks (`bringToEnd()`), so the member leaves no task behind. Abandoning a member twice, or one whose
+    /// Abandons the member: it stands for a process that died here (`sever()`), and its run is then brought as far
+    /// towards its end as it can go on its own clocks (`bringToEnd(.leave)`). Abandoning a member twice, or one whose
     /// run ended, does nothing more.
     func abandon() async throws {
         sever()
-        try await bringToEnd()
+        try await bringToEnd(.leave)
     }
 
     /// The instant of the member's death. From here its crash world is dead (every later point fails, so no store of it
     /// commits again; the homeserver drops its calls and never delivers an answer to it; a point parked at a pause fails
     /// once let go), its lock files are released (`files.heldLocks` is 0, so another member takes `app.lock`,
     /// `agent.lock` and `owner.lock` at once), its signals reach no one and nothing reaches it, and its later lines are
-    /// dropped. Its tasks are still there until `bringToEnd()`.
+    /// dropped. Its tasks are still there until `bringToEnd(_:)`.
     func sever() {
         life.withLock { $0.phase = .abandoned }
         lines.end(.abandoned)
@@ -221,10 +221,15 @@ final class RigHost: HostEndpoint {
     }
 
     /// Ends a severed member's run: it is asked to stop inside its dead world, as `SIGTERM` asks (an agent then ends at
-    /// most `agentStopBound` later even while an account stands by on `app.lock`), and its clocks, which nothing else
-    /// reads, advance from deadline to deadline until the run returned. Fails when the run has no deadline left and has
-    /// not ended, or still schedules work after `abandonSteps` steps. Nothing to do for a run that already ended.
-    func bringToEnd() async throws {
+    /// most `agentStopBound` later), and its clocks, which nothing else reads, advance from deadline to deadline.
+    ///
+    /// Some of its tasks may be parked at an external wait that only another member ends: an agent standing by on
+    /// `app.lock` blocks in `flock` until the app lets go, and its run returns only after that. With `.leave` the call
+    /// returns once nothing is left but such waits (the tasks are inert in the dead world, and the rig's teardown ends
+    /// them); with `.await`, which the teardown uses once every member is severed and the server is shut down, it waits
+    /// for each of them, event-driven (`Activity.idle()`), until the run returned. Fails when the run has neither a
+    /// deadline nor an outside wait left and has not ended, or still schedules work after `abandonSteps` steps.
+    func bringToEnd(_ outsideWaits: OutsideWaits) async throws {
         let stop = life.withLock { life -> Bool in
             guard !life.stopping, life.ran == nil else {
                 return false
@@ -242,16 +247,28 @@ final class RigHost: HostEndpoint {
             }
         }
         for _ in 0..<Self.abandonSteps {
-            await time.settle()
-            if life.withLock({ $0.ran != nil }) {
+            switch outsideWaits {
+            case .await: _ = await time.activity.idle()
+            case .leave: await time.settle()
+            }
+            if hasRunEnded {
                 return
             }
-            guard let deadline = time.nextDeadline else {
-                throw RigFailure.abandonedMemberDidNotEnd(member: name, report: String(describing: time.report))
+            if let deadline = time.nextDeadline {
+                await time.advance(by: deadline.after)
+                continue
             }
-            await time.advance(by: deadline.after)
+            if case .leave = outsideWaits, let external = time.activity.snapshot?.external, !external.isEmpty {
+                return
+            }
+            throw RigFailure.abandonedMemberDidNotEnd(member: name, report: String(describing: time.report))
         }
         throw RigFailure.abandonedMemberDidNotEnd(member: name, report: String(describing: time.report))
+    }
+
+    /// Whether the member's run returned.
+    var hasRunEnded: Bool {
+        life.withLock { $0.ran != nil }
     }
 
     /// Returns once the member's tasks are quiescent: each has reached a tracked wait or ended.
@@ -364,6 +381,14 @@ enum RigFailure: Error, Equatable {
     case launchFailed(role: String, reason: String)
     /// A member runs on the system clocks, which a rig cannot move.
     case systemClocks(member: String)
+}
+
+/// What `RigHost.bringToEnd(_:)` does with tasks parked at an external wait that only another member ends.
+enum OutsideWaits: Sendable, Equatable {
+    /// Leave them parked: the member is dead, so they are inert, and the rig's teardown ends them.
+    case leave
+    /// Wait for each to end: every member is severed and the server shut down, so each one does.
+    case await
 }
 
 /// Where a member is in its life.

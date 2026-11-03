@@ -36,4 +36,26 @@ struct WorldRoleLockTests {
         #expect(!held.isHeldInWorld)
         #expect(successor.isHeldInWorld)
     }
+
+    /// A task of a world that was already abandoned takes no role lock (`ENOLCK`, the lock given back at once), so the
+    /// next agent outside the world takes it.
+    @Test func agentLockAttemptInAnAbandonedWorldIsRefused() async throws {
+        // Arrange
+        let root = try TestScratch.newFolder(named: "world-dead-role-lock")
+        let paths = FabricPaths(root: root)
+        let scope = CrashScope(world: root)
+        scope.abandon()
+
+        // Act
+        let dead = await CrashPoints.withScope(scope) { await RoleLock.acquireAgent(paths) }
+        let next = await RoleLock.acquireAgent(paths)
+
+        // Assert
+        guard case .failed(let code) = dead, case .acquired(let successor) = next else {
+            Issue.record("expected the dead world refused and the next agent to acquire")
+            return
+        }
+        #expect(code == ENOLCK)
+        #expect(successor.isHeldInWorld)
+    }
 }

@@ -150,6 +150,14 @@ package enum RoleLock {
                 return .failed(failure)
             }
         }
+        #if DEBUG
+            /* A task of an abandoned crash world (an in-process rig member standing for a process that died,
+               `CrashScope.abandon()`) takes no lock: a dead process holds nothing, so the lock goes back at once. */
+            if CrashPoints.scope?.life == .abandoned {
+                unlock(handle)
+                return .failed(ENOLCK)
+            }
+        #endif
         return .locked(handle)
     }
 

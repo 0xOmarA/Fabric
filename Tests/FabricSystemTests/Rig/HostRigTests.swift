@@ -80,7 +80,7 @@ struct HostRigTests {
             let heldAfter = app.files.heldLocks
             let ownerLock = RoleLock.probeOwnerLock(of: store)
             let appLock = RoleLock.isAppRunning(paths)
-            try await app.bringToEnd()
+            try await app.bringToEnd(.leave)
             let successor = try await rig.launch(.app)
             let next = try await successor.waitForOwning(account.key, after: first)
 

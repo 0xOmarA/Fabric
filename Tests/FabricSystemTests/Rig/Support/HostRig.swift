@@ -149,23 +149,24 @@ final class HostRig: Sendable {
         directory.members
     }
 
-    /// Abandons every member still running, shuts the server down and forgets the members; the first failure, if any.
+    /// Severs every member still running, shuts the server down (every parked request fails, so no member waits on it),
+    /// brings every member's run to its end, outside waits included, and forgets the members; the first failure, if any.
+    /// Every member dies before any run is ended, so no run's end waits on a lock another member still holds (an agent
+    /// standing by on the app's `app.lock`).
     private func tearDown() async -> (any Error)? {
         var failure: (any Error)?
-        let members = directory.members.filter { $0.ending == nil }
-        /* Every member dies first, so no run's end waits on a lock another member still holds (an agent standing by on
-           the app's `app.lock`); then each run is brought to its end. */
-        for member in members {
+        let members = directory.members
+        for member in members where member.ending == nil {
             member.sever()
         }
-        for member in members {
+        server.shutDown()
+        for member in members where !member.hasRunEnded {
             do {
-                try await member.bringToEnd()
+                try await member.bringToEnd(.await)
             } catch {
                 failure = failure ?? error
             }
         }
-        server.shutDown()
         directory.clear()
         return failure
     }
