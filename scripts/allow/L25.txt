@@ -2,11 +2,12 @@
 # section 3). One entry per line, `path[:symbol]  # tag: reason`. The tag is `store:<kind>` for a store kind's one real
 # kill (a `StoreFileKind` case; at most one entry per kind), `harness:` for the lifeline and process-controller
 # self-tests, or `tooling:` for the runner's stand-in tests. Every other crash test halts a crash world in process.
+Tests/FabricIntegrationTests/Crash/RealKillParityTests.swift:agentStatusRealKillMatchesTheInProcessHalt  # store:agentStatus: agent.sqlite's one SIGKILL, the parity check of its in-process halts (CR-W13-46)
 Tests/FabricIntegrationTests/Crash/RealKillParityTests.swift:inboxRealKillMatchesTheInProcessHalt  # store:inbox: the inbox's one SIGKILL, the parity check of its in-process halts and BB-A11 (CR-W13-46)
 Tests/FabricIntegrationTests/Crash/RealKillParityTests.swift:registryRealKillMatchesTheInProcessHalt  # store:registry: the registry's one SIGKILL, the parity check of its in-process halts (CR-W13-46)
-Tests/FabricIntegrationTests/Crash/RealKillParityTests.swift:agentStatusRealKillMatchesTheInProcessHalt  # store:agentStatus: agent.sqlite's one SIGKILL, the parity check of its in-process halts (CR-W13-46)
-Tests/FabricIntegrationTests/Harness/LifelineTests.swift:crashedTestLeavesNoServerOrPeer  # harness: the lifeline's one real kill: an exit-test child that started a server and peers kills itself, and every process it started exits (ES 1.13.1)
-Tests/FabricIntegrationTests/Harness/LifelineSupport.swift:killItselfNow  # harness: the SIGKILL the lifeline's real-kill child sends itself
 Tests/FabricIntegrationTests/Harness/JSONLinePeerTests.swift:commandToAPeerThatIsEndingFailsWithItsExit  # harness: a peer killed before a command, the end JSONLinePeer.send must report as the peer's exit
-Tests/FabricIntegrationTests/Harness/ProcessControllerTests.swift:stoppedProcessKeepsItsInputUntilResumedAndKillEndsItWithSigkill  # harness: ProcessController.kill's own self-test
+Tests/FabricIntegrationTests/Harness/LifelineSupport.swift:killItselfNow  # harness: the SIGKILL the lifeline's real-kill child sends itself
+Tests/FabricIntegrationTests/Harness/LifelineTests.swift:crashedTestLeavesNoServerOrPeer  # harness: the lifeline's one real kill: an exit-test child that started a server and peers kills itself, and every process it started exits (ES 1.13.1)
 Tests/FabricIntegrationTests/Harness/ProcessControllerTests.swift:repeatedFreezesAreEachAwaitedUntilTheKernelReportsThem  # harness: ends the frozen child of ProcessController's self-test
+Tests/FabricIntegrationTests/Harness/ProcessControllerTests.swift:stoppedProcessKeepsItsInputUntilResumedAndKillEndsItWithSigkill  # harness: ProcessController.kill's own self-test
+Tests/FabricSystemTests/Backbone/RealKillPerStoreSystemTests.swift:accountStoreKilledBetweenSegmentsHandsOverWithTheNextGeneration  # store:accountStore: the account store's one SIGKILL, a host killed between two segments of a catch-up during a handover (BB-A2, CR-W13-120)

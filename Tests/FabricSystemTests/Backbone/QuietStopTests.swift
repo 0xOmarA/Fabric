@@ -4,34 +4,77 @@ import FabricTestHarness
 import FabricTestScratch
 import FabricTestScratchTesting
 import Foundation
+import Synchronization
 import Testing
 
 /// `QuietStop`, which BB-A2 and PN-S34 freeze an owner with before another host of the root starts: a process frozen
 /// inside a write transaction would make that host's first transaction (or its startup's open of `agent.sqlite`) end
 /// `busy`, so the stop must never leave a lock holder frozen. The holder here is the system's `sqlite3`, a process that
 /// takes and lets go of a database's write lock exactly when the test says and reports each step on its standard output,
-/// which the test waits for; so the outcome does not depend on when `SIGSTOP` lands, and nothing waits on time.
+/// which the test waits for; so the outcome does not depend on when `SIGSTOP` lands, and nothing waits on time (the stop
+/// itself waits for a held database in a `sqlite3` of its own, which returns when the holder lets go).
 @Suite(.scratchDirectory)
 struct QuietStopTests {
-    /// A process stopped inside its write transaction is never left frozen: the stop refuses, naming it, and the process
-    /// runs again and still holds the lock (a plain `SIGSTOP` would leave it frozen inside the transaction).
-    @Test func holderStoppedInsideItsWriteTransactionIsResumedAndRefused() async throws {
+    /// A process stopped inside its write transaction is never left frozen: the stop finds the lock held, lets the
+    /// process run again (it is running when the stop says so), waits until it lets go of the lock, and then freezes
+    /// it, with every lock free while it is stopped.
+    @Test func holderInsideItsWriteTransactionRunsOnAndIsFrozenOnceItLetsGo() async throws {
         // Arrange
         let folder = try TestScratch.newFolder(named: "quiet-stop-kept")
         let holder = try await WriteLockHolder.start(in: folder)
         try await holder.take()
         let locks = HostLocks(databases: [holder.database], fileLocks: [folder.appending(path: "app.lock", directoryHint: .notDirectory)])
+        let (found, finding) = AsyncStream<String>.makeStream()
 
         // Act
-        let stop = await StopAttempt.run { try await QuietStop.stop(holder.controller, holdingNone: locks) }
+        let stopping = Task {
+            await StopAttempt.run {
+                try await QuietStop.stop(holder.controller, holdingNone: locks, folder: folder) { finding.yield($0.lastPathComponent) }
+            }
+        }
+        let firstHeld = await found.first { _ in true }
+        let statusWhileHeld = ProcessStatus.of(holder.controller.process.processIdentifier)
+        try await holder.letGo()
+        let stop = await stopping.value
         let status = ProcessStatus.of(holder.controller.process.processIdentifier)
-        let stillHeld = try DatabaseWriteLock.writeIsRefused(holder.database)
+        let freeWhileFrozen = try QuietStop.noneHeld(locks)
         try await holder.end()
 
         // Assert
-        #expect(stop == .refused(.holdsLock("sqlite3-holder")))
+        #expect(firstHeld == "held.sqlite")
+        #expect(statusWhileHeld == .running)
+        #expect(stop == .stopped)
+        #expect(status == .stopped)
+        #expect(freeWhileFrozen)
+    }
+
+    /// A process found holding a lock file at every stop is left running: after its attempts the stop refuses, naming
+    /// the process and the file, and the process runs (here the lock is the test's own `flock`, which never ends).
+    @Test func holderOfALockFileAtEveryStopIsLeftRunningAndRefused() async throws {
+        // Arrange
+        let folder = try TestScratch.newFolder(named: "quiet-stop-file")
+        let holder = try await WriteLockHolder.start(in: folder)
+        let roleLock = folder.appending(path: "app.lock", directoryHint: .notDirectory)
+        try Data().write(to: roleLock)
+        let handle = try FileHandle(forReadingFrom: roleLock)
+        let locked = flock(handle.fileDescriptor, LOCK_EX | LOCK_NB) == 0
+        let locks = HostLocks(databases: [holder.database], fileLocks: [roleLock])
+        let held = Mutex(0)
+
+        // Act
+        let stop = await StopAttempt.run {
+            try await QuietStop.stop(holder.controller, holdingNone: locks, folder: folder, attempts: 3) { _ in held.withLock { $0 += 1 } }
+        }
+        let status = ProcessStatus.of(holder.controller.process.processIdentifier)
+        flock(handle.fileDescriptor, LOCK_UN)
+        try handle.close()
+        try await holder.end()
+
+        // Assert
+        #expect(locked)
+        #expect(stop == .refused(.holdsLock("sqlite3-holder", "app.lock")))
+        #expect(held.withLock { $0 } == 3)
         #expect(status == .running)
-        #expect(stillHeld)
     }
 
     /// A process that let go of the write lock is frozen: the stop returns with the process stopped and every lock free
@@ -46,7 +89,7 @@ struct QuietStopTests {
         let locks = HostLocks(databases: [holder.database], fileLocks: [folder.appending(path: "app.lock", directoryHint: .notDirectory)])
 
         // Act
-        let stop = await StopAttempt.run { try await QuietStop.stop(holder.controller, holdingNone: locks) }
+        let stop = await StopAttempt.run { try await QuietStop.stop(holder.controller, holdingNone: locks, folder: folder) }
         let status = ProcessStatus.of(holder.controller.process.processIdentifier)
         let freeWhileFrozen = try QuietStop.noneHeld(locks)
         try await holder.end()

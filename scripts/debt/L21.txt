@@ -199,8 +199,6 @@ Tests/FabricInteropTests/Encryption/EncryptionServiceInteropTests.swift:encryptW
 Tests/FabricInteropTests/Encryption/EncryptionServiceInteropTests.swift:everyContentTypeUsesTheSameDecision  # I-SEND-DOCS: per-test time limit; the watchdog is the hang guard
 Tests/FabricInteropTests/Encryption/EncryptionServiceInteropTests.swift:retiringMarkRefusesPreparedSessionWhateverTheTrigger  # I-SEND-DOCS: per-test time limit; the watchdog is the hang guard
 Tests/FabricInteropTests/IdentityGate/BootChangeContainmentInteropTests.swift:bootChangeRetiresSessionOfSendPreparedBeforeSnapshot  # I-SEND-DOCS: per-test time limit; the watchdog is the hang guard
-Tests/FabricSystemTests/AgentRole/AgentAllocatorModeTests.swift:MallocSpaceEfficient  # S-REAL-PROCESS: allocator mode of a footprint reading
-Tests/FabricSystemTests/AgentRole/AgentAllocatorModeTests.swift:freedMemoryLeavesTheFootprintOnlyInTheSpaceEfficientMode  # S-REAL-PROCESS: per-test time limit; the watchdog is the hang guard
 Tests/FabricSystemTests/Backbone/CommandKindsSystemTests.swift:unknownCommandKindWaitsInInboxAndRunsAfterUpdate  # S-PORT-REST: per-test time limit; the watchdog is the hang guard
 Tests/FabricSystemTests/Backbone/HandoverBudgetTests.swift:killedOwnerIsReplacedWithinOneSecond  # P-LATENCY-UI: per-test time limit; the watchdog is the hang guard
 Tests/FabricSystemTests/Backbone/HandoverCryptoSystemTests.swift:agentReceivedOlmSessionUsedByAppAfterHandover  # S-HANDOVER: per-test time limit; the watchdog is the hang guard
@@ -216,9 +214,6 @@ Tests/FabricSystemTests/Backbone/IdentityCustodySystemTests.swift:sameBootDirect
 Tests/FabricSystemTests/Backbone/KeyDeliverySystemTests.swift:handoverDuringHeldClaimSendsDecryptableEvent  # CR-CRYPTO: per-test time limit; the watchdog is the hang guard
 Tests/FabricSystemTests/Backbone/ProxyOracleSystemTests.swift:keysFirstRewriteMovesTheNamedSectionsToTheFrontOfASyncBody  # S-PORT-REST: per-test time limit; the watchdog is the hang guard
 Tests/FabricSystemTests/Backbone/ProxyOracleSystemTests.swift:throttledBodyCutByItsClientLogsOnlyTheBytesSent  # S-PORT-REST: per-test time limit; the watchdog is the hang guard
-Tests/FabricSystemTests/Backbone/QuietStopTests.swift:holderIsFrozenOnlyAfterItReleasesTheWriteLock  # S-REAL-PROCESS: per-test time limit; the watchdog is the hang guard
-Tests/FabricSystemTests/Backbone/QuietStopTests.swift:holderTakesTheWriteLockOnceAnotherWriterLetsGo  # S-REAL-PROCESS: per-test time limit; the watchdog is the hang guard
-Tests/FabricSystemTests/Backbone/QuietStopTests.swift:holderThatKeepsTheWriteLockIsNeverLeftFrozen  # S-REAL-PROCESS: per-test time limit; the watchdog is the hang guard
 Tests/FabricSystemTests/Backbone/ResumableWorkSystemTests.swift:bootstrapChunkInterruptedByAcquisitionReRunsFromPending  # S-PORT-REST: per-test time limit; the watchdog is the hang guard
 Tests/FabricSystemTests/CreationRecovery/CreationRecoverySystemTests.swift:aHalfCreatedAccountIsFinishedOrUndoneAtTheNextLaunch  # CR-LIFECYCLE: per-test time limit; the watchdog is the hang guard
 Tests/FabricSystemTests/CreationRecovery/CreationRecoverySystemTests.swift:aLaunchRecoveryLeavesASignInHeldAfterItsBinding  # CR-LIFECYCLE: per-test time limit; the watchdog is the hang guard

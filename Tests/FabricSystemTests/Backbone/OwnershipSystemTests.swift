@@ -62,8 +62,8 @@ struct OwnershipSystemTests {
     /// BB-A3: the agent owns the account, its long poll parked at its listener, and does not yield when asked
     /// (`--ignore-yields`, so it neither handles the app's signal nor yields at its own boundaries). The account's
     /// `owner.lock` is unlinked and created anew under it; an app launched on the root takes the new file's lock at
-    /// once and commits the next generation. A message bob then sends answers the agent's poll, and the agent's commit
-    /// of it is fenced: its lease ends as `fenced`. The app stores the message once, and the store's ownership row names
+    /// once and commits the next generation. A message bob then sends answers both hosts' parked polls; once the rig
+    /// settled with both answers consumed, the agent's commit of it was fenced: its lease ended as `fenced`. The app stores the message once, and the store's ownership row names
     /// the app's generation and pid.
     @Test func replacedLockFileFencesTheStaleOwnerOnManualTime() async throws {
         try await ProcessRig.with { rig in
@@ -83,9 +83,10 @@ struct OwnershipSystemTests {
             let app = try await rig.launch(.app)
             try await rig.settle()
             let fresh = try await app.waitForOwning(account.key)
+            let agentPoll = try await agent.parkedPoll()
             let appPoll = try await app.parkedPoll()
             let message = try await rig.post("after the lock was replaced", to: room, as: bob, transaction: "fence-1")
-            try await agent.waitForLeaseEnd(account.key, generation: stale)
+            try await agent.waitForAnswer(to: agentPoll)
             try await app.waitForAnswer(to: appPoll)
             try await rig.settle()
             let stored = try await app.eventStates([message], account: account.key)
@@ -94,6 +95,7 @@ struct OwnershipSystemTests {
             // Assert
             #expect(fresh == stale + 1)
             #expect(agent.yieldReasons(of: account.key) == ["fenced"])
+            #expect(agent.ownership(of: account.key).last?.state == "observing")
             #expect(stored.map(\.placements) == [1])
             #expect(row.generation == fresh)
             #expect(row.holderPid == Int64(app.pid))
