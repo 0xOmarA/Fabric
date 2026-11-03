@@ -1,8 +1,7 @@
-internal import CryptoKit
+internal import FabricCrypto
 internal import FabricCore
 package import FabricJSON
 package import FabricMCP
-package import FabricMCPRelay
 internal import FabricStore
 internal import FabricWork
 internal import Foundation
@@ -55,7 +54,7 @@ package enum CallIdentity: Sendable, Hashable {
     /// The client named the request.
     case request(ClientRequestID)
     /// The bridge's identity and the line's sequence number.
-    case line(RelayIdentity, LineSequence)
+    case line(LineIdentity)
 }
 
 /// How the gateway names commands (agent access 6.3).
@@ -64,16 +63,15 @@ enum CommandIdentity {
     /// the account, the tool and the call's identity. Every part is bound, so a request id reused on another account,
     /// tool or client names another command.
     static func command(
-        for identity: CallIdentity, client: ClientKey, account: AccountKey, tool: ToolName, key: SymmetricKey
+        for identity: CallIdentity, client: ClientKey, account: AccountKey, tool: ToolName, key: SecretBytes
     ) throws(ToolError) -> CommandID {
         let named: String
         switch identity {
         case .request(let id): named = "request|\(id.rawValue)"
-        case .line(let relay, let line): named = "line|\(HexBytes.text(Array(relay.bytes)))|\(line.value)"
+        case .line(let line): named = "line|\(HexBytes.text(line.bytes))"
         }
         let message = Array("fabric.agentAccess.command|\(client.hex)|\(account.rawValue)|\(tool.rawValue)|\(named)".utf8)
-        let code = HMAC<SHA256>.authenticationCode(for: message, using: key)
-        guard let id = try? CommandID(bytes: Array(Array(code).prefix(16))) else {
+        guard let id = try? CommandID(bytes: Array(HMACSHA256.tag(key: key, message: message).prefix(16))) else {
             throw .internalFault(FaultReference.logged("a command identity was not 16 bytes"))
         }
         return id
@@ -83,7 +81,7 @@ enum CommandIdentity {
     /// stripped before decoding, so `wait_seconds` and `client_request_id` never change it.
     static func digest(of input: JSONValue) throws(ToolError) -> ArgumentDigest {
         do {
-            return try ArgumentDigest(bytes: Array(SHA256.hash(data: input.encoded())))
+            return try ArgumentDigest(bytes: SHA256Digest.hash(input.encoded()))
         } catch {
             throw .internalFault(FaultReference.logged("an argument digest was not 32 bytes"))
         }

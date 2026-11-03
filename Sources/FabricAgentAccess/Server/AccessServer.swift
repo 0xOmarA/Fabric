@@ -113,7 +113,7 @@ package actor AccessServer: MCPHandler {
         // Steps 6 to 15; step 8 reads the facts that choose among exactly the accounts the listing names.
         let invocation = ToolInvocation(
             arguments: call.arguments, client: client, holding: holding, facts: facts, progress: call.progress, peer: call.peer,
-            line: .line(peer.relay, call.line), services: services)
+            line: .line(call.lineIdentity(on: peer)), services: services)
         return .complete(await tool.invoke(invocation))
     }
 

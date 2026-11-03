@@ -14,11 +14,16 @@ enum GetOperation: OperationTool {
             Input.init(operation:), Field("operation", \.operation, doc: "The operation handle a tool returned."))
     }
 
+    /// The wire name.
     static let name: ToolName = "get_operation"
+    /// The title.
     static let title: StaticString = "Get Operation"
+    /// What the model reads.
     static let description: ToolDescription =
         "Check an operation that send_message or another tool started: its state and, when it succeeded, its result. Operations stay readable for about 7 days."
+    /// Read Only: a client reads its own operations.
     static let scope = ScopeRule<Input>.read
+    /// Reads Fabric's own records.
     static let effect = ToolEffect.readsLocalState
 
     /// The operation's report now.

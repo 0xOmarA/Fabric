@@ -340,6 +340,7 @@ private enum FollowResult: Sendable {
     case deadline
 }
 
+/// Whom an operation belongs to.
 extension OperationRecord {
     /// Whether the command's origin names `client`.
     func belongs(to client: ClientKey) -> Bool {
@@ -350,6 +351,7 @@ extension OperationRecord {
     }
 }
 
+/// When a follow-up stops.
 extension KindStatus {
     /// Whether a follow-up stops here: a final status, or one that waits for the user, which an answer in the app
     /// moves on and a model learns from the report.

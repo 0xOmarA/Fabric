@@ -210,6 +210,7 @@ package protocol AccessDemandSink: Sendable {
     func publish(_ demanded: Set<AccountKey>) async
 }
 
+/// The operation rule of 2.4.
 extension KindStatus {
     /// Whether an operation in this status demands its account (2.4): queued, running, or waiting for anything but the
     /// user.

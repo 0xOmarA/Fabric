@@ -1,5 +1,5 @@
-package import CryptoKit
 package import FabricCore
+internal import FabricCrypto
 package import FabricJSON
 package import FabricMCP
 package import FabricStore
@@ -11,16 +11,16 @@ internal import Foundation
 /// store is refused.
 package struct AccountAccessKeys: Sendable {
     /// `fabric.agentAccess.token.v1`: page cursors and other sealed tokens.
-    package let token: SymmetricKey
+    package let token: SecretBytes
     /// `fabric.agentAccess.command.v1`: command identities from request ids and line identities.
-    package let command: SymmetricKey
+    package let command: SecretBytes
     /// The account store's identity.
     package let store: StoreID
 
     /// Keys derived from `input`, the account's sealing key as the composition reads it, for the store `store`.
-    package init(derivingFrom input: SymmetricKey, store: StoreID) {
-        token = HKDF<SHA256>.deriveKey(inputKeyMaterial: input, info: Array("fabric.agentAccess.token.v1".utf8), outputByteCount: 32)
-        command = HKDF<SHA256>.deriveKey(inputKeyMaterial: input, info: Array("fabric.agentAccess.command.v1".utf8), outputByteCount: 32)
+    package init(derivingFrom input: SecretBytes, store: StoreID) {
+        token = HKDF.sha256(input: input, salt: .zero, info: Array("fabric.agentAccess.token.v1".utf8), length: .key)
+        command = HKDF.sha256(input: input, salt: .zero, info: Array("fabric.agentAccess.command.v1".utf8), length: .key)
         self.store = store
     }
 }
@@ -57,7 +57,7 @@ package struct AccessTokens: Sendable {
     /// Seals `state` for `use`.
     package func seal<State: TokenState>(_ state: State, for use: TokenUse) throws(ToolError) -> SealedToken {
         do {
-            return try SealedToken.seal(Data(state.jsonValue().encoded()), key: keys.token, binding: binding(use), prefix: use.prefix)
+            return try SealedToken.seal(Data(state.jsonValue().encoded()), keyBytes: keys.token, binding: binding(use), prefix: use.prefix)
         } catch {
             throw .internalFault(FaultReference.logged("a token could not be sealed"))
         }
@@ -66,7 +66,7 @@ package struct AccessTokens: Sendable {
     /// Opens `text` as a token of `use`; anything that does not open, or opens to a value of another shape, is
     /// `cursor_invalid`.
     package func open<State: TokenState>(_ text: String, as type: State.Type, for use: TokenUse) throws(ToolError) -> State {
-        guard let plaintext = try? SealedToken(text: text).open(key: keys.token, binding: binding(use), prefix: use.prefix),
+        guard let plaintext = try? SealedToken(text: text).open(keyBytes: keys.token, binding: binding(use), prefix: use.prefix),
             let document = try? JSONDocument.parse(plaintext), let state = try? State(json: document.root)
         else {
             throw .cursorInvalid

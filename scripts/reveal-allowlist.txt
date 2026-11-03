@@ -100,3 +100,5 @@ Sources/FabricSync/Directory/PusherRemoval.swift
 Sources/FabricTestServer/Peer/PeerSecrets.swift
 # FabricAgentAccess: the edge text values, whose JSON encoding is the one reveal of agent-access text (AA 5.1, CR-W12-55).
 Sources/FabricAgentAccess/Wire/TextValues.swift
+# FabricMCP: a sealed token's key held as SecretBytes becomes the AES-GCM key there and nowhere else (AA 4.8, CR-W12-106).
+Sources/FabricMCP/Tokens/SealedToken.swift

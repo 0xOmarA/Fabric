@@ -14,11 +14,16 @@ enum CancelOperation: OperationTool {
             Input.init(operation:), Field("operation", \.operation, doc: "The operation handle a tool returned."))
     }
 
+    /// The wire name.
     static let name: ToolName = "cancel_operation"
+    /// The title.
     static let title: StaticString = "Cancel Operation"
+    /// What the model reads.
     static let description: ToolDescription =
         "Cancel an operation that has not finished, such as a message still waiting to be sent. A message that was already sent cannot be cancelled."
+    /// Read and Send: only such a client has operations to cancel.
     static let scope = ScopeRule<Input>.readAndSend
+    /// Withdraws the caller's own operation.
     static let effect = ToolEffect.command(.removes)
 
     /// The operation's report after the cancel route.

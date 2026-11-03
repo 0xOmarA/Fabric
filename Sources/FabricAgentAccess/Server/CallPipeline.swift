@@ -2,7 +2,6 @@ internal import FabricAccount
 internal import FabricCore
 internal import FabricJSON
 internal import FabricMCP
-internal import FabricMCPRelay
 internal import FabricStore
 internal import FabricSync
 internal import FabricWork

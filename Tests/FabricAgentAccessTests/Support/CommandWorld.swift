@@ -260,7 +260,7 @@ actor MemoryIndex: OperationIndex {
 struct FixedKeys: AccessKeySource {
     /// The keys of `account`: HKDF from bytes that depend on the account, and a fixed store identity.
     func keys(for account: AccountKey) async throws(ToolError) -> AccountAccessKeys {
-        AccountAccessKeys(derivingFrom: SymmetricKey(data: Array(account.rawValue.utf8.prefix(32))), store: Self.store)
+        AccountAccessKeys(derivingFrom: SecretBytes(Array(account.rawValue.utf8.prefix(32))), store: Self.store)
     }
 
     /// The store identity of every test account.
