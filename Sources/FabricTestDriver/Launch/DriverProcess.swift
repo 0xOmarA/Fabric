@@ -28,6 +28,11 @@ enum DriverProcess {
             Log.platform.notice("test driver asked to be listed for Accessibility: \(trust.rawValue, privacy: .public)")
             Deadline.spin(for: .seconds(2))
             exit(EXIT_SUCCESS)
+        case .requestScreenRecording:
+            let trust = ScreenRecordingCheck.requestListing()
+            Log.platform.notice("test driver asked to be listed for Screen Recording: \(trust.rawValue, privacy: .public)")
+            Deadline.spin(for: .seconds(2))
+            exit(EXIT_SUCCESS)
         case .serve(let folder):
             serve(folder, application: application)
         }
@@ -68,11 +73,15 @@ enum DriverInvocation: Equatable {
     case serve(URL)
     /// Ask macOS to add the driver to the Accessibility list (the owner's optional first step), then exit.
     case requestListing
+    /// The owner's one-time `--request-screen-recording` start: ask macOS to list the driver for Screen Recording.
+    case requestScreenRecording
 
     /// The channel option, followed by the folder as the next element.
     static let channelOption = "--channel"
     /// The option of the one-time listing request.
     static let requestOption = "--request-accessibility"
+    /// The option of the owner's one-time Screen Recording request.
+    static let requestScreenRecordingOption = "--request-screen-recording"
 
     /// Parses the driver's arguments; ignores `arguments[0]` and the `-psn_…` element older LaunchServices versions
     /// add.
@@ -80,6 +89,9 @@ enum DriverInvocation: Equatable {
         let options = Array(arguments.dropFirst().filter { !$0.hasPrefix("-psn_") })
         guard options != [requestOption] else {
             return .requestListing
+        }
+        guard options != [requestScreenRecordingOption] else {
+            return .requestScreenRecording
         }
         guard options.count == 2, options.first == channelOption, let folder = options.last else {
             throw .unexpected(options)

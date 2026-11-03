@@ -36,8 +36,10 @@ extension LedgerPass {
             for event in placed where horizon.admits(event.placement.key) && event.event.sender != own {
                 try intake(event, room: room, roomId: roomId, reduction: &reduction, in: &txn)
             }
+            try recordArrivals(placed.filter { horizon.admits($0.placement.key) }, room: room, in: &txn)
         }
         try reevaluate(room: room, roomId: roomId, decrypted: marks.decryptedEvents[roomId] ?? [], context: marks.contextRooms.contains(roomId), in: &txn)
+        try settleArrivals(decrypted: marks.decryptedEvents[roomId] ?? [], room: room, roomId: roomId, in: &txn)
         try reduce(room: room, roomId: roomId, reduction: &reduction, in: &txn)
         try updateEdits(placed: placed, room: room, roomId: roomId, in: &txn)
         if marks.contextRooms.contains(roomId) {

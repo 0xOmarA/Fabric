@@ -1,9 +1,41 @@
 package import AppKit
 
-/// The colours, fonts and symbols of the surfaces wave 14 has not redesigned yet, kept exactly as they were so lint L17
-/// can hold over the whole tree before those packages land (DESIGN.md 2.1). Each entry names the package whose redesign
-/// replaces it with a role of section 2, and goes with that redesign; nothing new may be added here.
+/// The colours, fonts and symbols of the surfaces wave 14 has not redesigned yet, kept exactly as they were so lint L29
+/// holds over the whole tree before those packages land (DESIGN.md 2.1, CR-W14-31 as revised by R3-1). Each entry names
+/// the package whose redesign replaces it with a role of section 2, and goes with that redesign; nothing new may be
+/// added here. W14.16 moved the system text colours the old token layer named here unchanged, when revision 3's roles
+/// replaced that layer.
 nonisolated package enum LegacyStyle {
+    /// The system text and line colours of the surfaces not redrawn yet, exactly the AppKit colours they drew.
+    package enum Ink: Sendable, CaseIterable {
+        /// `labelColor` (W14.5's rows, W14.8's panels, W14.9's panes).
+        case label
+        /// `secondaryLabelColor`: status lines of the window, the inspector, the settings panes, the gallery, calls.
+        case secondaryLabel
+        /// `tertiaryLabelColor`: inline images not loaded yet (W14.5).
+        case tertiaryLabel
+        /// `separatorColor`: quote bars and rules in the timeline's text (W14.5).
+        case separator
+        /// `systemRed`: the timeline's failure marker (W14.5).
+        case failure
+
+        /// The AppKit colour.
+        package var color: NSColor {
+            switch self {
+            case .label: SystemColour.label.color
+            case .secondaryLabel: SystemColour.secondaryLabel.color
+            case .tertiaryLabel: SystemColour.tertiaryLabel.color
+            case .separator: SystemColour.separator.color
+            case .failure: SystemColour.systemRed.color
+            }
+        }
+    }
+
+    /// The colour of `ink`, as the surface drew it before revision 3.
+    package static func color(_ ink: Ink) -> NSColor {
+        ink.color
+    }
+
     /// The call window's name line (W14.12 redesigns the call window, [S25]).
     package static var callNameFont: NSFont {
         FabricFont.font(size: 20, weight: .semibold, design: .standard)
@@ -23,7 +55,7 @@ nonisolated package enum LegacyStyle {
     }
 
     /// The health banner's symbol when it asks for attention (W14.13 replaces the banner with the health tiers).
-    package static let healthAttentionSymbol = SymbolRole.warning.name
+    package static let healthAttentionSymbol = "exclamationmark.triangle.fill"
     /// The health banner's symbol while it waits (W14.13).
     package static let healthWaitingSymbol = "clock"
     /// The health banner's symbol colour when it asks for attention (W14.13).
@@ -50,15 +82,15 @@ nonisolated package enum LegacyStyle {
     }
     /// Inline code and code blocks in the timeline's text (W14.5 redesigns the transcript with `codeBackground…`).
     package static var codeDecoration: NSColor {
-        NSColor.quaternaryLabelColor
+        SystemColour.quaternaryLabel.color
     }
     /// The grey of a media box and a row avatar before their image arrives (W14.4 and W14.5 redesign rows and media).
     package static var placeholderFill: NSColor {
-        NSColor.quaternaryLabelColor
+        SystemColour.quaternaryLabel.color
     }
     /// A focused timeline row's fill (W14.5 replaces it with the bubble's focus ring, C5).
     package static var focusedRowFill: NSColor {
-        NSColor.selectedContentBackgroundColor.withAlphaComponent(0.15)
+        SystemColour.selectedContentBackground.color.withAlphaComponent(0.15)
     }
     /// The window's background and the hover bar's (W14.3 redesigns the window, W14.5 removes the hover bar).
     package static var windowBackground: NSColor {

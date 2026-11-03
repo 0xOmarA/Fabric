@@ -433,6 +433,10 @@ struct RunnerStandIns {
                 done
             }
 
+            driver_keep_awake() {
+                echo "$1" >> "$FAKE_DRIVER_STATE/keep-awake.log"
+            }
+
             driver_tick() {
                 local pid
                 echo tick >> "$FAKE_DRIVER_STATE/ticks.log"

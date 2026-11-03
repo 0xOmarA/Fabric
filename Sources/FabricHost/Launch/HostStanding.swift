@@ -1,39 +1,55 @@
+internal import FabricAccount
 internal import FabricCore
 internal import FabricJSON
+internal import FabricNotify
 internal import FabricRuntime
 internal import FabricStore
+internal import Synchronization
 
-/// The agent host's standing over background delivery (PN 1.2.4 as the host models it, PN-S56): the user's
-/// `BackgroundDeliveryPreference` in `registry.sqlite`, re-read at start and on every `agentStatusChanged` or
-/// `accountsChanged`.
+/// The agent host's standing (PN 1.2.4 as the host models it, PN-S56; agent access 2.3, 2.4, CR-W12-59): the same
+/// `ServingStanding` the agent role runs, over a source without the registration stamp, re-read at start and on every
+/// `agentStatusChanged` or `accountsChanged`, and told the demanded accounts by the test-only `setAccessDemand` line.
 ///
-/// | Preference | Before the runtime runs | While it runs |
+/// | Plan | Before the runtime runs | While it runs |
 /// |---|---|---|
-/// | `on` (or no row) | the runtime starts | nothing changes |
-/// | `off`, or a code this build does not know | `dormant`: nothing is owned, synced or posted until a re-read says `on` | the host quits, as the agent whose job the app unregisters ends (F-PN4, F-PN24) |
+/// | `own(plan)` | the runtime starts under the plan | the runtime applies the plan (accounts acquired or released in place) |
+/// | `idle` | the runtime starts owning nothing | the runtime owns nothing |
+/// | `stop(reason)` | `dormant`: nothing is owned, synced or posted until a re-read says otherwise | the host quits, as the agent whose job the app unregisters ends (F-PN4, F-PN24) |
 /// | unreadable | stays as it is | nothing changes |
 ///
-/// A host has no bundle and no launchd job, so of `AgentStanding`'s rule only the preference applies: there is no
-/// registration stamp to compare (`notTheRegisteredCopy`), and an agent host without accounts runs so a `provision`
-/// line can sign one in (`noAccounts`). A host started while the preference is off is the agent "started by hand": its
-/// self-unregistration would remove no job of its own, so it idles dormant instead of ending. The `dormant` event
-/// names the reason once per dormancy.
+/// A host has no bundle and no launchd job, so of `AgentStanding`'s table only the stampless rows apply, and an agent
+/// host with background delivery on and no account runs so a `provision` line can sign one in. A host started while
+/// both preferences say not wanted is the agent "started by hand": its self-unregistration would remove no job of its
+/// own, so it idles dormant instead of ending. The `dormant` event names the reason once per dormancy. With delivery off
+/// and agent access on it serves on demand, owning only what `setAccessDemand` names, silently.
 ///
 /// ```
 /// ← {"event": "dormant", "data": {"reason": "userTurnedOff", "at": 40}}
 /// ```
 struct HostStanding: Sendable {
-    /// The preference.
-    let preferences: DevicePreferences
+    /// Standing, demand and the owned set.
+    let serving: ServingStanding
     /// The other hosts' signals as they arrive.
     let platform: HostSignals
+    /// The accounts `setAccessDemand` names.
+    let demand: HostDemand
     /// Where events go.
     let output: HostOutput
 
-    /// Waits until background delivery is wanted (`started`), or until `quit` is notified first (`quitting`).
-    func waitUntilWanted(quit: WakeSignal) async -> StandingWait {
+    /// A standing over the host's preferences and registry.
+    init(preferences: DevicePreferences, registry: AccountRegistry, platform: HostSignals, demand: HostDemand, clock: any Clock<Duration>, output: HostOutput) {
+        serving = ServingStanding(source: HostStandingSource(preferences: preferences, registry: registry), clock: clock)
+        self.platform = platform
+        self.demand = demand
+        self.output = output
+    }
+
+    /// Waits until the standing serves (`started` with the plan the runtime starts under), or until `quit` is notified
+    /// first (`quitting`).
+    func waitUntilServing(quit: WakeSignal) async -> StandingWait {
         let changes = platform.incoming()
         let wake = WakeSignal()
+        let demanded = demand.generation
         return await withTaskGroup(of: Void.self) { group in
             group.addTask {
                 for await signal in changes where Self.mayChangeStanding(signal) {
@@ -44,59 +60,111 @@ struct HostStanding: Sendable {
                 await quit.wait(since: 0)
                 wake.notify()
             }
+            group.addTask {
+                await demand.changes(waking: wake, since: demanded)
+            }
             defer { group.cancelAll() }
-            var reported = false
+            var seen = DemandSeen.none
             while true {
                 let generation = wake.generation
                 if quit.generation > 0 {
                     return .quitting
                 }
-                switch await read() {
-                case .wanted:
-                    return .started
-                case .dormant:
-                    if !reported {
-                        report()
-                        reported = true
-                    }
-                case .unreadable:
-                    break
+                switch await nextPlan(seen: &seen) {
+                case .changed(.own(let plan)): return .started(plan)
+                case .changed(.idle): return .started(Self.idlePlan)
+                case .changed(.stop(let reason)): report(reason)
+                case .unchanged: break
                 }
                 await wake.wait(since: generation)
             }
         }
     }
 
-    /// Follows `signals` while the runtime runs; returns once a re-read finds background delivery switched off (the
-    /// caller then quits), or when the stream ends.
-    func watchWhileRunning(_ signals: TrackedStream<ProcessSignal>) async -> RunningStanding {
-        for await signal in signals where Self.mayChangeStanding(signal) {
-            if case .dormant = await read() {
-                report()
-                return .switchedOff
+    /// Follows `signals` and demand while the runtime runs, applying each plan to `runtime`; returns once a plan says
+    /// stop (the caller then quits), or when the signals end.
+    func followWhileRunning(_ signals: TrackedStream<ProcessSignal>, runtime: ProcessRuntime) async -> RunningStanding {
+        let wake = WakeSignal()
+        let ended = WakeSignal()
+        let demanded = demand.generation
+        return await withTrackedTaskGroup(in: Activity.current, of: Void.self) { group in
+            group.addTask("host.standing.signals") {
+                for await signal in signals where Self.mayChangeStanding(signal) {
+                    wake.notify()
+                }
+                ended.notify()
+                wake.notify()
+            }
+            group.addTask("host.standing.demand") {
+                await demand.changes(waking: wake, since: demanded)
+            }
+            defer { group.cancelAll() }
+            var seen = DemandSeen.none
+            while true {
+                let generation = wake.generation
+                if ended.generation > 0 {
+                    return .unchanged
+                }
+                switch await nextPlan(seen: &seen) {
+                case .changed(.own(let plan)): await runtime.apply(plan)
+                case .changed(.idle): await runtime.apply(Self.idlePlan)
+                case .changed(.stop(let reason)):
+                    report(reason)
+                    return .switchedOff
+                case .unchanged: break
+                }
+                switch await serving.releaseDeadline {
+                case .none:
+                    await wake.wait(since: generation)
+                case .at(let deadline):
+                    if case .deadline = await serving.wait(until: deadline, or: wake, since: generation),
+                        case .changed(let plan) = await serving.apply(.lingerElapsed)
+                    {
+                        switch plan {
+                        case .own(let ownership): await runtime.apply(ownership)
+                        case .idle: await runtime.apply(Self.idlePlan)
+                        case .stop(let reason):
+                            report(reason)
+                            return .switchedOff
+                        }
+                    }
+                }
             }
         }
-        return .unchanged
     }
 
-    /// The preference now.
-    private func read() async -> PreferenceStanding {
-        do {
-            switch try await preferences.backgroundDelivery() {
-            case .known(.on): return .wanted
-            case .known(.off), .unrecognized: return .dormant
-            }
-        } catch {
-            return .unreadable
+    /// The plan after applying the demand when it changed since `seen`, then a re-read.
+    private func nextPlan(seen: inout DemandSeen) async -> PlanUpdate {
+        var update = PlanUpdate.unchanged
+        let current = demand.current
+        if case .accounts(let previous) = seen, previous == current {
+            update = .unchanged
+        } else {
+            seen = .accounts(current)
+            update = await serving.apply(.demand(current))
         }
+        let reread = await serving.apply(.reread)
+        if case .changed = reread {
+            return reread
+        }
+        return update
     }
+
+    /// What an idle host's runtime owns: nothing, posting nothing.
+    private static let idlePlan = OwnershipPlan(scope: .only([]), posting: .silent)
 
     /// Reports the dormancy.
-    private func report() {
-        output.event("dormant", JSONObject(members: [JSONObject.Member(key: "reason", value: "userTurnedOff")]))
+    private func report(_ reason: AgentDormancy) {
+        let name =
+            switch reason {
+            case .userTurnedOff: "userTurnedOff"
+            case .noAccounts: "noAccounts"
+            case .notTheRegisteredCopy: "notTheRegisteredCopy"
+            }
+        output.event("dormant", JSONObject(members: [JSONObject.Member(key: "reason", value: .string(name))]))
     }
 
-    /// Whether `signal` may follow a change of the preference or the account set (PN 1.2.4's re-read triggers).
+    /// Whether `signal` may follow a change of the preferences or the account set (PN 1.2.4's re-read triggers).
     private static func mayChangeStanding(_ signal: ProcessSignal) -> Bool {
         switch signal {
         case .agentStatusChanged, .accountsChanged: true
@@ -107,28 +175,89 @@ struct HostStanding: Sendable {
     }
 }
 
+/// The host's standing source: `AgentStanding`'s stampless table, except that a host with background delivery on and no
+/// account runs (`wanted`), so a `provision` line can sign one in.
+struct HostStandingSource: AgentStandingSource {
+    /// The preferences.
+    let preferences: DevicePreferences
+    /// The account rows.
+    let registry: AccountRegistry
+
+    /// The standing now.
+    func read() async -> StandingRead {
+        do {
+            let delivery = try await preferences.backgroundDelivery()
+            let access = try await preferences.agentAccess()
+            let presence = AgentStanding.presence(of: try await registry.accounts())
+            if delivery == .known(.on), presence == .none {
+                return .read(.wanted)
+            }
+            return .read(AgentStanding.unstamped(delivery: delivery, access: access, accounts: presence))
+        } catch {
+            return .unreadable
+        }
+    }
+}
+
+/// The accounts the test-only `setAccessDemand` line names (agent access 17.3): the host's stand-in for agent access's
+/// `AccessDemand`, which W12.7 wires.
+final class HostDemand: Sendable {
+    /// The demanded set and the wakes of its readers.
+    private let state = Mutex(Set<AccountKey>())
+    /// Notified at every change.
+    private let changed = WakeSignal()
+
+    /// An empty demand.
+    init() {}
+
+    /// The demanded accounts now.
+    var current: Set<AccountKey> {
+        state.withLock { $0 }
+    }
+
+    /// Replaces the demanded accounts.
+    func set(_ accounts: Set<AccountKey>) {
+        state.withLock { $0 = accounts }
+        changed.notify()
+    }
+
+    /// The change count, read before the demand is: a change after the reading wakes `changes(waking:since:)`.
+    var generation: Int {
+        changed.generation
+    }
+
+    /// Notifies `wake` at every change after `start` (a `generation` read before the caller read `current`, so a change
+    /// between that read and this task's start is not lost) until the calling task is cancelled.
+    func changes(waking wake: WakeSignal, since start: Int) async {
+        var generation = start
+        while !Task.isCancelled {
+            await changed.wait(since: generation)
+            generation = changed.generation
+            wake.notify()
+        }
+    }
+}
+
+/// The demand a standing loop applied last.
+private enum DemandSeen {
+    /// None yet.
+    case none
+    /// This set.
+    case accounts(Set<AccountKey>)
+}
+
 /// How waiting for the standing ended.
 enum StandingWait: Sendable, Equatable {
-    /// Background delivery is wanted: the runtime starts.
-    case started
-    /// The host quits before it was wanted.
+    /// The standing serves: the runtime starts under this plan.
+    case started(OwnershipPlan)
+    /// The host quits before it served.
     case quitting
 }
 
 /// How watching the running host's standing ended.
 enum RunningStanding: Sendable, Equatable {
-    /// The preference was switched off: the host quits.
+    /// A plan said stop: the host quits.
     case switchedOff
-    /// The signals ended without a change.
+    /// The signals ended without a stop.
     case unchanged
-}
-
-/// The preference as one read found it.
-private enum PreferenceStanding {
-    /// `on`.
-    case wanted
-    /// `off` or unknown.
-    case dormant
-    /// `registry.sqlite` could not be read.
-    case unreadable
 }

@@ -5,6 +5,7 @@ import FabricCore
 import FabricMedia
 import FabricRuntime
 import FabricStore
+import FabricSync
 import FabricTestScratch
 import FabricTestScratchTesting
 import Foundation
@@ -70,11 +71,11 @@ struct AppCensusCompositionTests {
         let scene = try AppScene()
         let opened = try await OpenedSurface.open(try await scene.signIn(), in: scene)
         let file = try Self.document(bytes: Self.fileBytes)
-        let preparer = await opened.surface.media.preparer()
+        let preparer = await opened.surface.media.preparers().attachments
         let before = scene.system.census.snapshot()
 
         // Act
-        _ = try await preparer.prepare(file, name: "notes.txt")
+        _ = try await preparer.prepareFile(.file(file), name: "notes.txt")
         let after = scene.system.census.snapshot()
 
         // Assert
@@ -119,14 +120,12 @@ struct AppCensusCompositionTests {
         return file
     }
 
-    /// `file` encrypted as an attachment and cached as its ciphertext, staged by a preparer of its own (counting in a
-    /// census nobody reads), so only the decryption under test counts in the system's census.
+    /// `file` encrypted as an attachment and cached as its ciphertext, staged by the staging writer in a census of its own
+    /// that nobody reads, so only the decryption under test counts in the system's census.
     private static func cachedAttachment(of file: URL) async throws -> CachedMedia {
         let folder = try TestScratch.newFolder(named: "census-ciphertext")
-        let preparer = MediaPreparer(
-            staging: AccountFolder(["staging"], in: folder), temporary: TemporaryPlaintextArea(root: folder.appending(path: "tmp"), processID: 9),
-            mediaConfig: .unknown(.notYetLoaded))
-        let staged = try await preparer.prepare(file, name: "notes.txt").content
+        let staged = try StagingWriter.stage(
+            try FileByteSource(url: file), in: AccountFolder(["staging"], in: folder), census: .standalone())
         let reference = EncryptedFileRef(uri: try MxcUri("mxc://fabric.test/census"), encryption: staged.encryption)
         return CachedMedia(
             key: try MediaResourceKey(source: .encrypted(reference), variant: .original),

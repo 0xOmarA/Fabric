@@ -1,3 +1,4 @@
+internal import FabricAPI
 package import Foundation
 
 /// `TMPDIR/Fabric-<pid>/`: the only place decrypted attachment bytes are ever written (ES 1.5.6, 1.5.7).
@@ -77,25 +78,6 @@ package struct TemporaryPlaintext: Sendable, Hashable {
     /// Deletes the file.
     package func close() {
         try? FileManager.default.removeItem(at: url)
-    }
-}
-
-/// Random file names: 16 random bytes in lower-case hexadecimal, so a name reveals nothing about the content
-/// (attack R2-NOTIFICATIONS-17).
-enum RandomName {
-    /// A fresh name.
-    static func make() -> String {
-        var generator = SystemRandomNumberGenerator()
-        return (0..<16).map { _ in UInt8.random(in: .min ... .max, using: &generator) }.map(Hex.byte).joined()
-    }
-}
-
-/// Lower-case hexadecimal.
-enum Hex {
-    /// The two digits of `byte`.
-    static func byte(_ byte: UInt8) -> String {
-        let digits = Array("0123456789abcdef")
-        return String([digits[Int(byte >> 4)], digits[Int(byte & 0x0F)]])
     }
 }
 

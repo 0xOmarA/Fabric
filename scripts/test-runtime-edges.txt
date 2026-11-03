@@ -32,12 +32,12 @@ Tests/Peers/EI/ -> FabricIntegrationTests/Backup FabricIntegrationTests/E2EECore
 Tests/Peers/calls/ -> FabricCallMediaTests FabricSystemTests/AppRole  # the aiortc call peer and its frame code
 Tests/Peers/design/ -> @FabricTestHarness/Design  # ext_design_ commands of the design corpus
 Tests/Peers/mcp/ -> @FabricTestHarness/AgentAccess  # the MCP client peer
-Tests/Peers/media/ -> FabricIntegrationTests/Media @FabricTestHarness/Design  # the fixture HTTP server and ext_media_ commands
+Tests/Peers/media/ -> FabricIntegrationTests/Media FabricInteropTests/AgentAccess @FabricTestHarness/Design  # the fixture HTTP server and ext_media_ commands
 Tests/Peers/nio/ -> FabricCallMediaTests FabricSystemTests/AppRole @FabricTestHarness/AgentAccess @FabricTestHarness/Peers  # the nio peer every NioPeer starts
 Tests/Peers/platform/ -> FabricSystemTests/AgentRole  # the allocator probe
 Tests/Peers/proxy/ -> FabricAPITests FabricIntegrationTests/Harness @FabricTestHarness/Proxy @FabricTestHarness/Support  # the fault proxy and its rules
 Tests/Peers/seed/ -> @FabricTestHarness/Seeded  # the large-account seeder
-Tests/Peers/send/ -> FabricIntegrationTests/Send  # ext_send_ commands
+Tests/Peers/send/ -> FabricIntegrationTests/Send FabricInteropTests/AgentAccess  # ext_send_ commands
 Tests/Peers/soak/ -> FabricSystemTests/AgentRole FabricSystemTests/Hardening  # ext_soak_ commands
 Tests/Peers/sync/ -> FabricIntegrationTests/Send FabricIntegrationTests/SyncEngine FabricSystemTests/PN @FabricTestHarness/Design  # ext_sync_ commands
 
@@ -47,7 +47,7 @@ Tests/Fixtures/spec/ -> FabricAPITests  # SpecFixtures reads the checked-in spec
 Tests/Fixtures/unicode/ -> FabricSyncTests  # ReactionKeyTests reads emoji-variation-sequences.txt
 Tests/FabricStoreTests/Fixtures/ -> FabricRuntimeTests FabricSyncTests  # schema fixtures shared with the runtime and sync tests
 Tests/FabricDesignTests/Fixtures/ -> FabricUITests/Design  # ReferenceMeasurementTests reads ReferenceMeasurements.json
-Localization/ -> FabricStringsTests  # the strings tests check en.strings against the generated catalogue
+Localization/ -> FabricStringsTests FabricUITests/Design  # the strings tests check en.strings against the generated catalogue; ThemeTests reads en.strings to prove no theme choice exists
 Packaging/ -> FabricToolingTests FabricSystemTests/Backbone FabricPlatformChecks  # bundle templates, icons and the agent plist
 Packaging/Sounds/ -> FabricUITests/Media FabricAppRoleTests  # MediaPlaybackCheckTests and SelfTestTests decode the bundled ring sound (CR-W12-88)
 scripts/bench.sh -> FabricBenchTests FabricTestScratchTests  # bench tests and the scratch facility's bench folder test
@@ -62,7 +62,10 @@ scripts/test.sh -> FabricAccountTests FabricTestScratchTests  # SignedBundleLaun
 Sources/Fabric/main.swift -> FabricToolingTests  # ManifestTests and AgentRoleManifestTests read the role dispatch
 Sources/FabricTestDriver/Channel/DriverProtocol.swift -> FabricToolingTests  # DriverProtocolCopyTests compares it with the platform copy
 Tests/Platform/Support/DriverProtocol.swift -> FabricToolingTests  # the platform checks' copy of the driver protocol
+Sources/FabricUI/Design/Symbols.xcassets/ -> FabricToolingTests  # AppIconCatalogTests compiles the custom symbols into the scratch app with bundle-app.sh (CR-W14-55)
 Sources/FabricAgentRole/ -> FabricAccountTests  # SealingKeyCreatorConstructionTests scans the agent role's sources
+Sources/FabricSync/Send/Media/Prepare/ -> FabricInteropTests/AgentAccess  # AgentAttachmentInteropTests checks the attachment preparation core against nio (AA 7.7)
+Sources/FabricSync/Media/AttachmentReads.swift -> FabricInteropTests/AgentAccess  # AgentAttachmentInteropTests checks the in-memory attachment reads against nio (AA 7.6)
 
 # Paths nothing builds or reads, or that only opt-in, interface-driven runs use.
 Tests/XCUI/ -> not-run  # XCUITests run by scripts/gui-automation.sh, opt-in

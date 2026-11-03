@@ -73,6 +73,7 @@ extension LedgerPass {
             Log.notifications.error("a placed event's stored bytes did not parse; it is not evaluated")
             return seen.map(CandidateState.suppressed) ?? .suppressed(.silentByRules)
         }
+        arrivalReadings[event.nid.value] = ArrivalReading(evaluation)
         if let seen {
             if let presentation = evaluation.provisionalPresentation {
                 try recordDecision(row, evaluation: evaluation, presentation: presentation, in: &txn)

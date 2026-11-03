@@ -28,12 +28,17 @@ struct RegistrationRig {
     /// The time source the registrar verifies on; its awake time moves only when a test advances it.
     let time = ManualTimeSource()
 
-    /// A rig over a new scratch root.
-    static func make() async throws -> RegistrationRig {
+    /// A rig over a new scratch root with agent access as `access` says: written `off` (the default) keeps every case of
+    /// PN 1.2.3 as it was before agent access (background delivery alone decides); written `on` runs agent access 2.3's
+    /// serving rows; `unwritten` leaves the shipped default. The setup's own write posts nothing the tests read.
+    static func make(agentAccess access: RigAgentAccess = .written(.off)) async throws -> RegistrationRig {
         let paths = FabricPaths(root: try TestScratch.newFolder(named: "registration-root"))
         let signals = RecordedSignals()
         let registry = try await AccountRegistry.open(
             paths, writer: .app, profile: .host, signals: signals, modules: try SchemaModuleSet.registryWithDevicePreference)
+        if case .written(let preference) = access {
+            try await DevicePreferences.open(paths, profile: .host, signals: RecordedSignals()).setAgentAccess(preference)
+        }
         let preferences = try await DevicePreferences.open(paths, profile: .host, signals: signals)
         let agentStore = try await AgentStatusStore.open(paths, profile: .host)
         return RegistrationRig(paths: paths, signals: signals, registry: registry, preferences: preferences, agentStore: agentStore)
@@ -91,24 +96,40 @@ struct RegistrationRig {
 
     /// `registrar`'s reconcile started as a tracked task of the rig's time source and settled, with no time passed.
     func startReconcile(_ registrar: AgentRegistrar) async -> Task<Result<RegistrationState, RegistrarFailure>, Never> {
-        let reconciling = time.activity.root("test.registrar.reconcile") { () async -> Result<RegistrationState, RegistrarFailure> in
-            do throws(RegistrarFailure) {
-                return .success(try await registrar.reconcile())
-            } catch {
-                return .failure(error)
-            }
-        }
-        await time.settle()
-        return reconciling
+        await start("test.registrar.reconcile") { () async throws(RegistrarFailure) -> RegistrationState in try await registrar.reconcile() }
     }
 
     /// `registrar`'s reconcile with the awake time advanced through both verification windows, where a reconcile that
     /// accepts no agent gives up.
     func reconcileThroughBothWindows(_ registrar: AgentRegistrar) async throws(RegistrarFailure) -> RegistrationState {
-        let reconciling = await startReconcile(registrar)
+        try await throughBothWindows { () async throws(RegistrarFailure) -> RegistrationState in try await registrar.reconcile() }
+    }
+
+    /// `call` (a registrar call that reconciles, such as a preference write) with the awake time advanced through both
+    /// verification windows, so a call whose verification accepts no agent returns `notRunning(.noLiveAgent)` instead of
+    /// polling on a clock nobody advances; one that is accepted at once returns before the first advance.
+    func throughBothWindows(
+        _ call: @escaping @Sendable () async throws(RegistrarFailure) -> RegistrationState
+    ) async throws(RegistrarFailure) -> RegistrationState {
+        let calling = await start("test.registrar.call", call)
         await time.advance(by: Self.bound)
         await time.advance(by: Self.bound)
-        return try await reconciling.value.get()
+        return try await calling.value.get()
+    }
+
+    /// `call` started as a tracked task of the rig's time source, labelled `label`, and settled, with no time passed.
+    private func start(
+        _ label: String, _ call: @escaping @Sendable () async throws(RegistrarFailure) -> RegistrationState
+    ) async -> Task<Result<RegistrationState, RegistrarFailure>, Never> {
+        let calling = time.activity.root(label) { () async -> Result<RegistrationState, RegistrarFailure> in
+            do throws(RegistrarFailure) {
+                return .success(try await call())
+            } catch {
+                return .failure(error)
+            }
+        }
+        await time.settle()
+        return calling
     }
 
     /// The standing of an agent running from `path`, read from the stores now.
@@ -123,9 +144,18 @@ struct RegistrationRig {
     }
 }
 
+/// The agent access preference a rig starts with.
+enum RigAgentAccess: Sendable {
+    /// No row: the shipped default (`on`).
+    case unwritten
+    /// This value, written before the rig's components open.
+    case written(AgentAccessPreference)
+}
+
 /// What the agent launchd starts at `register()` does.
 enum StandInAgent: Sendable, Equatable {
-    /// Reads its standing and, when wanted, reports `running` with a new instance and a live pid.
+    /// Reads its standing and, when wanted or serving, reports `running` or its serving phase with a new instance and a
+    /// live pid.
     case runs
     /// Reports `dormant` for this reason.
     case staysDormant(AgentPhaseCode)
@@ -222,6 +252,8 @@ final class LaunchdStandIn: AgentRegistration {
         let phase: AgentPhaseCode
         switch standing {
         case .read(.wanted): phase = .running
+        case .read(.serving(.noAccounts)): phase = .servingNoAccounts
+        case .read(.serving(.onDemand)): phase = .servingOnDemand
         case .read(.dormant(.userTurnedOff)): phase = .dormantUserTurnedOff
         case .read(.dormant(.noAccounts)): phase = .dormantNoAccounts
         case .read(.dormant(.notTheRegisteredCopy)), .unreadable: phase = .dormantNotTheRegisteredCopy

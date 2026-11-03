@@ -100,7 +100,7 @@ package final class MigrationBannerView: NSView {
         bar.minValue = 0
         bar.maxValue = 1
         bar.style = .bar
-        label.textColor = FabricColor.color(.secondaryLabel)
+        label.textColor = LegacyStyle.color(.secondaryLabel)
         addSubview(label)
         addSubview(bar)
         setAccessibilityElement(true)

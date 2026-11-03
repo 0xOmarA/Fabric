@@ -98,10 +98,10 @@ nonisolated package enum RowLineStyle: Equatable {
     /// The colour, resolved at draw time for the current appearance.
     var color: NSColor {
         switch self {
-        case .sender: FabricColor.color(.label)
-        case .secondary, .separator: FabricColor.color(.secondaryLabel)
-        case .summary: FabricColor.color(.secondaryLabel)
-        case .marker: FabricColor.color(.failure)
+        case .sender: LegacyStyle.color(.label)
+        case .secondary, .separator: LegacyStyle.color(.secondaryLabel)
+        case .summary: LegacyStyle.color(.secondaryLabel)
+        case .marker: LegacyStyle.color(.failure)
         }
     }
 }

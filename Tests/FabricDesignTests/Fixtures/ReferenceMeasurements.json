@@ -1,1371 +1,1455 @@
 {
- "source": "DESIGN.md 2.12; numbers only, no images. Pixel coordinates are in each capture's own 2x grid.",
- "rows": [
+ "source": "DESIGN.md 2.12 (revision 3): numbers and identifiers only. No image, crop, sample or description of a reference image is in this file; files are cited as area/NNN under .build/design-refs/slack/.",
+ "measurements": [
   {
-   "id": "M1",
-   "file": "09",
+   "id": "SM1",
+   "file": "visual-language/017 (Lato is Slack's default face, SF Pro its \"System\" choice)",
+   "region": "",
    "checks": [
     {
-     "kind": "metric",
-     "token": "sidebarWidth",
-     "measured": 320,
-     "tolerance": 1
+     "kind": "fontSize",
+     "name": "messageBody",
+     "relation": "xHeight",
+     "tolerance": 0.04,
+     "fabric": 14,
+     "slackMin": 15,
+     "slackMax": 15
     }
    ]
   },
   {
-   "id": "M2",
-   "file": "09",
+   "id": "SM2",
+   "file": "shell/020 (2x)",
+   "region": "content card top at y 80 px, x 1100",
    "checks": [
     {
      "kind": "metric",
-     "token": "sidebarInset",
-     "measured": 8,
-     "tolerance": 1
+     "name": "toolbarBand",
+     "relation": "equal",
+     "tolerance": 1,
+     "field": 0,
+     "fabric": 40,
+     "slackMin": 40,
+     "slackMax": 40
+    }
+   ]
+  },
+  {
+   "id": "SM3",
+   "file": "shell/020 (2x)",
+   "region": "search field y 12 to 67 px at x 1300",
+   "checks": [
+    {
+     "kind": "metric",
+     "name": "toolbarItem",
+     "relation": "equal",
+     "tolerance": 1,
+     "field": 0,
+     "fabric": 28,
+     "slackMin": 28,
+     "slackMax": 28
+    }
+   ]
+  },
+  {
+   "id": "SM4",
+   "file": "shell/001, shell/002, search/002",
+   "region": "the top bar",
+   "checks": [
+    {
+     "kind": "metric",
+     "name": "searchFieldWidth",
+     "relation": "system",
+     "tolerance": 0,
+     "field": 0,
+     "fabric": 325,
+     "slackMin": 39,
+     "slackMax": 45
+    }
+   ]
+  },
+  {
+   "id": "SM5",
+   "file": "sidebar/039 (1x)",
+   "region": "rail x 0 to 69, divider x 70, at y 600",
+   "checks": [
+    {
+     "kind": "metric",
+     "name": "railWidth",
+     "relation": "equal",
+     "tolerance": 2,
+     "field": 0,
+     "fabric": 72,
+     "slackMin": 70,
+     "slackMax": 70
+    }
+   ]
+  },
+  {
+   "id": "SM6",
+   "file": "sidebar/039 (1x)",
+   "region": "Home tile y 111 to 146 at x 35",
+   "checks": [
+    {
+     "kind": "metric",
+     "name": "railTile",
+     "relation": "equal",
+     "tolerance": 0.5,
+     "field": 0,
+     "fabric": 36,
+     "slackMin": 36,
+     "slackMax": 36
+    }
+   ]
+  },
+  {
+   "id": "SM7",
+   "file": "visual-language/002, shell/003, shell/002",
+   "region": "the workspace and Home tiles",
+   "checks": [
+    {
+     "kind": "metric",
+     "name": "railTileRadius",
+     "relation": "equal",
+     "tolerance": 1,
+     "field": 0,
+     "fabric": 10,
+     "slackMin": 9,
+     "slackMax": 10
+    }
+   ]
+  },
+  {
+   "id": "SM8",
+   "file": "shell/006, visual-language/043, sidebar/039",
+   "region": "rail tabs",
+   "checks": [
+    {
+     "kind": "metric",
+     "name": "railTabPitch",
+     "relation": "deviation",
+     "tolerance": 0,
+     "field": 0,
+     "fabric": 60,
+     "slackMin": 52,
+     "slackMax": 68
+    }
+   ]
+  },
+  {
+   "id": "SM9",
+   "file": "shell/001, shell/002, visual-language/002",
+   "region": "tab labels",
+   "checks": [
+    {
+     "kind": "fontSize",
+     "name": "railLabel",
+     "relation": "equal",
+     "tolerance": 0.5,
+     "fabric": 11,
+     "slackMin": 11,
+     "slackMax": 11
+    },
+    {
+     "kind": "fontWeight",
+     "name": "railLabel",
+     "relation": "equal",
+     "tolerance": 0,
+     "field": "semibold"
+    }
+   ]
+  },
+  {
+   "id": "SM10",
+   "file": "visual-language/032",
+   "region": "DMs and Activity badges",
+   "checks": [
+    {
+     "kind": "metric",
+     "name": "railBadge",
+     "relation": "equal",
+     "tolerance": 1,
+     "field": 0,
+     "fabric": 17,
+     "slackMin": 16,
+     "slackMax": 16
+    }
+   ]
+  },
+  {
+   "id": "SM11",
+   "file": "shell/003, visual-language/001, visual-language/012",
+   "region": "the sidebar column",
+   "checks": [
+    {
+     "kind": "metric",
+     "name": "listWidth",
+     "relation": "equal",
+     "tolerance": 12,
+     "field": 0,
+     "fabric": 260,
+     "slackMin": 248,
+     "slackMax": 260
+    }
+   ]
+  },
+  {
+   "id": "SM12",
+   "file": "sidebar/039 (1x)",
+   "region": "row text centred at y 306, 334, 362 and 390",
+   "checks": [
+    {
+     "kind": "metric",
+     "name": "listRowPitch",
+     "relation": "equal",
+     "tolerance": 0.5,
+     "field": 0,
+     "fabric": 28,
+     "slackMin": 28,
+     "slackMax": 28
+    }
+   ]
+  },
+  {
+   "id": "SM13",
+   "file": "sidebar/039 (1x)",
+   "region": "selected fill x 79 to 504 in the panel x 71 to 512; y 348 to 375 at x 300",
+   "checks": [
+    {
+     "kind": "metric",
+     "name": "listRowInset",
+     "relation": "equal",
+     "tolerance": 1,
+     "field": 0,
+     "fabric": 8,
+     "slackMin": 8,
+     "slackMax": 8
     },
     {
      "kind": "metric",
-     "token": "searchFieldHeight",
-     "measured": 36,
-     "tolerance": 1
-    }
-   ],
-   "spans": [
-    {
-     "axis": "y",
-     "from": 124,
-     "to": 195,
-     "at": 300,
-     "points": 36,
-     "tolerance": 1
+     "name": "listPill",
+     "relation": "equal",
+     "tolerance": 2,
+     "field": 1,
+     "fabric": 26,
+     "slackMin": 28,
+     "slackMax": 28
     }
    ]
   },
   {
-   "id": "M3",
-   "file": "09",
+   "id": "SM14",
+   "file": "sidebar/039, sidebar/002, visual-language/001",
+   "region": "the selected fill",
    "checks": [
     {
      "kind": "metric",
-     "token": "toolbarButton",
-     "measured": 36,
-     "tolerance": 1
-    }
-   ],
-   "spans": [
-    {
-     "axis": "y",
-     "from": 16,
-     "to": 88,
-     "at": 587,
-     "points": 36,
-     "tolerance": 1
+     "name": "listPillRadius",
+     "relation": "equal",
+     "tolerance": 1,
+     "field": 0,
+     "fabric": 6,
+     "slackMin": 6,
+     "slackMax": 6
     }
    ]
   },
   {
-   "id": "M4",
-   "file": "09",
+   "id": "SM15",
+   "file": "sidebar/039, sidebar/022, visual-language/002",
+   "region": "channel rows",
    "checks": [
     {
-     "kind": "metric",
-     "token": "toolbarButton",
-     "measured": 36,
-     "tolerance": 1
-    }
-   ],
-   "spans": [
-    {
-     "axis": "y",
-     "from": 16,
-     "to": 88,
-     "at": 691,
-     "points": 36,
-     "tolerance": 1
+     "kind": "fontSize",
+     "name": "listRow",
+     "relation": "xHeight",
+     "tolerance": 0.04,
+     "fabric": 14,
+     "slackMin": 15,
+     "slackMax": 15
     }
    ]
   },
   {
-   "id": "M5",
-   "file": "09",
+   "id": "SM16",
+   "file": "visual-language/002, sidebar/008, sidebar/039",
+   "region": "section headers",
    "checks": [
     {
-     "kind": "metric",
-     "token": "toolbarButton",
-     "measured": 36,
-     "tolerance": 1
-    }
-   ],
-   "spans": [
-    {
-     "axis": "y",
-     "from": 16,
-     "to": 88,
-     "at": 3404,
-     "points": 36,
-     "tolerance": 1
-    }
-   ]
-  },
-  {
-   "id": "M6",
-   "file": "09",
-   "checks": [
-    {
-     "kind": "derived",
-     "name": "toolbarCircleCentre",
-     "measured": 26,
-     "tolerance": 0.5
-    }
-   ]
-  },
-  {
-   "id": "M7",
-   "file": "09",
-   "checks": [
-    {
-     "kind": "metric",
-     "token": "titleChipAvatar",
-     "measured": 40,
-     "tolerance": 1
-    }
-   ],
-   "spans": [
-    {
-     "axis": "y",
-     "from": 15,
-     "to": 95,
-     "at": 2049,
-     "points": 40,
-     "tolerance": 1
-    }
-   ]
-  },
-  {
-   "id": "M8",
-   "file": "09",
-   "checks": [
-    {
-     "kind": "metric",
-     "token": "titleChipCapsule",
-     "measured": 29,
-     "tolerance": 1
-    }
-   ],
-   "spans": [
-    {
-     "axis": "y",
-     "from": 88,
-     "to": 146,
-     "at": 1900,
-     "points": 29,
-     "tolerance": 1
-    }
-   ]
-  },
-  {
-   "id": "M9",
-   "file": "50a",
-   "checks": [
-    {
-     "kind": "metric",
-     "token": "titleChipComposite",
-     "measured": 40,
-     "tolerance": 2
+     "kind": "fontSize",
+     "name": "listSection",
+     "relation": "deviation",
+     "tolerance": 0,
+     "fabric": 13,
+     "slackMin": 13,
+     "slackMax": 13
     },
     {
-     "kind": "derived",
-     "name": "titleChipCompositeLargeMember",
-     "measured": 22,
-     "tolerance": 1
-    },
-    {
-     "kind": "metric",
-     "token": "titleChipCapsule",
-     "measured": 29,
-     "tolerance": 2
-    }
-   ],
-   "spans": [
-    {
-     "axis": "y",
-     "from": 154,
-     "to": 213,
-     "at": 2000,
-     "points": 29,
-     "tolerance": 2
+     "kind": "fontWeight",
+     "name": "listSection",
+     "relation": "deviation",
+     "tolerance": 0,
+     "field": "semibold"
     }
    ]
   },
   {
-   "id": "M10",
-   "file": "08",
+   "id": "SM17",
+   "file": "visual-language/002, sidebar/039, sidebar/041",
+   "region": "the sidebar header's name",
+   "checks": [
+    {
+     "kind": "fontSize",
+     "name": "listScopeName",
+     "relation": "equal",
+     "tolerance": 0.5,
+     "fabric": 18,
+     "slackMin": 18,
+     "slackMax": 18
+    },
+    {
+     "kind": "fontWeight",
+     "name": "listScopeName",
+     "relation": "equal",
+     "tolerance": 0,
+     "field": "heavy"
+    }
+   ]
+  },
+  {
+   "id": "SM18",
+   "file": "visual-language/001",
+   "region": "count badges",
    "checks": [
     {
      "kind": "metric",
-     "token": "rowHeight",
-     "measured": 86,
-     "tolerance": 1
+     "name": "listCountPill",
+     "relation": "equal",
+     "tolerance": 2,
+     "field": 0,
+     "fabric": 18,
+     "slackMin": 16,
+     "slackMax": 18
+    }
+   ]
+  },
+  {
+   "id": "SM19",
+   "file": "sidebar/005, sidebar/036, sidebar/039",
+   "region": "DM rows",
+   "checks": [
+    {
+     "kind": "metric",
+     "name": "listRowAvatar",
+     "relation": "equal",
+     "tolerance": 4,
+     "field": 0,
+     "fabric": 20,
+     "slackMin": 16,
+     "slackMax": 20
+    }
+   ]
+  },
+  {
+   "id": "SM20",
+   "file": "channel-header/001 (2x)",
+   "region": "card top y 20 px and hairline y 192 to 193 px at x 1300; star centred at y 69.5 px; tab labels centred at y 156 px",
+   "checks": [
+    {
+     "kind": "metric",
+     "name": "headerHeight",
+     "relation": "deviation",
+     "tolerance": 0,
+     "field": 0,
+     "fabric": 78,
+     "slackMin": 86,
+     "slackMax": 86
+    }
+   ]
+  },
+  {
+   "id": "SM21",
+   "file": "channel-header/001 (2x)",
+   "region": "y 190 to 193 px at x 300; x 190 to 385 px at y 190",
+   "checks": [
+    {
+     "kind": "metric",
+     "name": "tabUnderline",
+     "relation": "equal",
+     "tolerance": 0.5,
+     "field": 0,
+     "fabric": 2,
+     "slackMin": 2,
+     "slackMax": 2
+    }
+   ]
+  },
+  {
+   "id": "SM22",
+   "file": "channel-header/001, channel-header/004, shell/002",
+   "region": "the channel name",
+   "checks": [
+    {
+     "kind": "fontSize",
+     "name": "headerTitle",
+     "relation": "equal",
+     "tolerance": 1,
+     "fabric": 17,
+     "slackMin": 17,
+     "slackMax": 18
+    },
+    {
+     "kind": "fontWeight",
+     "name": "headerTitle",
+     "relation": "equal",
+     "tolerance": 0,
+     "field": "bold"
+    }
+   ]
+  },
+  {
+   "id": "SM23",
+   "file": "channel-header/004, channel-header/005",
+   "region": "the inline topic",
+   "checks": [
+    {
+     "kind": "fontSize",
+     "name": "headerTopic",
+     "relation": "xHeight",
+     "tolerance": 0.04,
+     "fabric": 13,
+     "slackMin": 14,
+     "slackMax": 14
+    }
+   ]
+  },
+  {
+   "id": "SM24",
+   "file": "channel-header/014, channel-header/001",
+   "region": "tab labels",
+   "checks": [
+    {
+     "kind": "fontSize",
+     "name": "headerTab",
+     "relation": "deviation",
+     "tolerance": 0,
+     "fabric": 13,
+     "slackMin": 13,
+     "slackMax": 15
+    }
+   ]
+  },
+  {
+   "id": "SM25",
+   "file": "channel-header/001 (2x)",
+   "region": "star button x 194 to 249 px at y 70",
+   "checks": [
+    {
+     "kind": "metric",
+     "name": "headerCapsule",
+     "relation": "equal",
+     "tolerance": 1,
+     "field": 0,
+     "fabric": 28,
+     "slackMin": 28,
+     "slackMax": 28
     },
     {
      "kind": "metric",
-     "token": "rowSelectionInset",
-     "measured": 10,
-     "tolerance": 1
+     "name": "headerCapsuleGap",
+     "relation": "equal",
+     "tolerance": 1,
+     "field": 0,
+     "fabric": 8,
+     "slackMin": 8,
+     "slackMax": 8
     }
-   ],
+   ]
+  },
+  {
+   "id": "SM26",
+   "file": "messages/002, visual-language/013, threads/006",
+   "region": "message avatars",
+   "checks": [
+    {
+     "kind": "metric",
+     "name": "messageAvatar",
+     "relation": "equal",
+     "tolerance": 0.5,
+     "field": 0,
+     "fabric": 36,
+     "slackMin": 36,
+     "slackMax": 36
+    }
+   ]
+  },
+  {
+   "id": "SM27",
+   "file": "messages/002, visual-language/013, visual-language/002",
+   "region": "message avatars",
+   "checks": [
+    {
+     "kind": "avatarRadius",
+     "name": "36",
+     "relation": "equal",
+     "tolerance": 2,
+     "fabric": 8,
+     "slackMin": 6,
+     "slackMax": 8
+    }
+   ]
+  },
+  {
+   "id": "SM28",
+   "file": "messages/002",
+   "region": "avatar to text column",
+   "checks": [
+    {
+     "kind": "metric",
+     "name": "avatarToText",
+     "relation": "deviation",
+     "tolerance": 0,
+     "field": 0,
+     "fabric": 12,
+     "slackMin": 8,
+     "slackMax": 8
+    }
+   ]
+  },
+  {
+   "id": "SM29",
+   "file": "messages/001, messages/002, visual-language/002",
+   "region": "sender names",
+   "checks": [
+    {
+     "kind": "fontSize",
+     "name": "senderName",
+     "relation": "xHeight",
+     "tolerance": 0.04,
+     "fabric": 14,
+     "slackMin": 15,
+     "slackMax": 15
+    },
+    {
+     "kind": "fontWeight",
+     "name": "senderName",
+     "relation": "deviation",
+     "tolerance": 0,
+     "field": "bold"
+    }
+   ]
+  },
+  {
+   "id": "SM30",
+   "file": "messages/002, visual-language/002, visual-language/022",
+   "region": "message bodies",
+   "checks": [
+    {
+     "kind": "fontSize",
+     "name": "messageBody",
+     "relation": "xHeight",
+     "tolerance": 0.04,
+     "fabric": 14,
+     "slackMin": 15,
+     "slackMax": 15
+    }
+   ]
+  },
+  {
+   "id": "SM31",
+   "file": "messages/002, visual-language/002, threads/017",
+   "region": "name-row times",
+   "checks": [
+    {
+     "kind": "fontSize",
+     "name": "messageTime",
+     "relation": "equal",
+     "tolerance": 0.5,
+     "fabric": 12,
+     "slackMin": 12,
+     "slackMax": 12
+    }
+   ]
+  },
+  {
+   "id": "SM32",
+   "file": "messages/002",
+   "region": "name to time",
+   "checks": [
+    {
+     "kind": "metric",
+     "name": "nameToTime",
+     "relation": "equal",
+     "tolerance": 1,
+     "field": 0,
+     "fabric": 6,
+     "slackMin": 6,
+     "slackMax": 6
+    }
+   ]
+  },
+  {
+   "id": "SM33",
+   "file": "messages/009, messages/013",
+   "region": "runs of continuation lines",
+   "checks": []
+  },
+  {
+   "id": "SM34",
+   "file": "visual-language/013, messages/059",
+   "region": "rows of a run",
+   "checks": [
+    {
+     "kind": "metric",
+     "name": "runTop",
+     "relation": "deviation",
+     "tolerance": 0,
+     "field": 0,
+     "fabric": 6,
+     "slackMin": 8,
+     "slackMax": 8
+    },
+    {
+     "kind": "metric",
+     "name": "runBottom",
+     "relation": "deviation",
+     "tolerance": 0,
+     "field": 0,
+     "fabric": 5,
+     "slackMin": 8,
+     "slackMax": 8
+    }
+   ]
+  },
+  {
+   "id": "SM35",
+   "file": "messages/061, visual-language/002, message-actions/004, message-actions/064",
+   "region": "reaction rows",
+   "checks": [
+    {
+     "kind": "metric",
+     "name": "reactionPill",
+     "relation": "equal",
+     "tolerance": 0.5,
+     "field": 0,
+     "fabric": 24,
+     "slackMin": 24,
+     "slackMax": 24
+    },
+    {
+     "kind": "metric",
+     "name": "reactionGap",
+     "relation": "equal",
+     "tolerance": 0.5,
+     "field": 0,
+     "fabric": 4,
+     "slackMin": 4,
+     "slackMax": 4
+    }
+   ]
+  },
+  {
+   "id": "SM36",
+   "file": "message-actions/002, message-actions/003, messages/001",
+   "region": "the hover bar",
+   "checks": [
+    {
+     "kind": "metric",
+     "name": "hoverBar",
+     "relation": "equal",
+     "tolerance": 4,
+     "field": 0,
+     "fabric": 36,
+     "slackMin": 36,
+     "slackMax": 40
+    },
+    {
+     "kind": "metric",
+     "name": "hoverBar",
+     "relation": "equal",
+     "tolerance": 2,
+     "field": 1,
+     "fabric": 31,
+     "slackMin": 28,
+     "slackMax": 32
+    }
+   ]
+  },
+  {
+   "id": "SM37",
+   "file": "message-actions/002, messages/003",
+   "region": "the hovered row's top",
+   "checks": [
+    {
+     "kind": "metric",
+     "name": "hoverBarRise",
+     "relation": "equal",
+     "tolerance": 2,
+     "field": 0,
+     "fabric": 18,
+     "slackMin": 18,
+     "slackMax": 18
+    }
+   ]
+  },
+  {
+   "id": "SM38",
+   "file": "message-actions/002",
+   "region": "bar to the pane edge",
+   "checks": [
+    {
+     "kind": "metric",
+     "name": "hoverBarInset",
+     "relation": "deviation",
+     "tolerance": 0,
+     "field": 0,
+     "fabric": 18,
+     "slackMin": 10,
+     "slackMax": 10
+    }
+   ]
+  },
+  {
+   "id": "SM39",
+   "file": "threads/017, threads/019, messages/008",
+   "region": "thread summaries",
+   "checks": [
+    {
+     "kind": "metric",
+     "name": "repliesBar",
+     "relation": "equal",
+     "tolerance": 2,
+     "field": 0,
+     "fabric": 26,
+     "slackMin": 24,
+     "slackMax": 24
+    },
+    {
+     "kind": "metric",
+     "name": "repliesBar",
+     "relation": "equal",
+     "tolerance": 4,
+     "field": 1,
+     "fabric": 20,
+     "slackMin": 20,
+     "slackMax": 24
+    }
+   ]
+  },
+  {
+   "id": "SM40",
+   "file": "threads/017, threads/001",
+   "region": "thread summaries",
+   "checks": [
+    {
+     "kind": "fontSize",
+     "name": "replyCount",
+     "relation": "equal",
+     "tolerance": 0.5,
+     "fabric": 13,
+     "slackMin": 13,
+     "slackMax": 13
+    },
+    {
+     "kind": "fontSize",
+     "name": "lastReply",
+     "relation": "equal",
+     "tolerance": 0.5,
+     "fabric": 13,
+     "slackMin": 13,
+     "slackMax": 13
+    }
+   ]
+  },
+  {
+   "id": "SM41",
+   "file": "channel-header/002, visual-language/022, messages/001",
+   "region": "date pills",
+   "checks": [
+    {
+     "kind": "metric",
+     "name": "dateDivider",
+     "relation": "equal",
+     "tolerance": 4,
+     "field": 1,
+     "fabric": 24,
+     "slackMin": 24,
+     "slackMax": 28
+    },
+    {
+     "kind": "fontSize",
+     "name": "datePill",
+     "relation": "equal",
+     "tolerance": 0.5,
+     "fabric": 13,
+     "slackMin": 13,
+     "slackMax": 13
+    }
+   ]
+  },
+  {
+   "id": "SM42",
+   "file": "messages/010, threads/014",
+   "region": "the \"New\" label",
+   "checks": [
+    {
+     "kind": "fontSize",
+     "name": "newLabel",
+     "relation": "equal",
+     "tolerance": 1.5,
+     "fabric": 11.5,
+     "slackMin": 11,
+     "slackMax": 13
+    }
+   ]
+  },
+  {
+   "id": "SM43",
+   "file": "composer/040, composer/028",
+   "region": "the single-row composer and the read-only bar",
+   "checks": [
+    {
+     "kind": "metric",
+     "name": "composerOneRow",
+     "relation": "equal",
+     "tolerance": 4,
+     "field": 0,
+     "fabric": 44,
+     "slackMin": 40,
+     "slackMax": 44
+    }
+   ]
+  },
+  {
+   "id": "SM44",
+   "file": "composer/039, visual-language/002",
+   "region": "the two-row composer",
+   "checks": [
+    {
+     "kind": "metric",
+     "name": "composerTwoRow",
+     "relation": "equal",
+     "tolerance": 6,
+     "field": 0,
+     "fabric": 84,
+     "slackMin": 78,
+     "slackMax": 78
+    }
+   ]
+  },
+  {
+   "id": "SM45",
+   "file": "composer/018, composer/013, composer/039, composer/053",
+   "region": "composer to pane sides",
+   "checks": [
+    {
+     "kind": "metric",
+     "name": "composerSideInset",
+     "relation": "equal",
+     "tolerance": 0,
+     "field": 0,
+     "fabric": 16,
+     "slackMin": 8,
+     "slackMax": 18
+    }
+   ]
+  },
+  {
+   "id": "SM46",
+   "file": "composer/001, composer/016, composer/040",
+   "region": "the + circle",
+   "checks": [
+    {
+     "kind": "metric",
+     "name": "composerPlus",
+     "relation": "equal",
+     "tolerance": 6,
+     "field": 0,
+     "fabric": 28,
+     "slackMin": 22,
+     "slackMax": 28
+    }
+   ]
+  },
+  {
+   "id": "SM47",
+   "file": "composer/010, composer/011, composer/023",
+   "region": "the send button",
+   "checks": [
+    {
+     "kind": "metric",
+     "name": "composerSend",
+     "relation": "deviation",
+     "tolerance": 0,
+     "field": 0,
+     "fabric": 40,
+     "slackMin": 48,
+     "slackMax": 48
+    },
+    {
+     "kind": "metric",
+     "name": "composerSend",
+     "relation": "deviation",
+     "tolerance": 0,
+     "field": 1,
+     "fabric": 28,
+     "slackMin": 24,
+     "slackMax": 30
+    }
+   ]
+  },
+  {
+   "id": "SM48",
+   "file": "composer/045, composer/054",
+   "region": "the line under the composer",
+   "checks": [
+    {
+     "kind": "metric",
+     "name": "typingStrip",
+     "relation": "equal",
+     "tolerance": 2,
+     "field": 0,
+     "fabric": 18,
+     "slackMin": 16,
+     "slackMax": 16
+    },
+    {
+     "kind": "fontSize",
+     "name": "typingLine",
+     "relation": "equal",
+     "tolerance": 1,
+     "fabric": 12,
+     "slackMin": 12,
+     "slackMax": 13
+    }
+   ]
+  },
+  {
+   "id": "SM49",
+   "file": "shell/020, messages/017, threads/002",
+   "region": "the thread pane",
+   "checks": [
+    {
+     "kind": "metric",
+     "name": "rightCardWidth",
+     "relation": "equal",
+     "tolerance": 0,
+     "field": 0,
+     "fabric": 400,
+     "slackMin": 270,
+     "slackMax": 500
+    }
+   ]
+  },
+  {
+   "id": "SM50",
+   "file": "visual-language/023 (2x)",
+   "region": "card edge x 2550 to 2551 px, frame x 2552 to 2559 px, at y 1300",
+   "checks": [
+    {
+     "kind": "metric",
+     "name": "cardGutter",
+     "relation": "deviation",
+     "tolerance": 0,
+     "field": 0,
+     "fabric": 8,
+     "slackMin": 4,
+     "slackMax": 4
+    }
+   ]
+  },
+  {
+   "id": "SM51",
+   "file": "shell/002, visual-language/007, visual-language/045",
+   "region": "the content pane's corner",
+   "checks": [
+    {
+     "kind": "metric",
+     "name": "cardRadius",
+     "relation": "deviation",
+     "tolerance": 0,
+     "field": 0,
+     "fabric": 12,
+     "slackMin": 6,
+     "slackMax": 8
+    }
+   ]
+  },
+  {
+   "id": "SM52",
+   "file": "threads/003, visual-language/037, visual-language/045",
+   "region": "Slack's own window art",
+   "checks": [
+    {
+     "kind": "metric",
+     "name": "windowCorner",
+     "relation": "system",
+     "tolerance": 0,
+     "field": 0,
+     "fabric": 20,
+     "slackMin": 10,
+     "slackMax": 12
+    }
+   ]
+  },
+  {
+   "id": "SM53",
+   "file": "channel-header/017, threads/011, message-actions/015",
+   "region": "menu rows",
+   "checks": []
+  },
+  {
+   "id": "SM54",
+   "file": "messages/051, message-actions/036, channel-header/038",
+   "region": "modal titles",
+   "checks": [
+    {
+     "kind": "fontSize",
+     "name": "sheetTitle",
+     "relation": "equal",
+     "tolerance": 0.5,
+     "fabric": 22,
+     "slackMin": 22,
+     "slackMax": 22
+    }
+   ]
+  },
+  {
+   "id": "SM55",
+   "file": "composer/033, message-actions/050",
+   "region": "the emoji picker",
+   "checks": [
+    {
+     "kind": "metric",
+     "name": "reactionPicker",
+     "relation": "deviation",
+     "tolerance": 0,
+     "field": 0,
+     "fabric": 344,
+     "slackMin": 355,
+     "slackMax": 360
+    }
+   ]
+  },
+  {
+   "id": "SM56",
+   "file": "channel-header/008",
+   "region": "the DM header",
+   "checks": [
+    {
+     "kind": "metric",
+     "name": "headerKindAvatar",
+     "relation": "equal",
+     "tolerance": 0.5,
+     "field": 0,
+     "fabric": 24,
+     "slackMin": 24,
+     "slackMax": 24
+    },
+    {
+     "kind": "avatarRadius",
+     "name": "24",
+     "relation": "equal",
+     "tolerance": 0.5,
+     "fabric": 6,
+     "slackMin": 6,
+     "slackMax": 6
+    }
+   ]
+  },
+  {
+   "id": "SM57",
+   "file": "messages/032",
+   "region": "the history intro title",
+   "checks": [
+    {
+     "kind": "fontSize",
+     "name": "introTitle",
+     "relation": "equal",
+     "tolerance": 0.5,
+     "fabric": 22,
+     "slackMin": 22,
+     "slackMax": 22
+    }
+   ]
+  },
+  {
+   "id": "SM58",
+   "file": "messages/052, channel-header/013",
+   "region": "the DM intro",
+   "checks": [
+    {
+     "kind": "metric",
+     "name": "introAvatar",
+     "relation": "equal",
+     "tolerance": 2,
+     "field": 0,
+     "fabric": 72,
+     "slackMin": 72,
+     "slackMax": 72
+    }
+   ]
+  },
+  {
+   "id": "SM59",
+   "file": "sidebar/041",
+   "region": "the floating pill at the list bottom",
+   "checks": [
+    {
+     "kind": "metric",
+     "name": "unreadMentionsCapsule",
+     "relation": "equal",
+     "tolerance": 4,
+     "field": 0,
+     "fabric": 28,
+     "slackMin": 24,
+     "slackMax": 24
+    }
+   ]
+  },
+  {
+   "id": "SM60",
+   "file": "people/022",
+   "region": "the card opened from a name",
+   "checks": [
+    {
+     "kind": "metric",
+     "name": "profileCard",
+     "relation": "equal",
+     "tolerance": 10,
+     "field": 0,
+     "fabric": 320,
+     "slackMin": 330,
+     "slackMax": 330
+    },
+    {
+     "kind": "fontSize",
+     "name": "profileCardName",
+     "relation": "equal",
+     "tolerance": 0.5,
+     "fabric": 17,
+     "slackMin": 17,
+     "slackMax": 17
+    }
+   ]
+  },
+  {
+   "id": "SM61",
+   "file": "people/027",
+   "region": "the profile pane",
+   "checks": [
+    {
+     "kind": "metric",
+     "name": "profilePanelAvatar",
+     "relation": "deviation",
+     "tolerance": 0,
+     "field": 0,
+     "fabric": 96,
+     "slackMin": 210,
+     "slackMax": 210
+    },
+    {
+     "kind": "fontSize",
+     "name": "profilePaneName",
+     "relation": "equal",
+     "tolerance": 0.5,
+     "fabric": 22,
+     "slackMin": 22,
+     "slackMax": 22
+    }
+   ]
+  },
+  {
+   "id": "SM62",
+   "file": "states/077",
+   "region": "the loading preview card",
+   "checks": [
+    {
+     "kind": "metric",
+     "name": "skeleton",
+     "relation": "equal",
+     "tolerance": 2,
+     "field": 0,
+     "fabric": 8,
+     "slackMin": 8,
+     "slackMax": 8
+    },
+    {
+     "kind": "metric",
+     "name": "skeleton",
+     "relation": "equal",
+     "tolerance": 2,
+     "field": 1,
+     "fabric": 10,
+     "slackMin": 10,
+     "slackMax": 10
+    }
+   ]
+  },
+  {
+   "id": "SM63",
+   "file": "sidebar/025",
+   "region": "the workspace menu",
+   "checks": []
+  },
+  {
+   "id": "SM64",
+   "file": "visual-language/029, composer/051",
+   "region": "focused rows and fields",
+   "checks": []
+  },
+  {
+   "id": "SM65",
+   "file": "sidebar/009, shell/014",
+   "region": "DM list rows",
+   "checks": [
+    {
+     "kind": "metric",
+     "name": "standardRow",
+     "relation": "equal",
+     "tolerance": 0,
+     "field": 0,
+     "fabric": 64,
+     "slackMin": 60,
+     "slackMax": 72
+    },
+    {
+     "kind": "metric",
+     "name": "standardRow",
+     "relation": "equal",
+     "tolerance": 0,
+     "field": 1,
+     "fabric": 36,
+     "slackMin": 36,
+     "slackMax": 36
+    }
+   ]
+  },
+  {
+   "id": "SM66",
+   "file": "composer/040, composer/012, composer/038",
+   "region": "the composer's corners",
+   "checks": [
+    {
+     "kind": "metric",
+     "name": "composerRadius",
+     "relation": "deviation",
+     "tolerance": 0,
+     "field": 0,
+     "fabric": 14,
+     "slackMin": 8,
+     "slackMax": 10
+    }
+   ]
+  }
+ ],
+ "colours": [
+  {
+   "id": "CR1",
+   "file": "visual-language/023 (2x)",
+   "region": "x 1200, y 0 to 11 and 68 to 79 px",
    "samples": [
-    {
-     "x": 600,
-     "y": 640,
-     "hex": "0091FF",
-     "deltaE": 2
-    }
+    "#340F3B",
+    "#370D3B"
    ],
-   "spans": [
-    {
-     "axis": "y",
-     "from": 520,
-     "to": 692,
-     "at": 300,
-     "points": 86,
-     "tolerance": 1
-    },
-    {
-     "axis": "x",
-     "from": 21,
-     "to": 618,
-     "at": 606,
-     "points": 298.5,
-     "tolerance": 1
-    }
-   ]
+   "mode": "dark",
+   "limit": "field",
+   "limitSamples": 2
   },
   {
-   "id": "M11",
-   "file": "08",
-   "checks": [
-    {
-     "kind": "metric",
-     "token": "rowAvatarLeading",
-     "measured": 28,
-     "tolerance": 1
-    },
-    {
-     "kind": "metric",
-     "token": "rowAvatar",
-     "measured": 40,
-     "tolerance": 1
-    }
-   ]
-  },
-  {
-   "id": "M12",
-   "file": "08",
-   "checks": [
-    {
-     "kind": "metric",
-     "token": "unreadDot",
-     "measured": 10,
-     "tolerance": 0.5
-    },
-    {
-     "kind": "metric",
-     "token": "unreadCentreX",
-     "measured": 19,
-     "tolerance": 0.5
-    }
-   ],
+   "id": "CR2",
+   "file": "visual-language/023 (2x)",
+   "region": "x 0 to 139 px at y 1300",
    "samples": [
-    {
-     "x": 37,
-     "y": 605,
-     "hex": "FFFFFF",
-     "deltaE": 3
-    }
-   ]
-  },
-  {
-   "id": "M13",
-   "file": "09",
-   "checks": [
-    {
-     "kind": "metric",
-     "token": "rowTextLeading",
-     "measured": 74,
-     "tolerance": 1
-    }
-   ]
-  },
-  {
-   "id": "M14",
-   "file": "09",
-   "checks": [
-    {
-     "kind": "metric",
-     "token": "rowTrailing",
-     "measured": 22,
-     "tolerance": 1
-    }
-   ]
-  },
-  {
-   "id": "M15",
-   "file": "09",
-   "checks": [
-    {
-     "kind": "symbol",
-     "role": "muted",
-     "name": "bell.slash"
-    }
-   ]
-  },
-  {
-   "id": "M16",
-   "file": "09",
-   "checks": [
-    {
-     "kind": "metric",
-     "token": "rowTextLeading",
-     "measured": 74,
-     "tolerance": 1
-    },
-    {
-     "kind": "metric",
-     "token": "rowTrailing",
-     "measured": 22,
-     "tolerance": 1
-    }
-   ]
-  },
-  {
-   "id": "M17",
-   "file": "09",
-   "checks": [
-    {
-     "kind": "font",
-     "role": "rowName",
-     "points": 13,
-     "weight": "bold"
-    }
-   ]
-  },
-  {
-   "id": "M18",
-   "file": "09",
-   "checks": [
-    {
-     "kind": "font",
-     "role": "rowPreview",
-     "points": 12,
-     "weight": "regular"
-    }
-   ]
-  },
-  {
-   "id": "M19",
-   "file": "09",
-   "checks": [
-    {
-     "kind": "font",
-     "role": "rowTime",
-     "points": 12,
-     "weight": "regular"
-    }
-   ]
-  },
-  {
-   "id": "M20",
-   "file": "09",
-   "checks": [
-    {
-     "kind": "metric",
-     "token": "pinnedAvatar",
-     "measured": 72,
-     "tolerance": 1
-    },
-    {
-     "kind": "colour",
-     "role": "monogramTop",
-     "appearance": "dark",
-     "hex": "6B6779",
-     "deltaE": 2
-    },
-    {
-     "kind": "colour",
-     "role": "monogramBottom",
-     "appearance": "dark",
-     "hex": "433B60",
-     "deltaE": 2
-    }
-   ]
-  },
-  {
-   "id": "M21",
-   "file": "42",
-   "checks": [
-    {
-     "kind": "metric",
-     "token": "pinnedPitch",
-     "measured": 104,
-     "tolerance": 1
-    }
-   ]
-  },
-  {
-   "id": "M22",
-   "file": "09",
-   "checks": [
-    {
-     "kind": "font",
-     "role": "pinnedName",
-     "points": 11,
-     "weight": "regular"
-    }
-   ]
-  },
-  {
-   "id": "M23",
-   "file": "50b",
-   "checks": [
-    {
-     "kind": "size",
-     "token": "pinnedTile",
-     "width": 93,
-     "height": 113,
-     "tolerance": 1
-    }
+    "#240525"
    ],
+   "mode": "dark",
+   "limit": "field",
+   "limitSamples": 1
+  },
+  {
+   "id": "CR3",
+   "file": "visual-language/023 (2x)",
+   "region": "x 142 to 717 px at y 1300; edges x 140 to 141 and 718 to 719",
    "samples": [
-    {
-     "x": 340,
-     "y": 400,
-     "hex": "0091FF",
-     "deltaE": 2
-    }
+    "#190D1B",
+    "#1B0E1F",
+    "#3A293C",
+    "#442D47"
    ],
-   "spans": [
-    {
-     "axis": "y",
-     "from": 280,
-     "to": 506,
-     "at": 423,
-     "points": 113,
-     "tolerance": 1
-    }
-   ]
+   "mode": "dark",
+   "limit": "listPane",
+   "limitSamples": 2
   },
   {
-   "id": "M24",
-   "file": "09",
-   "checks": [
-    {
-     "kind": "derived",
-     "name": "oneLineBubbleHeight",
-     "measured": 32,
-     "tolerance": 0.5
-    }
-   ],
-   "spans": [
-    {
-     "axis": "y",
-     "from": 434,
-     "to": 497,
-     "at": 1000,
-     "points": 32,
-     "tolerance": 0.5
-    }
-   ]
-  },
-  {
-   "id": "M25",
-   "file": "09",
-   "checks": [
-    {
-     "kind": "font",
-     "role": "bubbleBody",
-     "points": 13,
-     "weight": "regular"
-    }
-   ]
-  },
-  {
-   "id": "M26",
-   "file": "13",
-   "checks": [
-    {
-     "kind": "metric",
-     "token": "bubbleInsetH",
-     "measured": 12,
-     "tolerance": 1
-    }
-   ]
-  },
-  {
-   "id": "M27",
-   "file": "10a",
-   "checks": [
-    {
-     "kind": "metric",
-     "token": "bubbleRadius",
-     "measured": 16,
-     "tolerance": 1
-    }
-   ]
-  },
-  {
-   "id": "M28",
-   "file": "09",
-   "checks": [
-    {
-     "kind": "metric",
-     "token": "transcriptMargin",
-     "measured": 20,
-     "tolerance": 0.5
-    }
-   ]
-  },
-  {
-   "id": "M29",
-   "file": "09",
-   "checks": [
-    {
-     "kind": "metric",
-     "token": "tailDrop",
-     "measured": 5.5,
-     "tolerance": 1
-    },
-    {
-     "kind": "metric",
-     "token": "tailInset",
-     "measured": 7,
-     "tolerance": 1
-    },
-    {
-     "kind": "derived",
-     "name": "tailLowestDrop",
-     "measured": 5.5,
-     "tolerance": 1
-    },
-    {
-     "kind": "derived",
-     "name": "tailLowestInset",
-     "measured": 7,
-     "tolerance": 1
-    }
-   ]
-  },
-  {
-   "id": "M30",
-   "file": "50a",
-   "checks": [
-    {
-     "kind": "metric",
-     "token": "transcriptAvatar",
-     "measured": 28,
-     "tolerance": 1
-    },
-    {
-     "kind": "metric",
-     "token": "avatarToBubble",
-     "measured": 7,
-     "tolerance": 1
-    }
-   ]
-  },
-  {
-   "id": "M31",
-   "file": "50a",
-   "checks": [
-    {
-     "kind": "font",
-     "role": "senderName",
-     "points": 10,
-     "weight": "regular"
-    }
-   ]
-  },
-  {
-   "id": "M32",
-   "file": "09",
-   "checks": [
-    {
-     "kind": "font",
-     "role": "statusLine",
-     "points": 10,
-     "weight": "semibold"
-    },
-    {
-     "kind": "metric",
-     "token": "statusTrailingInset",
-     "measured": 16,
-     "tolerance": 1
-    }
-   ]
-  },
-  {
-   "id": "M33",
-   "file": "09",
-   "checks": [
-    {
-     "kind": "font",
-     "role": "timeLine",
-     "points": 10,
-     "weight": "semibold"
-    }
-   ]
-  },
-  {
-   "id": "M34",
-   "file": "09",
-   "checks": [
-    {
-     "kind": "font",
-     "role": "headerLine",
-     "points": 10,
-     "weight": "medium"
-    }
-   ]
-  },
-  {
-   "id": "M35",
-   "file": "20",
-   "checks": [
-    {
-     "kind": "font",
-     "role": "systemEvent",
-     "points": 10,
-     "weight": "regular"
-    }
-   ]
-  },
-  {
-   "id": "M36",
-   "file": "09",
-   "checks": [
-    {
-     "kind": "colour",
-     "role": "transcriptBackground",
-     "appearance": "dark",
-     "hex": "1E1E1E",
-     "deltaE": 1
-    }
-   ],
+   "id": "CR4",
+   "file": "visual-language/023 (2x)",
+   "region": "x 721 to 2520 px at y 1300; top edge y 80 to 81 at x 2400; trailing edge x 2550 to 2551",
    "samples": [
-    {
-     "x": 1400,
-     "y": 1200,
-     "hex": "1E1E1E",
-     "deltaE": 1
-    }
-   ]
+    "#1A1D22",
+    "#3E283F",
+    "#443145"
+   ],
+   "mode": "dark",
+   "limit": "neutral",
+   "limitSamples": 1
   },
   {
-   "id": "M37",
-   "file": "09",
-   "checks": [
-    {
-     "kind": "colour",
-     "role": "bubbleReceived",
-     "appearance": "dark",
-     "hex": "3B3B3D",
-     "deltaE": 1
-    }
-   ],
+   "id": "CR5",
+   "file": "visual-language/023 (2x)",
+   "region": "x 1200, y 12 to 67 px",
    "samples": [
-    {
-     "x": 1200,
-     "y": 444,
-     "hex": "3B3B3D",
-     "deltaE": 1
-    },
-    {
-     "x": 3300,
-     "y": 2030,
-     "hex": "3B3B3D",
-     "deltaE": 1,
-     "file": "29b"
-    }
+    "#5B3860"
    ]
   },
   {
-   "id": "M38",
-   "file": "09",
-   "checks": [
-    {
-     "kind": "gradient",
-     "y": 156,
-     "visibleHeight": 1084,
-     "hex": "3E9AFF",
-     "deltaE": 1.5
-    },
-    {
-     "kind": "gradient",
-     "y": 392,
-     "visibleHeight": 1084,
-     "hex": "359AFF",
-     "deltaE": 1.5
-    },
-    {
-     "kind": "gradient",
-     "y": 1007,
-     "visibleHeight": 1084,
-     "hex": "1F95FF",
-     "deltaE": 1.5
-    }
-   ]
-  },
-  {
-   "id": "M39",
-   "file": "08",
-   "checks": [
-    {
-     "kind": "material",
-     "name": "selection"
-    }
-   ]
-  },
-  {
-   "id": "M40",
-   "file": "09",
-   "checks": [
-    {
-     "kind": "colour",
-     "role": "monogramTop",
-     "appearance": "dark",
-     "hex": "6A667B",
-     "deltaE": 2
-    },
-    {
-     "kind": "colour",
-     "role": "monogramBottom",
-     "appearance": "dark",
-     "hex": "3F375B",
-     "deltaE": 2
-    }
-   ],
+   "id": "CR6",
+   "file": "visual-language/023, sidebar/042, sidebar/046",
+   "region": "the selected sidebar row",
    "samples": [
-    {
-     "x": 216,
-     "y": 236,
-     "hex": "6A667B",
-     "deltaE": 2
-    },
-    {
-     "x": 216,
-     "y": 372,
-     "hex": "3F375B",
-     "deltaE": 2
-    }
-   ]
+    "#7D3986",
+    "#7D3886",
+    "#FFD6FF"
+   ],
+   "mode": "dark",
+   "limit": "selectedRow",
+   "limitSamples": 2
   },
   {
-   "id": "M41",
-   "file": "16",
-   "checks": [
-    {
-     "kind": "colour",
-     "role": "overlayTint",
-     "appearance": "dark",
-     "hex": "111111",
-     "deltaE": 1,
-     "over": "transcriptBackground"
-    }
-   ],
+   "id": "CR7",
+   "file": "message-actions/006, messages/001, visual-language/023, composer/042, channel-header/002",
+   "region": "hovered rows, composer field, header divider",
    "samples": [
-    {
-     "x": 1400,
-     "y": 800,
-     "hex": "111111",
-     "deltaE": 1
-    }
-   ]
+    "#222428",
+    "#22252A",
+    "#212428",
+    "#22252A",
+    "#34373C"
+   ],
+   "mode": "dark",
+   "limit": "neutral",
+   "limitSamples": 5
   },
   {
-   "id": "M42",
-   "file": "13",
-   "checks": [
-    {
-     "kind": "colour",
-     "role": "overlayTint",
-     "appearance": "dark",
-     "hex": "0F0F0F",
-     "deltaE": 1.5,
-     "over": "transcriptBackground"
-    }
-   ],
+   "id": "CR8",
+   "file": "composer/044, message-actions/071",
+   "region": "body and time text",
    "samples": [
-    {
-     "x": 1200,
-     "y": 1400,
-     "hex": "0F0F0F",
-     "deltaE": 1.5
-    }
-   ]
+    "#D1D2D3",
+    "#ABABAD",
+    "#9A9C9E"
+   ],
+   "mode": "dark",
+   "limit": "neutral",
+   "limitSamples": 3
   },
   {
-   "id": "M43",
-   "file": "14",
-   "checks": [
-    {
-     "kind": "system",
-     "role": "tapbackOwn",
-     "named": "systemBlue"
-    },
-    {
-     "kind": "colour",
-     "role": "tapbackOwn",
-     "appearance": "dark",
-     "hex": "098BF7",
-     "deltaE": 3
-    }
-   ],
+   "id": "CR9",
+   "file": "sidebar/042, sidebar/046",
+   "region": "sidebar rows",
    "samples": [
-    {
-     "x": 2638,
-     "y": 542,
-     "hex": "098BF7",
-     "deltaE": 3
-    }
+    "#B9A9BF",
+    "#938397",
+    "#B5A5B9"
    ]
   },
   {
-   "id": "M44",
-   "file": "19b",
-   "checks": [
-    {
-     "kind": "colour",
-     "role": "replyLine",
-     "appearance": "dark",
-     "hex": "434343",
-     "deltaE": 1,
-     "over": "transcriptBackground"
-    }
-   ]
-  },
-  {
-   "id": "M45",
-   "file": "30b",
-   "checks": [
-    {
-     "kind": "derived",
-     "name": "cardFooterOverWhite",
-     "measured": 0.9215686274509803,
-     "tolerance": 0.004
-    }
-   ],
+   "id": "CR10",
+   "file": "shell/020 (2x)",
+   "region": "x 1300, y 2 to 11 px (band) and y 12 to 67 px (field); x 1100, y 68 to 79 px",
    "samples": [
-    {
-     "x": 3100,
-     "y": 2070,
-     "hex": "EBEBEB",
-     "deltaE": 1
-    }
+    "#612C6A",
+    "#683070",
+    "#855C8F"
    ]
   },
   {
-   "id": "M46",
-   "file": "24a",
-   "checks": [
-    {
-     "kind": "system",
-     "role": "pollTint",
-     "named": "systemOrange"
-    },
-    {
-     "kind": "colour",
-     "role": "pollUnvotedFill",
-     "appearance": "dark",
-     "hex": "614522",
-     "deltaE": 4,
-     "over": "transcriptBackground"
-    }
+   "id": "CR11",
+   "file": "sidebar/005",
+   "region": "the sidebar",
+   "samples": [
+    "#601A6E",
+    "#59075F",
+    "#F8E9FF",
+    "#330238",
+    "#FEFDFE",
+    "#EBE8EC",
+    "#F1D4FD",
+    "#E6B1F8",
+    "#410E4F"
    ]
   },
   {
-   "id": "M47",
-   "file": "50b",
-   "checks": [
-    {
-     "kind": "system",
-     "role": "boxFill",
-     "named": "systemFill"
-    }
+   "id": "CR12",
+   "file": "sidebar/041, sidebar/052",
+   "region": "the sidebar",
+   "samples": [
+    "#3A0C3B",
+    "#3E0A3E",
+    "#512655",
+    "#562658",
+    "#653869",
+    "#F7ECFD",
+    "#FAEDFF",
+    "#200F27",
+    "#2D0F2A",
+    "#EDCEF5",
+    "#BB9AC2"
    ]
   },
   {
-   "id": "M48",
-   "file": "50b",
-   "checks": [
-    {
-     "kind": "material",
-     "name": "panelBackground"
-    }
+   "id": "CR13",
+   "file": "messages/004, composer/044, message-actions/004",
+   "region": "message list",
+   "samples": [
+    "#FFFFFF",
+    "#1D1C1D",
+    "#616061",
+    "#DDDDDD",
+    "#E2E2E2",
+    "#F8F8F8"
    ]
   },
   {
-   "id": "M49",
-   "file": "14",
-   "checks": [
-    {
-     "kind": "metric",
-     "token": "tapbackBadge",
-     "measured": 28,
-     "tolerance": 1
-    },
-    {
-     "kind": "metric",
-     "token": "tapbackRise",
-     "measured": 8,
-     "tolerance": 1
-    },
-    {
-     "kind": "metric",
-     "token": "tapbackInset",
-     "measured": 13,
-     "tolerance": 1
-    }
-   ],
-   "spans": [
-    {
-     "axis": "y",
-     "from": 514,
-     "to": 570,
-     "at": 2659,
-     "points": 28,
-     "tolerance": 1
-    }
+   "id": "CR14",
+   "file": "channel-header/001 (2x)",
+   "region": "y 190 to 193 px at x 300",
+   "samples": [
+    "#793E7E"
    ]
   },
   {
-   "id": "M50",
-   "file": "13",
-   "checks": [
-    {
-     "kind": "metric",
-     "token": "pickerCapsule",
-     "measured": 44,
-     "tolerance": 1
-    },
-    {
-     "kind": "metric",
-     "token": "pickerCircle",
-     "measured": 36,
-     "tolerance": 1
-    },
-    {
-     "kind": "metric",
-     "token": "pickerPitch",
-     "measured": 38,
-     "tolerance": 1
-    }
+   "id": "CR15",
+   "file": "composer/044, composer/010, messages/008, message-actions/005, messages/023, messages/004",
+   "region": "as named",
+   "samples": [
+    "#1264A3",
+    "#007A5A",
+    "#E01E5A",
+    "#CA254E",
+    "#FBF5DE",
+    "#E9F6FC",
+    "#185C8B"
    ]
   },
   {
-   "id": "M51",
-   "file": "13",
-   "checks": [
-    {
-     "kind": "size",
-     "token": "attributionPanel",
-     "width": 128,
-     "height": 130,
-     "tolerance": 2
-    }
+   "id": "CR16",
+   "file": "message-actions/004 (2x)",
+   "region": "x 185, y 271 to 312 px",
+   "samples": [
+    "#E7F8FE",
+    "#2E639E"
    ]
   },
   {
-   "id": "M52",
-   "file": "09",
-   "checks": [
-    {
-     "kind": "metric",
-     "token": "composerCircle",
-     "measured": 30,
-     "tolerance": 1
-    },
-    {
-     "kind": "metric",
-     "token": "composerFieldHeight",
-     "measured": 32,
-     "tolerance": 1
-    },
-    {
-     "kind": "metric",
-     "token": "composerMargin",
-     "measured": 11,
-     "tolerance": 1
-    },
-    {
-     "kind": "metric",
-     "token": "composerGap",
-     "measured": 10,
-     "tolerance": 1
-    }
-   ]
-  },
-  {
-   "id": "M53",
-   "file": "50b",
-   "checks": [
-    {
-     "kind": "metric",
-     "token": "inspectorWidth",
-     "measured": 300,
-     "tolerance": 1
-    }
-   ]
-  },
-  {
-   "id": "M54",
-   "file": "33",
-   "checks": [
-    {
-     "kind": "metric",
-     "token": "detailsAvatar",
-     "measured": 60,
-     "tolerance": 1
-    },
-    {
-     "kind": "font",
-     "role": "detailsTitle",
-     "points": 22,
-     "weight": "bold"
-    }
-   ]
-  },
-  {
-   "id": "M55",
-   "file": "33",
-   "checks": [
-    {
-     "kind": "metric",
-     "token": "detailsActionCircle",
-     "measured": 36,
-     "tolerance": 1
-    },
-    {
-     "kind": "metric",
-     "token": "actionGap",
-     "measured": 16,
-     "tolerance": 1
-    }
-   ]
-  },
-  {
-   "id": "M56",
-   "file": "33",
-   "checks": [
-    {
-     "kind": "metric",
-     "token": "detailsTabHeight",
-     "measured": 28,
-     "tolerance": 1
-    },
-    {
-     "kind": "font",
-     "role": "detailsTab",
-     "points": 11,
-     "weight": "regular"
-    }
-   ]
-  },
-  {
-   "id": "M57",
-   "file": "50b",
-   "checks": [
-    {
-     "kind": "metric",
-     "token": "boxRowHeight",
-     "measured": 47,
-     "tolerance": 1
-    },
-    {
-     "kind": "metric",
-     "token": "boxGap",
-     "measured": 16,
-     "tolerance": 1
-    }
-   ]
-  },
-  {
-   "id": "M58",
-   "file": "50b",
-   "checks": [
-    {
-     "kind": "metric",
-     "token": "memberGridAvatar",
-     "measured": 70,
-     "tolerance": 1
-    },
-    {
-     "kind": "metric",
-     "token": "memberGap",
-     "measured": 25.5,
-     "tolerance": 1
-    },
-    {
-     "kind": "metric",
-     "token": "panelInset",
-     "measured": 18,
-     "tolerance": 1
-    }
-   ]
-  },
-  {
-   "id": "M59",
-   "file": "50b",
-   "checks": [
-    {
-     "kind": "font",
-     "role": "memberName",
-     "points": 10,
-     "weight": "regular"
-    },
-    {
-     "kind": "font",
-     "role": "boxRow",
-     "points": 13,
-     "weight": "regular"
-    }
-   ]
-  },
-  {
-   "id": "M60",
-   "file": "03",
-   "checks": [
-    {
-     "kind": "metric",
-     "token": "toFieldHeight",
-     "measured": 36,
-     "tolerance": 1
-    },
-    {
-     "kind": "metric",
-     "token": "toFieldPlus",
-     "measured": 22,
-     "tolerance": 1
-    }
-   ],
-   "spans": [
-    {
-     "axis": "y",
-     "from": 16,
-     "to": 87,
-     "at": 2000,
-     "points": 36,
-     "tolerance": 1
-    }
-   ]
-  },
-  {
-   "id": "M61",
-   "file": "24a",
-   "checks": [
-    {
-     "kind": "metric",
-     "token": "pollOptionHeight",
-     "measured": 32,
-     "tolerance": 1
-    },
-    {
-     "kind": "metric",
-     "token": "pollOptionGap",
-     "measured": 14,
-     "tolerance": 1
-    }
-   ]
-  },
-  {
-   "id": "M62",
-   "file": "30b",
-   "checks": [
-    {
-     "kind": "metric",
-     "token": "linkCardWidth",
-     "measured": 348,
-     "tolerance": 2
-    },
-    {
-     "kind": "metric",
-     "token": "linkCardFooter",
-     "measured": 41,
-     "tolerance": 2
-    }
-   ]
-  },
-  {
-   "id": "M63",
-   "file": "29b",
-   "checks": [
-    {
-     "kind": "metric",
-     "token": "fileCardHeight",
-     "measured": 89,
-     "tolerance": 1
-    },
-    {
-     "kind": "metric",
-     "token": "fileCardThumbnail",
-     "measured": 59,
-     "tolerance": 1
-    },
-    {
-     "kind": "colour",
-     "role": "fileCard",
-     "appearance": "dark",
-     "hex": "3B3B3D",
-     "deltaE": 1
-    }
-   ]
-  },
-  {
-   "id": "M64",
-   "file": "26a",
-   "checks": [
-    {
-     "kind": "derived",
-     "name": "singlePhotoWidth",
-     "measured": 300,
-     "tolerance": 2
-    }
-   ]
-  },
-  {
-   "id": "M65",
-   "file": "25",
-   "checks": [
-    {
-     "kind": "size",
-     "token": "draftPreview",
-     "width": 176,
-     "height": 124,
-     "tolerance": 1
-    }
-   ]
-  },
-  {
-   "id": "M66",
-   "file": "39",
-   "checks": [
-    {
-     "kind": "font",
-     "role": "searchSection",
-     "points": 13,
-     "weight": "semibold"
-    }
-   ]
-  },
-  {
-   "id": "M67",
-   "file": "44",
-   "checks": [
-    {
-     "kind": "font",
-     "role": "emptyTitle",
-     "points": 26,
-     "weight": "bold"
-    }
-   ]
-  },
-  {
-   "id": "M68",
-   "file": "45a",
-   "checks": [
-    {
-     "kind": "metric",
-     "token": "formWidth",
-     "measured": 600,
-     "tolerance": 1
-    },
-    {
-     "kind": "derived",
-     "name": "transcriptScaleSteps",
-     "measured": 7,
-     "tolerance": 0
-    },
-    {
-     "kind": "derived",
-     "name": "transcriptScaleDefaultStep",
-     "measured": 4,
-     "tolerance": 0
-    }
-   ]
-  },
-  {
-   "id": "M69",
-   "file": "09",
-   "checks": [
-    {
-     "kind": "metric",
-     "token": "statusTrailingInset",
-     "measured": 16,
-     "tolerance": 1
-    }
-   ]
-  },
-  {
-   "id": "M70",
-   "file": "09",
-   "checks": [
-    {
-     "kind": "metric",
-     "token": "timeLineAbove",
-     "measured": 18,
-     "tolerance": 1
-    },
-    {
-     "kind": "metric",
-     "token": "timeLineBelow",
-     "measured": 6,
-     "tolerance": 1
-    }
-   ]
-  },
-  {
-   "id": "M71",
-   "file": "13",
-   "checks": [
-    {
-     "kind": "derived",
-     "name": "tapbackGlyphLift",
-     "measured": 0.146,
-     "tolerance": 0.05
-    }
-   ]
-  },
-  {
-   "id": "M72",
-   "file": "44",
-   "checks": [
-    {
-     "kind": "metric",
-     "token": "emptyTitleToBody",
-     "measured": 23,
-     "tolerance": 1
-    }
-   ],
-   "spans": [
-    {
-     "axis": "y",
-     "from": 1158,
-     "to": 1204,
-     "at": 1766,
-     "points": 23,
-     "tolerance": 1
-    }
-   ]
-  },
-  {
-   "id": "M73",
-   "file": "09",
-   "checks": [
-    {
-     "kind": "derived",
-     "name": "monogramShare",
-     "measured": 0.47,
-     "tolerance": 0.02
-    }
+   "id": "CR17",
+   "file": "message-actions/041, message-actions/011",
+   "region": "pinned rows",
+   "samples": [
+    "#FCFAEF",
+    "#CC9946",
+    "#312C27",
+    "#E28F20"
    ]
   }
  ]
