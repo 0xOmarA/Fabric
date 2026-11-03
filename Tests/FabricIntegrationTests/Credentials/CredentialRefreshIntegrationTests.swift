@@ -18,8 +18,9 @@ import Testing
 /// proxy, which answers as tuwunel answers an expired token (`SessionFixture.expire`), so no test waits for a
 /// lifetime. Every request passes the proxy, whose log is the oracle for what was sent.
 ///
-/// Serialized: some tests arm process-wide crash points, which every refresher of the process would reach.
-@Suite(.serialized, .timeLimit(.minutes(3)), .scratchDirectory)
+/// Serialized: the tests share one account's refresh state through the fixture's proxy rules. The kill test arms its
+/// crash point for its own refresh's tasks only (`CrashPoints.withRules`), so no other refresher of the process stops.
+@Suite(.serialized, .scratchDirectory)
 struct CredentialRefreshIntegrationTests {
     /// Eight requests rejected together with one expired token cause exactly one refresh, in each of three
     /// expiry cycles, with `refresh_token_reuse_grace = 0` and reuse revocation on: a second spend of one
@@ -58,17 +59,22 @@ struct CredentialRefreshIntegrationTests {
         }
     }
 
-    /// A process killed after the token response arrived and before its commit (the crash point fails the
-    /// commit) leaves `refresh_state = inFlight`; the next owner replays the same refresh token first, inside
+    /// A process killed after the token response arrived and before its commit (the crash point, armed for this
+    /// refresh's tasks only, fails the commit) leaves `refresh_state = inFlight`; the next owner replays the same refresh token first, inside
     /// tuwunel's reuse grace, gets the reissued pair and continues on the same device (C57, R1-P12).
     @Test func killBetweenTokenResponseAndCommitWithinGraceContinues() async throws {
         try await SessionFixture.with(tokens: .shortLived(access: .seconds(3_600), refresh: .seconds(3_600), grace: .seconds(86_400), expiredRefresh: .softLogout)) {
             fixture in
             // Arrange
             let mark = try await fixture.logMark()
-            CrashPoints.arm(CrashPointRule(name: "account.afterTokenResponseBeforeCommit", index: .any, action: .fail))
-            let killed = await (try fixture.owner).refresher.refresh(after: .initial)
-            CrashPoints.disarm(name: "account.afterTokenResponseBeforeCommit")
+            let refresher = try fixture.owner.refresher
+            let rule = CrashScopeRule(name: "account.afterTokenResponseBeforeCommit", match: .every, action: .fail)
+            var faults: [CrashScopeFault] = []
+            let killed = await CrashPoints.withRules([rule], world: fixture.store.paths.directory) { scope in
+                let outcome = await refresher.refresh(after: .initial)
+                faults = scope.faults
+                return outcome
+            }
             let afterKill = try await fixture.row()
 
             // Act
@@ -79,6 +85,7 @@ struct CredentialRefreshIntegrationTests {
 
             // Assert
             #expect(killed == .retryLater(.cancelled))
+            #expect(faults.isEmpty)
             #expect(afterKill.refreshState == .inFlight)
             #expect(afterKill.generation == .initial)
             #expect(replay == .attempted(.refreshed(try CredentialGeneration(1))))

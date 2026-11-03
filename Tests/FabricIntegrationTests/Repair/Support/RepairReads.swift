@@ -121,17 +121,12 @@ extension HistoryFixture {
         return audited
     }
 
-    /// Runs `body` with `point` armed to fail, disarming it afterwards.
+    /// Runs `body` with `point` armed to fail for `body`'s tasks only (a crash scope over the fixture's store), so a
+    /// test of the process that reaches the same point at the same moment goes on.
     @discardableResult
     func withFailing<Value>(_ point: String, _ body: () async throws -> Value) async throws -> Value {
-        CrashPoints.arm(CrashPointRule(name: point, index: .any, action: .fail))
-        do {
-            let value = try await body()
-            CrashPoints.disarm(name: point)
-            return value
-        } catch {
-            CrashPoints.disarm(name: point)
-            throw error
+        try await CrashPoints.withRules([CrashScopeRule(name: point, match: .every, action: .fail)], world: store.paths.directory) { _ in
+            try await body()
         }
     }
 }

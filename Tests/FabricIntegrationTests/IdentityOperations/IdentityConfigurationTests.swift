@@ -3,6 +3,7 @@ import FabricCore
 import FabricE2EE
 import FabricJSON
 import FabricProtocol
+import FabricStore
 import FabricTestHarness
 import FabricWork
 import Foundation
@@ -50,10 +51,11 @@ enum ConfigurationWalk {
             visited.append(
                 try await tour.visit("publicKeysNotPublished") {
                     let reset = try PreparedIdentityOperation.resetIdentity()
-                    CrashPoints.arm(CrashPointRule(name: "e2ee.afterIdentityStep", index: .exactly(2), action: .fail))
-                    defer { CrashPoints.disarm(name: "e2ee.afterIdentityStep") }
-                    let run = try await scenario.device.perform(reset)
-                    guard try await scenario.settled(run) == .engineStopped, let key = reset.recoveryKey else {
+                    let rule = CrashScopeRule(name: "e2ee.afterIdentityStep", match: .index(2), action: .fail)
+                    let stopped = try await CrashPoints.withRules([rule], world: scenario.device.store.location.paths.directory) { _ in
+                        try await scenario.settled(try await scenario.device.perform(reset))
+                    }
+                    guard stopped == .engineStopped, let key = reset.recoveryKey else {
                         throw IdentitySetupError.operationDidNotSucceed("stopped reset", "did not stop")
                     }
                     tour.knownDefault.record(key)
