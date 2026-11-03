@@ -118,8 +118,8 @@ package final class ServerModel: Sendable {
         state.withLock { $0.upgrade = upgrade }
     }
 
-    /// Delivers the upgrade answer `OldGuestToken.revokedBeforeAnswer` held back; `false` when none is held or its
-    /// request is no longer parked.
+    /// Delivers the upgrade answer `OldGuestToken.revokedBeforeAnswer` or `.keptAnswerHeld` held back; `false` when none
+    /// is held or its request is no longer parked.
     @discardableResult
     package func releaseHeldUpgrade() -> Bool {
         var released = false

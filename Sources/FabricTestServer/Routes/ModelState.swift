@@ -325,7 +325,7 @@ struct ModelState {
     var guestForbidden = 0
     /// How a guest upgrade is answered.
     var upgrade = GuestUpgrade.asTuwunel
-    /// An upgrade answer held back (`OldGuestToken.revokedBeforeAnswer`).
+    /// An upgrade answer held back (`OldGuestToken.revokedBeforeAnswer`, `.keptAnswerHeld`).
     var heldUpgrade: HeldAnswer?
     /// Counters for IDs.
     private var counters = IdentifierCounters()

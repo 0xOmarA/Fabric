@@ -147,14 +147,15 @@ struct AccountLifecycleCrashMatrixTests {
 
     /// A guest's removal while its upgrade is unresolved leaves no room (EI 1.11, 1.36; ES 1.4.7): the guest joined two
     /// of Bob's rooms and starts an in-place upgrade whose answer the server holds after performing it (the old token
-    /// refused from then on). While the attempt runs, the removal's confirmation and the removal itself are unavailable.
-    /// The held answer is then lost (the connection drops) and the attempt's `whoami` answers 500 once, so the attempt
-    /// fails with its `requested` journal row left. The confirmation is then the interrupted-upgrade one, without "Leave
-    /// conversations", and the removal wipes the store and removes the row with no leave and no `/logout`: the user stays
-    /// joined in both rooms.
+    /// goes on working, as tuwunel keeps old tokens). While the attempt runs, the removal's confirmation and the removal
+    /// itself are unavailable. The held answer is then lost (the connection drops) and the attempt's `whoami` answers
+    /// 500 once: a transient failure is no rejection, so the attempt fails with its `requested` journal row left and the
+    /// guest `active`, never `softLoggedOut(.upgradeInterrupted)`. The confirmation is then the interrupted-upgrade one,
+    /// without "Leave conversations", and the removal wipes the store and removes the row with no leave and no
+    /// `/logout`: the user stays joined in both rooms.
     @Test func guestRemovalIsUnavailableWhileItsUpgradeRunsAndLeavesNoRoomOnceItWasInterrupted() async throws {
         // Arrange
-        let mac = try LifecycleMac(upgrade: .inPlace(.revokedBeforeAnswer))
+        let mac = try LifecycleMac(upgrade: .inPlace(.keptAnswerHeld))
         let guest = try await GuestSeed.signIn(on: mac)
         let bob = try InProcessPeer(connection: mac.server, account: try mac.model.registerUser("bob"))
 
@@ -165,6 +166,9 @@ struct AccountLifecycleCrashMatrixTests {
         #expect(round.whileAttempting == ["unavailable", "unavailable"])
         #expect(round.attempt == "failed")
         #expect(round.journal == "requested")
+        #expect(round.stageAfterAttempt == "active")
+        #expect(round.stagesBeforeRemoval.last == "active")
+        #expect(!round.stagesBeforeRemoval.contains("softLoggedOut(upgradeInterrupted)"))
         #expect(round.confirmation == "interruptedUpgrade")
         #expect(round.removal == "removalStarted")
         #expect(!round.folderAtEnd)

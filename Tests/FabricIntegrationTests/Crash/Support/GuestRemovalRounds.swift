@@ -79,6 +79,10 @@ struct InterruptedRemovalRound: Sendable {
     let attempt: String
     /// The guest's upgrade journal after the attempt: `requested`, another step, or `none`.
     let journal: String
+    /// The guest's stage after the attempt, `gone` without a row.
+    let stageAfterAttempt: String
+    /// Every stage the registry committed for the guest before the removal, in commit order.
+    let stagesBeforeRemoval: [String]
     /// The confirmation after the attempt.
     let confirmation: String
     /// The removal's outcome after the attempt.
@@ -96,7 +100,8 @@ struct InterruptedRemovalRound: Sendable {
     /// The registry ledger's violations.
     let ledgerViolations: [String]
 
-    /// The guest joins two of Bob's rooms, starts the upgrade, which the server holds, and is removed around its loss.
+    /// The guest joins two of Bob's rooms, starts the upgrade, which the server holds, and is removed around its loss;
+    /// the attempt's `whoami` after the lost answer is answered 500 once, a transient failure that resolves nothing.
     static func run(guest: GuestSeed, bob: InProcessPeer, on mac: LifecycleMac) async throws -> InterruptedRemovalRound {
         let ran = try await mac.incarnation { life -> InterruptedReading in
             let app = try await life.launch(.app)
@@ -121,6 +126,9 @@ struct InterruptedRemovalRound: Sendable {
                 RemovalWords.describe(await removal.confirmation(of: guest.key)),
                 RemovalWords.describe(await removal.remove(guest.key, consent: consent, leaveConversations: true)),
             ]
+            mac.server.enqueue(
+                .response(.matrixError(status: 500, errcode: "M_UNKNOWN", message: "transient")),
+                for: RequestPattern(.get, "/_matrix/client/v3/account/whoami"))
             mac.server.update { context in
                 for parked in context.parked where parked.request.method == .post && parked.request.path == "/_matrix/client/v3/register" {
                     context.answer(parked.exchange, with: .fault(.connectionLost))
@@ -134,6 +142,12 @@ struct InterruptedRemovalRound: Sendable {
             case .found(.requested): journal = "requested"
             case .found(let step): journal = "\(step)"
             }
+            let stageAfterAttempt: String
+            switch try await app.registry.account(guest.key) {
+            case .found(let row): stageAfterAttempt = RemovalWords.describe(row.stage)
+            case .confirmedAbsent: stageAfterAttempt = "gone"
+            }
+            let stagesBeforeRemoval = mac.ledger.stages(of: guest.key).map(RemovalWords.describe)
             let confirmation = RemovalWords.describe(await removal.confirmation(of: guest.key))
             let removed = RemovalWords.describe(await removal.remove(guest.key, consent: consent, leaveConversations: true))
             try await app.settle {
@@ -143,13 +157,14 @@ struct InterruptedRemovalRound: Sendable {
                 return false
             }
             return InterruptedReading(
-                rooms: rooms, whileAttempting: whileAttempting, attempt: RemovalWords.describe(outcome), journal: journal, confirmation: confirmation,
-                removal: removed, rowAtEnd: try await app.registry.account(guest.key) != .confirmedAbsent)
+                rooms: rooms, whileAttempting: whileAttempting, attempt: RemovalWords.describe(outcome), journal: journal,
+                stageAfterAttempt: stageAfterAttempt, stagesBeforeRemoval: stagesBeforeRemoval, confirmation: confirmation, removal: removed, rowAtEnd: try await app.registry.account(guest.key) != .confirmedAbsent)
         }
         let reading = try ran.outcome.get()
         let exchanges = mac.server.exchanges
         return InterruptedRemovalRound(
-            whileAttempting: reading.whileAttempting, attempt: reading.attempt, journal: reading.journal, confirmation: reading.confirmation,
+            whileAttempting: reading.whileAttempting, attempt: reading.attempt, journal: reading.journal,
+            stageAfterAttempt: reading.stageAfterAttempt, stagesBeforeRemoval: reading.stagesBeforeRemoval, confirmation: reading.confirmation,
             removal: reading.removal, folderAtEnd: FilePresenceProbe.exists(StoreLocation(root: mac.paths, account: guest.key).paths.directory),
             rowAtEnd: reading.rowAtEnd, leaves: RemovalWords.posts(endingWith: "/leave", in: exchanges),
             logouts: RemovalWords.posts(endingWith: "/_matrix/client/v3/logout", in: exchanges),
@@ -167,6 +182,10 @@ private struct InterruptedReading: Sendable {
     let attempt: String
     /// The journal after it.
     let journal: String
+    /// The guest's stage after it.
+    let stageAfterAttempt: String
+    /// The guest's committed stages before the removal.
+    let stagesBeforeRemoval: [String]
     /// The confirmation after it.
     let confirmation: String
     /// The removal after it.
