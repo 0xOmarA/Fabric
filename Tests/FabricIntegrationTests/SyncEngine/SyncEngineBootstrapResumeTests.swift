@@ -119,7 +119,8 @@ struct SyncEngineBootstrapResumeTests {
     /// cannot build) spends its rooms' attempts: the job requests it `BootstrapPlanStore.attemptLimit` times, each
     /// failure followed by a backoff on the job's own test clock (awaited as the clock's sleeper, then advanced past),
     /// then finds nothing pending and returns, leaving the rooms pending for the stream and repair instead of retrying
-    /// them for ever.
+    /// them for ever. After the last backoff the job's return is raced against another sleeper on its clock: a job that
+    /// requested once more would back off again before returning, and the test then stops it and fails at once.
     @Test(arguments: ChunkAnswer.allCases)
     func chunkAnsweredWithAFailureSpendsAnAttemptEachTimeAndStopsAtTheLimit(answer: ChunkAnswer) async throws {
         try await EngineFixture.with(proxyClock: .virtual) { fixture in
@@ -144,11 +145,13 @@ struct SyncEngineBootstrapResumeTests {
                 requestsAtBackoff.append(try await fixture.initialRequests() - requestsBefore)
                 await jobClocks.advance(by: .seconds(3_600))
             }
+            let afterLimit = await JobAfterLastBackoff.of(task, clocks: jobClocks)
             let report = try await task.value
             let requests = try await fixture.initialRequests() - requestsBefore
             let plan = try await owner.read { snapshot throws(StoreFailure) in try EngineProbes.planStates(snapshot) }
 
             // Assert
+            #expect(afterLimit == .returned)
             #expect(requestsAtBackoff == Array(1...limit))
             #expect(report.failedChunks == limit)
             #expect(report.rooms == 0)
@@ -179,6 +182,41 @@ enum ChunkAnswer: String, CaseIterable, Sendable {
             ReplacementResponse(status: 400, body: .json(["errcode": "M_INVALID_PARAM", "error": "bad filter"]))
         case .internalError:
             ReplacementResponse(status: 500, body: .json(["errcode": "M_UNKNOWN", "error": "snapshot failed"]))
+        }
+    }
+}
+
+/// What a bootstrap job did once the test moved its clock past the backoff of its last allowed attempt.
+enum JobAfterLastBackoff: Sendable, Equatable {
+    /// It returned (or threw) without sleeping again.
+    case returned
+    /// It slept on its clock again, the backoff of one attempt more; the test cancelled it.
+    case backedOffAgain
+
+    /// Races `task`'s end against a new sleeper on `clocks`, which only a further failed attempt makes. Each side
+    /// excludes the other, so the outcome is decided by the job alone; a job that backs off again is cancelled so the
+    /// race ends.
+    static func of(_ task: Task<BootstrapReport, any Error>, clocks: TestTimeSource) async -> JobAfterLastBackoff {
+        await withTaskGroup(of: JobAfterLastBackoff?.self, returning: JobAfterLastBackoff.self) { group in
+            group.addTask {
+                _ = await task.result
+                return .returned
+            }
+            group.addTask {
+                await clocks.continuous.sleepers(atLeast: 1) == .reached ? .backedOffAgain : nil
+            }
+            var first: JobAfterLastBackoff = .returned
+            for await outcome in group {
+                if let outcome {
+                    first = outcome
+                    break
+                }
+            }
+            if first == .backedOffAgain {
+                task.cancel()
+            }
+            group.cancelAll()
+            return first
         }
     }
 }

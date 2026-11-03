@@ -8,12 +8,14 @@ import Foundation
 import Synchronization
 
 /// Forwards every request and records the trace of each bootstrap chunk request (`BootstrapSyncRequest`), so a test
-/// follows the coordinator's received bytes of exactly that request.
+/// follows the coordinator's received bytes of exactly that request, and counts the chunk requests that failed.
 final class ChunkTraceRecorder: RequestSender {
     /// The sender that answers.
     private let inner: any RequestSender
     /// The traces of the chunk requests, in issue order.
     private let recorded = Mutex<[TraceID]>([])
+    /// The number of chunk requests that ended in a failure, for tasks waiting for one.
+    private let failures = CountWaiters()
 
     /// A recorder in front of `inner`.
     init(_ inner: any RequestSender) {
@@ -22,10 +24,16 @@ final class ChunkTraceRecorder: RequestSender {
 
     /// Records a chunk request's trace, then forwards.
     func send<E: Endpoint>(_ endpoint: E, scope: RequestScope, options: SendOptions) async throws(NetworkFailure) -> Received<E.Response> {
-        if endpoint is BootstrapSyncRequest {
-            recorded.withLock { $0.append(options.trace) }
+        guard endpoint is BootstrapSyncRequest else {
+            return try await inner.send(endpoint, scope: scope, options: options)
         }
-        return try await inner.send(endpoint, scope: scope, options: options)
+        recorded.withLock { $0.append(options.trace) }
+        do {
+            return try await inner.send(endpoint, scope: scope, options: options)
+        } catch {
+            _ = failures.increment()
+            throw error
+        }
     }
 
     /// Forwards a read.
@@ -36,6 +44,17 @@ final class ChunkTraceRecorder: RequestSender {
     /// The chunk requests' traces so far.
     var traces: [TraceID] {
         recorded.withLock { $0 }
+    }
+
+    /// The chunk requests that ended in a failure so far.
+    var failureCount: Int {
+        failures.count
+    }
+
+    /// Returns once at least `count` chunk requests ended in a failure (`.cancelled` when the waiting task is cancelled
+    /// first).
+    func untilFailures(atLeast count: Int) async -> CountWait {
+        await failures.wait(atLeast: count)
     }
 }
 
@@ -80,20 +99,27 @@ struct ThrottledBootstrap {
             guard !ended.isRaised, traces.traces.count > chunk else {
                 break
             }
-            steps += try await flow(traces.traces[chunk])
+            do {
+                steps += try await flow(traces.traces[chunk], index: chunk)
+            } catch {
+                task.cancel()
+                throw error
+            }
             chunk += 1
         }
         return ThrottledDrain(report: try await task.value.get(), steps: steps)
     }
 
-    /// Lets the body of the chunk request carrying `trace` through step by step until the job commits a unit of it;
-    /// returns the steps the coordinator received.
-    private func flow(_ trace: TraceID) async throws -> Int {
+    /// Lets the body of the chunk request carrying `trace` (the `index`th) through step by step until the job commits a
+    /// unit of it; returns the steps the coordinator received. The request ending in a failure instead (Fabric cut the
+    /// flowing body) fails the drain at once (`ThrottledBootstrapFailure.chunkCut`), before the job's backoff.
+    private func flow(_ trace: TraceID, index: Int) async throws -> Int {
         let unitsBefore = observer.unitCount
+        let failuresBefore = traces.failureCount
         var received = 0
         var steps = 0
         while true {
-            switch await nextStep(of: trace, above: received, orUnitAbove: unitsBefore) {
+            switch await nextStep(of: trace, above: received, orUnitAbove: unitsBefore, orFailureAbove: failuresBefore) {
             case .bytes(let total):
                 received = total
                 steps += 1
@@ -101,14 +127,18 @@ struct ThrottledBootstrap {
                 try await fixture.net.proxy.advanceClock(by: .milliseconds(100))
             case .applied:
                 return steps
+            case .cut:
+                throw ThrottledBootstrapFailure.chunkCut(index: index, afterSteps: steps)
             }
         }
     }
 
-    /// The first of: a received total of `trace` above `received`, or a unit commit beyond `unitsBefore`.
-    private func nextStep(of trace: TraceID, above received: Int, orUnitAbove unitsBefore: Int) async -> FlowStep {
+    /// The first of: a received total of `trace` above `received`, a unit commit beyond `unitsBefore`, or a chunk
+    /// request failure beyond `failuresBefore` that no unit of this chunk preceded.
+    private func nextStep(of trace: TraceID, above received: Int, orUnitAbove unitsBefore: Int, orFailureAbove failuresBefore: Int) async -> FlowStep {
         let board = fixture.net.coordinator.progress
         let observer = observer
+        let traces = traces
         return await withTaskGroup(of: FlowStep?.self, returning: FlowStep.self) { group in
             group.addTask {
                 for await bytes in board.receivedBytes(of: trace) where bytes.total > received {
@@ -119,6 +149,14 @@ struct ThrottledBootstrap {
             group.addTask {
                 await observer.untilUnits(atLeast: unitsBefore + 1)
                 return Task.isCancelled ? nil : .applied
+            }
+            group.addTask {
+                guard await traces.untilFailures(atLeast: failuresBefore + 1) == .reached else {
+                    return nil
+                }
+                // A chunk's units commit only after its whole body arrived, and the job reports each commit before it
+                // sends the next chunk request, so a failure of a later chunk always finds this chunk's unit counted.
+                return observer.unitCount > unitsBefore ? .applied : .cut
             }
             var first: FlowStep = .applied
             for await step in group {
@@ -139,6 +177,15 @@ private enum FlowStep: Sendable {
     case bytes(Int)
     /// The job committed a unit of the chunk: the body was in.
     case applied
+    /// The chunk request ended in a failure before any unit of it committed: the body was cut.
+    case cut
+}
+
+/// Why a throttled bootstrap was stopped before its end.
+enum ThrottledBootstrapFailure: Error, Equatable {
+    /// The chunk request at `index` ended in a failure after `afterSteps` throttle steps, before any unit of it
+    /// committed: Fabric cut the flowing body.
+    case chunkCut(index: Int, afterSteps: Int)
 }
 
 /// How a throttled bootstrap ended.

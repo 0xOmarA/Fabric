@@ -128,8 +128,10 @@ struct SyncEngineBootstrapTests {
     /// exactly one throttled request per chunk the job applied (a cut chunk asked for again would show as one more),
     /// each finished with status 200 and together carrying the whole bulk state; no chunk failed or restarted, the
     /// chunk was applied in several units of a lowered budget and spilled above a lowered threshold, every plan row is
-    /// done and every room is at full state coverage. (The proxy waits out one more step after a throttled body's last
-    /// bytes before it ends the answer, so the test moves its clock once more before reading the finished log.)
+    /// done and every room is at full state coverage. Alice's `staging/spill/`, removed before the job, exists again
+    /// once it ends (the chunk's body went to `bootstrap.json`) and is empty. (The proxy waits out one more step after
+    /// a throttled body's last bytes before it ends the answer, so the test moves its clock once more before reading
+    /// the finished log.)
     @Test
     func virtualThrottleInitialSyncCompletesWithNoAbortedRequest() async throws {
         try await EngineFixture.with(proxyClock: .virtual) { fixture in
@@ -156,10 +158,13 @@ struct SyncEngineBootstrapTests {
                 stop: SyncStopSwitch())
             let startedAt = fixture.net.clocks.continuous.now
             let throttle = ThrottledBootstrap(fixture: fixture, observer: observer, traces: traces, gap: .seconds(20))
+            try BootstrapBulk.removeSpillFolder(fixture)
 
             // Act
             let drained = try await throttle.drain(job)
             let flowed = startedAt.duration(to: fixture.net.clocks.continuous.now)
+            let spilledAfter = BootstrapBulk.spillFolderExists(fixture)
+            let spillLeftovers = BootstrapBulk.spillFolderContents(fixture)
             try await fixture.net.proxy.advanceClock(by: .seconds(1))
             let throttled = try await fixture.net.proxy.finishedLog(since: logStart) {
                 $0.path == "/_matrix/client/v3/sync" && $0.faults.contains("throttle")
@@ -187,6 +192,8 @@ struct SyncEngineBootstrapTests {
             #expect(flowed > deadlines.firstByteDeadline + deadlines.idleDeadline + .seconds(60))
             #expect(drained.steps > 1)
             #expect(observer.unitCount > drained.report.chunks)
+            #expect(spilledAfter)
+            #expect(spillLeftovers.isEmpty)
             #expect(plan.allSatisfy { $0 == 3 })
             #expect(coverages.allSatisfy { $0?.hasSuffix("|2") == true })
             await owner.release()
@@ -269,6 +276,27 @@ enum BootstrapBulk {
     /// A bootstrap spill threshold of 8 KiB.
     static func spill() throws -> SpillThreshold {
         try SpillThreshold(bytes: 8 * 1_024)
+    }
+
+    /// Removes Alice's `staging/spill/` (process scratch, which the acquisition empties and every reader creates again
+    /// when it spills), so that only a later spill makes it exist again.
+    static func removeSpillFolder(_ fixture: EngineFixture) throws {
+        let folder = fixture.store.paths.spill
+        if FileManager.default.fileExists(atPath: folder.path(percentEncoded: false)) {
+            try FileManager.default.removeItem(at: folder)
+        }
+    }
+
+    /// Whether Alice's `staging/spill/` exists. The fixture's coordinator keeps every `/sync` body in memory, so once
+    /// the folder was removed only a bootstrap chunk that spilled creates it again; deleting its `bootstrap.json`
+    /// afterwards leaves the folder.
+    static func spillFolderExists(_ fixture: EngineFixture) -> Bool {
+        FileManager.default.fileExists(atPath: fixture.store.paths.spill.path(percentEncoded: false))
+    }
+
+    /// The names of the files left in Alice's `staging/spill/`; none when the folder does not exist.
+    static func spillFolderContents(_ fixture: EngineFixture) -> [String] {
+        (try? FileManager.default.contentsOfDirectory(atPath: fixture.store.paths.spill.path(percentEncoded: false))) ?? []
     }
 }
 
