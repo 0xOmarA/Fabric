@@ -297,6 +297,36 @@ class VirtualLongPollTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(json.loads(payload), torn_unban(next_batch="s2"))
 
 
+class RewriteRemovalTests(unittest.TestCase):
+    def setUp(self):
+        self.listener = Listener(ProxyHost(Catalog(None)), 1, "http://127.0.0.1:9", "virtual", 100, None, ("virtual", None))
+        self.context = types.SimpleNamespace(
+            method="GET", path=SYNC, query={"since": "s1"}, since="present", token="t", user_agent="test")
+        self.rule = self.listener.rules.add({}, {"kind": "rewrite", "rules": [{"op": "set", "path": "next_batch", "value": "x"}]}, None)
+        self.faults = self.listener.rules.take_matching(self.context)
+
+    def test_answer_whose_rewrite_rule_is_still_there_is_rewritten(self):
+        # Arrange
+        payload = json.dumps({"next_batch": "s2"}).encode()
+
+        # Act
+        rewritten = self.listener._rewrite(self.context, self.faults, {"Content-Type": "application/json"}, payload)
+
+        # Assert
+        self.assertEqual(json.loads(rewritten), {"next_batch": "x"})
+
+    def test_answer_whose_rewrite_rule_was_removed_while_its_request_was_in_flight_is_not_rewritten(self):
+        # Arrange
+        payload = json.dumps({"next_batch": "s2"}).encode()
+        self.listener.rules.remove(self.rule)
+
+        # Act
+        rewritten = self.listener._rewrite(self.context, self.faults, {"Content-Type": "application/json"}, payload)
+
+        # Assert
+        self.assertEqual(json.loads(rewritten), {"next_batch": "s2"})
+
+
 class TornAnswerTests(unittest.TestCase):
     def test_state_after_holding_the_state_a_timeline_event_replaces_is_torn(self):
         # Arrange

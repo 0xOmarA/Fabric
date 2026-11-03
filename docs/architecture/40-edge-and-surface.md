@@ -4931,7 +4931,9 @@ type and state key of the last state event of its timeline, another event, or,
 for an `m.room.member` event, none (a changed member is always in the delta; a
 type filter may leave other types out). Such an answer is asked again with the
 client's own query and `timeout=0`, at most eight times, and the first answer
-that is not torn is passed on (CR-W13-86). While it waits for the timeout the request is parked. So a
+that is not torn is passed on (CR-W13-86). A `rewrite` rule the test removes
+(`removeRule`, `clearRules`) rewrites no answer from then on, also not one of a
+request it matched while it was there and that is still in flight. While it waits for the timeout the request is parked. So a
 client's `/sync` count depends only on its own events and the test's advances,
 whatever other tenants of the server do (tuwunel 1.9.3 ended no long poll early
 for them in the probe of 1.13.1, but nothing holds it to that). A

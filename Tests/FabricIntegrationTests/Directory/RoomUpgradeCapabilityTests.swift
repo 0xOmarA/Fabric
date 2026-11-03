@@ -285,13 +285,25 @@ enum UpgradeSteps {
     /// while the proxy holds that edit's read of the tags (`tagsRead(of:)`), so the edit stays in the store.
     ///
     /// False at once when the navigation `outcome` did not join `successor`, or when the store holds neither the
-    /// migration (`sync.migrateRoomSettings`, recorded before Go to New Room answers) nor the edit it queues in the
-    /// commit that ends it, so a missing migration fails instead of waiting. The two hold one after the other without
+    /// migration (`sync.migrateRoomSettings`, submitted before Go to New Room answers) nor the edit it queues in the
+    /// commit that ends it, so a missing migration fails instead of waiting. The migration is only submitted to the
+    /// inbox by then; the importer, which imports in arrival order, may not have imported it yet, so the read waits
+    /// first for a room-opening command submitted after it to be recorded. The two hold one after the other without
     /// a gap, whichever the test reads, because the held edit cannot end. Otherwise it waits for the commit after which
     /// the migration is gone and answers whether its edit of the successor's tags is there.
     static func favouriteEditQueued(for successor: RoomId, after outcome: UpgradeNavigation, in scenario: AppSurfaceScenario) async throws -> Bool {
         let readers = scenario.surface.readers
         let lane = LaneKey.sharedDocument(.roomTags(successor)).encoded
+        _ = try await scenario.surface.commands.submit(try Command(RoomOpenedCommand(room: successor), lane: .independent, origin: .ui))
+        let imported = await CommitWait.until(feed: scenario.surface.feed) { () async -> Bool? in
+            let opened = try? await readers.read { snapshot throws(StoreFailure) in
+                try snapshot.query(RoomOpenedProbe.ofRoom, successor.rawValue).first
+            }.value
+            return opened == nil ? nil : true
+        }
+        guard imported != nil else {
+            throw UpgradeStepsError.stoppedWaiting("the import of the commands Go to New Room submitted")
+        }
         let read: @Sendable () async -> MigrationTrace? = {
             try? await readers.read { snapshot throws(StoreFailure) in
                 MigrationTrace(
@@ -389,6 +401,22 @@ private enum IntentLanesOfKindProbe: StoreQuery {
     var sql: StaticString { "SELECT lane FROM intent WHERE kind = ? AND lane IS NOT NULL ORDER BY created_commit" }
     /// `work`.
     var module: SchemaModuleID { SchemaModuleID("work") }
+}
+
+/// Whether the store recorded an opening of a room (`room_opened`, DC 16).
+private enum RoomOpenedProbe: StoreQuery {
+    /// By room ID.
+    case ofRoom
+
+    /// The room ID.
+    typealias Bindings = String
+    /// The room's integer.
+    typealias Row = Int64
+
+    /// The SQL.
+    var sql: StaticString { "SELECT o.room_nid FROM room_opened AS o JOIN room_ref AS r ON r.room_nid = o.room_nid WHERE r.room_id = ?1" }
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
 }
 
 /// The kinds of the store's intents.

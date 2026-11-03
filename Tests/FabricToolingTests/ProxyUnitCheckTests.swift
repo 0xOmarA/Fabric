@@ -36,15 +36,16 @@ enum ProxyCheckModule: String, CaseIterable, Sendable {
     /// `test_timers.py`: news in a sync answer, token expiry, the rate-limit bucket, virtual ages and a forwarded
     /// answer's `Date`.
     case timers = "test_timers"
-    /// `test_virtual_long_poll.py`: the listener's virtual long poll and its re-asks for torn answers against a scripted server.
+    /// `test_virtual_long_poll.py`: the listener's virtual long poll, its re-asks for torn answers against a scripted
+    /// server, and the end of a removed rule's rewrites.
     case virtualLongPoll = "test_virtual_long_poll"
 
     /// The number of checks the module holds.
     var checks: Int {
         switch self {
         case .clock: 10
-        case .timers: 16
-        case .virtualLongPoll: 19
+        case .timers: 17
+        case .virtualLongPoll: 21
         }
     }
 }

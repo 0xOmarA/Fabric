@@ -589,9 +589,12 @@ class Listener:
             return response.status, forwarded, payload
 
     def _rewrite(self, context, faults, headers, payload):
-        """The forwarded answer's body after the listener's server time, its profiles and the request's rewrite rules,
-        and its ``Date`` header after the server time and the profiles (set in ``headers``)."""
-        rewrite_rules = [rule for fault in faults if fault["kind"] == "rewrite" for rule in fault["rules"]]
+        """The forwarded answer's body after the listener's server time, its profiles and the request's rewrite rules
+        that are still in place (a rule removed while the request was in flight rewrites nothing more), and its
+        ``Date`` header after the server time and the profiles (set in ``headers``)."""
+        rewrite_rules = [
+            rule for fault in faults if fault["kind"] == "rewrite" and self.rules.holds(fault) for rule in fault["rules"]
+        ]
         profiles = self.profiles_for(context)
         ages = self.age_source == "virtual_clock"
         is_json = "json" in _header(headers, "Content-Type", "")
