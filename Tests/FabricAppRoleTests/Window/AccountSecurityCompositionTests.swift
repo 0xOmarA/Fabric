@@ -41,7 +41,7 @@ struct AccountSecurityCompositionTests {
         sessions.requestSignOut(of: [old])
         let refused = sessions.state.notice
         sessions.rename(old, to: "old laptop")
-        await sessions.settled()
+        await open.scene.settled { await sessions.settled() }
         let renamed = sessions.state.notice
         let listing = sessions.state.listing
         let deletions = transport.count(.post, "/_matrix/client/v3/delete_devices") + transport.paths(.delete, prefix: "/_matrix/client/v3/devices").count

@@ -534,7 +534,7 @@ struct OpenWindow {
     /// instead of waiting for the one effect it expects. Only for a test whose commands all end without a further
     /// stimulus; one that follows a request the scene never answers never settles.
     func commandsSettled() async {
-        await window.tasks.settled()
+        await scene.settled { await self.window.tasks.settled() }
     }
 
     /// Returns once the window's command work ended: every task its commands started (`commandsSettled()`) and every

@@ -296,6 +296,7 @@ final class AppScene {
     /// of the scene's clock and settles until it returned, so the requests it makes that the counting wire holds fail as
     /// the scene rests and the deadlines it waits for pass, as for any `settle`; its value. A settle that ends short of
     /// the answer (the scene rested, or ran out of rests) has recorded its issue, and the operation is cancelled.
+    @discardableResult
     func settled<Value: Sendable>(
         sourceLocation: SourceLocation = #_sourceLocation, _ operation: @escaping @MainActor () async -> Value
     ) async -> Value {

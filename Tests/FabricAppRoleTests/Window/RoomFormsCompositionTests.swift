@@ -41,7 +41,7 @@ struct RoomFormsCompositionTests {
 
         // Act
         model.invite("@bob:fabric.test, @alice:fabric.test")
-        await model.settled()
+        await open.scene.settled { await model.settled() }
         let state = model.state
         let invitations = open.scene.transport.requests(.post, invitePath).map(\.json)
         await open.close()
@@ -79,7 +79,7 @@ struct RoomFormsCompositionTests {
 
         // Act
         model.invite("@bob:fabric.test")
-        await model.settled()
+        await open.scene.settled { await model.settled() }
         let state = model.state
         let invitations = transport.count(.post, "/_matrix/client/v3/rooms/!room0:fabric.test/invite")
         let memberships = try await open.scene.intentStates("sync.membership", of: open.account.key)
@@ -224,7 +224,7 @@ struct RoomFormsCompositionTests {
 
         // Act
         model.suggestions.search(InviteModel.lastEntry(in: "@bob:fabric.test @stranger:remote.test"))
-        await model.suggestions.settled()
+        await open.scene.settled { await model.suggestions.settled() }
         let state = model.suggestions.state
         let paths = open.scene.transport.paths
         await open.close()
