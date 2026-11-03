@@ -47,9 +47,10 @@ struct KeyTransferWorkTests {
         #expect(runs.map(\.outcome) == sizes.map { KeyExportOutcome.exported(sessions: $0, skipped: 0) })
         #expect(runs.map { $0.pages.map(\.written) } == sizes.map { Array(repeating: 10, count: $0 / 10) + [0] })
         #expect(runs.map(\.notReadable) == sizes.map { Array(repeating: 1, count: $0 / 10) + [0] })
+        #expect(runs[0].pages.last?.steps == runs[1].pages.last?.steps)
+        try #require(runs[0].pages.count > 0)
         #expect(runs.map(\.fullPageSteps) == [[runs[0].pages[0].steps], [runs[0].pages[0].steps]])
         #expect(runs[0].pages[0].steps > 0)
-        #expect(runs[0].pages.last?.steps == runs[1].pages.last?.steps)
     }
 
     /// nio writes a key export as one unwrapped, unpadded Base64 line of a JSON array with `, ` between sessions. Files of
@@ -75,13 +76,14 @@ struct KeyTransferWorkTests {
         #expect(runs.map(\.held) == sizes.map { Int64($0) })
         #expect(runs.map { $0.transactions.map(\.merged) } == sizes.map { Array(repeating: Self.perPiece, count: $0 / Self.perPiece) })
         #expect(runs[0].transactions.first?.steps == runs[1].transactions.first?.steps)
-        #expect(runs.map(\.laterSteps) == [[runs[0].transactions[1].steps], [runs[0].transactions[1].steps]])
         #expect(runs[0].reader == runs[1].reader)
         #expect(runs[0].sessions == runs[1].sessions)
         #expect(runs[0].reader.current == 0 && runs[0].reader.imbalances == 0)
         #expect(runs[0].reader.peak > 0 && runs[0].reader.peak <= runs[0].pieceBytes + runs[0].elementBytes)
         #expect(runs[0].sessions.current == 0 && runs[0].sessions.imbalances == 0)
         #expect(runs[0].sessions.peak >= Self.perPiece && runs[0].sessions.peak <= 2 * Self.perPiece)
+        try #require(runs[0].transactions.count > 1)
+        #expect(runs.map(\.laterSteps) == [[runs[0].transactions[1].steps], [runs[0].transactions[1].steps]])
     }
 
     /// Plants `count` sessions in a new store and exports them through a drain of the job behind `PageRecordingExportJob`.
