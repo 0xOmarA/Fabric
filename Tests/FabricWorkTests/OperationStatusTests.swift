@@ -277,7 +277,7 @@ struct StatusRig {
 
     /// A rig over a fresh store, importing `pageSize` rows per page.
     static func make(pageSize: Int = 256) async throws -> StatusRig {
-        let fixture = try WorkFixture.fresh()
+        let fixture = try await WorkFixture.fresh()
         let owner = try await fixture.owner()
         let inbox = try await fixture.inbox()
         let kinds = try TestRegistry.kinds(server: FakeServer())

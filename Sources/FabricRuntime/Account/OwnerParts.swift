@@ -308,12 +308,13 @@ struct OwnerParts: Sendable {
         let restrictions = context.restrictions
         let limits = context.limits
         let board = environment.board
+        let resources = environment.resources
         var loops: [@Sendable () async -> LoopEnd] = [
             Self.supervised(supervisor) {
                 IntentLoop {
                     IntentEngine(
                         writer: writer, readers: readers, feed: feed, kinds: kinds, conditions: conditions, time: time,
-                        jitter: JitterSource { backoff.next() }, context: contexts)
+                        jitter: JitterSource { backoff.next() }, context: contexts, census: resources)
                 }
             },
             Self.supervised(supervisor) {

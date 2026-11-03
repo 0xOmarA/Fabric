@@ -13,7 +13,7 @@ import Testing
     /// row, and all three are imported by the one call.
     @Test func importerReadsTheInboxInPagesOfTheInjectedSize() async throws {
         // Arrange
-        let fixture = try WorkFixture.fresh()
+        let fixture = try await WorkFixture.fresh()
         let inbox = try await fixture.inbox()
         let submitter = InboxCommandSubmitter(
             inbox: inbox, account: fixture.account, role: .app, signals: SilentSignals(), localImports: ImportTrigger())
@@ -27,7 +27,7 @@ import Testing
         let owner = try await fixture.owner()
         let importer = CommandImporter(
             inbox: recording, writer: owner.writer,
-            handlers: try TestRegistry.handlers(kinds: try TestRegistry.kinds(server: FakeServer())), time: .system,
+            handlers: try TestRegistry.handlers(kinds: try TestRegistry.kinds(server: FakeServer())), time: ManualTimeSource().timeSource,
             pageSize: try ImportPageSize(2))
 
         // Act
@@ -57,7 +57,7 @@ import Testing
     /// every one is an intent and the inbox is empty, with only the five-minute safety net armed.
     @Test func submissionsWakeTheRunningImporterThroughItsTrigger() async throws {
         // Arrange
-        let fixture = try WorkFixture.fresh()
+        let fixture = try await WorkFixture.fresh()
         let time = ManualTimeSource()
         let inbox = try await fixture.inbox()
         let trigger = ImportTrigger()
