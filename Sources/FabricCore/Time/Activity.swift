@@ -59,6 +59,23 @@ package enum Activity: Sendable {
         }
     }
 
+    /// Returns at once when no tracked task is busy and every pending external wait is on one of `sources`, otherwise
+    /// when that next holds (`reached`) or the calling task is cancelled (`cancelled`); an untracked activity is reached
+    /// at once.
+    ///
+    /// The caller names the external waits that only it ends: a test whose in-process server parks requests until the
+    /// test answers them (`net.exchange` of a request the server holds) is still at rest while they wait, whereas a wait
+    /// that ends by itself (a Keychain call on its lane's thread, a checkpoint) means more work is coming. `idle()` is
+    /// this wait with no source named. Called from an untracked task.
+    package func idle(exceptWaitsOn sources: Set<String>) async -> ActivityWaitEnd {
+        switch self {
+        case .untracked:
+            .reached
+        case .tracked(let ledger):
+            await ledger.idle(exceptWaitsOn: sources)
+        }
+    }
+
     /// The counts and labels now; `nil` for an untracked activity, which counts nothing.
     package var snapshot: ActivitySnapshot? {
         switch self {
@@ -191,6 +208,11 @@ package final class ActivityLedger: Sendable {
         await wait(for: .idle)
     }
 
+    /// Waits until the busy count is zero and every task parked at an external wait waits on one of `sources`.
+    func idle(exceptWaitsOn sources: Set<String>) async -> ActivityWaitEnd {
+        await wait(for: .idleExcept(sources))
+    }
+
     /// Registers a waiter for `condition` unless it holds already or the calling task is cancelled, and parks it
     /// until it holds or the task is cancelled.
     private func wait(for condition: LedgerCondition) async -> ActivityWaitEnd {
@@ -255,6 +277,7 @@ private struct LedgerState {
         switch condition {
         case .quiescent: busy == 0
         case .idle: busy == 0 && !slots.values.contains { $0.external != nil }
+        case .idleExcept(let sources): busy == 0 && slots.values.allSatisfy { $0.external.map(sources.contains) ?? true }
         }
     }
 
@@ -266,13 +289,14 @@ private struct LedgerState {
             return []
         }
         quiescences += 1
-        let idle = holds(.idle)
-        return taken { $0 == .quiescent || idle }
+        let state = self
+        return taken { state.holds($0) }
     }
 
     /// The idleness waiters to resume after a parked task ended (an imbalance) and took its external wait with it.
     mutating func idleWaitersIfIdle() -> [CheckedContinuation<ActivityWaitEnd, Never>] {
-        holds(.idle) ? taken { $0 == .idle } : []
+        let state = self
+        return taken { $0 != .quiescent && state.holds($0) }
     }
 
     /// Removes and returns the waiters whose condition `selected` picks.
@@ -288,9 +312,12 @@ private enum LedgerCondition: Equatable {
     case quiescent
     /// No tracked task is busy and none is parked at an external wait (`Activity.idle()`).
     case idle
+    /// No tracked task is busy and every task parked at an external wait waits on one of these sources
+    /// (`Activity.idle(exceptWaitsOn:)`).
+    case idleExcept(Set<String>)
 }
 
-/// One task waiting in `Activity.quiescent()` or `Activity.idle()`.
+/// One task waiting in `Activity.quiescent()`, `Activity.idle()` or `Activity.idle(exceptWaitsOn:)`.
 private struct LedgerWaiter {
     /// What it waits for.
     let condition: LedgerCondition

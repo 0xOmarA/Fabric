@@ -98,8 +98,10 @@ final class MemoryKeychain: KeychainBackend {
 final class CountingTransport: HTTPTransport {
     /// The requests started, in order.
     private let started = Mutex<[StartedRequest]>([])
-    /// Woken by each start.
-    private let arrived = WakeSignal()
+    /// Woken by each start and by each answer handed to the process: the scene's wake, so `settle` sees the wire.
+    private let arrived: WakeSignal
+    /// Answers decided but not yet handed to the process (they leave on another thread after `start` returns).
+    private let pending = Mutex(0)
     /// The scripted answers, by method and path.
     private let answers = Mutex<[String: ScriptedAnswer]>([:])
     /// Answers that replace the scripted ones once a request of their trigger starts, by the trigger's method and path.
@@ -147,8 +149,15 @@ final class CountingTransport: HTTPTransport {
         losses.withLock { $0["\(method) \(path)"] = times }
     }
 
-    /// A wire that has seen nothing.
-    init() {}
+    /// A wire that has seen nothing, waking `wake` at each start and each answer it hands over.
+    init(wake: WakeSignal = WakeSignal()) {
+        arrived = wake
+    }
+
+    /// The answers decided but not yet handed to the process: while one is on its way the scene is not at rest.
+    var answersInFlight: Int {
+        pending.withLock { $0 }
+    }
 
     /// The number of requests started.
     var count: Int {
@@ -220,7 +229,12 @@ final class CountingTransport: HTTPTransport {
         let answer = once ?? answers.withLock { $0[key] } ?? prefixAnswers.withLock { answers in
             answers.first { prefix, _ in key.hasPrefix(prefix) }?.value
         }
-        DispatchQueue.global().async {
+        pending.withLock { $0 += 1 }
+        DispatchQueue.global().async { [self] in
+            defer {
+                pending.withLock { $0 -= 1 }
+                arrived.notify()
+            }
             guard !lost else {
                 observer.transportFinished(.failed(.networkConnectionLost, .started))
                 return
@@ -403,11 +417,13 @@ struct RecentInput: InputIdleSource {
 final class RecordedMilestones: LaunchRecording {
     /// The milestones.
     private let recorded = Mutex<[LaunchMilestone]>([])
-    /// Woken by each milestone.
-    private let added = WakeSignal()
+    /// Woken by each milestone: the scene's wake, so `settle` sees milestones.
+    private let added: WakeSignal
 
-    /// Nothing recorded.
-    init() {}
+    /// Nothing recorded, waking `wake` at each milestone.
+    init(wake: WakeSignal = WakeSignal()) {
+        added = wake
+    }
 
     /// The milestones so far.
     var milestones: [LaunchMilestone] {
@@ -498,23 +514,19 @@ struct ChosenFile: FileChoosing {
 final class HandFrames: FrameSourceMaking {
     /// The sources made, in order.
     private(set) var sources: [HandFrameSource] = []
+    /// Woken whenever a source is asked for refreshes: the scene's wake.
+    private let wake: WakeSignal
 
-    /// None yet.
-    init() {}
+    /// None yet; a source asked for refreshes wakes `wake`.
+    init(wake: WakeSignal = WakeSignal()) {
+        self.wake = wake
+    }
 
     /// A hand-driven source for `view`'s window.
     func makeSource(for view: NSView) -> any FrameSource {
-        let source = HandFrameSource()
+        let source = HandFrameSource(wake: wake)
         sources.append(source)
         return source
-    }
-
-    /// Runs refreshes of the newest window's source until `done` holds.
-    func run(until done: () -> Bool) async {
-        guard let source = sources.last else {
-            return
-        }
-        await source.run(until: done)
     }
 
     /// Runs a refresh of the newest window's source each time the scheduler asks for one until `done` holds after one;
@@ -539,9 +551,13 @@ final class HandFrameSource: FrameSource {
     private var waiters: [CheckedContinuation<Void, Never>] = []
     /// Refreshes run.
     private(set) var refreshes = 0
+    /// Woken when the scheduler asks for refreshes.
+    private let wake: WakeSignal
 
-    /// A paused source.
-    init() {}
+    /// A paused source that wakes `wake` when the scheduler resumes it.
+    init(wake: WakeSignal = WakeSignal()) {
+        self.wake = wake
+    }
 
     /// Keeps the scheduler's handler.
     func connect(_ handler: @escaping @MainActor () -> Void) {
@@ -551,6 +567,7 @@ final class HandFrameSource: FrameSource {
     /// The scheduler wants refreshes: wakes waiting tests.
     func resume() {
         running = true
+        wake.notify()
         let waiting = waiters
         waiters.removeAll()
         waiting.forEach { $0.resume() }
@@ -565,15 +582,6 @@ final class HandFrameSource: FrameSource {
     func refresh() {
         refreshes += 1
         handler?()
-    }
-
-    /// Runs refreshes as the scheduler asks for them until `done` holds, or the test is cancelled.
-    func run(until done: () -> Bool) async {
-        while !done(), !Task.isCancelled {
-            await untilRunning()
-            refresh()
-            await Task.yield()
-        }
     }
 
     /// Runs one refresh each time the scheduler asks for one until `done` holds, or the test is cancelled. Between

@@ -12,6 +12,7 @@ import FabricTestScratchTesting
 import FabricUI
 import FabricWork
 import Foundation
+import FabricTestTime
 import Testing
 
 /// A locked or suspended account as the production app shows it and as its Settings operations end (client-server API
@@ -36,8 +37,8 @@ struct RestrictionSurfaceCompositionTests {
     /// stores the lock. A later `200` to `/sync` clears all three.
     @Test func lockedAnswerShowsRestrictedAndOffersNoSignIn() async throws {
         // Arrange
-        let clock = SceneClock()
-        let open = try await OpenWindow.launch(rooms: 1, time: clock.timeSource, syncJitter: .none) { scene, _ in
+        let clock = ManualTimeSource()
+        let open = try await OpenWindow.launch(rooms: 1, time: clock, syncJitter: .none) { scene, _ in
             scene.transport.answer(.get, AccountRestrictionCompositionTests.syncPath, status: 401, body: AccountRestrictionCompositionTests.lockedBody)
         }
         await open.waitUntilOwned()
@@ -52,7 +53,7 @@ struct RestrictionSurfaceCompositionTests {
 
         // Act
         open.scene.transport.answer(.get, AccountRestrictionCompositionTests.syncPath, status: 200, body: #"{"next_batch":"lifted"}"#)
-        clock.advance(by: AccountRestrictionCompositionTests.lockedBackoff)
+        await clock.advance(by: AccountRestrictionCompositionTests.lockedBackoff)
         await open.scene.settle { health.selection == .none }
         let cleared = await Self.storedLock(of: key, in: process) { $0 == .unlocked }
         let afterwards = process.restrictions.restriction(of: key)
@@ -100,8 +101,8 @@ struct RestrictionSurfaceCompositionTests {
     /// board and the stored lock.
     @Test func lockTheAgentStoredShowsLockedFromLaunchUntilSyncSucceeds() async throws {
         // Arrange
-        let clock = SceneClock()
-        let open = try await OpenWindow.launch(rooms: 1, time: clock.timeSource, syncJitter: .none) { scene, account in
+        let clock = ManualTimeSource()
+        let open = try await OpenWindow.launch(rooms: 1, time: clock, syncJitter: .none) { scene, account in
             let agent = try await AccountRegistry.open(scene.paths, writer: .agent, profile: .host, signals: NoProcessSignals())
             try await agent.storeLock(AccountLock(reason: UserText("Locked while you were away")), for: account.key)
             scene.transport.answer(.get, AccountRestrictionCompositionTests.syncPath, status: 401, body: Self.lockedBody(reason: "Locked while you were away"))
@@ -118,7 +119,7 @@ struct RestrictionSurfaceCompositionTests {
 
         // Act
         open.scene.transport.answer(.get, AccountRestrictionCompositionTests.syncPath, status: 200, body: #"{"next_batch":"lifted"}"#)
-        clock.advance(by: AccountRestrictionCompositionTests.lockedBackoff)
+        await clock.advance(by: AccountRestrictionCompositionTests.lockedBackoff)
         await open.scene.settle { health.selection == .none }
         let cleared = await Self.storedLock(of: key, in: process) { $0 == .unlocked }
         await open.close()
@@ -136,8 +137,8 @@ struct RestrictionSurfaceCompositionTests {
     /// `503`, so nothing is answered before the clock moves.
     @Test func lockLiftedWhileClosedClearsAtTheFirstAnsweredSync() async throws {
         // Arrange
-        let clock = SceneClock()
-        let open = try await OpenWindow.launch(rooms: 1, time: clock.timeSource, syncJitter: .none) { scene, account in
+        let clock = ManualTimeSource()
+        let open = try await OpenWindow.launch(rooms: 1, time: clock, syncJitter: .none) { scene, account in
             let agent = try await AccountRegistry.open(scene.paths, writer: .agent, profile: .host, signals: NoProcessSignals())
             try await agent.storeLock(AccountLock(reason: nil), for: account.key)
             scene.transport.answer(.get, AccountRestrictionCompositionTests.syncPath, status: 503, body: "{}")
@@ -151,7 +152,7 @@ struct RestrictionSurfaceCompositionTests {
 
         // Act
         open.scene.transport.answer(.get, AccountRestrictionCompositionTests.syncPath, status: 200, body: #"{"next_batch":"after"}"#)
-        clock.advance(by: backoff)
+        await clock.advance(by: backoff)
         let cleared = await Self.storedLock(of: key, in: process) { $0 == .unlocked }
         await open.scene.settle { process.restrictions.restriction(of: key) == .unrestricted }
         await open.close()
@@ -210,8 +211,8 @@ struct RestrictionSurfaceCompositionTests {
     /// operation stays parked for its journal to resume when the lock lifts.
     @Test func securityOperationRefusedForLockReportsRestriction() async throws {
         // Arrange
-        let clock = SceneClock()
-        let open = try await OpenWindow.launch(rooms: 1, time: clock.timeSource, syncJitter: .none) { scene, _ in
+        let clock = ManualTimeSource()
+        let open = try await OpenWindow.launch(rooms: 1, time: clock, syncJitter: .none) { scene, _ in
             scene.transport.answer(.get, AccountRestrictionCompositionTests.syncPath, status: 401, body: AccountRestrictionCompositionTests.lockedBody)
         }
         await open.waitUntilOwned()

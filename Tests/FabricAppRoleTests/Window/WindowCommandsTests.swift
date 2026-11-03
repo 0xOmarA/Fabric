@@ -12,6 +12,7 @@ import FabricTestScratchTesting
 import FabricTextLayout
 import FabricUI
 import Foundation
+import FabricTestTime
 import Testing
 
 /// The main window's menu commands composed over the production composition (ES 1.8.8): each command is enabled when it
@@ -474,7 +475,7 @@ struct OpenWindow {
     static func launch(
         rooms count: Int, messages: Int = 0, unreadIn: Set<Int> = [], space: String? = nil, spaceChildren: [Int] = [], crowdedIn: Set<Int> = [],
         extra: [SceneMessage] = [], access: TokenAccess = .member, api: CredentialAPI = .legacy, state: [Int: [SceneState]] = [:],
-        time: TimeSource = .system, syncJitter: SyncJitter = .random,
+        time: ManualTimeSource = ManualTimeSource(), syncJitter: SyncJitter = .none,
         prepare: (AppScene, RegisteredAccount) async throws -> Void = { _, _ in }
     ) async throws -> OpenWindow {
         let scene = try AppScene(time: time, syncJitter: syncJitter)

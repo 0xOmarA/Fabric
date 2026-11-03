@@ -8,6 +8,7 @@ import FabricRuntime
 import FabricTestScratchTesting
 import Foundation
 import Synchronization
+import FabricTestTime
 import Testing
 
 /// "Let people find me" and the account's identity server in the homeserver's `id_server` through the composed window
@@ -204,8 +205,8 @@ struct ContactFindMeCompositionTests {
     /// the code nor a bind is sent.
     @Test func findMeFinishedAfterTheOwnerStoppedIsOwnerUnavailableAndSendsNothing() async throws {
         // Arrange
-        let clock = SceneClock()
-        let open = try await AccountSecurityCompositionTests.launch(.legacy(capabilities: "{}"), identityServer: Self.chosen, time: clock.timeSource)
+        let clock = ManualTimeSource()
+        let open = try await AccountSecurityCompositionTests.launch(.legacy(capabilities: "{}"), identityServer: Self.chosen, time: clock)
         await open.waitUntilOwned()
         let transport = open.scene.transport
         Self.answerIdentityServer(on: transport)
@@ -227,7 +228,7 @@ struct ContactFindMeCompositionTests {
         await open.close()
         let finishing = Task { await contacts.finishFindMe(session, code: "123456", terms: terms) }
         await clock.waitForSleeper(ahead: OwnerAccess.ownerWait)
-        clock.advance(by: OwnerAccess.ownerWait)
+        await clock.advance(by: OwnerAccess.ownerWait)
         let finished = await finishing.value
         let codes = transport.count(.post, "/_matrix/identity/v2/validate/email/submitToken")
         let binds = transport.count(.post, "/_matrix/client/v3/account/3pid/bind")

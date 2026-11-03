@@ -8,7 +8,6 @@ import Testing
 /// time the machine took to run them: hand-driven frames dated a fixed period apart scroll for a fixed number of
 /// refreshes and a fixed distance, however busy the machine is.
 @MainActor
-@Suite(.timeLimit(.minutes(1)))
 struct ScrollRunTests {
     /// A 50 ms run over refreshes dated 10 ms apart lasts six refreshes (the first dates its start, each later one
     /// moves the clip view by 10 ms of travel) and moves the clip view 50 points towards older rows at 1,000 pt/s.
@@ -23,7 +22,7 @@ struct ScrollRunTests {
 
         // Act
         let scrolling = Task { await run.run() }
-        await frames.run { source.refreshes > 0 && !source.running }
+        await frames.refreshAsRequested { source.refreshes > 0 && !source.running }
         await scrolling.value
 
         // Assert
@@ -43,14 +42,14 @@ struct ScrollRunTests {
 
         // Act
         dates.start()
-        await frames.run { source.refreshes > 0 && !source.running }
+        await frames.refreshAsRequested { source.refreshes > 0 && !source.running }
 
         // Assert
         #expect(zip(dates.seen.dropFirst(), dates.seen).map { $0.nanoseconds &- $1.nanoseconds } == [16_000_000, 16_000_000])
     }
 
     /// A refresh period of no time is refused: its dates would never advance and a run would never end.
-    @Test func aPeriodOfNoTimeIsRefused() {
+    @Test nonisolated func aPeriodOfNoTimeIsRefused() {
         // Arrange
         let milliseconds: UInt16 = 0
 

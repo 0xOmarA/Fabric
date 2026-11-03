@@ -5,6 +5,7 @@ import FabricAppRole
 import FabricCore
 import FabricE2EE
 import FabricJSON
+import FabricNet
 import FabricNotify
 import FabricPresentation
 import FabricProtocol
@@ -14,22 +15,33 @@ import FabricSearch
 import FabricStore
 import FabricSync
 import FabricTestScratch
+import FabricTestServer
+import FabricTestStore
 import FabricTestTime
 import FabricUI
 import FabricVoIP
 import FabricWork
 import Synchronization
+import Testing
 import Foundation
 
 /// The app role composed in process over a scratch data root (ES E8: AppKit lays out windows and builds their
 /// accessibility trees without showing anything): the production `AppComposition`, `AppProcess`, runtime, stores,
-/// launch path and window, over a Keychain in memory, a wire that counts requests and has no network, a presenter that
-/// shows nothing, hand-driven frames and windows kept off screen.
+/// launch path and window, over a Keychain in memory, a wire with no network, a presenter that shows nothing,
+/// hand-driven frames and windows kept off screen.
+///
+/// The scene is deterministic (docs/TESTING.md 2): one `ManualTimeSource` (`time`) drives the process (`AppSystem`), its
+/// custodian, its window's instant clock and the scene's own commits, so no timer of the app fires unless the test moves
+/// the clock; the wire is the counting wire (`CountingTransport`) or an in-process homeserver (`MemoryHomeserver`) whose
+/// requests wait for the test; and `settle(until:)` waits for events (a frame asked for, a milestone, a request leaving
+/// or answered, an observed model change, the composition coming to rest) and fails at once when the composition is at
+/// rest and the condition still does not hold.
 ///
 /// `signIn()` leaves an account as login does (a store bound to its sealing item, an Olm account, sealed credentials,
-/// an `active` registry row); `seed` writes rooms and messages through DC's production writers (room state through
-/// `RoomStateIngest`, events through `TimelineMerge` in sync commits) with the room-list projections, so the window reads
-/// exactly what an owner's store holds.
+/// an `active` registry row), cloned from a per-process template root signed in once per access and credential API;
+/// `seed` writes rooms and messages through DC's production writers (room state through `RoomStateIngest`, events
+/// through `TimelineMerge` in sync commits) with the room-list projections, so the window reads exactly what an owner's
+/// store holds.
 ///
 /// Weaker oracle for what DC computes (the projections are DC's own, checked against tuwunel by DC's suites); these
 /// tests check what the app role makes of them.
@@ -51,14 +63,18 @@ final class AppScene {
     let keychain = MemoryKeychain()
     /// The Keychain namespace of the scene.
     let namespace: KeychainNamespace
+    /// The scene's one clock: every clock of the process reads it and its activity counts the composition's tasks.
+    let time: ManualTimeSource
+    /// What wakes `settle(until:)`: frames asked for, milestones, requests leaving and answered, observed changes.
+    let wake: WakeSignal
     /// The custodian over the Keychain, as the composition builds it.
     let custodian: KeyCustodian
-    /// The wire.
-    let transport = CountingTransport()
+    /// The wire the process sends through.
+    let wire: SceneWire
     /// The launch milestones.
-    let milestones = RecordedMilestones()
+    let milestones: RecordedMilestones
     /// The window's frames.
-    let frames = HandFrames()
+    let frames: HandFrames
     /// The queue's requests to bring the app forward.
     let activations = RecordedActivations()
     /// The exporter of Export Logs.
@@ -81,39 +97,79 @@ final class AppScene {
     let system: AppSystem
     /// The AppKit parts.
     let parts: InterfaceParts
+    /// The external waits that only the test ends (`Activity.idle(exceptWaitsOn:)`): while the composition waits on
+    /// nothing else, it is at rest. A lock a test's foreign holder keeps (`ForeignLeaseHolder`) adds its wait.
+    private(set) var testEndedWaits: Set<String>
+    /// Whether `signIn()` already placed the account (a scene signs in one account).
+    private var signedIn = false
 
     /// A scene over a new scratch root whose accounts register `migrations`, posting through `presenter`, its process
-    /// on the clocks of `time` with the backoff jitter `syncJitter` of its sync and intent engines (the system's clocks
-    /// and random jitter unless a test drives a delay, such as sync's backoff or a send's retries, on a test clock, where
-    /// fixed jitter makes the delay exact), observing the operating system's events from `systemEvents` (none unless a
-    /// test changes the network path), reading positions for location messages from `location` (none unless a test sends
-    /// one).
+    /// on the clocks of `time` (a fresh manual source unless a test moves time itself) with the backoff jitter
+    /// `syncJitter` of its sync and intent engines (fixed jitter makes a delay the test drives exact), sending through
+    /// `wire` (the counting wire unless the test answers as a homeserver), observing the operating system's events from
+    /// `systemEvents` (none unless a test changes the network path), reading positions for location messages from
+    /// `location` (none unless a test sends one).
     init(
-        migrations: DataMigrationSet = .current, presenter: any NotificationPresenter = QuietPresenter(), time: TimeSource = .system,
-        syncJitter: SyncJitter = .random, systemEvents: any SystemEvents = NoSystemEvents(),
+        migrations: DataMigrationSet = .current, presenter: any NotificationPresenter = QuietPresenter(), time: ManualTimeSource = ManualTimeSource(),
+        syncJitter: SyncJitter = .none, wire: SceneWireChoice = .counting, systemEvents: any SystemEvents = NoSystemEvents(),
         location: any LocationSource = FixedLocationSource(.refused(.restricted))
     ) throws {
+        let wake = WakeSignal()
+        let probe = RecordedHolderProbe()
+        self.wake = wake
+        self.probe = probe
         let root = try TestScratch.newFolder(named: "app-root")
         paths = FabricPaths(root: root, cachesRoot: root.appending(path: "Caches", directoryHint: .isDirectory))
         namespace = KeychainNamespace.testRun("w121-\(UUID().uuidString.prefix(8))")
-        custodian = KeyCustodian(backend: keychain, namespace: namespace, time: .system)
+        self.time = time
+        custodian = KeyCustodian(backend: keychain, namespace: namespace, time: time.timeSource)
         exportFile = try TestScratch.newFolder(named: "export").appending(path: "fabric-logs.txt")
+        milestones = RecordedMilestones(wake: wake)
+        frames = HandFrames(wake: wake)
+        let transport: any HTTPTransport
+        switch wire {
+        case .counting:
+            let counting = CountingTransport(wake: wake)
+            self.wire = .counting(counting)
+            transport = counting
+            testEndedWaits = Self.answeredByScriptedDoubles
+        case .homeserver:
+            let server = MemoryHomeserver(time: ManualTimeSource())
+            self.wire = .homeserver(server)
+            transport = SceneHomeserverWire(server: server, wake: wake)
+            testEndedWaits = Self.answeredByScriptedDoubles.union([SceneHomeserverWire.parkedExchange])
+        }
         system = AppSystem(
             paths: paths, namespace: namespace, keychain: keychain, transport: transport, presenter: presenter, platformSignals: LocalOnlySignals(),
-            systemEvents: systemEvents, inputIdle: RecentInput(), host: FixedHost(), build: BuildStamp(bytes: [1, 2, 1]), probe: NoHolderProbe(),
-            registration: .skipped, migrations: migrations, time: time, syncJitter: syncJitter, location: location)
+            systemEvents: systemEvents, inputIdle: RecentInput(), host: FixedHost(), build: BuildStamp(bytes: [1, 2, 1]), probe: probe,
+            registration: .skipped, migrations: migrations, time: time.timeSource, syncJitter: syncJitter, location: location)
         parts = InterfaceParts(
             frames: frames, presentation: .offscreen(SurfaceRecorder()), exporter: exports, chooser: ChosenFile(url: exportFile), activator: activations,
-            recording: milestones, time: time, clock: Self.fixedInstants(), locale: Locale(identifier: "en_US_POSIX"), webSessions: browser,
-            prompts: prompts, preferences: preferences, calls: callMedia, systemSettings: systemSettings,
+            recording: milestones, time: time.timeSource, clock: TimeSourceInstantClock(time.timeSource), locale: Locale(identifier: "en_US_POSIX"),
+            webSessions: browser, prompts: prompts, preferences: preferences, calls: callMedia, systemSettings: systemSettings,
             timeZone: macZone.parts)
     }
 
-    /// The attention facts' instant clock: a manual clock nobody advances, so its reading never moves and a dwell or idle
-    /// wait on it never ends by itself (the window's attention never depends on how long a test takes). U-APP-SCENE moves
-    /// the scene onto one manual `TimeSource` for every clock.
-    private static func fixedInstants() -> any InstantClock {
-        TimeSourceInstantClock(ManualTimeSource().timeSource)
+    /// The external waits the scene's scripted doubles end only when the test acts: the quit decision and the
+    /// authentication stages the window's sheets wait for, the browser sheet, and the Mac's time-zone changes.
+    nonisolated static let answeredByScriptedDoubles: Set<String> = [
+        "app.quitDecision", "ui.uiaStage", "ui.webAuthentication", "settings.systemTimeZone",
+    ]
+
+    /// The counting wire; a scene answering as a homeserver has none, and asking for it is a mistake in the test.
+    nonisolated var transport: CountingTransport {
+        guard case .counting(let transport) = wire else {
+            preconditionFailure("this scene answers as a homeserver: use `server`")
+        }
+        return transport
+    }
+
+    /// The in-process homeserver; a counting scene has none, and asking for it is a mistake in the test.
+    nonisolated var server: MemoryHomeserver {
+        guard case .homeserver(let server) = wire else {
+            preconditionFailure("this scene runs the counting wire: use `transport`")
+        }
+        return server
     }
 
     /// A composition of the scene, starting `signIn` by itself when no account exists.
@@ -132,7 +188,7 @@ final class AppScene {
     }
 
     /// A composition driving `scenario` at `pacing` over refreshes timed by a meter of the scene's frames, which dates
-    /// them at `pace`, writing its result into `root`.
+    /// them at `pace`, writing its result into `root`; the driver's pauses sleep on the scene's clock.
     func composition(scenario: PerfScenarioName, root: URL, pacing: PerfScenarioPacing, pace: RefreshPace) -> ScenarioLaunch {
         let meter = FrameMeter(base: frames, pace: pace)
         let parts = InterfaceParts(
@@ -147,34 +203,140 @@ final class AppScene {
         return ScenarioLaunch(composition: composition, recording: recording, meter: meter)
     }
 
-    /// Prepares `composition`'s window as `applicationWillFinishLaunching` does and starts its run.
+    /// Prepares `composition`'s window as `applicationWillFinishLaunching` does and starts its run as a tracked task of
+    /// the scene's clock, so the scene sees the launch's work as the composition's.
     func launch(_ composition: AppComposition) -> Task<AppRunEnd, Never> {
         composition.prepareWindow()
         let system = system
-        return Task { await composition.run(system) }
+        let run: @MainActor () async -> AppRunEnd = { await composition.run(system) }
+        return time.activity.root("scene.run", operation: run)
     }
 
-    /// Runs the window's frames whenever the scheduler wants one and lets other main-actor work run otherwise, until
-    /// `done` holds: for conditions that change outside frames too (a banner set by a model's read, a navigation that
-    /// waits for another account's session).
-    func settle(until done: () -> Bool) async {
-        while !done(), !Task.isCancelled {
-            if let source = frames.sources.last, source.running {
-                source.refresh()
+    /// Waits for the next event until `done` holds, running one of the window's frames after each event while the
+    /// scheduler wants one (one frame per event, so a client that asks for a frame at every frame never keeps the main
+    /// actor from the work it waits for). The events are
+    /// a frame asked for, a milestone, a request leaving or answered, a change of a model `done` read (Observation), and
+    /// the composition coming to rest: no tracked task busy and every external wait one only the test ends. At rest
+    /// with no frame wanted and no answer of the counting wire on its way, nothing more happens without the test, so a
+    /// condition that still does not hold fails there, at once, with the clock's report, instead of waiting for a time
+    /// limit.
+    func settle(until done: () -> Bool, sourceLocation: SourceLocation = #_sourceLocation) async {
+        await settle(observing: { observing(done) }, plain: { done() }, sourceLocation: sourceLocation)
+    }
+
+    /// `settle(until:)` for a condition that reads actor state (an ownership state, a store row): the same events wake
+    /// it, except observed changes, and it fails the same way at rest.
+    func settle(untilAsync done: () async -> Bool, sourceLocation: SourceLocation = #_sourceLocation) async {
+        await settle(observing: done, plain: done, sourceLocation: sourceLocation)
+    }
+
+    /// The loop of both waits: `observing` reads the condition while recording what wakes it, `plain` reads it again at
+    /// rest.
+    private func settle(observing: () async -> Bool, plain: () async -> Bool, sourceLocation: SourceLocation) async {
+        var framed = false
+        while !Task.isCancelled {
+            let generation = wake.generation
+            if await observing() {
+                return
             }
-            await Task.yield()
+            if !framed, let source = frames.sources.last, source.running {
+                source.refresh()
+                framed = true
+                continue
+            }
+            let event = await nextEvent(since: generation)
+            framed = false
+            switch event {
+            case .woken:
+                continue
+            case .cancelled:
+                return
+            case .resting:
+                if frames.sources.last?.running == true {
+                    continue
+                }
+                if await plain() {
+                    return
+                }
+                if wake.generation != generation || wireAnswersPending {
+                    continue
+                }
+                Issue.record("the scene came to rest before the condition held: \(time.report)", sourceLocation: sourceLocation)
+                return
+            }
         }
     }
+
+    /// Holds every later read of `account`'s sealing item, as a Keychain that answers late does: the custodian's wait for
+    /// it becomes one only the test ends, until `openSealingReads(of:)`.
+    func holdSealingReads(of account: AccountKey) {
+        keychain.holdReads(of: namespace.sealingKeyItem(account))
+        testEndedWaits.insert(Self.keychainLane)
+    }
+
+    /// Lets the held reads of `account`'s sealing item answer.
+    func openSealingReads(of account: AccountKey) {
+        testEndedWaits.remove(Self.keychainLane)
+        keychain.openReads(of: namespace.sealingKeyItem(account))
+    }
+
+    /// The custodian's wait for a Keychain call on its item's lane.
+    nonisolated static let keychainLane = "keychain.lane"
 
     /// Runs frames until the first frame was drawn.
     ///
     /// The composition records `firstFrame` after the frame that ended the gate, outside any frame, and a window with
-    /// nothing else to draw (the sign-in form) asks for no further frame, so a loop that waits for the next frame could
-    /// wait for one that never comes; this one runs a frame whenever the scheduler wants one and otherwise lets the
-    /// composition's work run, until the milestone is recorded.
-    func runUntilFirstFrame() async {
-        await settle { milestones.index(of: "firstFrame") != nil }
+    /// nothing else to draw (the sign-in form) asks for no further frame; the milestone wakes the wait.
+    func runUntilFirstFrame(sourceLocation: SourceLocation = #_sourceLocation) async {
+        await settle(until: { milestones.index(of: "firstFrame") != nil }, sourceLocation: sourceLocation)
     }
+
+    /// Reads `done` while recording what it observed, so a change of any observed model property wakes `settle`.
+    private func observing(_ done: () -> Bool) -> Bool {
+        let wake = wake
+        return withObservationTracking(done) { wake.notify() }
+    }
+
+    /// Whether the counting wire still has an answer on its way to the process.
+    private var wireAnswersPending: Bool {
+        switch wire {
+        case .counting(let transport): transport.answersInFlight > 0
+        case .homeserver: false
+        }
+    }
+
+    /// The first of the next wake after `generation` and the composition's rest.
+    private func nextEvent(since generation: Int) async -> SceneEvent {
+        let wake = wake
+        let activity = time.activity
+        let quiet = testEndedWaits
+        return await withTaskGroup(of: SceneEvent.self) { group in
+            group.addTask {
+                await wake.wait(since: generation)
+                return .woken
+            }
+            group.addTask {
+                switch await activity.idle(exceptWaitsOn: quiet) {
+                case .reached: .resting
+                case .cancelled: .cancelled
+                }
+            }
+            let first = await group.next() ?? .cancelled
+            group.cancelAll()
+            return first
+        }
+    }
+
+    /// Places a foreign process's lease on `account`'s store: the lock held as the agent holds it, never yielded until the
+    /// test releases it, its waiters' lock wait one only the test ends.
+    func holdLeaseAsForeignProcess(of account: AccountKey) async throws -> ForeignLeaseHolder {
+        let holder = try await ForeignLeaseHolder.hold(StoreLocation(root: paths, account: account))
+        testEndedWaits.insert(ForeignLeaseHolder.lockWait)
+        return holder
+    }
+
+    /// The probe the process asks before it escalates a yield: it confirms no process, so nothing is ever signalled.
+    let probe: RecordedHolderProbe
 
     /// Quits `composition` and waits for its run to end.
     func quit(_ composition: AppComposition, run: Task<AppRunEnd, Never>) async -> AppRunEnd {
@@ -190,51 +352,25 @@ final class AppScene {
 
     /// A signed-in account as login leaves it, its tokens issued through `api`; a guest's (ES 1.4.7, EI 1.36) when
     /// `access` says so, its registry row and its credentials both of that access, as `AccountCreation` writes a guest.
+    ///
+    /// The root is a clone of the process's template root for `access` and `api` (`SignedInTemplates`), signed in once
+    /// by `SignedInTemplates.signIn`; the scene places the template's sealing item in its own Keychain and runs the
+    /// custody check, which publishes the key to the scene's custodian for the scene's own writes. A scene signs in one
+    /// account.
     func signIn(access: TokenAccess = .member, api: CredentialAPI = .legacy) async throws -> RegisteredAccount {
-        let account = try AccountKey(UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased())
-        let device = try DeviceId("APPROLEDEV")
-        let store = StoreLocation(root: paths, account: account)
-        let modules = try AccountComposition.accountModules()
-        let storeID = try AccountStoreFile.create(store, modules: modules, creator: .app)
-        let key = (0..<32).map { UInt8(($0 * 11 + 5) % 256) }
-        keychain.place(namespace.sealingKeyItem(account), bytes: [1] + storeID.bytes + key + Array(repeating: 0, count: 8))
-        let host = FixedHost()
-        let check = Array(HMAC<SHA256>.authenticationCode(for: Array("fabric.sealing.check".utf8) + storeID.bytes, using: SymmetricKey(data: key)))
-        let binding = NewIdentityBinding(
-            storeID: storeID, userId: Self.me, deviceId: device, hostUUID: try host.hostUUID(), keyCheck: try KeyCheck(bytes: check),
-            bootSession: try host.bootSession(), build: BuildIdentity.buildNumber)
-        let own = OwnDevice(user: Self.me, device: device, account: account)
-        var kinds = IntentKindRegistry()
-        try kinds.register(UploadKeysKind(device: own, sender: UnreachableServer(), custody: OpenCustody()))
-        let keys = KeyMaintenance(creator: IntentCreator(kinds: kinds))
-        let tokens = IssuedTokens(access: Self.accessToken, refresh: .notIssued, lifetime: .unstated, issuedAt: .unknown(.notReportedByServer))
-        try await writeAsOwner(of: account, projections: false) { txn throws(StoreFailure) in
-            try IdentityBindingRecord.create(binding, in: &txn)
+        guard !signedIn else {
+            throw AppSceneError.alreadySignedIn
         }
-        let custody = StoreCustody(custodian: custodian, host: host, bindings: StoreBindingReader(profile: .host), root: paths)
+        signedIn = true
+        let template = try await SignedInTemplates.shared.template(access: access, api: api)
+        try await template.clone(into: paths.root)
+        let account = template.account.key
+        keychain.place(namespace.sealingKeyItem(account), bytes: template.sealingItem)
+        let custody = StoreCustody(custodian: custodian, host: FixedHost(), bindings: StoreBindingReader(profile: .host), root: paths)
         guard case .usable = await custody.check(account, deadline: .background) else {
             throw AppSceneError.custody
         }
-        try await writeAsOwner(of: account, projections: false) { txn throws(StoreFailure) in
-            _ = try keys.createAccount(for: own, in: &txn)
-            try CredentialsRecord.create(NewCredentials(api: api, tokens: tokens, access: access), in: &txn)
-            try txn.setLifecycle(.initialized)
-        }
-        let registry = try await AccountRegistry.open(paths, writer: .app, profile: .host, signals: LocalOnlySignals())
-        let homeserver = try HomeserverURL(validating: "https://offline.invalid")
-        let rowAccess: AccountAccess =
-            switch access {
-            case .member: .member
-            case .guest: .guest
-            }
-        let row = try await registry.create(
-            NewRegistration(key: account, userId: Self.me, deviceId: device, homeserver: homeserver, access: rowAccess, replaces: .original))
-        guard case .applied(let creating) = try await registry.transition(account, from: row.sequence, to: .creating(.creatingStore)),
-            case .applied(let active) = try await registry.transition(account, from: creating.sequence, to: .active)
-        else {
-            throw AppSceneError.registry
-        }
-        return active
+        return template.account
     }
 
     /// Joins every room of `rooms` in one commit, as one segment of a skeleton sync.
@@ -388,12 +524,22 @@ final class AppScene {
         of account: AccountKey, projections: Bool, origin: CommitOrigin = .commandImport(TraceID.random()), feed: ChangeFeed = ChangeFeed(),
         _ body: @escaping @Sendable (inout WriteTransaction) throws(StoreFailure) -> Void
     ) async throws {
-        let store = StoreLocation(root: paths, account: account)
+        try await Self.write(
+            asOwnerOf: StoreLocation(root: paths, account: account), sealing: custodian.sealingKey(for: account), projections: projections,
+            origin: origin, feed: feed, context: commitContext, body)
+    }
+
+    /// Runs `body` in one fenced write of `store` as an earlier owner would have, unsealing with `sealing`, dated by
+    /// `context`, and releases the lease.
+    nonisolated static func write(
+        asOwnerOf store: StoreLocation, sealing: AccountSealingKey, projections: Bool, origin: CommitOrigin = .commandImport(TraceID.random()),
+        feed: ChangeFeed = ChangeFeed(), context: CommitContext, _ body: @escaping @Sendable (inout WriteTransaction) throws(StoreFailure) -> Void
+    ) async throws {
         let lease = try await FileLeaseAcquirer(modules: try AccountComposition.accountModules()).acquire(store, as: .app, wait: .immediate)
         let registry = projections ? try Self.projections() : .empty
-        let writer = try FencedWriter(store: store, lease: lease, registry: registry, sealing: custodian.sealingKey(for: account), feed: feed)
+        let writer = try FencedWriter(store: store, lease: lease, registry: registry, sealing: sealing, feed: feed)
         do {
-            _ = try await writer.write(origin, context: Self.context, body)
+            _ = try await writer.write(origin, context: context, body)
         } catch {
             await writer.release()
             throw error
@@ -546,9 +692,16 @@ final class AppScene {
         TimelineEvent.decode(try JSONDocument.parse(Array(json.utf8)).root, room: .container(room))
     }
 
-    /// A commit context.
+    /// The context of the scene's own commits, dated by the scene's clock.
+    var commitContext: CommitContext {
+        let now = time.continuous.continuousInstant
+        return CommitContext(attention: .none, now: now, receivedAt: now)
+    }
+
+    /// A commit context for writes a test makes outside a scene's clock, dated at the start of a manual clock nobody
+    /// moves.
     nonisolated static var context: CommitContext {
-        let now = ContinuousClock.now
+        let now = ManualTimeSource().continuous.continuousInstant
         return CommitContext(attention: .none, now: now, receivedAt: now)
     }
 }
@@ -713,6 +866,8 @@ enum AppSceneError: Error {
     case custody
     /// An identifier the test placed is not interned.
     case notInterned
+    /// The scene already signed its account in: a scene holds one account.
+    case alreadySignedIn
 }
 
 /// Decrypted payloads: none; every seeded message is clear or never decrypted.

@@ -10,6 +10,7 @@ import FabricTestScratchTesting
 import FabricUI
 import FabricWork
 import Foundation
+import FabricTestTime
 import Testing
 
 /// Following a Room Settings edit through the production composition (W14.10; CR-W12-100): `sync.editSharedDocument`
@@ -103,8 +104,8 @@ struct RoomSettingsFollowCompositionTests {
     /// recorded, ends the follow accepted.
     @Test func editWhoseTombstoneALaterImportPrunedEndsAcceptedBySyncsEchoAlone() async throws {
         // Arrange
-        let clock = SceneClock()
-        let open = try await OpenWindow.launch(rooms: 1, crowdedIn: [0], state: [0: [Self.ownPower]], time: clock.timeSource, syncJitter: .none) { scene, _ in
+        let clock = ManualTimeSource()
+        let open = try await OpenWindow.launch(rooms: 1, crowdedIn: [0], state: [0: [Self.ownPower]], time: clock, syncJitter: .none) { scene, _ in
             Self.script(scene.transport, echo: .inEveryLaterSync)
         }
         await open.waitUntilOwned()
@@ -121,7 +122,7 @@ struct RoomSettingsFollowCompositionTests {
         }
         try await Self.untilSettled(change.intent, writtenAt: Self.levelsPath, in: open)
         let pollsWhileAsleep = transport.requests(.get, Self.syncPath).count
-        clock.advance(by: Self.nonAdvancingGuard)
+        await clock.advance(by: Self.nonAdvancingGuard)
         try await Self.untilStored(Self.writtenLevels, in: open)
         let listing = await settings.setDirectoryVisibility(.listed, of: room)
         guard case .queued(let later) = listing else {
@@ -191,11 +192,11 @@ struct RoomSettingsFollowCompositionTests {
     /// its row and no event is its echo: the tombstone alone shows that it was imported, and the follow ends accepted by it.
     @Test func policyServerRemovalSettledBeforeItsFollowEndsAcceptedByItsTombstoneAlone() async throws {
         // Arrange
-        let clock = SceneClock()
+        let clock = ManualTimeSource()
         let room = try RoomId("!room0:fabric.test")
         let probe = try Command(RoomAdminCommand(.setDirectoryVisibility(room, .listed)), lane: .independent, origin: .ui)
         let open = try await OpenWindow.launch(
-            rooms: 1, state: [0: [Self.ownPower, Self.namedPolicyServer]], time: clock.timeSource, syncJitter: .none
+            rooms: 1, state: [0: [Self.ownPower, Self.namedPolicyServer]], time: clock, syncJitter: .none
         ) { scene, account in
             Self.scriptPolicy(scene.transport, in: room, written: "{}", echo: .never)
             scene.transport.answer(.put, Self.listingPath, status: 200, body: "{}")
@@ -216,7 +217,7 @@ struct RoomSettingsFollowCompositionTests {
         runtime.commandsSubmitted()
         try await Self.untilAwaitingObservation(change.intent, in: open)
         await clock.waitForSleeper(ahead: Self.observationDeadline)
-        clock.advance(by: Self.observationDeadline)
+        await clock.advance(by: Self.observationDeadline)
         try await Self.untilSettled(change.intent, writtenAt: Self.policyPath(of: room), in: open)
         let tombstones = try await Self.tombstones(of: change.intent, in: open)
         let echoes = try await Self.arrivals(of: Self.writtenPolicy, in: open)
@@ -243,9 +244,9 @@ struct RoomSettingsFollowCompositionTests {
     /// recorded, ends the follow accepted.
     @Test func policyServerNamedWhoseTombstoneALaterImportPrunedEndsAcceptedBySyncsEchoAlone() async throws {
         // Arrange
-        let clock = SceneClock()
+        let clock = ManualTimeSource()
         let guarded = try RoomId("!guarded:fabric.test")
-        let open = try await OpenWindow.launch(rooms: 1, time: clock.timeSource, syncJitter: .none) { scene, account in
+        let open = try await OpenWindow.launch(rooms: 1, time: clock, syncJitter: .none) { scene, account in
             try await scene.join(
                 [SceneRoom(room: guarded, name: "Guarded", others: [try UserId("@bot:policy.example")], state: [Self.ownPower])], in: account.key)
             Self.scriptPolicy(scene.transport, in: guarded, written: Self.policyContent, echo: .inEveryLaterSync(Self.policyEchoContent))
@@ -264,7 +265,7 @@ struct RoomSettingsFollowCompositionTests {
         }
         try await Self.untilAwaitingObservation(change.intent, in: open)
         let pollsWhileAsleep = transport.requests(.get, Self.syncPath).count
-        clock.advance(by: Self.nonAdvancingGuard)
+        await clock.advance(by: Self.nonAdvancingGuard)
         try await Self.untilSettled(change.intent, writtenAt: Self.policyPath(of: guarded), in: open)
         let listing = await settings.setDirectoryVisibility(.listed, of: guarded)
         guard case .queued(let later) = listing else {

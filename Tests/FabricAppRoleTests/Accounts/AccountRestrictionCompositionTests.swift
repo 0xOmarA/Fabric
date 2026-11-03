@@ -13,6 +13,7 @@ import FabricSync
 import FabricTestScratchTesting
 import FabricWork
 import Foundation
+import FabricTestTime
 import Testing
 
 /// A locked or suspended account in the production app (client-server API "Account locking" and "Account
@@ -213,8 +214,8 @@ struct AccountRestrictionCompositionTests {
     /// the younger send is released without the user retrying, and each send went out over its own transaction ID only.
     @Test func suspendedSendsAreProbedAtTheLeaseStartThenHourlyUntilTheServerAnswers() async throws {
         // Arrange
-        let clock = SceneClock()
-        let open = try await OpenWindow.launch(rooms: 2, time: clock.timeSource, syncJitter: .none)
+        let clock = ManualTimeSource()
+        let open = try await OpenWindow.launch(rooms: 2, time: clock, syncJitter: .none)
         await open.waitUntilOwned()
         await clock.waitForSleeper(ahead: Self.probeInterval)
         let transport = open.scene.transport
@@ -240,9 +241,9 @@ struct AccountRestrictionCompositionTests {
         let runtime = try await Self.runtime(relaunched)
         let signals = runtime.restrictions.signals()
         let whileSuspended = runtime.restrictions.current
-        clock.advance(by: Self.probeInterval - .seconds(1))
+        await clock.advance(by: Self.probeInterval - .seconds(1))
         let shortOfTheInterval = transport.paths(.put, prefix: olderPrefix).count
-        clock.advance(by: .seconds(1))
+        await clock.advance(by: .seconds(1))
         await transport.waitForRequests(3, .put, prefix: olderPrefix)
         _ = await Self.queue(of: older.transaction, in: Self.refusedRoom, surface: surface) { $0 == .parked(.accountRestricted) }
         let youngerWhileRefused = transport.paths(.put, prefix: youngerPrefix).count
@@ -250,7 +251,7 @@ struct AccountRestrictionCompositionTests {
         transport.answer(.put, pathPrefix: youngerPrefix, status: 200, body: #"{"event_id":"$younger:fabric.test"}"#)
 
         // Act
-        clock.advance(by: Self.probeInterval)
+        await clock.advance(by: Self.probeInterval)
         let lifted = await Self.first(of: signals) { $0 == .lifted(open.account.key) }
         let olderSent = await Self.queue(of: older.transaction, in: Self.refusedRoom, surface: surface) { $0 == .finished }
         let youngerSent = await Self.queue(of: younger.transaction, in: Self.otherRoom, surface: surface) { $0 == .finished }
@@ -283,8 +284,8 @@ struct AccountRestrictionCompositionTests {
     /// transaction ID, two requests to one path in all, without the user retrying.
     @Test func lockedSendResumesWhenSyncSucceedsAgain() async throws {
         // Arrange
-        let clock = SceneClock()
-        let open = try await OpenWindow.launch(rooms: 1, time: clock.timeSource, syncJitter: .none) { scene, _ in
+        let clock = ManualTimeSource()
+        let open = try await OpenWindow.launch(rooms: 1, time: clock, syncJitter: .none) { scene, _ in
             scene.transport.answer(.get, Self.syncPath, status: 401, body: Self.lockedBody)
         }
         await open.waitUntilOwned()
@@ -304,7 +305,7 @@ struct AccountRestrictionCompositionTests {
         // Act
         transport.answer(.put, pathPrefix: sendPrefix, status: 200, body: #"{"event_id":"$sent:fabric.test"}"#)
         transport.answer(.get, Self.syncPath, status: 200, body: #"{"next_batch":"lifted"}"#)
-        clock.advance(by: Self.lockedBackoff)
+        await clock.advance(by: Self.lockedBackoff)
         let lifted = await Self.first(of: signals) { $0 == .lifted(open.account.key) }
         let sent = await Self.queue(of: send.transaction, in: Self.refusedRoom, surface: surface) { $0 == .finished }
         let sends = transport.paths(.put, prefix: sendPrefix)
@@ -327,8 +328,8 @@ struct AccountRestrictionCompositionTests {
     /// refused `/sync`'s backoff passes on the scene's clock.
     @Test func lockedAccountKeepsItsSessionAndKeys() async throws {
         // Arrange
-        let clock = SceneClock()
-        let open = try await OpenWindow.launch(rooms: 1, time: clock.timeSource, syncJitter: .none) { scene, _ in
+        let clock = ManualTimeSource()
+        let open = try await OpenWindow.launch(rooms: 1, time: clock, syncJitter: .none) { scene, _ in
             scene.transport.answer(.get, Self.syncPath, status: 401, body: Self.lockedBody)
         }
         await open.waitUntilOwned()
@@ -346,7 +347,7 @@ struct AccountRestrictionCompositionTests {
 
         // Act
         transport.answer(.get, Self.syncPath, status: 200, body: #"{"next_batch":"after-the-lock"}"#)
-        clock.advance(by: Self.lockedBackoff)
+        await clock.advance(by: Self.lockedBackoff)
         let position = await CommitWait.until(feed: surface.feed) { () async -> String? in
             let token = try? await open.scene.read(key) { snapshot throws(StoreFailure) -> String? in
                 guard case .stored(let record) = try snapshot.streamPosition(), case .streaming(let token) = record.phase else {

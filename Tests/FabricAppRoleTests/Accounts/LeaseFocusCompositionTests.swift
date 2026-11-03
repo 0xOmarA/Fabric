@@ -10,6 +10,7 @@ import FabricTestScratchTesting
 import FabricUI
 import Foundation
 import Synchronization
+import FabricTestTime
 import Testing
 
 /// Event links through the composed window (DC 7.5; ES 1.3.7): `MainWindowController.navigate(to: .event(...))` opens
@@ -130,9 +131,9 @@ struct LeaseFocusCompositionTests {
     /// process owns the account, exactly one `/context` is sent and the event is placed.
     @Test func focusWhileNotOwnedWaitsThenFetchesOnce() async throws {
         // Arrange
-        let clock = SceneClock()
+        let clock = ManualTimeSource()
         let elsewhere = HeldElsewhere()
-        let open = try await OpenWindow.launch(rooms: 1, messages: 3, time: clock.timeSource, syncJitter: .none) { scene, account in
+        let open = try await OpenWindow.launch(rooms: 1, messages: 3, time: clock, syncJitter: .none) { scene, account in
             try await elsewhere.hold(account.key, in: scene)
         }
         let room = open.rooms[0]
@@ -165,9 +166,9 @@ struct LeaseFocusCompositionTests {
     /// second time, exactly one `/context` is sent and the event is placed.
     @Test func ownershipFlapsDoNotDuplicateContext() async throws {
         // Arrange
-        let clock = SceneClock()
+        let clock = ManualTimeSource()
         let elsewhere = HeldElsewhere()
-        let open = try await OpenWindow.launch(rooms: 1, messages: 3, time: clock.timeSource, syncJitter: .none) { scene, account in
+        let open = try await OpenWindow.launch(rooms: 1, messages: 3, time: clock, syncJitter: .none) { scene, account in
             try await elsewhere.hold(account.key, in: scene)
         }
         let room = open.rooms[0]
@@ -212,9 +213,9 @@ struct LeaseFocusCompositionTests {
     /// `focusedDate(.unavailable(.ownershipLost))` and a thread's first open `threadNotStarted(.ownershipLost)`.
     @Test func jumpToDateAndThreadStartWhileNotOwnedAnswerOwnershipLostAndSendNothing() async throws {
         // Arrange
-        let clock = SceneClock()
+        let clock = ManualTimeSource()
         let elsewhere = HeldElsewhere()
-        let open = try await OpenWindow.launch(rooms: 1, messages: 3, time: clock.timeSource, syncJitter: .none) { scene, account in
+        let open = try await OpenWindow.launch(rooms: 1, messages: 3, time: clock, syncJitter: .none) { scene, account in
             try await elsewhere.hold(account.key, in: scene)
         }
         let room = open.rooms[0]

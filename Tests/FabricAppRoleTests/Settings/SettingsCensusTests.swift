@@ -6,6 +6,7 @@ import FabricStore
 import FabricSync
 import FabricTestScratchTesting
 import Foundation
+import FabricTestTime
 import Testing
 
 /// The account settings' models built over the account's feed count their tasks in the feed's census (backbone 6.4,
@@ -23,8 +24,8 @@ struct SettingsCensusTests {
     /// events. A profile whose root counted elsewhere would leave the census at zero.
     @Test func ownProfileCountsItsMemberFollowerInItsFeedCensus() async throws {
         // Arrange
-        let clock = SceneClock()
-        let open = try await OpenWindow.launch(rooms: 1, time: clock.timeSource, syncJitter: .none)
+        let clock = ManualTimeSource()
+        let open = try await OpenWindow.launch(rooms: 1, time: clock, syncJitter: .none)
         let process = try #require(open.composition.process)
         let surface = open.session.surface
         let census = ResourceCensus.standalone()
@@ -48,8 +49,8 @@ struct SettingsCensusTests {
     /// choice at every commit. A setting whose root counted elsewhere would leave the census at zero.
     @Test func presenceSettingCountsItsFollowerInItsFeedCensus() async throws {
         // Arrange
-        let clock = SceneClock()
-        let open = try await OpenWindow.launch(rooms: 1, time: clock.timeSource, syncJitter: .none)
+        let clock = ManualTimeSource()
+        let open = try await OpenWindow.launch(rooms: 1, time: clock, syncJitter: .none)
         let surface = open.session.surface
         let census = ResourceCensus.standalone()
         let tasks = census.counter(CensusName("tasks.modelTasks"))

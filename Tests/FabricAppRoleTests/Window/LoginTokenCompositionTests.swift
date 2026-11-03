@@ -10,6 +10,7 @@ import FabricSync
 import FabricUI
 import FabricTestScratchTesting
 import Foundation
+import FabricTestTime
 import Testing
 
 /// Settings › Accounts' "Sign in another device" in the composed app (ES 1.8.11, `login_token.yaml`, CR-W11-23): the
@@ -147,8 +148,8 @@ struct LoginTokenCompositionTests {
     /// `.unavailable(.disabled)` and sends no `POST /login/get_token`, so a stale "offered" never reaches the server.
     @Test func loginTokenRequestedAfterTheCapabilityWasDisabledSendsNothing() async throws {
         // Arrange
-        let clock = SceneClock()
-        let open = try await OpenWindow.launch(rooms: 1, time: clock.timeSource, syncJitter: .none) { scene, _ in
+        let clock = ManualTimeSource()
+        let open = try await OpenWindow.launch(rooms: 1, time: clock, syncJitter: .none) { scene, _ in
             scene.transport.answer(.get, Self.capabilitiesPath, status: 200, body: Self.capabilities(getLoginToken: "{\"enabled\":true}"))
             scene.transport.answer(.post, Self.getToken, status: 401, body: SettingsCompositionTests.passwordChallenge)
         }
@@ -164,7 +165,7 @@ struct LoginTokenCompositionTests {
         open.scene.transport.answer(.get, Self.capabilitiesPath, status: 200, body: Self.capabilities(getLoginToken: "{\"enabled\":false}"))
         let recorded = surface.feed.subscribe([.serverFacts])
         await clock.waitForSleeper(ahead: ServerFactsSchedule.appPeriod)
-        clock.advance(by: ServerFactsSchedule.appPeriod)
+        await clock.advance(by: ServerFactsSchedule.appPeriod)
         for await _ in recorded.wakeups {
             break
         }

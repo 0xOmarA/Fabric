@@ -10,6 +10,7 @@ import FabricUI
 import FabricWork
 import Foundation
 import Synchronization
+import FabricTestTime
 import Testing
 
 /// Settings' account security through the composed window (R017, R030, R093, R018; DESIGN 3.24.1 to 3.24.3, 3.30.5;
@@ -342,8 +343,8 @@ struct AccountSecurityCompositionTests {
         try await OpenWindow.launch(rooms: 1, access: access, prepare: prepared(facts, identityServer: identityServer))
     }
 
-    /// `launch(_:identityServer:)` with the process on `time`, a `SceneClock`'s when the test moves time itself.
-    static func launch(_ facts: ScriptedFacts, identityServer: String?, time: TimeSource) async throws -> OpenWindow {
+    /// `launch(_:identityServer:)` with the process on `time`, a manual source the test moves itself.
+    static func launch(_ facts: ScriptedFacts, identityServer: String?, time: ManualTimeSource) async throws -> OpenWindow {
         try await OpenWindow.launch(rooms: 1, time: time, prepare: prepared(facts, identityServer: identityServer))
     }
 

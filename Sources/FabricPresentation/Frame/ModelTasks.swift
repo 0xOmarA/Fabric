@@ -33,6 +33,10 @@ package final class ModelTasks {
     /// backbone 6.4): a task counts from its spawn until its operation returns, even after its model went away, so a
     /// listener a closed room or window failed to end shows as one live task per room or window.
     private let live: LiveCounter
+    /// The activity of the census the root counts in: its composition's `TimeSource.activity`. Every `spawn` is a root of
+    /// it (backbone 3.7), so on a manual clock a model's read jobs keep the activity busy until they hand their result
+    /// back, and its listeners park at the tracked waits they wait on; production's activity is untracked.
+    private let activity: Activity
 
     /// An empty root counting its tasks in `census`.
     ///
@@ -43,6 +47,7 @@ package final class ModelTasks {
     /// census nobody reads (backbone 6.4).
     package init(census: ResourceCensus = .standalone()) {
         live = census.counter(CensusName("tasks.modelTasks"))
+        activity = census.activity
     }
 
     /// The number of tasks whose operation has not returned, cancelled ones included (tests and diagnostics).
@@ -56,16 +61,24 @@ package final class ModelTasks {
         waiters.count
     }
 
-    /// Starts `operation` as a task owned by this root; it is cancelled with the root.
+    /// Starts `operation` as a task owned by this root; it is cancelled with the root. On a tracked activity (a
+    /// composition on a manual clock) the task is a root of it, busy until it reaches a tracked wait or returns.
     package func spawn(_ operation: sending @escaping @MainActor () async -> Void) {
         lastNumber &+= 1
         let number = lastNumber
         let live = live
         live.opened()
-        running[number] = Task { [weak self] in
+        let body: @MainActor () async -> Void = { [weak self] in
             await operation()
             live.closed()
             self?.finished(number)
+        }
+        switch activity {
+        case .untracked:
+            // Production: a plain task inherits the main actor, so the model's tasks start in the order it spawned them.
+            running[number] = Task(operation: body)
+        case .tracked:
+            running[number] = activity.root("model", operation: body)
         }
     }
 

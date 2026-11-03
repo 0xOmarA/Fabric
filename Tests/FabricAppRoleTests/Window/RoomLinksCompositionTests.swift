@@ -11,6 +11,7 @@ import FabricTestScratchTesting
 import FabricTextLayout
 import FabricUI
 import Foundation
+import FabricTestTime
 import Testing
 
 /// Links through the production window (ES 1.8.2, spec appendices "URIs" and "Routing"): Copy Link writes the one
@@ -85,8 +86,8 @@ struct RoomLinksCompositionTests {
         // Arrange
         let room = try RoomId("!elsewhere:a.example")
         let joinPath = "/_matrix/client/v3/join/!elsewhere:a.example"
-        let clock = SceneClock()
-        let open = try await OpenWindow.launch(rooms: 1, time: clock.timeSource, syncJitter: .none) { scene, account in
+        let clock = ManualTimeSource()
+        let open = try await OpenWindow.launch(rooms: 1, time: clock, syncJitter: .none) { scene, account in
             scene.transport.answer(.post, joinPath, status: 200, body: #"{"room_id":"!elsewhere:a.example"}"#)
             try await scene.recordFacts(versions: ["v1.12"], of: account.key)
         }
@@ -127,8 +128,8 @@ struct RoomLinksCompositionTests {
         let room = try RoomId("!elsewhere:a.example")
         let event = try EventId("$ev:a.example")
         let joinPath = "/_matrix/client/v3/join/!elsewhere:a.example"
-        let clock = SceneClock()
-        let open = try await OpenWindow.launch(rooms: 1, time: clock.timeSource, syncJitter: .none) { scene, account in
+        let clock = ManualTimeSource()
+        let open = try await OpenWindow.launch(rooms: 1, time: clock, syncJitter: .none) { scene, account in
             scene.transport.answer(.post, joinPath, status: 200, body: #"{"room_id":"!elsewhere:a.example"}"#)
             try await scene.recordFacts(versions: ["v1.12"], of: account.key)
         }

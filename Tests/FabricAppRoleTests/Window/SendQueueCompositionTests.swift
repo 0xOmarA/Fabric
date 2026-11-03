@@ -13,6 +13,7 @@ import FabricTestScratchTesting
 import FabricUI
 import FabricWork
 import Foundation
+import FabricTestTime
 import Testing
 
 /// The room's outgoing queue in the production app (`instant_messaging.md` 141 to 147; `event_annotations.md`;
@@ -385,7 +386,7 @@ struct SendQueueCompositionTests {
     /// with fixed backoff jitter, observing `systemEvents`, its wire answering as `script` sets it up, and returns once
     /// the process owns the account.
     static func launch(
-        time: TimeSource = .system, extra: [SceneMessage] = [], systemEvents: any SystemEvents = NoSystemEvents(),
+        time: ManualTimeSource = ManualTimeSource(), extra: [SceneMessage] = [], systemEvents: any SystemEvents = NoSystemEvents(),
         script: (CountingTransport) -> Void = { _ in }
     ) async throws -> OpenWindow {
         let scene = try AppScene(time: time, syncJitter: .none, systemEvents: systemEvents)
