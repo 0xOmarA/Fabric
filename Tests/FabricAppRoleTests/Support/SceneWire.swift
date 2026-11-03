@@ -154,6 +154,10 @@ enum SceneWaitEnd: Sendable {
     case held
     /// The scene came to rest with the condition false.
     case resting
+    /// The composition was at rest but for a frame source that kept asking for frames, `frames` of them in a row, and
+    /// the condition never held: a client that asks for a frame at every frame would otherwise keep the wait running
+    /// frames forever.
+    case framingAtRest(frames: Int)
     /// The test was cancelled.
     case cancelled
 }

@@ -117,7 +117,8 @@ package final class MainWindowController: NSWindowController {
     /// The window shell over `parts`: appearance, background, autosaved frame, an empty sidebar and content.
     package init(parts: InterfaceParts) {
         self.parts = parts
-        tasks = ModelTasks(census: ResourceCensus(activity: parts.time.activity))
+        let census = ResourceCensus(activity: parts.time.activity)
+        tasks = ModelTasks(census: census)
         downloadLimit = AutomaticDownloadLimit(bytes: parts.preferences.automaticDownloadLimit)
         let window = NSWindow(
             contentRect: NSRect(origin: .zero, size: Self.initialSize), styleMask: [.titled, .closable, .miniaturizable, .resizable],
@@ -148,7 +149,7 @@ package final class MainWindowController: NSWindowController {
                 announcer: NewMessageAnnouncer(clock: parts.clock, screenReader: SystemScreenReaderStatus(), poster: poster), poster: poster,
                 actions: actions, media: TimelineMediaInterest(source: media),
                 inlineImages: TimelineInlineImages(source: inlineImages, scale: window.backingScaleFactor), locale: parts.locale,
-                typing: { event in focusCoordinator.forwardTyping(event) == .forwarded ? .handled : .notHandled }))
+                typing: { event in focusCoordinator.forwardTyping(event) == .forwarded ? .handled : .notHandled }, census: census))
         pane = RoomPaneController(timeline: timeline)
         actions.target = pane
         let publisher = publisher

@@ -135,14 +135,14 @@ struct HealthCompositionTests {
         let actions = try #require(open.composition.bannerActions)
 
         // Act
-        let fixing = Task { await open.composition.confirmQuit() }
+        let fixing = open.scene.begin("test.confirmQuit") { await open.composition.confirmQuit() }
         await open.scene.settle { open.window.quitSheet != nil }
         open.window.quitSheet?.fix()
-        let fixed = await fixing.value
-        let quitting = Task { await open.composition.confirmQuit() }
+        let fixed = await open.scene.result(of: fixing)
+        let quitting = open.scene.begin("test.confirmQuit") { await open.composition.confirmQuit() }
         await open.scene.settle { open.window.quitSheet != nil }
         open.window.quitSheet?.quitAnyway()
-        let quit = await quitting.value
+        let quit = await open.scene.result(of: quitting)
         let performed = actions.performed
         let sheets = open.window.statistics.quitSheets
         await open.close()
@@ -160,7 +160,7 @@ struct HealthCompositionTests {
         let open = try await OpenWindow.launch(rooms: 1)
 
         // Act
-        let decision = await open.composition.confirmQuit()
+        let decision = await open.scene.settled { await open.composition.confirmQuit() }
         await open.close()
 
         // Assert

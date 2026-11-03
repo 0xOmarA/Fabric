@@ -49,7 +49,8 @@ struct RoomNotificationsCompositionTests {
         let before = try await open.session.surface.notifications.state(of: Self.room)
 
         // Act
-        let outcome = await open.session.surface.notifications.apply(.mute, to: Self.room)
+        let notifications = open.session.surface.notifications
+        let outcome = await open.scene.settled { await notifications.apply(.mute, to: Self.room) }
         let write = await open.scene.transport.firstWrite(under: Self.rulesPath)
         let after = try await Self.state(in: open, afterEchoOf: write, to: Self.overridePath, ruleset: Self.ruleset(override: [mute]))
         let puts = open.scene.transport.requests(.put, Self.overridePath)
@@ -87,7 +88,8 @@ struct RoomNotificationsCompositionTests {
         await open.waitUntilOwned()
 
         // Act
-        let outcome = await open.session.surface.notifications.apply(.mentionsAndKeywords, to: Self.room)
+        let notifications = open.session.surface.notifications
+        let outcome = await open.scene.settled { await notifications.apply(.mentionsAndKeywords, to: Self.room) }
         let write = await open.scene.transport.firstWrite(under: Self.rulesPath)
         let after = try await Self.state(in: open, afterEchoOf: write, to: Self.roomRulePath, ruleset: Self.ruleset(room: [quiet]))
         let puts = open.scene.transport.requests(.put, Self.roomRulePath)
@@ -125,7 +127,8 @@ struct RoomNotificationsCompositionTests {
         let before = try await open.session.surface.notifications.state(of: Self.room)
 
         // Act
-        let outcome = await open.session.surface.notifications.apply(.allMessages, to: Self.room)
+        let notifications = open.session.surface.notifications
+        let outcome = await open.scene.settled { await notifications.apply(.allMessages, to: Self.room) }
         let write = await open.scene.transport.firstWrite(under: Self.rulesPath)
         let after = try await Self.state(
             in: open, afterEchoOf: write, to: Self.roomRulePath, ruleset: Self.ruleset(room: [loud], underride: quietDefaults))

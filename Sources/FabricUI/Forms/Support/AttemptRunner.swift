@@ -28,19 +28,26 @@ package final class AttemptRunner<Value: Sendable & Equatable> {
     /// The activity the deadline task is counted in.
     private let activity: Activity
     /// Owns the operation.
-    private let work = ModelTasks()
+    private let work: ModelTasks
     /// Owns the deadline.
-    private let timer = ModelTasks()
+    private let timer: ModelTasks
     /// The number of the attempt that may still end.
     private var attempt = 0
     /// How many ends were thrown away because their attempt was stale (tests and diagnostics): a late value after a
     /// timeout, a cancel or a newer attempt.
     package private(set) var discarded = 0
 
-    /// A runner whose deadlines are measured on the continuous clock of `time`.
-    package init(time: TimeSource) {
+    /// A runner whose deadlines are measured on the continuous clock of `time`, its tasks counted in `census`.
+    ///
+    /// A form a composition builds passes the composition's census (an account's `ChangeFeed.census`), so on a manual
+    /// clock the operation is a tracked task of the composition's activity wherever the form was first asked for, and a
+    /// test's rest waits for it; a form built on its own keeps the default, whose tasks count in the activity of the task
+    /// that built the runner (`ModelTasks`).
+    package init(time: TimeSource, census: ResourceCensus = .standalone()) {
         clock = .continuous(of: time)
         activity = time.activity
+        work = ModelTasks(census: census)
+        timer = ModelTasks(census: census)
     }
 
     /// The number of tasks still running (tests and diagnostics): the operation's and the deadline's, a cancelled one

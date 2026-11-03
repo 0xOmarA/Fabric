@@ -54,7 +54,8 @@ struct PerfScenarioTests {
 
     /// `app.scroll10k` scrolls the timeline at its fixed speed and reports the display link's intervals and each
     /// refresh's work while it scrolls: a 300 ms run over refreshes dated 10 ms apart lasts 31 refreshes however busy
-    /// the machine is, and every one of them is recorded.
+    /// the machine is, and every one of them is recorded: 31 work samples and the 30 intervals between them, exactly, so
+    /// a refresh recorded twice or one missed fails.
     @Test func scrollReportsRefreshIntervalsAndWorkWhileScrolling() async throws {
         // Arrange
         let run = try await ScenarioRun.start(.scroll10k, rooms: 1, messages: 200)
@@ -65,8 +66,8 @@ struct PerfScenarioTests {
         let work = try result.decode([String].self, at: "workSamples")
 
         // Assert
-        #expect(intervals.count >= 30)
-        #expect(work.count == intervals.count + 1)
+        #expect(intervals.count == 30)
+        #expect(work.count == 31)
         #expect(result[JSONKey("framesOver16ms")] != nil)
     }
 

@@ -40,7 +40,9 @@ struct PinsCompositionTests {
         await open.waitUntilOwned()
 
         // Act
-        let outcome = await open.session.surface.pins.pin(try EventId("$b:fabric.test"), in: Self.room)
+        let event = try EventId("$b:fabric.test")
+        let pins = open.session.surface.pins
+        let outcome = await open.scene.settled { await pins.pin(event, in: Self.room) }
         let write = outcome == .recorded ? await open.scene.transport.firstWrite(under: Self.pinsPath) : nil
         await open.close()
 
@@ -62,7 +64,9 @@ struct PinsCompositionTests {
         await open.waitUntilOwned()
 
         // Act
-        let outcome = await open.session.surface.pins.unpin(try EventId("$a:fabric.test"), in: Self.room)
+        let event = try EventId("$a:fabric.test")
+        let pins = open.session.surface.pins
+        let outcome = await open.scene.settled { await pins.unpin(event, in: Self.room) }
         let write = outcome == .recorded ? await open.scene.transport.firstWrite(under: Self.pinsPath) : nil
         await open.close()
 
@@ -84,7 +88,9 @@ struct PinsCompositionTests {
         await open.waitUntilOwned()
 
         // Act
-        let outcome = await open.session.surface.pins.pin(try EventId("$a:fabric.test"), in: Self.room)
+        let event = try EventId("$a:fabric.test")
+        let pins = open.session.surface.pins
+        let outcome = await open.scene.settled { await pins.pin(event, in: Self.room) }
         let edits = try await open.scene.intentStates("sync.sharedDocumentEdit", of: open.account.key)
         let writes = open.scene.transport.requests(.put, Self.pinsPath).count
         await open.close()
@@ -107,10 +113,11 @@ struct PinsCompositionTests {
                 .get, "/_matrix/client/v3/rooms/!room0:fabric.test/event/$gone:fabric.test", status: 404, body: #"{"errcode":"M_NOT_FOUND","error":"no"}"#)
         }
         await open.waitUntilOwned()
-        let pins = try await open.session.surface.pins.pins(of: Self.room)
+        let surfacePins = open.session.surface.pins
+        let pins = try await open.scene.settled(throwing: { try await surfacePins.pins(of: Self.room) })
 
         // Act
-        let resolution = await open.session.surface.pins.resolve(pins)
+        let resolution = await open.scene.settled { await surfacePins.resolve(pins) }
         let fetches = open.scene.transport.count(.get, "/_matrix/client/v3/rooms/!room0:fabric.test/event/$gone:fabric.test")
         await open.close()
 
@@ -163,7 +170,7 @@ struct PinsCompositionTests {
             }
             return read.flatMap { $0.value.notices.isEmpty ? nil : true }
         }
-        await Self.untilObserved { !notices.current.notices.isEmpty }
+        await open.scene.settle { !notices.current.notices.isEmpty }
         let current = notices.current
         let joins = open.scene.transport.count(.post, Self.noticesJoinPath)
         await open.close()
@@ -190,11 +197,11 @@ struct PinsCompositionTests {
         }
         let notices = open.session.serverNotices
         let second = try EventId("$second:fabric.test")
-        await Self.untilObserved { !notices.current.missing.isEmpty || !notices.current.notices.isEmpty }
+        await open.scene.settle { !notices.current.missing.isEmpty || !notices.current.notices.isEmpty }
 
         // Act
         open.scene.transport.answer(.get, Self.syncPath, status: 200, body: Self.secondNoticeSync)
-        await Self.untilObserved { notices.current.notices.contains { $0.event == second } }
+        await open.scene.settle { notices.current.notices.contains { $0.event == second } }
         let current = notices.current
         let fetches = open.scene.transport.count(.get, Self.limitEventPath)
         await open.close()
@@ -229,19 +236,6 @@ struct PinsCompositionTests {
             return nil
         }
         return try JSONDocument.parse(write.seen.body).root["pinned"]?.elements().map { try $0.string() }
-    }
-
-    /// Returns once `done` holds, woken by the observation callbacks of what it reads.
-    static func untilObserved(_ done: @escaping @MainActor () -> Bool) async {
-        while !done(), !Task.isCancelled {
-            await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-                withObservationTracking {
-                    _ = done()
-                } onChange: {
-                    continuation.resume()
-                }
-            }
-        }
     }
 
     /// The `/sync` path.

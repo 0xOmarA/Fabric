@@ -300,13 +300,28 @@ final class AppScene {
     /// clock reach the patience.
     nonisolated static let restDeadlines = 1_000
 
+    /// The most frames one `settle` runs in a row while the composition is otherwise at rest: a client that asks for a
+    /// frame at every frame (a layout that never completes, an animation on a clock that does not move) fails the wait
+    /// there instead of running frames until the runner's watchdog.
+    nonisolated static let restFrames = 1_000
+
+    /// The most frames a `run(until:passingAtMost:)` runs in a row at rest: a run driven by frames (a scroll run's
+    /// refreshes) runs many, and one that never ends still fails rather than runs forever.
+    nonisolated static let runFrames = 100_000
+
     /// The loop of both waits: `observing` reads the condition while recording what wakes it, `plain` reads it again at
     /// rest; each rest short of the condition passes the next deadline within the patience or fails.
     private func settle(observing: () async -> Bool, plain: () async -> Bool, sourceLocation: SourceLocation) async {
         var passed = Duration.zero
         for _ in 0...Self.restDeadlines {
-            guard case .resting = await waitForEvents(observing: observing, plain: plain) else {
+            switch await waitForEvents(observing: observing, plain: plain, framesAtRest: Self.restFrames) {
+            case .held, .cancelled:
                 return
+            case .framingAtRest(let frames):
+                Issue.record("the scene ran \(frames) frames at rest before the condition held: \(restReport)", sourceLocation: sourceLocation)
+                return
+            case .resting:
+                break
             }
             guard let next = time.nextDeadline, passed + next.after <= patience else {
                 Issue.record("the scene came to rest before the condition held: \(restReport)", sourceLocation: sourceLocation)
@@ -378,8 +393,9 @@ final class AppScene {
     /// Waits for events until the condition holds (`.held`), the scene is at rest with it false and nothing pending
     /// (`.resting`), or the test is cancelled; `observing` reads the condition while recording what wakes it, `plain`
     /// reads it again at rest.
-    private func waitForEvents(observing: () async -> Bool, plain: () async -> Bool) async -> SceneWaitEnd {
+    private func waitForEvents(observing: () async -> Bool, plain: () async -> Bool, framesAtRest limit: Int) async -> SceneWaitEnd {
         var framed = false
+        var framesAtRest = 0
         while !Task.isCancelled {
             let generation = wake.generation
             if await observing() {
@@ -399,6 +415,10 @@ final class AppScene {
                 return .cancelled
             case .resting:
                 if frames.sources.last?.running == true {
+                    framesAtRest += 1
+                    guard framesAtRest <= limit else {
+                        return .framingAtRest(frames: limit)
+                    }
                     continue
                 }
                 if await plain() {
@@ -425,8 +445,14 @@ final class AppScene {
     /// `deadlines` deadlines are passed; a run that needs more, or a rest with no sleeper left, fails there.
     func run(until done: () -> Bool, passingAtMost deadlines: Int, sourceLocation: SourceLocation = #_sourceLocation) async {
         for _ in 0...deadlines {
-            guard case .resting = await waitForEvents(observing: { observing(done) }, plain: { done() }) else {
+            switch await waitForEvents(observing: { observing(done) }, plain: { done() }, framesAtRest: Self.runFrames) {
+            case .held, .cancelled:
                 return
+            case .framingAtRest(let frames):
+                Issue.record("the run ran \(frames) frames at rest before it ended: \(restReport)", sourceLocation: sourceLocation)
+                return
+            case .resting:
+                break
             }
             guard let next = time.nextDeadline else {
                 Issue.record("the scene came to rest with no sleeper left: \(restReport)", sourceLocation: sourceLocation)

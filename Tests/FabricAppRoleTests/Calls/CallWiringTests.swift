@@ -40,10 +40,11 @@ struct CallWiringTests {
         let intake = CallIntake(readers: readers, feed: ChangeFeed(), registry: registry, turn: nil, time: scene.time.timeSource, start: start)
 
         // Act
-        let running = Task { await intake.run() }
-        var changes = updates.makeAsyncIterator()
-        let first = await changes.next()
+        let changes = scene.record(updates)
+        let running = scene.start("test.intake") { await intake.run() }
+        let first = await scene.element(0, of: changes)
         running.cancel()
+        changes.stop()
         let sessions = await registry.sessions()
 
         // Assert

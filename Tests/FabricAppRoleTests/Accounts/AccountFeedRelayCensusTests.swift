@@ -12,8 +12,10 @@ import Testing
 /// `ChangeFeed.census`, so its subscription shows in the composition's `feed.subscribers` and leaves it once the relay
 /// stops watching.
 ///
-/// Over a real account store (`AppScene`), an ownership that never comes and signals nobody posts, on a manual clock
-/// nothing advances: the watcher's start is the relay's own signal (`watcherStarts`), and nothing waits on real time.
+/// Over a real account store (`AppScene`), an ownership that never comes and signals nobody posts, on the scene's manual
+/// clock, which nothing advances: the relay runs as a tracked task of that clock and the test settles the scene until the
+/// relay's own count of started watchers moved (`watcherStarts`), so a watcher that never starts fails at rest; nothing
+/// waits on real time.
 @MainActor
 @Suite(.scratchDirectory)
 struct AccountFeedRelayCensusTests {
@@ -32,15 +34,14 @@ struct AccountFeedRelayCensusTests {
         let census = ResourceCensus.standalone()
         let feed = ChangeFeed(census: census)
         let ui = feed.subscribeToEveryCommit()
-        let time = ManualTimeSource()
         let relay = AccountFeedRelay(
             account: account, ownership: NeverOwned(), readers: readers, feed: feed, signals: UnpostedSignals(), sealing: sealing,
-            time: time.timeSource, position: await FeedPosition.current(of: readers))
+            time: scene.time.timeSource, position: await FeedPosition.current(of: readers))
         let baseline = census.snapshot()[Self.subscribers]
-        let running = time.activity.root("test.relay") { await relay.run() }
+        let running = scene.start("test.relay") { await relay.run() }
 
         // Act
-        await relay.watcherStarts.wait(since: 0)
+        await scene.settle { relay.watcherStarts.generation > 0 }
         let watching = census.snapshot()[Self.subscribers]
         running.cancel()
         await running.value

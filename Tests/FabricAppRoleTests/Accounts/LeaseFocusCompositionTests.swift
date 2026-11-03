@@ -177,22 +177,23 @@ struct LeaseFocusCompositionTests {
         let firstWait = Self.focus(of: open)
         elsewhere.release()
         await open.waitUntilOwned()
-        await Self.untilFocus(of: open) { $0 == .placing(Self.far) }
-        var changes = coordinator.stateChanges().makeAsyncIterator()
+        await open.scene.settle { Self.focus(of: open) == .placing(Self.far) }
+        let changes = open.scene.record(coordinator.stateChanges(), label: "test.ownershipChanges")
         open.scene.holdSealingReads(of: account)
-        await coordinator.yield(account, reason: .requested)
-        await Self.next(&changes, of: account) { if case .yielding = $0 { true } else { false } }
+        await open.scene.settled { await coordinator.yield(account, reason: .requested) }
+        await open.scene.settle { Self.reached(.yielding, of: account, in: changes) }
         await Self.passDeadlines(of: open) { Self.settled(Self.focus(of: open), on: Self.far) }
         let secondWait = Self.focus(of: open)
         let contextsWhileWaiting = open.scene.transport.count(.get, Self.contextPath(room, Self.far))
 
         // Act
         open.scene.openSealingReads(of: account)
-        await Self.next(&changes, of: account) { if case .owning = $0 { true } else { false } }
+        await open.scene.settle { Self.reached(.owning, after: .yielding, of: account, in: changes) }
         await open.scene.settle { Self.shown(Self.far, in: room, of: open) || Self.ended(Self.focus(of: open), on: Self.far, framesIdle: open) }
         let focus = Self.focus(of: open)
         let contexts = open.scene.transport.count(.get, Self.contextPath(room, Self.far))
         let shown = Self.shown(Self.far, in: room, of: open)
+        changes.stop()
         await open.close()
 
         // Assert
@@ -287,33 +288,25 @@ struct LeaseFocusCompositionTests {
         }
     }
 
+    /// Whether `changes` holds a change of `account` to a state of `code`.
+    static func reached(_ code: OwnershipCode, of account: AccountKey, in changes: SceneRecording<OwnershipChange>) -> Bool {
+        changes.elements.contains { $0.account == account && $0.state.code == code }
+    }
+
+    /// Whether `changes` holds a change of `account` to a state of `code` after its first change to a state of `earlier`.
+    static func reached(
+        _ code: OwnershipCode, after earlier: OwnershipCode, of account: AccountKey, in changes: SceneRecording<OwnershipChange>
+    ) -> Bool {
+        let mine = changes.elements.filter { $0.account == account }
+        guard let start = mine.firstIndex(where: { $0.state.code == earlier }) else {
+            return false
+        }
+        return mine[mine.index(after: start)...].contains { $0.state.code == code }
+    }
+
     /// The focus state of the window's timeline.
     static func focus(of open: OpenWindow) -> EventFocus? {
         open.window.timeline.model?.focus
-    }
-
-    /// Returns once the focus state of `open`'s timeline satisfies `done`, woken by each change of it; no frame runs.
-    static func untilFocus(of open: OpenWindow, _ done: @escaping @MainActor (EventFocus?) -> Bool) async {
-        while !done(focus(of: open)), !Task.isCancelled {
-            await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-                withObservationTracking {
-                    _ = focus(of: open)
-                } onChange: {
-                    continuation.resume()
-                }
-            }
-        }
-    }
-
-    /// Returns at the next ownership change of `account` that `wanted` accepts.
-    static func next(
-        _ changes: inout TrackedStream<OwnershipChange>.Iterator, of account: AccountKey, _ wanted: (OwnershipState) -> Bool
-    ) async {
-        while let change = await changes.next(isolation: #isolation) {
-            if change.account == account, wanted(change.state) {
-                return
-            }
-        }
     }
 
     /// The path of `/context` for `event` in `room`, as the wire sees it.

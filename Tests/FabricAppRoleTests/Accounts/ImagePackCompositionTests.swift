@@ -61,19 +61,20 @@ struct ImagePackCompositionTests {
         let surface = open.session.surface
 
         // Act
-        let used = await surface.imagePacks.useEverywhere(Self.partyPack)
+        let packs = surface.imagePacks
+        let used = await open.scene.settled { await packs.useEverywhere(Self.partyPack) }
         try await Self.untilEditEnds(used == .recorded, reading: Self.roomsPath, after: 0, in: open)
         let enable = open.scene.transport.requests(.put, Self.roomsPath).first
         let offered = enable == nil ? nil : await Self.offered(in: open) { $0.contains { $0.id == Self.partyPack && $0.source == .enabledGlobally } }
-        let everywhere = try await surface.imagePacks.isUsedEverywhere(Self.partyPack)
+        let everywhere = try await open.scene.settled(throwing: { try await packs.isUsedEverywhere(Self.partyPack) })
         Self.scriptRooms(open.scene.transport, before: enabled, after: before, batch: "s3", trigger: true)
         let reads = open.scene.transport.requests(.get, under: Self.roomsPath).count
-        let stopped = await surface.imagePacks.stopUsingEverywhere(Self.partyPack)
+        let stopped = await open.scene.settled { await packs.stopUsingEverywhere(Self.partyPack) }
         try await Self.untilEditEnds(stopped == .recorded, reading: Self.roomsPath, after: reads, in: open)
         let writes = open.scene.transport.requests(.put, Self.roomsPath)
         let disable = writes.dropFirst().last
         let withdrawn = disable == nil ? nil : await Self.offered(in: open) { !$0.contains { $0.id == Self.partyPack } }
-        let notEverywhere = try await surface.imagePacks.isUsedEverywhere(Self.partyPack)
+        let notEverywhere = try await open.scene.settled(throwing: { try await packs.isUsedEverywhere(Self.partyPack) })
         await open.close()
 
         // Assert
@@ -103,7 +104,8 @@ struct ImagePackCompositionTests {
         let listed = await Self.references(in: open) { !$0.isEmpty }
 
         // Act
-        let stopped = await surface.imagePacks.stopUsingEverywhere(Self.partyPack)
+        let packs = surface.imagePacks
+        let stopped = await open.scene.settled { await packs.stopUsingEverywhere(Self.partyPack) }
         try await Self.untilEditEnds(stopped == .recorded, reading: Self.roomsPath, after: 0, in: open)
         let writes = open.scene.transport.requests(.put, Self.roomsPath)
         let remaining = writes.isEmpty ? nil : await Self.references(in: open) { !$0.contains { $0.id == Self.partyPack } }
@@ -138,7 +140,8 @@ struct ImagePackCompositionTests {
         let pack = ImagePackID(room: Self.home, stateKey: "party")
 
         // Act
-        let creation = await surface.packEditor.create(in: Self.home, displayName: "Party", avatar: nil, usage: nil)
+        let editor = surface.packEditor
+        let creation = await open.scene.settled { await editor.create(in: Self.home, displayName: "Party", avatar: nil, usage: nil) }
         try await Self.untilEditEnds(creation == .recorded(pack, warnings: []), reading: packPath, after: 0, in: open)
         let createWrite = open.scene.transport.requests(.put, packPath).first
         if createWrite != nil {
@@ -149,8 +152,8 @@ struct ImagePackCompositionTests {
         Self.scriptPack(open.scene.transport, path: packPath, after: filled, batch: "s3")
         let info = MediaInfo(size: .valid(try PixelSize(width: 256, height: 256)))
         let reads = open.scene.transport.requests(.get, under: packPath).count
-        let addition = await surface.packEditor.uploadAndAdd(
-            StagedFile(url: file, byteCount: 4, contentType: "image/png"), as: "wave", body: "Wave", info: info, to: pack)
+        let staged = StagedFile(url: file, byteCount: 4, contentType: "image/png")
+        let addition = await open.scene.settled { await editor.uploadAndAdd(staged, as: "wave", body: "Wave", info: info, to: pack) }
         try await Self.untilEditEnds(addition == .recorded(pack, warnings: []), reading: packPath, after: reads, in: open)
         let addWrite = open.scene.transport.requests(.put, packPath).dropFirst().last
         let shown = addWrite == nil ? nil : await Self.offered(in: open) { $0.contains { $0.id == pack && !$0.images.isEmpty } }
