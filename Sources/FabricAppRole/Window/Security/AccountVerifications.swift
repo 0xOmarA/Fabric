@@ -154,7 +154,8 @@ package final class AccountVerifications {
         }
         switch flow.phase {
         case .done(.cancelled(by: .peer, _)), .done(.timedOut): return true
-        case .done, .requested, .ready, .sasNegotiating, .sasComparing, .sasConfirmed, .qrExchanging, .confirmingSignatures, .awaitingSecrets:
+        case .done, .requested, .ready, .sasNegotiating, .sasComparing, .sasConfirmed, .qrExchanging, .qrHeld, .confirmingSignatures,
+            .awaitingSecrets:
             return false
         }
     }

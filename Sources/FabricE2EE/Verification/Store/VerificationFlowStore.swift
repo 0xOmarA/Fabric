@@ -53,6 +53,18 @@ package enum VerificationFlowStore {
         return flows
     }
 
+    /// The open flows with `peer`, the user `nid` names: the flows a change of that user's device list can concern,
+    /// read without opening any other flow's sealed state.
+    package static func open<Source: TrustSource & ~Copyable>(with peer: UserNid, own: OwnDevice, in source: borrowing Source)
+        throws(StoreFailure) -> [StoredFlow]
+    {
+        var flows: [StoredFlow] = []
+        for row in try source.query(FlowReadOpen.byPeer, peer) {
+            flows.append(try decode(row, own: own, in: source))
+        }
+        return flows
+    }
+
     /// Writes `flow` (insert or replace) and marks `trust` at `own`.
     package static func save(_ flow: StoredFlow, own: UserId, in txn: inout WriteTransaction) throws(StoreFailure) {
         let location = sealedLocation(of: flow.identity.id)
@@ -277,6 +289,28 @@ private enum FlowReadAll: StoreQuery {
         """
         SELECT flow_id, transport, peer_user_nid, peer_device, role, phase, pinned_keys, expires_at
         FROM verification_flow ORDER BY expires_at DESC
+        """
+    }
+
+    /// `e2ee`.
+    var module: SchemaModuleID { .e2ee }
+}
+
+/// Reads the open flows with one peer user.
+private enum FlowReadOpen: StoreQuery {
+    /// By the peer user, in flow ID order.
+    case byPeer
+
+    /// The peer user.
+    typealias Bindings = UserNid
+    /// One row.
+    typealias Row = FlowRow
+
+    /// The SQL.
+    var sql: StaticString {
+        """
+        SELECT flow_id, transport, peer_user_nid, peer_device, role, phase, pinned_keys, expires_at
+        FROM verification_flow WHERE outcome IS NULL AND peer_user_nid = ? ORDER BY flow_id
         """
     }
 

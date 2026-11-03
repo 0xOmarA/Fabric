@@ -101,6 +101,26 @@ package struct VerificationService: Sendable {
         }
     }
 
+    /// A `/keys/query` answer for `users` was applied (or their server could not answer), in the transaction that
+    /// records it: every open flow with one of them that holds a step for the peer device's keys (`acceptHeld`,
+    /// `startHeld`, `qrHeld`) learns of it, and sends its accept, start or reciprocating start, asks the user to confirm
+    /// the peer's scan, fails, or keeps waiting for the next answer.
+    package func deviceListsAnswered(_ users: [UserId], in txn: inout WriteTransaction) throws(StoreFailure) {
+        for user in users {
+            guard case .interned(let nid) = try txn.lookup(user) else {
+                continue
+            }
+            for flow in try VerificationFlowStore.open(with: nid, own: device, in: txn) {
+                switch flow.state.phase {
+                case .sasNegotiating(.acceptHeld), .sasNegotiating(.startHeld), .qrHeld:
+                    try apply(.deviceListAnswered, to: flow, in: &txn)
+                case .requested, .ready, .sasNegotiating, .sasComparing, .sasConfirmed, .qrExchanging, .confirmingSignatures, .awaitingSecrets, .done:
+                    continue
+                }
+            }
+        }
+    }
+
     /// Commits the timeout of every open flow whose deadline is at or before `now` on the homeserver clock; a new
     /// owner calls it with the `Date` of its first response, so a flow never outlives its deadline because the
     /// process that armed the timer is gone. Returns how many flows it applied the deadline to.
@@ -167,7 +187,7 @@ package struct VerificationService: Sendable {
     static func deadline(of phase: VerificationPhase, progressedAt now: ServerInstant, startedAt: ServerInstant) -> ServerInstant {
         let idle = now.advanced(by: flowLifetime)
         switch phase {
-        case .requested, .ready, .sasNegotiating, .sasComparing, .sasConfirmed, .qrExchanging:
+        case .requested, .ready, .sasNegotiating, .sasComparing, .sasConfirmed, .qrExchanging, .qrHeld:
             return min(idle, startedAt.advanced(by: flowLifetime))
         case .confirmingSignatures, .awaitingSecrets, .done:
             return idle
@@ -195,6 +215,7 @@ package struct VerificationService: Sendable {
         case .sasComparing: "sasComparing"
         case .sasConfirmed: "sasConfirmed"
         case .qrExchanging: "qrExchanging"
+        case .qrHeld: "qrHeld"
         case .confirmingSignatures: "confirmingSignatures"
         case .awaitingSecrets: "awaitingSecrets"
         case .done(.verified): "done(verified)"
@@ -205,6 +226,9 @@ package struct VerificationService: Sendable {
         }
     }
 }
+
+/// The service learns of every applied `/keys/query` answer, for its held accepts, starts, scans and reciprocates.
+extension VerificationService: DeviceListAnswers {}
 
 /// Which verification an account may run (EI 1.24, 1.36).
 package enum VerificationPolicy: Sendable, Equatable {

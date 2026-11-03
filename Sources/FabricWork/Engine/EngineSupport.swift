@@ -1,4 +1,4 @@
-package import FabricCore
+internal import FabricCore
 package import FabricStore
 
 /// Why an owner-side work loop (importer, engine, job drain) stopped; `AccountRuntime` maps it to its
@@ -47,7 +47,3 @@ private enum WriteContextOrigin: Sendable {
     /// No attention facts, instants from the writing component's continuous clock.
     case attentionless
 }
-
-/// FabricWork's name for FabricCore's `JitterSource`, which moved to FabricCore/Time (backbone 3.7, CR-W13-19) so every
-/// module draws backoff jitter from one injectable source; C-DONE removes it.
-package typealias JitterSource = FabricCore.JitterSource

@@ -11,9 +11,10 @@ import Synchronization
 
 /// EI's verification service as an account runs it, over the send harness's store (DC's modules and EI's `e2ee`): an
 /// Olm account, DC's in-room transport (`VerificationRoomSends`, so this device's queued requests and in-room cancels
-/// are real send rows), the to-device outbox, and a homeserver clock the test sets. Nothing runs the intents the
-/// service creates; the tests read them back. The account is `@me:example.org` on `SENDDEVICE`, and the harness's room
-/// is the user's direct chat with Alice.
+/// are real send rows), the to-device outbox, `e2ee.queryKeys` telling the service of every answer it records (as the
+/// account's composition registers it), and a homeserver clock the test sets. Nothing runs the intents the service
+/// creates; the tests read them back, and record a query's answer through the bench's kind. The account is
+/// `@me:example.org` on `SENDDEVICE`, and the harness's room is the user's direct chat with Alice.
 struct VerificationBench {
     /// Bob, a user who asks this device to verify.
     static let bob = try! UserId("@bob:example.org")
@@ -40,6 +41,8 @@ struct VerificationBench {
     let transport: VerificationRoomSends
     /// The service under test.
     let service: VerificationService
+    /// The device-list query kind, telling `service` which users each answer it records covered.
+    let queryKeys: QueryKeysKind
 
     /// A fresh account with its Olm account, the room as its direct chat with Alice, and the clock at `start`.
     static func make() async throws -> VerificationBench {
@@ -54,7 +57,9 @@ struct VerificationBench {
         try compose(bench.harness, time: bench.time)
     }
 
-    /// The service of the account over `harness`'s store, its local clocks `time`'s.
+    /// The service of the account over `harness`'s store, its local clocks `time`'s. As in the account's composition, the
+    /// creators' registry is a first pass holding a query kind that tells nobody, and the query kind the bench records
+    /// answers through is built over the service (nothing runs the registry's kinds here).
     private static func compose(_ harness: SendHarness, time: ManualTimeSource) throws -> VerificationBench {
         let own = OwnDevice(user: SendHarness.me, device: try DeviceId("SENDDEVICE"), account: harness.schema.store.account)
         var kinds = harness.kinds
@@ -67,7 +72,8 @@ struct VerificationBench {
             context: EncryptionContext(device: own, facts: SyncRoomFacts(account: SendHarness.me), policy: FixedSharingPolicy(.crossSignedOrIdentityless), homeserverClock: clock, time: time.timeSource),
             kinds: kinds)
         let service = VerificationService(device: own, creator: creator, clock: clock, room: transport, release: release)
-        return VerificationBench(harness: harness, own: own, clock: clock, time: time, transport: transport, service: service)
+        let queryKeys = QueryKeysKind(device: own, sender: harness.server, changes: .serverChanges, answers: service)
+        return VerificationBench(harness: harness, own: own, clock: clock, time: time, transport: transport, service: service, queryKeys: queryKeys)
     }
 
     /// Runs `body` with the service in one write.
@@ -75,6 +81,41 @@ struct VerificationBench {
     func write<Value: Sendable>(_ body: @escaping @Sendable (VerificationService, inout WriteTransaction) throws(StoreFailure) -> Value) async throws -> Value {
         let service = self.service
         return try await harness.write { txn throws(StoreFailure) in try body(service, &txn) }
+    }
+
+    /// Records the `/keys/query` response `body` through `e2ee.queryKeys`'s recording step, the bench's `queryKeys`, which
+    /// tells the service the users it covered, for `batch` (the users whose lists are due now unless given).
+    func recordQueryAnswer(_ body: JSONValue, to batch: [PendingQuery]? = nil) async throws {
+        let result = try DeviceKeysQueryResult(json: try JSONDocument.parse(body.encoded()).root)
+        let kind = queryKeys
+        try await write { _, txn throws(StoreFailure) in
+            let covered: [PendingQuery]
+            if let batch {
+                covered = batch
+            } else {
+                covered = try TrackedUserStore.pendingQueries(limit: QueryKeysKind.batchLimit, in: txn)
+            }
+            _ = try kind.record(.query, .devices(result, .never), QueryKeysPayload(phase: .querying(covered)), in: &txn)
+        }
+    }
+
+    /// Follows `users`' device lists, as a shared room does; a user not followed yet is due for its first query.
+    func track(_ users: [UserId]) async throws {
+        try await write { _, txn throws(StoreFailure) in
+            for user in users {
+                _ = try TrackedUserStore.track(user, nid: try txn.intern(user), in: &txn)
+            }
+        }
+    }
+
+    /// The state of `user`'s device list, when it is followed.
+    func listState(of user: UserId) async throws -> DeviceListState? {
+        try await write { _, txn throws(StoreFailure) in
+            guard case .found(let record) = try TrackedUserStore.user(try txn.intern(user), in: txn) else {
+                return nil
+            }
+            return record.listState
+        }
     }
 
     /// Takes in Bob's to-device event of `type` with `content`.
