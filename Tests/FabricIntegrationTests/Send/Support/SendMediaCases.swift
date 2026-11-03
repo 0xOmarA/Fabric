@@ -78,7 +78,7 @@ extension EngineFixture {
     func mediaPeer(_ prefix: String) async throws -> NioPeer {
         let peers = HarnessEnvironment.current.peersDirectory
         return try await NioPeer.start(
-            account: try await net.instance.registerUser(prefix: prefix), homeserver: net.instance.baseURL,
+            account: try await net.server.registerUser(prefix: prefix), homeserver: net.server.serverURL,
             extensions: [peers.appending(path: "send", directoryHint: .isDirectory)])
     }
 }

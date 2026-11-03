@@ -161,6 +161,59 @@ struct CrashScopeTests {
         #expect(run.outcome == .proceed)
     }
 
+    /// Abandoning a world is the death of the process it stands for: a reach parked at a pause of the world fails once
+    /// it is let go (the abandon lets every pause of the scope go), every later reach fails without being counted, and
+    /// the world reads `abandoned`.
+    @Test func abandonFailsAParkedReachAndEveryLaterPoint() async throws {
+        // Arrange
+        let root = try TestScratch.newFolder(named: "abandon")
+        let pause = CrashPause()
+        let scope = CrashScope(world: root, rules: [CrashScopeRule(name: "core.parked", match: .every, action: .pause(pause))])
+        let reaching = Task { await CrashPoints.withScope(scope) { CrashPoint("core.parked").reach() } }
+        let arrival = await pause.arrival()
+
+        // Act
+        scope.abandon()
+        let parked = await reaching.value
+        let later = await CrashPoints.withScope(scope) { [CrashPoint("core.parked").reach(), CrashPoint("core.other").reach()] }
+
+        // Assert
+        #expect(arrival.text == "core.parked#1")
+        #expect(parked == .fail)
+        #expect(later == [.fail, .fail])
+        #expect(scope.boundaries.map(\.text) == ["core.parked#1"])
+        #expect(scope.life == .abandoned)
+        #expect(pause.isReleased)
+    }
+
+    /// The locks a world's tasks hold are released the instant the world is abandoned, each once: a lock its holder
+    /// released before stays released and is not counted as held, and a lock taken after the abandon is released at once.
+    @Test func abandonReleasesTheLocksTheWorldHoldsAndEveryLaterOneAtOnce() async throws {
+        // Arrange
+        let root = try TestScratch.newFolder(named: "abandon-locks")
+        let scope = CrashScope(world: root)
+        let kept = CountedLock()
+        let returned = CountedLock()
+        await CrashPoints.withScope(scope) {
+            CrashPoints.scope?.hold(kept)
+            CrashPoints.scope?.hold(returned)
+        }
+        returned.releaseWithWorld()
+        let heldBefore = scope.heldLocks
+
+        // Act
+        scope.abandon()
+        let late = CountedLock()
+        scope.hold(late)
+
+        // Assert
+        #expect(heldBefore == 1)
+        #expect(scope.heldLocks == 0)
+        #expect(kept.releases == 1)
+        #expect(returned.releases == 1)
+        #expect(late.releases == 1)
+    }
+
     /// A store boundary reached by a detached task, which lost the scope, is charged as one fault to the live world
     /// whose root holds its file and to no other world; a file under no live root, a scoped reach and a reach after the
     /// world ended record nothing.
@@ -317,4 +370,39 @@ private final class BoundaryLog: Sendable {
     var entries: [CrashBoundary] {
         calls.withLock { $0 }
     }
+}
+
+/// A lock a world holds, counting the releases that let it go (a second release does nothing, as a lock file's).
+private final class CountedLock: WorldHeldLock {
+    /// Whether it is held and how many releases let it go.
+    private let state = Mutex(CountedLockState())
+
+    /// Whether nobody released it yet.
+    var isHeldInWorld: Bool {
+        state.withLock { $0.held }
+    }
+
+    /// The releases that let it go: 0 or 1.
+    var releases: Int {
+        state.withLock { $0.releases }
+    }
+
+    /// Lets it go once.
+    func releaseWithWorld() {
+        state.withLock { state in
+            guard state.held else {
+                return
+            }
+            state.held = false
+            state.releases += 1
+        }
+    }
+}
+
+/// What a `CountedLock` holds.
+private struct CountedLockState {
+    /// Whether nobody released it yet.
+    var held = true
+    /// The releases that let it go.
+    var releases = 0
 }

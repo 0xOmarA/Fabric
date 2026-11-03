@@ -21,7 +21,7 @@ struct HealthSystemTests {
     /// `observing` blocked by the custody check: from then on no process owns the account (the app is gone, and the
     /// agent tries again only on an unlock), so nothing can place or post a message sent meanwhile, and the test looks
     /// at once instead of after a fixed wait.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(6)))
+    @Test(.timeLimit(.minutes(6)))
     func unavailableSealingKeyInTheAgentNeverWritesAndIsVisible() async throws {
         try await SystemScenario.with { scenario in
             // Arrange
@@ -64,7 +64,7 @@ struct HealthSystemTests {
     /// PN-S39: an account whose registry entry has no store (its directory removed while no host ran): the agent never
     /// creates a store or a device for it, makes no request with that device's token, and the account's health is
     /// degraded, with a notice.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(5)))
+    @Test(.timeLimit(.minutes(5)))
     func agentNeverCreatesAStoreOrADevice() async throws {
         try await SystemScenario.with { scenario in
             // Arrange

@@ -17,7 +17,7 @@ struct GuestRemovalSystemTests {
     /// server step) has sent no leave; the next launch of `role` alone resumes the journal: the proxy log holds one leave
     /// per room the store held (two joined, one invite declined) and no `/logout`, the room owner reads the guest's
     /// membership as `leave` in each, and the registry row goes.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(10)), arguments: [HostRoleArgument.app, .agent], SalvageProfile.allCases)
+    @Test(.timeLimit(.minutes(10)), arguments: [HostRoleArgument.app, .agent], SalvageProfile.allCases)
     func aKillBetweenTheWipeAndTheLeavesResumesThemAtTheNextLaunchOfEitherRole(_ role: HostRoleArgument, _ profile: SalvageProfile) async throws {
         try await GuestSystem.with(profile) { guests in
             // Arrange
@@ -33,7 +33,7 @@ struct GuestRemovalSystemTests {
             // Act
             try await app.arm("logout.afterSealingKeyDeleted")
             let removal = Task { try await app.removeAccount(guest.key, leaveConversations: true) }
-            let killed = try await app.waitForCrashPoint(timeout: .seconds(120))
+            let killed = try await app.waitForCrashPoint()
             _ = await removal.result
             let leavesBeforeResume = try await guests.requests(of: guest, endingWith: "/leave", since: mark).count
             let wiped = !FileManager.default.fileExists(atPath: guests.directory(of: guest.key).path(percentEncoded: false))

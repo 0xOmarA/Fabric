@@ -36,6 +36,7 @@ struct HostActivity: ActivityAssertions {
         switch work {
         case .syncBatch: "syncBatch"
         case .reconcilerPass: "reconcilerPass"
+        case .agentAccessCall: "agentAccessCall"
         }
     }
 }

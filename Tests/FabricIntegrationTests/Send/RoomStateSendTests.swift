@@ -19,9 +19,9 @@ struct RoomStateSendTests {
     /// C86: Alice only knows the room from its invite's stripped state, which never decides encryption; she joins and
     /// sends before any sync delivers the room's state, so the send reads `m.room.encryption` from the state endpoint
     /// and goes out encrypted, never in clear.
-    @Test(.engineGate(.shared), .reservedServerSlots(1), .timeLimit(.minutes(5)))
+    @Test(.engineGate(.shared), .timeLimit(.minutes(5)))
     func strippedEncryptionStillSendsEncryptedAfterStateGet() async throws {
-        try await EngineFixture.with(suite: "w71-c86") { fixture in
+        try await EngineFixture.with { fixture in
             // Arrange
             let bob = try await fixture.peer("bob")
             let room = try await bob.createRoom(name: "Stripped", encryption: .encrypted, invite: [fixture.alice])
@@ -63,17 +63,17 @@ struct RoomStateSendTests {
     /// during the gap; incremental deltas carried every membership change, so the next send needs no `GET /members`
     /// and the member who joined during the gap decrypts it.
     @Test(
-        .engineGate(.shared), .reservedServerSlots(1), .timeLimit(.minutes(6)),
+        .engineGate(.shared), .timeLimit(.minutes(6)),
         .disabled(
             if: HarnessEnvironment.current.profileSweep.runs(.lazyEverywhere),
             "it asserts that no member fetch is needed, which a lazy server makes necessary"))
     func gapInLargeEncryptedRoomNeedsNoMembersRefetch() async throws {
-        try await EngineFixture.with(suite: "w71-c17") { fixture in
+        try await EngineFixture.with { fixture in
             // Arrange
             let bob = try await fixture.peer("bob")
             var crowd: [TestAccount] = []
             for index in 0..<20 {
-                crowd.append(try await fixture.net.instance.registerUser(prefix: "member\(index)"))
+                crowd.append(try await fixture.net.server.registerUser(prefix: "member\(index)"))
             }
             let room = try await fixture.createRoom(name: "Large", encrypted: true, invite: [bob.account.userID] + crowd.map(\.userID))
             try await bob.join(room)
@@ -140,13 +140,13 @@ extension Completeness {
 extension EngineFixture {
     /// Joins `room` as `account` directly on the server.
     func joinAs(_ account: TestAccount, _ room: RoomId) async throws {
-        _ = try await net.instance.request(RawAdminRequest(method: .post, path: "/_matrix/client/v3/join/\(room.rawValue)", body: [:]), as: account)
+        _ = try await net.server.request(RawAdminRequest(method: .post, path: "/_matrix/client/v3/join/\(room.rawValue)", body: [:]), as: account)
             .requiring(status: 200..<300, path: "join")
     }
 
     /// Sends a plain text as `account` directly on the server.
     func sendAs(_ account: TestAccount, _ text: String, to room: RoomId) async throws {
-        _ = try await net.instance.request(
+        _ = try await net.server.request(
             RawAdminRequest(
                 method: .put, path: "/_matrix/client/v3/rooms/\(room.rawValue)/send/m.room.message/\(UUID().uuidString)",
                 body: ["msgtype": "m.text", "body": .string(text)]),
@@ -156,14 +156,14 @@ extension EngineFixture {
 
     /// Leaves `room` as `account` directly on the server.
     func leave(_ room: RoomId, as account: TestAccount) async throws {
-        _ = try await net.instance.request(
+        _ = try await net.server.request(
             RawAdminRequest(method: .post, path: "/_matrix/client/v3/rooms/\(room.rawValue)/leave", body: [:]), as: account
         ).requiring(status: 200..<300, path: "leave")
     }
 
     /// Alice's global account data of `type` as the server holds it.
     func accountData(_ type: String) async throws -> [String: [JSONValue]] {
-        let response = try await net.instance.request(
+        let response = try await net.server.request(
             RawAdminRequest(method: .get, path: "/_matrix/client/v3/user/\(alice.rawValue)/account_data/\(type)"), as: net.alice
         ).requiring(status: 200..<300, path: "account_data")
         var entries: [String: [JSONValue]] = [:]

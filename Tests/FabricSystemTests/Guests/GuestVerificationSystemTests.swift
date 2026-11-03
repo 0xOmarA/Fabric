@@ -20,7 +20,7 @@ struct GuestVerificationSystemTests {
     /// launch, without the rule, runs salvage, which copies B's verified pin and opens the item again, and B is signed; a
     /// third launch runs no salvage chunk (`retired_salvage` records the guest store `done` and its merged count stays),
     /// and the guest store's bytes never change after its retirement.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(30)), arguments: SalvageProfile.allCases)
+    @Test(.timeLimit(.minutes(30)), arguments: SalvageProfile.allCases)
     func upgradeOntoAnotherDeviceSignsTheGuestsVerifications(_ profile: SalvageProfile) async throws {
         try await GuestSystem.with(.plain) { guests in
             // Arrange
@@ -52,7 +52,7 @@ struct GuestVerificationSystemTests {
             let secondSigned = try await second.waitForSignature(of: second.peer.user, account: secondNew, host: salvaging)
             try await salvaging.quit()
             let third = try await scenario.launch(.app, on: second.mac)
-            try await third.waitForOwning(secondNew, timeout: .seconds(90))
+            try await third.waitForOwning(secondNew)
             try await eventually("the third launch's owner commits a sync", timeout: .seconds(90), interval: .milliseconds(200)) {
                 try await third.syncToken(of: secondNew) != nil
             }

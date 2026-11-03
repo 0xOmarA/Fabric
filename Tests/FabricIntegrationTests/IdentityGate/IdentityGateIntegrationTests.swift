@@ -22,7 +22,7 @@ struct IdentityGateIntegrationTests {
     /// the snapshot's keys and leaves 20 of the discarded timeline's. The replacements the restored store
     /// uploads then carry IDs above every discarded ID, so tuwunel, which silently skips a known ID (T1), keeps
     /// all 30: the upload response reports 50 keys, not 30.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(4)))
+    @Test(.timeLimit(.minutes(4)))
     func bootChangeJumpsKeyCounterPastAnyDiscardedId() async throws {
         try await GateScenario.with { scenario in
             // Arrange
@@ -74,7 +74,7 @@ struct IdentityGateIntegrationTests {
     /// marker already names this store at its watermark and the gate is confirmed without a second write;
     /// replaced in the meantime by another store's marker, the store is retired as an identity conflict and the
     /// other store's marker stays (attack R2-INTEGRITY-10's audit).
-    @Test(.reservedServerSlots(2), .timeLimit(.minutes(3)), arguments: MarkerMeanwhile.allCases)
+    @Test(.timeLimit(.minutes(3)), arguments: MarkerMeanwhile.allCases)
     func lostMarkerResponseRebasesAndRechecks(_ meanwhile: MarkerMeanwhile) async throws {
         try await GateScenario.with { scenario in
             // Arrange
@@ -115,7 +115,7 @@ struct IdentityGateIntegrationTests {
     /// A relaunch in the same boot session (a handover, an agent restart) costs nothing: the acquisition finds
     /// the boot session handled, sends no marker request, leaves the gate confirmed and the counter where it
     /// was, and the next message uses the same outbound session at the next index; nio decrypts it (C31, R1-P9).
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(3)))
+    @Test(.timeLimit(.minutes(3)))
     func relaunchDoesNotRotateOrGate() async throws {
         try await GateScenario.with { scenario in
             // Arrange
@@ -149,7 +149,7 @@ struct IdentityGateIntegrationTests {
     /// `.serial(.accountSecurity)`. After a reboot the gate is pending; its confirmation runs on its own lane
     /// all the same, the gate is confirmed, and an encrypted message goes out on a new session and decrypts for
     /// nio, while the operation stays parked (attack R1-IC-02).
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(3)))
+    @Test(.timeLimit(.minutes(3)))
     func parkedAccountSecurityHeadNeverBlocksOutboundCrypto() async throws {
         try await GateScenario.with { scenario in
             // Arrange

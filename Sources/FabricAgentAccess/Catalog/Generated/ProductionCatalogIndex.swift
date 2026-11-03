@@ -5,5 +5,8 @@
 /// (agent access 5.8).
 enum ProductionCatalogIndex {
     /// The entries in listing order.
-    static let entries: [AccessCatalogEntry] = []
+    static let entries: [AccessCatalogEntry] = [
+        .tool(CancelOperation.self),
+        .tool(GetOperation.self),
+    ]
 }

@@ -26,7 +26,7 @@ struct RepairIntegrationTests {
     /// the timeline. Weaker oracle for "notified once": PN's ledger is W7.2's, so the test checks what the
     /// ledger evaluates (one placement per event) and the counts that come from the same classification.
     @Test func failingRoomIsQuarantinedAndRepaired() async throws {
-        try await HistoryFixture.with(suite: "w52-bba14") { fixture in
+        try await HistoryFixture.with { fixture in
             // Arrange
             let room = try await fixture.sharedRoom(name: "quarantined")
             let other = try await fixture.sharedRoom(name: "unaffected")
@@ -111,7 +111,7 @@ struct RepairIntegrationTests {
     /// event the server sent after the last applied batch, once, in `/messages` order, so the whole timeline
     /// equals the server's; a later batch then lands after them.
     @Test func quarantinedBatchBecomesGapFilledInServerOrder() async throws {
-        try await HistoryFixture.with(suite: "w52-c20") { fixture in
+        try await HistoryFixture.with { fixture in
             // Arrange
             let limitedRoom = try await fixture.sharedRoom(name: "limited")
             let shortRoom = try await fixture.sharedRoom(name: "short")
@@ -156,12 +156,12 @@ struct RepairIntegrationTests {
     /// three arrive, so tuwunel, which counts from the receipt's arrival, and the spec, which counts from its
     /// position, agree); a second cycle of the audit finds nothing in any room.
     @Test func corruptedNameEncryptionCountRepairedWithinOneCycle() async throws {
-        try await HistoryFixture.with(suite: "w52-c23") { fixture in
+        try await HistoryFixture.with { fixture in
             // Arrange
             let room = try await fixture.sharedRoom(name: "Lounge")
             try await fixture.syncer.sync(limit: 50)
             let read = try await fixture.bob.sendText("read", to: room)
-            _ = try await fixture.net.instance.request(
+            _ = try await fixture.net.server.request(
                 RawAdminRequest(method: .post, path: "/_matrix/client/v3/rooms/\(room.rawValue)/receipt/m.read/\(read.rawValue)", body: [:]),
                 as: fixture.net.alice
             ).requiring(status: 200..<300, path: "receipt")
@@ -214,7 +214,7 @@ struct RepairIntegrationTests {
     /// intent's spill file, `applyState` reads it, and once the repair succeeded no file is left in
     /// `staging/spill/`; the room's state equals `/state`.
     @Test func succeededRepairLeavesNoSpillFile() async throws {
-        try await HistoryFixture.with(suite: "w52-spill") { fixture in
+        try await HistoryFixture.with { fixture in
             // Arrange
             let room = try await fixture.sharedRoom(name: "spilled")
             try await fixture.syncer.sync(limit: 50)
@@ -243,7 +243,7 @@ struct RepairIntegrationTests {
     /// for good (the proxy answers 403), so it fails and leaves the room degraded; the next report queues a new
     /// repair under the same key, which succeeds against tuwunel and leaves the room healthy with `/state`.
     @Test func failedRepairDoesNotBlockNextRepairOfTheRoom() async throws {
-        try await HistoryFixture.with(suite: "w52-failed") { fixture in
+        try await HistoryFixture.with { fixture in
             // Arrange
             let room = try await fixture.sharedRoom(name: "refused")
             try await fixture.syncer.sync(limit: 50)

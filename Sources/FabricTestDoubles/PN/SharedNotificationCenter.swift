@@ -18,6 +18,11 @@ internal import Synchronization
 /// and interruption, every removal, which presenter did it. Presenters read `listing()` instead, which each center
 /// instance folds incrementally from the entries appended since its last read.
 ///
+/// The center outlives the processes that write to it, so an instance opened for a crash world (a `HostRig` member's,
+/// docs/TESTING.md 2 "Crash injection") refuses the writes of that world once it is dead (`CenterJournalError.writerDead`),
+/// as a process that died writes nothing more. The check is made under the journal's lock, so a write either landed
+/// before the death or never lands.
+///
 /// ```swift
 /// let center = SharedNotificationCenter()                       // one process
 /// let center = SharedNotificationCenter(file: root.appending(path: "notification-center.jsonl"))   // FabricHost
@@ -28,15 +33,21 @@ package final class SharedNotificationCenter: Sendable {
     private let storage: CenterStorage
     /// The listing folded so far and how much of the journal it covers.
     private let cache = Mutex(ListingCache())
+    /// The crash world whose incarnation writes through this instance, absent for a process of its own (which the
+    /// kernel ends) and for a test's own reads and writes.
+    private let world: CrashScope?
 
     /// A center in memory.
     package init() {
         storage = .memory(MemoryJournal())
+        world = nil
     }
 
-    /// A center over the journal file at `file`, created on first write.
-    package init(file: URL) {
+    /// A center over the journal file at `file`, created on first write; the writes of `world`'s incarnation are
+    /// refused once that world is dead.
+    package init(file: URL, world: CrashScope? = nil) {
         storage = .file(file)
+        self.world = world
     }
 
     /// The delivered list and the permission now, folding only the entries appended since this instance's last
@@ -71,13 +82,17 @@ package final class SharedNotificationCenter: Sendable {
         }
     }
 
-    /// Appends `entry`.
+    /// Appends `entry`, unless the writing crash world is dead.
     package func append(_ entry: CenterEntry) throws(CenterJournalError) {
         switch storage {
         case .memory(let journal):
             journal.entries.withLock { $0.append(entry) }
         case .file(let url):
+            let world = world
             try CenterFile.locked(url) { handle throws(CenterJournalError) in
+                if let world, world.life != .alive {
+                    throw .writerDead
+                }
                 do {
                     try handle.seekToEnd()
                     try handle.write(contentsOf: Data(entry.jsonValue.encoded() + [UInt8(ascii: "\n")]))

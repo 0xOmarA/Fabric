@@ -20,10 +20,10 @@ struct ServerSearchIntegrationTests {
     /// stored messages appear once each labelled `.both`, the six older ones `.server`, the sticker unlabelled (local
     /// only), nothing twice, newest message first.
     @Test func mergedLocalAndServerResultsLabelledAndDeduped() async throws {
-        try await TuwunelInstance.withInstance(InstanceVariant(suite: "search-merge")) { instance in
+        try await ScenarioServer.with(.standard) { server, _ in
             // Arrange
-            let alice = try await instance.registerUser(prefix: "alice")
-            let executor = try EndpointExecutor(instance: instance)
+            let alice = try await server.registerUser(prefix: "alice")
+            let executor = try EndpointExecutor(server: server)
             let room = try await executor.expect(CreateRoom(request: CreateRoomRequest(name: "Budgets", preset: .privateChat)), as: alice).roomId
             var sent: [EventId] = []
             for index in 0..<12 {

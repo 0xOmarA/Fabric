@@ -13,7 +13,7 @@ struct DesignCorpusTests {
     /// messages, reactions, threads, edits, removals, invites, spaces, tags, account data, the upgrade, the read-only
     /// room, the undecryptable message, the failed send, the second account, the verified people, and the render-time
     /// states the scene can produce.
-    @Test(.reservedServerSlots(3))
+    @Test
     func designCorpusSeedsEveryListedState() async throws {
         // Arrange
         let rows = CorpusRow.allCases

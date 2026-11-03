@@ -50,7 +50,7 @@ actor SyncDriver {
         if let since {
             query["since"] = since
         }
-        let response = try await net.instance.request(RawAdminRequest(method: .get, path: "/_matrix/client/v3/sync", query: query), as: net.alice)
+        let response = try await net.server.request(RawAdminRequest(method: .get, path: "/_matrix/client/v3/sync", query: query), as: net.alice)
             .requiring(status: 200..<300, path: "sync")
         let document = try response.document()
         let root = document.root

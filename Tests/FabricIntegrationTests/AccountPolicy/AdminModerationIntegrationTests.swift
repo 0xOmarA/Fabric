@@ -11,7 +11,7 @@ import Testing
 /// against tuwunel, whose operator is its administrator and whose `m.account_moderation` grants lock and
 /// suspend to administrators only (R164): the administrator locks, unlocks, suspends and reads whois of a user of the
 /// server; nobody is offered moderation of a remote user, and a user who is no administrator is offered none.
-@Suite(.serialized, .scratchDirectory, .reservedServerSlots(1))
+@Suite(.serialized, .scratchDirectory)
 struct AdminModerationIntegrationTests {
     /// Lock: the state reads locked and Bob's own requests are refused `M_USER_LOCKED`; unlock: the state reads unlocked.
     @Test func adminLocksAndUnlocksAUserThroughTheApp() async throws {

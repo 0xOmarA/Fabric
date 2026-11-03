@@ -27,7 +27,7 @@ struct DestructionFreeRecoveryTests {
     /// refresh request (EI 1.10 step 2) is a legitimate store write that precedes the verdict; the item is
     /// compared by its store ID and watermark (the only fields Fabric ever rewrites) since that fixture's keychain
     /// is private to it. The cases run one after another on the test's one reserved server slot.
-    @Test(.reservedServerSlots(1), .serialized, .timeLimit(.minutes(2)), arguments: RecoveryFault.allCases)
+    @Test(.serialized, arguments: RecoveryFault.allCases)
     func definitiveAuthAndStorageFaultsLeaveStoreAndKeyByteIdentical(fault: RecoveryFault) async throws {
         // Arrange
         let observe: @Sendable (RecoveryFault) async throws -> RecoveryObservation =
@@ -55,7 +55,7 @@ struct DestructionFreeRecoveryTests {
     /// custody check, the retirement of the verdict and a journal pass.
     private static func authenticationFault(_ fault: RecoveryFault) async throws -> RecoveryObservation {
         let tokens = TokenPolicy.shortLived(access: .seconds(3_600), refresh: .seconds(3_600), grace: .zero, expiredRefresh: .hardLogout)
-        return try await SessionFixture.with(tokens: tokens, suite: "w53-c30") { fixture in
+        return try await SessionFixture.with(tokens: tokens) { fixture in
             switch fault {
             case .invalidGrant:
                 guard case .oauth(let session) = fixture.session.credentials.api, let endpoint = session.revocationEndpoint,
@@ -67,7 +67,7 @@ struct DestructionFreeRecoveryTests {
                     OAuthRevoke(endpoint: endpoint, request: OAuthRevocationRequest(clientId: session.clientId, token: .refresh(refresh))),
                     scope: .anonymous(fixture.homeserver), options: SendOptions(trace: .random()))
             case .softLogoutFalse, .newerSchema, .keychainUnavailable, .allServerErrors:
-                _ = try await HarnessHTTP(baseURL: fixture.instance.baseURL).send(
+                _ = try await HarnessHTTP(baseURL: fixture.server.serverURL).send(
                     RawAdminRequest(method: .post, path: "/_matrix/client/v3/logout", body: .object(JSONObject())),
                     bearer: fixture.session.credentials.tokens.access.revealForAuthorizationHeader())
             }

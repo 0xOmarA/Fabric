@@ -29,16 +29,16 @@ struct ReplyAlertIntegrationTests {
     /// `blockedByPolicy`; after the acknowledgement the reply is sent, nio decrypts it, and that one
     /// notification is withdrawn with no other presented.
     @Test(
-        .engineGate(.shared), .reservedServerSlots(1), .timeLimit(.minutes(5)),
+        .engineGate(.shared), .timeLimit(.minutes(5)),
         .disabled(
             if: HarnessEnvironment.current.profileSweep.runs(.lazyEverywhere),
             "its setup waits for Bob's identity to be pinned from the member events a lazy server withholds"))
     func notificationReplyThatParksRaisesOneNotSentAlert() async throws {
-        try await LedgerEngine.with(suite: "w85-reply") { fixture in
+        try await LedgerEngine.with { fixture in
             // Arrange
-            let bobAccount = try await fixture.net.instance.registerUser(prefix: "bob")
+            let bobAccount = try await fixture.net.server.registerUser(prefix: "bob")
             let extensions = HarnessEnvironment.current.peersDirectory.appending(path: "EI", directoryHint: .isDirectory)
-            let bob = VerifyDriver(nio: try await NioPeer.start(account: bobAccount, homeserver: fixture.net.instance.baseURL, extensions: [extensions]))
+            let bob = VerifyDriver(nio: try await NioPeer.start(account: bobAccount, homeserver: fixture.net.server.serverURL, extensions: [extensions]))
             try await bob.nio.syncOnce()
             _ = try await bob.identity()
             let room = try await fixture.sharedRoom(with: bob.nio, encrypted: true)

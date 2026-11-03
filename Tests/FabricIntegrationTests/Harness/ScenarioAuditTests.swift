@@ -16,7 +16,7 @@ struct ScenarioAuditTests {
     /// BB-A9 in the fixtures: a sync engine scenario against tuwunel whose body leaves a room's unread counts
     /// different from what a rebuild computes (a write that bypasses `UnreadCounts`, as a bug in an incremental
     /// `apply` would leave them) ends with the audit naming `UnreadCounts` of that room, and nothing outside it.
-    @Test(.engineGate(.shared), .reservedServerSlots(1), .timeLimit(.minutes(3)))
+    @Test(.engineGate(.shared), .timeLimit(.minutes(3)))
     func engineScenarioEndingWithDriftedCountsReportsTheProjectionOfThatRoom() async throws {
         // Arrange
         let findings = ScenarioAuditFindings()
@@ -24,7 +24,7 @@ struct ScenarioAuditTests {
 
         // Act
         try await ScenarioAudit.$reporting.withValue(.collecting(findings)) {
-            try await EngineFixture.with(suite: "bb-a9-drift") { fixture in
+            try await EngineFixture.with { fixture in
                 let room = try await fixture.createRoom(name: "Drift")
                 let event = try await fixture.send("counted", to: room)
                 let owner = try await fixture.acquire()
@@ -46,7 +46,7 @@ struct ScenarioAuditTests {
     /// the owner runs no deferred jobs) differs from the rebuild only in that room's `UnreadCounts`, which the recount
     /// replaces with its rebuild; the end-of-scenario audit, which compares what production compares after the
     /// recount, reports nothing.
-    @Test(.engineGate(.shared), .reservedServerSlots(1), .timeLimit(.minutes(3)))
+    @Test(.engineGate(.shared), .timeLimit(.minutes(3)))
     func engineScenarioEndingWithAQueuedRecountLeavesThoseCountsToTheRecount() async throws {
         // Arrange
         let findings = ScenarioAuditFindings()
@@ -54,7 +54,7 @@ struct ScenarioAuditTests {
 
         // Act
         try await ScenarioAudit.$reporting.withValue(.collecting(findings)) {
-            try await EngineFixture.with(suite: "bb-a9-recount") { fixture in
+            try await EngineFixture.with { fixture in
                 let bob = try await fixture.keyPeer("bob")
                 let owner = try await fixture.acquire()
                 let room = try await fixture.sharedRoom(with: bob, encrypted: false)

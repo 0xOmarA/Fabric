@@ -21,9 +21,9 @@ import Foundation
 enum LedgerEngine {
     /// Runs `body` against a fresh server and a store with the ledger's modules; like `EngineFixture.with`, the test
     /// must hold the engine gate (its `engineGate` trait) or the scenario fails at once with `EngineGateFailure`.
-    static func with(suite: String, body: @Sendable (EngineFixture) async throws -> Void) async throws {
+    static func with(body: @Sendable (EngineFixture) async throws -> Void) async throws {
         try EngineTestGate.require(.shared)
-        try await NetFixture.with(variant: InstanceVariant(suite: suite), proxyClock: .real, spill: try SpillHandling.memoryOnly.location()) { net in
+        try await NetFixture.with(proxyClock: .real, spill: try SpillHandling.memoryOnly.location()) { net in
             let store = StoreLocation(root: FabricPaths(root: try SpillHandling.memoryOnly.root()), account: net.account)
             let modules = try SchemaModuleSet.accountStore(
                 AccountSchema.dataCoreModules + [AccountModule.self, E2EEModule.self, VoIPModule.self, NotifyModule.self])
@@ -83,7 +83,7 @@ enum LedgerEngine {
 
     /// Alice's push rules as tuwunel holds them (`GET /pushrules/`).
     static func rules(_ fixture: EngineFixture) async throws -> PushRuleset {
-        let global = try await fixture.net.instance.request(RawAdminRequest(method: .get, path: "/_matrix/client/v3/pushrules/"), as: fixture.net.alice)
+        let global = try await fixture.net.server.request(RawAdminRequest(method: .get, path: "/_matrix/client/v3/pushrules/"), as: fixture.net.alice)
             .requiring(status: 200..<300, path: "pushrules").document().root.decode(PushRulesetDefinition.self, at: "global")
         return PushRuleset(global, ownUserId: fixture.alice)
     }
@@ -107,7 +107,7 @@ enum LedgerEngine {
             case .delete:
                 request = RawAdminRequest(method: .delete, path: path)
             }
-            _ = try await fixture.net.instance.request(request, as: fixture.net.alice).requiring(status: 200..<300, path: path)
+            _ = try await fixture.net.server.request(request, as: fixture.net.alice).requiring(status: 200..<300, path: path)
         }
     }
 
@@ -120,7 +120,7 @@ enum LedgerEngine {
             if let from {
                 query["from"] = from
             }
-            let page = try await fixture.net.instance.request(
+            let page = try await fixture.net.server.request(
                 RawAdminRequest(method: .get, path: "/_matrix/client/v3/notifications", query: query), as: fixture.net.alice
             ).requiring(status: 200..<300, path: "notifications").document().root
             for notification in try page.member("notifications").elements() {

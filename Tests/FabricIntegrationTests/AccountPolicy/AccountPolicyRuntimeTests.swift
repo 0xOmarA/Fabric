@@ -16,7 +16,7 @@ import Testing
 /// settings' `OwnerOperations` runs each operation in the owner `ProcessRuntime` composed, whose server facts come from
 /// tuwunel through the fault proxy, which answers `/capabilities` with the document the test names. A request the
 /// capability withholds never reaches the proxy and ends `notPermittedByServer`; one it allows reaches tuwunel.
-@Suite(.serialized, .scratchDirectory, .reservedServerSlots(1))
+@Suite(.serialized, .scratchDirectory)
 struct AccountPolicyRuntimeTests {
     /// `m.3pid_changes: false`: adding and removing a contact end without `POST /account/3pid/add` or `/delete`.
     @Test func threePidAddIsRefusedWithoutARequestWhenTheServerDisallowsIt() async throws {

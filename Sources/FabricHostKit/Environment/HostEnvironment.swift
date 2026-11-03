@@ -100,7 +100,10 @@ struct HostEnvironment: Sendable {
             throw .root(String(describing: error))
         }
         let time = await HostTime.start(options.clock)
-        let keychain = HostKeychain(file: keychainFile(of: paths), output: output)
+        // A rig member is built inside its crash world (`CrashPoints.scope`), and the files every member shares refuse
+        // that world's calls once it is dead; a process has no scope, and the kernel ends it.
+        let world = CrashPoints.scope
+        let keychain = HostKeychain(file: keychainFile(of: paths), output: output, world: world)
         let namespace = KeychainNamespace.testRun("host")
         let custodian = KeyCustodian(backend: keychain, namespace: namespace, time: time.source)
         let platformSignals = platform.signals
@@ -140,7 +143,7 @@ struct HostEnvironment: Sendable {
         let idle = HostInputIdle(clock: OpenedClock.suspending(of: time.source))
         let machine = HostMachine(system: HostIdentity(), boot: options.bootSession)
         let events = HostSystemEvents()
-        let center = SharedNotificationCenter(file: options.notificationCenter)
+        let center = SharedNotificationCenter(file: options.notificationCenter, world: world)
         let presenter = RecordingPresenter(center: center, build: options.build, label: options.role.name, listing: options.deliveredList)
         let reported = HostPresenter(base: presenter, output: output, role: options.role)
         if case .set(let value) = options.authorization {

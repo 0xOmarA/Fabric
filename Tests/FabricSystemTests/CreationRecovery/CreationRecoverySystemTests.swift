@@ -19,7 +19,7 @@ struct CreationRecoverySystemTests {
     /// account directory's search permission removed (`EACCES`, which only a lookup that treats `ENOENT` alone as absence
     /// tells apart from a missing store, build note b), leaves the row `creating` and the item and the store untouched;
     /// the launch after that, with the file readable, finishes it.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(15)), arguments: SalvageProfile.allCases)
+    @Test(.timeLimit(.minutes(15)), arguments: SalvageProfile.allCases)
     func aHalfCreatedAccountIsFinishedOrUndoneAtTheNextLaunch(_ profile: SalvageProfile) async throws {
         try await SystemScenario.with { scenario in
             // Arrange
@@ -33,7 +33,7 @@ struct CreationRecoverySystemTests {
             let finishMark = try await scenario.proxy.logMark()
             let finishing = try await scenario.launch(.app)
             let finished = try await finishing.creationRecovery()
-            try await finishing.waitForOwning(committed.account, timeout: .seconds(90))
+            try await finishing.waitForOwning(committed.account)
             let synced = try await eventuallyFinds("the finished account syncs", timeout: .seconds(90), interval: .milliseconds(200)) {
                 try await finishing.syncToken(of: committed.account)
             }
@@ -71,7 +71,7 @@ struct CreationRecoverySystemTests {
     /// (the Keychain's read in the creation's custody check waits for the user) is skipped by the launch's recovery that
     /// runs meanwhile (build note a): its row, item and bound store stay, and once the Keychain answers the sign-in
     /// completes `active` with its store and the account is owned.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(5)), arguments: SalvageProfile.allCases)
+    @Test(.timeLimit(.minutes(5)), arguments: SalvageProfile.allCases)
     func aLaunchRecoveryLeavesASignInHeldAfterItsBinding(_ profile: SalvageProfile) async throws {
         try await SystemScenario.with { scenario in
             // Arrange
@@ -91,7 +91,7 @@ struct CreationRecoverySystemTests {
             let entriesDuringHold = rounds.storeEntries(of: held)
             try await app.command("keychain", ["state": "unlocked"])
             let created = try await signIn.value
-            try await app.waitForOwning(created, timeout: .seconds(90))
+            try await app.waitForOwning(created)
 
             // Assert
             #expect(recovered == [RecoveredCreation(account: held, outcome: "leftRunning")])
@@ -133,7 +133,7 @@ struct CreationRecoverySystemTests {
         let digestsAfterBlock = try rounds.storeDigests(of: killed.account)
         let readableHost = try await rounds.scenario.launch(.app)
         let readable = try await readableHost.creationRecovery()
-        try await readableHost.waitForOwning(killed.account, timeout: .seconds(90))
+        try await readableHost.waitForOwning(killed.account)
         let stageAfter = try rounds.row(of: killed.account)?.stage
         try await readableHost.quit()
         return UnreadableRound(

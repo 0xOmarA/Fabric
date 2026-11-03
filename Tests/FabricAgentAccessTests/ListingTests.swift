@@ -105,6 +105,25 @@ struct ListingTests {
         #expect(Self.accountProperty(of: gated)?["enum"] == ["@alice:example.org"])
     }
 
+    /// A tool whose only account gate sits under `.when` is listed without reading the account's facts: on a single
+    /// account whose facts cannot be read, `checked_accounts` is listed while `gated_room_read`, whose display-name
+    /// gate decides its listing, is not.
+    @Test func toolWhoseOnlyAccountGateIsConditionalStaysListedOnAnAccountWhoseFactsCannotBeRead() async throws {
+        // Arrange
+        let server = AccessWorld.server(
+            try AccessCatalog {
+                CheckedAccounts.self
+                GatedRoomRead.self
+            }, standing: AccessWorld.approved([AccessWorld.grant(AccessWorld.alice, key: AccessWorld.aliceKey, scope: .read)]),
+            facts: FixedFacts(accounts: [:], rooms: [:]))
+
+        // Act
+        let listing = try await server.listTools(for: AccessWorld.peer(), page: ListPage(cursor: nil))
+
+        // Assert
+        #expect(listing.tools.map(\.name) == ["checked_accounts"])
+    }
+
     /// Two connections of the same principal get identical listings, and a page cursor Fabric never gave is invalid.
     @Test func listingDependsOnThePrincipalAloneAndRefusesForeignCursors() async throws {
         // Arrange

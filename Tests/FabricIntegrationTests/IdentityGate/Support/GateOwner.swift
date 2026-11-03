@@ -131,10 +131,10 @@ final class GateOwner: Sendable {
     }
 
     /// Runs the intent engine until no E2EE intent is pending, then stops it.
-    func settle(timeout: Duration = .seconds(90)) async throws {
+    func settle() async throws {
         try await withEngine { engine in
             while let next = try await self.read({ txn throws(StoreFailure) in try txn.query(LiveIntentProbe.live, NoBindings()) }).first {
-                let outcome = try await Deadline.await(timeout, "intent \(next.kind) settles") { await engine.handle(for: next.id).outcome() }
+                let outcome = await NamedWait.until("intent \(next.kind) settles") { await engine.handle(for: next.id).outcome() }
                 if case .engineStopped = outcome {
                     throw E2EEDeviceError.engineStopped(next.kind)
                 }
@@ -143,16 +143,16 @@ final class GateOwner: Sendable {
     }
 
     /// Runs the engine until `id` settles and returns how it ended.
-    func run(until id: IntentID, timeout: Duration = .seconds(90)) async throws -> IntentOutcome {
+    func run(until id: IntentID) async throws -> IntentOutcome {
         try await withEngine { engine in
-            try await Deadline.await(timeout, "intent \(id) settles") { await engine.handle(for: id).outcome() }
+            await NamedWait.until("intent \(id) settles") { await engine.handle(for: id).outcome() }
         }
     }
 
     /// Runs the engine until `signal` fires, then stops it the way a killed process stops.
-    func run(untilSignalled signal: AsyncStream<Void>, timeout: Duration = .seconds(60)) async throws {
+    func run(untilSignalled signal: AsyncStream<Void>) async throws {
         try await withEngine { _ in
-            try await Deadline.await(timeout, "the held request is answered") {
+            await NamedWait.until("the held request is answered") {
                 var iterator = signal.makeAsyncIterator()
                 _ = await iterator.next()
             }

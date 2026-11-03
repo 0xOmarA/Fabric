@@ -3,8 +3,8 @@ internal import FabricTestScratch
 
 /// Where the harness finds its third-party counterparts and where it keeps what a run produces.
 ///
-/// `scripts/test.sh` exports `FABRIC_REPO_ROOT`, `FABRIC_TUWUNEL`, `FABRIC_PYTHON`, `FABRIC_RUN_DIR` and
-/// `FABRIC_MAX_SERVERS` (ES 1.13.6). Without them (a test started from Xcode or `swift test` directly) every
+/// `scripts/test.sh` exports `FABRIC_REPO_ROOT`, `FABRIC_TUWUNEL`, `FABRIC_PYTHON` and `FABRIC_RUN_DIR`
+/// (ES 1.13.6). Without them (a test started from Xcode or `swift test` directly) every
 /// value is derived: the repository root from this file's location, and `.tools` from the nearest ancestor of
 /// the repository that holds one, so a git worktree under the main checkout finds the main checkout's tools.
 /// Those tools are only read, apart from the machine's cache (`cacheDirectory`, `.tools/cache` unless
@@ -33,9 +33,6 @@ package struct HarnessEnvironment: Sendable, Equatable {
     /// What runs on this machine reuse: the server templates (`TemplateStore`), the formatted disk images
     /// (`DiskImageTemplates`) and the Python bytecode (`PythonPeer`), each named by the inputs that made it.
     package let cacheDirectory: URL
-    /// How many exclusive tuwunel instances (`TuwunelInstance.start`) may run at once in this process; the shared
-    /// servers of `ServerFarm`, one per configuration, take no slot.
-    package let maximumServers: Int
     /// Whether the servers of this process run under a profile of the fault-matrix sweep.
     package let profileSweep: ProfileSweep
 
@@ -46,9 +43,6 @@ package struct HarnessEnvironment: Sendable, Equatable {
     package var peersDirectory: URL {
         repositoryRoot.appending(path: "Tests/Peers", directoryHint: .isDirectory)
     }
-
-    /// The default number of servers when `FABRIC_MAX_SERVERS` is absent.
-    package static let defaultMaximumServers = 8
 
     /// Resolves the environment from `variables`; `sourceFile` anchors the repository root when
     /// `FABRIC_REPO_ROOT` is absent.
@@ -70,7 +64,6 @@ package struct HarnessEnvironment: Sendable, Equatable {
         cacheDirectory =
             variables["FABRIC_CACHE_DIR"].map { URL(filePath: $0, directoryHint: .isDirectory) }
             ?? tools.appending(path: "cache", directoryHint: .isDirectory)
-        maximumServers = variables["FABRIC_MAX_SERVERS"].flatMap { Int($0) }.flatMap { $0 > 0 ? $0 : nil } ?? Self.defaultMaximumServers
         profileSweep = ProfileSweep(variable: variables["FABRIC_PROXY_PROFILE"])
     }
 

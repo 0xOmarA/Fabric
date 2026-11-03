@@ -4570,8 +4570,9 @@ outcome depends on how long a run took. `media_rc_create_*` is per user and stay
 | `appservice: .registered(registration)` | `appservice_dir = "<instance>/appservices"`; the launcher writes the registration YAML there (`id`, `url` of a `FixtureHTTP` started before the instance, `as_token`, `hs_token`, `sender_localpart`, `protocols`, empty namespaces), which tuwunel loads at startup as an operator-installed bridge | `third_party_lookup.yaml` (`thirdPartyLookupBehavesAgainstTuwunel`) |
 | `seeded(.largeAccount)` | none; the template database is built once per machine by `Tests/Peers/seed/seed_large_account.py` (raw client API with the server's registration token: 300 users, 3,000 rooms, 200 encrypted rooms of 300 members, 2,780 small rooms of the account and two others, 20 direct rooms of the account and the counterpart (private chats marked direct, so a call there rings; the other rooms are public so members join without invites), a recent message per room; its manifest lists users, tokens and rooms) and cached as `.tools/templates/large-account-<seed script SHA-256>/` (`db/`, `manifest.json`), then cloned per run like every template (`LargeAccount.prepare`, `Sources/FabricTestHarness/Seeded/`); ES-B19's 48 h backlog is sent by the scenario: nio's encrypted share (100 encrypted rooms, 1,400 messages through `ext_soak_send`) and the small rooms' members over the raw API (1,400 rooms, 18,600 messages), BB CR-W13-3 | ES-B18, ES-B19 (1.10) |
 
-Lifecycle: `HarnessPool` caps concurrent exclusive instances (`TuwunelInstance.start`) at `FABRIC_MAX_SERVERS`
-(default 8); farm servers take no slot. Per (server name, admin room) a template database is created once
+Lifecycle: `HarnessPool` caps concurrent exclusive instances (`TuwunelInstance.start`) at
+`HarnessPool.exclusiveCapacity` (4, a constant of the harness: no runner variable sizes it and no test reserves slots,
+CR-W13-86); farm servers take no slot. Per (server name, admin room) a template database is created once
 per machine and tuwunel binary and each server starts from an APFS clone (`clonefile(2)`, one call
 for the whole folder, no process spawned; CR-W13-22). Templates live in the machine's cache
 (`HarnessEnvironment.cacheDirectory`: `.tools/cache`, or `FABRIC_CACHE_DIR`) as
@@ -4716,29 +4717,57 @@ test whose task began it (the `.scratchDirectory` trait names the case by its
 event-stream ID through `RunningTest`) and journalled to the file the runner
 names in `FABRIC_PENDING_WAITS` (CR-W13-62). No new test has a `.timeLimit`
 (lint L21); the ones left are migration debt in `scripts/debt/L21.txt`, which
-their packages remove. Until then, a test with one that starts servers carries
-`.reservedServerSlots(n)` beside it: the trait builds the
-template and takes its `n` slots together (`HarnessPool.reserve`) in the test
-function's scope, which Swift Testing runs outside the time limit of each case,
-and the instances the test starts borrow those slots (`SlotReservation`), so the
-limit never counts the wait for other tests' servers; a server beyond the `n` is
-refused. The scenario fixtures every timed server test goes through
-(`NetFixture.with` of the integration suite, `SystemScenario.with` of the
-system suite) refuse at once, with `ServerSlotFailure.unreservedTimedTest`
-naming the test, a test whose time limit (its own or its suite's,
-`Test.current.timeLimit`) has no reservation, instead of waiting for a slot
-inside the limit; the check lives in the test targets because lint L1 keeps
-`Testing` out of the harness. Every other shared wait a scenario makes is
-taken in the same scope: the integration suite's engine gate (crash tests arm
-process-wide crash points and hold it exclusively for minutes, every other
-sync-engine scenario holds it shared) is taken by the `.engineGate(mode)`
-trait, and `EngineFixture.with` (and its ledger and media variants) and
-`RuntimeScenario.with` (whose production runtime runs sync engines) only
-check that the test holds it in a covering mode, failing at once with
-`EngineGateFailure` otherwise (CR-W0-15, CR-W13-7). A timing test that must run alone
-holds every slot through `HarnessPool.withEverySlot`, which lends one slot to
-the instance it starts (`withInstance(_:using:)`) and returns them all whether
-the body returns or throws. Footprint budgets of in-process workloads read the
+their packages remove. No test reserves server slots ahead of its limit any
+more (`ReservedServerSlots`, `SlotReservation`, `HarnessPool.withEverySlot`
+and `FABRIC_MAX_SERVERS` are gone, CR-W13-86): the integration scenario
+fixtures run on tenants of the farm's servers (`ScenarioServer`, below), so a
+test's server costs its registrations and never a wait for another test's
+server. A shared wait a scenario makes is still taken outside the limit: the
+integration suite's engine gate (crash tests arm process-wide crash points and
+hold it exclusively for minutes, every other sync-engine scenario holds it
+shared) is taken by the `.engineGate(mode)` trait, and `EngineFixture.with`
+(and its ledger and media variants) and `RuntimeScenario.with` (whose
+production runtime runs sync engines) only check that the test holds it in a
+covering mode, failing at once with `EngineGateFailure` otherwise (CR-W0-15,
+CR-W13-7).
+
+Integration scenarios on tenants (`ScenarioServer`, CR-W13-86). Every scenario
+fixture of the integration suite but the guest suites' `GuestScenario`
+(`NetFixture` and the fixtures built on it, `RuntimeScenario`,
+`SessionFixture`, `E2EEScenario`, `EncryptionScenario`, `VerificationScenario`,
+`IdentityScenario`, `GateScenario`, `AccountOperationHarness`, `LogoutScenario`,
+`BackupScenario`, `HistoryScenario`, `DirectoryScenario`, `AppSurfaceScenario`,
+`LoginEnvironment`, the endpoint-behaviour and server-search tests) asks
+`ScenarioServer.open(configuration, use:)` for its server: a `TestTenant` of
+the farm's server of the configuration, or a server of its own for a
+configuration no tenant may share and for `ServerUse.own(reason:)`: Fabric
+signed in as the operator (whose one device every tenant would share), an
+appservice registration of the test's own, a browser on tuwunel's native OAuth
+form (tuwunel 1.9.3 answers `POST /_tuwunel/oidc/native` 429 when a few
+sign-ins from one address come together, whatever `oidc_rc_*` says, and every
+tenant signs in from 127.0.0.1), and an outsider's reads of a world-readable
+room (tuwunel 1.9.3 leaves the newest events out of room `initialSync` and
+`/events` while other tenants write; both seen 2026-11-03 in repeated runs).
+Fabric reaches the server through the scenario's own listener (`tenant.proxy`,
+virtual long polls); peers and raw requests go to the server's own address.
+At its end the scenario reads the listener's `foreign_token` counter and fails
+with `ScenarioServerFailure.foreignTokens(n)` when its body passed but a request
+carried another tenant's token. Users and global names come from the tenant
+(`registerUser` localparts, `ScenarioServer.name(_:)`): the alias,
+public-room-directory, user-directory and admin-room tests search for and
+assert on their tenant's own names only. The coordinators, custodians and
+runtime environments of `NetFixture`, `RuntimeScenario`, `SessionFixture` and
+`E2EEScenario`, and the E2EE core's intent engine, run on a `TestTimeSource`
+the test advances (the encryption, identity, gate, backup, history and send
+fixtures keep the clocks their own packages convert); the coordinator follows
+network observations through a `NetworkFeed`, whose `apply` returns once the
+follow loop asked for its next observation (the loop asks only after applying
+the last). A token's expiry is the listener's (`SessionFixture.expire`,
+`FaultProxy.expireAccessToken`), never a lifetime waited for. A wait of these
+fixtures with no event of its own is a pending wait with no deadline
+(`NamedWait.until`, `PendingWaits`).
+
+Footprint budgets of in-process workloads read the
 test process's own `phys_footprint` and lifetime maximum in-process
 (`ProcessFootprint`, `proc_pid_rusage` on its own pid, BB 1.6), never with a
 tool that inspects the process from outside. `ProcessFootprintTests` checks
@@ -4879,13 +4908,44 @@ virtual long poll (a `GET /sync` with `timeout` above zero, `longpoll.py`) asks
 the server with the client's query and a 90 s timeout; an answer with news (an
 `events` list with an item anywhere in a room, presence, account data or
 to-device events, changed or left device lists, or any other member the
-listener does not know) goes to the client at once; an empty one (only
-`next_batch` and the key counts) is swallowed and the server asked again from
-its `next_batch` (an initial sync asks again as one), at most four times, after
-which the listener only waits; when the listener's clock has moved the
-request's `timeout` past the moment it began the long poll, it asks once more from the client's `since` with
-`timeout=0` and passes that answer on, an empty one with `next_batch` set to the
-client's `since`. While it waits for the timeout the request is parked. So a
+listener does not know) to the client's own `since` goes to the client at
+once; an empty one (only `next_batch` and the key counts) is swallowed and the
+server asked again from its `next_batch` (an initial sync asks again as one), at
+most four times, after which the listener only waits; news from such a later
+token, or the listener's clock moving the request's `timeout` past the moment it
+began the long poll, makes it ask once more from the client's `since` with
+`timeout=0` and pass that answer on, an empty one with `next_batch` set to the
+client's `since`. The client never gets an answer built from a token the
+listener chose: a swallowed answer's `next_batch` can count an event tuwunel had
+not finished writing when it built the answer, and only the answer from the
+client's own token is sure to hold it (CR-W13-86). Every `/sync` answer of
+every listener (virtual or forwarded long polls, catch-ups and initial syncs
+alike) is also checked for a *torn* answer before it goes on: tuwunel 1.9.3 wakes the long polls of a
+new event in `append_pdu` and sets the room's current state only afterwards, so
+an answer built in between lists the new state event in its timeline while its
+`state_after` still ends at the room's state from before it (the event it
+replaced, or no change at all), and a client that follows MSC4222 keeps that
+state for good (seen 2026-11-03 for an unban, a ban and a kick under the load of
+many tenants, and for a guest's join on a server of the test's own). An answer is torn when a room's `state_after` lists, under the
+type and state key of the last state event of its timeline, another event, or
+none where the request's filter keeps that key: for an `m.room.member` event
+under every filter (a changed member is always in the delta), for any other type
+only when the request's inline filter keeps every state type (no `types`,
+`not_types`, `senders`, `not_senders`, `contains_url` or `limit` in its
+`room.state`, as Fabric's live filter), since a filter that restricts them, or
+an uploaded one the listener cannot read, may leave the key out (tuwunel writes
+an empty `state_after` as `{}`, as it did for an unban the held-room scenario
+then waited on for good; a raised power level or a new canonical alias left out
+of it would hold the room's older state the same way). Every ask the listener
+makes carries the presence the client's token chose last instead of the
+`set_presence` of the request it serves: tuwunel applies `set_presence` at
+every `/sync` it answers, a client's request only once, when it starts, so a
+re-ask of a long poll issued before the user chose away would make the user
+online again (`longpoll.PresenceChoices`). Such an answer is asked again with the
+client's own query and `timeout=0`, at most eight times, and the first answer
+that is not torn is passed on (CR-W13-86). A `rewrite` rule the test removes
+(`removeRule`, `clearRules`) rewrites no answer from then on, also not one of a
+request it matched while it was there and that is still in flight. While it waits for the timeout the request is parked. So a
 client's `/sync` count depends only on its own events and the test's advances,
 whatever other tenants of the server do (tuwunel 1.9.3 ended no long poll early
 for them in the probe of 1.13.1, but nothing holds it to that). A
@@ -4942,7 +5002,7 @@ counters; profiles `spec-minimum`, `lazy-everywhere`, `hostile` as
 | `server_error(path, status, body: json|html|empty)` | 500, 502, 503, 504 |
 | `drop_response(path)` | forwards the request, then closes the connection without answering (outcome unknown) |
 | `black_hole(path)` | accepts and never answers, never resets (stale connection after sleep) |
-| `refuse()` | closes the listening socket (connectivity before send); `accept()` listens again on the same port |
+| `refuse()` | closes the listening socket (connectivity before send: a new connection is refused, `-1004`) and keeps the port taken by a socket bound to it and connected to one of the proxy's own, which listens on nothing, so no ephemeral bind of another listener gets the port; `accept()` listens again on that port, then lets the holder go (CR-W13-108) |
 | `freeze()`, `thaw()` | parks every request of the listener, arriving or in flight, before forwarding and before writing its answer, until the thaw (a stopped server without touching a shared one) |
 | `delay(path, seconds)`, `throttle(bytes_per_second)` | slow servers and links (C82, C91) |
 | `truncate(path, at_byte)` | cut a response body |
@@ -5238,8 +5298,7 @@ one fault-proxy profile.
    right after the build of step 3, on the symbol graphs it wrote (`--rules L6 --symbol-graphs`; BB 1.7, CR-W13-77). A missing tool fails the run with its
    name; suites are never skipped silently.
 2. Exports `FABRIC_REPO_ROOT`, `FABRIC_TUWUNEL`, `FABRIC_PYTHON`,
-   `FABRIC_RUN_DIR=.tools/run/<timestamp>`, `FABRIC_MAX_SERVERS`,
-   `FABRIC_HOST_BIN`.
+   `FABRIC_RUN_DIR=.tools/run/<timestamp>`, `FABRIC_HOST_BIN`.
 3. `swift build --build-tests --cache-path .tools/swiftpm-cache`, adding
    `-Xswiftc -load-plugin-library -Xswiftc
    /Library/Developer/CommandLineTools/usr/lib/swift/host/plugins/testing/libTestingMacros.dylib`

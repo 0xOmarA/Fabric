@@ -66,6 +66,21 @@ package enum IntentRecords {
         }
     }
 
+    /// The intent holding `key` in a snapshot: the row with the key that is neither failed nor cancelled, as
+    /// `liveHolder(of:in:)` reads it inside a write transaction; `nil` when none holds it. A subsystem that waits on
+    /// another's work by its key (EI 1.12: an identity operation's device signature on `e2ee.uploadKeys`) reads here
+    /// whether that work can still land.
+    package static func liveHolder(of key: IdempotencyKey, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> IntentID? {
+        guard let bytes = try snapshot.query(IntentLiveKeyQuery.holder, key.bytes).first else {
+            return nil
+        }
+        do {
+            return try IntentID(bytes: bytes)
+        } catch {
+            throw .corruptRow(RowLocation(module: WorkModule.id, column: "intent_id", defect: .outOfRange))
+        }
+    }
+
     /// The header of an intent inside a write transaction.
     package static func header(of id: IntentID, in txn: borrowing WriteTransaction) throws(StoreFailure)
         -> IntentLookup<IntentHeader>

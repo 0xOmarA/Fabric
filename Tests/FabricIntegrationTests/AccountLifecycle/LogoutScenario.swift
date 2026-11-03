@@ -21,7 +21,7 @@ import Synchronization
 /// no owner exists in its process, and notification removal is recorded.
 final class LogoutScenario: Sendable {
     /// The server.
-    let instance: TuwunelInstance
+    let server: ScenarioServer
     /// The proxy Fabric's requests go through.
     let proxy: FaultProxy
     /// The coordinator.
@@ -54,19 +54,19 @@ final class LogoutScenario: Sendable {
 
     /// Runs `body` against a fresh server, proxy and coordinator, and tears everything down.
     static func with<Result: Sendable>(_ body: @Sendable (LogoutScenario) async throws -> Result) async throws -> Result {
-        let instance = try await TuwunelInstance.start(InstanceVariant(suite: "logout"))
+        let server = try await ScenarioServer.open(.standard)
         let proxy: FaultProxy
         do {
-            proxy = try await FaultProxy.start(upstream: instance.baseURL)
+            proxy = try await server.proxy(clock: .real)
         } catch {
-            await instance.stop(retaining: .keep)
+            await server.close(retaining: .keep)
             throw error
         }
         let (observations, network) = AsyncStream.makeStream(of: NetworkObservation.self)
         let result: Swift.Result<Result, any Error> = await withTaskGroup(of: Void.self) { group in
             let outcome: Swift.Result<Result, any Error>
             do {
-                let scenario = try await LogoutScenario.make(instance: instance, proxy: proxy, network: network)
+                let scenario = try await LogoutScenario.make(server: server, proxy: proxy, network: network)
                 group.addTask { await scenario.coordinator.follow(observations) }
                 outcome = .success(try await body(scenario))
             } catch {
@@ -76,18 +76,13 @@ final class LogoutScenario: Sendable {
             await group.waitForAll()
             return outcome
         }
-        await proxy.stop()
-        switch result {
-        case .success: await instance.stop()
-        case .failure: await instance.stop(retaining: .keep)
-        }
-        return try result.get()
+        return try await server.close(proxy, after: result)
     }
 
     /// A new user signed in on a new Fabric device: store, binding, sealing item, credentials, `active` row, and a
     /// file in the account's media cache.
     func signIn(_ prefix: String) async throws -> SignedInDevice {
-        let user = try await instance.registerUser(prefix: prefix)
+        let user = try await server.registerUser(prefix: prefix)
         let account = try AccountKey(UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased())
         let store = StoreLocation(root: paths, account: account)
         let modules = try Self.modules
@@ -148,7 +143,7 @@ final class LogoutScenario: Sendable {
 
     /// Whether tuwunel still accepts `device`'s token, asked directly (not through the proxy).
     func tokenAccepted(_ device: SignedInDevice) async throws -> Bool {
-        let response = try await HarnessHTTP(baseURL: instance.baseURL).send(
+        let response = try await HarnessHTTP(baseURL: server.serverURL).send(
             RawAdminRequest(method: .get, path: "/_matrix/client/v3/account/whoami"), bearer: device.user.accessToken)
         return response.status == 200
     }
@@ -190,7 +185,7 @@ final class LogoutScenario: Sendable {
 
     /// Builds the scenario's parts.
     private static func make(
-        instance: TuwunelInstance, proxy: FaultProxy, network: AsyncStream<NetworkObservation>.Continuation
+        server: ScenarioServer, proxy: FaultProxy, network: AsyncStream<NetworkObservation>.Continuation
     ) async throws -> LogoutScenario {
         let folder = try TestScratch.newFolder(named: "logout")
         let paths = FabricPaths(root: folder)
@@ -203,7 +198,7 @@ final class LogoutScenario: Sendable {
                 accounts: AnyAccountAt(homeserver: homeserver), credentials: NoStoredCredentials(),
                 transport: URLSessionTransport(appVersion: "test"), time: .system, spill: .memoryOnly))
         return LogoutScenario(
-            instance: instance, proxy: proxy, coordinator: coordinator, homeserver: homeserver, paths: paths, keychain: keychain,
+            server: server, proxy: proxy, coordinator: coordinator, homeserver: homeserver, paths: paths, keychain: keychain,
             namespace: namespace, custodian: KeyCustodian(backend: keychain, namespace: namespace, time: .system),
             registry: try await AccountRegistry.open(paths, writer: .app, profile: .host, signals: signals),
             logouts: try await PendingServerLogouts.open(paths, profile: .host), signals: signals, removals: NotificationRemovals(),
@@ -212,12 +207,12 @@ final class LogoutScenario: Sendable {
 
     /// A scenario of its parts.
     private init(
-        instance: TuwunelInstance, proxy: FaultProxy, coordinator: RequestCoordinator, homeserver: HomeserverURL, paths: FabricPaths,
+        server: ScenarioServer, proxy: FaultProxy, coordinator: RequestCoordinator, homeserver: HomeserverURL, paths: FabricPaths,
         keychain: MemoryKeychain, namespace: KeychainNamespace, custodian: KeyCustodian, registry: AccountRegistry,
         logouts: PendingServerLogouts, signals: CountingSignals, removals: NotificationRemovals,
         network: AsyncStream<NetworkObservation>.Continuation
     ) {
-        self.instance = instance
+        self.server = server
         self.proxy = proxy
         self.coordinator = coordinator
         self.homeserver = homeserver

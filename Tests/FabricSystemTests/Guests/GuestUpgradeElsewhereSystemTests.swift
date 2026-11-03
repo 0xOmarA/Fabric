@@ -16,7 +16,7 @@ struct GuestUpgradeElsewhereSystemTests {
     /// guest's account directory is moved aside and an agent started alone, whose custody check retires the guest
     /// `storeMissing` and which never resolves creations. The next app launch's recovery finishes the new row: it is
     /// `active`, the guest is still `retired(.storeMissing)`, no row is `creating`, and the guest was never acquired again.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(10)), arguments: SalvageProfile.allCases)
+    @Test(.timeLimit(.minutes(10)), arguments: SalvageProfile.allCases)
     func aNewDeviceReplacingARetiredGuestIsFinishedAtTheNextLaunch(_ profile: SalvageProfile) async throws {
         try await GuestSystem.with(profile) { guests in
             // Arrange
@@ -38,7 +38,7 @@ struct GuestUpgradeElsewhereSystemTests {
             // Act
             let next = try await scenario.launch(.app)
             let resolutions = try await next.creationRecovery()
-            try await next.waitForOwning(replacing.account, timeout: .seconds(90))
+            try await next.waitForOwning(replacing.account)
             let rows = try guests.registry()
             let guestOwnership = next.ownership(of: guest.key)
             try await next.quit()

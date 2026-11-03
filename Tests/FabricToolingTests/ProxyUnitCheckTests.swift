@@ -4,9 +4,9 @@ import Testing
 
 /// The fault proxy's Python unit checks (`Tests/Peers/proxy/test_*.py`, ES 1.13.3): its virtual clock's checkpoint
 /// table and `Date`, how long its real clock sleeps, what a sync answer counts as news, token expiry, the rate-limit bucket, virtual ages, a forwarded
-/// answer's `Date` and the virtual long poll against a scripted server. Each module runs in the shared venv's Python
-/// (which has aiohttp), isolated and without writing bytecode into the repository, and must run exactly its number of
-/// checks, so a module whose checks stopped being discovered fails too.
+/// answer's `Date`, the virtual long poll against a scripted server and the port holder of a refusing listener. Each
+/// module runs in the shared venv's Python (which has aiohttp), isolated and without writing bytecode into the
+/// repository, and must run exactly its number of checks, so a module whose checks stopped being discovered fails too.
 @Suite(.scratchDirectory)
 struct ProxyUnitCheckTests {
     /// The proxy's folder, where the checks import its modules from.
@@ -36,15 +36,19 @@ enum ProxyCheckModule: String, CaseIterable, Sendable {
     /// `test_timers.py`: news in a sync answer, token expiry, the rate-limit bucket, virtual ages and a forwarded
     /// answer's `Date`.
     case timers = "test_timers"
-    /// `test_virtual_long_poll.py`: the listener's virtual long poll against a scripted server.
+    /// `test_virtual_long_poll.py`: the listener's virtual long poll, its re-asks for torn answers against a scripted
+    /// server, and the end of a removed rule's rewrites.
     case virtualLongPoll = "test_virtual_long_poll"
+    /// `test_refusal.py`: a refusing listener's port holder.
+    case refusal = "test_refusal"
 
     /// The number of checks the module holds.
     var checks: Int {
         switch self {
         case .clock: 10
-        case .timers: 16
-        case .virtualLongPoll: 6
+        case .timers: 17
+        case .virtualLongPoll: 37
+        case .refusal: 3
         }
     }
 }

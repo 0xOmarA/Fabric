@@ -17,7 +17,7 @@ struct AccountStoreSwapSystemTests {
     /// both report `keyMissing(mismatched(otherStore))`, the agent shows a `storeIntegrity.keyMissing` notice for each
     /// account, neither process owns either account, the proxy sees no request with either account's access token, and
     /// both stores and the shared keychain are byte-identical afterwards.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(5)))
+    @Test(.timeLimit(.minutes(5)))
     func swappedAccountStoreRefused() async throws {
         try await SystemScenario.with { scenario in
             // Arrange

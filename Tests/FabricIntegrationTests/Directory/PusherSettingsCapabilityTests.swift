@@ -16,15 +16,15 @@ import Testing
 /// Nothing waits on a clock: the removal is known to be done once the account's store shows its intent succeeded,
 /// read after each of the account's commits (`CommitWait`).
 @MainActor
-@Suite(.serialized, .scratchDirectory, .reservedServerSlots(1))
+@Suite(.serialized, .scratchDirectory)
 struct PusherSettingsCapabilityTests {
     /// A pusher another client registered is listed by the surface with its app and device names, and its removal,
     /// recorded through the surface as the Remove button does, deletes it on the server: the next list is empty.
     @Test func surfaceListsAndRemovesAnotherClientsPusher() async throws {
-        try await AppSurfaceScenario.with(InstanceVariant(suite: "a84-pushers"), user: "alice") { scenario in
+        try await AppSurfaceScenario.with(user: "alice") { scenario in
             // Arrange
             let surface = scenario.surface
-            _ = try await scenario.instance.request(
+            _ = try await scenario.server.request(
                 RawAdminRequest(
                     method: .post, path: "/_matrix/client/v3/pushers/set",
                     body: [
