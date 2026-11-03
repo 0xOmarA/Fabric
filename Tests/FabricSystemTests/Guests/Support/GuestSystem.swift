@@ -164,20 +164,6 @@ struct GuestSystem: Sendable {
         return try EventId(text)
     }
 
-    /// The `m.direct` document of `user` at tuwunel, room IDs by user; empty when none is stored.
-    func directChats(of user: TestAccount) async throws -> [String: [String]] {
-        let response = try await scenario.instance.request(
-            RawAdminRequest(method: .get, path: "/_matrix/client/v3/user/\(Self.encoded(user.userID.rawValue))/account_data/m.direct"), as: user)
-        guard response.status == 200 else {
-            return [:]
-        }
-        var chats: [String: [String]] = [:]
-        for member in try response.document().root.members() {
-            chats[member.key.rawValue] = try member.value.elements().map { try $0.string() }
-        }
-        return chats
-    }
-
     /// Arms `rule` in `app` and runs an upgrade attempt of `guest` there until the app dies at it.
     func killUpgrade(_ guest: SystemGuest, through app: SystemHost, at rule: String) async throws {
         try await app.arm(rule)

@@ -37,16 +37,79 @@ extension VerificationMachine {
                 return cancelling(.mismatchedCommitment, cause: .commitmentMismatch, in: phase, context: context)
             }
             return comparing(agreement: agreement, theirKey: theirKey, sending: [], in: phase, context: context)
-        case (.startSent, _), (.acceptSent, _), (.keySent, _):
+        case (.startHeld, .start(let start)):
+            guard case .sasV1(let offer) = start.method, let device = context.flow.peerDevice ?? message.device else {
+                return unexpected(in: phase, context: context)
+            }
+            let received = ReceivedStart(fromDevice: device, offer: offer, canonicalContent: message.canonicalContent)
+            return acceptOrHold(received, in: phase, context: context)
+        case (.startSent, _), (.acceptSent, _), (.keySent, _), (.acceptHeld, _), (.startHeld, _):
             return unexpected(in: phase, context: context)
         }
     }
 
-    /// The user starts SAS in a ready flow: the start is sent and the keys being verified are fixed now.
+    /// This device accepts the peer's start: a legacy request-less start the user accepted, a start received in a ready
+    /// flow, or the peer's start while the user's own waits (`startHeld`, never sent, so the peer's is the flow's
+    /// start). The keys being verified are the starting device's as stored from `/keys/query` (C70), so the accept goes
+    /// out at once unless `awaitsKeys`: a query of the starter's list is due (the request or start itself asked for
+    /// one, and the start or the user's accept can come before its answer). Then the accept is held, as `acceptHeld`,
+    /// until the query is answered (`deviceListAnswered`), instead of failing the flow and telling the starter
+    /// `m.key_mismatch`.
+    static func acceptOrHold(_ start: ReceivedStart, in phase: VerificationPhase, context: VerificationContext) -> VerificationTransition {
+        guard !awaitsKeys(of: start.fromDevice, context: context) else {
+            return .moving(to: .sasNegotiating(.acceptHeld(start)))
+        }
+        return acceptStart(offer: start.offer, canonicalContent: start.canonicalContent, device: start.fromDevice, in: phase, context: context)
+    }
+
+    /// Whether the keys of `device` cannot be fixed yet but a due query may list them: the store does not list it and a
+    /// `/keys/query` of the peer user's list is due (EI 1.14). Every caller runs before the flow pinned any keys.
+    static func awaitsKeys(of device: DeviceId, context: VerificationContext) -> Bool {
+        context.peer.devices[device] == nil && context.peer.listing == .queryDue
+    }
+
+    /// A query of the peer user's list was answered: a held accept, start, scan or reciprocate goes on now if the answer
+    /// lists the device, fails the flow as an unknown device when the list is the server's answer without it, and stays
+    /// held while another query is due (the list changed again while the answered one was in flight).
+    static func deviceListAnswered(in phase: VerificationPhase, context: VerificationContext) -> VerificationTransition {
+        switch phase {
+        case .sasNegotiating(.acceptHeld(let start)):
+            guard !awaitsKeys(of: start.fromDevice, context: context) else {
+                return .ignoring(phase, .notApplicable)
+            }
+            return acceptStart(offer: start.offer, canonicalContent: start.canonicalContent, device: start.fromDevice, in: phase, context: context)
+        case .sasNegotiating(.startHeld):
+            guard let device = context.flow.peerDevice, !awaitsKeys(of: device, context: context) else {
+                return .ignoring(phase, .notApplicable)
+            }
+            return sendingStart(to: device, in: phase, context: context)
+        case .qrHeld(.scan(let code)):
+            guard let device = context.flow.peerDevice, !awaitsKeys(of: device, context: context) else {
+                return .ignoring(phase, .notApplicable)
+            }
+            return checkingScan(code, device: device, in: phase, context: context)
+        case .qrHeld(.reciprocate(let exchange)):
+            guard let device = context.flow.peerDevice, !awaitsKeys(of: device, context: context) else {
+                return .ignoring(phase, .notApplicable)
+            }
+            return exchanging(exchange, device: device, in: phase, context: context)
+        case .requested, .ready, .sasNegotiating, .sasComparing, .sasConfirmed, .qrExchanging, .confirmingSignatures, .awaitingSecrets:
+            return .ignoring(phase, .notApplicable)
+        case .done:
+            return .ignoring(phase, .flowClosed)
+        }
+    }
+
+    /// The user starts SAS in a ready flow: the start is sent and the keys being verified are fixed now, or, while
+    /// `awaitsKeys` (the request asked for the peer's list and the user can start before its answer), the start is held
+    /// as `startHeld` until the query is answered (`deviceListAnswered`).
     static func startSas(_ ready: ReadyInfo, context: VerificationContext) -> VerificationTransition {
         let phase = VerificationPhase.ready(ready)
         guard ready.common(.sasV1), let device = context.flow.peerDevice else {
             return .ignoring(phase, .notApplicable)
+        }
+        guard !awaitsKeys(of: device, context: context) else {
+            return .moving(to: .sasNegotiating(.startHeld))
         }
         return sendingStart(to: device, in: phase, context: context)
     }
@@ -68,8 +131,9 @@ extension VerificationMachine {
             fixing: FixedPeer(device: device, keys: pinned))
     }
 
-    /// A start received in a ready flow, or as a legacy request-less start the user accepted: the keys are
-    /// fixed and the parameters chosen; the accept carries our commitment.
+    /// A start received in a ready flow, or as a legacy request-less start the user accepted, whose device's keys are
+    /// stored or will not be (`acceptOrHold`): the keys are fixed and the parameters chosen; the accept carries our
+    /// commitment.
     static func acceptStart(
         offer: SasStart, canonicalContent: [UInt8], device: DeviceId, in phase: VerificationPhase, context: VerificationContext
     ) -> VerificationTransition {
@@ -98,7 +162,7 @@ extension VerificationMachine {
             to: .sasNegotiating(.acceptSent(agreement)), [.send(.accept(accept), to: .peer)], fixing: FixedPeer(device: device, keys: pinned))
     }
 
-    /// A start received in a ready flow.
+    /// A start received in a ready flow; a SAS start is accepted at once or held for its device's keys (`acceptOrHold`).
     static func receivedStart(_ start: VerificationStart, message: PeerMessage, in phase: VerificationPhase, context: VerificationContext)
         -> VerificationTransition
     {
@@ -110,7 +174,7 @@ extension VerificationMachine {
             guard case .ready(let ready) = phase, ready.common(.sasV1) else {
                 return cancelling(.unknownMethod, cause: .protocolViolation, in: phase, context: context)
             }
-            return acceptStart(offer: offer, canonicalContent: message.canonicalContent, device: device, in: phase, context: context)
+            return acceptOrHold(ReceivedStart(fromDevice: device, offer: offer, canonicalContent: message.canonicalContent), in: phase, context: context)
         case .reciprocateV1(let secret):
             return reciprocated(secret: secret, in: phase, context: context)
         case .incomplete:

@@ -65,7 +65,8 @@ struct VerificationSheetTests {
             flow: VerificationFlowSnapshot(id: flowID, phase: phase), gateway: gateway, languages: ["en"], time: time.timeSource)
     }
 
-    /// Every phase of a flow has its screen, with the choices the readiness allows.
+    /// Every phase of a flow has its screen, with the choices the readiness allows; a scan held for the other device's
+    /// keys shows the work going on, and the other device's scan held for them is not yet put to the user.
     @Test func everyPhaseHasItsScreen() throws {
         // Arrange
         let ready = VerificationPhase.ready(
@@ -78,6 +79,7 @@ struct VerificationSheetTests {
             Self.requested(.sentByUs), Self.requested(.received(requestedAt: 0)), ready, showing, Self.comparing(Self.codes),
             .qrExchanging(QRExchange(shownCode: shown)),
             .done(.verified(VerifiedSubjects(user: try UserId("@bob:example.org"), device: nil, masterKey: nil))), .done(.timedOut),
+            .qrHeld(.scan(shown)), .qrHeld(.reciprocate(QRExchange(shownCode: shown))),
         ]
 
         // Act
@@ -91,6 +93,8 @@ struct VerificationSheetTests {
         #expect(steps[5] == .peerScanned)
         #expect(steps[6] == .finished(.verified(VerifiedSubjects(user: try UserId("@bob:example.org"), device: nil, masterKey: nil))))
         #expect(steps[7] == .finished(.timedOut))
+        #expect(steps[8] == .finishing)
+        #expect(steps[9] == .negotiating)
     }
 
     /// The comparison shows the seven emoji of the spec's table with their names, and the numbers when no emoji exist.

@@ -57,6 +57,38 @@ struct InProcessPeerTests {
         #expect(world.server.count(matching: Self.toDevice) == 4)
     }
 
+    /// Two forks of Bob made after Alice's message and before Bob syncs start from his keys and sessions with their
+    /// counts at zero: each opens the inbound Olm session on the one-time key Alice claimed (the same private key, which
+    /// the other fork's use did not consume), takes the room key and decrypts the message once; the first then tops the
+    /// server's one-time keys up again, so the second makes its sync alone. Bob himself is left as he was.
+    @Test func forksOfAPeerDecryptFromItsStateIndependentlyWithCountsOfTheirOwn() async throws {
+        // Arrange
+        let world = try await PeerWorld.make()
+        try await world.alice.send(text: "forked", in: world.room)
+        let before = await world.bob.counts
+        let first = await world.bob.fork(over: world.server)
+        let second = await world.bob.fork(over: world.server)
+
+        // Act
+        let firstCounts = try await first.sync()
+        let secondCounts = try await second.sync()
+
+        // Assert
+        var expected = PeerCounts()
+        expected.requests = 2
+        expected.olmSessionsCreated = 1
+        expected.toDeviceDecrypted = 1
+        expected.roomKeysReceived = 1
+        expected.decrypted = 1
+        #expect(firstCounts == expected)
+        expected.requests = 1
+        #expect(secondCounts == expected)
+        #expect(await first.messages(in: world.room).compactMap(\.body) == ["forked"])
+        #expect(await second.messages(in: world.room).compactMap(\.body) == ["forked"])
+        #expect(await world.bob.counts == before)
+        #expect(await world.bob.messages(in: world.room).compactMap(\.body) == [])
+    }
+
     /// A room key that reaches Bob after the event it opens leaves the event waiting, counted as one failure; when the
     /// key arrives, the next sync decrypts the event and nothing waits.
     @Test func eventWhoseRoomKeyArrivesLaterIsDecryptedWhenTheKeyComes() async throws {

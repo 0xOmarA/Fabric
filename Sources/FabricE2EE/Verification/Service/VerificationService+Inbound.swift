@@ -185,7 +185,7 @@ extension VerificationService {
                 return false
             }
             switch flow.state.phase {
-            case .requested, .ready, .sasNegotiating, .sasComparing, .sasConfirmed, .qrExchanging: return true
+            case .requested, .ready, .sasNegotiating, .sasComparing, .sasConfirmed, .qrExchanging, .qrHeld: return true
             case .confirmingSignatures, .awaitingSecrets, .done: return false
             }
         }

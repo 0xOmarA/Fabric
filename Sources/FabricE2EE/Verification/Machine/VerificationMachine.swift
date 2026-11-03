@@ -21,6 +21,7 @@ internal import FabricWork
 /// | One of our in-room events failed for good before the keys were verified | `done(.failed(.notSent))`, nothing sent |
 /// | One own device accepts a fan-out request | the others get `m.accepted` |
 /// | User declines | `m.user` to every device asked |
+/// | A start to accept (a request-less one the user accepts, or one received in `ready`), the user's SAS start or QR scan, or the peer's `m.reciprocate.v1`, its peer device not listed while a query of its user's list is due | the step is held until that query is answered |
 /// | Starting SAS | needs a user action on this side (`startSas`, `accept`); never automatic |
 ///
 /// Unknown flow IDs and request age are decided before a flow exists (`VerificationService`).
@@ -59,6 +60,8 @@ package enum VerificationMachine {
             return sendFailed(reason, in: phase)
         case .repeatedAttempt:
             return repeatedAttempt(in: phase, context: context)
+        case .deviceListAnswered:
+            return deviceListAnswered(in: phase, context: context)
         }
     }
 
@@ -68,7 +71,7 @@ package enum VerificationMachine {
     /// code; one already past the checks keeps its result.
     private static func repeatedAttempt(in phase: VerificationPhase, context: VerificationContext) -> VerificationTransition {
         switch phase {
-        case .requested, .ready, .sasNegotiating, .sasComparing, .sasConfirmed, .qrExchanging:
+        case .requested, .ready, .sasNegotiating, .sasComparing, .sasConfirmed, .qrExchanging, .qrHeld:
             return cancelling(.unexpectedMessage, cause: .repeatedAttempt, in: phase, context: context)
         case .confirmingSignatures, .awaitingSecrets:
             return .ignoring(phase, .notApplicable)
@@ -81,7 +84,7 @@ package enum VerificationMachine {
     /// cancellation the same chat could not carry either; once the keys are verified a lost event changes nothing.
     private static func sendFailed(_ reason: TerminalReason, in phase: VerificationPhase) -> VerificationTransition {
         switch phase {
-        case .requested, .ready, .sasNegotiating, .sasComparing, .sasConfirmed, .qrExchanging:
+        case .requested, .ready, .sasNegotiating, .sasComparing, .sasConfirmed, .qrExchanging, .qrHeld:
             return .moving(to: .done(.failed(.notSent(reason))))
         case .confirmingSignatures, .awaitingSecrets:
             return .ignoring(phase, .notApplicable)
@@ -129,7 +132,7 @@ package enum VerificationMachine {
                 return unexpected(in: phase, context: context)
             }
             return checkMac(mac, agreement: confirmation.agreement, theirKey: confirmation.theirKey, context: context)
-        case .qrExchanging:
+        case .qrExchanging, .qrHeld:
             return unexpected(in: phase, context: context)
         case .confirmingSignatures, .awaitingSecrets, .done:
             return .ignoring(phase, .notApplicable)
@@ -160,7 +163,7 @@ package enum VerificationMachine {
         case (.cancel, .requested(let request)) where request.origin == .awaitingOwnRequest:
             return .moving(to: .done(.cancelled(by: .local(.user), code: .user)))
         case (.cancel, .requested), (.cancel, .ready), (.cancel, .sasNegotiating), (.cancel, .sasComparing),
-            (.cancel, .sasConfirmed), (.cancel, .qrExchanging):
+            (.cancel, .sasConfirmed), (.cancel, .qrExchanging), (.cancel, .qrHeld):
             return cancelling(.user, cause: .user, in: phase, context: context)
         case (.accept, _), (.startSas, _), (.confirmSas, _), (.rejectSas, _), (.scanQR, _), (.confirmQRScanned, _),
             (.retrySecretTransfer, _), (.cancel, _):
@@ -180,7 +183,7 @@ package enum VerificationMachine {
         case .requested(let request) where context.flow.role == .initiator && !request.targets.isEmpty:
             let notice = VerificationBody.cancel(VerificationCancel(code: .user, reason: "Declined on another device"))
             return .moving(to: .done(.cancelled(by: .peer, code: code)), [.send(notice, to: .devices(request.targets))])
-        case .requested, .ready, .sasNegotiating, .sasComparing, .sasConfirmed, .qrExchanging:
+        case .requested, .ready, .sasNegotiating, .sasComparing, .sasConfirmed, .qrExchanging, .qrHeld:
             return .moving(to: .done(.cancelled(by: .peer, code: code)))
         }
     }
@@ -221,7 +224,7 @@ package enum VerificationMachine {
             case (.initiator, _):
                 return timingOut(phase, context: context)
             }
-        case .ready, .sasNegotiating, .sasComparing, .sasConfirmed, .qrExchanging:
+        case .ready, .sasNegotiating, .sasComparing, .sasConfirmed, .qrExchanging, .qrHeld:
             return timingOut(phase, context: context)
         case .confirmingSignatures:
             return .ignoring(phase, .notApplicable)
