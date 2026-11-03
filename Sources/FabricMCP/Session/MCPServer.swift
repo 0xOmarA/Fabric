@@ -14,18 +14,22 @@ package struct MCPServer: Sendable {
     private let limits: MCPLimits
     /// Most connections served at once.
     private let connections: Int
+    /// Where each served connection's file transfers are listed (7.7).
+    private let transfers: BridgeTransferDirectory
     /// Decides per measured peer whether it is served.
     private let admit: @Sendable (PeerContext) async -> ConnectionAdmission
 
-    /// A server over a listener and a handler.
+    /// A server over a listener and a handler, listing each served connection's file transfers in `transfers`.
     package init(
         listener: any MCPListener, handler: any MCPHandler, limits: MCPLimits = .standard, connections: Int = 32,
+        transfers: BridgeTransferDirectory = BridgeTransferDirectory(),
         admit: @escaping @Sendable (PeerContext) async -> ConnectionAdmission = { _ in .serve }
     ) {
         self.listener = listener
         self.handler = handler
         self.limits = limits
         self.connections = connections
+        self.transfers = transfers
         self.admit = admit
     }
 
@@ -40,7 +44,8 @@ package struct MCPServer: Sendable {
                     continue
                 }
                 number += 1
-                let server = ConnectionServer(connection: connection, handler: handler, limits: limits, number: number, admit: admit)
+                let server = ConnectionServer(
+                    connection: connection, handler: handler, limits: limits, number: number, transfers: transfers, admit: admit)
                 group.addTask("mcp.connection") {
                     await server.run()
                     await count.closed()

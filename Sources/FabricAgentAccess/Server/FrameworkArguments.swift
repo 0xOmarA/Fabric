@@ -40,22 +40,56 @@ package struct PageArguments: FrameworkArguments {
         Field("limit", \.limit, doc: "How many items at most."))
 }
 
-/// A command tool's `client_request_id` and `wait_seconds` (5.7, 6.3).
+/// A command tool's `client_request_id`, `wait_seconds` and `confirmation` (5.7, 6.3, 4.7).
 package struct CommandArguments: FrameworkArguments {
     /// The client's own name for the request.
     let clientRequestID: ClientRequestID?
     /// How long the call waits for the operation to finish, 0 to 30 seconds.
     let waitSeconds: Int64
+    /// The token of a `confirmation_required` answer, passed back once the user agreed; stripped before the argument
+    /// digest, so a retry with the token and the same `client_request_id` joins the first operation.
+    let confirmation: ConfirmationArgument?
 
     /// The fields.
     package static let shape = ObjectShape(
-        CommandArguments.init(clientRequestID:waitSeconds:),
+        CommandArguments.init(clientRequestID:waitSeconds:confirmation:),
         Field(
             "client_request_id", \.clientRequestID,
             doc: "Your own name for this request, 1 to 64 of A-Z, a-z, 0-9, _ . -; pass the same value when you retry, so nothing is done twice."),
         Field(
             "wait_seconds", \.waitSeconds, doc: "How long to wait for the operation to finish before answering with its state, 0 to 30.",
-            rule: .range(0...30), default: 10))
+            rule: .range(0...30), default: 10),
+        Field(
+            "confirmation", \.confirmation,
+            doc: "Only after a confirmation_required error: the token it carried, once the user agreed. Leave it out otherwise."))
+}
+
+/// A confirmation token as a client sends it back (4.7): a string of at most 4,096 characters, opened (never trusted)
+/// by the framework; one that does not open, or opens to another call's, confirms nothing.
+package struct ConfirmationArgument: SchemaValue, Hashable {
+    /// The text.
+    let text: String
+
+    /// `string` of at most 4,096 characters.
+    package static var schema: JSONSchema {
+        JSONSchema(["type": "string", "maxLength": 4_096])
+    }
+
+    /// Decodes a string of at most 4,096 characters.
+    package init(schemaJSON: JSONView) throws(SchemaFault) {
+        guard schemaJSON.kind == .string, let text = try? schemaJSON.string() else {
+            throw .invalid(JSONPointer.root, .type(.string))
+        }
+        guard text.unicodeScalars.count <= 4_096 else {
+            throw .invalid(JSONPointer.root, .length)
+        }
+        self.text = text
+    }
+
+    /// The text.
+    package func schemaJSON() -> JSONValue {
+        .string(text)
+    }
 }
 
 /// A page cursor as a client sends it: a string of at most 4,096 characters, opened (never trusted) by the framework.

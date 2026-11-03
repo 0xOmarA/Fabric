@@ -314,10 +314,13 @@ final class RigClient {
     /// The iterator over sent frames.
     private var reader: AsyncStream<AgentFrame>.Iterator
 
-    /// A client over a fresh server.
-    init(handler: FakeHandler = FakeHandler(), limits: MCPLimits = .standard, mode: RelayMode = .standard) {
+    /// A client over a fresh server, which lists its file transfers in `transfers`.
+    init(
+        handler: FakeHandler = FakeHandler(), limits: MCPLimits = .standard, mode: RelayMode = .standard,
+        transfers: BridgeTransferDirectory = BridgeTransferDirectory()
+    ) {
         self.handler = handler
-        server = ConnectionServer(connection: connection, handler: handler, limits: limits, number: 1) { _ in .serve }
+        server = ConnectionServer(connection: connection, handler: handler, limits: limits, number: 1, transfers: transfers) { _ in .serve }
         reader = connection.sent.makeAsyncIterator()
         connection.push(.hello(BridgeHello(mode: mode, parent: 1234, relay: rigRelay, resumed: false)))
     }
@@ -379,6 +382,15 @@ final class RigClient {
             }
         }
         return nil
+    }
+
+    /// The next frame the server sent, whatever it is; `nil` once the connection ended.
+    func nextFrame() async -> AgentFrame? {
+        guard let frame = await reader.next(isolation: #isolation) else {
+            return nil
+        }
+        frames.append(frame)
+        return frame
     }
 
     /// Lines until one satisfies `stop` (included).
