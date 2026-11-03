@@ -71,6 +71,7 @@ package actor ConnectionServer {
         /// The work queue, both ends.
         let workPair = TrackedStream<ConnectionWork>.makeStream()
         (workItems, work) = (workPair.stream, workPair.continuation)
+        /// The writer's queue, which the transfers' frames join so they keep the connection's order.
         let queue = outboundPair.continuation
         files = ConnectionTransfers { frame in queue.yield(.frame(frame)) }
         self.directory = directory
