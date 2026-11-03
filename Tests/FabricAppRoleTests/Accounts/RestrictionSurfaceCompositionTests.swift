@@ -174,7 +174,7 @@ struct RestrictionSurfaceCompositionTests {
         let sessions = try Self.deviceSessions(open)
 
         // Act
-        let outcome = await sessions.signOut([Self.oldDevice], responder: LateSheet())
+        let outcome = await open.scene.settled { await sessions.signOut([Self.oldDevice], responder: LateSheet()) }
         await open.close()
 
         // Assert
@@ -193,11 +193,11 @@ struct RestrictionSurfaceCompositionTests {
         transport.answer(.get, SettingsCompositionTests.authMetadataPath, status: 404, body: SettingsCompositionTests.noOAuth)
         transport.answer(.put, "/_matrix/client/v3/devices/\(Self.oldDevice.rawValue)", status: 200, body: "{}")
         let sessions = try Self.deviceSessions(open)
-        let refused = await sessions.signOut([Self.oldDevice], responder: LateSheet())
+        let refused = await open.scene.settled { await sessions.signOut([Self.oldDevice], responder: LateSheet()) }
 
         // Act
         let left = try await open.scene.intentStates("account.deleteDevices", of: open.account.key)
-        let renamed = await sessions.rename(Self.oldDevice, to: "Old laptop")
+        let renamed = await open.scene.settled { await sessions.rename(Self.oldDevice, to: "Old laptop") }
         await open.close()
 
         // Assert
@@ -228,7 +228,7 @@ struct RestrictionSurfaceCompositionTests {
             verify: { _ in .stoppedWaiting })
 
         // Act
-        let result = await gateway.perform(.bootstrapCrossSigning, consent: nil, responder: LateSheet())
+        let result = await open.scene.settled { await gateway.perform(.bootstrapCrossSigning, consent: nil, responder: LateSheet()) }
         let uploads = open.scene.transport.count(.post, "/_matrix/client/v3/keys/device_signing/upload")
         await open.close()
 

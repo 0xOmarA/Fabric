@@ -295,6 +295,27 @@ final class AppScene {
         Issue.record("the scene rested \(Self.restsPerSettle) times before the condition held: \(time.report)", sourceLocation: sourceLocation)
     }
 
+    /// Runs `operation` (a call into the composition the test awaits, such as a settings backend's read) as a tracked task
+    /// of the scene's clock and settles until it returned, so the requests it makes that the counting wire holds fail as
+    /// the scene rests and the deadlines it waits for pass, as for any `settle`; its value. A settle that ends short of
+    /// the answer (the scene rested, or ran out of rests) has recorded its issue, and the operation is cancelled.
+    func settled<Value: Sendable>(
+        sourceLocation: SourceLocation = #_sourceLocation, _ operation: @escaping @MainActor () async -> Value
+    ) async -> Value {
+        let outcome = SceneOutcome<Value>()
+        let running: @MainActor () async -> Value = {
+            let value = await operation()
+            outcome.value = value
+            return value
+        }
+        let task = time.activity.root("test.operation", operation: running)
+        await settle(until: { outcome.value != nil }, sourceLocation: sourceLocation)
+        if outcome.value == nil {
+            task.cancel()
+        }
+        return await task.value
+    }
+
     /// Settles until `done` holds, and each time the scene comes to rest before, moves the clock exactly to its next
     /// deadline (the earliest sleeper's) and settles again: a run whose own pauses sleep on the scene's clock (a
     /// benchmark driver's pacing) runs to its end in clock time, timers firing in deadline order as they would. At most
@@ -807,6 +828,16 @@ final class AppScene {
         let now = ManualTimeSource().continuous.continuousInstant
         return CommitContext(attention: .none, now: now, receivedAt: now)
     }
+}
+
+/// The value of an operation a scene runs for a test (`AppScene.settled(_:)`), once it returned.
+@MainActor
+final class SceneOutcome<Value: Sendable> {
+    /// The value; none until the operation returned.
+    var value: Value?
+
+    /// No value yet.
+    init() {}
 }
 
 /// A composition driving a benchmark scenario.
