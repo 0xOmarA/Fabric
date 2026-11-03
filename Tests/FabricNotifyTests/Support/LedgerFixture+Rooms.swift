@@ -89,7 +89,9 @@ struct TestEvent: Sendable {
     }
 }
 
-/// Room facts and placements written the way DC's writers write them.
+/// Room facts and placements written the way DC's writers write them: every placement through `TimelineMerge` is
+/// followed in its transaction by `ReceiptResolution`, as DC 7.3 step 5 requires of every caller, so a receipt that
+/// named an unplaced event takes effect in the transaction that places it, before the ledger reads the room.
 extension LedgerFixture {
     /// Creates `room` with the user joined (membership epoch 1), complete members `members` plus the user, and full
     /// state coverage, in a transaction of `origin`.
@@ -105,17 +107,24 @@ extension LedgerFixture {
         }
     }
 
-    /// Creates every room of `rooms` as `createRoom(_:members:origin:)` does, all in one transaction.
+    /// Creates every room of `rooms` as `createRoom(_:members:origin:)` does, all with `members`, in one transaction.
     func createRooms(_ rooms: [RoomId], members: [UserId], origin: CommitOrigin = .commandImport(.random())) async throws {
+        try await createRooms(rooms.map { RoomMembers(room: $0, members: members) }, origin: origin)
+    }
+
+    /// Creates every room of `rooms` with its own members as `createRoom(_:members:origin:)` does, all in one
+    /// transaction: for a test whose rooms' setup commits are not under test.
+    func createRooms(_ rooms: [RoomMembers], origin: CommitOrigin = .commandImport(.random())) async throws {
         try await write(origin) { txn throws(StoreFailure) in
             for room in rooms {
-                let nid = try txn.intern(room)
-                try txn.execute(TestMetaInsert.joined, Parameters(nid, OwnMembership.joined.rawValue, Int64(1)), effect: .changes([.membership: [.room(room)]]))
-                for user in [Self.me] + members {
+                let nid = try txn.intern(room.room)
+                let changes: StatementEffect = .changes([.membership: [.room(room.room)]])
+                try txn.execute(TestMetaInsert.joined, Parameters(nid, OwnMembership.joined.rawValue, Int64(1)), effect: changes)
+                for user in [Self.me] + room.members {
                     let userNid = try txn.intern(user)
-                    try txn.execute(TestMemberInsert.joined, Parameters(nid, userNid, user.rawValue), effect: .changes([.membership: [.room(room)]]))
+                    try txn.execute(TestMemberInsert.joined, Parameters(nid, userNid, user.rawValue), effect: changes)
                 }
-                try txn.execute(TestMemberCountWrite.present, Parameters(nid, Int64(members.count + 1)), effect: .changes([.membership: [.room(room)]]))
+                try txn.execute(TestMemberCountWrite.present, Parameters(nid, Int64(room.members.count + 1)), effect: changes)
             }
         }
     }
@@ -161,7 +170,9 @@ extension LedgerFixture {
             requestedLimit: try! TimelineLimit(1_000), since: try! SyncToken("s0"), epoch: 1)
         let batch = try! ServerOrderedBatch(room: room, events: events.map(\.batch), arrival: .liveSync, edges: .sync(edges))
         let evidence = ContinuityEvidence.ofSync(edges, eventCount: events.count, liveEnd: try TimelineMerge.liveEnd(of: room, in: txn))
-        switch try TimelineMerge.apply(batch, at: .liveEnd, evidence: evidence, in: &txn) {
+        let outcome = try TimelineMerge.apply(batch, at: .liveEnd, evidence: evidence, in: &txn)
+        try ReceiptResolution.resolve(after: outcome, room: room, account: me, in: &txn)
+        switch outcome {
         case .applied(let report): return report
         case .siteGone(let gap): throw .constraint(ConstraintName(kind: .storeInvariant, detail: "site \(gap) gone"))
         }
@@ -173,7 +184,9 @@ extension LedgerFixture {
         try await write(origin, attention: attention) { txn throws(StoreFailure) in
             let batch = try! ServerOrderedBatch(room: room, events: events.map(\.batch), arrival: .pagination, edges: .page)
             let evidence = ContinuityEvidence.paginationResponse(end: closing ? nil : try! PaginationToken("e_\(events.first?.id.rawValue ?? "x")"), bound: .toBounded)
-            switch try TimelineMerge.apply(batch, at: .gap(gap, .backward), evidence: evidence, in: &txn) {
+            let outcome = try TimelineMerge.apply(batch, at: .gap(gap, .backward), evidence: evidence, in: &txn)
+            try ReceiptResolution.resolve(after: outcome, room: room, account: Self.me, in: &txn)
+            switch outcome {
             case .applied(let report): return report
             case .siteGone(let gone): throw .constraint(ConstraintName(kind: .storeInvariant, detail: "site \(gone) gone"))
             }
@@ -281,6 +294,14 @@ extension LedgerFixture {
             return try snapshot.query(TestGapsQuery.ofRoom, nid).map { try! GapID($0) }
         }
     }
+}
+
+/// A room to create with its other members.
+struct RoomMembers: Sendable {
+    /// The room.
+    let room: RoomId
+    /// Its members besides the user.
+    let members: [UserId]
 }
 
 /// One room's timeline of a sync segment.

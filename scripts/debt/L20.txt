@@ -80,10 +80,6 @@ Tests/FabricNetTests/Support/CollectorWorkload.swift:NetChildFootprint  # LK-STR
 Tests/FabricNetTests/Support/CollectorWorkload.swift:unreadableFootprint  # LK-STREAMING: footprint, heap or rusage reading
 Tests/FabricNetTests/Support/DeliveryWorkload.swift:DeliveryFootprintReport  # LK-STREAMING: footprint, heap or rusage reading
 Tests/FabricNetTests/Support/DeliveryWorkload.swift:NetChildFootprint  # LK-STREAMING: footprint, heap or rusage reading
-Tests/FabricNotifyTests/Support/RankingWorkload.swift:/usr/bin/footprint  # U-NOTIFY: footprint, heap or rusage reading
-Tests/FabricNotifyTests/Support/RankingWorkload.swift:PeakFootprint  # U-NOTIFY: footprint, heap or rusage reading
-Tests/FabricNotifyTests/Support/RankingWorkload.swift:PeakFootprintError  # U-NOTIFY: footprint, heap or rusage reading
-Tests/FabricNotifyTests/Support/RankingWorkload.swift:RankingFootprintReport  # U-NOTIFY: footprint, heap or rusage reading
 Tests/FabricSystemTests/AgentRole/AgentAllocatorModeTests.swift:freedMemoryLeavesTheFootprintOnlyInTheSpaceEfficientMode  # S-REAL-PROCESS: footprint, heap or rusage reading
 Tests/FabricSystemTests/AgentRole/AgentBundleGuiTests.swift:AgentFootprint  # S-REAL-PROCESS: footprint, heap or rusage reading
 Tests/FabricSystemTests/AgentRole/AgentBundleGuiTests.swift:FootprintRun  # S-REAL-PROCESS: footprint, heap or rusage reading

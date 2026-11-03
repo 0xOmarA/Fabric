@@ -36,17 +36,22 @@ struct MigrationChunkTests {
         let counts: [Int]
     }
 
-    /// What a fixture shows.
+    /// What a fixture shows, read in one snapshot.
     static func observe(_ fixture: LedgerFixture) async throws -> Observed {
-        var candidates: [String: String] = [:]
-        for event in batches.flatMap(\.self) {
-            candidates[event.id.rawValue] = String(describing: try await fixture.candidate(room, event.id)?.state)
+        let events = batches.flatMap(\.self)
+        let ids = events.map(\.id)
+        let read = try await fixture.read { snapshot throws(StoreFailure) in
+            CountedView(view: try LedgerView(rooms: [room], events: ids, in: snapshot), counts: [try UnreadRead.counts(of: room, account: LedgerFixture.me, in: snapshot)])
         }
-        let presented = try await fixture.presented().map { row in
+        let view = read.view
+        var candidates: [String: String] = [:]
+        for event in events {
+            candidates[event.id.rawValue] = String(describing: view.candidate(room, event.id)?.state)
+        }
+        let presented = view.presented.map { row in
             "\(String(describing: try? row.row.identifier.parts.subject)) \(row.row.state) \(row.row.revision) \(String(describing: row.request?.text))"
         }
-        let counts = try await fixture.read { snapshot throws(StoreFailure) in try UnreadRead.counts(of: room, account: LedgerFixture.me, in: snapshot) }
-        guard case .counted(let totals) = counts else {
+        guard case .counted(let totals)? = read.counts.first else {
             return Observed(candidates: candidates, presented: presented, counts: [])
         }
         return Observed(candidates: candidates, presented: presented, counts: [totals.total.notify.value, totals.total.highlight.value])

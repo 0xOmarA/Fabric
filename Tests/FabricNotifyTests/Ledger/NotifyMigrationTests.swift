@@ -25,7 +25,7 @@ struct NotifyMigrationTests {
         // Act
         let lease = try await FileLeaseAcquirer(modules: current).acquire(old, as: .app, wait: .immediate)
         let writer = try FencedWriter(store: old, lease: lease, registry: .empty, sealing: FixtureKeys(), feed: ChangeFeed())
-        let now = ContinuousClock.now
+        let now = fresh.instants.now
         let outcome = try await writer.runPendingMigrations(current, trace: TraceID.random(), context: CommitContext(attention: .none, now: now, receivedAt: now))
         await writer.release()
         let migrated = try await Self.objects(of: old, modules: current)

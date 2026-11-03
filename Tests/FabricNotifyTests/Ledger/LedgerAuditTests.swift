@@ -35,7 +35,7 @@ struct LedgerAuditTests {
         // Act
         let report = try await audit.audit([.room(Self.room)])
         let damaged = report.mismatches.filter { $0.projection == NotificationLedger.name }
-        _ = try await audit.repair(report, writer: fixture.writer, context: CommitContext(attention: .none, now: .now, receivedAt: .now), trace: .random())
+        _ = try await audit.repair(report, writer: fixture.writer, context: CommitContext(attention: .none, now: fixture.instants.now, receivedAt: fixture.instants.now), trace: .random())
         let repaired = try await Self.ledgerMismatches(audit)
         let restored = try await fixture.candidate(Self.room, try EventId("$b"))
 
