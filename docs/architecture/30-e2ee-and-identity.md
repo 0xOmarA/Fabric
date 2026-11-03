@@ -1753,7 +1753,8 @@ after each commit that changes trust inputs or account data and evaluates this
 item (and, once it is done or declined, `heldVerificationsSigned`, below; no
 other item's work restarts) when that records
 something: while no master key is published the evaluation starts the silent
-`bootstrapCrossSigning` (or finds it running), and once this device reads back
+`bootstrapCrossSigning` once this device's keys are published (below), or finds
+it running, and once this device reads back
 as verified by the new identity it marks the item done. An identity that has
 not verified this device waits for the verification prompt (`awaitingUser`,
 recorded at the next acquisition); the user's deferral is recorded as
