@@ -97,10 +97,6 @@ Tests/FabricIntegrationTests/Guests/GuestTombstoneIntegrationTests.swift:GuestTo
 Tests/FabricIntegrationTests/Guests/GuestUpgradeElsewhereIntegrationTests.swift:GuestUpgradeElsewhereIntegrationTests  # I-GUEST: per-test time limit; the watchdog is the hang guard
 Tests/FabricIntegrationTests/Guests/GuestUpgradeIntegrationTests.swift:GuestUpgradeIntegrationTests  # I-GUEST: per-test time limit; the watchdog is the hang guard
 Tests/FabricIntegrationTests/Guests/GuestWordingIntegrationTests.swift:GuestWordingIntegrationTests  # I-GUEST: per-test time limit; the watchdog is the hang guard
-Tests/FabricIntegrationTests/Harness/FootprintChild.swift:MallocSpaceEfficient  # LK-STREAMING: allocator mode of a footprint reading
-Tests/FabricIntegrationTests/Harness/FootprintChildTests.swift:MallocSpaceEfficient  # I-HARNESS: allocator mode of a footprint reading
-Tests/FabricIntegrationTests/Harness/FootprintChildTests.swift:childReportsTheAllocatorModeItWasLaunchedIn  # I-HARNESS: per-test time limit; the watchdog is the hang guard
-Tests/FabricIntegrationTests/Harness/FootprintChildTests.swift:workloadIsMeasuredInAProcessOfItsOwn  # I-HARNESS: per-test time limit; the watchdog is the hang guard
 Tests/FabricIntegrationTests/Harness/ProcessFootprintTests.swift:lifetimeMaximumKeepsAPeakThatWasFreedAgain  # I-HARNESS: per-test time limit; the watchdog is the hang guard
 Tests/FabricIntegrationTests/Harness/ProxyProfileTests.swift:FABRIC_PROXY_PROFILE  # I-HARNESS: proxy profile sweep
 Tests/FabricIntegrationTests/Harness/ScenarioAuditTests.swift:engineScenarioEndingWithAQueuedRecountLeavesThoseCountsToTheRecount  # I-HARNESS: per-test time limit; the watchdog is the hang guard
@@ -247,7 +243,6 @@ Tests/FabricInteropTests/Encryption/EncryptionServiceInteropTests.swift:encryptW
 Tests/FabricInteropTests/Encryption/EncryptionServiceInteropTests.swift:everyContentTypeUsesTheSameDecision  # I-SEND-DOCS: per-test time limit; the watchdog is the hang guard
 Tests/FabricInteropTests/Encryption/EncryptionServiceInteropTests.swift:retiringMarkRefusesPreparedSessionWhateverTheTrigger  # I-SEND-DOCS: per-test time limit; the watchdog is the hang guard
 Tests/FabricInteropTests/IdentityGate/BootChangeContainmentInteropTests.swift:bootChangeRetiresSessionOfSendPreparedBeforeSnapshot  # I-SEND-DOCS: per-test time limit; the watchdog is the hang guard
-Tests/FabricNetTests/SessionDeliveryFootprintTests.swift:discontiguousDeliveriesAreWrittenWithoutJoining  # LK-STREAMING: per-test time limit; the watchdog is the hang guard
 Tests/FabricSystemTests/AgentRole/AgentAllocatorModeTests.swift:MallocSpaceEfficient  # S-REAL-PROCESS: allocator mode of a footprint reading
 Tests/FabricSystemTests/AgentRole/AgentAllocatorModeTests.swift:freedMemoryLeavesTheFootprintOnlyInTheSpaceEfficientMode  # S-REAL-PROCESS: per-test time limit; the watchdog is the hang guard
 Tests/FabricSystemTests/Backbone/CommandKindsSystemTests.swift:unknownCommandKindWaitsInInboxAndRunsAfterUpdate  # S-PORT-REST: per-test time limit; the watchdog is the hang guard
