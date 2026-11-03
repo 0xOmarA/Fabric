@@ -134,19 +134,22 @@ package enum FileInputSource: Sendable, Hashable {
 /// properties. The catalog refuses one in a class that takes no files; step 11 takes in each.
 enum FileFields {
     /// `FileInput`'s properties, which identify its schema whatever documentation the field adds.
-    private static let properties: JSONValue? = {
-        guard case .object(let object) = FileInput.schema.value else {
+    private static let properties: JSONValue? = members(of: FileInput.schema.value)
+
+    /// The `properties` member of a schema object, or `nil` for any other value.
+    private static func members(of schema: JSONValue) -> JSONValue? {
+        guard case .object(let fields) = schema else {
             return nil
         }
-        return object["properties"]
-    }()
+        return fields["properties"]
+    }
 
     /// Whether `field` holds a `FileInput`.
     static func isFileInput(_ field: FieldDescriptor) -> Bool {
-        guard case .object(let object) = field.schema.value, let properties else {
+        guard let properties, let declared = members(of: field.schema.value) else {
             return false
         }
-        return object["properties"] == properties
+        return declared == properties
     }
 
     /// The `FileInput` values of `arguments`, the call's arguments object, for the fields `fields` names, read straight
