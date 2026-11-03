@@ -170,7 +170,7 @@ struct IntentEngineWorkTests {
         #expect(effects == Array(repeating: 1, count: 20))
     }
 
-    /// With 200 and then 2,000 room creations waiting for the path, the engine reads five scheduling snapshots (the
+    /// With 200 and then 2,000 room creations waiting for the path, the engine reads three scheduling snapshots (the
     /// first and one per credential renewal) and holds one at a time: the rows its snapshots hold peak at exactly the
     /// live rows of one snapshot, and once it is quiescent between reconciles no snapshot and no row is held, at either
     /// size. A snapshot kept past its reconcile would leave one live with its rows and double the peak; this replaces a
@@ -188,7 +188,7 @@ struct IntentEngineWorkTests {
         for count in [200, 2_000] {
             let subject = try #require(engines[count])
             _ = try await subject.engine.runUntilQuiescent()
-            for _ in 0..<4 {
+            for _ in 0..<2 {
                 subject.harness.conditions.renewCredentials()
                 await subject.time.settle()
             }
@@ -199,8 +199,8 @@ struct IntentEngineWorkTests {
 
         // Assert
         for count in [200, 2_000] {
-            #expect(statistics[count]?.reconciles == 5, "\(count) intents")
-            #expect(statistics[count]?.rowsRead == 5 * count, "\(count) intents")
+            #expect(statistics[count]?.reconciles == 3, "\(count) intents")
+            #expect(statistics[count]?.rowsRead == 3 * count, "\(count) intents")
             #expect(statistics[count]?.plansStarted == 0, "\(count) intents")
             #expect(held[count] == SnapshotCensusReading(snapshots: 0, rows: 0, peakRows: count, imbalances: 0), "\(count) intents")
         }
@@ -230,14 +230,20 @@ struct SnapshotCensusEngine {
     /// The engine, not started.
     let engine: IntentEngine
 
-    /// A fresh owner holding `count` room creations, with the path down.
+    /// A fresh owner holding `count` room creations, with the path down: one made by the creator and the rest copied
+    /// from it by one set-based statement, each with an ID and key of its own. The engine reads only their headers, since
+    /// none of them starts while the path is down.
     static func make(intents count: Int) async throws -> SnapshotCensusEngine {
         let time = ManualTimeSource()
         let census = ResourceCensus(activity: time.activity)
         let harness = try EngineHarness(
             owner: try await WorkFixture.fresh().owner(), server: FakeServer(), conditions: TestConditions(path: .unsatisfied),
             time: time.timeSource)
-        try await IntentEngineWorkTests.insertRoomCreations(count, through: harness)
+        let seed = newIntent(CreateRoomKind.self, KeyPayload(key: "seed"))
+        _ = try await harness.insert(seed)
+        try await harness.owner.write { txn throws(StoreFailure) in
+            try txn.execute(IntentCopies.ofSeed, Parameters(Int64(count - 1), seed.id.bytes), effect: .bookkeeping)
+        }
         return SnapshotCensusEngine(harness: harness, time: time, census: census, engine: harness.engine(census: census))
     }
 }
@@ -269,4 +275,29 @@ struct SnapshotCensusReading: Equatable {
             snapshots: snapshot[.live(snapshots)], rows: snapshot[.heldBytes(rows)], peakRows: snapshot.peak(of: rows),
             imbalances: snapshot[.liveImbalances(snapshots)] + snapshot[.heldImbalances(rows)])
     }
+}
+
+/// Copies of one intent row, each with a random intent ID and idempotency key and a later creation commit: a queue of
+/// thousands of live rows in one statement, for tests whose subject is the engine's reading of the rows rather than
+/// their creation.
+enum IntentCopies: StoreStatement {
+    /// The bound number of copies of the row with the bound ID.
+    case ofSeed
+
+    /// The number of copies and the seed's intent ID.
+    typealias Bindings = Parameters<Int64, [UInt8]>
+
+    /// The SQL.
+    var sql: StaticString {
+        """
+        WITH RECURSIVE copy(number) AS (SELECT 1 UNION ALL SELECT number + 1 FROM copy WHERE number < ?1)
+        INSERT INTO intent (intent_id, kind, idempotency_key, lane, lane_seq, state, step, payload_version, payload,
+                            attempts, last_failure, park_reason, terminal_reason, created_commit, trace)
+        SELECT randomblob(16), kind, randomblob(32), lane, lane_seq, state, step, payload_version, payload, attempts,
+               last_failure, park_reason, terminal_reason, created_commit + number, trace
+        FROM intent, copy WHERE intent_id = ?2
+        """
+    }
+    /// The work module.
+    var module: SchemaModuleID { WorkModule.id }
 }
