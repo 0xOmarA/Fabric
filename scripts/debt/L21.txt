@@ -281,7 +281,6 @@ Tests/FabricSystemTests/Backbone/HostControlLoopSystemTests.swift:answeredContro
 Tests/FabricSystemTests/Backbone/IdentityCustodySystemTests.swift:deletedStoreNeverReusesDeviceIdentity  # S-PORT-REST: per-test time limit; the watchdog is the hang guard
 Tests/FabricSystemTests/Backbone/IdentityCustodySystemTests.swift:sameBootDirectoryRestoreIsRetiredBeforeAnyOutboundUseSystem  # S-PORT-REST: per-test time limit; the watchdog is the hang guard
 Tests/FabricSystemTests/Backbone/KeyDeliverySystemTests.swift:handoverDuringHeldClaimSendsDecryptableEvent  # CR-CRYPTO: per-test time limit; the watchdog is the hang guard
-Tests/FabricSystemTests/Backbone/KeyDeliverySystemTests.swift:toDeviceBatchKilledMidwayLosesNoRoomKey  # CR-CRYPTO: per-test time limit; the watchdog is the hang guard
 Tests/FabricSystemTests/Backbone/ProxyOracleSystemTests.swift:keysFirstRewriteMovesTheNamedSectionsToTheFrontOfASyncBody  # S-PORT-REST: per-test time limit; the watchdog is the hang guard
 Tests/FabricSystemTests/Backbone/ProxyOracleSystemTests.swift:throttledBodyCutByItsClientLogsOnlyTheBytesSent  # S-PORT-REST: per-test time limit; the watchdog is the hang guard
 Tests/FabricSystemTests/Backbone/QuietStopTests.swift:holderIsFrozenOnlyAfterItReleasesTheWriteLock  # S-REAL-PROCESS: per-test time limit; the watchdog is the hang guard
@@ -298,7 +297,6 @@ Tests/FabricSystemTests/EI/IdentityOperationSystemTests.swift:resetWithServerOnl
 Tests/FabricSystemTests/EI/IdentityOperationSystemTests.swift:simultaneousBackupEnableYieldsOneVersion  # CR-LIFECYCLE: per-test time limit; the watchdog is the hang guard
 Tests/FabricSystemTests/Guests/GuestRemovalSystemTests.swift:aKillBetweenTheWipeAndTheLeavesResumesThemAtTheNextLaunchOfEitherRole  # CR-LIFECYCLE: per-test time limit; the watchdog is the hang guard
 Tests/FabricSystemTests/Guests/GuestUpgradeElsewhereSystemTests.swift:aNewDeviceReplacingARetiredGuestIsFinishedAtTheNextLaunch  # CR-LIFECYCLE: per-test time limit; the watchdog is the hang guard
-Tests/FabricSystemTests/Guests/GuestVerificationSystemTests.swift:upgradeKeepsTheUserIdDeviceRoomsAndHistory  # CR-LIFECYCLE: per-test time limit; the watchdog is the hang guard
 Tests/FabricSystemTests/Guests/GuestVerificationSystemTests.swift:upgradeOntoAnotherDeviceSignsTheGuestsVerifications  # CR-LIFECYCLE: per-test time limit; the watchdog is the hang guard
 Tests/FabricSystemTests/PN/AlertSystemTests.swift:agentOnlyKeyVerificationAndReplyVisibleInAppWithoutRestart  # S-IDLE-RESIDUE: per-test time limit; the watchdog is the hang guard
 Tests/FabricSystemTests/PN/AlertSystemTests.swift:blockedNotificationReplyRaisesNotSentAlert  # S-IDLE-RESIDUE: per-test time limit; the watchdog is the hang guard

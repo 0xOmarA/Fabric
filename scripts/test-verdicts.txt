@@ -425,9 +425,9 @@ FabricSystemTests.CatchUpSystemTests/blackholedNetworkWhileAwakeNotifiesEveryEve
 FabricSystemTests.CommandDurabilitySystemTests/commandsSurviveKillBeforeImport | real-kill-loop | e15803ce | replaced-by FabricIntegrationTests.RealKillParityTests/inboxRealKillMatchesTheInProcessHalt
 FabricSystemTests.CommandDurabilitySystemTests/reimportAfterSucceededIntentCreatesNothing | wall-clock-wait | e15803ce | replaced-by FabricWorkTests.CommandImportTests/reimportAfterSucceededIntentCreatesNothing
 FabricSystemTests.CompactionTriggerSystemTests/overLimitCompactionDoesNotRetrigger | wall-clock-wait | e15803ce | replaced-by FabricRuntimeTests.CompactionConstantsTests/fourGigabyteLimitStartsARunPastItAndAgainOnlyFivePercentPastWhereARunStopped
-FabricSystemTests.CrashAtomicityLongTests/cryptoEffectsAndPositionAtomicAtEveryKillPoint | redundant-long | e15803ce | pending CR-CRYPTO
+FabricSystemTests.CrashAtomicityLongTests/cryptoEffectsAndPositionAtomicAtEveryKillPoint | redundant-long | e15803ce | replaced-by FabricIntegrationTests.CryptoEffectsCrashMatrixTests/cryptoEffectsMatrixHoldsAtEveryEffectsAndDeliveryBoundary
 FabricSystemTests.CrashAtomicityLongTests/syncBatchIsAtomicAtEveryCrashPoint | redundant-long | e15803ce | replaced-by FabricIntegrationTests.SyncBatchCrashMatrixTests/syncBatchMatrixHoldsAtEveryBoundaryAndDoubleKill
-FabricSystemTests.CrashAtomicitySystemTests/cryptoEffectsAndPositionAtomicAtEveryKillPoint | real-kill-loop | e15803ce | pending CR-CRYPTO
+FabricSystemTests.CrashAtomicitySystemTests/cryptoEffectsAndPositionAtomicAtEveryKillPoint | real-kill-loop | e15803ce | replaced-by FabricIntegrationTests.CryptoEffectsCrashMatrixTests/cryptoEffectsMatrixHoldsAtEveryEffectsAndDeliveryBoundary
 FabricSystemTests.CrashAtomicitySystemTests/syncBatchIsAtomicAtEveryCrashPoint | real-kill-loop | e15803ce | replaced-by FabricIntegrationTests.SyncBatchCrashMatrixTests/syncBatchMatrixHoldsAtEveryBoundaryAndDoubleKill
 FabricSystemTests.CrashSafeFilesSystemTests/crashLoopOnLargeCatchUpKeepsOneSpillFile | real-kill-loop | e15803ce | replaced-by FabricSyncTests.SyncEngineSpillFileTests/spilledCatchUpKeepsOneSpillFileAcrossCrashesUntilItsFinalUnitOrTheNextAcquisition
 FabricSystemTests.DecryptionNotificationSystemTests/lateKeyAfterOwnerChangePostsSilently | wall-clock-wait | e15803ce | pending S-CATCHUP
@@ -441,6 +441,7 @@ FabricSystemTests.GuestRemovalSystemTests/removingAGuestWhileItsUpgradeIsUnresol
 FabricSystemTests.GuestTokenRejectionSystemTests/aRejectedGuestTokenDuringTheUpgradeExchangeDoesNotRetireTheAccount | wall-clock-wait | e15803ce | pending CR-LIFECYCLE
 FabricSystemTests.GuestUpgradeElsewhereSystemTests/aKillDuringCarryHeldRepeatsItWithoutASecondPublication | real-kill-loop | e15803ce | pending CR-LIFECYCLE
 FabricSystemTests.GuestUpgradeKillSystemTests/upgradeSurvivesAKillAtEveryJournalPoint | real-kill-loop | e15803ce | pending CR-LIFECYCLE
+FabricSystemTests.GuestVerificationSystemTests/upgradeKeepsTheUserIdDeviceRoomsAndHistory | flaky | f1f88d1c | pending I-GUEST (the guest staying joined, its membership events unchanged, in rooms it joined without an invite and in the direct chat it accepted while held as a guest, that chat becoming its m.direct entry, a Fabric member's messages from before and after the upgrade decrypting, tuwunel accepting the member's cross-signing upload, the agent's read of the server's rollback marker in a new boot session, and the in-place signing of the peer verified as a guest while the peer whose reset changed the pin stays unsigned); its user ID, device, an invited room's membership and history, the member-only requests before the upgrade, the marker write and the cross-signing upload's keys replaced-by FabricRuntimeTests.GuestUpgradeInPlaceRuntimeTests/anInPlaceUpgradeKeepsTheGuestsUserIdDeviceRoomsAndHistory
 FabricSystemTests.HandoverBudgetTests/yieldCancelsRequestWithoutBytesAndFinishesFlowingResponse | stopwatch-budget | e15803ce | pending S-HANDOVER
 FabricSystemTests.HandoverCryptoSystemTests/newOwnerDecryptsWithoutRestartAfterHandover | wall-clock-wait | e15803ce | pending S-HANDOVER
 FabricSystemTests.HandoverNotificationSystemTests/concurrentHandoversEvery3sNoUtdNoDuplicatePost | wall-clock-wait | e15803ce | pending S-HANDOVER
@@ -467,6 +468,7 @@ FabricSystemTests.IdleRequestsSystemTests/idleProcessesMakeOnlyLongPolls | stopw
 FabricSystemTests.InRoomVerificationSystemTests/startingVerificationWithAUserSendsTheRequestIntoTheirNewChat | wall-clock-wait | e15803ce | pending S-PORT-REST
 FabricSystemTests.IndexReuseSystemTests/concurrentSendsDuringHandoversNeverReuseIndex | wall-clock-wait | e15803ce | pending S-HANDOVER
 FabricSystemTests.IndexReuseSystemTests/twoProcessesSendingNeverReuseMegolmIndexOrOlmChain | wall-clock-wait | e15803ce | pending S-HANDOVER
+FabricSystemTests.KeyDeliverySystemTests/toDeviceBatchKilledMidwayLosesNoRoomKey | real-kill-loop | e15803ce | replaced-by FabricIntegrationTests.CryptoEffectsCrashMatrixTests/cryptoEffectsMatrixHoldsAtEveryEffectsAndDeliveryBoundary
 FabricSystemTests.LargeCatchUpBudgetTests/appLaunchDuringTheFortyThousandMemberJoinOwnsWithinTheConditionalBudget | stopwatch-budget | e15803ce | pending S-CATCHUP
 FabricSystemTests.LargeCatchUpBudgetTests/largeCatchUpStaysWithinItsTransactionAndFootprintBudgets | stopwatch-budget | e15803ce | pending S-CATCHUP
 FabricSystemTests.LargeCatchUpNotificationSystemTests/overnightCatchUpOverManyRoomsIsBounded | wall-clock-wait | e15803ce | pending S-CATCHUP

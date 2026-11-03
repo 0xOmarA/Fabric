@@ -115,16 +115,16 @@ package enum CrashMatrix {
             let shelf = ImageShelf(folder: try matrix.shelf("dry-run"))
             images = shelf
             second = try await dryRun(
-                scenario, step: .dryRun(2), in: matrix, imaging: Set(killed.map(\.point.name)), on: shelf, findings: &findings)
+                scenario, step: .dryRun(2), in: matrix, imaging: killed, on: shelf, findings: &findings)
         }
         guard first == second else {
             findings.append(.dryRunsDiffer(first: first.map(\.text), second: second.map(\.text)))
-            return CrashMatrixReport(boundaries: first, cases: cases, findings: findings)
+            return CrashMatrixReport(boundaries: first, cases: cases, findings: findings, imaged: images?.taken.map(\.boundary) ?? [])
         }
         findings += scenario.namedPoints.filter { !reached.contains($0) }.map(CrashMatrixFinding.namedPointNotReached)
         if let images {
             cases += try await imagedCases(scenario, at: killed, from: images, in: matrix, oracle: oracle, findings: &findings)
-            return CrashMatrixReport(boundaries: first, cases: cases, findings: findings)
+            return CrashMatrixReport(boundaries: first, cases: cases, findings: findings, imaged: images.taken.map(\.boundary))
         }
 
         for boundary in killed {
@@ -153,18 +153,20 @@ package enum CrashMatrix {
                 break
             }
         }
-        return CrashMatrixReport(boundaries: first, cases: cases, findings: findings)
+        return CrashMatrixReport(boundaries: first, cases: cases, findings: findings, imaged: [])
     }
 
     /// A dry run of the operation on a fresh clone of the seed: its boundaries, with its failure and faults recorded.
-    /// With a shelf, every reach of a point named in `imaging` copies the root onto it as a kill there would leave it.
+    /// With a shelf, the reach of each boundary in `imaging` (its name at its occurrence) copies the root onto it as a
+    /// kill there would leave it; no other boundary is imaged, so a case that selects a few boundaries copies and
+    /// compares the root only there (CR-CRYPTO).
     private static func dryRun<Scenario: CrashScenario>(
-        _ scenario: Scenario, step: CrashMatrixStep, in matrix: MatrixFolders<Scenario.Failure>, imaging: Set<String> = [], on shelf: ImageShelf? = nil,
+        _ scenario: Scenario, step: CrashMatrixStep, in matrix: MatrixFolders<Scenario.Failure>, imaging: [CrashBoundary] = [], on shelf: ImageShelf? = nil,
         findings: inout [CrashMatrixFinding]
     ) async throws(CrashMatrixFailure<Scenario.Failure>) -> [CrashBoundary] {
         let world = try matrix.freshWorld()
         let run = try await Self.run(world) { process throws(Scenario.Failure) in
-            shelf?.arm(imaging, match: .every, in: process)
+            shelf?.arm(at: imaging, in: process)
             try await scenario.operate(process)
         }
         findings += run.faults.map { .outOfScopeFault(step, $0) }
@@ -317,6 +319,10 @@ package struct CrashMatrixReport: Sendable {
     package let cases: [CrashMatrixCase]
     /// Everything that makes the matrix fail; empty when it holds.
     package let findings: [CrashMatrixFinding]
+    /// The boundaries at which the imaging dry run copied the root or found it unchanged since the last copy, in reach
+    /// order: exactly the selected ones (`CrashSurvivingState.underTheRoot`); none for a killing matrix. Each costs a
+    /// file-by-file comparison of the root and often a copy, so the count is the matrix's work.
+    package let imaged: [CrashBoundary]
 }
 
 /// One recovered state the oracle judges.
@@ -539,8 +545,9 @@ private struct MatrixFolders<Failure: Error> {
     }
 }
 
-/// The roots an imaging run copied, by boundary (CR-W13-65): the matrix arms an `observe` rule for the names it images,
-/// and each matching reach images the root on the reaching thread, sharing the last image when nothing was written
+/// The roots an imaging run copied, by boundary (CR-W13-65): the matrix arms an `observe` rule for each boundary it
+/// images (the dry run, the selected boundaries; a successor, the first boundary of each name), and each matching reach
+/// images the root on the reaching thread, sharing the last image when nothing was written
 /// since, otherwise copying the root into a new numbered folder.
 private final class ImageShelf: Sendable {
     /// Where the copies go.
@@ -554,14 +561,27 @@ private final class ImageShelf: Sendable {
     }
 
     /// Arms, in the incarnation of `process`, an `observe` rule per name in `names` that images the root at each reach
-    /// `match` selects. The rule holds the incarnation's storage world, not the process, so the scope that holds the
-    /// rule never holds itself.
+    /// `match` selects.
     func arm(_ names: Set<String>, match: CrashScopeMatch, in process: CrashProcess) {
+        for name in names.sorted() {
+            image(name, match: match, in: process)
+        }
+    }
+
+    /// Arms, in the incarnation of `process`, an `observe` rule per boundary of `boundaries` that images the root at that
+    /// boundary alone: its name at its occurrence.
+    func arm(at boundaries: [CrashBoundary], in process: CrashProcess) {
+        for boundary in boundaries {
+            image(boundary.point.name, match: .occurrence(boundary.occurrence), in: process)
+        }
+    }
+
+    /// Arms one `observe` rule imaging the root at the reaches of `name` that `match` selects. The rule holds the
+    /// incarnation's storage world, not the process, so the scope that holds the rule never holds itself.
+    private func image(_ name: String, match: CrashScopeMatch, in process: CrashProcess) {
         let storage = process.storage
         let root = process.incarnation.root
-        for name in names.sorted() {
-            process.arm(CrashScopeRule(name: name, match: match, action: .observe { [self] boundary in take(boundary, of: storage, root: root) }))
-        }
+        process.arm(CrashScopeRule(name: name, match: match, action: .observe { [self] boundary in take(boundary, of: storage, root: root) }))
     }
 
     /// The images taken, in reach order.
