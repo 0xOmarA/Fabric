@@ -18,10 +18,7 @@ struct SyncEngineEncryptionTests {
     /// next batch limited; Carol then sends her first message. After reconnecting, Alice's store holds Carol's join
     /// (state deltas are never lazy-loaded, so the member change survives the gap), tracks Carol, and decrypts her
     /// first message.
-    @Test(
-        .disabled(
-            if: HarnessEnvironment.current.profileSweep.runs(.lazyEverywhere),
-            "it counts the members the stream delivers, which a lazy server withholds; Fabric then fetches them on demand"))
+    @Test
     func carolJoinedDuringGapDecryptsFirstMessageAfterReconnect() async throws {
         try await EngineFixture.with { fixture in
             // Arrange
@@ -58,10 +55,7 @@ struct SyncEngineEncryptionTests {
     /// R1-P10 (receive side): a room joined through the stream has a complete member list (the join's state block
     /// carries `m.room.create`, D24); after a gap long enough to make the next batch limited, during which Dave
     /// joined, the member list is still complete and equals tuwunel's joined members.
-    @Test(
-        .disabled(
-            if: HarnessEnvironment.current.profileSweep.runs(.lazyEverywhere),
-            "it expects the stream's member list to stay complete, which a lazy server prevents; the list then reads partial"))
+    @Test
     func incrementalBatchAfterGapKeepsMemberCoverageComplete() async throws {
         try await EngineFixture.with { fixture in
             // Arrange
