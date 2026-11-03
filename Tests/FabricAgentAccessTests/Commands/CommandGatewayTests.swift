@@ -78,6 +78,103 @@ struct CommandGatewayTests {
         await world.finish()
     }
 
+    /// Two calls that race on one `client_request_id` with other arguments: the second reads the name as unknown, the
+    /// first's command commits before the second submits, and the inbox answers the second `alreadyPresent`. The second
+    /// is still `request_id_conflict`, never answered with the first's handle as its own success.
+    @Test func raceOnOneRequestIdWithOtherArgumentsIsAConflict() async throws {
+        // Arrange
+        let world = CommandWorld()
+        let server = try Self.server(world)
+        let first = try AccessWorld.call(
+            "probe_converse", #"{"account":"@alice:example.org","plan":"acts_converse","label":"a","client_request_id":"1","wait_seconds":0}"#)
+        let other = try AccessWorld.call(
+            "probe_converse", #"{"account":"@alice:example.org","plan":"acts_converse","label":"b","client_request_id":"1","wait_seconds":0}"#,
+            line: 2)
+        _ = await server.callTool(first, for: AccessWorld.peer())
+        world.alice.hideLookups(1)
+
+        // Act
+        let raced = await server.callTool(other, for: AccessWorld.peer())
+
+        // Assert
+        #expect(raced.errorCode == "request_id_conflict")
+        #expect(raced.handle == nil)
+        #expect(world.alice.submitted.count == 1)
+        await world.finish()
+    }
+
+    /// Two calls that race on one `client_request_id` with the same arguments are one request: the second, answered
+    /// `alreadyPresent` by the inbox, joins the first's operation.
+    @Test func raceOnOneRequestIdWithTheSameArgumentsJoinsTheFirstOperation() async throws {
+        // Arrange
+        let world = CommandWorld()
+        let server = try Self.server(world)
+        let arguments = #"{"account":"@alice:example.org","plan":"acts_converse","label":"a","client_request_id":"1","wait_seconds":0}"#
+        let original = await server.callTool(try AccessWorld.call("probe_converse", arguments), for: AccessWorld.peer())
+        world.alice.hideLookups(1)
+
+        // Act
+        let raced = await server.callTool(try AccessWorld.call("probe_converse", arguments, line: 2), for: AccessWorld.peer())
+
+        // Assert
+        #expect(raced.errorCode == nil)
+        #expect(raced.handle == original.handle)
+        #expect(world.alice.submitted.count == 1)
+        await world.finish()
+    }
+
+    /// A raced name whose record committed data does not show yet (the inbox holds it, the reads do not) cannot be
+    /// checked against the call's arguments, so the call is `busy`, never answered as the other call's operation.
+    @Test func raceWhoseRecordIsNotReadableYetIsBusy() async throws {
+        // Arrange
+        let world = CommandWorld()
+        let server = try Self.server(world)
+        let first = try AccessWorld.call(
+            "probe_converse", #"{"account":"@alice:example.org","plan":"acts_converse","label":"a","client_request_id":"1","wait_seconds":0}"#)
+        let other = try AccessWorld.call(
+            "probe_converse", #"{"account":"@alice:example.org","plan":"acts_converse","label":"b","client_request_id":"1","wait_seconds":0}"#,
+            line: 2)
+        _ = await server.callTool(first, for: AccessWorld.peer())
+        world.alice.hideLookups(2)
+
+        // Act
+        let raced = await server.callTool(other, for: AccessWorld.peer())
+
+        // Assert
+        #expect(raced.errorCode == "busy")
+        #expect(world.alice.submitted.count == 1)
+        await world.finish()
+    }
+
+    /// Two clients that reuse one `client_request_id` with the same arguments on one account and tool name two
+    /// commands: the name is bound to the client, so neither joins nor conflicts with the other's.
+    @Test func requestIdReusedByAnotherClientNamesAnotherCommand() async throws {
+        // Arrange
+        let world = CommandWorld()
+        let otherClient = ClientKey(sha256Digest: Array(repeating: 9, count: 32))
+        let other = AccessGrant(
+            client: otherClient, account: AccessWorld.aliceKey, user: AccessWorld.alice, scope: .readAndSend,
+            consentedClasses: Set(ActionClass.allCases), generation: 1)
+        let server = world.server(
+            try AccessCatalog { ConverseProbe.self },
+            standings: [
+                "approved": AccessWorld.sender,
+                "other": ApprovedClient(key: otherClient, grants: [other]).map(ClientStanding.approved) ?? .notApproved(otherClient),
+            ], facts: FixedFacts(accounts: [:], rooms: [:]))
+        let arguments = #"{"account":"@alice:example.org","plan":"acts_converse","label":"a","client_request_id":"1","wait_seconds":0}"#
+
+        // Act
+        let mine = await server.callTool(try AccessWorld.call("probe_converse", arguments), for: AccessWorld.peer())
+        let theirs = await server.callTool(try AccessWorld.call("probe_converse", arguments), for: AccessWorld.peer("other", connection: 2))
+
+        // Assert
+        #expect(mine.handle != nil)
+        #expect(theirs.handle != nil)
+        #expect(theirs.handle != mine.handle)
+        #expect(world.alice.submitted.count == 2)
+        await world.finish()
+    }
+
     /// A call without a `client_request_id` is named by the bridge's identity and its line: the same line again (a
     /// replay after a reconnect) joins its operation, and another line with the same arguments is a new one.
     @Test func callWithoutARequestIdIsNamedByItsLine() async throws {

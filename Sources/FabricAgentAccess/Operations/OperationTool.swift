@@ -81,15 +81,28 @@ package struct OperationDesk: Sendable {
     }
 
     /// The operation and the grant of its account: the index's account first, then every grant in order.
+    ///
+    /// The index is a hint that a recreated `agent.sqlite` may have lost (4.3), so an index that cannot be read only
+    /// means every account is searched. An account that does not hold the operation (`operation_not_found`, or
+    /// `account_not_found` for an account removed since, whose operations went with it) moves the search on. Any other
+    /// failure, an account whose store or keys cannot be read, is remembered and answered when no other account holds
+    /// the operation: a store failure is `account_unavailable`, never "not found" (10.3, backbone 5.5), so a model is
+    /// never told to submit again an operation that may exist.
     private func find(_ handle: OperationHandle) async throws(ToolError) -> FoundOperation {
         let indexed = try? await gateway.index.entry(of: handle.command)
         let candidates = grants.filter { $0.account == indexed?.account } + grants.filter { $0.account != indexed?.account }
+        var unreadable: ToolError?
         for grant in candidates {
-            if let record = try? await gateway.operation(handle.command, account: grant.account, client: client) {
+            do throws(ToolError) {
+                let record = try await gateway.operation(handle.command, account: grant.account, client: client)
                 return FoundOperation(record: record, grant: grant)
+            } catch ToolError.operationNotFound, ToolError.accountNotFound {
+                continue
+            } catch {
+                unreadable = unreadable ?? error
             }
         }
-        throw .operationNotFound
+        throw unreadable ?? .operationNotFound
     }
 
     /// The report of `record`, rebuilt by the tool its origin names.

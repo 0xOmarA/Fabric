@@ -58,6 +58,11 @@ final class MemoryOperations: AccountOperations {
         var waiters: [CountWaiter] = []
         /// Whether `endWaits()` was called: every later wait returns at once.
         var waitsEnded = false
+        /// How many of the next lookups read `.unknown` whatever the records hold, as a lookup that ran before another
+        /// call's submission committed would.
+        var hiddenLookups = 0
+        /// A failure every lookup answers, when set.
+        var lookupFailure: StoreFailure?
     }
 
     /// One waiter for a count.
@@ -113,10 +118,20 @@ final class MemoryOperations: AccountOperations {
         return try outcome.get()
     }
 
-    /// The record of `id`.
+    /// The record of `id`; `.unknown` while lookups are hidden, the failure while lookups fail.
     func operation(_ id: CommandID) async throws(StoreFailure) -> OperationLookupResult {
         trace.record("lookup")
-        return state.withLock { $0.records[id] }.map(OperationLookupResult.found) ?? .unknown
+        let outcome: Result<OperationLookupResult, StoreFailure> = state.withLock { state in
+            if let failure = state.lookupFailure {
+                return .failure(failure)
+            }
+            if state.hiddenLookups > 0 {
+                state.hiddenLookups -= 1
+                return .success(.unknown)
+            }
+            return .success(state.records[id].map(OperationLookupResult.found) ?? .unknown)
+        }
+        return try outcome.get()
     }
 
     /// The sender the store knows.
@@ -213,6 +228,17 @@ final class MemoryOperations: AccountOperations {
     /// Makes the store know `sender` sent `event`.
     func setSender(_ sender: UserId, of event: EventId) {
         state.withLock { $0.senders[event] = sender }
+    }
+
+    /// Makes the next `count` lookups read `.unknown`, as if another call's submission of the same name committed just
+    /// after each of them read.
+    func hideLookups(_ count: Int) {
+        state.withLock { $0.hiddenLookups = count }
+    }
+
+    /// Makes every lookup fail with `failure`, as an account whose store cannot be read.
+    func failLookups(with failure: StoreFailure) {
+        state.withLock { $0.lookupFailure = failure }
     }
 
     /// Makes every submission fail with `failure`.

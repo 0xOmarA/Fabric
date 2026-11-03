@@ -15,7 +15,8 @@ import Testing
 
 /// AA-T10 `dispatcherRunsItsStepsInOrder` for what W12.7b builds (agent access 5.9): the recording doubles see the
 /// steps of a call in order (the account fact of step 9, the room of step 10, the assertion of step 12, the body of
-/// step 13, the index row, submission and follow-up of step 14, the assertion's end after the answer), and a refusal
+/// step 13, the index row and submission of step 14, the assertion's end before the follow-up, which holds none, and
+/// the assertion again around the report), and a refusal
 /// at each step leaves every later step unrun; a refusal at step 6 or 7 has read no account fact.
 @Suite(.scratchDirectory)
 struct DispatchOrderTests {
@@ -35,7 +36,7 @@ struct DispatchOrderTests {
 
     /// A call that passes every step runs them in order: the offering's fact (step 8, the call names no account), the
     /// account gate's fact, the room, the assertion, the plan, the gateway's lookup of the command's name, the index row,
-    /// the submission, the follow-up, and the assertion's end.
+    /// the submission, the assertion's end, the follow-up, and the assertion again around the report.
     @Test func callThatPassesRunsEveryStepInOrder() async throws {
         // Arrange
         let world = CommandWorld()
@@ -51,7 +52,7 @@ struct DispatchOrderTests {
         #expect(
             world.trace.all == [
                 "facts @alice:example.org", "facts @alice:example.org", "room", "begin agentAccessCall", "body", "lookup", "index ordered_probe",
-                "submit test.probe", "lookup", "end agentAccessCall",
+                "submit test.probe", "end agentAccessCall", "lookup", "begin agentAccessCall", "end agentAccessCall",
             ])
         await world.finish()
     }
@@ -201,5 +202,36 @@ struct DispatchOrderTests {
         // Assert
         #expect(afterWait == [])
         #expect(afterRead == ["begin agentAccessCall", "end agentAccessCall"])
+    }
+
+    /// A command call whose follow-up waits on the change feed holds no activity assertion while it waits: the
+    /// assertion of its plan and submission has ended once the follow-up parks, and is taken again only for the
+    /// report after the settling commit (5.9 step 12, 12.2).
+    @Test func commandFollowUpWaitsWithNoActivityAssertionHeld() async throws {
+        // Arrange
+        let world = CommandWorld()
+        let server = world.server(try AccessCatalog { ConverseProbe.self }, standings: ["approved": AccessWorld.sender], facts: FixedFacts(accounts: [:], rooms: [:]))
+        let waiting = try AccessWorld.call("probe_converse", #"{"plan":"acts_converse","label":"a","wait_seconds":10}"#)
+        let call = world.time.activity.root("test.call") {
+            let outcome = await server.callTool(waiting, for: AccessWorld.peer())
+            world.alice.endWaits()
+            return outcome
+        }
+
+        // Act
+        await world.alice.subscribers(atLeast: 1)
+        await world.time.settle()
+        let whileWaiting = world.trace.all
+        let id = try #require(world.alice.submitted.first?.id)
+        world.alice.set(id, status: .succeeded(RegisteredSuccess(kind: ProbeCommand.kind, success: ProbeSuccess(label: "sent"))))
+        let outcome = await call.value
+
+        // Assert
+        #expect(whileWaiting.filter { $0.hasPrefix("begin") }.count == 1)
+        #expect(whileWaiting.filter { $0.hasPrefix("end") }.count == 1)
+        #expect(outcome.state == "succeeded")
+        #expect(world.trace.entries(startingWith: "begin").count == 2)
+        #expect(world.trace.entries(startingWith: "end").count == 2)
+        await world.finish()
     }
 }

@@ -14,8 +14,9 @@ internal import os
 /// and a `.cancellation` value, are refused in any plan, as `internal_fault` with nothing stored or submitted); take
 /// the extra charges; name the command (`client_request_id` or the line) and digest the arguments; answer an existing
 /// command of that name with its report when its digest matches, else `request_id_conflict`; write the
-/// `access_operation` row, then submit with the `.agentAccess` origin; follow the status on the account's change feed
-/// up to `wait_seconds`.
+/// `access_operation` row, then submit with the `.agentAccess` origin (a name the inbox already holds is checked
+/// against the record there, as a lookup would have); then, once the call's activity assertion has ended, follow the
+/// status on the account's change feed up to `wait_seconds`.
 ///
 /// The cancel route (4.2 rule 5) runs none of the class checks and needs no step: for the caller's own operation it
 /// submits `work.withdrawCommand` while the command is only in the inbox, the kind's cancel value once it is imported,
@@ -48,9 +49,16 @@ package struct CommandGateway: Sendable {
         self.cancels = cancels
     }
 
-    /// Step 14 for a `.submit` plan: checks, names, records, submits and follows `prepared`, answering the command's
-    /// record as the follow-up last read it.
-    func submit(_ prepared: PreparedCommand, charges: [AccessRateClass], call: CommandCall) async throws(ToolError) -> OperationRecord {
+    /// Step 14 for a `.submit` plan, up to the submission: checks, names, records and submits `prepared`, answering the
+    /// command to follow. The follow-up is a separate step (`follow(_:)`) so the call's activity assertion ends before
+    /// it waits (5.9 step 12, 12.2).
+    ///
+    /// A name another call already used is answered with its operation only when its origin (client, tool and digest)
+    /// is this call's own, else `request_id_conflict`. That holds for a call that races another with the same name
+    /// too: when both read the name as unknown, the inbox keeps the first and answers the second `alreadyPresent`, and
+    /// the second is then checked against the record the first wrote, so a second, different request is never
+    /// reported as the first one's success (6.3).
+    func submit(_ prepared: PreparedCommand, charges: [AccessRateClass], call: CommandCall) async throws(ToolError) -> StartedCommand {
         let account = try await operations.operations(for: call.grant.account)
         try await checkPlanClass(prepared, call: call, account: account)
         for charge in charges {
@@ -63,10 +71,7 @@ package struct CommandGateway: Sendable {
         let origin = try origin(of: call)
         switch try await lookup(id, on: account) {
         case .found(let existing):
-            guard existing.origin == .agentAccess(origin) else {
-                throw .requestIdConflict
-            }
-            return try await follow(existing, on: account, for: call.wait)
+            return try Self.joining(existing, origin: origin, on: account, wait: call.wait)
         case .unknown:
             break
         }
@@ -74,13 +79,48 @@ package struct CommandGateway: Sendable {
         let command = Command(
             id: id, kind: prepared.kind, payloadVersion: prepared.payloadVersion, lane: prepared.lane, origin: .agentAccess(origin),
             payload: prepared.payload, trace: TraceID.random())
+        let receipt: CommandReceipt
         do {
-            _ = try await account.submit(command)
+            receipt = try await account.submit(command)
         } catch {
             throw ToolError(submitting: error)
         }
-        let submitted = OperationRecord(command: id, kind: prepared.kind, origin: .agentAccess(origin), payload: prepared.payload, status: .queued)
-        return try await follow(submitted, on: account, for: call.wait)
+        switch receipt.placement {
+        case .appended:
+            let submitted = OperationRecord(command: id, kind: prepared.kind, origin: .agentAccess(origin), payload: prepared.payload, status: .queued)
+            return StartedCommand(record: submitted, account: account, wait: call.wait)
+        case .alreadyPresent:
+            return try await raced(id, origin: origin, on: account, wait: call.wait)
+        }
+    }
+
+    /// Follows `started` on its account's change feed until its status is final or needs the user, or its wait passes
+    /// on the injected clock; never polls (6.3). It holds no activity assertion: it is a wait.
+    func follow(_ started: StartedCommand) async throws(ToolError) -> OperationRecord {
+        try await follow(started.record, on: started.account, for: started.wait)
+    }
+
+    /// A command another call submitted under this call's name between this call's lookup and its submission: the
+    /// record that call wrote decides, as a lookup that had found it would have. A name the inbox holds but committed
+    /// data does not show yet (the row imported and its intent not yet committed) cannot be checked now, so it is
+    /// `busy`; the retry, under the same name, finds the record and is checked then.
+    private func raced(_ id: CommandID, origin: AgentAccessOrigin, on account: any AccountOperations, wait: Duration) async throws(ToolError) -> StartedCommand {
+        switch try await lookup(id, on: account) {
+        case .found(let existing):
+            return try Self.joining(existing, origin: origin, on: account, wait: wait)
+        case .unknown:
+            throw .busy(retryAfter: .seconds(1))
+        }
+    }
+
+    /// The existing operation `existing` when its origin is the call's own, else `request_id_conflict` (6.3).
+    private static func joining(
+        _ existing: OperationRecord, origin: AgentAccessOrigin, on account: any AccountOperations, wait: Duration
+    ) throws(ToolError) -> StartedCommand {
+        guard existing.origin == .agentAccess(origin) else {
+            throw .requestIdConflict
+        }
+        return StartedCommand(record: existing, account: account, wait: wait)
     }
 
     /// A query body's submission (4.2 rule 6, step 13): a `local` value must be of a kind registered `.localOnly` and
@@ -306,6 +346,17 @@ struct CommandCall: Sendable {
     let digest: ArgumentDigest
     /// What names the command.
     let identity: CallIdentity
+    /// How long the follow-up may wait.
+    let wait: Duration
+}
+
+/// A command the gateway submitted, or the operation a retry joined, not yet followed: the follow-up runs after the
+/// call's activity assertion ends (5.9 step 12, 12.2).
+struct StartedCommand: Sendable {
+    /// The command as the submission or the lookup left it.
+    let record: OperationRecord
+    /// Its account's command side, whose change feed the follow-up waits on.
+    let account: any AccountOperations
     /// How long the follow-up may wait.
     let wait: Duration
 }

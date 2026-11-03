@@ -92,6 +92,57 @@ struct OperationToolTests {
         #expect(world.alice.submitted.count == 1)
     }
 
+    /// An account whose store cannot be read answers `account_unavailable` for reading and for cancelling an
+    /// operation on it, never `operation_not_found`, which would tell the model to submit it again; nothing is
+    /// submitted for the cancellation.
+    @Test func unreadableAccountIsUnavailableNeverNotFound() async throws {
+        // Arrange
+        let world = CommandWorld()
+        let server = try Self.server(world)
+        let handle = try await Self.submitProbe(server)
+        world.alice.failLookups(with: .io(code: 10))
+
+        // Act
+        let codes = [
+            await server.callTool(try AccessWorld.call("get_operation", Self.naming(handle)), for: AccessWorld.peer()).errorCode,
+            await server.callTool(try AccessWorld.call("cancel_operation", Self.naming(handle)), for: AccessWorld.peer()).errorCode,
+        ]
+
+        // Assert
+        #expect(codes == ["account_unavailable", "account_unavailable"])
+        #expect(world.alice.submitted.count == 1)
+        await world.finish()
+    }
+
+    /// With the index row gone, an unreadable account earlier in grant order does not hide an operation another
+    /// account holds: the search moves past it and finds the operation there.
+    @Test func unreadableAccountDoesNotHideAnOperationOnAnother() async throws {
+        // Arrange
+        let world = CommandWorld()
+        let both = AccessWorld.approved([
+            AccessWorld.grant(AccessWorld.alice, key: AccessWorld.aliceKey, scope: .readAndSend),
+            AccessWorld.grant(AccessWorld.aliceWork, key: AccessWorld.aliceWorkKey, scope: .readAndSend),
+        ])
+        let server = world.server(
+            try AccessCatalog.production().adding(try AccessCatalog { ConverseProbe.self }), standings: ["approved": both],
+            facts: FixedFacts(accounts: [:], rooms: [:]))
+        let submitted = await server.callTool(
+            try AccessWorld.call("probe_converse", #"{"account":"@alice:work.example.org","plan":"acts_converse","label":"a","wait_seconds":0}"#),
+            for: AccessWorld.peer())
+        let handle = try #require(submitted.handle)
+        await world.index.clear()
+        world.alice.failLookups(with: .io(code: 10))
+
+        // Act
+        let found = await server.callTool(try AccessWorld.call("get_operation", Self.naming(handle)), for: AccessWorld.peer())
+
+        // Assert
+        #expect(found.errorCode == nil)
+        #expect(found.handle == handle)
+        #expect(found.state == "queued")
+        await world.finish()
+    }
+
     /// An operation waiting for the user answers a complete waiting report with its handle and
     /// `needs_you_in_fabric: true`; a failed one carries the mapped failure with the server's error code.
     @Test func needsUserAndFailedOperationsAnswerCompleteReports() async throws {

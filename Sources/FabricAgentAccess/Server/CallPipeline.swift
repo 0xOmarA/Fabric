@@ -55,7 +55,9 @@ enum CallPipeline {
     }
 
     /// Runs a command tool: the body's plan, then the gateway (step 14), then the report with the outcome rebuilt
-    /// from committed data.
+    /// from committed data. The activity assertion covers the plan and the submission, ends before the follow-up waits
+    /// on the change feed, and is taken again for the report's rebuild, so App Nap returns while the call waits (5.9
+    /// step 12, 12.2).
     static func command<Tool: CommandTool>(_ tool: Tool.Type, _ invocation: ToolInvocation) async -> ToolResultBody {
         await answer {
             () async throws(ToolError) -> ToolResultBody in
@@ -66,21 +68,35 @@ enum CallPipeline {
             let context = CommandContext(
                 reads: call.context.withoutRaised, drafts: CommandDrafts(),
                 interaction: Interaction(route: InteractionRoute(peer: invocation.peer, rendering: invocation.client.elicitation)))
-            let report = try await held(Tool.self, invocation) { () async throws(ToolError) -> Tool.Output in
+            // Step 12's signpost spans the call from here; its assertion only the parts that run.
+            let signpost = Signposts.begin(.accessCall)
+            defer {
+                signpost.end()
+            }
+            let step = try await asserted(Tool.self, invocation) { () async throws(ToolError) -> CommandStep<Tool.Output> in
                 let plan = try await withinDeadline(Tool.self, invocation, account: grant) { () async throws(ToolError) -> CommandPlan<Tool.Outcome> in
                     try await Tool.plan(call.input, context)
                 }
                 switch plan {
                 case .alreadyDone(let outcome):
-                    return OperationReports.alreadyDone(tool: Tool.name, outcome: outcome)
+                    return .answered(OperationReports.alreadyDone(tool: Tool.name, outcome: outcome))
                 case .submit(let prepared, let charges):
                     let identity: CallIdentity = call.framework.clientRequestID.map(CallIdentity.request) ?? invocation.line
                     let wait = min(Duration.seconds(call.framework.waitSeconds), Tool.deadline.duration)
                     let commandCall = CommandCall(
                         client: invocation.client.key, grant: grant, tool: Tool.name, classes: Set([Tool.actionClass]).union(Tool.alsoActsIn),
                         digest: try CommandIdentity.digest(of: Tool.Input.shape.encode(call.input)), identity: identity, wait: wait)
-                    let record = try await invocation.services.gateway.submit(prepared, charges: charges, call: commandCall)
-                    return try await reportOf(Tool.self, record, grant: grant, keys: invocation.services.gateway.keys)
+                    return .started(try await invocation.services.gateway.submit(prepared, charges: charges, call: commandCall))
+                }
+            }
+            let report: Tool.Output
+            switch step {
+            case .answered(let answered):
+                report = answered
+            case .started(let started):
+                let record = try await invocation.services.gateway.follow(started)
+                report = try await asserted(Tool.self, invocation) { () async throws(ToolError) -> Tool.Output in
+                    try await reportOf(Tool.self, record, grant: grant, keys: invocation.services.gateway.keys)
                 }
             }
             return try encode(Tool.Output.shape.encode(report))
@@ -192,8 +208,7 @@ enum CallPipeline {
         }
     }
 
-    /// Step 12's signpost (`access.call`) and activity assertion (never during a wait), held until `work` returns; a
-    /// command's assertion covers its plan, the gateway and the follow-up.
+    /// Step 12's signpost (`access.call`) and activity assertion (never during a wait), held until `work` returns.
     private static func held<Tool: AccessTool, Result: Sendable>(
         _ tool: Tool.Type, _ invocation: ToolInvocation, _ work: () async throws(ToolError) -> Result
     ) async throws(ToolError) -> Result {
@@ -201,6 +216,14 @@ enum CallPipeline {
         defer {
             signpost.end()
         }
+        return try await asserted(Tool.self, invocation, work)
+    }
+
+    /// Step 12's activity assertion, held while `work` runs: none for a tool whose effect waits, and none while a
+    /// command's follow-up waits, which runs outside it (5.9 step 12, 12.2).
+    private static func asserted<Tool: AccessTool, Result: Sendable>(
+        _ tool: Tool.Type, _ invocation: ToolInvocation, _ work: () async throws(ToolError) -> Result
+    ) async throws(ToolError) -> Result {
         let held: (any HeldActivity)? =
             switch Tool.effect {
             case .waits: nil
@@ -457,4 +480,13 @@ struct PageCursorState<Position: TokenState>: TokenState {
     func jsonValue() -> JSONValue {
         ["position": position.jsonValue(), "filters": .string(Base64URL.encode(Data(filters)))]
     }
+}
+
+/// Where a command call's asserted part left it: answered by its plan, or a command started that the follow-up waits
+/// on after the assertion ends.
+private enum CommandStep<Output: Sendable>: Sendable {
+    /// The plan answered `already_done`; nothing was submitted.
+    case answered(Output)
+    /// A command was submitted, or a retry joined its operation.
+    case started(StartedCommand)
 }
