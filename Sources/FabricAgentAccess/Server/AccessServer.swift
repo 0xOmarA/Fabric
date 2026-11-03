@@ -4,8 +4,8 @@ internal import FabricRuntime
 
 /// The agent-access server (agent access 2.1, 5.9): implements `MCPHandler` over a catalog, the grant directory, the
 /// gate facts and the rate limiter. It looks a connection's grants up from its measured principal at every request, so
-/// a revocation reaches the next request without the protocol layer knowing grants exist. Only
-/// `AgentAccess.compose` builds one in production (lint AA-L5).
+/// a revocation reaches the next request without the protocol layer knowing grants exist. No composition builds one
+/// yet: only the framework tests do, until `AgentAccess.compose` lands in W12.7e (CR-W12-102 (4)).
 package actor AccessServer: MCPHandler {
     /// The most requests in flight per connection, waits not counted (12.2).
     package static let maximumInFlightPerConnection = 8

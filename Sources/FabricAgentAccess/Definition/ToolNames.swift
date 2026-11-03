@@ -63,7 +63,8 @@ package struct ToolDeadline: Sendable, Hashable {
     package static let standard = ToolDeadline.seconds(20)
 }
 
-/// The latency budget the bench suite holds a tool to (agent access 14).
+/// A tool's latency class (agent access 14): the work AA-B5's count holds it to, and the target its reported figure
+/// is compared with.
 package enum LatencyClass: String, Sendable, Hashable, CaseIterable {
     /// A read of local stores.
     case storeRead

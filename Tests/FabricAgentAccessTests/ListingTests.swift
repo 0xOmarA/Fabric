@@ -85,6 +85,26 @@ struct ListingTests {
         #expect(Self.required(of: named) == ["account", "name"])
     }
 
+    /// A tool with no account gate needs no account fact, so an account whose facts cannot be read still offers it:
+    /// with facts for alice only, `name_length` is listed with `account` required and offering both alice and bob,
+    /// while `gated_room_read`, whose gate needs the facts, is offered on alice alone.
+    @Test func ungatedToolStaysListedOnAnAccountWhoseFactsCannotBeRead() async throws {
+        // Arrange
+        let server = AccessWorld.server(
+            try Self.catalog(), standing: AccessWorld.aliceAndBob,
+            facts: FixedFacts(accounts: [AccessWorld.aliceKey: AccessWorld.member()], rooms: [:]))
+
+        // Act
+        let listing = try await server.listTools(for: AccessWorld.peer(), page: ListPage(cursor: nil))
+        let named = listing.tools.first { $0.name == "name_length" }
+        let gated = listing.tools.first { $0.name == "gated_room_read" }
+
+        // Assert
+        #expect(Self.accountProperty(of: named)?["enum"] == ["@alice:example.org", "@bob:example.org"])
+        #expect(Self.required(of: named) == ["account", "name"])
+        #expect(Self.accountProperty(of: gated)?["enum"] == ["@alice:example.org"])
+    }
+
     /// Two connections of the same principal get identical listings, and a page cursor Fabric never gave is invalid.
     @Test func listingDependsOnThePrincipalAloneAndRefusesForeignCursors() async throws {
         // Arrange

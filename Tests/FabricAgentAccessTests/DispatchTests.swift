@@ -23,6 +23,7 @@ struct DispatchTests {
             NoArguments.self
             DisplayNameAccounts.self
             CheckedAccounts.self
+            GrantedAccounts.self
         }
     }
 
@@ -388,6 +389,25 @@ struct DispatchTests {
         #expect(narrowed.body?.structured == ["accounts": ["@alice:example.org"]])
         #expect(refused.errorCode == "not_supported")
         #expect(refused.errorMember("fact") == .string("capability:m.profile_fields"))
+    }
+
+    /// A tool with no account gate needs no account fact, so an account whose facts cannot be read still offers it:
+    /// with facts for alice only, a call naming bob runs on bob's grant, and a tool with no account field acts under
+    /// both accounts, bob's grant among them.
+    @Test func ungatedToolActsOnAnAccountWhoseFactsCannotBeRead() async throws {
+        // Arrange
+        let server = AccessWorld.server(
+            try Self.catalog(), standing: AccessWorld.aliceAndBob,
+            facts: FixedFacts(accounts: [AccessWorld.aliceKey: AccessWorld.member()], rooms: [:]))
+
+        // Act
+        let named = await server.callTool(
+            try AccessWorld.call("name_length", #"{"name":"Bob","account":"@bob:example.org"}"#), for: AccessWorld.peer())
+        let unnamed = await server.callTool(try AccessWorld.call("granted_accounts", "{}"), for: AccessWorld.peer())
+
+        // Assert
+        #expect(named.body?.structured == ["length": 3, "account": "@bob:example.org"])
+        #expect(unnamed.body?.structured == ["accounts": ["@alice:example.org", "@bob:example.org"]])
     }
 
     /// An account gate that applies only to some input is checked under every account a tool with no account field

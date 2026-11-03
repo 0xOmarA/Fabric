@@ -10,7 +10,7 @@ package actor AccessRateLimiter {
 
     /// The clock.
     private let time: TimeSource
-    /// Whether limits are lifted (`FabricHost --rate-limits lifted`, the throughput bench only).
+    /// Whether limits are lifted (`FabricHost --rate-limits lifted`, AA-B8's throughput count and report only).
     private let lifted: Bool
     /// Each client's buckets and when it last took.
     private var clients: [ClientKey: ClientBuckets] = [:]

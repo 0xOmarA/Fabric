@@ -138,6 +138,23 @@ enum DisplayNameAccounts: QueryTool {
     }
 }
 
+/// A tool with no account field and no gate: it needs no account fact, so it acts under every account whose grant holds
+/// its scope.
+enum GrantedAccounts: QueryTool {
+    typealias Input = NoArguments.Input
+    typealias Output = ActedAccounts
+    static let name: ToolName = "granted_accounts"
+    static let title: StaticString = "Granted Accounts"
+    static let description: ToolDescription = "Answers the accounts the call acted under, for the framework tests."
+    static let scope = ScopeRule<Input>.read
+    static let effect = ToolEffect.readsLocalState
+
+    /// The accounts.
+    static func run(_ input: Input, _ context: QueryContext) async throws(ToolError) -> Output {
+        Output(accounts: context.accounts.map { AccountRef($0.user) })
+    }
+}
+
 /// A tool with no account field whose display-name gate applies only when `checked` is true, so listing offers it on
 /// every account and the call checks the gate under each account it acts under.
 enum CheckedAccounts: QueryTool {

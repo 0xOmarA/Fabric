@@ -37,7 +37,8 @@ package protocol AccessTool: Sendable {
     static var rate: AccessRateClass { get }
     /// The longest the body may run; 20 seconds by default.
     static var deadline: ToolDeadline { get }
-    /// The bench's latency budget; defaults from the effect (14).
+    /// The latency class: the work AA-B5's count holds the tool to and the target of its reported figure; defaults
+    /// from the effect (14).
     static var latency: LatencyClass { get }
 }
 

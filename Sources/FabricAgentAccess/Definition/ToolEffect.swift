@@ -23,7 +23,7 @@ package enum ToolEffect: Sendable, Hashable {
         }
     }
 
-    /// The latency class a tool of this effect is benched in unless it names its own (14).
+    /// The latency class of a tool of this effect unless it names its own (14).
     package var defaultLatency: LatencyClass {
         switch self {
         case .readsLocalState, .reads: .storeRead

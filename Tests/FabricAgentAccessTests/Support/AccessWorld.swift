@@ -83,6 +83,10 @@ enum AccessWorld {
     static let aliceKey = try! AccountKey("11111111111111111111111111111111")
     /// Alice's second account key.
     static let aliceWorkKey = try! AccountKey("22222222222222222222222222222222")
+    /// Bob, another person signed in on the same Mac.
+    static let bob = try! UserId("@bob:example.org")
+    /// Bob's account key.
+    static let bobKey = try! AccountKey("33333333333333333333333333333333")
 
     /// A grant of `scope` on `user`'s account, consenting to every class `scope` offers.
     static func grant(_ user: UserId, key: AccountKey, scope: AccessScope) -> AccessGrant {
@@ -97,6 +101,9 @@ enum AccessWorld {
         }
         return .approved(client)
     }
+
+    /// One client approved Read Only on alice's first account and on bob's.
+    static let aliceAndBob = approved([grant(alice, key: aliceKey, scope: .read), grant(bob, key: bobKey, scope: .read)])
 
     /// A member's capabilities on a server advertising v1.16 with `capabilities`.
     static func member(_ capabilities: ServerCapabilities = ServerCapabilities()) -> AccountCapabilities {
