@@ -1,6 +1,6 @@
 import FabricAPI
 import FabricCore
-@testable import FabricHost
+@testable import FabricHostKit
 import FabricJSON
 import FabricNet
 import FabricRuntime
@@ -134,7 +134,7 @@ struct HostManualClockTests {
         // Act
         let taking = manual.activity.root("test.roleLock") { () -> RoleLockStart in
             do throws(HostStartFailure) {
-                try await HostProcess.takeRoleLock(.app, paths: paths, time: time).release()
+                try await HostMember.takeRoleLock(.app, paths: paths, time: time).release()
                 return .taken
             } catch .roleLockHeld {
                 return .refusedAsHeld

@@ -65,6 +65,9 @@ package struct RuntimeEnvironment: Sendable {
     package let deliveredList: DeliveredListMode
     /// Confirms a lock holder before escalation (app only).
     package let probe: any HolderProbe
+    /// Who this runtime is in lock holder records and the stores it creates or owns (backbone 3.1, 3.3): the process
+    /// itself in every role, a member identity of its own for each runtime of an in-process test host rig.
+    package let process: ProcessIdentity
     /// Which release's kinds and handlers every account registers: `current` in every composition root but
     /// `FabricHost`, which can stand in for the next release (BB-A30; CR-W10-3-1).
     package let registrations: RegistrationRelease
@@ -110,8 +113,9 @@ package struct RuntimeEnvironment: Sendable {
     /// An environment from its parts; `registrations` and `migrations` stay `current` unless a test host or a suite
     /// bundle chooses otherwise, `activity` and `safetyPasses` do nothing unless the agent's root supplies them,
     /// `boundaryYield` stays `atBoundaries` unless the test host ignores yields, the account set is read from
-    /// `registry` unless a test names another source, sync's jitter stays `random` unless a test fixes it, and receipts
-    /// are stamped with the machine's clock in `host`'s boot session unless a root on a manual clock names its own. `resources`
+    /// `registry` unless a test names another source, sync's jitter stays `random` unless a test fixes it, receipts
+    /// are stamped with the machine's clock in `host`'s boot session unless a root on a manual clock names its own, and
+    /// `process` is this process unless a test host rig names a member of its own. `resources`
     /// has no default: the root builds it over `time.activity` and hands the same census to the parts it builds first.
     package init(
         role: RuntimeRole, paths: FabricPaths, network: RuntimeNetwork, registry: AccountRegistry, credentials: CredentialStore,
@@ -123,7 +127,7 @@ package struct RuntimeEnvironment: Sendable {
         safetyPasses: any SafetyPassObserver = NoSafetyPassObserver(), migrations: DataMigrationSet = .current,
         boundaryYield: BoundaryYield = .atBoundaries, accountSet: AccountSetReading = .fromRegistry,
         creationRecoveries: any CreationRecoveryObserver = NoCreationRecoveryObserver(), syncJitter: SyncJitter = .random,
-        machine: MachineStamping = .hostBootSession, salvageChunk: SalvageChunkSize = .standard
+        machine: MachineStamping = .hostBootSession, process: ProcessIdentity = .current, salvageChunk: SalvageChunkSize = .standard
     ) {
         self.salvageChunk = salvageChunk
         self.role = role
@@ -147,6 +151,7 @@ package struct RuntimeEnvironment: Sendable {
         self.temporary = temporary
         self.deliveredList = deliveredList
         self.probe = probe
+        self.process = process
         self.resources = resources
         census = LeaseCensus(resources: resources)
         self.registrations = registrations

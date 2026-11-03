@@ -92,8 +92,14 @@ package struct ProcessInstanceID: Sendable, Hashable {
     /// The bytes.
     package let bytes: [UInt8]
 
-    /// The instance of this process, drawn once at first use.
+    /// The instance of this process, drawn once at first use: the instance of `ProcessIdentity.current`.
     package static let current = ProcessInstanceID(bytes: RandomBytes.sixteen())
+
+    /// A new instance, for a run that is not this process's own: each member of an in-process rig of test hosts is a
+    /// run of its own, so lock holder records tell the members apart as they tell processes apart.
+    package static func drawn() -> ProcessInstanceID {
+        ProcessInstanceID(bytes: RandomBytes.sixteen())
+    }
 
     /// Wraps sixteen bytes.
     private init(bytes: [UInt8]) {

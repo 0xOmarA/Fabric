@@ -11,7 +11,9 @@ use warnings;
 # The source targets that hold test-support code besides Tests/: the test-support libraries of Package.swift and
 # the test driver. FabricBench (the report-only benchmarks), FabricHost (the test host, whose control lines a report
 # reads) and FabricPlatformProbe (the opt-in platform probe) are executables of their own, not code a gating test
-# runs in its process.
+# runs in its process. FabricHostKit, the library FabricHost is built from, keeps the host's treatment: it is the
+# host's production-shaped composition (its `footprint` line is what report suites read), and the gating rules apply
+# to the tests that compose it in process (FabricHostTests, the system suites' rig).
 our @TEST_SUPPORT_TARGETS = qw(FabricTestScratch FabricTestScratchTesting FabricTestHarness FabricTestDoubles
     FabricTestTime FabricTestStore FabricTestServer FabricMCPTesting FabricTestDriver);
 my %TEST_SUPPORT = map { $_ => 1 } @TEST_SUPPORT_TARGETS;

@@ -48,7 +48,8 @@ struct HostProvisioner: Sendable {
         }
         let storeID: StoreID
         do {
-            storeID = try AccountStoreFile.create(store, modules: modules, creator: .host, census: environment.runtime.resources)
+            storeID = try AccountStoreFile.create(
+                store, modules: modules, creator: .host, process: environment.runtime.process, census: environment.runtime.resources)
         } catch {
             throw .hostFailure("store creation: \(error)")
         }
@@ -84,7 +85,7 @@ struct HostProvisioner: Sendable {
         }
         let writer: FencedWriter
         do {
-            let lease = try await FileLeaseAcquirer(modules: modules, census: environment.runtime.resources)
+            let lease = try await FileLeaseAcquirer(modules: modules, process: environment.runtime.process, census: environment.runtime.resources)
                 .acquire(store, as: .host, wait: .immediate)
             writer = try FencedWriter(
                 store: store, lease: lease, registry: .empty, sealing: environment.custodian.sealingKey(for: store.account),

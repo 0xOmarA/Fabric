@@ -23,7 +23,7 @@ our @ISLAND_FILES = (
     'Sources/FabricTestDriver/Accessibility/AccessibilityCalls.swift',
     'Sources/FabricTestDriver/Capture/CaptureColourIsland.swift',
     'Sources/FabricUI/Accessibility/AccessibilityNotificationIsland.swift',
-    'Sources/FabricHost/Environment/OwnFootprintIsland.swift',
+    'Sources/FabricHostKit/Environment/OwnFootprintIsland.swift',
     'Sources/FabricAppRole/Launch/OwnFootprintIsland.swift',
     'Sources/FabricTestHarness/Process/OwnFootprintIsland.swift',
     'Sources/FabricTestHarness/Process/KernelCallsIsland.swift',
