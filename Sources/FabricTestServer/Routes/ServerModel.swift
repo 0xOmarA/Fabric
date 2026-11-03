@@ -72,6 +72,15 @@ package final class ServerModel: Sendable {
         }
     }
 
+    /// A password login of `account`'s user on the same device (the login's `device_id`): the device keeps its keys and
+    /// gets a new token, and its old token is revoked, as a server answers a re-login of a device it lists. A test scripts
+    /// the `/login` answer with the result, since the model serves no `/login`.
+    package func signInAgain(_ account: ModelAccount) throws(ServerModelError) -> ModelAccount {
+        try makeAccount { state throws(ModelRefusal) in
+            state.addDevice(user: account.userId.rawValue, deviceId: account.deviceId.rawValue)
+        }
+    }
+
     /// Makes the `RequestSender` caller `key` act as `account`'s device.
     package func bind(_ key: AccountKey, to account: ModelAccount) {
         state.withLock {

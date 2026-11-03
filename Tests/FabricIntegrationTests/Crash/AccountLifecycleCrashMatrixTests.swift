@@ -1,0 +1,451 @@
+import FabricAPI
+import FabricAccount
+import FabricCore
+import FabricE2EE
+import FabricRuntime
+import FabricStore
+import FabricTestDoubles
+import FabricTestScratchTesting
+import FabricTestServer
+import FabricTestStore
+import FabricTestTime
+import Foundation
+import Testing
+
+/// The account lifecycle killed in process at every journal point (EI 1.9, 1.36; docs/TESTING.md rule 5; run-17
+/// CR-LIFECYCLE): the production `ProcessRuntime` of each simulated process over one data root of a `LifecycleMac`, whose
+/// Keychain, homeserver and clock outlive every kill, killed by a `halt` rule at the point and launched again on what the
+/// kill left. Every registry commit of every process is judged by the Mac's `RegistryLedger` (no two ownable rows of one
+/// user; no member row whose store still holds a guest's token).
+@Suite(.scratchDirectory)
+struct AccountLifecycleCrashMatrixTests {
+    /// A guest's upgrade killed at one point of its journal (EI 1.36 "Recovery"; the end table of the deleted
+    /// `GuestUpgradeKillSystemTests`): a guest signs in, its app owns it and starts the upgrade, which the server answers
+    /// in place or on another device, keeping or revoking the guest's token at the answer, and the app is killed at the
+    /// point (for `creation.afterBinding=fail` the creation fails once without a kill). The next launch ends where the table
+    /// says: the unchanged guest; a member on the guest's own device through the journal's recovery alone, or through
+    /// "Finish creating your account" once the recovery met the revoked token and made the guest
+    /// `softLoggedOut(.upgradeInterrupted)`; or the new device `active` with the guest `retired(.replacedAtUpgrade)`, its
+    /// sessions salvaged and its held values carried once. No commit ever shows two ownable rows of the user or a member
+    /// row whose store holds a guest token; no row is left `creating`, the launch's creation recovery resolves exactly the
+    /// rows the kill left `creating`, nothing but a guest replaced at the upgrade is retired, and an undone new device
+    /// leaves no row, Keychain item or files.
+    @Test(arguments: UpgradeKillPoint.table)
+    func upgradeMatrixEndsAsTheTableSaysAtEveryJournalPoint(_ point: UpgradeKillPoint) async throws {
+        // Arrange
+        let mac = try LifecycleMac(upgrade: point.run.serverAnswer)
+        let guest = try await GuestSeed.signIn(on: mac)
+
+        // Act
+        let round = try await UpgradeRound.run(point, guest: guest, on: mac)
+
+        // Assert
+        #expect(round.killedAt == point.killsAt)
+        #expect(round.ledgerViolations == [])
+        #expect(round.creatingAtEnd == [])
+        #expect(round.mismatchedAccess == [])
+        #expect(round.unexpectedlyRetired == [])
+        #expect(round.end == point.end)
+        #expect(round.resolvedAtLaunch == round.creatingAtKill)
+        #expect(point.interruption.admits(round.interruptedBeforeFinish))
+        #expect(round.salvaged == (point.end == .newDevice))
+        #expect(round.carried == (point.end == .newDevice ? [guest.key] : []))
+        #expect(round.undoneLeftovers == [])
+    }
+}
+
+/// Which upgrade path a run kills, with which treatment of the guest's token (the server's answer, `ServerModel`'s port of
+/// the proxy's emulation; tuwunel cannot upgrade a guest, EI T7).
+enum UpgradeKillRun: String, CaseIterable, Sendable {
+    /// In place, the guest's token kept as the full user's.
+    case inPlaceKept
+    /// In place, the guest's token revoked at the answer.
+    case inPlaceRevoked
+    /// On another device, the guest's token kept.
+    case anotherDeviceKept
+    /// On another device, the guest's token revoked at the answer.
+    case anotherDeviceRevoked
+
+    /// The server's answer.
+    var serverAnswer: FabricTestServer.GuestUpgrade {
+        switch self {
+        case .inPlaceKept: .inPlace(.kept)
+        case .inPlaceRevoked: .inPlace(.revokedAtAnswer)
+        case .anotherDeviceKept: .anotherDevice(.kept)
+        case .anotherDeviceRevoked: .anotherDevice(.revokedAtAnswer)
+        }
+    }
+
+    /// Whether the guest's token is revoked at the answer.
+    var revokes: Bool {
+        switch self {
+        case .inPlaceKept, .anotherDeviceKept: false
+        case .inPlaceRevoked, .anotherDeviceRevoked: true
+        }
+    }
+
+    /// Whether the server answers on another device.
+    var onAnotherDevice: Bool {
+        switch self {
+        case .inPlaceKept, .inPlaceRevoked: false
+        case .anotherDeviceKept, .anotherDeviceRevoked: true
+        }
+    }
+}
+
+/// One crash point of a run and the end it must reach (EI 1.36's recovery table).
+struct UpgradeKillPoint: Sendable, CustomTestStringConvertible {
+    /// The run.
+    let run: UpgradeKillRun
+    /// The point's name.
+    let name: String
+    /// Whether a `halt` kills the app there, or a `fail` fails the step once without a kill.
+    let action: UpgradeKillAction
+    /// The end.
+    let end: UpgradeEnd
+
+    /// Every point of every run, in production's order per run.
+    static let table: [UpgradeKillPoint] = UpgradeKillRun.allCases.flatMap(points(of:))
+
+    /// The points of `run` in production's order, each with its end.
+    static func points(of run: UpgradeKillRun) -> [UpgradeKillPoint] {
+        let lostAnswer: UpgradeEnd = run.revokes ? .memberAfterFinish : .memberInPlace
+        guard run.onAnotherDevice else {
+            return [
+                UpgradeKillPoint(run: run, name: "guestUpgrade.afterRequested", action: .halt, end: .unchangedGuest),
+                UpgradeKillPoint(run: run, name: "guestUpgrade.afterAnswer", action: .halt, end: lostAnswer),
+                UpgradeKillPoint(run: run, name: "guestUpgrade.afterCredentialsCommitted", action: .halt, end: .memberInPlace),
+                UpgradeKillPoint(run: run, name: "guestUpgrade.afterAccessTransition", action: .halt, end: .memberInPlace),
+            ]
+        }
+        let beforeCommit = [
+            "guestUpgrade.afterRequested", "guestUpgrade.afterAnswer", "guestUpgrade.beforeAnsweredCommit", "guestUpgrade.afterAnsweredCommit",
+            "creation.afterRow", "creation.afterKey", "creation.afterStoreFile", "creation.afterBinding",
+        ]
+        let kills = beforeCommit.map { name in
+            UpgradeKillPoint(run: run, name: name, action: .halt, end: name == "guestUpgrade.afterRequested" ? .unchangedGuest : lostAnswer)
+        }
+        return kills + [
+            UpgradeKillPoint(run: run, name: "creation.afterCreationTransaction", action: .halt, end: .newDevice),
+            UpgradeKillPoint(run: run, name: "guestUpgrade.afterJointTransition", action: .halt, end: .newDevice),
+            UpgradeKillPoint(run: run, name: "creation.afterBinding", action: .fail, end: lostAnswer),
+        ]
+    }
+
+    /// Whether the guest is ever `softLoggedOut(.upgradeInterrupted)`: always before "Finish creating your account";
+    /// never while the server keeps the guest's token or before the answer revoked it; otherwise when a role meets the
+    /// revoked token first, which the table does not fix (EI 1.36: "already, when a role saw the rejection first").
+    var interruption: UpgradeInterruption {
+        if end.needsFinish {
+            return .required
+        }
+        if !run.revokes || name == "guestUpgrade.afterRequested" {
+            return .forbidden
+        }
+        return .either
+    }
+
+    /// The rule armed in the app.
+    var rule: CrashScopeRule {
+        switch action {
+        case .halt: CrashScopeRule(name: name, match: .occurrence(1), action: .halt)
+        case .fail: CrashScopeRule(name: name, match: .occurrence(1), action: .fail)
+        }
+    }
+
+    /// Where the app must die: at the point for a kill, nowhere for a failed step.
+    var killsAt: String? {
+        switch action {
+        case .halt: name
+        case .fail: nil
+        }
+    }
+
+    /// The name in test results.
+    var testDescription: String {
+        switch action {
+        case .halt: "\(run.rawValue) \(name)"
+        case .fail: "\(run.rawValue) \(name)=fail"
+        }
+    }
+}
+
+/// Whether a run must, may or must not leave the guest `softLoggedOut(.upgradeInterrupted)` at some commit.
+enum UpgradeInterruption: Sendable {
+    /// It must, before "Finish creating your account".
+    case required
+    /// It must not.
+    case forbidden
+    /// Either, by which role meets the revoked token first.
+    case either
+
+    /// Whether `interrupted` (the guest was interrupted at some commit) is what the run allows.
+    func admits(_ interrupted: Bool) -> Bool {
+        switch self {
+        case .required: interrupted
+        case .forbidden: !interrupted
+        case .either: true
+        }
+    }
+}
+
+/// How a kill point stops the app.
+enum UpgradeKillAction: Sendable {
+    /// The app dies at the point.
+    case halt
+    /// The step fails once, without a kill.
+    case fail
+}
+
+/// Where an upgrade run ends.
+enum UpgradeEnd: String, Sendable, Equatable {
+    /// The guest as it was: access guest in the registry and the store, `active`, no journal row.
+    case unchangedGuest
+    /// A member on the guest's own device, through the journal's recovery alone.
+    case memberInPlace
+    /// A member on the guest's own device, through "Finish creating your account" after
+    /// `softLoggedOut(.upgradeInterrupted)`.
+    case memberAfterFinish
+    /// The new device's account `active` and the guest `retired(.replacedAtUpgrade)`.
+    case newDevice
+    /// Anything else.
+    case other
+
+    /// Whether the end goes through "Finish creating your account".
+    var needsFinish: Bool {
+        self == .memberAfterFinish
+    }
+}
+
+/// A guest signed in on a Mac, as guest sign-in leaves it: the server's guest and the account the app created for it.
+struct GuestSeed: Sendable {
+    /// The guest as the server registered it.
+    let model: ModelAccount
+    /// The guest's account.
+    let key: AccountKey
+
+    /// Registers a guest at the Mac's server and creates its account through `AccountCreation`, in an incarnation of its
+    /// own that holds no runtime.
+    static func signIn(on mac: LifecycleMac) async throws -> GuestSeed {
+        let model = try mac.model.registerGuest()
+        let session = try LifecycleMac.guestSession(of: model)
+        let created = try await mac.incarnation { life in
+            let parts = try await life.heldApp()
+            let creation = AccountCreation(stores: AppStoreCreation(environment: parts.environment), recovery: parts.environment.creationRecovery)
+            return try await creation.create(for: .guest(session, .serverDefault))
+        }
+        let key = try created.outcome.get()
+        mac.model.bind(key, to: model)
+        return GuestSeed(model: model, key: key)
+    }
+}
+
+/// What one killed upgrade left and how the next launch resolved it.
+struct UpgradeRound: Sendable {
+    /// Where the app died, by point name.
+    let killedAt: String?
+    /// The registry ledger's violations over every process.
+    let ledgerViolations: [String]
+    /// Rows `creating` once the next launch settled.
+    let creatingAtEnd: [AccountKey]
+    /// Ownable rows whose registry access differs from their store's `credentials.access`.
+    let mismatchedAccess: [String]
+    /// Retired rows other than a guest replaced at the upgrade.
+    let unexpectedlyRetired: [String]
+    /// Where the account ended.
+    let end: UpgradeEnd
+    /// The rows `creating` when the next launch started.
+    let creatingAtKill: Set<AccountKey>
+    /// The rows the next launch's creation recovery resolved.
+    let resolvedAtLaunch: Set<AccountKey>
+    /// Whether the guest was ever `softLoggedOut(.upgradeInterrupted)`.
+    let interruptedBeforeFinish: Bool
+    /// Whether the new store recorded the guest store's salvage `done`.
+    let salvaged: Bool
+    /// The sources the new store's `carryHeld` recorded.
+    let carried: [AccountKey]
+    /// Rows, Keychain items or store files of an undone new device that are still there.
+    let undoneLeftovers: [String]
+
+    /// Runs `point` against `guest` on `mac`: the killed attempt, then the next launch to quiescence.
+    static func run(_ point: UpgradeKillPoint, guest: GuestSeed, on mac: LifecycleMac) async throws -> UpgradeRound {
+        let killed = try await mac.incarnation(rules: [point.rule]) { life in
+            let app = try await life.launch(.app)
+            await app.log.waitForOwning(guest.key)
+            try await app.settle()
+            _ = await app.upgrade.attempt(guest.key, password: LifecycleMac.password, responder: ModelTokenAnswer())
+            if life.isAlive {
+                try await app.settle()
+            }
+        }
+        _ = try killed.outcome.get()
+        let killedAt: String? =
+            switch killed.end {
+            case .survived: nil
+            case .killed(let boundary): boundary.point.name
+            }
+        let next = try await mac.incarnation { life in
+            try await Self.relaunch(point, guest: guest, on: mac, in: life)
+        }
+        let reading = try next.outcome.get()
+        return UpgradeRound(
+            killedAt: killedAt, ledgerViolations: mac.ledger.violations, creatingAtEnd: reading.creatingAtEnd,
+            mismatchedAccess: reading.mismatchedAccess, unexpectedlyRetired: reading.unexpectedlyRetired, end: reading.end,
+            creatingAtKill: reading.creatingAtLaunch, resolvedAtLaunch: reading.resolvedAtLaunch,
+            interruptedBeforeFinish: mac.ledger.stages(of: guest.key).contains(.softLoggedOut(.upgradeInterrupted)), salvaged: reading.salvaged,
+            carried: reading.carried, undoneLeftovers: reading.leftovers)
+    }
+
+    /// The next launch: the rows as it finds them, the app to quiescence ("Finish creating your account" first when the
+    /// guest waits for its password), and what it left.
+    private static func relaunch(_ point: UpgradeKillPoint, guest: GuestSeed, on mac: LifecycleMac, in life: LifecycleIncarnation) async throws
+        -> RelaunchReading
+    {
+        let found = try await life.heldApp().environment.registry.accounts()
+        let creatingAtLaunch = Set(found.filter { if case .creating = $0.stage { true } else { false } }.map(\.key))
+        let replacing = found.filter { $0.replaces == .replacing(guest.key) }.map(\.key)
+        let app = try await life.launch(.app)
+        let resolved = Set(await app.recoveries.resolutions().map(\.account))
+        try await app.settle()
+        if case .found(let row) = try await app.registry.account(guest.key), row.stage == .softLoggedOut(.upgradeInterrupted) {
+            mac.answerNextLogin(with: try mac.model.signInAgain(guest.model))
+            _ = await app.upgrade.finish(guest.key, password: LifecycleMac.password)
+            try await app.settle()
+        }
+        let rows = try await app.registry.accounts()
+        let end = try await Self.end(of: guest, rows: rows, in: app, on: mac)
+        var leftovers: [String] = []
+        if point.run.onAnotherDevice, end == .memberInPlace || end == .memberAfterFinish {
+            for account in replacing {
+                if rows.contains(where: { $0.key == account }) {
+                    leftovers.append("row \(account.rawValue)")
+                }
+                if mac.keychain.value(of: MemoryKeychainItem(mac.namespace.sealingKeyItem(account))) != nil {
+                    leftovers.append("item \(account.rawValue)")
+                }
+                if FilePresenceProbe.exists(StoreLocation(root: mac.paths, account: account).paths.directory) {
+                    leftovers.append("files \(account.rawValue)")
+                }
+            }
+        }
+        let newDevice = rows.first { $0.replaces == .replacing(guest.key) && $0.stage == .active }
+        var salvage: SalvageReading?
+        if let newDevice {
+            salvage = try await Self.salvage(of: guest.key, into: newDevice.key, in: app)
+        }
+        return RelaunchReading(
+            creatingAtLaunch: creatingAtLaunch, resolvedAtLaunch: resolved,
+            creatingAtEnd: rows.filter { if case .creating = $0.stage { true } else { false } }.map(\.key),
+            mismatchedAccess: rows.filter(\.stage.isOwnable).compactMap { row in
+                let stored = RegistryLedger.storedAccess(of: row.key, in: mac.paths)
+                let expected: Int64 = row.access == .member ? 1 : 2
+                return stored == expected ? nil : "\(row.key.rawValue) \(row.access) with store access \(stored.map(String.init) ?? "unreadable")"
+            },
+            unexpectedlyRetired: rows.filter { row in
+                guard case .retired(let reason) = row.stage else {
+                    return false
+                }
+                return !(row.key == guest.key && reason == .replacedAtUpgrade && end == .newDevice)
+            }.map { "\($0.key.rawValue) \($0.stage)" },
+            end: end, salvaged: salvage?.done ?? false, carried: salvage?.carried ?? [], leftovers: leftovers)
+    }
+
+    /// Where the guest ended, read from the registry rows and the stores.
+    private static func end(of guest: GuestSeed, rows: [RegisteredAccount], in app: LifecycleProcess, on mac: LifecycleMac) async throws -> UpgradeEnd {
+        guard let row = rows.first(where: { $0.key == guest.key }) else {
+            return .other
+        }
+        if case .retired(.replacedAtUpgrade) = row.stage {
+            return rows.contains { $0.replaces == .replacing(guest.key) && $0.stage == .active } ? .newDevice : .other
+        }
+        guard row.stage == .active, row.deviceId == guest.model.deviceId else {
+            return .other
+        }
+        let journal = try await app.owner(of: guest.key).readers.read { snapshot throws(StoreFailure) in
+            try GuestUpgradeRecord.read(in: snapshot)
+        }.value
+        guard case .none = journal else {
+            return .other
+        }
+        let stored = RegistryLedger.storedAccess(of: guest.key, in: mac.paths)
+        switch (row.access, stored) {
+        case (.guest, 2): return .unchangedGuest
+        case (.member, 1): return mac.ledger.stages(of: guest.key).contains(.softLoggedOut(.upgradeInterrupted)) ? .memberAfterFinish : .memberInPlace
+        default: return .other
+        }
+    }
+
+    /// Whether the new store recorded the guest store's salvage `done`, and the sources its `carryHeld` recorded.
+    private static func salvage(of guest: AccountKey, into account: AccountKey, in app: LifecycleProcess) async throws -> SalvageReading {
+        let read = try await app.owner(of: account).readers.read { snapshot throws(StoreFailure) in
+            SalvageRows(progress: try RetiredSalvageRecords.progress(of: guest, in: snapshot), carried: try snapshot.query(CarriedSourcesQuery.all, NoBindings()))
+        }.value
+        let carried = try read.carried.map { try AccountKey($0) }
+        if case .finished(.done, _) = read.progress {
+            return SalvageReading(done: true, carried: carried)
+        }
+        return SalvageReading(done: false, carried: carried)
+    }
+}
+
+/// What the next launch found and left.
+private struct RelaunchReading: Sendable {
+    /// Rows `creating` when it started.
+    let creatingAtLaunch: Set<AccountKey>
+    /// Rows its creation recovery resolved.
+    let resolvedAtLaunch: Set<AccountKey>
+    /// Rows `creating` once it settled.
+    let creatingAtEnd: [AccountKey]
+    /// Ownable rows whose access differs from their store's.
+    let mismatchedAccess: [String]
+    /// Retired rows other than the replaced guest.
+    let unexpectedlyRetired: [String]
+    /// Where the guest ended.
+    let end: UpgradeEnd
+    /// Whether the guest store's salvage is done.
+    let salvaged: Bool
+    /// The carried sources.
+    let carried: [AccountKey]
+    /// What an undone new device left.
+    let leftovers: [String]
+}
+
+/// The new store's salvage and carry of the guest store.
+private struct SalvageReading: Sendable {
+    /// Whether the salvage is recorded `done`.
+    let done: Bool
+    /// The sources `carryHeld` recorded.
+    let carried: [AccountKey]
+}
+
+/// The new store's salvage row of the guest store and its carried sources, as stored.
+private struct SalvageRows: Sendable {
+    /// The salvage's progress.
+    let progress: SalvageProgress
+    /// The carried sources' keys.
+    let carried: [String]
+}
+
+/// The retired guest stores `sync.carryHeld` recorded (DC 9.10).
+private enum CarriedSourcesQuery: StoreQuery {
+    /// Every one.
+    case all
+
+    /// No parameters.
+    typealias Bindings = NoBindings
+    /// One account key.
+    typealias Row = String
+
+    /// The SQL.
+    var sql: StaticString { "SELECT account_key FROM carried_from ORDER BY account_key" }
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
+}
+
+/// Whether a folder exists, for the leftovers of an undone creation.
+enum FilePresenceProbe {
+    /// Whether `folder` exists.
+    static func exists(_ folder: URL) -> Bool {
+        FileManager.default.fileExists(atPath: folder.path(percentEncoded: false))
+    }
+}
