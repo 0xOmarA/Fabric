@@ -1,4 +1,3 @@
-import CryptoKit
 import FabricAPI
 import FabricCore
 import FabricCrypto
@@ -9,165 +8,53 @@ import FabricTestScratchTesting
 import Foundation
 import Testing
 
-/// Preparing a send (ES 1.5.7): ciphertext-only staging under random names (R2-NOTIFICATIONS-17), GPS-free
-/// images, byte-exact animations, thumbnails and the upload limit.
+/// Preparing a video or audio send (ES 1.5.7): the AVFoundation half that stayed in FabricMedia (CR-W12-60). The image
+/// and file cases moved with the preparation core to FabricSyncTests' `AttachmentPreparerTests`.
 @Suite(.scratchDirectory) struct MediaPreparerTests {
-    /// Unit part of R2-NOTIFICATIONS-17: a file and an image carrying a marker are staged only as ciphertext.
-    /// `staging/` then holds exactly the staged files, each named by 32 random hexadecimal digits that differ
-    /// between two preparations of the same file and are not the content's hash; no staged byte sequence
-    /// contains the marker; the temporary plaintext area is empty; and the plan's key opens the ciphertext to
-    /// exactly the plaintext (the GPS-free image keeps its comment).
-    @Test func preparedMediaIsStagedAsCiphertextWithRandomName() async throws {
+    /// An audio file AVFoundation reads is prepared here and staged through FabricAPI's one staging writer: an `m.audio`
+    /// plan with its measured duration, no thumbnail, a random 32-digit staged name, and a key that opens the ciphertext
+    /// to exactly the file's bytes.
+    @Test func audioIsStagedThroughTheStagingWriterWithItsDuration() async throws {
         // Arrange
         let scratch = try TestScratch.newFolder(named: "media")
-        let marker = "FABRIC-PLAINTEXT-MARKER-7f3a"
-        let document = scratch.appending(path: "notes.txt")
-        try Data(String(repeating: marker + "\n", count: 500).utf8).write(to: document)
-        let photo = scratch.appending(path: "photo.jpg")
-        try ImageFixtures.jpeg(width: 1_600, height: 1_200, location: .at(latitude: 51.5, longitude: 0.12), comment: marker).write(to: photo)
-        let staging = AccountFolder(["staging"], in: scratch.appending(path: "accounts/k"))
-        try FileManager.default.createDirectory(at: staging.accountDirectory, withIntermediateDirectories: true)
-        let area = TemporaryPlaintextArea(root: scratch.appending(path: "tmp"), processID: 9)
-        let preparer = MediaPreparer(staging: staging, temporary: area, mediaConfig: .unknown(.notYetLoaded))
+        let source = scratch.appending(path: "note.wav")
+        let wave = Self.wave(sampleRate: 8_000, samples: 4_000)
+        try wave.write(to: source)
+        let staging = AccountFolder(["staging"], in: scratch)
+        let preparer = MediaPreparer(staging: staging, mediaConfig: .unknown(.notYetLoaded))
 
         // Act
-        let first = try await preparer.prepare(document, name: "notes.txt")
-        let second = try await preparer.prepare(document, name: "notes.txt")
-        let image = try await preparer.prepare(photo, name: "photo.jpg")
-        let names = try FileManager.default.contentsOfDirectory(atPath: staging.url.path(percentEncoded: false)).sorted()
-        let staged = try names.map { try Data(contentsOf: staging.url.appending(path: $0)) }
-        let opened = try decrypt(first.content)
-        let openedImage = try decrypt(image.content)
+        let preparation = try await preparer.prepare(source, name: "note.wav")
 
         // Assert
-        guard case .staged(let thumbnail, _) = image.thumbnail else {
-            Issue.record("expected a staged thumbnail, got \(image.thumbnail)")
+        guard case .prepared(let plan) = preparation else {
+            Issue.record("expected an audio plan, got \(preparation)")
             return
         }
-        let planned = [first.content, second.content, image.content, thumbnail].map { $0.file.url.lastPathComponent }
-        #expect(names == planned.sorted())
+        let names = try FileManager.default.contentsOfDirectory(atPath: staging.url.path(percentEncoded: false))
+        #expect(plan.kind == .audio)
+        #expect(plan.duration == .measured(try MediaDuration(milliseconds: 500)))
+        #expect(plan.thumbnail == .unavailable(.notApplicable))
+        #expect(names == [plan.content.file.url.lastPathComponent])
         #expect(names.allSatisfy { $0.count == 32 && $0.allSatisfy { "0123456789abcdef".contains($0) } })
-        #expect(first.content.file.url.lastPathComponent != second.content.file.url.lastPathComponent)
-        let contentHashes = try [Data(contentsOf: document)] + staged
-        #expect(contentHashes.allSatisfy { data in names.allSatisfy { !SHA256.hash(data: data).description.contains($0) } })
-        #expect(staged.allSatisfy { $0.range(of: Data(marker.utf8)) == nil })
-        #expect(opened == (try Data(contentsOf: document)))
-        #expect(openedImage.range(of: Data(marker.utf8)) != nil)
-        #expect(ImageFixtures.location(in: openedImage) == .none)
-        #expect((try? FileManager.default.contentsOfDirectory(atPath: area.directory.path(percentEncoded: false))) ?? [] == [])
-        #expect(first.kind == .file)
-        #expect(first.mimeType.essence == "text/plain")
-        #expect(first.name == SafeFileName(untrusted: "notes.txt", sniffedExtension: .unknown))
+        #expect(try Self.decrypt(plan.content) == wave)
     }
 
-    /// A still photo is an image with its post-orientation size, a JPEG thumbnail within 800 × 600 that has its
-    /// own key, and an exact plaintext size.
-    @Test func stillPhotoGetsOrientedGeometryAndSeparatelyKeyedThumbnail() async throws {
-        // Arrange
-        let scratch = try TestScratch.newFolder(named: "media")
-        let photo = scratch.appending(path: "portrait.jpg")
-        try ImageFixtures.jpeg(width: 2_000, height: 1_000, orientation: 6).write(to: photo)
-        let preparer = MediaPreparer(
-            staging: AccountFolder(["staging"], in: scratch), temporary: TemporaryPlaintextArea(root: scratch, processID: 3),
-            mediaConfig: .known(MediaConfig(uploadSize: 50 << 20)))
-
-        // Act
-        let plan = try await preparer.prepare(photo, name: "portrait.jpg")
-
-        // Assert
-        #expect(plan.kind == .image)
-        #expect(plan.mimeType.essence == "image/jpeg")
-        #expect(plan.geometry == .pixels(try PixelSize(width: 1_000, height: 2_000)))
-        #expect(plan.size.value == Int64(plan.content.file.byteCount))
-        guard case .staged(let thumbnail, let size) = plan.thumbnail else {
-            Issue.record("expected a thumbnail, got \(plan.thumbnail)")
-            return
-        }
-        #expect(size == (try PixelSize(width: 300, height: 600)))
-        #expect(thumbnail.encryption.key != plan.content.encryption.key)
-        #expect(ImageFixtures.pixelSize(of: try decrypt(thumbnail)) == FixtureSize(width: 300, height: 600))
-    }
-
-    /// An animated GIF is sent byte for byte (MEDIA-11).
-    @Test func animatedImageIsStagedByteIdentical() async throws {
-        // Arrange
-        let scratch = try TestScratch.newFolder(named: "media")
-        let gif = ImageFixtures.gif(frames: 4, width: 50, height: 50)
-        let source = scratch.appending(path: "loop.gif")
-        try gif.write(to: source)
-        let preparer = MediaPreparer(
-            staging: AccountFolder(["staging"], in: scratch), temporary: TemporaryPlaintextArea(root: scratch, processID: 3),
-            mediaConfig: .unknown(.notYetLoaded))
-
-        // Act
-        let plan = try await preparer.prepare(source, name: "loop.gif")
-
-        // Assert
-        #expect(plan.kind == .image)
-        #expect(plan.mimeType.essence == "image/gif")
-        #expect(try decrypt(plan.content) == gif)
-    }
-
-    /// A file above the server's upload limit is refused before anything is staged.
-    @Test func fileAboveUploadLimitIsRefusedBeforeStaging() async throws {
-        // Arrange
-        let scratch = try TestScratch.newFolder(named: "media")
-        let source = scratch.appending(path: "big.bin")
-        try Data(count: 2_048).write(to: source)
-        let staging = AccountFolder(["staging"], in: scratch)
-        let preparer = MediaPreparer(
-            staging: staging, temporary: TemporaryPlaintextArea(root: scratch, processID: 3),
-            mediaConfig: .known(MediaConfig(uploadSize: 1_024)))
-
-        // Act
-        let result = await Result { () async throws(MediaPreparationFailure) in try await preparer.prepare(source, name: "big.bin") }
-
-        // Assert
-        #expect(throws: MediaPreparationFailure.tooLarge(limit: 1_024)) { try result.get() }
-        #expect(!FileManager.default.fileExists(atPath: staging.url.path(percentEncoded: false)))
-    }
-
-    /// A photo within the upload limit whose GPS-free rewrite (which adds an XMP packet) exceeds it is refused,
-    /// and the failed preparation leaves no ciphertext in `staging/` and no plaintext in the temporary area.
-    @Test func failedPreparationLeavesStagingEmpty() async throws {
-        // Arrange
-        let scratch = try TestScratch.newFolder(named: "media")
-        let photo = scratch.appending(path: "photo.jpg")
-        try ImageFixtures.jpeg(width: 1_600, height: 1_200, location: .at(latitude: 51.5, longitude: 0.12)).write(to: photo)
-        let limit = Int64(try Data(contentsOf: photo).count)
-        let staging = AccountFolder(["staging"], in: scratch)
-        let area = TemporaryPlaintextArea(root: scratch.appending(path: "tmp"), processID: 3)
-        let preparer = MediaPreparer(staging: staging, temporary: area, mediaConfig: .known(MediaConfig(uploadSize: limit)))
-
-        // Act
-        let result = await Result { () async throws(MediaPreparationFailure) in try await preparer.prepare(photo, name: "photo.jpg") }
-
-        // Assert
-        #expect(throws: MediaPreparationFailure.tooLarge(limit: limit)) { try result.get() }
-        #expect((try? FileManager.default.contentsOfDirectory(atPath: staging.url.path(percentEncoded: false))) ?? [] == [])
-        #expect((try? FileManager.default.contentsOfDirectory(atPath: area.directory.path(percentEncoded: false))) ?? [] == [])
-    }
-
-    /// A preparation for an account whose directory is gone (the logout journal's wipe retired it while the user chose
-    /// the file) fails as a storage failure and creates neither the account directory nor `staging/` (EI 1.11).
-    @Test func preparationForARetiredAccountDirectoryFailsAndCreatesNothing() async throws {
+    /// A file AVFoundation reads no track in is not this half's: nothing is staged and the caller sends it as a file.
+    @Test func fileWithoutAudioOrVideoIsLeftToTheCore() async throws {
         // Arrange
         let scratch = try TestScratch.newFolder(named: "media")
         let source = scratch.appending(path: "notes.txt")
         try Data(String(repeating: "notes\n", count: 50).utf8).write(to: source)
-        let accounts = scratch.appending(path: "accounts", directoryHint: .isDirectory)
-        try FileManager.default.createDirectory(at: accounts, withIntermediateDirectories: false)
-        let directory = accounts.appending(path: "k", directoryHint: .isDirectory)
-        let preparer = MediaPreparer(
-            staging: AccountFolder(["staging"], in: directory), temporary: TemporaryPlaintextArea(root: scratch.appending(path: "tmp"), processID: 3),
-            mediaConfig: .unknown(.notYetLoaded))
+        let staging = AccountFolder(["staging"], in: scratch)
+        let preparer = MediaPreparer(staging: staging, mediaConfig: .unknown(.notYetLoaded))
 
         // Act
-        let result = await Result { () async throws(MediaPreparationFailure) in try await preparer.prepare(source, name: "notes.txt") }
+        let preparation = try await preparer.prepare(source, name: "notes.txt")
 
         // Assert
-        #expect(throws: MediaPreparationFailure.storage(.io)) { try result.get() }
-        #expect(!FileManager.default.fileExists(atPath: directory.path(percentEncoded: false)))
+        #expect(preparation == .notAudioVisual)
+        #expect(!FileManager.default.fileExists(atPath: staging.url.path(percentEncoded: false)))
     }
 
     /// A duration AVFoundation could not load is no duration, never a measured zero declared as
@@ -204,8 +91,22 @@ import Testing
         #expect(duration == expected)
     }
 
+    /// A mono 16-bit PCM WAVE file of `samples` silent samples at `sampleRate`.
+    private static func wave(sampleRate: UInt32, samples: UInt32) -> Data {
+        let bytes = samples * 2
+        let header =
+            Array("RIFF".utf8) + littleEndian(36 + bytes) + Array("WAVEfmt ".utf8) + littleEndian(16) + [1, 0, 1, 0]
+            + littleEndian(sampleRate) + littleEndian(sampleRate * 2) + [2, 0, 16, 0] + Array("data".utf8) + littleEndian(bytes)
+        return Data(header + Array(repeating: 0, count: Int(bytes)))
+    }
+
+    /// Four little-endian bytes.
+    private static func littleEndian(_ value: UInt32) -> [UInt8] {
+        [0, 8, 16, 24].map { UInt8(truncatingIfNeeded: value >> $0) }
+    }
+
     /// The plaintext of staged ciphertext.
-    private func decrypt(_ staged: StagedCiphertext) throws -> Data {
+    private static func decrypt(_ staged: StagedCiphertext) throws -> Data {
         let verdict = try AttachmentCipher.decrypt(
             source: FixtureBytes(data: try Data(contentsOf: staged.file.url)), encryption: staged.encryption, into: MemoryAttachmentSink())
         guard case .hashMatches(let sink) = verdict else {

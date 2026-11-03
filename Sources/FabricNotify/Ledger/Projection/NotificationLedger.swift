@@ -131,17 +131,26 @@ package struct LedgerConfiguration: Sendable {
     package let profile: DataCoreProfile
     /// Whether a ring can be answered and declined (ES 1.4.7): a guest not offered calls gets "Call from" instead.
     package let incomingCalls: any IncomingCallOffer
+    /// How the owner posts (agent access 2.4): `silent` decides every candidate as delivery off.
+    package let posting: PostingProfile
+    /// Agent access's arrival journal (agent access 8.2), which the pass writes with the ledger's own eligibility: the
+    /// placements at or above the horizon, the gaps placed there with the journal's own gap work, the settle rows of
+    /// late decryptions, and the highlight decisions it makes late.
+    package let arrivals: ArrivalJournal
     /// The census of the composition that registers the ledger (backbone 6.4), where a catch-up ranking meters the views
     /// it keeps (`notify.rankerViews`).
     package let census: ResourceCensus
 
-    /// A configuration from its parts; a full account's unless `profile` and `incomingCalls` say otherwise. A
-    /// composition passes its own `census`; the default is a census nobody reads, for a ledger built outside one.
+    /// A configuration from its parts; a full account's unless `profile` and `incomingCalls` say otherwise, recording no
+    /// arrival unless `arrivals` does. A composition passes its own `census`; the default is a census nobody reads, for a
+    /// ledger built outside one.
     package init(
         account: UserId, accountKey: AccountKey, plaintext: any RelationPlaintextSource, authenticity: any MessageAuthenticitySource,
         homeserverClock: any HomeserverClock, vocabulary: ProjectionVocabulary, policy: CatchUpPolicy = .standard, profile: DataCoreProfile = .member,
-        incomingCalls: any IncomingCallOffer = AnswerableCalls(), census: ResourceCensus = .standalone()
+        incomingCalls: any IncomingCallOffer = AnswerableCalls(), posting: PostingProfile = .standard, arrivals: ArrivalJournal = .notRecording(),
+        census: ResourceCensus = .standalone()
     ) {
+        self.arrivals = arrivals
         self.census = census
         self.account = account
         self.accountKey = accountKey
@@ -152,6 +161,7 @@ package struct LedgerConfiguration: Sendable {
         self.policy = policy
         self.profile = profile
         self.incomingCalls = incomingCalls
+        self.posting = posting
     }
 }
 

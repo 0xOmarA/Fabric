@@ -1,46 +1,19 @@
 internal import AVFoundation
 internal import FabricProtocol
 import Foundation
-internal import ImageIO
 internal import UniformTypeIdentifiers
 
-/// Content sniffing of a file the user chose to send (ES 1.5.7): the bytes decide the kind, the MIME type and
-/// the post-orientation geometry; the file name's extension is consulted only for files that are neither
-/// images nor audio-visual media.
+/// Content sniffing of a video or audio file the user chose to send (ES 1.5.7): AVFoundation's tracks decide the kind,
+/// the file's content type the MIME type, and the track's natural size through its preferred transform the displayed
+/// geometry. Images and other files are sniffed by FabricSync's `AttachmentPreparer` (CR-W12-60).
 enum MediaSniffer {
-    /// What the file is.
-    static func sniff(_ url: URL) async -> SniffedMedia {
-        if let image = sniffImage(url) {
-            return .image(image)
-        }
-        if let media = await sniffAudioVisual(url) {
-            return media
-        }
-        let type = UTType(filenameExtension: url.pathExtension)
-        return .file(SniffedType(uniformType: type))
-    }
-
-    /// An image ImageIO recognises: its type, geometry with EXIF orientation applied, and frame count.
-    private static func sniffImage(_ url: URL) -> SniffedImage? {
-        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
-            let identifier = CGImageSourceGetType(source).map({ $0 as String }),
-            let type = UTType(identifier), type.conforms(to: .image),
-            let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
-            let width = (properties[kCGImagePropertyPixelWidth] as? NSNumber)?.intValue,
-            let height = (properties[kCGImagePropertyPixelHeight] as? NSNumber)?.intValue
-        else {
-            return nil
-        }
-        let orientation = (properties[kCGImagePropertyOrientation] as? NSNumber)?.intValue ?? 1
-        let rotated = (5...8).contains(orientation)
-        let geometry = (try? PixelSize(width: rotated ? height : width, height: rotated ? width : height))
-            .map(AttachmentGeometry.pixels) ?? .none
-        let frames: ImageFrames = CGImageSourceGetCount(source) > 1 ? .animated : .still
-        return SniffedImage(type: SniffedType(uniformType: type), geometry: geometry, frames: frames)
+    /// The video or audio file at `url`, or `nil` when AVFoundation reads no audio or video track in it.
+    static func sniff(_ url: URL) async -> SniffedAudioVisualMedia? {
+        await sniffAudioVisual(url)
     }
 
     /// Video or audio AVFoundation can read, with its displayed size and duration.
-    private static func sniffAudioVisual(_ url: URL) async -> SniffedMedia? {
+    private static func sniffAudioVisual(_ url: URL) async -> SniffedAudioVisualMedia? {
         let asset = AVURLAsset(url: url)
         guard let tracks = try? await asset.load(.tracks), !tracks.isEmpty else {
             return nil
@@ -83,52 +56,18 @@ extension MediaSniffer {
 }
 
 /// What sniffing found.
-enum SniffedMedia {
-    /// An image.
-    case image(SniffedImage)
+enum SniffedAudioVisualMedia {
     /// A video.
     case video(SniffedAudioVisual)
     /// Audio only.
     case audio(SniffedAudioVisual)
-    /// Anything else.
-    case file(SniffedType)
-
-    /// The message kind.
-    var kind: AttachmentKind {
-        switch self {
-        case .image: .image
-        case .video: .video
-        case .audio: .audio
-        case .file: .file
-        }
-    }
 
     /// The type.
     var type: SniffedType {
         switch self {
-        case .image(let image): image.type
         case .video(let media), .audio(let media): media.type
-        case .file(let type): type
         }
     }
-}
-
-/// A sniffed image.
-struct SniffedImage {
-    /// Its type.
-    let type: SniffedType
-    /// Its displayed size.
-    let geometry: AttachmentGeometry
-    /// One frame or several.
-    let frames: ImageFrames
-}
-
-/// Whether an image has one frame or several.
-enum ImageFrames {
-    /// One frame: metadata is rewritten without GPS.
-    case still
-    /// Several frames: the original bytes are sent unchanged (MEDIA-11).
-    case animated
 }
 
 /// A sniffed video or audio file.
@@ -147,8 +86,6 @@ struct SniffedType {
     let mimeText: String
     /// The preferred extension, for a file name that leaves nothing.
     let pathExtension: SniffedExtension
-    /// The type identifier, for ImageIO destinations.
-    let identifier: String
 
     /// The MIME type of data with no better type.
     static let octetStream = "application/octet-stream"
@@ -158,6 +95,5 @@ struct SniffedType {
         let type = uniformType ?? .data
         mimeText = type.preferredMIMEType ?? Self.octetStream
         pathExtension = type.preferredFilenameExtension.map(SniffedExtension.known) ?? .unknown
-        identifier = type.identifier
     }
 }

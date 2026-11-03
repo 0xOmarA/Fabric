@@ -1,3 +1,4 @@
+package import FabricAPI
 package import FabricCore
 package import Foundation
 internal import os
@@ -351,10 +352,16 @@ private enum PartialSize: Comparable {
 }
 
 extension MediaStorageFailure {
-    /// The class of a file-system error: no space left, or another failure.
+    /// The class of a file-system error: no space left, or another failure (FabricAPI's one classification).
     init(fileError: any Error) {
-        let posix = (fileError as NSError).underlyingErrors.compactMap { $0 as? POSIXError }.first ?? (fileError as? POSIXError)
-        let cocoa = (fileError as? CocoaError)?.code
-        self = posix?.code == .ENOSPC || cocoa == .fileWriteOutOfSpace ? .full : .io
+        self.init(FileWriteFailure(fileError: fileError))
+    }
+
+    /// The media storage failure of a failed file write (the moved attachment sink's, CR-W12-60).
+    package init(_ failure: FileWriteFailure) {
+        switch failure {
+        case .full: self = .full
+        case .io: self = .io
+        }
     }
 }

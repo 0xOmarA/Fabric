@@ -10,7 +10,8 @@ internal import os
 ///
 /// One loop per account (`run(_:)`, a child of the process runtime) drives `OwnershipState`:
 ///
-/// 1. the registry stage must be `active` or `softLoggedOut`;
+/// 1. the process's ownership plan must admit the account (agent access 2.4: a serving agent owns only demanded
+///    accounts), and the registry stage must be `active` or `softLoggedOut`;
 /// 2. the agent waits on a dedicated thread while a UI role holds `app.lock`, and refuses an account whose crash-loop
 ///    count reached three at the store's current position and this build (`catchUpKeepsFailing`, PN 1.10.2);
 /// 3. EI's custody check (`StoreCustody.check`) must find the store usable;
@@ -56,6 +57,9 @@ package actor OwnershipCoordinator: WipeLeaseProvider {
     var phase = CoordinatorPhase.running
     /// Ownership changes.
     let changes = TrackedFanOut<OwnershipChange>(buffering: .bufferingNewest(64))
+    /// Which accounts this process may acquire and how their owners post (agent access 2.3, 2.4); every ownable
+    /// account, posting as usual, until the process's standing says otherwise.
+    private(set) var plan = OwnershipPlan.everyOwnable
 
     /// A coordinator for one process.
     package init(
@@ -101,6 +105,22 @@ package actor OwnershipCoordinator: WipeLeaseProvider {
     /// Wakes every account's loop.
     package func changedAll() {
         for slot in slots.values {
+            slot.changed.notify()
+        }
+    }
+
+    /// Applies the process's ownership plan (agent access 2.4): an owned account the new scope leaves out, or whose
+    /// owner posts with another profile, yields with `planChanged`; every loop re-reads, so an account the scope now
+    /// admits is acquired and one it left waits `outOfScope`. Nothing restarts: the episode keeps running.
+    package func apply(_ next: OwnershipPlan) {
+        guard next != plan else {
+            return
+        }
+        plan = next
+        for (key, slot) in slots {
+            if let runtime = slot.runtime, !next.scope.admits(key) || runtime.composedPosting != next.posting {
+                runtime.requestTeardown(TeardownRequest(reason: .planChanged, lock: .release))
+            }
             slot.changed.notify()
         }
     }
@@ -169,6 +189,9 @@ package actor OwnershipCoordinator: WipeLeaseProvider {
     /// One acquisition attempt and, when it succeeds, the lease's run.
     private func attempt(context: AccountContext, slot: AccountSlot) async -> AttemptOutcome {
         let key = context.key
+        guard plan.scope.admits(key) else {
+            return .wait(.blocked(.outOfScope))
+        }
         guard await stageIsOwnable(key) else {
             return .wait(.blocked(.stageNotOwnable))
         }
@@ -203,13 +226,17 @@ package actor OwnershipCoordinator: WipeLeaseProvider {
             holder.release()
             return .retry
         }
+        guard plan.scope.admits(key) else {
+            holder.release()
+            return .wait(.blocked(.outOfScope))
+        }
         guard let lease = holder.take() else {
             return .retry
         }
         let runtime: AccountRuntime
         do {
             runtime = try await AccountRuntime.start(
-                context: context.reading(row), environment: environment, lease: lease, identity: identity, conditions: conditions,
+                context: context.reading(row, posting: plan.posting), environment: environment, lease: lease, identity: identity, conditions: conditions,
                 crashLoop: crashLoop)
         } catch {
             Log.ownership.fault("the account runtime could not start: \(String(describing: error), privacy: .public)")

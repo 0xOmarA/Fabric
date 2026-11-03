@@ -74,8 +74,9 @@ enum MembershipServerAnswer: Sendable, Equatable {
     case refused
 }
 
-/// The membership a change leads to.
-enum ExpectedMembership: Sendable, Hashable, CaseIterable {
+/// The membership a change leads to: the spec's `m.room.member` `membership` values (agent access 6.3 reports it in a
+/// membership change's success).
+package enum ExpectedMembership: Sendable, Hashable, CaseIterable {
     /// `join`.
     case join
     /// `leave`.
@@ -87,8 +88,19 @@ enum ExpectedMembership: Sendable, Hashable, CaseIterable {
     /// `ban`.
     case ban
 
+    /// The `membership` value as the spec writes it.
+    package var wireValue: String {
+        switch self {
+        case .join: "join"
+        case .leave: "leave"
+        case .knock: "knock"
+        case .invite: "invite"
+        case .ban: "ban"
+        }
+    }
+
     /// The membership a member event's `membership` names; nil for a value the spec does not define.
-    init?(wire: String) {
+    package init?(wire: String) {
         switch wire {
         case "join": self = .join
         case "leave": self = .leave

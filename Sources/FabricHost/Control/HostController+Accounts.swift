@@ -74,13 +74,34 @@ extension HostController {
         return .object(result)
     }
 
-    /// Reads the account's store; answers the probe's JSON (`HostProbes`).
+    /// Reads the account's store; answers the probe's JSON (`HostProbes`). `servingPlan` reads the agent host's standing
+    /// and needs no account; `parkedAgentWork` reads the account through `ParkedAgentWork` (agent access 17.3).
     func probe(_ arguments: JSONView) async throws(ControlFailure) -> JSONValue {
-        let account = try arguments.required(AccountKey.self, "account", of: "probe")
         let probe = try HostProbe(arguments: arguments)
+        if case .servingPlan = probe {
+            guard let standing else {
+                throw .hostFailure("servingPlan reads an agent host's standing")
+            }
+            return HostProbes.servingPlan(await standing.serving.lastReported)
+        }
+        let account = try arguments.required(AccountKey.self, "account", of: "probe")
         await ensureSealingKey(of: account)
         guard case .readers(let readers) = await runtime.accounts.readers(for: account) else {
             throw .hostFailure("the account's store cannot be read")
+        }
+        if case .parkedAgentWork = probe {
+            let kinds: RegisteredKinds
+            do {
+                kinds = try AgentAccessKinds.table()
+            } catch {
+                throw .hostFailure("agent access's kind table is invalid: \(error)")
+            }
+            let work = ParkedAgentWork(kinds: kinds, clients: NoAgentClients(), grants: NoAgentGrantCoverage())
+            do throws(StoreFailure) {
+                return HostProbes.parkedAgentWork(try await work.operations(of: account, readers: readers))
+            } catch {
+                throw .hostFailure("the probe failed: \(error)")
+            }
         }
         let own = try await ownDevice(of: account)
         do throws(StoreFailure) {

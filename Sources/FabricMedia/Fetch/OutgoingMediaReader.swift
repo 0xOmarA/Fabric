@@ -1,3 +1,4 @@
+package import FabricAPI
 package import FabricCore
 
 /// The staged ciphertext of Fabric's own sent media, so the media repository imports it into its cache

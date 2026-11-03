@@ -73,6 +73,7 @@ extension LedgerPass {
         else {
             return
         }
+        try settleArrivalMention(of: event, evaluation: evaluation, in: &txn)
         guard row.state == .awaitingContext || evaluation.form == .undecryptable else {
             let state = try decide(row, event: stored, sender: sender, evaluation: evaluation, roomId: roomId, facts: facts, provisional: .whenUndetermined, in: &txn)
             try settle(row.with(state: state), roomId: roomId, in: &txn)
