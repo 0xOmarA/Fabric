@@ -221,6 +221,67 @@ struct LifecycleSystemTests {
         }
     }
 
+    /// PN-S34 on manual time, for each holder the app's escalation meets. `stopped`: the agent owner is stopped with
+    /// `SIGSTOP`; an app launched on the root waits through 2 minutes and 2 hours of its awake time and 2 hours of
+    /// machine sleep, each settled: its escalation probes the holder (its `holderProbe` events, PN 4.4), finds it
+    /// stopped every time and never signals it, so the agent is still alive and the app owns nothing; once resumed the
+    /// agent yields as asked and keeps running. `ignoresYields`: the agent owns but does not yield when asked
+    /// (`--ignore-yields`); 8 s of the app's awake time after its launch the app has probed nothing and owns nothing,
+    /// and at 10 s it probes the holder once, finds the headless role and sends it `SIGTERM`, the agent's stop path
+    /// quits it cleanly, and the app owns with the next generation.
+    @Test(arguments: EscalationHolder.allCases)
+    func escalationSignalsOnlyARunningHolderOnManualTime(holder: EscalationHolder) async throws {
+        try await ProcessRig.with { rig in
+            // Arrange
+            let agent = try await rig.launch(.agent, arguments: holder.agentArguments)
+            let account = try await rig.signIn("escalation", through: agent)
+            let first = try await agent.waitForOwning(account.key)
+            try await rig.settle()
+
+            // Act
+            let outcome = try await holder.run(rig: rig, agent: agent, account: account.key, first: first)
+
+            // Assert
+            #expect(outcome.probesWhileHeld == holder.expectedProbesWhileHeld)
+            #expect(!outcome.ownedWhileHeld)
+            #expect(outcome.next == first + 1)
+            #expect(outcome.agentYields == holder.expectedYields)
+            #expect(outcome.agentExit == holder.expectedExit)
+        }
+    }
+
+    /// Cross-process visibility of the inbox (backbone 3.5; C3): the app owns the account and the agent stands by on
+    /// `app.lock`; a send the agent writes into the account's inbox reaches the app through the relayed signal, the app
+    /// imports it and sends it, and once the rig settled the server holds it exactly once with the transaction ID the
+    /// agent gave it, the app's store holds it once, and the agent never owned.
+    @Test func inboxCommandOfTheStandbyAgentIsSentOnceByTheOwningApp() async throws {
+        try await ProcessRig.with { rig in
+            // Arrange
+            let bob = try await rig.tenant.registerUser(prefix: "bob")
+            let alice = try await rig.tenant.registerUser(prefix: "alice")
+            let room = try await rig.room(createdBy: bob, joining: [alice])
+            let app = try await rig.launch(.app)
+            let account = try await rig.signIn(alice, through: app)
+            _ = try await app.waitForOwning(account.key)
+            let agent = try await rig.launch(.agent)
+            try await rig.settle()
+            let poll = try await app.parkedPoll()
+
+            // Act
+            let sent = try await agent.submitSend("from the standby agent", to: room, account: account.key)
+            try await rig.settle()
+            let atServer = try await rig.messages(in: room, as: alice).filter { $0.body == "from the standby agent" }
+            try await app.waitForAnswer(to: poll)
+            try await rig.settle()
+            let stored = try await app.timeline(of: room, account: account.key).filter { entry in atServer.contains { $0.event == entry.event } }
+
+            // Assert
+            #expect(atServer.map(\.transaction) == [sent.transaction])
+            #expect(stored.map(\.event) == atServer.map(\.event))
+            #expect(agent.ownership(of: account.key).allSatisfy { $0.state != "owning" })
+        }
+    }
+
     /// C66: the user signs out in the app (the host's `logout` line) while the agent stands by blocked on the account's
     /// lock, and the app quits at once: the agent never owns the logging-out account, the wipe completes (the account's
     /// directory is gone) and no notification of the account is delivered.
@@ -483,4 +544,140 @@ struct ResponseHosts: Sendable {
     let owner: SystemHost
     /// The host the platform hands the responses to.
     let receiver: SystemHost
+}
+
+/// The holders PN-S34's escalation meets.
+enum EscalationHolder: String, Sendable, CaseIterable, CustomTestStringConvertible {
+    /// The agent owner is stopped with `SIGSTOP`.
+    case stopped
+    /// The agent owner runs but ignores yield requests (`--ignore-yields`).
+    case ignoresYields
+
+    /// The name in test results.
+    var testDescription: String {
+        rawValue
+    }
+
+    /// The agent's extra command line.
+    var agentArguments: [String] {
+        switch self {
+        case .stopped: []
+        case .ignoresYields: ["--ignore-yields", "true"]
+        }
+    }
+
+    /// The app's probes of the agent while it held the account. A stopped holder is probed once per 10 s of the app's
+    /// awake time (YieldEscalation's idle threshold, polled each second), so 12 times in 2 minutes and 720 times in 2
+    /// hours, never in machine sleep, which moves no awake clock, and found stopped each time; a running holder is not
+    /// probed before the threshold.
+    var expectedProbesWhileHeld: ProbeTally {
+        switch self {
+        case .stopped: ProbeTally(perStep: [12, 720, 0], answers: ["unconfirmed"])
+        case .ignoresYields: ProbeTally(perStep: [0], answers: [])
+        }
+    }
+
+    /// The reasons of the agent's yields.
+    var expectedYields: [String] {
+        switch self {
+        case .stopped: ["requested"]
+        case .ignoresYields: ["terminating"]
+        }
+    }
+
+    /// How the agent process ended: still running when stopped and resumed; a clean exit after `SIGTERM`.
+    var expectedExit: ProcessExit? {
+        switch self {
+        case .stopped: nil
+        case .ignoresYields: .exited(EXIT_SUCCESS)
+        }
+    }
+
+    /// Runs the case from an agent that owns `account` with `first`, settled.
+    func run(rig: ProcessRig, agent: ProcessRigHost, account: AccountKey, first: Int64) async throws -> EscalationOutcome {
+        switch self {
+        case .stopped:
+            try await rig.stop(agent)
+            let app = try await rig.launch(.app)
+            try await rig.settle()
+            var perStep: [Int] = []
+            for step in [EscalationStep.awake(.seconds(120)), .awake(.seconds(7_200)), .asleep(.seconds(7_200))] {
+                let before = app.probes(of: agent.pid).count
+                try await step.take(on: rig)
+                perStep.append(app.probes(of: agent.pid).count - before)
+            }
+            let answers = Set(app.probes(of: agent.pid))
+            let owned = app.ownership(of: account).contains { $0.state == "owning" }
+            try await rig.resume(agent)
+            try await rig.settle()
+            let next = try await app.waitForOwning(account, after: first)
+            try await agent.waitForLeaseEnd(account, generation: first)
+            return EscalationOutcome(
+                probesWhileHeld: ProbeTally(perStep: perStep, answers: answers), ownedWhileHeld: owned, next: next,
+                agentYields: agent.yieldReasons(of: account), agentExit: agent.system.controller.process.exit)
+        case .ignoresYields:
+            let app = try await rig.launch(.app)
+            try await rig.settle()
+            try await rig.advance(by: .seconds(8))
+            let answers = app.probes(of: agent.pid)
+            let tally = ProbeTally(perStep: [answers.count], answers: Set(answers))
+            let owned = app.ownership(of: account).contains { $0.state == "owning" }
+            try await rig.advance(by: .seconds(2))
+            let next = try await app.waitForOwning(account, after: first)
+            let exit = await agent.system.controller.process.exited()
+            let probes = app.probes(of: agent.pid)
+            guard probes == ["headlessRole"] else {
+                throw HarnessFailure.malformed(what: "the app's probes of the agent at the escalation", reason: "\(probes)")
+            }
+            return EscalationOutcome(
+                probesWhileHeld: tally, ownedWhileHeld: owned, next: next, agentYields: agent.yieldReasons(of: account), agentExit: exit)
+        }
+    }
+}
+
+/// One move of the rig's clocks in PN-S34's `stopped` case, settled.
+private enum EscalationStep {
+    /// Awake time of every host.
+    case awake(Duration)
+    /// Machine sleep: only the continuous clocks.
+    case asleep(Duration)
+
+    /// Moves the clocks and settles.
+    func take(on rig: ProcessRig) async throws {
+        switch self {
+        case .awake(let duration): try await rig.advance(by: duration)
+        case .asleep(let duration): try await rig.sleepMachine(for: duration)
+        }
+        try await rig.settle()
+    }
+}
+
+/// What a PN-S34 case observed.
+struct EscalationOutcome: Sendable {
+    /// The app's probes of the agent while the agent held the account.
+    let probesWhileHeld: ProbeTally
+    /// The app owned while the agent held the account.
+    let ownedWhileHeld: Bool
+    /// The app's generation once it owned.
+    let next: Int64
+    /// The reasons of the agent's yields.
+    let agentYields: [String]
+    /// How the agent process ended, `nil` while it runs.
+    let agentExit: ProcessExit?
+}
+
+/// The app's `holderProbe` events about the agent over the steps of a PN-S34 case.
+struct ProbeTally: Sendable, Equatable {
+    /// How many probes each step of the clocks brought.
+    let perStep: [Int]
+    /// The answers they gave.
+    let answers: Set<String>
+}
+
+extension HostEndpoint {
+    /// The answers of the host's `holderProbe` events about process `pid`, oldest first.
+    func probes(of pid: Int32) -> [String] {
+        events(named: "holderProbe").filter { (try? $0.data.decode(Int64.self, at: "pid")) == Int64(pid) }
+            .compactMap { try? $0.data.decode(String.self, at: "answer") }
+    }
 }
