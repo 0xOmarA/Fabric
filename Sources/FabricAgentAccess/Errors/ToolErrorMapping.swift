@@ -62,8 +62,8 @@ extension ToolError {
             self = .serverRefused(.unauthorized)
         case .rejected(.notFound, _):
             self = notFound
-        case .rejected(.limitExceeded, _):
-            self = .rateLimited(retryAfter: .seconds(1))
+        case .rejected(.limitExceeded(let delay), _):
+            self = .rateLimited(retryAfter: delay.duration ?? .seconds(1))
         case .rejected(let kind, _):
             self = .serverRefused(kind)
         case .localFault:

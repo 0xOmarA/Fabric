@@ -15,7 +15,7 @@ package protocol PagedTool: AccessTool where Output == Page<Item, Summary> {
     static var pageSize: PageSize { get }
     /// Reads one page from `position` (`nil`: the first page), at most `limit` items; a position whose store data is
     /// gone is `cursor_expired`.
-    static func page(_ input: Input, after position: Position?, limit: PageLimit, _ context: QueryContext) async throws(ToolError)
+    static func page(_ input: Input, after position: Position?, limit: ToolPageLimit, _ context: QueryContext) async throws(ToolError)
         -> PageResult<Item, Summary, Position>
 }
 
@@ -119,7 +119,7 @@ package struct PageSize: Sendable, Hashable {
 }
 
 /// How many items a page may hold, from the call's `limit` or the tool's default.
-package struct PageLimit: Sendable, Hashable {
+package struct ToolPageLimit: Sendable, Hashable {
     /// The count, between 1 and the tool's maximum.
     package let count: Int
 

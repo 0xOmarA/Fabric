@@ -2295,7 +2295,8 @@ As built by W12.7b (CR-W12-106): `CommandPlan` has `.submit(_:charges:)` and `.a
 with the Fabric-side steps (W12.7c), so until then a payload whose class needs a step has no plan that submits it and
 the gateway refuses it. `OperationReport<Outcome>` takes any `SchemaValue` outcome, so `get_operation` reports a
 `CatalogOutcome` (the outcome as its own tool encoded it). A paged tool's `Item` is a `PageItem`, which names the page
-member that lists it (`conversations`), and `PageResult` carries each item with the position after it
+member that lists it (`conversations`), the `limit` a body receives is a `ToolPageLimit` (FabricSync already names its own
+`PageLimit`), and `PageResult` carries each item with the position after it
 (`PageEntry`) and whether more follow, so the framework can stop at any item the budget reaches. `OutcomeContext`
 offers `tokens()` for the origin client. `CommandContext.interaction` carries the route chosen from the request's
 `RequestPeer` (`InteractionRoute`: `inputRequired`, `legacyElicitation`, `tokenFallback`); `confirm` comes with W12.7c.

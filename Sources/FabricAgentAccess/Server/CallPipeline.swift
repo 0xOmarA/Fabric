@@ -266,14 +266,14 @@ enum CallPipeline {
     }
 
     /// The call's `limit` within the tool's page size, or its default.
-    private static func pageLimit(_ limit: Int64?, size: PageSize) throws(ToolError) -> PageLimit {
+    private static func pageLimit(_ limit: Int64?, size: PageSize) throws(ToolError) -> ToolPageLimit {
         guard let limit else {
-            return PageLimit(count: Int(size.standard))
+            return ToolPageLimit(count: Int(size.standard))
         }
         guard (1...size.maximum).contains(limit) else {
             throw .invalidArgument(.invalid(JSONPointer.root.appending(.member("limit")), .range))
         }
-        return PageLimit(count: Int(limit))
+        return ToolPageLimit(count: Int(limit))
     }
 
     /// The arguments object split into the tool's members and the framework's, each as a document of its own, so the

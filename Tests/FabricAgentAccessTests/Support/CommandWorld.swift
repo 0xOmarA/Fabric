@@ -4,6 +4,7 @@ import FabricAgentAccess
 import FabricCore
 import FabricJSON
 import FabricMCP
+import FabricMCPRelay
 import FabricRuntime
 import FabricStore
 import FabricSync
@@ -16,6 +17,9 @@ import Synchronization
 /// bodies that ran, the index rows it wrote, the commands it submitted and the operations it looked up. AA-T10 reads
 /// it to check that the steps run in order and that a refusal leaves every later step unrun.
 final class StepTrace: Sendable {
+    /// The trace a test tool's body records into, set by the test around its call.
+    @TaskLocal static var current: StepTrace?
+
     /// The entries so far.
     private let entries = Mutex<[String]>([])
 
@@ -50,6 +54,26 @@ final class MemoryOperations: AccountOperations {
         var subscribers: [TrackedStream<Void>.Continuation] = []
         /// A failure every submission answers, when set.
         var submitFailure: CommandSubmitFailure?
+        /// Waiters for a number of submissions or subscribers.
+        var waiters: [CountWaiter] = []
+    }
+
+    /// One waiter for a count.
+    private struct CountWaiter {
+        /// What it counts.
+        let counting: Counted
+        /// The count it waits for.
+        let count: Int
+        /// Its continuation.
+        let resume: CheckedContinuation<Void, Never>
+    }
+
+    /// What a waiter counts.
+    private enum Counted {
+        /// Submissions.
+        case submissions
+        /// Change subscribers.
+        case subscribers
     }
 
     /// The trace.
@@ -78,6 +102,7 @@ final class MemoryOperations: AccountOperations {
                 return .success(CommandReceipt(id: command.id, placement: .alreadyPresent))
             }
             state.submitted.append(command)
+            Self.release(&state)
             state.records[command.id] = OperationRecord(
                 command: command.id, kind: command.kind, origin: command.origin, payload: command.payload, status: .queued)
             return .success(CommandReceipt(id: command.id, placement: .appended(InboxSequence(value: Int64(state.submitted.count)))))
@@ -101,8 +126,55 @@ final class MemoryOperations: AccountOperations {
     /// A wakeup per change, newest kept.
     func changes() -> TrackedStream<Void> {
         let pair = TrackedStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
-        state.withLock { $0.subscribers.append(pair.continuation) }
+        state.withLock { state in
+            state.subscribers.append(pair.continuation)
+            Self.release(&state)
+        }
         return pair.stream
+    }
+
+    /// Returns once `count` commands were submitted.
+    func submissions(atLeast count: Int) async {
+        await waitFor(.submissions, count)
+    }
+
+    /// Returns once `count` change subscriptions were made.
+    func subscribers(atLeast count: Int) async {
+        await waitFor(.subscribers, count)
+    }
+
+    /// Waits until the counted value reaches `count`.
+    private func waitFor(_ counting: Counted, _ count: Int) async {
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            let ready = state.withLock { state -> Bool in
+                guard Self.value(counting, in: state) < count else {
+                    return true
+                }
+                state.waiters.append(CountWaiter(counting: counting, count: count, resume: continuation))
+                return false
+            }
+            if ready {
+                continuation.resume()
+            }
+        }
+    }
+
+    /// The counted value now.
+    private static func value(_ counting: Counted, in state: State) -> Int {
+        switch counting {
+        case .submissions: state.submitted.count
+        case .subscribers: state.subscribers.count
+        }
+    }
+
+    /// Resumes the waiters whose count is reached.
+    private static func release(_ state: inout State) {
+        let snapshot = state
+        let ready = state.waiters.filter { value($0.counting, in: snapshot) >= $0.count }
+        state.waiters.removeAll { value($0.counting, in: snapshot) >= $0.count }
+        for waiter in ready {
+            waiter.resume.resume()
+        }
     }
 
     /// Moves `id` to `status`, as a commit would, and wakes the subscribers.
@@ -343,5 +415,61 @@ struct CommandWorld {
     /// Stops the demand's tasks.
     func finish() async {
         await demand.stop()
+    }
+}
+
+extension CallOutcome {
+    /// The structured content of a successful body, or `nil`.
+    var structured: JSONValue? {
+        guard let body, body.status == .success else {
+            return nil
+        }
+        return body.structured
+    }
+
+    /// The structured content's member at `keys`, or `nil`.
+    func value(at keys: String...) -> JSONValue? {
+        var current = structured
+        for key in keys {
+            guard case .object(let object)? = current else {
+                return nil
+            }
+            current = object[JSONKey(key)]
+        }
+        return current
+    }
+
+    /// The report's `operation` handle text, or `nil`.
+    var handle: String? {
+        guard case .string(let text)? = value(at: "operation") else {
+            return nil
+        }
+        return text
+    }
+
+    /// The report's `state`, or `nil`.
+    var state: String? {
+        guard case .string(let text)? = value(at: "state") else {
+            return nil
+        }
+        return text
+    }
+}
+
+extension AccessWorld {
+    /// Alice's first account under Read and Send, every class consented.
+    static let sender = approved([grant(alice, key: aliceKey, scope: .readAndSend)])
+
+    /// A modern `tools/call` of `name` with the JSON object `arguments`, carried by line `line`.
+    static func call(_ name: String, _ arguments: String, line: UInt64) throws -> ToolCall {
+        let document = try JSONDocument.parse(Array(arguments.utf8))
+        return ToolCall(
+            name: name, arguments: document.root, peer: RequestPeer(era: .modern, capabilities: .none, declaredClient: nil),
+            line: LineSequence(line), inputResponses: [:], requestState: nil, progress: nil)
+    }
+
+    /// Facts with alice a member of a v1.16 server and joined to the design room, for the gated test tools.
+    static func joinedFacts() throws -> FixedFacts {
+        FixedFacts(accounts: [aliceKey: member()], rooms: [room: try joined(levels: #"{"users":{"@alice:example.org":100}}"#)])
     }
 }
