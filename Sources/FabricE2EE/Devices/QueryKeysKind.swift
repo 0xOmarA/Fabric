@@ -9,8 +9,9 @@ internal import os
 /// users whose lists are `neverQueried` or `dirty`, up to 250 per request, until none is left.
 ///
 /// Steps: `prepare` (local) picks the next batch with each user's dirty generation; `query` issues
-/// `POST /keys/query` (`timeout: 10000`); recording applies the response (`DeviceQueryApplication`) and returns
-/// to `prepare`, which succeeds once nothing is pending. A variant created after a stream restart starts with
+/// `POST /keys/query` (`timeout: 10000`); recording applies the response (`DeviceQueryApplication`), tells the
+/// kind's `DeviceListAnswers` which users it answered, and returns to `prepare`, which succeeds once nothing is
+/// pending. A variant created after a stream restart starts with
 /// `fetchChanges` (`GET /keys/changes`), which marks the listed users dirty, or every tracked user when the
 /// server cannot answer for the old token (EI 1.14).
 ///
@@ -21,7 +22,7 @@ internal import os
 /// so a dead remote server costs a bounded number of requests while the account idles (C75).
 ///
 /// ```swift
-/// try kinds.register(QueryKeysKind(device: own, sender: coordinator))
+/// try kinds.register(QueryKeysKind(device: own, sender: coordinator, changes: .serverChanges, answers: verification))
 /// ```
 package struct QueryKeysKind: IntentKind {
     /// `e2ee.queryKeys`.
@@ -45,17 +46,28 @@ package struct QueryKeysKind: IntentKind {
     private let sender: any RequestSender
     /// How a stream restart's changed users are learned.
     private let changes: KeyChangeSource
+    /// What learns which users an applied answer covered.
+    private let answers: any DeviceListAnswers
 
-    /// A full account's kind querying for `device` through `sender`, asking `/keys/changes` after a stream restart.
+    /// A full account's kind querying for `device` through `sender`, asking `/keys/changes` after a stream restart;
+    /// nothing learns of its answers.
     package init(device: OwnDevice, sender: any RequestSender) {
         self.init(device: device, sender: sender, changes: .serverChanges)
     }
 
-    /// A kind querying for `device` through `sender`, learning a stream restart's changes from `changes`.
+    /// A kind querying for `device` through `sender`, learning a stream restart's changes from `changes`; nothing
+    /// learns of its answers.
     package init(device: OwnDevice, sender: any RequestSender, changes: KeyChangeSource) {
+        self.init(device: device, sender: sender, changes: changes, answers: UnheardListAnswers())
+    }
+
+    /// A kind querying for `device` through `sender`, learning a stream restart's changes from `changes`, that tells
+    /// `answers` which users each applied answer covered.
+    package init(device: OwnDevice, sender: any RequestSender, changes: KeyChangeSource, answers: any DeviceListAnswers) {
         self.device = device
         self.sender = sender
         self.changes = changes
+        self.answers = answers
     }
 
     /// `prepare` is local; the requests are reads.
@@ -128,7 +140,9 @@ package struct QueryKeysKind: IntentKind {
 
     /// Applies the response and returns to `prepare`. `/keys/changes` marks the users it lists as changed dirty
     /// and untracks those it lists as left, except the own user, whose list is followed whatever rooms the account
-    /// shares (EI 1.14), exactly as `device_lists.left` is handled.
+    /// shares (EI 1.14), exactly as `device_lists.left` is handled. A `/keys/query` answer is applied to its batch,
+    /// and `answers` then learns the batch's users in the same transaction, whatever the answer did for each (listed,
+    /// failing, or still dirty for the next query).
     package func record(
         _ step: QueryKeysStep, _ response: DeviceListResponse, _ payload: QueryKeysPayload, in txn: inout WriteTransaction
     ) throws(StoreFailure) -> StepResult<QueryKeysStep, QueryKeysPayload> {
@@ -146,6 +160,7 @@ package struct QueryKeysKind: IntentKind {
             try TrackedUserStore.markAllDirty(in: &txn)
         case (.devices(let result, let validation), .querying(let batch)):
             _ = try DeviceQueryApplication.apply(result, to: batch, validation: validation, in: &txn)
+            try answers.deviceListsAnswered(batch.map(\.user), in: &txn)
         case (.devices, .idle), (.devices, .changesSince):
             return .failed(.localFault)
         }
@@ -187,6 +202,22 @@ package enum DeviceListResponse: Sendable {
     case changesUnavailable
     /// `/keys/query`: the per-item result and the homeserver's time of the answer.
     case devices(DeviceKeysQueryResult, ListValidation)
+}
+
+/// What learns, in the transaction that applies a `/keys/query` answer, which users the answer covered (EI 1.14): the
+/// verification service, whose accepts and starts held for a peer device's keys go out then (EI 1.24).
+package protocol DeviceListAnswers: Sendable {
+    /// An answer covering `users` was applied: each is listed as the server answered, `failing`, or still dirty.
+    func deviceListsAnswered(_ users: [UserId], in txn: inout WriteTransaction) throws(StoreFailure)
+}
+
+/// No component learns of the answers: a composition without verification flows.
+package struct UnheardListAnswers: DeviceListAnswers {
+    /// A composition without answers to tell.
+    package init() {}
+
+    /// Does nothing.
+    package func deviceListsAnswered(_ users: [UserId], in txn: inout WriteTransaction) throws(StoreFailure) {}
 }
 
 /// How the query loop learns which users changed across a stream restart (EI 1.14, 1.36).

@@ -12,7 +12,8 @@ import Foundation
 import Synchronization
 
 /// One Fabric device with W7.3's trust and verification: the E2EE core kinds plus `e2ee.uploadSignatures`, the
-/// verification service fed by `CryptoIngest`'s consumer, the secret-answering job, a homeserver clock that follows
+/// verification service fed by `CryptoIngest`'s consumer and told of every `/keys/query` answer the engine records (as
+/// the account's composition wires it), the secret-answering job, a homeserver clock that follows
 /// every response's `Date` and measures the time since on the test's manual clock (so a test moves the homeserver's
 /// time past a flow's deadline at once), and a test-side `/sync` that applies the head sections in one transaction, as
 /// DC's batch applier does (backbone 2.2 steps 2 and 3). `GatedSendKind` stands in for DC's room send, so a test sees a
@@ -82,25 +83,15 @@ final class VerificationDevice: Sendable {
     ) async throws -> VerificationDevice {
         let own = OwnDevice(user: user, device: device, account: account)
         let store = try await E2EEStore.create(account: account)
-        let custody = ImmediateCustody()
         let clock = ObservedHomeserverClock(continuous: time.continuous)
-        var kinds = IntentKindRegistry()
-        try kinds.register(UploadKeysKind(device: own, sender: sender, custody: custody))
-        try kinds.register(QueryKeysKind(device: own, sender: sender))
-        try kinds.register(ClaimKeysKind(device: own, sender: sender, custody: custody))
-        try kinds.register(SendToDeviceKind(device: own, sender: sender, custody: custody))
-        try kinds.register(RepairChannelKind(device: own, sender: sender, custody: custody, tracker: DeviceTracker(creator: IntentCreator(kinds: kinds))))
-        try kinds.register(GatedSendKind())
         let rooms = RoomRecipientsBoard()
         let encryption = EncryptionContext(
             device: own, facts: rooms, policy: FixedSharingPolicy(.crossSignedOrIdentityless), homeserverClock: clock, time: time.timeSource)
-        let reporting = VerificationService(
-            device: own, creator: IntentCreator(kinds: kinds), clock: clock, room: UnavailableRoomTransport(),
-            release: BlockedSendRelease(context: encryption, kinds: kinds))
-        try kinds.register(UploadSignaturesKind(device: own, sender: sender, flows: reporting, creator: IntentCreator(kinds: kinds)))
-        let creator = IntentCreator(kinds: kinds)
-        let service = VerificationService(
-            device: own, creator: creator, clock: clock, room: UnavailableRoomTransport(), release: BlockedSendRelease(context: encryption, kinds: kinds))
+        let parts = KindParts(own: own, sender: sender, custody: ImmediateCustody(), encryption: encryption, clock: clock)
+        let complete = try parts.kinds(registry: IntentKindRegistry(), flows: parts.service(over: IntentKindRegistry()))
+        let creator = IntentCreator(kinds: complete)
+        let service = parts.service(over: complete)
+        let kinds = try parts.kinds(registry: complete, flows: service)
         let consumer = VerificationToDeviceConsumer(service: service, receipt: SecretReceipt(device: own, creator: creator))
         let created = VerificationDevice(
             own: own, store: store, kinds: kinds, ingest: CryptoIngest(device: own, creator: creator, sources: .detached, consumers: [consumer]),
@@ -283,6 +274,46 @@ final class VerificationDevice: Sendable {
             throw VerificationDeviceError.homeserverTimeUnknown
         }
         return now
+    }
+}
+
+/// What a device's kinds and verification service are built from. The registry is assembled twice, as the account's
+/// composition does (`OwnerAssembly`): a first pass registers every kind to obtain the complete registry the creators
+/// need, and the second builds every kind over creators of that registry, with the second pass's service as the flows
+/// `e2ee.uploadSignatures` reports to and the `DeviceListAnswers` `e2ee.queryKeys` tells, so an answer the engine records
+/// releases the steps a flow holds for the peer device's keys.
+private struct KindParts {
+    /// The device.
+    let own: OwnDevice
+    /// The request sender every kind uses.
+    let sender: any RequestSender
+    /// The custody the key kinds wait on.
+    let custody: ImmediateCustody
+    /// The encryption context the release of policy-blocked sends reads.
+    let encryption: EncryptionContext
+    /// The homeserver clock fed by every response.
+    let clock: ObservedHomeserverClock
+
+    /// The verification service creating intents of `registry`.
+    func service(over registry: IntentKindRegistry) -> VerificationService {
+        VerificationService(
+            device: own, creator: IntentCreator(kinds: registry), clock: clock, room: UnavailableRoomTransport(),
+            release: BlockedSendRelease(context: encryption, kinds: registry))
+    }
+
+    /// Every kind of the device, creating intents of `registry`, with `flows` as the signature kind's flows and the query
+    /// kind's answers.
+    func kinds(registry: IntentKindRegistry, flows: VerificationService) throws -> IntentKindRegistry {
+        let creator = IntentCreator(kinds: registry)
+        var kinds = IntentKindRegistry()
+        try kinds.register(UploadKeysKind(device: own, sender: sender, custody: custody))
+        try kinds.register(QueryKeysKind(device: own, sender: sender, changes: .serverChanges, answers: flows))
+        try kinds.register(ClaimKeysKind(device: own, sender: sender, custody: custody))
+        try kinds.register(SendToDeviceKind(device: own, sender: sender, custody: custody))
+        try kinds.register(RepairChannelKind(device: own, sender: sender, custody: custody, tracker: DeviceTracker(creator: creator)))
+        try kinds.register(GatedSendKind())
+        try kinds.register(UploadSignaturesKind(device: own, sender: sender, flows: flows, creator: creator))
+        return kinds
     }
 }
 
