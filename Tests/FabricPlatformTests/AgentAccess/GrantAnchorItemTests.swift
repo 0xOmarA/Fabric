@@ -29,6 +29,7 @@ struct GrantAnchorItemTests {
         let before = try await anchor.contents()
         try await anchor.stage(Self.first, for: Self.alice)
         try await anchor.promote(Self.alice)
+        let promoted = try await anchor.contents()
         try await anchor.stage(Self.second, for: Self.alice)
         let staged = try await anchor.contents()
         try await anchor.remove(Self.alice)
@@ -38,6 +39,7 @@ struct GrantAnchorItemTests {
 
         // Assert
         #expect(before == .missing)
+        #expect(promoted == .present([Self.alice: GrantAnchorEntry(current: Self.first, next: nil)]))
         #expect(staged == .present([Self.alice: GrantAnchorEntry(current: Self.first, next: Self.second)]))
         #expect(removed == .present([:]))
         #expect(deleted == .missing)

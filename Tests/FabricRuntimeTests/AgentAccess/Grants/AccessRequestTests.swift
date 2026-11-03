@@ -155,14 +155,14 @@ struct AccessRequestTests {
     /// A request code is three alphabet characters, a hyphen and three more; anything else is refused.
     @Test func requestCodesHaveTheirFormOnly() {
         // Arrange
-        let texts = ["K7Q-42F", "K7Q42F", "K7Q-42O", "k7q-42f", "K7Q-42FF"]
+        let texts = ["K7Q-42F", "K7Q42F", "K7QA42F", "K7Q-42O", "k7q-42f", "K7Q-42FF"]
 
         // Act
         let codes = texts.map(RequestCode.init)
         let random = (0..<50).map { _ in RequestCode.random() }
 
         // Assert
-        #expect(codes.map { $0 != nil } == [true, false, false, false, false])
+        #expect(codes.map { $0 != nil } == [true, false, false, false, false, false])
         #expect(random.allSatisfy { RequestCode($0.text) != nil })
     }
 }

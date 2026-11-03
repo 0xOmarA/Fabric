@@ -93,7 +93,7 @@ struct RegistryGrantDirectoryTests {
         let next = AgentStoreQuotas(store: try await AgentStatusStore.open(paths, profile: .host), clock: clock)
         let last = await next.charge(.newConversation, client: AccessWorld.client, account: AccessWorld.aliceKey)
         let over = await next.charge(.newConversation, client: AccessWorld.client, account: AccessWorld.aliceKey)
-        let allBytes = await next.charge(bytes: AgentStoreQuotas.uploadBytesPerDay, client: AccessWorld.client, account: AccessWorld.aliceKey)
+        let allBytes = await next.charge(bytes: 200 * 1_024 * 1_024, client: AccessWorld.client, account: AccessWorld.aliceKey)
         let oneMore = await next.charge(bytes: 1, client: AccessWorld.client, account: AccessWorld.aliceKey)
         let reads = await next.charge(.read, client: AccessWorld.client, account: AccessWorld.aliceKey)
 
