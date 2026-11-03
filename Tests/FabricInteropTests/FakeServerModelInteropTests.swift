@@ -91,8 +91,8 @@ struct FakeServerModelInteropTests {
     /// A kick: a non-member's kick is refused, a joined user's kick by a member makes the target leave, a kick repeated
     /// after the target left (a retry after a lost response) is refused with `M_FORBIDDEN` like a real refusal, `GET
     /// /joined_rooms` lists a room for its joined members only, the kicked user no longer, `GET /members` gives the
-    /// members' current member events to a member and refuses a non-member, and a state read with `format=event` gives
-    /// the whole member event the kick wrote.
+    /// members' current member events, each naming the room, to a member and refuses a non-member, and a state read with
+    /// `format=event` gives the whole member event the kick wrote, with its room.
     @Test func kickMakesTheTargetLeaveARepeatIsRefusedAndJoinedRoomsFollow() async throws {
         // Arrange
         let tuwunel = try await TuwunelRuleServer.make(guests: false)
@@ -106,7 +106,7 @@ struct FakeServerModelInteropTests {
             "joined rooms of the joined member: true", "members: kicker join,target join", "members for a non-member: 403 M_FORBIDDEN",
             "kick by a non-member: 403 M_FORBIDDEN", "kick: 200", "membership after the kick: leave", "repeated kick: 403 M_FORBIDDEN",
             "members after the kick: kicker join,target leave",
-            "member event with format=event: type m.room.member, state key is the target true, sender is the kicker true, event ID true, membership leave",
+            "member event with format=event: type m.room.member, state key is the target true, sender is the kicker true, event ID true, room ID true, membership leave",
             "joined rooms of the kicked user: false", "joined rooms of the kicker: true",
         ]
         #expect(model == expected)
@@ -135,7 +135,7 @@ struct FakeServerModelInteropTests {
             let labels = chunk.map { event -> String in
                 let key = event.field("state_key")?.textValue
                 let who = key == alice.userId ? "kicker" : key == bob.userId ? "target" : "other"
-                return "\(who) \(event.field("content")?.field("membership")?.textValue ?? "?")"
+                return "\(who) \(event.field("content")?.field("membership")?.textValue ?? "?")\(event.field("room_id")?.textValue == room ? "" : " outside the room")"
             }
             return labels.sorted().joined(separator: ",")
         }
@@ -153,7 +153,7 @@ struct FakeServerModelInteropTests {
         facts.append(
             "member event with format=event: type \(event.json.field("type")?.textValue ?? "-"), state key is the target "
                 + "\(event.json.field("state_key")?.textValue == bob.userId), sender is the kicker \(event.json.field("sender")?.textValue == alice.userId), "
-                + "event ID \(event.json.field("event_id")?.textValue != nil), membership \(event.json.field("content")?.field("membership")?.textValue ?? "-")")
+                + "event ID \(event.json.field("event_id")?.textValue != nil), room ID \(event.json.field("room_id")?.textValue == room), membership \(event.json.field("content")?.field("membership")?.textValue ?? "-")")
         facts.append("joined rooms of the kicked user: \(try await lists(bob))")
         facts.append("joined rooms of the kicker: \(try await lists(alice))")
         return facts

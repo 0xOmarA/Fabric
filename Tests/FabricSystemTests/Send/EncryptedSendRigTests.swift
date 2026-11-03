@@ -1,5 +1,6 @@
 import FabricAPI
 import FabricCore
+import FabricE2EE
 import FabricJSON
 import FabricSync
 import FabricTestScratchTesting
@@ -40,6 +41,105 @@ struct EncryptedSendRigTests {
             #expect(opened.map(\.decrypted) == [true])
             #expect(opened.map(\.body) == ["first words"])
             #expect(direct == .object(JSONObject(members: [JSONObject.Member(key: JSONKey(bobAccount.userId.rawValue), value: [.string(room.rawValue)])])))
+        }
+    }
+
+    /// C50: while the server holds Alice's `/sync`s back, she creates an encrypted direct chat with Bob and sends into it
+    /// at once, and joins an encrypted room Bob invited her to and sends into it at once. The message into the new chat
+    /// waits with no request, because no sync has shown her join (the creation applies nothing locally); the message
+    /// after the join reads the room's `m.room.encryption` and member list, which the invite's stripped state never
+    /// gives, once each, and goes out. Once her `/sync`s are answered again the message into the new chat goes out too.
+    /// Both are `m.room.encrypted`, never in clear, and nio, as Bob's only device, opens each.
+    @Test func messagesSentWhileSyncIsHeldWaitForTheJoinAndDecryptForTheInteropPeer() async throws {
+        try await SendRig.with(named: "held-sync") { rig in
+            // Arrange
+            let bobAccount = try rig.model.registerUser("bob")
+            let bob = try await InteropDevice(bobAccount, on: rig)
+            let encryption: JSONValue = ["type": "m.room.encryption", "state_key": "", "content": ["algorithm": "m.megolm.v1.aes-sha2"]]
+            let created = try await rig.call(
+                .post, "createRoom", body: ["invite": [.string(rig.alice.user.userId.rawValue)], "initial_state": [encryption]], as: bobAccount)
+            let joined = try RoomId(try #require(created.field("room_id")?.textValue))
+            try await rig.settle()
+            let joinedPath = "/_matrix/client/v3/rooms/\(RigPath.segment(joined.rawValue))/"
+            rig.model.holdSyncs(of: rig.alice.user)
+
+            // Act
+            try await rig.submit(raw: OpenDMCommand(user: bobAccount.userId))
+            try await rig.settle()
+            try await bob.receive(on: rig)
+            let direct = try RoomId(try #require(await bob.invites.first))
+            try await rig.send("sent at once after the creation", in: direct)
+            try await rig.membership("join", in: joined)
+            try await rig.send("sent at once after the join", in: joined)
+            try await rig.settle()
+            let directWhileHeld = rig.puts(in: direct).map(\.type)
+            let joinedWhileHeld = rig.puts(in: joined).map(\.type)
+            let encryptionReads = rig.requests(.get, under: joinedPath, ending: "/state/m.room.encryption/")
+            let memberReads = rig.requests(.get, under: joinedPath, ending: "/members")
+            rig.model.releaseSyncs(of: rig.alice.user)
+            try await rig.settle()
+            let directAfterRelease = rig.puts(in: direct).map(\.type)
+            try await rig.call(.post, "rooms/\(RigPath.segment(direct.rawValue))/join", as: bobAccount)
+            let openedDirect = try await bob.open(direct, on: rig)
+            let openedJoined = try await bob.open(joined, on: rig)
+            await bob.stop()
+
+            // Assert
+            #expect(directWhileHeld.isEmpty)
+            #expect(joinedWhileHeld == ["m.room.encrypted"])
+            #expect(encryptionReads == 1)
+            #expect(memberReads == 1)
+            #expect(directAfterRelease == ["m.room.encrypted"])
+            #expect(openedDirect.map(\.body) == ["sent at once after the creation"])
+            #expect(openedJoined.map(\.body) == ["sent at once after the join"])
+            #expect((openedDirect + openedJoined).map(\.decrypted) == [true, true])
+        }
+    }
+
+    /// EI 1.18, 1.24: verifying Bob, with whom Alice shares no direct chat, creates one (`sync.openDM`) and sends the
+    /// request into it only once her join is in room state, encrypted for Bob's device: nio, as that device, opens the one
+    /// event as an `m.key.verification.request` to Bob from Alice's device offering SAS and QR codes. Alice's flow is
+    /// recorded under that event's ID, and Bob's `m.key.verification.ready` relating to it (shaped by the spec's text: nio
+    /// has no in-room verification of its own) moves the flow to `ready`, with Alice the initiator and Bob's device fixed
+    /// as its peer.
+    @Test func verifyingAUserWithoutAChatCreatesItSendsTheEncryptedRequestAndFollowsTheirReady() async throws {
+        try await SendRig.with(named: "verify-user") { rig in
+            // Arrange
+            let bobAccount = try rig.model.registerUser("bob")
+            let bob = try await InteropDevice(bobAccount, on: rig)
+
+            // Act
+            try await rig.submit(raw: VerificationCommand.start(.user(bobAccount.userId)))
+            try await rig.settle()
+            try await bob.receive(on: rig)
+            let room = try RoomId(try #require(await bob.invites.first))
+            try await rig.call(.post, "rooms/\(RigPath.segment(room.rawValue))/join", as: bobAccount)
+            try await rig.settle()
+            let opened = try await bob.open(room, on: rig)
+            let requested = try await rig.probe("verificationFlows").member("flows").elements().map(FlowLine.init(json:))
+            let request = try #require(opened.first)
+            let ready: JSONValue = [
+                "from_device": .string(bobAccount.deviceId.rawValue), "methods": ["m.sas.v1"],
+                "m.relates_to": ["rel_type": "m.reference", "event_id": .string(request.eventId)],
+            ]
+            try await rig.call(.put, "rooms/\(RigPath.segment(room.rawValue))/send/m.key.verification.ready/ready1", body: ready, as: bobAccount)
+            try await rig.settle()
+            let answered = try await rig.probe("verificationFlows").member("flows").elements().map(FlowLine.init(json:))
+            let puts = rig.puts(in: room)
+            await bob.stop()
+
+            // Assert
+            #expect(puts.map(\.type) == ["m.room.encrypted"])
+            #expect(opened.map(\.decrypted) == [true])
+            #expect(request.content?.field("msgtype")?.textValue == "m.key.verification.request")
+            #expect(request.content?.field("to")?.textValue == bobAccount.userId.rawValue)
+            #expect(request.content?.field("from_device")?.textValue == rig.alice.user.deviceId.rawValue)
+            #expect(request.content?.field("methods") == ["m.sas.v1", "m.qr_code.show.v1", "m.qr_code.scan.v1", "m.reciprocate.v1"])
+            #expect(requested == [FlowLine(flow: request.eventId, peer: bobAccount.userId.rawValue, peerDevice: nil, role: "initiator", phase: "requested")])
+            #expect(
+                answered == [
+                    FlowLine(flow: request.eventId, peer: bobAccount.userId.rawValue, peerDevice: bobAccount.deviceId.rawValue, role: "initiator", phase: "ready")
+                ])
         }
     }
 
@@ -159,5 +259,38 @@ struct EncryptedSendRigTests {
             #expect(opened.filter { $0.session == sessions.last }.map(\.body) == ["after the rejoin"])
             #expect(opened.filter { $0.session == sessions.last }.map(\.decrypted) == [true])
         }
+    }
+}
+
+/// One flow of the host's `verificationFlows` probe, as the verification test compares it.
+struct FlowLine: Sendable, Equatable {
+    /// The flow's ID: the request's event ID for an in-room flow.
+    let flow: String
+    /// The peer user.
+    let peer: String
+    /// The peer's device, once the flow fixed it.
+    let peerDevice: String?
+    /// `initiator` or `responder`.
+    let role: String
+    /// The phase's case name.
+    let phase: String
+
+    /// A line from its parts.
+    init(flow: String, peer: String, peerDevice: String?, role: String, phase: String) {
+        self.flow = flow
+        self.peer = peer
+        self.peerDevice = peerDevice
+        self.role = role
+        self.phase = phase
+    }
+
+    /// Decodes `flow`, `peer`, `peerDevice` (null while the flow has fixed none), `role` and `phase`.
+    init(json: JSONView) throws {
+        flow = try json.decode(String.self, at: "flow")
+        peer = try json.decode(String.self, at: "peer")
+        let device = json["peerDevice"]
+        peerDevice = device?.isNull == false ? try device?.value().textValue : nil
+        role = try json.decode(String.self, at: "role")
+        phase = try json.decode(String.self, at: "phase")
     }
 }

@@ -13,7 +13,7 @@ Loaded with ``--extensions Tests/Peers/send``.
     -> {"id": 4, "cmd": "ext_send_published", "args": {}}
     -> {"id": 5, "cmd": "ext_send_open", "args": {"room_id": "!r:fabric.test", "to_device": [{...}], "events": [{...}]}}
     <- {"id": 5, "ok": true, "result": {"room_keys": ["<session id>"], "messages": [{"event_id": "$e", "decrypted": true,
-        "type": "m.room.message", "body": "hi", "session_id": "<session id>"}]}}
+        "type": "m.room.message", "body": "hi", "content": {...}, "session_id": "<session id>"}]}}
 
 An event nio cannot open is reported with ``"decrypted": false`` and nio's reason, never as a failed command.
 
@@ -42,7 +42,8 @@ async def published(peer, args):
 
 async def open_events(peer, args):
     """Decrypts ``to_device`` (Olm, storing the room keys they carry) and then each event of ``events`` in ``room_id``
-    (Megolm), in order; answers the session IDs of the room keys received and one entry per event."""
+    (Megolm), in order; answers the session IDs of the room keys received and one entry per event, with the plaintext's
+    type, whole content and, when nio reads one, body for an event nio opened."""
     olm = peer.client.olm
     room_keys = []
     for source in args.get("to_device", []):
@@ -66,12 +67,9 @@ async def open_events(peer, args):
         except nio.EncryptionError as error:
             messages.append({**entry, "decrypted": False, "reason": str(error)})
             continue
-        messages.append(
-            {
-                **entry,
-                "decrypted": True,
-                "type": opened.source.get("type"),
-                "body": getattr(opened, "body", None),
-            }
-        )
+        message = {**entry, "decrypted": True, "type": opened.source.get("type"), "content": opened.source.get("content")}
+        body = getattr(opened, "body", None)
+        if body is not None:
+            message["body"] = body
+        messages.append(message)
     return {"room_keys": room_keys, "messages": messages}

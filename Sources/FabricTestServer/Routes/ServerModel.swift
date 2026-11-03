@@ -124,6 +124,27 @@ package final class ServerModel: Sendable {
         state.withLock { $0.guestForbidden }
     }
 
+    // MARK: Test faults
+
+    /// Holds back every `/sync` of `account`'s device from now on, as a server whose answers are delayed would: the
+    /// parked one stays parked whatever the routes write, and later ones park on arrival, while the device's other
+    /// requests are answered as before. A fault the test injects, not a rule of tuwunel's, so no interop check
+    /// covers it; `releaseSyncs(of:)` ends it.
+    package func holdSyncs(of account: ModelAccount) {
+        _ = state.withLock { $0.heldSyncs.insert(DeviceRef(user: account.userId.rawValue, device: account.deviceId.rawValue)) }
+    }
+
+    /// Ends `holdSyncs(of:)` for `account`'s device and answers its parked `/sync` at once when the stream has something
+    /// for it since that request's `since`, as any arrival would.
+    package func releaseSyncs(of account: ModelAccount) {
+        server.update { context in
+            state.withLock { state in
+                _ = state.heldSyncs.remove(DeviceRef(user: account.userId.rawValue, device: account.deviceId.rawValue))
+                state.wake(&context)
+            }
+        }
+    }
+
     // MARK: Stimuli
 
     /// Queues a to-device event of `type` with `content` from `sender` for `recipient`'s device, as if `sender` had
@@ -280,6 +301,9 @@ package final class ServerModel: Sendable {
                 }
                 guard let caller = try? device() else {
                     return state.presentsRevokedToken(device.caller) ? .answer(.response(ModelRefusal.unknownToken.response)) : .pass
+                }
+                guard !state.heldSyncs.contains(caller) else {
+                    return .park
                 }
                 guard let answer = state.sync(for: caller, since: position) else {
                     return .pass
@@ -473,7 +497,7 @@ extension ModelState {
     }
 
     /// Answers every parked `/sync` of the model's callers that now has something: its delta, or 401 for a token the
-    /// model revoked meanwhile.
+    /// model revoked meanwhile. A device whose syncs the test holds (`heldSyncs`) is left parked.
     mutating func wake(_ context: inout RouteContext) {
         for parked in context.parked(matching: .sync) {
             guard let since = parked.request.queryValue("since").flatMap(ModelState.position(of:)) else {
@@ -483,7 +507,8 @@ extension ModelState {
                 context.answer(parked.exchange, with: .response(ModelRefusal.unknownToken.response))
                 continue
             }
-            guard let device = try? device(of: parked.request.caller), let answer = sync(for: device, since: since) else {
+            guard let device = try? device(of: parked.request.caller), !heldSyncs.contains(device), let answer = sync(for: device, since: since)
+            else {
                 continue
             }
             context.answer(parked.exchange, with: .response(answer))

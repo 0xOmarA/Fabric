@@ -214,13 +214,16 @@ struct OracleMessage: Sendable, Equatable, JSONDecodable {
     let body: String?
     /// The Megolm session that encrypted it.
     let session: String?
+    /// The plaintext's whole content, when nio opened it.
+    let content: JSONValue?
 
-    /// Decodes `event_id`, `decrypted`, `body` and `session_id`.
+    /// Decodes `event_id`, `decrypted`, `body`, `session_id` and `content`.
     init(json: JSONView) throws(JSONDecodingError) {
         eventId = try json.decode(String.self, at: "event_id")
         decrypted = try json.decode(Bool.self, at: "decrypted")
         body = try json.decodeIfPresent(String.self, at: "body")
         session = try json.decodeIfPresent(String.self, at: "session_id")
+        content = try json["content"].flatMap { view throws(JSONDecodingError) in view.isNull ? nil : try view.value() }
     }
 }
 
