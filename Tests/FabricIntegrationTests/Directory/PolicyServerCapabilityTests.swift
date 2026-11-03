@@ -46,7 +46,7 @@ struct PolicyServerCapabilityTests {
     /// server and its published key, and saving it lands `m.room.policy` with that server as `via` and the key as
     /// `public_keys.ed25519`; Remove then empties the event.
     @Test func setPolicyServerThenRemoveItReadsBack() async throws {
-        try await AppSurfaceScenario.with(InstanceVariant(suite: "ag-policy-server"), user: "alice", rules: Self.rules, wire: .serverNameThroughProxy) {
+        try await AppSurfaceScenario.with(user: "alice", rules: Self.rules, wire: .serverNameThroughProxy) {
             scenario in
             // Arrange
             let room = try await RoomAdminSteps.roomHeld(["preset": "private_chat", "name": "Plans"], in: scenario)

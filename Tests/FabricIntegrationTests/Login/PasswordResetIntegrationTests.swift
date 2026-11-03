@@ -31,7 +31,7 @@ struct PasswordResetIntegrationTests {
     /// `new_password` alone) finds the email stage, the link counts as followed, the reset changes the password
     /// without an access token and without signing in, then the old password is wrong and the new one signs alice in.
     @Test func passwordResetByEmailChangesThePasswordWithoutSigningIn() async throws {
-        try await LoginEnvironment.with(variant: InstanceVariant(suite: "a17-reset-email")) { env in
+        try await LoginEnvironment.with { env in
             // Arrange
             try await env.proxy.emulateThreepidReset(
                 ThreepidResetEmulation(medium: .email, address: Self.address, account: env.alice, link: .followed))
@@ -64,7 +64,7 @@ struct PasswordResetIntegrationTests {
     /// the code, a wrong code is reported, the right one is submitted exactly as typed with no access token, and the
     /// reset then changes the password.
     @Test func passwordResetByPhoneSubmitsTheCodeThenResets() async throws {
-        try await LoginEnvironment.with(variant: InstanceVariant(suite: "a17-reset-phone")) { env in
+        try await LoginEnvironment.with { env in
             // Arrange
             try await env.proxy.emulateThreepidReset(
                 ThreepidResetEmulation(medium: .msisdn, address: Self.number, account: env.alice, link: .pending, code: "24 68 10"))
@@ -93,7 +93,7 @@ struct PasswordResetIntegrationTests {
     /// server, and once the link is followed the next attempt changes the password with the same validation, no
     /// second mail.
     @Test func passwordResetBeforeTheLinkIsFollowedAsksToOpenItAndKeepsTheSession() async throws {
-        try await LoginEnvironment.with(variant: InstanceVariant(suite: "a17-reset-pending")) { env in
+        try await LoginEnvironment.with { env in
             // Arrange
             try await env.proxy.emulateThreepidReset(
                 ThreepidResetEmulation(medium: .email, address: Self.address, account: env.alice, link: .pending))
@@ -121,7 +121,7 @@ struct PasswordResetIntegrationTests {
     /// an unknown validation reaches the server without a token, and tuwunel, which serves the password change only
     /// to a signed-in user, answers it with its typed refusal: the reset reports that the server does not offer it.
     @Test func unauthenticatedChangePasswordReachesTheServerWithTheIdentityStage() async throws {
-        try await LoginEnvironment.with(variant: InstanceVariant(suite: "a17-reset-tuwunel")) { env in
+        try await LoginEnvironment.with { env in
             // Arrange
             let session = PasswordResetSession(
                 contact: .email(Self.address), validation: ThreePidValidation(sid: "no-such-session", clientSecret: "secret123", submitURL: nil),
@@ -149,7 +149,7 @@ struct PasswordResetIntegrationTests {
     /// serves the password change only to a signed-in user, answers it with a 401 `M_MISSING_TOKEN` without flows:
     /// the page draws no "Forgot Password?" and no reset can be started.
     @Test func resetProbeOnTuwunelDrawsNoForgotPasswordLink() async throws {
-        try await LoginEnvironment.with(variant: InstanceVariant(suite: "a17-probe-tuwunel")) { env in
+        try await LoginEnvironment.with { env in
             // Arrange
             try await env.proxy.addRule(.exactPath("/_matrix/client/v3/account/password", method: .post), .record)
             let mark = try await env.proxy.logMark()

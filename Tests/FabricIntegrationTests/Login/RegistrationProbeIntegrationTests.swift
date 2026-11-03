@@ -42,7 +42,7 @@ struct RegistrationProbeIntegrationTests {
     /// on the wire. Then it is sent anonymously with the body `{}`, tuwunel's 401 with the token flow offers Create
     /// Account… with that flow, and going back and continuing with the same server sends no second probe.
     @Test func registrationProbeFollowsTheLoginAnswerAndOffersTuwunelsTokenFlowOnce() async throws {
-        try await LoginEnvironment.with(variant: InstanceVariant(suite: "n06-probe-open")) { @MainActor env in
+        try await LoginEnvironment.with { @MainActor env in
             // Arrange
             try await env.proxy.addRule(.exactPath("/_matrix/client/v3/login", method: .get), .hold(name: "login", until: .release), times: 1)
             let mark = try await env.proxy.logMark()
@@ -80,7 +80,7 @@ struct RegistrationProbeIntegrationTests {
     /// A 403 `M_FORBIDDEN` (the server does not permit registering) removes Create Account…: no legacy control, and the
     /// form is never handed over.
     @Test func forbiddenRegistrationProbeRemovesCreateAccount() async throws {
-        try await LoginEnvironment.with(variant: InstanceVariant(suite: "n06-probe-closed")) { @MainActor env in
+        try await LoginEnvironment.with { @MainActor env in
             // Arrange
             try await env.proxy.addRule(
                 .exactPath(Self.register, method: .post),
@@ -106,7 +106,7 @@ struct RegistrationProbeIntegrationTests {
     /// When the server answers both probes with a 503, the page is drawn with both links waiting and one "Checking with
     /// example.org…" line under Create Account…, and the form cannot be handed over yet.
     @Test func unavailableServerShowsOneCheckingLineForBothProbes() async throws {
-        try await LoginEnvironment.with(variant: InstanceVariant(suite: "n06-probe-unavailable")) { @MainActor env in
+        try await LoginEnvironment.with { @MainActor env in
             // Arrange
             let unavailable = ReplacementResponse(status: 503, body: .json(["errcode": "M_UNKNOWN", "error": "Try later"]))
             try await env.proxy.addRule(.exactPath(Self.register, method: .post), .replace(unavailable, forward: .never))

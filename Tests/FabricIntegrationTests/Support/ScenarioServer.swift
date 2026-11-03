@@ -29,17 +29,18 @@ enum ScenarioServer: Sendable {
     case exclusive(TuwunelInstance)
 
     /// Runs `body` with a server of `configuration` and the scenario's proxy listener in front of it, whose delays
-    /// and `/sync` long polls wait on `proxyClock`, and closes both afterwards.
+    /// and `/sync` long polls wait on `proxyClock`, and closes both afterwards; `use` says whether the server may be a
+    /// shared one.
     ///
     /// When `body` returned, the scenario also fails with `ScenarioServerFailure.foreignTokens` if its listener
     /// refused another tenant's token: a request of this test carried a credential of a test it shares the server
     /// with, which only a leak between tests makes happen. An exclusive server's listener belongs to no tenant and
     /// counts none.
     static func with<Result: Sendable>(
-        _ configuration: ServerConfiguration, proxyClock: ProxyClock = .real,
+        _ configuration: ServerConfiguration, proxyClock: ProxyClock = .real, use: ServerUse = .tenant,
         _ body: @Sendable (ScenarioServer, FaultProxy) async throws -> Result
     ) async throws -> Result {
-        let server = try await open(configuration)
+        let server = try await open(configuration, use: use)
         let proxy: FaultProxy
         do {
             proxy = try await server.proxy(clock: proxyClock)
@@ -53,6 +54,16 @@ enum ScenarioServer: Sendable {
         } catch {
             outcome = .failure(error)
         }
+        return try await server.close(proxy, after: outcome)
+    }
+
+    /// Ends a scenario that ran on this server behind `proxy` and ended with `outcome`: closes the listener, then the
+    /// server (a shared one keeps running), keeping an exclusive server's folder when the scenario failed, and returns
+    /// the scenario's value or rethrows its error. A scenario that passed fails with
+    /// `ScenarioServerFailure.foreignTokens` when its listener refused another tenant's token. A fixture that cannot
+    /// run its body inside `with(_:proxyClock:_:)` (a main-actor body) opens the server and its listener itself and
+    /// ends with this.
+    func close<Result>(_ proxy: FaultProxy, after outcome: Swift.Result<Result, any Error>) async throws -> Result {
         let foreign: Swift.Result<Int, HarnessFailure>
         do throws(HarnessFailure) {
             foreign = .success(try await proxy.counters().foreignToken)
@@ -61,8 +72,8 @@ enum ScenarioServer: Sendable {
         }
         await proxy.stop()
         switch outcome {
-        case .success: await server.close(retaining: .discard)
-        case .failure: await server.close(retaining: .keep)
+        case .success: await close(retaining: .discard)
+        case .failure: await close(retaining: .keep)
         }
         let result = try outcome.get()
         let refused = try foreign.get()
@@ -72,17 +83,17 @@ enum ScenarioServer: Sendable {
         return result
     }
 
-    /// A server of `configuration`: a new tenant of the farm's server when the configuration may be shared, else a
-    /// server started for the caller, which `close(retaining:)` stops. The tenant's tag is made from the running
-    /// test's name and file, so a user or room in the shared server's log leads back to the test.
-    static func open(_ configuration: ServerConfiguration) async throws(HarnessFailure) -> ScenarioServer {
-        switch configuration.sharing {
-        case .shared:
+    /// A server of `configuration`: a new tenant of the farm's server when the configuration may be shared and `use`
+    /// allows it, else a server started for the caller, which `close(retaining:)` stops. The tenant's tag is made from
+    /// the running test's name and file, so a user or room in the shared server's log leads back to the test.
+    static func open(_ configuration: ServerConfiguration, use: ServerUse = .tenant) async throws(HarnessFailure) -> ScenarioServer {
+        switch (configuration.sharing, use) {
+        case (.shared, .tenant):
             let test = Test.current
             return .tenant(
                 try await ServerFarm.shared.tenant(
                     configuration, test: test?.name ?? "unnamed", file: test?.sourceLocation.fileID ?? "unknown"))
-        case .exclusive:
+        case (.exclusive, _), (_, .own):
             return .exclusive(try await TuwunelInstance.start(InstanceVariant(suite: "scenario", configuration: configuration)))
         }
     }
@@ -188,6 +199,15 @@ enum ScenarioServer: Sendable {
         case .exclusive(let instance): await instance.stop(retaining: retaining)
         }
     }
+}
+
+/// Whether a scenario may share its server with other tests.
+enum ServerUse: Sendable, Equatable {
+    /// As a tenant of the farm's server, when the configuration may be shared: the default.
+    case tenant
+    /// On a server of its own, because the scenario acts with an account every tenant of a shared server would share
+    /// (`reason` says which); a configuration no tenant may share gets one whatever the use.
+    case own(reason: String)
 }
 
 /// Why a scenario failed after its body passed.

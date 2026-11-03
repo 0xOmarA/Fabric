@@ -67,7 +67,7 @@ struct RoomAccessCapabilityTests {
     /// R052: in a version 10 room, Room Settings' join rule set to "members of Team" lands on the server as `restricted`
     /// with the space as the one `m.room_membership` condition of `allow`.
     @Test func roomSettingsSetRestrictedToASpaceAndReadItBack() async throws {
-        try await AppSurfaceScenario.with(InstanceVariant(suite: "ag-access-restricted"), user: "alice") { scenario in
+        try await AppSurfaceScenario.with(user: "alice") { scenario in
             // Arrange
             let space = try await RoomAdminSteps.roomHeld(Self.space(named: "Team"), in: scenario)
             let room = try await RoomAdminSteps.roomHeld(["preset": "private_chat", "room_version": "10", "name": "Plans"], in: scenario)
@@ -90,7 +90,7 @@ struct RoomAccessCapabilityTests {
     /// R052: New Room's "members of Team" creates the room with the `restricted` rule naming the space in its initial
     /// state, in a version the server lists with the rule (its default here).
     @Test func createRoomRestrictedToASpaceWritesTheAllowRule() async throws {
-        try await AppSurfaceScenario.with(InstanceVariant(suite: "ag-access-create-restricted"), user: "alice") { scenario in
+        try await AppSurfaceScenario.with(user: "alice") { scenario in
             // Arrange
             let space = try await RoomAdminSteps.roomHeld(Self.space(named: "Team"), in: scenario)
             _ = try await RoomAdminSteps.untilServerFacts(in: scenario, RoomAdminSteps.capabilitiesRead)
@@ -109,7 +109,7 @@ struct RoomAccessCapabilityTests {
     /// R023: a space made through New Room is a space on the server (`m.room.create` `type` `m.space`) whose members
     /// cannot post (`events_default` 100 in its power levels, `spaces.md`).
     @Test func createSpaceReadsBackTheSpaceTypeAndAPostingLevelOfAHundred() async throws {
-        try await AppSurfaceScenario.with(InstanceVariant(suite: "ag-access-create-space"), user: "alice") { scenario in
+        try await AppSurfaceScenario.with(user: "alice") { scenario in
             // Arrange
             let spec = CreateRoomSpec(
                 name: "Team", topic: nil, visibility: .privateRoom, encrypted: false, addressLocalPart: nil, invitees: [], isSpace: true)
@@ -129,9 +129,9 @@ struct RoomAccessCapabilityTests {
     /// Owner decision 3: New Room with Bob as a co-creator creates a version 12 room, the newest stable version tuwunel
     /// lists with `additional_creators`, whose `m.room.create` names Bob there.
     @Test func createRoomWithACoCreatorReadsBackAdditionalCreators() async throws {
-        try await AppSurfaceScenario.with(InstanceVariant(suite: "ag-access-create-cocreator"), user: "alice") { scenario in
+        try await AppSurfaceScenario.with(user: "alice") { scenario in
             // Arrange
-            let bob = try await scenario.instance.registerUser(prefix: "bob")
+            let bob = try await scenario.server.registerUser(prefix: "bob")
             _ = try await RoomAdminSteps.untilServerFacts(in: scenario, RoomAdminSteps.capabilitiesRead)
 
             // Act

@@ -138,7 +138,7 @@ enum BackedUpSessions {
         }
         let body: JSONValue = ["rooms": [JSONKey(room.rawValue): ["sessions": .object(sessions)]]]
         let path = "/_matrix/client/v3/room_keys/keys"
-        _ = try await scenario.instance.request(
+        _ = try await scenario.server.request(
             RawAdminRequest(method: .put, path: path, query: ["version": version], body: body), as: scenario.alice
         ).requiring(status: 200..<300, path: path)
         return ids

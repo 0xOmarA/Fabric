@@ -24,11 +24,11 @@ struct LinkPreviewIntegrationTests {
     /// as not joined with that server, the composed preview shows the room's name, member count and a join, and the
     /// summary request carried the link's server.
     @Test func linkToUnjoinedRoomYieldsSummaryPreview() async throws {
-        try await AppSurfaceScenario.with(InstanceVariant(suite: "ag-links-link-preview"), user: "bob") { scenario in
+        try await AppSurfaceScenario.with(user: "bob") { scenario in
             // Arrange
-            let alice = try await scenario.instance.registerUser(prefix: "alice")
+            let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await PublishedRooms.create(["preset": "public_chat", "visibility": "public", "name": "Link Room"], by: alice, in: scenario)
-            let server = try ServerName(scenario.instance.serverName)
+            let server = try ServerName(scenario.server.serverName)
             let link = try Self.roomLink(Permalink.room(room, canonicalAlias: nil, via: [server]), in: scenario)
             let mark = try await scenario.proxy.logMark()
 
@@ -49,14 +49,14 @@ struct LinkPreviewIntegrationTests {
     /// Alice creates a world-readable room and says something in it. Bob's composed preview of a link to it shows the
     /// summary and then the peeked message, without joining.
     @Test func worldReadableRoomPreviewPeeksEvents() async throws {
-        try await AppSurfaceScenario.with(InstanceVariant(suite: "ag-links-link-peek"), user: "bob") { scenario in
+        try await AppSurfaceScenario.with(user: "bob") { scenario in
             // Arrange
-            let alice = try await scenario.instance.registerUser(prefix: "alice")
+            let alice = try await scenario.server.registerUser(prefix: "alice")
             let visibility: JSONValue = ["type": "m.room.history_visibility", "state_key": "", "content": ["history_visibility": "world_readable"]]
             let room = try await PublishedRooms.create(
                 ["preset": "public_chat", "visibility": "public", "name": "Open Air", "initial_state": [visibility]], by: alice, in: scenario)
             try await LinkPreviews.say("hello from the open air", in: room, as: alice, in: scenario)
-            let link = try Self.roomLink(Permalink.room(room, canonicalAlias: nil, via: [try ServerName(scenario.instance.serverName)]), in: scenario)
+            let link = try Self.roomLink(Permalink.room(room, canonicalAlias: nil, via: [try ServerName(scenario.server.serverName)]), in: scenario)
 
             // Act
             let state = await scenario.surface.links.state(of: link)
@@ -120,7 +120,7 @@ enum LinkPreviews {
     /// Sends a text message `text` into `room` as `account`.
     static func say(_ text: String, in room: RoomId, as account: TestAccount, in scenario: AppSurfaceScenario) async throws {
         let path = "/_matrix/client/v3/rooms/\(PublishedRooms.encoded(room.rawValue))/send/m.room.message/\(UUID().uuidString)"
-        _ = try await scenario.instance.request(RawAdminRequest(method: .put, path: path, body: ["msgtype": "m.text", "body": .string(text)]), as: account)
+        _ = try await scenario.server.request(RawAdminRequest(method: .put, path: path, body: ["msgtype": "m.text", "body": .string(text)]), as: account)
             .requiring(status: 200..<300, path: "send")
     }
 }

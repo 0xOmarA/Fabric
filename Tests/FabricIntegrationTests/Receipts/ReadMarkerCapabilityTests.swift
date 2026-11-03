@@ -26,11 +26,11 @@ struct ReadMarkerCapabilityTests {
     /// A timeline opened after the app synced the marker places its read-marker line after that message, though the
     /// account's read receipt never moved; a timeline opened before the marker existed placed it elsewhere.
     @Test func fullyReadSetByAnotherDeviceMovesTheLine() async throws {
-        try await AppSurfaceScenario.with(InstanceVariant(suite: "a71-line"), user: "alice") { scenario in
+        try await AppSurfaceScenario.with(user: "alice") { scenario in
             // Arrange
             let surface = scenario.surface
-            let bob = ServerSide(try await scenario.instance.registerUser(prefix: "bob"), at: scenario.instance.baseURL)
-            let otherDevice = ServerSide(scenario.user, at: scenario.instance.baseURL)
+            let bob = ServerSide(try await scenario.server.registerUser(prefix: "bob"), at: scenario.server.serverURL)
+            let otherDevice = ServerSide(scenario.user, at: scenario.server.serverURL)
             let room = try await bob.createRoom(inviting: [scenario.user.userID])
             try await otherDevice.join(room)
             _ = try await bob.send("one", in: room)
@@ -65,11 +65,11 @@ struct ReadMarkerCapabilityTests {
     /// tombstone does not: the next import call prunes it once the inbox row is gone, so a wait for it could miss it
     /// and never end.)
     @Test func fullyReadBehindAnotherDevicesMarkerIsNeverDesired() async throws {
-        try await AppSurfaceScenario.with(InstanceVariant(suite: "a69-marker"), user: "alice") { scenario in
+        try await AppSurfaceScenario.with(user: "alice") { scenario in
             // Arrange
             let surface = scenario.surface
-            let bob = ServerSide(try await scenario.instance.registerUser(prefix: "bob"), at: scenario.instance.baseURL)
-            let otherDevice = ServerSide(scenario.user, at: scenario.instance.baseURL)
+            let bob = ServerSide(try await scenario.server.registerUser(prefix: "bob"), at: scenario.server.serverURL)
+            let otherDevice = ServerSide(scenario.user, at: scenario.server.serverURL)
             let room = try await bob.createRoom(inviting: [scenario.user.userID])
             try await otherDevice.join(room)
             let first = try await bob.send("one", in: room)
@@ -111,11 +111,11 @@ struct ReadMarkerCapabilityTests {
     /// row). A marker the server refuses fails its intent, which ends the wait too, so it fails the assertions instead of
     /// leaving the test waiting.
     @Test func ownMarkersReachTheServerWithTheirFieldsAndThreads() async throws {
-        try await AppSurfaceScenario.with(InstanceVariant(suite: "a69-wire"), user: "alice") { scenario in
+        try await AppSurfaceScenario.with(user: "alice") { scenario in
             // Arrange
             let surface = scenario.surface
-            let bob = ServerSide(try await scenario.instance.registerUser(prefix: "bob"), at: scenario.instance.baseURL)
-            let otherDevice = ServerSide(scenario.user, at: scenario.instance.baseURL)
+            let bob = ServerSide(try await scenario.server.registerUser(prefix: "bob"), at: scenario.server.serverURL)
+            let otherDevice = ServerSide(scenario.user, at: scenario.server.serverURL)
             let room = try await bob.createRoom(inviting: [scenario.user.userID])
             try await otherDevice.join(room)
             let root = try await bob.send("root", in: room)
@@ -163,11 +163,11 @@ struct ReadMarkerCapabilityTests {
     /// summary of the room's newest own message, built over the production surface, lists Bob, and listed nobody
     /// before the receipt.
     @Test func readerSeesOtherUsersReceiptOnNewestOwnMessage() async throws {
-        try await AppSurfaceScenario.with(InstanceVariant(suite: "a71-readers"), user: "alice") { scenario in
+        try await AppSurfaceScenario.with(user: "alice") { scenario in
             // Arrange
             let surface = scenario.surface
-            let bob = ServerSide(try await scenario.instance.registerUser(prefix: "bob"), at: scenario.instance.baseURL)
-            let otherDevice = ServerSide(scenario.user, at: scenario.instance.baseURL)
+            let bob = ServerSide(try await scenario.server.registerUser(prefix: "bob"), at: scenario.server.serverURL)
+            let otherDevice = ServerSide(scenario.user, at: scenario.server.serverURL)
             let room = try await bob.createRoom(inviting: [scenario.user.userID])
             try await otherDevice.join(room)
             let own = try await otherDevice.send("hello", in: room)

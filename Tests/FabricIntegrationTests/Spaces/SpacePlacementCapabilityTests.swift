@@ -35,7 +35,7 @@ struct SpacePlacementCapabilityTests {
     /// R139, R058: placing Plans in Team writes Team's `m.space.child` for Plans with `via` the account's server, and
     /// Plans' `m.space.parent` for Team with the same `via`, canonical, since Plans names no other canonical parent.
     @Test func placingARoomInASpaceWritesChildAndParent() async throws {
-        try await AppSurfaceScenario.with(InstanceVariant(suite: "ag-spaces-place"), user: "alice") { scenario in
+        try await AppSurfaceScenario.with(user: "alice") { scenario in
             // Arrange
             let space = try await RoomAdminSteps.roomHeld(RoomAccessCapabilityTests.space(named: "Team"), in: scenario)
             let room = try await RoomAdminSteps.roomHeld(["preset": "private_chat", "name": "Plans"], in: scenario)
@@ -61,7 +61,7 @@ struct SpacePlacementCapabilityTests {
     /// Plans and to Plans' parent event for Team. Plans names Team as its canonical parent from its creation, the link
     /// the backend reads from the store; Team's child event, which it does not read, is put on the server afterwards.
     @Test func removingARoomFromASpaceClearsBoth() async throws {
-        try await AppSurfaceScenario.with(InstanceVariant(suite: "ag-spaces-remove"), user: "alice") { scenario in
+        try await AppSurfaceScenario.with(user: "alice") { scenario in
             // Arrange
             let space = try await RoomAdminSteps.roomHeld(RoomAccessCapabilityTests.space(named: "Team"), in: scenario)
             let via = Self.ownVia(scenario)
@@ -91,7 +91,7 @@ struct SpacePlacementCapabilityTests {
     /// R058, CR-W12-98: New Room inside Team creates Plans naming Team as its canonical parent, and the creation then
     /// makes Team list Plans as a child, each `via` the account's server.
     @Test func createRoomInASpaceMakesItAChild() async throws {
-        try await AppSurfaceScenario.with(InstanceVariant(suite: "ag-spaces-create-in"), user: "alice") { scenario in
+        try await AppSurfaceScenario.with(user: "alice") { scenario in
             // Arrange
             let space = try await RoomAdminSteps.roomHeld(RoomAccessCapabilityTests.space(named: "Team"), in: scenario)
 

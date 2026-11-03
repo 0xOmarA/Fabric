@@ -108,10 +108,10 @@ struct AccountSecurityIntegrationTests {
     /// "Show when I'm online" turned off from Settings: once the owner's `sync.presence` is acknowledged, another device
     /// of the user reads `offline` from the server, and a setting built afterwards reads the stored choice as hidden.
     @Test func presenceTurnedOffFromSettingsIsPublishedAsOffline() async throws {
-        try await AppSurfaceScenario.with(InstanceVariant(suite: "account-presence"), user: "alice") { scenario in
+        try await AppSurfaceScenario.with(user: "alice") { scenario in
             // Arrange
             let surface = scenario.surface
-            let otherDevice = ServerSide(scenario.user, at: scenario.instance.baseURL)
+            let otherDevice = ServerSide(scenario.user, at: scenario.server.serverURL)
             let presence = PresenceSetting(readers: surface.readers, feed: surface.feed, commands: surface.commands)
 
             // Act

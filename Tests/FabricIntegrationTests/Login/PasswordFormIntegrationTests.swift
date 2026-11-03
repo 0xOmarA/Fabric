@@ -25,7 +25,7 @@ struct PasswordFormIntegrationTests {
     /// one that the server's own policy refuses with `M_WEAK_PASSWORD` brings the form back with the weak-password
     /// notice instead of a generic refusal.
     @Test func registrationFormRefusesWeakPasswordsLocallyAndShowsTheServersWeakPasswordRefusal() async throws {
-        try await LoginEnvironment.with(variant: InstanceVariant(suite: "w114-weak-password")) { @MainActor env in
+        try await LoginEnvironment.with { @MainActor env in
             // Arrange
             _ = try await env.proxy.addRule(
                 .exactPath("/_matrix/client/v3/register", method: .post),
@@ -61,7 +61,7 @@ struct PasswordFormIntegrationTests {
     /// sheet shows as the server's refusal; the spec's 403 for an unknown 3PID, emulated by the proxy, shows as wrong
     /// credentials like a mistyped name.
     @Test func emailSignInSendsAThirdPartyIdentifierAndAnUnknownOneIsWrongCredentials() async throws {
-        try await LoginEnvironment.with(variant: InstanceVariant(suite: "w114-3pid-login")) { @MainActor env in
+        try await LoginEnvironment.with { @MainActor env in
             // Arrange
             let model = SignInModel(backend: env.flows, accounts: NoAccountCompletion(), deviceName: nil, time: ManualTimeSource().timeSource)
             model.submitServer(env.proxy.url.absoluteString)

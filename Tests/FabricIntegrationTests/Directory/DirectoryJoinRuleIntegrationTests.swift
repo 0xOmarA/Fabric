@@ -33,9 +33,9 @@ struct DirectoryJoinRuleIntegrationTests {
     /// row says knock, and joins it with a message: the server is sent one `POST /knock/{roomId}` and no join, Bob's
     /// member event on the server is `knock` with the message as its reason, and Bob's store holds the room as knocked.
     @Test func directoryKnockRoomIsKnockedOnWithTheMessage() async throws {
-        try await AppSurfaceScenario.with(InstanceVariant(suite: "a35-knock"), user: "bob") { scenario in
+        try await AppSurfaceScenario.with(user: "bob") { scenario in
             // Arrange
-            let alice = try await scenario.instance.registerUser(prefix: "alice")
+            let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await PublishedRooms.publish(name: "Knock Club", rule: ["join_rule": "knock"], by: alice, in: scenario)
             let directory = scenario.surface.forms.timingJoins(on: TestClock()).rooms(access: .member)
             let row = try await PublishedRooms.row(of: room, in: directory)
@@ -62,9 +62,9 @@ struct DirectoryJoinRuleIntegrationTests {
     /// to join it sends nothing and answers so. A knock queued afterwards on the room's lane, which runs only after
     /// whatever was queued there before it, is the only membership request the server sees (and refuses).
     @Test func directoryInviteOnlyRoomSendsNothing() async throws {
-        try await AppSurfaceScenario.with(InstanceVariant(suite: "a35-invite"), user: "bob") { scenario in
+        try await AppSurfaceScenario.with(user: "bob") { scenario in
             // Arrange
-            let alice = try await scenario.instance.registerUser(prefix: "alice")
+            let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await PublishedRooms.publish(name: "Members Only", rule: ["join_rule": "invite"], by: alice, in: scenario)
             let directory = scenario.surface.forms.timingJoins(on: TestClock()).rooms(access: .member)
             let row = try await PublishedRooms.row(of: room, in: directory)
@@ -93,9 +93,9 @@ struct DirectoryJoinRuleIntegrationTests {
     /// through the directory applies the `restricted` rule: the server refuses it with `M_FORBIDDEN`, and the answer
     /// offers the knock. The knock Bob then sends is accepted: his member event is `knock`.
     @Test func directoryKnockRestrictedRoomOffersTheKnockOnceTheJoinIsRefused() async throws {
-        try await AppSurfaceScenario.with(InstanceVariant(suite: "a35-knock-restricted"), user: "bob") { scenario in
+        try await AppSurfaceScenario.with(user: "bob") { scenario in
             // Arrange
-            let alice = try await scenario.instance.registerUser(prefix: "alice")
+            let alice = try await scenario.server.registerUser(prefix: "alice")
             let allowed = try await PublishedRooms.create(["preset": "private_chat", "name": "Inner Circle"], by: alice, in: scenario)
             let rule: JSONValue = [
                 "join_rule": "knock_restricted", "allow": [["type": "m.room_membership", "room_id": .string(allowed.rawValue)]],
@@ -130,9 +130,9 @@ struct DirectoryJoinRuleIntegrationTests {
     /// follows the join for its 10 s bound on the clock it was given, a clock that moves only by what its sleepers ask:
     /// the answer is queued, and the bound slept is exactly 10 s of that clock, none of the machine's.
     @Test func directoryJoinTheServerNeverAnswersIsQueuedAfterTheOutcomeWait() async throws {
-        try await AppSurfaceScenario.with(InstanceVariant(suite: "a35-queued"), user: "bob") { scenario in
+        try await AppSurfaceScenario.with(user: "bob") { scenario in
             // Arrange
-            let alice = try await scenario.instance.registerUser(prefix: "alice")
+            let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await PublishedRooms.publish(name: "Quiet Hall", rule: ["join_rule": "public"], by: alice, in: scenario)
             let clock = SteppedClock()
             let directory = scenario.surface.forms.timingJoins(on: clock).rooms(access: .member)
@@ -165,7 +165,7 @@ enum PublishedRooms {
 
     /// Creates a room from the `createRoom` body `body` as `creator`.
     static func create(_ body: JSONValue, by creator: TestAccount, in scenario: AppSurfaceScenario) async throws -> RoomId {
-        let text = try await scenario.instance.request(RawAdminRequest(method: .post, path: "/_matrix/client/v3/createRoom", body: body), as: creator)
+        let text = try await scenario.server.request(RawAdminRequest(method: .post, path: "/_matrix/client/v3/createRoom", body: body), as: creator)
             .requiring(status: 200..<300, path: "createRoom").document().root.decode(String.self, at: "room_id")
         return try RoomId(text)
     }
@@ -208,7 +208,7 @@ enum PublishedRooms {
     /// is no such event.
     static func memberEvent(of user: UserId, in room: RoomId, readBy reader: TestAccount, in scenario: AppSurfaceScenario) async throws -> MemberRead {
         let path = "/_matrix/client/v3/rooms/\(encoded(room.rawValue))/state/m.room.member/\(encoded(user.rawValue))"
-        let response = try await scenario.instance.request(RawAdminRequest(method: .get, path: path), as: reader)
+        let response = try await scenario.server.request(RawAdminRequest(method: .get, path: path), as: reader)
         guard response.status == 200 else {
             return MemberRead(membership: "none", reason: nil)
         }

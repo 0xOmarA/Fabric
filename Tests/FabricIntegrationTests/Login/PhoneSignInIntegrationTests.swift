@@ -38,7 +38,7 @@ struct PhoneSignInIntegrationTests {
     /// country "US" and, once the pop-up says France, "FR"; "+44 7700 900123" sends country "US" and the number as typed;
     /// "12345" sends `m.id.phone` and its refusal carries the user-name hint, while "@12345:example.org" sends `m.id.user`.
     @Test func eachEntryOfThePasswordPageSendsItsIdentifierAndTheDigitsOnlyRefusalCarriesTheHint() async throws {
-        try await LoginEnvironment.with(variant: InstanceVariant(suite: "n10-phone")) { @MainActor env in
+        try await LoginEnvironment.with { @MainActor env in
             // Arrange
             let model = SignInModel(
                 backend: env.flows, accounts: NoSessionCompletion(), deviceName: nil, time: ManualTimeSource().timeSource,

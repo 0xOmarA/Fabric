@@ -14,8 +14,8 @@ import FabricTestStore
 import FabricUI
 import Foundation
 
-/// The app role's production composition over tuwunel (PLAN section 0, capability tests): a fresh server behind the fault
-/// proxy, the production `AppProcess` over a scratch data root whose wire is the real URL loading system, an account
+/// The app role's production composition over tuwunel (PLAN section 0, capability tests): a tenant of the test process's
+/// shared server (`ScenarioServer`) behind the scenario's proxy listener, the production `AppProcess` over a scratch data root whose wire is the real URL loading system, an account
 /// signed in through the production sign-in composition, the process's runtime owning it, and the account's
 /// `AccountSurface` opened as the window opens it, its relay running. A test reaches a window backend through the
 /// surface (`surface.forms`, `surface.links`), never by building it, so a backend that is built but not wired fails.
@@ -24,7 +24,7 @@ import Foundation
 @MainActor
 final class AppSurfaceScenario {
     /// The server.
-    let instance: TuwunelInstance
+    let server: ScenarioServer
     /// The proxy every request of the app goes through; its log is the wire the server saw.
     let proxy: FaultProxy
     /// The app's process.
@@ -38,20 +38,26 @@ final class AppSurfaceScenario {
     /// The relay's run.
     private let relaying: Task<Void, Never>
 
-    /// Runs `body` with `user` of a fresh server of `variant` signed in to the production app composition, and tears
+    /// Runs `body` with `user` of a server of `configuration` signed in to the production app composition, and tears
     /// everything down. `rules` go on the proxy before the sign-in, so the app sees the server through them from its
     /// first request (a `/versions` answer the sign-in records); `wire` says what the app's URL loading system reaches
-    /// besides the proxy.
+    /// besides the proxy. The server is a tenant of the shared one, or the scenario's own when it loads the test's own
+    /// appservice registration.
     static func with<Result: Sendable>(
-        _ variant: InstanceVariant, user prefix: String, rules: [ScenarioProxyRule] = [], wire: ScenarioWire = .direct,
+        _ configuration: ServerConfiguration = .standard, user prefix: String, rules: [ScenarioProxyRule] = [], wire: ScenarioWire = .direct,
         _ body: @MainActor (AppSurfaceScenario) async throws -> Result
     ) async throws -> Result {
-        let instance = try await TuwunelInstance.start(variant)
+        let use: ServerUse =
+            switch configuration.appservice {
+            case .none: .tenant
+            case .registered: .own(reason: "the server loads the test's own appservice registration")
+            }
+        let server = try await ScenarioServer.open(configuration, use: use)
         let proxy: FaultProxy
         do {
-            proxy = try await FaultProxy.start(upstream: instance.baseURL)
+            proxy = try await server.proxy(clock: .real)
         } catch {
-            await instance.stop(retaining: .keep)
+            await server.close(retaining: .keep)
             throw error
         }
         let result: Swift.Result<Result, any Error>
@@ -59,7 +65,7 @@ final class AppSurfaceScenario {
             for rule in rules {
                 _ = try await proxy.addRule(rule.match, rule.fault)
             }
-            let scenario = try await make(instance: instance, proxy: proxy, user: prefix, wire: wire)
+            let scenario = try await make(server: server, proxy: proxy, user: prefix, wire: wire)
             let outcome: Swift.Result<Result, any Error>
             do {
                 outcome = .success(try await body(scenario))
@@ -71,24 +77,19 @@ final class AppSurfaceScenario {
         } catch {
             result = .failure(error)
         }
-        await proxy.stop()
-        switch result {
-        case .success: await instance.stop()
-        case .failure: await instance.stop(retaining: .keep)
-        }
-        return try result.get()
+        return try await server.close(proxy, after: result)
     }
 
     /// Opens the process over a scratch root with the transport `wire` names, signs `prefix`'s new user in through the
     /// production sign-in sheet, waits for the coordinator's ownership change that says the runtime owns the account,
     /// and opens its surface.
-    private static func make(instance: TuwunelInstance, proxy: FaultProxy, user prefix: String, wire: ScenarioWire) async throws
+    private static func make(server: ScenarioServer, proxy: FaultProxy, user prefix: String, wire: ScenarioWire) async throws
         -> AppSurfaceScenario
     {
-        let user = try await instance.registerUser(prefix: prefix)
+        let user = try await server.registerUser(prefix: prefix)
         let system = AppSystem(
             paths: FabricPaths(root: try TestScratch.newFolder(named: "app-surface")), namespace: .testRun("a35-\(UUID().uuidString.prefix(8))"),
-            keychain: MemoryKeychain(), transport: try wire.transport(serverName: instance.serverName, proxy: proxy.url),
+            keychain: MemoryKeychain(), transport: try wire.transport(serverName: server.serverName, proxy: proxy.url),
             presenter: RecordingPresenter(center: SharedNotificationCenter(), build: BuildStamp(bytes: [9, 2]), label: "app"),
             platformSignals: CountingSignals(), systemEvents: NoSystemEvents(), inputIdle: ScenarioInput(), host: LogoutHost(),
             build: BuildStamp(bytes: [9, 2]), probe: NoHolderProbe(), registration: .skipped, migrations: .current, time: .system,
@@ -106,7 +107,7 @@ final class AppSurfaceScenario {
             }
             let relay = surface.relay
             let relaying = Task { await relay.run() }
-            return AppSurfaceScenario(instance: instance, proxy: proxy, process: process, surface: surface, user: user, running: running, relaying: relaying)
+            return AppSurfaceScenario(server: server, proxy: proxy, process: process, surface: surface, user: user, running: running, relaying: relaying)
         } catch {
             await process.runtime.quit(.terminating)
             await running.value
@@ -164,10 +165,10 @@ final class AppSurfaceScenario {
 
     /// A scenario of its parts.
     private init(
-        instance: TuwunelInstance, proxy: FaultProxy, process: AppProcess, surface: AccountSurface, user: TestAccount, running: Task<Void, Never>,
+        server: ScenarioServer, proxy: FaultProxy, process: AppProcess, surface: AccountSurface, user: TestAccount, running: Task<Void, Never>,
         relaying: Task<Void, Never>
     ) {
-        self.instance = instance
+        self.server = server
         self.proxy = proxy
         self.process = process
         self.surface = surface

@@ -28,9 +28,10 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct RoomAddressCapabilityTests {
-    /// The alias `#local:<the account's server>`.
+    /// The alias `#local:<the account's server>`, its localpart made the tenant's own (`ScenarioServer.name`), since
+    /// aliases are global on the shared server.
     static func alias(_ local: String, in scenario: AppSurfaceScenario) throws -> RoomAlias {
-        try RoomAlias("#\(local):\(scenario.user.userID.server.rawValue)")
+        try RoomAlias("#\(scenario.server.name(local)):\(scenario.user.userID.server.rawValue)")
     }
 
     /// The server's answer to resolving `alias` (`GET /directory/room/{roomAlias}`), as the scenario's user.
@@ -42,7 +43,7 @@ struct RoomAddressCapabilityTests {
     /// alternative, leaves #plans resolving to the room and `m.room.canonical_alias` naming #plans with #plans-team as
     /// its one `alt_aliases` entry.
     @Test func publishAliasThenMakeItTheMainAddressReadsBack() async throws {
-        try await AppSurfaceScenario.with(InstanceVariant(suite: "ag-address-main"), user: "alice") { scenario in
+        try await AppSurfaceScenario.with(user: "alice") { scenario in
             // Arrange
             let room = try await RoomAdminSteps.roomHeld(["preset": "private_chat", "name": "Plans"], in: scenario)
             let main = try Self.alias("plans", in: scenario)
@@ -67,7 +68,7 @@ struct RoomAddressCapabilityTests {
 
     /// R041: listing the room in the directory makes the server answer `public` for it, and taking it out `private`.
     @Test func listRoomInDirectoryThenUnlistReadsBack() async throws {
-        try await AppSurfaceScenario.with(InstanceVariant(suite: "ag-address-listing"), user: "alice") { scenario in
+        try await AppSurfaceScenario.with(user: "alice") { scenario in
             // Arrange
             let room = try await RoomAdminSteps.roomHeld(["preset": "private_chat", "name": "Plans"], in: scenario)
             let path = "/_matrix/client/v3/directory/list/room/\(PublishedRooms.encoded(room.rawValue))"
@@ -97,9 +98,9 @@ struct RoomAddressCapabilityTests {
     /// The proxy's log shows Fabric's clearing at work: its edit reads the event first, and writes it unless tuwunel's
     /// own clearing, from the removal that runs beside it on another lane, already emptied it.
     @Test func removingTheMainAddressClearsTheCanonicalAlias() async throws {
-        try await AppSurfaceScenario.with(InstanceVariant(suite: "ag-address-remove-main"), user: "alice") { scenario in
+        try await AppSurfaceScenario.with(user: "alice") { scenario in
             // Arrange
-            let room = try await RoomAdminSteps.roomHeld(["preset": "private_chat", "name": "Plans", "room_alias_name": "plans"], in: scenario)
+            let room = try await RoomAdminSteps.roomHeld(["preset": "private_chat", "name": "Plans", "room_alias_name": .string(scenario.server.name("plans"))], in: scenario)
             let main = try Self.alias("plans", in: scenario)
             let user = scenario.user.userID
             try await UpgradeSteps.untilStored(scenario, "the main address") { snapshot throws(StoreFailure) in

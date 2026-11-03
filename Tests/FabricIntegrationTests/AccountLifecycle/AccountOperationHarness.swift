@@ -14,7 +14,7 @@ import Foundation
 /// engine, and every request through the coordinator, wrapped in a `HoldingSender` that records the bodies.
 struct AccountOperationHarness: Sendable {
     /// The server.
-    let instance: TuwunelInstance
+    let server: ScenarioServer
     /// The proxy.
     let proxy: FaultProxy
     /// The account Fabric's owner signs in as: a freshly registered alice, or the server's operator when the test
@@ -33,36 +33,38 @@ struct AccountOperationHarness: Sendable {
     /// Imports them as the owner does.
     let importer: CommandImporter
 
-    /// Runs `body` against a fresh server and owner signed in as `owner`.
+    /// Runs `body` against a server and an owner signed in as `owner`: a tenant of the shared server for a registered
+    /// user, a server of the harness's own for the operator, whose one device every tenant of a shared server would
+    /// share.
     static func with<Result: Sendable>(
         owner: AccountOperationOwner = .registeredUser, _ body: @Sendable (AccountOperationHarness) async throws -> Result
     ) async throws -> Result {
-        let instance = try await TuwunelInstance.start(InstanceVariant(suite: "account-operations"))
+        let use: ServerUse =
+            switch owner {
+            case .registeredUser: .tenant
+            case .serverOperator: .own(reason: "Fabric signs in as the operator, whose device every tenant would share")
+            }
+        let server = try await ScenarioServer.open(.standard, use: use)
         let proxy: FaultProxy
         let alice: TestAccount
         do {
-            proxy = try await FaultProxy.start(upstream: instance.baseURL)
+            proxy = try await server.proxy(clock: .real)
             switch owner {
-            case .registeredUser: alice = try await instance.registerUser(prefix: "alice")
-            case .serverOperator: alice = try await instance.admin()
+            case .registeredUser: alice = try await server.registerUser(prefix: "alice")
+            case .serverOperator: alice = try await server.operatorAccount()
             }
         } catch {
-            await instance.stop(retaining: .keep)
+            await server.close(retaining: .keep)
             throw error
         }
         let result: Swift.Result<Result, any Error>
         do {
-            let harness = try await make(instance: instance, proxy: proxy, alice: alice)
+            let harness = try await make(server: server, proxy: proxy, alice: alice)
             result = .success(try await body(harness))
         } catch {
             result = .failure(error)
         }
-        await proxy.stop()
-        switch result {
-        case .success: await instance.stop()
-        case .failure: await instance.stop(retaining: .keep)
-        }
-        return try result.get()
+        return try await server.close(proxy, after: result)
     }
 
     /// Submits `payload` from the UI and imports it.
@@ -167,11 +169,11 @@ struct AccountOperationHarness: Sendable {
 
     /// A raw request to tuwunel as `account`.
     func raw(_ method: FabricTestHarness.HTTPMethod, _ path: String, body: JSONValue? = nil, as account: TestAccount) async throws -> RawJSONResponse {
-        try await instance.request(RawAdminRequest(method: method, path: path, body: body), as: account)
+        try await server.request(RawAdminRequest(method: method, path: path, body: body), as: account)
     }
 
     /// Builds the owner.
-    private static func make(instance: TuwunelInstance, proxy: FaultProxy, alice: TestAccount) async throws -> AccountOperationHarness {
+    private static func make(server: ScenarioServer, proxy: FaultProxy, alice: TestAccount) async throws -> AccountOperationHarness {
         let account = try AccountKey("00aa11bb22cc33dd44ee55ff66778899")
         let homeserver = try HomeserverURL(validating: proxy.url.absoluteString)
         let coordinator = RequestCoordinator(
@@ -199,7 +201,7 @@ struct AccountOperationHarness: Sendable {
         let inbox = try await InboxWriter.open(
             store.location.paths, profile: ConnectionProfile(.app), sealing: TestSealingKey(), modules: .inbox)
         return AccountOperationHarness(
-            instance: instance, proxy: proxy, alice: alice, sender: sender, store: store, kinds: kinds, context: context,
+            server: server, proxy: proxy, alice: alice, sender: sender, store: store, kinds: kinds, context: context,
             submitter: InboxCommandSubmitter(inbox: inbox, account: account, role: .app, signals: CountingSignals(), localImports: ImportTrigger()),
             importer: CommandImporter(inbox: inbox, writer: store.writer, handlers: handlers, time: .system))
     }
@@ -211,7 +213,7 @@ struct AccountOperationHarness: Sendable {
 enum AccountOperationOwner: Sendable {
     /// A user the harness registers (alice), with no administrator rights.
     case registeredUser
-    /// The server's operator (`TuwunelInstance.admin()`), its administrator and the admin room's member.
+    /// The server's operator (`ScenarioServer.operatorAccount()`), its administrator and the admin room's member.
     case serverOperator
 }
 

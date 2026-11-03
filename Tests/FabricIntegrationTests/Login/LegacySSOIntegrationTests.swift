@@ -18,11 +18,10 @@ struct LegacySSOIntegrationTests {
     /// first callback's token is refused when it is presented again. Each sign-in's `redirectUrl` names its own
     /// attempt identifier, and tuwunel's redirect keeps that query, adding the token beside it.
     @Test func ssoThroughASecondInstanceSignsInWithEitherProviderChoice() async throws {
-        let upstreamVariant = InstanceVariant(suite: "w43-sso-upstream", listening: .reserved, oauth: .native)
-        try await TuwunelInstance.withInstance(upstreamVariant) { upstream in
+        try await ScenarioServer.with(ServerConfiguration(listening: .reserved, oauth: .native)) { upstream, _ in
             let ada = try await upstream.registerUser(prefix: "ada")
-            let brokerVariant = InstanceVariant(suite: "w43-sso", sso: .upstream(issuer: upstream.baseURL))
-            try await LoginEnvironment.with(variant: brokerVariant, signingInAs: .upstream(ada)) { env in
+            let broker = ServerConfiguration(sso: .upstream(issuer: upstream.serverURL))
+            try await LoginEnvironment.with(configuration: broker, signingInAs: .upstream(ada)) { env in
                 // Arrange
                 let providerID = try await env.ssoProviderID()
                 let mark = try await env.proxy.log().count

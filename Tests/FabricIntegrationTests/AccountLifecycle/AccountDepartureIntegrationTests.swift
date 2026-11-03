@@ -101,7 +101,7 @@ extension LogoutScenario {
     /// Another device of `device`'s user, signed in with the password directly on tuwunel.
     func secondDevice(of device: SignedInDevice) async throws -> SignedInDevice {
         let localpart = String(device.user.userID.rawValue.dropFirst().prefix { $0 != ":" })
-        let response = try await instance.request(
+        let response = try await server.request(
             RawAdminRequest(
                 method: .post, path: "/_matrix/client/v3/login",
                 body: [

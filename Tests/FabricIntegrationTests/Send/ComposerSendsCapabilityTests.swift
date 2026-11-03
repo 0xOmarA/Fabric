@@ -26,7 +26,7 @@ struct ComposerSendsCapabilityTests {
     /// Two messages typed into a thread's composer: the second's fallback names the first, read from the thread's order
     /// once the first's remote echo arrived, not the root.
     @Test func secondThreadMessageFallsBackToTheFirst() async throws {
-        try await AppSurfaceScenario.with(InstanceVariant(suite: "a91-fallback"), user: "alice") { scenario in
+        try await AppSurfaceScenario.with(user: "alice") { scenario in
             // Arrange
             let room = try await Self.room(of: scenario, inviting: [])
             let root = try await Self.serverSide(scenario).send("where?", in: room)
@@ -53,7 +53,7 @@ struct ComposerSendsCapabilityTests {
 
     /// A file sent into a thread is a thread message on the server: the root's `m.thread` relations list it.
     @Test func fileSentInAThreadIsListedByTheRootsThreadRelations() async throws {
-        try await AppSurfaceScenario.with(InstanceVariant(suite: "a92-thread-file"), user: "alice") { scenario in
+        try await AppSurfaceScenario.with(user: "alice") { scenario in
             // Arrange
             let room = try await Self.room(of: scenario, inviting: [])
             let root = try await Self.serverSide(scenario).send("photos here", in: room)
@@ -73,11 +73,11 @@ struct ComposerSendsCapabilityTests {
 
     /// A pill of the sender and one of Bob: the server's event, as Bob reads it, mentions Bob alone.
     @Test func sendingASelfPillOmitsOwnIdFromMentions() async throws {
-        try await AppSurfaceScenario.with(InstanceVariant(suite: "a93-self-pill"), user: "alice") { scenario in
+        try await AppSurfaceScenario.with(user: "alice") { scenario in
             // Arrange
-            let bob = try await scenario.instance.registerUser(prefix: "bob")
+            let bob = try await scenario.server.registerUser(prefix: "bob")
             let room = try await Self.room(of: scenario, inviting: [bob.userID])
-            try await ServerSide(bob, at: scenario.instance.baseURL).join(room)
+            try await ServerSide(bob, at: scenario.server.serverURL).join(room)
             let composer = Self.composer(of: scenario, in: room, timeline: .main)
             let draft = RichDocument(blocks: [
                 .paragraph([.mention(.user(scenario.user.userID), [.text("me")]), .text(" and "), .mention(.user(bob.userID), [.text("Bob")])])
@@ -94,7 +94,7 @@ struct ComposerSendsCapabilityTests {
 
     /// A sticker from the production path is an `m.sticker` on the server with the pack image's body, info and url.
     @Test func stickerSentThroughTheSendPathIsAStickerEvent() async throws {
-        try await AppSurfaceScenario.with(InstanceVariant(suite: "a95-sticker"), user: "alice") { scenario in
+        try await AppSurfaceScenario.with(user: "alice") { scenario in
             // Arrange
             let room = try await Self.room(of: scenario, inviting: [])
             let image = ImagePackImage(shortcode: "wave", url: try MxcUri("mxc://fabric.test/wave"), body: "Waving hand")
@@ -116,7 +116,7 @@ struct ComposerSendsCapabilityTests {
 
     /// A location from a fixed source is an `m.location` on the server with the exact `geo_uri`.
     @Test func locationSentThroughTheSendPathCarriesTheGeoURI() async throws {
-        try await AppSurfaceScenario.with(InstanceVariant(suite: "a95-location"), user: "alice") { scenario in
+        try await AppSurfaceScenario.with(user: "alice") { scenario in
             // Arrange
             let room = try await Self.room(of: scenario, inviting: [])
             let source = FixedLocationSource(.fix(LocationFix(latitude: 48.137_154, longitude: 11.576_124, altitude: .unknown, accuracy: 12)))
@@ -137,7 +137,7 @@ struct ComposerSendsCapabilityTests {
     /// A sticker and a location sent through the production path into an encrypted room reach the server only as
     /// `m.room.encrypted`, and the account's own store decrypts them to an `m.sticker` event and an `m.location` message.
     @Test func stickerAndLocationInAnEncryptedRoomGoEncrypted() async throws {
-        try await AppSurfaceScenario.with(InstanceVariant(suite: "a95-encrypted"), user: "alice") { scenario in
+        try await AppSurfaceScenario.with(user: "alice") { scenario in
             // Arrange
             let room = try await Self.room(of: scenario, inviting: [])
             try await Self.encrypt(room, scenario: scenario)
@@ -175,11 +175,11 @@ struct ComposerSendsCapabilityTests {
 
     /// A pill of Bob notifies Bob: his `/notifications` lists the event as a highlight (`.m.rule.is_user_mention`).
     @Test func mentionOfBobIsAHighlightInBobsNotifications() async throws {
-        try await AppSurfaceScenario.with(InstanceVariant(suite: "a97-highlight"), user: "alice") { scenario in
+        try await AppSurfaceScenario.with(user: "alice") { scenario in
             // Arrange
-            let bob = try await scenario.instance.registerUser(prefix: "bob")
+            let bob = try await scenario.server.registerUser(prefix: "bob")
             let room = try await Self.room(of: scenario, inviting: [bob.userID])
-            try await ServerSide(bob, at: scenario.instance.baseURL).join(room)
+            try await ServerSide(bob, at: scenario.server.serverURL).join(room)
             let composer = Self.composer(of: scenario, in: room, timeline: .main)
             let draft = RichDocument(blocks: [.paragraph([.text("hi "), .mention(.user(bob.userID), [.text("Bob")])])])
 
@@ -205,7 +205,7 @@ struct ComposerSendsCapabilityTests {
 
     /// The account's other client.
     static func serverSide(_ scenario: AppSurfaceScenario) -> ServerSide {
-        ServerSide(scenario.user, at: scenario.instance.baseURL)
+        ServerSide(scenario.user, at: scenario.server.serverURL)
     }
 
     /// The production composer of `room` on the scenario's surface, writing in `timeline`.
@@ -247,7 +247,7 @@ struct ComposerSendsCapabilityTests {
     /// Turns encryption on in `room` as the account's other client, with the spec's Megolm algorithm.
     static func encrypt(_ room: RoomId, scenario: AppSurfaceScenario) async throws {
         let path = "/_matrix/client/v3/rooms/\(segment(room.rawValue))/state/m.room.encryption/"
-        _ = try await scenario.instance.request(
+        _ = try await scenario.server.request(
             RawAdminRequest(method: .put, path: path, body: ["algorithm": "m.megolm.v1.aes-sha2"]), as: scenario.user
         ).requiring(status: 200..<300, path: "encryption")
     }
@@ -283,7 +283,7 @@ struct ComposerSendsCapabilityTests {
     /// `event` of `room` as the server serves it to `reader` (the account's other client unless said otherwise).
     static func event(_ event: EventId, in room: RoomId, as reader: TestAccount? = nil, scenario: AppSurfaceScenario) async throws -> ServedEvent {
         let path = "/_matrix/client/v3/rooms/\(segment(room.rawValue))/event/\(segment(event.rawValue))"
-        let response = try await scenario.instance.request(RawAdminRequest(method: .get, path: path), as: reader ?? scenario.user)
+        let response = try await scenario.server.request(RawAdminRequest(method: .get, path: path), as: reader ?? scenario.user)
             .requiring(status: 200..<300, path: "event")
         guard case .object(let served) = try response.document().root.value(), case .string(let type)? = served["type"],
             case .object(let content)? = served["content"]
@@ -296,14 +296,14 @@ struct ComposerSendsCapabilityTests {
     /// The event IDs the server relates to `root` with `m.thread`.
     static func threadRelations(of root: EventId, in room: RoomId, scenario: AppSurfaceScenario) async throws -> [EventId] {
         let path = "/_matrix/client/v1/rooms/\(segment(room.rawValue))/relations/\(segment(root.rawValue))/m.thread"
-        let response = try await scenario.instance.request(RawAdminRequest(method: .get, path: path), as: scenario.user)
+        let response = try await scenario.server.request(RawAdminRequest(method: .get, path: path), as: scenario.user)
             .requiring(status: 200..<300, path: "relations")
         return try response.document().root.member("chunk").elements().map { try EventId(try $0.decode(String.self, at: "event_id")) }
     }
 
     /// Each event `account`'s `/notifications` lists, with whether it is a highlight.
     static func notifications(of account: TestAccount, scenario: AppSurfaceScenario) async throws -> [EventId: Bool] {
-        let response = try await scenario.instance.request(RawAdminRequest(method: .get, path: "/_matrix/client/v3/notifications"), as: account)
+        let response = try await scenario.server.request(RawAdminRequest(method: .get, path: "/_matrix/client/v3/notifications"), as: account)
             .requiring(status: 200..<300, path: "notifications")
         var found: [EventId: Bool] = [:]
         for notification in try response.document().root.member("notifications").elements() {

@@ -22,11 +22,12 @@ struct PreviewIntegrationTests {
     /// is refused as forbidden, as tuwunel does not tell a missing room from a hidden one.
     @Test(.timeLimit(.minutes(3)))
     func roomSummaryBehavesAgainstTuwunel() async throws {
-        try await DirectoryScenario.with(suite: "w122-summary") { scenario in
+        try await DirectoryScenario.with { scenario in
             // Arrange
-            let room = try await scenario.createPublicRoom(name: "Summary Room", topic: "What the room is for", alias: "summary-room")
-            let alias = try RoomAlias("#summary-room:\(scenario.instance.serverName)")
-            let unknown = try RoomId("!nobody:\(scenario.instance.serverName)")
+            let address = scenario.server.name("summary-room")
+            let room = try await scenario.createPublicRoom(name: "Summary Room", topic: "What the room is for", alias: address)
+            let alias = try RoomAlias("#\(address):\(scenario.server.serverName)")
+            let unknown = try RoomId("!nobody:\(scenario.server.serverName)")
 
             // Act
             let byId = try await scenario.bobReader.summary(of: .room(room), via: [])
@@ -57,7 +58,7 @@ struct PreviewIntegrationTests {
     /// with `M_FORBIDDEN` and shows nothing.
     @Test(.timeLimit(.minutes(1)))
     func peekingEventsBehavesAgainstTuwunel() async throws {
-        try await DirectoryScenario.with(suite: "w122-peek") { scenario in
+        try await DirectoryScenario.with { scenario in
             // Arrange
             let open = try await scenario.createPublicRoom(name: "Open Air", worldReadable: true)
             let closed = try await scenario.createPublicRoom(name: "Closed Door")
@@ -95,11 +96,11 @@ struct PreviewIntegrationTests {
     /// absent membership, its newest events and its state, as the specification lists them.
     @Test(.timeLimit(.minutes(3)))
     func roomInitialSyncBehavesAgainstTuwunel() async throws {
-        try await DirectoryScenario.with(suite: "w122-initial-sync") { scenario in
+        try await DirectoryScenario.with { scenario in
             // Arrange
             let room = try await scenario.createPublicRoom(name: "Initial", worldReadable: true)
             try await scenario.say("hello outsiders", in: room, as: scenario.alice)
-            let sender = try AccountSender(instance: scenario.instance, account: scenario.bob)
+            let sender = try AccountSender(server: scenario.server, account: scenario.bob)
             let key = try AccountKey("00112233445566778899aabbccddeeff")
 
             // Act
@@ -117,7 +118,7 @@ struct PreviewIntegrationTests {
     /// recommendation and reason, and a rule removed by empty content as a removal.
     @Test(.timeLimit(.minutes(3)))
     func moderationPoliciesBehaveAgainstTuwunel() async throws {
-        try await DirectoryScenario.with(suite: "w122-policies") { scenario in
+        try await DirectoryScenario.with { scenario in
             // Arrange
             let room = try await scenario.createPublicRoom(name: "Policy list", worldReadable: true)
             func rule(_ type: String, _ key: String, _ content: JSONObject) async throws {
@@ -165,7 +166,7 @@ struct PreviewIntegrationTests {
     /// shares nothing with has none.
     @Test
     func mutualRoomsBehavesAgainstTuwunel() async throws {
-        try await DirectoryScenario.with(suite: "w122-mutual") { scenario in
+        try await DirectoryScenario.with { scenario in
             // Arrange
             let shared = try await scenario.createPublicRoom(name: "Shared One")
             let alsoShared = try await scenario.createPublicRoom(name: "Shared Two")
@@ -175,7 +176,7 @@ struct PreviewIntegrationTests {
 
             // Act
             let read = try await scenario.aliceReader.mutualRooms(with: scenario.bob.userID)
-            let noneRead = try await scenario.aliceReader.mutualRooms(with: try UserId("@nobody:\(scenario.instance.serverName)"))
+            let noneRead = try await scenario.aliceReader.mutualRooms(with: try UserId("@nobody:\(scenario.server.serverName)"))
             guard case .page(let page) = read, case .page(let none) = noneRead else {
                 Issue.record("tuwunel, which advertises v1.19, did not serve the list: \(read), \(noneRead)")
                 return
