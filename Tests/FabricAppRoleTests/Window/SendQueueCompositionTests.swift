@@ -283,6 +283,7 @@ struct SendQueueCompositionTests {
         open.scene.transport.answer(.get, Self.syncPath, status: 200, body: placed)
         let history = await Self.ownRows(in: open) { $0.redacted }
         let redactions = open.scene.transport.count(.put, redactPath)
+        open.scene.transport.answer(.get, Self.syncPath, status: 200, body: #"{"next_batch":"placed"}"#)
         await open.close()
 
         // Assert
