@@ -41,7 +41,7 @@
 # `path[:symbol]  # reason` per line; an entry without a reason or that lifts no finding is itself a finding.
 #
 # Environment: FABRIC_SWIFTPM_CACHE (SwiftPM cache folder), FABRIC_SCRATCH_PATH (SwiftPM build folder, also of the
-# standalone L6 build).
+# standalone L6 build), FABRIC_LINT_TMP_ROOT (the folder of the run folders instead of .build/lint-tmp; lint's own tests).
 #
 # Exit status: 0 clean, 1 findings, 64 bad arguments, 70 internal error. A tool that fails (swift, jq, git, a
 # worker of the engine, an unreadable file) is an internal error and never reads as "nothing found". The engine
@@ -107,7 +107,9 @@ fi
 # run.lock can be taken. Sweeping and creating happen under .build/lint-tmp/.runs.lock (descriptor 6, released
 # once this run's folder is locked), so a sweep never sees a folder whose run.lock is not locked yet.
 # Descriptors 8 and 9 are left alone: scripts/test.sh holds its own locks there and every lint run inherits them.
-LINT_TMP_ROOT="$OWN_ROOT/.build/lint-tmp"
+# FABRIC_LINT_TMP_ROOT replaces .build/lint-tmp (lint's own tests give each run a folder of its test, so no two of them
+# queue on one .runs.lock or sweep each other's folders).
+LINT_TMP_ROOT="${FABRIC_LINT_TMP_ROOT:-$OWN_ROOT/.build/lint-tmp}"
 command -v perl >/dev/null 2>&1 || { echo "lint: internal error: required tool perl is missing from PATH (it takes the run folder's locks)" >&2; exit 70; }
 
 # lint_lock_descriptor FD wait|now: an exclusive flock on the open file of descriptor FD, which this shell and

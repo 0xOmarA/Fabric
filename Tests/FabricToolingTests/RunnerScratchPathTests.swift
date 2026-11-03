@@ -8,14 +8,14 @@ import Testing
 struct RunnerScratchPathTests {
     /// The option reaches the build, the bin-path query and the test run alike (the lint runs that take it too are
     /// checked in ``RunnerPreflightTests``).
-    @Test func runnerPassesTheScratchPathOptionToEverySwiftCall() throws {
+    @Test func runnerPassesTheScratchPathOptionToEverySwiftCall() async throws {
         // Arrange
-        let repository = try RunnerStandIns.make()
+        let repository = try await RunnerStandIns.make()
         defer { try? FileManager.default.removeItem(at: repository.scratch) }
         let folder = repository.scratch.appending(path: "build-here").path()
 
         // Act
-        let result = try Tooling.run(
+        let result = try await Tooling.run(
             repository.runner, arguments: ["unit", "--scratch-path", folder], environment: repository.environment)
         let calls = try repository.lines(of: repository.swiftLog)
 
@@ -29,15 +29,15 @@ struct RunnerScratchPathTests {
     }
 
     /// The environment value is the default for the option, so scripts that wrap the runner need no flag.
-    @Test func runnerUsesTheScratchPathEnvironmentValueWhenNoOptionIsGiven() throws {
+    @Test func runnerUsesTheScratchPathEnvironmentValueWhenNoOptionIsGiven() async throws {
         // Arrange
-        let repository = try RunnerStandIns.make()
+        let repository = try await RunnerStandIns.make()
         defer { try? FileManager.default.removeItem(at: repository.scratch) }
         let folder = repository.scratch.appending(path: "from-environment").path()
         let environment = repository.environment.merging(["FABRIC_SCRATCH_PATH": folder]) { _, new in new }
 
         // Act
-        let result = try Tooling.run(repository.runner, arguments: ["unit"], environment: environment)
+        let result = try await Tooling.run(repository.runner, arguments: ["unit"], environment: environment)
         let calls = try repository.lines(of: repository.swiftLog)
 
         // Assert
@@ -47,13 +47,13 @@ struct RunnerScratchPathTests {
     }
 
     /// Without the option nothing is added, so the default `.build` folder stays the default.
-    @Test func runnerLeavesTheBuildFolderAloneWhenNoScratchPathIsGiven() throws {
+    @Test func runnerLeavesTheBuildFolderAloneWhenNoScratchPathIsGiven() async throws {
         // Arrange
-        let repository = try RunnerStandIns.make()
+        let repository = try await RunnerStandIns.make()
         defer { try? FileManager.default.removeItem(at: repository.scratch) }
 
         // Act
-        let result = try Tooling.run(repository.runner, arguments: ["unit"], environment: repository.environment)
+        let result = try await Tooling.run(repository.runner, arguments: ["unit"], environment: repository.environment)
         let calls = try repository.lines(of: repository.swiftLog)
 
         // Assert
@@ -63,12 +63,12 @@ struct RunnerScratchPathTests {
     }
 
     /// A copy after `--` would reach `swift test` only and split one run across two build folders.
-    @Test func runnerRejectsAScratchPathPlacedAfterTheSeparator() throws {
+    @Test func runnerRejectsAScratchPathPlacedAfterTheSeparator() async throws {
         // Arrange
         let arguments = ["unit", "--", "--scratch-path", ".build/elsewhere"]
 
         // Act
-        let result = try Tooling.run(Tooling.script("test.sh"), arguments: arguments)
+        let result = try await Tooling.run(Tooling.script("test.sh"), arguments: arguments)
 
         // Assert
         #expect(result.status == 1)
@@ -79,15 +79,15 @@ struct RunnerScratchPathTests {
     /// targets use `@testable import`) in the build folder's `budget-release` subfolder, runs only the Budget
     /// suites from that build one at a time, never builds debug, and hands the arguments after `--` to the
     /// benchmark gate alone.
-    @Test func benchSuiteRunsTheWallClockSuitesFromATestableReleaseBuild() throws {
+    @Test func benchSuiteRunsTheWallClockSuitesFromATestableReleaseBuild() async throws {
         // Arrange
-        let repository = try RunnerStandIns.make()
+        let repository = try await RunnerStandIns.make()
         defer { try? FileManager.default.removeItem(at: repository.scratch) }
         let folder = repository.scratch.appending(path: "build-here").path()
         let release = "-c release -Xswiftc -enable-testing --scratch-path \(folder)/budget-release"
 
         // Act
-        let result = try Tooling.run(
+        let result = try await Tooling.run(
             repository.runner, arguments: ["bench", "--scratch-path", folder, "--", "--record"], environment: repository.environment)
         let calls = try repository.lines(of: repository.swiftLog)
         let gate = try repository.lines(of: repository.benchLog)
@@ -105,9 +105,9 @@ struct RunnerScratchPathTests {
     /// Opt-in and wall-clock budget suites are selected by test name, so `unit` (and therefore `all`) must skip
     /// those names or a test of a library test target would run without the owner present, twice, or on a loaded
     /// machine that fails its budget; the app role's tests run in `ui`, so `unit` skips their target too.
-    @Test func unitSuiteSkipsEveryTestNamedForAnotherSuite() throws {
+    @Test func unitSuiteSkipsEveryTestNamedForAnotherSuite() async throws {
         // Arrange
-        let repository = try RunnerStandIns.make()
+        let repository = try await RunnerStandIns.make()
         defer { try? FileManager.default.removeItem(at: repository.scratch) }
         let owned = [
             "FabricIntegrationTests", "FabricInteropTests", "FabricSystemTests", "FabricUITests", "FabricDesignTests",
@@ -115,7 +115,7 @@ struct RunnerScratchPathTests {
         ]
 
         // Act
-        let result = try Tooling.run(repository.runner, arguments: ["unit"], environment: repository.environment)
+        let result = try await Tooling.run(repository.runner, arguments: ["unit"], environment: repository.environment)
         let testCall = try #require(try repository.lines(of: repository.swiftLog).first { $0.hasPrefix("test ") })
         let words = testCall.split(separator: " ").map(String.init)
         let skipped = words.indices.dropLast().filter { words[$0] == "--skip" }.map { words[$0 + 1] }
