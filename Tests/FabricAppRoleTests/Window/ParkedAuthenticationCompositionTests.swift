@@ -508,14 +508,18 @@ struct ParkedAuthenticationCompositionTests {
     /// The window's Settings › Accounts sessions of the shown account, listed with this device and `OLDLAPTOP`; from the
     /// first sign-out request on, the server lists this device alone, so a sign-out's read-back finds `OLDLAPTOP` gone.
     /// The server is a legacy one (no `/auth_metadata`), so the account policy lets a sign-out go out natively (owner
-    /// decision 15).
+    /// decision 15). Settings is opened inside a tracked task of the scene, so the sessions model's work counts in the
+    /// composition's activity and the scene's rest waits for it.
     static func sessions(of open: OpenWindow) async throws -> SessionsModel {
         let devicesPath = "/_matrix/client/v3/devices"
         open.scene.transport.answer(.get, SettingsCompositionTests.authMetadataPath, status: 404, body: SettingsCompositionTests.noOAuth)
         open.scene.transport.answer(.get, devicesPath, status: 200, body: SettingsCompositionTests.devices(["APPROLEDEV", "OLDLAPTOP"]))
         open.scene.transport.answer(
             .get, devicesPath, status: 200, body: SettingsCompositionTests.devices(["APPROLEDEV"]), onceStarted: .post, deleteDevicesPath)
-        open.window.openSettings(.accounts)
+        await open.scene.settled {
+            open.window.openSettings(.accounts)
+            _ = open.session.settings.sessions
+        }
         let sessions = open.session.settings.sessions
         await open.scene.settle { sessions.state.listing != .loading }
         guard case .listed = sessions.state.listing else {
