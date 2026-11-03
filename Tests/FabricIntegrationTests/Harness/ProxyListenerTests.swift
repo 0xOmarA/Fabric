@@ -1,4 +1,6 @@
+import FabricCore
 import FabricJSON
+import FabricTestScratch
 import FabricTestScratchTesting
 import Foundation
 import Testing
@@ -289,6 +291,28 @@ import FabricTestHarness
         #expect(own.status == 200)
         #expect(logged.map(\.path) == [ListenerFixture.versionsPath])
         #expect(strays.filter { $0.hasSuffix(ListenerFixture.versionsPath) } == ["GET \(ListenerFixture.versionsPath)"])
+    }
+
+    /// Starting the canned upstream is a pending wait of the test that starts it, named for what it waits for, and the
+    /// wait is over once the port is bound. The sighting is armed before the start; a wait of the test's own ends it
+    /// when the start registered none, so a missing registration fails instead of parking the test.
+    @Test func cannedUpstreamStartIsAPendingWaitOfItsTestUntilItListens() async throws {
+        // Arrange
+        let own = RunningTest.test(id: String(describing: try #require(Test.current).id))
+        let activity = Activity.tracked()
+        let sighting = activity.root("pending-wait sighting") { await PendingWaits.shared.sighting { $0.test == own } }
+        await activity.quiescent()
+
+        // Act
+        let upstream = try await CannedUpstream.start(routes: [ListenerFixture.versionsRoute])
+        let after = PendingWaits.shared.pending.filter { $0.test == own }
+        await PendingWaits.shared.awaiting("no wait began") {}
+        let seen = await sighting.value
+        upstream.stop()
+
+        // Assert
+        #expect(seen.awaits == "the canned upstream to listen on 127.0.0.1")
+        #expect(after.isEmpty)
     }
 
     /// A probe from Node's `fetch` (as one reached a test's listener: `User-Agent: node`, `Sec-Fetch-Mode: cors`) is a
