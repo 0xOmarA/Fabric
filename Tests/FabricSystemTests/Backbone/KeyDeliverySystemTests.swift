@@ -13,7 +13,7 @@ struct KeyDeliverySystemTests {
     /// C39: the owning agent sends an encrypted message to a room with nio, whose device it has no Olm session with; the
     /// proxy forwards its `/keys/claim` and holds the answer. An app launches while the claim is held and takes over;
     /// the held answer is released only after. nio decrypts the message, which the server holds once.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(4)))
+    @Test(.timeLimit(.minutes(4)))
     func handoverDuringHeldClaimSendsDecryptableEvent() async throws {
         try await SystemScenario.with { scenario in
             // Arrange

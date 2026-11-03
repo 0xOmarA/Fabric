@@ -13,7 +13,7 @@ import Testing
 /// The guest's typed name under the account policy (EI 1.36, owner decision 15): a guest's token cannot read
 /// `/capabilities` (`guest_access.md` does not list it), so the policy applies the specification's defaults for a
 /// guest and asks the server for nothing the module does not list; the name queued at creation is set.
-@Suite(.serialized, .scratchDirectory, .reservedServerSlots(1))
+@Suite(.serialized, .scratchDirectory)
 struct GuestNamePolicyIntegrationTests {
     /// A guest named "Ada" on the sheet: the owner sends the queued `edge.profileEdit`, tuwunel's profile then says
     /// "Ada", and no request the guest module does not list (no `GET /capabilities`) reached the proxy.

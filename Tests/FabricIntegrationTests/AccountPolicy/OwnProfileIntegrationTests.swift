@@ -16,7 +16,7 @@ import Testing
 /// server, the photo is uploaded and named in `avatar_url`, a field the server manages sends nothing, "Share my time
 /// zone" writes, follows and removes `m.tz`, and another user's shared time zone is read for their details.
 @MainActor
-@Suite(.serialized, .scratchDirectory, .reservedServerSlots(1))
+@Suite(.serialized, .scratchDirectory)
 struct OwnProfileIntegrationTests {
     /// Alice renames herself in Settings; Bob, with whom she shares a room, reads the new name in her member event.
     @Test func displayNameSetFromSettingsReachesAnotherMember() async throws {

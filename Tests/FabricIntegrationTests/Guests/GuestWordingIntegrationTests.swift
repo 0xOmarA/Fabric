@@ -25,7 +25,7 @@ import Testing
 /// commands are the window's own (`MembershipCommand` with the window's or a notification's origin) through the owner's
 /// submitter, and the reasons are read by the presentation readers the window builds on (`RoomStandingModel`,
 /// `JoinRefusals`, `RoomDepartures`, `DirectoryReaderPreviews`) and worded by FabricUI's `GuestCopy`.
-@Suite(.serialized, .scratchDirectory, .reservedServerSlots(1), .timeLimit(.minutes(10)))
+@Suite(.serialized, .scratchDirectory)
 struct GuestWordingIntegrationTests {
     /// A public room without `m.room.guest_access` refuses the guest's join with 403 and reads "This room doesn't allow
     /// guests."; a member invites the guest to such a room (its stripped state names no guest access), the window's

@@ -18,7 +18,7 @@ struct AccountDepartureIntegrationTests {
     /// same UIA session; tuwunel deactivates the account and refuses the device's token; the account enters the
     /// journal at `stoppingOwners`, and the journal completes with nothing local left (its server logout finds the
     /// token ended).
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(2)))
+    @Test(.timeLimit(.minutes(2)))
     func deactivationThroughUiaEntersTheLogoutJournal() async throws {
         try await LogoutScenario.with { scenario in
             // Arrange
@@ -58,7 +58,7 @@ struct AccountDepartureIntegrationTests {
     /// `account.logoutAll` ends every session of the user: this device's token and the token of the user's other
     /// device are both refused afterwards; the account enters the journal and the journal completes with nothing
     /// local left.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(2)))
+    @Test(.timeLimit(.minutes(2)))
     func signOutEverywhereRefusesEveryTokenAndEntersTheLogoutJournal() async throws {
         try await LogoutScenario.with { scenario in
             // Arrange
@@ -101,7 +101,7 @@ extension LogoutScenario {
     /// Another device of `device`'s user, signed in with the password directly on tuwunel.
     func secondDevice(of device: SignedInDevice) async throws -> SignedInDevice {
         let localpart = String(device.user.userID.rawValue.dropFirst().prefix { $0 != ":" })
-        let response = try await instance.request(
+        let response = try await server.request(
             RawAdminRequest(
                 method: .post, path: "/_matrix/client/v3/login",
                 body: [

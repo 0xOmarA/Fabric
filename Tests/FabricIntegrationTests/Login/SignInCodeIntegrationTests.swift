@@ -26,7 +26,7 @@ import Testing
 /// device's reset probe (its 5 s) run on a manual clock that never moves, so no step depends on how fast tuwunel answers;
 /// the runner's watchdog is the only hang guard.
 @MainActor
-@Suite(.serialized, .scratchDirectory, .reservedServerSlots(1))
+@Suite(.serialized, .scratchDirectory)
 struct SignInCodeIntegrationTests {
     /// With `m.get_login_token` enabled in the account's recorded facts the action is available: the password stage is
     /// answered and tuwunel issues a token whose lifetime is exactly the `login_token_ttl` it was configured with (the

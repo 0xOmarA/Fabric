@@ -18,7 +18,7 @@ struct StorageFailureSystemTests {
     /// answers as a locked login keychain does (`keyUnavailable`). The next agent-role host reports the failure and owns
     /// nothing, and while Bob sends three messages the account directory's data files and the keychain stay
     /// byte-identical.
-    @Test(.reservedServerSlots(1), arguments: StoreFailureCase.allCases)
+    @Test(arguments: StoreFailureCase.allCases)
     func failedStoreOrKeyLeavesStoreAndKeyUnchanged(failure: StoreFailureCase) async throws {
         // Arrange
         let expected = failure.health

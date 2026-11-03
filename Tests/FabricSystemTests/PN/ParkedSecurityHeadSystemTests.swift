@@ -14,7 +14,7 @@ struct ParkedSecurityHeadSystemTests {
     /// (another boot session): the identity gate confirms, an encrypted reply the agent sends reaches nio decrypted, and
     /// a one-time-key upload completes, while the deletion stays parked. (The registration check of a `.mayPark` kind on an automatic lane, L13, is a lint and
     /// unit check of W0.4; a system test cannot register kinds.)
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(5)))
+    @Test(.timeLimit(.minutes(5)))
     func parkedAccountSecurityHeadNeverBlocksOutboundCrypto() async throws {
         try await SystemScenario.with { scenario in
             // Arrange

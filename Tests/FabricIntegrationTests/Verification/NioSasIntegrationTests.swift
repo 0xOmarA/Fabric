@@ -20,7 +20,7 @@ import Testing
 struct NioSasIntegrationTests {
     /// nio starts, Fabric's user accepts, and both confirm the same codes: each side verifies the other's device;
     /// then Fabric starts with nio, nio accepts, and again both verify. No event copy cancels either flow.
-    @Test(.reservedServerSlots(1))
+    @Test
     func nioSasAsInitiatorAndResponderWithDuplicatedEvents() async throws {
         try await VerificationScenario.with { scenario in
             // Arrange

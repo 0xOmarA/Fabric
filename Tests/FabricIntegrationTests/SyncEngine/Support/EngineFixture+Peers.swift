@@ -10,13 +10,13 @@ import Foundation
 extension EngineFixture {
     /// Joins `room` as Alice directly on the server.
     func join(_ room: RoomId) async throws {
-        _ = try await net.instance.request(RawAdminRequest(method: .post, path: "/_matrix/client/v3/join/\(room.rawValue)", body: [:]), as: net.alice)
+        _ = try await net.server.request(RawAdminRequest(method: .post, path: "/_matrix/client/v3/join/\(room.rawValue)", body: [:]), as: net.alice)
             .requiring(status: 200..<300, path: "join")
     }
 
     /// Invites `user` to `room` as Alice directly on the server.
     func invite(_ user: UserId, to room: RoomId) async throws {
-        _ = try await net.instance.request(
+        _ = try await net.server.request(
             RawAdminRequest(method: .post, path: "/_matrix/client/v3/rooms/\(room.rawValue)/invite", body: ["user_id": .string(user.rawValue)]), as: net.alice
         ).requiring(status: 200..<300, path: "invite")
     }
@@ -32,7 +32,7 @@ extension EngineFixture {
     /// A direct `/sync` to tuwunel as Alice, bypassing the proxy: the next token after `since` (for crafted
     /// replacement responses that must carry a token the server accepts).
     func nextToken(after since: SyncToken) async throws -> SyncToken {
-        let response = try await net.instance.request(
+        let response = try await net.server.request(
             RawAdminRequest(method: .get, path: "/_matrix/client/v3/sync", query: ["since": since.rawValue, "timeout": "0"]), as: net.alice
         ).requiring(status: 200..<300, path: "sync")
         return try SyncToken(try response.document().root.decode(String.self, at: "next_batch"))

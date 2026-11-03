@@ -14,7 +14,7 @@ extension HistoryFixture {
     /// state is then written once more (name, topic, power levels, Carol joined) and Bob writes the live end, so
     /// every state event of the rounds is superseded. Returns the rounds' state event IDs in send order.
     func writeStateHistory(rounds: Int, in room: RoomId) async throws -> [EventId] {
-        let carol = try await net.instance.registerUser(prefix: "carol")
+        let carol = try await net.server.registerUser(prefix: "carol")
         try await sendState("m.room.join_rules", content: ["join_rule": "public"], in: room)
         var state: [EventId] = []
         for round in 0..<rounds {
@@ -67,7 +67,7 @@ extension HistoryFixture {
     /// Puts a state event as Alice straight to tuwunel and returns its ID.
     @discardableResult
     private func sendState(_ type: String, content: JSONValue, in room: RoomId) async throws -> EventId {
-        let response = try await net.instance.request(
+        let response = try await net.server.request(
             RawAdminRequest(method: .put, path: "/_matrix/client/v3/rooms/\(room.rawValue)/state/\(type)/", body: content), as: net.alice
         ).requiring(status: 200..<300, path: "state")
         return try EventId(try response.document().root.decode(String.self, at: "event_id"))
@@ -75,9 +75,9 @@ extension HistoryFixture {
 
     /// Carol's join or leave through `path`, and the member event it wrote, read back from `/state`.
     private func membership(of carol: TestAccount, path: String, in room: RoomId) async throws -> EventId {
-        _ = try await net.instance.request(RawAdminRequest(method: .post, path: path, body: [:]), as: carol)
+        _ = try await net.server.request(RawAdminRequest(method: .post, path: path, body: [:]), as: carol)
             .requiring(status: 200..<300, path: "membership")
-        let response = try await net.instance.request(
+        let response = try await net.server.request(
             RawAdminRequest(method: .get, path: "/_matrix/client/v3/rooms/\(room.rawValue)/state/m.room.member/\(carol.userID.rawValue)", query: ["format": "event"]),
             as: net.alice
         ).requiring(status: 200..<300, path: "member state")

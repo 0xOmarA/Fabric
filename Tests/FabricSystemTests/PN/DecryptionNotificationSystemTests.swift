@@ -16,7 +16,7 @@ struct DecryptionNotificationSystemTests {
     /// PN-S37: the agent decrypts nio's first DM (an Olm session from nio's device now exists in the store); an app
     /// launches and owns; nio rotates its Megolm session, so the next DM's key comes over that Olm session, which the
     /// app decrypts from the agent's committed state without restarting: the DM is posted with its text by the app.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(5)))
+    @Test(.timeLimit(.minutes(5)))
     func newOwnerDecryptsAndNotifiesWithoutRestart() async throws {
         try await SystemScenario.with { scenario in
             // Arrange

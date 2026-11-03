@@ -18,7 +18,7 @@ import Testing
 /// suite timing is gone), so real time passes here and only here: only `scripts/test.sh report` with `gui --opt-in`
 /// runs it, the owner at the Mac, for hours. The scale can be lowered for a trial run with `FABRIC_SOAK_MINUTES` and
 /// `FABRIC_SOAK_EVENTS`.
-@Suite(.scratchDirectory, .serialized, .reservedServerSlots(1), .enabled(if: GuiSuite.isOptedIn), .reportRun)
+@Suite(.scratchDirectory, .serialized, .enabled(if: GuiSuite.isOptedIn), .reportRun)
 struct AgentSoakGuiReportTests {
     /// PN-S28b's idle soak as a report (it replaces `agentIdleSoakHasNoTimeDrivenGrowth`): the agent owns one account
     /// for two hours of real time with no events, handing it to an app-role host and back every two minutes; its

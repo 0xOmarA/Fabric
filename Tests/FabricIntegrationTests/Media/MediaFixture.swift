@@ -29,9 +29,9 @@ struct MediaFixture: Sendable {
 
     /// Runs `body` with a repository whose cache lives in `cacheFolder` (a scratch folder when `nil`).
     static func with<Result: Sendable>(
-        variant: InstanceVariant, cacheFolder: URL? = nil, body: @Sendable (MediaFixture) async throws -> Result
+        configuration: ServerConfiguration = .standard, cacheFolder: URL? = nil, body: @Sendable (MediaFixture) async throws -> Result
     ) async throws -> Result {
-        try await NetFixture.with(variant: variant) { net in
+        try await NetFixture.with(configuration: configuration) { net in
             let scratch = try TestScratch.newFolder(named: "media-it")
             let cache = DiskMediaCache(
                 directory: (cacheFolder ?? scratch).appending(path: "Caches/\(net.account.rawValue)/media", directoryHint: .isDirectory))
@@ -39,7 +39,7 @@ struct MediaFixture: Sendable {
             let clocks = TestTimeSource()
             let repository = MediaRepository(
                 MediaDependencies(
-                    scope: net.scope, homeserver: try ServerName(net.instance.serverName), generation: .authenticated,
+                    scope: net.scope, homeserver: try ServerName(net.server.serverName), generation: .authenticated,
                     transfers: net.coordinator, cache: cache, decoded: DecodedImageCache(), gate: DecodeGate(),
                     outgoing: NothingStaged(), temporary: area, time: clocks.timeSource))
             let fixture = MediaFixture(net: net, repository: repository, cache: cache, area: area, clocks: clocks, scratch: scratch)
@@ -59,7 +59,7 @@ struct MediaFixture: Sendable {
 
     /// Uploads `data` as alice directly to tuwunel with `contentType` and returns its content URI.
     func upload(_ data: Data, contentType: String) async throws -> MxcUri {
-        let response = try await net.instance.request(
+        let response = try await net.server.request(
             RawAdminRequest(method: .post, path: "/_matrix/media/v3/upload", upload: RawAdminRequest.Upload(data: data, contentType: contentType)),
             as: net.alice
         ).requiring(status: 200..<300, path: "upload")
@@ -68,9 +68,9 @@ struct MediaFixture: Sendable {
 
     /// Starts a nio peer as a new user with the media commands of `Tests/Peers/media`.
     func startNio() async throws -> NioPeer {
-        let bob = try await net.instance.registerUser(prefix: "bob")
+        let bob = try await net.server.registerUser(prefix: "bob")
         return try await NioPeer.start(
-            account: bob, homeserver: net.instance.baseURL,
+            account: bob, homeserver: net.server.serverURL,
             extensions: [HarnessEnvironment.current.peersDirectory.appending(path: "media", directoryHint: .isDirectory)])
     }
 

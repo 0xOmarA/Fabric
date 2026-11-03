@@ -18,7 +18,7 @@ struct DismissalSystemTests {
     /// PN-S21: with only the agent running, an invite is posted once with the inviter's name and the room's name from
     /// the invite's stripped state, and no `/context` or `/event` request is made for it; an invite and the user's join
     /// that arrive in one gappy batch after an outage post no invite.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(5)))
+    @Test(.timeLimit(.minutes(5)))
     func inviteNotifiesOnceFromStrippedStateWithoutFetch() async throws {
         try await SystemScenario.with { scenario in
             // Arrange

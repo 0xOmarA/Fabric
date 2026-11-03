@@ -26,7 +26,7 @@ struct CommandKindsSystemTests {
     /// in flight; the older agent, owning again,
     /// neither runs nor writes that intent (its attempts, step and sealed payload stay as the newer build left them) and
     /// its later send in R waits behind it while a send in S goes out; a newer owner then sends both, in order, once.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(10)))
+    @Test(.timeLimit(.minutes(10)))
     func unknownCommandKindWaitsInInboxAndRunsAfterUpdate() async throws {
         try await SystemScenario.with { scenario in
             // Arrange

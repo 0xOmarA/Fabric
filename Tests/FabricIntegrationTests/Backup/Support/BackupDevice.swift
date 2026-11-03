@@ -108,13 +108,13 @@ final class BackupDevice: Sendable {
     }
 
     /// Runs the intent engine until no E2EE intent is live, then stops it.
-    func settle(timeout: Duration = .seconds(90)) async throws {
+    func settle() async throws {
         let engine = IntentEngine(
             writer: store.writer, readers: store.readers, feed: store.feed, kinds: kinds, conditions: AlwaysOnline(), time: .system, jitter: .none)
         let task = Task { try await engine.run() }
         defer { task.cancel() }
         while let next = try await store.read({ txn throws(StoreFailure) in try txn.query(LiveIntentProbe.live, NoBindings()) }).first {
-            let outcome = try await Deadline.await(timeout, "intent \(next.kind) settles") { await engine.handle(for: next.id).outcome() }
+            let outcome = await NamedWait.until("intent \(next.kind) settles") { await engine.handle(for: next.id).outcome() }
             if case .engineStopped = outcome {
                 throw E2EEDeviceError.engineStopped(next.kind)
             }

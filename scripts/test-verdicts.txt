@@ -148,7 +148,7 @@ FabricIntegrationTests.CredentialWakeIntegrationTests/lockedKeychainHoldsRequest
 FabricIntegrationTests.DiskFullEncryptionTests/diskFullNeverShowsUnencryptedForEncryptedRoom | wall-clock-wait | e15803ce | replaced-by FabricIntegrationTests.DiskFullEncryptionTests/fullDiskAtEveryOrdinalNeverShowsAnEncryptedRoomUnencrypted
 FabricIntegrationTests.DiskImageTests/detachedImageIsUnmountedAndItsFileRemoved | merged | c9e0ee7a | replaced-by FabricIntegrationTests.DiskImageTests/clonedImageFillsUpRecoversAndLeavesNothingOnceDetached
 FabricIntegrationTests.DiskImageTests/exhaustedImageRejectsWritesAndAcceptsThemAgainAfterRelease | merged | c9e0ee7a | replaced-by FabricIntegrationTests.DiskImageTests/clonedImageFillsUpRecoversAndLeavesNothingOnceDetached
-FabricIntegrationTests.EndpointBehaviourTests/refreshTokensBehaveAgainstTuwunel | wall-clock-wait | e15803ce | pending I-FIXTURES
+FabricIntegrationTests.EndpointBehaviourTests/refreshTokensBehaveAgainstTuwunel | wall-clock-wait | e15803ce | replaced-by FabricIntegrationTests.EndpointBehaviourTests/refreshRotationAndProxyExpiryBehaveAgainstTuwunel
 FabricIntegrationTests.EpochIntegrationTests/vpnRekeyEveryMinuteNeverRestartsFlowingDownload | wall-clock-wait | e15803ce | pending I-SYNC-ENGINE
 FabricIntegrationTests.EvaluatorTuwunelTests/evaluatorMatchesTuwunelOnUnencryptedTwins | wall-clock-wait | e15803ce | pending I-SEND-DOCS
 FabricIntegrationTests.FaultProxyFaultTests/blackHoleSwallowsTheRequestWithoutAnAnswerOrReset | wall-clock-wait | e15803ce | replaced-by FabricIntegrationTests.FaultProxyFaultTests/blackHoledRequestStaysOpenAndParkedOnTheVirtualClock
@@ -623,6 +623,18 @@ FabricUITests.AvatarTests/compositeMembersOverlapInsideTheDisc | reversed-behavi
 FabricUITests.ReferenceMeasurementTests/referenceMeasurementsReproduceFromOwnerCaptures | reversed-behaviour | 2a08d634 | retired
 FabricUITests.UnreadMarkTests/unreadMarksSitAtTheirCentreAndMeetContrast | reversed-behaviour | 2a08d634 | retired
 FabricToolingTests.RunnerPreflightTests/allRunLintsOnceBeforeTheBuildAndLeavesTheBenchOut | reversed-behaviour | 8a3a1a93 | replaced-by FabricToolingTests.RunnerPreflightTests/allRunLintsAllButL6BeforeTheBuildAndL6OnItsGraphsAfterItAndLeavesTheBenchOut
+FabricIntegrationTests.SlotReservationTests/reservationWaitsUntilAllItsSlotsAreFreeWhileSingleCallersTakeFreeOnes | dead-support | 46df5dc0 | retired
+FabricIntegrationTests.SlotReservationTests/callerHoldingASlotGetsASecondWhileAcquireAllWaits | dead-support | 46df5dc0 | retired
+FabricIntegrationTests.SlotReservationTests/everySlotIsHeldDuringTheBodyAndReturnedAfterIt | dead-support | 46df5dc0 | retired
+FabricIntegrationTests.SlotReservationTests/everySlotIsReturnedWhenTheBodyThrows | dead-support | 46df5dc0 | retired
+FabricIntegrationTests.SlotReservationTests/instanceOnTheLentSlotStopsAndItsSlotReturnsWhenTheBodyThrows | dead-support | 46df5dc0 | retired
+FabricIntegrationTests.SlotReservationTests/reservationLargerThanThePoolIsRefusedAtOnce | dead-support | 46df5dc0 | retired
+FabricIntegrationTests.SlotReservationTests/reservationIsCurrentDuringItsRunAndReturnsItsSlotsAfterwards | dead-support | 46df5dc0 | retired
+FabricIntegrationTests.SlotReservationTests/serverBeyondTheReservationIsRefusedAndAStoppedServersSlotIsReused | dead-support | 46df5dc0 | retired
+FabricIntegrationTests.TimeLimitScopeTests/slotAndGateTraitsScopeTheTestFunctionAndNeverACase | dead-support | 46df5dc0 | replaced-by FabricIntegrationTests.TimeLimitScopeTests/gateTraitScopesTheTestFunctionAndNeverACase
+FabricIntegrationTests.TimeLimitScopeTests/timedScenarioWithoutAReservationIsRefusedBeforeItsServerStarts | dead-support | 46df5dc0 | retired
+FabricIntegrationTests.TimeLimitScopeTests/reservedTimedTestPassesTheReservationCheck | dead-support | 46df5dc0 | retired
+FabricIntegrationTests.TimeLimitScopeTests/untimedTestPassesTheReservationCheck | dead-support | 46df5dc0 | retired
 FabricIntegrationTests.FootprintChildTests/allocatorModeFollowsTheLaunchVariable | dead-support | 64d2c6d0 | retired
 FabricIntegrationTests.FootprintChildTests/childReportsTheAllocatorModeItWasLaunchedIn | dead-support | 64d2c6d0 | retired
 FabricIntegrationTests.FootprintChildTests/workloadIsMeasuredInAProcessOfItsOwn | dead-support | 64d2c6d0 | retired

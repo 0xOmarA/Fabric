@@ -18,12 +18,20 @@ import Synchronization
 /// a bound account store whose `credentials` row the sign-in wrote, an `active` registry row, the
 /// `CredentialStore` attached with the owner's `TokenRefresher`, and the owner can change.
 ///
+/// The server is a tenant of the test process's shared native-OIDC server of the token policy (`ScenarioServer`), or one
+/// of the fixture's own when the account signs in on tuwunel's OAuth pages (`ServerUse.nativeOAuthSignIn`).
+/// Tokens never expire on tuwunel's own clock while a test runs: a test makes the server reject a token through the
+/// proxy (`expire(_:)`), which answers it as tuwunel answers a token past its lifetime, and the refresh that follows
+/// reaches tuwunel, which rotates the pair for real.
+///
 /// Two test clocks: `clocks` drives the coordinator (deadlines, the stable-path hold, network epochs) and
-/// `ownerClocks` the owner's refresher and its homeserver-clock estimate, so a test can let the Mac "sleep"
-/// for the owner without timing out requests, and the other way round.
+/// `ownerClocks` the owner's refresher, its homeserver-clock estimate and the store's commit instants, so a test can let
+/// the Mac "sleep" for the owner without timing out requests, and the other way round. The custodian's custody deadlines
+/// run on clocks of their own that nothing moves, so a custody check never times out and never parks a sleeper on the
+/// owner's clocks, where a test counts the refresher's.
 final class SessionFixture: Sendable {
     /// The server.
-    let instance: TuwunelInstance
+    let server: ScenarioServer
     /// The proxy every request of Fabric goes through.
     let proxy: FaultProxy
     /// The user, registered on the server with a password.
@@ -59,48 +67,47 @@ final class SessionFixture: Sendable {
     /// The credential store the coordinator reads tokens from.
     let credentials: CredentialStore
     /// Network observations for the coordinator.
-    private let network: AsyncStream<NetworkObservation>.Continuation
+    private let network: NetworkFeed
     /// The current owner.
     private let current: Mutex<SessionOwner?>
 
-    /// Runs `body` against a fresh server with `tokens`, signed in by `signIn`, its items in a `keychain` double,
-    /// and tears everything down afterwards.
+    /// Runs `body` against a tenant of the shared native-OIDC server whose tokens follow `tokens`, signed in by
+    /// `signIn`, its items in a `keychain` double, and tears everything down afterwards. `tokens` should outlast the
+    /// test: a lifetime a test can cross in real time makes its outcome depend on the machine's speed, and a test
+    /// makes a token expire with `expire(_:)` instead.
+    ///
+    /// `serverTime` says where the `Date` of the answers comes from: as tuwunel served it, or from the listener's
+    /// virtual clock from before the sign-in on (`SessionServerTime.virtual`), for a test that moves the owner's clock
+    /// and the proxy's together so the token issue instants the refresher reads move with it.
     static func with<Result: Sendable>(
-        tokens: TokenPolicy, suite: String, keychain: SessionKeychain = .readOnly, signIn: SessionSignIn = .oauth,
-        body: @Sendable (SessionFixture) async throws -> Result
+        tokens: TokenPolicy, keychain: SessionKeychain = .readOnly, signIn: SessionSignIn = .oauth,
+        serverTime: SessionServerTime = .asServed, body: @Sendable (SessionFixture) async throws -> Result
     ) async throws -> Result {
-        let instance = try await TuwunelInstance.start(
-            InstanceVariant(suite: suite, listening: .reserved, oauth: .native, tokens: tokens))
-        let proxy: FaultProxy
-        let alice: TestAccount
-        do {
-            proxy = try await FaultProxy.start(upstream: instance.baseURL)
-            alice = try await instance.registerUser(prefix: "alice")
-        } catch {
-            await instance.stop(retaining: .keep)
-            throw error
-        }
-        let (observations, network) = AsyncStream.makeStream(of: NetworkObservation.self)
-        let result: Swift.Result<Result, any Error> = await withTaskGroup(of: Void.self) { group in
+        let use: ServerUse =
+            switch signIn {
+            case .oauth: .nativeOAuthSignIn
+            case .password, .loginToken, .registration: .tenant
+            }
+        let configuration = ServerConfiguration(listening: .reserved, oauth: .native, tokens: tokens)
+        return try await ScenarioServer.with(configuration, proxyClock: serverTime.proxyClock, use: use) { server, proxy in
+            if case .virtual = serverTime {
+                try await proxy.setServerTime(age: .asServed, date: .fromVirtualClock)
+            }
+            let alice = try await server.registerUser(prefix: "alice")
+            let network = NetworkFeed()
+            let fixture = try await SessionFixture.make(
+                server: server, proxy: proxy, alice: alice, keychain: keychain, signIn: signIn, network: network)
+            let follow = fixture.clocks.activity.root("session.follow") { await fixture.coordinator.follow(network.observations) }
             let outcome: Swift.Result<Result, any Error>
             do {
-                let fixture = try await SessionFixture.make(
-                    instance: instance, proxy: proxy, alice: alice, keychain: keychain, signIn: signIn, network: network)
-                group.addTask { await fixture.coordinator.follow(observations) }
                 outcome = .success(try await fixture.run(body))
             } catch {
                 outcome = .failure(error)
             }
             network.finish()
-            await group.waitForAll()
-            return outcome
+            await follow.value
+            return try outcome.get()
         }
-        await proxy.stop()
-        switch result {
-        case .success: await instance.stop()
-        case .failure: await instance.stop(retaining: .keep)
-        }
-        return try result.get()
     }
 
     /// The current owner.
@@ -139,7 +146,7 @@ final class SessionFixture: Sendable {
 
     /// The stored `credentials` row, read through the current owner's writer.
     func row() async throws -> CredentialsSnapshot {
-        let lookup = try await owner.writer.write(.commandImport(TraceID.random()), context: Self.context) {
+        let lookup = try await owner.writer.write(.commandImport(TraceID.random()), context: Self.context(ownerClocks)) {
             txn throws(StoreFailure) -> CredentialsLookup in
             try CredentialsRecord.read(in: txn)
         }.value
@@ -157,31 +164,20 @@ final class SessionFixture: Sendable {
         return row.stage
     }
 
-    /// Waits until the server rejects `token` (its lifetime ran out on the server's clock).
-    func waitUntilRejected(_ token: AccessToken) async throws {
-        let http = HarnessHTTP(baseURL: instance.baseURL)
-        try await eventually("the server rejects the token", timeout: .seconds(30), interval: .milliseconds(100)) {
-            try await http.send(
-                RawAdminRequest(method: .get, path: "/_matrix/client/v3/account/whoami"), bearer: token.revealForAuthorizationHeader()
-            ).status == 401
-        }
+    /// Makes the server reject `token` from now on as tuwunel rejects an access token past its lifetime: the proxy
+    /// answers every request carrying it with 401 `M_UNKNOWN_TOKEN`, `soft_logout: true`, while tuwunel still holds it,
+    /// so the refresh that answer calls for reaches tuwunel and rotates the pair. No test waits for a lifetime.
+    func expire(_ token: AccessToken) async throws {
+        try await proxy.expireAccessToken(token.revealForAuthorizationHeader(), logout: .soft)
     }
 
-    /// A token of another device of the user, issued now with the same lifetime as Fabric's: once the server
-    /// rejects it, every token Fabric holds that was issued earlier has expired too, and Fabric's own tokens were
-    /// never used after expiry, so the server's first, soft answer for them is still Fabric's to see (tuwunel
-    /// answers an expired token softly once, then forgets it).
-    func expiryWitness() async throws -> AccessToken {
-        let localpart = String(alice.userID.rawValue.dropFirst().prefix { $0 != ":" })
-        let response = try await HarnessHTTP(baseURL: instance.baseURL).send(
-            RawAdminRequest(
-                method: .post, path: "/_matrix/client/v3/login",
-                body: [
-                    "type": "m.login.password", "identifier": ["type": "m.id.user", "user": .string(localpart)],
-                    "password": .string(alice.password), "refresh_token": true,
-                ])
-        ).requiring(status: 200..<300, path: "login")
-        return AccessToken(try response.document().root.decode(String.self, at: "access_token"))
+    /// Makes the refresh token's lifetime end as tuwunel's does on its token endpoint: the next refresh grant is
+    /// answered `invalid_grant` without reaching tuwunel, after which the account is soft logged out (the access
+    /// token's rejection said so) and a re-authentication reaches tuwunel again.
+    func expireRefreshGrant() async throws {
+        _ = try await proxy.addRule(
+            .exactPath("/_tuwunel/oidc/token", method: .post),
+            .replace(ReplacementResponse(status: 400, body: .json(["error": "invalid_grant"])), forward: .never), times: 1)
     }
 
     /// The token endpoint requests carrying the refresh grant the proxy has logged since `since`, once it has
@@ -195,28 +191,20 @@ final class SessionFixture: Sendable {
         try await proxy.log().count
     }
 
-    /// Sends `observation` to the coordinator and waits until it applied it.
-    func observe(_ observation: NetworkObservation) async throws {
-        let before = await coordinator.networkFollowProgress.observationsApplied
-        network.yield(observation)
-        try await eventually("the coordinator applies \(observation)") {
-            await coordinator.networkFollowProgress.observationsApplied > before
-        }
+    /// Sends `observation` to the coordinator and returns once it applied it.
+    func observe(_ observation: NetworkObservation) async {
+        await network.apply(observation)
     }
 
-    /// Moves the coordinator's clocks forward in steps, letting woken work run between them.
-    func advanceCoordinator(by duration: Duration, step: Duration) async throws {
+    /// Moves the coordinator's clocks forward by `duration` in steps of `step`, each returning once what its timers
+    /// woke has settled (`ManualTimeSource.advance`), so a debounce that comes due advances the epoch before the next.
+    func advanceCoordinator(by duration: Duration, step: Duration) async {
+        await clocks.settle()
         var moved = Duration.zero
         while moved < duration {
             let next = min(step, duration - moved)
             await clocks.advance(by: next)
             moved += next
-            for _ in 0..<50 {
-                await Task.yield()
-            }
-            try await eventually("the due epoch debounce fires") {
-                await coordinator.networkFollowProgress.debounce != .due
-            }
         }
     }
 
@@ -248,8 +236,8 @@ final class SessionFixture: Sendable {
 
     /// Signs in and builds the account around the session.
     private static func make(
-        instance: TuwunelInstance, proxy: FaultProxy, alice: TestAccount, keychain kind: SessionKeychain, signIn: SessionSignIn,
-        network: AsyncStream<NetworkObservation>.Continuation
+        server: ScenarioServer, proxy: FaultProxy, alice: TestAccount, keychain kind: SessionKeychain, signIn: SessionSignIn,
+        network: NetworkFeed
     ) async throws -> SessionFixture {
         let paths = FabricPaths(root: try TestScratch.newFolder(named: "session"))
         let account = try AccountKey("a43a43a43a43a43a43a43a43a43a43a4")
@@ -261,7 +249,7 @@ final class SessionFixture: Sendable {
         let coordinator = RequestCoordinator(
             configuration: CoordinatorConfiguration(
                 accounts: SingleAccount(account: account, homeserver: homeserver), credentials: credentials,
-                transport: RoutingTransport(routes: [instance.baseURL: proxy.url]), time: clocks.timeSource, spill: .memoryOnly))
+                transport: RoutingTransport(routes: [server.serverURL: proxy.url]), time: clocks.timeSource, spill: .memoryOnly))
         let localpart = String(alice.userID.rawValue.dropFirst().prefix { $0 != ":" })
         let browser = await TestBrowser(username: localpart, password: alice.password)
         let flows = SignInFlows(
@@ -270,7 +258,12 @@ final class SessionFixture: Sendable {
         guard case .ready(let profile) = await flows.discover(.url(homeserver)), case .oauth(let metadata, _) = profile.auth else {
             throw SessionSetupError.noOAuth
         }
-        let session = try await signIn.session(flows: flows, metadata: metadata, homeserver: homeserver, instance: instance, alice: alice)
+        let session: SignedInSession
+        do {
+            session = try await signIn.session(flows: flows, metadata: metadata, homeserver: homeserver, server: server, alice: alice)
+        } catch {
+            throw SessionSetupError.signInFailed(String(describing: error), browser: await browser.failures)
+        }
         let store = StoreLocation(root: paths, account: account)
         let modules = try SchemaModuleSet.accountStore([DataCoreModule.self, AccountModule.self])
         let keychain: any PlacingKeychain =
@@ -279,13 +272,13 @@ final class SessionFixture: Sendable {
             case .writable: MemoryKeychain()
             }
         let namespace = KeychainNamespace.testRun("w43-session")
-        let custodian = KeyCustodian(backend: keychain, namespace: namespace, time: .system)
+        let custodian = KeyCustodian(backend: keychain, namespace: namespace, time: TestTimeSource().timeSource)
         try await bind(
             store, modules: modules, session: session, account: account, keychain: keychain, namespace: namespace,
-            custodian: custodian, root: paths)
+            custodian: custodian, root: paths, context: context(ownerClocks))
         try await register(account, session: session, in: registry)
         let fixture = SessionFixture(
-            instance: instance, proxy: proxy, alice: alice, clocks: clocks, ownerClocks: ownerClocks, coordinator: coordinator,
+            server: server, proxy: proxy, alice: alice, clocks: clocks, ownerClocks: ownerClocks, coordinator: coordinator,
             homeserver: homeserver, metadata: metadata, browser: browser, flows: flows, session: session, account: account,
             store: store, modules: modules, custodian: custodian,
             readers: try ReaderPool(store: store, connections: ReaderCount(2), profile: .host, sealing: custodian.sealingKey(for: account)),
@@ -298,7 +291,8 @@ final class SessionFixture: Sendable {
     /// writes the session's `credentials` row in the creation transaction's form.
     private static func bind(
         _ store: StoreLocation, modules: SchemaModuleSet, session: SignedInSession, account: AccountKey,
-        keychain: any PlacingKeychain, namespace: KeychainNamespace, custodian: KeyCustodian, root: FabricPaths
+        keychain: any PlacingKeychain, namespace: KeychainNamespace, custodian: KeyCustodian, root: FabricPaths,
+        context: CommitContext
     ) async throws {
         let storeID = try AccountStoreFile.create(store, modules: modules, creator: .app)
         let keyBytes = (0..<32).map { UInt8(($0 * 13 + 7) % 256) }
@@ -336,21 +330,21 @@ final class SessionFixture: Sendable {
         }
     }
 
-    /// The commit context of the fixture's writes.
-    static var context: CommitContext {
-        let now = ContinuousClock.now
+    /// The commit context of the fixture's writes, at the owner clocks' instant.
+    static func context(_ clocks: TestTimeSource) -> CommitContext {
+        let now = clocks.timeSource.continuousNow
         return CommitContext(attention: .none, now: now, receivedAt: now)
     }
 
     /// A fixture of its parts.
     private init(
-        instance: TuwunelInstance, proxy: FaultProxy, alice: TestAccount, clocks: TestTimeSource, ownerClocks: TestTimeSource,
+        server: ScenarioServer, proxy: FaultProxy, alice: TestAccount, clocks: TestTimeSource, ownerClocks: TestTimeSource,
         coordinator: RequestCoordinator, homeserver: HomeserverURL, metadata: AuthServerMetadata, browser: TestBrowser,
         flows: SignInFlows, session: SignedInSession, account: AccountKey, store: StoreLocation, modules: SchemaModuleSet,
         custodian: KeyCustodian, readers: ReaderPool, registry: AccountRegistry, credentials: CredentialStore,
-        network: AsyncStream<NetworkObservation>.Continuation
+        network: NetworkFeed
     ) {
-        self.instance = instance
+        self.server = server
         self.proxy = proxy
         self.alice = alice
         self.clocks = clocks
@@ -370,6 +364,22 @@ final class SessionFixture: Sendable {
         self.credentials = credentials
         self.network = network
         current = Mutex(nil)
+    }
+}
+
+/// Where the `Date` of a session fixture's answers comes from (`SessionFixture.with(serverTime:)`).
+enum SessionServerTime: Sendable, Equatable {
+    /// As tuwunel served it: the machine's wall clock.
+    case asServed
+    /// The listener's virtual clock, which only the test moves (`FaultProxy.advanceClock(by:)`).
+    case virtual
+
+    /// The clock of the fixture's proxy listener.
+    var proxyClock: ProxyClock {
+        switch self {
+        case .asServed: .real
+        case .virtual: .virtual
+        }
     }
 }
 
@@ -407,6 +417,8 @@ struct SessionOwner: Sendable {
 enum SessionSetupError: Error {
     /// Discovery found no OAuth server.
     case noOAuth
+    /// The sign-in failed with this error; `browser` holds why each of the test browser's real flows failed.
+    case signInFailed(String, browser: [String])
     /// The custody check did not find the store usable.
     case custody
     /// The registry did not reach `active`.

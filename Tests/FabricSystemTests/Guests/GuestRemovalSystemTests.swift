@@ -17,7 +17,7 @@ struct GuestRemovalSystemTests {
     /// server step) has sent no leave; the next launch of `role` alone resumes the journal: the proxy log holds one leave
     /// per room the store held (two joined, one invite declined) and no `/logout`, the room owner reads the guest's
     /// membership as `leave` in each, and the registry row goes.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(10)), arguments: [HostRoleArgument.app, .agent], SalvageProfile.allCases)
+    @Test(.timeLimit(.minutes(10)), arguments: [HostRoleArgument.app, .agent], SalvageProfile.allCases)
     func aKillBetweenTheWipeAndTheLeavesResumesThemAtTheNextLaunchOfEitherRole(_ role: HostRoleArgument, _ profile: SalvageProfile) async throws {
         try await GuestSystem.with(profile) { guests in
             // Arrange

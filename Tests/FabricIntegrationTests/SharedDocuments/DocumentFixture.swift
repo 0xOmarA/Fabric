@@ -33,9 +33,9 @@ struct DocumentFixture {
     let importer: CommandImporter
 
     /// Runs `body` with a fresh server, coordinator, store and nio device.
-    static func with(suite: String, body: @Sendable (DocumentFixture) async throws -> Void) async throws {
-        try await NetFixture.with(variant: InstanceVariant(suite: suite)) { net in
-            let nio = try await NioPeer.start(account: try await secondDevice(of: net), homeserver: net.instance.baseURL)
+    static func with(body: @Sendable (DocumentFixture) async throws -> Void) async throws {
+        try await NetFixture.with { net in
+            let nio = try await NioPeer.start(account: try await secondDevice(of: net), homeserver: net.server.serverURL)
             do {
                 try await body(try await make(net: net, nio: nio))
             } catch {
@@ -118,13 +118,13 @@ struct DocumentFixture {
 
     /// The document at `path` as tuwunel holds it, read by Alice's first device straight from the server.
     func serverDocument(_ path: String) async throws -> JSONObject {
-        let response = try await net.instance.request(RawAdminRequest(method: .get, path: path), as: net.alice).requiring(status: 200..<300, path: path)
+        let response = try await net.server.request(RawAdminRequest(method: .get, path: path), as: net.alice).requiring(status: 200..<300, path: path)
         return try JSONObject(json: try response.document().root)
     }
 
     /// Writes `document` at `path` as Alice's first device, straight to the server (the state before a test).
     func seed(_ document: JSONValue, at path: String) async throws {
-        _ = try await net.instance.request(RawAdminRequest(method: .put, path: path, body: document), as: net.alice)
+        _ = try await net.server.request(RawAdminRequest(method: .put, path: path, body: document), as: net.alice)
             .requiring(status: 200..<300, path: path)
     }
 
@@ -168,7 +168,7 @@ struct DocumentFixture {
             "type": "m.login.password", "identifier": ["type": "m.id.user", "user": .string(net.alice.userID.rawValue)],
             "password": .string(net.alice.password), "initial_device_display_name": "nio",
         ]
-        let root = try await net.instance.request(RawAdminRequest(method: .post, path: "/_matrix/client/v3/login", body: body), as: nil)
+        let root = try await net.server.request(RawAdminRequest(method: .post, path: "/_matrix/client/v3/login", body: body), as: nil)
             .requiring(status: 200..<300, path: "login").document().root
         return TestAccount(
             userID: net.alice.userID, deviceID: try DeviceId(try root.decode(String.self, at: "device_id")),
