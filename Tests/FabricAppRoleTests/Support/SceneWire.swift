@@ -8,16 +8,16 @@ import Synchronization
 
 /// Which wire a scene's process sends through.
 enum SceneWireChoice: Sendable {
-    /// The counting wire: every request is counted and fails as not connected unless the test scripted an answer.
-    case counting
+    /// The held wire: every request is counted and held until a script answers it or the test fails it.
+    case held
     /// An in-process homeserver: every request waits until the test (or a standing answer) answers it.
     case homeserver
 }
 
 /// The wire a scene's process sends through, with what the test drives it by.
 enum SceneWire: Sendable {
-    /// The counting wire.
-    case counting(CountingTransport)
+    /// The held wire.
+    case held(HeldTransport)
     /// The in-process homeserver.
     case homeserver(MemoryHomeserver)
 }
@@ -152,31 +152,10 @@ private struct SceneExchangeHandle: TransportHandle {
 enum SceneWaitEnd: Sendable {
     /// The condition held.
     case held
-    /// The scene came to rest with the condition false; `generation` is the scene's wake generation it rested at.
-    case resting(generation: Int)
+    /// The scene came to rest with the condition false.
+    case resting
     /// The test was cancelled.
     case cancelled
-}
-
-/// What `settle(until:)` does when the scene comes to rest and its condition still does not hold.
-enum SceneRestPolicy: Sendable {
-    /// Fails at once: a homeserver scene, whose every request waits for the test and whose rest is exact.
-    case failsAtRest
-    /// A counting scene on its own clock: fails the requests its wire parked (once per position of the clock), and
-    /// otherwise moves the clock to its next deadline, so retries, backoffs and timeouts run in deadline order while
-    /// nothing else can happen; with no sleeper and nothing parked it waits for the next event.
-    case passesDeadlinesAtRest
-    /// A counting scene on a clock the test moves: fails the requests its wire parked, and otherwise waits for the next
-    /// event (the test's own advance, a frame, an answer); it never moves the clock.
-    case waitsForTheTestsClock
-}
-
-/// Who moves a scene's clock.
-enum SceneClockDriver: Sendable {
-    /// The scene: it made the clock, and a counting scene passes deadlines at rest.
-    case scene
-    /// The test: it passed the clock in and advances it itself.
-    case test
 }
 
 /// The wire's request count at each milestone, recorded as the milestone is: "no request before the first frame" is

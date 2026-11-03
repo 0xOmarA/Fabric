@@ -104,8 +104,10 @@ package final class MainWindowController: NSWindowController {
     private var attentionTracker: WindowAttentionTracker?
     /// The local input monitor.
     private let input: InputActivityMonitor
-    /// Navigations waiting for another account's session, and the work the window's commands start.
-    let tasks = ModelTasks()
+    /// Navigations waiting for another account's session, and the work the window's commands start: tasks of the
+    /// process's activity (`parts.time`), so on a manual clock the work a test's command starts is part of what the
+    /// clock's rest waits for, wherever the command was given.
+    let tasks: ModelTasks
     /// The composer's moderation commands, recorded in the order they were typed; tests read whether any is still
     /// running.
     package let moderations = OrderedJobs()
@@ -115,6 +117,7 @@ package final class MainWindowController: NSWindowController {
     /// The window shell over `parts`: appearance, background, autosaved frame, an empty sidebar and content.
     package init(parts: InterfaceParts) {
         self.parts = parts
+        tasks = ModelTasks(census: ResourceCensus(activity: parts.time.activity))
         downloadLimit = AutomaticDownloadLimit(bytes: parts.preferences.automaticDownloadLimit)
         let window = NSWindow(
             contentRect: NSRect(origin: .zero, size: Self.initialSize), styleMask: [.titled, .closable, .miniaturizable, .resizable],

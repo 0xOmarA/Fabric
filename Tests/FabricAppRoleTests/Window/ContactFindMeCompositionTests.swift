@@ -226,8 +226,8 @@ struct ContactFindMeCompositionTests {
 
         // Act
         await open.close()
-        let finishing = Task { await contacts.finishFindMe(session, code: "123456", terms: terms) }
-        await clock.waitForSleeper(ahead: OwnerAccess.ownerWait)
+        let finishing = open.scene.time.activity.root("test.finishFindMe") { await contacts.finishFindMe(session, code: "123456", terms: terms) }
+        await open.scene.waitForSleeper(ahead: OwnerAccess.ownerWait)
         await clock.advance(by: OwnerAccess.ownerWait)
         let finished = await finishing.value
         let codes = transport.count(.post, "/_matrix/identity/v2/validate/email/submitToken")
@@ -244,7 +244,7 @@ struct ContactFindMeCompositionTests {
 
     /// Scripts the identity server's registration (the homeserver's OpenID token, then `/account/register`, which issues
     /// `id-token-1`) and its validation sessions, each answered `is-sid-1`.
-    static func answerIdentityServer(on transport: CountingTransport) {
+    static func answerIdentityServer(on transport: HeldTransport) {
         transport.answer(
             .post, pathPrefix: "/_matrix/client/v3/user/", status: 200,
             body: #"{"access_token":"openid-1","token_type":"Bearer","matrix_server_name":"fabric.test","expires_in":3600}"#)
@@ -267,7 +267,7 @@ struct ContactFindMeCompositionTests {
     }
 
     /// The JSON bodies of the `method` requests to `path` the wire saw, in order.
-    static func bodies(_ method: HTTPMethod, _ path: String, on transport: CountingTransport) throws -> [JSONView] {
+    static func bodies(_ method: HTTPMethod, _ path: String, on transport: HeldTransport) throws -> [JSONView] {
         try transport.requests(method, path).map { try JSONDocument.parse($0.body).root }
     }
 }

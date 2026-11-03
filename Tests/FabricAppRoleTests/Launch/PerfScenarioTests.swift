@@ -5,6 +5,7 @@ import FabricJSON
 import FabricStore
 import FabricTestScratch
 import FabricTestScratchTesting
+import FabricUI
 import Foundation
 import Testing
 
@@ -21,6 +22,9 @@ struct PerfScenarioTests {
     static let pacing = PerfScenarioPacing(samples: 3, gap: .milliseconds(10), settle: .milliseconds(20), run: .milliseconds(300))
     /// The period of the display the hand-driven frames stand in for: 100 refreshes a second.
     static let refreshMilliseconds: UInt16 = 10
+    /// The photos of the media room: a room more than twice as long as the release range, so interest that is never
+    /// released holds more rows than the range has.
+    static let mediaPhotos = 45
 
     /// `app.roomSwitchWarm` shows every room once and then measures one switch per sample, each ending at the refresh
     /// that shows the room's rows.
@@ -111,25 +115,31 @@ struct PerfScenarioTests {
         #expect(try phases.map { UInt64(try $0.decode(String.self, at: "wallNanoseconds")) } == [300_000_000, 300_000_000, 300_000_000])
     }
 
-    /// `app.mediaScroll` walks a room of 20 photos and 20 voice messages from its newest row to its oldest and back over
-    /// refreshes dated a fixed period apart, and the most media interest the window held at once stays within the
-    /// visible screen and two screens on either side (ES-B14: five screens' rows), counted in rows, not a footprint; the
-    /// room is ten screens long, so interest that is never released exceeds it. The footprint figures are only reported.
-    @Test func mediaScrollRequestsInterestWithinTwoScreensByCount() async throws {
+    /// `app.mediaScroll` walks a room of 45 portrait photos from its newest row to its oldest and back over refreshes
+    /// dated a fixed period apart, and every row of the room is shown on the way. The most media interest the window
+    /// held at once stays within the rows of the release range, the visible screen and four screens on either side (C78:
+    /// interest is released beyond four screens), counted in rows, not a footprint. Every photo comes within two screens
+    /// of the viewport on the way and the room is longer than the release range, so interest that is never released
+    /// holds all 45 photos, above the bound. The footprint figures are only reported.
+    @Test func mediaScrollHoldsInterestOnlyWithinTheReleaseRangeByCount() async throws {
         // Arrange
-        let run = try await ScenarioRun.startMedia(photosAndVoices: 20)
+        let run = try await ScenarioRun.startMedia(photos: Self.mediaPhotos)
 
         // Act
         let result = try await run.result()
         let held = try result.decode(Int64.self, at: "maxHeldInterest")
         let perScreen = try result.decode(Int64.self, at: "rowsPerScreen")
+        let rows = try result.decode(Int64.self, at: "rows")
+        let releaseRange = Int64(2 * TimelineMediaInterest.releaseScreens + 1) * perScreen
 
         // Assert
         #expect(try result.decode(Bool.self, at: "reachedOldest"))
         #expect(try result.decode(Bool.self, at: "reachedNewest"))
-        #expect(try result.decode(Int64.self, at: "rows") >= 40)
+        #expect(rows == Int64(Self.mediaPhotos) + 1, "the photos and the day separator")
+        #expect(perScreen > 0)
         #expect(held > 0)
-        #expect(held <= 5 * perScreen, "held \(held), per screen \(perScreen)")
+        #expect(held <= releaseRange, "held \(held), release range \(releaseRange) rows")
+        #expect(releaseRange < Int64(Self.mediaPhotos), "the room is too short for interest never released to exceed the bound")
         #expect(result[JSONKey("startFootprintBytes")] != nil)
         #expect(result[JSONKey("peakFootprintBytes")] != nil)
         #expect(result[JSONKey("endFootprintBytes")] != nil)
@@ -161,24 +171,18 @@ struct ScenarioRun {
     /// Its run.
     let run: Task<AppRunEnd, Never>
 
-    /// Seeds one room of `count` photos and `count` voice messages, alternating, and starts the composition driving
-    /// `app.mediaScroll` with a pacing whose scroll may run long enough to walk the room both ways.
-    static func startMedia(photosAndVoices count: Int) async throws -> ScenarioRun {
+    /// Seeds one room of `count` portrait photos and starts the composition driving `app.mediaScroll` with a pacing whose
+    /// scroll may run long enough to walk the room both ways.
+    static func startMedia(photos count: Int) async throws -> ScenarioRun {
         let scene = try AppScene(wire: .homeserver)
         let account = try await scene.signIn()
         let room = try RoomId("!media:fabric.test")
         try await scene.join([SceneRoom(room: room, name: "Media")], in: account.key)
-        let messages = (0..<count).flatMap { index in
-            [
-                SceneMessage(
-                    room: room, id: "$photo\(index):fabric.test", type: "m.room.message",
-                    content: #"{"msgtype":"m.image","body":"photo\#(index).jpg","url":"mxc://fabric.test/photo\#(index)","info":{"mimetype":"image/jpeg","w":4000,"h":3000,"size":3500000}}"#,
-                    timestamp: 1_700_000_100_000 + Int64(index) * 2_000),
-                SceneMessage(
-                    room: room, id: "$voice\(index):fabric.test", type: "m.room.message",
-                    content: #"{"msgtype":"m.audio","body":"voice\#(index).ogg","url":"mxc://fabric.test/voice\#(index)","info":{"mimetype":"audio/ogg","duration":4000,"size":20000},"org.matrix.msc3245.voice":{},"org.matrix.msc1767.audio":{"duration":4000,"waveform":[0,256,512,768,1024,512,256,0]}}"#,
-                    timestamp: 1_700_000_101_000 + Int64(index) * 2_000),
-            ]
+        let messages = (0..<count).map { index in
+            SceneMessage(
+                room: room, id: "$photo\(index):fabric.test", type: "m.room.message",
+                content: #"{"msgtype":"m.image","body":"photo\#(index).jpg","url":"mxc://fabric.test/photo\#(index)","info":{"mimetype":"image/jpeg","w":3000,"h":4000,"size":3500000}}"#,
+                timestamp: 1_700_000_100_000 + Int64(index) * 2_000)
         }
         try await scene.sync(messages, in: account.key)
         let pacing = PerfScenarioPacing(samples: 1, gap: .milliseconds(10), settle: .milliseconds(20), run: .seconds(2))

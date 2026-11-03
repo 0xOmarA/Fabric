@@ -5160,23 +5160,26 @@ per-process signed-in template, a Keychain in memory, hand-driven frames and
 off-screen windows. One `ManualTimeSource` drives `AppSystem`, the custodian,
 `InterfaceParts` and the scene's own commits, and the composition's run is a
 tracked root, so its tasks and model tasks are the activity the scene watches.
+The wire holds every request until the test answers it: the held wire
+(`HeldTransport`) answers what the test scripts per method and path (an answer
+scripted later answering the held requests it applies to) and fails nothing by itself; its server answers the
+owner's rollback marker and key upload as a server with nothing stored does and
+answers `503` to the other background requests a test is not about. A
+`MemoryHomeserver` (`AppScene(wire: .homeserver)`) parks every request likewise.
 `settle(until:)` wakes on frames asked for, launch milestones, requests leaving
 and answered, observed model changes and the composition coming to rest (the
-activity idle but for waits only the test ends); what it does at rest depends on
-the wire. Over a `MemoryHomeserver` (`AppScene(wire: .homeserver)`, every request
-parked until the test answers it) a condition that does not hold fails there with
-the clock's report. Over the counting wire, which fails unscripted requests as not
-connected, the first unscripted request to a method and path per clock reading
-fails at once and a repeat is held until the scene rests or the clock moves; at
-rest the scene fails the held requests and, when it owns its clock, moves the
-clock to its next deadline, so retries and timeouts run in deadline order while
-nothing else can happen, bounded by a count of rests. A call the test awaits runs
-through `settled(_:)` (a tracked root the scene settles on), and an acquisition
-blocked on a lock a foreign holder keeps (`holdLeaseAsForeignProcess`,
-`store.lockHolder`) counts as rest. A quit settles until the run ends, passing
-deadlines whatever the wire, after a counting wire forgot its scripts. The perf
-scenarios' readings are the scene's clock, so a scenario's counts and the figures
-its pauses decide are exact.
+activity idle but for waits only the test ends: held requests, a lock a foreign
+holder keeps, a task a test double parks). At rest it lets the composition's
+short timers run (deadlines within a second of the wait on the scene's own clock,
+half a second on a clock the test passes in, such as the commit signal's 100 ms
+window) and otherwise fails there with the clock's report and
+the held requests; a backoff, a timeout or a schedule is the test's to advance.
+Every wait a test makes goes through the scene: `settled(_:)` for an awaited
+composition call, `committed(feed:_:)` for a store value, `waitForSleeper(ahead:)`
+before an advance, and the wire's and milestones' own waits. A quit settles
+until the run ends, passing the teardown's deadlines. The perf scenarios'
+readings are the scene's clock, so a scenario's counts and the figures its
+pauses decide are exact.
 
 #### 1.13.6 The runner
 

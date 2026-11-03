@@ -80,11 +80,23 @@ package final class ModelTasks {
         }
         switch activity {
         case .untracked:
-            // Production: a plain task inherits the main actor, so the model's tasks start in the order it spawned them.
-            running[number] = Task(operation: body)
+            // Production: a plain task inherits the main actor, so the model's tasks start in the order it spawned them. It
+            // clears the tracked mark it would inherit from a tracked spawner (a composition on a manual clock building
+            // the window), so its waits never park the spawner's slot.
+            running[number] = Task { @MainActor in
+                await Activity.outsideTracking { await body() }
+            }
         case .tracked:
             running[number] = activity.root("model", operation: body)
         }
+    }
+
+    /// Runs `body` on a later turn of the main actor, as a task of this root: what an observation's `onChange` re-arms
+    /// with, so the re-read sees the changed value. On a manual clock's activity the task is tracked, so the clock's rest
+    /// waits for the re-read (a `DispatchQueue.main` hop is invisible to it and could let a test read the state before
+    /// the follower applied it); in production it is a plain main-actor task, run after the work already queued.
+    package func onNextTurn(_ body: @escaping @MainActor () -> Void) {
+        spawn { body() }
     }
 
     /// Starts `operation` as a tracked task of `activity` named `label` (backbone 3.7), owned by this root like a `spawn`.

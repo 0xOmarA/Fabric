@@ -18,7 +18,8 @@ import Testing
 ///
 /// The scene runs on its manual clock with the in-process homeserver: the progress banner and the timeline are read
 /// through their models' observed changes and the frames they ask for, never by spinning, and the held chunk is a
-/// thread the test releases, so the order of every step is the test's.
+/// thread the test releases, parked at a wait only the test ends, so the order of every step is the test's and a wait
+/// whose condition does not hold fails when the scene comes to rest with the chunk held.
 @MainActor
 @Suite(.scratchDirectory)
 struct DeferredMigrationTests {
@@ -30,6 +31,7 @@ struct DeferredMigrationTests {
         // Arrange
         let gate = MigrationGate(holdAt: 2)
         let scene = try AppScene(migrations: try DataMigrationSet([GatedMigration(total: 6, gate: gate)]), wire: .homeserver)
+        scene.waitEndedOnlyByTheTest(MigrationGate.heldChunk)
         let account = try await scene.signIn()
         let rooms = try (0..<3).map { SceneRoom(room: try RoomId("!migrate\($0):fabric.test"), name: "Migrate \($0)") }
         try await scene.join(rooms, in: account.key)
@@ -42,7 +44,7 @@ struct DeferredMigrationTests {
         let composition = scene.composition()
         let run = scene.launch(composition)
         await scene.runUntilFirstFrame()
-        await gate.waitUntilHeld()
+        await scene.settle { gate.isHolding }
 
         // Act
         let session = try #require(composition.window?.session)
@@ -124,16 +126,18 @@ enum ChunkThread: Sendable, Equatable {
 }
 
 /// Records the chunks of a `GatedMigration` and holds the chunk at `holdAt` until `release()`, blocking the writer's
-/// thread inside the transaction as a long chunk would.
+/// thread inside the transaction as a long chunk would. The task running the held chunk is parked at an external wait
+/// (`heldChunk`) while it is held, so a scene that counts that wait as one only the test ends comes to rest with the
+/// chunk held and fails a wait whose condition does not hold there.
 final class MigrationGate: Sendable {
+    /// The external wait of the task whose chunk is held.
+    static let heldChunk = "test.migrationChunk"
     /// The chunk to hold.
     private let holdAt: Int
-    /// The chunks run and whether one is held.
+    /// The chunks run, whether one is held, and the held chunk's task.
     private let state = Mutex(GateRecord())
     /// Where the held chunk waits.
     private let condition = NSCondition()
-    /// Woken when the chunk starts being held.
-    private let held = WakeSignal()
 
     /// A gate holding chunk `holdAt` (0-based).
     init(holdAt: Int) {
@@ -156,32 +160,30 @@ final class MigrationGate: Sendable {
         guard index == holdAt else {
             return
         }
+        let task = ParkToken.current
         condition.lock()
-        state.withLock { $0.holding = true }
-        held.notify()
+        state.withLock { record in
+            record.holding = true
+            record.task = task
+        }
+        task?.park(external: Self.heldChunk)
         while state.withLock({ $0.holding }) {
             condition.wait()
         }
         condition.unlock()
     }
 
-    /// Lets the held chunk go.
+    /// Lets the held chunk go: its task counts busy again before its thread wakes.
     func release() {
         condition.lock()
-        state.withLock { $0.holding = false }
+        let task = state.withLock { record in
+            record.holding = false
+            defer { record.task = nil }
+            return record.task
+        }
+        task?.unpark()
         condition.broadcast()
         condition.unlock()
-    }
-
-    /// Returns once the chunk is held, or when the calling task is cancelled.
-    func waitUntilHeld() async {
-        while !isHolding, !Task.isCancelled {
-            let generation = held.generation
-            if isHolding {
-                return
-            }
-            await held.wait(since: generation)
-        }
     }
 }
 
@@ -191,4 +193,6 @@ private struct GateRecord {
     var chunks: [ChunkThread] = []
     /// Whether a chunk is held.
     var holding = false
+    /// The held chunk's task, parked while it is held.
+    var task: ParkToken?
 }

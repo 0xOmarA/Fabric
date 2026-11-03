@@ -181,7 +181,7 @@ struct RoomNotificationsCompositionTests {
     static func untilStored(_ ruleset: String, in open: OpenWindow) async {
         let readers = open.session.surface.readers
         let expected: JSONValue? = try? JSONDocument.parse(Array(#"{"global":\#(ruleset)}"#.utf8)).root.value()
-        _ = await CommitWait.until(feed: open.session.surface.feed) { () async -> Bool? in
+        _ = await open.scene.committed(feed: open.session.surface.feed) { () async -> Bool? in
             let stored = try? await readers.read { snapshot throws(StoreFailure) in try snapshot.query(StoredPushRulesProbe.content, NoBindings()).first }.value
             let value: JSONValue? = stored.flatMap { $0 }.flatMap { try? JSONDocument.parse($0).root.value() }
             return value != nil && value == expected ? true : nil

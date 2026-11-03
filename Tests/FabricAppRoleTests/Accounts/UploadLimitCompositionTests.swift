@@ -49,14 +49,14 @@ struct UploadLimitCompositionTests {
         }
         await open.waitUntilOwned()
         let surface = open.session.surface
-        let limit = await Self.recordedLimit(of: surface)
+        let limit = await Self.recordedLimit(of: surface, in: open.scene)
         let send = try Self.media(try Self.stage(count: 2_000, for: open), in: Self.otherRoom)
 
         // Act
         let prepared = await MediaSends(media: surface.media, sends: surface.sends)
             .send(.bytes(Data(repeating: 7, count: 2_000), name: "big.bin"), in: Self.room, thread: .main)
         _ = try await surface.sends.submit(send, origin: .ui)
-        let phase = await Self.settledPhase(of: send.transaction, surface: surface)
+        let phase = await Self.settledPhase(of: send.transaction, surface: surface, in: open.scene)
         let creates = open.scene.transport.count(.post, Self.createPath)
         let uploads = open.scene.transport.paths(.put, prefix: Self.uploadPrefix).count + open.scene.transport.paths(.post, prefix: Self.uploadPrefix).count
         await open.close()
@@ -78,7 +78,7 @@ struct UploadLimitCompositionTests {
         }
         await open.waitUntilOwned()
         let surface = open.session.surface
-        let limit = await Self.recordedLimit(of: surface)
+        let limit = await Self.recordedLimit(of: surface, in: open.scene)
 
         // Act
         let prepared = await MediaSends(media: surface.media, sends: surface.sends)
@@ -102,7 +102,7 @@ struct UploadLimitCompositionTests {
         }
         await open.waitUntilOwned()
         let surface = open.session.surface
-        let absent = await Self.mediaConfigAbsent(of: surface)
+        let absent = await Self.mediaConfigAbsent(of: surface, in: open.scene)
 
         // Act
         let prepared = await MediaSends(media: surface.media, sends: surface.sends)
@@ -128,9 +128,9 @@ struct UploadLimitCompositionTests {
 
     /// The upload limit the account's stored facts hold once the owner's refresh recorded a stated one, read at every
     /// commit of the surface's feed.
-    static func recordedLimit(of surface: AccountSurface) async -> UploadLimit? {
+    static func recordedLimit(of surface: AccountSurface, in scene: AppScene) async -> UploadLimit? {
         let readers = surface.readers
-        return await CommitWait.until(feed: surface.feed) { () async -> UploadLimit? in
+        return await scene.committed(feed: surface.feed) { () async -> UploadLimit? in
             let stored = try? await readers.read { snapshot throws(StoreFailure) in try ServerFactsRecord.read(in: snapshot) }.value
             guard let stored, case .bytes = StoredUploadLimit.limit(of: stored) else {
                 return nil
@@ -140,9 +140,9 @@ struct UploadLimitCompositionTests {
     }
 
     /// Whether the stored facts recorded that the server does not serve `/media/config`, read at every commit.
-    static func mediaConfigAbsent(of surface: AccountSurface) async -> Bool? {
+    static func mediaConfigAbsent(of surface: AccountSurface, in scene: AppScene) async -> Bool? {
         let readers = surface.readers
-        return await CommitWait.until(feed: surface.feed) { () async -> Bool? in
+        return await scene.committed(feed: surface.feed) { () async -> Bool? in
             let stored = try? await readers.read { snapshot throws(StoreFailure) in try ServerFactsRecord.read(in: snapshot) }.value
             guard case .confirmedAbsent? = stored?.values.mediaConfig else {
                 return nil
@@ -152,9 +152,9 @@ struct UploadLimitCompositionTests {
     }
 
     /// The phase of `transaction`'s row once it is blocked, failed or sent, read at every commit.
-    static func settledPhase(of transaction: TransactionId, surface: AccountSurface) async -> OutgoingPhase? {
+    static func settledPhase(of transaction: TransactionId, surface: AccountSurface, in scene: AppScene) async -> OutgoingPhase? {
         let readers = surface.readers
-        return await CommitWait.until(feed: surface.feed) { () async -> OutgoingPhase? in
+        return await scene.committed(feed: surface.feed) { () async -> OutgoingPhase? in
             let lookup = try? await readers.read { snapshot throws(StoreFailure) in try OutgoingRows.record(of: transaction, in: snapshot) }.value
             guard case .found(let record)? = lookup else {
                 return nil

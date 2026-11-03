@@ -63,14 +63,15 @@ struct AccountRestrictionCompositionTests {
         transport.answer(.put, pathPrefix: redactPrefix, status: 200, body: #"{"event_id":"$redaction:fabric.test"}"#)
         let surface = open.session.surface
         let send = Self.message("refused", in: Self.refusedRoom)
-        _ = try await surface.sends.submit(send, origin: .ui)
-        _ = await Self.queue(of: send.transaction, in: Self.refusedRoom, surface: surface) { $0 == .parked(.accountRestricted) }
+        _ = try await open.scene.settled(throwing: { try await surface.sends.submit(send, origin: .ui) })
+        _ = await Self.queue(of: send.transaction, in: Self.refusedRoom, surface: surface, scene: open.scene) { $0 == .parked(.accountRestricted) }
         let redaction = RedactCommand(room: Self.otherRoom, target: .event(target), reason: .none, transaction: .generate())
 
         // Act
-        _ = try await surface.commands.submit(try Command(redaction, lane: .serial(.room(Self.otherRoom)), origin: .ui))
-        let redacted = await Self.queue(of: redaction.transaction, in: Self.otherRoom, surface: surface) { $0 == .finished }
-        let parked = await Self.queue(of: send.transaction, in: Self.refusedRoom, surface: surface) { _ in true }
+        let command = try Command(redaction, lane: .serial(.room(Self.otherRoom)), origin: .ui)
+        _ = try await open.scene.settled(throwing: { try await surface.commands.submit(command) })
+        let redacted = await Self.queue(of: redaction.transaction, in: Self.otherRoom, surface: surface, scene: open.scene) { $0 == .finished }
+        let parked = await Self.queue(of: send.transaction, in: Self.refusedRoom, surface: surface, scene: open.scene) { _ in true }
         let restriction = try await Self.runtime(open).restrictions.current
         let sends = transport.paths(.put, prefix: sendPrefix)
         let redactions = transport.paths(.put, prefix: redactPrefix)
@@ -98,15 +99,17 @@ struct AccountRestrictionCompositionTests {
         let surface = open.session.surface
         let runtime = try await Self.runtime(open)
         let send = Self.message("tried again", in: Self.refusedRoom)
-        let receipt = try await surface.sends.submit(send, origin: .ui)
-        let parked = await Self.queue(of: send.transaction, in: Self.refusedRoom, surface: surface) { $0 == .parked(.accountRestricted) }
+        let receipt = try await open.scene.settled(throwing: { try await surface.sends.submit(send, origin: .ui) })
+        let parked = await Self.queue(of: send.transaction, in: Self.refusedRoom, surface: surface, scene: open.scene) { $0 == .parked(.accountRestricted) }
         let whileSuspended = runtime.restrictions.current
         transport.answer(.put, pathPrefix: sendPrefix, status: 200, body: #"{"event_id":"$sent:fabric.test"}"#)
         let control = IntentControl(kinds: runtime.kinds)
 
         // Act
-        let reopened = try await surface.owner.write { txn throws(StoreFailure) in try control.reopen(IntentID(receipt.id), in: &txn) }
-        let sent = await Self.queue(of: send.transaction, in: Self.refusedRoom, surface: surface) { $0 == .finished }
+        let reopened = try await open.scene.settled(throwing: {
+            try await surface.owner.write { txn throws(StoreFailure) in try control.reopen(IntentID(receipt.id), in: &txn) }
+        })
+        let sent = await Self.queue(of: send.transaction, in: Self.refusedRoom, surface: surface, scene: open.scene) { $0 == .finished }
         let afterwards = runtime.restrictions.current
         await open.close()
 
@@ -135,17 +138,19 @@ struct AccountRestrictionCompositionTests {
         let runtime = try await Self.runtime(open)
         let retried = Self.message("retried", in: Self.refusedRoom)
         let waiting = Self.message("waiting", in: Self.otherRoom)
-        let receipt = try await surface.sends.submit(retried, origin: .ui)
-        _ = try await surface.sends.submit(waiting, origin: .ui)
-        _ = await Self.queue(of: retried.transaction, in: Self.refusedRoom, surface: surface) { $0 == .parked(.accountRestricted) }
-        _ = await Self.queue(of: waiting.transaction, in: Self.otherRoom, surface: surface) { $0 == .parked(.accountRestricted) }
+        let receipt = try await open.scene.settled(throwing: { try await surface.sends.submit(retried, origin: .ui) })
+        _ = try await open.scene.settled(throwing: { try await surface.sends.submit(waiting, origin: .ui) })
+        _ = await Self.queue(of: retried.transaction, in: Self.refusedRoom, surface: surface, scene: open.scene) { $0 == .parked(.accountRestricted) }
+        _ = await Self.queue(of: waiting.transaction, in: Self.otherRoom, surface: surface, scene: open.scene) { $0 == .parked(.accountRestricted) }
         transport.answer(.put, pathPrefix: retriedPrefix, status: 200, body: #"{"event_id":"$retried:fabric.test"}"#)
         transport.answer(.put, pathPrefix: waitingPrefix, status: 200, body: #"{"event_id":"$waited:fabric.test"}"#)
         let control = IntentControl(kinds: runtime.kinds)
 
         // Act
-        _ = try await surface.owner.write { txn throws(StoreFailure) in try control.reopen(IntentID(receipt.id), in: &txn) }
-        let released = await Self.queue(of: waiting.transaction, in: Self.otherRoom, surface: surface) { $0 == .finished }
+        _ = try await open.scene.settled(throwing: {
+            try await surface.owner.write { txn throws(StoreFailure) in try control.reopen(IntentID(receipt.id), in: &txn) }
+        })
+        let released = await Self.queue(of: waiting.transaction, in: Self.otherRoom, surface: surface, scene: open.scene) { $0 == .finished }
         let waitingSends = transport.paths(.put, prefix: waitingPrefix)
         let afterwards = runtime.restrictions.current
         await open.close()
@@ -174,13 +179,15 @@ struct AccountRestrictionCompositionTests {
         transport.answer(.put, pathPrefix: waitingPrefix, status: 403, body: Self.suspendedBody)
         let surface = open.session.surface
         let runtime = try await Self.runtime(open)
-        let prepared = await MediaSends(media: surface.media, sends: surface.sends)
-            .send(.bytes(Data("notes".utf8), name: MediaSends.pastedTextName), in: Self.refusedRoom, thread: .main)
-        let attachment = try #require(await Self.item(in: Self.refusedRoom, surface: surface) { $0.queue == .parked(.accountRestricted) })
+        let prepared = await open.scene.settled {
+            await MediaSends(media: surface.media, sends: surface.sends)
+                .send(.bytes(Data("notes".utf8), name: MediaSends.pastedTextName), in: Self.refusedRoom, thread: .main)
+        }
+        let attachment = try #require(await Self.item(in: Self.refusedRoom, surface: surface, scene: open.scene) { $0.queue == .parked(.accountRestricted) })
         let restrictedByTheUpload = runtime.restrictions.current
         let waiting = Self.message("waiting", in: Self.otherRoom)
-        _ = try await surface.sends.submit(waiting, origin: .ui)
-        _ = await Self.queue(of: waiting.transaction, in: Self.otherRoom, surface: surface) { $0 == .parked(.accountRestricted) }
+        _ = try await open.scene.settled(throwing: { try await surface.sends.submit(waiting, origin: .ui) })
+        _ = await Self.queue(of: waiting.transaction, in: Self.otherRoom, surface: surface, scene: open.scene) { $0 == .parked(.accountRestricted) }
         transport.answer(.post, Self.directUploadPath, status: 200, body: created)
         transport.answer(.put, pathPrefix: Self.createdUploadPrefix, status: 200, body: created)
         transport.answer(.put, pathPrefix: Self.sendPrefix(Self.refusedRoom), status: 200, body: #"{"event_id":"$attachment:fabric.test"}"#)
@@ -188,11 +195,12 @@ struct AccountRestrictionCompositionTests {
         let retry = RetryOutgoingCommand(room: Self.refusedRoom, item: attachment.transaction)
 
         // Act
-        _ = try await surface.commands.submit(try Command(retry, lane: .serial(.room(Self.refusedRoom)), origin: .ui))
-        let attachmentSent = await Self.queue(of: attachment.transaction, in: Self.refusedRoom, surface: surface) { $0 == .finished }
+        let command = try Command(retry, lane: .serial(.room(Self.refusedRoom)), origin: .ui)
+        _ = try await open.scene.settled(throwing: { try await surface.commands.submit(command) })
+        let attachmentSent = await Self.queue(of: attachment.transaction, in: Self.refusedRoom, surface: surface, scene: open.scene) { $0 == .finished }
         let afterTheRetry = runtime.restrictions.current
         try #require(afterTheRetry == .unrestricted)
-        let released = await Self.queue(of: waiting.transaction, in: Self.otherRoom, surface: surface) { $0 == .finished }
+        let released = await Self.queue(of: waiting.transaction, in: Self.otherRoom, surface: surface, scene: open.scene) { $0 == .finished }
         let uploads = transport.paths(.put, prefix: Self.createdUploadPrefix) + transport.paths(.post, prefix: Self.directUploadPath)
         let waitingSends = transport.paths(.put, prefix: waitingPrefix)
         await open.close()
@@ -217,7 +225,7 @@ struct AccountRestrictionCompositionTests {
         let clock = ManualTimeSource()
         let open = try await OpenWindow.launch(rooms: 2, time: clock, syncJitter: .none)
         await open.waitUntilOwned()
-        await clock.waitForSleeper(ahead: Self.probeInterval)
+        await open.scene.waitForSleeper(ahead: Self.probeInterval)
         let transport = open.scene.transport
         let olderPrefix = Self.sendPrefix(Self.refusedRoom)
         let youngerPrefix = Self.sendPrefix(Self.otherRoom)
@@ -225,17 +233,17 @@ struct AccountRestrictionCompositionTests {
         transport.answer(.put, pathPrefix: youngerPrefix, status: 403, body: Self.suspendedBody)
         let older = Self.message("older", in: Self.refusedRoom)
         let younger = Self.message("younger", in: Self.otherRoom)
-        _ = try await open.session.surface.sends.submit(older, origin: .ui)
-        _ = await Self.queue(of: older.transaction, in: Self.refusedRoom, surface: open.session.surface) { $0 == .parked(.accountRestricted) }
-        _ = try await open.session.surface.sends.submit(younger, origin: .ui)
-        _ = await Self.queue(of: younger.transaction, in: Self.otherRoom, surface: open.session.surface) { $0 == .parked(.accountRestricted) }
+        _ = try await open.scene.settled(throwing: { try await open.session.surface.sends.submit(older, origin: .ui) })
+        _ = await Self.queue(of: older.transaction, in: Self.refusedRoom, surface: open.session.surface, scene: open.scene) { $0 == .parked(.accountRestricted) }
+        _ = try await open.scene.settled(throwing: { try await open.session.surface.sends.submit(younger, origin: .ui) })
+        _ = await Self.queue(of: younger.transaction, in: Self.otherRoom, surface: open.session.surface, scene: open.scene) { $0 == .parked(.accountRestricted) }
         let firstLaunchSends = transport.paths(.put, prefix: olderPrefix) + transport.paths(.put, prefix: youngerPrefix)
         await open.close()
         open.composition.window?.close()
         let relaunched = try await Self.relaunch(open)
         let surface = relaunched.session.surface
         await transport.waitForRequests(2, .put, prefix: olderPrefix)
-        let reparked = await Self.queue(of: older.transaction, in: Self.refusedRoom, surface: surface) { $0 == .parked(.accountRestricted) }
+        let reparked = await Self.queue(of: older.transaction, in: Self.refusedRoom, surface: surface, scene: open.scene) { $0 == .parked(.accountRestricted) }
         let atLeaseStart = transport.paths(.put, prefix: olderPrefix).count
         await relaunched.waitUntilOwned()
         let runtime = try await Self.runtime(relaunched)
@@ -245,16 +253,16 @@ struct AccountRestrictionCompositionTests {
         let shortOfTheInterval = transport.paths(.put, prefix: olderPrefix).count
         await clock.advance(by: .seconds(1))
         await transport.waitForRequests(3, .put, prefix: olderPrefix)
-        _ = await Self.queue(of: older.transaction, in: Self.refusedRoom, surface: surface) { $0 == .parked(.accountRestricted) }
+        _ = await Self.queue(of: older.transaction, in: Self.refusedRoom, surface: surface, scene: open.scene) { $0 == .parked(.accountRestricted) }
         let youngerWhileRefused = transport.paths(.put, prefix: youngerPrefix).count
         transport.answer(.put, pathPrefix: olderPrefix, status: 200, body: #"{"event_id":"$older:fabric.test"}"#)
         transport.answer(.put, pathPrefix: youngerPrefix, status: 200, body: #"{"event_id":"$younger:fabric.test"}"#)
 
         // Act
         await clock.advance(by: Self.probeInterval)
-        let lifted = await Self.first(of: signals) { $0 == .lifted(open.account.key) }
-        let olderSent = await Self.queue(of: older.transaction, in: Self.refusedRoom, surface: surface) { $0 == .finished }
-        let youngerSent = await Self.queue(of: younger.transaction, in: Self.otherRoom, surface: surface) { $0 == .finished }
+        let lifted = await Self.first(of: signals, in: open.scene) { [key = open.account.key] in $0 == .lifted(key) }
+        let olderSent = await Self.queue(of: older.transaction, in: Self.refusedRoom, surface: surface, scene: open.scene) { $0 == .finished }
+        let youngerSent = await Self.queue(of: younger.transaction, in: Self.otherRoom, surface: surface, scene: open.scene) { $0 == .finished }
         let olderSends = transport.paths(.put, prefix: olderPrefix)
         let youngerSends = transport.paths(.put, prefix: youngerPrefix)
         let afterwards = runtime.restrictions.current
@@ -296,18 +304,18 @@ struct AccountRestrictionCompositionTests {
         let runtime = try await Self.runtime(open)
         let signals = runtime.restrictions.signals()
         let send = Self.message("held by the lock", in: Self.refusedRoom)
-        _ = try await surface.sends.submit(send, origin: .ui)
-        let parked = await Self.queue(of: send.transaction, in: Self.refusedRoom, surface: surface) { $0 == .parked(.accountRestricted) }
+        _ = try await open.scene.settled(throwing: { try await surface.sends.submit(send, origin: .ui) })
+        let parked = await Self.queue(of: send.transaction, in: Self.refusedRoom, surface: surface, scene: open.scene) { $0 == .parked(.accountRestricted) }
         let whileLocked = runtime.restrictions.current
-        await clock.waitForSleeper(ahead: Self.lockedBackoff)
+        await open.scene.waitForSleeper(ahead: Self.lockedBackoff)
         let lockedSyncs = transport.count(.get, Self.syncPath)
 
         // Act
         transport.answer(.put, pathPrefix: sendPrefix, status: 200, body: #"{"event_id":"$sent:fabric.test"}"#)
         transport.answer(.get, Self.syncPath, status: 200, body: #"{"next_batch":"lifted"}"#)
         await clock.advance(by: Self.lockedBackoff)
-        let lifted = await Self.first(of: signals) { $0 == .lifted(open.account.key) }
-        let sent = await Self.queue(of: send.transaction, in: Self.refusedRoom, surface: surface) { $0 == .finished }
+        let lifted = await Self.first(of: signals, in: open.scene) { [key = open.account.key] in $0 == .lifted(key) }
+        let sent = await Self.queue(of: send.transaction, in: Self.refusedRoom, surface: surface, scene: open.scene) { $0 == .finished }
         let sends = transport.paths(.put, prefix: sendPrefix)
         let afterwards = runtime.restrictions.current
         await open.close()
@@ -339,16 +347,16 @@ struct AccountRestrictionCompositionTests {
         transport.answer(.put, pathPrefix: Self.sendPrefix(Self.refusedRoom), status: 401, body: Self.lockedBody)
         let surface = open.session.surface
         let send = Self.message("locked", in: Self.refusedRoom)
-        _ = try await surface.sends.submit(send, origin: .ui)
-        _ = await Self.queue(of: send.transaction, in: Self.refusedRoom, surface: surface) { $0 == .parked(.accountRestricted) }
-        await clock.waitForSleeper(ahead: Self.lockedBackoff)
+        _ = try await open.scene.settled(throwing: { try await surface.sends.submit(send, origin: .ui) })
+        _ = await Self.queue(of: send.transaction, in: Self.refusedRoom, surface: surface, scene: open.scene) { $0 == .parked(.accountRestricted) }
+        await open.scene.waitForSleeper(ahead: Self.lockedBackoff)
         let lockedSyncs = transport.count(.get, Self.syncPath)
         let process = try #require(open.composition.process)
 
         // Act
         transport.answer(.get, Self.syncPath, status: 200, body: #"{"next_batch":"after-the-lock"}"#)
         await clock.advance(by: Self.lockedBackoff)
-        let position = await CommitWait.until(feed: surface.feed) { () async -> String? in
+        let position = await open.scene.committed(feed: surface.feed) { () async -> String? in
             let token = try? await open.scene.read(key) { snapshot throws(StoreFailure) -> String? in
                 guard case .stored(let record) = try snapshot.streamPosition(), case .streaming(let token) = record.phase else {
                     return nil
@@ -388,7 +396,8 @@ struct AccountRestrictionCompositionTests {
         let sheet = LateSheet()
 
         // Act
-        let ended = await parts.operations.run(DeleteDevicesOperation(devices: [try DeviceId("OLDLAPTOP")]), responder: sheet)
+        let operation = DeleteDevicesOperation(devices: [try DeviceId("OLDLAPTOP")])
+        let ended = await open.scene.settled { await parts.operations.run(operation, responder: sheet) }
         let requests = open.scene.transport.count(.post, "/_matrix/client/v3/delete_devices")
         await open.close()
 
@@ -410,12 +419,13 @@ struct AccountRestrictionCompositionTests {
     }
 
     /// The queue state of the outgoing item `transaction` of `room` once `accept` holds for it, read at every commit of
-    /// the surface's feed; the runner's no-progress watchdog bounds the wait.
+    /// the surface's feed and at rest; `nil` when `scene` comes to rest first, which fails the test there.
     static func queue(
-        of transaction: TransactionId, in room: RoomId, surface: AccountSurface, until accept: @escaping @Sendable (OutgoingQueueState) -> Bool
+        of transaction: TransactionId, in room: RoomId, surface: AccountSurface, scene: AppScene,
+        until accept: @escaping @Sendable (OutgoingQueueState) -> Bool
     ) async -> OutgoingQueueState? {
         let echoes = surface.echoes
-        return await CommitWait.until(feed: surface.feed) { () async -> OutgoingQueueState? in
+        return await scene.committed(feed: surface.feed) { () async -> OutgoingQueueState? in
             guard let item = try? await echoes.echoes(in: room).first(where: { $0.transaction == transaction }), accept(item.queue) else {
                 return nil
             }
@@ -423,23 +433,28 @@ struct AccountRestrictionCompositionTests {
         }
     }
 
-    /// The first outgoing item of `room` that `accept` takes, read at every commit of the surface's feed; the runner's
-    /// no-progress watchdog bounds the wait.
-    static func item(in room: RoomId, surface: AccountSurface, where accept: @escaping @Sendable (OutgoingItem) -> Bool) async -> OutgoingItem? {
+    /// The first outgoing item of `room` that `accept` takes, read at every commit of the surface's feed and at rest;
+    /// `nil` when `scene` comes to rest first, which fails the test there.
+    static func item(
+        in room: RoomId, surface: AccountSurface, scene: AppScene, where accept: @escaping @Sendable (OutgoingItem) -> Bool
+    ) async -> OutgoingItem? {
         let echoes = surface.echoes
-        return await CommitWait.until(feed: surface.feed) { () async -> OutgoingItem? in
+        return await scene.committed(feed: surface.feed) { () async -> OutgoingItem? in
             try? await echoes.echoes(in: room).first(where: accept)
         }
     }
 
-    /// The first signal of `signals` that `accept` takes; the runner's no-progress watchdog bounds the wait.
+    /// The first signal of `signals` that `accept` takes, read by a tracked task of `scene` while the scene settles;
+    /// `nil` when the scene comes to rest first, which fails the test there.
     static func first(
-        of signals: TrackedStream<AccountRestrictionSignal>, where accept: (AccountRestrictionSignal) -> Bool
+        of signals: TrackedStream<AccountRestrictionSignal>, in scene: AppScene, where accept: @escaping @Sendable (AccountRestrictionSignal) -> Bool
     ) async -> AccountRestrictionSignal? {
-        for await signal in signals where accept(signal) {
-            return signal
+        await scene.settled { () async -> AccountRestrictionSignal? in
+            for await signal in signals where accept(signal) {
+                return signal
+            }
+            return nil
         }
-        return nil
     }
 
     /// The window of a second launch of `open`'s scene, after `open` quit, once the runtime started; its account and
@@ -449,7 +464,7 @@ struct AccountRestrictionCompositionTests {
         let composition = open.scene.composition(recording: milestones)
         let run = open.scene.launch(composition)
         await open.scene.settle { milestones.index(of: "firstFrame") != nil }
-        await milestones.waitFor("runtimeStarted")
+        await open.scene.settle { milestones.index(of: "runtimeStarted") != nil }
         return OpenWindow(scene: open.scene, composition: composition, run: run, account: open.account, rooms: open.rooms)
     }
 

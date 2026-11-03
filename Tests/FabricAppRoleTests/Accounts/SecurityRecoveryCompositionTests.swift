@@ -28,6 +28,12 @@ struct SecurityRecoveryCompositionTests {
     /// The account's global account-data documents.
     static let accountData = "/_matrix/client/v3/user/\(AppScene.me.rawValue)/account_data/"
 
+    /// The account-data writes of the account's secrets and backup settings: every `PUT` under `accountData` but the
+    /// identity gate's own rollback marker, which the owner writes once at its start (EI 1.7).
+    static func secretWrites(_ open: OpenWindow) -> [String] {
+        open.scene.transport.paths(.put, prefix: accountData).filter { !$0.hasPrefix(AppScene.rollbackMarkerPrefix) }
+    }
+
     /// A backup made by another client without secret storage: the user types its decryption key where the recovery key
     /// goes. It opens the current version, so it is held as entered by the user, the version is trusted by it, and the
     /// restore starts fetching rooms; nothing is written to secret storage. The restore's first fetch is awaited only
@@ -44,7 +50,7 @@ struct SecurityRecoveryCompositionTests {
             await open.scene.transport.waitForRequests(1, .get, prefix: "/_matrix/client/v3/room_keys/keys/")
         }
         let backup = try await Self.backup(open)
-        let writes = open.scene.transport.paths(.put, prefix: Self.accountData)
+        let writes = Self.secretWrites(open)
         await open.close()
 
         // Assert
@@ -138,7 +144,7 @@ struct SecurityRecoveryCompositionTests {
         // Act
         let withOther = await gateway.perform(.storeHeldSecrets(.recoveryKey(other.recoveryKey)), consent: nil, responder: LateSheet())
         let withDefault = await gateway.perform(.storeHeldSecrets(.recoveryKey(storage.recoveryKey)), consent: nil, responder: LateSheet())
-        let writes = open.scene.transport.paths(.put, prefix: Self.accountData)
+        let writes = Self.secretWrites(open)
         await open.close()
 
         // Assert
@@ -155,7 +161,7 @@ struct SecurityRecoveryCompositionTests {
 
         // Act
         let result = await gateway.perform(.removeOtherCopies(.megolmBackupV1, [try SecretStorageKeyId("old")]), consent: nil, responder: LateSheet())
-        let writes = open.scene.transport.paths(.put, prefix: Self.accountData)
+        let writes = Self.secretWrites(open)
         await open.close()
 
         // Assert
@@ -212,7 +218,7 @@ struct SecurityRecoveryCompositionTests {
         let withOther = await gateway.perform(
             .reencryptUnderDefault(defaultKey: .recoveryKey(storage.recoveryKey), otherKey: .recoveryKey(other.recoveryKey)), consent: nil,
             responder: LateSheet())
-        let writes = open.scene.transport.paths(.put, prefix: Self.accountData)
+        let writes = Self.secretWrites(open)
         await open.close()
 
         // Assert

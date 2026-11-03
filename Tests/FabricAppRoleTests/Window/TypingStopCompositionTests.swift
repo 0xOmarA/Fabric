@@ -31,7 +31,7 @@ struct TypingStopCompositionTests {
         let composer = try #require(open.window.pane.composer)
         composer.textView.insertText("h", replacementRange: NSRange(location: NSNotFound, length: 0))
         let typing = try await open.scene.waitForTypingState(.typing, of: room, account: open.account.key, feed: open.session.surface.feed)
-        await clock.waitForSleeper(ahead: TypingPolicy.idleLimit)
+        await open.scene.waitForSleeper(ahead: TypingPolicy.idleLimit)
 
         // Act
         await clock.advance(by: TypingPolicy.idleLimit - .milliseconds(1))

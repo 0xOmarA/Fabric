@@ -14,6 +14,7 @@ import FabricRuntime
 import FabricUI
 import FabricVoIP
 import QuartzCore
+import Testing
 import Foundation
 import Synchronization
 
@@ -89,87 +90,77 @@ final class MemoryKeychain: KeychainBackend {
     }
 }
 
-/// The wire with no network: it counts every request the coordinator starts and fails each as not connected, so a test
-/// can say exactly when the first request left (C83: none before the first frame). A test that needs a homeserver's
-/// answer scripts it per method and path (`answer(_:_:status:body:)`, or `answerOnce` for the next request only);
-/// every other request still fails. A test can also
-/// lose the answers of the next requests to a path (`loseAnswers(_:_:times:)`): the request left and its connection
-/// dropped, so its outcome is unknown, as a lost response is.
+/// The scene's wire with no network (docs/TESTING.md 2, "Servers"; ES 1.13.5): it counts every request the coordinator
+/// starts and holds each until the test answers it, as a server that has not answered yet does. A test scripts a
+/// homeserver's answers per method and path (`answer(_:_:status:body:)`, `answer(_:pathPrefix:status:body:)`, or
+/// `answerOnce` for the next request only), loses the answers of the next requests to a path (`loseAnswers`: the
+/// request left and its connection dropped), or fails the requests held now as not connected (`failHeld()`). Nothing
+/// fails by itself: an offline test scripts its failure.
 ///
-/// The first unscripted request to a method and path at an instant of the scene's clock fails at once; a later one to
-/// the same method and path at the same instant is parked until the scene comes to rest (`failParked()`) or the clock
-/// moves (the next request after a move fails the parked ones first), and either lets the next one fail at once again.
-/// So a component that tries again at once after a failure (an intent step under a path the scene never reports
-/// unsatisfied) makes one or two attempts per rest or clock step instead of a loop that never lets the scene rest, while
-/// a request made once (a TURN fetch before a call) still fails before its caller goes on. A parked request waits on the
-/// same external wait as any exchange (`net.exchange`), which the scene counts as rest, and a cancelled one ends
-/// cancelled.
-final class CountingTransport: HTTPTransport {
+/// A request held waits on FabricNet's exchange wait (`net.exchange`), which the scene counts as rest, so a scene whose
+/// requests are all held is at rest and a wait whose condition does not hold fails there. An answer scripted later
+/// answers the held requests it applies to, oldest first, as a server answers a request it held. A standing answer is
+/// served to every request of its path, as a server that answers at once does (a standing `/sync` answer that names the
+/// position the poll came from is a poll with nothing new, which sync's non-advancing guard spaces on the clock).
+///
+/// An answer is handed to the process on another thread after `start` returns; until then it counts as in flight
+/// (`answersInFlight`), and the scene is not at rest.
+final class HeldTransport: HTTPTransport {
     /// The requests started, in order.
     private let started = Mutex<[StartedRequest]>([])
     /// Woken by each start and by each answer handed to the process: the scene's wake, so `settle` sees the wire.
     private let arrived: WakeSignal
-    /// Answers decided but not yet handed to the process (they leave on another thread after `start` returns).
+    /// Answers decided but not yet handed to the process.
     private let pending = Mutex(0)
-    /// The scripted answers, by method and path.
-    private let answers = Mutex<[String: ScriptedAnswer]>([:])
-    /// Answers that replace the scripted ones once a request of their trigger starts, by the trigger's method and path.
-    private let deferred = Mutex<[String: [DeferredAnswer]]>([:])
-    /// The scripted answers by method and path prefix, for paths that end in a value the test does not know (the
-    /// transaction ID a producer generates); an exact answer wins.
-    private let prefixAnswers = Mutex<[String: ScriptedAnswer]>([:])
-    /// How many more answers to each method and path are lost.
-    private let losses = Mutex<[String: Int]>([:])
-    /// Answers for the next requests to a method and path, oldest first, each used once before the standing answer.
-    private let queued = Mutex<[String: [ScriptedAnswer]]>([:])
-    /// The unscripted requests not yet failed, by ticket, in arrival order.
-    private let parked = Mutex(ParkedRequests())
-    /// The methods and paths whose unscripted request failed at once since the scene last failed the parked ones, and
-    /// the clock's reading then.
-    private let failedAtOnce = Mutex(ImmediateFailures())
-    /// The scene's clock, read as the time since its start.
-    private let clock: @Sendable () -> Duration
+    /// The scripts (standing, one-time, deferred and prefix answers and losses) and the requests held, under one lock,
+    /// so a request is decided and held in one step and a script set meanwhile always sees it.
+    private let state = Mutex(WireState())
 
-    /// Answers every later `method` request to `path` with `status` and the JSON text `body`.
+    /// How a test's waits for the wire's requests run: the scene's settle, so a wait for a request that never starts
+    /// fails at rest.
+    private let waiter: SceneWaiter
+
+    /// A wire that has seen nothing, waking `wake` at each start and each answer it hands over, its waits run by
+    /// `waiter`.
+    init(wake: WakeSignal, waiter: SceneWaiter) {
+        arrived = wake
+        self.waiter = waiter
+    }
+
+    /// Answers every later `method` request to `path`, and the ones held now, with `status` and the JSON text `body`.
     func answer(_ method: HTTPMethod, _ path: String, status: Int, body: String) {
-        answers.withLock { $0["\(method) \(path)"] = ScriptedAnswer(status: status, body: Array(body.utf8)) }
+        deliver(state.withLock { $0.script { $0.standing["\(method) \(path)"] = ScriptedAnswer.of(status: status, body: body) } })
     }
 
     /// Answers every `method` request to `path` with `status` and `body` from the moment the first `trigger` request to
     /// `triggerPath` starts, before that request is answered: the server's state after a write the test waits for (the
     /// read-back and the sync echo of a `PUT`), without a race between the write and the test changing the script.
     func answer(_ method: HTTPMethod, _ path: String, status: Int, body: String, onceStarted trigger: HTTPMethod, _ triggerPath: String) {
-        let answer = DeferredAnswer(key: "\(method) \(path)", answer: ScriptedAnswer(status: status, body: Array(body.utf8)))
-        deferred.withLock { $0["\(trigger) \(triggerPath)", default: []].append(answer) }
+        let answer = DeferredAnswer(key: "\(method) \(path)", answer: ScriptedAnswer.of(status: status, body: body))
+        state.withLock { $0.scripts.deferred["\(trigger) \(triggerPath)", default: []].append(answer) }
     }
 
-    /// Answers the next `method` request to `path` with `status` and the JSON text `body`, once, before the standing
-    /// answer: a server whose first answer differs from its later ones (a challenge, then success). Several calls
-    /// answer the next requests in the order they were made.
+    /// Answers the next `method` request to `path` (the oldest held one, if any) with `status` and the JSON text `body`,
+    /// once, before the standing answer: a server whose first answer differs from its later ones (a challenge, then
+    /// success). Several calls answer the next requests in the order they were made.
     func answerOnce(_ method: HTTPMethod, _ path: String, status: Int, body: String) {
-        queued.withLock { $0["\(method) \(path)", default: []].append(ScriptedAnswer(status: status, body: Array(body.utf8))) }
+        deliver(state.withLock { $0.script { $0.queued["\(method) \(path)", default: []].append(ScriptedAnswer.of(status: status, body: body)) } })
     }
 
-    /// Answers every later `method` request whose path starts with `prefix` with `status` and the JSON text `body`.
+    /// Answers every later `method` request whose path starts with `prefix`, and the ones held now, with `status` and the
+    /// JSON text `body`.
     func answer(_ method: HTTPMethod, pathPrefix prefix: String, status: Int, body: String) {
-        prefixAnswers.withLock { $0["\(method) \(prefix)"] = ScriptedAnswer(status: status, body: Array(body.utf8)) }
+        deliver(state.withLock { $0.script { $0.prefixed["\(method) \(prefix)"] = ScriptedAnswer.of(status: status, body: body) } })
+    }
+
+    /// Loses the answers of the next `times` `method` requests to `path`: they leave and their connection drops.
+    func loseAnswers(_ method: HTTPMethod, _ path: String, times: Int) {
+        state.withLock { $0.scripts.losses["\(method) \(path)"] = times }
     }
 
     /// The `method` requests whose path starts with `prefix`, by path, in order.
     func paths(_ method: HTTPMethod, prefix: String) -> [String] {
         started.withLock { $0.filter { $0.method == method && $0.path.hasPrefix(prefix) }.map(\.path) }
-    }
-
-    /// Loses the answers of the next `times` `method` requests to `path`: they leave and their connection drops.
-    func loseAnswers(_ method: HTTPMethod, _ path: String, times: Int) {
-        losses.withLock { $0["\(method) \(path)"] = times }
-    }
-
-    /// A wire that has seen nothing, waking `wake` at each start and each answer it hands over, its unscripted requests
-    /// parked per reading of `clock` (a clock that never moves unless none is given).
-    init(wake: WakeSignal = WakeSignal(), clock: @escaping @Sendable () -> Duration = { .zero }) {
-        arrived = wake
-        self.clock = clock
     }
 
     /// The answers decided but not yet handed to the process: while one is on its way the scene is not at rest.
@@ -209,7 +200,25 @@ final class CountingTransport: HTTPTransport {
         started.withLock { $0.filter { $0.method == method && $0.path.hasPrefix(prefix) }.map(\.seen) }
     }
 
-    /// Counts the request and answers it as scripted, or fails it as not connected, after the call returns.
+    /// The first request started that is not a `GET` and whose path starts with `prefix`; none yet when no such request
+    /// started.
+    func writeStarted(under prefix: String) -> StartedWrite? {
+        started.withLock { started in
+            started.first { $0.method != .get && $0.path.hasPrefix(prefix) }.map { StartedWrite(method: $0.method, path: $0.path, seen: $0.seen) }
+        }
+    }
+
+    /// The number of requests held now.
+    var heldCount: Int {
+        state.withLock { $0.held.count }
+    }
+
+    /// The methods and paths of the requests held now, oldest first: what a scene that came to rest is waiting for.
+    var heldKeys: [String] {
+        state.withLock { $0.held.keys }
+    }
+
+    /// Counts the request and answers it as scripted, or holds it until a script answers it or the test fails it.
     func start(_ request: TransportRequest, observer: any TransportObserver) -> any TransportHandle {
         let path = request.url.path(percentEncoded: false)
         let query = URLComponents(url: request.url, resolvingAgainstBaseURL: false)?.queryItems ?? []
@@ -220,150 +229,85 @@ final class CountingTransport: HTTPTransport {
             case .none: []
             }
         let seen = SeenRequest(query: query, authorization: request.authorization, body: body)
-        let released = deferred.withLock { $0.removeValue(forKey: "\(request.method) \(path)") } ?? []
-        answers.withLock { answers in
-            for item in released {
-                answers[item.key] = item.answer
-            }
-        }
-        started.withLock { $0.append(StartedRequest(method: request.method, url: request.url.absoluteString, path: path, seen: seen)) }
-        arrived.notify()
         let key = "\(request.method) \(path)"
-        let lost = losses.withLock { losses in
-            guard let left = losses[key], left > 0 else {
-                return false
+        started.withLock { $0.append(StartedRequest(method: request.method, url: request.url.absoluteString, path: path, seen: seen)) }
+        let waiting = HeldRequest(key: key, observer: observer)
+        let start = state.withLock { $0.start(waiting) }
+        arrived.notify()
+        deliver(start.deliveries)
+        guard let ticket = start.heldTicket else {
+            return InertHandle()
+        }
+        return HeldHandle { [self] in
+            guard let request = state.withLock({ $0.held.take(ticket) }) else {
+                return
             }
-            losses[key] = left - 1
-            return true
-        }
-        let once = queued.withLock { queued -> ScriptedAnswer? in
-            guard var next = queued[key], !next.isEmpty else {
-                return nil
-            }
-            let answer = next.removeFirst()
-            queued[key] = next
-            return answer
-        }
-        let answer = once ?? answers.withLock { $0[key] } ?? prefixAnswers.withLock { answers in
-            answers.first { prefix, _ in key.hasPrefix(prefix) }?.value
-        }
-        let reading = clock()
-        if failedAtOnce.withLock({ $0.moved(to: reading) }) {
-            let observers = parked.withLock { $0.takeAll() }
-            if !observers.isEmpty {
-                pending.withLock { $0 += 1 }
-                DispatchQueue.global().async { [self] in
-                    for observer in observers {
-                        observer.transportFinished(.failed(.notConnectedToInternet, .notStarted))
-                    }
-                    pending.withLock { $0 -= 1 }
-                    arrived.notify()
-                }
-            }
-        }
-        if !lost, answer == nil, !failedAtOnce.withLock({ $0.firstFailure(of: key, at: reading) }) {
-            let ticket = parked.withLock { $0.park(observer) }
+            request.observer.transportFinished(.cancelled(.notStarted))
             arrived.notify()
-            return ParkedHandle { [self] in
-                guard let observer = parked.withLock({ $0.take(ticket) }) else {
-                    return
-                }
-                observer.transportFinished(.cancelled(.notStarted))
-                arrived.notify()
-            }
         }
-        pending.withLock { $0 += 1 }
-        DispatchQueue.global().async { [self] in
-            defer {
-                pending.withLock { $0 -= 1 }
-                arrived.notify()
-            }
-            guard !lost else {
-                observer.transportFinished(.failed(.networkConnectionLost, .started))
-                return
-            }
-            guard let answer else {
-                observer.transportFinished(.failed(.notConnectedToInternet, .notStarted))
-                return
-            }
-            observer.transportReceivedHead()
-            observer.transportReceived(byteCount: answer.body.count)
-            let headers = ResponseHeaders(fields: [ResponseHeaders.Field(name: "Content-Type", value: "application/json")])
-            observer.transportFinished(.response(TransportResponse(status: answer.status, headers: headers, body: .memory(answer.body))))
-        }
-        return InertHandle()
     }
 
     /// Nothing is open.
     func flushConnections() async {}
 
-    /// Forgets every scripted answer, loss and deferred answer: from now on every request is unscripted, as the scene
-    /// makes it when it quits, so a loop the quit has not stopped yet (a sync that a scripted answer would answer at
-    /// once, again and again) is held like any repeated unscripted request and the teardown's deadlines can pass.
-    func forgetScripts() {
-        answers.withLock { $0.removeAll() }
-        deferred.withLock { $0.removeAll() }
-        prefixAnswers.withLock { $0.removeAll() }
-        losses.withLock { $0.removeAll() }
-        queued.withLock { $0.removeAll() }
+    /// The first request that is not a `GET` and whose path starts with `prefix`, once one started; `nil`, with the
+    /// issue recorded, when the scene comes to rest first. A test that expects one write waits for it here and checks
+    /// its path and body, so a write to the wrong place fails at rest instead of the test waiting for an echo.
+    @MainActor
+    func firstWrite(under prefix: String, sourceLocation: SourceLocation = #_sourceLocation) async -> StartedWrite? {
+        await waiter.settle(until: { self.writeStarted(under: prefix) != nil }, sourceLocation: sourceLocation)
+        return writeStarted(under: prefix)
     }
 
-    /// The number of unscripted requests parked now.
-    var parkedCount: Int {
-        parked.withLock { $0.count }
+    /// Settles the scene until at least `requests` `method` requests whose path starts with `prefix` started.
+    @MainActor
+    func waitForRequests(_ requests: Int, _ method: HTTPMethod, prefix: String, sourceLocation: SourceLocation = #_sourceLocation) async {
+        await waiter.settle(until: { self.paths(method, prefix: prefix).count >= requests }, sourceLocation: sourceLocation)
     }
 
-    /// Fails every parked request as not connected, in arrival order, before returning; the number failed.
+    /// Settles the scene until at least `requests` requests started.
+    @MainActor
+    func waitForRequests(_ requests: Int, sourceLocation: SourceLocation = #_sourceLocation) async {
+        await waiter.settle(until: { self.count >= requests }, sourceLocation: sourceLocation)
+    }
+
+    /// Fails every request held now as not connected, in arrival order, before returning; the number failed. A test
+    /// that takes the network away fails what is in flight here.
     @discardableResult
-    func failParked() -> Int {
-        failedAtOnce.withLock { $0.reset() }
-        let observers = parked.withLock { $0.takeAll() }
-        for observer in observers {
-            observer.transportFinished(.failed(.notConnectedToInternet, .notStarted))
+    func failHeld() -> Int {
+        let requests = state.withLock { $0.held.takeAll() }
+        for request in requests {
+            request.observer.transportFinished(.failed(.notConnectedToInternet, .notStarted))
         }
-        if !observers.isEmpty {
+        if !requests.isEmpty {
             arrived.notify()
         }
-        return observers.count
+        return requests.count
     }
 
-    /// The first request that is not a `GET` and whose path starts with `prefix`, once one starts; `nil` when the calling
-    /// task is cancelled first. A test that expects one write waits for it here and checks its path and body, so a write
-    /// to the wrong place fails at once instead of the test waiting for an echo that never comes.
-    func firstWrite(under prefix: String) async -> StartedWrite? {
-        while !Task.isCancelled {
-            let generation = arrived.generation
-            let found = started.withLock { started in
-                started.first { $0.method != .get && $0.path.hasPrefix(prefix) }.map { StartedWrite(method: $0.method, path: $0.path, seen: $0.seen) }
-            }
-            if let found {
-                return found
-            }
-            await arrived.wait(since: generation)
+    /// Hands each outcome to its observer on another thread, counted in flight until handed over.
+    private func deliver(_ deliveries: [Delivery]) {
+        guard !deliveries.isEmpty else {
+            return
         }
-        return nil
-    }
-
-    /// Returns once at least `requests` `method` requests whose path starts with `prefix` started, or when the calling
-    /// task is cancelled: a test waits for the request a component makes rather than for time to pass.
-    func waitForRequests(_ requests: Int, _ method: HTTPMethod, prefix: String) async {
-        while !Task.isCancelled {
-            let generation = arrived.generation
-            if paths(method, prefix: prefix).count >= requests {
-                return
+        pending.withLock { $0 += deliveries.count }
+        for delivery in deliveries {
+            let observer = delivery.observer
+            DispatchQueue.global().async { [self] in
+                defer {
+                    pending.withLock { $0 -= 1 }
+                    arrived.notify()
+                }
+                switch delivery.outcome {
+                case .lost:
+                    observer.transportFinished(.failed(.networkConnectionLost, .started))
+                case .answered(let answer):
+                    observer.transportReceivedHead()
+                    observer.transportReceived(byteCount: answer.body.count)
+                    let headers = ResponseHeaders(fields: [ResponseHeaders.Field(name: "Content-Type", value: "application/json")])
+                    observer.transportFinished(.response(TransportResponse(status: answer.status, headers: headers, body: .memory(answer.body))))
+                }
             }
-            await arrived.wait(since: generation)
-        }
-    }
-
-    /// Returns once at least `requests` requests started, or when the calling task is cancelled.
-    func waitForRequests(_ requests: Int) async {
-        while count < requests, !Task.isCancelled {
-            let generation = arrived.generation
-            if count >= requests {
-                return
-            }
-            await arrived.wait(since: generation)
         }
     }
 }
@@ -401,7 +345,7 @@ struct SeenRequest: Sendable {
     }
 }
 
-/// A write request the wire saw start (`CountingTransport.firstWrite(under:)`).
+/// A write request the wire saw start (`HeldTransport.firstWrite(under:)`).
 struct StartedWrite: Sendable {
     /// Its method.
     let method: HTTPMethod
@@ -425,84 +369,219 @@ private struct ScriptedAnswer: Sendable {
     let status: Int
     /// The body bytes.
     let body: [UInt8]
-}
+    /// A response of `status` with the JSON text `body`.
+    static func of(status: Int, body: String) -> ScriptedAnswer {
+        ScriptedAnswer(status: status, body: Array(body.utf8))
+    }
 
-/// The handle of a request that already failed.
-private struct InertHandle: TransportHandle {
-    /// Nothing to cancel.
-    func cancel() {}
-}
-
-/// The handle of a parked request: cancelling ends it cancelled unless it was failed already.
-private struct ParkedHandle: TransportHandle {
-    /// Ends the parked request.
-    let end: @Sendable () -> Void
-
-    /// Ends the parked request cancelled.
-    func cancel() {
-        end()
+    /// A response of `status` with `body`.
+    private init(status: Int, body: [UInt8]) {
+        self.status = status
+        self.body = body
     }
 }
 
-/// The methods and paths whose unscripted request a counting wire failed at once, and the clock reading they belong to.
-private struct ImmediateFailures {
-    /// The methods and paths failed at once.
-    private var keys: Set<String> = []
-    /// The clock reading of the last request.
-    private var reading = Duration.zero
+/// The scripts of a held wire: what it answers, once or always, and which answers it loses.
+private struct WireScripts {
+    /// The standing answers, by method and path.
+    var standing: [String: ScriptedAnswer] = [:]
+    /// Answers that replace standing ones once a request of their trigger starts, by the trigger's method and path.
+    var deferred: [String: [DeferredAnswer]] = [:]
+    /// The standing answers by method and path prefix, for paths that end in a value the test does not know (the
+    /// transaction ID a producer generates); an exact answer wins, then the longest prefix.
+    var prefixed: [String: ScriptedAnswer] = [:]
+    /// How many more answers to each method and path are lost.
+    var losses: [String: Int] = [:]
+    /// Answers for the next requests to a method and path, oldest first, each used once before the standing answer.
+    var queued: [String: [ScriptedAnswer]] = [:]
 
-    /// Records `reading`; whether the clock moved since the last request.
-    mutating func moved(to now: Duration) -> Bool {
-        defer { reading = now }
-        return now != reading
+    /// Makes the deferred answers whose trigger is `key` standing; whether there were any.
+    mutating func release(after key: String) -> Bool {
+        guard let released = deferred.removeValue(forKey: key) else {
+            return false
+        }
+        for item in released {
+            standing[item.key] = item.answer
+        }
+        return true
     }
 
-    /// Records a failure at once of `key` at `now`; whether it is the first since the last reset.
-    mutating func firstFailure(of key: String, at now: Duration) -> Bool {
-        reading = now
-        return keys.insert(key).inserted
+    /// What the wire does with a request that just started: loses its answer, answers it, or holds it.
+    mutating func decide(for request: HeldRequest) -> WireDecision {
+        if let left = losses[request.key], left > 0 {
+            losses[request.key] = left - 1
+            return .lose
+        }
+        if let answer = answer(for: request) {
+            return .answer(answer)
+        }
+        return .hold
     }
 
-    /// Lets every method and path fail at once again.
-    mutating func reset() {
-        keys.removeAll()
+    /// The answer the scripts give `request` now, if any: its next one-time answer, else its standing answer (exact,
+    /// then the longest prefix).
+    mutating func answer(for request: HeldRequest) -> ScriptedAnswer? {
+        if var next = queued[request.key], !next.isEmpty {
+            let answer = next.removeFirst()
+            queued[request.key] = next
+            return answer
+        }
+        let byPrefix = prefixed.filter { request.key.hasPrefix($0.key) }.max { $0.key.count < $1.key.count }?.value
+        return standing[request.key] ?? byPrefix
     }
 }
 
-/// The unscripted requests a counting wire holds until the scene rests, by ticket.
-private struct ParkedRequests {
-    /// The observers by ticket.
-    private var observers: [Int: any TransportObserver] = [:]
+/// A held wire's scripts and held requests, changed together.
+private struct WireState {
+    /// The scripts.
+    var scripts = WireScripts()
+    /// The requests held.
+    var held = HeldRequests()
+
+    /// Changes the scripts with `change` and takes the held requests they now answer, oldest first.
+    mutating func script(_ change: (inout WireScripts) -> Void) -> [Delivery] {
+        change(&scripts)
+        return answerHeld()
+    }
+
+    /// Decides `request`, which just started: the deferred answers it releases become standing, it is lost, answered or
+    /// held, and the held requests the released answers now answer are taken.
+    mutating func start(_ request: HeldRequest) -> WireStart {
+        let released = scripts.release(after: request.key)
+        var deliveries: [Delivery] = []
+        var ticket: Int?
+        switch scripts.decide(for: request) {
+        case .lose: deliveries.append(Delivery(observer: request.observer, outcome: .lost))
+        case .answer(let answer): deliveries.append(Delivery(observer: request.observer, outcome: .answered(answer)))
+        case .hold: ticket = held.hold(request)
+        }
+        if released {
+            deliveries += answerHeld()
+        }
+        return WireStart(deliveries: deliveries, heldTicket: ticket)
+    }
+
+    /// Takes the held requests the scripts answer now, oldest first.
+    private mutating func answerHeld() -> [Delivery] {
+        var scripts = scripts
+        defer { self.scripts = scripts }
+        return held.takeAnswered { scripts.answer(for: $0) }
+    }
+}
+
+/// What starting one request on a held wire decided.
+private struct WireStart {
+    /// The outcomes to hand over: the request's own unless it is held, and those of held requests a released answer
+    /// answers.
+    let deliveries: [Delivery]
+    /// The request's ticket when it is held.
+    let heldTicket: Int?
+}
+
+/// What a held wire does with a request that just started.
+private enum WireDecision {
+    /// Its answer is lost: it left and its connection dropped.
+    case lose
+    /// It is answered.
+    case answer(ScriptedAnswer)
+    /// It is held until a script answers it or the test fails it.
+    case hold
+}
+
+/// How one exchange of a held wire ends.
+private enum WireOutcome {
+    /// Its answer was lost.
+    case lost
+    /// It was answered.
+    case answered(ScriptedAnswer)
+}
+
+/// One outcome on its way to the exchange's observer.
+private struct Delivery {
+    /// The exchange's observer.
+    let observer: any TransportObserver
+    /// How the exchange ends.
+    let outcome: WireOutcome
+}
+
+/// A request a held wire holds.
+private struct HeldRequest {
+    /// Its method and path.
+    let key: String
+    /// Its exchange's observer.
+    let observer: any TransportObserver
+}
+
+/// The requests a held wire holds, by ticket.
+private struct HeldRequests {
+    /// The requests by ticket.
+    private var requests: [Int: HeldRequest] = [:]
     /// The tickets in arrival order.
     private var order: [Int] = []
     /// The last ticket issued.
     private var lastTicket = 0
 
-    /// How many are parked.
+    /// How many are held.
     var count: Int {
-        observers.count
+        requests.count
     }
 
-    /// Parks `observer`; its ticket.
-    mutating func park(_ observer: any TransportObserver) -> Int {
+    /// Holds `request`; its ticket.
+    mutating func hold(_ request: HeldRequest) -> Int {
         lastTicket += 1
-        observers[lastTicket] = observer
+        requests[lastTicket] = request
         order.append(lastTicket)
         return lastTicket
     }
 
-    /// Removes and returns the observer of `ticket`, if it is still parked.
-    mutating func take(_ ticket: Int) -> (any TransportObserver)? {
-        order.removeAll { $0 == ticket }
-        return observers.removeValue(forKey: ticket)
+    /// The methods and paths of the requests held, oldest first.
+    var keys: [String] {
+        order.compactMap { requests[$0]?.key }
     }
 
-    /// Removes and returns every parked observer, in arrival order.
-    mutating func takeAll() -> [any TransportObserver] {
-        let taken = order.compactMap { observers[$0] }
-        observers = [:]
+    /// Removes and returns the request of `ticket`, if it is still held.
+    mutating func take(_ ticket: Int) -> HeldRequest? {
+        order.removeAll { $0 == ticket }
+        return requests.removeValue(forKey: ticket)
+    }
+
+    /// Removes and returns every held request, in arrival order.
+    mutating func takeAll() -> [HeldRequest] {
+        let taken = order.compactMap { requests[$0] }
+        requests = [:]
         order = []
         return taken
+    }
+
+    /// Removes the requests `answer` answers, oldest first, and returns them with their answers.
+    mutating func takeAnswered(by answer: (HeldRequest) -> ScriptedAnswer?) -> [Delivery] {
+        var answered: [Delivery] = []
+        for ticket in order {
+            guard let request = requests[ticket], let reply = answer(request) else {
+                continue
+            }
+            requests[ticket] = nil
+            answered.append(Delivery(observer: request.observer, outcome: .answered(reply)))
+        }
+        order.removeAll { requests[$0] == nil }
+        return answered
+    }
+}
+
+/// The handle of a request that was answered or lost.
+private struct InertHandle: TransportHandle {
+    /// Nothing to cancel.
+    func cancel() {}
+}
+
+/// The handle of a held request: cancelling ends it cancelled unless it was answered or failed already.
+private struct HeldHandle: TransportHandle {
+    /// Ends the held request.
+    let end: @Sendable () -> Void
+
+    /// Ends the held request cancelled.
+    func cancel() {
+        end()
     }
 }
 
@@ -565,10 +644,14 @@ final class RecordedMilestones: LaunchRecording {
     private let recorded = Mutex<[LaunchMilestone]>([])
     /// Woken by each milestone: the scene's wake, so `settle` sees milestones.
     private let added: WakeSignal
+    /// The scene that runs `waitFor(_:)`, when the milestones are a scene's.
+    private let waiter: SceneWaiter?
 
-    /// Nothing recorded, waking `wake` at each milestone.
-    init(wake: WakeSignal = WakeSignal()) {
+    /// Nothing recorded, waking `wake` at each milestone; `waiter` runs the waits for milestones when they are a
+    /// scene's.
+    init(wake: WakeSignal = WakeSignal(), waiter: SceneWaiter? = nil) {
         added = wake
+        self.waiter = waiter
     }
 
     /// The milestones so far.
@@ -596,8 +679,14 @@ final class RecordedMilestones: LaunchRecording {
         milestones.firstIndex { $0.kind == kind }
     }
 
-    /// Returns once a milestone of `kind` was recorded, or when the calling task is cancelled.
-    func waitFor(_ kind: String) async {
+    /// Returns once a milestone of `kind` was recorded: a scene's milestones settle the scene, which fails the wait at
+    /// rest; others wait for the next milestone until the calling task is cancelled.
+    @MainActor
+    func waitFor(_ kind: String, sourceLocation: SourceLocation = #_sourceLocation) async {
+        if let waiter {
+            await waiter.settle(until: { self.index(of: kind) != nil }, sourceLocation: sourceLocation)
+            return
+        }
         while index(of: kind) == nil, !Task.isCancelled {
             let generation = added.generation
             if index(of: kind) != nil {
@@ -810,7 +899,7 @@ final class ScriptedPrompts: WindowPrompting {
     /// The answer to the person prompt.
     var person = PersonAnswer.cancelled
     /// The confirmations asked, in order.
-    private(set) var confirmations: [Confirmation] = []
+    private(set) var confirmations: [FabricAppRole.Confirmation] = []
     /// The reaction lists offered, in order.
     private(set) var reactionChoices: [[String]] = []
     /// How often the person prompt was shown.
@@ -822,7 +911,7 @@ final class ScriptedPrompts: WindowPrompting {
     init() {}
 
     /// Records the question and answers it.
-    func confirm(_ question: Confirmation, on window: NSWindow?, answer: @escaping @MainActor (PromptAnswer) -> Void) {
+    func confirm(_ question: FabricAppRole.Confirmation, on window: NSWindow?, answer: @escaping @MainActor (PromptAnswer) -> Void) {
         confirmations.append(question)
         answer(confirmation)
     }
@@ -1152,3 +1241,7 @@ final class HandTimeZone: Sendable {
         center.post(name: .NSSystemTimeZoneDidChange, object: nil)
     }
 }
+
+/// The held wire under the name the window suites' scripting helpers still use; it holds every request as
+/// `HeldTransport` does (U-APP-WINDOW renames those helpers when it ports the window suites).
+typealias CountingTransport = HeldTransport

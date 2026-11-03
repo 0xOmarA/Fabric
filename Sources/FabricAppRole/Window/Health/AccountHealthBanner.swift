@@ -167,10 +167,8 @@ package final class AccountHealthBanner {
             _ = security?.content
         } onChange: { [weak self] in
             MainActor.assumeIsolated {
-                DispatchQueue.main.async {
-                    MainActor.assumeIsolated {
-                        self?.observeModels()
-                    }
+                self?.tasks.onNextTurn { [weak self] in
+                    self?.observeModels()
                 }
             }
         }
@@ -200,10 +198,8 @@ package final class AccountHealthBanner {
             model.state
         } onChange: { [weak self] in
             MainActor.assumeIsolated {
-                DispatchQueue.main.async {
-                    MainActor.assumeIsolated {
-                        self?.followSelection()
-                    }
+                self?.tasks.onNextTurn { [weak self] in
+                    self?.followSelection()
                 }
             }
         }

@@ -8,15 +8,15 @@ import Foundation
 import Synchronization
 import Testing
 
-/// What the app role's scene does when it rests (ES 1.13.5, CR-W13-91): a homeserver scene fails a wait whose condition
-/// does not hold at rest, at once; a counting scene on its own clock moves the clock to its next deadline at rest; and
-/// the counting wire holds a repeated unscripted request until the scene rests or its clock moves, so a component that
-/// retries at once never keeps the scene from resting.
+/// What the app role's scene does when it rests (ES 1.13.5, CR-W13-91): a scene, whatever its wire, lets the timers due
+/// within its rest patience run and fails a wait whose condition still does not hold at rest, at once; and the held wire
+/// holds every request until a script answers it or the test fails it, and answers a held request when its answer is
+/// scripted later.
 @MainActor
 @Suite(.scratchDirectory)
 struct AppSceneRestTests {
     /// A launched homeserver scene whose condition never holds comes to rest with its requests parked at the server and
-    /// fails the wait there, with one issue and without moving its clock.
+    /// fails the wait there, with one issue, its clock moved by no more than the rest patience.
     @Test func homeserverSceneFailsAWaitAtRestWhenItsConditionNeverHolds() async throws {
         // Arrange
         let scene = try AppScene(wire: .homeserver)
@@ -33,84 +33,123 @@ struct AppSceneRestTests {
         let end = await scene.quit(composition, run: run)
 
         // Assert
-        #expect(offset == .zero)
+        #expect(offset <= scene.patience)
         #expect(end == .quit)
     }
 
-    /// A launched counting scene on its own clock, waiting for its clock to move, rests and passes the clock's next
-    /// deadline: the wait ends with no issue and the clock stands at a deadline a sleeper had.
-    @Test func countingSceneOnItsOwnClockPassesItsNextDeadlineAtRest() async throws {
+    /// A launched scene on the held wire whose condition never holds comes to rest with its requests held and fails the
+    /// wait there, with one issue, its requests still held and its clock moved by no more than the rest patience.
+    @Test func heldWireSceneFailsAWaitAtRestWithItsRequestsHeld() async throws {
         // Arrange
         let scene = try AppScene()
         _ = try await scene.signIn()
         let composition = scene.composition()
         let run = scene.launch(composition)
         await scene.runUntilFirstFrame()
+        await scene.milestones.waitFor("runtimeStarted")
 
         // Act
-        await scene.settle { scene.time.continuous.now.offset > .zero || scene.time.suspending.now.offset > .zero }
-        let moved = scene.time.continuous.now.offset
+        await withKnownIssue {
+            await scene.settle { false }
+        }
+        let held = scene.transport.heldKeys
+        let continuous = scene.time.continuous.now.offset
         let end = await scene.quit(composition, run: run)
 
         // Assert
-        #expect(moved > .zero)
+        #expect(held.contains("\(HTTPMethod.get) /_matrix/client/v3/sync"))
+        #expect(continuous <= scene.patience)
         #expect(end == .quit)
     }
 
-    /// The counting wire fails the first unscripted request to a path at once and holds a second one to the same path at
-    /// the same clock reading, until the scene fails the held ones as it rests.
-    @Test func repeatedUnscriptedRequestIsHeldUntilTheSceneFailsItAtRest() async throws {
+    /// A timer due within the rest patience runs at rest: a wait for the end of a 100 ms sleep on the scene's clock ends
+    /// with the clock exactly 100 ms on and no issue.
+    @Test func timerDueWithinTheRestPatienceRunsAtRest() async throws {
         // Arrange
-        let wake = WakeSignal()
-        let transport = CountingTransport(wake: wake) { .zero }
-        let first = RecordedExchange(wake: wake)
-        let second = RecordedExchange(wake: wake)
+        let scene = try AppScene()
+        let clock = scene.time.timeSource.continuous
+        let ended = SceneOutcome<Bool>()
+        let sleeping: @MainActor () async -> Void = {
+            ended.value = (try? await clock.sleep(for: .milliseconds(100))) != nil
+        }
+        _ = scene.time.activity.root("test.shortTimer", operation: sleeping)
 
         // Act
-        _ = transport.start(Self.request("/_matrix/client/v3/room_keys/version"), observer: first)
-        await first.untilFinished()
-        _ = transport.start(Self.request("/_matrix/client/v3/room_keys/version"), observer: second)
-        let heldBeforeRest = transport.parkedCount
-        let finishedBeforeRest = second.completions.count
-        let failedAtRest = transport.failParked()
+        await scene.settle { ended.value != nil }
 
         // Assert
-        #expect(first.completions == ["notConnected"])
-        #expect(heldBeforeRest == 1)
-        #expect(finishedBeforeRest == 0)
-        #expect(failedAtRest == 1)
-        #expect(second.completions == ["notConnected"])
-        #expect(transport.parkedCount == 0)
+        #expect(ended.value == true)
+        #expect(scene.time.continuous.now.offset == .milliseconds(100))
     }
 
-    /// A held request fails as soon as a request starts after the scene's clock moved, with no rest in between.
-    @Test func heldRequestFailsOnceTheClockHasMoved() async throws {
+    /// A timer due beyond the rest patience is the test's to advance: a wait for the end of a 2 s sleep fails at rest with
+    /// the clock where it was, and the sleep ends once the test moves the clock.
+    @Test func timerDueBeyondTheRestPatienceFailsTheWaitAtRest() async throws {
         // Arrange
-        let wake = WakeSignal()
-        let reading = Mutex(Duration.zero)
-        let transport = CountingTransport(wake: wake) { reading.withLock { $0 } }
-        let first = RecordedExchange(wake: wake)
-        let held = RecordedExchange(wake: wake)
-        let later = RecordedExchange(wake: wake)
-        _ = transport.start(Self.request("/_matrix/client/v3/sync"), observer: first)
-        await first.untilFinished()
-        _ = transport.start(Self.request("/_matrix/client/v3/sync"), observer: held)
-        let heldBeforeTheMove = transport.parkedCount
+        let scene = try AppScene()
+        let clock = scene.time.timeSource.continuous
+        let ended = SceneOutcome<Bool>()
+        let sleeping: @MainActor () async -> Void = {
+            ended.value = (try? await clock.sleep(for: .seconds(2))) != nil
+        }
+        _ = scene.time.activity.root("test.longTimer", operation: sleeping)
 
         // Act
-        reading.withLock { $0 = .seconds(2) }
-        _ = transport.start(Self.request("/_matrix/client/v3/keys/query"), observer: later)
-        await held.untilFinished()
-        await later.untilFinished()
+        await withKnownIssue {
+            await scene.settle { ended.value != nil }
+        }
+        let offsetAtRest = scene.time.continuous.now.offset
+        await scene.time.advance(by: .seconds(2))
 
         // Assert
-        #expect(heldBeforeTheMove == 1)
-        #expect(held.completions == ["notConnected"])
-        #expect(later.completions == ["notConnected"])
-        #expect(transport.parkedCount == 0)
+        #expect(offsetAtRest == .zero)
+        #expect(ended.value == true)
     }
 
-    /// An unscripted `GET` to `path` of the scene's homeserver.
+    /// An unscripted request is held, never failed by the wire itself; an answer scripted later for its path answers it.
+    @Test func unscriptedRequestIsHeldUntilAnAnswerIsScriptedForItsPath() async throws {
+        // Arrange
+        let wake = WakeSignal()
+        let transport = HeldTransport(wake: wake, waiter: SceneWaiter())
+        let exchange = RecordedExchange(wake: wake)
+        _ = transport.start(Self.request("/_matrix/client/v3/room_keys/version"), observer: exchange)
+        let heldBefore = transport.heldCount
+        let finishedBefore = exchange.completions
+
+        // Act
+        transport.answer(.get, "/_matrix/client/v3/room_keys/version", status: 404, body: #"{"errcode":"M_NOT_FOUND"}"#)
+        await exchange.untilFinished()
+
+        // Assert
+        #expect(heldBefore == 1)
+        #expect(finishedBefore.isEmpty)
+        #expect(exchange.completions == ["response"])
+        #expect(transport.heldCount == 0)
+    }
+
+    /// The test takes the network away by failing what the wire holds: each held request fails as not connected, and
+    /// a request cancelled before ends cancelled and is not failed again.
+    @Test func failingTheHeldRequestsFailsEachAsNotConnectedAndSkipsACancelledOne() async throws {
+        // Arrange
+        let wake = WakeSignal()
+        let transport = HeldTransport(wake: wake, waiter: SceneWaiter())
+        let failed = RecordedExchange(wake: wake)
+        let cancelled = RecordedExchange(wake: wake)
+        _ = transport.start(Self.request("/_matrix/client/v3/keys/query"), observer: failed)
+        let handle = transport.start(Self.request("/_matrix/client/v3/pushrules/"), observer: cancelled)
+        handle.cancel()
+
+        // Act
+        let count = transport.failHeld()
+
+        // Assert
+        #expect(count == 1)
+        #expect(failed.completions == ["notConnected"])
+        #expect(cancelled.completions == ["cancelled"])
+        #expect(transport.heldCount == 0)
+    }
+
+    /// A `GET` of the scene's homeserver to `path` (with its query, if any), with no credential.
     static func request(_ path: String) -> TransportRequest {
         TransportRequest(
             method: .get, url: URL(string: "https://fabric.test\(path)") ?? URL(filePath: "/"), headers: [], authorization: .none, body: .none,

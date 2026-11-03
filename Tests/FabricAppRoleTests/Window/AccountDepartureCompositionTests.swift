@@ -73,7 +73,7 @@ struct AccountDepartureCompositionTests {
             group.addTask {
                 await parts.departure.depart(LogoutAllOperation(), consent: DestructiveConsent(confirming: .account(parts.account)), responder: LateSheet())
             }
-            _ = await CommitWait.until(feed: surface.feed) { () async -> Bool? in
+            _ = await open.scene.committed(feed: surface.feed) { () async -> Bool? in
                 await Self.liveIntents(of: LogoutAllOperation.kindID, in: surface.readers) > 0 ? true : nil
             }
             _ = try? await AccountRetirement(registry: parts.registry).retire(parts.account, reason: .deviceRevoked(.hardLogout))

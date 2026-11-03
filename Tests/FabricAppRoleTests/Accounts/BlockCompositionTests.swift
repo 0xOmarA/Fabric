@@ -67,7 +67,7 @@ struct BlockCompositionTests {
         let after = #"{"ignored_users":{"@a:fabric.test":{}},"x.custom":1}"#
         let open = try await OpenWindow.launch(rooms: 1) { scene, _ in Self.script(scene.transport, before: before, after: after) }
         await open.waitUntilOwned()
-        _ = await CommitWait.until(feed: open.session.surface.feed) { () async -> Bool? in
+        _ = await open.scene.committed(feed: open.session.surface.feed) { () async -> Bool? in
             (try? await open.session.surface.ignoredUsers.isIgnored(Self.ben)) == true ? true : nil
         }
 
@@ -154,7 +154,7 @@ struct BlockCompositionTests {
             return nil
         }
         let backend = open.session.surface.ignoredUsers
-        let list = await CommitWait.until(feed: open.session.surface.feed) { () async -> [UserId]? in
+        let list = await open.scene.committed(feed: open.session.surface.feed) { () async -> [UserId]? in
             guard let list = try? await backend.list(), done(list) else {
                 return nil
             }

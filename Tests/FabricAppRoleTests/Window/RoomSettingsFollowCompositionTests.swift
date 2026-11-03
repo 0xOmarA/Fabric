@@ -111,7 +111,7 @@ struct RoomSettingsFollowCompositionTests {
         await open.waitUntilOwned()
         let transport = open.scene.transport
         await transport.waitForRequests(4, .get, prefix: Self.syncPath)
-        await clock.waitForSleeper(ahead: Self.nonAdvancingGuard)
+        await open.scene.waitForSleeper(ahead: Self.nonAdvancingGuard)
         let settings = open.session.surface.admin.roomSettings
         let room = open.rooms[0]
         let outcome = await settings.setLevel(.user(RoomSettingsAdminCompositionTests.carol), to: try PowerLevel(50), in: room)
@@ -216,7 +216,7 @@ struct RoomSettingsFollowCompositionTests {
         let runtime = try #require(await open.session.surface.owner.runtime())
         runtime.commandsSubmitted()
         try await Self.untilAwaitingObservation(change.intent, writtenAt: Self.policyPath(of: room), in: open)
-        await clock.waitForSleeper(ahead: Self.observationDeadline)
+        await open.scene.waitForSleeper(ahead: Self.observationDeadline)
         await clock.advance(by: Self.observationDeadline)
         try await Self.untilSettled(change.intent, writtenAt: Self.policyPath(of: room), in: open)
         let tombstones = try await Self.tombstones(of: change.intent, in: open)
@@ -254,7 +254,7 @@ struct RoomSettingsFollowCompositionTests {
         await open.waitUntilOwned()
         let transport = open.scene.transport
         await transport.waitForRequests(4, .get, prefix: Self.syncPath)
-        await clock.waitForSleeper(ahead: Self.nonAdvancingGuard)
+        await open.scene.waitForSleeper(ahead: Self.nonAdvancingGuard)
         let settings = open.session.surface.admin.roomSettings
         let offer = PolicyServerOffer(server: try ServerName("policy.example"), ed25519Key: "KEY")
         let outcome = await settings.setPolicyServer(offer, in: guarded)
@@ -332,7 +332,7 @@ struct RoomSettingsFollowCompositionTests {
 
     /// Scripts the server: an empty `/sync`, so the account is online, and the room's power levels, without Carol until
     /// the write starts and with her at 50 from then on; the write succeeds, and `echo` says whether later syncs carry it.
-    static func script(_ transport: CountingTransport, echo: LevelsEcho) {
+    static func script(_ transport: HeldTransport, echo: LevelsEcho) {
         transport.answer(.get, syncPath, status: 200, body: #"{"next_batch":"s-levels"}"#)
         transport.answer(.get, levelsPath, status: 200, body: #"{"users":{"@alice:fabric.test":100,"@me:fabric.test":100}}"#)
         transport.answer(.put, levelsPath, status: 200, body: #"{"event_id":"\#(writtenLevels)"}"#)
@@ -380,7 +380,7 @@ struct RoomSettingsFollowCompositionTests {
 
     /// Scripts the server for a policy-server write in `room`: an empty `/sync`, so the account is online; the write
     /// succeeds, the key reads back as `written` from then on, and `echo` says whether later syncs carry it.
-    static func scriptPolicy(_ transport: CountingTransport, in room: RoomId, written: String, echo: PolicyEcho) {
+    static func scriptPolicy(_ transport: HeldTransport, in room: RoomId, written: String, echo: PolicyEcho) {
         let path = policyPath(of: room)
         transport.answer(.get, syncPath, status: 200, body: #"{"next_batch":"s-policy"}"#)
         transport.answer(.put, path, status: 200, body: #"{"event_id":"\#(writtenPolicy)"}"#)
@@ -486,7 +486,7 @@ struct RoomSettingsFollowCompositionTests {
         let readers = try open.scene.readers(of: open.account.key)
         let inbox = try await Self.inbox(of: open)
         let transport = open.scene.transport
-        return await CommitWait.until(feed: open.session.surface.feed) { () async -> WriteStanding? in
+        return await open.scene.committed(feed: open.session.surface.feed) { () async -> WriteStanding? in
             let sent = !transport.requests(.put, path).isEmpty
             let read = try? await readers.read { snapshot throws(StoreFailure) -> WriteStanding? in
                 switch try IntentRecords.header(of: intent, in: snapshot) {
@@ -515,7 +515,7 @@ struct RoomSettingsFollowCompositionTests {
     static func untilImported(_ intent: IntentID, in open: OpenWindow) async throws {
         let readers = try open.scene.readers(of: open.account.key)
         let inbox = try await Self.inbox(of: open)
-        let imported = await CommitWait.until(feed: open.session.surface.feed) { () async -> Bool? in
+        let imported = await open.scene.committed(feed: open.session.surface.feed) { () async -> Bool? in
             await Self.importStanding(of: intent, readers: readers, inbox: inbox)
         }
         try #require(imported == true)
@@ -565,7 +565,7 @@ struct RoomSettingsFollowCompositionTests {
     /// Returns once the store holds the event `event`, read now and after each commit of the window's feed.
     static func untilStored(_ event: String, in open: OpenWindow) async throws {
         let readers = try open.scene.readers(of: open.account.key)
-        let stored = await CommitWait.until(feed: open.session.surface.feed) { () async -> Bool? in
+        let stored = await open.scene.committed(feed: open.session.surface.feed) { () async -> Bool? in
             let arrivals = try? await readers.read { snapshot throws(StoreFailure) in try snapshot.query(EventArrivalQuery.ofEvent, event) }.value
             return arrivals?.isEmpty == false ? true : nil
         }

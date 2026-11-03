@@ -48,14 +48,14 @@ struct RestrictionSurfaceCompositionTests {
         await open.scene.settle { health.selection == .banner(.session(.restricted(.locked))) }
         let banner = health.selection
         let restriction = process.restrictions.restriction(of: key)
-        let stored = await Self.storedLock(of: key, in: process) { $0 != .unlocked }
-        await clock.waitForSleeper(ahead: AccountRestrictionCompositionTests.lockedBackoff)
+        let stored = await Self.storedLock(of: key, in: open) { $0 != .unlocked }
+        await open.scene.waitForSleeper(ahead: AccountRestrictionCompositionTests.lockedBackoff)
 
         // Act
         open.scene.transport.answer(.get, AccountRestrictionCompositionTests.syncPath, status: 200, body: #"{"next_batch":"lifted"}"#)
         await clock.advance(by: AccountRestrictionCompositionTests.lockedBackoff)
         await open.scene.settle { health.selection == .none }
-        let cleared = await Self.storedLock(of: key, in: process) { $0 == .unlocked }
+        let cleared = await Self.storedLock(of: key, in: open) { $0 == .unlocked }
         let afterwards = process.restrictions.restriction(of: key)
         await open.close()
 
@@ -115,13 +115,13 @@ struct RestrictionSurfaceCompositionTests {
         let watched = runtime.restrictions.current
         let health = open.session.health
         await open.scene.settle { health.selection == .banner(.session(.restricted(.locked))) }
-        await clock.waitForSleeper(ahead: AccountRestrictionCompositionTests.lockedBackoff)
+        await open.scene.waitForSleeper(ahead: AccountRestrictionCompositionTests.lockedBackoff)
 
         // Act
         open.scene.transport.answer(.get, AccountRestrictionCompositionTests.syncPath, status: 200, body: #"{"next_batch":"lifted"}"#)
         await clock.advance(by: AccountRestrictionCompositionTests.lockedBackoff)
         await open.scene.settle { health.selection == .none }
-        let cleared = await Self.storedLock(of: key, in: process) { $0 == .unlocked }
+        let cleared = await Self.storedLock(of: key, in: open) { $0 == .unlocked }
         await open.close()
 
         // Assert
@@ -148,12 +148,12 @@ struct RestrictionSurfaceCompositionTests {
         let atLaunch = process.restrictions.restriction(of: key)
         await open.waitUntilOwned()
         let backoff = RetryPolicy.backoff(profile: .userVisible, attempt: .first, jitter: .none)
-        await clock.waitForSleeper(ahead: backoff)
+        await open.scene.waitForSleeper(ahead: backoff)
 
         // Act
         open.scene.transport.answer(.get, AccountRestrictionCompositionTests.syncPath, status: 200, body: #"{"next_batch":"after"}"#)
         await clock.advance(by: backoff)
-        let cleared = await Self.storedLock(of: key, in: process) { $0 == .unlocked }
+        let cleared = await Self.storedLock(of: key, in: open) { $0 == .unlocked }
         await open.scene.settle { process.restrictions.restriction(of: key) == .unrestricted }
         await open.close()
 
@@ -262,19 +262,17 @@ struct RestrictionSurfaceCompositionTests {
         #"{"errcode":"M_USER_LOCKED","error":"\#(reason)","soft_logout":true}"#
     }
 
-    /// The registry's lock of `account` once `accept` takes it, read now and at every `accountsChanged` the process's
-    /// signals carry (a lock's store and removal post one); the runner's no-progress watchdog bounds the wait.
-    static func storedLock(of account: AccountKey, in process: AppProcess, until accept: (StoredLock) -> Bool) async -> StoredLock? {
-        let signals = process.signals.incoming()
-        if let lock = try? await process.registry.lock(of: account), accept(lock) {
-            return lock
-        }
-        for await signal in signals where signal == .accountsChanged {
-            if let lock = try? await process.registry.lock(of: account), accept(lock) {
-                return lock
-            }
-        }
-        return nil
+    /// The registry's lock of `account` once `accept` takes it, read as `open`'s scene settles (a lock's store and
+    /// removal are the composition's own commits); the last lock read, with the issue recorded, when the scene comes to
+    /// rest first.
+    static func storedLock(of account: AccountKey, in open: OpenWindow, until accept: (StoredLock) -> Bool) async -> StoredLock? {
+        let registry = open.composition.process?.registry
+        var lock: StoredLock?
+        await open.scene.settle(untilAsync: {
+            lock = try? await registry?.lock(of: account)
+            return lock.map(accept) ?? false
+        })
+        return lock
     }
 }
 

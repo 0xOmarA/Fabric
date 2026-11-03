@@ -348,10 +348,8 @@ package final class AccountSettings {
             stages.state
         } onChange: { [weak self] in
             MainActor.assumeIsolated {
-                DispatchQueue.main.async {
-                    MainActor.assumeIsolated {
-                        self?.followStages()
-                    }
+                self?.tasks.onNextTurn { [weak self] in
+                    self?.followStages()
                 }
             }
         }

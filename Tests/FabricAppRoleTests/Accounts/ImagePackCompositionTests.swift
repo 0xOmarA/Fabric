@@ -170,7 +170,7 @@ struct ImagePackCompositionTests {
     /// Scripts `m.image_pack.rooms` as `before` until the next edit's `PUT` starts and `after` from then on, in its reads
     /// and in sync (next batch `batch` before the write, the one after it once the write started); `trigger` scripts
     /// only what the write changes, for a second write after the first.
-    static func scriptRooms(_ transport: CountingTransport, before: String, after: String, batch: String, trigger: Bool = false) {
+    static func scriptRooms(_ transport: HeldTransport, before: String, after: String, batch: String, trigger: Bool = false) {
         if !trigger {
             transport.answer(.get, syncPath, status: 200, body: sync(batch, rooms: before))
             transport.answer(.get, roomsPath, status: 200, body: before)
@@ -181,7 +181,7 @@ struct ImagePackCompositionTests {
     }
 
     /// Scripts the pack event at `path` as `after` once the next edit's `PUT` of it starts, in its reads and in sync.
-    static func scriptPack(_ transport: CountingTransport, path: String, after: String, batch: String) {
+    static func scriptPack(_ transport: HeldTransport, path: String, after: String, batch: String) {
         transport.answer(.put, path, status: 200, body: #"{"event_id":"$pack-\#(batch)"}"#)
         transport.answer(.get, path, status: 200, body: after.withMxcScheme, onceStarted: .put, path)
         let event = #"{"event_id":"$pack-\#(batch)","type":"m.room.image_pack","state_key":"party","sender":"@me:fabric.test","origin_server_ts":1700000500000,"content":\#(after.withMxcScheme)}"#

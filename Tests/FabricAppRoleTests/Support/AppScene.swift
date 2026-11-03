@@ -31,10 +31,13 @@ import Foundation
 ///
 /// The scene is deterministic (docs/TESTING.md 2): one `ManualTimeSource` (`time`) drives the process (`AppSystem`), its
 /// custodian, its window's instant clock and the scene's own commits, so no timer of the app fires unless the test moves
-/// the clock; the wire is the counting wire (`CountingTransport`) or an in-process homeserver (`MemoryHomeserver`) whose
-/// requests wait for the test; and `settle(until:)` waits for events (a frame asked for, a milestone, a request leaving
-/// or answered, an observed model change, the composition coming to rest) and fails at once when the composition is at
-/// rest and the condition still does not hold.
+/// the clock; the wire is the held wire (`HeldTransport`, answers scripted per path) or an in-process homeserver
+/// (`MemoryHomeserver`), and either holds every request until the test answers it, so nothing fails by itself; and
+/// `settle(until:)` waits for events (a frame asked for, a milestone, a request leaving or answered, an observed model
+/// change, the composition coming to rest) and fails at once when the composition is at rest and the condition still
+/// does not hold. Every wait of a test that may not come goes through the scene (`settle`, `settled(_:)`,
+/// `waitForSleeper(ahead:)`, `committed(feed:_:)`, and the wire's and milestones' waits, which the scene runs), so a
+/// wrong condition fails at rest instead of at the runner's watchdog.
 ///
 /// `signIn()` leaves an account as login does (a store bound to its sealing item, an Olm account, sealed credentials,
 /// an `active` registry row), cloned from a per-process template root signed in once per access and credential API;
@@ -102,23 +105,21 @@ final class AppScene {
     /// (`holdLeaseAsForeignProcess(of:as:)`) and the Keychain lane while the test holds the sealing reads
     /// (`holdSealingReads(of:)`).
     private(set) var testEndedWaits: Set<String>
-    /// What `settle` does when the scene comes to rest with its condition false.
-    let restPolicy: SceneRestPolicy
     /// The wire's request count when each milestone was recorded, in milestone order.
     let requestsAtMilestones = RequestsAtMilestones()
     /// Whether `signIn()` already placed the account (a scene signs in one account).
     private var signedIn = false
 
     /// A scene over a new scratch root whose accounts register `migrations`, posting through `presenter`, its process
-    /// on the clocks of `time` (a test that moves time itself passes its own source; otherwise the scene makes one, and
-    /// a counting scene moves it to its next deadline whenever it rests short of a condition) with the backoff jitter
-    /// `syncJitter` of its sync and intent engines (fixed jitter makes a delay the test drives exact), sending through
-    /// `wire` (the counting wire unless the test answers as a homeserver), observing the operating system's events from
+    /// on the clocks of `time` (a test that keeps its own handle passes its source; otherwise the scene makes one; only
+    /// the test moves it) with the backoff jitter `syncJitter` of its sync and intent engines (fixed jitter makes a delay
+    /// the test drives exact), sending through `wire` (the held wire unless the test answers as a homeserver), observing
+    /// the operating system's events from
     /// `systemEvents` (none unless a test changes the network path), reading positions for location messages from
     /// `location` (none unless a test sends one).
     init(
         migrations: DataMigrationSet = .current, presenter: any NotificationPresenter = QuietPresenter(), time: ManualTimeSource? = nil,
-        syncJitter: SyncJitter = .none, wire: SceneWireChoice = .counting, systemEvents: any SystemEvents = NoSystemEvents(),
+        syncJitter: SyncJitter = .none, wire: SceneWireChoice = .held, systemEvents: any SystemEvents = NoSystemEvents(),
         location: any LocationSource = FixedLocationSource(.refused(.restricted))
     ) throws {
         let wake = WakeSignal()
@@ -128,33 +129,27 @@ final class AppScene {
         let root = try TestScratch.newFolder(named: "app-root")
         paths = FabricPaths(root: root, cachesRoot: root.appending(path: "Caches", directoryHint: .isDirectory))
         namespace = KeychainNamespace.testRun("w121-\(UUID().uuidString.prefix(8))")
-        let driver: SceneClockDriver = time == nil ? .scene : .test
+        patience = time == nil ? Self.restPatience : Self.restPatienceOnTheTestsClock
         let time = time ?? ManualTimeSource()
         self.time = time
         custodian = KeyCustodian(backend: keychain, namespace: namespace, time: time.timeSource)
         exportFile = try TestScratch.newFolder(named: "export").appending(path: "fabric-logs.txt")
-        milestones = RecordedMilestones(wake: wake)
+        let waiter = SceneWaiter()
+        milestones = RecordedMilestones(wake: wake, waiter: waiter)
         frames = HandFrames(wake: wake)
         let transport: any HTTPTransport
         switch wire {
-        case .counting:
-            let clock = time.continuous
-            let counting = CountingTransport(wake: wake) { clock.now.offset }
-            self.wire = .counting(counting)
-            transport = counting
-            testEndedWaits = Self.answeredByScriptedDoubles.union([SceneHomeserverWire.parkedExchange])
-            restPolicy =
-                switch driver {
-                case .scene: .passesDeadlinesAtRest
-                case .test: .waitsForTheTestsClock
-                }
+        case .held:
+            let held = HeldTransport(wake: wake, waiter: waiter)
+            Self.backgroundAnswers.forEach { $0.script(on: held) }
+            self.wire = .held(held)
+            transport = held
         case .homeserver:
             let server = MemoryHomeserver(time: ManualTimeSource())
             self.wire = .homeserver(server)
             transport = SceneHomeserverWire(server: server, wake: wake)
-            testEndedWaits = Self.answeredByScriptedDoubles.union([SceneHomeserverWire.parkedExchange])
-            restPolicy = .failsAtRest
         }
+        testEndedWaits = Self.answeredByScriptedDoubles.union([SceneHomeserverWire.parkedExchange])
         system = AppSystem(
             paths: paths, namespace: namespace, keychain: keychain, transport: transport, presenter: presenter, platformSignals: LocalOnlySignals(),
             systemEvents: systemEvents, inputIdle: RecentInput(), host: FixedHost(), build: BuildStamp(bytes: [1, 2, 1]), probe: probe,
@@ -169,12 +164,41 @@ final class AppScene {
         milestones.observe { milestone in
             let count: Int =
                 switch counted {
-                case .counting(let transport): transport.count
+                case .held(let transport): transport.count
                 case .homeserver(let server): HTTPMethod.allCases.reduce(0) { $0 + server.count(matching: RequestPattern($1, pathPrefix: "/")) }
                 }
             requests.record(milestone.kind, requests: count)
         }
+        waiter.scene = self
     }
+
+    /// What the scene's server answers, the same in every held-wire scene, to the requests the account's owner, its
+    /// window and the sign-in make in the background, which a test does not answer unless it is about them.
+    ///
+    /// The owner's first outbound steps are answered as a server with nothing stored for this device answers them: the
+    /// identity gate's rollback marker is absent and its write is taken (so the gate confirms the store and outbound
+    /// work may go out, EI 1.7), and the device's key upload is taken. Everything else in the background is answered
+    /// `503`, a server temporarily unavailable for it: the server facts refresh (`/versions`, `/capabilities`,
+    /// `/media/config`, `/auth_metadata`), the key backup's version, the own-key query, the joined rooms a skeleton is
+    /// checked against, profiles, TURN credentials, the login flows and contact list Settings read, and the sign-in
+    /// page's password-reset and registration probes (DESIGN 3.22). The work that asked backs off on the scene's clock or carries on without the answer, as it does
+    /// while the server is down, and nothing reads the network as gone. A test that is about one of them scripts its own
+    /// answer, which replaces this one; every other request is held until the test answers it.
+    nonisolated static let backgroundAnswers: [SceneAnswer] = [
+        SceneAnswer(.get, prefix: rollbackMarkerPrefix, status: 404, body: #"{"errcode":"M_NOT_FOUND","error":"Not found"}"#),
+        SceneAnswer(.put, prefix: rollbackMarkerPrefix, status: 200, body: "{}"),
+        SceneAnswer(.post, path: "/_matrix/client/v3/keys/upload", status: 200, body: #"{"one_time_key_counts":{"signed_curve25519":50}}"#),
+        .unavailable(.get, path: "/_matrix/client/versions"), .unavailable(.get, path: "/_matrix/client/v3/capabilities"),
+        .unavailable(.get, path: "/_matrix/client/v1/media/config"), .unavailable(.get, path: "/_matrix/client/v1/auth_metadata"),
+        .unavailable(.get, path: "/_matrix/client/v3/room_keys/version"), .unavailable(.post, path: "/_matrix/client/v3/keys/query"),
+        .unavailable(.get, path: "/_matrix/client/v3/joined_rooms"), .unavailable(.get, prefix: "/_matrix/client/v3/profile/"),
+        .unavailable(.get, path: "/_matrix/client/v3/voip/turnServer"), .unavailable(.post, path: "/_matrix/client/v3/account/password"),
+        .unavailable(.post, path: "/_matrix/client/v3/register"), .unavailable(.get, path: "/_matrix/client/v3/login"),
+        .unavailable(.get, path: "/_matrix/client/v3/account/3pid"),
+    ]
+
+    /// The path every request for this device's rollback marker (`app.fabric.rollback_marker.<device>`) starts with.
+    nonisolated static let rollbackMarkerPrefix = "/_matrix/client/v3/user/\(me.rawValue)/account_data/app.fabric.rollback_marker."
 
     /// The external waits the scene's scripted doubles end only when the test acts: the quit decision and the
     /// authentication stages the window's sheets wait for, the browser sheet, and the Mac's time-zone changes.
@@ -182,9 +206,9 @@ final class AppScene {
         "app.quitDecision", "ui.uiaStage", "ui.webAuthentication", "settings.systemTimeZone",
     ]
 
-    /// The counting wire; a scene answering as a homeserver has none, and asking for it is a mistake in the test.
-    nonisolated var transport: CountingTransport {
-        guard case .counting(let transport) = wire else {
+    /// The held wire; a scene answering as a homeserver has none, and asking for it is a mistake in the test.
+    nonisolated var transport: HeldTransport {
+        guard case .held(let transport) = wire else {
             preconditionFailure("this scene answers as a homeserver: use `server`")
         }
         return transport
@@ -193,7 +217,7 @@ final class AppScene {
     /// The in-process homeserver; a counting scene has none, and asking for it is a mistake in the test.
     nonisolated var server: MemoryHomeserver {
         guard case .homeserver(let server) = wire else {
-            preconditionFailure("this scene runs the counting wire: use `transport`")
+            preconditionFailure("this scene runs the held wire: use `transport`")
         }
         return server
     }
@@ -242,61 +266,62 @@ final class AppScene {
     /// scheduler wants one (one frame per event, so a client that asks for a frame at every frame never keeps the main
     /// actor from the work it waits for). The events are a frame asked for, a milestone, a request leaving or answered,
     /// a change of a model `done` read (Observation), and the composition coming to rest: no tracked task busy and every
-    /// external wait one only the test ends. What the scene does when it rests with `done` false is its rest policy
-    /// (`SceneRestPolicy`): a homeserver scene fails there, at once, with the clock's report; a counting scene first fails
-    /// the requests its wire parked and then, when it owns its clock, passes the next deadline, so time passes only
-    /// while nothing else can happen, in deadline order, as it would on a machine that waits.
+    /// external wait one only the test ends (a request the wire holds, a lease a foreign holder keeps).
+    ///
+    /// At rest the composition's own short timers run: while the clock's next deadline lies within the scene's
+    /// `patience` of the time this wait already passed (a second on the scene's own clock, half a second on a clock the
+    /// test moves), the scene moves the clock to it and waits again, so a trailing-edge window (the commit signal's
+    /// 100 ms) or a short poll that is part of how the composition reaches rest takes its course.
+    /// At rest with `done` false and no deadline that near, nothing more happens without the test, so the wait fails
+    /// there, at once, with the clock's report; a backoff, a timeout or a schedule is the test's to advance.
     func settle(until done: () -> Bool, sourceLocation: SourceLocation = #_sourceLocation) async {
-        await settle(observing: { observing(done) }, plain: { done() }, restingOn: [], policy: restPolicy, sourceLocation: sourceLocation)
+        await settle(observing: { observing(done) }, plain: { done() }, sourceLocation: sourceLocation)
     }
 
     /// `settle(until:)` for a condition that reads actor state (an ownership state, a store row): the same events wake
-    /// it, except observed changes, and it rests the same way.
+    /// it, except observed changes, and it rests and fails the same way.
     func settle(untilAsync done: () async -> Bool, sourceLocation: SourceLocation = #_sourceLocation) async {
-        await settle(observing: done, plain: done, restingOn: [], policy: restPolicy, sourceLocation: sourceLocation)
+        await settle(observing: done, plain: done, sourceLocation: sourceLocation)
     }
 
-    /// The most rests one `settle` may pass short of its condition on a counting scene (each fails the parked requests or
-    /// passes one deadline) before it fails: a condition that a loop of timers never brings about fails instead of
-    /// running the clock forever.
-    nonisolated static let restsPerSettle = 20_000
+    /// The most clock time one wait lets pass at rest on a clock the scene made: the composition's trailing-edge windows,
+    /// short polls and sync's one-second non-advancing guard, never a backoff or a deadline a test is about.
+    nonisolated static let restPatience = Duration.seconds(1)
+
+    /// The most clock time one wait lets pass at rest on a clock the test passed in and moves itself: the trailing-edge
+    /// windows and short polls only, so a delay the test drives (sync's guard, a backoff) waits for the test's advance.
+    nonisolated static let restPatienceOnTheTestsClock = Duration.milliseconds(500)
+
+    /// The rest patience of this scene's waits: `restPatience` on a clock the scene made, `restPatienceOnTheTestsClock`
+    /// on one the test passed in.
+    let patience: Duration
+
+    /// The most deadlines one wait passes at rest before it fails: a timer that keeps re-arming at once never lets the
+    /// clock reach the patience.
+    nonisolated static let restDeadlines = 1_000
 
     /// The loop of both waits: `observing` reads the condition while recording what wakes it, `plain` reads it again at
-    /// rest; each rest short of the condition is handled by the scene's rest policy.
-    private func settle(
-        observing: () async -> Bool, plain: () async -> Bool, restingOn extra: Set<String>, policy: SceneRestPolicy, sourceLocation: SourceLocation
-    ) async {
-        var failedSinceTheClockMoved = false
-        for _ in 0..<Self.restsPerSettle {
-            guard case .resting(let generation) = await waitForEvents(observing: observing, plain: plain, restingOn: extra) else {
+    /// rest; each rest short of the condition passes the next deadline within the patience or fails.
+    private func settle(observing: () async -> Bool, plain: () async -> Bool, sourceLocation: SourceLocation) async {
+        var passed = Duration.zero
+        for _ in 0...Self.restDeadlines {
+            guard case .resting = await waitForEvents(observing: observing, plain: plain) else {
                 return
             }
-            switch policy {
-            case .failsAtRest:
-                Issue.record("the scene came to rest before the condition held: \(time.report)", sourceLocation: sourceLocation)
+            guard let next = time.nextDeadline, passed + next.after <= patience else {
+                Issue.record("the scene came to rest before the condition held: \(restReport)", sourceLocation: sourceLocation)
                 return
-            case .passesDeadlinesAtRest:
-                if !failedSinceTheClockMoved, failHeldRequests() > 0 {
-                    failedSinceTheClockMoved = true
-                } else if let next = time.nextDeadline {
-                    failedSinceTheClockMoved = false
-                    await time.advance(by: next.after)
-                } else if failHeldRequests() == 0 {
-                    await wake.wait(since: generation)
-                }
-            case .waitsForTheTestsClock:
-                if failHeldRequests() == 0 {
-                    await wake.wait(since: generation)
-                }
             }
+            passed += next.after
+            await time.advance(by: next.after)
         }
-        Issue.record("the scene rested \(Self.restsPerSettle) times before the condition held: \(time.report)", sourceLocation: sourceLocation)
+        Issue.record("the scene passed \(Self.restDeadlines) deadlines at rest before the condition held: \(restReport)", sourceLocation: sourceLocation)
     }
 
     /// Runs `operation` (a call into the composition the test awaits, such as a settings backend's read) as a tracked task
-    /// of the scene's clock and settles until it returned, so the requests it makes that the counting wire holds fail as
-    /// the scene rests and the deadlines it waits for pass, as for any `settle`; its value. A settle that ends short of
-    /// the answer (the scene rested, or ran out of rests) has recorded its issue, and the operation is cancelled.
+    /// of the scene's clock and settles until it returned, so an operation that waits for a request nobody answers fails
+    /// at rest like any `settle`; its value. A settle that ends short of the answer has recorded its issue, and the
+    /// operation is cancelled.
     @discardableResult
     func settled<Value: Sendable>(
         sourceLocation: SourceLocation = #_sourceLocation, _ operation: @escaping @MainActor () async -> Value
@@ -329,37 +354,31 @@ final class AppScene {
         return try outcome.get()
     }
 
-    /// Fails the requests the counting wire holds; how many (none on a homeserver scene, whose server holds its requests
-    /// for the test).
-    private func failHeldRequests() -> Int {
-        switch wire {
-        case .counting(let transport): transport.failParked()
-        case .homeserver: 0
-        }
+    /// Settles until a sleeper is parked whose deadline lies exactly `lead` after its clock's current instant: each delay
+    /// of the code under test is a sleeper of its own lead (sync's first backoff with fixed jitter is one 2 s ahead), so a
+    /// test moves the clock only after that code went to sleep, and a delay that never comes fails at rest.
+    func waitForSleeper(ahead lead: Duration, sourceLocation: SourceLocation = #_sourceLocation) async {
+        let time = time
+        await settle(until: { time.hasSleeper(ahead: lead) }, sourceLocation: sourceLocation)
     }
 
-    /// Settles until `done` holds, and each time the scene comes to rest before, moves the clock exactly to its next
-    /// deadline (the earliest sleeper's) and settles again: a run whose own pauses sleep on the scene's clock (a
-    /// benchmark driver's pacing) runs to its end in clock time, timers firing in deadline order as they would. At most
-    /// `deadlines` deadlines are passed; a run that needs more, or a rest with no sleeper left, fails there.
-    func run(until done: () -> Bool, passingAtMost deadlines: Int, sourceLocation: SourceLocation = #_sourceLocation) async {
-        for _ in 0...deadlines {
-            guard case .resting = await waitForEvents(observing: { observing(done) }, plain: { done() }, restingOn: []) else {
-                return
-            }
-            guard let next = time.nextDeadline else {
-                Issue.record("the scene came to rest with no sleeper left: \(time.report)", sourceLocation: sourceLocation)
-                return
-            }
-            await time.advance(by: next.after)
+    /// The first value `read` gives (nil: not yet), read now, at every commit of `feed` and at rest; `nil`, with the
+    /// issue recorded, when the scene comes to rest without one. The scene-driven form of `CommitWait.until(feed:_:)`.
+    func committed<Value: Sendable>(
+        feed: ChangeFeed, sourceLocation: SourceLocation = #_sourceLocation, _ read: () async -> Value?
+    ) async -> Value? {
+        var value: Value?
+        await settle(wokenBy: feed, sourceLocation: sourceLocation) {
+            value = await read()
+            return value != nil
         }
-        Issue.record("the run needed more than \(deadlines) deadlines: \(time.report)", sourceLocation: sourceLocation)
+        return value
     }
 
     /// Waits for events until the condition holds (`.held`), the scene is at rest with it false and nothing pending
     /// (`.resting`), or the test is cancelled; `observing` reads the condition while recording what wakes it, `plain`
     /// reads it again at rest.
-    private func waitForEvents(observing: () async -> Bool, plain: () async -> Bool, restingOn extra: Set<String>) async -> SceneWaitEnd {
+    private func waitForEvents(observing: () async -> Bool, plain: () async -> Bool) async -> SceneWaitEnd {
         var framed = false
         while !Task.isCancelled {
             let generation = wake.generation
@@ -371,7 +390,7 @@ final class AppScene {
                 framed = true
                 continue
             }
-            let event = await nextEvent(since: generation, restingOn: extra)
+            let event = await nextEvent(since: generation)
             framed = false
             switch event {
             case .woken:
@@ -388,10 +407,56 @@ final class AppScene {
                 if wake.generation != generation || wireAnswersPending {
                     continue
                 }
-                return .resting(generation: generation)
+                guard await mainActorWorkEnded(since: generation) else {
+                    continue
+                }
+                if await plain() {
+                    return .held
+                }
+                return .resting
             }
         }
         return .cancelled
+    }
+
+    /// Settles until `done` holds, and each time the scene comes to rest before, moves the clock exactly to its next
+    /// deadline (the earliest sleeper's) and settles again: a run whose own pauses sleep on the scene's clock (a
+    /// benchmark driver's pacing) runs to its end in clock time, timers firing in deadline order as they would. At most
+    /// `deadlines` deadlines are passed; a run that needs more, or a rest with no sleeper left, fails there.
+    func run(until done: () -> Bool, passingAtMost deadlines: Int, sourceLocation: SourceLocation = #_sourceLocation) async {
+        for _ in 0...deadlines {
+            guard case .resting = await waitForEvents(observing: { observing(done) }, plain: { done() }) else {
+                return
+            }
+            guard let next = time.nextDeadline else {
+                Issue.record("the scene came to rest with no sleeper left: \(restReport)", sourceLocation: sourceLocation)
+                return
+            }
+            await time.advance(by: next.after)
+        }
+        Issue.record("the run needed more than \(deadlines) deadlines: \(time.report)", sourceLocation: sourceLocation)
+    }
+
+    /// Counts the external wait `source` as one only the test ends from now on: a double of the test that parks the
+    /// composition's task there (a held migration chunk) leaves the scene at rest while it holds.
+    func waitEndedOnlyByTheTest(_ source: String) {
+        testEndedWaits.insert(source)
+    }
+
+    /// Whether the work already queued on the main actor when the composition came to rest ran without moving anything:
+    /// a hop to the end of the main queue lets every block and plain main-actor task queued before it run (an AppKit
+    /// callback, a follower a model queued outside a tracked task), and the rest stands only when, after the hop, no
+    /// tracked task is busy, the activity did not pass through another quiescence and nothing woke the scene. Each hop
+    /// either finds that or lets the waits start over, so the drain ends with the queue; it never waits for time.
+    private func mainActorWorkEnded(since generation: Int) async -> Bool {
+        let before = time.activity.snapshot
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            DispatchQueue.main.async {
+                continuation.resume()
+            }
+        }
+        let after = time.activity.snapshot
+        return wake.generation == generation && after?.busy == 0 && after?.quiescences == before?.quiescences && !wireAnswersPending
     }
 
     /// Holds every later read of `account`'s sealing item, as a Keychain that answers late does: the custodian's wait for
@@ -424,19 +489,27 @@ final class AppScene {
         return withObservationTracking(done) { wake.notify() }
     }
 
-    /// Whether the counting wire still has an answer on its way to the process.
+    /// What the scene waits for at rest: the clock's report and the requests the wire holds.
+    var restReport: String {
+        switch wire {
+        case .held(let transport): "\(time.report)\n   held requests: \(transport.heldKeys)"
+        case .homeserver: "\(time.report)"
+        }
+    }
+
+    /// Whether the held wire still has an answer on its way to the process.
     private var wireAnswersPending: Bool {
         switch wire {
-        case .counting(let transport): transport.answersInFlight > 0
+        case .held(let transport): transport.answersInFlight > 0
         case .homeserver: false
         }
     }
 
     /// The first of the next wake after `generation` and the composition's rest.
-    private func nextEvent(since generation: Int, restingOn extra: Set<String>) async -> SceneEvent {
+    private func nextEvent(since generation: Int) async -> SceneEvent {
         let wake = wake
         let activity = time.activity
-        let quiet = testEndedWaits.union(extra)
+        let quiet = testEndedWaits
         return await withTaskGroup(of: SceneEvent.self) { group in
             group.addTask {
                 await wake.wait(since: generation)
@@ -475,21 +548,21 @@ final class AppScene {
 
     /// Quits `composition` and waits for its run to end.
     ///
-    /// The quit runs as a tracked task of the scene's clock and the scene settles until the run ended, passing the clock's
-    /// deadlines at rest whatever its wire and whoever moves its clock (a loop the teardown waits for may be sleeping on
-    /// the clock), so a quit never waits for time the test does not move. A counting wire forgets its scripts first, so no
-    /// loop is answered at once again and again while the teardown's deadlines pass.
+    /// The quit runs as a tracked task of the scene's clock and the scene settles until the run ended. Teardown waits on
+    /// the clock (the final pass's bound), so at each rest short of the end the scene moves the clock to its next
+    /// deadline, as a machine that waits would; a rest with no sleeper left and the run not ended fails there.
     func quit(_ composition: AppComposition, run: Task<AppRunEnd, Never>, sourceLocation: SourceLocation = #_sourceLocation) async -> AppRunEnd {
-        if case .counting(let transport) = wire {
-            transport.forgetScripts()
-        }
         let quitting: @MainActor () async -> QuitProgress = { await composition.quit() }
         let asked = time.activity.root("scene.quit", operation: quitting)
         let ended: () -> Bool = { composition.phase == .ended || composition.phase == .failed }
-        await settle(observing: { ended() }, plain: { ended() }, restingOn: [], policy: .passesDeadlinesAtRest, sourceLocation: sourceLocation)
+        await self.run(until: ended, passingAtMost: Self.teardownDeadlines, sourceLocation: sourceLocation)
         _ = await asked.value
         return await run.value
     }
+
+    /// The most deadlines a quit passes before it fails: the teardown's own bounds are a handful, and a loop of timers
+    /// that keeps the run from ending fails instead of moving the clock forever.
+    nonisolated static let teardownDeadlines = 1_000
 
     /// Records `room` of `account` as the window's last selection in `ui.sqlite`, as an earlier launch left it.
     func select(_ room: RoomId, of account: AccountKey) async throws {
@@ -862,6 +935,85 @@ final class AppScene {
     }
 }
 
+/// One standing answer of the scene's server (`AppScene.backgroundAnswers`).
+struct SceneAnswer: Sendable {
+    /// The method answered.
+    let method: HTTPMethod
+    /// The path, or the prefix of the paths, answered.
+    let path: SceneAnswerPath
+    /// The status.
+    let status: Int
+    /// The JSON body.
+    let body: String
+
+    /// Answers every `method` request to `path` with `status` and `body`.
+    init(_ method: HTTPMethod, path: String, status: Int, body: String) {
+        self.init(method: method, path: .exact(path), status: status, body: body)
+    }
+
+    /// Answers every `method` request whose path starts with `prefix` with `status` and `body`.
+    init(_ method: HTTPMethod, prefix: String, status: Int, body: String) {
+        self.init(method: method, path: .prefix(prefix), status: status, body: body)
+    }
+
+    /// An answer of `status` and `body` to `method` requests of `path`.
+    private init(method: HTTPMethod, path: SceneAnswerPath, status: Int, body: String) {
+        self.method = method
+        self.path = path
+        self.status = status
+        self.body = body
+    }
+
+    /// The spec's error body of a server that is temporarily unavailable.
+    nonisolated static let unavailableBody = #"{"errcode":"M_UNKNOWN","error":"Temporarily unavailable"}"#
+
+    /// `503` to every `method` request to `path`.
+    static func unavailable(_ method: HTTPMethod, path: String) -> SceneAnswer {
+        SceneAnswer(method: method, path: .exact(path), status: 503, body: unavailableBody)
+    }
+
+    /// `503` to every `method` request whose path starts with `prefix`.
+    static func unavailable(_ method: HTTPMethod, prefix: String) -> SceneAnswer {
+        SceneAnswer(method: method, path: .prefix(prefix), status: 503, body: unavailableBody)
+    }
+
+    /// Scripts the answer on `wire`.
+    func script(on wire: HeldTransport) {
+        switch path {
+        case .exact(let path): wire.answer(method, path, status: status, body: body)
+        case .prefix(let prefix): wire.answer(method, pathPrefix: prefix, status: status, body: body)
+        }
+    }
+}
+
+/// Which paths a scene answer answers.
+enum SceneAnswerPath: Sendable {
+    /// One path.
+    case exact(String)
+    /// Every path that starts with this prefix.
+    case prefix(String)
+}
+
+/// The scene's settle, handed to the doubles whose waits a test awaits (the held wire's waits for requests, the
+/// milestones' wait), so those waits fail at rest like any settle of the scene instead of waiting for the watchdog.
+@MainActor
+final class SceneWaiter {
+    /// The scene; none for a double a test builds on its own, whose waits then fail at once.
+    weak var scene: AppScene?
+
+    /// No scene yet.
+    nonisolated init() {}
+
+    /// Settles the scene until `done` holds.
+    func settle(until done: () -> Bool, sourceLocation: SourceLocation) async {
+        guard let scene else {
+            Issue.record("no scene runs this wait", sourceLocation: sourceLocation)
+            return
+        }
+        await scene.settle(until: done, sourceLocation: sourceLocation)
+    }
+}
+
 /// The value of an operation a scene runs for a test (`AppScene.settled(_:)`), once it returned.
 @MainActor
 final class SceneOutcome<Value: Sendable> {
@@ -1034,6 +1186,9 @@ enum AppSceneError: Error {
     case notInterned
     /// The scene already signed its account in: a scene holds one account.
     case alreadySignedIn
+    /// The launched window shows no account session: the launch failed (its settle recorded why), and a test that went
+    /// on would read a session that does not exist.
+    case noSession
 }
 
 /// Decrypted payloads: none; every seeded message is clear or never decrypted.

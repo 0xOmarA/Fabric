@@ -168,7 +168,7 @@ struct LoginTokenCompositionTests {
         let reported = await issuer.availability()
         open.scene.transport.answer(.get, Self.capabilitiesPath, status: 200, body: Self.capabilities(getLoginToken: "{\"enabled\":false}"))
         let recorded = surface.feed.subscribe([.serverFacts])
-        await clock.waitForSleeper(ahead: ServerFactsSchedule.appPeriod)
+        await open.scene.waitForSleeper(ahead: ServerFactsSchedule.appPeriod)
         await clock.advance(by: ServerFactsSchedule.appPeriod)
         await open.scene.settle { !recorded.drain().isEmpty }
 

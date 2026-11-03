@@ -389,7 +389,7 @@ struct SendQueueCompositionTests {
     /// the process owns the account.
     static func launch(
         time: ManualTimeSource? = nil, extra: [SceneMessage] = [], systemEvents: any SystemEvents = NoSystemEvents(),
-        script: (CountingTransport) -> Void = { _ in }
+        script: (HeldTransport) -> Void = { _ in }
     ) async throws -> OpenWindow {
         let scene = try AppScene(time: time, syncJitter: .none, systemEvents: systemEvents)
         script(scene.transport)

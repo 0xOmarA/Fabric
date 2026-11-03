@@ -139,7 +139,7 @@ struct PinsCompositionTests {
         let readers = open.session.surface.readers
         await open.waitUntilOwned()
         let room = Self.noticesRoom
-        let invited = await CommitWait.until(feed: open.session.surface.feed) { () async -> Bool? in
+        let invited = await open.scene.committed(feed: open.session.surface.feed) { () async -> Bool? in
             let read = try? await readers.read { snapshot throws(StoreFailure) in
                 try RoomFacts(account: AppScene.me).ownMembership(of: room, in: snapshot)
             }
@@ -157,7 +157,7 @@ struct PinsCompositionTests {
 
         // Act
         open.window.pane.standingBar?.accept(nil)
-        _ = await CommitWait.until(feed: open.session.surface.feed) { () async -> Bool? in
+        _ = await open.scene.committed(feed: open.session.surface.feed) { () async -> Bool? in
             let read = try? await readers.read { snapshot throws(StoreFailure) in
                 try ActiveServerNoticesReading(plaintext: DecryptedRelationPlaintext()).read(in: snapshot)
             }

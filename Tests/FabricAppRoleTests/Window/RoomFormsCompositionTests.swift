@@ -13,6 +13,7 @@ import FabricTestScratchTesting
 import FabricUI
 import FabricWork
 import Foundation
+import FabricTestTime
 import Testing
 
 /// The room forms Room Info and a profile open (ES 1.8.1): Invite queues `sync.membership` invites, answers once the
@@ -154,6 +155,8 @@ struct RoomFormsCompositionTests {
 
         // Act
         model.send(reason: "Spam")
+        await open.scene.waitForSleeper(ahead: Self.firstRetry)
+        await open.scene.time.advance(by: Self.firstRetry)
         await open.scene.settle { model.state != .sending }
         let state = model.state
         let bodies = transport.requests(.post, path).map(\.json)
@@ -163,6 +166,10 @@ struct RoomFormsCompositionTests {
         #expect(state == .sent)
         #expect(bodies == [["reason": "Spam"], ["reason": "Spam"]])
     }
+
+    /// The report intent's first retry after an outcome it cannot know (a lost answer): the user-visible profile's
+    /// first backoff with the scene's fixed jitter.
+    static let firstRetry = RetryPolicy.backoff(profile: .userVisible, attempt: .first, jitter: .none)
 
     /// A report made while the server cannot be reached stays queued across a relaunch (a `userVisible` intent, DC 12.1):
     /// the next launch sends it once the server answers, and its intent ends succeeded.

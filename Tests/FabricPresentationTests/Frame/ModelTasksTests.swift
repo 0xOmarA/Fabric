@@ -189,4 +189,32 @@ struct ModelTasksTests {
         #expect(whileWaiting?.busy == 0)
         #expect(afterReturn?.live == 0)
     }
+
+    /// A root with no tracked activity (a window shell's model, built before the composition's clock exists) spawns a
+    /// plain task even when a tracked task spawns it, and the task does not carry the spawner's tracked mark: its wait at
+    /// a gate never parks the spawner's slot, so the spawner, running again once the task is held, reads itself busy
+    /// (backbone 3.7). A task that inherited the mark would have parked the spawner's slot while the spawner ran.
+    @Test func plainTaskOfAnUntrackedRootNeverParksTheTrackedTaskThatSpawnedIt() async {
+        // Arrange
+        let time = ManualTimeSource()
+        let activity = time.timeSource.activity
+        let tasks = ModelTasks()
+        let gate = ClockFreeLatch()
+        let spawner: @MainActor () async -> ActivitySnapshot? = {
+            tasks.spawn { await gate.pass() }
+            await gate.untilHeld(atLeast: 1)
+            return activity.snapshot
+        }
+
+        // Act
+        let seen = await activity.root("spawner", operation: spawner).value
+        gate.open()
+        await tasks.settled()
+
+        // Assert
+        #expect(seen?.running == ["spawner"])
+        #expect(seen?.busy == 1)
+        #expect(seen?.parked == [])
+        #expect(tasks.count == 0)
+    }
 }
