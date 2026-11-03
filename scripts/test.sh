@@ -143,7 +143,7 @@
 # it with its report, and the runner's own tests fire it the moment their stand-in has written its stream, so they
 # wait on no clock.
 #
-# Environment overrides: FABRIC_TUWUNEL, FABRIC_PYTHON, FABRIC_MAX_SERVERS, FABRIC_KEEP_RUN_DIRS=1, FABRIC_SCRATCH_PATH,
+# Environment overrides: FABRIC_TUWUNEL, FABRIC_PYTHON, FABRIC_KEEP_RUN_DIRS=1, FABRIC_SCRATCH_PATH,
 # FABRIC_WATCHDOG_SECONDS and FABRIC_WATCHDOG_GRACE_SECONDS (whole seconds, the interval at least 1),
 # FABRIC_LSREGISTER (LaunchServices' lsregister, replaced only by the runner's own tests), FABRIC_WATCHDOG_TICKS (the
 # watchdog's tick FIFO, set only by the runner's own tests; see `WATCHDOG`).
@@ -516,8 +516,7 @@ RUN_ROOT="$TOOLS/run"
 FABRIC_RUN_DIR="$RUN_ROOT/$(date +%Y%m%d-%H%M%S)-$$"
 mkdir -p "$FABRIC_RUN_DIR"
 CPUS="$(sysctl -n hw.ncpu 2>/dev/null || echo 4)"
-FABRIC_MAX_SERVERS="${FABRIC_MAX_SERVERS:-$(( CPUS / 2 > 4 ? 4 : (CPUS / 2 < 1 ? 1 : CPUS / 2) ))}"
-export FABRIC_REPO_ROOT="$REPO_ROOT" FABRIC_TUWUNEL FABRIC_PYTHON FABRIC_RUN_DIR FABRIC_MAX_SERVERS
+export FABRIC_REPO_ROOT="$REPO_ROOT" FABRIC_TUWUNEL FABRIC_PYTHON FABRIC_RUN_DIR
 if [[ -f "$ADMIT_PLAN" ]]; then
     cp "$ADMIT_PLAN" "$FABRIC_RUN_DIR/admission.json" || fail "cannot keep the admission plan in $FABRIC_RUN_DIR"
     ADMIT_PLAN="$FABRIC_RUN_DIR/admission.json"

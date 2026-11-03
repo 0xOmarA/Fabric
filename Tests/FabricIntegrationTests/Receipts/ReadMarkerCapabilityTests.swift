@@ -20,7 +20,7 @@ import Testing
 /// request. A model is built once the store holds what it should show, so its first read already sees it and a model
 /// that shows something else fails the assertion instead of waiting.
 @MainActor
-@Suite(.serialized, .scratchDirectory, .reservedServerSlots(1))
+@Suite(.serialized, .scratchDirectory)
 struct ReadMarkerCapabilityTests {
     /// Bob posts three messages; another device of the account moves only `m.fully_read` to the second (no receipt).
     /// A timeline opened after the app synced the marker places its read-marker line after that message, though the

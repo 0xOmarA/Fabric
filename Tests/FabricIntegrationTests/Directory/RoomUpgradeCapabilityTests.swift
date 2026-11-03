@@ -28,7 +28,7 @@ import Testing
 /// holding (`CommitWait`), or for the backend's own answer, which ends with the commit that made it; the directory
 /// backend's bound on following a join runs on a clock the tests never move.
 @MainActor
-@Suite(.serialized, .scratchDirectory, .reservedServerSlots(1))
+@Suite(.serialized, .scratchDirectory)
 struct RoomUpgradeCapabilityTests {
     /// One server's advertised versions as the app sees them, and the query parameter name a join's or knock's servers
     /// must travel under.

@@ -29,7 +29,7 @@ import Testing
 /// write has been seen to list another, unchanged key instead (an `m.room.guest_access` repeated, the avatar left out), so
 /// the map can lag the server for good while the timeline always carries the event.
 @MainActor
-@Suite(.serialized, .scratchDirectory, .reservedServerSlots(1))
+@Suite(.serialized, .scratchDirectory)
 struct RoomPhotoAndUploadLimitCapabilityTests {
     /// The upload limit tuwunel is configured with: 10 MiB, the smallest `max_request_size` it accepts.
     static let limit = 10 * 1_024 * 1_024

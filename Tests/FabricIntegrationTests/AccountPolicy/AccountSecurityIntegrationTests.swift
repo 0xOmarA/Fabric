@@ -18,7 +18,7 @@ import Testing
 /// everywhere and deactivating end tokens on the server and enter this Mac's logout journal, tuwunel's disabled
 /// `m.3pid_changes` sends nothing, and the presence choice reaches the server.
 @MainActor
-@Suite(.serialized, .scratchDirectory, .reservedServerSlots(1))
+@Suite(.serialized, .scratchDirectory)
 struct AccountSecurityIntegrationTests {
     /// Alice changes her password from Settings, answering the server's password stage with her current password: the
     /// new password signs in, the old one is refused, and the session her registration opened still works.

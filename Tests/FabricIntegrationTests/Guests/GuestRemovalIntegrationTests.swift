@@ -12,7 +12,7 @@ import Foundation
 import Testing
 
 /// Removing a guest (EI 1.11, 1.36; ES 1.4.7): the local wipe, and leaves instead of `/logout`.
-@Suite(.serialized, .scratchDirectory, .reservedServerSlots(1), .timeLimit(.minutes(10)))
+@Suite(.serialized, .scratchDirectory, .timeLimit(.minutes(10)))
 struct GuestRemovalIntegrationTests {
     /// With "Leave conversations" on, the store is wiped, the guest leaves every joined room and declines its invite (a
     /// member reads the guest's membership as `leave` in each, weaker oracle: a tuwunel member stands for nio), the proxy

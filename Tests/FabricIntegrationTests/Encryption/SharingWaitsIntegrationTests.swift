@@ -17,7 +17,7 @@ struct SharingWaitsIntegrationTests {
     /// Right after login, before Fabric's keys are published or bob's list queried, ten messages are sent within
     /// two seconds of each other: all ten go out on one session at indices 0 to 9, Fabric claims bob's key once,
     /// and nio decrypts every one in order. Level L1 (tuwunel, nio).
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(3)))
+    @Test(.timeLimit(.minutes(3)))
     func tenMessagesInFirstTwoSecondsAfterLoginAllDeliver() async throws {
         try await EncryptionScenario.with(keys: .duringTest) { scenario in
             // Arrange

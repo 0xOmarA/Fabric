@@ -14,7 +14,7 @@ import Testing
 /// number is the proxy's (weaker oracle, ES 4.2), while what Fabric put on the wire is read from the transport.
 ///
 /// Every wait is on the sheet's own state changes, which the server's answers bring (docs/TESTING.md 2, "Waiting").
-@Suite(.reservedServerSlots(1))
+@Suite
 @MainActor
 struct PhoneSignInIntegrationTests {
     /// The path of the sign-in endpoint.

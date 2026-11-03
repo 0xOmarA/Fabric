@@ -19,7 +19,7 @@ import Testing
 /// stored one after the other: the second one's response came from a request issued after the first one's response
 /// was finished, typing and presence included, so the account's map is read only once it must hold the change.
 @MainActor
-@Suite(.serialized, .scratchDirectory, .reservedServerSlots(1))
+@Suite(.serialized, .scratchDirectory)
 struct EphemeralCapabilityTests {
     /// Bob starts typing in a room the account shares with him: a typing model built over the surface lists Bob. Bob
     /// stops: a model built afterwards lists nobody.

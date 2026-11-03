@@ -14,7 +14,7 @@ struct LifecycleSystemTests {
     /// PN-S33: with an agent and an app on one root, a second app copy is refused (`app.lock` is held: it exits without
     /// owning anything), the account keeps one long poll per device at the proxy, and 100 encrypted messages, each in a
     /// Megolm session of its own (100 room keys over to-device), are all decrypted once.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(8)))
+    @Test(.timeLimit(.minutes(8)))
     func twoAppCopiesAndTheAgentKeepOneSyncPerDevice() async throws {
         try await SystemScenario.with { scenario in
             // Arrange
@@ -56,7 +56,7 @@ struct LifecycleSystemTests {
     /// an app launch, still delivered, never removed, and none recorded dismissed: each of those owners runs a
     /// reconciler pass to its end (its `activity` events, PN 4.4) before the next step, so every one had the chance to
     /// remove or dismiss them.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(8)), arguments: LogoutCase.allCases)
+    @Test(.timeLimit(.minutes(8)), arguments: LogoutCase.allCases)
     func logoutRemovesEveryNotificationOfTheAccount(logout: LogoutCase) async throws {
         try await SystemScenario.with { scenario in
             // Arrange
@@ -88,7 +88,7 @@ struct LifecycleSystemTests {
     /// next start (the app's) the sweep removes every notification of the deleted store, and neither that start nor the
     /// agent's sweeps the account in the unknown stage: its notifications stay delivered, none recorded dismissed, and
     /// no process owns it.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(6)))
+    @Test(.timeLimit(.minutes(6)))
     func prefixSweepCleansADeletedStoreAndNeverAnUnknownStage() async throws {
         try await SystemScenario.with { scenario in
             // Arrange
@@ -133,7 +133,7 @@ struct LifecycleSystemTests {
     /// quits, an agent started by hand while the preference is off owns nothing (dormant), and once the preference is
     /// switched on again that agent owns. The agent's `dormant` event is the sync point: it reports the standing it
     /// read at launch, and a dormant agent starts no runtime until a re-read finds the preference on.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(6)))
+    @Test(.timeLimit(.minutes(6)))
     func backgroundDeliveryOffLeavesNoSyncingAgent() async throws {
         try await SystemScenario.with { scenario in
             // Arrange
@@ -176,7 +176,7 @@ struct LifecycleSystemTests {
     /// must have been submitted to the inbox before anything waits on the server, so a reply that never arrives is told
     /// apart from one the router opened the window for instead. Every effect is read from the server (the reply among
     /// the room's messages, not from the event stream of bob's client).
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(6)), arguments: ResponsePlace.allCases)
+    @Test(.timeLimit(.minutes(6)), arguments: ResponsePlace.allCases)
     func notificationResponseIsHandledWhicheverRoleReceivesIt(place: ResponsePlace) async throws {
         try await SystemScenario.with { scenario in
             // Arrange
@@ -222,7 +222,7 @@ struct LifecycleSystemTests {
     /// C66: the user signs out in the app (the host's `logout` line) while the agent stands by blocked on the account's
     /// lock, and the app quits at once: the agent never owns the logging-out account, the wipe completes (the account's
     /// directory is gone) and no notification of the account is delivered.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(5)))
+    @Test(.timeLimit(.minutes(5)))
     func agentStandbyNeverOwnsLoggingOutAccountAndWipeCompletes() async throws {
         try await SystemScenario.with { scenario in
             // Arrange

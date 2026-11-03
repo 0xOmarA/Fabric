@@ -22,7 +22,7 @@ struct RecentEmojiRuntimeTests {
 
     /// A reaction moves its key to the front with its total incremented, and the entry that does not conform is
     /// dropped; a message then records each distinct emoji of its body, so the last new one ends up first.
-    @Test(.engineGate(.shared), .reservedServerSlots(1), .timeLimit(.minutes(4)))
+    @Test(.engineGate(.shared), .timeLimit(.minutes(4)))
     func reactionsAndMessagesSentThroughTheRuntimeUpdateRecentEmoji() async throws {
         try await RuntimeScenario.with(time: .system) { scenario in
             // Arrange

@@ -19,7 +19,7 @@ struct SyncEngineEncryptionTests {
     /// (state deltas are never lazy-loaded, so the member change survives the gap), tracks Carol, and decrypts her
     /// first message.
     @Test(
-        .engineGate(.shared), .reservedServerSlots(1), .timeLimit(.minutes(5)),
+        .engineGate(.shared), .timeLimit(.minutes(5)),
         .disabled(
             if: HarnessEnvironment.current.profileSweep.runs(.lazyEverywhere),
             "it counts the members the stream delivers, which a lazy server withholds; Fabric then fetches them on demand"))
@@ -60,7 +60,7 @@ struct SyncEngineEncryptionTests {
     /// carries `m.room.create`, D24); after a gap long enough to make the next batch limited, during which Dave
     /// joined, the member list is still complete and equals tuwunel's joined members.
     @Test(
-        .engineGate(.shared), .reservedServerSlots(1), .timeLimit(.minutes(4)),
+        .engineGate(.shared), .timeLimit(.minutes(4)),
         .disabled(
             if: HarnessEnvironment.current.profileSweep.runs(.lazyEverywhere),
             "it expects the stream's member list to stay complete, which a lazy server prevents; the list then reads partial"))
@@ -102,7 +102,7 @@ struct SyncEngineEncryptionTests {
     /// C90: in an encrypted room Bob sends a message, edits it and redacts the original. The original is stored
     /// redacted, the edit has no effect anywhere (no effective edit, the summary does not show it), and the room stays
     /// encrypted.
-    @Test(.engineGate(.shared), .reservedServerSlots(1), .timeLimit(.minutes(4)))
+    @Test(.engineGate(.shared), .timeLimit(.minutes(4)))
     func redactedOriginalHidesEditEverywhereAndKeepsEncryption() async throws {
         try await EngineFixture.with(suite: "w61-redacted-edit") { fixture in
             // Arrange

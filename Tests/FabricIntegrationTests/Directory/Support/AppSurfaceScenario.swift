@@ -41,12 +41,11 @@ final class AppSurfaceScenario {
     /// Runs `body` with `user` of a fresh server of `variant` signed in to the production app composition, and tears
     /// everything down. `rules` go on the proxy before the sign-in, so the app sees the server through them from its
     /// first request (a `/versions` answer the sign-in records); `wire` says what the app's URL loading system reaches
-    /// besides the proxy. A timed test without `reservedServerSlots` fails at once (ES 1.13.1).
+    /// besides the proxy.
     static func with<Result: Sendable>(
         _ variant: InstanceVariant, user prefix: String, rules: [ScenarioProxyRule] = [], wire: ScenarioWire = .direct,
         _ body: @MainActor (AppSurfaceScenario) async throws -> Result
     ) async throws -> Result {
-        try ReservedServerSlots.requireReservationWhenTimed()
         let instance = try await TuwunelInstance.start(variant)
         let proxy: FaultProxy
         do {

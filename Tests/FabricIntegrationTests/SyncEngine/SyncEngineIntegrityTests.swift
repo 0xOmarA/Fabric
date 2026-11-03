@@ -17,7 +17,7 @@ struct SyncEngineIntegrityTests {
     /// decrypted message and the session: the request that acknowledges the to-device event starts only after the
     /// commit that wrote its effects. The writer connection reports `fullfsync` (store probe: weaker oracle for
     /// "the commit is power-safe").
-    @Test(.engineGate(.shared), .reservedServerSlots(1), .timeLimit(.minutes(4)))
+    @Test(.engineGate(.shared), .timeLimit(.minutes(4)))
     func toDeviceAcknowledgedOnlyAfterPowerSafeCommit() async throws {
         try await EngineFixture.with(suite: "w61-ack", proxyClock: .virtual) { fixture in
             // Arrange
@@ -58,7 +58,7 @@ struct SyncEngineIntegrityTests {
     /// BB-A13: one response carries a 300-byte user ID, an event without `type`, a lone surrogate, power levels with
     /// `users: "nope"` and an unknown join rule: every other event commits, the room's summary exists, and the position
     /// advances to the response's `next_batch` (a token tuwunel issued, so the stream continues).
-    @Test(.engineGate(.shared), .reservedServerSlots(1), .timeLimit(.minutes(3)))
+    @Test(.engineGate(.shared), .timeLimit(.minutes(3)))
     func poisonItemsDoNotBlockBatchOrRoom() async throws {
         try await EngineFixture.with(suite: "w61-poison") { fixture in
             // Arrange
@@ -101,7 +101,7 @@ struct SyncEngineIntegrityTests {
     /// `use_state_after` dropped from requests, so state arrives as legacy `state` plus timeline) and its
     /// lazy-everywhere profile (member events of non-senders stripped): the store's order equals tuwunel's and a
     /// state change made in the timeline reaches the state map.
-    @Test(.engineGate(.shared), .reservedServerSlots(2), .timeLimit(.minutes(4)), arguments: [ProxyProfile.specMinimum, .lazyEverywhere])
+    @Test(.engineGate(.shared), .timeLimit(.minutes(4)), arguments: [ProxyProfile.specMinimum, .lazyEverywhere])
     func profileRunsKeepStreamCorrect(_ profile: ProxyProfile) async throws {
         try await EngineFixture.with(suite: "w61-profile") { fixture in
             // Arrange

@@ -13,7 +13,7 @@ import Testing
 
 /// A guest follows a tombstone (DC 9.8, 9.10): it joins the successor by room ID, and the chat stays direct through the
 /// held row the migration copies, with no shared-document write.
-@Suite(.serialized, .scratchDirectory, .reservedServerSlots(1), .timeLimit(.minutes(10)))
+@Suite(.serialized, .scratchDirectory, .timeLimit(.minutes(10)))
 struct GuestTombstoneIntegrationTests {
     /// Behind `guest_strict` and `upgrade_emulation(old_token: .kept)`: the other user starts a direct chat with the guest
     /// (`is_direct`, invite-only, guest access `can_join`), which the guest accepts through its production join, then

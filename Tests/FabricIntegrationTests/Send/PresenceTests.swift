@@ -18,7 +18,7 @@ struct PresenceTests {
     /// With `/sync` off, so nothing but the `sync.presence` intent can change Alice's presence, her choice of
     /// `unavailable` and then `offline` each reaches the server: Fabric's `GetPresence` and Bob's nio read both
     /// values back in turn, and the proxy saw exactly two presence `PUT`s, both answered 200.
-    @Test(.engineGate(.shared), .reservedServerSlots(1), .timeLimit(.minutes(5)))
+    @Test(.engineGate(.shared), .timeLimit(.minutes(5)))
     func chosenPresenceIsPublishedAndReadBackFromTuwunel() async throws {
         try await EngineFixture.with(suite: "w61-presence") { fixture in
             // Arrange

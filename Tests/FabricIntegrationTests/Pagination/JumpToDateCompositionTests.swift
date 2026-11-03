@@ -21,7 +21,7 @@ import Testing
 /// its formatter's calendar, asks the server for the first event after it, and the window re-anchors on the message
 /// it lands on: the first read around it, after the answer, shows it and settles the focus. The oracle is what tuwunel stamped the messages with and what the proxy saw.
 @MainActor
-@Suite(.serialized, .scratchDirectory, .reservedServerSlots(1))
+@Suite(.serialized, .scratchDirectory)
 struct JumpToDateCompositionTests {
     /// Alice sends three messages; a jump forward to the day of the last one asks `/timestamp_to_event` for the start of
     /// that day (UTC) once, lands on the day's first message, and the window shows it, re-anchored around it.

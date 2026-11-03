@@ -20,7 +20,7 @@ import Testing
 /// which the answers to their requests bring, and the proxy's finished requests. The sign-in sheet measures its reset
 /// probe's 5 s on a manual clock that never moves, so the page waits for the probe's real answer however slowly tuwunel
 /// gives it; no step polls or keeps a deadline, and the runner's watchdog is the only hang guard.
-@Suite(.reservedServerSlots(1))
+@Suite
 struct PasswordResetIntegrationTests {
     /// The address the emulation knows alice by.
     private static let address = "alice@example.org"

@@ -19,7 +19,7 @@ struct MembershipRetryTests {
 
     /// An unban of Bob, who is joined and not banned, is refused with `M_FORBIDDEN`; the member event read back
     /// states `join`, not the requested `leave`, so the refusal stands and the intent fails.
-    @Test(.engineGate(.shared), .reservedServerSlots(1), .timeLimit(.minutes(5)))
+    @Test(.engineGate(.shared), .timeLimit(.minutes(5)))
     func unbanOfMemberWhoIsNotBannedStillFails() async throws {
         try await EngineFixture.with(suite: "w71-unban-refused") { fixture in
             // Arrange
@@ -52,7 +52,7 @@ struct MembershipRetryTests {
     /// `M_CANNOT_LEAVE_SERVER_NOTICE_ROOM` without forwarding it, as a server that keeps her in its server notices room
     /// does. The member event read back still states `join`, so the refusal stands: the intent fails with that code, the
     /// store keeps the room joined, and the server still lists Alice.
-    @Test(.engineGate(.shared), .reservedServerSlots(1), .timeLimit(.minutes(5)))
+    @Test(.engineGate(.shared), .timeLimit(.minutes(5)))
     func refusedOwnLeaveStaysJoined() async throws {
         try await EngineFixture.with(suite: "w121-leave-refused") { fixture in
             // Arrange

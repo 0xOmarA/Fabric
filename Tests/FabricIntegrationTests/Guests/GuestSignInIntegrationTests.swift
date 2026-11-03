@@ -13,7 +13,7 @@ import Testing
 
 /// A guest is a stored account (owner decision 13; EI 1.36, 1.9): signed in through the production sign-in composition,
 /// stored with access `guest`, its typed name queued in the creation transaction, owned by the production runtime.
-@Suite(.serialized, .scratchDirectory, .reservedServerSlots(1), .timeLimit(.minutes(5)))
+@Suite(.serialized, .scratchDirectory, .timeLimit(.minutes(5)))
 struct GuestSignInIntegrationTests {
     /// Headless through the production composition's sign-in model on tuwunel with guests allowed (behind `guest_strict`):
     /// after discovery `SignInOptions.guest` is true, `continueAsGuest(name: "Ada")` ends `signedIn`, the registry row and

@@ -20,7 +20,7 @@ struct PreviewIntegrationTests {
     /// (tuwunel leaves `join_rule` out for a public room, which the specification reads as public, so the summary
     /// has none and the pane offers a join), and the user's own membership follows their join; a room nobody knows
     /// is refused as forbidden, as tuwunel does not tell a missing room from a hidden one.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(3)))
+    @Test(.timeLimit(.minutes(3)))
     func roomSummaryBehavesAgainstTuwunel() async throws {
         try await DirectoryScenario.with(suite: "w122-summary") { scenario in
             // Arrange
@@ -55,7 +55,7 @@ struct PreviewIntegrationTests {
     /// through `/events` from the token the first read gave; the preview pane's model does the same by itself, so a
     /// message sent while the preview is shown appears below the peeked ones; a room that is not world-readable refuses
     /// with `M_FORBIDDEN` and shows nothing.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(1)))
+    @Test(.timeLimit(.minutes(1)))
     func peekingEventsBehavesAgainstTuwunel() async throws {
         try await DirectoryScenario.with(suite: "w122-peek") { scenario in
             // Arrange
@@ -93,7 +93,7 @@ struct PreviewIntegrationTests {
 
     /// `initialSync` of a world-readable room, asked as someone outside it, answers the room's visibility, the user's
     /// absent membership, its newest events and its state, as the specification lists them.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(3)))
+    @Test(.timeLimit(.minutes(3)))
     func roomInitialSyncBehavesAgainstTuwunel() async throws {
         try await DirectoryScenario.with(suite: "w122-initial-sync") { scenario in
             // Arrange
@@ -115,7 +115,7 @@ struct PreviewIntegrationTests {
 
     /// Moderation policy rules written into a policy room read as tiles: each rule with its entity pattern,
     /// recommendation and reason, and a rule removed by empty content as a removal.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(3)))
+    @Test(.timeLimit(.minutes(3)))
     func moderationPoliciesBehaveAgainstTuwunel() async throws {
         try await DirectoryScenario.with(suite: "w122-policies") { scenario in
             // Arrange
@@ -163,7 +163,7 @@ struct PreviewIntegrationTests {
 
     /// The rooms two users share are the rooms both are joined to, as the server lists them; a user the account
     /// shares nothing with has none.
-    @Test(.reservedServerSlots(1))
+    @Test
     func mutualRoomsBehavesAgainstTuwunel() async throws {
         try await DirectoryScenario.with(suite: "w122-mutual") { scenario in
             // Arrange

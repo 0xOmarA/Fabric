@@ -18,7 +18,7 @@ struct HostControlLoopSystemTests {
     /// keeps every ended child (19.7 MB here, about 4.9 KB a `status` line) fails, and the discarding group's run
     /// (13 KB smaller after than before) passes with the allocator's noise far inside the bound. The heap before is
     /// that of a running Swift process (1.3 to 2.3 MB), so an answer that reads no heap cannot pass.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(5)))
+    @Test(.timeLimit(.minutes(5)))
     func answeredControlLinesLeaveNoHeapBehind() async throws {
         try await SystemScenario.with { scenario in
             // Arrange

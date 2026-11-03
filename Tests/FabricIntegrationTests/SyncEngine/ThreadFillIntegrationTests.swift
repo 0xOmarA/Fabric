@@ -20,7 +20,7 @@ struct ThreadFillIntegrationTests {
     /// gets a thread gap from that sync's `next_batch` before the newest replies. A thread-gap demand fills it through
     /// `/relations` with the sync token as `from`, in more than one page, and the thread then holds every reply once, in
     /// tuwunel's order, with no gap left.
-    @Test(.engineGate(.shared), .reservedServerSlots(1), .timeLimit(.minutes(5)))
+    @Test(.engineGate(.shared), .timeLimit(.minutes(5)))
     func threadGapIsFilledWithEveryReplyNioSentInOrder() async throws {
         try await EngineFixture.with(suite: "fix-thread-fill") { fixture in
             // Arrange

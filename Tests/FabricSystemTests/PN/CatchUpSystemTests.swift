@@ -20,7 +20,7 @@ struct CatchUpSystemTests {
     /// individual, no room has more than 3 individual notifications and the episode no more than 20, the other rooms
     /// have summaries, at most one notification sounds, every sent event has a candidate, no episode or gap work is
     /// left, and the counts are exact (40 notifications in each unread room, the mention rooms one highlight each, 0 in A).
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(10)))
+    @Test(.timeLimit(.minutes(10)))
     func wakeAfterSleepAppliesCatchUpLimitsAndSkipsReadRooms() async throws {
         try await SystemScenario.with { scenario in
             // Arrange
@@ -61,7 +61,7 @@ struct CatchUpSystemTests {
     /// mentioning the user, so the wake response's timeline holds the last 20 and the mention lies behind the gap: the
     /// agent's notification gap fill places it and it is notified once (its one candidate shown individually, or counted
     /// in the room's summary once the room's 3 individual slots of the episode are used, PN 1.7.5).
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(8)))
+    @Test(.timeLimit(.minutes(8)))
     func agentOnlyOvernightGapMentionIsNotifiedWithoutTheApp() async throws {
         try await SystemScenario.with { scenario in
             // Arrange
@@ -92,7 +92,7 @@ struct CatchUpSystemTests {
     /// one message sound; each mention has one candidate, shown individually or counted in its room's summary; and in no
     /// room is
     /// a non-mention message individual while a newer one of the same room is summarised.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(15)))
+    @Test(.timeLimit(.minutes(15)))
     func manyBusyRoomsAndTheirGapFillsShareOneEpisodeCap() async throws {
         try await SystemScenario.with { scenario in
             // Arrange
@@ -133,7 +133,7 @@ struct CatchUpSystemTests {
     /// gap fill continues past its first 200 events (where its priority turns `deep`) until the gap is closed, the
     /// mention is notified once (its one candidate shown or summarised), every message is placed, and no summary of the
     /// room still says "More messages".
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(10)))
+    @Test(.timeLimit(.minutes(10)))
     func agentOnlyDeepGapMentionIsNotified() async throws {
         try await SystemScenario.with { scenario in
             // Arrange
@@ -165,7 +165,7 @@ struct CatchUpSystemTests {
     /// PN-S51: while the agent owns and is offline, nio sends three DMs and the second session reads the first two; the
     /// server then answers the agent's next continuation with `M_UNKNOWN_POS`: the resync skeleton (one latest event per
     /// room, with receipts) yields exactly one notification, for the unread third DM, and none for the two read ones.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(6)))
+    @Test(.timeLimit(.minutes(6)))
     func streamResetSkeletonNotifiesNewestUnreadOnly() async throws {
         try await SystemScenario.with { scenario in
             // Arrange
@@ -208,7 +208,7 @@ struct CatchUpSystemTests {
     /// sleep 60 messages arrive, the 15th mentioning the user, so the wake response is limited with the join behind its
     /// gap: the mention is notified once (its one candidate shown or summarised), no pre-join message has a candidate, and
     /// the gap work ends (at the join).
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(8)), arguments: JoinPath.allCases)
+    @Test(.timeLimit(.minutes(8)), arguments: JoinPath.allCases)
     func joinOnAnotherDeviceThenLimitedBatchNotifiesPostJoinMention(path: JoinPath) async throws {
         try await SystemScenario.with { scenario in
             // Arrange

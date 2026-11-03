@@ -29,7 +29,7 @@ import Testing
 /// `third_party_instance_id` is checked against the request body in `BridgedNetworksTests` (FabricPresentationTests); here the
 /// proxy's log shows the filtered `POST /publicRooms` the scope needs, where an unscoped listing is a `GET`.
 @MainActor
-@Suite(.serialized, .scratchDirectory, .reservedServerSlots(1))
+@Suite(.serialized, .scratchDirectory)
 struct BridgedNetworksCapabilityTests {
     /// The bridge's `irc` protocol: the specification's example fields and one instance.
     static let metadata = ##"""

@@ -29,7 +29,7 @@ import Testing
 /// the account's own server, the only one with a user joined to the room, as `m.room.policy.yaml` requires. Nothing
 /// waits on a clock: each write is followed by Room Settings' own follower until the server took or refused it.
 @MainActor
-@Suite(.serialized, .scratchDirectory, .reservedServerSlots(1))
+@Suite(.serialized, .scratchDirectory)
 struct PolicyServerCapabilityTests {
     /// The Ed25519 key the policy server publishes.
     static let key = "kDwRqPaZcbIdNyv7ShHjvYfAdXjdt+LdE6Pgg3bHs08"

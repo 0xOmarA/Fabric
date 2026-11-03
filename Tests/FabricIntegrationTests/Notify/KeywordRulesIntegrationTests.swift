@@ -24,7 +24,7 @@ struct KeywordRulesIntegrationTests {
     /// while his plain message does not highlight. Under the old rule IDs (the keyword itself) both `PUT`s are refused.
     /// Every wait for Fabric's store wakes on the owner's commits (`syncUntilCommitted`), never on a clock, and waits
     /// for what sync delivers (the membership, the server's rules, Bob's message), not for the reads under test.
-    @Test(.engineGate(.shared), .reservedServerSlots(1))
+    @Test(.engineGate(.shared))
     func keywordDotNetAndSlashAreAcceptedAndNotify() async throws {
         try await LedgerEngine.with(suite: "w72-keywords") { fixture in
             // Arrange

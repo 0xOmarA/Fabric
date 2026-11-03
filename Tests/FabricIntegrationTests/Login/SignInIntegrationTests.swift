@@ -13,7 +13,7 @@ import Testing
 /// Discovery and OAuth sign-in against tuwunel (EI 1.9, ES 1.4.3; auth report A6, A9). L1: tuwunel's discovery
 /// documents and native OIDC server answer, its native login pages are driven by the headless browser, and
 /// every request of Fabric goes through the fault proxy.
-@Suite(.reservedServerSlots(1), .timeLimit(.minutes(3)))
+@Suite(.timeLimit(.minutes(3)))
 struct SignInIntegrationTests {
     /// The local clock is never consulted: with the server's `Date` two hours ahead of the Mac, the new
     /// tokens work and their schedule sits on the server's clock (half the 7-day lifetime after the shifted

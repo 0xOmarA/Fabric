@@ -18,7 +18,7 @@ import Testing
 ///
 /// Every wait is on the sheet's settling (its picture fetches are work it settles on) and the proxy's finished log; the
 /// fetches' 5 s run on a manual clock that never moves.
-@Suite(.reservedServerSlots(1))
+@Suite
 @MainActor
 struct ProviderPictureIntegrationTests {
     /// The variant whose tuwunel answers the legacy media reads.

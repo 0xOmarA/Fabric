@@ -114,14 +114,14 @@ enum EngineGateFailure: Error, Equatable {
 /// Takes the engine gate for a test function before its time limit starts.
 ///
 /// Swift Testing runs a test case's body, and every per-case trait scope, inside the case's `.timeLimit`; the scope
-/// it runs once per test function lies outside those limits (as `ReservedServerSlots` uses for server slots). The
-/// trait waits for the gate there and runs the function as a holder (`EngineTestGate.held`), so the wait behind a
-/// crash test that holds the gate exclusively never counts against the test's limit.
+/// it runs once per test function lies outside those limits. The trait waits for the gate there and runs the function
+/// as a holder (`EngineTestGate.held`), so the wait behind a crash test that holds the gate exclusively never counts
+/// against the test's limit.
 ///
-/// Every test that runs an `EngineFixture` scenario carries it, beside `reservedServerSlots`:
+/// Every test that runs an `EngineFixture` scenario carries it:
 ///
 /// ```swift
-/// @Test(.engineGate(.shared), .reservedServerSlots(1), .timeLimit(.minutes(4)))
+/// @Test(.engineGate(.shared), .timeLimit(.minutes(4)))
 /// func unencryptedLazySkeletonRoomNamesSendersOnDemand() async throws { ... }
 /// ```
 ///

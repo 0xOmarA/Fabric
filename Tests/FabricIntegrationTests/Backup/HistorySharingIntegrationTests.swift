@@ -21,7 +21,7 @@ struct HistorySharingIntegrationTests {
     /// reported, then imports exactly the three shareable sessions with provenance `historyBundle(alice)`.
     /// Level L1 (tuwunel media and to-device, nio's Olm and attachment cipher) and L3 (the bundle parsed from the
     /// spec text by the nio extension).
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(4)))
+    @Test(.timeLimit(.minutes(4)))
     func inviteeGetsSharedHistoryOnly() async throws {
         try await HistoryScenario.with { scenario in
             // Arrange

@@ -20,7 +20,7 @@ struct HealthSystemTests {
     /// 200 messages over two simulated days and then a grant: none of them appears and the next message posts with its
     /// sound. `presenterFailure`: adds fail for an hour, then recover: every decision of that hour still open is added
     /// passive and silent.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(8)), arguments: PermissionCase.allCases)
+    @Test(.timeLimit(.minutes(8)), arguments: PermissionCase.allCases)
     func missingPermissionStopsPostingInBothRolesAndIsVisible(permission: PermissionCase) async throws {
         try await SystemScenario.with { scenario in
             // Arrange
@@ -45,7 +45,7 @@ struct HealthSystemTests {
     /// `observing` blocked by the custody check: from then on no process owns the account (the app is gone, and the
     /// agent tries again only on an unlock), so nothing can place or post a message sent meanwhile, and the test looks
     /// at once instead of after a fixed wait.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(6)))
+    @Test(.timeLimit(.minutes(6)))
     func unavailableSealingKeyInTheAgentNeverWritesAndIsVisible() async throws {
         try await SystemScenario.with { scenario in
             // Arrange
@@ -88,7 +88,7 @@ struct HealthSystemTests {
     /// PN-S39: an account whose registry entry has no store (its directory removed while no host ran): the agent never
     /// creates a store or a device for it, makes no request with that device's token, and the account's health is
     /// degraded, with a notice.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(5)))
+    @Test(.timeLimit(.minutes(5)))
     func agentNeverCreatesAStoreOrADevice() async throws {
         try await SystemScenario.with { scenario in
             // Arrange
@@ -121,7 +121,7 @@ struct HealthSystemTests {
     /// stays observing, shows one `catchUpKeepsFailing` notice, and the proxy saw exactly three `/sync` requests from
     /// that position; an app (without the crash point) then syncs past it, and after it quits the agent owns again. Ten
     /// quick app launches and quits with no new events never block the agent.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(10)))
+    @Test(.timeLimit(.minutes(10)))
     func agentDyingOnOneCatchUpStopsAfterThreeAttemptsAndSaysSo() async throws {
         try await SystemScenario.with { scenario in
             // Arrange

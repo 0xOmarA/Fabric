@@ -18,7 +18,7 @@ import Testing
 /// Every wait is on the forms' own state changes, which the server's answers bring, and the sign-in sheet measures its
 /// reset probe's 5 s on a manual clock that never moves, so no step depends on how fast tuwunel answers; the runner's
 /// watchdog is the only hang guard (docs/TESTING.md 2).
-@Suite(.reservedServerSlots(1))
+@Suite
 @MainActor
 struct PasswordFormIntegrationTests {
     /// A weak password never leaves the form (no availability check, no registration request on the wire); a strong

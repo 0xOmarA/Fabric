@@ -23,7 +23,7 @@ struct LargeCatchUpReportTests {
     /// The agent provisions the large account and catches up until a fresh message is placed; its lifetime maximum
     /// footprint is read (target 40 MB). Then twenty times an app host launches while the agent owns and idles, and the
     /// time to the app's `owning` is taken (target p95 300 ms), the app quitting and the agent owning again in between.
-    @Test(.reservedServerSlots(1))
+    @Test
     func largeCatchUpFootprintAndHandoverReport() async throws {
         // Arrange
         let large = try await LargeAccount.prepare(suite: "system")

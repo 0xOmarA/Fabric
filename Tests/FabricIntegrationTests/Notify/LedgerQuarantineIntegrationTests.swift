@@ -18,7 +18,7 @@ struct LedgerQuarantineIntegrationTests {
     /// timeline limit of 10) and another's is not (3 events, the mention last). The ledger gives each quarantine gap
     /// its work, the fills run before any later batch for the room, and place every event the server sent, once, in
     /// `/messages` order; every placed event has exactly one candidate, and each mention notifies exactly once.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(6)))
+    @Test(.timeLimit(.minutes(6)))
     func quarantineGapFillBeforeNextBatchPlacesEveryEvent() async throws {
         try await LedgerHistoryFixture.with(suite: "w72-quarantine-fill") { fixture in
             // Arrange
@@ -72,7 +72,7 @@ struct LedgerQuarantineIntegrationTests {
     /// R3-INTEGRITY-03: the quarantined delta carries the `m.read` receipt of Alice's second device on Bob's last
     /// event, a mention; the residue applies it at once, so when the gap fill places the events, none is presented and
     /// the counts are zero.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(5)))
+    @Test(.timeLimit(.minutes(5)))
     func readElsewhereInsideQuarantinedDeltaNotNotified() async throws {
         try await LedgerHistoryFixture.with(suite: "w72-read-elsewhere") { fixture in
             // Arrange
@@ -103,7 +103,7 @@ struct LedgerQuarantineIntegrationTests {
     /// R3-INTEGRITY-04: a later limited batch coalesces with a quarantine gap while the gap's fill is queued, and in a
     /// second room while a page of the fill is in flight (the proxy holds its `/messages` answer). Each gap keeps its
     /// ID, its one work row keeps its intent, that one fill completes the room, and no work row is stranded.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(6)))
+    @Test(.timeLimit(.minutes(6)))
     func coalescingWhileGapFillQueuedOrInFlightKeepsOneFill() async throws {
         try await LedgerHistoryFixture.with(suite: "w72-coalescing") { fixture in
             // Arrange

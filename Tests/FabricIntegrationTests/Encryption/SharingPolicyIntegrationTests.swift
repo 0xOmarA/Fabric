@@ -22,7 +22,7 @@ struct SharingPolicyIntegrationTests {
     /// `m.room_key.withheld` notice with code `m.unverified` instead, which nio receives, and cannot decrypt the
     /// message (a device injected by a server gets nothing). Level L1 (tuwunel, nio; cross-signing by the EI
     /// extension, weaker oracle for the pin).
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(3)))
+    @Test(.timeLimit(.minutes(3)))
     func uncrossSignedDeviceOfVerifiedUserWithheld() async throws {
         try await EncryptionScenario.with { scenario in
             // Arrange
@@ -72,7 +72,7 @@ struct SharingPolicyIntegrationTests {
     /// with other, validly self-signed keys. Fabric keeps the first keys and marks the device; the next message
     /// rotates the session (the device that held the key no longer qualifies) and shares the new one with nobody:
     /// no room key goes out, and nio cannot decrypt the message. Level L1 (tuwunel, nio, proxy).
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(3)))
+    @Test(.timeLimit(.minutes(3)))
     func serverChangedDeviceKeysRefused() async throws {
         try await EncryptionScenario.with { scenario in
             // Arrange
@@ -117,7 +117,7 @@ struct SharingPolicyIntegrationTests {
     /// both go out in their order and nio decrypts them in that order (C69). Level L1 (tuwunel, nio; weaker
     /// oracle for the pins, which the test writes in place of the trust graph, and for the room lane's order,
     /// which the test keeps in place of DC's send kind).
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(3)))
+    @Test(.timeLimit(.minutes(3)))
     func blockedSendsQueueInOrderAndDeliverAfterAcknowledge() async throws {
         try await EncryptionScenario.with { scenario in
             // Arrange

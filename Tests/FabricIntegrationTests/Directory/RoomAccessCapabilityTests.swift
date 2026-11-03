@@ -26,7 +26,7 @@ import Testing
 /// builds. Nothing waits on a clock: a creation answers once its intent names the room, which the server made before it
 /// answered; a Room Settings write is followed to the sync echo of a new event at its state key, whatever it carries.
 @MainActor
-@Suite(.serialized, .scratchDirectory, .reservedServerSlots(1))
+@Suite(.serialized, .scratchDirectory)
 struct RoomAccessCapabilityTests {
     /// The `createRoom` body of a space named `name`.
     static func space(named name: String) -> JSONValue {

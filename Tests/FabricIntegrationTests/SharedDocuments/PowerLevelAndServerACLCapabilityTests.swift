@@ -26,7 +26,7 @@ import Testing
 /// is followed by Room Settings' own follower until the server took or refused it, and an edit that queued nothing ends
 /// the wait at once.
 @MainActor
-@Suite(.serialized, .scratchDirectory, .reservedServerSlots(1))
+@Suite(.serialized, .scratchDirectory)
 struct PowerLevelAndServerACLCapabilityTests {
     /// `levels` with `key` set to `value`, every member in key order, so it compares with the server's read-back
     /// whatever order the server wrote the members in.

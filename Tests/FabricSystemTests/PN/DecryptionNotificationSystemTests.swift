@@ -15,7 +15,7 @@ struct DecryptionNotificationSystemTests {
     /// PN-S37: the agent decrypts nio's first DM (an Olm session from nio's device now exists in the store); an app
     /// launches and owns; nio rotates its Megolm session, so the next DM's key comes over that Olm session, which the
     /// app decrypts from the agent's committed state without restarting: the DM is posted with its text by the app.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(5)))
+    @Test(.timeLimit(.minutes(5)))
     func newOwnerDecryptsAndNotifiesWithoutRestart() async throws {
         try await SystemScenario.with { scenario in
             // Arrange
@@ -47,7 +47,7 @@ struct DecryptionNotificationSystemTests {
     /// skewed an hour older): at wake the DM is notified as a placeholder or in the room's summary, with no "unable to
     /// decrypt" text; the rooms the badge counts are exactly the rooms with something shown (the DM); a key arriving
     /// later updates a placeholder in place (the same identifier, the text, silent).
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(8)))
+    @Test(.timeLimit(.minutes(8)))
     func overnightUndecryptableDMsAreNotifiedAtWake() async throws {
         try await SystemScenario.with { scenario in
             // Arrange

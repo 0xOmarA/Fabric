@@ -17,7 +17,7 @@ struct BreakerIntegrationTests {
     /// each batch's `failures`. The first ten minutes hold the three failures that open the breaker plus its
     /// growing probes; users of the live server are queried in every batch; when the `failures` entry is
     /// removed, the next probe closes the breaker and the users are queried again at the tracker's pace.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(5)))
+    @Test(.timeLimit(.minutes(5)))
     func deadRemoteServerYieldsAtMostTwoKeyQueriesPerTenMinutes() async throws {
         try await NetFixture.with(variant: InstanceVariant(suite: "net-breaker")) { fixture in
             // Arrange
@@ -54,7 +54,7 @@ struct BreakerIntegrationTests {
     /// negative cache answers meanwhile with backoffs of 1, 2, 4, 8, 16 and 32 minutes, though a view asks every
     /// 10 s. After a wake the server error is forgotten and the next view request reaches the server, which now
     /// answers (the image loads without reopening the room).
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(5)))
+    @Test(.timeLimit(.minutes(5)))
     func thumbnailAnswering500IsRequestedAtMostFiveTimesPerHour() async throws {
         try await NetFixture.with(variant: InstanceVariant(suite: "net-thumbnail")) { fixture in
             // Arrange

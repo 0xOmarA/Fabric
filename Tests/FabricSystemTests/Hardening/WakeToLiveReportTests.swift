@@ -24,7 +24,7 @@ struct WakeToLiveReportTests {
     /// p95 of the 20 messages' times from send to notification (budget 30 s) and the invite's lifetime left when it rang
     /// (budget at least 20 s). Asserted: all 20 are notified within 10 minutes, and the invite is presented as a ring or
     /// as a missed call.
-    @Test(.reservedServerSlots(1))
+    @Test
     func wakeToLiveLargeAccountReport() async throws {
         // Arrange
         let large = try await LargeAccount.prepare(suite: "system")

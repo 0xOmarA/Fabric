@@ -17,7 +17,7 @@ struct ServerTimeIntegrationTests {
     /// clock window of the test (tuwunel shares the machine's clock), never near the shifted event times the
     /// same responses carried. Level L1 (tuwunel through the fault proxy).
     @Test(
-        .reservedServerSlots(1), .timeLimit(.minutes(3)),
+        .timeLimit(.minutes(3)),
         .disabled(
             if: HarnessEnvironment.current.profileSweep.runs(.hostile),
             "its oracle reads every timeline item's timestamp as sent, and the hostile profile splices in items without one"))

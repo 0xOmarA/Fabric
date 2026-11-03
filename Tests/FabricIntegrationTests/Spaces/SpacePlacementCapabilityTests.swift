@@ -25,7 +25,7 @@ import Testing
 /// Every backend is the one `AccountSurface` hands the window (`admin.spacePlacement`, `forms.creator`). Nothing waits
 /// on a clock: an edit is followed to the arrival of a new event at its state key, whatever it carries.
 @MainActor
-@Suite(.serialized, .scratchDirectory, .reservedServerSlots(1))
+@Suite(.serialized, .scratchDirectory)
 struct SpacePlacementCapabilityTests {
     /// The account's server as a `via` lists it.
     static func ownVia(_ scenario: AppSurfaceScenario) -> JSONValue {

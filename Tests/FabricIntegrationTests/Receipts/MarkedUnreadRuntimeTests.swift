@@ -20,7 +20,7 @@ struct MarkedUnreadRuntimeTests {
     /// Marking a room unread and then read flips tuwunel's `m.marked_unread` from absent to `{"unread": true}` to
     /// `{"unread": false}`, one request from the first device each, and the second device's store shows each value
     /// once its sync delivered it.
-    @Test(.engineGate(.shared), .reservedServerSlots(1), .timeLimit(.minutes(4)))
+    @Test(.engineGate(.shared), .timeLimit(.minutes(4)))
     func markedUnreadPublishedThroughTheRuntimeFlipsOnServerAndReturnsThroughSync() async throws {
         try await RuntimeScenario.with(time: .system) { scenario in
             // Arrange

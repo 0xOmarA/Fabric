@@ -19,7 +19,7 @@ import Testing
 struct AccountReadsIntegrationTests {
     /// A pusher another client registered is listed with its application and device names; an account without any
     /// lists none.
-    @Test(.reservedServerSlots(1))
+    @Test
     func pusherBehavesAgainstTuwunel() async throws {
         try await DirectoryScenario.with(suite: "w122-pusher") { scenario in
             // Arrange
@@ -45,7 +45,7 @@ struct AccountReadsIntegrationTests {
 
     /// A pusher Bob registered is deleted by the removal intent's request (`"kind": null` with the app ID and push key
     /// the list gave), and the list is empty afterwards.
-    @Test(.reservedServerSlots(1))
+    @Test
     func pusherRemovalEmptiesTheListOnTuwunel() async throws {
         try await DirectoryScenario.with(suite: "w122-pusher-removal") { scenario in
             // Arrange
@@ -71,7 +71,7 @@ struct AccountReadsIntegrationTests {
 
     /// An OpenID token is minted for the account's own user with the server's name and a lifetime, and the server
     /// refuses one asked for another user (tuwunel answers 400 `M_INVALID_PARAM`).
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(3)))
+    @Test(.timeLimit(.minutes(3)))
     func openidBehavesAgainstTuwunel() async throws {
         try await DirectoryScenario.with(suite: "w122-openid") { scenario in
             // Arrange
@@ -95,7 +95,7 @@ struct AccountReadsIntegrationTests {
     /// A server that publishes no support contact answers `M_NOT_FOUND`, which stays typed. The harness cannot
     /// configure a support document, so the positive path is judged by the specification's own example in
     /// `DirectoryReaderTests` (the weaker oracle).
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(3)))
+    @Test(.timeLimit(.minutes(3)))
     func supportBehavesAgainstTuwunel() async throws {
         try await DirectoryScenario.with(suite: "w122-support") { scenario in
             // Arrange
@@ -115,7 +115,7 @@ struct AccountReadsIntegrationTests {
     /// undeclared protocol is `M_NOT_FOUND`. tuwunel does no namespace routing for the reverse lookups by third-party
     /// alias and user ID and answers them with empty lists whatever the bridges know (its `thirdparty.rs`), so their
     /// non-empty decoding is judged by the specification's examples in `DirectoryReaderTests` (the weaker oracle).
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(3)))
+    @Test(.timeLimit(.minutes(3)))
     func thirdPartyLookupBehavesAgainstTuwunel() async throws {
         try await BridgeFixture.with(suite: "w122-thirdparty") { scenario, bridge, registration in
             // Arrange
@@ -148,7 +148,7 @@ struct AccountReadsIntegrationTests {
     }
 
     /// A stored filter is named by the ID the server gives and read back as stored.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(3)))
+    @Test(.timeLimit(.minutes(3)))
     func filterBehavesAgainstTuwunel() async throws {
         try await DirectoryScenario.with(suite: "w122-filter") { scenario in
             // Arrange
@@ -166,7 +166,7 @@ struct AccountReadsIntegrationTests {
 
     /// An invitation by a third-party identifier is refused by tuwunel with `M_THREEPID_DENIED`, and the intent fails
     /// with that code instead of retrying.
-    @Test(.engineGate(.shared), .reservedServerSlots(1))
+    @Test(.engineGate(.shared))
     func thirdPartyMembershipBehavesAgainstTuwunel() async throws {
         try await EngineFixture.with(suite: "w122-3pid-invite") { fixture in
             // Arrange

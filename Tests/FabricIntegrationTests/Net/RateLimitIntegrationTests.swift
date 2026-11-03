@@ -20,7 +20,7 @@ struct RateLimitIntegrationTests {
     /// only them) for 20 s; after the pauses nothing is sent for 10 idle minutes (weaker scope: no sync engine
     /// runs here, so the idle check shows that pauses leave no retry loop behind; the long-poll part is DC's
     /// and W13.1's).
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(3)))
+    @Test(.timeLimit(.minutes(3)))
     func rateLimitPausesOperationAndHonoursRetryAfter() async throws {
         try await NetFixture.with(variant: InstanceVariant(suite: "net-ratelimit", media: .createRateLimited)) { fixture in
             // Arrange
@@ -85,7 +85,7 @@ struct RateLimitIntegrationTests {
     /// pause can only end when the test advances that clock, so a send held by it would never finish), and the join
     /// waits its 30 s. The clock, not a wall-clock second, is the oracle: the fault-matrix sweep found the one-second
     /// bound failing on a loaded machine (1.16 s) with nothing held.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(2)))
+    @Test(.timeLimit(.minutes(2)))
     func joinRateLimitDoesNotDelayMessageSends() async throws {
         try await NetFixture.with(variant: InstanceVariant(suite: "net-join")) { fixture in
             // Arrange

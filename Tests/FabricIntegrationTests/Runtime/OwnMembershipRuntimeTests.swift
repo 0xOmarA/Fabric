@@ -16,7 +16,7 @@ struct OwnMembershipRuntimeTests {
     /// Bob sends 25 messages, so the join reaches the runtime in a limited batch whose 20 events are all Bob's and
     /// whose state holds no member event of the user. The runtime reads the user's member event back once and the
     /// room becomes joined; without the read it would stay an invite.
-    @Test(.engineGate(.shared), .reservedServerSlots(1), .timeLimit(.minutes(4)))
+    @Test(.engineGate(.shared), .timeLimit(.minutes(4)))
     func joinMadeElsewhereBehindALazyServerIsReadBackAndJoined() async throws {
         try await RuntimeScenario.with(time: .system, proxyClock: .virtual) { scenario in
             // Arrange

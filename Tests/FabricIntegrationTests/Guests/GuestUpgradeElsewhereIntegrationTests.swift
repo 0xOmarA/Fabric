@@ -14,7 +14,7 @@ import Testing
 
 /// An upgrade the server answered for another user or another device (EI 1.36 step 3; DC 9.10 "carryHeld"), through the
 /// proxy's `upgrade_answer` emulation over tuwunel (weaker oracle: tuwunel cannot upgrade a guest, EI T7).
-@Suite(.serialized, .scratchDirectory, .reservedServerSlots(1), .timeLimit(.minutes(10)))
+@Suite(.serialized, .scratchDirectory, .timeLimit(.minutes(10)))
 struct GuestUpgradeElsewhereIntegrationTests {
     /// Answered for another user, the answer is added as a separate account and the guest is unchanged. Answered for
     /// another device, a new account becomes `active` in the compare-and-set that retires the guest `replacedAtUpgrade`,

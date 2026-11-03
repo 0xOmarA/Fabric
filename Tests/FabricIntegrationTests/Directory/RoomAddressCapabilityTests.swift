@@ -26,7 +26,7 @@ import Testing
 /// change is followed by Room Settings' own follower until the server took or refused it, and one that queued nothing
 /// ends the wait at once.
 @MainActor
-@Suite(.serialized, .scratchDirectory, .reservedServerSlots(1))
+@Suite(.serialized, .scratchDirectory)
 struct RoomAddressCapabilityTests {
     /// The alias `#local:<the account's server>`.
     static func alias(_ local: String, in scenario: AppSurfaceScenario) throws -> RoomAlias {

@@ -19,7 +19,7 @@ struct PeopleSearchIntegrationTests {
     /// knows her. Once the runtime's sync put Bob in the local people directory, a query matching both display names
     /// lists Bob first as found locally and in the directory, then Carol as found in the directory alone, without a
     /// server failure, after exactly one `POST /user_directory/search` the server answered.
-    @Test(.engineGate(.shared), .reservedServerSlots(1), .timeLimit(.minutes(3)))
+    @Test(.engineGate(.shared), .timeLimit(.minutes(3)))
     func localMemberAndDirectoryOnlyUserAreMergedAndLabelled() async throws {
         try await RuntimeScenario.with(time: .system) { scenario in
             // Arrange

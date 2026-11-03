@@ -20,7 +20,7 @@ struct BackupSendIntegrationTests {
     /// decrypts it, while the upload request is still outstanding and nothing is recorded as backed up.
     /// Counts and data only: the send completing while the upload cannot finish is the property. Level L1
     /// (tuwunel, nio).
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(3)))
+    @Test(.timeLimit(.minutes(3)))
     func uploadDoesNotDelaySends() async throws {
         try await EncryptionScenario.with { scenario in
             // Arrange

@@ -26,7 +26,7 @@ struct PresenceRuntimeTests {
     /// Choosing `unavailable` once the account's sync settled sends exactly one presence `PUT` with the account's own
     /// token, answered 200, leaves no live `sync.presence` intent behind, and tuwunel then reports the user
     /// `unavailable`.
-    @Test(.engineGate(.shared), .reservedServerSlots(1), .timeLimit(.minutes(4)))
+    @Test(.engineGate(.shared), .timeLimit(.minutes(4)))
     func chosenPresenceSubmittedToTheRuntimeIsPutToTuwunel() async throws {
         try await RuntimeScenario.with(time: .system) { scenario in
             // Arrange

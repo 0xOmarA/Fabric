@@ -15,7 +15,7 @@ import Testing
 /// installed in place and a data job run within the footprint budget.
 ///
 /// The `gui` suite runs them (`scripts/test.sh gui --opt-in`, the owner at the Mac); everywhere else they are skipped.
-@Suite(.scratchDirectory, .serialized, .reservedServerSlots(1), .timeLimit(.minutes(60)), .enabled(if: GuiSuite.isOptedIn))
+@Suite(.scratchDirectory, .serialized, .timeLimit(.minutes(60)), .enabled(if: GuiSuite.isOptedIn))
 struct AgentBundleGuiTests {
     /// PN-P7 `headlessRoleFootprintStaysSmall` with ES-S6's additions: idle the agent's footprint stays under 25 MB and
     /// under 40 MB after a 10,000-event catch-up, the dirty memory of WebRTC and the UI frameworks it maps but never uses

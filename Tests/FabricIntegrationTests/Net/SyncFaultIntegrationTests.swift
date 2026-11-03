@@ -14,7 +14,7 @@ struct SyncFaultIntegrationTests {
     /// JSON: the coordinator reports `serverUnavailable(503)`, `rateLimited(1 s)` (pausing the next poll for
     /// that second) and a body the sync engine cannot parse; the policy retries each; the fourth poll returns
     /// the message alice sent meanwhile.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(2)))
+    @Test(.timeLimit(.minutes(2)))
     func errorSequence503HtmlRateLimitMalformedJsonKeepsSyncing() async throws {
         try await NetFixture.with(variant: InstanceVariant(suite: "net-errors")) { fixture in
             // Arrange

@@ -16,7 +16,7 @@ struct SyncEngineIslandTests {
     /// becomes an island with more than ten unknown predecessors; once the response is released, the island is spliced
     /// into main at the live end: every message is in main exactly once, in tuwunel's order, no island is left, and no
     /// two neighbouring events of main skip a server event without a gap between them (no gapless hole).
-    @Test(.engineGate(.shared), .reservedServerSlots(1), .timeLimit(.minutes(4)))
+    @Test(.engineGate(.shared), .timeLimit(.minutes(4)))
     func heldSyncPermalinkIslandIsSplicedIntoMain() async throws {
         try await EngineFixture.with(suite: "w61-island") { fixture in
             // Arrange

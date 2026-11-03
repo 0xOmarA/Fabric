@@ -19,7 +19,7 @@ struct AccountOperationIntegrationTests {
     /// flow; the intent parks with the challenge in its payload, the process is killed, and in the next process
     /// the sheet answers from the stored challenge. The new owner resends with the same UIA session and tuwunel
     /// publishes the new master key (A10; the full 13-step reset journal is W8.2's).
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(2)))
+    @Test(.timeLimit(.minutes(2)))
     func crossSigningResetKilledAfterUia401ResumesToCompletion() async throws {
         try await AccountOperationHarness.with { harness in
             // Arrange
@@ -54,7 +54,7 @@ struct AccountOperationIntegrationTests {
     /// right one deletes alice's second device, which the deletion's read-back of `GET /devices` confirms, and
     /// tuwunel no longer accepts that device's token. The request reaches the operation through ES's
     /// `edge.deviceManagement` command.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(2)))
+    @Test(.timeLimit(.minutes(2)))
     func wrongPasswordRepromptsThenDeviceDeletionIsReadBack() async throws {
         try await AccountOperationHarness.with { harness in
             // Arrange
@@ -84,7 +84,7 @@ struct AccountOperationIntegrationTests {
 
     /// Token-only edits run in the account-security lane in the order the user made them: two display-name edits
     /// end with the second one on the server, and a device rename shows in `GET /devices`; none of them parks.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(2)))
+    @Test(.timeLimit(.minutes(2)))
     func profileEditsAndRenameApplyInOrder() async throws {
         try await AccountOperationHarness.with { harness in
             // Arrange
@@ -111,7 +111,7 @@ struct AccountOperationIntegrationTests {
     /// A password change behind UIA keeps the other sessions (`logout_devices: false`, EI 3.1): afterwards the new
     /// password signs in, the old one does not, and both Fabric's own token and a second device alice signed in before
     /// the change still work. Each run of the engine waits on the store's commits, never on a clock.
-    @Test(.reservedServerSlots(1))
+    @Test
     func passwordChangeKeepsOtherSessions() async throws {
         try await AccountOperationHarness.with { harness in
             // Arrange
@@ -140,7 +140,7 @@ struct AccountOperationIntegrationTests {
     /// device ID, so the session is unattributed). Bob, who is no administrator, gets the typed `M_FORBIDDEN` from the reads and from
     /// the operation's request, which his facts claim `m.account_moderation` grants so that it reaches tuwunel (the
     /// operator's operations read tuwunel's own capabilities, which grant it both actions).
-    @Test(.reservedServerSlots(1))
+    @Test
     func adminBehavesAgainstTuwunel() async throws {
         try await AccountOperationHarness.with(owner: .serverOperator) { harness in
             // Arrange
@@ -189,7 +189,7 @@ struct AccountOperationIntegrationTests {
 
     /// One device of the Sessions view (`GET /devices/{deviceId}`): after a rename through `edge.deviceManagement`
     /// the read shows the new name, and a device tuwunel does not know is the typed `M_NOT_FOUND`.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(2)))
+    @Test(.timeLimit(.minutes(2)))
     func deviceReadShowsTheRenameAndAnUnknownDeviceIsNotFound() async throws {
         try await AccountOperationHarness.with { harness in
             // Arrange
@@ -220,7 +220,7 @@ struct AccountOperationIntegrationTests {
     /// with the address in its body. tuwunel itself lists `m.3pid_changes: false`, which withholds both operations
     /// before they are sent (EI 1.34), so the proxy answers `/capabilities` as a server that allows contact changes
     /// for the operations to reach tuwunel's endpoints.
-    @Test(.reservedServerSlots(1))
+    @Test
     func contactsListTokenRequestsAddAndDeleteAgainstTuwunel() async throws {
         try await AccountOperationHarness.with { harness in
             // Arrange
@@ -267,7 +267,7 @@ struct AccountOperationIntegrationTests {
 
     /// tuwunel does not serve binding or unbinding (ES 3.1 tuwunel ✗): both requests reach it through
     /// `edge.threePid` and end with the typed `M_UNRECOGNIZED` the intent records.
-    @Test(.reservedServerSlots(1))
+    @Test
     func bindAndUnbindAreRefusedAsUnrecognizedByTuwunel() async throws {
         try await AccountOperationHarness.with { harness in
             // Arrange
@@ -295,7 +295,7 @@ struct AccountOperationIntegrationTests {
     /// "Forgot password" against tuwunel (`password_management.yaml`): the email token request is served but
     /// tuwunel sends no mail, so it answers the typed `M_THREEPID_DENIED`; the phone token request has no route
     /// (ES 3.1 tuwunel ✗) and is the typed `M_UNRECOGNIZED` 404. Neither carries a token.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(2)))
+    @Test(.timeLimit(.minutes(2)))
     func passwordResetTokenRequestsAnswerTypedErrorsFromTuwunel() async throws {
         try await AccountOperationHarness.with { harness in
             // Arrange

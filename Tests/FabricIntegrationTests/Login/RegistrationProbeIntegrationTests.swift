@@ -16,7 +16,7 @@ import Testing
 /// Every wait is on the sheet's own state changes or the proxy's parked requests (docs/TESTING.md 2, "Waiting"); the
 /// sheet measures the probes' 5 s on a manual clock that never moves, so the page waits for the probes' real answers
 /// however slowly tuwunel gives them.
-@Suite(.reservedServerSlots(1))
+@Suite
 @MainActor
 struct RegistrationProbeIntegrationTests {
     /// The path of the registration endpoint.

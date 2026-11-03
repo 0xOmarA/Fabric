@@ -18,7 +18,7 @@ import Testing
 /// Nothing here waits on a clock: each wait follows the preview model's own observation callbacks, and a wait ends on
 /// either outcome (a shown preview or a failure), so a regression fails instead of waiting.
 @MainActor
-@Suite(.serialized, .scratchDirectory, .reservedServerSlots(1))
+@Suite(.serialized, .scratchDirectory)
 struct LinkPreviewIntegrationTests {
     /// Alice creates a public room. Bob follows Fabric's own link to it, which names the server in `via`: the link reads
     /// as not joined with that server, the composed preview shows the room's name, member count and a join, and the

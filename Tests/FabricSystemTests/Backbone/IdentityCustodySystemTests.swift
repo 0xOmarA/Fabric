@@ -15,7 +15,7 @@ struct IdentityCustodySystemTests {
     /// advances the custody watermark mirrored into the shared keychain; the copy is restored in the same boot session.
     /// The next agent's custody check finds the store behind the mirror and retires the account: the registry shows it
     /// retired, and the proxy sees no send, no to-device message and no key upload after the restore.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(5)))
+    @Test(.timeLimit(.minutes(5)))
     func sameBootDirectoryRestoreIsRetiredBeforeAnyOutboundUseSystem() async throws {
         try await SystemScenario.with { scenario in
             // Arrange
@@ -71,7 +71,7 @@ struct IdentityCustodySystemTests {
     /// retires the account without creating one (the agent never creates stores), so the proxy sees no key upload for
     /// the old device; a new sign-in gets a new device ID and publishes that device's keys; once the test removes the
     /// old device at the server through a scripted password UIA, nio's key query no longer lists it.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(4)))
+    @Test(.timeLimit(.minutes(4)))
     func deletedStoreNeverReusesDeviceIdentity() async throws {
         try await SystemScenario.with { scenario in
             // Arrange

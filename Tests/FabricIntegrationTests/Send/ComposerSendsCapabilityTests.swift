@@ -21,7 +21,7 @@ import Testing
 /// Nothing waits on a clock: each wait is for the account's next commit (`CommitWait`), until the store holds what the
 /// next step needs (the room, a sent item's event ID, the remote echo placed in the thread's order).
 @MainActor
-@Suite(.serialized, .scratchDirectory, .reservedServerSlots(1))
+@Suite(.serialized, .scratchDirectory)
 struct ComposerSendsCapabilityTests {
     /// Two messages typed into a thread's composer: the second's fallback names the first, read from the thread's order
     /// once the first's remote echo arrived, not the root.

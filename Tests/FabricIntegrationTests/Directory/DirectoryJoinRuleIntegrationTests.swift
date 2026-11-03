@@ -27,7 +27,7 @@ import Testing
 /// directory is read once, as tuwunel publishes the room before `createRoom` answers; and the store is read once, after the
 /// answer that already saw the membership there.
 @MainActor
-@Suite(.serialized, .scratchDirectory, .reservedServerSlots(1), .timeLimit(.minutes(1)))
+@Suite(.serialized, .scratchDirectory, .timeLimit(.minutes(1)))
 struct DirectoryJoinRuleIntegrationTests {
     /// Alice publishes a `knock` room in the directory. Bob finds it through the production directory backend, whose
     /// row says knock, and joins it with a message: the server is sent one `POST /knock/{roomId}` and no join, Bob's

@@ -24,7 +24,7 @@ import Testing
 /// or the intent's end whatever the capabilities answer, so a wrong answer fails an assertion instead of hanging a
 /// wait. No step polls or keeps a deadline; the runner's watchdog is the only hang guard.
 @MainActor
-@Suite(.serialized, .scratchDirectory, .reservedServerSlots(1))
+@Suite(.serialized, .scratchDirectory)
 struct RoomCapabilitiesIntegrationTests {
     /// Alice creates a version 12 and a version 10 room listing a moderator at 50 and invites Bob and Carol, who join.
     /// Bob's live read, once his store holds the rooms, says he may send but not kick, ban or remove others' messages.

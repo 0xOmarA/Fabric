@@ -14,7 +14,7 @@ import Testing
 /// Focused windows, jump to date and a thread's first open against tuwunel (DC 7.5, 8.5, 9.9): Bob (nio) writes the
 /// room's history, Alice's limited sync leaves it outside her store, and the production `TimelineModel` over the owner's
 /// pagination controller asks tuwunel for it. The oracle is what tuwunel accepted from Bob.
-@Suite(.serialized, .scratchDirectory, .reservedServerSlots(1))
+@Suite(.serialized, .scratchDirectory)
 struct FocusIntegrationTests {
     /// A link to an event tuwunel does not have: the timeline's focus state says not found.
     @Test func permalinkToUnknownEventReportsNotFound() async throws {

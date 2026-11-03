@@ -12,7 +12,7 @@ import Testing
 struct HandoverBudgetTests {
     /// BB-A2's budget: when the owning app is killed, the agent, standing by on `app.lock`, acquires within a second of
     /// the kill with the next generation (the kernel releases both locks at the app's death).
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(3)))
+    @Test(.timeLimit(.minutes(3)))
     func killedOwnerIsReplacedWithinOneSecond() async throws {
         try await SystemScenario.with { scenario in
             // Arrange

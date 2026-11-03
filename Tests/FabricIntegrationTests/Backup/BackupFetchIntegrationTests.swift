@@ -16,7 +16,7 @@ struct BackupFetchIntegrationTests {
     /// stores it with provenance `backup(version)`; a fetch of a session the backup does not hold is reported as
     /// awaiting the backup only while it is outstanding, and as `noUsableBackup` (so a key request may follow)
     /// once the server answered `M_NOT_FOUND`. Level L1 (tuwunel) and L2 (vodozemac made the session).
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(3)))
+    @Test(.timeLimit(.minutes(3)))
     func fetchStoresBackedUpSessionAndSettlesAbsentOne() async throws {
         try await BackupScenario.with { scenario in
             // Arrange

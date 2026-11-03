@@ -19,7 +19,7 @@ struct DeviceBootstrapIntegrationTests {
     /// launch the checklist, evaluated again, finds the same upload intent still driving `deviceKeysPublished`
     /// (no second upload is queued), the new owner's engine sends the same bytes, tuwunel lists the device with
     /// identical keys, and the next evaluation marks the item done.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(2)))
+    @Test(.timeLimit(.minutes(2)))
     func firstKeysUpload500ThenKilledStillUploads() async throws {
         try await E2EEScenario.with { scenario in
             // Arrange

@@ -14,7 +14,7 @@ import Testing
 struct SummaryGateIntegrationTests {
     /// Advertising v1.14 plus `im.nheko.summary`, the reader sends one request to MSC3266's unstable path and none to
     /// `/v1/room_summary`, and reads the room from the answer; advertising v1.15, it sends the stable request only.
-    @Test(.reservedServerSlots(1))
+    @Test
     func unstableSummaryUsesTheUnstablePath() async throws {
         try await DirectoryScenario.with(suite: "ag-links-summary-gate") { scenario in
             try await withProxy(for: scenario.instance, clock: .virtual) { proxy in

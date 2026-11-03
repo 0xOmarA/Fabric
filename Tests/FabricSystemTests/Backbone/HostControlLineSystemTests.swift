@@ -15,7 +15,7 @@ import Testing
 struct HostControlLineSystemTests {
     /// `provision` with the login answer's refresh token, lifetime and `Date`: the credentials row keeps the refresh
     /// token and schedules the proactive refresh at half the lifetime from the issue instant (EI 1.10).
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(3)))
+    @Test(.timeLimit(.minutes(3)))
     func provisionWithRefreshTokenSchedulesTheRefreshAtHalfLife() async throws {
         try await SystemScenario.with { scenario in
             // Arrange
@@ -45,7 +45,7 @@ struct HostControlLineSystemTests {
     /// lists it no more. The journal deletes the directory in `wipingLocal` and removes the registry row only after its
     /// `serverLogout` step, so the test waits for each of the two ends on its own instead of reading the registry once
     /// the directory is gone.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(3)))
+    @Test(.timeLimit(.minutes(3)))
     func logoutLineRunsTheJournalToTheWipe() async throws {
         try await SystemScenario.with { scenario in
             // Arrange
@@ -71,7 +71,7 @@ struct HostControlLineSystemTests {
 
     /// `notificationSettings` `deviceDelivery`: off and on again write the account's local preference row (PN 1.12) and
     /// never a push rule.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(3)))
+    @Test(.timeLimit(.minutes(3)))
     func deviceDeliveryLineWritesOnlyTheLocalPreference() async throws {
         try await SystemScenario.with { scenario in
             // Arrange
@@ -96,7 +96,7 @@ struct HostControlLineSystemTests {
 
     /// `notificationSettings` `backgroundDelivery` off (PN 1.2.4): an agent host started while it is off is dormant and
     /// owns nothing, and once the app switches it on again and quits, that agent owns.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(3)))
+    @Test(.timeLimit(.minutes(3)))
     func agentStartedWhileBackgroundDeliveryIsOffStaysDormantUntilItIsOn() async throws {
         try await SystemScenario.with { scenario in
             // Arrange
@@ -123,7 +123,7 @@ struct HostControlLineSystemTests {
 
     /// `notificationSettings` `backgroundDelivery` off while an agent host runs: the agent reports `dormant` and exits,
     /// as the agent whose job the app unregisters ends (F-PN4).
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(3)))
+    @Test(.timeLimit(.minutes(3)))
     func backgroundDeliveryOffEndsARunningAgentHost() async throws {
         try await SystemScenario.with { scenario in
             // Arrange
@@ -149,7 +149,7 @@ struct HostControlLineSystemTests {
     /// commits once while the app waits for it (it imports a command submitted through it): an agent that yielded at
     /// that commit would end its ownership before the escalation. Its network is gone first (`quietOwner`), so nothing
     /// it sends can answer.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(3)))
+    @Test(.timeLimit(.minutes(3)))
     func ignoredYieldRequestsEndOnlyAtTheEscalation() async throws {
         try await SystemScenario.with { scenario in
             // Arrange
@@ -178,7 +178,7 @@ struct HostControlLineSystemTests {
 
     /// `presenterFailure`: while adds fail as `unavailable` a message is decided but nothing reaches the shared center
     /// (the host reports `addFailed`); once cleared with `none`, the retried pass posts it.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(4)))
+    @Test(.timeLimit(.minutes(4)))
     func presenterFailureFailsEveryAddUntilCleared() async throws {
         try await SystemScenario.with { scenario in
             // Arrange
@@ -209,7 +209,7 @@ struct HostControlLineSystemTests {
     /// `reconciler`: while every add fails, the owner's reconciler retries a decided message and the line answers
     /// `working` (a retry is a pass due on the host clock, so no change made then is safe from it); once adds succeed
     /// and the retried pass posted the message, the line answers `settled` with the safety pass ahead (PN 4.4).
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(4)))
+    @Test(.timeLimit(.minutes(4)))
     func reconcilerLineIsWorkingWhileAPassRetriesAndSettledOnceItPosted() async throws {
         try await SystemScenario.with { scenario in
             // Arrange
@@ -241,7 +241,7 @@ struct HostControlLineSystemTests {
 
     /// `repair`: DC's `sync.repairRoom` runs for the room, which re-reads its state at the server (a `/state` request
     /// for that room after the line).
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(3)))
+    @Test(.timeLimit(.minutes(3)))
     func repairLineRunsTheRoomRepair() async throws {
         try await SystemScenario.with { scenario in
             // Arrange
@@ -266,7 +266,7 @@ struct HostControlLineSystemTests {
 
     /// `paginate`: in a muted room (no notification gap fill, PN-S48) a gappy batch leaves a gap at the live end; one
     /// scroll pages it and places the messages behind it.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(4)))
+    @Test(.timeLimit(.minutes(4)))
     func paginateLineFillsTheVisibleGap() async throws {
         try await SystemScenario.with { scenario in
             // Arrange
@@ -298,7 +298,7 @@ struct HostControlLineSystemTests {
 
     /// `prune` at retention zero: the presented row of a notification the user dismissed (terminal, PN 1.7.1) is
     /// deleted, while the delivered one stays.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(4)))
+    @Test(.timeLimit(.minutes(4)))
     func pruneLineDeletesTerminalRowsAtLoweredRetention() async throws {
         try await SystemScenario.with { scenario in
             // Arrange
@@ -333,7 +333,7 @@ struct HostControlLineSystemTests {
     /// `identity`: once the owner's silent bootstrap (EI 1.12's `crossSigningReady` item) published the identity,
     /// `setupRecovery` runs in the owner and answers the new key, the key a host started later answers for `status`;
     /// that key is the server's default key and holds the cross-signing secrets (EI's checker).
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(4)))
+    @Test(.timeLimit(.minutes(4)))
     func identityLineSetsUpRecoveryAndAnswersTheNotedKeyAfterARestart() async throws {
         try await SystemScenario.with { scenario in
             // Arrange

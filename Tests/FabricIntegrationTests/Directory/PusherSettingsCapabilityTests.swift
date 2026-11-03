@@ -16,7 +16,7 @@ import Testing
 /// Nothing waits on a clock: the removal is known to be done once the account's store shows its intent succeeded,
 /// read after each of the account's commits (`CommitWait`).
 @MainActor
-@Suite(.serialized, .scratchDirectory, .reservedServerSlots(1))
+@Suite(.serialized, .scratchDirectory)
 struct PusherSettingsCapabilityTests {
     /// A pusher another client registered is listed by the surface with its app and device names, and its removal,
     /// recorded through the surface as the Remove button does, deletes it on the server: the next list is empty.
