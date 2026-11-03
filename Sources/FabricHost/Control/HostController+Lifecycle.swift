@@ -70,7 +70,27 @@ extension HostController {
             } catch {
                 throw .hostFailure("the background-delivery preference could not be written: \(error)")
             }
+        case .agentAccess(let preference):
+            guard case .app = environment.options.role else {
+                throw .hostFailure("only the app writes the agent access preference")
+            }
+            do throws(StoreFailure) {
+                try await environment.preferences.setAgentAccess(preference)
+            } catch {
+                throw .hostFailure("the agent access preference could not be written: \(error)")
+            }
         }
+        return [:]
+    }
+
+    /// Test-only (agent access 17.3): replaces the accounts agent work demands with `accounts`, which an agent host
+    /// serving on demand then owns, silently, as `AccessDemand` makes the agent do; an empty list ends every demand
+    /// (each account lingers 120 s of the host's clock).
+    func setAccessDemand(_ arguments: JSONView) throws(ControlFailure) -> JSONValue {
+        guard case .agent = environment.options.role else {
+            throw .hostFailure("setAccessDemand drives an agent host's standing")
+        }
+        demand.set(Set(try arguments.required([AccountKey].self, "accounts", of: "setAccessDemand")))
         return [:]
     }
 
@@ -106,19 +126,24 @@ private enum SettingsChange {
     case deviceDelivery(AccountKey, DeviceDelivery)
     /// Background delivery on this Mac.
     case backgroundDelivery(BackgroundDeliveryPreference)
+    /// Agent access on this Mac (agent access 2.3).
+    case agentAccess(AgentAccessPreference)
 
-    /// The change of `arguments`: exactly one of `deviceDelivery` (with `account`) and `backgroundDelivery`.
+    /// The change of `arguments`: exactly one of `deviceDelivery` (with `account`), `backgroundDelivery` and `agentAccess`.
     init(_ arguments: JSONView) throws(ControlFailure) {
         let device = try arguments.optional(String.self, "deviceDelivery", of: "notificationSettings")
         let background = try arguments.optional(String.self, "backgroundDelivery", of: "notificationSettings")
-        switch (device, background) {
-        case (.some(let text), .none):
+        let access = try arguments.optional(String.self, "agentAccess", of: "notificationSettings")
+        switch (device, background, access) {
+        case (.some(let text), .none, .none):
             self = .deviceDelivery(
                 try arguments.required(AccountKey.self, "account", of: "notificationSettings"), try Self.switched(text, on: .on, off: .off))
-        case (.none, .some(let text)):
+        case (.none, .some(let text), .none):
             self = .backgroundDelivery(try Self.switched(text, on: .on, off: .off))
-        case (.some, .some), (.none, .none):
-            throw .badRequest("notificationSettings changes exactly one of deviceDelivery and backgroundDelivery")
+        case (.none, .none, .some(let text)):
+            self = .agentAccess(try Self.switched(text, on: .on, off: .off))
+        default:
+            throw .badRequest("notificationSettings changes exactly one of deviceDelivery, backgroundDelivery and agentAccess")
         }
     }
 

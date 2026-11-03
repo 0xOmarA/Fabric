@@ -56,12 +56,14 @@ struct ComposedHost {
     /// host's activity, as `HostProcess` runs it.
     func running() async throws -> RunningHost {
         let runtime = try ProcessRuntime(environment: environment.runtime, agentStatus: environment.agentStatus, logouts: environment.logouts)
+        let access = ProcessAccess(initial: runtime)
+        await access.switchTo(ProcessAccess.Episode(runtime: runtime))
         let surface = await HostSurface(
-            routing: .ui(HostNavigation(output: HostOutput(sink: lines))), accounts: runtime.accounts, role: environment.options.role,
+            routing: .ui(HostNavigation(output: HostOutput(sink: lines))), accounts: access, role: environment.options.role,
             idle: environment.idle, time: environment.time.source, output: HostOutput(sink: lines))
         let controller = HostController(
             environment: environment, runtime: runtime, output: HostOutput(sink: lines), surface: surface, quit: { await runtime.quit(.terminating) },
-            start: {})
+            start: {}, demand: HostDemand(), standing: nil)
         let task = environment.time.source.activity.root("test.host.runtime") { await runtime.run() }
         return RunningHost(controller: controller, runtime: runtime, task: task, lines: lines, time: environment.time)
     }

@@ -2,6 +2,7 @@ package import FabricAPI
 package import FabricAccount
 package import FabricCore
 package import FabricE2EE
+package import FabricNotify
 package import FabricRichText
 package import FabricStore
 package import FabricSync
@@ -59,6 +60,12 @@ package struct AccountContext: Sendable {
     package let registrations: RegistrationRelease
     /// The data migrations the owner registers as jobs (`current` outside suite bundles and tests).
     package let migrations: DataMigrationSet
+    /// How the owner posts the ledger's notices (agent access 2.4): the coordinator's plan at the acquisition.
+    package private(set) var posting = PostingProfile.standard
+    /// Agent access's arrival journal of the account (agent access 8.2): written by the ledger's pass, EI's to-device
+    /// ingest and its own projection while its switch says the account has a grant, which the owner reads through
+    /// `AgentGrantPresence` (no grant store before agent access's grants exist, so it starts off).
+    package let arrivals: ArrivalJournal
 
     /// The context of `account` in a process of `role`, whose restriction watch starts from the registry's `lock`.
     package init(account: RegisteredAccount, role: RuntimeRole, environment: RuntimeEnvironment, lock: StoredLock = .unlocked) {
@@ -70,6 +77,7 @@ package struct AccountContext: Sendable {
         let clock = ObservedHomeserverClock(continuous: environment.time.continuous)
         let estimate = ServerClockEstimate(time: environment.time)
         homeserverClock = clock
+        arrivals = ArrivalJournal(recording: ArrivalRecording(.off), clock: clock)
         self.estimate = estimate
         let restrictions = AccountRestrictionWatch(account: account.key, reports: environment.restrictions, stored: lock)
         self.restrictions = restrictions
@@ -103,6 +111,14 @@ package struct AccountContext: Sendable {
     package func reading(_ row: RegisteredAccount) -> AccountContext {
         var copy = self
         copy.account = row
+        return copy
+    }
+
+    /// The same context for `row` read under the lock, composed to post with `posting` (agent access 2.4): the
+    /// coordinator's plan at the acquisition decides it.
+    package func reading(_ row: RegisteredAccount, posting: PostingProfile) -> AccountContext {
+        var copy = reading(row)
+        copy.posting = posting
         return copy
     }
 

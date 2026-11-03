@@ -100,7 +100,7 @@ package enum AttachmentCipher {
     private static let chunksName = CensusName("crypto.attachmentChunks")
 
     /// Consecutive ranges of at most `chunkSize` bytes covering `0..<byteCount`.
-    private static func ranges(of byteCount: Int, chunkSize: Int) -> [Range<Int>] {
+    static func ranges(of byteCount: Int, chunkSize: Int) -> [Range<Int>] {
         let size = max(chunkSize, 1)
         return stride(from: 0, to: byteCount, by: size).map { $0..<min($0 + size, byteCount) }
     }

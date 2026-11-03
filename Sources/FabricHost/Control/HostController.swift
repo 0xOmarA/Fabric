@@ -35,7 +35,8 @@ internal import Foundation
 /// | `quit` | | yields every account and exits once every lease ended |
 /// | `start` | | starts a runtime held by `--runtime held` |
 /// | `logout` | `account` | the user confirms "Sign out": the account enters the logout journal |
-/// | `notificationSettings` | `account` and `deviceDelivery`, or `backgroundDelivery` | "Notifications on this Mac" (owner), or background delivery (app) |
+/// | `notificationSettings` | `account` and `deviceDelivery`, or `backgroundDelivery`, or `agentAccess` | "Notifications on this Mac" (owner), or background delivery or agent access (app) |
+/// | `setAccessDemand` | `accounts` | test-only: the accounts agent work demands, which an agent host serving on demand owns (agent access 2.4, 17.3) |
 /// | `presenterFailure` | `adds` | this host's notification center fails every later add (`unavailable`, `refused`) or none |
 /// | `identity` | `account`, `operation`, `password` | an identity operation of EI 1.28, answered when it ended (owner) |
 /// | `repair` | `account`, `room` | the user's "Repair room" (DC's `sync.repairRoom` command) |
@@ -58,6 +59,10 @@ struct HostController: Sendable {
     let quit: @Sendable () async -> Void
     /// Starts a held runtime.
     let start: @Sendable () -> Void
+    /// The accounts `setAccessDemand` names, which an agent host's standing owns on demand (agent access 17.3).
+    let demand: HostDemand
+    /// The agent host's standing, whose last plan the `servingPlan` probe reads; absent in an app host.
+    let standing: HostStanding?
 
     /// Handles one line: parses it, carries it out, writes its answer.
     func handle(line: String) async {
@@ -143,6 +148,7 @@ struct HostController: Sendable {
         case "exportKeys": return try await exportKeys(arguments)
         case "importKeys": return try await importKeys(arguments)
         case "logCanary": return try logCanary(arguments)
+        case "setAccessDemand": return try setAccessDemand(arguments)
         default: throw .unknownCommand(request.command)
         }
     }

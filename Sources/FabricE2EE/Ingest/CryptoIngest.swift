@@ -43,6 +43,8 @@ package struct CryptoIngest: Sendable {
 
     /// Whether `m.key_backup` sets the backup preference (`applyAccountData`).
     let keyBackup: KeyBackupPreferenceIngest
+    /// Where every to-device event outside the key-material list is recorded (agent access 8.2's journal).
+    let arrivals: any ToDeviceArrivalSink
 
     /// Ingest for `device`, creating intents through `creator` (whose registry also holds `RequestKeyKind`),
     /// reading other subsystems through `sources`, and handing the event types of `consumers` to them (the first
@@ -57,9 +59,10 @@ package struct CryptoIngest: Sendable {
     /// Ingest as above that applies `m.key_backup` as `keyBackup` says (a member owner's composition).
     package init(
         device: OwnDevice, creator: IntentCreator, sources: DecryptionSources, consumers: [any ToDeviceConsumer],
-        keyBackup: KeyBackupPreferenceIngest
+        keyBackup: KeyBackupPreferenceIngest, arrivals: any ToDeviceArrivalSink = NoToDeviceArrivals()
     ) {
         self.keyBackup = keyBackup
+        self.arrivals = arrivals
         self.device = device
         tracker = DeviceTracker(creator: creator)
         keys = KeyMaintenance(creator: creator)
