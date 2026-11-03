@@ -428,6 +428,12 @@ struct CommandWorld {
     let demand: AccessDemand
     /// The demanded sets published.
     let demandSink = RecordingDemandSink()
+    /// The Fabric-side steps' doubles.
+    let steps: StepDoubles
+    /// Step 11's doubles.
+    let files: FileDoubles
+    /// The confirmations of this world's agent start.
+    let confirmations: ConfirmationLedger
 
     /// A world on `time`.
     init(time: ManualTimeSource = ManualTimeSource()) {
@@ -438,21 +444,30 @@ struct CommandWorld {
         index = MemoryIndex(trace: trace)
         limiter = AccessRateLimiter(time: time.timeSource)
         demand = AccessDemand(time: time.timeSource, operations: MemoryDemandOperations(), sink: demandSink)
+        steps = StepDoubles(trace: trace)
+        files = FileDoubles(trace: trace)
+        confirmations = ConfirmationLedger(epoch: AgentStartEpoch(time: time.timeSource), time: time.timeSource)
     }
 
     /// The gateway over the world's doubles.
     var gateway: CommandGateway {
         CommandGateway(
             operations: MemoryOperationsSource(accounts: [AccessWorld.aliceKey: alice, AccessWorld.aliceWorkKey: aliceWork, AccessWorld.bobKey: bob]),
-            index: index, keys: FixedKeys(), limiter: limiter, time: time.timeSource, cancels: .production)
+            index: index, keys: FixedKeys(), limiter: limiter, time: time.timeSource, cancels: .production, steps: steps.services)
     }
 
     /// A server over `catalog` with `standings` by principal name, the given facts (traced), and the world's services.
     func server(_ catalog: AccessCatalog, standings: [String: ClientStanding], facts: FixedFacts) -> AccessServer {
+        server(catalog, standings: standings, facts: facts, confirmations: confirmations)
+    }
+
+    /// A server as `server(_:standings:facts:)` makes it, with the confirmations of `confirmations`' agent start: a
+    /// second ledger stands for an agent restart.
+    func server(_ catalog: AccessCatalog, standings: [String: ClientStanding], facts: FixedFacts, confirmations: ConfirmationLedger) -> AccessServer {
         AccessServer(
             catalog: catalog, grants: FixedGrants(standings: standings), facts: TracingFacts(facts: facts, trace: trace), limiter: limiter,
             info: ServerInfo(name: "fabric", title: "Fabric", version: "test"), commands: gateway, activity: RecordingActivity(trace: trace),
-            demand: demand)
+            demand: demand, confirmations: confirmations, files: files.services)
     }
 
     /// Stops the demand's tasks.

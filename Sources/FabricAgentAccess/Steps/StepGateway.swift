@@ -192,6 +192,21 @@ extension CommandGateway {
         return true
     }
 
+    /// The agent's step runner (4.7): settles every open step, so an answer given while no call waits is acted on (an
+    /// allowed step submitted, a step the app submitted marked done, a refused or expired one closed). The composition
+    /// runs it at each change of the answers and at start (W12.7e).
+    func settleOpenSteps() async throws(ToolError) {
+        let open: [AccessStepRow]
+        do {
+            open = try await steps.store.openSteps()
+        } catch {
+            throw ToolError(store: error)
+        }
+        for row in open {
+            _ = try await settle(row)
+        }
+    }
+
     /// On a change of agent access (4.6): every open step the allow check now refuses is withdrawn, whatever its answer.
     func withdrawStepsAfterAccessChange() async throws(ToolError) {
         let open: [AccessStepRow]

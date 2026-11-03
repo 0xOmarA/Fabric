@@ -120,6 +120,12 @@ package actor AccessServer: MCPHandler {
         return await tool.invoke(invocation)
     }
 
+    /// The step runner's pass (4.7): every open Fabric-side step is settled against its answer, so an Allow given while
+    /// no call waits submits the step's command, and a step the app submitted is marked done.
+    package func settleSteps() async throws(ToolError) {
+        try await services.gateway.settleOpenSteps()
+    }
+
     /// A change of agent access (4.6, `agentAccessChanged`): every open Fabric-side step the allow check now refuses
     /// is withdrawn, so a later Allow submits nothing.
     package func accessChanged() async throws(ToolError) {

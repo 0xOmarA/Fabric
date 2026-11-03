@@ -1,0 +1,221 @@
+import FabricAPI
+import FabricAccount
+import FabricAgentAccess
+import FabricCore
+import FabricJSON
+import FabricMCP
+import FabricRuntime
+import FabricStore
+import FabricTestScratchTesting
+import FabricTestTime
+import FabricWork
+import Foundation
+import Testing
+
+/// Dispatch step 11 over in-process doubles (agent access 5.9, 7.7; AA-T10's step and file legs, AA-T8's `FileInput`
+/// leg): a refused location leaves steps 12 to 16 unrun and stores and submits nothing; a path reaches `readFile` only
+/// after the location check and an allowed `file_from_this_mac` step; the `upload` charge is the file's size, taken at
+/// step 11; base64 over its cap is `too_large` before decoding; a staged file the plan did not take is deleted at the
+/// end of the call.
+@Suite(.scratchDirectory)
+struct FileIntakeTests {
+    /// A server with the upload probe for alice, whose grant asks before files as `files` says.
+    private static func server(_ world: CommandWorld, files: FileStepPolicy = .askEachTime) throws -> AccessServer {
+        let grant = AccessGrant(
+            client: AccessWorld.client, account: AccessWorld.aliceKey, user: AccessWorld.alice, scope: .readAndSend,
+            consentedClasses: Set(ActionClass.allCases), generation: 1, files: files)
+        world.steps.grants.grant(grant)
+        return world.server(
+            try AccessCatalog { UploadProbe.self }, standings: ["approved": AccessWorld.approved([grant])], facts: FixedFacts(accounts: [:], rooms: [:]))
+    }
+
+    /// The arguments of an upload of the file at `path`, taken by the plan when `take` is true.
+    private static func path(_ path: String, take: Bool = true) -> String {
+        #"{"file":{"path":"\#(path)"},"take":\#(take),"wait_seconds":0}"#
+    }
+
+    /// The arguments of an upload of `base64`.
+    private static func base64(_ text: String, take: Bool = true) -> String {
+        #"{"file":{"base64":"\#(text)"},"take":\#(take),"wait_seconds":0}"#
+    }
+
+    /// A path in a refused location is `file_not_allowed` after the stat alone: no charge, no step, no read, no begin,
+    /// no body, no index row and no submission.
+    @Test func refusedLocationLeavesTheLaterStepsUnrun() async throws {
+        // Arrange
+        let world = CommandWorld()
+        let server = try Self.server(world)
+        world.files.bridge.put(Data("key".utf8), at: "/Users/alice/.ssh/id_ed25519")
+
+        // Act
+        let outcome = try await StepTrace.$current.withValue(world.trace) {
+            await server.callTool(try AccessWorld.call("upload_probe", Self.path("/Users/alice/.ssh/id_ed25519")), for: AccessWorld.peer())
+        }
+
+        // Assert
+        #expect(outcome.errorCode == "file_not_allowed")
+        #expect(outcome.errorMember("rule") == "hidden")
+        #expect(world.trace.all.filter { !$0.hasPrefix("facts") && !$0.hasPrefix("room") } == ["statFile"])
+        #expect(world.alice.submitted.isEmpty)
+        await world.finish()
+    }
+
+    /// A path whose resolved location is refused (an ordinary-looking path whose folder link resolves into
+    /// `~/Library`) is judged by where the bytes really are.
+    @Test func resolvedPathDecidesTheLocation() async throws {
+        // Arrange
+        let world = CommandWorld()
+        let server = try Self.server(world)
+        world.files.bridge.put(Data("db".utf8), at: "/Users/alice/Documents/link/chat.db", resolved: "/Users/alice/Library/Messages/chat.db")
+
+        // Act
+        let outcome = await server.callTool(try AccessWorld.call("upload_probe", Self.path("/Users/alice/Documents/link/chat.db")), for: AccessWorld.peer())
+
+        // Assert
+        #expect(outcome.errorCode == "file_not_allowed")
+        #expect(outcome.errorMember("rule") == "library")
+        await world.finish()
+    }
+
+    /// An ordinary path is stat-ed, charged with its size and asks the `file_from_this_mac` step, with nothing read;
+    /// once the step is allowed, the repeated call reads the file through the bridge and submits under the step's
+    /// command.
+    @Test func pathIsReadOnlyAfterTheLocationCheckAndAnAllowedStep() async throws {
+        // Arrange
+        let world = CommandWorld()
+        let server = try Self.server(world)
+        world.files.bridge.put(Data("hello".utf8), at: "/Users/alice/Documents/a.txt")
+
+        // Act
+        let waiting = try await StepTrace.$current.withValue(world.trace) {
+            await server.callTool(try AccessWorld.call("upload_probe", Self.path("/Users/alice/Documents/a.txt"), line: 1), for: AccessWorld.peer())
+        }
+        let beforeAllow = world.trace.all
+        let row = try #require(await world.steps.store.all.first)
+        world.steps.answers.answer(row.id, .allowed)
+        let sent = try await StepTrace.$current.withValue(world.trace) {
+            await server.callTool(try AccessWorld.call("upload_probe", Self.path("/Users/alice/Documents/a.txt"), line: 2), for: AccessWorld.peer())
+        }
+        let afterAllow = Array(world.trace.all.dropFirst(beforeAllow.count))
+
+        // Assert
+        #expect(waiting.state == "waiting")
+        #expect(row.kind == .fileFromThisMac)
+        #expect(beforeAllow.filter { $0 == "readFile" || $0 == "body" || $0.hasPrefix("submit") }.isEmpty)
+        #expect(beforeAllow.filter { $0 == "statFile" || $0.hasPrefix("quota") || $0.hasPrefix("step") } == ["statFile", "quota 5", "step file_from_this_mac"])
+        #expect(afterAllow.filter { $0 == "readFile" || $0 == "body" || $0.hasPrefix("submit") } == ["readFile", "body", "submit test.probe"])
+        #expect(sent.state == "queued")
+        #expect(world.alice.submitted.map(\.id) == [row.command])
+        await world.finish()
+    }
+
+    /// A file changed after its step was allowed has another identity, so the repeated call asks again with a new step
+    /// and reads nothing.
+    @Test func changedFileAsksAgain() async throws {
+        // Arrange
+        let world = CommandWorld()
+        let server = try Self.server(world)
+        world.files.bridge.put(Data("hello".utf8), at: "/Users/alice/Documents/a.txt")
+        _ = await server.callTool(try AccessWorld.call("upload_probe", Self.path("/Users/alice/Documents/a.txt"), line: 1), for: AccessWorld.peer())
+        world.steps.answers.answer(try #require(await world.steps.store.all.first).id, .allowed)
+        world.files.bridge.put(Data("hello, changed".utf8), at: "/Users/alice/Documents/a.txt", modified: 1_700_000_100)
+
+        // Act
+        let outcome = await server.callTool(try AccessWorld.call("upload_probe", Self.path("/Users/alice/Documents/a.txt"), line: 2), for: AccessWorld.peer())
+
+        // Assert
+        #expect(outcome.state == "waiting")
+        #expect(await world.steps.store.all.count == 2)
+        #expect(world.trace.entries(startingWith: "readFile").isEmpty)
+        #expect(world.alice.submitted.isEmpty)
+        await world.finish()
+    }
+
+    /// With "Ask before sending files" off, an ordinary path is read at once, with no step.
+    @Test func pathIsReadAtOnceWhenTheGrantDoesNotAsk() async throws {
+        // Arrange
+        let world = CommandWorld()
+        let server = try Self.server(world, files: .sendWithoutAsking)
+        world.files.bridge.put(Data("hello".utf8), at: "/Users/alice/Documents/a.txt")
+
+        // Act
+        let outcome = await server.callTool(try AccessWorld.call("upload_probe", Self.path("/Users/alice/Documents/a.txt")), for: AccessWorld.peer())
+
+        // Assert
+        #expect(outcome.state == "queued")
+        #expect(await world.steps.store.all.isEmpty)
+        #expect(world.trace.entries(startingWith: "readFile").count == 1)
+        await world.finish()
+    }
+
+    /// Base64 content is charged with its decoded size at step 11, never asks, and is staged as ciphertext.
+    @Test func base64IsChargedWithItsSizeAndNeverAsks() async throws {
+        // Arrange
+        let world = CommandWorld()
+        let server = try Self.server(world)
+        let bytes = Data(repeating: 0x41, count: 1_000)
+
+        // Act
+        let outcome = await server.callTool(try AccessWorld.call("upload_probe", Self.base64(bytes.base64EncodedString())), for: AccessWorld.peer())
+
+        // Assert
+        #expect(outcome.state == "queued")
+        #expect(world.files.quota.charges == [1_000])
+        #expect(await world.steps.store.all.isEmpty)
+        #expect(world.files.staging.stagedFiles(of: AccessWorld.aliceKey).count == 1)
+        await world.finish()
+    }
+
+    /// Base64 text over 4 MiB of characters is `too_large` before anything is decoded or charged.
+    @Test func base64OverItsCapIsTooLargeBeforeDecoding() async throws {
+        // Arrange
+        let world = CommandWorld()
+        let server = try Self.server(world)
+        let text = String(repeating: "A", count: FileInput.maximumBase64Characters + 4)
+
+        // Act
+        let outcome = await server.callTool(try AccessWorld.call("upload_probe", Self.base64(text)), for: AccessWorld.peer())
+
+        // Assert
+        #expect(outcome.errorCode == "too_large")
+        #expect(world.files.quota.charges.isEmpty)
+        #expect(world.alice.submitted.isEmpty)
+        await world.finish()
+    }
+
+    /// A staged file the plan did not take is deleted at the end of the call; one it took stays for its command.
+    @Test(arguments: [false, true])
+    func stagedFileThePlanDidNotTakeIsReleased(take: Bool) async throws {
+        // Arrange
+        let world = CommandWorld()
+        let server = try Self.server(world)
+
+        // Act
+        _ = await server.callTool(try AccessWorld.call("upload_probe", Self.base64(Data("hi".utf8).base64EncodedString(), take: take)), for: AccessWorld.peer())
+
+        // Assert
+        #expect(world.files.staging.stagedFiles(of: AccessWorld.aliceKey).count == (take ? 1 : 0))
+        await world.finish()
+    }
+
+    /// The catalog refuses a `FileInput` field in a tool whose class takes no files (a `membership` tool) and builds a
+    /// `converse` tool with one.
+    @Test func fileInputNeedsAClassThatTakesFiles() throws {
+        // Arrange
+        let refusing: () throws(CatalogFailure) -> AccessCatalog = { () throws(CatalogFailure) in try AccessCatalog(entries: [.tool(MembershipUpload.self)]) }
+
+        // Act
+        let refused: CatalogFailure?
+        do {
+            _ = try refusing()
+            refused = nil
+        } catch {
+            refused = error
+        }
+        let built = try AccessCatalog { UploadProbe.self }
+
+        // Assert
+        #expect(refused == .fileInputWithoutFiles("membership_upload"))
+        #expect(built.tool(named: "upload_probe") != nil)
+    }
+}
