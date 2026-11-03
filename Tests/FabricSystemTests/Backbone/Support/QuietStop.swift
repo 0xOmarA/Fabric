@@ -2,26 +2,23 @@ import FabricCore
 import FabricTestHarness
 import Foundation
 
-/// Freezing a host with `SIGSTOP` at a moment it holds no lock another process of the root needs (BB-A3), so the
-/// test decides what the frozen host does before and after the other process acts, whatever work it has in hand.
+/// Freezing a host with `SIGSTOP` only at a moment it holds no lock another process of the root needs (BB-A2, BB-A3,
+/// PN-S34), so a host started or resumed next on the root never meets a lock the frozen one keeps.
 ///
 /// A host frozen inside a write transaction would keep the database's write lock, and the next host's first
 /// transaction would end `busy`; a host frozen inside its momentary `flock(app.lock, LOCK_SH)` probe (backbone 3.3)
 /// would make an app's `LOCK_EX` fail as a duplicate launch; a host frozen inside the shared host keychain's `flock`
 /// (the owner's custody mirror writes the sealing item after commits that advance the watermark) would leave the next
-/// host's sealing-key read pending for good, so it never passes custody. Each window is short but load decides whether
-/// `SIGSTOP` lands in one, so the stop is checked and repeated until it lands outside them.
+/// host's sealing-key read pending for good. A `ProcessRig` host is stopped only once the rig settled, when none of
+/// its tasks runs, so it holds none of them; the stop checks that once, right after the kernel reports the process
+/// stopped, and a holder found holding one is let run again and the stop fails at once (`QuietStopFailure`), so no
+/// caller goes on with a frozen holder and nothing is retried or waited out.
 ///
 /// ```swift
-/// try await agent.stopHoldingNoLock(QuietStop.locks(of: account, in: scenario))
+/// try await rig.settle()
+/// try await rig.stop(agent, holdingNone: QuietStop.locks(of: account.key, root: rig.root))
 /// ```
 enum QuietStop {
-    /// The locks a frozen owner of `account` must not hold while another host of `scenario`'s root starts and takes
-    /// the account over (`locks(of:root:)`).
-    static func locks(of account: SystemAccount, in scenario: SystemScenario) -> HostLocks {
-        locks(of: account.key, root: scenario.root)
-    }
-
     /// The locks a frozen owner of `account` must not hold while another host of the data root `root` starts and takes
     /// the account over: the write locks of the root's databases and of the account's, the app's role lock, and the
     /// `flock` of the keychain file every host of the root shares (`HostKeychain`'s `host-keychain.json.lock`).
@@ -75,25 +72,33 @@ struct HostLocks: Sendable {
 }
 
 extension QuietStop {
-    /// Freezes the process of `controller` with `SIGSTOP` at a moment it holds none of `locks`: a stop that finds one
-    /// held lets the process run again, so it finishes that transaction or probe, and stops it anew. A process that
-    /// keeps a lock past `timeout` is left running and the call throws, so no caller goes on with a frozen holder.
-    static func stop(_ controller: ProcessController, holdingNone locks: HostLocks, timeout: Duration = .seconds(60)) async throws {
-        try await eventually("\(controller.process.name) stops holding no lock", timeout: timeout, interval: .milliseconds(1)) {
-            try await controller.stop()
-            if try noneHeld(locks) {
-                return true
-            }
+    /// Freezes the process of `controller` with `SIGSTOP` and returns with it stopped when it holds none of `locks`; a
+    /// process found holding one is resumed and the call throws `QuietStopFailure.holdsLock`.
+    static func stop(_ controller: ProcessController, holdingNone locks: HostLocks) async throws {
+        try await controller.stop()
+        guard try noneHeld(locks) else {
             try await controller.resume()
-            return false
+            throw QuietStopFailure.holdsLock(controller.process.name)
         }
     }
 }
 
-extension SystemHost {
-    /// Freezes the host with `SIGSTOP` at a moment it holds none of `locks` (`QuietStop.stop`), so a host started next
-    /// on the root never meets a write lock, `app.lock` probe or keychain file lock the frozen host would keep.
-    func stopHoldingNoLock(_ locks: HostLocks, timeout: Duration = .seconds(60)) async throws {
-        try await QuietStop.stop(controller, holdingNone: locks, timeout: timeout)
+/// Why `QuietStop` refused to leave a process frozen.
+enum QuietStopFailure: Error, Equatable {
+    /// The named process held a lock of the root when it was stopped; it runs again.
+    case holdsLock(String)
+}
+
+extension ProcessRig {
+    /// Stops `host` with `SIGSTOP` as `stop(_:)` does, and only at a moment it holds none of `locks` (`QuietStop`); a host
+    /// holding one runs on, still on the timeline, and the call throws.
+    func stop(_ host: ProcessRigHost, holdingNone locks: HostLocks) async throws {
+        try await timeline.stopped(host.member)
+        do {
+            try await QuietStop.stop(host.system.controller, holdingNone: locks)
+        } catch {
+            try await timeline.resumed(host.member)
+            throw error
+        }
     }
 }

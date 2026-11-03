@@ -597,7 +597,7 @@ enum EscalationHolder: String, Sendable, CaseIterable, CustomTestStringConvertib
     func run(rig: ProcessRig, agent: ProcessRigHost, account: AccountKey, first: Int64) async throws -> EscalationOutcome {
         switch self {
         case .stopped:
-            try await rig.stop(agent)
+            try await rig.stop(agent, holdingNone: QuietStop.locks(of: account, root: rig.root))
             let app = try await rig.launch(.app)
             try await rig.settle()
             var perStep: [Int] = []

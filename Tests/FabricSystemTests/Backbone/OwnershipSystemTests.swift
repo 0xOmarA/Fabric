@@ -25,7 +25,7 @@ struct OwnershipSystemTests {
             let account = try await rig.signIn("alice", through: agent)
             let first = try await agent.waitForOwning(account.key)
             try await rig.settle()
-            try await rig.stop(agent)
+            try await rig.stop(agent, holdingNone: QuietStop.locks(of: account.key, root: rig.root))
             let app = try await rig.launch(.app)
             try await rig.settle()
             let before = try await StoreHolding.read(account.key, through: app)
