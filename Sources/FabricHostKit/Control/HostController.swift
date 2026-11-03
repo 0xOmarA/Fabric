@@ -163,7 +163,7 @@ struct HostController: Sendable {
             accounts.append(.object(described))
         }
         return [
-            "role": .string(environment.options.role.name), "pid": .number(JSONNumber(Int64(ProcessInfo.processInfo.processIdentifier))),
+            "role": .string(environment.options.role.name), "pid": .number(JSONNumber(Int64(environment.platform.process.pid))),
             "accounts": .array(accounts),
         ]
     }

@@ -17,11 +17,12 @@ internal import Foundation
 /// | Part | Host | Role |
 /// |---|---|---|
 /// | Keychain | `HostKeychain`, one file per root | `SystemKeychain` |
-/// | Process signals | `HostSignals`: over `DistributedNotificationCenter`, scoped to the root, or relayed as events and control lines (`--signals relay`) | `DistributedProcessSignals` |
+/// | Process signals | the platform's (`HostPlatform`): `HostSignals` over `DistributedNotificationCenter`, scoped to the root, or relayed as events and control lines (`--signals relay`), in a process | `DistributedProcessSignals` |
 /// | Presenter | `RecordingPresenter` over the root's shared notification center | `UserNotificationPresenter` |
 /// | System events, input idle | control lines | `WorkspaceSystemEvents`, `SystemInputIdle` |
 /// | Clocks | `HostTime`: one manual source moved by `advanceClock` (`--clock manual`), or the system clocks | the system clocks |
-/// | Lock holder probe | `HostHolderProbe` (app), from the process table | `RunningProcessProbe` |
+/// | Lock holder probe | the platform's: `HostHolderProbe` (app), from the process table, in a process | `RunningProcessProbe` |
+/// | Process identity | the platform's: `ProcessIdentity.current` in a process, a member's own in a rig | `ProcessIdentity.current` |
 /// | Activity assertions | `HostActivity`: each sync batch and reconciler pass reported as `activity` events | `ProcessActivityAssertions` (agent), none (app) |
 ///
 /// Every part takes its time from `HostTime.source`: the coordinator's deadlines, the custodian, the idle source, the
@@ -31,6 +32,8 @@ internal import Foundation
 struct HostEnvironment: Sendable {
     /// The command line.
     let options: HostOptions
+    /// The parts a process and a rig member differ in.
+    let platform: HostPlatform
     /// The data root.
     let paths: FabricPaths
     /// The shared keychain.
@@ -42,8 +45,8 @@ struct HostEnvironment: Sendable {
     /// The signals, looped back to this process.
     let signals: LoopbackSignals
     /// The signals of the other hosts of the root, as they arrive (the runtime forwards them into `signals` only while
-    /// it runs, so a dormant agent host listens here).
-    let platformSignals: HostSignals
+    /// it runs, so a dormant agent host listens here): the platform's.
+    let platformSignals: any HostSignalPort
     /// The background-delivery preference in `registry.sqlite` (PN 1.2.3): the app host writes it, the agent host's
     /// standing reads it.
     let preferences: DevicePreferences
@@ -82,11 +85,12 @@ struct HostEnvironment: Sendable {
         paths.root.appending(path: "host-keychain.json", directoryHint: .notDirectory)
     }
 
-    /// Builds the environment of `options`, reporting presenter calls and relayed signals to `output`, its requests going
-    /// out through the transport `wire` makes over the host's census: the system's URL loading in the process, an
-    /// in-process homeserver's transport in FabricHostTests.
+    /// Builds the environment of `options` on `platform` (`HostPlatform.process` in a `FabricHost` process, a rig's for
+    /// a member), reporting presenter calls to `output`, its requests going out through the transport `wire` makes over
+    /// the host's census: the system's URL loading in the process, an in-process homeserver's transport in
+    /// FabricHostTests.
     static func build(
-        _ options: HostOptions, output: HostOutput,
+        _ options: HostOptions, platform: HostPlatform, output: HostOutput,
         wire: @Sendable (ResourceCensus) -> any HTTPTransport = { systemTransport(appVersion: "fabric-host", census: $0) }
     ) async throws(HostStartFailure) -> HostEnvironment {
         let paths = options.paths
@@ -99,7 +103,7 @@ struct HostEnvironment: Sendable {
         let keychain = HostKeychain(file: keychainFile(of: paths), output: output)
         let namespace = KeychainNamespace.testRun("host")
         let custodian = KeyCustodian(backend: keychain, namespace: namespace, time: time.source)
-        let platformSignals = HostSignals(root: paths, yieldRequests: options.yieldRequests, channel: options.signals.channel(output: output))
+        let platformSignals = platform.signals
         let signals = LoopbackSignals(platform: platformSignals)
         let profile = RuntimeRole.host(options.role.behaviour).connectionProfile
         let registry: AccountRegistry
@@ -157,12 +161,12 @@ struct HostEnvironment: Sendable {
             renderer: NotificationTextRenderer(resolver: L10nResolver(translations: [:])),
             vocabulary: ProjectionVocabulary(spoiler: "spoiler", hiddenSpoiler: "hidden spoiler", quote: "quote", codeBlock: "code", listItem: "item"),
             temporary: TemporaryPlaintextRoot(url: paths.root.appending(path: "host-plaintext", directoryHint: .isDirectory)),
-            deliveredList: options.deliveredList, probe: options.role.holderProbe(output: output),
+            deliveredList: options.deliveredList, probe: platform.probe,
             resources: census,
             registrations: options.registrations, activity: HostActivity(output: output), boundaryYield: options.yieldRequests.boundaryYield,
-            creationRecoveries: HostCreationRecoveries(output: output), machine: time.stamping(host: machine))
+            creationRecoveries: HostCreationRecoveries(output: output), machine: time.stamping(host: machine), process: platform.process)
         return HostEnvironment(
-            options: options, paths: paths, keychain: keychain, namespace: namespace, custodian: custodian, signals: signals,
+            options: options, platform: platform, paths: paths, keychain: keychain, namespace: namespace, custodian: custodian, signals: signals,
             platformSignals: platformSignals, preferences: preferences, registry: registry, logouts: logouts, coordinator: coordinator,
             exchanges: census.counter(CensusName("net.inFlight")),
             center: center, presenter: presenter, reportedPresenter: reported, time: time, idle: idle, events: events, attention: attention,

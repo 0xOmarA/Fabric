@@ -15,24 +15,26 @@ internal import Foundation
 ///   which the harness carries between the hosts of the root. A signal then reaches a host exactly when the test's
 ///   timeline delivers it, so cross-process causality is as deterministic as the test's steps (docs/TESTING.md 2).
 ///
-/// `LoopbackSignals` delivers a host's own posts locally on either channel. A lost wakeup costs latency, never
+/// Every post names the posting run by its `ProcessIdentity`, which the host's platform hands in (`HostPlatform`): a
+/// host process's own, never read from `ProcessInfo` here. `LoopbackSignals` delivers a host's own posts locally on
+/// either channel. A lost wakeup costs latency, never
 /// correctness: receivers read the stores. A host started with `--ignore-yields true` drops the `yieldRequested`
 /// signals it receives, so its owner never yields on request and only the requester's escalation ends its ownership
 /// (PN-S34).
 ///
 /// ```swift
-/// let signals = LoopbackSignals(platform: HostSignals(root: paths, yieldRequests: .handled, channel: .relay(output)))
+/// let signals = LoopbackSignals(platform: HostSignals(root: paths, process: .current, yieldRequests: .handled, channel: .relay(output)))
 /// ← {"event": "signal", "data": {"signal": "storeCommitted", "account": "…", "at": 812}}
 /// → {"id": 9, "cmd": "signal", "args": {"signal": "yieldRequested", "account": "…"}}
 /// ```
-final class HostSignals: ProcessSignals {
+final class HostSignals: HostSignalPort {
     /// The one notification name of host signals.
     private static let name = Notification.Name("app.fabric.host.signal")
 
     /// The root's scope in every platform post.
     private let scope: String
-    /// This process.
-    private let pid = ProcessInfo.processInfo.processIdentifier
+    /// The posting run's pid, which tells a host's own platform posts from the others'.
+    private let pid: Int32
     /// Where posts go and signals come from.
     private let channel: SignalChannel
     /// What the host does with the yield requests it receives.
@@ -40,11 +42,13 @@ final class HostSignals: ProcessSignals {
     /// Signals other hosts posted.
     private let received = TrackedFanOut<ProcessSignal>(buffering: .bufferingNewest(256))
 
-    /// Signals scoped to `paths`' root over `channel`, handling yield requests as `yieldRequests` says. On the platform
-    /// channel the observer stays registered for the life of the process (the host builds one `HostSignals` and keeps it
-    /// until it exits), so its token is not kept; it only publishes into the tracked fan-out the runtime reads.
-    init(root paths: FabricPaths, yieldRequests: YieldRequestHandling, channel: SignalChannel) {
+    /// Signals scoped to `paths`' root over `channel`, posted as `process`, handling yield requests as `yieldRequests`
+    /// says. On the platform channel the observer stays registered for the life of the process (the host builds one
+    /// `HostSignals` and keeps it until it exits), so its token is not kept; it only publishes into the tracked fan-out
+    /// the runtime reads.
+    init(root paths: FabricPaths, process: ProcessIdentity, yieldRequests: YieldRequestHandling, channel: SignalChannel) {
         scope = paths.root.standardizedFileURL.path(percentEncoded: false)
+        pid = process.pid
         self.channel = channel
         self.yieldRequests = yieldRequests
         guard case .platform = channel else {

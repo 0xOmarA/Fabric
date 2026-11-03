@@ -1,5 +1,5 @@
 import FabricCore
-@testable import FabricHost
+@testable import FabricHostKit
 import FabricJSON
 import FabricRuntime
 import FabricStore
