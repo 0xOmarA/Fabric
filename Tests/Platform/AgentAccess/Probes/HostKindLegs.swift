@@ -5,36 +5,78 @@ extension PlatformChecks.AgentAccessProbes {
     /// AA-P7's Terminal leg: a program run from a shell Terminal starts under `/usr/bin/login` measures as Terminal, a
     /// `.terminal` host, past `login` and the shells.
     @Test func terminalLegNamesTerminal() async throws {
-        try await HostLeg.terminal.check(listening: Self.listening())
+        // Arrange
+        let leg = HostLeg.terminal
+
+        // Act
+        let outcome = try await leg.run(listening: Self.listening)
+
+        // Assert
+        leg.expectDocumentedAnswer(outcome)
     }
 
     /// AA-P7's iTerm2 leg: as Terminal's, for iTerm2; recorded `skipped(hostAbsent)` when iTerm2 is not installed.
     @Test func iTermLegNamesITerm() async throws {
-        try await HostLeg.iTerm2.check(listening: Self.listening())
+        // Arrange
+        let leg = HostLeg.iTerm2
+
+        // Act
+        let outcome = try await leg.run(listening: Self.listening)
+
+        // Assert
+        leg.expectDocumentedAnswer(outcome)
     }
 
     /// AA-P7's `ssh` leg: a program run over `ssh` into this Mac measures as the SSH session (`sshd-session`), a
     /// `.remoteSession` host; recorded `skipped(remoteLoginUnavailable)` when a key login to this Mac does not succeed
     /// without a prompt (Remote Login off, or no key the Mac accepts).
     @Test func sshLegNamesTheRemoteSession() async throws {
-        try await HostLeg.ssh.check(listening: Self.listening())
+        // Arrange
+        let leg = HostLeg.ssh
+
+        // Act
+        let outcome = try await leg.run(listening: Self.listening)
+
+        // Assert
+        leg.expectDocumentedAnswer(outcome)
     }
 
     /// AA-P7's tmux leg: a program run inside tmux, whose server's parent is launchd, measures as tmux, a `.terminal`
     /// host; recorded `skipped(hostAbsent)` when tmux is not installed.
     @Test func tmuxLegNamesTmux() async throws {
-        try await HostLeg.tmux.check(listening: Self.listening())
+        // Arrange
+        let leg = HostLeg.tmux
+
+        // Act
+        let outcome = try await leg.run(listening: Self.listening)
+
+        // Assert
+        leg.expectDocumentedAnswer(outcome)
     }
 
     /// AA-P7's screen leg: as tmux's, for screen.
     @Test func screenLegNamesScreen() async throws {
-        try await HostLeg.screen.check(listening: Self.listening())
+        // Arrange
+        let leg = HostLeg.screen
+
+        // Act
+        let outcome = try await leg.run(listening: Self.listening)
+
+        // Assert
+        leg.expectDocumentedAnswer(outcome)
     }
 
     /// AA-P7's `sudo` leg: `sudo` is never stepped over, so a program run under it measures as `sudo` itself; recorded
     /// `skipped(sudoNeedsPassword)` when `sudo -n` would need a password, which the suite never types.
     @Test func sudoLegIsNotSteppedOver() async throws {
-        try await HostLeg.sudo.check(listening: Self.listening())
+        // Arrange
+        let leg = HostLeg.sudo
+
+        // Act
+        let outcome = try await leg.run(listening: Self.listening)
+
+        // Assert
+        leg.expectDocumentedAnswer(outcome)
     }
 
     /// AA-P7's fuse leg: the probe reads the installed desktop client's Electron framework with `ElectronFuses`, which
@@ -180,28 +222,26 @@ enum HostLeg: String, CaseIterable {
         try process.run()
     }
 
-    /// Runs the leg against `listening`'s probe listener and records `AA-P7-<leg>`: the bridge, started by a script
-    /// under the host, sends one `tools/list` line from a file and writes its answer to a file; the listener's newest
-    /// measurement is the leg's answer.
-    func check(listening: PlatformChecks.AgentAccessProbes.Listening) async throws {
-        // Arrange
-        let bundle = listening.bundle
-        defer { bundle.tearDown() }
+    /// Runs the leg and records `AA-P7-<leg>`: when the host can run unattended, a scratch bundle from `listening`
+    /// serves the probe listener, the bridge, started by a script under the host, sends one `tools/list` line from a
+    /// file and writes its answer to a file, and the listener's newest measurement is the leg's answer; otherwise the
+    /// leg is recorded skipped with its reason and no bundle is started.
+    func run(listening: () async throws -> PlatformChecks.AgentAccessProbes.Listening) async throws -> LegOutcome {
         let facts = try FactRecord("AA-P7-\(rawValue)")
         let scratch = try Repository.scratchFolder(named: "aa-p7-\(rawValue)")
         if let reason = unavailable(scratch: scratch) {
             try facts.note("outcome", reason)
             try facts.finish()
-            return
+            return .skipped(reason)
         }
+        let bundle = try await listening().bundle
+        defer { bundle.tearDown() }
         let files = LegFiles(folder: scratch)
         try Data((Self.toolsList + "\n").utf8).write(to: files.input)
         let script = scratch.appending(path: "leg.command")
         try files.script(helper: bundle.helper).write(to: script, atomically: true, encoding: .utf8)
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: script.path(percentEncoded: false))
         let before = try bundle.records().filter { $0.token == "access-connection" }.count
-
-        // Act
         try start(script, scratch: scratch)
         defer { stop() }
         let status = try await files.awaitStatus(timeout: .seconds(45))
@@ -212,8 +252,15 @@ enum HostLeg: String, CaseIterable {
         try facts.note("answer", answer)
         try facts.note("measurements", measured)
         try facts.finish()
+        return .ran(answer: answer, measurements: measured)
+    }
 
-        // Assert
+    /// The pass column of AA-P7 for this host: a skipped leg is one of the designed branches; a leg that ran answered
+    /// `tools/list` and measured its client once, as the host's kind and code, within three wrapper steps.
+    func expectDocumentedAnswer(_ outcome: LegOutcome) {
+        guard case .ran(let answer, let measured) = outcome else {
+            return
+        }
         #expect(answer.contains(#""tools""#))
         #expect(measured.count == 1)
         #expect(measured.last?["outcome"] == "measured")
@@ -221,6 +268,14 @@ enum HostLeg: String, CaseIterable {
         #expect(measured.last?["code"]?.contains(expected.code) == true)
         #expect(Int(measured.last?["steps"] ?? "") ?? 4 <= 3)
     }
+}
+
+/// What one AA-P7 host leg did.
+enum LegOutcome {
+    /// The host could not run unattended, for this recorded reason.
+    case skipped(String)
+    /// The bridge ran under the host: its answer and the listener's measurements of the leg's connections.
+    case ran(answer: String, measurements: [[String: String]])
 }
 
 /// What a leg's measurement must name.

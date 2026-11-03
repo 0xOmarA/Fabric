@@ -47,6 +47,7 @@ extension EdgeIdentifier {
     }
 }
 
+/// A user ID crosses the edge as `matrix-user-id`, parsed by the engine's lenient grammar for received IDs.
 extension UserId: EdgeIdentifier {
     /// `matrix-user-id`.
     package static var format: StaticString { "matrix-user-id" }
@@ -62,6 +63,7 @@ extension UserId: EdgeIdentifier {
     package var edgeText: String { rawValue }
 }
 
+/// A room ID crosses the edge as `matrix-room-id`.
 extension RoomId: EdgeIdentifier {
     /// `matrix-room-id`.
     package static var format: StaticString { "matrix-room-id" }
@@ -77,6 +79,7 @@ extension RoomId: EdgeIdentifier {
     package var edgeText: String { rawValue }
 }
 
+/// An event ID crosses the edge as `matrix-event-id`.
 extension EventId: EdgeIdentifier {
     /// `matrix-event-id`.
     package static var format: StaticString { "matrix-event-id" }
@@ -161,6 +164,7 @@ package enum ConversationRef: SchemaValue, Hashable {
     }
 }
 
+/// The shared `account` field, so every tool names the account the same way.
 extension Field where Value == AccountRef? {
     /// The shared optional `account` field (at most one per shape; the framework resolves it, 5.9).
     package static func account(_ property: any KeyPath<Object, AccountRef?> & Sendable) -> Field {
@@ -168,6 +172,7 @@ extension Field where Value == AccountRef? {
     }
 }
 
+/// The shared `conversation` field, so every tool names a conversation the same way.
 extension Field where Value == ConversationRef {
     /// The shared `conversation` field.
     package static func conversation(_ property: any KeyPath<Object, ConversationRef> & Sendable) -> Field {
