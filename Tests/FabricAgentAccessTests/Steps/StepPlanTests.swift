@@ -417,41 +417,78 @@ struct StepPlanTests {
         await world.finish()
     }
 
-    /// Each legacy URL elicitation of a step gets a fresh `elicitationId`, also when a repeated call joins the step,
-    /// and each maps back to the step on the connection that received it; once the step is answered, each completes
-    /// on its connection.
+    /// The `elicitationId` of an outcome's step request, or `nil` when it asked none.
+    private static func elicitationID(of outcome: CallOutcome) -> String? {
+        guard case .url(_, _, let id)? = outcome.inputRequests.first?.request else {
+            return nil
+        }
+        return id
+    }
+
+    /// Every change `feed` holds now, read to its end without waiting. The reader's task is cancelled, so it takes the
+    /// buffered changes and then ends the stream where it would otherwise park; it gets the same changes whether the
+    /// cancellation lands before its first read or while it waits. A step's completions are yielded before the call
+    /// that answered the step returns, so a missing or extra completion shows as a wrong count, never as a hang.
+    private static func drained(_ feed: TrackedStream<ServerChange>) async -> [ServerChange] {
+        let reader = Task {
+            var changes: [ServerChange] = []
+            for await change in feed {
+                changes.append(change)
+            }
+            return changes
+        }
+        reader.cancel()
+        return await reader.value
+    }
+
+    /// Three identical calls over 2025-11-25 sessions that declared URL elicitation, two on connection 1 and one on
+    /// connection 2, all join one step, and each `elicitation/create` gets its own fresh `elicitationId`, the repeat on
+    /// the same connection included; each id maps to the step on the connection that received it and on no other.
+    /// Once the step is answered and read, each connection's change feed carries `elicitationCompleted` for exactly
+    /// its own ids, each once, and no id stays mapped.
     @Test func legacyURLElicitationsGetFreshIdsMappedToTheirStep() async throws {
         // Arrange
         let world = CommandWorld()
         let server = try Self.server(world, urls: .opensCustomSchemes)
-        let feed = await server.changes(for: AccessWorld.peer(connection: 1), interest: ChangeInterest(lists: [], resources: .every))
+        let interest = ChangeInterest(lists: [], resources: .every)
+        let feedOne = await server.changes(for: AccessWorld.peer(connection: 1), interest: interest)
+        let feedTwo = await server.changes(for: AccessWorld.peer(connection: 2), interest: interest)
+        let elicitations = world.steps.elicitations
 
         // Act
-        let first = await server.callTool(
+        let firstOnOne = await server.callTool(
             try AccessWorld.call("step_probe", Self.arguments("converse"), peer: AccessWorld.legacyEliciting, line: 1), for: AccessWorld.peer(connection: 1))
-        let second = await server.callTool(
-            try AccessWorld.call("step_probe", Self.arguments("converse"), peer: AccessWorld.legacyEliciting, line: 2), for: AccessWorld.peer(connection: 2))
-        let ids = (first.inputRequests + second.inputRequests).compactMap { entry -> String? in
-            guard case .url(_, _, let id) = entry.request else {
-                return nil
-            }
-            return id
+        let secondOnOne = await server.callTool(
+            try AccessWorld.call("step_probe", Self.arguments("converse"), peer: AccessWorld.legacyEliciting, line: 2), for: AccessWorld.peer(connection: 1))
+        let onTwo = await server.callTool(
+            try AccessWorld.call("step_probe", Self.arguments("converse"), peer: AccessWorld.legacyEliciting, line: 3), for: AccessWorld.peer(connection: 2))
+        let idsOnOne = [firstOnOne, secondOnOne].compactMap(Self.elicitationID(of:))
+        let idsOnTwo = [onTwo].compactMap(Self.elicitationID(of:))
+        let rows = await world.steps.store.all
+        let row = try #require(rows.first)
+        var stepsOnOne: [StepID?] = []
+        var stepsOnTwo: [StepID?] = []
+        for id in idsOnOne + idsOnTwo {
+            stepsOnOne.append(await elicitations.step(of: id, on: 1))
+            stepsOnTwo.append(await elicitations.step(of: id, on: 2))
         }
-        let row = try #require(await world.steps.store.all.first)
-        let mappedOnOne = await world.steps.elicitations.step(of: ids[0], on: 1)
-        let secondOnOne = await world.steps.elicitations.step(of: ids[1], on: 1)
         world.steps.answers.answer(row.id, .refused)
         _ = await server.callTool(try AccessWorld.call("get_operation", #"{"operation":"\#(OperationHandle(row.command).text)"}"#), for: AccessWorld.peer())
-        var changes = feed.makeAsyncIterator()
-        let completed = await changes.next()
+        let completedOnOne = await Self.drained(feedOne)
+        let completedOnTwo = await Self.drained(feedTwo)
+        let mappedAfter = await elicitations.mappedCount
 
         // Assert
-        #expect(ids.count == 2)
-        #expect(Set(ids).count == 2)
-        #expect(mappedOnOne == row.id)
-        #expect(secondOnOne == nil)
-        #expect(completed == .elicitationCompleted(elicitationId: ids[0]))
-        #expect(await world.steps.elicitations.mappedCount == 0)
+        #expect(rows.count == 1)
+        #expect(idsOnOne.count == 2)
+        #expect(idsOnTwo.count == 1)
+        #expect(Set(idsOnOne + idsOnTwo).count == 3)
+        #expect(stepsOnOne == [row.id, row.id, nil])
+        #expect(stepsOnTwo == [nil, nil, row.id])
+        #expect(completedOnOne.count == 2)
+        #expect(Set(completedOnOne) == Set(idsOnOne.map { ServerChange.elicitationCompleted(elicitationId: $0) }))
+        #expect(completedOnTwo == idsOnTwo.map { ServerChange.elicitationCompleted(elicitationId: $0) })
+        #expect(mappedAfter == 0)
         await world.finish()
     }
 }
