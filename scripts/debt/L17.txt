@@ -128,7 +128,6 @@ Tests/FabricIntegrationTests/SyncEngine/SyncEngineYieldTests.swift:clock-now#1  
 Tests/FabricIntegrationTests/SyncEngine/SyncEngineYieldTests.swift:clock-now#2  # I-SYNC-ENGINE: real clock read
 Tests/FabricIntegrationTests/ViewModels/Support/CatchUpScenario.swift:clock-construction#1  # I-QUIRKS: real clock constructed
 Tests/FabricIntegrationTests/ViewModels/Support/CatchUpScenario.swift:clock-construction#2  # I-QUIRKS: real clock constructed
-Tests/FabricInteropTests/Backup/BackupImportInteropTests.swift:system-time#1  # I-SEND-DOCS: TimeSource.system
 Tests/FabricInteropTests/DataCore/Relations/RelationsInteropScenario.swift:task-sleep#1  # I-SEND-DOCS: Task.sleep
 Tests/FabricInteropTests/DataCore/Relations/RelationsInteropScenario.swift:task-sleep#2  # I-SEND-DOCS: Task.sleep
 Tests/FabricInteropTests/DataCore/Relations/RelationsInteropStore.swift:clock-now#1  # I-SEND-DOCS: real clock read

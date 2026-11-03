@@ -18,7 +18,8 @@ struct SharingWaitsIntegrationTests {
     /// Bob already has an Olm channel with Fabric; carol joins later, and the proxy holds Fabric's
     /// `POST /keys/claim` for her device. The next message's shares wait for that claim with exactly the ten-second
     /// bound (ShareBounds.standard) left, and the bound is the clock's next deadline: one millisecond before it nothing
-    /// more has gone out. At the bound, with the claim still held, the message goes out: bob decrypts it, and carol's
+    /// more has gone out. At the bound, with the claim still held, the message goes out (its event is on the wire once
+    /// Fabric settled, or the test ends there instead of waiting for a later deadline): bob decrypts it, and carol's
     /// device gets an `m.no_olm` notice instead of blocking the room. When the claim is released, the share completion
     /// sends carol the key from her first index, and carol decrypts the same message from the room's history.
     /// Level L1 (tuwunel, nio).
@@ -56,6 +57,12 @@ struct SharingWaitsIntegrationTests {
                 try await scenario.settle()
                 let eventsBeforeBound = try await scenario.puts(containing: "/send/m.room.encrypted/").count
                 await scenario.time.advance(by: .milliseconds(1))
+                try await scenario.settle()
+                let eventsAtBound = try await scenario.puts(containing: "/send/m.room.encrypted/").count
+                guard eventsAtBound == 2 else {
+                    sending.cancel()
+                    throw BoundFailure.noRoomEventAtTheBound(eventsOnTheWire: eventsAtBound)
+                }
                 let sent = try await sending.value.sent()
                 let elapsed = started.duration(to: scenario.time.continuous.now)
                 let heldAtSend = try await scenario.proxy.pending().holds
@@ -135,6 +142,13 @@ struct SharingWaitsIntegrationTests {
             #expect(try received.map { try $0.data.decode(String.self, at: "event_id") } == sent.map(\.event.rawValue))
         }
     }
+}
+
+/// Why the bounded-claim test stopped before its assertions.
+private enum BoundFailure: Error {
+    /// At the bound, with everything settled, the message's event was not on the wire: the send still waits for a
+    /// later deadline, which the test never reaches, so it ends here instead of waiting for good.
+    case noRoomEventAtTheBound(eventsOnTheWire: Int)
 }
 
 /// What the bounded-claim test saw.
