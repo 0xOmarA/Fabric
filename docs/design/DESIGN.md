@@ -1538,9 +1538,9 @@ Checks:
 
 Sizes are for a 1440 × 900 window, the medium sidebar size and the default text size unless a row says otherwise.
 Where the direction's mockup CSS and C29 to C70 or 3.3 differ by a point or two (the rail hairline at y 282, the row
-glyph column from x 16, the section label at x 30, the 26 pt list pill, trailing glyphs at 14 pt 4 apart), the tokens follow 2.11 and 3.3 and the renders are 1 to 5 pt off; the Slack
-measurements of 2.12 sit within tolerance of both. The search field's width is the system's (R4 in 4.2), so neither
-the mockup's 38 percent nor Slack's share sets it.
+glyph column from x 16, the section label at x 30, the 26 pt list pill, trailing glyphs at 14 pt 4 apart), the tokens
+follow 2.11 and 3.3 and the renders are 1 to 5 pt off; the Slack measurements of 2.12 sit within tolerance of both.
+The search field's width is the system's (R4 in 4.2), so neither the mockup's 38 percent nor Slack's share sets it.
 
 | Token | Value | Notes | Source |
 |-------|-------|-------|--------|
@@ -8610,11 +8610,11 @@ draws it.
 - The search field [C63] is an `NSSearchToolbarItem` in the toolbar's `centeredItemIdentifiers` ([S3]). The system
   draws it as a 28 pt capsule of toolbar glass, centred on the window, at 2.5's `searchFieldWidth`: the system's
   width, 325 pt at window widths of 760, 1100, 1440 and 1680 pt (R4 in 4.2; 2.12 SM4), the width 3.3.2 uses. Fabric
-  sets no width, tint, blur or shadow on it. The glass sits on the dark band, so it takes its dark look in both appearances: the
-  13.5 pt semibold `magnifyingglass`, the typed text (13.5 pt) and the clear button (`xmark.circle.fill`, 13 pt) are
-  `toolbarGlassInk`, the placeholder `toolbarPlaceholder`. Its focus ring is the system's. Check:
-  `searchFieldIsTheToolbarsCentredItem` (the identifier is in `centeredItemIdentifiers`); the frames are 3.3's
-  `toolbarGeometryMatchesSpec`.
+  sets no width, tint, blur or shadow on it. The glass sits on the dark band, so it takes its dark look in both
+  appearances: the 13.5 pt semibold `magnifyingglass`, the typed text (13.5 pt) and the clear button
+  (`xmark.circle.fill`, 13 pt) are `toolbarGlassInk`, the placeholder `toolbarPlaceholder`. Its focus ring is the
+  system's. Check: `searchFieldIsTheToolbarsCentredItem` (the identifier is in `centeredItemIdentifiers`); the frames
+  are 3.3's `toolbarGeometryMatchesSpec`.
 - Placeholder: "Search all of example.org", naming the server of this window's account. When two signed-in accounts
   share that server, it names the full user ID instead: "Search @noor:example.org" (DIR §4.3). These are the words
   3.19 uses. Check: 3.19's `windowTitleAndSearchPlaceholderNameTheAccount`.
@@ -10230,10 +10230,11 @@ the main thread, the next keystroke cancels it, at most 50 results, and the pane
 Return and Escape reach it through `doCommand(by:)` only while it is visible.
 
 - Panel. The recipe of the search suggestions panel [S6]: a child panel in 2.9.9's opaque form (`floatingPillOpaque`
-  with a 1 pt `hairline` edge at its 12 pt radius; R12 in 4.2, CR-W14-57), anchored to the composer, never key. Its bottom edge is 6 pt above the glass's top edge, so it never covers the composer; its leading edge is
-  12 pt before the trigger character's x, clamped to the card's 16 pt insets (`composer/022`, `030`). Width 320 pt for
-  `@`, `#` and `:`, 380 pt for `/`, never wider than the composer. Up to 8 rows of 32 pt or 6 rows of 44 pt are
-  visible, then it scrolls. With no result it closes; there is no "No results" row.
+  with a 1 pt `hairline` edge at its 12 pt radius; R12 in 4.2, CR-W14-57), anchored to the composer, never key. Its
+  bottom edge is 6 pt above the glass's top edge, so it never covers the composer; its leading edge is 12 pt before
+  the trigger character's x, clamped to the card's 16 pt insets (`composer/022`, `030`). Width 320 pt for `@`, `#` and
+  `:`, 380 pt for `/`, never wider than the composer. Up to 8 rows of 32 pt or 6 rows of 44 pt are visible, then it
+  scrolls. With no result it closes; there is no "No results" row.
 - Selection: the system menu selection (`accent` fill, white text, secondary text white at 80 percent), first row
   selected on open. Return, Tab or a click chooses; Escape closes the panel and keeps the typed text; typing refines.
   Matched characters are Semibold.
@@ -12790,14 +12791,14 @@ closes.
   chevron opens the chip's menu: Remove and Copy User ID (and Co-creator in 3.17.2). Backspace at the start of the
   typed text selects the last chip; a second Backspace removes it. A chip that finds no one has no fill, a 1 pt
   `controlEdge`, no avatar and its text in `metaText`, with the help text "No one with this ID".
-- Suggestions: typing shows [C63]'s suggestions panel (2.9.1 layer 4's menu-style panel: a borderless child panel
-  in 2.9.9's opaque form (R12), 12 pt radius) attached under the field's leading edge, 360 pt wide, with at most eight rows
-  before it scrolls. Rows are 32 pt: 8 pt padding, a 20 pt [C28] (radius 5) with its [C29]'s presence mark, 8 pt, the
-  name in 14 pt Bold, then 6 pt and the user ID in 13 pt `metaText` only when two suggestions share a name. The
+- Suggestions: typing shows [C63]'s suggestions panel (2.9.1 layer 4's menu-style panel: a borderless child panel in
+  2.9.9's opaque form (R12), 12 pt radius) attached under the field's leading edge, 360 pt wide, with at most eight
+  rows before it scrolls. Rows are 32 pt: 8 pt padding, a 20 pt [C28] (radius 5) with its [C29]'s presence mark, 8 pt,
+  the name in 14 pt Bold, then 6 pt and the user ID in 13 pt `metaText` only when two suggestions share a name. The
   highlighted row takes [C63]'s selection (the system's selected content colour), as Slack's highlight (`people/043`)
   and the system's menus do. Known people come first (people with a direct conversation, then members of shared
-  rooms), then directory results (`POST /user_directory/search`, `users.yaml`). While the directory read is out, a
-  28 pt row with a small `NSProgressIndicator` and "Searching example.org…" in 13 pt `metaText` ends the list; its
+  rooms), then directory results (`POST /user_directory/search`, `users.yaml`). While the directory read is out, a 28
+  pt row with a small `NSProgressIndicator` and "Searching example.org…" in 13 pt `metaText` ends the list; its
   results take its place.
 - The people picker (`plus`): [C66]'s popover list frame (300 pt wide, up to 420 pt tall) with a search field in place
   of its title row and the same rows, known people first, then the directory. Choosing a row adds its chip and keeps
