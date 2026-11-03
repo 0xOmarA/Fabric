@@ -74,12 +74,13 @@ extension LedgerPass {
         for room in try txn.query(PendingRoomsQuery.ofEpisode, episodeId) {
             var views: [CatchUpCandidate] = []
             for row in try txn.query(CandidateQuery.pendingOfEpisodeRoom, Parameters(episodeId, room.value)) {
-                guard let ranked = try rankable(row.key, in: &txn) else {
+                guard let ranked = try rankable(row.key, for: .ranking, in: &txn) else {
                     continue
                 }
                 views.append(ranked.view)
                 rooms[row.room] = ranked.roomId
             }
+            memory.heldRoomViews(views.count)
             guard let roomId = rooms[room] else {
                 continue
             }
@@ -104,7 +105,7 @@ extension LedgerPass {
             var views: [CatchUpCandidate] = []
             var rooms: [RoomNid: RoomId] = [:]
             for member in members {
-                guard let ranked = try rankable(member.row.key, in: &txn) else {
+                guard let ranked = try rankable(member.row.key, for: .ranking, in: &txn) else {
                     continue
                 }
                 views.append(ranked.view)
@@ -129,7 +130,10 @@ extension LedgerPass {
     /// sound, so the ranking is the one it would be without the wait; if it is granted an individual present, `apply`
     /// holds that present, and the episode's sound when granted, for the list. The list is read there, for the few
     /// individual grants only, never for a candidate the ranking summarises.
-    private mutating func rankable(_ key: CandidateKey, in txn: inout WriteTransaction) throws(StoreFailure) -> RankedRow? {
+    ///
+    /// Each evaluation counts in the owner's memory as `purpose` says (`LedgerMemory.catchUpWork`), so tests check by
+    /// count that a ranking evaluates each candidate once and evaluates again only its individual grants.
+    private mutating func rankable(_ key: CandidateKey, for purpose: CatchUpEvaluation, in txn: inout WriteTransaction) throws(StoreFailure) -> RankedRow? {
         guard let current = try txn.query(CandidateQuery.bySubject, Parameters(key.room.value, key.subject)).first, current.state == .pendingCatchUp,
             case .interned(let roomId) = try txn.identifier(of: current.room), let event = current.event, let stored = try EventReads.event(event, in: txn),
             case .interned(let sender) = try txn.identifier(of: stored.sender)
@@ -142,6 +146,7 @@ extension LedgerPass {
             return nil
         }
         let facts = try facts(of: current.room, in: txn)
+        memory.evaluated(for: purpose)
         guard
             let evaluation = try LedgerEvaluation.evaluate(
                 stored, roomId: roomId, sender: sender, account: account, roomFacts: facts, plaintext: configuration.plaintext,
@@ -242,7 +247,7 @@ extension LedgerPass {
             let key = CandidateKey(room: grant.candidate.room, subject: grant.candidate.subject)
             switch grant.presentation {
             case .individual, .placeholder, .ring:
-                guard let ranked = try rankable(key, in: &txn) else {
+                guard let ranked = try rankable(key, for: .grant, in: &txn) else {
                     continue
                 }
                 if try awaitsSenderDevices(ranked.event.nid, sender: ranked.sender, evaluation: ranked.evaluation, in: txn) {

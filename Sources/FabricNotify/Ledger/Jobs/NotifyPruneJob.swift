@@ -58,6 +58,12 @@ package struct NotifyPruneJob: DeferredJob {
         self.retainedIgnoredRings = retainedIgnoredRings
     }
 
+    /// The windows and the chunk size this prune keeps and deletes by, read by tests to pin PN 1.7.1's defaults
+    /// without running a prune of 20,000 decisions; it decides nothing.
+    package var windows: PruneWindows {
+        PruneWindows(decisions: retainedDecisions, commits: retainedCommits, chunkRows: chunkRows)
+    }
+
     /// The bounds of the next chunk, when anything is old enough.
     package func prepareChunk(_ snapshot: borrowing ReadTransaction) throws(StoreFailure) -> JobChunkPlanning<PruneBounds> {
         let nextDecision = try snapshot.query(PruneStateQuery.nextDecision, NoBindings()).first ?? 1
@@ -112,6 +118,25 @@ package struct NotifyPruneJob: DeferredJob {
             processed &+= 1
         }
         return processed == 0 ? .drained : .progressed(processed: processed)
+    }
+}
+
+/// The retention of a `NotifyPruneJob` (PN 1.7.1): a terminal presented row is kept while its `decision_seq` is within
+/// `decisions` of the next one, a terminal candidate while it was placed within `commits` commits of the last one, and
+/// one chunk deletes at most `chunkRows` rows of each table.
+package struct PruneWindows: Sendable, Equatable {
+    /// Decisions a terminal presented row is kept for.
+    package let decisions: Int64
+    /// Commits a terminal candidate is kept for.
+    package let commits: Int64
+    /// Rows of each table one chunk deletes at most.
+    package let chunkRows: Int64
+
+    /// Windows from their parts.
+    package init(decisions: Int64, commits: Int64, chunkRows: Int64) {
+        self.decisions = decisions
+        self.commits = commits
+        self.chunkRows = chunkRows
     }
 }
 

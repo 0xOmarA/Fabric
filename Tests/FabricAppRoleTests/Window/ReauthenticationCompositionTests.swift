@@ -74,7 +74,7 @@ struct ReauthenticationCompositionTests {
         _ = try await registry.transition(open.account.key, from: row.sequence, to: .softLoggedOut(.serverRequested))
         let presented = open.scene.browser.requests.count
         try #require(open.composition.bannerActions).perform(.reauthenticate)
-        await open.scene.settle { open.window.form != nil || !open.scene.prompts.informations.isEmpty }
+        await open.commandsSettled()
         guard case .reauthentication(let model) = open.window.form?.kind else {
             throw ReauthenticationSceneError.noSheet(open.scene.prompts.informations)
         }
