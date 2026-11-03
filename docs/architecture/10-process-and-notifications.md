@@ -3532,8 +3532,15 @@ host: a plain task group keeps every ended child until it is awaited, about
 growth (BB CR-W13-14). The control loop counts each line in the host's census
 until its handler returns, so the gate is an exact count: held lines count once
 each and answered lines leave the census at its baseline
-(`ControlLoopCensusTests`, FabricHostTests; BB CR-W13-70); the system test's
-`heapInUse` reading is lint L20 debt that run-17 S-IDLE-RESIDUE converts.
+(`ControlLoopCensusTests`, FabricHostTests; BB CR-W13-70). The census alone
+cannot see a kept child, whose handler has returned, so each line runs as a
+tracked child of the caller's activity and `ControlLoopTests` (FabricHostTests)
+reads the activity too: after 4,000 answered lines every handler ran as a
+`host.controlLine` child, the census counts no line and the activity holds only
+the loop, with no ended child retained (BB 3.7); a held line is the one live
+line task. A plain task group fails it (its handlers run under the loop's
+label), and so does a tracked non-discarding one (4,000 retained). The system
+test that read the host's `heapInUse` is deleted (BB CR-W13-105).
 
 Round-four additions (W11.6's requests of W10.3), each standing for a user action
 or a platform failure the system suites drive; the lines marked *owner* write
