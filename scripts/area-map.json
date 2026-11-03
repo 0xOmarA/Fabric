@@ -71,7 +71,6 @@
         "AgentRole": ["FabricAgentRole", "Fabric", "FabricHost", "FabricHostKit"],
         "AppRole": ["FabricAppRole", "Fabric", "FabricHost", "FabricHostKit"],
         "Backbone": ["FabricRuntime", "FabricWork", "FabricHost", "FabricHostKit"],
-        "CreationRecovery": ["FabricAccount", "FabricHost", "FabricHostKit"],
         "EI": ["FabricE2EE", "FabricAccount", "FabricHost", "FabricHostKit"],
         "Guests": ["FabricAccount", "FabricHost", "FabricHostKit"],
         "Hardening": ["FabricRuntime", "FabricHost", "FabricHostKit"],

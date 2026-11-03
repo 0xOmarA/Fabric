@@ -12,8 +12,9 @@ import Testing
 
 /// Account creation and its recovery through the app's production parts (EI 1.9; PLAN W12.5 build notes a and b):
 /// `AccountCreation` with the app's store step (`AppStoreCreation`) over a process environment, and the environment's
-/// `CreationRecovery`, the one `ProcessRuntime.run()` runs at the app's launch. The system variant with killed hosts is
-/// `aHalfCreatedAccountIsFinishedOrUndoneAtTheNextLaunch`. Injected failures are armed for the test's own tasks only
+/// `CreationRecovery`, the one `ProcessRuntime.run()` runs at the app's launch. The creation killed in process at each
+/// of its points and resolved by the next launch is FabricIntegrationTests'
+/// `AccountLifecycleCrashMatrixTests.halfCreatedAccountIsFinishedOrUndoneByTheNextLaunchAtEveryCreationPoint`. Injected failures are armed for the test's own tasks only
 /// (`CrashPoints.withRules` over the unit's data root), so creations of tests running beside it never meet them, and
 /// every Keychain deadline runs on a manual clock nothing moves.
 @Suite(.scratchDirectory)
