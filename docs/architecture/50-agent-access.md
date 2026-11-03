@@ -2551,6 +2551,12 @@ enum ProductionCatalogIndex {
 - W12.7 writes `ProductionCatalog.swift`, the generator and the framework entries (the tools `get_operation` and
   `cancel_operation`, the event kind `messages_missing` in `Events/Kinds/MessagesMissingEvent.swift`); W12.8 adds the
   files of its fourteen tools, seven event kinds and six resources and regenerates the index (PLAN W12.7, W12.8).
+- **As built so far (W12.7, CR-W12-102).** The descriptor type is `AccessToolDescriptor` (FabricMCP's wire
+  `ToolDescriptor` keeps its name); query tools, their gates, scope rules, listing and steps 1 to 10, 13 and 15 of
+  5.9 exist with deterministic tests; `scripts/generate-catalog-index.sh` writes the index (`--check` compares it) and
+  the index is empty until the first tool file lands. Command and paged tools, operations, tokens, steps, events,
+  resources, the stored grants, the fixtures, the test kit, `AgentAccess.compose` and the agent-role and FabricHost
+  wiring are not built yet, so no process serves the framework.
 
 ### 5.9 The dispatch pipeline
 
