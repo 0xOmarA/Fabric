@@ -31,7 +31,7 @@ package final class InspectorController: NSViewController {
     package override func loadView() {
         let container = NSView(frame: NSRect(x: 0, y: 0, width: 280, height: 600))
         status.alignment = .center
-        status.textColor = FabricColor.color(.secondaryLabel)
+        status.textColor = LegacyStyle.color(.secondaryLabel)
         status.setAccessibilityRole(.staticText)
         container.addSubview(status)
         view = container

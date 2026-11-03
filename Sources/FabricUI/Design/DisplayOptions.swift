@@ -63,6 +63,15 @@ nonisolated package enum ContrastSetting: Sendable, Hashable, CaseIterable {
     case increased
 }
 
+/// Reading the contrast back from one of the four appearances.
+extension ContrastSetting {
+    /// The contrast an appearance of the four belongs to: a view handed a `DesignAppearance` (the gallery's and the
+    /// states' factories) gives its own colours, and the controls it builds, the same contrast.
+    package init(_ appearance: DesignAppearance) {
+        self = appearance.isHighContrast ? .increased : .standard
+    }
+}
+
 /// Reduce Motion: every move, scale and spring becomes an opacity fade (DESIGN.md 2.10).
 nonisolated package enum MotionSetting: Sendable, Hashable, CaseIterable {
     /// Motion as designed.

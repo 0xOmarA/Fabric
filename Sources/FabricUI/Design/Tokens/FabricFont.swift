@@ -1,199 +1,98 @@
 package import AppKit
 
-/// The text roles of DESIGN.md 2.2. Each role names one size, weight and design; roles marked "× s" multiply their
-/// size by the `TranscriptScale` factor.
-///
-/// The raw value is the role's name in the spec table, so the token test reads DESIGN.md and finds each role by it.
-nonisolated package enum TextRole: String, CaseIterable, Sendable {
-    /// Message text inside a bubble.
-    case bubbleBody
-    /// One to three emoji with no bubble, three times the body.
-    case bubbleEmojiOnly
-    /// Code inside a bubble.
-    case bubbleCode
-    /// The quoted original of a reply.
-    case quoteText
-    /// A sender's name above a received run in a group.
-    case senderName
-    /// Date lines and event times.
-    case timeLine
-    /// The conversation header's two lines.
-    case headerLine
-    /// The status line under a sent bubble.
-    case statusLine
-    /// A system event line.
-    case systemEvent
-    /// "5 Replies".
-    case replyCount
-    /// The count beside tapback badges.
-    case tapbackCount
-    /// "10 Photos" above a pile.
-    case photoCount
-    /// The composer's text.
-    case composerText
-    /// A conversation row's name.
-    case rowName
-    /// A conversation row's preview.
-    case rowPreview
-    /// A conversation row's time.
-    case rowTime
-    /// A pinned tile's name.
-    case pinnedName
-    /// The centred caption at the top of a scoped list.
-    case scopeCaption
-    /// The title chip's name.
-    case titleChipName
-    /// The details panel's title.
-    case detailsTitle
-    /// The details panel's subtitle (address, presence).
-    case detailsSubtitle
-    /// An unselected details tab.
-    case detailsTab
-    /// The selected details tab.
-    case detailsTabSelected
-    /// A row of a grouped box.
-    case boxRow
-    /// A name in the member grid.
-    case memberName
-    /// A search section header ("Messages", "Conversations").
-    case searchSection
-    /// The conversation and time above a search result.
-    case searchMeta
-    /// A text-only empty state's title.
-    case emptyTitle
-    /// A text-only empty state's body.
-    case emptyBody
-    /// A sidebar symbol empty state's title ("No Results").
-    case unavailableTitle
-    /// A sidebar symbol empty state's text ("Check the spelling or try a new search.").
-    case unavailableBody
-    /// A link or file card's title.
-    case cardTitle
-    /// A link or file card's subtitle.
-    case cardSubtitle
-    /// A poll option.
-    case pollOption
-    /// The room intro's name.
-    case introName
-    /// The room intro's body.
-    case introBody
-    /// A setup page's title.
-    case setupTitle
-    /// A setup page's body.
-    case setupBody
-    /// A SAS emoji's name.
-    case sasEmojiName
-    /// A recovery key.
-    case recoveryKey
-
-    /// The size, weight and design of the role.
-    package var style: TextStyle {
-        switch self {
-        case .bubbleBody: TextStyle(13, .regular, scaling: .transcript)
-        case .bubbleEmojiOnly: TextStyle(39, .regular, scaling: .transcript)
-        case .bubbleCode: TextStyle(12, .regular, design: .monospaced, scaling: .transcript)
-        case .quoteText: TextStyle(12, .regular, scaling: .transcript, lines: .atMost(2))
-        case .senderName: TextStyle(10, .regular, scaling: .transcript)
-        case .timeLine: TextStyle(10, .semibold, scaling: .transcript, lines: .atMost(1))
-        case .headerLine: TextStyle(10, .medium, lines: .atMost(2))
-        case .statusLine: TextStyle(10, .semibold, scaling: .transcript)
-        case .systemEvent: TextStyle(10, .regular, scaling: .transcript, lines: .atMost(2))
-        case .replyCount: TextStyle(10, .semibold, scaling: .transcript)
-        case .tapbackCount: TextStyle(10, .semibold, design: .monospacedDigits, scaling: .transcript)
-        case .photoCount: TextStyle(10, .semibold, scaling: .transcript)
-        case .composerText: TextStyle(13, .regular, scaling: .transcript)
-        case .rowName: TextStyle(13, .bold, lines: .atMost(1))
-        case .rowPreview: TextStyle(12, .regular, lines: .atMost(2))
-        case .rowTime: TextStyle(12, .regular)
-        case .pinnedName: TextStyle(11, .regular, lines: .atMost(1))
-        case .scopeCaption: TextStyle(11, .regular, lines: .atMost(3))
-        case .titleChipName: TextStyle(13, .bold, lines: .atMost(1))
-        case .detailsTitle: TextStyle(22, .bold, lines: .atMost(2))
-        case .detailsSubtitle: TextStyle(11, .regular)
-        case .detailsTab: TextStyle(11, .regular)
-        case .detailsTabSelected: TextStyle(11, .semibold)
-        case .boxRow: TextStyle(13, .regular)
-        case .memberName: TextStyle(10, .regular)
-        case .searchSection: TextStyle(13, .semibold)
-        case .searchMeta: TextStyle(11, .regular)
-        case .emptyTitle: TextStyle(26, .bold)
-        case .emptyBody: TextStyle(13, .regular)
-        case .unavailableTitle: TextStyle(17, .bold)
-        case .unavailableBody: TextStyle(11, .regular)
-        case .cardTitle: TextStyle(11, .semibold, scaling: .transcript)
-        case .cardSubtitle: TextStyle(10, .regular, scaling: .transcript)
-        case .pollOption: TextStyle(13, .semibold, scaling: .transcript)
-        case .introName: TextStyle(17, .semibold)
-        case .introBody: TextStyle(12, .regular, lines: .atMost(3))
-        case .setupTitle: TextStyle(26, .bold)
-        case .setupBody: TextStyle(13, .regular)
-        case .sasEmojiName: TextStyle(11, .regular)
-        case .recoveryKey: TextStyle(15, .regular, design: .monospaced)
-        }
-    }
-
-    /// The colour role 2.2's table gives the role: where it names two by context (a bubble's side, a quote's owner, a
-    /// poll option's vote) the one of a received bubble, someone else's quote or an unvoted option; card text takes
-    /// the label roles that `cardText` resolves over its footer.
-    package var colour: ColourRole {
-        switch self {
-        case .bubbleBody, .bubbleCode: .bubbleTextReceived
-        case .quoteText: .replyQuoteTextOther
-        case .statusLine: .statusText
-        case .replyCount, .photoCount: .statusInteractive
-        case .pollOption: .pollUnvotedText
-        case .senderName, .timeLine, .headerLine, .systemEvent, .rowPreview, .rowTime, .pinnedName, .scopeCaption, .detailsSubtitle,
-            .detailsTab, .searchMeta, .emptyTitle, .emptyBody, .unavailableBody, .cardSubtitle, .introBody, .setupBody, .sasEmojiName:
-            .secondaryLabel
-        case .bubbleEmojiOnly, .tapbackCount, .composerText, .rowName, .titleChipName, .detailsTitle, .detailsTabSelected, .boxRow,
-            .memberName, .searchSection, .unavailableTitle, .cardTitle, .introName, .setupTitle, .recoveryKey:
-            .label
-        }
-    }
-}
-
-/// A role's size, weight, design, scaling and line limit.
+/// A role's size, weight, design, slant, scaling, line limit, line height and kern (DESIGN.md 2.2).
 nonisolated package struct TextStyle: Sendable, Hashable {
-    /// The size at `TranscriptScale.standard`.
+    /// The size at the default text size and the medium sidebar size.
     package let pointSize: CGFloat
     /// The weight.
     package let weight: FontWeight
     /// The typeface design.
     package let design: FontDesign
-    /// Whether the size follows the transcript scale.
-    package let scaling: MetricScaling
+    /// Upright or italic.
+    package let slant: FontSlant
+    /// What the size follows: nothing, `TranscriptScale` ("× s" yes) or `ListSize` ("list").
+    package let scaling: TextScaling
     /// How many lines the role may take.
     package let lines: LineLimit
+    /// The paragraph's exact line height, or the font's own.
+    package let lineHeight: LineHeight
+    /// The kern, set only on the three display roles.
+    package let kern: TextKern
 
-    /// A style; most roles are the default design, fixed size and unlimited lines.
+    /// A style; most roles are the standard design, upright, fixed, unlimited, natural line height and system kern.
     package init(
-        _ pointSize: CGFloat, _ weight: FontWeight, design: FontDesign = .standard, scaling: MetricScaling = .fixed,
-        lines: LineLimit = .unlimited
+        _ pointSize: CGFloat, _ weight: FontWeight, design: FontDesign = .standard, slant: FontSlant = .upright,
+        scaling: TextScaling = .fixed, lines: LineLimit = .unlimited, lineHeight: LineHeight = .natural, kern: TextKern = .system
     ) {
         self.pointSize = pointSize
         self.weight = weight
         self.design = design
+        self.slant = slant
         self.scaling = scaling
         self.lines = lines
+        self.lineHeight = lineHeight
+        self.kern = kern
     }
 
-    /// The size at `scale`.
-    package func pointSize(at scale: TranscriptScale) -> CGFloat {
-        scaling.apply(pointSize, scale: scale)
+    /// The size at `scale` and `list`: "× s" roles multiply by the scale's factor and round to 0.5 pt; "list" roles
+    /// take their small or large value; fixed roles ignore both.
+    package func pointSize(at scale: TranscriptScale = .standard, list: ListSize = .medium) -> CGFloat {
+        scaling.size(pointSize, scale: scale, list: list)
+    }
+
+    /// The exact line height at `scale`, multiplied by the factor and rounded to 0.5 pt for "× s" roles; nil for the
+    /// font's own line height.
+    package func lineHeight(at scale: TranscriptScale = .standard) -> CGFloat? {
+        guard case .exact(let height) = lineHeight else {
+            return nil
+        }
+        guard case .transcript = scaling else {
+            return height
+        }
+        return TextScaling.roundedToHalf(height * scale.factor)
     }
 }
 
-/// The weights Fabric uses (DESIGN.md 2.2: no Light or thinner; Heavy only for the "HA HA" glyph).
+/// What a text role's size follows (2.2's "× s" column).
+nonisolated package enum TextScaling: Sendable, Hashable {
+    /// The same at every text and sidebar size.
+    case fixed
+    /// The transcript's text size.
+    case transcript
+    /// The sidebar size: the small and large values (the medium one is the role's size).
+    case list(small: CGFloat, large: CGFloat)
+
+    /// `medium` at `scale` and `list`.
+    package func size(_ medium: CGFloat, scale: TranscriptScale, list: ListSize) -> CGFloat {
+        switch self {
+        case .fixed: medium
+        case .transcript: Self.roundedToHalf(medium * scale.factor)
+        case .list(let small, let large):
+            switch list {
+            case .small: small
+            case .medium: medium
+            case .large: large
+            }
+        }
+    }
+
+    /// `value` rounded to the nearest 0.5 pt, as 2.2 rounds scaled sizes and line heights.
+    package static func roundedToHalf(_ value: CGFloat) -> CGFloat {
+        (value * 2).rounded() / 2
+    }
+}
+
+/// The weights Fabric uses (2.2: Regular to Heavy, nothing lighter).
 nonisolated package enum FontWeight: String, Sendable, Hashable, CaseIterable {
-    /// Regular.
+    /// Regular: body and secondary text.
     case regular
-    /// Medium (the conversation header only).
+    /// Medium: only `mentionOther`, `headerTabCount` and the typed search query.
     case medium
-    /// Semibold: small secondary lines (times, status, header).
+    /// Semibold: the selected row, tabs, section headers, counts, the date pill.
     case semibold
-    /// Bold: names and titles.
+    /// Bold: names, titles and unread rows.
     case bold
-    /// Heavy: the "HA HA" tapback glyph only.
+    /// Heavy: only `introTitle`, `listScopeName` and the rail's tile initials.
     case heavy
 
     /// The AppKit weight.
@@ -208,83 +107,134 @@ nonisolated package enum FontWeight: String, Sendable, Hashable, CaseIterable {
     }
 }
 
-/// The typeface designs Fabric uses; everything is SF Pro.
+/// The typeface designs Fabric uses; all of them are the system's.
 nonisolated package enum FontDesign: Sendable, Hashable, CaseIterable {
     /// SF Pro.
     case standard
-    /// SF Mono (code, recovery keys).
+    /// SF Mono: code, View Source, the recovery key.
     case monospaced
-    /// SF Pro with monospaced digits (counts that change in place).
+    /// SF Pro with tabular digits: times and counts, so columns align and changing digits never jump.
     case monospacedDigits
-    /// SF Pro Rounded (the "HA HA" glyph).
+    /// SF Pro Rounded: only the verification numbers.
     case rounded
 }
 
-/// How many lines a role may wrap to.
+/// Upright or italic; italic only for emotes, decryption placeholders and formatting the sender wrote (2.2).
+nonisolated package enum FontSlant: Sendable, Hashable, CaseIterable {
+    /// Upright.
+    case upright
+    /// Italic, through `NSFontDescriptor.withSymbolicTraits(.italic)`.
+    case italic
+}
+
+/// How many lines a role may wrap to; past it the text truncates at the tail with the full text in the tooltip.
 nonisolated package enum LineLimit: Sendable, Hashable {
     /// As many as the text needs.
     case unlimited
-    /// At most this many; the last visible line truncates.
+    /// At most this many.
     case atMost(Int)
 }
 
-/// Whether a token follows the transcript scale (the "× s" column of DESIGN.md 2.2 and 2.3).
-nonisolated package enum MetricScaling: Sendable, Hashable, CaseIterable {
-    /// The same at every scale.
-    case fixed
-    /// Multiplied by the scale's factor.
-    case transcript
+/// A role's line height (2.2: exact where the table gives one, else the font's default).
+nonisolated package enum LineHeight: Sendable, Hashable {
+    /// The font's own line height.
+    case natural
+    /// The paragraph's minimum and maximum line height, in points at the default text size.
+    case exact(CGFloat)
+}
 
-    /// `value` at `scale`.
-    package func apply(_ value: CGFloat, scale: TranscriptScale) -> CGFloat {
-        switch self {
-        case .fixed: value
-        case .transcript: value * scale.factor
+/// A role's kern (2.2: set only on `introTitle`, `headerTitle` and `listScopeName`).
+nonisolated package enum TextKern: Sendable, Hashable {
+    /// The system's tracking for the size.
+    case system
+    /// This many points between characters.
+    case points(CGFloat)
+}
+
+/// The colour a role's text takes, from 2.2's colour column.
+nonisolated package enum TextColour: Sendable, Hashable {
+    /// A colour role.
+    case role(PaintRole)
+    /// Text on Liquid Glass: the system label colours (2.9.7 rule 7).
+    case glass
+    /// The system draws the text in its own colour (the in-call item).
+    case system
+    /// Emoji keep their own colours.
+    case inherent
+}
+
+/// The fonts of the text roles (DESIGN.md 2.2), as `NSFont`s from the system font only (`fontsAreSystemFonts`).
+///
+/// ```swift
+/// label.font = FabricFont.font(.listRow, list: listSize)
+/// text.font = FabricFont.font(.messageBody, scale: settings.transcriptScale)
+/// ```
+nonisolated package enum FabricFont {
+    /// The font of `role` at `scale` and `list`.
+    package static func font(_ role: TextRole, scale: TranscriptScale = .standard, list: ListSize = .medium) -> NSFont {
+        let style = role.style
+        return font(size: style.pointSize(at: scale, list: list), weight: style.weight, design: style.design, slant: style.slant)
+    }
+
+    /// The text attributes of `role`: its font, its exact line height and its kern, for attributed strings.
+    package static func attributes(_ role: TextRole, scale: TranscriptScale = .standard, list: ListSize = .medium) -> [NSAttributedString.Key: Any] {
+        let style = role.style
+        var attributes: [NSAttributedString.Key: Any] = [.font: font(role, scale: scale, list: list)]
+        if let height = style.lineHeight(at: scale) {
+            let paragraph = NSMutableParagraphStyle()
+            paragraph.minimumLineHeight = height
+            paragraph.maximumLineHeight = height
+            attributes[.paragraphStyle] = paragraph
         }
+        if case .points(let kern) = style.kern {
+            attributes[.kern] = kern
+        }
+        return attributes
+    }
+
+    /// The monogram's font for a tile of `side` points (2.2 `monogram`, C28): semibold, 40 percent of the side for two
+    /// initials and 50 percent for one.
+    package static func monogram(side: CGFloat, initials: MonogramInitialCount) -> NSFont {
+        font(size: side * initials.share, weight: .semibold, design: .standard, slant: .upright)
+    }
+
+    /// An emoji monogram's size: 55 percent of the tile (2.2 `monogram`).
+    package static let monogramEmojiShare: CGFloat = 0.55
+
+    /// The side from which a person's monogram shows two initials (2.2: "two initials at 28 pt and above").
+    package static let monogramTwoInitialsFrom: CGFloat = 28
+
+    /// The system font of a size, weight, design and slant.
+    package static func font(size: CGFloat, weight: FontWeight, design: FontDesign, slant: FontSlant = .upright) -> NSFont {
+        let base: NSFont
+        switch design {
+        case .standard: base = NSFont.systemFont(ofSize: size, weight: weight.appKit)
+        case .monospaced: base = NSFont.monospacedSystemFont(ofSize: size, weight: weight.appKit)
+        case .monospacedDigits: base = NSFont.monospacedDigitSystemFont(ofSize: size, weight: weight.appKit)
+        case .rounded:
+            let system = NSFont.systemFont(ofSize: size, weight: weight.appKit)
+            base = system.fontDescriptor.withDesign(.rounded).flatMap { NSFont(descriptor: $0, size: size) } ?? system
+        }
+        guard slant == .italic else {
+            return base
+        }
+        let italic = base.fontDescriptor.withSymbolicTraits(.italic)
+        return NSFont(descriptor: italic, size: size) ?? base
     }
 }
 
-/// The fonts of the text roles (DESIGN.md 2.2), as `NSFont`s.
-///
-/// ```swift
-/// label.font = FabricFont.font(.rowName)
-/// text.font = FabricFont.font(.bubbleBody, scale: settings.transcriptScale)
-/// ```
-nonisolated package enum FabricFont {
-    /// The font of `role` at `scale` (fixed roles ignore the scale).
-    package static func font(_ role: TextRole, scale: TranscriptScale = .standard) -> NSFont {
-        let style = role.style
-        return font(size: style.pointSize(at: scale), weight: style.weight, design: style.design)
-    }
+/// How many initials a monogram shows, which sets its type size (2.2 `monogram`).
+nonisolated package enum MonogramInitialCount: Sendable, Hashable, CaseIterable {
+    /// One initial: rooms and spaces, and people below 28 pt.
+    case one
+    /// Two initials: people at 28 pt and above.
+    case two
 
-    /// The monogram's font for an avatar of `diameter` points: 47 percent of the diameter, semibold (DESIGN.md 2.2).
-    package static func monogram(diameter: CGFloat) -> NSFont {
-        font(size: diameter * monogramShare, weight: .semibold, design: .standard)
-    }
-
-    /// The monogram's size as a share of the avatar's diameter: 24 pt capitals on a 72 pt pin [M 09, M73].
-    package static let monogramShare: CGFloat = 0.47
-
-    /// The "HA HA" tapback glyph's font: 7 pt SF Pro Rounded heavy (DESIGN.md 2.8).
-    package static var tapbackLaugh: NSFont {
-        font(size: 7, weight: .heavy, design: .rounded)
-    }
-
-    /// The system font of a size, weight and design.
-    package static func font(size: CGFloat, weight: FontWeight, design: FontDesign) -> NSFont {
-        switch design {
-        case .standard:
-            return NSFont.systemFont(ofSize: size, weight: weight.appKit)
-        case .monospaced:
-            return NSFont.monospacedSystemFont(ofSize: size, weight: weight.appKit)
-        case .monospacedDigits:
-            return NSFont.monospacedDigitSystemFont(ofSize: size, weight: weight.appKit)
-        case .rounded:
-            let base = NSFont.systemFont(ofSize: size, weight: weight.appKit)
-            guard let rounded = base.fontDescriptor.withDesign(.rounded) else {
-                return base
-            }
-            return NSFont(descriptor: rounded, size: size) ?? base
+    /// The share of the tile's side the type takes.
+    package var share: CGFloat {
+        switch self {
+        case .one: 0.5
+        case .two: 0.4
         }
     }
 }

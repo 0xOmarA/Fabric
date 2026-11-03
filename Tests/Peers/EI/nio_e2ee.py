@@ -8,7 +8,9 @@ commands of EI 4.4 (login, key upload and query, encrypted sends, SAS, key reque
 packages that first need them.
 
 Protocol as for the other EI peers: JSON lines on standard input and output, unpadded standard Base64 for
-binary values, decisions reported as "accepted": true/false. Large inputs and outputs travel as file paths.
+binary values, decisions reported as "accepted": true/false. Large inputs and outputs travel as file paths: a
+messages file is a JSON array of objects with `room_id`, `sender_key`, `session_id` and `ciphertext` (a Megolm
+message in unpadded Base64), the fields of an `m.room.encrypted` event a client looks its session up by.
 
 Commands: encrypt_attachment, encrypt_attachment_with_iv, decrypt_attachment, export_keys, import_keys,
 many, shutdown.
@@ -52,6 +54,27 @@ def session_line(session):
 
 def digest(lines):
     return hashlib.sha256("\n".join(sorted(lines)).encode("utf-8")).hexdigest()
+
+
+def decryption(sessions, path):
+    """Decrypts every message of the messages file at `path` with the session nio files it under, looked up as
+    nio's room event decryption does (room, sender key, session ID). Reports the decrypted messages as a count and a
+    digest of `session_id|index|plaintext` lines, the messages nio refused (an index before the session's first
+    known index among them) and those naming no imported session."""
+    filed = {(session.room_id, session.sender_key, session.id): session for session in sessions}
+    lines, undecryptable, unknown = [], 0, 0
+    for message in json.loads(Path(path).read_text()):
+        session = filed.get((message["room_id"], message["sender_key"], message["session_id"]))
+        if session is None:
+            unknown += 1
+            continue
+        try:
+            plaintext, index = session.decrypt(message["ciphertext"])
+        except vodozemac.MegolmDecryptionException:
+            undecryptable += 1
+            continue
+        lines.append(f"{session.id}|{index}|{plaintext}")
+    return {"decrypted": len(lines), "decrypted_digest": digest(lines), "undecryptable": undecryptable, "unknown": unknown}
 
 
 class Peer:
@@ -100,30 +123,51 @@ class Peer:
         return {"accepted": True, "length": len(plaintext)}
 
     def cmd_export_keys(self, args):
-        """Creates `count` Megolm sessions in `rooms` rooms, each advanced by a few messages, and writes them
-        with nio's exporter."""
-        account = vodozemac.Account()
-        sender_key = account.curve25519_key.to_base64()
-        signing_key = account.ed25519_key.to_base64()
+        """Creates `count` Megolm sessions of `senders` devices (one unless given) in `rooms` rooms and writes them
+        with nio's exporter. Session `n` is created by sender `n % senders` in room `n % rooms`, encrypts `n % 4 % 3`
+        messages before nio takes its inbound copy (its first known index) and two after, and, when `forwarded` is
+        given, every `forwarded`-th one arrived through a forwarding chain of one or two devices. With
+        `messages_path`, every message the sessions encrypted is written there and nio's own copies decrypt them."""
+        senders = [vodozemac.Account() for _ in range(int(args.get("senders", 1)))]
+        forwarders = [vodozemac.Account().curve25519_key.to_base64() for _ in range(2)]
+        forwarded = int(args.get("forwarded", 0))
         rooms = [f"!room{index}:nio.test" for index in range(int(args["rooms"]))]
-        sessions = []
+        sessions, messages = [], []
         for index in range(int(args["count"])):
+            sender = senders[index % len(senders)]
+            sender_key = sender.curve25519_key.to_base64()
+            room = rooms[index % len(rooms)]
             group = vodozemac.GroupSession()
-            for _ in range(index % 3):
-                group.encrypt(b"advance")
-            sessions.append(InboundGroupSession(group.session_key.to_base64(), signing_key, sender_key,
-                                                rooms[index % len(rooms)]))
+            first = index % 4 % 3
+            sent = [group.encrypt(f"nio session {index} message {number}".encode()) for number in range(first)]
+            chain = forwarders[:1 + index // forwarded % 2] if forwarded and index % forwarded == 0 else []
+            sessions.append(InboundGroupSession(group.session_key.to_base64(), sender.ed25519_key.to_base64(), sender_key,
+                                                room, chain))
+            sent += [group.encrypt(f"nio session {index} message {number}".encode()) for number in range(first, first + 2)]
+            messages += [{"room_id": room, "sender_key": sender_key, "session_id": group.session_id,
+                          "ciphertext": message.to_base64()} for message in sent]
         Olm.export_keys_static(sessions, args["path"], args["passphrase"], int(args["rounds"]))
-        return {"count": len(sessions), "digest": digest(session_line(session) for session in sessions)}
+        result = {"count": len(sessions), "digest": digest(session_line(session) for session in sessions)}
+        if "messages_path" in args:
+            Path(args["messages_path"]).write_text(json.dumps(messages))
+            result.update(decryption(sessions, args["messages_path"]))
+        return result
 
     def cmd_import_keys(self, args):
-        """Reads an export with nio's importer and reports what it imported."""
+        """Reads an export with nio's importer and reports what it imported. With `messages_path`, the imported
+        sessions decrypt those messages; with `export_path`, nio's exporter writes the imported sessions again there,
+        under the same passphrase with `rounds` PBKDF2 rounds."""
         try:
             sessions = Olm.import_keys_static(args["path"], args["passphrase"])
         except Exception as error:  # every nio refusal is a reported decision
             return rejection(error)
-        return {"accepted": True, "count": len(sessions),
-                "digest": digest(session_line(session) for session in sessions)}
+        result = {"accepted": True, "count": len(sessions),
+                  "digest": digest(session_line(session) for session in sessions)}
+        if "messages_path" in args:
+            result.update(decryption(sessions, args["messages_path"]))
+        if "export_path" in args:
+            Olm.export_keys_static(sessions, args["export_path"], args["passphrase"], int(args["rounds"]))
+        return result
 
     def cmd_many(self, args):
         return {"results": [self.call(args["cmd"], item) for item in args["items"]]}

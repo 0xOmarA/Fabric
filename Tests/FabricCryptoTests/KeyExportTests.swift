@@ -4,7 +4,7 @@ import Testing
 
 /// The streaming key export writer and the two-pass reader (weaker oracle: files composed in the test from
 /// the spec's layout with FabricCrypto's vector-tested primitives; interoperability is
-/// `export100kSessionsImportIntoFabricAndNio` against nio).
+/// `keyExportsCrossBetweenFabricAndNioAndEachSideDecryptsTheSameMessages` against nio).
 struct KeyExportTests {
     /// Sessions whose JSON holds brackets, commas, escaped quotes and non-ASCII text inside strings, and
     /// nested arrays, come back element for element whatever the chunk size of either pass; an export of no

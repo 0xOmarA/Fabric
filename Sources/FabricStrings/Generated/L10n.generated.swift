@@ -9,7 +9,7 @@ package import FabricCore
 /// `baseDigest`, so a change to the strings without running `scripts/gen-strings.rb` fails.
 package enum L10nStamp {
     /// The lower-case hexadecimal SHA-256 of `Localization/en.strings`.
-    package static let baseDigest = "f830ba6421ceb86db464ce8f38259378c7aec38d4625b5ccab3d754425f30df0"
+    package static let baseDigest = "a53c892ebca0aade40fe0e5e8fbc5c8f3375eefa74aa8c75ca78717d9a2730b3"
 }
 
 /// Every localisable string, one case per key of `Localization/en.strings`.
@@ -982,6 +982,42 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// The transcript's glass capsule above the composer when new messages are below the visible part (ChatKit's "%lu New Messages").
     case designNewMessagesCount
+
+    /// The label of a local notice band in the transcript (DESIGN.md C47), after the eye symbol: the notice is on this Mac only.
+    case designOnlyVisibleToYou
+
+    /// The label line of a verification request's local notice band, with the request's time; never "Only visible to you", since the other person sent it (DESIGN.md 3.14.7, C47).
+    case designVerificationRequestLabel
+
+    /// The accessibility label of a skeleton while its content loads (DESIGN.md C38).
+    case designLoading
+
+    /// The small button of an inline error line that repeats what failed (DESIGN.md 2.11, C69).
+    case designTryAgain
+
+    /// The toast after Copy Link or Copy Link to Conversation (DESIGN.md C70).
+    case designToastLinkCopied
+
+    /// The toast after a code block's copy button (DESIGN.md C70).
+    case designToastCopied
+
+    /// The toast after Forward… to another conversation, naming the destination (DESIGN.md C70).
+    case designToastForwarded
+
+    /// The headline of a locked account's conversation card (DESIGN.md 3.20.6, C38 full page).
+    case designLockedHeadline
+
+    /// The sentence of a locked account's conversation card, naming the server that locked it and the account (DESIGN.md 3.20.6).
+    case designLockedSentence
+
+    /// The server's reason for a lock, under the locked page's sentence, quoting what the server said (DESIGN.md 3.20.6).
+    case designLockedReason
+
+    /// The locked page's one button when the account's server lists a support contact or page (DESIGN.md 3.20.6, S30).
+    case designContactServerSupport
+
+    /// The headline of the whole window when an account's store cannot open, for every storage case (DESIGN.md 3.31.1, C81).
+    case designStoreHeadline
 
     /// The English template of the key, parsed at generation time.
     package var base: L10nTemplate {
@@ -2386,6 +2422,62 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
                 .literal(" New Messages"),
+            ])
+        case .designOnlyVisibleToYou:
+            L10nTemplate(segments: [
+                .literal("Only visible to you"),
+            ])
+        case .designVerificationRequestLabel:
+            L10nTemplate(segments: [
+                .literal("Verification request · "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .designLoading:
+            L10nTemplate(segments: [
+                .literal("Loading"),
+            ])
+        case .designTryAgain:
+            L10nTemplate(segments: [
+                .literal("Try Again"),
+            ])
+        case .designToastLinkCopied:
+            L10nTemplate(segments: [
+                .literal("Link copied"),
+            ])
+        case .designToastCopied:
+            L10nTemplate(segments: [
+                .literal("Copied"),
+            ])
+        case .designToastForwarded:
+            L10nTemplate(segments: [
+                .literal("Forwarded to "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .designLockedHeadline:
+            L10nTemplate(segments: [
+                .literal("Your Account Is Locked"),
+            ])
+        case .designLockedSentence:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" has locked "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+                .literal(". Your conversations and keys stay on this Mac and return when the lock is lifted."),
+            ])
+        case .designLockedReason:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" says: “"),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+                .literal("”"),
+            ])
+        case .designContactServerSupport:
+            L10nTemplate(segments: [
+                .literal("Contact Server Support…"),
+            ])
+        case .designStoreHeadline:
+            L10nTemplate(segments: [
+                .literal("Fabric Can't Read This Account"),
             ])
         }
     }
@@ -5075,5 +5167,107 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func designNewMessagesCount(count: Int, resolver: L10nResolver = .main) -> String {
         resolver.render(.designNewMessagesCount, arguments: [.integer(count)])
+    }
+
+    /// The label of a local notice band in the transcript (DESIGN.md C47), after the eye symbol: the notice is on this Mac only.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func designOnlyVisibleToYou(resolver: L10nResolver = .main) -> String {
+        resolver.render(.designOnlyVisibleToYou, arguments: [])
+    }
+
+    /// The label line of a verification request's local notice band, with the request's time; never "Only visible to you", since the other person sent it (DESIGN.md 3.14.7, C47).
+    ///
+    /// - Parameters:
+    ///   - time: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func designVerificationRequestLabel(time: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.designVerificationRequestLabel, arguments: [.plain(time)])
+    }
+
+    /// The accessibility label of a skeleton while its content loads (DESIGN.md C38).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func designLoading(resolver: L10nResolver = .main) -> String {
+        resolver.render(.designLoading, arguments: [])
+    }
+
+    /// The small button of an inline error line that repeats what failed (DESIGN.md 2.11, C69).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func designTryAgain(resolver: L10nResolver = .main) -> String {
+        resolver.render(.designTryAgain, arguments: [])
+    }
+
+    /// The toast after Copy Link or Copy Link to Conversation (DESIGN.md C70).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func designToastLinkCopied(resolver: L10nResolver = .main) -> String {
+        resolver.render(.designToastLinkCopied, arguments: [])
+    }
+
+    /// The toast after a code block's copy button (DESIGN.md C70).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func designToastCopied(resolver: L10nResolver = .main) -> String {
+        resolver.render(.designToastCopied, arguments: [])
+    }
+
+    /// The toast after Forward… to another conversation, naming the destination (DESIGN.md C70).
+    ///
+    /// - Parameters:
+    ///   - destination: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func designToastForwarded(destination: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.designToastForwarded, arguments: [.plain(destination)])
+    }
+
+    /// The headline of a locked account's conversation card (DESIGN.md 3.20.6, C38 full page).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func designLockedHeadline(resolver: L10nResolver = .main) -> String {
+        resolver.render(.designLockedHeadline, arguments: [])
+    }
+
+    /// The sentence of a locked account's conversation card, naming the server that locked it and the account (DESIGN.md 3.20.6).
+    ///
+    /// - Parameters:
+    ///   - server: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - userID: Text for `%2$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func designLockedSentence(server: String, userID: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.designLockedSentence, arguments: [.plain(server), .plain(userID)])
+    }
+
+    /// The server's reason for a lock, under the locked page's sentence, quoting what the server said (DESIGN.md 3.20.6).
+    ///
+    /// - Parameters:
+    ///   - server: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - reason: Text for `%2$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func designLockedReason(server: String, reason: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.designLockedReason, arguments: [.plain(server), .plain(reason)])
+    }
+
+    /// The locked page's one button when the account's server lists a support contact or page (DESIGN.md 3.20.6, S30).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func designContactServerSupport(resolver: L10nResolver = .main) -> String {
+        resolver.render(.designContactServerSupport, arguments: [])
+    }
+
+    /// The headline of the whole window when an account's store cannot open, for every storage case (DESIGN.md 3.31.1, C81).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func designStoreHeadline(resolver: L10nResolver = .main) -> String {
+        resolver.render(.designStoreHeadline, arguments: [])
     }
 }

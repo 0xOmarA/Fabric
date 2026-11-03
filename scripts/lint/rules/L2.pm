@@ -21,6 +21,7 @@ our @ISLAND_FILES = (
     'Sources/FabricCallMedia/Capture/SyntheticFrameSource.swift',
     'Sources/FabricCallMedia/Engine/TransceiverDirectionIsland.swift',
     'Sources/FabricTestDriver/Accessibility/AccessibilityCalls.swift',
+    'Sources/FabricTestDriver/Capture/CaptureColourIsland.swift',
     'Sources/FabricUI/Accessibility/AccessibilityNotificationIsland.swift',
     'Sources/FabricHost/Environment/OwnFootprintIsland.swift',
     'Sources/FabricAppRole/Launch/OwnFootprintIsland.swift',
