@@ -37,7 +37,7 @@ struct CompositionCensusTests {
         #expect(try after.difference(from: before).isEmpty)
     }
 
-    /// The owner's intent engine counts its scheduling snapshots in the environment's census (CR-W13-82): once the
+    /// The owner's intent engine counts its scheduling snapshots in the environment's census (CR-W13-90): once the
     /// owning process settled after its engine's first reconcile, `work.engineSnapshots` and `work.engineSnapshotRows`
     /// are listed there, a measure that exists only when the composition gave the engine its census, and both read 0
     /// because a reconcile drops its snapshot; after the quit nothing moved.
