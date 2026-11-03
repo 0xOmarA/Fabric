@@ -29,7 +29,7 @@ package struct WALCheckpointer: Sendable {
         let store = store
         let profile = profile
         let census = census
-        let result = await DedicatedThread.run {
+        let result = await DedicatedThread.run(.localWork) {
             Result { () throws(StoreFailure) in try Self.truncateBlocking(store, profile: profile, census: census) }
         }
         return try result.get()

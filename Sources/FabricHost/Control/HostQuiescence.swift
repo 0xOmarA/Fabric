@@ -1,18 +1,22 @@
 internal import FabricCore
 internal import FabricJSON
 internal import FabricNet
+internal import FabricRuntime
+internal import FabricStore
 internal import FabricTestTime
 
 /// How a manual host tells a test that it has done everything a stimulus set in motion (backbone 3.7; PN 4.4 `settle`
 /// and `advanceClock`).
 ///
 /// A host is settled when every tracked task has reached a tracked wait or finished and every external wait it is
-/// parked at is a request on the wire (`Activity.quiescent(waitingOnlyOn:)` with the coordinator's exchange source): a
-/// host settles while a server holds its request, which only the server's answer ends, and not while a local external
-/// wait runs (a Keychain lane, a child process), whose answer would come on its own and make the host busy after it
-/// had answered. `settle` with a number of exchanges also waits until the coordinator has exactly that many on the
-/// wire, so a response the server delivered in between is consumed (the exchange leaves the table before its caller
-/// resumes, and the caller's work makes the host busy until it parks again) before the test moves any clock. It loops:
+/// parked at is one only something outside the process ends (`Activity.quiescent(waitingOnlyOn:)` with
+/// `outsideWaits`): a request on the wire, which only the server's answer ends, a standby on `app.lock` or a lease
+/// acquisition blocked on another holder's `owner.lock`, which only that process ends by letting go. It does not
+/// settle while a local external wait runs (a Keychain lane, a child process, a lease's SQLite work or its first lock
+/// attempt), whose answer would come on its own and make the host busy after it had answered. `settle` with a number
+/// of exchanges also waits until the coordinator has exactly that many on the wire, so a response the server delivered
+/// in between is consumed before the test moves any clock: an exchange's callers count busy before it leaves the table
+/// and stay busy until they park again (`Exchange`). It loops:
 ///
 /// ```
 /// settled; exchanges == n → answer
@@ -56,9 +60,13 @@ struct HostQuiescence: Sendable {
         try await settled()
     }
 
-    /// Returns once no tracked task is busy and every external wait is a request on the wire.
+    /// The external waits only something outside the process ends: a request on the wire, the agent's standby on
+    /// `app.lock` and a lease acquisition waiting for another holder.
+    static let outsideWaits: Set<String> = [RequestCoordinator.exchangeWaitSource, RoleLock.appStandbyWaitSource, FileLeaseAcquirer.holderWaitSource]
+
+    /// Returns once no tracked task is busy and every external wait is one of `outsideWaits`.
     private func settled() async throws(ControlFailure) {
-        guard case .reached = await time.activity.quiescent(waitingOnlyOn: [RequestCoordinator.exchangeWaitSource]) else {
+        guard case .reached = await time.activity.quiescent(waitingOnlyOn: Self.outsideWaits) else {
             throw .hostFailure("settle was cancelled")
         }
     }

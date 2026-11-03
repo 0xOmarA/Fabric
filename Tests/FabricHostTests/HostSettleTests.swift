@@ -5,9 +5,12 @@ import FabricJSON
 import FabricNet
 import FabricNotify
 import FabricRuntime
+import FabricStore
+import FabricTestScratch
 import FabricTestScratchTesting
 import FabricTestServer
 import FabricTestTime
+import Foundation
 import Synchronization
 import Testing
 
@@ -76,9 +79,9 @@ struct HostSettleTests {
     }
 
     /// `settle {untilExchanges: 0}` while a request is on the wire waits for the exchange to leave the wire and for its
-    /// caller to finish with the answer: the scripted response is delivered only once the wait began, and when `settle`
-    /// returns the caller has read it and nothing is in flight, where a plain `settle` a moment earlier answered at once
-    /// with the request still on the wire.
+    /// caller to finish with the answer: the scripted response is delivered from another thread only once the wait
+    /// began, as a URLSession delegate queue delivers it, and when `settle` returns the caller has read it and nothing
+    /// is in flight, where a plain `settle` a moment earlier answered at once with the request still on the wire.
     @Test func settleUntilNoExchangesWaitsForAScriptedResponseToBeConsumed() async throws {
         // Arrange
         let host = try await ComposedHost.build(named: "settle-exchanges", Self.manualApp)
@@ -92,8 +95,11 @@ struct HostSettleTests {
             consumed.withLock { $0 = versions?.value.versions ?? [] }
         }
         _ = await host.server.awaitRequest(Self.versions)
+        let server = host.server
         let delivering = DeliveringExchanges(exchanges: host.environment.exchanges) {
-            _ = host.server.answer(Self.versions, with: .ok(["versions": ["v1.11"]]))
+            DispatchQueue.global().async {
+                _ = server.answer(Self.versions, with: .ok(["versions": ["v1.11"]]))
+            }
         }
         let quiescence = HostQuiescence(time: manual, exchanges: delivering)
         try await quiescence.settle(untilExchanges: nil)
@@ -156,6 +162,77 @@ struct HostSettleTests {
         #expect(settled[member: "continuous"] == 1_000)
         #expect(settled[member: "running"] == [])
         #expect(manual.activity.snapshot?.external == [])
+    }
+
+    /// A task standing by on `app.lock` while another holder has it (the agent's standby, backbone 3.3) waits on
+    /// something only that process ends by quitting: the host is settled with the standby parked, and `settle` answers
+    /// at once instead of waiting for the app to quit.
+    @Test func settleAnswersWhileATaskStandsByOnAnAppLockAnotherHolderHolds() async throws {
+        // Arrange
+        let manual = ManualTimeSource()
+        let paths = FabricPaths(root: try TestScratch.newFolder(named: "settle-standby"))
+        guard case .acquired(let app) = await RoleLock.acquireApp(paths, retryFor: .zero, time: manual.timeSource) else {
+            throw SettleTestFailure.lockNotTaken
+        }
+        let standby = manual.activity.root("test.standby") { await RoleLock.waitForAppToQuit(paths) }
+        await manual.settle()
+        let standing = manual.activity.snapshot
+        let quiescence = HostQuiescence(time: manual, exchanges: NoExchanges())
+
+        // Act
+        let answer = await Self.settleAtOnce(quiescence)
+        app.release()
+        await standby.value
+
+        // Assert
+        #expect(standing?.external == [RoleLock.appStandbyWaitSource])
+        #expect(answer == .settled)
+        #expect(manual.activity.snapshot?.live == 0)
+    }
+
+    /// A lease acquisition that waits for another holder's `owner.lock` waits on something only that holder ends: the
+    /// host is settled while it waits, and `settle` answers at once; once the holder lets go the acquisition owns the
+    /// store with the next generation.
+    @Test func settleAnswersWhileALeaseAcquisitionWaitsForAnotherHolder() async throws {
+        // Arrange
+        let manual = ManualTimeSource()
+        let store = StoreLocation(root: FabricPaths(root: try TestScratch.newFolder(named: "settle-lease")), account: try AccountKey("0123456789abcdef0123456789abcdef"))
+        let modules = try SchemaModuleSet.accountStore([])
+        _ = try AccountStoreFile.create(store, modules: modules, creator: .app)
+        let acquirer = FileLeaseAcquirer(modules: modules)
+        let holder = try await acquirer.acquire(store, as: .app, wait: .immediate)
+        let held = holder.generation.value
+        let waiting = manual.activity.throwingRoot("test.lease") {
+            try await acquirer.acquire(store, as: .host, wait: .untilReleased).generation.value
+        }
+        _ = await manual.activity.quiescent(waitingOnlyOn: [FileLeaseAcquirer.holderWaitSource])
+        let standing = manual.activity.snapshot
+        let quiescence = HostQuiescence(time: manual, exchanges: NoExchanges())
+
+        // Act
+        let answer = await Self.settleAtOnce(quiescence)
+        _ = consume holder
+        let generation = try await waiting.value
+
+        // Assert
+        #expect(standing?.external == [FileLeaseAcquirer.holderWaitSource])
+        #expect(answer == .settled)
+        #expect(generation == held + 1)
+    }
+
+    /// `settle` asked by a task cancelled before it waits: it answers only when the host is settled already, and fails
+    /// as cancelled when it would have had to wait.
+    static func settleAtOnce(_ quiescence: HostQuiescence) async -> SettleAnswer {
+        let asking = Task { () async -> SettleAnswer in
+            do throws(ControlFailure) {
+                try await quiescence.settle(untilExchanges: nil)
+                return .settled
+            } catch {
+                return .failed(error)
+            }
+        }
+        asking.cancel()
+        return await asking.value
     }
 
     /// The homeserver's `/versions`.
@@ -223,4 +300,18 @@ private struct NoExchanges: ExchangeCount {
     func untilLive(atMost limit: Int) async -> ActivityWaitEnd {
         .reached
     }
+}
+
+/// What a `settle` asked at once answered.
+enum SettleAnswer: Equatable {
+    /// The host was settled.
+    case settled
+    /// It was not: the failure.
+    case failed(ControlFailure)
+}
+
+/// Why a settle test could not set up.
+enum SettleTestFailure: Error {
+    /// The test could not take the lock another holder stands for.
+    case lockNotTaken
 }

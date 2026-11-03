@@ -4,11 +4,12 @@ import FabricTestScratchTesting
 import Testing
 
 /// An acquisition that waits for another holder's lock (backbone 3.2, 3.7): the wait is an external one, so a tracked
-/// acquirer counts as idle and is listed as waiting on the lock, and the next owner gets the next generation.
+/// acquirer counts as idle and is listed as waiting for the holder, and the next owner gets the next generation.
 @Suite(.scratchDirectory)
 struct LeaseWaitTests {
-    /// While the app holds the store, a waiting acquisition is parked at the external wait `store.lock` (the activity is
-    /// quiescent, and not idle); once the app releases, the waiting host owns the store with the app's generation plus one.
+    /// While the app holds the store, a waiting acquisition is parked at the external wait for the holder, apart from the
+    /// local work of its first attempt (`store.lock`); once the app releases, the waiting host owns the store with the
+    /// app's generation plus one.
     @Test func waitingAcquisitionOwnsWithTheNextGenerationOnceTheHolderReleases() async throws {
         // Arrange
         let fixture = try StoreFixture.fresh()
@@ -19,7 +20,7 @@ struct LeaseWaitTests {
         let waiter = activity.throwingRoot("test.acquire") {
             try await acquirer.acquire(store, as: .host, wait: .untilReleased).generation
         }
-        await activity.quiescent()
+        _ = await activity.quiescent(waitingOnlyOn: [FileLeaseAcquirer.holderWaitSource])
         let whileHeld = activity.snapshot
 
         // Act
@@ -29,7 +30,7 @@ struct LeaseWaitTests {
 
         // Assert
         #expect(whileHeld?.parked == ["test.acquire"])
-        #expect(whileHeld?.external == ["store.lock"])
+        #expect(whileHeld?.external == [FileLeaseAcquirer.holderWaitSource])
         #expect(generation.value == holder.generation.value + 1)
         #expect(afterRelease?.live == 0)
     }

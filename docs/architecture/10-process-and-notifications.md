@@ -3482,9 +3482,15 @@ every count by measure, every meter's peak), `sleep`,
 `crashAt`, `setAuthorization`, `dismiss` (an identifier), `respond` (a typed
 `NotificationResponse`, delivered to the host the routing flag names), `status`.
 A host is settled when no tracked task is busy and every external wait it is
-parked at is a request on the wire (`Activity.quiescent(waitingOnlyOn:)`): a
-local external wait (a Keychain lane, a child process) answers on its own and
-would make the host busy after it had answered. The reading of `advanceClock`,
+parked at is one only something outside the process ends
+(`Activity.quiescent(waitingOnlyOn:)` with `HostQuiescence.outsideWaits`): a
+request on the wire, the agent's standby on an `app.lock` an app holds, or a
+lease acquisition waiting for another holder's `owner.lock`, so an agent host
+settles while an app host runs. A local external wait (a Keychain lane, a child
+process, a lease's SQLite work or first lock attempt) answers on its own and
+would make the host busy after it had answered. An exchange's callers count busy
+before it leaves the in-flight table, so `untilExchanges` never answers before a
+delivered response is used (BB 3.7, CR-W13-87). The reading of `advanceClock`,
 `clock` and `settle` is `{"continuous", "suspending"}` in milliseconds,
 `nextDeadline` (the awake advance, rounded up to a millisecond, that wakes the
 first sleeper, or `null`) with `nextDeadlineClock`, `sleepers`, `running` (the
