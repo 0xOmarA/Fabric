@@ -1,4 +1,4 @@
-@testable import FabricHost
+@testable import FabricHostKit
 import Testing
 
 /// `FootprintHighWater`, the fold behind `OwnFootprint.read()` (PN 4.4, BB CR-W13-6): the kernel moves

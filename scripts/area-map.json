@@ -53,7 +53,7 @@
     },
     "FabricInteropTests": {
       "areas": {
-        "AgentAccess": ["FabricMCP", "FabricMCPRelay", "FabricHost"],
+        "AgentAccess": ["FabricMCP", "FabricMCPRelay", "FabricHost", "FabricHostKit"],
         "Backup": ["FabricE2EE", "FabricCrypto"],
         "Crypto": ["FabricCrypto"],
         "DataCore": ["FabricSync", "FabricProtocol"],
@@ -68,16 +68,16 @@
     },
     "FabricSystemTests": {
       "areas": {
-        "AgentRole": ["FabricAgentRole", "Fabric", "FabricHost"],
-        "AppRole": ["FabricAppRole", "Fabric", "FabricHost"],
-        "Backbone": ["FabricRuntime", "FabricWork", "FabricHost"],
-        "CreationRecovery": ["FabricAccount", "FabricHost"],
-        "EI": ["FabricE2EE", "FabricAccount", "FabricHost"],
-        "Guests": ["FabricAccount", "FabricHost"],
-        "Hardening": ["FabricRuntime", "FabricHost"],
-        "HeldVerifications": ["FabricE2EE", "FabricHost"],
-        "PN": ["FabricNotify", "FabricPush", "FabricPlatform", "FabricHost"],
-        "Salvage": ["FabricStore", "FabricHost"],
+        "AgentRole": ["FabricAgentRole", "Fabric", "FabricHost", "FabricHostKit"],
+        "AppRole": ["FabricAppRole", "Fabric", "FabricHost", "FabricHostKit"],
+        "Backbone": ["FabricRuntime", "FabricWork", "FabricHost", "FabricHostKit"],
+        "CreationRecovery": ["FabricAccount", "FabricHost", "FabricHostKit"],
+        "EI": ["FabricE2EE", "FabricAccount", "FabricHost", "FabricHostKit"],
+        "Guests": ["FabricAccount", "FabricHost", "FabricHostKit"],
+        "Hardening": ["FabricRuntime", "FabricHost", "FabricHostKit"],
+        "HeldVerifications": ["FabricE2EE", "FabricHost", "FabricHostKit"],
+        "PN": ["FabricNotify", "FabricPush", "FabricPlatform", "FabricHost", "FabricHostKit"],
+        "Salvage": ["FabricStore", "FabricHost", "FabricHostKit"],
         "(root)": []
       }
     },

@@ -1,6 +1,6 @@
 # L19 Deadline polling (docs/TESTING.md sections 2 and 3, BB 1.7): test code waits on events, never by polling a
 # condition until a deadline. In Swift files under Tests/ and in the test-code targets of Sources (FabricTest*,
-# FabricBench, FabricHost, FabricTestDriver, FabricPlatformProbe), no call or declaration of `eventually`,
+# FabricBench, FabricHost, FabricHostKit, FabricTestDriver, FabricPlatformProbe), no call or declaration of `eventually`,
 # `eventuallyFinds` or `withinDeadline`; no function that takes both a timeout and an interval (a polling helper under
 # another name); and no `Task.yield()` inside a loop (yielding until something happens is polling without a clock).
 # Each finding carries its file and the symbol `<class>#<n>`, the n-th line of that class in the file (the scheme of
@@ -76,7 +76,7 @@ return {
     wants => sub {
         my ($rel, $kind) = @_;
         return $kind eq 'swift'
-            && $rel =~ m{^(?:Tests/|Sources/(?:FabricTest[A-Za-z]*|FabricBench|FabricHost|FabricTestDriver|FabricPlatformProbe)/)};
+            && $rel =~ m{^(?:Tests/|Sources/(?:FabricTest[A-Za-z]*|FabricBench|FabricHost|FabricHostKit|FabricTestDriver|FabricPlatformProbe)/)};
     },
     scan => sub {
         my ($file) = @_;

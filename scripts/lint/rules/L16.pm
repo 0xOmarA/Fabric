@@ -9,7 +9,7 @@ use warnings;
 
 # Source targets that hold test code besides Tests/ (test support, harness, bench, host, test driver, probe), in the
 # order their findings print.
-my @TEST_CODE_TARGETS = qw(FabricTestScratch FabricTestScratchTesting FabricTestHarness FabricTestDoubles FabricTestTime FabricTestStore FabricTestServer FabricBench FabricHost FabricTestDriver FabricPlatformProbe);
+my @TEST_CODE_TARGETS = qw(FabricTestScratch FabricTestScratchTesting FabricTestHarness FabricTestDoubles FabricTestTime FabricTestStore FabricTestServer FabricBench FabricHost FabricHostKit FabricTestDriver FabricPlatformProbe);
 my %TARGET_PHASE = map { $TEST_CODE_TARGETS[$_] => $_ + 1 } 0 .. $#TEST_CODE_TARGETS;
 my $PYTHON_PHASE = 100;
 

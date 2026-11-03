@@ -1,7 +1,7 @@
 import CryptoKit
 import FabricCore
 import FabricE2EE
-@testable import FabricHost
+@testable import FabricHostKit
 import FabricJSON
 import FabricNotify
 import FabricRuntime

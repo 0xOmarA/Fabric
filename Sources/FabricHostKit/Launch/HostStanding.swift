@@ -30,7 +30,7 @@ struct HostStanding: Sendable {
     /// Standing, demand and the owned set.
     let serving: ServingStanding
     /// The other hosts' signals as they arrive.
-    let platform: HostSignals
+    let platform: any ProcessSignals
     /// The accounts `setAccessDemand` names.
     let demand: HostDemand
     /// Where events go.
@@ -38,7 +38,7 @@ struct HostStanding: Sendable {
 
     /// A standing over the host's preferences and registry, measuring the linger on `time` (the host's one clock, so a
     /// manual host's linger ends only on an advance) and parking its timer in `time`'s activity.
-    init(preferences: DevicePreferences, registry: AccountRegistry, platform: HostSignals, demand: HostDemand, time: TimeSource, output: HostOutput) {
+    init(preferences: DevicePreferences, registry: AccountRegistry, platform: any ProcessSignals, demand: HostDemand, time: TimeSource, output: HostOutput) {
         serving = ServingStanding(source: HostStandingSource(preferences: preferences, registry: registry), time: time)
         self.platform = platform
         self.demand = demand
