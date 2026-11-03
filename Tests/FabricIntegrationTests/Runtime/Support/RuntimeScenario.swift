@@ -19,6 +19,7 @@ import FabricTestTime
 import FabricWork
 import Foundation
 import Synchronization
+import Testing
 
 /// tuwunel behind the fault proxy, the real coordinator, and one app process's runtime environment over a scratch
 /// data root (backbone 3.3, 6.4; PN 1.3.2, 1.10.2): the starting point of the runtime's integration tests. Accounts
@@ -64,14 +65,21 @@ final class RuntimeScenario: Sendable {
     /// The runtime runs production sync engines, which fail at a crash point that a crash test armed for the whole
     /// process; so, like `EngineFixture.with`, the test must already hold the engine gate shared (its `engineGate`
     /// trait took it before the time limit started), or the scenario fails at once with `EngineGateFailure` before any
-    /// server starts.
+    /// server starts. A body that fails also records what its clocks held then (tracked tasks, external waits,
+    /// sleepers), so a Fabric timer that the test never moved shows in the failure.
     static func with<Result: Sendable>(
         proxyClock: ProxyClock = .real, _ body: @Sendable (RuntimeScenario) async throws -> Result
     ) async throws -> Result {
         try EngineTestGate.require(.shared)
         return try await ScenarioAudit.scope {
             try await ScenarioServer.with(.standard, proxyClock: proxyClock) { server, proxy in
-                try await body(try await RuntimeScenario.make(server: server, proxy: proxy))
+                let scenario = try await RuntimeScenario.make(server: server, proxy: proxy)
+                do {
+                    return try await body(scenario)
+                } catch {
+                    Issue.record("the scenario's clocks when it failed:\n\(scenario.clocks.report)")
+                    throw error
+                }
             }
         }
     }
