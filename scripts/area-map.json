@@ -16,7 +16,7 @@
         "AccountLifecycle": ["FabricAccount"],
         "AccountPolicy": ["FabricAccount/AccountManagement", "FabricAppRole/Settings", "FabricRuntime/Account"],
         "Backup": ["FabricE2EE", "FabricCrypto"],
-        "Crash": ["FabricStore/Inbox", "FabricWork/Commands", "FabricAccount/Registry", "FabricRuntime/Agent", "FabricTestStore/Crash", "FabricSQLite"],
+        "Crash": ["FabricStore/Inbox", "FabricWork/Commands", "FabricAccount/Registry", "FabricAccount/Login", "FabricRuntime/Agent", "FabricRuntime/Account", "FabricE2EE/Salvage", "FabricTestStore/Crash", "FabricSQLite"],
         "Credentials": ["FabricAccount"],
         "Directory": ["FabricSync", "FabricPresentation/Directory"],
         "Doubles": ["FabricTestDoubles"],

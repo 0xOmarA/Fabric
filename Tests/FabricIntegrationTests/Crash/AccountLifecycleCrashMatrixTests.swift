@@ -33,7 +33,10 @@ struct AccountLifecycleCrashMatrixTests {
     /// sessions salvaged and its held values carried once. No commit ever shows two ownable rows of the user or a member
     /// row whose store holds a guest token; no row is left `creating`, the launch's creation recovery resolves exactly the
     /// rows the kill left `creating`, nothing but a guest replaced at the upgrade is retired, and an undone new device
-    /// leaves no row, Keychain item or files.
+    /// leaves no row, Keychain item or files. A member end of an another-device run lists the keyless new device the
+    /// server kept under the member's other sessions, offered for removal (EI 1.36), and nothing else. Each point runs
+    /// twice: relaunched as the app alone, and with the agent launched first, which owns the guest with its journal
+    /// unresolved (and may meet the revoked token) until it quits and the app launches.
     @Test(arguments: UpgradeKillPoint.table)
     func upgradeMatrixEndsAsTheTableSaysAtEveryJournalPoint(_ point: UpgradeKillPoint) async throws {
         // Arrange
@@ -55,6 +58,9 @@ struct AccountLifecycleCrashMatrixTests {
         #expect(round.salvaged == (point.end == .newDevice))
         #expect(round.carried == (point.end == .newDevice ? [guest.key] : []))
         #expect(round.undoneLeftovers == [])
+        #expect(round.offeredSessions == round.keylessServerDevices)
+        #expect(round.keylessServerDevices.count == (point.offersKeylessDevice ? 1 : 0))
+        #expect(round.agentOwnedGuest == (point.relaunch == .agentFirst && round.guestOwnableAtKill))
     }
 
     /// A member sign-in's account creation killed at one of its points (EI 1.9; replaces the system suite's real kills at
@@ -1027,10 +1033,20 @@ enum UpgradeKillRun: String, CaseIterable, Sendable {
     }
 }
 
+/// Which processes the launch after the kill starts.
+enum UpgradeRelaunch: String, CaseIterable, Sendable {
+    /// The app alone.
+    case app
+    /// The agent first, settled and quit, then the app.
+    case agentFirst
+}
+
 /// One crash point of a run and the end it must reach (EI 1.36's recovery table).
 struct UpgradeKillPoint: Sendable, CustomTestStringConvertible {
     /// The run.
     let run: UpgradeKillRun
+    /// The processes of the next launch.
+    var relaunch = UpgradeRelaunch.app
     /// The point's name.
     let name: String
     /// Whether a `halt` kills the app there, or a `fail` fails the step once without a kill.
@@ -1038,8 +1054,23 @@ struct UpgradeKillPoint: Sendable, CustomTestStringConvertible {
     /// The end.
     let end: UpgradeEnd
 
-    /// Every point of every run, in production's order per run.
-    static let table: [UpgradeKillPoint] = UpgradeKillRun.allCases.flatMap(points(of:))
+    /// Every point of every run, in production's order per run, under each relaunch.
+    static let table: [UpgradeKillPoint] = UpgradeRelaunch.allCases.flatMap { relaunch in
+        UpgradeKillRun.allCases.flatMap(points(of:)).map { point in point.relaunched(relaunch) }
+    }
+
+    /// This point under `relaunch`.
+    func relaunched(_ relaunch: UpgradeRelaunch) -> UpgradeKillPoint {
+        var point = self
+        point.relaunch = relaunch
+        return point
+    }
+
+    /// Whether the end lists the keyless new device under the member's other sessions: a member end of an
+    /// another-device run.
+    var offersKeylessDevice: Bool {
+        run.onAnotherDevice && (end == .memberInPlace || end == .memberAfterFinish)
+    }
 
     /// The points of `run` in production's order, each with its end.
     static func points(of run: UpgradeKillRun) -> [UpgradeKillPoint] {
@@ -1098,8 +1129,8 @@ struct UpgradeKillPoint: Sendable, CustomTestStringConvertible {
     /// The name in test results.
     var testDescription: String {
         switch action {
-        case .halt: "\(run.rawValue) \(name)"
-        case .fail: "\(run.rawValue) \(name)=fail"
+        case .halt: "\(relaunch.rawValue) \(run.rawValue) \(name)"
+        case .fail: "\(relaunch.rawValue) \(run.rawValue) \(name)=fail"
         }
     }
 }
@@ -1200,6 +1231,14 @@ struct UpgradeRound: Sendable {
     let carried: [AccountKey]
     /// Rows, Keychain items or store files of an undone new device that are still there.
     let undoneLeftovers: [String]
+    /// The member's sessions other than its own device, as Settings › Accounts lists them; none read for other ends.
+    let offeredSessions: [DeviceId]
+    /// The devices of the user the server lists without keys, other than the guest's; none read for other ends.
+    let keylessServerDevices: [DeviceId]
+    /// Whether the guest's row was ownable when the next launch started.
+    let guestOwnableAtKill: Bool
+    /// Whether an agent launched first owned the guest.
+    let agentOwnedGuest: Bool
 
     /// Runs `point` against `guest` on `mac`: the killed attempt, then the next launch to quiescence.
     static func run(_ point: UpgradeKillPoint, guest: GuestSeed, on mac: LifecycleMac) async throws -> UpgradeRound {
@@ -1226,7 +1265,8 @@ struct UpgradeRound: Sendable {
             mismatchedAccess: reading.mismatchedAccess, unexpectedlyRetired: reading.unexpectedlyRetired, end: reading.end,
             creatingAtKill: reading.creatingAtLaunch, resolvedAtLaunch: reading.resolvedAtLaunch,
             interruptedBeforeFinish: mac.ledger.stages(of: guest.key).contains(.softLoggedOut(.upgradeInterrupted)), salvaged: reading.salvaged,
-            carried: reading.carried, undoneLeftovers: reading.leftovers)
+            carried: reading.carried, undoneLeftovers: reading.leftovers, offeredSessions: reading.offered, keylessServerDevices: reading.keyless,
+            guestOwnableAtKill: reading.guestOwnableAtLaunch, agentOwnedGuest: reading.agentOwnedGuest)
     }
 
     /// The next launch: the rows as it finds them, the app to quiescence ("Finish creating your account" first when the
@@ -1237,6 +1277,14 @@ struct UpgradeRound: Sendable {
         let found = try await life.heldApp().environment.registry.accounts()
         let creatingAtLaunch = Set(found.filter { if case .creating = $0.stage { true } else { false } }.map(\.key))
         let replacing = found.filter { $0.replaces == .replacing(guest.key) }.map(\.key)
+        let guestOwnable = found.contains { $0.key == guest.key && $0.stage.isOwnable }
+        var agentOwned = false
+        if case .agentFirst = point.relaunch {
+            let agent = try await life.launch(.agent)
+            try await agent.settle()
+            agentOwned = agent.log.history(of: guest.key).contains(where: OwningWatch.isOwning)
+            await agent.quit()
+        }
         let app = try await life.launch(.app)
         try await app.settle()
         let resolved = Set(try app.recoveries.resolutions().map(\.account))
@@ -1262,6 +1310,13 @@ struct UpgradeRound: Sendable {
                 }
             }
         }
+        var offered: [DeviceId] = []
+        var keyless: [DeviceId] = []
+        if point.offersKeylessDevice, end == point.end {
+            keyless = mac.model.devices(of: guest.model.userId).filter { $0.id != guest.model.deviceId && !$0.hasKeys }.map(\.id)
+            mac.answerDevices(of: guest.model.userId)
+            offered = try await app.otherSessions(of: guest.key)
+        }
         let newDevice = rows.first { $0.replaces == .replacing(guest.key) && $0.stage == .active }
         var salvage: SalvageReading?
         if let newDevice {
@@ -1285,7 +1340,8 @@ struct UpgradeRound: Sendable {
                 }
                 return !(row.key == guest.key && reason == .replacedAtUpgrade && end == .newDevice)
             }.map { "\($0.key.rawValue) \($0.stage)" },
-            end: end, salvaged: salvage?.done ?? false, carried: salvage?.carried ?? [], leftovers: leftovers)
+            end: end, salvaged: salvage?.done ?? false, carried: salvage?.carried ?? [], leftovers: leftovers, offered: offered, keyless: keyless,
+            guestOwnableAtLaunch: guestOwnable, agentOwnedGuest: agentOwned)
     }
 
     /// Where the guest ended, read from the registry rows and the stores; `finished` says whether "Finish creating your
@@ -1349,6 +1405,14 @@ private struct RelaunchReading: Sendable {
     let carried: [AccountKey]
     /// What an undone new device left.
     let leftovers: [String]
+    /// The member's other sessions as listed.
+    let offered: [DeviceId]
+    /// The keyless devices the server lists.
+    let keyless: [DeviceId]
+    /// Whether the guest's row was ownable when the launch started.
+    let guestOwnableAtLaunch: Bool
+    /// Whether the agent launched first owned the guest.
+    let agentOwnedGuest: Bool
 }
 
 /// The new store's salvage and carry of the guest store.

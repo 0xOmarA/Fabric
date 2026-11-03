@@ -81,6 +81,16 @@ package final class ServerModel: Sendable {
         }
     }
 
+    /// The devices the server lists for `user` (`GET /devices`), in creation order, each with whether it uploaded device
+    /// keys: a new device an interrupted upgrade created stays listed without keys (EI 1.36).
+    package func devices(of user: UserId) -> [ModelDevice] {
+        state.withLock { state in
+            state.devices.filter { $0.user == user.rawValue }.compactMap { record in
+                (try? DeviceId(record.device)).map { ModelDevice(id: $0, hasKeys: record.deviceKeys != nil) }
+            }
+        }
+    }
+
     /// Makes the `RequestSender` caller `key` act as `account`'s device.
     package func bind(_ key: AccountKey, to account: ModelAccount) {
         state.withLock {
@@ -490,4 +500,12 @@ extension ModelState {
             context.answer(parked.exchange, with: .response(answer))
         }
     }
+}
+
+/// One device the model lists for a user.
+package struct ModelDevice: Sendable, Equatable {
+    /// Its ID.
+    package let id: DeviceId
+    /// Whether it uploaded device keys.
+    package let hasKeys: Bool
 }

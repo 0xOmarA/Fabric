@@ -17,6 +17,7 @@ import FabricTestScratch
 import FabricTestServer
 import FabricTestStore
 import FabricTestTime
+import FabricUI
 import Foundation
 import Synchronization
 import Testing
@@ -37,6 +38,8 @@ final class LifecycleMac: Sendable {
     static let authMetadata = RequestPattern(.get, "/_matrix/client/v1/auth_metadata")
     /// `POST /login`, which the model does not serve: a test scripts each answer.
     static let login = RequestPattern(.post, "/_matrix/client/v3/login")
+    /// `GET /devices`, which the model does not serve: a test answers it from the model's device list.
+    static let devices = RequestPattern(.get, "/_matrix/client/v3/devices")
     /// `POST /refresh`, which the model does not serve: a test scripts the rotated pair.
     static let refresh = RequestPattern(.post, "/_matrix/client/v3/refresh")
     /// Read receipts and read markers, which the model does not serve: accepted with an empty answer, as a server does.
@@ -154,6 +157,12 @@ final class LifecycleMac: Sendable {
         SignedInSession(
             homeserver: try HomeserverURL(validating: homeserver), userId: account.userId, deviceId: account.deviceId, api: .legacy,
             tokens: IssuedTokens(access: account.accessToken, refresh: .notIssued, lifetime: .unstated, issuedAt: .unknown(.notReportedByServer)))
+    }
+
+    /// Answers every later `GET /devices` with the devices the model lists for `user` now, as a server lists them.
+    func answerDevices(of user: UserId) {
+        let listed: [JSONValue] = model.devices(of: user).map { device in ["device_id": .string(device.id.rawValue)] }
+        server.answerAlways(Self.devices, with: .response(.ok(["devices": .array(listed)])))
     }
 
     /// Scripts the next `POST /login` answer: `account`'s user, device and token, as a server answers a password login.
@@ -325,6 +334,37 @@ final class LifecycleProcess: Sendable {
         }
         await time.advance(by: next.after)
         return advanced + next.after
+    }
+
+    /// `account`'s sessions as Settings › Accounts lists them: `DeviceSessions` over the account's owner, built as the
+    /// window and the test host build it (the server's `GET /devices` with this Mac's old sessions marked).
+    func sessions(of account: AccountKey) async throws -> FabricUI.DeviceListing {
+        let owned = try await owner(of: account)
+        guard case .found(let registered) = try await registry.account(account) else {
+            throw LifecycleFailure.noRow(account)
+        }
+        let own = OwnDevice(user: registered.userId, device: registered.deviceId, account: account)
+        let access = OwnerAccess(account: account, coordinator: runtime.coordinator, attention: environment.attention, time: environment.time, feed: owned.feed)
+        let operations = OwnerOperations(
+            owner: access, readers: owned.readers, feed: owned.feed,
+            context: UIAContext(homeserver: registered.homeserver, user: .user(registered.userId.rawValue)), opener: NoBrowserPage())
+        let offer = OldSessionsOffer(own: own, registry: registry, paths: environment.paths, homeserver: registered.homeserver, readers: owned.readers)
+        let facts = StoredPolicyFacts(readers: owned.readers, access: registered.access)
+        let sender = environment.network.sender
+        let reads = AccountReads(
+            context: OperationContext(sender: sender, account: account, user: registered.userId, homeserver: registered.homeserver, facts: facts))
+        let sessions = DeviceSessions(
+            device: own, sender: sender, operations: operations, offer: offer, commands: owned.submitter, restrictions: access,
+            permissions: ServerAccountPermissions(stored: facts, sender: sender, scope: .account(account)), reads: reads)
+        return await sessions.list()
+    }
+
+    /// The sessions `sessions(of:)` lists other than this device, each offered for removal; throws when the list failed.
+    func otherSessions(of account: AccountKey) async throws -> [DeviceId] {
+        guard case .listed(let listed) = try await sessions(of: account) else {
+            throw LifecycleFailure.unexpected("\(account.rawValue)'s sessions could not be listed")
+        }
+        return listed.filter { !$0.isCurrent }.map(\.id)
     }
 
     /// The account's runtime of the current lease.
@@ -551,6 +591,12 @@ struct NoBrowserSheet: WebAuthenticator {
     func authenticate(_ request: WebAuthRequest) async throws(WebAuthFailure) -> WebAuthResult {
         throw .presentationUnavailable
     }
+}
+
+/// A headless process opens no browser page.
+struct NoBrowserPage: BrowserPageOpener {
+    /// Opens nothing.
+    func open(_ url: URL) async {}
 }
 
 /// Answers the model's registration-token stage.
