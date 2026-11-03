@@ -104,4 +104,6 @@ protocol ExchangeCount: Sendable {
     func untilLive(atMost limit: Int) async -> ActivityWaitEnd
 }
 
+/// The census counter `net.inFlight` is the host's exchange count: its count is the in-flight table's size and its
+/// wait is resumed by the completion that lowers it.
 extension LiveCounter: ExchangeCount {}
