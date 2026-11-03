@@ -202,8 +202,8 @@ package struct CommandGateway: Sendable {
             return try await current(record, on: account)
         }
         let time = time
-        let followed = await withTaskGroup(of: FollowResult.self) { group in
-            group.addTask {
+        let followed = await withTrackedTaskGroup(in: time.activity, of: FollowResult.self) { group in
+            group.addTask("access.follow.changes") {
                 var changes = account.changes().makeAsyncIterator()
                 var latest = record
                 while true {
@@ -220,7 +220,7 @@ package struct CommandGateway: Sendable {
                     }
                 }
             }
-            group.addTask {
+            group.addTask("access.follow.deadline") {
                 try? await time.continuous.sleep(for: wait)
                 return .deadline
             }

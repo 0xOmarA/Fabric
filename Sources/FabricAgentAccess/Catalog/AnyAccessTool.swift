@@ -194,6 +194,8 @@ struct CallServices: Sendable {
     let activity: any ActivityAssertions
     /// The command tools' report builders by name, for operation tools.
     let reporters: [ToolName: OperationReporter]
+    /// The demanded accounts, which each call's resolved accounts join for 120 seconds (2.4).
+    let demand: AccessDemand
 }
 
 /// The grants a tool is offered on (agent access 5.6).

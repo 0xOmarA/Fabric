@@ -32,17 +32,18 @@ package actor AccessServer: MCPHandler {
     /// Calls in flight in the process.
     private var inFlightTotal = 0
 
-    /// A server; `activity` holds the process awake for each call (`AssertedWork.agentAccessCall`, never during a wait).
+    /// A server; `activity` holds the process awake for each call (`AssertedWork.agentAccessCall`, never during a wait)
+    /// and `demand` learns the accounts each call is for (2.4).
     package init(
         catalog: AccessCatalog, grants: any GrantDirectory, facts: any AccountFactsSource, limiter: AccessRateLimiter, info: ServerInfo,
-        commands: CommandGateway, activity: any ActivityAssertions
+        commands: CommandGateway, activity: any ActivityAssertions, demand: AccessDemand
     ) {
         self.catalog = catalog
         self.grants = grants
         self.facts = facts
         self.limiter = limiter
         self.info = info
-        services = CallServices(gateway: commands, activity: activity, reporters: catalog.reporters)
+        services = CallServices(gateway: commands, activity: activity, reporters: catalog.reporters, demand: demand)
     }
 
     /// Server info and the constant instructions.

@@ -8,15 +8,15 @@ enum CallDeadline {
     static func run<Result: Sendable>(
         _ duration: Duration, time: TimeSource, onDeadline: ToolError, _ body: @escaping @Sendable () async throws(ToolError) -> Result
     ) async throws(ToolError) -> Result {
-        let outcome = await withTaskGroup(of: DeadlineOutcome<Result>.self) { group in
-            group.addTask {
+        let outcome = await withTrackedTaskGroup(in: time.activity, of: DeadlineOutcome<Result>.self) { group in
+            group.addTask("access.call.body") {
                 do throws(ToolError) {
                     return .finished(try await body())
                 } catch {
                     return .failed(error)
                 }
             }
-            group.addTask {
+            group.addTask("access.call.deadline") {
                 do {
                     try await time.continuous.sleep(for: duration)
                     return .deadline

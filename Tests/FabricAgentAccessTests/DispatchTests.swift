@@ -312,13 +312,11 @@ struct DispatchTests {
                 generation: 1)
             standings["client\(index)"] = ApprovedClient(key: client, grants: [grant]).map(ClientStanding.approved) ?? .notApproved(client)
         }
-        let server = AccessServer(
-            catalog: try AccessCatalog {
+        let server = CommandWorld().server(
+            try AccessCatalog {
                 HeldCall.self
                 NoArguments.self
-            },
-            grants: FixedGrants(standings: standings), facts: FixedFacts(accounts: [:], rooms: [:]),
-            limiter: AccessRateLimiter(time: ManualTimeSource().timeSource), info: ServerInfo(name: "fabric", title: "Fabric", version: "test"))
+            }, standings: standings, facts: FixedFacts(accounts: [:], rooms: [:]))
         let held = try AccessWorld.call("held_call", #"{"key":9002}"#)
         let quick = try AccessWorld.call("no_arguments", "{}")
         let calls = (0..<AccessServer.maximumInFlight).map { index in

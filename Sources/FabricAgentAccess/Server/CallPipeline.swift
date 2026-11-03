@@ -148,8 +148,9 @@ enum CallPipeline {
         for raise in raises where !invocation.client.grants.contains(where: { raised($0, raise) }) {
             throw .scopeInsufficient(raise.scope)
         }
-        // Step 8: the account, reading the offering facts only now.
+        // Step 8: the account, reading the offering facts only now; the call demands the accounts it resolved (2.4).
         let accounts = try await resolveAccount(Tool.self, arguments: parts.tool.root, invocation: invocation)
+        await invocation.services.demand.called(accounts.grants.map(\.account))
         for raise in raises {
             // The catalog refuses a raising rule on a tool with no account field, so a raise always has one grant.
             guard case .one(let grant) = accounts else {
