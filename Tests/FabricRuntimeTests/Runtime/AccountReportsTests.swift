@@ -1,6 +1,7 @@
 import FabricAccount
 import FabricCore
 import FabricRuntime
+import FabricStore
 import FabricTestScratchTesting
 import FabricTestTime
 import Synchronization
@@ -36,13 +37,16 @@ struct AccountReportsTests {
     }
 
     /// The runtime runs and owns an account, and a problem is reported, after the reports were opened but before their
-    /// task starts: the account's ownership states up to its owning and the problem are still delivered, in order.
+    /// task starts: the account's ownership states up to its owning and the problem are still delivered, in order. The
+    /// store finished its first sync before (its lifecycle `initialized`), so the owner reports no catching up of its
+    /// own that could come before or after the test's report.
     @Test
     func ownershipAndHealthChangedBeforeTheReportsRunAreStillDelivered() async throws {
         // Arrange
         let time = ManualTimeSource()
         let unit = try await RuntimeUnit.make(time: time.timeSource)
         let account = try await unit.signIn()
+        try await unit.writeAsOwner(of: account.key) { txn throws(StoreFailure) in try txn.setLifecycle(.initialized) }
         let runtime = try unit.processRuntime()
         let recorder = OwnershipRecorder(runtime.coordinator, account: account.key)
         let reports = await AccountReports.open(coordinator: runtime.coordinator, board: unit.environment.board)
