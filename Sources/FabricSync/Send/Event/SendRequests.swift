@@ -36,7 +36,11 @@ struct SendRequests {
         }
     }
 
-    /// `GET /rooms/{roomId}/state/m.room.encryption/?format=event`: 404 confirms the room unencrypted (C86).
+    /// `GET /rooms/{roomId}/state/m.room.encryption/?format=event`: 404 confirms the room unencrypted (C86). An answer
+    /// that is not the room's `m.room.encryption` state event (a server that ignores `format=event` and sends the content
+    /// alone, or any other event) proves nothing about the room's encryption, so it is the server's protocol violation and
+    /// is retried under the kind's policy: recorded, it would leave the encryption unknown and the send would ask again at
+    /// once, without end.
     private func encryptionState(_ payload: SendRoomEventPayload, trace: TraceID) async throws(RemoteFailure) -> SendResponse {
         let type: EventType
         do {
@@ -56,7 +60,11 @@ struct SendRequests {
         guard let document = try? JSONDocument.parse(received.value.encoded()) else {
             throw .classified(.protocolViolation)
         }
-        return .encryptionState(.event(TimelineEvent.decode(document.root, room: .container(payload.room))))
+        let decoded = TimelineEvent.decode(document.root, room: .container(payload.room))
+        guard case .valid(let event, _) = decoded, event.type.rawValue == "m.room.encryption", event.category == .state(StateKey("")) else {
+            throw .classified(.protocolViolation)
+        }
+        return .encryptionState(.event(decoded))
     }
 
     /// `GET /rooms/{roomId}/members?at=<stored token>` (DC 9.3).

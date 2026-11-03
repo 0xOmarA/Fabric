@@ -64,6 +64,7 @@
         "IdentityGate": ["FabricE2EE", "FabricAccount"],
         "RichText": ["FabricRichText"],
         "Search": ["FabricSearch"],
+        "ServerFacts": ["FabricSync/Send", "FabricTestServer"],
         "(root)": []
       }
     },
@@ -79,6 +80,7 @@
         "PN": ["FabricNotify", "FabricPush", "FabricPlatform", "FabricHost", "FabricHostKit"],
         "Rig": ["FabricHostKit", "FabricRuntime/Ownership", "FabricStore/Ownership"],
         "Salvage": ["FabricStore", "FabricHost", "FabricHostKit"],
+        "Send": ["FabricSync/Send", "FabricE2EE", "FabricHost", "FabricHostKit"],
         "(root)": []
       }
     },

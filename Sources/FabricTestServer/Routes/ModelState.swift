@@ -140,12 +140,28 @@ struct EventRecord {
     /// The client transaction that sent it.
     let transaction: EventTransaction?
 
-    /// The event as `/sync` and `/state` give it; `transaction_id` goes to every device of the sender, as tuwunel does.
+    /// The event as `/sync` gives it, without `room_id` (the spec's `ClientEventWithoutRoomID`); `transaction_id` goes
+    /// to every device of the sender, as tuwunel does.
     func clientEvent(for user: String) -> JSONValue {
+        clientEvent(for: user, room: nil)
+    }
+
+    /// The event as `/members` and `/state` give it, with `room_id` (the spec's `ClientEvent`, which tuwunel follows):
+    /// a client reading the room's state outside a `/sync` learns from the event itself which room it belongs to.
+    func clientEvent(for user: String, in room: String) -> JSONValue {
+        clientEvent(for: user, room: room)
+    }
+
+    /// The event's fields, with `room_id` when `room` is given.
+    private func clientEvent(for user: String, room: String?) -> JSONValue {
         var members = [
             ModelMember("content", content), ModelMember("event_id", .string(eventId)),
-            ModelMember("origin_server_ts", .number(JSONNumber(originServerTs))), ModelMember("sender", .string(sender)),
+            ModelMember("origin_server_ts", .number(JSONNumber(originServerTs))),
         ]
+        if let room {
+            members.append(ModelMember("room_id", .string(room)))
+        }
+        members.append(ModelMember("sender", .string(sender)))
         if let stateKey {
             members.append(ModelMember("state_key", .string(stateKey)))
         }
@@ -163,6 +179,14 @@ struct EventRecord {
             ModelMember("state_key", .string(stateKey ?? "")), ModelMember("type", .string(type)),
         ])
     }
+}
+
+/// A room's joined and invited member counts, as a `/sync` summary gives them.
+struct MemberCounts: Equatable {
+    /// Users whose membership is `join`.
+    var joined = 0
+    /// Users whose membership is `invite`.
+    var invited = 0
 }
 
 /// The key of a piece of room state.
@@ -196,6 +220,19 @@ struct RoomRecord {
     /// `user`'s membership in `state`.
     func membership(of user: String, in state: [StateKey: Int]) -> String? {
         state[StateKey(type: "m.room.member", key: user)].flatMap { events[$0].content.field("membership")?.textValue }
+    }
+
+    /// How many users `state` lists as joined and as invited.
+    func memberCounts(in state: [StateKey: Int]) -> MemberCounts {
+        var counts = MemberCounts()
+        for (key, index) in state where key.type == "m.room.member" {
+            switch events[index].content.field("membership")?.textValue {
+            case "join": counts.joined &+= 1
+            case "invite": counts.invited &+= 1
+            default: break
+            }
+        }
+        return counts
     }
 
     /// `user`'s current membership.
@@ -327,6 +364,8 @@ struct ModelState {
     var upgrade = GuestUpgrade.asTuwunel
     /// An upgrade answer held back (`OldGuestToken.revokedBeforeAnswer`, `.keptAnswerHeld`).
     var heldUpgrade: HeldAnswer?
+    /// Devices whose `/sync`s the test holds back (`ServerModel.holdSyncs(of:)`): each parks unanswered until released.
+    var heldSyncs: Set<DeviceRef> = []
     /// Counters for IDs.
     private var counters = IdentifierCounters()
 
