@@ -1,3 +1,4 @@
+internal import FabricAPI
 internal import FabricCore
 internal import FabricRuntime
 package import FabricJSON
@@ -37,6 +38,8 @@ extension ToolError {
             "No event by that ID is available in this conversation."
         case .personNotFound:
             "No person by that ID was found."
+        case .noPendingInvite:
+            "The account has no pending invitation to this conversation."
         case .operationNotFound:
             "No operation by that handle is available to this client."
         case .notSupported(let fact):
@@ -67,8 +70,14 @@ extension ToolError {
             "The cursor has expired. Start again without a cursor."
         case .waitingForOwner:
             "Fabric is busy with this account right now. Try again in a moment."
-        case .serverUnreachable:
-            "The account's server could not be reached. Try again later."
+        case .serverUnreachable(let server):
+            "The account's server \(server.rawValue) could not be reached. Try again later."
+        case .serverRefused(let kind):
+            "The server refused this (\(Self.errcodeText(kind)))."
+        case .requestIdConflict:
+            "This client_request_id was already used for a different request. Use a new client_request_id for a new request."
+        case .notCancellable:
+            "This operation can no longer be cancelled. Call get_operation for its state."
         case .resultTooLarge:
             "The result is larger than Fabric sends in one answer. Ask for less with the tool's limit argument."
         case .fabricRestarted:
@@ -95,12 +104,20 @@ extension ToolError {
         if case .accountRequired(let choices) = self {
             object["choices"] = .array(choices.map { .string($0.user.rawValue) })
         }
+        if case .serverRefused(let kind) = self {
+            object["errcode"] = .string(Self.errcodeText(kind))
+        }
         return .object(object)
     }
 
     /// The tool execution error of a call (10.1): `isError`, one text block, no structured content.
     package var resultBody: ToolResultBody {
         ToolResultBody(content: [.text(message)], structured: nil, status: .error, meta: ["app.fabric/error": errorObject])
+    }
+
+    /// The error code as the specification spells it, a public value; a refusal that carried none says so.
+    static func errcodeText(_ kind: MatrixErrorKind) -> String {
+        kind.specCode ?? "no errcode"
     }
 
     /// The rule's wire name.
@@ -132,7 +149,8 @@ extension ToolError {
             .restarted
         case .accountUnavailable, .waitingForOwner, .serverUnreachable, .factsUnknown:
             .unavailable
-        case .scopeInsufficient, .notSupported, .needsFullAccount, .notPermittedInConversation, .notInConversation:
+        case .scopeInsufficient, .notSupported, .needsFullAccount, .notPermittedInConversation, .notInConversation, .serverRefused,
+            .notCancellable, .noPendingInvite:
             .refused
         case .resultTooLarge:
             .tooLarge
@@ -140,7 +158,7 @@ extension ToolError {
             .cursorExpired
         case .accountNotFound, .conversationNotFound, .eventNotFound, .personNotFound, .operationNotFound:
             Self.notFound(era: era)
-        case .invalidArgument, .accountRequired, .cursorInvalid:
+        case .invalidArgument, .accountRequired, .cursorInvalid, .requestIdConflict:
             .invalidParams
         case .internalFault:
             .internalError

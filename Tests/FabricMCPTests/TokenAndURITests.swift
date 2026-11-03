@@ -8,7 +8,7 @@ extension FabricMCPSuite {
     @Suite struct TokenAndURITests {
         /// A token opens only under its own key, binding and prefix; a flipped bit anywhere fails; a key derived again
         /// from the same secret (an agent restart: the key comes from the account's sealing key, 4.8) still opens it.
-        /// Event-cursor epochs and per-client bindings are built over this by the framework (W12.7).
+        /// Event-cursor epochs and per-client bindings are built over this by the framework (W12.7b for page cursors, W12.7d for event cursors).
         @Test func tokensAreSealedBoundAndSurviveRestart() throws {
             // Arrange
             let secret = SymmetricKey(data: Data((0..<32).map { UInt8($0) }))

@@ -128,13 +128,12 @@ enum AccessWorld {
             encryption: .unencrypted)
     }
 
-    /// A server over `catalog` with `standing` for the principal `approved`, the given facts, on `time`.
+    /// A server over `catalog` with `standing` for the principal `approved`, the given facts, on `time`, composed with a
+    /// fresh command world.
     static func server(
         _ catalog: AccessCatalog, standing: ClientStanding, facts: FixedFacts, time: ManualTimeSource = ManualTimeSource()
     ) -> AccessServer {
-        AccessServer(
-            catalog: catalog, grants: FixedGrants(standings: ["approved": standing]), facts: facts,
-            limiter: AccessRateLimiter(time: time.timeSource), info: ServerInfo(name: "fabric", title: "Fabric", version: "test"))
+        CommandWorld(time: time).server(catalog, standings: ["approved": standing], facts: facts)
     }
 
     /// The peer of the test client's connection `connection`.

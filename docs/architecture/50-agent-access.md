@@ -546,6 +546,15 @@ the app holds `app.lock`, acquires exactly those when the lock is released; an a
 handover is not acquired. AA-S7 covers it. A merely connected client demands nothing: Claude
 Code keeps a server connected for hours, and an idle connection must not keep sync running (AA-B2).
 
+As built by W12.7b (CR-W12-106), `AccessDemand` takes the accounts each call resolves at step 8 (`called`, a
+120-second window whose end is the only timer, on the injected clock; the timer sleeps until the window's end
+instant, so a sleep that registers late still wakes when the window ends), holds (`hold` and `release`, for W12.7d's
+waits, subscriptions and channel connections), and the operation rule of the accounts it follows (`follow`, the
+granted accounts), read through a `DemandOperationsSource` at each coalesced change of the account; it publishes each
+changed set to an `AccessDemandSink`, which W12.7e's lifecycle feeds to `ServingStanding.apply(.demand(_:))`. An
+operation waiting `for_you_in_fabric` demands nothing, as one that needs the user does; a read of the statuses that
+fails keeps the last reading.
+
 What a call sees while its account is being acquired:
 
 - **Store reads** answer from the store at once. When the store's last completed sync is older than 60 seconds and
@@ -1430,7 +1439,7 @@ contradict owner decision 17's answer A. So:
 | `access_request` | `agent.sqlite` | agent | the measured `ClientCode`, host kind, display name, the signer's team name and icon path, declared name, request code, first and last seen, prompt counters, and one MAC per registered account (below); at most 64 rows, oldest last-seen evicted first (12.2) |
 | `access_step` | `agent.sqlite` | agent | Fabric-side steps (4.7): `step_id`, client, account, step kind, state (`pending`, `allowed`, `refused`, `withdrawn`, `done`, `expired`), the sealed `{step, prepared command, activation token hash}` with associated data `agent|access_step|body|<step_id><client_key><account_key><step kind>`, expiry |
 | `access_catalog` | `agent.sqlite` | agent | the catalog summary the running agent publishes at start, in one transaction: the catalog's digest and build, and per tool its name, title, action classes, whether it takes files and whether it is a command tool; the app reads it for the sheet's sentence, `consentedClasses`, the file option, "New abilities to review" and the activity pane's titles |
-| `access_operation` | `agent.sqlite` | agent | `operation_id` (= `CommandID`), account, tool, created: an index that names the tool for `get_operation`; ownership comes from the intent's origin, not from this row (4.8, 11) |
+| `access_operation` | `agent.sqlite` | agent | `operation_id` (= `CommandID`), account, tool: an index that names the tool for `get_operation`, the newest 4,096 kept by insertion order (no row holds a time, BB Law 14); ownership comes from the command's origin in the inbox, the import tombstone or the intent, not from this row (4.8, 11) |
 | Keychain item `agent-access.grant-anchor` | the login Keychain, access limited to Fabric's designated requirement (EI's custody rules) | app only | per account with grant rows, `{current, next}`: HMAC-SHA256 under the account's anchor key (HKDF-SHA256 from the account's sealing key, info `fabric.agentAccess.grantAnchor.v1`) over the sorted list of `(client_key, account_key, generation)` of that account's grant rows |
 | `access_quota`, `access_activity`, `access_control_applied` | `agent.sqlite` | agent | daily quotas (12.1), the activity log (11), the ids of control requests already applied (11) |
 
@@ -2286,6 +2295,16 @@ package enum CommandPlan<Outcome: ToolOutput>: Sendable {
 }
 ```
 
+As built by W12.7b (CR-W12-106): `CommandPlan` has `.submit(_:charges:)` and `.alreadyDone`; `.afterFabricStep` joins
+with the Fabric-side steps (W12.7c), so until then a payload whose class needs a step has no plan that submits it and
+the gateway refuses it. `OperationReport<Outcome>` takes any `SchemaValue` outcome, so `get_operation` reports a
+`CatalogOutcome` (the outcome as its own tool encoded it). A paged tool's `Item` is a `PageItem`, which names the page
+member that lists it (`conversations`), the `limit` a body receives is a `ToolPageLimit` (FabricSync already names its own
+`PageLimit`), and `PageResult` carries each item with the position after it
+(`PageEntry`) and whether more follow, so the framework can stop at any item the budget reaches. `OutcomeContext`
+offers `tokens()` for the origin client. `CommandContext.interaction` carries the route chosen from the request's
+`RequestPeer` (`InteractionRoute`: `inputRequired`, `legacyElicitation`, `tokenFallback`); `confirm` comes with W12.7c.
+
 Because a command body has no submitter and calls `interaction.confirm` before it returns its plan, a body cannot
 submit before it confirms: the type rules it out, and no run-time check is needed. Reads before a confirmation are
 idempotent, so running the body again with the answer is safe. `charges` names extra rate classes the framework takes
@@ -2415,6 +2434,14 @@ package enum RoomGate: Sendable, Hashable {
   granted to the client answers `account_not_found`; naming a granted account where the gate fails answers the gate's
   error with its fact (below); and when the tool is listed on no account, the choices are every granted account
   holding its scope, so the call reaches the gate and is refused with the fact rather than an account error.
+  Listing reads an account's facts only for the account gates that decide it, those outside `.when` and `.room`,
+  including those in a choice's cases (`ToolGate.listingReadsAccountFacts`, CR-W12-106): a tool with no such gate,
+  including one whose only account gates sit under `.when`, is offered on every holding grant without a read, so it
+  stays listed on an account whose facts cannot be read, where a call with the condition false runs; a call with the
+  condition true reads the fact at step 9 and is refused with the error the read gives (`account_unavailable` for an
+  account whose store cannot be read, `facts_unknown` for a fact never read) or with the gate's fact. A tool whose
+  listing does need a fact is not offered on such an account (unknown is not offered). These facts are read at step 8
+  and not before it, so a call refused at step 6 or 7 has read no account fact.
 - **Calls.** Every part is checked for the resolved account and room before the body runs. A failure is a typed error
   naming the fact: `not_supported` ("@alice:example.org's server does not allow changing display names
   (capability:m.set_displayname)."), `needs_full_account`, `not_permitted_in_conversation` ("You need power level 50
@@ -2573,6 +2600,19 @@ enum ProductionCatalogIndex {
   (W12.7c), events, resources and the stored grants (W12.7d), `AgentAccess.compose` with the agent-role and FabricHost
   wiring (W12.7e), and the fixtures, the test kit and lint (W12.7f) are not built yet, so no process serves the
   framework (CR-W12-105).
+- **As built by W12.7b (CR-W12-106).** `CommandTool`, `PagedTool` and the framework's `OperationTool` (the protocol
+  `get_operation` and `cancel_operation` conform to: a body that reaches only the caller's operations through
+  `OperationDesk`) join `QueryTool`; `AccessCatalogEntry.tool(_:)` and the builder take each, and the generator scans
+  `Tools/` for all four. Each descriptor carries its `ToolKind` and its `frameworkFields` (`cursor` and `limit`, or
+  `client_request_id` and `wait_seconds`, from `PageArguments` and `CommandArguments`), which the listed input schema
+  adds and step 6 strips; a paged tool's `limit` lists 1, its own maximum and its default. The checks added: a command
+  tool declares a command effect at `.readAndSend`, has an account field and no raising rule; a paged tool's page size
+  lies within 1 to 200 with its default within it, and it has an account field (its cursor is sealed under one
+  account); no input field takes a framework argument's name; an operation tool only reads (`readsLocalState`) or
+  withdraws (`command(.removes)`) in class `read`. An operation tool's `outcome` is listed as `anyOf` the command
+  tools' outcome schemas, generated when the catalog is built. `get_operation` and `cancel_operation` are in the
+  generated index; `cancel_operation` is listed whenever the catalog is, since the production kinds always include
+  a cancellable one (`sync.sendRoomEvent`).
 
 ### 5.9 The dispatch pipeline
 
@@ -2589,7 +2629,7 @@ tool gets all of them.
 | 6 | Strip framework arguments; decode `Input` from its shape | `invalid_argument` with the JSON Pointer path and the rule |
 | 7 | Raising scope rules: the raised scope held, and the rule's class admitted without a step and consented to | `scope_insufficient` |
 | 8 | Resolve the account: a named account among the grants step 3 passed; an omitted one among the accounts the listing offers the tool on (5.6), or every grant step 3 passed when it is offered on none; a tool with no account field acts under every such choice, so it may carry no room gate or raising rule (5.8); a raising rule of step 7 is checked again under the one resolved grant | `account_required` with the choices, `account_not_found`, `scope_insufficient` |
-| 9 | Account gate | `not_supported`, `needs_full_account`, `facts_unknown` |
+| 9 | Account gate | `not_supported`, `needs_full_account`, `facts_unknown`, `account_unavailable` (the account's facts cannot be read) |
 | 10 | Room gate: resolve the conversation through the grant's resolver (4.10), read `RoomCapabilities` once | `conversation_not_found`, `not_in_conversation`, `not_permitted_in_conversation` |
 | 11 | `FileInput` arguments (7.7): the `upload` rate bucket and the file's size from its daily byte quota; base64 decoded within its cap; a path stat-ed through the bridge (nothing read), its resolved location checked against the refused locations, then, while the grant asks for it, the `file_from_this_mac` step (4.7), answered within `wait_seconds` or reported as waiting; only then read through the bridge into staging | `file_not_allowed`, `file_unreadable`, `too_large`; a waiting report for the step |
 | 12 | Begin: signpost `access.call`, `AssertedWork.agentAccessCall` (never during a wait), deadline task, progress reporter, audit note | |
@@ -2954,6 +2994,40 @@ in both ownership states.
 `.alreadyDone` has no `CommandID`: its report is `succeeded` with `already_done: true` and no `operation`, and there
 is nothing for `get_operation` to answer later.
 
+**As built by W12.7b (CR-W12-106).** The gateway reaches an account through `AccountOperations` (submit, the record of
+a command with its kind, origin, payload and status, one sender read, and the coalesced change feed), which the
+agent's composition backs with `ProcessAccess.submitter(for:)`, `OperationStatusReader` over the account's readers
+and inbox, and `CommitWait` (W12.7e); the framework tests back it with an in-process double. `drafts.prepare(_:in:)`
+puts a command on the room's lane when it is given a `VisibleRoom` and on the independent lane otherwise (the
+command's lane orders import only; the intent's lane is its kind's). The `CommandID` is the first 16 bytes of
+HMAC-SHA256 under the account's command key over the client, the account, the tool and either `request|<id>` or
+`line|<relay hex>|<sequence>`, so a request id reused on another tool or account names another command; the argument
+digest is SHA-256 over the decoded input in schema order. A command whose name already exists is answered with its
+report when its origin (client, tool and digest) is the call's own, else `request_id_conflict`. Two calls that race on
+one name both read it as unknown; the inbox keeps the first and answers the second's submission `alreadyPresent`,
+and the gateway then checks the second against the record committed data shows, as a lookup that had found it would
+have, so the second is `request_id_conflict` when its digest differs and joins the first when it matches. A name the
+inbox holds that committed data does not show yet (the row imported, its intent not yet committed) cannot be checked,
+so that call is `busy` and its retry, under the same name, is checked then. The `access_operation` row is written
+before the submission. Step 12's assertion covers the plan and the submission, ends before the follow-up waits on
+the change feed and is taken again while the report's outcome is rebuilt (5.9 step 12, 12.2). The follow-up stops at
+a final status or one that needs the user, or when `wait_seconds`, capped by the tool's deadline, pass on the
+injected clock. Every status it reads on the way that is `running(.measured(done:total:))` is offered to the call's
+progress (7.3): a request that carried `_meta.progressToken` gets `notifications/progress` with `done` and `total`,
+strictly increasing and at most every 500 ms on the injected clock (`ProgressPacing`, which drops a reading inside the
+interval: the next commit or the final report carries it on), and a request without a token gets nothing.
+`get_operation` and `cancel_operation` look for an operation on the index's account first, then on
+each granted account in turn (the index is a hint a recreated `agent.sqlite` loses, so an unreadable index only
+widens the search); an account that does not hold it (`operation_not_found`, or `account_not_found` for one removed
+since) moves the search on, and when no account holds it the first other failure is the answer, so an account whose
+store or keys cannot be read is `account_unavailable`, never `operation_not_found` (10.3, BB 5.5). The cancel route builds an imported
+command's cancel value from its own payload through `CancelValues`, one typed builder per kind whose `CancelRule` names
+the cancel kind (production: `sync.sendRoomEvent` to `sync.cancelOutgoing`); a builder whose target's rule names
+another kind is left out. A query body submits through `local.submit(_:in:)` and `raised?.submit(_:in:)`, which take a
+registered payload and pass the gateway's checks; their commands are named at random with the call's origin. The
+account keys come from `AccessKeySource`, which derives them with HKDF from the input key the composition reads for
+the account (`AccountAccessKeys`, infos `fabric.agentAccess.token.v1` and `fabric.agentAccess.command.v1`).
+
 ### 6.4 Owner-only work
 
 A tool never calls a lease-scoped API. History older than the store is the one owner-only read the initial tools
@@ -3087,7 +3161,9 @@ status.
   fine it is depends on who owns the account: when the agent owns, it reads the owner's in-memory transfer board and
   reports live progress; when the app owns, the agent sees only what the kind commits (DC records upload progress
   coarsely in `outgoing.progress`), so a report moves in those steps. Both are honest; neither needs tool code.
-  The fixture's payload covers both.
+  The fixture's payload covers both. As built (W12.7b), the follow-up reads the status at each coalesced change of
+  the account and sends each measured `running` reading through the call's `ProgressReporter`, paced as the first
+  item says (6.3); how often the owner's board wakes that feed is the composition's (W12.7e).
 - A pending `wait_for_events` sends a progress notification every 25 seconds when it has a token, which resets idle
   timers (Claude Code's 30-minute stdio and 5-minute HTTP idle limits).
 - Cancelling a call cancels the body's task; bodies are ordinary async code, so cancellation is structural.
@@ -3928,6 +4004,19 @@ case does not compile until it is mapped (unit test AA-T9 enumerates them):
 A failure the tool learns before or while submitting is an `isError` result; a failure of a durable command after it
 was accepted is a `failed` report with the same code, because the command was accepted and has a handle.
 
+As built by W12.7b (CR-W12-106), `Errors/ToolErrorMapping.swift` maps `CommandSubmitFailure`, `StoreFailure` (a lost
+lease or a moved position waits for the owner, a full disk and a locked key are their own `account_unavailable`
+reasons, everything else is `storage`), `FailureClass` and a directory read's `NetworkFailure` (with the read's own
+`notFound` error for `M_NOT_FOUND`) to `ToolError`, and `KindFailure` to `OperationFailure`: a registered reason with
+its code, retry advice and sentence; `rejected(code)` as `server_refused` with the code as `errcode`;
+`notPermittedByServer` as `not_supported`; `gaveUp`, `concurrentEditing` and `preconditionFailed` under their own
+snake_case codes; `localFault` as `internal_fault`; a cancelled intent's report is `cancelled`. A park reaches a report
+through `OperationStatusReader`'s park mapping (6.3): user-interactive auth, a policy block and a document needing
+attention are `needsUser`, a signed-out account waits `for_sign_in`, and the account's restriction, a failed dependency
+and unavailable storage wait `for_owner`; the rows of the table above that map those parks to `failed` are superseded
+by it. The `ToolError` cases this needs are `server_unreachable` naming the account's server, `server_refused` with the
+typed error code, `request_id_conflict` and `not_cancellable`; `no_pending_invite` joins them for `respond_to_invite`.
+
 ---
 
 ## 11. The activity log
@@ -4660,7 +4749,10 @@ try await MCPScenario.with(owner: .app, era: .modern, fixtures: .off) { kit in
   `fixture_account_data`), `clearAgentActivity`, `setAgentAccess on|off`, `deleteGrantAnchor` and
   `writeGrantAnchor {value}` (through the test secret store, as another process would, AA-S4), `editAgentRequest`
   and `swapStepBodies` (direct `agent.sqlite` edits, as a file-level change would make, AA-S4); probes
-  `agentActivity`, `agentRequests`, `agentOperations`, `accessDemand` (W12.7e's, over W12.7b's `AccessDemand`), `servingPlan`,
+  `agentActivity`, `agentRequests`, `agentOperations`, `accessDemand` (W12.7e's, over W12.7b's `AccessDemand`), `accessWork`
+  (W12.7e's: per account store the statement steps run and rows read, and the reads of the catalog and of the grant
+  set, each counted since the probe's last read, so the counted tests of AA-B5, AA-B8 and AA-B11 read exact work
+  through `FabricHost --host-role agent`, where `census` gives only counts, peaks and held bytes), `servingPlan`,
   `arrivalJournal`,
   `parkedAgentWork` (with each entry's `AgentAttribution`), `bridgeTransfers` (what the relay stat-ed and read,
   without bytes, for AA-G21). The control lines
@@ -4885,7 +4977,7 @@ every message of both runs is validated against its revision's schema:
 | AA-I7 | `subscriptionsAndListenStreamsDeliverUpdates` | `fixture_bump` produces `resources/updated` for the subscribed counter in both eras, nothing after unsubscribe, and `fixture_bumped` through `wait_for_events`; a listen with 40 URIs is acknowledged with its first 32 and keeps its list-change parts, and a second listen with 40 on the same connection is acknowledged with its own first 32; a fifth stream is refused; an unapproved client's acknowledgement lists the same 32 URIs and no update is sent on it while the client is unapproved. |
 | AA-I8 | `blobResourcesAreExact` | `fabric://fixtures/blob/{n}` bytes match by SHA-256 up to 4 MiB, which arrives through the relay as one line while the connection stays open and the relay stays under its footprint; 4 MiB plus one byte is JSON-RPC `-31007` with `data.code: too_large`; `fabric://fixtures/fail/{case}` answers every `ToolError` case with its code from 10.1's resource table, per era. |
 | AA-I9 | `everyErrorCaseHasItsWireForm` | `fixture_fail` for every `ToolError` case: `isError`, the code first in the text, `_meta`, no `structuredContent`, valid against the schema. |
-| AA-I10 | `relayReplaysHandshakeAndSubscriptionsAfterReconnect` | The host agent is killed mid-session and restarted within 2 s: in-flight calls get `fabric_restarted` at the drop, before the new session exists, and no id gets two responses; an open listen stream gets no error and keeps its `subscriptionId`; a legacy `elicitation/create` pending at the kill gets its `tools/call` answered `fabric_restarted`, and the client's late response is ignored by the new agent; on a connection that used both eras, both come back; the legacy session and subscriptions come back; one update per restored URI and one `tools/list_changed` and `resources/list_changed` per restored stream or legacy session that asked for them; a `fixture_command` call whose line the host was killed before acknowledging is replayed and acts once, also when the old agent had already submitted it (its `CommandID` comes from the relay's line identity); a kill while the relay is writing a 4 MiB blob read leaves stdout ending in a partial line with nothing after it, the relay's fixed stderr line, and the SDK seeing the server end rather than an invalid message. |
+| AA-I10 | `relayReplaysHandshakeAndSubscriptionsAfterReconnect` | The host agent is killed mid-session and restarted before the relay's reconnect window ends (the test restarts it once the relay reports the drop; the window runs on the relay's injected clock, so no wall-clock bound is asserted): in-flight calls get `fabric_restarted` at the drop, before the new session exists, and no id gets two responses; an open listen stream gets no error and keeps its `subscriptionId`; a legacy `elicitation/create` pending at the kill gets its `tools/call` answered `fabric_restarted`, and the client's late response is ignored by the new agent; on a connection that used both eras, both come back; the legacy session and subscriptions come back; one update per restored URI and one `tools/list_changed` and `resources/list_changed` per restored stream or legacy session that asked for them; a `fixture_command` call whose line the host was killed before acknowledging is replayed and acts once, also when the old agent had already submitted it (its `CommandID` comes from the relay's line identity); a kill while the relay is writing a 4 MiB blob read leaves stdout ending in a partial line with nothing after it, the relay's fixed stderr line, and the SDK seeing the server end rather than an invalid message. |
 | AA-I11 | `interactionRoutesFollowEachRequestsOwnCapabilities` | On one modern connection, a `fixture_confirm` call declaring form elicitation gets MRTR, the next call declaring none gets `confirmation_required`, and a third declaring it again gets MRTR; no `server/discover` is sent at all. |
 | AA-I12 | `resourceUrisMatchTheSdksExpansion` | The SDK expands the advertised templates with Matrix identifiers, subscribes with the result, and receives `resources/updated` for exactly that URI; a lower-case percent-encoding reads the same resource. |
 | AA-I13 | `serverInfoIconsOnlyInDiscovery` | The icon appears in `server/discover` and the 2025-11-25 `initialize` result only; every other modern result carries `serverInfo` without `icons`. |
@@ -4906,7 +4998,7 @@ System (`FabricSystemTests/AgentAccess/Framework/`: `FabricHost` processes, tuwu
 | AA-S10 | `everyEventKindReachesEveryRoute` | Each trigger × era × profile: `wait_for_events` returns it once; subscribed URIs it touches get one update; channel profiles get pushes for the pushable kinds only. `ignoredSendersNeverBecomeEvents`: after alice ignores bob, each trigger bob causes (a message, a mention, an invitation, a rename) reaches no route, and `read_messages` agrees. |
 | AA-S11 | `e2eeReadsAndSendsThroughTheOwner` | Reads of the encrypted room equal nio's plaintext; a send is decrypted by nio; undecryptable messages never show text. |
 | AA-S12 | `cacheHintsNeverHideAGatingChange` | With the SDK's cache on, a gate flip reaches the client through `list_changed` before the TTL. |
-| AA-S13 | `bridgeExitsWithItsClient` | `SIGKILL` of the client: the relay exits within 2 s; no orphan. |
+| AA-S13 | `bridgeExitsWithItsClient` | `SIGKILL` of the client: the relay exits when it reads the end of its stdin (the test awaits the relay's exit as an event, with no wall-clock bound); no orphan. |
 | AA-S14 | `inFlightCallsAreRetryableAcrossAnAgentRestart` | A call in flight when the agent dies is answered `fabric_restarted`; the retry with its `client_request_id` acts once. |
 | AA-S15 | `gatesDifferPerAccount` | Two accounts on two servers, one with a capability rewritten off: the tool works for one, the enum lists only it, the other is refused with the fact. |
 | AA-S16 | `sendNoticesFollowPrivacyAndFocus` | "Notify me when it sends" posts one coalesced notice per conversation per 10 minutes, worded by the privacy level, quiet under Focus. |
@@ -4922,7 +5014,7 @@ System (`FabricSystemTests/AgentAccess/Framework/`: `FabricHost` processes, tuwu
 | AA-S26 | `filesComeInThroughTheClientsOwnRights` | `fixture_upload` under every `MCPOwner`: by path and by base64, staged without plaintext on disk and sent to nio, which decrypts the same bytes; a path the client cannot read, a symbolic link, a directory, an over-limit file and base64 over its bound are refused; a JPEG with GPS metadata reaches nio without its GPS dictionary; killing the client mid-transfer leaves no staged file. |
 | AA-S27 | `recreatedAgentStoreKeepsWritesVisible` | `agent.sqlite` torn and recreated: the pane shows the reset row; agent writes of the last 7 days still show from their origins; `get_operation` on an earlier send still answers for its client and not for another; a retry with that send's `client_request_id` and other arguments is still refused with `request_id_conflict`. |
 | AA-S28 | `agentNoticesFollowAgentAccessNotDelivery` | With background delivery off (and once with "Notifications on this Mac" off) and the app closed: an unapproved client's call posts `fab1.a.request`; `fixture_step` posts `fab1.a.step`; `fixture_post_step` posts `fab1.a.attention`; the message `fixture_step` sends once allowed, with "Notify me when it sends" on, posts `fab1.a.sent`; no message notification is posted for nio's messages meanwhile; with agent access off, none of the four is posted. |
-| AA-S29 | `readsAndPushesAreCountedWhenTheAgentDies` | Reads and channel pushes, then a `SIGKILL` of the agent host within a second: every read and push is in the hourly counts after restart. |
+| AA-S29 | `readsAndPushesAreCountedWhenTheAgentDies` | Reads and channel pushes, then a `SIGKILL` of the agent host as soon as the last answer and push have arrived (awaited as events, before the next hourly flush on the manual clock): every read and push is in the hourly counts after restart. |
 | AA-S30 | `theCommandsClassDecidesAdmissionAndTheStep` | `fixture_misclassed` under Read and Send is refused as `internal_fault` and the inbox, `access_step` and the proxy log show nothing; `fixture_moderate` with each `action` waits for its step, whose sheet shows that value's Fabric line, and after Allow invites, kicks, bans or unbans bob once (nio sees one membership change each), with an outcome naming bob and his new membership, and when the state already holds answers `already_done` with no step and no request; with nio holding the kick level above alice's, `fixture_moderate` with `kick` is refused with `power:kick`; `fixture_raise` with `misclassed` is refused as `internal_fault`; `cancel_operation` withdraws a pending `fixture_moderate` step with no step of its own; under Read Only none of the command fixtures is listed or runs. |
 | AA-S31 | `accountDataAndDevicePreferencesReachTheFramework` | `writeAccountData` of global and room account data `app.fabric.fixture.marker` gives one `fixture_account_data` event each through `wait_for_events`, after an agent restart too; `fixture_device_preference` follows the app host's change of background delivery. |
 
