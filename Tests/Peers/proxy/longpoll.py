@@ -4,10 +4,15 @@ A listener opened with ``long_poll: virtual`` answers a ``GET /sync`` that carri
 
 * It asks the server with the same query but a long upstream ``timeout`` (``UPSTREAM_TIMEOUT_MILLISECONDS``), so the
   server answers at once when something for the user arrives and otherwise holds the request.
-* An answer with news for the user (``has_news``) goes to the client as it is. An empty one (the server's own timeout,
-  or a wakeup with nothing for this user) is swallowed and the server is asked again from its ``next_batch``; after
-  ``EMPTY_ANSWER_LIMIT`` empty answers in one long poll the listener stops asking (a server that answers every long
-  poll at once must not make it ask in a loop) and only waits for the timeout.
+* An answer with news for the user (``has_news``) to the client's own ``since`` goes to the client as it is. An empty
+  one (the server's own timeout, or a wakeup with nothing for this user) is swallowed and the server is asked again
+  from its ``next_batch``; after ``EMPTY_ANSWER_LIMIT`` empty answers in one long poll the listener stops asking (a
+  server that answers every long poll at once must not make it ask in a loop) and only waits for the timeout.
+* News from such a later token is not passed on: the listener asks the server once more from the client's ``since``
+  with ``timeout=0`` and passes that answer on. A swallowed answer may have passed over an event the server had not
+  finished writing when it built it (its ``next_batch`` counts the event, its rooms do not show it yet), and the
+  answer from the client's own token holds everything since, so the client never loses an event the listener's asks
+  stepped over.
 * When the listener's clock has moved the request's ``timeout`` past the moment the listener began the long poll (after
   any request delay or freeze), the listener stops asking and asks the
   server once more from the client's ``since`` with ``timeout=0``: an answer with news goes to the client as it is,

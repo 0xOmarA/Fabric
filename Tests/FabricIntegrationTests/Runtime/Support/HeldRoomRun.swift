@@ -5,13 +5,18 @@ import FabricJSON
 import FabricRuntime
 import FabricStore
 import FabricSync
+import FabricTestDoubles
 import FabricTestHarness
+import FabricTestStore
+import FabricTestTime
 import FabricWork
 import Foundation
 
 /// One production `ProcessRuntime` of a `RuntimeScenario` running until stopped, with the owning `AccountRuntime` of
 /// one device: the room-list scenarios over tuwunel (DC 10.5) start one, read the store through the owner's readers,
-/// and wait only on commits (`CommitWait`) and ownership changes, never on a clock.
+/// and wait only on commits (`CommitWait`) and ownership changes, never on a clock. A wait for a commit fails at once
+/// when the scenario's work went idle (no tracked task busy, no request out) without making it, naming what the
+/// clocks held, instead of hanging until the runner's watchdog.
 struct HeldRoomRun: Sendable {
     /// The runtime.
     let runtime: ProcessRuntime
@@ -19,6 +24,8 @@ struct HeldRoomRun: Sendable {
     let running: Task<Void, Never>
     /// The device's owning runtime.
     let owner: AccountRuntime
+    /// The scenario's clocks, whose activity tells when the work is idle.
+    let clocks: TestTimeSource
 
     /// Starts a runtime over `scenario`'s environment and returns once it owns `device`'s account.
     static func start(_ scenario: RuntimeScenario, owning device: RuntimeDevice) async throws -> HeldRoomRun {
@@ -27,11 +34,11 @@ struct HeldRoomRun: Sendable {
         let running = Task { await runtime.run() }
         let key = device.account.key
         if let owner = await runtime.coordinator.runtime(of: key) {
-            return HeldRoomRun(runtime: runtime, running: running, owner: owner)
+            return HeldRoomRun(runtime: runtime, running: running, owner: owner, clocks: scenario.clocks)
         }
         for await _ in changes {
             if let owner = await runtime.coordinator.runtime(of: key) {
-                return HeldRoomRun(runtime: runtime, running: running, owner: owner)
+                return HeldRoomRun(runtime: runtime, running: running, owner: owner, clocks: scenario.clocks)
             }
         }
         await runtime.quit(.terminating)
@@ -45,18 +52,25 @@ struct HeldRoomRun: Sendable {
         await running.value
     }
 
-    /// The first non-nil value of `read` over a snapshot, read now and after each commit of the account.
+    /// The first non-nil value of `read` over a snapshot, read now and after each commit of the account; fails with
+    /// `HeldRoomRunError.idle` when the scenario's work went idle and the read still finds nothing.
     func until<Value: Sendable>(_ what: String, _ read: @escaping @Sendable (borrowing ReadTransaction) throws(StoreFailure) -> Value?)
         async throws -> Value
     {
         let readers = owner.readers
-        let found = await CommitWait.until(feed: owner.feed) { () async -> Value? in
-            try? await readers.read(read).value
-        }
-        guard let found else {
+        do {
+            return try await PendingWaits.shared.awaiting(what) { () async throws(CommitWaitFailure<StoreFailure>) -> Value in
+                try await CommitWait.until(feed: owner.feed, idle: clocks.activity) { () async throws(StoreFailure) -> Value? in
+                    try await readers.read(read).value
+                }
+            }
+        } catch .idle {
+            throw HeldRoomRunError.idle(what, clocks: clocks.report.description)
+        } catch .read(let failure) {
+            throw failure
+        } catch {
             throw HeldRoomRunError.stoppedWaiting(what)
         }
-        return found
     }
 
     /// Submits `payload` to the account's inbox on `lane`, as the window does, and wakes the importer.
@@ -93,6 +107,8 @@ enum HeldRoomRunError: Error {
     case neverOwned
     /// A wait ended (its task cancelled or the feed closed) before it found what it waited for.
     case stoppedWaiting(String)
+    /// The work went idle before the wait found what it waited for; `clocks` is what the scenario's clocks held then.
+    case idle(String, clocks: String)
 }
 
 extension RuntimeScenario {

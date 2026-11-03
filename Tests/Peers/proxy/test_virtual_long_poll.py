@@ -98,24 +98,49 @@ class VirtualLongPollTests(unittest.IsolatedAsyncioTestCase):
         )
         self.assertEqual(self.listener.clock.waiting(), [])
 
-    async def test_empty_wakeup_is_swallowed_and_asked_again_from_its_next_batch_until_news_comes(self):
+    async def test_empty_wakeup_is_swallowed_and_news_after_it_is_answered_from_the_client_since(self):
         # Arrange
         poll = self.poll()
         await self.server.asked(1)
-
-        # Act
         self.server.answer(0, {"next_batch": "s2"})
         await self.server.asked(2)
         swallowed = poll.done()
-        news = {"next_batch": "s3", "to_device": {"events": [{"type": "m.dummy", "content": {}}]}}
-        self.server.answer(1, news)
+        news = {"next_batch": "s3", "rooms": {"leave": {"!r:x": {"timeline": {"events": [{"type": "m.room.member"}]}}}},
+                "to_device": {"events": [{"type": "m.dummy", "content": {}}]}}
+        third_ask = asyncio.ensure_future(self.server.asked(3))
+
+        # Act
+        self.server.answer(1, {"next_batch": "s3", "to_device": {"events": [{"type": "m.dummy", "content": {}}]}})
+        await asyncio.wait({poll, third_ask}, return_when=asyncio.FIRST_COMPLETED)
+        third_ask.cancel()
+        asks = list(self.server.asks)
+        if not poll.done():
+            self.server.answer(2, news)
         status, _, payload = await poll
 
         # Assert
         self.assertFalse(swallowed)
+        self.assertEqual(
+            asks, [{"since": "s1", "timeout": "90000"}, {"since": "s2", "timeout": "90000"}, {"since": "s1", "timeout": "0"}]
+        )
         self.assertEqual(status, 200)
         self.assertEqual(json.loads(payload), news)
-        self.assertEqual(self.server.asks, [{"since": "s1", "timeout": "90000"}, {"since": "s2", "timeout": "90000"}])
+        self.assertEqual(self.listener.clock.waiting(), [])
+
+    async def test_news_to_the_client_since_goes_to_the_client_as_the_server_sent_it(self):
+        # Arrange
+        poll = self.poll()
+        await self.server.asked(1)
+        news = {"next_batch": "s2", "to_device": {"events": [{"type": "m.dummy", "content": {}}]}}
+
+        # Act
+        self.server.answer(0, news)
+        status, _, payload = await poll
+
+        # Assert
+        self.assertEqual(status, 200)
+        self.assertEqual(json.loads(payload), news)
+        self.assertEqual(self.server.asks, [{"since": "s1", "timeout": "90000"}])
         self.assertEqual(self.listener.clock.waiting(), [])
 
     async def test_news_at_the_timeout_keeps_the_server_token(self):

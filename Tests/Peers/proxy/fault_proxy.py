@@ -509,14 +509,16 @@ class Listener:
 
     async def _long_poll(self, request, context, body, target, timeout):
         """Answers a ``/sync`` long poll of ``timeout`` milliseconds on the listener's clock (``longpoll.py``): asks the
-        server with a long upstream timeout, passes on an answer with news, swallows an empty one and asks again from
-        its ``next_batch`` (an initial sync asks again as one); once the clock moved ``timeout`` past the moment the
-        long poll began, asks once more from the client's ``since`` with ``timeout=0`` and passes that answer on, an
-        empty one with ``next_batch`` set to the client's ``since``."""
+        server with a long upstream timeout, passes on an answer with news to the client's own ``since``, swallows an
+        empty one and asks again from its ``next_batch`` (an initial sync asks again as one); news from such a later
+        token, or the clock moving ``timeout`` past the moment the long poll began, makes it ask once more from the
+        client's ``since`` with ``timeout=0`` and pass that answer on, an empty one with ``next_batch`` set to the
+        client's ``since``."""
         since = context.query.get("since")
         # The deadline is taken now, not when the timer's task first runs: an advance in between must count.
         timer = asyncio.ensure_future(self.sleep_until(self.clock.now() + timeout / 1000))
         asked = since
+        news_after_swallowing = False
         try:
             for _ in range(longpoll.EMPTY_ANSWER_LIMIT):
                 query = longpoll.upstream_query(context.query, asked, longpoll.UPSTREAM_TIMEOUT_MILLISECONDS)
@@ -532,11 +534,17 @@ class Listener:
                 status, headers, payload = ask.result()
                 document = longpoll.document_of(status, payload)
                 if document is None or longpoll.has_news(document):
-                    return status, headers, payload
+                    if asked == since:
+                        return status, headers, payload
+                    # An answer the listener swallowed may have passed over an event the server had not finished
+                    # writing when it built that answer; the answer from the client's own token holds everything since.
+                    news_after_swallowing = True
+                    break
                 next_batch = document.get("next_batch")
                 if since is not None and isinstance(next_batch, str):
                     asked = next_batch
-            await timer
+            if not news_after_swallowing:
+                await timer
         finally:
             timer.cancel()
             await asyncio.gather(timer, return_exceptions=True)

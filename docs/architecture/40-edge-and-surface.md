@@ -4902,13 +4902,17 @@ virtual long poll (a `GET /sync` with `timeout` above zero, `longpoll.py`) asks
 the server with the client's query and a 90 s timeout; an answer with news (an
 `events` list with an item anywhere in a room, presence, account data or
 to-device events, changed or left device lists, or any other member the
-listener does not know) goes to the client at once; an empty one (only
-`next_batch` and the key counts) is swallowed and the server asked again from
-its `next_batch` (an initial sync asks again as one), at most four times, after
-which the listener only waits; when the listener's clock has moved the
-request's `timeout` past the moment it began the long poll, it asks once more from the client's `since` with
-`timeout=0` and passes that answer on, an empty one with `next_batch` set to the
-client's `since`. While it waits for the timeout the request is parked. So a
+listener does not know) to the client's own `since` goes to the client at
+once; an empty one (only `next_batch` and the key counts) is swallowed and the
+server asked again from its `next_batch` (an initial sync asks again as one), at
+most four times, after which the listener only waits; news from such a later
+token, or the listener's clock moving the request's `timeout` past the moment it
+began the long poll, makes it ask once more from the client's `since` with
+`timeout=0` and pass that answer on, an empty one with `next_batch` set to the
+client's `since`. The client never gets an answer built from a token the
+listener chose: a swallowed answer's `next_batch` can count an event tuwunel had
+not finished writing when it built the answer, and only the answer from the
+client's own token is sure to hold it (CR-W13-86). While it waits for the timeout the request is parked. So a
 client's `/sync` count depends only on its own events and the test's advances,
 whatever other tenants of the server do (tuwunel 1.9.3 ended no long poll early
 for them in the probe of 1.13.1, but nothing holds it to that). A
