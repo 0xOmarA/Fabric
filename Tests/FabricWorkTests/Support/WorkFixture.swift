@@ -1,7 +1,10 @@
 import CryptoKit
 import FabricCore
+import FabricJSON
 import FabricStore
 import FabricTestScratch
+import FabricTestStore
+import FabricTestTime
 import FabricWork
 import Foundation
 import Synchronization
@@ -22,22 +25,24 @@ struct WorkFixture {
     /// The sealing key source.
     let keys: FixedKeys
 
-    /// A fixture under `rootURL`, creating the account store unless the caller opens an existing root.
-    init(rootURL: URL, creation: FixtureCreation = .createStore) throws {
+    /// A fixture over the root at `rootURL` whose account store already exists (a successor opening a root an earlier
+    /// fixture created, or a power cut's image of one).
+    init(existingRoot rootURL: URL) throws {
         self.rootURL = rootURL
         root = FabricPaths(root: rootURL)
         account = try AccountKey("fedcba9876543210fedcba9876543210")
         store = StoreLocation(root: root, account: account)
         modules = try SchemaModuleSet.accountStore([WorkModule.self, TestEffectsModule.self])
         keys = FixedKeys()
-        if case .createStore = creation {
-            _ = try AccountStoreFile.create(store, modules: modules, creator: .app)
-        }
     }
 
-    /// A fixture in a fresh folder of the test's scratch scope (the suite carries `.scratchDirectory`).
-    static func fresh() throws -> WorkFixture {
-        try WorkFixture(rootURL: TestScratch.newFolder(named: "work"))
+    /// A fixture in a fresh folder of the test's scratch scope (the suite carries `.scratchDirectory`), its account
+    /// store cloned from the process's template for these modules (`StoreTemplates`): the store `AccountStoreFile.create`
+    /// makes, without running its creation for every test.
+    static func fresh() async throws -> WorkFixture {
+        let fixture = try WorkFixture(existingRoot: TestScratch.newFolder(named: "work"))
+        _ = try await StoreTemplates.createAccountStore(fixture.store, modules: fixture.modules, creator: .app)
+        return fixture
     }
 
     /// Acquires the store as `role` and builds its writer, publishing to `feed`.
@@ -70,11 +75,15 @@ struct WorkFixture {
         await app.release()
     }
 
-    /// A commit context for tests.
+    /// A commit context for tests, at the instant of a manual clock nobody advances: the work these tests check never
+    /// reads the time of a test's own commit.
     static var context: CommitContext {
-        let now = ContinuousClock.now
+        let now = commitClock.continuousInstant
         return CommitContext(attention: .none, now: now, receivedAt: now)
     }
+
+    /// The clock of `context`.
+    private static let commitClock = ManualClock()
 }
 
 /// The pieces of one owner process.
@@ -214,12 +223,26 @@ enum IntentCounterOverwrite: StoreStatement {
     var module: SchemaModuleID { WorkModule.id }
 }
 
-/// Whether a fixture creates its store.
-enum FixtureCreation {
-    /// Create the account store.
-    case createStore
-    /// Use the store already under the root (a successor opening a root an earlier fixture created).
-    case useExisting
+/// Parks an intent as the engine's park writes it, without the engine: for tests of what the stored rows say about a
+/// parked head, where running an engine to park it would only add a wait.
+enum IntentParkOverwrite: StoreStatement {
+    /// Sets `state` to parked with a reason.
+    case park
+
+    /// The stored reason and the intent ID.
+    typealias Bindings = Parameters<String, [UInt8]>
+
+    /// The SQL of the engine's park (`IntentParkStatement`).
+    var sql: StaticString {
+        "UPDATE intent SET state = 3, park_reason = ?, terminal_reason = NULL WHERE intent_id = ?"
+    }
+    /// The work module.
+    var module: SchemaModuleID { WorkModule.id }
+
+    /// The stored text of `reason`.
+    static func stored(_ reason: ParkReason) -> String {
+        String(decoding: reason.jsonValue().encoded(), as: UTF8.self)
+    }
 }
 
 /// A sealing key source holding one fixed key, the same in every process of a test.

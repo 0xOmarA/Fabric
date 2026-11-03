@@ -305,5 +305,4 @@ Tests/FabricSystemTests/PN/ReadElsewhereSystemTests.swift:redactionWithdrawsAndE
 Tests/FabricSystemTests/PN/ReadElsewhereSystemTests.swift:threadReplyGroupedAndQuickReplyCarriesThread  # S-IDLE-RESIDUE: per-test time limit; the watchdog is the hang guard
 Tests/FabricSystemTests/PN/StoreDamageSystemTests.swift:corruptAccountStoreBecomesHealthAndLosesNothing  # S-IDLE-RESIDUE: per-test time limit; the watchdog is the hang guard
 Tests/FabricUITests/Timeline/TimelineBudgetTests.swift:TimelineBudgetTests  # P-LATENCY-UI: per-test time limit; the watchdog is the hang guard
-Tests/FabricWorkTests/CommandImportTests.swift:failingDeletesArePagedPastWithoutDuplicateIntents  # U-WORK: per-test time limit; the watchdog is the hang guard
 scripts/test.sh:bench  # P-BENCH-REPORT: serial Budget run of bench

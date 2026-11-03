@@ -12,7 +12,7 @@ extension IntentInsertion {
 }
 
 extension IntentLookup<IntentHeader> {
-    /// The state of a found row; tests compare it after `eventually` showed the row exists.
+    /// The state of a found row; tests compare it once the engine is quiescent.
     var state: IntentState? {
         guard case .found(let header) = self else {
             return nil
