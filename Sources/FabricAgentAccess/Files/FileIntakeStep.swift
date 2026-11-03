@@ -36,9 +36,11 @@ enum FileIntakeStep {
         for field in fields {
             switch field.input.source {
             case .base64(let text):
-                guard text.utf8.count <= FileInput.maximumBase64Characters, let bytes = Data(base64Encoded: text) else {
-                    throw text.utf8.count > FileInput.maximumBase64Characters ? .tooLarge(bytes: maximumBase64Bytes) : .invalidArgument(
-                        .invalid(JSONPointer.root.appending(.member(field.name)).appending(.member("base64")), .pattern))
+                guard text.utf8.count <= FileInput.maximumBase64Characters else {
+                    throw .tooLarge(bytes: maximumBase64Bytes)
+                }
+                guard let bytes = Data(base64Encoded: text) else {
+                    throw .invalidArgument(.invalid(JSONPointer.root.appending(.member(field.name)).appending(.member("base64")), .pattern))
                 }
                 let size = Int64(bytes.count)
                 guard size <= maximumBase64Bytes else {
