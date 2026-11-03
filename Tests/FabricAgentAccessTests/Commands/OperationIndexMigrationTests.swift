@@ -46,8 +46,8 @@ private enum AgentModuleVersionOne: SchemaModule {
     static let minReaderBuild = BuildFloor.anyBuild
     /// Every build.
     static let minWriterBuild = BuildFloor.anyBuild
-    /// Version 1's tables: every table but the last three, the operation index and version 3's step table and index.
-    static let creation = Array(AgentModule.creation.dropLast(3))
+    /// Version 1's tables: every table but those versions 2 to 4 add.
+    static let creation = Array(AgentModule.creation.dropLast(AgentModule.versionTwo.count + AgentModule.versionThree.count + AgentModule.versionFour.count))
     /// None.
     static let steps: [MigrationStep] = []
 }

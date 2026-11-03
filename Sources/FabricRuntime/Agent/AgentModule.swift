@@ -3,7 +3,9 @@ package import FabricStore
 /// PN's schema module of `agent.sqlite` (PN 1.10.2, 1.8.7; backbone 3.1): the agent singleton's status row, the
 /// file's identity, one row per account with ownership, health, yield liveness and the crash-loop count, the
 /// health notices it showed, the activation requests of its relay, and agent access's operation index
-/// (`access_operation`, agent access 4.3, 6.3) and Fabric-side steps (`access_step`, 4.3, 4.7).
+/// (`access_operation`, agent access 4.3, 6.3), Fabric-side steps (`access_step`, 4.3, 4.7), requests, daily quotas,
+/// activity log and applied control requests (`access_request`, `access_quota`, `access_activity`,
+/// `access_control_applied`, 4.3, 11, 12.1).
 ///
 /// The file is crash-safe with `CorruptionPolicy.recreate` (backbone 2.4): nothing in it is primary data, so a
 /// damaged file is renamed aside and rewritten from the agent's live state, and a power cut that moves it
@@ -13,11 +15,12 @@ package import FabricStore
 package enum AgentModule: SchemaModule {
     /// `agent`.
     package static let id = SchemaModuleID.agentStatus
-    /// Version 3: version 2 with agent access's Fabric-side steps (`access_step`, CR-W12-107).
-    package static let currentVersion = SchemaVersion.third
-    /// Every build reads version 3: an older build never queries the new tables.
+    /// Version 4: version 3 with agent access's requests, quotas, activity and applied controls (CR-W12-51).
+    package static let currentVersion = SchemaVersion.fourth
+    /// Every build reads version 4: an older build never queries the new tables.
     package static let minReaderBuild = BuildFloor.anyBuild
-    /// Every build writes version 3: an older build writes no operation or step (agent access does not run in it).
+    /// Every build writes version 4: an older build writes no operation, step, request, quota or activity row (agent
+    /// access does not run in it).
     package static let minWriterBuild = BuildFloor.anyBuild
     /// The tables of PN 1.10.2 and 1.8.7, and agent access's operation index and steps.
     package static let creation: [StaticString] = [
@@ -69,11 +72,13 @@ package enum AgentModule: SchemaModule {
           url  TEXT    NOT NULL                 -- ActivationURL (store nids only); deleted 30 s after insertion
         ) STRICT
         """,
-    ] + versionTwo + versionThree
-    /// Version 1 to 2: the operation index; 2 to 3: the steps; each created empty (schema only).
+    ] + versionTwo + versionThree + versionFour
+    /// Version 1 to 2: the operation index; 2 to 3: the steps; 3 to 4: requests, quotas, activity and applied
+    /// controls; each created empty (schema only).
     package static let steps: [MigrationStep] = [
         MigrationStep(from: .first, statements: versionTwo, followUp: .schemaOnly),
         MigrationStep(from: .second, statements: versionThree, followUp: .schemaOnly),
+        MigrationStep(from: .third, statements: versionFour, followUp: .schemaOnly),
     ]
 
     /// What version 2 adds: `access_operation` (agent access 4.3, 6.3), an index that names the tool and account of each
@@ -81,7 +86,7 @@ package enum AgentModule: SchemaModule {
     /// inbox, the import tombstone or the intent, so a recreated file loses only this index, which `get_operation` then
     /// rebuilds from the origin. It is a `[StaticString]` list literal so lint L11 and the statement-plan scan read it as
     /// creation DDL.
-    private static let versionTwo: [StaticString] = [
+    package static let versionTwo: [StaticString] = [
         """
         CREATE TABLE access_operation (
           operation_id  BLOB    PRIMARY KEY,    -- CommandID, 16 bytes
@@ -98,7 +103,7 @@ package enum AgentModule: SchemaModule {
     /// activation token hash}` and its expiry on the homeserver's clock (`ServerInstant` milliseconds, BB Law 14: no local
     /// instant is persisted). Closed rows beyond the newest 1,024 are trimmed. A `[StaticString]` list literal, so lint
     /// L11 and the statement-plan scan read it as creation DDL.
-    private static let versionThree: [StaticString] = [
+    package static let versionThree: [StaticString] = [
         """
         CREATE TABLE access_step (
           step_id      BLOB    PRIMARY KEY,    -- StepID, 16 bytes
@@ -119,6 +124,70 @@ package enum AgentModule: SchemaModule {
         ) STRICT
         """,
         "CREATE INDEX access_step_open ON access_step (client_key, account_key, tool, arguments) WHERE state IN (1, 2)",
+    ]
+
+    /// What version 4 adds (agent access 4.3, 11, 12.1, CR-W12-51): the request rows with one MAC per registered account
+    /// (at most 64, the least recently seen evicted first; "seen" is an order, not a time, Law 14), the daily quotas
+    /// keyed by the day of the account's homeserver clock, the activity log (an aggregated row carries its aggregation
+    /// key, whose conversation part is a keyed digest, so no unsealed column names whom the user talks to; the sealed
+    /// detail holds the targets), and the ids of control requests already applied. A `[StaticString]` list literal, so
+    /// lint L11 and the statement-plan scan read it as creation DDL.
+    package static let versionFour: [StaticString] = [
+        """
+        CREATE TABLE access_request (
+          client_key     BLOB    PRIMARY KEY,   -- ClientKey of the measured code, 16 bytes
+          code           TEXT    NOT NULL,      -- ClientCode, canonical JSON
+          host_kind      TEXT    NOT NULL,      -- ClientHostKind
+          display_name   TEXT    NOT NULL,      -- the display name of 3.5
+          team_name      TEXT,                  -- the signer's team name, when measured
+          icon_path      TEXT,                  -- the bundle's icon file
+          declared_name  TEXT,                  -- clientInfo.name as declared, display only
+          request_code   TEXT    NOT NULL,      -- K7Q-42F
+          activation     BLOB    NOT NULL,      -- SHA-256 of the newest notice's activation token, 32 bytes
+          seen_order     INTEGER NOT NULL,      -- bumped when last-seen is refreshed; eviction order
+          CHECK (length(client_key) = 16),
+          CHECK (length(activation) = 32)
+        ) STRICT
+        """,
+        """
+        CREATE TABLE access_request_mac (
+          client_key   BLOB    NOT NULL,        -- the request row
+          account_key  BLOB    NOT NULL,        -- one MAC per registered account
+          mac          BLOB    NOT NULL,        -- HMAC-SHA256 under the account's request key
+          PRIMARY KEY (client_key, account_key)
+        ) STRICT
+        """,
+        """
+        CREATE TABLE access_quota (
+          client_key   BLOB    NOT NULL,
+          account_key  BLOB    NOT NULL,
+          class        TEXT    NOT NULL,        -- AccessRateClass with a daily quota, or upload_bytes
+          day          INTEGER NOT NULL,        -- ServerInstant milliseconds / 86,400,000 on the account's homeserver clock
+          used         INTEGER NOT NULL,
+          PRIMARY KEY (client_key, account_key, class)
+        ) STRICT
+        """,
+        """
+        CREATE TABLE access_activity (
+          seq          INTEGER PRIMARY KEY,
+          at           INTEGER,                 -- ServerInstant milliseconds on the account's homeserver clock, when known
+          hour_bucket  INTEGER,                 -- at / 3,600,000
+          client_key   BLOB,                    -- absent only for the history_reset row
+          account_key  BLOB,                    -- absent for account-less rows
+          tool         TEXT,                    -- the catalog's tool name, or push
+          outcome      TEXT    NOT NULL,        -- succeeded, pending, failed:<code>, refused:<code>, approval:<event>, history_reset
+          operation    BLOB,                    -- CommandID of a command tool's call
+          count        INTEGER NOT NULL DEFAULT 1,
+          aggregate    TEXT    UNIQUE,          -- the aggregation key of a counted row
+          detail       BLOB                     -- sealed targets, agent|access_activity|detail|<seq>
+        ) STRICT
+        """,
+        "CREATE INDEX access_activity_account ON access_activity (account_key, seq)",
+        """
+        CREATE TABLE access_control_applied (
+          request_id  BLOB    PRIMARY KEY       -- access_control.request_id, recorded in the transaction that applies it
+        ) STRICT
+        """,
     ]
 }
 

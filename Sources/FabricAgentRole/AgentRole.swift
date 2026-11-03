@@ -108,7 +108,7 @@ enum AgentMain {
             case .accountsChanged, .agentStatusChanged:
                 events.send(.standingMayHaveChanged)
             case .storeCommitted, .ownershipReleased, .commandsSubmitted, .yieldRequested, .activationRequested, .sealingAccessRequested,
-                .logExportRequested:
+                .logExportRequested, .agentAccessChanged:
                 break
             }
         }
