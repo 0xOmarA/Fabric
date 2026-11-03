@@ -12,7 +12,8 @@ struct CatalogIndexTests {
     }
 
     /// A new tool file in `Tools/` appears in the regenerated index with no other edit, sorted by type name among the
-    /// others, while a type in that folder that conforms to no tool protocol does not.
+    /// framework's own `cancel_operation` and `get_operation`, while a type in that folder that conforms to no tool
+    /// protocol does not.
     @Test func catalogIndexFollowsTheToolFiles() async throws {
         // Arrange
         let source = try Self.sourceCopy()
@@ -28,7 +29,10 @@ struct CatalogIndexTests {
 
         // Assert
         #expect(generated.status == 0)
-        #expect(index.contains("        .tool(AlphaProbe.self),\n        .tool(ZetaProbe.self),\n    ]"))
+        #expect(
+            index.contains(
+                "        .tool(AlphaProbe.self),\n        .tool(CancelOperation.self),\n        .tool(GetOperation.self),\n        .tool(ZetaProbe.self),\n    ]"
+            ))
         #expect(!index.contains("Helper"))
     }
 

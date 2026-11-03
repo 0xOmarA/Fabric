@@ -7,7 +7,7 @@ import Testing
 extension FabricMCPSuite {
     /// AA-T6, protocol part: MRTR and legacy `elicitation/create` drive the same handler call, and every legacy
     /// message has exactly the members its revision's `schema.ts` lists (agent access 3.6, 7.4). The token binding and
-    /// single use of AA-T6 belong to the dispatcher (W12.7) and are tested there.
+    /// single use of AA-T6 belong to the dispatcher (W12.7c) and are tested there.
     @Suite struct InteractionTests {
         /// A handler that asks for a form and a URL the first time and answers with what it got the second time.
         private static func asking(_ modes: [ElicitationMode]) -> FakeHandler {
@@ -127,7 +127,7 @@ extension FabricMCPSuite {
         }
 
         /// The route follows each request's own declaration: on one modern connection a call declaring form
-        /// elicitation gets MRTR, the next declaring none gets `-32021` (the handler's token fallback is W12.7's), and
+        /// elicitation gets MRTR, the next declaring none gets `-32021` (the handler's token fallback is W12.7c's), and
         /// a third declaring it again gets MRTR.
         @Test func interactionFollowsEachRequestsOwnCapabilities() async throws {
             // Arrange

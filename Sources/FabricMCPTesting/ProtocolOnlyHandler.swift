@@ -6,7 +6,7 @@ package import Foundation
 
 /// The protocol-only handler (agent access 17.3, W12.10): a small fake `MCPHandler` with no Fabric domain behind it,
 /// served by `FabricHost --mcp-protocol-only` and the platform suite's probe listener, so the third-party SDK can drive
-/// the protocol layer, the relay and the transport before the real server exists (W12.7).
+/// the protocol layer, the relay and the transport before the real server is composed (W12.7e).
 ///
 /// Tools: `echo` answers the byte count and SHA-256 of its `payload` argument, so a request near the 5 MiB inbound
 /// bound is checked end to end. Resources: `fabric://protocol/blob/{bytes}` answers that many bytes of a fixed pattern

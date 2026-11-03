@@ -1,6 +1,8 @@
 package import FabricCore
 package import FabricMCP
 package import FabricSync
+package import FabricStore
+package import FabricWork
 
 /// Handed to query bodies (agent access 5.4). Every member reads; nothing here submits a command another person could
 /// see. The framework builds it after the dispatcher's checks, so a body sees only the account and rooms those checks
@@ -18,11 +20,18 @@ package struct QueryContext: Sendable {
     package let budget: ResultBudget
     /// Progress for the call; does nothing when the client sent no progress token.
     package let progress: CallProgress
+    /// Submits only kinds registered `.localOnly` whose values resolve to `read` (4.2 rule 6).
+    package let local: LocalCommands
+    /// Present only when an argument raised the scope and the resolved grant holds it; submits only payloads of the
+    /// raising rule's class (4.2 rule 6).
+    package let raised: RaisedCommands?
+    /// The source of the resolved account's keys, for `tokens()`.
+    private let keys: any AccessKeySource
 
     /// A context; only the dispatcher builds one.
     init(
         client: ApprovedClient, resolved: AccountReads?, accounts: [AccountReads], gatedRooms: [FieldName: GatedRoom],
-        budget: ResultBudget, progress: CallProgress
+        budget: ResultBudget, progress: CallProgress, local: LocalCommands, raised: RaisedCommands?, keys: any AccessKeySource
     ) {
         self.client = client
         self.resolved = resolved
@@ -30,6 +39,22 @@ package struct QueryContext: Sendable {
         self.gatedRooms = gatedRooms
         self.budget = budget
         self.progress = progress
+        self.local = local
+        self.raised = raised
+        self.keys = keys
+    }
+
+    /// Seals and opens this client's tokens on the resolved account (4.8); a call that resolved no account has none.
+    package func tokens() async throws(ToolError) -> AccessTokens {
+        let account = try account()
+        return AccessTokens(client: client.key, account: account.grant.account, keys: try await keys.keys(for: account.grant.account))
+    }
+
+    /// The same context for a command body: `raised` absent, since a plan is checked as a plan.
+    var withoutRaised: QueryContext {
+        QueryContext(
+            client: client, resolved: resolved, accounts: accounts, gatedRooms: gatedRooms, budget: budget, progress: progress, local: local,
+            raised: nil, keys: keys)
     }
 
     /// The account the framework resolved from the input's account field, or the only granted account; a tool with no
@@ -92,6 +117,56 @@ package struct ResultBudget: Sendable, Hashable {
 
     /// The full budget of a fresh call.
     package static let full = ResultBudget(characters: maximumCharacters)
+}
+
+/// The local submissions of a query body (agent access 5.4, 6.4): kinds registered `.localOnly`, which change nothing
+/// for anyone else (`sync.fillHistory`), each value checked by the gateway to resolve to `read`.
+package struct LocalCommands: Sendable {
+    /// The gateway and the call's parts; absent for a call that resolved no account.
+    private let submitter: QuerySubmitter?
+
+    /// Local submissions through `submitter`.
+    init(submitter: QuerySubmitter?) {
+        self.submitter = submitter
+    }
+
+    /// Submits `payload`, on `room`'s lane when given; a value of another kind or class is `internal_fault` with nothing
+    /// submitted.
+    package func submit<Payload: RegisteredCommandPayload>(_ payload: Payload, in room: VisibleRoom?) async throws(ToolError) -> CommandID {
+        guard let submitter else {
+            throw .internalFault(FaultReference.logged("a local submission on a call that resolved no account"))
+        }
+        return try await submitter.gateway.submitFromQuery(try CommandDrafts().prepare(payload, in: room), rule: .local, call: submitter.call)
+    }
+}
+
+/// The raised submissions of a query body (agent access 5.5): present only when a raising argument is true and the
+/// resolved grant holds the raised scope and class; every value must resolve to exactly the rule's class.
+package struct RaisedCommands: Sendable {
+    /// The gateway and the call's parts.
+    private let submitter: QuerySubmitter
+    /// The raising rule's class.
+    private let actionClass: ActionClass
+
+    /// Raised submissions in `actionClass` through `submitter`.
+    init(submitter: QuerySubmitter, actionClass: ActionClass) {
+        self.submitter = submitter
+        self.actionClass = actionClass
+    }
+
+    /// Submits `payload`, on `room`'s lane when given; a value of another class is `internal_fault` with nothing
+    /// submitted.
+    package func submit<Payload: RegisteredCommandPayload>(_ payload: Payload, in room: VisibleRoom?) async throws(ToolError) -> CommandID {
+        try await submitter.gateway.submitFromQuery(try CommandDrafts().prepare(payload, in: room), rule: .raised(actionClass), call: submitter.call)
+    }
+}
+
+/// The gateway with a query call's parts.
+struct QuerySubmitter: Sendable {
+    /// The gateway.
+    let gateway: CommandGateway
+    /// The call.
+    let call: QuerySubmissionCall
 }
 
 /// A call's progress reporter: the protocol layer's when the request asked for progress, otherwise nothing.
