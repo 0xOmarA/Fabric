@@ -408,6 +408,26 @@ struct DispatchTests {
         #expect(unnamed.body?.structured == ["accounts": ["@alice:example.org", "@bob:example.org"]])
     }
 
+    /// A tool whose only account gate sits under `.when` is offered without reading the accounts' facts: with facts for
+    /// alice only, `checked_accounts` with `checked` false acts under both accounts, bob's among them, and with
+    /// `checked` true step 9 reads bob's facts and refuses the call with the read's error, `account_unavailable`.
+    @Test func conditionalAccountGateActsOnAnAccountWhoseFactsCannotBeReadUntilItsConditionHolds() async throws {
+        // Arrange
+        let server = AccessWorld.server(
+            try Self.catalog(), standing: AccessWorld.aliceAndBob,
+            facts: FixedFacts(accounts: [AccessWorld.aliceKey: AccessWorld.member()], rooms: [:]))
+
+        // Act
+        let unchecked = await server.callTool(try AccessWorld.call("checked_accounts", #"{"checked":false}"#), for: AccessWorld.peer())
+        let checked = await server.callTool(try AccessWorld.call("checked_accounts", #"{"checked":true}"#), for: AccessWorld.peer())
+
+        // Assert
+        #expect(unchecked.body?.structured == ["accounts": ["@alice:example.org", "@bob:example.org"]])
+        #expect(checked.errorCode == "account_unavailable")
+        #expect(checked.errorMember("retryable") == .bool(true))
+        #expect(checked.errorMember("fact") == nil)
+    }
+
     /// An account gate that applies only to some input is checked under every account a tool with no account field
     /// acts under: listing offers `checked_accounts` on both accounts, and with `checked` true the work account's
     /// managed display names refuse the call, though alice's first account comes first and allows it.

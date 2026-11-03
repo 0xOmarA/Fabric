@@ -2434,13 +2434,14 @@ package enum RoomGate: Sendable, Hashable {
   granted to the client answers `account_not_found`; naming a granted account where the gate fails answers the gate's
   error with its fact (below); and when the tool is listed on no account, the choices are every granted account
   holding its scope, so the call reaches the gate and is refused with the fact rather than an account error.
-  Listing reads an account's facts only for the account gates that decide it, those outside `.when`, `.room` and a
-  choice's cases (`ToolGate.listingReadsAccountFacts`, CR-W12-106): a tool with no such gate, including one whose
-  only account gates sit under `.when`, is offered on every holding grant without a read, so it stays listed on an
-  account whose facts cannot be read, where a call with the condition false runs; a call with the condition true
-  reads the fact at step 9 and is refused with `facts_unknown` or the fact. A tool whose listing does need a fact is
-  not offered on such an account (unknown is not offered). These facts are read at step 8 and not before it, so a
-  call refused at step 6 or 7 has read no account fact.
+  Listing reads an account's facts only for the account gates that decide it, those outside `.when` and `.room`,
+  including those in a choice's cases (`ToolGate.listingReadsAccountFacts`, CR-W12-106): a tool with no such gate,
+  including one whose only account gates sit under `.when`, is offered on every holding grant without a read, so it
+  stays listed on an account whose facts cannot be read, where a call with the condition false runs; a call with the
+  condition true reads the fact at step 9 and is refused with the error the read gives (`account_unavailable` for an
+  account whose store cannot be read, `facts_unknown` for a fact never read) or with the gate's fact. A tool whose
+  listing does need a fact is not offered on such an account (unknown is not offered). These facts are read at step 8
+  and not before it, so a call refused at step 6 or 7 has read no account fact.
 - **Calls.** Every part is checked for the resolved account and room before the body runs. A failure is a typed error
   naming the fact: `not_supported` ("@alice:example.org's server does not allow changing display names
   (capability:m.set_displayname)."), `needs_full_account`, `not_permitted_in_conversation` ("You need power level 50
@@ -2628,7 +2629,7 @@ tool gets all of them.
 | 6 | Strip framework arguments; decode `Input` from its shape | `invalid_argument` with the JSON Pointer path and the rule |
 | 7 | Raising scope rules: the raised scope held, and the rule's class admitted without a step and consented to | `scope_insufficient` |
 | 8 | Resolve the account: a named account among the grants step 3 passed; an omitted one among the accounts the listing offers the tool on (5.6), or every grant step 3 passed when it is offered on none; a tool with no account field acts under every such choice, so it may carry no room gate or raising rule (5.8); a raising rule of step 7 is checked again under the one resolved grant | `account_required` with the choices, `account_not_found`, `scope_insufficient` |
-| 9 | Account gate | `not_supported`, `needs_full_account`, `facts_unknown` |
+| 9 | Account gate | `not_supported`, `needs_full_account`, `facts_unknown`, `account_unavailable` (the account's facts cannot be read) |
 | 10 | Room gate: resolve the conversation through the grant's resolver (4.10), read `RoomCapabilities` once | `conversation_not_found`, `not_in_conversation`, `not_permitted_in_conversation` |
 | 11 | `FileInput` arguments (7.7): the `upload` rate bucket and the file's size from its daily byte quota; base64 decoded within its cap; a path stat-ed through the bridge (nothing read), its resolved location checked against the refused locations, then, while the grant asks for it, the `file_from_this_mac` step (4.7), answered within `wait_seconds` or reported as waiting; only then read through the bridge into staging | `file_not_allowed`, `file_unreadable`, `too_large`; a waiting report for the step |
 | 12 | Begin: signpost `access.call`, `AssertedWork.agentAccessCall` (never during a wait), deadline task, progress reporter, audit note | |

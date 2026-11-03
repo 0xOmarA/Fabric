@@ -21,8 +21,8 @@ package indirect enum ToolGate<Input: ToolInput>: Sendable {
     /// All must hold.
     case all([ToolGate])
 
-    /// The account gates that decide listing: every account gate outside `.when`, `.room` and `.choice` (which count as
-    /// holding when listing, 5.6), and for a choice, whether any case's account gates hold.
+    /// The account gates that decide listing: every account gate outside `.when` and `.room` (which count as holding
+    /// when listing, 5.6), including those in a choice's cases, where some case's gates must hold.
     package func holdsForListing(_ account: (AccountGate) -> GateVerdict) -> Bool {
         switch self {
         case .always, .room, .when: true
