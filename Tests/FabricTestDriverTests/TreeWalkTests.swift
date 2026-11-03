@@ -10,13 +10,15 @@ import Testing
 struct TreeWalkTests {
     /// A search whose predicate never matches, over a tree too large to finish, ends at its deadline although both the
     /// children reads and the predicate's own reads are slow (each read moves the hand clock 5 ms), and starts its
-    /// predicate at most once after the deadline.
+    /// predicate at most once after the deadline. The deadline (210 ms) falls inside a level: a fan-out of four costs a
+    /// children read and four label reads, 25 ms, so a walk that handed out the rest of a level after the deadline
+    /// would start predicates past it.
     @Test func searchOverSlowTreeStopsAtItsDeadline() {
         // Arrange
         let clock = HandClock()
         let log = ReadLog()
         let root = FakeNode(depth: 0, fanOut: 4, readCost: .milliseconds(5), clock: clock, log: log)
-        let deadline = Deadline.after(milliseconds: 200, on: clock.deadlineClock)
+        let deadline = Deadline.after(milliseconds: 210, on: clock.deadlineClock)
         let walk = TreeWalk(root: root, rootInclusion: .excluded, maxDepth: 64, limit: 100_000, deadline: deadline)
         var predicateStarts: [ContinuousClock.Instant] = []
 
@@ -32,7 +34,7 @@ struct TreeWalkTests {
         #expect(finished >= deadline.instant)
         #expect(finished - deadline.instant <= .milliseconds(5))
         #expect(predicateStarts.filter { $0 >= deadline.instant }.count <= 1)
-        #expect(predicateStarts.count > 1)
+        #expect(predicateStarts.count == 33)
     }
 
     /// A search over elements a walk found earlier, run through `until`, stops reading their slow attributes at the
