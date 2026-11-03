@@ -50,9 +50,9 @@ struct HistoryFixture: Sendable {
     /// DC's projections, as registered on the writer.
     let projections: [any Projection]
 
-    /// Runs `body` with a fresh server, peers and store.
-    static func with(body: @Sendable (HistoryFixture) async throws -> Void) async throws {
-        try await NetFixture.with { net in
+    /// Runs `body` with a fresh server, peers and store, the proxy showing the server to Fabric as `face`.
+    static func with(face: ServerFace = .asIs, body: @Sendable (HistoryFixture) async throws -> Void) async throws {
+        try await NetFixture.with(face: face) { net in
             let bobAccount = try await net.server.registerUser(prefix: "bob")
             let bob = try await NioPeer.start(account: bobAccount, homeserver: net.server.serverURL)
             let elsewhere: NioPeer
@@ -167,10 +167,11 @@ struct HistoryFixture: Sendable {
         return collected.reversed()
     }
 
-    /// The event IDs of `room`'s main sequence and islands, in stored order, with gaps and boundaries.
+    /// The event IDs of `room`'s main sequence and islands, in stored order, with gaps and boundaries, without the
+    /// malformed items the fixture's face spliced in.
     func storedOrder(of room: RoomId) async throws -> StoredOrder {
         let rows = try await readers.read { snapshot throws(StoreFailure) in try snapshot.query(StoredItemsQuery.ofRoom, room.rawValue) }.value
-        return StoredOrder(rows: rows)
+        return StoredOrder(rows: rows, face: net.face)
     }
 
     /// Runs an intent engine until `intent` settles, then stops it.
@@ -228,12 +229,12 @@ struct StoredOrder: Sendable, Equatable {
     /// Each island's items.
     let islands: [[String]]
 
-    /// The order from its rows; under the sweep's `hostile` profile without the malformed items it splices into every
-    /// timeline, which Fabric keeps inert where they first arrived and the server never had.
-    init(rows: [StoredItemRow]) {
+    /// The order from its rows, without the malformed items `face` splices into every timeline (`ServerFace.hostile`),
+    /// which Fabric keeps inert where they first arrived and the server never had.
+    init(rows: [StoredItemRow], face: ServerFace = .asIs) {
         var main: [String] = []
         var islands: [Int64: [String]] = [:]
-        let spliced = HarnessEnvironment.current.profileSweep.runs(.hostile) ? ProxyProfile.hostileSplicedEventIDs : []
+        let spliced = face.splicedEventIDs
         for row in rows where !spliced.contains(row.text) {
             switch row.role {
             case .main: main.append(row.text)
