@@ -115,7 +115,7 @@ struct HostTime: Sendable {
 
     /// The clocks in the shape components take them.
     var source: TimeSource {
-        TimeSource(continuous: continuous, suspending: suspending)
+        TimeSource(continuous: continuous, suspending: suspending, activity: .untracked)
     }
 
     /// Time the machine spent running: both clocks jump.
