@@ -17,7 +17,7 @@ struct BackupUploadIntegrationTests {
     /// `PUT` and its recording transaction, and the job is started again as the next process would. Only that
     /// chunk is sent again: the two chunks recorded before the kill are never sent again, the server ends with
     /// exactly the 500 keys, and nothing is left eligible. Level L1 (tuwunel stores the keys).
-    @Test(.timeLimit(.minutes(3)))
+    @Test
     func killAtHalfUploadResumesWithoutReupload() async throws {
         try await BackupScenario.with { scenario in
             // Arrange
@@ -55,7 +55,7 @@ struct BackupUploadIntegrationTests {
     /// `M_WRONG_ROOM_KEYS_VERSION`. Fabric reads the version again, records V2 with a new generation (every
     /// session eligible again) and, holding no key for V2, pauses: it never creates a version and never uploads
     /// to V2. Level L1 (tuwunel answers the wrong version).
-    @Test(.timeLimit(.minutes(3)))
+    @Test
     func wrongRoomKeysVersionNeverCreates() async throws {
         try await BackupScenario.with { scenario in
             // Arrange

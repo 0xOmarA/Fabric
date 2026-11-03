@@ -2,8 +2,6 @@
 # line, `path:<class>#<n>  # <OWNER>: what`, where <OWNER> is the run-17 package that makes the peer answer on events
 # or wait on the proxy clock. `scripts/lint.sh --gate` refuses any entry develop does not have, so the list only
 # shrinks. Converting a site leaves the highest number of its class in that file stale: delete that line.
-Tests/Peers/EI/ext_ei_bundle.py:loop-time#1  # I-E2EE: loop.time() deadline
-Tests/Peers/EI/ext_ei_bundle.py:loop-time#2  # I-E2EE: loop.time() deadline
 Tests/Peers/sync/ext_sync_keys.py:time-monotonic#1  # I-SYNC-ENGINE: time.monotonic deadline
 Tests/Peers/sync/ext_sync_keys.py:time-monotonic#2  # I-SYNC-ENGINE: time.monotonic deadline
 Tests/Peers/sync/ext_sync_typing.py:time-monotonic#1  # I-SYNC-ENGINE: time.monotonic deadline
