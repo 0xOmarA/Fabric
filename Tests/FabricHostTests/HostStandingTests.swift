@@ -1,7 +1,7 @@
 import FabricAccount
 import FabricAPI
 import FabricCore
-@testable import FabricHost
+@testable import FabricHostKit
 import FabricNotify
 import FabricRuntime
 import FabricStore
@@ -53,7 +53,7 @@ struct HostStandingTests {
         let account = try await stores.write(HostStandingRow(delivery: .off, access: .on, accounts: .some))
         let demand = HostDemand()
         let standing = HostStanding(
-            preferences: stores.preferences, registry: stores.registry, platform: HostSignals(root: stores.paths, yieldRequests: .handled, channel: .relay(HostOutput())),
+            preferences: stores.preferences, registry: stores.registry, platform: HostSignals(root: stores.paths, process: .current, yieldRequests: .handled, channel: .relay(HostOutput())),
             demand: demand, time: ManualTimeSource().timeSource, output: HostOutput())
         let idle = await standing.serving.apply(.reread)
         let waiting = Task { await standing.waitUntilServing(quit: WakeSignal()) }

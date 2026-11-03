@@ -1,8 +1,9 @@
 import FabricCore
-@testable import FabricHost
+@testable import FabricHostKit
 import FabricJSON
 import FabricNet
 import FabricRuntime
+import FabricStore
 import FabricTestDoubles
 import FabricTestScratch
 import FabricTestScratchTesting
@@ -37,8 +38,13 @@ struct ComposedHost {
         let options = try HostOptions.parse(["--root", root.path(percentEncoded: false), "--homeserver", homeserver] + arguments)
         let server = MemoryHomeserver(time: ManualTimeSource())
         let lines = CapturedLines()
+        let output = HostOutput(sink: lines)
+        let platform = HostPlatform(
+            process: .current,
+            signals: HostSignals(root: options.paths, process: .current, yieldRequests: options.yieldRequests, channel: options.signals.channel(output: output)),
+            probe: options.role.holderProbe(output: output), lifeline: .inProcess)
         let environment = try await HostEnvironment.build(
-            options, output: HostOutput(sink: lines), wire: { _ in MemoryTransport(servers: ["hs.fabric.test": server]) })
+            options, platform: platform, output: output, wire: { _ in MemoryTransport(servers: ["hs.fabric.test": server]) })
         return ComposedHost(environment: environment, server: server, lines: lines)
     }
 

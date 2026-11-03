@@ -29,21 +29,22 @@ package struct FileLeaseAcquirer: LeaseAcquirer {
     private let modules: SchemaModuleSet
     /// This build, compared with the catalog's floors.
     private let build: BuildNumber
-    /// This process run, written into the holder record.
-    private let instance: ProcessInstanceID
+    /// This run's pid and instance, written into the holder record and the `ownership` row.
+    private let process: ProcessIdentity
     /// Where the inspection and generation-bump connections count (backbone 6.4).
     private let census: ResourceCensus
 
-    /// An acquirer for a build with the given account-store modules, whose connections count in `census`: a composition
-    /// passes its own, the default is a census nobody reads.
+    /// An acquirer for a build with the given account-store modules, acquiring as `process` (a composition passes its
+    /// own, `RuntimeEnvironment.process`; the default is this process) and counting its connections in `census` (a
+    /// composition passes its own, the default is a census nobody reads).
     package init(
         modules: SchemaModuleSet, build: BuildNumber = BuildIdentity.buildNumber,
-        instance: ProcessInstanceID = .current, census: ResourceCensus = .standalone()
+        process: ProcessIdentity = .current, census: ResourceCensus = .standalone()
     ) {
         self.census = census
         self.modules = modules
         self.build = build
-        self.instance = instance
+        self.process = process
     }
 
     /// Waits for the lock, then bumps the generation in a power-safe transaction.
@@ -85,7 +86,7 @@ package struct FileLeaseAcquirer: LeaseAcquirer {
         case .locked(let handle):
             lock = LockDescriptor(handle)
             LockFile.writeRecord(
-                HolderIdentity(pid: ProcessInfo.processInfo.processIdentifier, role: role, build: build, instance: instance),
+                HolderIdentity(pid: process.pid, role: role, build: build, instance: process.instance),
                 to: handle)
         case .held(let record):
             return .failed(.heldBy(record))
@@ -167,7 +168,7 @@ package struct FileLeaseAcquirer: LeaseAcquirer {
             let raw = try CoreQueries.single(
                 StatementRunner.rows(
                     CoreOwnershipQuery.bump,
-                    Parameters(role.rawValue, Int64(ProcessInfo.processInfo.processIdentifier), build), on: connection))
+                    Parameters(role.rawValue, Int64(process.pid), build), on: connection))
             let generation = try Self.generation(raw)
             try StatementRunner.script("COMMIT", on: connection)
             return generation

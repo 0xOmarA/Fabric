@@ -1,6 +1,6 @@
 import FabricAPI
 import FabricCore
-@testable import FabricHost
+@testable import FabricHostKit
 import FabricJSON
 import FabricNet
 import FabricNotify

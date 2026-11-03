@@ -1,5 +1,5 @@
 import FabricE2EE
-@testable import FabricHost
+@testable import FabricHostKit
 import Testing
 
 /// The sharing policy the test host's `provision` line gives an account (EI 1.18; PN's control lines; owner decision

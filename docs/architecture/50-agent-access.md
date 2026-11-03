@@ -201,14 +201,17 @@ Run the platform checks with an isolated account. Report unavailable clients and
 | AA-P18 | From an unattended process with no window, `/usr/bin/codesign --sign <Fabric's identity> --options runtime -i <bundle id>.mcp` on a scratch binary: does it sign without a prompt, and does the result pass the listener's requirement | recorded, not gating; expected yes and yes, since `bundle.sh` signs unattended | the sentence of 0.5 stays as written: it already assumes the worst case |
 | AA-P19 | A probe signed with another identity, and an unsigned one, try to delete the `agent-access.grant-anchor` item, and to delete it and add an item of that name under their own access list | recorded, not gating | none needed: 4.3 refuses every grant when the anchor is missing or does not authenticate, which AA-S4 tests through the test secret store |
 
-Recorded answers. Run of 2026-10-28, testq job `1028-163820-c893` (PROC-W1210, develop at 916ec2f4), facts in
-`.tools/run/20261028-163928-8603/platform-facts/summary.json`. The driver had Accessibility, so the run started, but
-the owner's screen was locked from 16:46 for the rest of the run, and every driver step after that timed out or could
-not find its control. The legs that start the scratch bundle's two roles first make sure notifications are allowed for
-it, which goes through System Settings, so they all failed before their probe ran. The settings journal ends empty
-(`settingsRestore: complete`); the one change the run made, "Allow notifications" for the scratch identifier switched
-on, was dropped by `restoreAll` because the scratch bundle and its Notifications page were already gone, which leaves
-that identifier allowed as `ScratchBundle.ensureNotificationsAuthorized` intends.
+Recorded answers. The first run, on 2026-10-28 (testq job `1028-163820-c893`, PROC-W1210, develop at 916ec2f4), lost
+every leg that started the scratch bundle: the owner's screen locked at 16:46, and those legs then switched
+notifications on through System Settings before their probe ran, so only AA-P5's bridge leg and the first half of
+AA-P18 answered. That run left `app.fabric.mac.platformtest` allowed to notify, as
+`ScratchBundle.ensureNotificationsAuthorized` intends. The answers below are from the rerun of 2026-11-03 (testq job
+`1103-142046-9875`, a quiet job, develop at de466356, after W12.7's `.leaveUndecided`, W12.9, W12.11 and W14.16's
+screen-lock guard), facts in `.tools/run/20261103-145531-73825/platform-facts/summary.json`. The screen stayed
+unlocked, the glass checks passed, and the settings journal ended empty (`settingsRestore: complete`). Of 78 checks 70
+passed, 1 was skipped (PN-M8, already run on this Mac) and 7 failed, all agent-access legs. Where a leg failed because
+of how the check is built rather than because of the platform, the row says so: such a probe has no answer yet, and
+its "if it fails" column still applies.
 
 ### 0.5 Threat model
 
@@ -4639,9 +4642,9 @@ try await MCPScenario.with(owner: .app, era: .modern, fixtures: .off) { kit in
   19.4 adds no world role.
 - Tests send raw JSON and read `structuredContent` as `JSONView`; they never use the production `Input` and `Output`
   types, so the wire contract agents see is what the tests pin.
-- `FabricHost` gains (CR-W12-48), in `Sources/FabricHost/Launch/HostOptions.swift` (options),
-  `Sources/FabricHost/Control/ControlRequest.swift` and `HostController.swift` (control lines) and
-  `Sources/FabricHost/Probes/HostProbe.swift` and `ProbeQueries.swift` (probes), each package of the chain adding its
+- `FabricHost` gains (CR-W12-48), in `Sources/FabricHostKit/Launch/HostOptions.swift` (options),
+  `Sources/FabricHostKit/Control/ControlRequest.swift` and `HostController.swift` (control lines) and
+  `Sources/FabricHostKit/Probes/HostProbe.swift` and `ProbeQueries.swift` (probes), each package of the chain adding its
   own named part (PLAN 0): W12.10 the `--mcp-relay` mode and the protocol-only host mode over a fake `MCPHandler`,
   which `sdkSpeaksToTheProtocolLayerInBothEras` runs against; W12.11 the probes `agentOperations`, `servingPlan`,
   `arrivalJournal` and `parkedAgentWork` and the test-only control line `setAccessDemand {accounts}`, which feeds
@@ -5289,7 +5292,7 @@ run compares both checked-in indexes, as `ProductionCatalogIndex.swift`'s header
 | AA-L2 Reveal | No `reveal` call in `Sources/FabricAgentAccess/Tools/`; `Sources/FabricAgentAccess/Wire/TextValues.swift` is the only agent-access file on `scripts/reveal-allowlist.txt`. |
 | AA-L3 Tool text | Tool titles and descriptions are `StaticString` literals with no interpolation; descriptions are at most 1,200 characters. |
 | AA-L4 Descriptors only | `Tests/FabricSystemTests/AgentAccess/` uses from `FabricAgentAccess` only the descriptor types (`ToolDescriptor`, `EventKindDescriptor`, `ResourceDescriptor`, `GateFact`), so the generic tests never build the server. |
-| AA-L5 One composition | Only `AgentAccess.compose` constructs `AccessServer`; `AgentRole.swift` and `HostProcess.swift` reach it only through that call. |
+| AA-L5 One composition | Only `AgentAccess.compose` constructs `AccessServer`; `AgentRole.swift` and the test host's `HostMember.swift` (FabricHostKit, BB CR-W13-102) reach it only through that call. |
 | AA-L6 Consent and grants | No file of `FabricAgentAccess`, `FabricAgentRole` or `FabricPlatform/AgentAccess` names `AccessGrantWriter` or `StepConsentSubmitter`, or writes the grant anchor; the only agent-access file on `scripts/consent-allowlist.txt` is `Sources/FabricRuntime/AgentAccess/AppSide/StepConsentSubmitter.swift`, constructible only from the app role's `AccessGrantWriter` (4.7). |
 | AA-L7 Engine seam | `Sources/FabricAgentAccess/Tools/` and `Events/Kinds/` name no `DatabaseReader`, SQL string or store row type, and construct no `VisibleRoom`; they reach the engine only through `AccountReads`, `DirectoryReads`, `DeviceReads` and `CommandDrafts` (6.0). |
 | AA-L8 Generated indexes | `Sources/FabricAgentAccess/Catalog/Generated/ProductionCatalogIndex.swift` equals what `scripts/generate-catalog-index.sh` writes from `Tools/`, `Events/Kinds/` and `Resources/Production/` (5.8), and `Tests/FabricSystemTests/AgentAccess/Support/Generated/ToolCaseIndex.swift` equals what `scripts/generate-tool-case-index.sh` writes from the scenario files' `ToolCase` and `LeakProbeProvider` declarations (17.5). |

@@ -24,7 +24,7 @@ package func withTrackedTaskGroup<ChildTaskResult: Sendable, GroupResult>(
     body: (inout TrackedTaskGroup<ChildTaskResult>) async -> GroupResult
 ) async -> GroupResult {
     await withTaskGroup(of: ChildTaskResult.self, returning: GroupResult.self) { group in
-        var tracked = TrackedTaskGroup(group: group, tracking: GroupTracking(activity))
+        var tracked = TrackedTaskGroup(group: group, tracking: GroupTracking(activity, keeping: .untilTaken))
         let result = await body(&tracked)
         while await tracked.next() != nil {}
         return result
@@ -41,7 +41,7 @@ package func withTrackedThrowingTaskGroup<ChildTaskResult: Sendable, GroupResult
 ) async throws(Failure) -> GroupResult {
     let outcome = await withThrowingTaskGroup(of: ChildTaskResult.self, returning: Result<GroupResult, Failure>.self) {
         group in
-        var tracked = TrackedThrowingTaskGroup(group: group, tracking: GroupTracking(activity))
+        var tracked = TrackedThrowingTaskGroup(group: group, tracking: GroupTracking(activity, keeping: .untilTaken))
         let outcome: Result<GroupResult, Failure>
         do throws(Failure) {
             outcome = .success(try await body(&tracked))
@@ -62,7 +62,8 @@ package func withTrackedDiscardingTaskGroup<GroupResult>(
     body: (inout TrackedDiscardingTaskGroup) async -> GroupResult
 ) async -> GroupResult {
     await withDiscardingTaskGroup(returning: GroupResult.self) { group in
-        var tracked = TrackedDiscardingTaskGroup(group: group, tracking: GroupTracking(activity))
+        let tracking = GroupTracking(activity, keeping: .freedAtOnce)
+        var tracked = TrackedDiscardingTaskGroup(group: group, tracking: tracking)
         let result = await body(&tracked)
         tracked.tracking.willAwaitAll()
         return result
@@ -76,7 +77,8 @@ package func withTrackedThrowingDiscardingTaskGroup<GroupResult>(
     body: (inout TrackedThrowingDiscardingTaskGroup) async throws -> GroupResult
 ) async throws -> GroupResult {
     try await withThrowingDiscardingTaskGroup(returning: GroupResult.self) { group in
-        var tracked = TrackedThrowingDiscardingTaskGroup(group: group, tracking: GroupTracking(activity))
+        let tracking = GroupTracking(activity, keeping: .freedAtOnce)
+        var tracked = TrackedThrowingDiscardingTaskGroup(group: group, tracking: tracking)
         do {
             let result = try await body(&tracked)
             tracked.tracking.willAwaitAll()
@@ -338,6 +340,15 @@ package struct TrackedThrowingDiscardingTaskGroup {
     }
 }
 
+/// What the standard group under a tracked group does with a child whose operation returned.
+enum EndedChildren: Sendable, Equatable {
+    /// Holds it, with its result, until a `next()` takes it (`TaskGroup`, `ThrowingTaskGroup`): the ledger counts it as
+    /// retained meanwhile.
+    case untilTaken
+    /// Frees it at once (`DiscardingTaskGroup`, `ThrowingDiscardingTaskGroup`).
+    case freedAtOnce
+}
+
 /// How one group's children and parent are counted.
 enum GroupTracking: Sendable {
     /// Untracked activity under an untracked parent: the standard group.
@@ -347,15 +358,16 @@ enum GroupTracking: Sendable {
     /// Tracked activity: children get slots and the book links them to the parent.
     case tracked(GroupBook)
 
-    /// The tracking of a group opened by the calling task on `activity`.
-    init(_ activity: Activity) {
+    /// The tracking of a group opened by the calling task on `activity` that keeps its ended children as `keeping`
+    /// says.
+    init(_ activity: Activity, keeping: EndedChildren) {
         let parent = TrackedTaskMark.current
         switch activity {
         case .untracked:
             self = parent == nil ? .plain : .clearingMark
         case .tracked(let ledger):
             let token = parent.flatMap { $0.ledger === ledger ? ParkToken(ledger: ledger, slot: $0.slot) : nil }
-            self = .tracked(GroupBook(ledger: ledger, parent: token))
+            self = .tracked(GroupBook(ledger: ledger, parent: token, keeping: keeping))
         }
     }
 
@@ -404,13 +416,16 @@ final class GroupBook: Sendable {
     private let ledger: ActivityLedger
     /// The parent's token when the parent is a tracked task of the same ledger.
     private let parent: ParkToken?
+    /// Whether the standard group under the book holds an ended child until `next()` takes it.
+    private let keeping: EndedChildren
     /// Children added and not ended, ended and not consumed, and what the parent waits for.
     private let state = Mutex(GroupState())
 
     /// A book for a group of `ledger` opened by `parent`.
-    init(ledger: ActivityLedger, parent: ParkToken?) {
+    init(ledger: ActivityLedger, parent: ParkToken?, keeping: EndedChildren) {
         self.ledger = ledger
         self.parent = parent
+        self.keeping = keeping
     }
 
     /// Counts a new child busy and returns its mark.
@@ -427,8 +442,11 @@ final class GroupBook: Sendable {
         state.withLock { state in
             state.pending -= 1
             switch state.waiting {
-            case .nothing:
+            case .nothing where keeping == .untilTaken:
                 state.unconsumed += 1
+                ledger.childRetained()
+            case .nothing:
+                break
             case .next:
                 state.waiting = .nothing
                 parent?.unpark()
@@ -447,6 +465,7 @@ final class GroupBook: Sendable {
         state.withLock { state in
             if state.unconsumed > 0 {
                 state.unconsumed -= 1
+                ledger.retainedChildTaken()
                 return
             }
             guard state.pending > 0 else {
