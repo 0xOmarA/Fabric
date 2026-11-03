@@ -4045,7 +4045,7 @@ mechanism is backbone-wide and DC's part is named.
 | Sync: limited sync clears timeline | 7.3 never deletes; one gap. | `limitedSyncKeepsAnchorEchoesAndAddsOneGap` [T N P] |
 | Sync: summaries drift | 10.1. | `previewFollowsEditRedactAndOfflineSend` [T N P] |
 | Sync: retry storms | 6.3 guard, item isolation. | `immediateEmptyResponsesAreRateLimited` [P], `invalidMxidInDeviceListsIgnored` [P] |
-| Sync: body order | 6.4, backbone 2.1 (two-pass reader). | `roomsBeforeHeadBodyAppliesHeadFirst` [P: rooms precede `to_device` and `account_data`; a push rule muting a room and the keys of the batch's encrypted events apply first], `streamReaderYieldsRoomsWithinFixedMemory` |
+| Sync: body order | 6.4, backbone 2.1 (two-pass reader). | `roomsBeforeHeadBodyAppliesHeadFirst` [P: rooms precede `to_device` and `account_data`; a push rule muting a room and the keys of the batch's encrypted events apply first], `streamReaderReadsAtMostOneChunkPerRoom` |
 | Sync: inline re-decryption | backbone 2.3. | `fourHundredForwardedKeysDecryptAtMostTwoHundredInline` [T N V] (with EI) |
 | Sync: membership lifecycle leftovers | 9.1 epochs, section precedence. | `kickAndReinviteWhileOfflineShowsInvite` [T N], `declineReinviteAcceptPaginates` [T N] |
 | Sync: initial or catch-up never completes | Computed-request first-byte deadlines, idle deadlines, byte liveness, chunks, bounded segments. | `throttled5MBInitialSyncCompletes` [T P], `three504ThenSuccessCommitsOnce` [T P], `slowFirstByteSkeletonCompletes` [T P: first byte after 90 s], BB-A22, BB-A24 |

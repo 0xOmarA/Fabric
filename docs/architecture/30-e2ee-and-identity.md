@@ -3209,7 +3209,7 @@ before the first frame: `DecryptionCountTests`). Derived from B1.
 | Backup: local part of a version change with 400,000 sessions | under 1 ms (one row) |
 | Backup upload chunk (100 sessions: encrypt off-writer, record in one transaction) | transaction under 10 ms |
 | Restore of 20,000 sessions | under 60 s of wall time excluding network; no main-thread interval over 16 ms |
-| Key import of a 300 MB export | resident memory under 150 MB above baseline, constant over the file |
+| Key import of an export of any size | the text the readers hold and the sessions held before their transaction commits are constant over the file: `e2ee.keyExportReader` and `e2ee.importSessions` peak at the same values for a file eight times larger, at most one piece and one element of text and two transactions' sessions (`KeyImportIntegrationTests`; CR-W13-85) |
 | Cold start with 5,000 already decrypted events | zero Megolm decryptions before the first frame |
 | Keychain read on the launch path | off-main; placeholders after 50 ms (backbone 6.2) |
 | Identity gate | two or three requests (marker read, write, read-back) once per boot session; never on the sync path; zero on handovers and relaunches within a boot |
