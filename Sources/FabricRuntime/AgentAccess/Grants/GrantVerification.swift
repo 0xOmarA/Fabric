@@ -37,6 +37,12 @@ package struct DamagedGrant: Sendable, Hashable {
     package let client: ClientKey
     /// The account the row names.
     package let account: AccountKey
+
+    /// A damaged row of `client` on `account`.
+    package init(client: ClientKey, account: AccountKey) {
+        self.client = client
+        self.account = account
+    }
 }
 
 /// The grants that verified, with the clients the user decided on (agent access 4.3).

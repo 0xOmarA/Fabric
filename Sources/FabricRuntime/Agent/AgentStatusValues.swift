@@ -17,6 +17,11 @@ package enum AgentFileOpening: Sendable, Equatable {
 package struct AgentFileID: Sendable, Hashable {
     /// The 16 bytes.
     package let bytes: [UInt8]
+
+    /// Wraps the bytes a file holds or a control request names (agent access 11 binds clear and forget requests to it).
+    package init(bytes: [UInt8]) {
+        self.bytes = bytes
+    }
 }
 
 /// The agent singleton's status row (PN 1.10.2).
