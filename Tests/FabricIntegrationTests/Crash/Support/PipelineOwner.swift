@@ -18,7 +18,9 @@ import Foundation
 /// One owner of the notification pipeline of PN-S4 in one crash-world incarnation: the account store with DC's,
 /// EI's, ES's and PN's modules, a `SyncEngine` over a `MemoryHomeserver`, DC's projections with the notification
 /// ledger, and the poster (`PresentationReconciler` over a `RecordingPresenter` of the shared notification center in
-/// the world's root), every clock the incarnation's own `ManualTimeSource` (docs/TESTING.md "Crash injection").
+/// the world's root), every clock the incarnation's own `ManualTimeSource` (docs/TESTING.md "Crash injection"). Its
+/// `PipelineWiring` decides which intent kinds it registers besides DC's applier's: C10's owner adds EI's outbound
+/// kinds and the send pipeline, and runs them (`EffectsOwner`).
 ///
 /// Each incarnation is a process: it acquires the store, prepares its reconciler before its first batch (PN 1.8.3, the
 /// inherited set), runs its engine from the stored position and its passes, and releases the writer when it ends.
@@ -61,6 +63,10 @@ struct PipelineOwner: Sendable {
     let parts: SyncEngineParts
     /// Every clock of the incarnation.
     let time: ManualTimeSource
+    /// The command handlers the wiring registered (none for `.ingest`).
+    let handlers: CommandHandlerRegistry
+    /// The writer's change feed.
+    let feed: ChangeFeed
 
     /// The account store's modules; FabricAccount's holds the identity binding an Olm account's custody watermark
     /// advances in.
@@ -102,12 +108,24 @@ struct PipelineOwner: Sendable {
     /// segmenting by `budget` and its poster; `route` answers the engine's `/sync` requests (and parks what it does not
     /// answer). The caller releases the owner. The reconciler is prepared before anything else runs.
     static func open(_ root: URL, route: MemoryRoute, device: DeviceId, budget: SegmentBudget) async throws -> PipelineOwner {
+        try await open(root, routes: [route], device: device, budget: budget, wiring: .ingest)
+    }
+
+    /// Acquires the store under `root` and builds the owner of the account's device `device` with the kinds and
+    /// handlers `wiring` registers, its engine's parts segmenting by `budget` and its poster; `routes` answer the
+    /// requests, in order (and the server parks what none answers). The caller releases the owner. The reconciler is
+    /// prepared before anything else runs.
+    static func open(_ root: URL, routes: [MemoryRoute], device: DeviceId, budget: SegmentBudget, wiring: PipelineWiring) async throws
+        -> PipelineOwner
+    {
         let store = location(root)
         let modules = try modules()
         let time = ManualTimeSource()
         let server = MemoryHomeserver(time: ManualTimeSource())
-        server.addRoute(route)
-        let sender = server.sender(time: time.timeSource)
+        for route in routes {
+            server.addRoute(route)
+        }
+        let sender = wiring.sender(over: server.sender(time: time.timeSource))
         let lease = try await FileLeaseAcquirer(modules: modules).acquire(store, as: .app, wait: .immediate)
         let words = ProjectionVocabulary(spoiler: "spoiler", hiddenSpoiler: "spoiler, hidden", quote: "quote", codeBlock: "code block", listItem: "list item")
         let ledger = NotificationLedger(
@@ -125,7 +143,10 @@ struct PipelineOwner: Sendable {
         let writer = try FencedWriter(store: store, lease: lease, registry: try ProjectionRegistry(projections), sealing: keys, feed: feed)
         let readers = try ReaderPool(store: store, connections: ReaderCount(2), profile: .host, sealing: keys)
         let own = OwnDevice(user: me, device: device, account: account)
-        let kinds = try registeredKinds(sender: sender, readers: readers, store: store, projections: projections, own: own)
+        let ingestKinds = try registeredKinds(sender: sender, readers: readers, store: store, projections: projections, own: own)
+        let registrations = try wiring.registrations(
+            over: ingestKinds, PipelineWiringParts(own: own, sender: sender, store: store, readers: readers, feed: feed, time: time.timeSource))
+        let kinds = registrations.kinds
         let sources = DecryptionSources(
             events: StoredEncryptedEvents(), membership: VisibleMembershipAtEvent(), relevance: NotifyingRelevance(), backup: NoKeyBackup())
         let homeserver = PipelineHomeserverClock()
@@ -154,7 +175,8 @@ struct PipelineOwner: Sendable {
             time: time.timeSource)
         try await reconciler.prepare()
         return PipelineOwner(
-            store: store, writer: writer, readers: readers, reconciler: reconciler, center: center, server: server, parts: parts, time: time)
+            store: store, writer: writer, readers: readers, reconciler: reconciler, center: center, server: server, parts: parts, time: time,
+            handlers: registrations.handlers, feed: feed)
     }
 
     /// The intent kinds DC's applier creates work through, sending (never run here) to the script's server.

@@ -44,7 +44,8 @@ nonisolated package enum VerificationStep: Sendable, Equatable {
     case waitingForPeer
     /// Both sides are ready; the user picks how to verify.
     case choosingMethod(VerificationChoices)
-    /// The two sides are agreeing on the codes.
+    /// The two sides are agreeing on the codes, or the other side's scan of this side's code waits for the other
+    /// device's keys before the user is asked to confirm it.
     case negotiating
     /// The codes are shown for comparison.
     case comparing(VerificationComparison)
@@ -52,7 +53,8 @@ nonisolated package enum VerificationStep: Sendable, Equatable {
     case waitingForPeerToConfirm
     /// The other side scanned this side's code; the user confirms their screen showed success.
     case peerScanned
-    /// The comparison passed; signatures and secrets are being confirmed.
+    /// The comparison passed and signatures and secrets are being confirmed, or the user's scan of the other side's code
+    /// waits for the other device's keys to be checked against.
     case finishing
     /// The flow ended, one of the typed results.
     case finished(VerificationResult)
@@ -82,6 +84,8 @@ nonisolated package enum VerificationStep: Sendable, Equatable {
                     numbers: display.codes.decimals.map { [$0.first, $0.second, $0.third] } ?? []))
         case .sasConfirmed: self = .waitingForPeerToConfirm
         case .qrExchanging: self = .peerScanned
+        case .qrHeld(.scan): self = .finishing
+        case .qrHeld(.reciprocate): self = .negotiating
         case .confirmingSignatures, .awaitingSecrets: self = .finishing
         case .done(let result): self = .finished(result)
         }

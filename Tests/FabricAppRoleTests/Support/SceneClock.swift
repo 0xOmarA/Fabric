@@ -47,7 +47,7 @@ final class SceneClock: ContinuousInstantClock, Sendable {
 
     /// Both clocks of a time source: the scene has no machine sleep to model.
     var timeSource: TimeSource {
-        TimeSource(continuous: self, suspending: self)
+        TimeSource(continuous: self, suspending: self, activity: .untracked)
     }
 
     /// The current instant.
