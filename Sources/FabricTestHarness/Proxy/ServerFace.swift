@@ -8,7 +8,7 @@
 /// oracle requests still see tuwunel as it is, and a failure is Fabric's reaction to a server the spec allows.
 ///
 /// ```swift
-/// @Test(.serverQuirks, arguments: ServerFace.allCases)
+/// @Test(.tags(.serverQuirks), arguments: ServerFace.allCases)
 /// func joinedRoomKeepsItsTimeline(face: ServerFace) async throws {
 ///     try await NetFixture.with(face: face) { net in ... }
 /// }
