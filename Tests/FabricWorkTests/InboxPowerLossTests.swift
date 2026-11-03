@@ -109,7 +109,7 @@ private struct InboxWorkload: PowerCutScenario {
 
     /// The account store from the template, with a fixed identity, and its empty inbox, both closed.
     func seed(_ root: URL) async throws {
-        let fixture = try WorkFixture(rootURL: root, creation: .useExisting)
+        let fixture = try WorkFixture(existingRoot: root)
         try await StoreTemplates.createAccountStore(
             fixture.store, identity: try StoreID(bytes: Array(repeating: 0x1B, count: 16)), modules: fixture.modules,
             creator: .app)
@@ -119,7 +119,7 @@ private struct InboxWorkload: PowerCutScenario {
     /// The owner acquires, the app submits through the production submitter, the owner imports with the production
     /// importer on a manual clock.
     func operate(_ root: URL, steps: PowerCutSteps<InboxStep>) async throws {
-        let fixture = try WorkFixture(rootURL: root, creation: .useExisting)
+        let fixture = try WorkFixture(existingRoot: root)
         let time = ManualTimeSource()
         var session: InboxSession?
         var submittedSinceImport = 0
@@ -148,7 +148,7 @@ private struct InboxWorkload: PowerCutScenario {
     /// intents' keys and the rows left.
     func read(_ image: URL) async -> InboxReading {
         do {
-            let fixture = try WorkFixture(rootURL: image, creation: .useExisting)
+            let fixture = try WorkFixture(existingRoot: image)
             let session = try await InboxSession.open(fixture, time: ManualTimeSource())
             let report = try await session.importer.importPending()
             var keys: [String] = []

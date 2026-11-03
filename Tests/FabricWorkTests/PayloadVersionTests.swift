@@ -1,6 +1,7 @@
 import FabricCore
 import FabricStore
 import FabricTestScratchTesting
+import FabricTestTime
 import FabricWork
 import Testing
 
@@ -8,19 +9,20 @@ import Testing
 @Suite(.scratchDirectory) struct PayloadVersionTests {
     /// An older owner neither runs nor writes an intent whose payload version it does not know: its attempt
     /// count, step and version stay as the newer build wrote them, the room's lane waits behind it, an intent
-    /// depending on it waits, other lanes proceed, and a cancel is refused. The newer owner then sends it once,
-    /// before what waited for it.
+    /// depending on it waits, other lanes proceed, and a cancel is refused, all read once the older engine is
+    /// quiescent. The newer owner then sends it once, before what waited for it.
     @Test func unknownIntentPayloadVersionIsNeitherRunNorWritten() async throws {
         // Arrange
-        let fixture = try WorkFixture.fresh()
+        let fixture = try await WorkFixture.fresh()
         let server = FakeServer()
+        let time = ManualTimeSource()
         let roomR = try TestRooms.r()
         let roomS = try TestRooms.s()
         let roomT = try RoomId("!t:example.org")
         var newerKinds = IntentKindRegistry()
         try newerKinds.register(VersionedKindV3(server: server))
         try newerKinds.register(SendKind(server: server))
-        let older = try EngineHarness(owner: try await fixture.owner(), server: server)
+        let older = try EngineHarness(owner: try await fixture.owner(), server: server, time: time.timeSource)
         let gated = newIntent(
             VersionedKindV3.self, VersionedPayloadV3(room: roomR, text: "gated", priority: 1, channel: "secure"))
         let behind = newIntent(SendKind.self, SendPayload(room: roomR, body: "behind", txnId: .generate()))
@@ -36,21 +38,25 @@ import Testing
         let before = try await older.owner.header(gated.id)
 
         // Act
-        let olderRun = older.startEngine()
-        try await eventually("the other room's send") { await server.timeline == ["other room"] }
-        let cancel = try await olderRun.engine.cancel(gated.id)
-        await olderRun.stop()
+        let olderEngine = older.engine()
+        _ = try await olderEngine.runUntilQuiescent()
+        let timelineAfterOlder = await server.timeline
+        let cancel = try await olderEngine.cancel(gated.id)
+        await time.settle()
+        await olderEngine.stop()
         let afterOlder = try await older.owner.header(gated.id)
         let behindAfterOlder = try await older.owner.header(behind.id)
         let dependentAfterOlder = try await older.owner.header(dependent.id)
         await older.owner.release()
         let newer = EngineHarness(
-            owner: try await fixture.owner(role: .host), kinds: newerKinds, conditions: TestConditions(), time: .system)
-        let newerRun = newer.startEngine()
-        try await eventually("everything delivered") { await server.timeline.count == 4 }
-        await newerRun.stop()
+            owner: try await fixture.owner(role: .host), kinds: newerKinds, conditions: TestConditions(), time: time.timeSource)
+        let newerEngine = newer.engine()
+        _ = try await newerEngine.runUntilQuiescent()
+        let rowsAfterNewer = try await newer.owner.allIntents()
+        await newerEngine.stop()
 
         // Assert
+        #expect(timelineAfterOlder == ["other room"])
         #expect(afterOlder == before)
         #expect(afterOlder.payloadVersion == 3)
         #expect(cancel == .notThisBuild)
@@ -60,6 +66,8 @@ import Testing
         #expect(Array(timeline.prefix(2)) == ["other room", "gated sent by version 3 on secure"])
         #expect(Set(timeline.dropFirst(2)) == ["behind", "dependent"])
         #expect(await server.requests(of: .send).filter { $0.key == "gated" }.count == 1)
+        #expect(timeline.count == 4)
+        #expect(rowsAfterNewer.isEmpty)
     }
 }
 
