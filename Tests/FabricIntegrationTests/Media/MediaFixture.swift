@@ -33,8 +33,10 @@ struct MediaFixture: Sendable {
     ) async throws -> Result {
         try await NetFixture.with(configuration: configuration) { net in
             let scratch = try TestScratch.newFolder(named: "media-it")
-            let cache = DiskMediaCache(
-                directory: (cacheFolder ?? scratch).appending(path: "Caches/\(net.account.rawValue)/media", directoryHint: .isDirectory))
+            // The account's cache directory, which the owner makes at acquisition; the cache makes only `media/` in it.
+            let accountCaches = (cacheFolder ?? scratch).appending(path: "Caches/\(net.account.rawValue)", directoryHint: .isDirectory)
+            try FileManager.default.createDirectory(at: accountCaches, withIntermediateDirectories: true)
+            let cache = DiskMediaCache(directory: accountCaches.appending(path: "media", directoryHint: .isDirectory))
             let area = TemporaryPlaintextArea(root: scratch.appending(path: "tmp", directoryHint: .isDirectory), processID: 1)
             let clocks = TestTimeSource()
             let repository = MediaRepository(
