@@ -44,7 +44,7 @@ struct RegistrationTermsCompositionTests {
             .post, Self.registerPath, status: 200, body: #"{"user_id":"@me:fabric.test","access_token":"issued-token","device_id":"NEWDEVICE"}"#)
         stages.setAccepted("terms_of_service", true)
         stages.acceptTerms()
-        await scene.settle { composition.window?.session != nil }
+        await scene.settle { composition.window?.session != nil || signIn.registration.map { Self.hasFailed($0.state) } == true }
         let shown = composition.window?.session?.surface.account
         let sent = try scene.transport.requests(.post, Self.registerPath).map { try Self.object($0.body) }
         let bodies = sent.dropFirst()
@@ -84,7 +84,7 @@ struct RegistrationTermsCompositionTests {
         signIn.model.submitServer(SignInCompositionTests.server)
         await scene.settle { if case .discovering = signIn.model.state { false } else { true } }
         signIn.model.requestRegistration()
-        await scene.settle { signIn.registration != nil }
+        await scene.settle { signIn.registration != nil || !SignInCompositionTests.asksForRegistration(signIn.model.state) }
         let form = try #require(signIn.registration)
 
         // Act
@@ -130,7 +130,7 @@ struct RegistrationTermsCompositionTests {
         signIn.model.submitServer(SignInCompositionTests.server)
         await scene.settle { if case .discovering = signIn.model.state { false } else { true } }
         signIn.model.requestRegistration()
-        await scene.settle { signIn.registration != nil }
+        await scene.settle { signIn.registration != nil || !SignInCompositionTests.asksForRegistration(signIn.model.state) }
         let form = try #require(signIn.registration)
         form.register(username: "me", password: "Correct-Horse-9", confirmation: "Correct-Horse-9")
         await scene.settle { isAcceptingTerms(form.stages.state) || (form.state != .checkingName && form.state != .registering) }
@@ -228,7 +228,7 @@ struct RegistrationTermsCompositionTests {
         signIn.model.submitServer(SignInCompositionTests.server)
         await scene.settle { if case .discovering = signIn.model.state { false } else { true } }
         signIn.model.requestRegistration()
-        await scene.settle { signIn.registration != nil }
+        await scene.settle { signIn.registration != nil || !SignInCompositionTests.asksForRegistration(signIn.model.state) }
         return try #require(signIn.registration)
     }
 

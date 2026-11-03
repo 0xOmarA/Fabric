@@ -32,7 +32,7 @@ struct AccountSecurityCompositionTests {
         transport.answer(.put, "/_matrix/client/v3/devices/OLDLAPTOP", status: 200, body: "{}")
         transport.answer(.get, "/_matrix/client/v3/devices/OLDLAPTOP", status: 200, body: #"{"device_id":"OLDLAPTOP","display_name":"Old Laptop"}"#)
         let sessions = open.session.settings.sessions
-        await open.scene.settle { if case .listed = sessions.state.listing, sessions.state.management != .unknown { true } else { false } }
+        await open.scene.settle { sessions.state.listing != .loading }
         let old = try DeviceId("OLDLAPTOP")
 
         // Act
@@ -40,7 +40,8 @@ struct AccountSecurityCompositionTests {
         sessions.requestSignOut(of: [old])
         let refused = sessions.state.notice
         sessions.rename(old, to: "old laptop")
-        await open.scene.settle { sessions.state.notice == .renamed }
+        await sessions.settled()
+        let renamed = sessions.state.notice
         let listing = sessions.state.listing
         let deletions = transport.count(.post, "/_matrix/client/v3/delete_devices") + transport.paths(.delete, prefix: "/_matrix/client/v3/devices").count
         let reads = transport.count(.get, "/_matrix/client/v3/devices/OLDLAPTOP")
@@ -50,6 +51,7 @@ struct AccountSecurityCompositionTests {
         let link = DevicePageLink(action: .signOut, url: try #require(URL(string: "https://offline.invalid/manage?action=org.matrix.device_delete&device_id=OLDLAPTOP")))
         #expect(route == .accountPage(link))
         #expect(refused == .signOutNotOffered(.accountPage(link)))
+        #expect(renamed == .renamed)
         #expect(listing.names == ["APPROLEDEV", "Old Laptop"])
         #expect(reads == 1)
         #expect(deletions == 0)
@@ -256,8 +258,14 @@ struct AccountSecurityCompositionTests {
         let old = try DeviceId("OLDLAPTOP")
         let headRun = Task { await parts.operations.run(DeleteDevicesOperation(devices: [old]), responder: head) }
         await head.asked()
-        let departure = Task { await security.signOutEverywhere(consent: consent) }
-        await open.scene.settle { security.departure == .running(.queued) }
+        let departureEnd = TaskReturned()
+        let departure = Task {
+            let outcome = await security.signOutEverywhere(consent: consent)
+            departureEnd.mark()
+            return outcome
+        }
+        await open.scene.settle { departureEnd.reached || ![.idle, .running(.notWritten)].contains(security.departure) }
+        let progress = security.departure
 
         // Act
         let cancelled = await security.cancelDeparture()
@@ -269,6 +277,7 @@ struct AccountSecurityCompositionTests {
         await open.close()
 
         // Assert
+        #expect(progress == .running(.queued))
         #expect(cancelled == .removed)
         #expect(outcome == .departed(.stayed(.ended(.cancelled))))
         #expect(headEnd == .ended(.cancelled))
@@ -288,8 +297,14 @@ struct AccountSecurityCompositionTests {
         let settings = open.session.settings
         let security = settings.accountSecurity
         let consent = DestructiveConsent(confirming: .account(open.session.surface.key))
-        let departure = Task { await security.deactivate(erasure: .keepContent, consent: consent) }
-        await open.scene.settle { if case .asking = settings.stages.state { true } else { false } }
+        let departureEnd = TaskReturned()
+        let departure = Task {
+            let outcome = await security.deactivate(erasure: .keepContent, consent: consent)
+            departureEnd.mark()
+            return outcome
+        }
+        await open.scene.settle { departureEnd.reached || settings.stages.state != .idle }
+        let asked = if case .asking = settings.stages.state { true } else { false }
         let progress = security.departure
 
         // Act
@@ -301,6 +316,7 @@ struct AccountSecurityCompositionTests {
         await open.close()
 
         // Assert
+        #expect(asked)
         #expect(progress == .running(.awaitingUser))
         #expect(cancelled == .removed)
         #expect(outcome == .departed(.stayed(.ended(.cancelled))))
@@ -409,5 +425,18 @@ extension SessionsListing {
             return []
         }
         return sessions.map { $0.name?.revealForDisplay() ?? $0.id.rawValue }
+    }
+}
+
+/// Whether a task the test started has returned, read without awaiting it, so a wait for what the task does first also
+/// ends when the task returns without doing it.
+@MainActor
+final class TaskReturned {
+    /// Whether it returned.
+    private(set) var reached = false
+
+    /// Marks it returned.
+    func mark() {
+        reached = true
     }
 }

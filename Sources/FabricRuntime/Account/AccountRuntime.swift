@@ -177,6 +177,13 @@ package actor AccountRuntime {
         owner.importWakeups.publish(())
     }
 
+    /// Notified as each pass of the lease's importer ends (`CommandImporter.passEnds`): the lease's own two passes (the
+    /// one `ImportLoop` runs at once and the run loop's first) bring its generation to 2, and each later pass adds one
+    /// (tests; CR-W13-82).
+    package nonisolated var importPassEnds: WakeSignal {
+        owner.importer.passEnds
+    }
+
     /// Wakes the drain and the importer (the 5-minute safety pass, backbone 2.5).
     package nonisolated func safetyPass() {
         owner.drainWakeups.publish(())

@@ -5,7 +5,10 @@ internal import FabricProtocol
 /// The request/ready framework: accepting, the fan-out answer, buffered in-room events and the QR code a ready
 /// flow shows (EI 1.24, spec "Key verification framework").
 extension VerificationMachine {
-    /// A peer message while the flow is `requested`.
+    /// A peer message while the flow is `requested`. A `ready` from a device the store does not list marks the peer's
+    /// list due, as a received request does: an in-room request reaches every device of the peer, so one added since the
+    /// last answer can take it, and the user's start or scan, or the peer's start or reciprocate, then waits for the
+    /// query that lists it (`awaitsKeys`) instead of failing the flow as for an unknown device.
     static func receiveRequested(_ message: PeerMessage, request: RequestInfo, context: VerificationContext)
         -> VerificationTransition
     {
@@ -28,7 +31,10 @@ extension VerificationMachine {
             }
             let others = request.targets.filter { $0 != device }
             let accepted = VerificationBody.cancel(VerificationCancel(code: .accepted, reason: "Accepted on another device"))
-            let effects: [VerificationEffect] = others.isEmpty ? [] : [.send(accepted, to: .devices(others))]
+            var effects: [VerificationEffect] = others.isEmpty ? [] : [.send(accepted, to: .devices(others))]
+            if context.peer.devices[device] == nil {
+                effects.append(.refreshDeviceLists([context.flow.peerUser]))
+            }
             let readyInfo = ReadyInfo(
                 ourMethods: request.ourMethods, theirMethods: ready.methods,
                 shownCode: shownCode(ourMethods: request.ourMethods, theirMethods: ready.methods, peerDevice: device, context: context))
@@ -73,9 +79,13 @@ extension VerificationMachine {
     ///
     /// - another user: mode 0x00 with our trusted master key and the peer's stored master key;
     /// - an own device, this device trusting the master key: mode 0x01 with the master key and the peer
-    ///   device's key;
+    ///   device's key as listed, and no code while the peer device is not listed (mode 0x02 says this device does
+    ///   not trust the master key, so the new device's scan of it would fail);
     /// - an own device, this device not trusting it yet: mode 0x02 with this device's key and the master key
     ///   as published.
+    ///
+    /// A key missing now may come with a due `/keys/query` of the peer's list: the code is then built when that query
+    /// is answered (`deviceListAnswered`), never from the keys stored before it.
     static func shownCode(
         ourMethods: [VerificationMethod], theirMethods: [VerificationMethod], peerDevice: DeviceId, context: VerificationContext
     ) -> VerificationQRCode? {
@@ -92,11 +102,25 @@ extension VerificationMachine {
             sharedSecret: context.secrets.qrSecret)
     }
 
+    /// A query of the peer user's list was answered while the flow is `ready` without a code to show: the code is built
+    /// now if the answer brought the keys its mode needs. The deadline stays, since nothing was exchanged.
+    static func showingAnsweredCode(_ ready: ReadyInfo, context: VerificationContext) -> VerificationTransition {
+        let phase = VerificationPhase.ready(ready)
+        guard ready.shownCode == nil, let device = context.flow.peerDevice,
+            let code = shownCode(ourMethods: ready.ourMethods, theirMethods: ready.theirMethods, peerDevice: device, context: context)
+        else {
+            return .ignoring(phase, .notApplicable)
+        }
+        return VerificationTransition(
+            phase: .ready(ReadyInfo(ourMethods: ready.ourMethods, theirMethods: ready.theirMethods, shownCode: code)), effects: [], fixedPeer: nil,
+            disposition: .applied, progress: .unchanged)
+    }
+
     /// The mode and keys of the code this device shows, when the keys the mode needs are stored.
     private static func shownKeys(peerDevice: DeviceId, context: VerificationContext) -> ShownKeys? {
         if context.isOwnDeviceFlow {
-            if let master = context.standing.trustedOwnMaster, let device = context.peer.devices[peerDevice] {
-                return ShownKeys(mode: .selfVerifyingTrustedMaster, first: master, second: device.deviceKey)
+            if let master = context.standing.trustedOwnMaster {
+                return context.peer.devices[peerDevice].map { ShownKeys(mode: .selfVerifyingTrustedMaster, first: master, second: $0.deviceKey) }
             }
             return context.standing.publishedOwnMaster.map {
                 ShownKeys(mode: .selfVerifyingUntrustedMaster, first: context.own.deviceKey, second: $0)

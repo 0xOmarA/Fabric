@@ -15,8 +15,8 @@ import Testing
 /// in the composer is refused with the sentence that names the limit and records no topic change.
 ///
 /// Each test drives the composed window (`OpenWindow`), so a rule the backend keeps but the window does not wire fails
-/// here. Nothing waits on a clock: the window is settled until the inspector or the prompt shows what it shows, and the
-/// store is read once afterwards.
+/// here. Nothing waits on a clock: the test waits until the window's command returned, whatever it did, and reads what
+/// the inspector, the prompts and the store show once afterwards, so a command that ends some other way fails at once.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct RoomInfoAndTopicWiringTests {
@@ -49,7 +49,7 @@ struct RoomInfoAndTopicWiringTests {
 
         // Act
         open.window.perform(.roomInfo)
-        await open.scene.settle { open.window.inspector.shown is RoomInfoController }
+        await open.commandsSettled()
         let settings = (open.window.inspector.shown as? RoomInfoController)?.settings
         await open.close()
 
@@ -72,7 +72,7 @@ struct RoomInfoAndTopicWiringTests {
 
         // Act
         await open.sendInComposer("/topic " + topic)
-        await open.scene.settle { !open.scene.prompts.informations.isEmpty }
+        await open.commandsSettled()
         let told = open.scene.prompts.informations
         let writes = try await open.recordedPayloads(of: SetStateKind.self).map(\.command.eventType.rawValue)
         await open.close()
