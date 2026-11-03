@@ -9,6 +9,7 @@ import FabricRuntime
 import FabricStore
 import FabricTestScratch
 import FabricTestScratchTesting
+import FabricTestServer
 import FabricTestTime
 import FabricWork
 import Foundation
@@ -202,6 +203,81 @@ struct HeldVerificationsTests {
         #expect(refusals == 1)
         #expect(standing == .signed)
     }
+
+    /// The device verified Bob before it held the account's user-signing key: production's readiness loop starts no
+    /// upload while the key is missing; once the key arrives (as a self-verification's secret stores it) the loop's next
+    /// pass uploads Bob's master key signed by it, the server's read-back shows the signature and the pin is handled;
+    /// after our identity is reset, the next pass signs Bob's master key again with the new user-signing key. Each
+    /// uploaded signature verifies under the key that made it, and exactly two uploads went out.
+    @Test func heldPinIsSignedOnceTheUserSigningKeyArrivesAndAgainAfterAReset() async throws {
+        // Arrange
+        let parts = try await HeldUnit.signing()
+        let unit = parts.unit
+        try await unit.publishOwnIdentity()
+        try await unit.seedDoneChecklist()
+        try await unit.peerVerified(signedBy: nil)
+        try await unit.runLoopOnce()
+        let uploadsWithoutTheKey = try await unit.uploadIntents()
+
+        // Act
+        try await unit.holdUserSigningKey()
+        try await unit.runLoopOnce()
+        try await unit.drainIntents()
+        let standingAfterTheKey = try await unit.standing()
+        let newUserSigning = try await unit.ownIdentityResets()
+        try await unit.runLoopOnce()
+        try await unit.drainIntents()
+        let standingAfterTheReset = try await unit.standing()
+        let uploads = parts.server.uploads
+
+        // Assert
+        #expect(uploadsWithoutTheKey == 0)
+        #expect(standingAfterTheKey == .signed)
+        #expect(standingAfterTheReset == .signed)
+        #expect(uploads.map(\.user) == [unit.peer.user.rawValue, unit.peer.user.rawValue])
+        #expect(uploads.map(\.keyID) == [unit.peer.master.publicKey.base64, unit.peer.master.publicKey.base64])
+        #expect(try uploads.first.map { try HeldUnit.signature(in: $0, by: unit.own.user, key: unit.userSigning.publicKey) } == .valid)
+        #expect(try uploads.last.map { try HeldUnit.signature(in: $0, by: unit.own.user, key: newUserSigning.publicKey) } == .valid)
+    }
+
+    /// The server refuses the held pin's signature (`failures` names Bob's master key): the refusal is recorded and the
+    /// pin is handled, so ten later listings of Bob's unchanged keys, each followed by a pass of the readiness loop,
+    /// upload nothing again. Once the server accepts again and our identity is reset (one of the refusal's keys
+    /// changed), the next pass uploads Bob's master key signed by the new user-signing key, and the server keeps it.
+    @Test func aRefusedSignatureIsNotUploadedAgainUntilAKeyChanges() async throws {
+        // Arrange
+        let parts = try await HeldUnit.signing()
+        let unit = parts.unit
+        parts.server.setRefusing(true)
+        try await unit.publishOwnIdentity()
+        try await unit.holdUserSigningKey()
+        try await unit.seedDoneChecklist()
+        try await unit.peerVerified(signedBy: nil)
+        try await unit.runLoopOnce()
+        try await unit.drainIntents()
+        let refusals = try await unit.refusals()
+
+        // Act
+        for _ in 0..<10 {
+            try await unit.peerKeysListedAgain()
+            try await unit.runLoopOnce()
+            try await unit.drainIntents()
+        }
+        let uploadsAfterTheListings = parts.server.uploads.count
+        parts.server.setRefusing(false)
+        let newUserSigning = try await unit.ownIdentityResets()
+        try await unit.runLoopOnce()
+        try await unit.drainIntents()
+        let uploads = parts.server.uploads
+        let standing = try await unit.standing()
+
+        // Assert
+        #expect(refusals == 1)
+        #expect(uploadsAfterTheListings == 1)
+        #expect(uploads.count == 2)
+        #expect(try uploads.last.map { try HeldUnit.signature(in: $0, by: unit.own.user, key: newUserSigning.publicKey) } == .valid)
+        #expect(standing == .signed)
+    }
 }
 
 /// One account store with the upload kind registered, an own identity and a peer to verify.
@@ -228,7 +304,7 @@ private struct HeldUnit {
     /// A fresh store for `@alice:fabric.test` on `ALICEDEVICE`, whose kinds send through `sender` (by default they reach
     /// no server); the verification service's homeserver clock and the share waits run on a manual source nothing
     /// advances.
-    static func make(sender: any RequestSender = UnreachableServer()) async throws -> HeldUnit {
+    static func make(sender: any RequestSender = UnreachableServer(), peer: PeerIdentity? = nil) async throws -> HeldUnit {
         let fixture = try await CryptoStore.fresh()
         let feed = ChangeFeed()
         let lease = try await FileLeaseAcquirer(modules: fixture.modules).acquire(fixture.store, as: .app, wait: .immediate)
@@ -249,8 +325,81 @@ private struct HeldUnit {
         try kinds.register(UploadSignaturesKind(device: own, sender: sender, flows: flows, creator: creator))
         return HeldUnit(
             bound: BoundStore(fixture: fixture, writer: writer), time: time, feed: feed, kinds: kinds, own: own, master: try Ed25519PrivateKey.generate(),
-            userSigning: try Ed25519PrivateKey.generate(), peer: PeerIdentity(user: try UserId("@bob:fabric.test"), master: try Ed25519PrivateKey.generate()),
+            userSigning: try Ed25519PrivateKey.generate(), peer: try peer ?? PeerIdentity(user: try UserId("@bob:fabric.test"), master: try Ed25519PrivateKey.generate()),
             other: PeerIdentity(user: try UserId("@carol:fabric.test"), master: try Ed25519PrivateKey.generate()))
+    }
+
+
+    /// A unit whose kinds send to a `SigningServer` that publishes the unit's peer's master key unsigned by us.
+    static func signing() async throws -> HeldSigningParts {
+        let serverTime = ManualTimeSource()
+        let peer = PeerIdentity(user: try UserId("@bob:fabric.test"), master: try Ed25519PrivateKey.generate())
+        let published = try object(user: peer.user, usage: "master", key: peer.master.publicKey, signatures: []).jsonValue()
+        let server = SigningServer(time: serverTime, masters: [peer.user.rawValue: published])
+        let unit = try await make(sender: server.home.sender(time: serverTime.timeSource), peer: peer)
+        return HeldSigningParts(unit: unit, server: server)
+    }
+
+    /// Records the checklist as an earlier owner left it: seeded, `crossSigningReady` and `heldVerificationsSigned`
+    /// done, so only a verified pin without our signature brings the held item back.
+    func seedDoneChecklist() async throws {
+        try await write { txn throws(StoreFailure) in
+            try DeviceBootstrap.seed(in: &txn)
+            try DeviceBootstrap.record(.crossSigningReady, as: .done, in: &txn)
+            try DeviceBootstrap.record(.heldVerificationsSigned, as: .done, in: &txn)
+        }
+    }
+
+    /// Bob's unchanged master key is listed again, as a `/keys/query` after a sign-in of his on another device stores it:
+    /// the same object, unsigned by us, and the pin observed again.
+    func peerKeysListedAgain() async throws {
+        let peer = peer
+        let object = try Self.object(user: peer.user, usage: "master", key: peer.master.publicKey, signatures: [])
+        try await write { txn throws(StoreFailure) in
+            let nid = try txn.intern(peer.user)
+            try CrossSigningKeys.store(ListedCrossSigningKeys(master: object, selfSigning: nil, userSigning: nil), of: peer.user, nid: nid, in: &txn)
+            _ = try IdentityPins.observe(peer.user, nid: nid, in: &txn)
+        }
+    }
+
+    /// Runs production's intent engine over the store until no intent is live (the uploads, their read-backs and the
+    /// device-list queries they start), re-checking on every commit, then stops it.
+    func drainIntents() async throws {
+        let engine = IntentEngine(
+            writer: bound.writer, readers: try bound.fixture.readers(), feed: feed, kinds: kinds, conditions: AlwaysOnline(), time: time.timeSource,
+            jitter: .none)
+        let subscription = feed.subscribeToEveryCommit()
+        let running = time.activity.root("test.engine") { () async -> Void in
+            // The engine ends by its cancellation below; what it threw then is not this helper's outcome.
+            _ = try? await engine.run()
+        }
+        var wakeups = subscription.wakeups.makeAsyncIterator()
+        while try await liveIntents() > 0 {
+            guard await wakeups.next() != nil else {
+                break
+            }
+            _ = subscription.drain()
+        }
+        running.cancel()
+        _ = await running.value
+    }
+
+    /// The live intents of every kind.
+    func liveIntents() async throws -> Int64 {
+        try await CryptoStore.read(try bound.fixture.readers()) { txn throws(StoreFailure) in
+            try txn.query(LiveIntents.all, NoBindings()).first ?? 0
+        }
+    }
+
+    /// Whether `uploaded` carries a signature by `signer`'s `key` that verifies over the object's canonical bytes.
+    static func signature(in uploaded: UploadedSignature, by signer: UserId, key: Ed25519PublicKey) throws -> SignatureCheck {
+        let object = try CrossSigningKeyObject(json: try JSONDocument.parse(uploaded.object.encoded()).root)
+        guard case .object(let fields) = uploaded.object, case .object(let signers)? = fields["signatures"],
+            case .object(let byKey)? = signers[JSONKey(signer.rawValue)], case .string(let text)? = byKey[JSONKey("ed25519:\(key.base64)")]
+        else {
+            return .invalid
+        }
+        return key.verifies(try Ed25519Signature(base64: text), over: try object.signedBytes())
     }
 
     /// Stores our master and user-signing keys as the own `/keys/query` lists them (the user-signing key signed by the
@@ -300,8 +449,10 @@ private struct HeldUnit {
         }
     }
 
-    /// We reset our identity: a new master and user-signing key are published and the new user-signing key is held.
-    func ownIdentityResets() async throws {
+    /// We reset our identity: a new master and user-signing key are published and the new user-signing key is held;
+    /// returns that key.
+    @discardableResult
+    func ownIdentityResets() async throws -> Ed25519PrivateKey {
         let user = own.user
         let master = try Ed25519PrivateKey.generate()
         let userSigning = try Ed25519PrivateKey.generate()
@@ -314,6 +465,7 @@ private struct HeldUnit {
                 ListedCrossSigningKeys(master: masterObject, selfSigning: nil, userSigning: userSigningObject), of: user, nid: try txn.intern(user), in: &txn)
             try PrivateKeyStore.store(material, as: .userSigning, publicKey: publicKey, source: .secretShare, in: &txn)
         }
+        return userSigning
     }
 
     /// Starts one held-pin upload per pin in `pins`, each in its own transaction and in that order, so the lane runs
@@ -458,6 +610,31 @@ private enum LiveUploads: StoreQuery {
 
     /// `work`.
     var module: SchemaModuleID { WorkModule.id }
+}
+
+/// Counts the live intents of every kind.
+private enum LiveIntents: StoreQuery {
+    /// Every row.
+    case all
+
+    /// No parameters.
+    typealias Bindings = NoBindings
+    /// The count.
+    typealias Row = Int64
+
+    /// The SQL (states 1 pending, 2 awaiting observation, 3 parked).
+    var sql: StaticString { "SELECT count(*) FROM intent WHERE state IN (1, 2, 3)" }
+
+    /// `work`.
+    var module: SchemaModuleID { WorkModule.id }
+}
+
+/// A held-verification unit and the signing server its kinds send to.
+private struct HeldSigningParts {
+    /// The unit.
+    let unit: HeldUnit
+    /// The server.
+    let server: SigningServer
 }
 
 /// Counts the recorded held-signature refusals.
