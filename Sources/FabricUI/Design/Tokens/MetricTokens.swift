@@ -229,7 +229,8 @@ nonisolated package enum MetricToken: String, CaseIterable, Sendable {
     case showSidebarLeading
     /// 2.5: one capsule ending 8 before the search field
     case backForward
-    /// 2.5: 289 at 760, 418 at 1100, 547 at 1440, 640 at 1680 and wider
+    /// 2.5: the system's width, 325 at window widths of 760, 1100, 1440 and 1680; the compact toolbar's centred
+    /// `NSSearchToolbarItem` keeps it whatever `preferredWidthForSearchField` asks (R4, 2.12 SM4)
     case searchFieldWidth
     /// 2.5: on the field, outside the sidebar split item; every tile centred on x 36
     case railWidth
@@ -522,7 +523,7 @@ nonisolated package enum MetricToken: String, CaseIterable, Sendable {
         case .toolbarItem: [28]
         case .showSidebarLeading: [84]
         case .backForward: [66, 28]
-        case .searchFieldWidth: [38, 280, 640]
+        case .searchFieldWidth: [325]
         case .railWidth: [72]
         case .railTile: [36]
         case .railTabPitch: [60]

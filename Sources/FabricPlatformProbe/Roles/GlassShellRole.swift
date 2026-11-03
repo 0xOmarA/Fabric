@@ -61,6 +61,20 @@ enum ShellScreen {
     }
 }
 
+/// R4's question (DESIGN.md 4.2), kept in the probe: the widths revision 3 first gave the search field, which the
+/// shell asks of `preferredWidthForSearchField` so that its answer is still R4's. They are not a design value: the
+/// token is the system's width (`FabricMetric.searchFieldWidth`, 2.12 SM4), which R4 found the centred item keeps.
+enum SearchWidthQuestion {
+    /// The widths R4 asks at the four window widths it names.
+    static let askedWidths: [CGFloat: CGFloat] = [760: 289, 1100: 418, 1440: 547, 1680: 640]
+
+    /// The width R4 asks at `windowWidth`: the question's own width at the four it names, and at any other width the
+    /// rule they came from, 38 percent of the window rounded to a point and held between 280 and 640 pt.
+    static func askedWidth(windowWidth: CGFloat) -> CGFloat {
+        askedWidths[windowWidth] ?? min(640, max(280, (windowWidth * 0.38).rounded()))
+    }
+}
+
 /// The shell's window and its pieces.
 @MainActor
 final class GlassShell: NSObject, NSToolbarDelegate {
@@ -310,7 +324,7 @@ final class GlassShell: NSObject, NSToolbarDelegate {
         case .settle(let expectations):
             condition = { [weak self] in self.map { shell in expectations.allSatisfy(shell.holds) } ?? false }
         case .resize(let width):
-            search.preferredWidthForSearchField = FabricMetric.searchFieldWidth(windowWidth: width)
+            search.preferredWidthForSearchField = SearchWidthQuestion.askedWidth(windowWidth: width)
             var frame = window.frame
             frame.origin.x += (frame.width - width) / 2
             frame.size.width = width
@@ -505,7 +519,7 @@ final class GlassShell: NSObject, NSToolbarDelegate {
     func toolbar(_ toolbar: NSToolbar, itemForItemIdentifier itemIdentifier: NSToolbarItem.Identifier, willBeInsertedIntoToolbar flag: Bool) -> NSToolbarItem? {
         switch itemIdentifier.rawValue {
         case "search":
-            search.preferredWidthForSearchField = FabricMetric.searchFieldWidth(windowWidth: window.frame.width)
+            search.preferredWidthForSearchField = SearchWidthQuestion.askedWidth(windowWidth: window.frame.width)
             search.searchField.placeholderString = "Search example.org"
             return search
         case "backForward":

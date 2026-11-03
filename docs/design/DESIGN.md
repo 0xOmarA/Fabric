@@ -949,7 +949,7 @@ revision 3. Decisions marked [CP2] are shown to the owner at checkpoint 2.
 | D12 | Failed sends: red only for definitive failure; "Not delivered · <reason>" in red with Try Again and a ⋯ menu whose first item explains the reason, and a red `exclamationmark.circle.fill` in the avatar gutter. | Fabric's rule; Slack's failed-message idiom. | Stands; look revised. [CP2] |
 | D13 | Settings is a macOS 27 Settings window in Slack's Preferences layout (3.24): a sidebar pane list (account rows, Add Account…, eight panes) and the chosen pane's stacked sections. Owner decision 4 is superseded by 19. [CP2] | Owner decision 4 chose a form style for the Messages look, which the owner replaced on 2026-10-28; Slack's Preferences window is the pattern for the look the owner chose. | Revised 2026-10-28 (owner decision 4 retired with the Messages look; superseded by 19). |
 | D14 | The generic noun is "conversation". "Room" stays in Public Rooms, room addresses, Room Settings and the list's Rooms section. Fabric never says Channel for a Matrix room, Workspace for an account, Starred, Huddle or Slackbot ("Find a Channel" names a bridged network's channel, [S16]). | Fabric's vocabulary; Slack's nouns name Slack's concepts. | Stands, amended 2026-10-28 (the Rooms section and the Slack nouns Fabric never uses). |
-| D15 | Search lives in the toolbar's centred field (⌘F): a 28 pt glass capsule, 38 percent of the window (280 to 640 pt). Focused and empty, it offers recent conversations and photos; typing lists matching conversations first (the quick switcher) and parsed "Open #room:server" and "Message @user:server" rows; Return opens the results [D52]. Find in Conversation ⌥⌘F sets the scope to the room. ⌘K is Format > Add Link. | Slack's top-bar search; ⌘F kept from revision 2. | Revised 2026-10-28 (was: the sidebar field). |
+| D15 | Search lives in the toolbar's centred field (⌘F): a 28 pt glass capsule at the system's width, 325 pt (R4 in 4.2 measured it; 2.12 SM4; it was 38 percent of the window, 280 to 640 pt, which the compact toolbar does not take). Focused and empty, it offers recent conversations and photos; typing lists matching conversations first (the quick switcher) and parsed "Open #room:server" and "Message @user:server" rows; Return opens the results [D52]. Find in Conversation ⌥⌘F sets the scope to the room. ⌘K is Format > Add Link. | Slack's top-bar search; ⌘F kept from revision 2. | Revised 2026-10-28 (was: the sidebar field). |
 | D16 | ⌘E is Conversation > Edit Last Message, which starts edit in place. Use Selection for Find keeps its menu item without a key. | A messaging app's meaning wins (MAP Q4). | Stands. |
 | D17 | One checkbox, "Send read receipts", also controls typing notifications. Its help text says so. | One privacy control. | Stands. |
 | D18 | A date divider marks each day: a 30 pt band with a hairline and a 24 pt centred pill reading "Today", "Yesterday", "Monday, October 26" within the year or "October 26, 2025" before it, localised by the system's formatter. The pill opens Jump to Date's presets [D51]. While scrolling, the pill floats under the header as glass and fades 1.5 s after scrolling stops. Lull lines and date lines above system rows are gone. | Slack's dividers. With a time in every name row, lull lines add nothing. | Revised 2026-10-28 (was: date lines at days, lulls and system events). [CP2] |
@@ -1538,9 +1538,9 @@ Checks:
 
 Sizes are for a 1440 × 900 window, the medium sidebar size and the default text size unless a row says otherwise.
 Where the direction's mockup CSS and C29 to C70 or 3.3 differ by a point or two (the rail hairline at y 282, the row
-glyph column from x 16, the section label at x 30, the 26 pt list pill, trailing glyphs at 14 pt 4 apart, the search
-field at exactly 38 percent), the tokens follow 2.11 and 3.3 and the renders are 1 to 5 pt off; the Slack measurements
-of 2.12 sit within tolerance of both.
+glyph column from x 16, the section label at x 30, the 26 pt list pill, trailing glyphs at 14 pt 4 apart), the tokens follow 2.11 and 3.3 and the renders are 1 to 5 pt off; the Slack
+measurements of 2.12 sit within tolerance of both. The search field's width is the system's (R4 in 4.2), so neither
+the mockup's 38 percent nor Slack's share sets it.
 
 | Token | Value | Notes | Source |
 |-------|-------|-------|--------|
@@ -1551,7 +1551,7 @@ of 2.12 sit within tolerance of both.
 | `toolbarItem` | 28 | every glass item in the band: Show Sidebar, the Back and Forward capsule, the search field, the in-call item | [Dir 4.2]; [SM3] |
 | `showSidebarLeading` | 84 | the Show Sidebar circle's leading edge from the window's leading edge | 3.3.2 |
 | `backForward` | 66 × 28 | one capsule ending 8 before the search field | 3.3.2 |
-| `searchFieldWidth` | 38 percent of the window width, 280 to 640, centred on the window | 289 at 760, 418 at 1100, 547 at 1440, 640 at 1680 and wider | 3.3.2; [SM4] |
+| `searchFieldWidth` | 325, the system's width, centred on the window | the compact toolbar's centred `NSSearchToolbarItem` keeps it at window widths of 760, 1100, 1440 and 1680 whatever `preferredWidthForSearchField` asks, so Fabric sets no width and draws no custom field (R4 in 4.2) | 3.3.2; [SM4] |
 | `railWidth` | 72 | on the field, outside the sidebar split item; every tile centred on x 36 | [C31]; [SM5] |
 | `railTile` | 36 | the account tile, tab tiles, space tiles, the + circle and the own avatar | [C31]; [SM6] |
 | `railTabPitch` | 60 | tab tiles at y 102, 162 and 222; tile 36, gap 3, an 11 pt label line, then the next tile | [C31]; [SM8] |
@@ -2498,7 +2498,7 @@ This table lists every glass shape Fabric shows. Nothing else is glass.
 |---------|----------------|--------------------|-----|------|--------|
 | Show Sidebar | show and hide the list pane | 28 pt circle, alone | `NSToolbarItem.Identifier.toggleSidebar` | none | REC §5.2 [Sys] |
 | Back, Forward | navigation history (3.29) | one 66 x 28 pt capsule; Forward at the disabled alpha when there is nothing forward | `NSToolbarItemGroup` of two `NSToolbarItem`s | none | REC §5.2 [Sys] |
-| Search field | Search All and Find in Conversation (3.6) | 28 pt capsule centred on the window, width per 2.5 | `NSSearchToolbarItem` in `centeredItemIdentifiers`, `preferredWidthForSearchField` | none | REC §4.2 [Sys] |
+| Search field | Search All and Find in Conversation (3.6) | 28 pt capsule centred on the window, at the system's width (2.5's `searchFieldWidth`, 325 pt; R4) | `NSSearchToolbarItem` in `centeredItemIdentifiers`; no `preferredWidthForSearchField`, which has no effect on the centred item (R4) | none | REC §4.2 [Sys] |
 | In-call item | a one-to-one call in progress (3.25) | 28 pt capsule with the duration, trailing; present only during a call | `NSToolbarItem.style = .prominent`, `backgroundTintColor = .systemGreen` | the toolbar area's one tint (status) | GLASS §3 [g011] |
 | Header members facepile | the member list (3.13) | 28 pt capsule: three 20 pt avatars and the count as one button | `NSGlassEffectView` capsule, `effectIsInteractive = true`, a transparent full-size `NSButton` in its `contentView` | none | REC §5.2 |
 | Header actions: notification level, Find in Conversation, the room's ⋯ menu | 3.7, 3.29 | 28 pt capsule with 30 pt cells, 8 pt after the facepile; facepile and actions in one `NSGlassEffectContainerView` | `NSGlassEffectView` capsule with borderless `NSButton`s in its `contentView`; container `spacing = 0` | none | REC §5.2 |
@@ -2788,7 +2788,7 @@ fixed radii and glass is not interactive.
 | Composer and bars | bottom-aligned accessory, `.automatic`; `NSGlassEffectContainerView`, `NSGlassEffectView` (`cornerRadius`, `effectIsInteractive`), `NSButton` with `bezelStyle = .glass`, `borderShape`, `tintProminence`, `bezelColor`; growth by animating the glass view's frame | not used. A hosted `GlassEffectContainer` with `glassEffectID` would give the morph, and is allowed only if the probe below shows hosted SwiftUI glass renders offscreen as `NSGlassEffectView` does |
 | Header capsules, hover bar, pills, call capsule | `NSGlassEffectContainerView` and `NSGlassEffectView` capsules; `NSButton` `.glass` with `.circle` or `.capsule` and `controlSize = .large` or `.extraLarge` | `glassEffectTransition(.materialize)` is the system's way for glass to appear (GLASS §11) and needs a hosted SwiftUI view. R8 (4.2) showed hosted SwiftUI glass draws nothing offscreen, so the hover bar, pills and toasts fade their alpha over `quick` (2.10) and no SwiftUI glass is used |
 | Call window | `NSGlassEffectView.style = .clear`; a `mediaDim` layer behind the controls | |
-| Toolbar | `NSToolbar`, `.toggleSidebar`, `NSToolbarItemGroup`, `NSSearchToolbarItem` in `centeredItemIdentifiers` with `preferredWidthForSearchField`, `NSToolbarItem.style = .prominent` with `backgroundTintColor` | |
+| Toolbar | `NSToolbar`, `.toggleSidebar`, `NSToolbarItemGroup`, `NSSearchToolbarItem` in `centeredItemIdentifiers` at the system's width (`preferredWidthForSearchField` has no effect on the centred item, R4, so no custom field), `NSToolbarItem.style = .prominent` with `backgroundTintColor` | |
 | Menu-style panels | `NSPanel` with `[.borderless, .nonactivatingPanel]`, `canBecomeKey` false, added with `addChildWindow(_:ordered: .above)`, content a layer-backed view in 2.9.9's opaque form: `floatingPillOpaque` with a 1 pt `hairline` edge at the 12 pt radius (R12, 4.2; CR-W14-57) | |
 | Menus, popovers, sheets, alerts | `NSMenu` (`preferredImageVisibility = .visible` on the message menu and the header ⋯ menu only), `NSPopover` `.transient`, `beginSheet(_:)`, `NSAlert.beginSheetModal(for:)` | `.contextMenu`, `.popover`, `.sheet` |
 | Settings and key state | `NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency`, `…IncreaseContrast`, `…ReduceMotion`, `accessibilityDisplayOptionsDidChangeNotification`; the window and application key and active notifications | |
@@ -2797,8 +2797,8 @@ fixed radii and glass is not interactive.
 To probe before a package depends on it (4.2): a card view's
 `cornerConfiguration` with mixed fixed and concentric corners in this split
 view; `titlebarAppearsTransparent` with 26 and 27 toolbar glass (the band must
-show only the field and the items' glass); `NSSearchToolbarItem` at 2.5's
-width in a compact toolbar; the rail outside the sidebar item next to the
+show only the field and the items' glass); `NSSearchToolbarItem` at revision 3's
+first widths in a compact toolbar (R4: the system keeps 325 pt); the rail outside the sidebar item next to the
 traffic lights, during the sidebar toggle and in full screen; SwiftUI
 `glassEffect` hosted in an offscreen window; card layer shadows in
 `cacheDisplay`; a glass menu-style panel next to a real `NSMenu`; Send's glass
@@ -7104,7 +7104,7 @@ cannot hide.
 | SM1 | body type equivalence | SF Pro 14: x-height 7.369 | Lato 15: x-height 7.60 (0.5065 em) | visual-language/017 (Lato is Slack's default face, SF Pro its "System" choice) | | SF Pro measured on this Mac with `NSFont.systemFont(ofSize: 14).xHeight` (13: 6.843; 15: 7.896); Lato from its published metrics (x-height 1013 of 2000 units) | x-height: Fabric is 3.0 percent smaller | 4 percent |
 | SM2 | `toolbarBand` | 40 | 40 | shell/020 (2x) | content card top at y 80 px, x 1100 | measured; visual-language/023 (2x) card top at y 80 px, x 2400; index shell/001 and shell/002 "about 40", shell/003 "about 38" | equal | 1 |
 | SM3 | `toolbarItem` | 28 | 28 | shell/020 (2x) | search field y 12 to 67 px at x 1300 | measured; visual-language/023 y 12 to 67 px at x 1200 | equal | 1 |
-| SM4 | `searchFieldWidth` | 38 percent | 39 to 45 percent | shell/001, shell/002, search/002 | the top bar | index: about 500 of 1280 pt, about 460 of 1049 pt, about 45 percent | equal | 7 points |
+| SM4 | `searchFieldWidth` | the system's width: 325 pt at window widths of 760, 1100, 1440 and 1680 pt (R4, macOS 27 compact toolbar, `onscreen-probes.json`) | 39 to 45 percent | shell/001, shell/002, search/002 | the top bar | index: about 500 of 1280 pt, about 460 of 1049 pt, about 45 percent; probe: R4 in 4.2 measured the centred `NSSearchToolbarItem` at 325 pt at each of the four widths whatever `preferredWidthForSearchField` asked (`Prototypes/Evidence/W14.16/onscreen-probes.json`), so Slack's share cannot be taken | system | |
 | SM5 | `railWidth` | 72 | 70 | sidebar/039 (1x) | rail x 0 to 69, divider x 70, at y 600 | measured; visual-language/023 (2x) rail x 0 to 139 px at y 1300 | equal | 2 |
 | SM6 | `railTile` | 36 | 36 | sidebar/039 (1x) | Home tile y 111 to 146 at x 35 | measured; index visual-language/002 to 005, shell/001 | equal | 0.5 |
 | SM7 | `railTileRadius` | 10 | 9 to 10 | visual-language/002, shell/003, shell/002 | the workspace and Home tiles | index | equal | 1 |
@@ -7374,14 +7374,17 @@ References: `shell/003`, `shell/020`, `shell/040`, `shell/041`, `shell/063`,
   the window top at x 19, 42 and 65 (macOS 27's places, CR-W14-56). Show Sidebar is a 28 pt glass circle
   whose leading edge is at x 84. Back and Forward share one 66 x 28 pt glass
   capsule (`NSToolbarItemGroup`) that ends 8 pt before the search field.
-  The search field [C63] (`NSSearchToolbarItem`,
-  `preferredWidthForSearchField`) is a 28 pt glass capsule centred on the
-  window, 38 percent of the window's width rounded to the nearest point and
-  clamped to 280 to 640 pt: 289 pt at 760, 418 at 1100, 547 at 1440, 640 at
-  1680 and wider (3.6.1 uses the same rule). The trailing side is empty
+  The search field [C63] (`NSSearchToolbarItem`) is a 28 pt glass capsule
+  centred on the window at the system's width, 2.5's `searchFieldWidth`:
+  325 pt at window widths of 760, 1100, 1440 and 1680 pt. R4 (4.2) measured
+  it on macOS 27's compact toolbar, where `preferredWidthForSearchField` has
+  no effect on the centred item, so Fabric sets no width and draws no custom
+  field (2.12 SM4; 3.6.1 uses the same width). The trailing side is empty
   except for the in-call item. Check: `toolbarGeometryMatchesSpec` (frames at
   760, 1100, 1440 and 1680 pt, read on screen, since toolbar items do not lay
-  out offscreen); `GlassScreenCheck` item 8 (traffic lights at x 19, 42 and
+  out offscreen; W14.3 confirms the 325 pt width on the production window,
+  and a different width changes the token only through W14.15 with a new
+  2.12 row); `GlassScreenCheck` item 8 (traffic lights at x 19, 42 and
   65 within 1 pt, clear of the account tile).
 - Toolbar glass sits on the band, so it takes its dark look in both modes:
   glyphs in `toolbarGlassInk`, the search placeholder in `toolbarPlaceholder`.
@@ -8605,9 +8608,9 @@ draws it.
 #### 3.6.1 The field
 
 - The search field [C63] is an `NSSearchToolbarItem` in the toolbar's `centeredItemIdentifiers` ([S3]). The system
-  draws it as a 28 pt capsule of toolbar glass, centred on the window, with 2.5's `searchFieldWidth`: 38 percent of the
-  window width, 280 to 640 pt (289 at 760, 418 at 1100, 547 at 1440, 640 at 1680), the rule 3.3.2 uses. Fabric sets
-  no tint, blur or shadow on it. The glass sits on the dark band, so it takes its dark look in both appearances: the
+  draws it as a 28 pt capsule of toolbar glass, centred on the window, at 2.5's `searchFieldWidth`: the system's
+  width, 325 pt at window widths of 760, 1100, 1440 and 1680 pt (R4 in 4.2; 2.12 SM4), the width 3.3.2 uses. Fabric
+  sets no width, tint, blur or shadow on it. The glass sits on the dark band, so it takes its dark look in both appearances: the
   13.5 pt semibold `magnifyingglass`, the typed text (13.5 pt) and the clear button (`xmark.circle.fill`, 13 pt) are
   `toolbarGlassInk`, the placeholder `toolbarPlaceholder`. Its focus ring is the system's. Check:
   `searchFieldIsTheToolbarsCentredItem` (the identifier is in `centeredItemIdentifiers`); the frames are 3.3's
@@ -19156,7 +19159,7 @@ pass or a fail with its numbers to the run's verdict file, and the captures go t
 | `themeIsDataOnly` | S1 and S2 in light and dark with `FabricTheme.aubergine` and with a test theme: identical sidecar frames, every changed pixel maps to a theme role, no pixel of another role changes | `design` |
 | `noThemeChoiceExists` | no item, control or accessibility label in Settings, the menu bar, any menu or any sheet chooses a theme | `design`, menu test |
 | `fieldIsStatic`, `listWashMatchesTheField`, `displayOptionsAndKeyStateRedrawOnce`, `fieldShowsOnlyInItsRegions` | 2.9.4, 2.9.5 and 2.9.9 | W14.1 unit tests; `design` |
-| Geometry check (`GeometryAudit`) | from the sidecar, against `FabricMetric` (never a second copy of a token), within 0.5 pt unless 2.5 states another tolerance: the 40 pt band and 28 pt toolbar items; the search field's width rule, centred; the traffic lights centred 20 pt from the top at x 19, 42 and 65; the 72 pt rail, its 36 pt tiles at radius 10, its tab and space-tile pitches; the list pane's width and its 0 pt join with the rail; the list header; rows on the list size's pitch with the 8 pt selection inset and radius 6; section headers; 8 pt gutters above 980 pt and none below, 12 pt card corners and 2.9.12's corners in each layout; 78 pt headers with the hairline at their bottom, and the hairlines of side-by-side cards at one y; the 36 pt message avatar at 20 pt and the text column at 68 pt; text frames ending within the readable measure; the hover bar's height, cells, rise and trailing inset; reaction pills and gaps; the replies bar; the date divider and New line bands; the composer's insets, row heights and Send; the typing strip; the right card's and the results card's widths | every render |
+| Geometry check (`GeometryAudit`) | from the sidecar, against `FabricMetric` (never a second copy of a token), within 0.5 pt unless 2.5 states another tolerance: the 40 pt band and 28 pt toolbar items; the search field at the system's 325 pt, centred; the traffic lights centred 20 pt from the top at x 19, 42 and 65; the 72 pt rail, its 36 pt tiles at radius 10, its tab and space-tile pitches; the list pane's width and its 0 pt join with the rail; the list header; rows on the list size's pitch with the 8 pt selection inset and radius 6; section headers; 8 pt gutters above 980 pt and none below, 12 pt card corners and 2.9.12's corners in each layout; 78 pt headers with the hairline at their bottom, and the hairlines of side-by-side cards at one y; the 36 pt message avatar at 20 pt and the text column at 68 pt; text frames ending within the readable measure; the hover bar's height, cells, rise and trailing inset; reaction pills and gaps; the replies bar; the date divider and New line bands; the composer's insets, row heights and Send; the typing strip; the right card's and the results card's widths | every render |
 | `GlassAudit` | 2.9.13's rules: every glass view or bezel is an element of 2.9.2 inside its allowed host; none descends from another glass view's `contentView`, a table row other than the edited row, a card's document view or a never-glass element of 2.9.3; neighbouring glass shares a container; only `contentView`s hold subviews; every glass shape holds an enabled control. Hosts and content are named by design region (below). The inventory rule (glass only on 2.9.2's elements) is the `glassOnlyOnListedSurfaces` that 1.1 cites. Includes `mainWindowGlassInventory` (2.9.13, 3.3.7): S1 shows exactly six glass shapes and one tint, Send | every render |
 | `GlassTintAudit` | `tintColor` is nil on every `NSGlassEffectView`; tint prominence other than `.none`, and the toolbar's `.prominent` style, appear only on 2.9.2's tint column, at most one per area (the per-area rule is the `oneTintedGlassControlPerArea` that 1.1 cites); Send, Save and the bars' forward action are untinted when the window is not key | every render |
 | `MaterialAudit` | every `NSVisualEffectView` in the tree is AppKit's own and fully covered by the wash; no view under the list pane returns `allowsVibrancy = true`; no shadow, border, `backgroundFilters` or `compositingFilter` on glass or between it and its container; no translucent full-area layer except `mediaDim`. This audit and `GlassTintAudit`'s nil `tintColor` rule together are `noFabricBlurOrTintOnGlass` | every render |
@@ -19527,7 +19530,7 @@ Availability, in Fabric's terms (`Package.swift` sets macOS 26): 26.0 symbols ne
 | Area | APIs | Availability | Used by |
 |------|------|--------------|---------|
 | Window | `NSWindow` with `.fullSizeContentView`, `titlebarAppearsTransparent`, `titleVisibility = .hidden`, `titlebarSeparatorStyle = .none`, `toolbarStyle = .unifiedCompact`, `minSize`, `setFrameAutosaveName`, `setFrame(_:display:)`, `isVisible`, `occlusionState` (`.visible`), `standardWindowButton(_:)`, `appearance`, `effectiveAppearance.bestMatch(from:)`, `initialFirstResponder`, `addChildWindow(_:ordered:)`, `beginSheet(_:completionHandler:)`; `didBecomeKeyNotification`, `didResignKeyNotification`; `NSApplication.didBecomeActiveNotification`, `didResignActiveNotification`, `userInterfaceLayoutDirection`, `orderFrontCharacterPalette(_:)`; `NSAppearance(named:)` with `.aqua`, `.darkAqua`, `.accessibilityHighContrastAqua`, `.accessibilityHighContrastDarkAqua` | 10.x to 11.0 | 2.9.10, 3.3, 5.4 |
-| Toolbar | `NSToolbar.centeredItemIdentifiers`, `allowsUserCustomization`, `displayMode`, `insertItem(withItemIdentifier:at:)`, `removeItem(at:)`; identifiers `.toggleSidebar`, `.space`, `.flexibleSpace`, `.sidebarTrackingSeparator`; `NSSearchToolbarItem.preferredWidthForSearchField`, `searchField`; `NSToolbarItemGroup.subitems`; `NSToolbarItem.style = .prominent`, `backgroundTintColor`, `isBordered`, `visibilityPriority`, `badge` (`NSItemBadge`: `.count(_:)`, `.text(_:)`, `.indicator`); `NSMenuToolbarItem.menu` | 11.0; `style`, `backgroundTintColor`, `badge` 26.0; `NSToolbarItemGroup.role` 27.0 | 2.9.2, 3.3.2 |
+| Toolbar | `NSToolbar.centeredItemIdentifiers`, `allowsUserCustomization`, `displayMode`, `insertItem(withItemIdentifier:at:)`, `removeItem(at:)`; identifiers `.toggleSidebar`, `.space`, `.flexibleSpace`, `.sidebarTrackingSeparator`; `NSSearchToolbarItem.searchField` (`preferredWidthForSearchField` only in R4's probe, where it had no effect); `NSToolbarItemGroup.subitems`; `NSToolbarItem.style = .prominent`, `backgroundTintColor`, `isBordered`, `visibilityPriority`, `badge` (`NSItemBadge`: `.count(_:)`, `.text(_:)`, `.indicator`); `NSMenuToolbarItem.menu` | 11.0; `style`, `backgroundTintColor`, `badge` 26.0; `NSToolbarItemGroup.role` 27.0 | 2.9.2, 3.3.2 |
 | Panels | `NSPanel` with `[.borderless, .nonactivatingPanel]` and a `canBecomeKey` override returning false, its `contentView` a layer-backed view in 2.9.9's opaque form (R12, 4.2) | 10.x | 2.9.1 layer 4's menu-style panels [C58], [C63] |
 | Split view and accessories | `NSSplitViewController` with a `splitView(_:constrainSplitPosition:ofSubviewAt:)` override; `NSSplitView` subclass overriding `dividerThickness` and `drawDivider(in:)`; `NSSplitViewItem(sidebarWithViewController:)`, `(viewController:)`, `(inspectorWithViewController:)`, `allowsFullHeightLayout`, `titlebarSeparatorStyle`, `minimumThickness`, `maximumThickness`, `canCollapse`, `canCollapseFromWindowResize`, `holdingPriority`, animated `isCollapsed`, `isSpringLoaded`, `behavior`, `automaticallyAdjustsSafeAreaInsets`, `addTopAlignedAccessoryViewController(_:)`, `addBottomAlignedAccessoryViewController(_:)`; `NSSplitViewItemAccessoryViewController.automaticallyAppliesContentInsets`, `isHidden`, `preferredScrollEdgeEffectStyle` (`.hard`, `.automatic`, `.soft`); `NSTitlebarAccessoryViewController.preferredScrollEdgeEffectStyle` | 10.11 to 11.0; accessories and `automaticallyAdjustsSafeAreaInsets` 26.0; scroll edge styles 26.1 | 2.9.8, 2.9.10, 2.9.12, 3.3.3 |
 | Glass | `NSGlassEffectView` (`contentView`, `cornerRadius`, `style` `.regular` and `.clear`, `tintColor` read only to assert nil, `effectIsInteractive`); `NSGlassEffectContainerView()` with `spacing` and `contentView`; `NSButton.bezelStyle = .glass`, `borderShape` (`.capsule`, `.circle`), `controlSize` (`.large`, `.extraLarge`, `.small`, `.mini`), `tintProminence` (`.primary`, `.secondary`, `.none`), `bezelColor`, `contentTintColor`, `hasDestructiveAction`, `isBordered`, `setButtonType(.radio)`; `NSSegmentedControl.role = .tabs`, `segmentStyle`, `borderShape`; `NSSlider.tintProminence`; `NSSearchField.borderShape` | 26.0; `effectIsInteractive` and `NSSegmentedControl.role` 27.0 | 2.9.2, 2.9.7, [C35], [C51], [C55], [C60], [C62] |

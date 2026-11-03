@@ -57,12 +57,12 @@
    "region": "the top bar",
    "checks": [
     {
-     "kind": "percent",
+     "kind": "metric",
      "name": "searchFieldWidth",
-     "relation": "equal",
-     "tolerance": 7,
+     "relation": "system",
+     "tolerance": 0,
      "field": 0,
-     "fabric": 38,
+     "fabric": 325,
      "slackMin": 39,
      "slackMax": 45
     }

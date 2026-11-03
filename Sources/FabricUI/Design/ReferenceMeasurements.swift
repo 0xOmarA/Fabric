@@ -73,8 +73,6 @@ nonisolated package enum ReferenceField: Sendable, Decodable, Equatable {
 nonisolated package enum ReferenceCheckKind: String, Sendable, Decodable {
     /// A metric token's number.
     case metric
-    /// A share of the window, in percent (the search field).
-    case percent
     /// A text role's size.
     case fontSize
     /// A text role's weight.

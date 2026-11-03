@@ -52,8 +52,6 @@ struct ReferenceMeasurementTests {
                 return ["\(row): no token \(check.name)"]
             }
             code = Double(token.numbers[index])
-        case .percent:
-            code = Double(MetricToken.searchFieldWidth.numbers[0])
         case .fontSize:
             guard let role = TextRole(rawValue: check.name) else {
                 return ["\(row): no role \(check.name)"]

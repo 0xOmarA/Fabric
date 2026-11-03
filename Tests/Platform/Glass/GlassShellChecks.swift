@@ -319,7 +319,7 @@ struct GlassRun {
         answers.append(ProbeAnswer.rowSizes(sizes))
     }
 
-    /// R4: the search field's width at each of 3.3.2's window widths.
+    /// R4: the search field's width at each of the four window widths R4 names.
     mutating func measureSearchWidths() async throws(PlatformCheckError) {
         var widths: [String] = []
         for width in [760, 1100, 1440, 1680] {
@@ -471,7 +471,8 @@ struct ProbeAnswer: Codable, Equatable {
         ProbeAnswer(probe: "R15", passes: readings == ["Small: small", "Medium: medium", "Large: large"], detail: readings.joined(separator: "; "))
     }
 
-    /// R4: the search field's width at 760, 1100, 1440 and 1680 pt against 3.3.2's 289, 418, 547 and 640 pt.
+    /// R4: the search field's width at 760, 1100, 1440 and 1680 pt against the widths R4 asks, 289, 418, 547 and 640
+    /// pt (the probe shell's `SearchWidthQuestion`); `searchFieldWidth` itself is the system's 325 pt (2.12 SM4).
     static func searchWidths(_ readings: [String]) -> ProbeAnswer {
         let expected = ["760": 289.0, "1100": 418, "1440": 547, "1680": 640]
         let within = readings.allSatisfy { reading in

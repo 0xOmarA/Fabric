@@ -56,11 +56,11 @@ nonisolated package enum FabricMetric {
         floatingAllowed && windowWidth >= self[.narrowWidth]
     }
 
-    /// `searchFieldWidth` (2.5): 38 percent of the window width, from 280 to 640, rounded down to a point.
-    package static func searchFieldWidth(windowWidth: CGFloat) -> CGFloat {
-        let numbers = MetricToken.searchFieldWidth.numbers
-        let share = numbers[0] / 100, lower = numbers[1], upper = numbers[2]
-        return min(upper, max(lower, (windowWidth * share).rounded(.down)))
+    /// `searchFieldWidth` (2.5): the system's width of the toolbar's centred search field, the same at every window
+    /// width. R4 (DESIGN.md 4.2) measured 325 pt at 760, 1100, 1440 and 1680 pt on macOS 27's compact toolbar, which
+    /// ignores `preferredWidthForSearchField`, so the shell sets no width and geometry checks compare against this one.
+    package static var searchFieldWidth: CGFloat {
+        self[.searchFieldWidth]
     }
 
     /// The avatar radius for a side (C28's table, 2.4 `avatarRadius`): the table's value at a listed size, else the
