@@ -27,7 +27,7 @@ struct ExportLogsMenuTests {
         responder.performFabricCommand(item)
         let sheet = try #require(window.exportSheet)
         sheet.model.begin(chooser: scene.parts.chooser)
-        await scene.settle { if case .finished = sheet.model.state { true } else { false } }
+        await sheet.model.settled()
         let written = try String(contentsOf: scene.exportFile, encoding: .utf8)
         sheet.closeSheet(nil)
 

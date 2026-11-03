@@ -37,6 +37,62 @@ struct FinalSegmentRankerTests {
         #expect(Set(summarised.map(\.subject)) == Set(expected.summarised.map(\.subject)))
         #expect(summarised.count == expected.summarised.count)
     }
+
+    /// Property over the same random responses, fed one room at a time in a shuffled order, with the ranker's views
+    /// metered in a census (`notify.rankerViews`): after every room, the ranker holds exactly each added room's best
+    /// candidate and the candidates that may still take one of its open slots, 1 + min(slots left, young members)
+    /// per room, so never more than the added rooms × (1 + 3) whatever a room holds; `add` returns every other member
+    /// of the room at once, among them every member older than a day; and none is held once the ranker is gone.
+    @Test(arguments: Array(UInt64(1)...UInt64(60)))
+    func rankerHoldsEachRoomsBestAndOpenSlotsOnlyAfterEveryRoom(seed: UInt64) throws {
+        // Arrange
+        var generator = SeededGenerator(seed: seed)
+        let response = try RandomResponse(generator: &generator)
+        let census = ResourceCensus.standalone()
+        let views = census.heldBytes(CensusName("notify.rankerViews"))
+        let policy = CatchUpPolicy.standard
+        var violations: [String] = []
+        var expectedHeld = 0
+        var added = 0
+
+        // Act
+        do {
+            var ranker = FinalSegmentRanker(
+                policy: policy, budget: EpisodeBudget(used: response.budget.used, perRoom: [:], sound: response.budget.sound), census: census)
+            for room in response.rooms.shuffled(using: &generator) {
+                let members = response.candidates.filter { $0.room == room }
+                let grants = response.budget.roomCount(room)
+                let young = members.filter { Self.youngEnough($0.age, policy: policy) }.count
+                let eligible = min(max(policy.individualPerRoom - grants, 0), young)
+                let summarised = ranker.add(members, roomGrants: grants)
+                expectedHeld += 1 + eligible
+                added += 1
+                if views.current != expectedHeld || views.current > added * (1 + policy.individualPerRoom) {
+                    violations.append("room \(room): held \(views.current), expected \(expectedHeld)")
+                }
+                if summarised.count != members.count - eligible {
+                    violations.append("room \(room): \(summarised.count) summarised of \(members.count) with \(eligible) eligible")
+                }
+                let old = Set(members.filter { !Self.youngEnough($0.age, policy: policy) }.map(\.subject))
+                if !old.isSubset(of: Set(summarised.map(\.subject))) {
+                    violations.append("room \(room): a member older than a day was kept")
+                }
+            }
+            _ = ranker.finish()
+        }
+
+        // Assert
+        #expect(violations.isEmpty, "\(violations.prefix(5))")
+        #expect(views.reading == HeldReading(current: 0, peak: expectedHeld, imbalances: 0))
+    }
+
+    /// Whether a candidate of `age` may take an individual slot (PN 1.7.5: at most a day old, or of unknown age).
+    static func youngEnough(_ age: Knowledge<EventAge>, policy: CatchUpPolicy) -> Bool {
+        guard case .known(let known) = age else {
+            return true
+        }
+        return known.duration <= policy.individualMaxAge
+    }
 }
 
 /// A random final segment's candidates and the episode budget before it.
