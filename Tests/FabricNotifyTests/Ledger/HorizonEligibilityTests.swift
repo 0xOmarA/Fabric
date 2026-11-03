@@ -6,7 +6,10 @@ import FabricTestScratchTesting
 import Testing
 
 /// PN-T14: eligibility is first placement in main at or above the horizon, whatever the writer (PN 1.7.3, C1,
-/// R1-IC-01, R2-INTEGRITY-01).
+/// R1-IC-01, R2-INTEGRITY-01), extended with PN-S46's writers: a quarantined delta (DC 6.9) whose events come back
+/// through the quarantine gap's pages, its repair, and live-end gaps of later limited batches that coalesce with it
+/// (R3-INTEGRITY-01, R3-INTEGRITY-03, R3-INTEGRITY-04). The interleavings are drawn from a seed rather than raced
+/// against a server, so every one is chosen and reproducible.
 @Suite(.scratchDirectory)
 struct HorizonEligibilityTests {
     /// The other member.
@@ -22,73 +25,104 @@ struct HorizonEligibilityTests {
     }
 
     /// Property over random interleavings of stream segments (some limited), notification gap-fill, visible-gap and
-    /// bootstrap pages, `/context` islands, events fetched by ID without placement, and held-sync permalinks (an
-    /// island of events newer than the live end, then the sync response overlapping it): after every sync
-    /// transaction every event of its batch is in main; every event placed in main at or above the horizon, not
-    /// sent by the user, has exactly one candidate; events below the horizon, events only in islands and unplaced
-    /// events have none.
-    @Test(arguments: Array(UInt64(1)...UInt64(20)))
+    /// bootstrap pages, `/context` islands, events fetched by ID without placement, held-sync permalinks (an island
+    /// of events newer than the live end, then the sync response overlapping it), quarantined deltas (some carrying
+    /// the user's read receipt on one of their events), limited batches whose live-end gap coalesces with a
+    /// quarantine gap, and repairs. After every step, read in one snapshot: every event of a sync batch is in main;
+    /// every event placed in main at or above the horizon, not sent by the user, has exactly one candidate; events
+    /// below the horizon, events only in islands and unplaced events have none; no event has more than one
+    /// presented row; every gap-work row names a gap of main, at most one row per gap, so a closed gap's work is gone;
+    /// and exactly one quarantine alert is live while the room is quarantined, none once its repair verified.
+    @Test(arguments: Array(UInt64(1)...UInt64(40)))
     func horizonEligibilityIsPlacementOnce(seed: UInt64) async throws {
         // Arrange
         var generator = SeededGenerator(seed: seed)
         let server = Self.serverTimeline(seed: seed)
+        let ids = server.map(\.id)
         let index = Dictionary(uniqueKeysWithValues: server.enumerated().map { ($0.element.id, $0.offset) })
         let fixture = try await LedgerFixture.make()
         try await fixture.createRoom(Self.room, members: [Self.alice], origin: LedgerOrigins.initialSkeleton(.partial(index: 0)))
         try await fixture.sync(Self.room, Array(server[15..<20]), limited: true, origin: LedgerOrigins.initialSkeleton())
+        var view = try await fixture.inspect(Self.room, events: ids)
         var tail = 20
+        var quarantined = false
+        var quarantines = 0
         var violations: [String] = []
 
         // Act
         for step in 0..<30 {
-            let operation = Int.random(in: 0..<10, using: &generator)
-            switch operation {
+            var synced: [TestEvent] = []
+            switch Int.random(in: 0..<12, using: &generator) {
             case 0...3 where tail < server.count:
                 let count = Swift.min(Int.random(in: 1...5, using: &generator), server.count - tail)
-                let batch = Array(server[tail..<(tail + count)])
-                let limited = Int.random(in: 0..<10, using: &generator) < 3
-                let delivered = limited ? Array(batch.suffix(Swift.min(2, batch.count))) : batch
-                if delivered.count >= 3, Int.random(in: 0..<5, using: &generator) == 0 {
-                    try await fixture.island(Self.room, [delivered[1]], focus: delivered[1].id)
-                }
-                try await fixture.sync(Self.room, delivered, limited: limited, origin: LedgerOrigins.stream(.continuous(span: .seconds(5)), since: "t\(step)"))
-                let main = Set(try await fixture.mainEvents(Self.room))
-                for event in delivered {
-                    if let nid = try await fixture.eventNid(event.id), !main.contains(nid) {
-                        violations.append("step \(step): batch event \(event.id) not in main")
-                    }
-                }
+                synced = try await Self.syncSegment(fixture, server: server, tail: tail, count: count, step: step, forceLimited: false, generator: &generator)
                 tail += count
             case 4...6:
-                guard let range = try await Self.randomGapRange(fixture, server: server, index: index, generator: &generator) else {
-                    continue
+                guard let range = Self.randomGapRange(view, index: index, generator: &generator) else {
+                    break
                 }
                 let size = Int.random(in: 1...4, using: &generator)
                 let page = Array(server[Swift.max(range.lowerBound, range.upperBound - size)..<range.upperBound])
                 let origins = [LedgerOrigins.gapFill, LedgerOrigins.visibleGap(Self.room), CommitOrigin.job(JobName("bootstrap"), .random())]
                 try await fixture.page(Self.room, gap: range.gap, page, closing: page.count == range.count, origin: origins[Int.random(in: 0..<3, using: &generator)])
-            case 7, 8:
-                guard let range = try await Self.randomGapRange(fixture, server: server, index: index, generator: &generator), range.count >= 3 else {
-                    continue
+            case 7:
+                guard let range = Self.randomGapRange(view, index: index, generator: &generator), range.count >= 3 else {
+                    break
                 }
                 let center = Int.random(in: (range.lowerBound + 1)..<(range.upperBound - 1), using: &generator)
                 try await fixture.island(Self.room, Array(server[(center - 1)...(center + 1)]), focus: server[center].id)
-            default:
-                guard let range = try await Self.randomGapRange(fixture, server: server, index: index, generator: &generator) else {
-                    continue
+            case 8:
+                guard let range = Self.randomGapRange(view, index: index, generator: &generator) else {
+                    break
                 }
                 let target = server[Int.random(in: range.lowerBound..<range.upperBound, using: &generator)]
-                if try await fixture.eventNid(target.id) == nil {
+                if view.nids[target.id] == nil {
                     try await fixture.storeUnplaced(Self.room, target)
                 }
+            case 9 where tail < server.count:
+                let count = Swift.min(Int.random(in: 1...4, using: &generator), server.count - tail)
+                let delta = Array(server[tail..<(tail + count)])
+                let read = Bool.random(using: &generator) ? delta.randomElement(using: &generator)?.id : nil
+                quarantines += 1
+                try await fixture.quarantineDelta(
+                    Self.room, since: "t\(step)", nextBatch: "q\(seed)_\(quarantines)", readUpTo: read,
+                    origin: LedgerOrigins.stream(.continuous(span: .seconds(5)), since: "t\(step)"))
+                quarantined = true
+                tail += count
+            case 10 where quarantined:
+                try await fixture.repair(Self.room)
+                quarantined = false
+            case 11 where tail < server.count:
+                let count = Swift.min(Int.random(in: 1...5, using: &generator), server.count - tail)
+                synced = try await Self.syncSegment(fixture, server: server, tail: tail, count: count, step: step, forceLimited: true, generator: &generator)
+                tail += count
+            default:
+                break
             }
-            violations += try await Self.eligibilityViolations(fixture, server: server, step: step)
+            view = try await fixture.inspect(Self.room, events: ids)
+            violations += Self.violations(view, server: server, synced: synced, quarantined: quarantined, step: step)
         }
 
         // Assert
         #expect(violations.isEmpty, "\(violations.prefix(5))")
         #expect(tail > 20)
         await fixture.release()
+    }
+
+    /// Applies the server's events `tail..<tail + count` as a stream segment, limited when `forceLimited` or at random
+    /// (a limited segment delivers only its last two events), sometimes after an island of one of them fetched by
+    /// `/context` (a held-sync permalink); returns the events it delivered.
+    static func syncSegment(
+        _ fixture: LedgerFixture, server: [TestEvent], tail: Int, count: Int, step: Int, forceLimited: Bool, generator: inout SeededGenerator
+    ) async throws -> [TestEvent] {
+        let batch = Array(server[tail..<(tail + count)])
+        let limited = forceLimited || Int.random(in: 0..<10, using: &generator) < 3
+        let delivered = limited ? Array(batch.suffix(Swift.min(2, batch.count))) : batch
+        if delivered.count >= 3, Int.random(in: 0..<5, using: &generator) == 0 {
+            try await fixture.island(room, [delivered[1]], focus: delivered[1].id)
+        }
+        try await fixture.sync(room, delivered, limited: limited, origin: LedgerOrigins.stream(.continuous(span: .seconds(5)), since: "t\(step)"))
+        return delivered
     }
 
     /// A gap of main with the server indexes of the events it hides.
@@ -106,14 +140,12 @@ struct HorizonEligibilityTests {
         }
     }
 
-    /// A random main gap that hides at least one event.
-    static func randomGapRange(
-        _ fixture: LedgerFixture, server: [TestEvent], index: [EventId: Int], generator: inout SeededGenerator
-    ) async throws -> GapRange? {
-        let items = try await fixture.mainItems(room)
+    /// A random main gap of `view` that hides at least one event.
+    static func randomGapRange(_ view: LedgerView, index: [EventId: Int], generator: inout SeededGenerator) -> GapRange? {
+        let items = view.mainItems[room] ?? []
         var nidToIndex: [Int64: Int] = [:]
-        for event in server {
-            if let nid = try await fixture.eventNid(event.id), let position = index[event.id] {
+        for (event, nid) in view.nids {
+            if let position = index[event] {
                 nidToIndex[nid.value] = position
             }
         }
@@ -131,25 +163,43 @@ struct HorizonEligibilityTests {
         return ranges.randomElement(using: &generator)
     }
 
-    /// The eligibility violations after a step.
-    static func eligibilityViolations(_ fixture: LedgerFixture, server: [TestEvent], step: Int) async throws -> [String] {
-        let candidates = try await fixture.candidates(room)
-        let main = Set(try await fixture.mainEvents(room))
-        let horizon = try #require(try await fixture.read { snapshot throws(StoreFailure) in try LedgerInspection.horizon(of: room, in: snapshot) })
+    /// The violations `view` shows after a step that synced `synced` with the room `quarantined` or not.
+    static func violations(_ view: LedgerView, server: [TestEvent], synced: [TestEvent], quarantined: Bool, step: Int) -> [String] {
         var violations: [String] = []
+        let main = Set(view.mainEvents[room] ?? [])
+        for event in synced where !(view.nids[event.id].map(main.contains) ?? false) {
+            violations.append("step \(step): batch event \(event.id) not in main")
+        }
+        guard let horizon = view.horizons[room] else {
+            return violations + ["step \(step): no horizon"]
+        }
         for event in server {
-            guard let nid = try await fixture.eventNid(event.id) else {
+            guard let nid = view.nids[event.id] else {
                 continue
             }
-            let count = candidates.filter { $0.event == nid }.count
-            let key = try await fixture.itemKey(event.id)
-            let eligible = main.contains(nid) && event.sender != LedgerFixture.me && key.map { !$0.lexicographicallyPrecedes(horizon.key) } == true
+            let count = view.candidateCount(room, event.id)
+            let eligible = main.contains(nid) && event.sender != LedgerFixture.me && view.keys[event.id].map { !$0.lexicographicallyPrecedes(horizon.key) } == true
             if eligible && count != 1 {
                 violations.append("step \(step): eligible \(event.id) has \(count) candidates")
             }
             if !eligible && count != 0 {
                 violations.append("step \(step): ineligible \(event.id) has \(count) candidates")
             }
+            if view.presented(of: event.id).count > 1 {
+                violations.append("step \(step): \(event.id) has \(view.presented(of: event.id).count) presented rows")
+            }
+        }
+        let gaps = Set(view.gaps[room] ?? [])
+        let work = view.gapWork(of: room)
+        if let stale = work.first(where: { !gaps.contains($0.gap) }) {
+            violations.append("step \(step): gap work of \(stale.gap), which is not a gap of main")
+        }
+        if Set(work.map(\.gap)).count != work.count {
+            violations.append("step \(step): \(work.count) work rows for \(Set(work.map(\.gap)).count) gaps")
+        }
+        let alerts = view.liveAlerts.count
+        if alerts != (quarantined ? 1 : 0) {
+            violations.append("step \(step): \(alerts) live quarantine alerts while \(quarantined ? "quarantined" : "repaired")")
         }
         return violations
     }

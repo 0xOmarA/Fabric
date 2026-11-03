@@ -187,7 +187,8 @@ package struct UnknownHomeserverClock: HomeserverClock {
 /// candidates are. It also carries the
 /// sounding live present of the latest ledger pass from one pass to the next pass of the same transaction (the
 /// ledger's, then the alert sources'), so the transaction's live presents share one sound (PN 1.7.4 step 9).
-/// Last, it counts the candidate rows the per-room steps read, the counted work of a reduction (CR-W13-69).
+/// Last, it counts the candidate rows the per-room steps read, the counted work of a reduction (CR-W13-69), and the
+/// evaluations and per-room views of catch-up rankings (`catchUpWork`), the counted work of a final segment.
 package final class LedgerMemory: Sendable {
     /// Arrival instants by room and subject.
     private let arrivals = Mutex<[CandidateKey: ContinuousClock.Instant]>([:])
@@ -195,6 +196,8 @@ package final class LedgerMemory: Sendable {
     private let liveSound = Mutex<LiveSoundRecord?>(nil)
     /// The open-candidate rows read so far by the per-room steps of this owner's passes.
     private let candidateReads = Mutex<Int64>(0)
+    /// The catch-up rankings' evaluations and the most views one room held, over this owner's passes.
+    private let rankingWork = Mutex(CatchUpWork(rankingEvaluations: 0, grantEvaluations: 0, peakRoomViews: 0))
     /// The shown placeholders whose update waits for the sender's device list.
     private let held = Mutex<Set<CandidateKey>>([])
     /// The held catch-up grants that took their episode's sound.
@@ -272,12 +275,61 @@ package final class LedgerMemory: Sendable {
         candidateReads.withLock { $0 &+= Int64(truncatingIfNeeded: rows) }
     }
 
+    /// The evaluations catch-up rankings of this owner's passes made, and the most candidate views one room of a final
+    /// segment held at once, summed over its transactions, a rolled-back one included (backbone 9.1, BB-A22;
+    /// docs/TESTING.md rule 4). A final segment evaluates each pending candidate once while it ranks, holding one
+    /// room's views at a time, and evaluates again only the individual grants it presents; tests compare these counts
+    /// with the candidates, the grants and the largest room instead of reading the footprint. It decides nothing.
+    package var catchUpWork: CatchUpWork {
+        rankingWork.withLock { $0 }
+    }
+
+    /// Counts one evaluation of a pending catch-up candidate, for ranking or for presenting a grant.
+    func evaluated(for purpose: CatchUpEvaluation) {
+        rankingWork.withLock { work in
+            switch purpose {
+            case .ranking: work.rankingEvaluations &+= 1
+            case .grant: work.grantEvaluations &+= 1
+            }
+        }
+    }
+
+    /// Records that a final segment's ranking held `count` views of one room at once.
+    func heldRoomViews(_ count: Int) {
+        rankingWork.withLock { $0.peakRoomViews = max($0.peakRoomViews, count) }
+    }
+
     /// The sounding live present recorded for `commit`, if the latest pass recorded one. The record is a claim the
     /// caller checks against its transaction's rows: a transaction that rolled back leaves a record whose row does
     /// not exist in the next transaction of the same commit number.
     func liveSound(in commit: Int64) -> LiveSoundRecord? {
         liveSound.withLock { record in record.flatMap { $0.commit == commit ? $0 : nil } }
     }
+}
+
+/// The counted work of catch-up rankings (`LedgerMemory.catchUpWork`).
+package struct CatchUpWork: Sendable, Equatable {
+    /// Evaluations of pending candidates made to rank them (a final segment's, a fetched placement's).
+    package var rankingEvaluations: Int64
+    /// Evaluations of granted candidates made to present their individual grants.
+    package var grantEvaluations: Int64
+    /// The most candidate views a final segment's ranking held for one room at once.
+    package var peakRoomViews: Int
+
+    /// Work from its parts.
+    package init(rankingEvaluations: Int64, grantEvaluations: Int64, peakRoomViews: Int) {
+        self.rankingEvaluations = rankingEvaluations
+        self.grantEvaluations = grantEvaluations
+        self.peakRoomViews = peakRoomViews
+    }
+}
+
+/// Why a pending catch-up candidate is evaluated.
+enum CatchUpEvaluation {
+    /// To rank it.
+    case ranking
+    /// To present the individual grant its ranking gave it.
+    case grant
 }
 
 /// The sounding live present of a ledger pass: the commit it belongs to, and the identifier and decision number of

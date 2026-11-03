@@ -13,7 +13,9 @@ extension LedgerFixture {
         try await write(.pagination(.random(), .focus)) { txn throws(StoreFailure) in
             let edges = ContextEdges(start: try! PaginationToken("cs_\(focus.rawValue)"), end: try! PaginationToken("ce_\(focus.rawValue)"))
             let batch = try! ServerOrderedBatch(room: room, events: events.map(\.batch), arrival: .context, edges: .context(edges))
-            switch try TimelineMerge.apply(batch, at: .island(focus: focus), evidence: .none, in: &txn) {
+            let outcome = try TimelineMerge.apply(batch, at: .island(focus: focus), evidence: .none, in: &txn)
+            try ReceiptResolution.resolve(after: outcome, room: room, account: Self.me, in: &txn)
+            switch outcome {
             case .applied(let report): return report
             case .siteGone(let gap): throw .constraint(ConstraintName(kind: .storeInvariant, detail: "site \(gap) gone"))
             }

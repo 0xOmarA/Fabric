@@ -8,6 +8,8 @@ import FabricRichText
 import FabricStore
 import FabricSync
 import FabricTestScratch
+import FabricTestStore
+import FabricTestTime
 import FabricVoIP
 import FabricWork
 import Foundation
@@ -20,6 +22,11 @@ import Synchronization
 /// the ledger sees the evidence of a sync segment (window, segment, position), a gap-fill page, a visible-gap
 /// page or a job exactly as DC's writers would give it. Room facts DC's ingest would write (own membership and
 /// its epochs, members, receipts, redactions, decryptions) are written directly with the marks DC makes.
+///
+/// The store is cloned from the process's template of these modules (`StoreTemplates`, docs/TESTING.md 2, Stores),
+/// so a test pays neither the schema nor a creation commit, and the fixture's constructors are `@concurrent`, off
+/// the main actor. Every transaction commits at an instant of `instants`, which only the test moves: no instant is
+/// read from the system clock, so the ledger's comparisons of instants (late sound, ring lifetimes) are exact.
 struct LedgerFixture: Sendable {
     /// The account's user.
     static let me = try! UserId("@me:example.org")
@@ -40,8 +47,15 @@ struct LedgerFixture: Sendable {
     let authenticity: ControlledAuthenticity
     /// The homeserver clock the test controls.
     let homeserver: ControlledHomeserverClock
-    /// The registered intent kinds (the gap fill's, for `NotifyWorkJob`).
+    /// The instants transactions commit at, which the test controls.
+    let instants: CommitInstants
+    /// The time the gap-fill kind's page exchange runs on: manual, never advanced, since its sender refuses at once.
+    let time: ManualTimeSource
+    /// The registered intent kinds: the gap fill's, for `NotifyWorkJob`, and the room repair's, which a quarantine
+    /// queues (neither ever runs: their sender refuses every request).
     let kinds: IntentKindRegistry
+    /// The anomaly recorder over `kinds`, through which DC's quarantine write queues the room's repair.
+    let anomalies: RoomAnomalies
     /// Every registered projection.
     let projections: [any Projection]
 
@@ -51,35 +65,47 @@ struct LedgerFixture: Sendable {
     let incomingCalls: any IncomingCallOffer
 
     /// A fresh store; `incomingCalls` answers whether a ring can be answered.
-    static func make(policy: CatchUpPolicy = .standard, incomingCalls: any IncomingCallOffer = AnswerableCalls()) async throws -> LedgerFixture {
+    @concurrent static func make(policy: CatchUpPolicy = .standard, incomingCalls: any IncomingCallOffer = AnswerableCalls()) async throws -> LedgerFixture {
         let root = try TestScratch.newFolder(named: "ledger")
         let store = StoreLocation(root: FabricPaths(root: root), account: account)
-        _ = try AccountStoreFile.create(store, modules: try modules(), creator: .app)
+        _ = try await StoreTemplates.createAccountStore(store, modules: try modules(), creator: .app)
+        let time = ManualTimeSource()
         return try await open(
-            store, plaintext: ControlledPlaintext(), authenticity: ControlledAuthenticity(), homeserver: ControlledHomeserverClock(), policy: policy,
-            incomingCalls: incomingCalls)
+            store,
+            parts: OwnerParts(
+                plaintext: ControlledPlaintext(), authenticity: ControlledAuthenticity(), homeserver: ControlledHomeserverClock(),
+                instants: CommitInstants(of: time.continuous), time: time),
+            policy: policy, incomingCalls: incomingCalls)
     }
 
-    /// A fresh store under `root`, for a test that hands the store to a child process.
-    static func create(at root: URL) async throws -> LedgerFixture {
+    /// A fresh store under `root`, for a test that runs owners of the store in crash-world incarnations of `root`.
+    @concurrent static func create(at root: URL) async throws -> LedgerFixture {
         let store = StoreLocation(root: FabricPaths(root: root), account: account)
-        _ = try AccountStoreFile.create(store, modules: try modules(), creator: .app)
+        _ = try await StoreTemplates.createAccountStore(store, modules: try modules(), creator: .app)
         return try await adopt(root)
     }
 
-    /// A new owner of the existing store under `root` with fresh memory: a child process taking over the store its
-    /// parent created and released.
-    static func adopt(_ root: URL) async throws -> LedgerFixture {
-        try await open(
-            StoreLocation(root: FabricPaths(root: root), account: account), plaintext: ControlledPlaintext(), authenticity: ControlledAuthenticity(),
-            homeserver: ControlledHomeserverClock(), policy: .standard, incomingCalls: AnswerableCalls())
+    /// A new owner of the existing store under `root` with fresh memory: a process taking over the store its
+    /// predecessor created and released, or left behind when it was killed.
+    @concurrent static func adopt(_ root: URL) async throws -> LedgerFixture {
+        let time = ManualTimeSource()
+        return try await open(
+            StoreLocation(root: FabricPaths(root: root), account: account),
+            parts: OwnerParts(
+                plaintext: ControlledPlaintext(), authenticity: ControlledAuthenticity(), homeserver: ControlledHomeserverClock(),
+                instants: CommitInstants(of: time.continuous), time: time),
+            policy: .standard, incomingCalls: AnswerableCalls())
     }
 
     /// The same store owned again by a new owner (a new writer and ledger with fresh memory), after this one released
-    /// it: a kill or a handover.
-    func reopened() async throws -> LedgerFixture {
+    /// it: a kill or a handover. The test's controls (plaintext, authenticity, homeserver clock, commit instants)
+    /// carry over, as they stand for the world outside the owner.
+    @concurrent func reopened() async throws -> LedgerFixture {
         await writer.release()
-        return try await Self.open(store, plaintext: plaintext, authenticity: authenticity, homeserver: homeserver, policy: policy, incomingCalls: incomingCalls)
+        return try await Self.open(
+            store,
+            parts: OwnerParts(plaintext: plaintext, authenticity: authenticity, homeserver: homeserver, instants: instants, time: time),
+            policy: policy, incomingCalls: incomingCalls)
     }
 
     /// The account store's modules.
@@ -87,42 +113,44 @@ struct LedgerFixture: Sendable {
         try SchemaModuleSet.accountStore(AccountSchema.dataCoreModules + [VoIPModule.self, NotifyModule.self])
     }
 
-    /// Acquires `store` and builds its writer, readers, projections and kinds.
-    private static func open(
-        _ store: StoreLocation, plaintext: ControlledPlaintext, authenticity: ControlledAuthenticity, homeserver: ControlledHomeserverClock,
-        policy: CatchUpPolicy, incomingCalls: any IncomingCallOffer
-    ) async throws -> LedgerFixture {
+    /// Acquires `store` and builds its writer, readers, projections and kinds over the test's controls `parts`.
+    private static func open(_ store: StoreLocation, parts: OwnerParts, policy: CatchUpPolicy, incomingCalls: any IncomingCallOffer) async throws -> LedgerFixture {
         let modules = try modules()
         let keys = FixtureKeys()
         let words = ProjectionVocabulary(spoiler: "spoiler", hiddenSpoiler: "spoiler, hidden", quote: "quote", codeBlock: "code block", listItem: "list item")
         let ledger = NotificationLedger(
             configuration: LedgerConfiguration(
-                account: me, accountKey: account, plaintext: plaintext, authenticity: authenticity, homeserverClock: homeserver, vocabulary: words,
-                policy: policy, incomingCalls: incomingCalls))
+                account: me, accountKey: account, plaintext: parts.plaintext, authenticity: parts.authenticity, homeserverClock: parts.homeserver,
+                vocabulary: words, policy: policy, incomingCalls: incomingCalls))
         let projections: [any Projection] = [
-            RelationsIndex(ownUser: me, plaintext: plaintext), RoomSummary(ownUser: me, plaintext: plaintext, previewWords: words),
-            UnreadCounts(account: me, plaintext: plaintext), CallStateProjection(ownUser: me, plaintext: plaintext), ledger,
+            RelationsIndex(ownUser: me, plaintext: parts.plaintext), RoomSummary(ownUser: me, plaintext: parts.plaintext, previewWords: words),
+            UnreadCounts(account: me, plaintext: parts.plaintext), CallStateProjection(ownUser: me, plaintext: parts.plaintext), ledger,
         ]
         let lease = try await FileLeaseAcquirer(modules: modules).acquire(store, as: .app, wait: .immediate)
         let writer = try FencedWriter(store: store, lease: lease, registry: try ProjectionRegistry(projections), sealing: keys, feed: ChangeFeed())
         let readers = try ReaderPool(store: store, connections: ReaderCount(2), profile: .host, sealing: keys)
         var kinds = IntentKindRegistry()
+        let steps = StateSnapshotSteps(sender: RefusingSender(), account: account, readers: readers, paths: store.paths, ingest: RoomStateIngest(account: me))
+        try kinds.register(RepairRoomKind(steps: steps, account: me, projections: projections))
+        let anomalies = RoomAnomalies(kinds: kinds)
         let exchange = PageExchange(
             sender: RefusingSender(), account: account, writer: writer, settlement: FetchedEventSettlement(account: me, payloads: NoStoredPayloads()),
-            anomalies: RoomAnomalies(kinds: kinds), time: .system)
+            anomalies: anomalies, time: parts.time.timeSource)
         try kinds.register(NotificationGapFillKind(exchange: exchange, readers: readers, work: LedgerGapFillWorkSource(), throttle: GapFillThrottle()))
         return LedgerFixture(
-            store: store, writer: writer, readers: readers, ledger: ledger, plaintext: plaintext, authenticity: authenticity, homeserver: homeserver, kinds: kinds,
-            projections: projections, policy: policy, incomingCalls: incomingCalls)
+            store: store, writer: writer, readers: readers, ledger: ledger, plaintext: parts.plaintext, authenticity: parts.authenticity,
+            homeserver: parts.homeserver, instants: parts.instants, time: parts.time, kinds: kinds, anomalies: anomalies, projections: projections,
+            policy: policy, incomingCalls: incomingCalls)
     }
 
-    /// Runs `body` in one fenced write with `origin`, the attention facts, and the receipt instant.
+    /// Runs `body` in one fenced write with `origin` and the attention facts, committing at `now` and received at
+    /// `receivedAt` (each `instants.now` when not named; a received instant defaults to the commit instant).
     @discardableResult
     func write<Value: Sendable>(
         _ origin: CommitOrigin, attention: AttentionFacts = .none, receivedAt: ContinuousClock.Instant? = nil, now: ContinuousClock.Instant? = nil,
         _ body: @Sendable (inout WriteTransaction) throws(StoreFailure) -> Value
     ) async throws -> Value {
-        let current = now ?? ContinuousClock.now
+        let current = now ?? instants.now
         return try await writer.write(origin, context: CommitContext(attention: attention, now: current, receivedAt: receivedAt ?? current), body).value
     }
 
@@ -135,6 +163,21 @@ struct LedgerFixture: Sendable {
     func release() async {
         await writer.release()
     }
+}
+
+/// What a fixture's owner is built over besides the store: the test's controls of the world outside the owner, which
+/// a new owner of the same store keeps.
+struct OwnerParts: Sendable {
+    /// Decrypted payloads.
+    let plaintext: ControlledPlaintext
+    /// Authenticity of decrypted events.
+    let authenticity: ControlledAuthenticity
+    /// The homeserver clock.
+    let homeserver: ControlledHomeserverClock
+    /// The commit instants.
+    let instants: CommitInstants
+    /// The manual time.
+    let time: ManualTimeSource
 }
 
 /// Decrypted payloads a test sets per event, read identically by the ledger, the counts and the call state.
