@@ -1,0 +1,82 @@
+package import FabricCore
+package import FabricMCP
+package import FabricRuntime
+package import FabricWork
+
+/// One grant as the server reads it (agent access 4.2, 4.3): a client on one account, with the scope, the classes the
+/// user consented to and the generation every request checks. The stored, MAC-anchored form is the grant store's; the
+/// server sees only grants that verified.
+package struct AccessGrant: Sendable, Hashable {
+    /// The measured client.
+    package let client: ClientKey
+    /// The account the grant covers.
+    package let account: AccountKey
+    /// The account's user ID, which names it to the client.
+    package let user: UserId
+    /// What the client may do there.
+    package let scope: AccessScope
+    /// The action classes the user saw described when granting this scope.
+    package let consentedClasses: Set<ActionClass>
+    /// Bumped by the app on every change.
+    package let generation: Int64
+
+    /// A grant.
+    package init(
+        client: ClientKey, account: AccountKey, user: UserId, scope: AccessScope, consentedClasses: Set<ActionClass>, generation: Int64
+    ) {
+        self.client = client
+        self.account = account
+        self.user = user
+        self.scope = scope
+        self.consentedClasses = consentedClasses
+        self.generation = generation
+    }
+
+    /// Whether this grant lets a tool act in `actionClass` without a Fabric step: the scope admits the class and the
+    /// user consented to it.
+    package func admitsWithoutStep(_ actionClass: ActionClass) -> Bool {
+        consentedClasses.contains(actionClass) && ScopeAdmission.admission(of: actionClass, at: scope) == .admitted
+    }
+
+    /// Whether this grant lets a tool act in `actionClass` at all (a step class counts).
+    package func admits(_ actionClass: ActionClass) -> Bool {
+        consentedClasses.contains(actionClass) && ScopeAdmission.admission(of: actionClass, at: scope) != .refused
+    }
+}
+
+/// An approved client with every grant it holds, in account order (agent access 4.3).
+package struct ApprovedClient: Sendable, Hashable {
+    /// The client.
+    package let key: ClientKey
+    /// Its grants, one per account, never empty.
+    package let grants: [AccessGrant]
+
+    /// A client with `grants`; `nil` when there are none, since a client with no grant is not approved.
+    package init?(key: ClientKey, grants: [AccessGrant]) {
+        guard !grants.isEmpty, grants.allSatisfy({ $0.client == key }) else {
+            return nil
+        }
+        self.key = key
+        self.grants = grants
+    }
+}
+
+/// Where a connection's client stands, decided from the measured principal at each use, so a revocation reaches the
+/// next request (agent access 3.6, 4.3).
+package enum ClientStanding: Sendable, Hashable {
+    /// The client could not be measured.
+    case unidentifiable
+    /// Measured, with no grant and no denial.
+    case notApproved(ClientKey)
+    /// The user denied it.
+    case denied(ClientKey)
+    /// Approved, with its grants.
+    case approved(ApprovedClient)
+}
+
+/// The grants the server reads (agent access 4.3): the agent's reader of the anchored grant set. A protocol so the
+/// framework tests and the fixture host supply grants without the Keychain, and so nothing in the agent can write one.
+package protocol GrantDirectory: Sendable {
+    /// The standing of the client `principal` measures.
+    func standing(of principal: PeerMeasurement) async -> ClientStanding
+}

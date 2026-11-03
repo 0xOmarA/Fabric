@@ -17,10 +17,12 @@ extension PlatformChecks {
         }
 
         /// The scratch bundle with the probe listener named, both roles started (the UI role registers the agent).
+        /// The notification permission is left as it is: no agent-access leg posts a notification, so no leg's answer
+        /// may depend on the driver switching notifications on in System Settings.
         static func listening() async throws -> Listening {
             let bundle = try ScratchBundle.assemble()
             try Data().write(to: bundle.results.appending(path: "access-listener"))
-            let roles = try await bundle.startBothRoles()
+            let roles = try await bundle.startBothRoles(authorization: .leaveUndecided)
             _ = try await bundle.awaitRecord("the access listener", timeout: .seconds(20)) { $0.token == "access-listener" }
             return Listening(bundle: bundle, roles: roles)
         }
@@ -379,22 +381,66 @@ extension PlatformChecks {
 
         /// AA-P7's Claude Code and Claude Desktop legs, AA-P13's `claude -p` leg, AA-P9, AA-P17 and AA-P19 are recorded
         /// skipped: the first four need a signed-in client session, which an unattended run does not start on the
-        /// owner's account, and AA-P19 writes the login Keychain, which only the opt-in keychain suite may. Until a run
-        /// records them, each probe's fallback of AA 0.4 applies.
+        /// owner's account, and AA-P19 writes the login Keychain, which only the opt-in keychain suite may. A client leg
+        /// is `skipped(clientAbsent)` only when its client is not installed, and `skipped(needsSignedInSession)` when it
+        /// is, with the paths found as evidence. Until a run records them, each probe's fallback of AA 0.4 applies.
         @Test func clientLegsAreRecordedSkipped() throws {
             // Arrange
-            let legs = ["AA-P7-claude", "AA-P13-claude", "AA-P9", "AA-P17", "AA-P19"]
+            let installed = ClientInstallation.current()
+            let legs: [String: String] = [
+                "AA-P7-claude": installed.reason(needing: [.code, .desktop]),
+                "AA-P13-claude": installed.reason(needing: [.code]),
+                "AA-P9": installed.reason(needing: [.code]),
+                "AA-P17": installed.reason(needing: [.code]),
+                "AA-P19": "skipped(keychainSuite)",
+            ]
 
             // Act
-            for leg in legs {
+            for (leg, outcome) in legs.sorted(by: { $0.key < $1.key }) {
                 let facts = try FactRecord(leg)
-                try facts.note("outcome", leg == "AA-P19" ? "skipped(keychainSuite)" : "skipped(clientAbsent)")
+                try facts.note("outcome", outcome)
+                try facts.note("installed", installed.paths)
                 try facts.finish()
             }
 
             // Assert
             #expect(legs.count == 5)
+            #expect(legs["AA-P13-claude"] == (installed.paths[.code] == nil ? "skipped(clientAbsent)" : "skipped(needsSignedInSession)"))
         }
+    }
+}
+
+/// Which of the third-party clients AA-P7, AA-P9, AA-P13 and AA-P17 need are installed on this Mac, found by their
+/// files alone (no client is started).
+struct ClientInstallation {
+    /// A client a leg needs.
+    enum Client: String, Hashable, Encodable, CodingKeyRepresentable {
+        /// The Claude Code command-line agent.
+        case code
+        /// The Claude desktop application.
+        case desktop
+    }
+
+    /// The path each installed client was found at.
+    let paths: [Client: String]
+
+    /// The installation now: the desktop application in `/Applications`, the command-line agent in the places its
+    /// installers use (the suite's own `PATH` need not include them).
+    static func current() -> ClientInstallation {
+        let home = FileManager.default.homeDirectoryForCurrentUser.path(percentEncoded: false)
+        let code = [home + "/.local/bin/claude", home + "/.claude/local/claude", "/opt/homebrew/bin/claude", "/usr/local/bin/claude"]
+            .first { FileManager.default.isExecutableFile(atPath: $0) }
+        let desktop = ["/Applications/Claude.app"].first { FileManager.default.fileExists(atPath: $0) }
+        var paths: [Client: String] = [:]
+        paths[.code] = code
+        paths[.desktop] = desktop
+        return ClientInstallation(paths: paths)
+    }
+
+    /// The skip outcome of a leg that needs `clients`: absent when any of them is missing, otherwise the signed-in
+    /// session an unattended run does not start.
+    func reason(needing clients: [Client]) -> String {
+        clients.allSatisfy { paths[$0] != nil } ? "skipped(needsSignedInSession)" : "skipped(clientAbsent)"
     }
 }
 
