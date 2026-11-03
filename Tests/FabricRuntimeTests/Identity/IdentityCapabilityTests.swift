@@ -108,10 +108,12 @@ struct IdentityCapabilityTests {
     }
 
     /// The state the owner's intent `intent` ended or parked in: read now and after each commit of the account's owner,
-    /// never on a clock. A kind that deletes its row in the transaction recording its success (an account operation's;
-    /// `IntentOutcome.removed`) passes `ranOnce`, a read of something only the intent's run makes: a row missing once
-    /// `ranOnce` held was imported before and is gone, and in these tests only its success deletes it, so it reads
-    /// `succeeded` (a failed, parked or cancelled row stays and reads as its state).
+    /// never on a clock. A kind that deletes its row in the transaction recording its success (`SucceededRetention.delete`,
+    /// the default, which an account operation keeps) passes `ranOnce`, a read of something only the intent's run makes: a
+    /// row missing once `ranOnce` held was imported before and is gone, and in these tests only its success deletes it, so
+    /// it reads `succeeded`. Cancelling or dismissing the intent (`IntentWrites.delete`) and a failure its owner handles
+    /// (`.handledByOwner`) delete the row too, but nothing here cancels it, and an account operation's failure awaits the
+    /// user, so a failed row stays and reads `failed`.
     /// `ranOnce` is read before the row, so a row that is missing because it was not imported yet never reads as ended.
     private static func end(of intent: IntentID, owned: OwnedAccount, ranOnce: @escaping @Sendable () -> Bool = { false }) async throws -> IntentState {
         let runtime = try #require(await owned.runtime.coordinator.runtime(of: owned.account.key))
