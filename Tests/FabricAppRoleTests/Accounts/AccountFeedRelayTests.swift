@@ -4,6 +4,7 @@ import FabricCore
 @testable import FabricRuntime
 import FabricStore
 import FabricTestScratchTesting
+import FabricTestTime
 import Foundation
 import Synchronization
 import Testing
@@ -12,9 +13,11 @@ import Testing
 /// the relay switches sources reaches the UI feed, so the window never stays stale until the next commit.
 ///
 /// Over a real account store (`AppScene`), real fenced writers for this process's owner and for the agent, and a
-/// scripted ownership source; the handover's timing is fixed by the order of the test's steps, never by sleeps.
+/// scripted ownership source; the relay's tasks run on the scene's manual clock, every wait is on an event (the
+/// relay's watcher starts, the UI feed's records), and the handover's timing is fixed by the order of the test's steps,
+/// never by sleeps.
 @MainActor
-@Suite(.serialized, .scratchDirectory, .timeLimit(.minutes(1)))
+@Suite(.scratchDirectory)
 struct AccountFeedRelayTests {
     /// The agent takes over and commits its first sync batch after this process's writer released and before the
     /// relay's watcher starts, with its `storeCommitted` signal posted while nothing subscribed: the relay compares the
@@ -137,7 +140,7 @@ private struct RelayRig {
     /// A relay over the rig whose models read the store at `position`.
     func relay(position: FeedPosition) -> AccountFeedRelay {
         AccountFeedRelay(
-            account: account, ownership: ownership, readers: readers, feed: feed, signals: signals, sealing: sealing, time: .system,
+            account: account, ownership: ownership, readers: readers, feed: feed, signals: signals, sealing: sealing, time: scene.time.timeSource,
             position: position)
     }
 

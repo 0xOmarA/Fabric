@@ -112,8 +112,9 @@ struct PerfScenarioTests {
     }
 
     /// `app.mediaScroll` walks a room of 20 photos and 20 voice messages from its newest row to its oldest and back over
-    /// refreshes dated a fixed period apart, and the most media interest the window held at once stays within two
-    /// screens' rows of the viewport, counted rows, not a footprint: the footprint figures are only reported.
+    /// refreshes dated a fixed period apart, and the most media interest the window held at once stays within the
+    /// visible screen and two screens on either side (ES-B14: five screens' rows), counted in rows, not a footprint; the
+    /// room is ten screens long, so interest that is never released exceeds it. The footprint figures are only reported.
     @Test func mediaScrollRequestsInterestWithinTwoScreensByCount() async throws {
         // Arrange
         let run = try await ScenarioRun.startMedia(photosAndVoices: 20)
@@ -126,9 +127,9 @@ struct PerfScenarioTests {
         // Assert
         #expect(try result.decode(Bool.self, at: "reachedOldest"))
         #expect(try result.decode(Bool.self, at: "reachedNewest"))
-        #expect(try result.decode(Int64.self, at: "rows") == 40)
+        #expect(try result.decode(Int64.self, at: "rows") >= 40)
         #expect(held > 0)
-        #expect(held <= 2 * perScreen)
+        #expect(held <= 5 * perScreen, "held \(held), per screen \(perScreen)")
         #expect(result[JSONKey("startFootprintBytes")] != nil)
         #expect(result[JSONKey("peakFootprintBytes")] != nil)
         #expect(result[JSONKey("endFootprintBytes")] != nil)

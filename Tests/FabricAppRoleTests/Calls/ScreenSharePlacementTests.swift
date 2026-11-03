@@ -1,6 +1,7 @@
 import FabricAppRole
 import FabricCore
 import FabricProtocol
+import FabricTestTime
 import FabricVoIP
 import Synchronization
 import Testing
@@ -166,7 +167,7 @@ private struct Parts {
         guard let me = try? UserId("@me:fabric.test") else {
             preconditionFailure("the account's user ID is valid")
         }
-        registry = CallSessionRegistry(ownUser: me, engine: engine, sender: sender, iceServers: NoServers(), time: .system)
+        registry = CallSessionRegistry(ownUser: me, engine: engine, sender: sender, iceServers: NoServers(), time: ManualTimeSource().timeSource)
         placement = ScreenSharePlacement(registry: registry, screens: screens)
     }
 }

@@ -8,6 +8,7 @@ import FabricProtocol
 import FabricStore
 import FabricSync
 import FabricTestScratchTesting
+import FabricTestTime
 import FabricUI
 import FabricVoIP
 import FabricWork
@@ -20,7 +21,7 @@ import Testing
 /// signals reach the store as sends on the call's lane whose progress is read back, and the Room menu and a
 /// notification's call action drive it.
 @MainActor
-@Suite(.serialized, .scratchDirectory, .timeLimit(.minutes(2)))
+@Suite(.scratchDirectory)
 struct CallWiringTests {
     /// An invite the store receives after the intake's start reaches the registry as an incoming call; one stored before
     /// the start does not.
@@ -32,11 +33,11 @@ struct CallWiringTests {
         try await scene.join([SceneRoom(room: room, name: "Call")], in: account.key)
         try await scene.sync([.callInvite("$old:fabric.test", call: "old-call", in: room, at: 1_700_000_100_000)], in: account.key)
         let readers = try scene.readers(of: account.key)
-        let registry = CallSessionRegistry(ownUser: AppScene.me, engine: ScriptedCallEngine(), sender: AcceptingSignals(), iceServers: NoTurn(), time: .system)
+        let registry = CallSessionRegistry(ownUser: AppScene.me, engine: ScriptedCallEngine(), sender: AcceptingSignals(), iceServers: NoTurn(), time: scene.time.timeSource)
         let start = await CallIntake.start(of: readers)
         try await scene.sync([.callInvite("$new:fabric.test", call: "new-call", in: room, at: 1_700_000_200_000)], in: account.key)
         let updates = await registry.updates()
-        let intake = CallIntake(readers: readers, feed: ChangeFeed(), registry: registry, turn: nil, time: .system, start: start)
+        let intake = CallIntake(readers: readers, feed: ChangeFeed(), registry: registry, turn: nil, time: scene.time.timeSource, start: start)
 
         // Act
         let running = Task { await intake.run() }

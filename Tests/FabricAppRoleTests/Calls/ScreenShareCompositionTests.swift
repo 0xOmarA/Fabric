@@ -5,6 +5,7 @@ import FabricCore
 import FabricJSON
 import FabricProtocol
 import FabricTestScratchTesting
+import FabricTestTime
 import FabricUI
 import FabricVoIP
 import ScreenCaptureKit
@@ -126,7 +127,7 @@ struct ScreenShareCompositionTests {
     /// nothing is captured.
     @Test func runningAppsPickedScreensAreTheEnginesContent() throws {
         // Arrange
-        let parts = WebRTCMedia(time: .system).media()
+        let parts = WebRTCMedia(time: ManualTimeSource().timeSource).media()
         let engine = try #require(parts.engine as? WebRTCCallEngine)
 
         // Act

@@ -21,11 +21,11 @@ import Testing
 /// scripted as a spec-following server sends them, each switching to the state after a write once that write's `PUT`
 /// starts.
 ///
-/// No wait has a clock or a time limit, and none waits for what a wrong outcome cannot produce: after each recorded change
-/// a test waits for the edit's first read of the document on the wire, which every edit sends, then for the edit intents
-/// to have no live row (`untilEditEnds`), which every edit reaches whether it wrote or its merge found the effect already
-/// there; it then reads the writes the wire saw, and waits for the store's echo at the account's commits (`CommitWait`)
-/// only of a write that was sent.
+/// No wait has a time limit, and none waits for what a wrong outcome cannot produce: after each recorded change a test
+/// waits for the edit's first read of the document on the wire, which every edit sends, then for the edit intents to
+/// have no live row (`untilEditEnds`), which every edit reaches whether it wrote or its merge found the effect already
+/// there; it then reads the writes the wire saw, and waits for the store's echo only of a write that was sent. Every wait
+/// is a `settle` of the scene, so a backoff the edit needs passes on the scene's clock when nothing else can happen.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct ImagePackCompositionTests {
@@ -190,29 +190,30 @@ struct ImagePackCompositionTests {
             onceStarted: .put, path)
     }
 
-    /// The packs `home` offers once they satisfy `done`, read now and at every commit of the account.
+    /// The packs `home` offers once they satisfy `done`, read at every event of the scene until they do (the scene
+    /// fails the wait, or moves its clock, when it rests short of it).
     static func offered(in open: OpenWindow, until done: @escaping @Sendable ([ImagePack]) -> Bool) async -> [ImagePack]? {
         let readers = open.session.surface.readers
-        return await CommitWait.until(feed: open.session.surface.feed) { () async -> [ImagePack]? in
-            guard let packs = try? await readers.read({ snapshot throws(StoreFailure) in try ImagePacks.available(in: home, in: snapshot).packs }).value,
-                done(packs)
-            else {
-                return nil
-            }
-            return packs
-        }
+        var found: [ImagePack]?
+        await open.scene.settle(untilAsync: {
+            let packs = try? await readers.read({ snapshot throws(StoreFailure) in try ImagePacks.available(in: home, in: snapshot).packs }).value
+            found = packs.flatMap { done($0) ? $0 : nil }
+            return found != nil
+        })
+        return found
     }
 
-    /// The references of the account's `m.image_pack.rooms` once they satisfy `done`, read now and at every commit of the
-    /// account.
+    /// The references of the account's `m.image_pack.rooms` once they satisfy `done`, read at every event of the scene
+    /// until they do.
     static func references(in open: OpenWindow, until done: @escaping @Sendable ([ImagePackReference]) -> Bool) async -> [ImagePackReference]? {
         let surface = open.session.surface
-        return await CommitWait.until(feed: surface.feed) { () async -> [ImagePackReference]? in
-            guard let references = try? await surface.imagePacks.references(), done(references) else {
-                return nil
-            }
-            return references
-        }
+        var found: [ImagePackReference]?
+        await open.scene.settle(untilAsync: {
+            let references = try? await surface.imagePacks.references()
+            found = references.flatMap { done($0) ? $0 : nil }
+            return found != nil
+        })
+        return found
     }
 
     /// Returns once the edit an action just recorded has ended, or at once when the action recorded none. Every
@@ -223,7 +224,7 @@ struct ImagePackCompositionTests {
         guard recorded else {
             return
         }
-        await open.scene.transport.waitForRequests(reads + 1, .get, prefix: path)
+        await open.scene.settle { open.scene.transport.requests(.get, under: path).count >= reads + 1 }
         try await untilEditsEnd(in: open)
     }
 

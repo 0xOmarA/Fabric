@@ -3,18 +3,7 @@
 # is the run-17 package that moves the test onto a ManualTimeSource it advances. `scripts/lint.sh --gate` refuses any
 # entry develop does not have, so the list only shrinks. Converting a site leaves the highest number of its class in
 # that file stale: delete that line.
-Tests/FabricAppRoleTests/Accounts/AccountFeedRelayTests.swift:system-time#1  # U-APP-SCENE: TimeSource.system
-Tests/FabricAppRoleTests/Calls/CallWiringTests.swift:system-time#1  # U-APP-SCENE: TimeSource.system
-Tests/FabricAppRoleTests/Calls/CallWiringTests.swift:system-time#2  # U-APP-SCENE: TimeSource.system
-Tests/FabricAppRoleTests/Calls/GuestIncomingCallTests.swift:system-time#1  # U-APP-SCENE: TimeSource.system
-Tests/FabricAppRoleTests/Calls/GuestIncomingCallTests.swift:system-time#2  # U-APP-SCENE: TimeSource.system
-Tests/FabricAppRoleTests/Calls/ScreenShareCompositionTests.swift:system-time#1  # U-APP-SCENE: TimeSource.system
-Tests/FabricAppRoleTests/Calls/ScreenSharePlacementTests.swift:system-time#1  # U-APP-SCENE: TimeSource.system
 Tests/FabricAppRoleTests/Launch/AppLaunchBudgetTests.swift:clock-construction#1  # P-LATENCY-UI: real clock constructed
-Tests/FabricAppRoleTests/Support/AppScene.swift:clock-now#1  # U-APP-SCENE: real clock read
-Tests/FabricAppRoleTests/Support/AppScene.swift:default-clock#1  # U-APP-SCENE: real clock as a default
-Tests/FabricAppRoleTests/Support/AppScene.swift:system-time#1  # U-APP-SCENE: TimeSource.system
-Tests/FabricAppRoleTests/Support/SceneClock.swift:clock-now#1  # U-APP-SCENE: real clock read
 Tests/FabricAppRoleTests/Window/SendQueueCompositionTests.swift:default-clock#1  # U-APP-WINDOW: real clock as a default
 Tests/FabricAppRoleTests/Window/WindowCommandsTests.swift:default-clock#1  # U-APP-WINDOW: real clock as a default
 Tests/FabricCallMediaTests/RemoteStreamRoutingEngineTests.swift:system-time#1  # S-CALLS: TimeSource.system

@@ -49,7 +49,7 @@ struct NonOwnerSyncTests {
             + Self.writes(of: scene.server)
         let identified = scene.probe.identified
         let signalled = scene.probe.signalled
-        holder.release()
+        scene.release(holder)
         await scene.settle { scene.server.count(matching: .sync) >= 1 }
         let owned = await coordinator.state(of: account.key)
         let firstSync = scene.server.exchanges(matching: .sync).first

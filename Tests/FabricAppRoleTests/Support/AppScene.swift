@@ -108,13 +108,14 @@ final class AppScene {
     private var signedIn = false
 
     /// A scene over a new scratch root whose accounts register `migrations`, posting through `presenter`, its process
-    /// on the clocks of `time` (a fresh manual source unless a test moves time itself) with the backoff jitter
+    /// on the clocks of `time` (a test that moves time itself passes its own source; otherwise the scene makes one, and
+    /// a counting scene moves it to its next deadline whenever it rests short of a condition) with the backoff jitter
     /// `syncJitter` of its sync and intent engines (fixed jitter makes a delay the test drives exact), sending through
     /// `wire` (the counting wire unless the test answers as a homeserver), observing the operating system's events from
     /// `systemEvents` (none unless a test changes the network path), reading positions for location messages from
     /// `location` (none unless a test sends one).
     init(
-        migrations: DataMigrationSet = .current, presenter: any NotificationPresenter = QuietPresenter(), time: ManualTimeSource = ManualTimeSource(),
+        migrations: DataMigrationSet = .current, presenter: any NotificationPresenter = QuietPresenter(), time: ManualTimeSource? = nil,
         syncJitter: SyncJitter = .none, wire: SceneWireChoice = .counting, systemEvents: any SystemEvents = NoSystemEvents(),
         location: any LocationSource = FixedLocationSource(.refused(.restricted))
     ) throws {
@@ -125,6 +126,8 @@ final class AppScene {
         let root = try TestScratch.newFolder(named: "app-root")
         paths = FabricPaths(root: root, cachesRoot: root.appending(path: "Caches", directoryHint: .isDirectory))
         namespace = KeychainNamespace.testRun("w121-\(UUID().uuidString.prefix(8))")
+        let driver: SceneClockDriver = time == nil ? .scene : .test
+        let time = time ?? ManualTimeSource()
         self.time = time
         custodian = KeyCustodian(backend: keychain, namespace: namespace, time: time.timeSource)
         exportFile = try TestScratch.newFolder(named: "export").appending(path: "fabric-logs.txt")
@@ -133,11 +136,16 @@ final class AppScene {
         let transport: any HTTPTransport
         switch wire {
         case .counting:
-            let counting = CountingTransport(wake: wake)
+            let clock = time.continuous
+            let counting = CountingTransport(wake: wake) { clock.now.offset }
             self.wire = .counting(counting)
             transport = counting
-            testEndedWaits = Self.answeredByScriptedDoubles
-            restPolicy = .waitsPastRest
+            testEndedWaits = Self.answeredByScriptedDoubles.union([SceneHomeserverWire.parkedExchange])
+            restPolicy =
+                switch driver {
+                case .scene: .passesDeadlinesAtRest
+                case .test: .waitsForTheTestsClock
+                }
         case .homeserver:
             let server = MemoryHomeserver(time: ManualTimeSource())
             self.wire = .homeserver(server)
@@ -230,36 +238,61 @@ final class AppScene {
 
     /// Waits for the next event until `done` holds, running one of the window's frames after each event while the
     /// scheduler wants one (one frame per event, so a client that asks for a frame at every frame never keeps the main
-    /// actor from the work it waits for). The events are
-    /// a frame asked for, a milestone, a request leaving or answered, a change of a model `done` read (Observation), and
-    /// the composition coming to rest: no tracked task busy and every external wait one only the test ends. At rest
-    /// with no frame wanted and no answer of the counting wire on its way, nothing more happens without the test, so a
-    /// condition that still does not hold fails there, at once, with the clock's report, instead of waiting for a time
-    /// limit.
+    /// actor from the work it waits for). The events are a frame asked for, a milestone, a request leaving or answered,
+    /// a change of a model `done` read (Observation), and the composition coming to rest: no tracked task busy and every
+    /// external wait one only the test ends. What the scene does when it rests with `done` false is its rest policy
+    /// (`SceneRestPolicy`): a homeserver scene fails there, at once, with the clock's report; a counting scene first fails
+    /// the requests its wire parked and then, when it owns its clock, passes the next deadline, so time passes only
+    /// while nothing else can happen, in deadline order, as it would on a machine that waits.
     func settle(until done: () -> Bool, sourceLocation: SourceLocation = #_sourceLocation) async {
-        while case .resting(let generation) = await waitForEvents(observing: { observing(done) }, plain: { done() }) {
-            switch restPolicy {
-            case .failsAtRest:
-                Issue.record("the scene came to rest before the condition held: \(time.report)", sourceLocation: sourceLocation)
-                return
-            case .waitsPastRest:
-                await wake.wait(since: generation)
-            }
-        }
+        await settle(observing: { observing(done) }, plain: { done() }, restingOn: [], sourceLocation: sourceLocation)
+    }
+
+    /// `settle(until:)` that also counts the external waits `extra` as rest: waits the test knows only it ends now (an
+    /// acquisition blocked on a lock a foreign holder keeps, `storeLock`), although they end by themselves in general.
+    func settle(restingOn extra: Set<String>, sourceLocation: SourceLocation = #_sourceLocation, until done: () -> Bool) async {
+        await settle(observing: { observing(done) }, plain: { done() }, restingOn: extra, sourceLocation: sourceLocation)
     }
 
     /// `settle(until:)` for a condition that reads actor state (an ownership state, a store row): the same events wake
-    /// it, except observed changes, and it fails the same way at rest.
+    /// it, except observed changes, and it rests the same way.
     func settle(untilAsync done: () async -> Bool, sourceLocation: SourceLocation = #_sourceLocation) async {
-        while case .resting(let generation) = await waitForEvents(observing: done, plain: done) {
+        await settle(observing: done, plain: done, restingOn: [], sourceLocation: sourceLocation)
+    }
+
+    /// The most rests one `settle` may pass short of its condition on a counting scene (each fails the parked requests or
+    /// passes one deadline) before it fails: a condition that a loop of timers never brings about fails instead of
+    /// running the clock forever.
+    nonisolated static let restsPerSettle = 20_000
+
+    /// The loop of both waits: `observing` reads the condition while recording what wakes it, `plain` reads it again at
+    /// rest; each rest short of the condition is handled by the scene's rest policy.
+    private func settle(observing: () async -> Bool, plain: () async -> Bool, restingOn extra: Set<String>, sourceLocation: SourceLocation) async {
+        var failedSinceTheClockMoved = false
+        for _ in 0..<Self.restsPerSettle {
+            guard case .resting(let generation) = await waitForEvents(observing: observing, plain: plain, restingOn: extra) else {
+                return
+            }
             switch restPolicy {
             case .failsAtRest:
                 Issue.record("the scene came to rest before the condition held: \(time.report)", sourceLocation: sourceLocation)
                 return
-            case .waitsPastRest:
-                await wake.wait(since: generation)
+            case .passesDeadlinesAtRest:
+                if !failedSinceTheClockMoved, transport.failParked() > 0 {
+                    failedSinceTheClockMoved = true
+                } else if let next = time.nextDeadline {
+                    failedSinceTheClockMoved = false
+                    await time.advance(by: next.after)
+                } else if transport.failParked() == 0 {
+                    await wake.wait(since: generation)
+                }
+            case .waitsForTheTestsClock:
+                if transport.failParked() == 0 {
+                    await wake.wait(since: generation)
+                }
             }
         }
+        Issue.record("the scene rested \(Self.restsPerSettle) times before the condition held: \(time.report)", sourceLocation: sourceLocation)
     }
 
     /// Settles until `done` holds, and each time the scene comes to rest before, moves the clock exactly to its next
@@ -268,7 +301,7 @@ final class AppScene {
     /// `deadlines` deadlines are passed; a run that needs more, or a rest with no sleeper left, fails there.
     func run(until done: () -> Bool, passingAtMost deadlines: Int, sourceLocation: SourceLocation = #_sourceLocation) async {
         for _ in 0...deadlines {
-            guard case .resting = await waitForEvents(observing: { observing(done) }, plain: { done() }) else {
+            guard case .resting = await waitForEvents(observing: { observing(done) }, plain: { done() }, restingOn: []) else {
                 return
             }
             guard let next = time.nextDeadline else {
@@ -283,7 +316,7 @@ final class AppScene {
     /// Waits for events until the condition holds (`.held`), the scene is at rest with it false and nothing pending
     /// (`.resting`), or the test is cancelled; `observing` reads the condition while recording what wakes it, `plain`
     /// reads it again at rest.
-    private func waitForEvents(observing: () async -> Bool, plain: () async -> Bool) async -> SceneWaitEnd {
+    private func waitForEvents(observing: () async -> Bool, plain: () async -> Bool, restingOn extra: Set<String>) async -> SceneWaitEnd {
         var framed = false
         while !Task.isCancelled {
             let generation = wake.generation
@@ -295,7 +328,7 @@ final class AppScene {
                 framed = true
                 continue
             }
-            let event = await nextEvent(since: generation)
+            let event = await nextEvent(since: generation, restingOn: extra)
             framed = false
             switch event {
             case .woken:
@@ -357,10 +390,10 @@ final class AppScene {
     }
 
     /// The first of the next wake after `generation` and the composition's rest.
-    private func nextEvent(since generation: Int) async -> SceneEvent {
+    private func nextEvent(since generation: Int, restingOn extra: Set<String>) async -> SceneEvent {
         let wake = wake
         let activity = time.activity
-        let quiet = testEndedWaits
+        let quiet = testEndedWaits.union(extra)
         return await withTaskGroup(of: SceneEvent.self) { group in
             group.addTask {
                 await wake.wait(since: generation)
@@ -378,13 +411,23 @@ final class AppScene {
         }
     }
 
-    /// Places a foreign process's lease on `account`'s store: the lock held as the agent holds it, never yielded until the
-    /// test releases it. The app's blocked acquisition waits on the lock at the same external wait as any acquisition
-    /// (`store.lock`), so while the holder keeps it the scene is never at rest: wait for ownership states through the
-    /// coordinator's changes.
-    func holdLeaseAsForeignProcess(of account: AccountKey) async throws -> ForeignLeaseHolder {
-        try await ForeignLeaseHolder.hold(StoreLocation(root: paths, account: account))
+    /// Places a foreign process's lease on `account`'s store: the lock held as `role` holds it (the agent unless the test
+    /// names another), never yielded until the test lets it go (`release(_:)`). The app's blocked acquisition waits on
+    /// the lock at the same external wait as any acquisition (`store.lock`, which also covers the acquisition's own
+    /// SQLite work and so ends by itself in general), so while the holder keeps it the scene is never at rest: a test
+    /// moves the clock past the app's waits itself and waits for ownership states through the coordinator's changes.
+    func holdLeaseAsForeignProcess(of account: AccountKey, as role: ProcessRole = .agent) async throws -> ForeignLeaseHolder {
+        try await ForeignLeaseHolder.hold(StoreLocation(root: paths, account: account), as: role)
     }
+
+    /// Lets a foreign holder's lease go: the app's wait for the lock ends.
+    func release(_ holder: ForeignLeaseHolder) {
+        holder.release()
+    }
+
+    /// The external wait of a lease acquisition (`store.lock`): its `flock` and its SQLite work. A test whose foreign
+    /// holder keeps the lock may count it as rest (`settle(restingOn:until:)`) while no other acquisition runs.
+    nonisolated static let storeLock = "store.lock"
 
     /// The probe the process asks before it escalates a yield: it confirms no process, so nothing is ever signalled.
     let probe: RecordedHolderProbe
@@ -632,16 +675,14 @@ final class AppScene {
         }
     }
 
-    /// Waits until `account`'s store holds an intent of `kind`, reading the store again at every commit `feed` carries
-    /// (the window's feed, which the relay keeps moving whoever owns the store); the suite's time limit bounds the wait.
-    func waitForIntent(_ kind: String, of account: AccountKey, feed: ChangeFeed) async throws {
-        let subscription = feed.subscribeToEveryCommit()
-        var wakeups = subscription.wakeups.makeAsyncIterator()
-        while try await !intentKinds(of: account).contains(kind) {
-            guard await wakeups.next() != nil else {
-                return
-            }
-            _ = subscription.drain()
+    /// Waits until `account`'s store holds an intent of `kind`: a `settle` whose condition reads the store, woken also by
+    /// every commit `feed` carries (the window's feed, which the relay keeps moving whoever owns the store), so the wait
+    /// rests, fails or moves the clock as any `settle` of the scene does instead of waiting for a time limit.
+    func waitForIntent(_ kind: String, of account: AccountKey, feed: ChangeFeed, sourceLocation: SourceLocation = #_sourceLocation) async throws {
+        let pool = try readers(of: account)
+        await settle(wokenBy: feed, sourceLocation: sourceLocation) {
+            let kinds = try? await pool.read { snapshot throws(StoreFailure) in try snapshot.query(IntentKinds.all, NoBindings()) }.value
+            return kinds?.contains(kind) == true
         }
     }
 
@@ -652,22 +693,33 @@ final class AppScene {
         }
     }
 
-    /// Waits until the states of `account`'s intents of `kind` satisfy `done`, reading them again at every commit `feed`
-    /// carries; returns the states last read. The suite's time limit bounds the wait.
+    /// Waits until the states of `account`'s intents of `kind` satisfy `done`, as `waitForIntent` waits; returns the
+    /// states last read.
     func waitForIntentStates(
-        _ kind: String, of account: AccountKey, feed: ChangeFeed, until done: ([Int64]) -> Bool
+        _ kind: String, of account: AccountKey, feed: ChangeFeed, sourceLocation: SourceLocation = #_sourceLocation,
+        until done: ([Int64]) -> Bool
     ) async throws -> [Int64] {
-        let subscription = feed.subscribeToEveryCommit()
-        var wakeups = subscription.wakeups.makeAsyncIterator()
-        var states = try await intentStates(kind, of: account)
-        while !done(states) {
-            guard await wakeups.next() != nil else {
-                break
-            }
-            _ = subscription.drain()
-            states = try await intentStates(kind, of: account)
+        let pool = try readers(of: account)
+        var states: [Int64] = []
+        await settle(wokenBy: feed, sourceLocation: sourceLocation) {
+            states = (try? await pool.read { snapshot throws(StoreFailure) in try snapshot.query(IntentStatesOfKind.byKind, kind) }.value) ?? []
+            return done(states)
         }
         return states
+    }
+
+    /// `settle(untilAsync:)` woken also by every commit `feed` carries.
+    private func settle(wokenBy feed: ChangeFeed, sourceLocation: SourceLocation, until done: () async -> Bool) async {
+        let subscription = feed.subscribeToEveryCommit()
+        let wake = wake
+        let forwarding = Task {
+            for await _ in subscription.wakeups {
+                _ = subscription.drain()
+                wake.notify()
+            }
+        }
+        await settle(untilAsync: done, sourceLocation: sourceLocation)
+        forwarding.cancel()
     }
 
     /// The activation URL of `event` in `room` of `account`, with the store's nids, as the poster writes it.

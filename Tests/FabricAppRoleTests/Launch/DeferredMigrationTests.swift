@@ -48,9 +48,9 @@ struct DeferredMigrationTests {
         let session = try #require(composition.window?.session)
         session.open(rooms[1].room, origin: .pointer)
         await scene.settle {
-            composition.window?.timeline.displayed.count ?? 0 >= 40 && session.banner != nil && abs(session.migrationBanner.fraction - 2.0 / 6.0) < 0.001
+            Self.messageRows(composition) >= 40 && session.banner != nil && abs(session.migrationBanner.fraction - 2.0 / 6.0) < 0.001
         }
-        let rowsWhileHeld = composition.window?.timeline.displayed.count ?? 0
+        let rowsWhileHeld = Self.messageRows(composition)
         let bannerWhileHeld = session.migrationBanner.fraction
         let composer = try #require(composition.window?.pane.composer)
         composer.textView.insertText("typed during the migration", replacementRange: NSRange(location: NSNotFound, length: 0))
@@ -62,13 +62,23 @@ struct DeferredMigrationTests {
 
         // Assert
         #expect(heldWhileInteracting)
-        #expect(rowsWhileHeld == 40)
+        #expect(rowsWhileHeld == 40, "\(composition.window?.timeline.displayed.map(\.id) ?? [])")
         #expect(abs(bannerWhileHeld - 2.0 / 6.0) < 0.001)
         #expect(typed == "typed during the migration")
         #expect(gate.chunks.count == 6)
         #expect(gate.chunks.allSatisfy { $0 == .offMain })
         #expect(session.banner == nil)
         #expect(end == .quit)
+    }
+
+    /// The message rows the window's timeline shows (day separators, the read marker and boundaries left out).
+    static func messageRows(_ composition: AppComposition) -> Int {
+        composition.window?.timeline.displayed.count { item in
+            guard case .message = item.content else {
+                return false
+            }
+            return true
+        } ?? 0
     }
 }
 

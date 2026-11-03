@@ -162,12 +162,21 @@ enum SceneWaitEnd: Sendable {
 enum SceneRestPolicy: Sendable {
     /// Fails at once: a homeserver scene, whose every request waits for the test and whose rest is exact.
     case failsAtRest
-    /// Waits for the next event: a counting scene. Its unscripted requests fail as not connected while no path change
-    /// is ever reported, so an intent step retries at once (`waitForPath` under a satisfied path) and the scene is
-    /// rarely at rest; and a form or sheet model built outside the composition's tracked tasks is not counted, so rest
-    /// can come while its work runs. The window tests that still run counting scenes move to homeserver scenes in
-    /// U-APP-WINDOW.
-    case waitsPastRest
+    /// A counting scene on its own clock: fails the requests its wire parked (once per position of the clock), and
+    /// otherwise moves the clock to its next deadline, so retries, backoffs and timeouts run in deadline order while
+    /// nothing else can happen; with no sleeper and nothing parked it waits for the next event.
+    case passesDeadlinesAtRest
+    /// A counting scene on a clock the test moves: fails the requests its wire parked, and otherwise waits for the next
+    /// event (the test's own advance, a frame, an answer); it never moves the clock.
+    case waitsForTheTestsClock
+}
+
+/// Who moves a scene's clock.
+enum SceneClockDriver: Sendable {
+    /// The scene: it made the clock, and a counting scene passes deadlines at rest.
+    case scene
+    /// The test: it passed the clock in and advances it itself.
+    case test
 }
 
 /// The wire's request count at each milestone, recorded as the milestone is: "no request before the first frame" is

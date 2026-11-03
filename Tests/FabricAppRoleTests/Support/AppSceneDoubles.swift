@@ -95,6 +95,15 @@ final class MemoryKeychain: KeychainBackend {
 /// every other request still fails. A test can also
 /// lose the answers of the next requests to a path (`loseAnswers(_:_:times:)`): the request left and its connection
 /// dropped, so its outcome is unknown, as a lost response is.
+///
+/// The first unscripted request to a method and path at an instant of the scene's clock fails at once; a later one to
+/// the same method and path at the same instant is parked until the scene comes to rest (`failParked()`) or the clock
+/// moves (the next request after a move fails the parked ones first), and either lets the next one fail at once again.
+/// So a component that tries again at once after a failure (an intent step under a path the scene never reports
+/// unsatisfied) makes one or two attempts per rest or clock step instead of a loop that never lets the scene rest, while
+/// a request made once (a TURN fetch before a call) still fails before its caller goes on. A parked request waits on the
+/// same external wait as any exchange (`net.exchange`), which the scene counts as rest, and a cancelled one ends
+/// cancelled.
 final class CountingTransport: HTTPTransport {
     /// The requests started, in order.
     private let started = Mutex<[StartedRequest]>([])
@@ -113,6 +122,13 @@ final class CountingTransport: HTTPTransport {
     private let losses = Mutex<[String: Int]>([:])
     /// Answers for the next requests to a method and path, oldest first, each used once before the standing answer.
     private let queued = Mutex<[String: [ScriptedAnswer]]>([:])
+    /// The unscripted requests not yet failed, by ticket, in arrival order.
+    private let parked = Mutex(ParkedRequests())
+    /// The methods and paths whose unscripted request failed at once since the scene last failed the parked ones, and
+    /// the clock's reading then.
+    private let failedAtOnce = Mutex(ImmediateFailures())
+    /// The scene's clock, read as the time since its start.
+    private let clock: @Sendable () -> Duration
 
     /// Answers every later `method` request to `path` with `status` and the JSON text `body`.
     func answer(_ method: HTTPMethod, _ path: String, status: Int, body: String) {
@@ -149,9 +165,11 @@ final class CountingTransport: HTTPTransport {
         losses.withLock { $0["\(method) \(path)"] = times }
     }
 
-    /// A wire that has seen nothing, waking `wake` at each start and each answer it hands over.
-    init(wake: WakeSignal = WakeSignal()) {
+    /// A wire that has seen nothing, waking `wake` at each start and each answer it hands over, its unscripted requests
+    /// parked per reading of `clock` (a clock that never moves unless none is given).
+    init(wake: WakeSignal = WakeSignal(), clock: @escaping @Sendable () -> Duration = { .zero }) {
         arrived = wake
+        self.clock = clock
     }
 
     /// The answers decided but not yet handed to the process: while one is on its way the scene is not at rest.
@@ -229,6 +247,31 @@ final class CountingTransport: HTTPTransport {
         let answer = once ?? answers.withLock { $0[key] } ?? prefixAnswers.withLock { answers in
             answers.first { prefix, _ in key.hasPrefix(prefix) }?.value
         }
+        let reading = clock()
+        if failedAtOnce.withLock({ $0.moved(to: reading) }) {
+            let observers = parked.withLock { $0.takeAll() }
+            if !observers.isEmpty {
+                pending.withLock { $0 += 1 }
+                DispatchQueue.global().async { [self] in
+                    for observer in observers {
+                        observer.transportFinished(.failed(.notConnectedToInternet, .notStarted))
+                    }
+                    pending.withLock { $0 -= 1 }
+                    arrived.notify()
+                }
+            }
+        }
+        if !lost, answer == nil, !failedAtOnce.withLock({ $0.firstFailure(of: key, at: reading) }) {
+            let ticket = parked.withLock { $0.park(observer) }
+            arrived.notify()
+            return ParkedHandle { [self] in
+                guard let observer = parked.withLock({ $0.take(ticket) }) else {
+                    return
+                }
+                observer.transportFinished(.cancelled(.notStarted))
+                arrived.notify()
+            }
+        }
         pending.withLock { $0 += 1 }
         DispatchQueue.global().async { [self] in
             defer {
@@ -253,6 +296,25 @@ final class CountingTransport: HTTPTransport {
 
     /// Nothing is open.
     func flushConnections() async {}
+
+    /// The number of unscripted requests parked now.
+    var parkedCount: Int {
+        parked.withLock { $0.count }
+    }
+
+    /// Fails every parked request as not connected, in arrival order, before returning; the number failed.
+    @discardableResult
+    func failParked() -> Int {
+        failedAtOnce.withLock { $0.reset() }
+        let observers = parked.withLock { $0.takeAll() }
+        for observer in observers {
+            observer.transportFinished(.failed(.notConnectedToInternet, .notStarted))
+        }
+        if !observers.isEmpty {
+            arrived.notify()
+        }
+        return observers.count
+    }
 
     /// The first request that is not a `GET` and whose path starts with `prefix`, once one starts; `nil` when the calling
     /// task is cancelled first. A test that expects one write waits for it here and checks its path and body, so a write
@@ -358,6 +420,79 @@ private struct ScriptedAnswer: Sendable {
 private struct InertHandle: TransportHandle {
     /// Nothing to cancel.
     func cancel() {}
+}
+
+/// The handle of a parked request: cancelling ends it cancelled unless it was failed already.
+private struct ParkedHandle: TransportHandle {
+    /// Ends the parked request.
+    let end: @Sendable () -> Void
+
+    /// Ends the parked request cancelled.
+    func cancel() {
+        end()
+    }
+}
+
+/// The methods and paths whose unscripted request a counting wire failed at once, and the clock reading they belong to.
+private struct ImmediateFailures {
+    /// The methods and paths failed at once.
+    private var keys: Set<String> = []
+    /// The clock reading of the last request.
+    private var reading = Duration.zero
+
+    /// Records `reading`; whether the clock moved since the last request.
+    mutating func moved(to now: Duration) -> Bool {
+        defer { reading = now }
+        return now != reading
+    }
+
+    /// Records a failure at once of `key` at `now`; whether it is the first since the last reset.
+    mutating func firstFailure(of key: String, at now: Duration) -> Bool {
+        reading = now
+        return keys.insert(key).inserted
+    }
+
+    /// Lets every method and path fail at once again.
+    mutating func reset() {
+        keys.removeAll()
+    }
+}
+
+/// The unscripted requests a counting wire holds until the scene rests, by ticket.
+private struct ParkedRequests {
+    /// The observers by ticket.
+    private var observers: [Int: any TransportObserver] = [:]
+    /// The tickets in arrival order.
+    private var order: [Int] = []
+    /// The last ticket issued.
+    private var lastTicket = 0
+
+    /// How many are parked.
+    var count: Int {
+        observers.count
+    }
+
+    /// Parks `observer`; its ticket.
+    mutating func park(_ observer: any TransportObserver) -> Int {
+        lastTicket += 1
+        observers[lastTicket] = observer
+        order.append(lastTicket)
+        return lastTicket
+    }
+
+    /// Removes and returns the observer of `ticket`, if it is still parked.
+    mutating func take(_ ticket: Int) -> (any TransportObserver)? {
+        order.removeAll { $0 == ticket }
+        return observers.removeValue(forKey: ticket)
+    }
+
+    /// Removes and returns every parked observer, in arrival order.
+    mutating func takeAll() -> [any TransportObserver] {
+        let taken = order.compactMap { observers[$0] }
+        observers = [:]
+        order = []
+        return taken
+    }
 }
 
 /// A presenter with permission that delivers nothing and counts its adds.

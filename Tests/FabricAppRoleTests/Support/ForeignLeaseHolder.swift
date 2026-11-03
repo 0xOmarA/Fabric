@@ -5,13 +5,13 @@ import FabricStore
 import Synchronization
 
 /// Another process's lease on an account's store, as a frozen agent keeps it (backbone 3.3 "Agent does not yield"): the
-/// lock held through a lock file of its own, recorded as the agent's, and never handed back until the test calls
-/// `release()`. The app's acquisition then waits on the lock (`store.lock`) and escalates by liveness; the scene's probe
+/// lock held through a lock file of its own, recorded as the holder's role, and never handed back until the test lets
+/// it go. The app's acquisition then waits on the lock (`store.lock`) and escalates by liveness; the scene's probe
 /// confirms no process, so the escalation is refused and the app keeps waiting.
 ///
 /// ```swift
 /// let holder = try await scene.holdLeaseAsForeignProcess(of: account.key)
-/// holder.release()
+/// scene.release(holder)
 /// ```
 final class ForeignLeaseHolder: Sendable {
     /// The held lease.
@@ -22,9 +22,9 @@ final class ForeignLeaseHolder: Sendable {
         self.holder = holder
     }
 
-    /// Takes the lock of `store` as the agent does, at once.
-    static func hold(_ store: StoreLocation) async throws -> ForeignLeaseHolder {
-        let lease = try await FileLeaseAcquirer(modules: try AccountComposition.accountModules()).acquire(store, as: .agent, wait: .immediate)
+    /// Takes the lock of `store` as `role` does, at once.
+    static func hold(_ store: StoreLocation, as role: ProcessRole) async throws -> ForeignLeaseHolder {
+        let lease = try await FileLeaseAcquirer(modules: try AccountComposition.accountModules()).acquire(store, as: role, wait: .immediate)
         return ForeignLeaseHolder(LeaseHolder(lease))
     }
 

@@ -8,6 +8,7 @@ import FabricRuntime
 import FabricStore
 import FabricSync
 import FabricTestScratchTesting
+import FabricTestTime
 import FabricUI
 import FabricVoIP
 import FabricWork
@@ -32,7 +33,7 @@ struct GuestIncomingCallTests {
         let room = try RoomId("!call:fabric.test")
         try await scene.join([SceneRoom(room: room, name: "Call")], in: account.key)
         let readers = try scene.readers(of: account.key)
-        let registry = CallSessionRegistry(ownUser: AppScene.me, engine: ScriptedCallEngine(), sender: AcceptingSignals(), iceServers: NoTurn(), time: .system)
+        let registry = CallSessionRegistry(ownUser: AppScene.me, engine: ScriptedCallEngine(), sender: AcceptingSignals(), iceServers: NoTurn(), time: scene.time.timeSource)
         let start = await CallIntake.start(of: readers)
         try await scene.sync([.callInvite("$invite:fabric.test", call: "rung", in: room, at: 1_700_000_200_000)], in: account.key)
         let capabilities = LiveCapabilities(
@@ -40,7 +41,7 @@ struct GuestIncomingCallTests {
         let recording = RecordedMilestones()
         let updates = await registry.updates()
         let intake = CallIntake(
-            readers: readers, feed: ChangeFeed(), registry: registry, turn: nil, time: .system, start: start,
+            readers: readers, feed: ChangeFeed(), registry: registry, turn: nil, time: scene.time.timeSource, start: start,
             admission: AccountCalls.inviteAdmission(capabilities: capabilities, recording: recording))
 
         // Act
