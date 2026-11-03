@@ -261,7 +261,7 @@ let suiteTests: [Target] = [
         exclude: ["Fixtures"]),
     testTarget("FabricToolingTests", depending: [], exclude: ["Fixtures"]),
     testTarget("FabricTestScratchTests", depending: scratchSupport),
-    testTarget("FabricPlatformChecks", depending: ["FabricCore"], path: "Tests/Platform", exclude: ["Fixtures", "Tools", "ManualChecks.md"]),
+    testTarget("FabricPlatformChecks", depending: ["FabricCore", "FabricPlatform"], path: "Tests/Platform", exclude: ["Fixtures", "Tools", "ManualChecks.md"]),
 ]
 
 let package = Package(

@@ -30,8 +30,9 @@ struct OpenAPISchemaTests {
         }
 
         // Act
-        let after = try OpenAPISchemaOracle.verdicts(for: reencoded)
-        let before = try OpenAPISchemaOracle.verdicts(for: originals)
+        let verdicts = try OpenAPISchemaOracle.verdicts(for: reencoded, and: originals)
+        let after = verdicts.first
+        let before = verdicts.second
 
         // Assert
         let regressions = zip(zip(reencoded, before), after).filter { element in element.0.1.accepted && !element.1.accepted }
@@ -60,8 +61,9 @@ struct OpenAPISchemaTests {
         ]
 
         // Act
-        let refused = try OpenAPISchemaOracle.verdicts(for: broken)
-        let accepted = try OpenAPISchemaOracle.verdicts(for: valid)
+        let verdicts = try OpenAPISchemaOracle.verdicts(for: broken, and: valid)
+        let refused = verdicts.first
+        let accepted = verdicts.second
 
         // Assert
         #expect(refused.map { $0.accepted } == [false, false, false])
