@@ -4,10 +4,12 @@ import FabricCore
 import FabricMCP
 import FabricMCPRelay
 import FabricRuntime
+import FabricStore
 import Foundation
 import Synchronization
 
-/// Daily quotas in memory: each (client, account, class) may be used `limit` times, counting every charge.
+/// Daily quotas in memory: each (client, account, class) may be used `limit` times; a charge of several classes takes
+/// all or none, as the store's does.
 final class MemoryQuotas: DailyQuotaLedger {
     /// The uses by client, account and class.
     private let uses = Mutex<[QuotaKey: Int64]>([:])
@@ -24,16 +26,31 @@ final class MemoryQuotas: DailyQuotaLedger {
         uses.withLock { $0[QuotaKey(client: client, account: account, rateClass: rateClass)] ?? 0 }
     }
 
-    /// Charges one use, refused past the class's limit (its real daily quota when the test set none).
-    func charge(_ rateClass: AccessRateClass, client: ClientKey, account: AccountKey) async -> RateDecision {
-        let limit = limits.withLock { $0[rateClass] } ?? rateClass.dailyQuota ?? .max
+    /// Charges one use of each class with a daily quota, refused past a class's limit (its real daily quota when the
+    /// test set none); nothing is charged when one is refused.
+    func charge(_ classes: [AccessRateClass], client: ClientKey, account: AccountKey) async -> QuotaDecision {
+        let limits = limits.withLock { $0 }
+        let quoted = classes.filter { $0.dailyQuota != nil || limits[$0] != nil }
         return uses.withLock { table in
-            let key = QuotaKey(client: client, account: account, rateClass: rateClass)
-            guard (table[key] ?? 0) < limit else {
-                return .refused(retryAfter: .seconds(3_600))
+            for rateClass in quoted {
+                let limit = limits[rateClass] ?? rateClass.dailyQuota ?? .max
+                guard (table[QuotaKey(client: client, account: account, rateClass: rateClass)] ?? 0) < limit else {
+                    return .refused(retryAfter: .seconds(3_600))
+                }
             }
-            table[key, default: 0] += 1
-            return .granted
+            for rateClass in quoted {
+                table[QuotaKey(client: client, account: account, rateClass: rateClass), default: 0] += 1
+            }
+            return .charged(QuotaReceipt(client: client, account: account, classes: quoted, at: ServerInstant(milliseconds: 0)))
+        }
+    }
+
+    /// Gives back one use of each class `receipt` charged.
+    func refund(_ receipt: QuotaReceipt) async {
+        uses.withLock { table in
+            for rateClass in receipt.classes {
+                table[QuotaKey(client: receipt.client, account: receipt.account, rateClass: rateClass), default: 0] -= 1
+            }
         }
     }
 }
@@ -112,3 +129,24 @@ extension AccessWorld {
 
 /// The measurement is the principal, as FabricPlatform's listener makes it (that module is not linked here).
 extension ClientMeasurement: PeerPrincipal {}
+
+/// Signals counted instead of posted.
+final class CountingSignals: ProcessSignals {
+    /// The posts.
+    private let posts = Mutex<[ProcessSignal]>([])
+
+    /// How many were posted.
+    var count: Int {
+        posts.withLock { $0.count }
+    }
+
+    /// Records the post.
+    func post(_ signal: ProcessSignal) {
+        posts.withLock { $0.append(signal) }
+    }
+
+    /// No signals from other processes.
+    func incoming() -> TrackedStream<ProcessSignal> {
+        .ended()
+    }
+}

@@ -6,16 +6,17 @@ internal import FabricWork
 /// agent. A call that changed or tried to change something, a refusal and an approval event each get a listed row; reads
 /// and pushes are counted, one row per (client, account, tool, conversation, hour) whose count each call's own write
 /// raises, never held in memory, so a killed agent loses no count. An unapproved client's refusals are counted per
-/// client and hour.
+/// client, tool and outcome, with no hour, since an account-less row has no homeserver clock.
 ///
 /// Times are the account's homeserver clock (Law 14: no local instant is persisted); an account-less row has none.
 /// Bounds, pruned in the writing transaction: per account the newest 10,000 rows within 90 days of the newest (checked
-/// every 256th insert), and the newest 2,000 account-less rows (checked at each of their inserts), so copying a binary
-/// to make new clients cannot grow the file without bound. No timer.
+/// at every 256th insert of that account, counted in `access_activity_inserts`, so other accounts' inserts never
+/// postpone it), and the newest 2,000 account-less rows (checked at each of their inserts), so copying a binary to make
+/// new clients cannot grow the file without bound. The rows of an account that left the registry go at the next agent
+/// start (`startActivityLog`). No timer.
 ///
 /// ```swift
 /// let seq = try await store.appendActivity(record, detail: { seq throws(StoreFailure) in try keys.seal(targets, column: .activityDetail, rowKey: seq) })
-/// try await store.setActivityOutcome(seq, .succeeded)
 /// ```
 extension AgentStatusStore {
     /// The most rows per account (11).
@@ -38,7 +39,7 @@ extension AgentStatusStore {
             if let detail {
                 try txn.execute(AccessActivityDetail.set, Parameters(try detail(seq).bytes, seq))
             }
-            try Self.prune(&txn, after: record, seq: seq)
+            try Self.prune(&txn, after: record)
             return seq
         }
     }
@@ -58,14 +59,7 @@ extension AgentStatusStore {
             if let detail {
                 try txn.execute(AccessActivityDetail.set, Parameters(try detail(seq).bytes, seq))
             }
-            try Self.prune(&txn, after: record, seq: seq)
-        }
-    }
-
-    /// Moves a listed row to its outcome (a command's row is written `pending` before it is submitted).
-    package func setActivityOutcome(_ seq: Int64, _ outcome: ActivityOutcome) async throws(StoreFailure) {
-        try await database.write { txn throws(StoreFailure) in
-            try txn.execute(AccessActivityOutcomeUpdate.row, Parameters(outcome.text, seq))
+            try Self.prune(&txn, after: record)
         }
     }
 
@@ -107,14 +101,29 @@ extension AgentStatusStore {
         }
     }
 
-    /// Applies a clear or forget request once (11): in one transaction it records the id in `access_control_applied`
-    /// and deletes what the request names. `covered` are the accounts whose MAC verified; account-less rows are
-    /// cleared only when at least one did. Answers `false`, changing nothing, when the id was applied before.
-    package func applyControl(_ request: ControlRequest, covered: Set<AccountKey>) async throws(StoreFailure) -> Bool {
+    /// Applies a clear or forget request once (11): in one transaction it checks that the request names this file's
+    /// identity (a request made against an older, recreated file erases nothing), records the id in
+    /// `access_control_applied` and deletes what the request names. A clear deletes the rows of `covered`, the accounts
+    /// whose MAC verified, and the account-less rows when `accountless` says so (11: only with a request that verified
+    /// for at least one account); a forget deletes everything but the reset row. The caller (`AccessControlApplier`)
+    /// has checked the MACs and the module generation.
+    package func applyControl(_ request: ControlRequest, covered: Set<AccountKey>, accountless: Bool) async throws(StoreFailure) -> ControlApplyOutcome {
         let accounts = covered.map { Array($0.rawValue.utf8) }
+        let named: AgentFileID
+        switch request.action {
+        case .stepAnswer:
+            return .notAControl
+        case .clearActivity(let file, _), .forgetAll(let file):
+            named = file
+        }
+        let fresh = RuntimeRandom.sixteenBytes()
         return try await database.write { txn throws(StoreFailure) in
+            try txn.execute(AgentFileStatement.insertIfMissing, fresh)
+            guard try txn.query(AgentFileQuery.current, NoBindings()).first == named.bytes else {
+                return .otherFile
+            }
             guard try txn.query(AccessControlAppliedQuery.one, request.id.bytes).isEmpty else {
-                return false
+                return .alreadyApplied
             }
             try txn.execute(AccessControlAppliedInsert.row, request.id.bytes)
             switch request.action {
@@ -124,36 +133,145 @@ extension AgentStatusStore {
                 for account in accounts {
                     try txn.execute(AccessActivityClear.accountBefore, .accountBefore(account, before))
                 }
-                if !accounts.isEmpty {
+                if accountless {
                     try txn.execute(AccessActivityClear.accountlessBefore, .accountlessBefore(before))
                 }
             case .forgetAll:
                 try txn.execute(AccessActivityClear.everything, .everything)
+                try txn.execute(AccessActivityInsertClear.all, NoBindings())
                 try txn.execute(AccessRequestClear.rows, NoBindings())
                 try txn.execute(AccessRequestClear.macs, NoBindings())
                 try txn.execute(AccessQuotaClear.all, NoBindings())
                 try txn.execute(AccessForget.steps, NoBindings())
                 try txn.execute(AccessForget.operations, NoBindings())
             }
-            return true
+            return .applied
         }
     }
 
-    /// Prunes `record`'s bounds after the insert of `seq`.
-    private static func prune(_ txn: inout DatabaseTransaction, after record: ActivityRecord, seq: Int64) throws(StoreFailure) {
+    /// The agent start's housekeeping of the activity log (11), before the server takes calls: the `history_reset` row
+    /// when the file was recreated, and the deletion of the rows of every account that left the registry while the
+    /// agent was not running. The agent's composition calls it once per start (W12.7e wires it).
+    package func startActivityLog(registered: Set<AccountKey>) async throws(StoreFailure) {
+        try await recordHistoryResetIfRecreated()
+        _ = try await deleteActivity(ofAccountsNotIn: registered)
+    }
+
+    /// Deletes the rows of every account not in `registered` (11: the rows of an account that left the registry go at
+    /// the next agent start), with their insert counts; answers how many accounts' rows went.
+    package func deleteActivity(ofAccountsNotIn registered: Set<AccountKey>) async throws(StoreFailure) -> Int {
+        let kept = Set(registered.map { Array($0.rawValue.utf8) })
+        return try await database.write { txn throws(StoreFailure) in
+            let present = try txn.query(AccessActivityAccounts.distinct, NoBindings())
+            let departed = present.filter { !kept.contains($0) }
+            for account in departed {
+                try txn.execute(AccessActivityAccountDelete.rows, account)
+                try txn.execute(AccessActivityInsertCount.forget, account)
+            }
+            return departed.count
+        }
+    }
+
+    /// Prunes `record`'s bounds after its insert: the account-less cap at every account-less insert; an account's row and
+    /// age bounds at every `activityPruneInterval`th insert of that account, counted per account so another account's
+    /// inserts never postpone it.
+    private static func prune(_ txn: inout DatabaseTransaction, after record: ActivityRecord) throws(StoreFailure) {
         guard let account = record.account else {
             try txn.execute(AccessActivityPrune.accountless, .accountless(Int64(maximumAccountlessActivity)))
             return
         }
-        guard seq % activityPruneInterval == 0 else {
+        let key = Array(account.rawValue.utf8)
+        try txn.execute(AccessActivityInsertCount.bump, key)
+        guard let inserts = try txn.query(AccessActivityInsertQuery.of, key).first, inserts % activityPruneInterval == 0 else {
             return
         }
-        let key = Array(account.rawValue.utf8)
         try txn.execute(AccessActivityPrune.accountRows, .accountRows(key, key, Int64(maximumActivityPerAccount)))
         if let at = record.at {
             try txn.execute(AccessActivityPrune.accountAge, .accountAge(key, at.milliseconds - activityRetention))
         }
     }
+}
+
+/// The per-account insert counts of `access_activity_inserts` (11).
+enum AccessActivityInsertCount: StoreStatement {
+    /// Counts one more insert of an account.
+    case bump
+    /// Forgets one account's count.
+    case forget
+
+    /// The account key.
+    typealias Bindings = [UInt8]
+
+    /// The SQL.
+    var sql: StaticString {
+        switch self {
+        case .bump:
+            "INSERT INTO access_activity_inserts (account_key, inserts) VALUES (?, 1) ON CONFLICT (account_key) DO UPDATE SET inserts = inserts + 1"
+        case .forget: "DELETE FROM access_activity_inserts WHERE account_key = ?"
+        }
+    }
+    /// `agent`.
+    var module: SchemaModuleID { .agentStatus }
+}
+
+/// Forgets every insert count (Forget All Apps).
+enum AccessActivityInsertClear: StoreStatement {
+    /// Every count.
+    case all
+
+    /// None.
+    typealias Bindings = NoBindings
+
+    /// The SQL.
+    var sql: StaticString { "DELETE FROM access_activity_inserts" }
+    /// `agent`.
+    var module: SchemaModuleID { .agentStatus }
+}
+
+/// One account's insert count.
+enum AccessActivityInsertQuery: StoreQuery {
+    /// The count.
+    case of
+
+    /// The account key.
+    typealias Bindings = [UInt8]
+    /// The count.
+    typealias Row = Int64
+
+    /// The SQL.
+    var sql: StaticString { "SELECT inserts FROM access_activity_inserts WHERE account_key = ?" }
+    /// `agent`.
+    var module: SchemaModuleID { .agentStatus }
+}
+
+/// The accounts with activity rows.
+enum AccessActivityAccounts: StoreQuery {
+    /// Each account once.
+    case distinct
+
+    /// None.
+    typealias Bindings = NoBindings
+    /// An account key.
+    typealias Row = [UInt8]
+
+    /// The SQL.
+    var sql: StaticString { "SELECT DISTINCT account_key FROM access_activity WHERE account_key IS NOT NULL" }
+    /// `agent`.
+    var module: SchemaModuleID { .agentStatus }
+}
+
+/// Deletes one account's rows.
+enum AccessActivityAccountDelete: StoreStatement {
+    /// Every row of the account.
+    case rows
+
+    /// The account key.
+    typealias Bindings = [UInt8]
+
+    /// The SQL.
+    var sql: StaticString { "DELETE FROM access_activity WHERE account_key = ?" }
+    /// `agent`.
+    var module: SchemaModuleID { .agentStatus }
 }
 
 /// One activity row to write (agent access 11): only Fabric-generated values, never text from a request.
@@ -186,7 +304,7 @@ package struct ActivityRecord: Sendable, Hashable {
 package enum ActivityOutcome: Sendable, Hashable {
     /// The call succeeded.
     case succeeded
-    /// Written before submitting; updated with the outcome.
+    /// The call answered while it still needs something: a Fabric-side step or a confirmation it asked for.
     case pending
     /// Failed with a `ToolError` code.
     case failed(code: String)
@@ -407,20 +525,6 @@ enum AccessActivityDetail: StoreStatement {
     var module: SchemaModuleID { .agentStatus }
 }
 
-/// Moves a row's outcome.
-enum AccessActivityOutcomeUpdate: StoreStatement {
-    /// The update.
-    case row
-
-    /// Outcome, seq.
-    typealias Bindings = Parameters<String, Int64>
-
-    /// The SQL.
-    var sql: StaticString { "UPDATE access_activity SET outcome = ? WHERE seq = ?" }
-    /// `agent`.
-    var module: SchemaModuleID { .agentStatus }
-}
-
 /// The rows after a seq.
 enum AccessActivityQuery: StoreQuery {
     /// The query.
@@ -631,4 +735,16 @@ enum AccessControlAppliedInsert: StoreStatement {
     var sql: StaticString { "INSERT INTO access_control_applied (request_id) VALUES (?)" }
     /// `agent`.
     var module: SchemaModuleID { .agentStatus }
+}
+
+/// What applying one clear or forget request did (agent access 11).
+package enum ControlApplyOutcome: Sendable, Hashable {
+    /// Applied now, its id recorded.
+    case applied
+    /// Its id was applied before; nothing changed.
+    case alreadyApplied
+    /// It names another `agent.sqlite` file (one before a recreate); nothing changed.
+    case otherFile
+    /// It is a step answer, which the step runner reads; nothing changed.
+    case notAControl
 }

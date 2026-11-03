@@ -208,6 +208,34 @@ struct GrantAnchorTests {
         #expect(try await world.registry.snapshot().grants.count == 1)
     }
 
+    /// A reading that depends on something the module generation does not track is read again at the next request:
+    /// an anchor unreadable while the Keychain is locked, and an account's key locked, each refuse only until they are
+    /// readable again, with no write to the module in between.
+    @Test func transientFailuresAreReadAgainAtTheNextRequest() async throws {
+        // Arrange
+        let world = try await GrantWorld.make("transient")
+        try await world.approve(on: [GrantWorld.alice])
+        await world.anchor.lock(true)
+        await world.grants.noteChanged()
+        let anchorLocked = await world.grants.current()
+        await world.anchor.lock(false)
+
+        // Act
+        let anchorUnlocked = await world.grants.grant(of: GrantWorld.claude.key, on: GrantWorld.alice)
+        world.sealing.lock(GrantWorld.alice, true)
+        await world.grants.noteChanged()
+        let keyLocked = await world.grants.grant(of: GrantWorld.claude.key, on: GrantWorld.alice)
+        world.sealing.lock(GrantWorld.alice, false)
+        let keyUnlocked = await world.grants.grant(of: GrantWorld.claude.key, on: GrantWorld.alice)
+
+        // Assert
+        #expect(anchorLocked == .anchorUnverified(.unreadable(.unavailable)))
+        let granted = StepGrantLookup.granted(StepGrantView(scope: .readAndSend, consentedClasses: [.read, .converse], generation: 1))
+        #expect(anchorUnlocked == granted)
+        #expect(keyLocked == .notGranted)
+        #expect(keyUnlocked == granted)
+    }
+
     /// The arrival journal records for an account with a grant row and agent access on, and stops when the row goes.
     @Test func journalFollowsTheGrantRows() async throws {
         // Arrange

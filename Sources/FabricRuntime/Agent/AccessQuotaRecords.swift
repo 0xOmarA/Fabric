@@ -16,19 +16,83 @@ extension AgentStatusStore {
     /// Charges `charge` in one transaction: the day's use moves by its amount when that stays within the limit, and a
     /// new day starts from zero.
     package func chargeAccessQuota(_ charge: QuotaCharge) async throws(StoreFailure) -> QuotaOutcome {
-        let day = QuotaDay(charge.at)
-        let key = Parameters(charge.client.bytes, Array(charge.account.rawValue.utf8), charge.quota.rawValue)
-        return try await database.write { txn throws(StoreFailure) in
-            let stored = try txn.query(AccessQuotaQuery.one, key).first
-            let used = stored.map { $0.day == day.number ? $0.used : 0 } ?? 0
-            guard charge.amount <= charge.limit - used else {
-                return .exhausted(resetsAt: day.next)
+        try await database.write { txn throws(StoreFailure) in
+            switch try Self.charge(charge, in: &txn) {
+            case .within(let remaining): return .charged(remaining: remaining)
+            case .over(let resetsAt): return .exhausted(resetsAt: resetsAt)
             }
-            try txn.execute(
-                AccessQuotaStatement.upsert,
-                Parameters(charge.client.bytes, Array(charge.account.rawValue.utf8), charge.quota.rawValue, day.number, used + charge.amount))
-            return .charged(remaining: charge.limit - used - charge.amount)
         }
+    }
+
+    /// Charges every charge of `charges` together in one transaction (agent access 5.4: if one is refused, nothing is
+    /// submitted, so nothing is charged): every use is checked first (two charges of one quota count together), then
+    /// either every day's use moves or none does and the answer is the latest reset among the refused ones.
+    package func chargeAccessQuotas(_ charges: [QuotaCharge]) async throws(StoreFailure) -> QuotaBatchOutcome {
+        var merged: [QuotaCharge] = []
+        for charge in charges {
+            if let index = merged.firstIndex(where: { $0.client == charge.client && $0.account == charge.account && $0.quota == charge.quota }) {
+                let earlier = merged[index]
+                merged[index] = QuotaCharge(
+                    client: earlier.client, account: earlier.account, quota: earlier.quota, amount: earlier.amount + charge.amount, limit: earlier.limit,
+                    at: earlier.at)
+            } else {
+                merged.append(charge)
+            }
+        }
+        let batch = merged
+        return try await database.write { txn throws(StoreFailure) in
+            var refusedUntil: ServerInstant?
+            for charge in batch {
+                let day = QuotaDay(charge.at)
+                if charge.amount > charge.limit - (try Self.used(charge, day: day, in: &txn)) {
+                    refusedUntil = max(refusedUntil ?? day.next, day.next)
+                }
+            }
+            if let refusedUntil {
+                return .exhausted(resetsAt: refusedUntil)
+            }
+            for charge in batch {
+                _ = try Self.charge(charge, in: &txn)
+            }
+            return .charged
+        }
+    }
+
+    /// What `charge`'s quota has used on `day`.
+    private static func used(_ charge: QuotaCharge, day: QuotaDay, in txn: inout DatabaseTransaction) throws(StoreFailure) -> Int64 {
+        let stored = try txn.query(AccessQuotaQuery.one, Parameters(charge.client.bytes, Array(charge.account.rawValue.utf8), charge.quota.rawValue)).first
+        return stored.map { $0.day == day.number ? $0.used : 0 } ?? 0
+    }
+
+    /// Gives back `charges` taken for a command that was then not submitted (another call submitted it under the same
+    /// name first, or the inbox refused it): each day's use moves back by its amount when the row is still on that day,
+    /// never below zero.
+    package func refundAccessQuotas(_ charges: [QuotaCharge]) async throws(StoreFailure) {
+        try await database.write { txn throws(StoreFailure) in
+            for charge in charges {
+                let day = QuotaDay(charge.at)
+                let key = Parameters(charge.client.bytes, Array(charge.account.rawValue.utf8), charge.quota.rawValue)
+                guard let stored = try txn.query(AccessQuotaQuery.one, key).first, stored.day == day.number else {
+                    continue
+                }
+                try txn.execute(
+                    AccessQuotaStatement.upsert,
+                    Parameters(charge.client.bytes, Array(charge.account.rawValue.utf8), charge.quota.rawValue, day.number, max(0, stored.used - charge.amount)))
+            }
+        }
+    }
+
+    /// One charge inside `txn`.
+    private static func charge(_ charge: QuotaCharge, in txn: inout DatabaseTransaction) throws(StoreFailure) -> QuotaStep {
+        let day = QuotaDay(charge.at)
+        let used = try used(charge, day: day, in: &txn)
+        guard charge.amount <= charge.limit - used else {
+            return .over(resetsAt: day.next)
+        }
+        try txn.execute(
+            AccessQuotaStatement.upsert,
+            Parameters(charge.client.bytes, Array(charge.account.rawValue.utf8), charge.quota.rawValue, day.number, used + charge.amount))
+        return .within(remaining: charge.limit - used - charge.amount)
     }
 
     /// What `client` used of `quota` on `account` on the day of `at`.
@@ -83,6 +147,22 @@ package enum QuotaOutcome: Sendable, Hashable {
     case charged(remaining: Int64)
     /// Not charged: the day's limit would be passed; the quota resets at the next day.
     case exhausted(resetsAt: ServerInstant)
+}
+
+/// What a batch of charges did.
+package enum QuotaBatchOutcome: Sendable, Hashable {
+    /// Every charge was taken.
+    case charged
+    /// None was taken: at least one would pass its limit; the latest of their resets.
+    case exhausted(resetsAt: ServerInstant)
+}
+
+/// One charge's result inside a transaction.
+private enum QuotaStep {
+    /// Taken; this much is left.
+    case within(remaining: Int64)
+    /// Not taken; the quota resets then.
+    case over(resetsAt: ServerInstant)
 }
 
 /// A day of the homeserver's clock.

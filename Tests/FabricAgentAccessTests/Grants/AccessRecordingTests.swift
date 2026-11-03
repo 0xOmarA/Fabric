@@ -1,3 +1,4 @@
+import FabricAPI
 import FabricAccount
 import FabricAgentAccess
 import FabricCore
@@ -16,26 +17,43 @@ import Testing
 /// every call, refused at any step or run, records exactly one activity row.
 @Suite(.scratchDirectory)
 struct AccessRecordingTests {
-    /// The probe tools.
+    /// The probe tools and the framework's test tools.
     private static func catalog() throws -> AccessCatalog {
         try AccessCatalog {
             ConverseProbe.self
             NoArguments.self
+            NameLength.self
+            GatedRoomRead.self
         }
     }
 
-    /// A server whose `approved` principal holds `scope` on alice's first account.
-    private static func server(_ world: CommandWorld, scope: AccessScope = .readAndSend) throws -> AccessServer {
+    /// A room whose name needs power 50, where alice has 0.
+    private static let strict = try! RoomId("!strict:example.org")
+
+    /// A server whose `approved` principal holds `scope` on alice's first account, whose server has `account`'s facts.
+    private static func server(
+        _ world: CommandWorld, scope: AccessScope = .readAndSend, account: AccountCapabilities = AccessWorld.member()
+    ) throws -> AccessServer {
         world.server(
             try catalog(), standings: ["approved": AccessWorld.approved([AccessWorld.grant(AccessWorld.alice, key: AccessWorld.aliceKey, scope: scope)])],
-            facts: FixedFacts(accounts: [AccessWorld.aliceKey: AccessWorld.member()], rooms: [:]))
+            facts: FixedFacts(
+                accounts: [AccessWorld.aliceKey: account],
+                rooms: [
+                    AccessWorld.room: try AccessWorld.joined(levels: #"{"users":{"@alice:example.org":100}}"#),
+                    Self.strict: try AccessWorld.joined(levels: #"{"events":{"m.room.name":50}}"#),
+                ]))
     }
 
-    /// A converse probe call named `request`.
-    private static func converse(_ request: String, line: UInt64 = 1) throws -> ToolCall {
+    /// A converse probe call named `request` running `plan`.
+    private static func converse(_ request: String, plan: String, line: UInt64 = 1) throws -> ToolCall {
         try AccessWorld.call(
-            "probe_converse", #"{"account":"@alice:example.org","plan":"acts_converse","label":"a","client_request_id":"\#(request)","wait_seconds":0}"#,
+            "probe_converse", #"{"account":"@alice:example.org","plan":"\#(plan)","label":"a","client_request_id":"\#(request)","wait_seconds":0}"#,
             line: line)
+    }
+
+    /// A converse probe call named `request` that sends one command.
+    private static func converse(_ request: String, line: UInt64 = 1) throws -> ToolCall {
+        try converse(request, plan: "acts_converse", line: line)
     }
 
     /// AA-T9's `client_not_approved` leg: the first unapproved call records the request row (the measured identity and
@@ -117,6 +135,74 @@ struct AccessRecordingTests {
         #expect(second.errorCode == "rate_limited")
         #expect(world.alice.submitted.count == 1)
         #expect(world.quotas.used(.send, client: AccessWorld.client, account: AccessWorld.aliceKey) == 1)
+        await world.finish()
+    }
+
+    /// The quota is charged when a command is submitted (12.1, CR-W12-108): a retry under the same `client_request_id`
+    /// joins its operation without a second charge, so it still answers the operation once the day's quota is spent.
+    @Test func retriedCallThatJoinsItsOperationIsNotChargedAgain() async throws {
+        // Arrange
+        let world = CommandWorld()
+        let server = try Self.server(world)
+        world.quotas.limit(.send, to: 1)
+
+        // Act
+        let first = await server.callTool(try Self.converse("msg-1"), for: AccessWorld.peer())
+        let retry = await server.callTool(try Self.converse("msg-1", line: 2), for: AccessWorld.peer())
+
+        // Assert
+        #expect(first.state == "queued")
+        #expect(retry.state == "queued")
+        #expect(world.alice.submitted.count == 1)
+        #expect(world.quotas.used(.send, client: AccessWorld.client, account: AccessWorld.aliceKey) == 1)
+        await world.finish()
+    }
+
+    /// If one of a command's charges is refused nothing is submitted, so nothing is charged (5.4): with the day's new
+    /// conversations spent, a call needing one is `rate_limited` and its tool's `send` quota stays as it was.
+    @Test func refusedExtraChargeLeavesTheClassQuotaUncharged() async throws {
+        // Arrange
+        let world = CommandWorld()
+        let server = try Self.server(world)
+        world.quotas.limit(.newConversation, to: 0)
+
+        // Act
+        let refused = await server.callTool(try Self.converse("msg-1", plan: "charged"), for: AccessWorld.peer())
+
+        // Assert
+        #expect(refused.errorCode == "rate_limited")
+        #expect(world.alice.submitted.isEmpty)
+        #expect(world.quotas.used(.send, client: AccessWorld.client, account: AccessWorld.aliceKey) == 0)
+        await world.finish()
+    }
+
+    /// AA-T10's activity leg after step 5: a refusal at the account gate (step 7), the room gate (step 10) and the
+    /// day's quota (step 14) each records one listed row `refused`, as 11 lists refused calls; a call that ran and
+    /// failed (an invalid argument at step 6) records one row `failed`.
+    @Test func everyStepsRefusalRecordsOneRow() async throws {
+        // Arrange
+        let world = CommandWorld()
+        let managed = AccessWorld.member(ServerCapabilities(profileFields: ProfileFieldsCapability(enabled: true, disallowed: ["displayname"])))
+        let server = try Self.server(world)
+        let gated = try Self.server(world, account: managed)
+        world.quotas.limit(.send, to: 0)
+
+        // Act
+        _ = await server.callTool(try AccessWorld.call("name_length", #"{"name":"seventeen letters"}"#), for: AccessWorld.peer())
+        _ = await gated.callTool(try AccessWorld.call("gated_room_read", #"{"conversation":"!design:example.org"}"#), for: AccessWorld.peer())
+        _ = await server.callTool(try AccessWorld.call("gated_room_read", #"{"conversation":"!strict:example.org"}"#), for: AccessWorld.peer())
+        _ = await server.callTool(try Self.converse("msg-1"), for: AccessWorld.peer())
+        let rows = world.calls.recorded
+
+        // Assert
+        #expect(rows.map(\.tool) == ["name_length", "gated_room_read", "gated_room_read", "probe_converse"])
+        #expect(rows.map(\.counting) == [.listed, .listed, .listed, .listed])
+        #expect(
+            rows.map(\.outcome) == [
+                .failed(code: "invalid_argument"), .refused(code: "not_supported"), .refused(code: "not_permitted_in_conversation"),
+                .refused(code: "rate_limited"),
+            ])
+        #expect(rows.dropFirst().allSatisfy { $0.facts.account == AccessWorld.aliceKey })
         await world.finish()
     }
 

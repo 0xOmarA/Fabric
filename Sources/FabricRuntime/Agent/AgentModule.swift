@@ -130,7 +130,8 @@ package enum AgentModule: SchemaModule {
     /// (at most 64, the least recently seen evicted first; "seen" is an order, not a time, Law 14), the daily quotas
     /// keyed by the day of the account's homeserver clock, the activity log (an aggregated row carries its aggregation
     /// key, whose conversation part is a keyed digest, so no unsealed column names whom the user talks to; the sealed
-    /// detail holds the targets), and the ids of control requests already applied. A `[StaticString]` list literal, so
+    /// detail holds the targets), each account's count of inserted activity rows (its bounds are checked at every 256th
+    /// of its own inserts, whatever other accounts write), and the ids of control requests already applied. A `[StaticString]` list literal, so
     /// lint L11 and the statement-plan scan read it as creation DDL.
     package static let versionFour: [StaticString] = [
         """
@@ -183,6 +184,12 @@ package enum AgentModule: SchemaModule {
         ) STRICT
         """,
         "CREATE INDEX access_activity_account ON access_activity (account_key, seq)",
+        """
+        CREATE TABLE access_activity_inserts (
+          account_key  BLOB    PRIMARY KEY,     -- one account's rows
+          inserts      INTEGER NOT NULL         -- rows inserted for it; its bounds are checked at every 256th
+        ) STRICT
+        """,
         """
         CREATE TABLE access_control_applied (
           request_id  BLOB    PRIMARY KEY       -- access_control.request_id, recorded in the transaction that applies it

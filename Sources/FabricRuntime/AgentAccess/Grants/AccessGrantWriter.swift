@@ -98,31 +98,37 @@ package actor AccessGrantWriter: StepAnswerRecording {
         try await writeControl(.clearActivity(file: file, beforeSeq: beforeSeq), accounts: accounts)
     }
 
-    /// Forget All Apps… (4.6, 11): asks the agent to delete every request, step, operation, quota and activity row of
-    /// `file`, deletes every client and grant row, removes the anchor and signals.
+    /// Forget All Apps… (4.6, 11): stages every account's empty set, then in one transaction deletes every client and
+    /// grant row and writes the `forget_all` request for `file` (one MAC per account in `accounts`) at the generation
+    /// that transaction moves to, then deletes the anchor and signals. The request names the module's generation as it
+    /// stands after the deletion, so the agent applies it; any later write to the module (an approval) makes it stale.
     package func forgetAll(of file: AgentFileID, accounts: [AccountKey]) async throws(GrantWriteFailure) {
-        try await writeControl(.forgetAll(file: file), accounts: accounts)
-        var written = false
-        for _ in 0..<Self.attempts where !written {
+        let keys = accounts.map { AccessKeyring(account: $0, source: sealing) }
+        let id = ControlRequestID.random()
+        for _ in 0..<Self.attempts {
             let snapshot = try await snapshot()
-            let accountsWithRows = Set(snapshot.grants.map(\.account))
-            for account in accountsWithRows {
+            for account in Set(snapshot.grants.map(\.account)) {
                 try await stage([], for: account)
             }
-            switch try await storage({ () async throws(StoreFailure) in try await self.registry.deleteEveryClient(expecting: snapshot.generation) }) {
-            case .generationMoved: continue
-            case .written: written = true
-            }
-            do {
-                try await anchor.deleteAll()
-            } catch {
-                throw .anchor(error)
+            let write = try await storage({ () async throws(StoreFailure) in
+                try await self.registry.forgetEveryClient(id, file: file, expecting: snapshot.generation) { request throws(StoreFailure) in
+                    try Self.macs(of: request, under: keys)
+                }
+            })
+            switch write {
+            case .generationMoved:
+                continue
+            case .written:
+                do {
+                    try await anchor.deleteAll()
+                } catch {
+                    throw .anchor(error)
+                }
+                signals.post(.agentAccessChanged)
+                return
             }
         }
-        guard written else {
-            throw .contended
-        }
-        signals.post(.agentAccessChanged)
+        throw .contended
     }
 
     /// The step-consent submitter over this writer's answers (4.7): the only way to build one.
@@ -200,19 +206,24 @@ package actor AccessGrantWriter: StepAnswerRecording {
         }
     }
 
-    /// Writes a clear or forget request with one MAC per account.
+    /// Writes a clear request with one MAC per account.
     private func writeControl(_ action: ControlAction, accounts: [AccountKey]) async throws(GrantWriteFailure) {
         let keys = accounts.map { AccessKeyring(account: $0, source: sealing) }
         _ = try await storage({ () async throws(StoreFailure) in
             try await self.registry.writeControl(ControlRequestID.random(), action: action) { request throws(StoreFailure) in
-                var macs: [AccountKey: AccessMAC] = [:]
-                for keyring in keys {
-                    macs[keyring.account] = try keyring.mac(.control, over: request.message)
-                }
-                return macs
+                try Self.macs(of: request, under: keys)
             }
         })
         signals.post(.agentAccessChanged)
+    }
+
+    /// One MAC per account of `keys` over `request` under its control key (11).
+    private static func macs(of request: ControlRequest, under keys: [AccessKeyring]) throws(StoreFailure) -> [AccountKey: AccessMAC] {
+        var macs: [AccountKey: AccessMAC] = [:]
+        for keyring in keys {
+            macs[keyring.account] = try keyring.mac(.control, over: request.message)
+        }
+        return macs
     }
 
     /// The module's snapshot.

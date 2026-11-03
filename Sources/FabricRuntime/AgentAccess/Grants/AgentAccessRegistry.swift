@@ -127,15 +127,23 @@ package actor AgentAccessRegistry {
         }
     }
 
-    /// Deletes every client and grant row (Forget All Apps) in one transaction that moves the generation from
-    /// `expected`.
-    func deleteEveryClient(expecting expected: Int64) async throws(StoreFailure) -> ModuleWrite {
+    /// Forget All Apps (4.6, 11) in one transaction that moves the generation from `expected`: deletes every client and
+    /// grant row and writes the `forget_all` request naming the generation this same transaction moved to, so the
+    /// request is current when it lands and only a later write to the module can make it stale. `macs` computes one MAC
+    /// per covered account over the request at that generation. Nothing is written when another writer moved the
+    /// generation first.
+    func forgetEveryClient(
+        _ id: ControlRequestID, file: AgentFileID, expecting expected: Int64,
+        macs: @Sendable (ControlRequest) throws(StoreFailure) -> [AccountKey: AccessMAC]
+    ) async throws(StoreFailure) -> ModuleWrite {
         try await database.write { txn throws(StoreFailure) in
             guard let generation = try Self.advance(&txn, from: expected) else {
                 return .generationMoved
             }
             try txn.execute(AccessModuleClear.grants, NoBindings())
             try txn.execute(AccessModuleClear.clients, NoBindings())
+            let unsigned = ControlRequest(id: id, action: .forgetAll(file: file), generation: generation, macs: [:])
+            try Self.insertControl(ControlRequest(id: id, action: unsigned.action, generation: generation, macs: try macs(unsigned)), in: &txn)
             return .written(generation)
         }
     }
@@ -174,25 +182,31 @@ package actor AgentAccessRegistry {
             let generation = try txn.query(AccessGenerationQuery.current, NoBindings()).first ?? 1
             let unsigned = ControlRequest(id: id, action: action, generation: generation, macs: [:])
             let request = ControlRequest(id: id, action: action, generation: generation, macs: try macs(unsigned))
-            let file: [UInt8]?
-            let before: Int64?
-            switch action {
-            case .stepAnswer:
-                throw .constraint(ConstraintName(kind: .storeInvariant, detail: "a step answer is not a control request"))
-            case .clearActivity(let agentFile, let seq):
-                file = agentFile.bytes
-                before = seq
-            case .forgetAll(let agentFile):
-                file = agentFile.bytes
-                before = nil
-            }
-            try txn.execute(AccessControlTrim.requestsOfKind, action.code)
-            try txn.execute(AccessControlStatement.insert, Parameters(id.bytes, action.code, generation, [UInt8]?.none, Int64?.none, file, before))
-            try txn.execute(AccessControlOrphans.macs, NoBindings())
-            for (account, mac) in request.macs {
-                try txn.execute(AccessControlMACStatement.insert, Parameters(id.bytes, Array(account.rawValue.utf8), mac.bytes))
-            }
+            try Self.insertControl(request, in: &txn)
             return request
+        }
+    }
+
+    /// Inserts a clear or forget request with its MACs inside `txn`, replacing any earlier request of its kind.
+    private static func insertControl(_ request: ControlRequest, in txn: inout DatabaseTransaction) throws(StoreFailure) {
+        let file: [UInt8]
+        let before: Int64?
+        switch request.action {
+        case .stepAnswer:
+            throw .constraint(ConstraintName(kind: .storeInvariant, detail: "a step answer is not a control request"))
+        case .clearActivity(let agentFile, let seq):
+            file = agentFile.bytes
+            before = seq
+        case .forgetAll(let agentFile):
+            file = agentFile.bytes
+            before = nil
+        }
+        try txn.execute(AccessControlTrim.requestsOfKind, request.action.code)
+        try txn.execute(
+            AccessControlStatement.insert, Parameters(request.id.bytes, request.action.code, request.generation, [UInt8]?.none, Int64?.none, Optional(file), before))
+        try txn.execute(AccessControlOrphans.macs, NoBindings())
+        for (account, mac) in request.macs {
+            try txn.execute(AccessControlMACStatement.insert, Parameters(request.id.bytes, Array(account.rawValue.utf8), mac.bytes))
         }
     }
 

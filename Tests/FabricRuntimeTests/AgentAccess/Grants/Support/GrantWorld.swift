@@ -157,9 +157,19 @@ actor MemoryGrantAnchor: GrantAnchorWriting {
     private var value: [UInt8]?
     /// How many writes reached the item.
     private(set) var writes = 0
+    /// Whether reads answer `unavailable`, as while the login Keychain is locked.
+    private var locked = false
+
+    /// Locks or unlocks reads of the item.
+    func lock(_ isLocked: Bool) {
+        locked = isLocked
+    }
 
     /// The contents.
     func contents() throws(GrantAnchorFailure) -> GrantAnchorContents {
+        guard !locked else {
+            throw .unavailable
+        }
         guard let value else {
             return .missing
         }

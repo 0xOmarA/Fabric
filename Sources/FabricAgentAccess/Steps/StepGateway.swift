@@ -34,7 +34,6 @@ extension CommandGateway {
         if let pending = try await openStep(client: call.client, account: call.grant.account, tool: tag, arguments: call.digest) {
             return StoredStep(row: pending, joined: true)
         }
-        try await charge(charges, call: call)
         let source: StepIDSource? = fileStep.map(StepIDSource.after) ?? request.map(StepIDSource.request)
         let id: StepID
         if let source {
@@ -55,9 +54,16 @@ extension CommandGateway {
                 id: command, kind: prepared.kind, payloadVersion: prepared.payloadVersion, lane: prepared.lane, origin: origin, payload: prepared.payload),
             actionClass: resolved, submitter: StepSubmitter(prepared.consent), room: prepared.room)
         let body = StepBody(step: shown, action: .submit(submission), activationTokenHash: StepSealer.hash(StepSealer.activationToken(of: id, keys: keys)))
-        let row = try await insert(
-            body, id: id, command: command, client: call.client, account: call.grant.account, tool: tag, arguments: call.digest, keys: keys)
-        return StoredStep(row: row, joined: false)
+        // Charged only for a step this call stores, so a retry that joins its step is not charged again (12.1).
+        let charged = try await charge(charges, call: call)
+        do throws(ToolError) {
+            let row = try await insert(
+                body, id: id, command: command, client: call.client, account: call.grant.account, tool: tag, arguments: call.digest, keys: keys)
+            return StoredStep(row: row, joined: false)
+        } catch {
+            await quotas.refund(charged)
+            throw error
+        }
     }
 
     /// Stores the framework's `file_from_this_mac` step for one file (7.7), or joins the open step of the same file:

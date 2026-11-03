@@ -86,23 +86,23 @@ struct RegistryGrantDirectoryTests {
         let clock = FixedServerClock(now: ServerInstant(milliseconds: 1_728_000_000_000))
         let first = AgentStoreQuotas(store: try await AgentStatusStore.open(paths, profile: .host), clock: clock)
         for _ in 0..<9 {
-            _ = await first.charge(.newConversation, client: AccessWorld.client, account: AccessWorld.aliceKey)
+            _ = await first.charge([.newConversation], client: AccessWorld.client, account: AccessWorld.aliceKey)
         }
 
         // Act
         let next = AgentStoreQuotas(store: try await AgentStatusStore.open(paths, profile: .host), clock: clock)
-        let last = await next.charge(.newConversation, client: AccessWorld.client, account: AccessWorld.aliceKey)
-        let over = await next.charge(.newConversation, client: AccessWorld.client, account: AccessWorld.aliceKey)
+        let last = await next.charge([.newConversation], client: AccessWorld.client, account: AccessWorld.aliceKey)
+        let over = await next.charge([.newConversation], client: AccessWorld.client, account: AccessWorld.aliceKey)
         let allBytes = await next.charge(bytes: 200 * 1_024 * 1_024, client: AccessWorld.client, account: AccessWorld.aliceKey)
         let oneMore = await next.charge(bytes: 1, client: AccessWorld.client, account: AccessWorld.aliceKey)
-        let reads = await next.charge(.read, client: AccessWorld.client, account: AccessWorld.aliceKey)
+        let reads = await next.charge([.read], client: AccessWorld.client, account: AccessWorld.aliceKey)
 
         // Assert
-        #expect(last == .granted)
+        #expect(last == .charged(QuotaReceipt(client: AccessWorld.client, account: AccessWorld.aliceKey, classes: [.newConversation], at: clock.now)))
         #expect(over == .refused(retryAfter: .milliseconds(86_400_000)))
         #expect(allBytes == .granted)
         #expect(oneMore != .granted)
-        #expect(reads == .granted)
+        #expect(reads == .charged(QuotaReceipt(client: AccessWorld.client, account: AccessWorld.aliceKey, classes: [], at: nil)))
     }
 }
 
@@ -127,7 +127,7 @@ private enum DirectoryWorldError: Error {
 }
 
 /// One fixed sealing key for every account.
-private struct OneKeySealing: AccountSealingSource {
+struct OneKeySealing: AccountSealingSource {
     /// The provider of `account`.
     func sealing(for account: AccountKey) -> any SealingKeyProvider {
         FixedKey()
@@ -135,7 +135,7 @@ private struct OneKeySealing: AccountSealingSource {
 }
 
 /// A fixed key.
-private struct FixedKey: SealingKeyProvider {
+struct FixedKey: SealingKeyProvider {
     /// The key.
     func currentSealingKey() -> SealingKeyRead {
         .available(try! SealingKey(SecretBytes(Array(repeating: 0x42, count: 32))))
@@ -198,7 +198,7 @@ private struct KnownUsers: GrantedAccountUsers {
 }
 
 /// Signals posted nowhere.
-private struct SilentSignals: ProcessSignals {
+struct SilentSignals: ProcessSignals {
     /// Drops the post.
     func post(_ signal: ProcessSignal) {}
 
@@ -209,7 +209,7 @@ private struct SilentSignals: ProcessSignals {
 }
 
 /// A homeserver clock fixed at one instant.
-private struct FixedServerClock: AccessServerClock {
+struct FixedServerClock: AccessServerClock {
     /// The instant.
     let now: ServerInstant
 

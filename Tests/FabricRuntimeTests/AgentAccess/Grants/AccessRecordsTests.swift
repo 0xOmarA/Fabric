@@ -71,19 +71,19 @@ struct AccessRecordsTests {
         #expect(rows.allSatisfy { $0.outcome == .counted && $0.tool == "read_messages" })
     }
 
-    /// A listed row is written `pending` and moved to its outcome; its sealed detail is bound to its seq.
-    @Test func listedRowsMoveToTheirOutcome() async throws {
+    /// A listed row keeps its outcome, and its sealed detail is bound to its own seq.
+    @Test func listedRowDetailIsSealedForItsOwnSeq() async throws {
         // Arrange
         let store = try await Self.store("listed").store
         let sealing = TestSealing(accounts: [GrantWorld.alice])
         let keys = AccessKeyring(account: GrantWorld.alice, source: sealing)
-        let record = ActivityRecord(client: Self.client, account: GrantWorld.alice, tool: "send_message", outcome: .pending, operation: nil, at: Self.noon)
+        let record = ActivityRecord(
+            client: Self.client, account: GrantWorld.alice, tool: "send_message", outcome: .failed(code: "rate_limited"), operation: nil, at: Self.noon)
 
         // Act
         let seq = try await store.appendActivity(record) { seq throws(StoreFailure) in
             try keys.seal(Array("!room:example.org".utf8), column: .activityDetail, rowKey: Array(String(seq).utf8))
         }
-        try await store.setActivityOutcome(seq, .failed(code: "rate_limited"))
         let row = try #require(try await store.activity(after: 0, limit: 1).first)
         let detail = try #require(row.detail)
 
@@ -94,26 +94,100 @@ struct AccessRecordsTests {
     }
 
     /// AA-T12's activity bounds at their edges: at most 2,000 account-less rows, oldest first, and at most 10,000 rows
-    /// of one account, pruned at the 256th insert.
+    /// of one account, pruned at that account's own 256th insert even while another account's inserts take every other
+    /// seq (the old check on the shared seq skipped an account whose rows never landed on a multiple of 256).
     @Test func activityBoundsHoldAtTheirEdges() async throws {
         // Arrange
         let accountless = ActivityRecord(client: Self.client, account: nil, tool: "send_message", outcome: .refused(code: "client_not_approved"), operation: nil, at: nil)
-        let account = ActivityRecord(client: Self.client, account: GrantWorld.alice, tool: "send_message", outcome: .succeeded, operation: nil, at: Self.noon)
+        let alice = ActivityRecord(client: Self.client, account: GrantWorld.alice, tool: "send_message", outcome: .succeeded, operation: nil, at: Self.noon)
+        let bob = ActivityRecord(client: Self.client, account: GrantWorld.bob, tool: "send_message", outcome: .succeeded, operation: nil, at: Self.noon)
         let opened = try await Self.store("bounds")
         let store = opened.store
-        try await SeedActivity.seed(opened.paths, accountless: AgentStatusStore.maximumAccountlessActivity, accountRows: AgentStatusStore.maximumActivityPerAccount + 286)
+        try await SeedActivity.seed(
+            opened.paths, accountless: AgentStatusStore.maximumAccountlessActivity, accountRows: AgentStatusStore.maximumActivityPerAccount + 9,
+            aliceInserts: AgentStatusStore.activityPruneInterval - 1)
 
         // Act
         let firstSeq = try await store.appendActivity(accountless)
         let accountlessAfter = try await store.activityCount(of: nil)
-        let seq = try await store.appendActivity(account)
-        let accountAfter = try await store.activityCount(of: GrantWorld.alice)
+        _ = try await store.appendActivity(bob)
+        let seq = try await store.appendActivity(alice)
+        let aliceAfter = try await store.activityCount(of: GrantWorld.alice)
 
         // Assert
         #expect(accountlessAfter == AgentStatusStore.maximumAccountlessActivity)
-        #expect(seq % AgentStatusStore.activityPruneInterval == 0)
+        #expect(seq % AgentStatusStore.activityPruneInterval != 0)
         #expect(firstSeq < seq)
-        #expect(accountAfter == AgentStatusStore.maximumActivityPerAccount)
+        #expect(aliceAfter == AgentStatusStore.maximumActivityPerAccount)
+    }
+
+    /// The 90-day bound (11) at its edge: at an account's check, a row older than 90 days of the account's homeserver
+    /// time goes and a row exactly 90 days old stays.
+    @Test func rowsOlderThanNinetyDaysGoAtTheAccountsCheck() async throws {
+        // Arrange
+        let opened = try await Self.store("age")
+        let store = opened.store
+        let retention = AgentStatusStore.activityRetention
+        let record = { (at: Int64) in
+            ActivityRecord(client: Self.client, account: GrantWorld.alice, tool: "send_message", outcome: .succeeded, operation: nil, at: ServerInstant(milliseconds: at))
+        }
+        _ = try await store.appendActivity(record(Self.noon.milliseconds - retention - 1))
+        _ = try await store.appendActivity(record(Self.noon.milliseconds - retention))
+        try await SeedActivity.setInserts(opened.paths, alice: AgentStatusStore.activityPruneInterval - 1)
+
+        // Act
+        _ = try await store.appendActivity(record(Self.noon.milliseconds))
+        let rows = try await store.activity(after: 0, limit: 10)
+
+        // Assert
+        #expect(rows.map(\.at) == [ServerInstant(milliseconds: Self.noon.milliseconds - retention), Self.noon])
+    }
+
+    /// The rows of an account that left the registry go at the next agent start (11); the registered account's rows
+    /// and the account-less rows stay.
+    @Test func departedAccountsRowsGoAtTheNextStart() async throws {
+        // Arrange
+        let store = try await Self.store("departed").store
+        for account in [GrantWorld.alice, GrantWorld.bob] {
+            _ = try await store.appendActivity(
+                ActivityRecord(client: Self.client, account: account, tool: "send_message", outcome: .succeeded, operation: nil, at: Self.noon))
+        }
+        _ = try await store.appendActivity(
+            ActivityRecord(client: Self.client, account: nil, tool: "send_message", outcome: .refused(code: "client_not_approved"), operation: nil, at: nil))
+
+        // Act
+        try await store.startActivityLog(registered: [GrantWorld.alice])
+        let rows = try await store.activity(after: 0, limit: 10)
+
+        // Assert
+        #expect(rows.map(\.account) == [GrantWorld.alice, nil])
+    }
+
+    /// A command's quotas are charged together (5.4): when one of them is spent nothing is charged, and a refund gives
+    /// back what a batch took on its day.
+    @Test func chargesOfOneCommandAreTakenTogetherOrNotAtAll() async throws {
+        // Arrange
+        let store = try await Self.store("batch").store
+        let conversation = { (amount: Int64) in
+            QuotaCharge(client: Self.client, account: GrantWorld.alice, quota: .newConversations, amount: amount, limit: 10, at: Self.noon)
+        }
+        _ = try await store.chargeAccessQuota(conversation(10))
+        _ = try await store.chargeAccessQuota(Self.send(5))
+
+        // Act
+        let refused = try await store.chargeAccessQuotas([Self.send(1), conversation(1)])
+        let sendsAfterRefusal = try await store.accessQuotaUse(client: Self.client, account: GrantWorld.alice, quota: .sends, at: Self.noon)
+        let charged = try await store.chargeAccessQuotas([Self.send(1), Self.send(1)])
+        let sendsAfterCharge = try await store.accessQuotaUse(client: Self.client, account: GrantWorld.alice, quota: .sends, at: Self.noon)
+        try await store.refundAccessQuotas([Self.send(2)])
+        let sendsAfterRefund = try await store.accessQuotaUse(client: Self.client, account: GrantWorld.alice, quota: .sends, at: Self.noon)
+
+        // Assert
+        #expect(refused == .exhausted(resetsAt: ServerInstant(milliseconds: 20_001 * 86_400_000)))
+        #expect(sendsAfterRefusal == 5)
+        #expect(charged == .charged)
+        #expect(sendsAfterCharge == 7)
+        #expect(sendsAfterRefund == 5)
     }
 
     /// A clear request is applied once: its rows below the bound go, a second apply changes nothing; Forget All Apps
@@ -131,15 +205,15 @@ struct AccessRecordsTests {
         _ = try await store.chargeAccessQuota(Self.send(5))
 
         // Act
-        let first = try await store.applyControl(clear, covered: [GrantWorld.alice])
-        let again = try await store.applyControl(clear, covered: [GrantWorld.alice])
+        let first = try await store.applyControl(clear, covered: [GrantWorld.alice], accountless: true)
+        let again = try await store.applyControl(clear, covered: [GrantWorld.alice], accountless: true)
         let afterClear = try await store.activity(after: 0, limit: 10).map(\.seq)
-        let forgot = try await store.applyControl(forget, covered: [GrantWorld.alice])
+        let forgot = try await store.applyControl(forget, covered: [GrantWorld.alice], accountless: true)
         let afterForget = try await store.activity(after: 0, limit: 10)
         let quota = try await store.accessQuotaUse(client: Self.client, account: GrantWorld.alice, quota: .sends, at: Self.noon)
 
         // Assert
-        #expect([first, again, forgot] == [true, false, true])
+        #expect([first, again, forgot] == [.applied, .alreadyApplied, .applied])
         #expect(afterClear == [3, 4])
         #expect(afterForget.isEmpty)
         #expect(quota == 0)
@@ -202,12 +276,41 @@ private enum SeedActivity: StoreStatement {
     /// `agent`.
     var module: SchemaModuleID { .agentStatus }
 
-    /// Inserts `accountless` account-less rows, then `accountRows` rows of alice, on a connection of the test's own.
-    static func seed(_ paths: FabricPaths, accountless: Int, accountRows: Int) async throws {
+    /// Inserts `accountless` account-less rows, then `accountRows` rows of alice, and sets alice's insert count to
+    /// `aliceInserts`, on a connection of the test's own.
+    static func seed(_ paths: FabricPaths, accountless: Int, accountRows: Int, aliceInserts: Int64) async throws {
         let database = try await SharedDatabase.open(paths.agentStore, kind: .agentStatus, modules: try SchemaModuleSet.agentStatus, profile: .host).database
         try await database.write { txn throws(StoreFailure) in
             try txn.execute(SeedActivity.accountless, Int64(accountless))
             try txn.execute(SeedActivity.account, Int64(accountRows))
+            try txn.execute(SeedInserts.alice, aliceInserts)
         }
     }
+
+    /// Sets alice's insert count to `alice`.
+    static func setInserts(_ paths: FabricPaths, alice: Int64) async throws {
+        let database = try await SharedDatabase.open(paths.agentStore, kind: .agentStatus, modules: try SchemaModuleSet.agentStatus, profile: .host).database
+        try await database.write { txn throws(StoreFailure) in
+            try txn.execute(SeedInserts.alice, alice)
+        }
+    }
+}
+
+/// Sets alice's insert count, as that many inserts would leave it.
+private enum SeedInserts: StoreStatement {
+    /// Alice's count.
+    case alice
+
+    /// The count.
+    typealias Bindings = Int64
+
+    /// The SQL.
+    var sql: StaticString {
+        """
+        INSERT INTO access_activity_inserts (account_key, inserts) VALUES (CAST('11111111111111111111111111111111' AS BLOB), ?)
+        ON CONFLICT (account_key) DO UPDATE SET inserts = excluded.inserts
+        """
+    }
+    /// `agent`.
+    var module: SchemaModuleID { .agentStatus }
 }

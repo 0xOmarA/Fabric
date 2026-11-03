@@ -1,4 +1,4 @@
-internal import FabricAccount
+package import FabricAccount
 package import FabricCore
 internal import FabricJSON
 internal import FabricStore
@@ -161,6 +161,23 @@ package enum AccessRequestReader {
         }
     }
 
+    /// Where a click on `settings/agents?request=<code>` opens (4.4 step 4): the approval sheet only when the URL carries
+    /// the activation token whose SHA-256 is the verified row's (each notice the agent posts replaces it), else the
+    /// Agents pane with that request selected, since any local process can open an `x-fabric-open:` URL. A damaged
+    /// row, an unknown code and a URL without a token never open the sheet.
+    package static func activation(of code: RequestCode, token: ActivationToken?, in listing: [AccessRequestListing]) -> RequestActivation {
+        for entry in listing {
+            guard case .verified(let request) = entry, request.code == code else {
+                continue
+            }
+            guard let token, token.matches(request.activationHash) else {
+                return .selectRequest(code)
+            }
+            return .approvalSheet(request)
+        }
+        return .selectRequest(code)
+    }
+
     /// The rows the agent keeps when `added` accounts join (4.3, "A MAC is never added to content the agent did not
     /// measure"): every row is MAC'd anew under every account in `accounts` only when it is one this process measured
     /// (rewritten from `measured`, never from the file) or its MAC verifies under one of `previous`; every other row is
@@ -179,4 +196,12 @@ package enum AccessRequestReader {
             return StoredAccessRequest(fields: row.fields, macs: row.fields.macs(under: accounts))
         }
     }
+}
+
+/// What a request URL opens (agent access 4.4 step 4).
+package enum RequestActivation: Sendable, Hashable {
+    /// The approval sheet of this verified request: the URL carried its current activation token.
+    case approvalSheet(VerifiedAccessRequest)
+    /// Settings > Agents with the request of this code selected; the user opens the sheet with Review….
+    case selectRequest(RequestCode)
 }

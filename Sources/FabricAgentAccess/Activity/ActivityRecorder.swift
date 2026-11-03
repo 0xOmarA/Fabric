@@ -45,6 +45,13 @@ package struct AuditFacts: Sendable, Hashable {
     package var conversation: RoomId?
     /// The operation it started.
     package var operation: CommandID?
+
+    /// Facts from their parts; a call starts with none.
+    package init(account: AccountKey? = nil, conversation: RoomId? = nil, operation: CommandID? = nil) {
+        self.account = account
+        self.conversation = conversation
+        self.operation = operation
+    }
 }
 
 /// One call to record (agent access 11).
@@ -87,7 +94,8 @@ package protocol ActivityRecorder: Sendable {
 
 /// The production recorder (agent access 11): listed rows with their targets sealed under the account's sealing key
 /// for their own seq, counted rows keyed by a digest of the conversation under the account's activity key, times on
-/// the account's homeserver clock.
+/// the account's homeserver clock; each write is announced through `signal` (`agentStatusChanged`, at most once a
+/// second).
 package struct AgentStoreActivity: ActivityRecorder {
     /// The store.
     private let store: AgentStatusStore
@@ -95,12 +103,15 @@ package struct AgentStoreActivity: ActivityRecorder {
     private let sealing: any AccountSealingSource
     /// Each account's homeserver clock.
     private let clock: any AccessServerClock
+    /// The app's refresh signal.
+    private let signal: ActivitySignal
 
-    /// A recorder into `store`.
-    package init(store: AgentStatusStore, sealing: any AccountSealingSource, clock: any AccessServerClock) {
+    /// A recorder into `store`, announcing its writes through `signal`.
+    package init(store: AgentStatusStore, sealing: any AccountSealingSource, clock: any AccessServerClock, signal: ActivitySignal) {
         self.store = store
         self.sealing = sealing
         self.clock = clock
+        self.signal = signal
     }
 
     /// Records `activity` in one write.
@@ -133,7 +144,9 @@ package struct AgentStoreActivity: ActivityRecorder {
             }
         } catch {
             Log.agentAccess.error("an agent-access activity row could not be written: \(String(describing: error), privacy: .public)")
+            return
         }
+        await signal.changed()
     }
 
     /// The sealed detail: the target references (conversation, operation), never text.
@@ -151,8 +164,21 @@ package struct AgentStoreActivity: ActivityRecorder {
 
 /// The outcome step 16 records for a finished call.
 enum ActivityOutcomes {
-    /// The outcome of `outcome`: its error code when it is a tool error, else succeeded (a step or confirmation that
-    /// asked the client is pending).
+    /// The codes of a refused call (agent access 11: "per refused call (approval, scope, gate, rate, encrypted
+    /// conversations excluded, file location)"), whatever step refused it: the approval codes of step 2, the scope of
+    /// steps 3 and 6, the in-flight bounds of step 4 and the waits', the rates and quotas of steps 5, 11 and 14, the
+    /// account and room gates of steps 7 and 10, the encrypted-conversations filter (4.10) and the file locations of
+    /// step 11. Every other error is a failure of a call that ran.
+    static let refusalCodes: Set<String> = [
+        ToolError.clientNotApproved(RequestCode.random()).code, ToolError.clientDenied.code, ToolError.clientUnidentifiable.code,
+        ToolError.scopeInsufficient(.read).code, ToolError.rateLimited(retryAfter: .zero).code, ToolError.busy(retryAfter: .zero).code,
+        ToolError.tooManyWaits.code, ToolError.notSupported(GateFact(text: "")).code, ToolError.needsFullAccount(GateFact(text: "")).code,
+        ToolError.factsUnknown(GateFact(text: "")).code, ToolError.notPermittedInConversation(GateFact(text: "")).code,
+        ToolError.fileNotAllowed(.hidden).code, "encrypted_conversations_excluded",
+    ]
+
+    /// The outcome of `outcome`: `refused(code)` for a refusal, `failed(code)` for any other tool error, succeeded
+    /// otherwise (a step or confirmation that asked the client is pending).
     static func of(_ outcome: CallOutcome) -> ActivityOutcome {
         switch outcome {
         case .fault: .failed(code: "protocol")
@@ -160,7 +186,8 @@ enum ActivityOutcomes {
         case .complete(let body):
             switch body.status {
             case .success: .succeeded
-            case .error: .failed(code: code(of: body))
+            case .error:
+                refusalCodes.contains(code(of: body)) ? .refused(code: code(of: body)) : .failed(code: code(of: body))
             }
         }
     }

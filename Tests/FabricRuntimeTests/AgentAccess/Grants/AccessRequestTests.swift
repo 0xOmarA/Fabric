@@ -53,6 +53,10 @@ struct AccessRequestTests {
             return AccessRequestFields(
                 identity: identity, teamName: fields.teamName, declaredName: fields.declaredName, code: fields.code,
                 activationHash: Array(repeating: 1, count: 32))
+        case .hostKind:
+            return AccessRequestFields(
+                identity: ClientIdentity(code: identity.code, kind: .application, displayName: identity.displayName, iconPath: identity.iconPath),
+                teamName: fields.teamName, declaredName: fields.declaredName, code: fields.code, activationHash: fields.activationHash)
         }
     }
 
@@ -81,6 +85,40 @@ struct AccessRequestTests {
         #expect(genuine.identity.key == GrantWorld.claude.key)
         #expect(listing[1] == .damaged(Self.edited(edit).identity.key))
         #expect(listing[2] == .damaged(GrantWorld.claude.key))
+    }
+
+    /// The app's activation check (4.4 step 4): only a URL carrying the token whose SHA-256 is the verified row's opens
+    /// the approval sheet; another token, no token, an unknown code and a damaged row only select the request.
+    @Test func requestURLOpensTheSheetOnlyWithItsCurrentToken() throws {
+        // Arrange
+        let sealing = TestSealing(accounts: [GrantWorld.alice])
+        let keys = Self.keys(sealing, [GrantWorld.alice])
+        let token = try ActivationToken(bytes: Array(repeating: 5, count: 16))
+        let other = try ActivationToken(bytes: Array(repeating: 6, count: 16))
+        let fields = AccessRequestFields(
+            identity: GrantWorld.claude, teamName: nil, declaredName: nil, code: Self.fields.code, activationHash: token.hash)
+        let damaged = AccessRequestFields(
+            identity: GrantWorld.script, teamName: nil, declaredName: nil, code: RequestCode("ZZZ-222")!, activationHash: token.hash)
+        let listing = AccessRequestReader.listing(
+            of: [StoredAccessRequest(fields: fields, macs: fields.macs(under: keys)), StoredAccessRequest(fields: damaged, macs: [:])], accounts: keys)
+
+        // Act
+        let current = AccessRequestReader.activation(of: fields.code, token: token, in: listing)
+        let wrong = AccessRequestReader.activation(of: fields.code, token: other, in: listing)
+        let none = AccessRequestReader.activation(of: fields.code, token: nil, in: listing)
+        let unknown = AccessRequestReader.activation(of: RequestCode("MMM-333")!, token: token, in: listing)
+        let ofDamaged = AccessRequestReader.activation(of: damaged.code, token: token, in: listing)
+
+        // Assert
+        guard case .verified(let request) = listing[0] else {
+            Issue.record("the genuine row did not verify")
+            return
+        }
+        #expect(current == .approvalSheet(request))
+        #expect(wrong == .selectRequest(fields.code))
+        #expect(none == .selectRequest(fields.code))
+        #expect(unknown == .selectRequest(RequestCode("MMM-333")!))
+        #expect(ofDamaged == .selectRequest(damaged.code))
     }
 
     /// Adding an account (4.3): a row planted while no account existed and a row whose only MAC is broken are deleted,
@@ -183,4 +221,6 @@ enum RequestEdit: CaseIterable, Sendable {
     case teamName
     /// The activation token's hash.
     case activation
+    /// The host kind the sheet's title draws on.
+    case hostKind
 }

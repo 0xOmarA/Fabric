@@ -71,7 +71,6 @@ package struct CommandGateway: Sendable {
     func submit(_ prepared: PreparedCommand, charges: [AccessRateClass], call: CommandCall) async throws(ToolError) -> StartedCommand {
         let account = try await operations.operations(for: call.grant.account)
         try await checkPlanClass(prepared, call: call, account: account)
-        try await charge(charges, call: call)
         let keys = try await keys.keys(for: call.grant.account)
         let id = try CommandIdentity.command(for: call.identity, client: call.client, account: call.grant.account, tool: call.tool, key: keys.command)
         let origin = try origin(of: call)
@@ -81,14 +80,21 @@ package struct CommandGateway: Sendable {
         case .unknown:
             break
         }
-        try await record(id, call: call)
+        let charged = try await charge(charges, call: call)
         let command = Command(
             id: id, kind: prepared.kind, payloadVersion: prepared.payloadVersion, lane: prepared.lane, origin: .agentAccess(origin),
             payload: prepared.payload, trace: TraceID.random())
+        do throws(ToolError) {
+            try await record(id, call: call)
+        } catch {
+            await quotas.refund(charged)
+            throw error
+        }
         let receipt: CommandReceipt
         do {
             receipt = try await account.submit(command)
         } catch {
+            await quotas.refund(charged)
             throw ToolError(submitting: error)
         }
         switch receipt.placement {
@@ -96,22 +102,26 @@ package struct CommandGateway: Sendable {
             let submitted = OperationRecord(command: id, kind: prepared.kind, origin: .agentAccess(origin), payload: prepared.payload, status: .queued)
             return StartedCommand(record: submitted, account: account, followUp: call.followUp)
         case .alreadyPresent:
+            await quotas.refund(charged)
             return try await raced(id, origin: origin, on: account, follow: call.followUp)
         }
     }
 
-    /// The extra charges' buckets (step 14), then the daily quotas of the tool's class and of each extra charge on the
-    /// resolved account (step 5's quota, charged once the account is known; 12.1), persisted so a restart resets none.
-    func charge(_ charges: [AccessRateClass], call: CommandCall) async throws(ToolError) {
+    /// The charges of a new command, taken only once the lookup found no command of its name, so a retried or replayed
+    /// call that joins its operation is never charged again (12.1): the extra charges' buckets (step 14), then the
+    /// daily quotas of the tool's class and of each extra charge on the resolved account together (step 5's quota,
+    /// charged once the account is known), persisted so a restart resets none. When one is refused nothing is
+    /// submitted (5.4), so no daily quota is charged; the receipt gives the quotas back when the command is then not
+    /// submitted.
+    func charge(_ charges: [AccessRateClass], call: CommandCall) async throws(ToolError) -> QuotaReceipt {
         for charge in charges {
             if case .refused(let delay) = await limiter.take(charge, for: call.client) {
                 throw .rateLimited(retryAfter: delay)
             }
         }
-        for quota in [call.rate] + charges where quota.dailyQuota != nil {
-            if case .refused(let delay) = await quotas.charge(quota, client: call.client, account: call.grant.account) {
-                throw .rateLimited(retryAfter: delay)
-            }
+        switch await quotas.charge([call.rate] + charges, client: call.client, account: call.grant.account) {
+        case .charged(let receipt): return receipt
+        case .refused(let delay): throw .rateLimited(retryAfter: delay)
         }
     }
 

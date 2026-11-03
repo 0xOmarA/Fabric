@@ -14,7 +14,8 @@ package protocol GrantRoomVisibility: Sendable {
 
 /// The grants in effect, as both roles read them (agent access 4.3, 4.6): the registry's `agent_access` module checked
 /// against the grant anchor and opened under each account's key, re-read only when the module generation (or the agent
-/// access preference) moved, so a request costs one indexed read.
+/// access preference) moved, so a request costs one indexed read. Only a settled reading is kept (access off, or every
+/// grant verified with its account's key read); any other is read again at the next request.
 ///
 /// It backs the interfaces other packages declared: the allow check's `StepGrantReading`, the step runner's
 /// `StepAnswerReading` (only an answer whose MAC verifies under the account's control key), `ParkedAgentWork`'s
@@ -63,8 +64,21 @@ package actor AgentAccessGrants: StepGrantReading, StepAnswerReading, AgentClien
             return cached.reading
         }
         let reading = await read(at: stamp)
-        cached = CachedReading(stamp: stamp, reading: reading)
+        cached = Self.settled(reading) ? CachedReading(stamp: stamp, reading: reading) : nil
         return reading
+    }
+
+    /// Whether `reading` can be kept until the module generation or the preference moves: agent access turned off, or
+    /// a verified set with every account's key read. A reading that depends on something that changes without moving
+    /// the generation (the registry unreadable, the anchor item unreadable while the Keychain is locked, an account's
+    /// key locked, an anchor that did not authenticate while the app may be between its writes) is read again at the
+    /// next request, so unlocking the Keychain or a key restores the grants at once.
+    private static func settled(_ reading: GrantSetReading) -> Bool {
+        switch reading {
+        case .accessOff: true
+        case .verified(let set): set.keyUnavailable.isEmpty
+        case .registryUnreadable, .anchorUnverified: false
+        }
     }
 
     /// Forgets the cached reading and wakes every `changes()` stream: the composition calls it on `agentAccessChanged`,
