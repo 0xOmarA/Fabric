@@ -113,6 +113,56 @@ enum NoArguments: QueryTool {
     }
 }
 
+/// The accounts a call acted under, in account order.
+struct ActedAccounts: ToolOutput {
+    /// The accounts.
+    let accounts: [AccountRef]
+    /// The shape.
+    static let shape = ObjectShape(ActedAccounts.init(accounts:), Field("accounts", \.accounts, doc: "The accounts."))
+}
+
+/// A tool with no account field whose account gate needs display names: it acts under every account that offers it.
+enum DisplayNameAccounts: QueryTool {
+    typealias Input = NoArguments.Input
+    typealias Output = ActedAccounts
+    static let name: ToolName = "display_name_accounts"
+    static let title: StaticString = "Display Name Accounts"
+    static let description: ToolDescription = "Answers the accounts the call acted under, for the framework tests."
+    static let scope = ScopeRule<Input>.read
+    static let effect = ToolEffect.readsLocalState
+    static let gate: ToolGate<Input> = .account(.action(.setDisplayName))
+
+    /// The accounts.
+    static func run(_ input: Input, _ context: QueryContext) async throws(ToolError) -> Output {
+        Output(accounts: context.accounts.map { AccountRef($0.user) })
+    }
+}
+
+/// A tool with no account field whose display-name gate applies only when `checked` is true, so listing offers it on
+/// every account and the call checks the gate under each account it acts under.
+enum CheckedAccounts: QueryTool {
+    /// Arguments.
+    struct Input: ToolInput {
+        /// Whether the display-name gate applies.
+        let checked: Bool
+        /// The shape.
+        static let shape = ObjectShape(Input.init(checked:), Field("checked", \.checked, doc: "Apply the gate.", default: false))
+    }
+
+    typealias Output = ActedAccounts
+    static let name: ToolName = "checked_accounts"
+    static let title: StaticString = "Checked Accounts"
+    static let description: ToolDescription = "Answers the accounts the call acted under, for the framework tests."
+    static let scope = ScopeRule<Input>.read
+    static let effect = ToolEffect.readsLocalState
+    static let gate: ToolGate<Input> = .when(\.checked, .account(.action(.setDisplayName)))
+
+    /// The accounts.
+    static func run(_ input: Input, _ context: QueryContext) async throws(ToolError) -> Output {
+        Output(accounts: context.accounts.map { AccountRef($0.user) })
+    }
+}
+
 /// Holds calls inside their bodies until the test releases them, keyed so concurrent tests never share a latch.
 actor CallLatches {
     /// The one registry.

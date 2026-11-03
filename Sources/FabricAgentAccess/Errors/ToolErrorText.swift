@@ -76,7 +76,7 @@ extension ToolError {
         case .internalFault(let reference):
             "Something went wrong inside Fabric (reference \(reference.text)). Try again; if it keeps happening, tell the user."
         case .domain(let failure):
-            failure.registration.template.description
+            failure.sentence
         }
     }
 

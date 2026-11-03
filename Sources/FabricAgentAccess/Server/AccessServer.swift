@@ -55,15 +55,9 @@ package actor AccessServer: MCPHandler {
         }
         var listed: [ToolDescriptor] = []
         for tool in catalog.tools {
-            var accounts: [String] = []
-            for grant in Self.holding(tool.descriptor, among: client.grants) {
-                guard let capabilities = try? await facts.capabilities(of: grant), tool.listingGate(capabilities) else {
-                    continue
-                }
-                accounts.append(grant.user.rawValue)
-            }
-            if !accounts.isEmpty {
-                listed.append(tool.descriptor.listed(narrowingAccountTo: accounts))
+            let offering = await Self.offering(tool, among: Self.holding(tool.descriptor, among: client.grants), facts: facts)
+            if !offering.isEmpty {
+                listed.append(tool.descriptor.listed(narrowingAccountTo: offering.map(\.user.rawValue)))
             }
         }
         return ToolListing(tools: listed, next: nil)
@@ -84,8 +78,8 @@ package actor AccessServer: MCPHandler {
         case .approved(let approved): client = approved
         }
         // Step 3: the base scope and the consented classes.
-        let offering = Self.holding(tool.descriptor, among: client.grants)
-        guard !offering.isEmpty else {
+        let holding = Self.holding(tool.descriptor, among: client.grants)
+        guard !holding.isEmpty else {
             return .complete(ToolError.scopeInsufficient(tool.descriptor.baseScope).resultBody)
         }
         // Step 4: the in-flight bounds.
@@ -106,8 +100,11 @@ package actor AccessServer: MCPHandler {
         if case .refused(let delay) = await limiter.take(tool.descriptor.rate, for: client.key) {
             return .complete(ToolError.rateLimited(retryAfter: delay).resultBody)
         }
+        // The grants step 8 chooses among: exactly the accounts the listing names for this client.
+        let offering = await Self.offering(tool, among: holding, facts: facts)
         let invocation = ToolInvocation(
-            arguments: call.arguments, client: client, offering: offering, facts: facts, progress: call.progress)
+            arguments: call.arguments, client: client, grants: CallGrants(holding: holding, offering: offering), facts: facts,
+            progress: call.progress)
         return .complete(await tool.invoke(invocation))
     }
 
@@ -144,5 +141,25 @@ package actor AccessServer: MCPHandler {
     /// The grants that hold `tool`'s base scope and every class listing requires (5.5).
     private static func holding(_ tool: AccessToolDescriptor, among grants: [AccessGrant]) -> [AccessGrant] {
         grants.filter { grant in grant.scope >= tool.baseScope && tool.listedClasses.allSatisfy(grant.admits) }
+    }
+
+    /// The grants among `holding` on whose account `tool`'s account-level gate holds as listing reads it (5.6), in
+    /// account order. Listing and dispatch both call this one function, so a call never resolves to, offers as a
+    /// choice or acts under an account the listing left out. A tool with no account gate needs no account fact, so
+    /// its grants are not read; an account whose facts cannot be read does not offer a gated tool (unknown is not
+    /// offered).
+    private static func offering(
+        _ tool: AnyAccessTool, among holding: [AccessGrant], facts: any AccountFactsSource
+    ) async -> [AccessGrant] {
+        guard !tool.descriptor.accountGates.isEmpty else {
+            return holding
+        }
+        var offering: [AccessGrant] = []
+        for grant in holding {
+            if let capabilities = try? await facts.capabilities(of: grant), tool.listingGate(capabilities) {
+                offering.append(grant)
+            }
+        }
+        return offering
     }
 }

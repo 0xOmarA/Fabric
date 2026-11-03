@@ -70,19 +70,24 @@ struct CatalogRuleTests {
             ])
     }
 
-    /// A domain failure code two tools declare through one failure type builds; the same code with another
-    /// registration is refused, naming the second tool and the code.
-    @Test func domainCodesAreSharedOnlyThroughOneRegistration() throws {
+    /// A domain failure code two tools declare through one failure type builds; the same code declared by another
+    /// type is refused naming the second tool and the code, even when that type's registration is identical, and so is
+    /// one type giving the code to two of its cases (5.8, AA-T8).
+    @Test func domainCodesAreSharedOnlyThroughOneFailureType() throws {
         // Arrange
         let entries: [[AccessCatalogEntry]] = [
             [.tool(PinningTool.self), .tool(OtherPinningTool.self)], [.tool(PinningTool.self), .tool(ClashingPinningTool.self)],
+            [.tool(DoublePinningTool.self)],
         ]
 
         // Act
         let failures = entries.map(Self.failure(building:))
 
         // Assert
-        #expect(failures == [nil, .domainCodeConflict("clashing_pinning_tool", "already_pinned")])
+        #expect(
+            failures == [
+                nil, .domainCodeConflict("clashing_pinning_tool", "already_pinned"), .domainCodeConflict("double_pinning_tool", "already_pinned"),
+            ])
     }
 }
 
@@ -476,14 +481,47 @@ private enum PinFailure: ToolDomainFailure {
     }
 }
 
-/// `already_pinned` with another text.
+/// `already_pinned` declared by a second type, with a registration identical to `PinFailure`'s.
 private enum ClashingPinFailure: ToolDomainFailure {
     /// The message is pinned already.
     case alreadyPinned
 
-    /// A registration that differs from `PinFailure`'s in its text.
+    /// The same code, flag and sentence as `PinFailure`'s.
     var registration: DomainFailureRegistration {
-        DomainFailureRegistration(code: "already_pinned", retryable: false, template: "Pinned before.")
+        DomainFailureRegistration(code: "already_pinned", retryable: false, template: "The message is pinned already.")
+    }
+}
+
+/// One type giving `already_pinned` to two cases.
+private enum DoublePinFailure: ToolDomainFailure {
+    /// The message is pinned already.
+    case alreadyPinned
+    /// The message was pinned by someone else.
+    case pinnedByOthers
+
+    /// Both cases' registrations carry one code.
+    var registration: DomainFailureRegistration {
+        switch self {
+        case .alreadyPinned: DomainFailureRegistration(code: "already_pinned", retryable: false, template: "The message is pinned already.")
+        case .pinnedByOthers: DomainFailureRegistration(code: "already_pinned", retryable: false, template: "Someone else pinned it.")
+        }
+    }
+}
+
+/// A tool declaring `DoublePinFailure`.
+private enum DoublePinningTool: QueryTool {
+    typealias Input = NoArguments.Input
+    typealias Output = NoArguments.Output
+    typealias Failure = DoublePinFailure
+    static let name: ToolName = "double_pinning_tool"
+    static let title: StaticString = "Double Pinning"
+    static let description: ToolDescription = "Gives one code two sentences."
+    static let scope = ScopeRule<Input>.read
+    static let effect = ToolEffect.reads
+
+    /// Never runs.
+    static func run(_ input: Input, _ context: QueryContext) async throws(ToolError) -> Output {
+        Output(accounts: 0)
     }
 }
 

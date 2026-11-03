@@ -14,7 +14,7 @@ package struct AccessCatalog: Sendable {
     package init(entries: [AccessCatalogEntry]) throws(CatalogFailure) {
         var byName: [ToolName: AnyAccessTool] = [:]
         var tools: [AnyAccessTool] = []
-        var domainCodes: [String: DomainFailureRegistration] = [:]
+        var domainCodes: [String: ObjectIdentifier] = [:]
         for entry in entries {
             switch entry {
             case .tool(let tool):
@@ -25,11 +25,14 @@ package struct AccessCatalog: Sendable {
                 guard byName[tool.descriptor.name] == nil else {
                     throw .duplicateName(tool.descriptor.name)
                 }
-                for failure in tool.descriptor.domainFailures {
-                    if let earlier = domainCodes[failure.code.rawValue], earlier != failure {
+                // One code, one declaring type: a second type with the same code conflicts even when its
+                // registration is identical, since the two could drift apart later (5.8).
+                let declaration = tool.descriptor.domainFailures
+                for failure in declaration.registrations {
+                    if let earlier = domainCodes[failure.code.rawValue], earlier != declaration.type {
                         throw .domainCodeConflict(tool.descriptor.name, failure.code.rawValue)
                     }
-                    domainCodes[failure.code.rawValue] = failure
+                    domainCodes[failure.code.rawValue] = declaration.type
                 }
                 byName[tool.descriptor.name] = tool
                 tools.append(tool)
@@ -112,9 +115,14 @@ package struct AccessCatalog: Sendable {
         guard tool.baseScope == .read else {
             throw .queryAboveRead(tool.name)
         }
-        for failure in tool.domainFailures {
+        var codes: Set<String> = []
+        for failure in tool.domainFailures.registrations {
             guard FieldName.isValid(failure.code.rawValue), !ToolError.commonCodes.contains(failure.code.rawValue) else {
                 throw .invalidDomainCode(tool.name, failure.code.rawValue)
+            }
+            // Two cases of one type with one code would give a code two sentences.
+            guard codes.insert(failure.code.rawValue).inserted else {
+                throw .domainCodeConflict(tool.name, failure.code.rawValue)
             }
         }
     }
@@ -184,7 +192,7 @@ package enum CatalogFailure: Error, Sendable, Hashable {
     case queryAboveRead(ToolName)
     /// A domain failure's code is not snake_case or is a common code.
     case invalidDomainCode(ToolName, String)
-    /// Two tools declare one code with different registrations.
+    /// Two failure types, or two cases of one type, declare one code.
     case domainCodeConflict(ToolName, String)
     /// More than one account field.
     case accountFields(ToolName)

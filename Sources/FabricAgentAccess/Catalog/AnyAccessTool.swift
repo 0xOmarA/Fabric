@@ -48,7 +48,7 @@ package struct AnyAccessTool: Sendable {
             raises: raises, actionClass: Tool.actionClass, alsoActsIn: Tool.alsoActsIn, effect: Tool.effect, rate: Tool.rate,
             latency: Tool.latency, deadline: Tool.deadline, accountGates: Tool.gate.accountGates, roomGates: roomGates,
             inputSchema: Tool.Input.schema.value, outputSchema: Tool.Output.schema.value, inputFields: shape.fields,
-            domainFailures: Tool.Failure.allCases.map(\.registration), hints: hints)
+            domainFailures: DomainFailureDeclaration(Tool.Failure.self), hints: hints)
         declarationFailure = failure
         listingGate = { capabilities in Tool.gate.holdsForListing { $0.verdict(capabilities) } }
         invoke = { invocation in await QueryPipeline.run(Tool.self, invocation) }
@@ -61,12 +61,27 @@ package struct ToolInvocation: Sendable {
     let arguments: JSONView?
     /// The approved client.
     let client: ApprovedClient
-    /// The grants that offer this tool (scope, classes and account gate held), in account order.
-    let offering: [AccessGrant]
+    /// The grants step 3 passed and the subset the tool is offered on.
+    let grants: CallGrants
     /// Where gate facts are read.
     let facts: any AccountFactsSource
     /// The request's progress reporter.
     let progress: ProgressReporter?
+}
+
+/// The grants a call may act under once step 3 passed (agent access 5.6, 5.9), in account order.
+struct CallGrants: Sendable {
+    /// The grants holding the tool's base scope and classes: never empty, since step 3 refused the call otherwise.
+    let holding: [AccessGrant]
+    /// The subset of `holding` whose account-level gate holds as listing reads it: the accounts the listing names.
+    let offering: [AccessGrant]
+
+    /// The grants a call that names no account chooses among: the offering grants, or every holding grant when the
+    /// tool is offered on none of them, so the call reaches step 9 and is refused with the fact that keeps it off
+    /// the listing rather than an account error naming no account.
+    var unnamedChoices: [AccessGrant] {
+        offering.isEmpty ? holding : offering
+    }
 }
 
 /// Where the dispatcher reads the facts its gates need (agent access 5.6, 4.10): an account's capabilities and a

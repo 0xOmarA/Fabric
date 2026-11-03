@@ -32,12 +32,25 @@ struct FixedGrants: GrantDirectory {
     }
 }
 
-/// Gate facts fixed by the test: capabilities per account and capabilities per room ID; an unknown room is not found.
+/// Gate facts fixed by the test: capabilities per account and capabilities per room ID, either the same for every
+/// account or what one account's resolver sees; an unknown room is not found.
 struct FixedFacts: AccountFactsSource {
     /// Capabilities by account.
     let accounts: [AccountKey: AccountCapabilities]
-    /// Capabilities by room.
+    /// Capabilities by room, for an account with no entry in `roomsByAccount`.
     let rooms: [RoomId: RoomCapabilities]
+    /// The rooms one account's resolver sees, which replace `rooms` for that account.
+    let roomsByAccount: [AccountKey: [RoomId: RoomCapabilities]]
+
+    /// Facts with `rooms` seen alike by every account unless `roomsByAccount` gives the account its own.
+    init(
+        accounts: [AccountKey: AccountCapabilities], rooms: [RoomId: RoomCapabilities],
+        roomsByAccount: [AccountKey: [RoomId: RoomCapabilities]] = [:]
+    ) {
+        self.accounts = accounts
+        self.rooms = rooms
+        self.roomsByAccount = roomsByAccount
+    }
 
     /// The account's capabilities, or `account_unavailable(storage)` for an account the test did not give.
     func capabilities(of grant: AccessGrant) async throws(ToolError) -> AccountCapabilities {
@@ -47,9 +60,9 @@ struct FixedFacts: AccountFactsSource {
         return capabilities
     }
 
-    /// The room a room ID names; an alias or an unknown ID is not found.
+    /// The room a room ID names as `grant`'s account sees it; an alias or an unknown ID is not found.
     func room(_ reference: ConversationRef, under grant: AccessGrant) async throws(ToolError) -> GatedRoom {
-        guard case .room(let room) = reference, let capabilities = rooms[room] else {
+        guard case .room(let room) = reference, let capabilities = (roomsByAccount[grant.account] ?? rooms)[room] else {
             throw .conversationNotFound
         }
         return GatedRoom(room: room, capabilities: capabilities)

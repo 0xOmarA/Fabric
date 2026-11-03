@@ -86,4 +86,34 @@ struct ToolErrorTests {
         // Assert
         #expect(reference.text == "0012abcd")
     }
+
+    /// A domain failure's sentence fills its slots with the thrown values only: the message starts with its code, the
+    /// account, number and fact appear where the template put them, and the retryable flag reaches the error object.
+    /// A throw that leaves a slot unfilled answers `internal_fault`, never a sentence with a hole.
+    @Test func domainFailureFillsEverySlotOrIsAnInternalFault() throws {
+        // Arrange
+        let values = FailureValues(account: AccountRef(try UserId("@alice:example.org")), number: 3, fact: GateFact(text: "spec:v1.16"))
+        let partial = FailureValues(account: AccountRef(try UserId("@alice:example.org")))
+
+        // Act
+        let filled = ToolError.domain(DeviceFailure.tooManyDevices, filling: values)
+        let unfilled = ToolError.domain(DeviceFailure.tooManyDevices, filling: partial)
+
+        // Assert
+        #expect(filled.message == "too_many_devices: @alice:example.org has 3 devices over the limit (spec:v1.16).")
+        #expect(filled.errorObject == ["code": "too_many_devices", "retryable": true])
+        #expect(unfilled.code == "internal_fault")
+    }
+}
+
+/// A domain failure whose sentence uses every slot.
+private enum DeviceFailure: ToolDomainFailure {
+    /// The account has too many devices.
+    case tooManyDevices
+
+    /// A retryable registration with an account, a number and a fact.
+    var registration: DomainFailureRegistration {
+        DomainFailureRegistration(
+            code: "too_many_devices", retryable: true, template: "\(.account) has \(.number) devices over the limit (\(.fact)).")
+    }
 }

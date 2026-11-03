@@ -20,7 +20,30 @@ struct DispatchTests {
             NameLength.self
             GatedRoomRead.self
             NoArguments.self
+            DisplayNameAccounts.self
+            CheckedAccounts.self
         }
+    }
+
+    /// Capabilities of a server that manages display names, so the display-name gate fails there.
+    private static let managed = AccessWorld.member(
+        ServerCapabilities(profileFields: ProfileFieldsCapability(enabled: true, disallowed: ["displayname"])))
+
+    /// Grants of `scope` and `workScope` on alice's two accounts, the facts of each account, and rooms seen alike by
+    /// both unless `roomsByAccount` says otherwise.
+    private static func twoAccounts(
+        scope: AccessScope = .read, workScope: AccessScope = .read, work: AccountCapabilities = AccessWorld.member(),
+        main: AccountCapabilities = AccessWorld.member(), roomsByAccount: [AccountKey: [RoomId: RoomCapabilities]] = [:]
+    ) throws -> AccessServer {
+        AccessWorld.server(
+            try catalog(),
+            standing: AccessWorld.approved([
+                AccessWorld.grant(AccessWorld.alice, key: AccessWorld.aliceKey, scope: scope),
+                AccessWorld.grant(AccessWorld.aliceWork, key: AccessWorld.aliceWorkKey, scope: workScope),
+            ]),
+            facts: FixedFacts(
+                accounts: [AccessWorld.aliceKey: main, AccessWorld.aliceWorkKey: work],
+                rooms: [AccessWorld.room: try AccessWorld.joined(levels: aliceAdmin)], roomsByAccount: roomsByAccount))
     }
 
     /// One Read and Send grant on alice's first account, whose server lets her set her display name and where she has
@@ -33,17 +56,6 @@ struct DispatchTests {
 
     /// Power levels that make alice an admin (an empty content leaves her at 0 under `state_default` 50).
     private static let aliceAdmin = #"{"users":{"@alice:example.org":100}}"#
-
-    /// Both of alice's accounts, Read Only.
-    private static func twoAccounts() throws -> AccessServer {
-        AccessWorld.server(
-            try catalog(),
-            standing: AccessWorld.approved([
-                AccessWorld.grant(AccessWorld.alice, key: AccessWorld.aliceKey, scope: .read),
-                AccessWorld.grant(AccessWorld.aliceWork, key: AccessWorld.aliceWorkKey, scope: .read),
-            ]),
-            facts: FixedFacts(accounts: [AccessWorld.aliceKey: AccessWorld.member(), AccessWorld.aliceWorkKey: AccessWorld.member()], rooms: [:]))
-    }
 
     /// A name no tool has is a JSON-RPC `-32602`, never a tool result.
     @Test func unknownToolNameIsAnInvalidParamsFault() async throws {
@@ -281,5 +293,111 @@ struct DispatchTests {
         #expect(elsewhere.body?.status == .success)
         #expect(finished.allSatisfy { $0.body?.status == .success })
         #expect(after.body?.status == .success)
+    }
+
+    /// Where the work server manages display names, the listing offers `gated_room_read` on alice's first account
+    /// only, with `account` optional; a call that leaves `account` out, as that schema allows, runs there instead of
+    /// asking to choose, and a call naming the work account is refused with the fact that kept it off the listing.
+    @Test func omittedAccountResolvesToTheOnlyAccountTheListingOffers() async throws {
+        // Arrange
+        let server = try Self.twoAccounts(work: Self.managed)
+
+        // Act
+        let listing = try await server.listTools(for: AccessWorld.peer(), page: ListPage(cursor: nil))
+        let unnamed = await server.callTool(
+            try AccessWorld.call("gated_room_read", #"{"conversation":"!design:example.org"}"#), for: AccessWorld.peer())
+        let work = await server.callTool(
+            try AccessWorld.call("gated_room_read", #"{"conversation":"!design:example.org","account":"@alice:work.example.org"}"#),
+            for: AccessWorld.peer())
+
+        // Assert
+        let gated = listing.tools.first { $0.name == "gated_room_read" }
+        guard case .object(let schema)? = gated?.inputSchema, case .object(let properties)? = schema["properties"],
+            case .object(let account)? = properties["account"]
+        else {
+            Issue.record("gated_room_read is not listed with an account property")
+            return
+        }
+        #expect(account["enum"] == ["@alice:example.org"])
+        #expect(unnamed.body?.structured == ["room": "!design:example.org"])
+        #expect(work.errorCode == "not_supported")
+        #expect(work.errorMember("fact") == .string("capability:m.profile_fields"))
+    }
+
+    /// A tool with no account field acts under the accounts that offer it: with the work server managing display
+    /// names, only alice's first account; when neither offers it, the call is refused with the fact rather than run.
+    @Test func toolWithoutAnAccountFieldActsOnlyUnderTheAccountsThatOfferIt() async throws {
+        // Arrange
+        let oneOffers = try Self.twoAccounts(work: Self.managed)
+        let noneOffers = try Self.twoAccounts(work: Self.managed, main: Self.managed)
+        let call = try AccessWorld.call("display_name_accounts", "{}")
+
+        // Act
+        let narrowed = await oneOffers.callTool(call, for: AccessWorld.peer())
+        let refused = await noneOffers.callTool(call, for: AccessWorld.peer())
+
+        // Assert
+        #expect(narrowed.body?.structured == ["accounts": ["@alice:example.org"]])
+        #expect(refused.errorCode == "not_supported")
+        #expect(refused.errorMember("fact") == .string("capability:m.profile_fields"))
+    }
+
+    /// An account gate that applies only to some input is checked under every account a tool with no account field
+    /// acts under: listing offers `checked_accounts` on both accounts, and with `checked` true the work account's
+    /// managed display names refuse the call, though alice's first account comes first and allows it.
+    @Test func conditionalAccountGateHoldsUnderEveryAccountTheCallActsUnder() async throws {
+        // Arrange
+        let server = try Self.twoAccounts(work: Self.managed)
+
+        // Act
+        let unchecked = await server.callTool(try AccessWorld.call("checked_accounts", #"{"checked":false}"#), for: AccessWorld.peer())
+        let checked = await server.callTool(try AccessWorld.call("checked_accounts", #"{"checked":true}"#), for: AccessWorld.peer())
+
+        // Assert
+        #expect(unchecked.body?.structured == ["accounts": ["@alice:example.org", "@alice:work.example.org"]])
+        #expect(checked.errorCode == "not_supported")
+        #expect(checked.errorMember("fact") == .string("capability:m.profile_fields"))
+    }
+
+    /// A raising argument is decided on the grant of the account the call names: with alice's first account Read Only
+    /// and the work account Read and Send, `mark_as_read` naming the first is `scope_insufficient` although the other
+    /// grant holds the raised scope, and naming the work account runs.
+    @Test func raisingArgumentIsDecidedOnTheNamedAccountsGrant() async throws {
+        // Arrange
+        let server = try Self.twoAccounts(scope: .read, workScope: .readAndSend)
+        let call = { (account: String) throws in
+            try AccessWorld.call(
+                "gated_room_read", #"{"conversation":"!design:example.org","mark_as_read":true,"account":"\#(account)"}"#)
+        }
+
+        // Act
+        let readOnly = await server.callTool(try call("@alice:example.org"), for: AccessWorld.peer())
+        let readAndSend = await server.callTool(try call("@alice:work.example.org"), for: AccessWorld.peer())
+
+        // Assert
+        #expect(readOnly.errorCode == "scope_insufficient")
+        #expect(readAndSend.body?.structured == ["room": "!design:example.org"])
+    }
+
+    /// A room gate reads the room through the named account's resolver: in the same room alice's first account may
+    /// rename it and the work account, at power 0 where renaming needs 50, may not.
+    @Test func roomGateReadsTheRoomThroughTheNamedAccountsResolver() async throws {
+        // Arrange
+        let server = try Self.twoAccounts(roomsByAccount: [
+            AccessWorld.aliceKey: [AccessWorld.room: try AccessWorld.joined(levels: Self.aliceAdmin)],
+            AccessWorld.aliceWorkKey: [AccessWorld.room: try AccessWorld.joined(levels: #"{"events":{"m.room.name":50}}"#)],
+        ])
+        let call = { (account: String) throws in
+            try AccessWorld.call("gated_room_read", #"{"conversation":"!design:example.org","account":"\#(account)"}"#)
+        }
+
+        // Act
+        let main = await server.callTool(try call("@alice:example.org"), for: AccessWorld.peer())
+        let work = await server.callTool(try call("@alice:work.example.org"), for: AccessWorld.peer())
+
+        // Assert
+        #expect(main.body?.structured == ["room": "!design:example.org"])
+        #expect(work.errorCode == "not_permitted_in_conversation")
+        #expect(work.errorMember("fact") == .string("power:m.room.name:50/0"))
     }
 }

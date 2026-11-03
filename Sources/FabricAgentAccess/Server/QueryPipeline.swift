@@ -37,7 +37,7 @@ enum QueryPipeline {
             throw .scopeInsufficient(raise.scope)
         }
         // Step 8: the account.
-        let accounts = try resolveAccount(Tool.self, arguments: arguments, offering: invocation.offering)
+        let accounts = try resolveAccount(Tool.self, arguments: arguments, grants: invocation.grants)
         for raise in raises {
             // The catalog refuses a raising rule on a tool with no account field, so a raise always has one grant.
             guard case .one(let grant) = accounts else {
@@ -47,8 +47,8 @@ enum QueryPipeline {
                 throw .scopeInsufficient(raise.scope)
             }
         }
-        // Steps 9 and 10: the gates that apply to this input, for the resolved account (an account gate also for each
-        // offering one).
+        // Steps 9 and 10: the gates that apply to this input, for the resolved account (an account gate for every
+        // account the call acts under).
         var rooms: [FieldName: GatedRoom] = [:]
         for gate in Tool.gate.applying(to: input) {
             try await check(gate, input: input, accounts: accounts, facts: invocation.facts, rooms: &rooms)
@@ -56,7 +56,7 @@ enum QueryPipeline {
         // Step 13: the body.
         let context = QueryContext(
             client: invocation.client, resolved: accounts.resolved.map(AccountReads.init(grant:)),
-            accounts: invocation.offering.map(AccountReads.init(grant:)), gatedRooms: rooms, budget: .full,
+            accounts: accounts.grants.map(AccountReads.init(grant:)), gatedRooms: rooms, budget: .full,
             progress: CallProgress(reporter: invocation.progress))
         let output = try await Tool.run(input, context)
         // Step 15: encode within the budget.
@@ -73,34 +73,37 @@ enum QueryPipeline {
         grant.scope >= raise.scope && grant.admitsWithoutStep(raise.actionClass)
     }
 
-    /// Step 8: the grants the call acts under. With an `account` argument, the offering grant of that user or
-    /// `account_not_found`; without one, the only offering grant, `account_required` with the choices when there are
-    /// several, `account_not_found` when there is none. A tool with no account field acts under its only grant, or
-    /// under every offering grant.
+    /// Step 8: the grants the call acts under. With an `account` argument, the holding grant of that user (whose
+    /// account gate step 9 then checks, so a granted account whose server refuses answers that fact) or
+    /// `account_not_found`; without one, the only unnamed choice, or `account_required` listing the choices when there
+    /// are several. The choices are the accounts the listing names (5.6), so a schema that let `account` be left out
+    /// never leads to `account_required`. A tool with no account field acts under its only choice, or every choice.
     private static func resolveAccount<Tool: QueryTool>(
-        _ tool: Tool.Type, arguments: JSONView, offering: [AccessGrant]
+        _ tool: Tool.Type, arguments: JSONView, grants: CallGrants
     ) throws(ToolError) -> CallAccounts {
+        let choices = grants.unnamedChoices
         let hasAccountField = Tool.Input.shape.fields.contains { $0.name.rawValue == "account" }
         guard hasAccountField else {
-            guard offering.count == 1, let only = offering.first else {
-                return .every(offering)
+            guard choices.count == 1, let only = choices.first else {
+                return .every(choices)
             }
             return .one(only)
         }
         if let named = arguments["account"], !named.isNull {
-            guard let reference = try? AccountRef(schemaJSON: named), let grant = offering.first(where: { $0.user == reference.user }) else {
+            guard let reference = try? AccountRef(schemaJSON: named), let grant = grants.holding.first(where: { $0.user == reference.user })
+            else {
                 throw .accountNotFound
             }
             return .one(grant)
         }
-        switch offering.count {
+        switch choices.count {
         case 0: throw .accountNotFound
         case 1:
-            guard let only = offering.first else {
+            guard let only = choices.first else {
                 throw .accountNotFound
             }
             return .one(only)
-        default: throw .accountRequired(offering.map { AccountRef($0.user) })
+        default: throw .accountRequired(choices.map { AccountRef($0.user) })
         }
     }
 
@@ -140,13 +143,13 @@ enum QueryPipeline {
     }
 }
 
-/// The grants a call acts under once step 8 ran: one resolved grant, or every offering grant for a tool with no
+/// The grants a call acts under once step 8 ran: one resolved grant, or every unnamed choice for a tool with no
 /// account field and several accounts. Only `.one` can carry a room gate or a raising rule, so neither is ever decided
 /// on one account's facts for another.
 private enum CallAccounts {
     /// The grant the account argument named, or the only offering grant.
     case one(AccessGrant)
-    /// Every offering grant, for a tool with no account field.
+    /// Every unnamed choice, for a tool with no account field.
     case every([AccessGrant])
 
     /// The resolved grant, when there is one.

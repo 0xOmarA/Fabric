@@ -39,8 +39,8 @@ package struct AccessToolDescriptor: Sendable, Hashable {
     package let outputSchema: JSONValue
     /// The fields of the input, for argument synthesis and the account field's narrowing.
     package let inputFields: [FieldDescriptor]
-    /// Codes beyond the common set: its domain failures.
-    package let domainFailures: [DomainFailureRegistration]
+    /// Codes beyond the common set: its domain failures and the type declaring them.
+    package let domainFailures: DomainFailureDeclaration
     /// The MCP hints.
     package let hints: ToolHints
 
