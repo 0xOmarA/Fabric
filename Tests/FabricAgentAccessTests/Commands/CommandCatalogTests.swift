@@ -31,9 +31,10 @@ struct CommandCatalogTests {
         let paged = try #require(catalog.tool(named: "number_pages")?.descriptor)
 
         // Assert
-        #expect(command.frameworkFields.map(\.name.rawValue) == ["client_request_id", "wait_seconds"])
+        #expect(command.frameworkFields.map(\.name.rawValue) == ["client_request_id", "wait_seconds", "confirmation"])
         #expect(paged.frameworkFields.map(\.name.rawValue) == ["cursor", "limit"])
         #expect(Self.properties(command.inputSchema).contains("client_request_id"))
+        #expect(Self.properties(command.inputSchema).contains("confirmation"))
         #expect(Self.properties(paged.inputSchema).contains("cursor"))
         #expect(command.inputFields.map(\.name.rawValue) == ["account", "plan", "label"])
     }

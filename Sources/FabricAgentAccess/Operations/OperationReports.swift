@@ -9,7 +9,7 @@ package import FabricWork
 /// |--------|--------|
 /// | `queued` | `queued` |
 /// | `running` | `running`, with `progress` when the kind measures it |
-/// | `waiting(reason)` | `waiting` with the reason |
+/// | `waiting(reason)` | `waiting` with the reason; `for_you_in_fabric` (a Fabric-side step) also `needs_you_in_fabric: true` |
 /// | `needsUser(reason)` | `waiting` with the reason and `needs_you_in_fabric: true`: a complete answer with its handle |
 /// | `succeeded(success)` | `succeeded` with the tool's `outcome(of:)` over the success |
 /// | `failed(.terminal(.cancelled))`, `cancelled` | `cancelled` |
@@ -32,7 +32,7 @@ package enum OperationReports {
         case .waiting(let reason):
             return OperationReport(
                 operation: handle, tool: tool, state: .waiting, alreadyDone: nil, outcome: nil, failure: nil,
-                waiting: OperationCode(reason.rawValue), needsYouInFabric: nil, progress: nil)
+                waiting: OperationCode(reason.rawValue), needsYouInFabric: reason == .forYouInFabric ? true : nil, progress: nil)
         case .needsUser(let reason):
             return OperationReport(
                 operation: handle, tool: tool, state: .waiting, alreadyDone: nil, outcome: nil, failure: nil,

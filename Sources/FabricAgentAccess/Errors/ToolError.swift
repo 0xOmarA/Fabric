@@ -6,9 +6,9 @@ internal import os
 
 /// Every way a call can fail, as the client sees it (agent access 10.2). Text is Fabric's own, filled only with the
 /// user's own identifiers, numbers and gate facts: never user text, another person's or server's identifier, an alias,
-/// homeserver error text or `String(describing:)` of an error. The cases of mechanisms not built yet (confirmations,
-/// files, request codes) join with their mechanisms; adding a case does not compile until `code`, `retryable`, the
-/// text table and the read mapping name it.
+/// homeserver error text or `String(describing:)` of an error. The cases of mechanisms not built yet (request codes)
+/// join with their mechanisms; adding a case does not compile until `code`, `retryable`, the text table and the read
+/// mapping name it.
 package enum ToolError: Error, Sendable, Hashable {
     /// `invalid_argument`: the JSON Pointer path and the rule.
     case invalidArgument(SchemaFault)
@@ -66,6 +66,19 @@ package enum ToolError: Error, Sendable, Hashable {
     case requestIdConflict
     /// `not_cancellable`: the operation's kind has no cancel rule and it is already past the inbox (7.3).
     case notCancellable
+    /// `confirmation_required`: the client cannot be asked in-band; Fabric's prompt and a single-use token the model
+    /// passes back as `confirmation` (4.7).
+    case confirmationRequired(ConfirmationRequest)
+    /// `confirmation_declined`: the confirmation was declined; nothing was done.
+    case confirmationDeclined
+    /// `too_large`: the file is over the limit, in bytes (7.7).
+    case tooLarge(bytes: Int64)
+    /// `file_not_allowed`: the path is in a refused location; the rule is named, never the path (7.7).
+    case fileNotAllowed(FileLocationRule)
+    /// `file_unreadable`: the bridge could not read the file, with its closed reason (7.7).
+    case fileUnreadable(FileReadRefusal)
+    /// `file_not_prepared`: the file could not be prepared for sending (7.7).
+    case fileNotPrepared(PreparationRefusal)
     /// `result_too_large`.
     case resultTooLarge
     /// `fabric_restarted`: retryable; written by the bridge.
@@ -106,6 +119,12 @@ package enum ToolError: Error, Sendable, Hashable {
         case .serverRefused: "server_refused"
         case .requestIdConflict: "request_id_conflict"
         case .notCancellable: "not_cancellable"
+        case .confirmationRequired: "confirmation_required"
+        case .confirmationDeclined: "confirmation_declined"
+        case .tooLarge: "too_large"
+        case .fileNotAllowed: "file_not_allowed"
+        case .fileUnreadable: "file_unreadable"
+        case .fileNotPrepared: "file_not_prepared"
         case .resultTooLarge: "result_too_large"
         case .fabricRestarted: "fabric_restarted"
         case .internalFault: "internal_fault"
@@ -117,12 +136,13 @@ package enum ToolError: Error, Sendable, Hashable {
     package var retryable: Bool {
         switch self {
         case .accountUnavailable, .factsUnknown, .rateLimited, .busy, .tooManyWaits, .waitingForOwner, .serverUnreachable,
-            .fabricRestarted, .clientNotApproved:
+            .fabricRestarted, .clientNotApproved, .confirmationRequired, .fileUnreadable(.changed), .fileUnreadable(.clientGone):
             true
         case .invalidArgument, .accountRequired, .accountNotFound, .conversationNotFound, .notInConversation, .eventNotFound,
             .personNotFound, .noPendingInvite, .operationNotFound, .notSupported, .needsFullAccount, .notPermittedInConversation,
             .scopeInsufficient, .clientDenied, .clientUnidentifiable, .cursorInvalid, .cursorExpired, .resultTooLarge, .internalFault,
-            .serverRefused, .requestIdConflict, .notCancellable:
+            .serverRefused, .requestIdConflict, .notCancellable, .confirmationDeclined, .tooLarge, .fileNotAllowed, .fileNotPrepared,
+            .fileUnreadable(.notFound), .fileUnreadable(.notPermitted), .fileUnreadable(.notRegular):
             false
         case .domain(let failure):
             failure.registration.retryable
@@ -153,6 +173,71 @@ package enum ToolError: Error, Sendable, Hashable {
         let seconds = parts.attoseconds > 0 ? parts.seconds.addingReportingOverflow(1).partialValue : parts.seconds
         return max(seconds, 1)
     }
+}
+
+/// A confirmation the model must pass back (agent access 4.7): the body asks with Fabric's prompt; the framework
+/// answers with the prompt and a sealed single-use token once it found the request cannot be asked in-band.
+package enum ConfirmationRequest: Sendable, Hashable {
+    /// The body asked; only the dispatcher sees this form, and turns it into a route's answer.
+    case asked(ConfirmationPrompt)
+    /// The token fallback's answer: the prompt and the token for `confirmation`.
+    case issued(ConfirmationPrompt, token: SealedToken)
+
+    /// The prompt.
+    package var prompt: ConfirmationPrompt {
+        switch self {
+        case .asked(let prompt), .issued(let prompt, _): prompt
+        }
+    }
+}
+
+/// A question a command body asks the user through the client (agent access 4.7): a key the answer comes back under and
+/// Fabric's own sentence. Both are literals from the tool's file, so a prompt never carries another person's text.
+package struct ConfirmationPrompt: Sendable, Hashable {
+    /// The key: `[a-z][a-z0-9_]*`, unique within one call.
+    package let key: String
+    /// Fabric's sentence.
+    package let text: String
+
+    /// A prompt from literals in the tool's file.
+    package init(key: StaticString, text: StaticString) {
+        self.key = key.description
+        self.text = text.description
+    }
+}
+
+/// Which refused location a path is in (agent access 7.7, `FileReadPolicy`).
+package enum FileLocationRule: String, Sendable, Hashable, CaseIterable {
+    /// A component starts with `.`.
+    case hidden
+    /// Under `~/Library`, a `Library` directly below `Users/<name>`, or a `Backups.backupdb` component.
+    case library
+    /// Under Fabric's data root.
+    case fabricData
+    /// Outside the home folder and `/Volumes/`, or on the boot volume outside the home folder.
+    case outsideHome
+}
+
+/// Why the bridge could not read a file (agent access 3.2, 7.7).
+package enum FileReadRefusal: String, Sendable, Hashable, CaseIterable {
+    /// Nothing at the path.
+    case notFound
+    /// The client's own rights do not allow it.
+    case notPermitted
+    /// Not a regular file.
+    case notRegular
+    /// The file changed after the user allowed it.
+    case changed
+    /// The client went away during the transfer.
+    case clientGone
+}
+
+/// Why a read file could not be prepared (agent access 7.7).
+package enum PreparationRefusal: String, Sendable, Hashable, CaseIterable {
+    /// The image's location could be removed only by re-encoding above the agent's limit.
+    case locationNotRemovable
+    /// The image could not be read.
+    case unreadableImage
 }
 
 /// Why an account's data cannot be read now (10.3).

@@ -39,11 +39,13 @@ package struct CommandGateway: Sendable {
     let time: TimeSource
     /// The kinds' cancel values.
     let cancels: CancelValues
+    /// The Fabric-side steps (4.7).
+    let steps: StepServices
 
     /// A gateway.
     package init(
         operations: any OperationsSource, index: any OperationIndex, keys: any AccessKeySource, limiter: AccessRateLimiter, time: TimeSource,
-        cancels: CancelValues
+        cancels: CancelValues, steps: StepServices
     ) {
         self.operations = operations
         self.index = index
@@ -51,6 +53,7 @@ package struct CommandGateway: Sendable {
         self.limiter = limiter
         self.time = time
         self.cancels = cancels
+        self.steps = steps
     }
 
     /// Step 14 for a `.submit` plan, up to the submission: checks, names, records and submits `prepared`, answering the
@@ -158,9 +161,15 @@ package struct CommandGateway: Sendable {
         return id
     }
 
-    /// The cancel route (4.2 rule 5, 7.3): no class check and no step. The operation must be the caller's own.
+    /// The cancel route (4.2 rule 5, 7.3): no class check and no step. The operation must be the caller's own. An
+    /// operation still waiting for its Fabric-side step has its step withdrawn, so a later Allow submits nothing.
     func cancel(_ id: CommandID, account key: AccountKey, client: ClientKey, tool: ToolName) async throws(ToolError) -> OperationRecord {
         let account = try await operations.operations(for: key)
+        if case .unknown = try await lookup(id, on: account), try await withdrawStep(id, client: client),
+            let withdrawn = try await stepOperation(id, on: account), withdrawn.belongs(to: client)
+        {
+            return withdrawn
+        }
         guard case .found(let record) = try await lookup(id, on: account), record.belongs(to: client) else {
             throw .operationNotFound
         }
@@ -175,7 +184,7 @@ package struct CommandGateway: Sendable {
             let withdrawal = WithdrawCommand(target: id)
             cancelValue = PreparedCommand(
                 kind: WithdrawCommand.kind, payloadVersion: version, lane: .independent, payload: withdrawal.jsonValue(),
-                actionClass: withdrawal.actionClass, submission: WithdrawCommand.submission)
+                actionClass: withdrawal.actionClass, submission: WithdrawCommand.submission, consent: .agentSubmits)
         case .running, .waiting, .needsUser:
             guard let payload = record.payload, let value = cancels.cancelValue(of: record.kind, payload: payload) else {
                 throw .notCancellable
@@ -198,10 +207,17 @@ package struct CommandGateway: Sendable {
     /// names, is `operation_not_found`.
     func operation(_ id: CommandID, account key: AccountKey, client: ClientKey) async throws(ToolError) -> OperationRecord {
         let account = try await operations.operations(for: key)
-        guard case .found(let record) = try await lookup(id, on: account), record.belongs(to: client) else {
+        switch try await lookup(id, on: account) {
+        case .found(let record) where record.belongs(to: client):
+            return record
+        case .found:
             throw .operationNotFound
+        case .unknown:
+            guard let record = try await stepOperation(id, on: account), record.belongs(to: client) else {
+                throw .operationNotFound
+            }
+            return record
         }
-        return record
     }
 
     /// The plan checks of 4.2 rules 1 to 3: the payload's class is the tool's, the grant admits it without a step and
@@ -226,7 +242,7 @@ package struct CommandGateway: Sendable {
 
     /// The class `prepared` acts in: its own, or a sender-dependent class resolved with one store read (an unknown
     /// sender is someone else); a `.cancellation` value is refused outside the cancel route.
-    private func resolvedClass(of prepared: PreparedCommand, under grant: AccessGrant, on account: any AccountOperations) async throws(ToolError) -> ActionClass {
+    func resolvedClass(of prepared: PreparedCommand, under grant: AccessGrant, on account: any AccountOperations) async throws(ToolError) -> ActionClass {
         switch prepared.actionClass {
         case .is(let actionClass):
             return actionClass
@@ -309,7 +325,7 @@ package struct CommandGateway: Sendable {
     }
 
     /// What committed data says about `id`.
-    private func lookup(_ id: CommandID, on account: any AccountOperations) async throws(ToolError) -> OperationLookupResult {
+    func lookup(_ id: CommandID, on account: any AccountOperations) async throws(ToolError) -> OperationLookupResult {
         do {
             return try await account.operation(id)
         } catch {
@@ -333,7 +349,7 @@ package struct CommandGateway: Sendable {
     }
 
     /// A tool's wire name as an origin's tag.
-    private static func tag(_ tool: ToolName) throws(ToolError) -> CommandTag {
+    static func tag(_ tool: ToolName) throws(ToolError) -> CommandTag {
         do {
             return try CommandTag(tool.rawValue)
         } catch {
@@ -342,7 +358,7 @@ package struct CommandGateway: Sendable {
     }
 
     /// A refused payload: a broken declaration, logged as a fault, answered `internal_fault` (4.2 rule 2).
-    private static func refusal(_ what: StaticString) -> ToolError {
+    static func refusal(_ what: StaticString) -> ToolError {
         .internalFault(FaultReference.logged(what))
     }
 }
