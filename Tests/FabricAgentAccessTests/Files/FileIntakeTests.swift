@@ -166,12 +166,13 @@ struct FileIntakeTests {
         await world.finish()
     }
 
-    /// Base64 text over 4 MiB of characters is `too_large` before anything is decoded or charged.
+    /// Base64 text over 4 MiB of characters is `too_large` before anything is decoded or charged: the text past the
+    /// cap is not even valid base64, which a decode would refuse as `invalid_argument`.
     @Test func base64OverItsCapIsTooLargeBeforeDecoding() async throws {
         // Arrange
         let world = CommandWorld()
         let server = try Self.server(world)
-        let text = String(repeating: "A", count: FileInput.maximumBase64Characters + 4)
+        let text = String(repeating: "A", count: FileInput.maximumBase64Characters) + "!!!!"
 
         // Act
         let outcome = await server.callTool(try AccessWorld.call("upload_probe", Self.base64(text)), for: AccessWorld.peer())

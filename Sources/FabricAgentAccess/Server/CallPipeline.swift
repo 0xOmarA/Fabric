@@ -184,7 +184,7 @@ enum CallPipeline {
     private static func takeFiles<Tool: CommandTool>(
         _ tool: Tool.Type, _ call: PreparedCall<Tool.Input, CommandArguments>, _ invocation: ToolInvocation, grant: AccessGrant, wait: Duration
     ) async throws(ToolError) -> FileIntakeResult {
-        let fields = try FileFields.values(in: Tool.Input.shape.encode(call.input), fields: Tool.Input.shape.fields)
+        let fields = try FileFields.values(in: invocation.arguments, fields: Tool.Input.shape.fields)
         guard !fields.isEmpty else {
             return .taken(StagedFiles.none(), step: nil)
         }

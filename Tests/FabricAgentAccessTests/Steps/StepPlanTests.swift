@@ -206,10 +206,12 @@ struct StepPlanTests {
 
         // Act
         try await server.accessChanged()
+        let states = await world.steps.store.all.map(\.state)
         world.steps.answers.answer(try #require(await world.steps.store.all.first).id, .allowed)
         let read = await server.callTool(try AccessWorld.call("get_operation", #"{"operation":"\#(handle)"}"#), for: AccessWorld.peer())
 
         // Assert
+        #expect(states == [.withdrawn])
         #expect(read.state == "cancelled")
         #expect(world.alice.submitted.isEmpty)
         await world.finish()

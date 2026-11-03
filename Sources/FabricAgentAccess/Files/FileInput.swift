@@ -149,18 +149,19 @@ enum FileFields {
         return object["properties"] == properties
     }
 
-    /// The `FileInput` values of `encoded`, the call's decoded input encoded by its shape, for the fields `fields`
-    /// names; an absent optional field has none.
-    static func values(in encoded: JSONValue, fields: [FieldDescriptor]) throws(ToolError) -> [FileField] {
-        guard case .object(let object) = encoded else {
+    /// The `FileInput` values of `arguments`, the call's arguments object, for the fields `fields` names, read straight
+    /// from the parsed request (step 6 already decoded them once), so a large base64 value is never encoded again; an
+    /// absent optional field has none.
+    static func values(in arguments: JSONView?, fields: [FieldDescriptor]) throws(ToolError) -> [FileField] {
+        guard let arguments else {
             return []
         }
         var found: [FileField] = []
         for field in fields where isFileInput(field) {
-            guard let member = object[JSONKey(field.name.rawValue)], member != .null else {
+            guard let member = arguments[JSONKey(field.name.rawValue)], !member.isNull else {
                 continue
             }
-            guard let document = try? JSONDocument.parse(member.encoded()), let input = try? FileInput(schemaJSON: document.root) else {
+            guard let input = try? FileInput(schemaJSON: member) else {
                 throw .internalFault(FaultReference.logged("a decoded FileInput did not decode again"))
             }
             found.append(FileField(name: field.name, input: input))
