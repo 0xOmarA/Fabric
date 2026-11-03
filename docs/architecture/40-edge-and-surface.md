@@ -5002,7 +5002,7 @@ counters; profiles `spec-minimum`, `lazy-everywhere`, `hostile` as
 | `server_error(path, status, body: json|html|empty)` | 500, 502, 503, 504 |
 | `drop_response(path)` | forwards the request, then closes the connection without answering (outcome unknown) |
 | `black_hole(path)` | accepts and never answers, never resets (stale connection after sleep) |
-| `refuse()` | closes the listening socket (connectivity before send); `accept()` listens again on the same port |
+| `refuse()` | closes the listening socket (connectivity before send: a new connection is refused, `-1004`) and keeps the port taken by a socket bound to it and connected to one of the proxy's own, which listens on nothing, so no ephemeral bind of another listener gets the port; `accept()` listens again on that port, then lets the holder go (CR-W13-108) |
 | `freeze()`, `thaw()` | parks every request of the listener, arriving or in flight, before forwarding and before writing its answer, until the thaw (a stopped server without touching a shared one) |
 | `delay(path, seconds)`, `throttle(bytes_per_second)` | slow servers and links (C82, C91) |
 | `truncate(path, at_byte)` | cut a response body |
