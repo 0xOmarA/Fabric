@@ -1435,7 +1435,7 @@ contradict owner decision 17's answer A. So:
 |--------|-------|--------|---------|
 | `access_client` | `registry.sqlite`, new module `agent_access` | app only, compare-and-set (as `device_preference`) | `client_key` (computed by the app from the `ClientCode`), the `ClientCode` fields, display name and icon path copied from the request row whose MAC verified, `state` (`approved`, `denied`), `decided_at`, `generation` |
 | `access_grant` | same module | app only | `client_key`, `account_key`, `generation`, `body`: sealed `{scope, options, consented_classes, granted_at}` with associated data `agent_access|access_grant|body|<client_key><account_key><generation>` (the sealing codec of BB 3.1) |
-| `access_control` | same module | app only | the module's generation; `clear_activity_before` and `forget_all` requests, each with one MAC per account it covers; step answers the app received (`step_id`, answer, MAC). The agent acts on no row whose MAC does not verify (11). |
+| `access_control` | same module | app only | the module's generation; `clear_activity_before` and `forget_all` requests, each with one MAC per account it covers; step answers the app received (`step_id`, answer, MAC; an answer does not move the generation, since it changes no grant, CR-W12-108). The agent acts on no row whose MAC does not verify (11). |
 | `access_request` | `agent.sqlite` | agent | the measured `ClientCode`, host kind, display name, the signer's team name and icon path, declared name, request code, first and last seen, prompt counters, and one MAC per registered account (below); at most 64 rows, oldest last-seen evicted first (12.2) |
 | `access_step` | `agent.sqlite` | agent | Fabric-side steps (4.7): `step_id`, client, account, step kind, the tool and the call's argument digest (so a repeated call joins a pending step), the `CommandID` derived from the step id (so `get_operation` finds a step before its command exists), state (`pending`, `allowed`, `refused`, `withdrawn`, `done`, `expired`, moved only by compare-and-set), the sealed `{step, action, activation token hash}` with associated data `agent|access_step|body|<step_id><client_key><account_key><step kind>`, and the expiry as a `ServerInstant` on the account's homeserver clock (BB Law 14); closed rows past the newest 1,024 are trimmed (CR-W12-107) |
 | `access_catalog` | `agent.sqlite` | agent | the catalog summary the running agent publishes at start, in one transaction: the catalog's digest and build, and per tool its name, title, action classes, whether it takes files and whether it is a command tool; the app reads it for the sheet's sentence, `consentedClasses`, the file option, "New abilities to review" and the activity pane's titles |
@@ -2662,7 +2662,7 @@ tool gets all of them.
 | 2 | Connection measured; client approved; grant generation current and the grant set anchored (4.3); an unapproved call takes the unapproved rate bucket first (12.1) and touches the store at most once per 10 minutes (4.4) | `client_unidentifiable`, `client_not_approved` (request recorded, notice posted, 4.4), `client_denied`, `rate_limited` |
 | 3 | Base scope and consented action class | `scope_insufficient` |
 | 4 | In-flight bound for the connection and the process (12.2) | `busy` (retryable) |
-| 5 | Rate bucket of the tool's class; daily quota | `rate_limited` with `retry_after_seconds` |
+| 5 | Rate bucket of the tool's class; its daily quota is charged with the resolved account at step 14 (12.1) | `rate_limited` with `retry_after_seconds` |
 | 6 | Strip framework arguments; decode `Input` from its shape | `invalid_argument` with the JSON Pointer path and the rule |
 | 7 | Raising scope rules: the raised scope held, and the rule's class admitted without a step and consented to | `scope_insufficient` |
 | 8 | Resolve the account: a named account among the grants step 3 passed; an omitted one among the accounts the listing offers the tool on (5.6), or every grant step 3 passed when it is offered on none; a tool with no account field acts under every such choice, so it may carry no room gate or raising rule (5.8); a raising rule of step 7 is checked again under the one resolved grant | `account_required` with the choices, `account_not_found`, `scope_insufficient` |
@@ -4092,7 +4092,7 @@ The owner's rule: every action an agent takes is recorded in a log the user can 
 | Column | Content |
 |--------|---------|
 | `seq` | integer key |
-| `at`, `hour_bucket` | wall time and its hour, for aggregation |
+| `at`, `hour_bucket` | the account's homeserver time (no local instant is persisted, Law 14) and its hour, for aggregation; none for an account-less row |
 | `client_key` | the measured client (4.1) |
 | `account_key` | the account, or none for an approval event of several accounts |
 | `tool` | the catalog's tool name, never echoed from a request |
@@ -4115,15 +4115,15 @@ The owner's rule: every action an agent takes is recorded in a log the user can 
   pane hides them at once. The log-export request row is the precedent (PN 1.5). A process that edits
   `registry.sqlite` (an in-scope adversary, 0.5) must not be able to make the agent erase the log or reset its quotas,
   so `clear_activity_before` and `forget_all` carry MACs as step answers do: one HMAC per account the request covers,
-  under that account's control key (4.8), over (request kind, request id, time, module generation). The agent acts on a
+  under that account's control key (4.8), over (request kind, request id, the `agent.sqlite` file id the request names and, for a clear, the activity seq below which rows go, module generation; no time, Law 14, CR-W12-108). The agent acts on a
   request only when the MAC of every account it covers verifies, its module generation equals the module's current
   generation, and its request id is not in `access_control_applied` (`agent.sqlite`), where the agent records each id
   in the same transaction that applies it; it treats any other as damaged or spent (a `fault` for a bad MAC, the
   request ignored, "Approvals need review" in Settings for a bad MAC only). The app bumps the module generation with
   every write to the module, approvals included, so a valid `forget_all` saved earlier and written back after the user
   approves apps again names an old generation and erases nothing; and a request applied once is never applied again,
-  also after an agent restart or with `agent.sqlite` recreated, because a recreate starts with the `history_reset` row
-  and the agent then applies only requests whose time is after the recreate. Account-less rows (refusals of unapproved clients, approval events)
+  also after an agent restart or with `agent.sqlite` recreated, because a recreate starts with the `history_reset` row and a new file id,
+  and the agent then applies only requests that name the current file. Account-less rows (refusals of unapproved clients, approval events)
   are cleared only together with a request that verifies for at least one account; with no account registered there
   is nothing sealed to protect and `forget_all` needs no MAC.
 - **Never in the unified log.** `os_log` gets only counts and `.public` codes (13).
@@ -4155,7 +4155,9 @@ operation, and a body that names nothing gets the account as its target.
 
 Token buckets per client, held by `AccessRateLimiter` (actor), refilled lazily from the time of the last take (no
 timer), at most 64 entries (a full client's buckets are dropped when the table is full). Daily quotas live in
-`access_quota` (`agent.sqlite`), so a restart does not reset them.
+`access_quota` (`agent.sqlite`), so a restart does not reset them: per client and account, on the day of the account's
+homeserver clock, charged with the resolved account when a command is submitted or its step stored (the tool's class
+and every extra charge), since step 5 knows no account yet (CR-W12-108).
 
 | Class | Limit per client | Tools |
 |-------|------------------|-------|
