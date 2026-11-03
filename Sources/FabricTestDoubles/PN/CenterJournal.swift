@@ -177,4 +177,6 @@ package enum CenterJournalError: Error, Sendable, Equatable {
     case malformedLine
     /// The journal file could not be opened, locked, read or written.
     case fileUnavailable
+    /// The writer's crash world is dead: the process it stands for is gone and writes nothing more.
+    case writerDead
 }

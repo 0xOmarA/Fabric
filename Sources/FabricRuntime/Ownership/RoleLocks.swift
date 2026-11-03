@@ -150,6 +150,14 @@ package enum RoleLock {
                 return .failed(failure)
             }
         }
+        #if DEBUG
+            /* A task of an abandoned crash world (an in-process rig member standing for a process that died,
+               `CrashScope.abandon()`) takes no lock: a dead process holds nothing, so the lock goes back at once. */
+            if CrashPoints.scope?.life == .abandoned {
+                unlock(handle)
+                return .failed(ENOLCK)
+            }
+        #endif
         return .locked(handle)
     }
 
@@ -204,9 +212,13 @@ package final class HeldRoleLock: Sendable {
     /// The open file while held.
     private let state: Mutex<FileHandle?>
 
-    /// A held lock over `handle`.
+    /// A held lock over `handle`; in a debug build the calling task's crash world records it, so abandoning that world
+    /// (an in-process rig member that is gone) releases it as a dead process's lock is released.
     fileprivate init(handle: FileHandle) {
         state = Mutex(handle)
+        #if DEBUG
+            CrashPoints.scope?.hold(self)
+        #endif
     }
 
     /// Unlocks and closes the file once.
@@ -223,6 +235,18 @@ package final class HeldRoleLock: Sendable {
 
     /// Releases the lock if nobody did.
     deinit {
+        release()
+    }
+}
+
+extension HeldRoleLock: WorldHeldLock {
+    /// Whether the file is still open and locked.
+    package var isHeldInWorld: Bool {
+        state.withLock { $0 != nil }
+    }
+
+    /// Releases the lock as `release()` does: the world that took it was abandoned.
+    package func releaseWithWorld() {
         release()
     }
 }

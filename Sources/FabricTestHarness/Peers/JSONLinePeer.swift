@@ -296,6 +296,13 @@ package struct PeerEvent: Sendable {
     package let name: String
     /// The event's `data` object.
     package let data: JSONView
+
+    /// An event from its name and data: a counterpart's line as parsed here, or an in-process host's event (the
+    /// system suites' `HostRig` members share this type with `FabricHost` processes).
+    package init(name: String, data: JSONView) {
+        self.name = name
+        self.data = data
+    }
 }
 
 /// A hosted peer's name on its `PeerHost` and whether the test closed it.

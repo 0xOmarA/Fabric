@@ -81,12 +81,19 @@ enum ResetKillPoint: Sendable, CustomTestStringConvertible {
     }
 
     /// Starts the reset in `doomed` (armed with `rule`), lets another device reset meanwhile for the compensation
-    /// points, waits for the kill, resumes in a fresh app host and judges the end with the surviving key.
+    /// points, waits for the kill, resumes in a fresh app host and judges the end with the surviving key. A point the
+    /// run cannot reach ends with the reset's answer: the doomed host is then quit, so its clean exit (not a deadline)
+    /// says it never died there.
     func run(_ doomed: SystemHost, account: SystemAccount, in scenario: SystemScenario) async throws -> ResetKillRun {
         let oldKey = try await scenario.defaultSecretStorageKey(of: account.user)
         switch self {
         case .identityStep:
             let answer = try? await doomed.identity("resetIdentity", account: account)
+            if !isReachable {
+                // The answer means the journal ended without reaching the point, and no later request can reach it:
+                // quitting the doomed host is the clean exit `waitForCrashPoint` answers `false` for.
+                try await doomed.quit()
+            }
             return try await Self.resume(after: doomed, answer: answer, survivor: nil, oldKey: oldKey, account: account, in: scenario)
         case .compensationStep:
             let other = try await SecondSession.login(account.user, in: scenario)
@@ -110,7 +117,7 @@ enum ResetKillPoint: Sendable, CustomTestStringConvertible {
     private static func resume(
         after doomed: SystemHost, answer: JSONView?, survivor: DriverReset?, oldKey: String, account: SystemAccount, in scenario: SystemScenario
     ) async throws -> ResetKillRun {
-        let killed = try await doomed.waitForCrashPoint(timeout: .seconds(30))
+        let killed = try await doomed.waitForCrashPoint()
         let resumed = try await scenario.launch(.app)
         try await resumed.waitForOwning(account.key)
         let status = try await resumed.identity("status", account: account)

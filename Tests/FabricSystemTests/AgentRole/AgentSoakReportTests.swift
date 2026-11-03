@@ -58,7 +58,7 @@ enum AgentSoakReportRun {
                 } else {
                     try await app.quit()
                 }
-                generation = try await agent.waitForOwning(account.key, after: generation, timeout: .seconds(120))
+                generation = try await agent.waitForOwning(account.key, after: generation)
             }
             let settle = try await traffic.send(perRoom: 1, label: "settle")
             try await scenario.waitForPlaced(settle, account: account, through: agent, timeout: .seconds(600))

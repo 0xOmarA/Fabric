@@ -17,7 +17,7 @@ struct HalfCreation {
         let user = try await scenario.instance.registerUser(prefix: prefix)
         let host = try await scenario.launch(.app, crashPoints: [try Self.rule(point)])
         let signIn = Task { try await host.signIn(user, homeserver: scenario.homeserver) }
-        guard try await host.waitForCrashPoint(timeout: .seconds(90)) else {
+        guard try await host.waitForCrashPoint() else {
             signIn.cancel()
             throw HarnessFailure.timedOut(what: "the sign-in to reach \(point)")
         }
