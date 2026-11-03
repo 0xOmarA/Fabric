@@ -4,7 +4,6 @@
 Sources/FabricTestHarness/Environment/HarnessEnvironment.swift:FABRIC_PROXY_PROFILE  # I-QUIRKS: proxy profile sweep
 Sources/FabricTestHarness/Instance/TuwunelInstance.swift:FABRIC_PROXY_PROFILE  # I-QUIRKS: proxy profile sweep
 Tests/FabricAppRoleTests/Accounts/AccountFeedRelayTests.swift:AccountFeedRelayTests  # U-APP-SCENE: per-test time limit; the watchdog is the hang guard
-Tests/FabricAppRoleTests/Accounts/LeasePaginationCompositionTests.swift:LeasePaginationCompositionTests  # U-RT-UNIT: per-test time limit; the watchdog is the hang guard
 Tests/FabricAppRoleTests/Activation/NotificationActivationTests.swift:NotificationActivationTests  # U-APP-SCENE: per-test time limit; the watchdog is the hang guard
 Tests/FabricAppRoleTests/Calls/CallWiringTests.swift:CallWiringTests  # U-APP-SCENE: per-test time limit; the watchdog is the hang guard
 Tests/FabricAppRoleTests/Launch/AppLaunchBudgetTests.swift:AppLaunchBudgetTests  # P-LATENCY-UI: per-test time limit; the watchdog is the hang guard
