@@ -2,13 +2,16 @@ import FabricPlatform
 import FabricTestScratch
 import FabricTestScratchTesting
 import Foundation
+import OSLog
+import Synchronization
 import Testing
 
 /// "Export Logs…" (backbone 7.6, PN 1.14): the export streams the subsystem's entries of both processes to a file,
 /// from the unified log for an administrator and by merging the per-process exports otherwise, and no exported line
 /// holds a recovery-key-shaped or token-shaped string. The writing, the scan and the merge run on entries the tests
-/// hand in, as the store adapter hands them over, so no test reads the unified log, which persists entries on its own
-/// schedule and answers a query in seconds.
+/// hand in, as the store adapter hands them over, and the adapter's query filter and level mapping on values the tests
+/// build, so no test here reads the unified log, which persists entries on its own schedule and answers a query in
+/// seconds; the opt-in `LogExportStoreChecks` (FabricPlatformChecks) read the real store.
 @Suite(.scratchDirectory)
 struct LogExportTests {
     /// The entries of two processes, each holding a token and a recovery key, written as the all-processes export and
@@ -66,6 +69,70 @@ struct LogExportTests {
         // Assert
         #expect(summary == LogExportSummary(scope: .thisProcess, entries: 1))
         #expect(text == "2026-10-03T04:00:00.000Z\t7\tFab\\tric\tnet\\nwork\tfault\ta\\tb\\nc\\r\\nd\\\\e\n")
+    }
+
+    /// Each source is taken, made into its entry and written inside an autorelease pool of its own, which drains
+    /// before the next source is taken: the two objects each step autoreleases (one by the sequence, one by the
+    /// conversion) are the only ones alive while an entry is made, and none is left once the export returns. Sources
+    /// the conversion makes no entry of are skipped and not counted.
+    @Test func eachSourceIsTakenAndMadeIntoItsEntryInsideAPoolOfItsOwn() throws {
+        // Arrange
+        let file = try TestScratch.newFolder(named: "pool").appending(path: "pooled.log")
+        let live = LiveObjects()
+        let sources = AutoreleasingSources(live: live, count: 6)
+        var liveWhileMaking: [Int] = []
+
+        // Act
+        let summary = try LogExportFile.write(sources, scope: .thisProcess, to: file) { index in
+            live.autoreleaseOne()
+            liveWhileMaking.append(live.count)
+            return index.isMultiple(of: 3)
+                ? nil
+                : LogExportEntry(
+                    date: LogExportSamples.firstDate, processIdentifier: 7, process: "Fabric", category: "platform", level: .info,
+                    message: "entry \(index)")
+        }
+        let liveAfterExport = live.count
+        let lines = try LogExportSamples.lines(of: file)
+
+        // Assert
+        #expect(liveWhileMaking == Array(repeating: 2, count: 6))
+        #expect(liveAfterExport == 0)
+        #expect(summary == LogExportSummary(scope: .thisProcess, entries: 4))
+        #expect(lines.map(\.message) == ["entry 5", "entry 4", "entry 2", "entry 1"])
+    }
+
+    /// The store query keeps an entry only when its subsystem is the exporter's exactly: not a longer or shorter
+    /// subsystem, not one differing in case, not an entry without one, and quotes and format specifiers in the
+    /// subsystem are matched as text, not read as predicate syntax.
+    @Test func storeQueryKeepsOnlyEntriesOfExactlyTheExportersSubsystem() {
+        // Arrange
+        let predicate = OSLogExporter(subsystem: "org.fabric.test'it %@").predicate
+        let candidates: [[String: String]] = [
+            ["subsystem": "org.fabric.test'it %@"], ["subsystem": "org.fabric.test'it %@.agent"], ["subsystem": "org.fabric.test'it"],
+            ["subsystem": "ORG.FABRIC.TEST'IT %@"], ["subsystem": ""], ["category": "org.fabric.test'it %@"],
+        ]
+
+        // Act
+        let kept = candidates.map { predicate.evaluate(with: $0) }
+
+        // Assert
+        #expect(kept == [true, false, false, false, false, false])
+    }
+
+    /// Every level the unified log names maps to the export's level of that name, and a level this SDK does not name
+    /// keeps its raw value, written as `level<raw>`.
+    @Test func everyStoreLevelKeepsItsNameAndAnUnnamedOneItsRawValue() throws {
+        // Arrange
+        let unnamed = try #require(OSLogEntryLog.Level(rawValue: 99))
+        let levels: [OSLogEntryLog.Level] = [.undefined, .debug, .info, .notice, .error, .fault, unnamed]
+
+        // Act
+        let mapped = levels.map(LogExportLevel.init)
+
+        // Assert
+        #expect(mapped == [.undefined, .debug, .info, .notice, .error, .fault, .other(99)])
+        #expect(mapped.map(\.name) == ["undefined", "debug", "info", "notice", "error", "fault", "level99"])
     }
 
     /// The merge keeps each input's order and orders lines by their timestamp field, the first input first on equal
@@ -175,5 +242,74 @@ struct ExportedLine {
         timestamp = fields.first ?? ""
         pid = fields.count > 1 ? fields[1] : ""
         message = fields.count > 5 ? fields[5] : ""
+    }
+}
+
+/// Counts the `TrackedObject`s alive, so a test can tell how long an autorelease pool kept them.
+final class LiveObjects: NSObject, Sendable {
+    /// The objects alive now.
+    private let live = Mutex(0)
+
+    /// The number of objects alive.
+    var count: Int {
+        live.withLock { $0 }
+    }
+
+    /// A new counted object, for `autoreleaseOne()` to read through key-value coding.
+    @objc var fresh: TrackedObject {
+        TrackedObject(counting: self)
+    }
+
+    /// Makes one object and leaves it to the innermost autorelease pool, which then holds the only reference to it:
+    /// read through key-value coding, an Objective-C getter's result is handed out autoreleased, as an
+    /// `OSLogEntryLog`'s properties are.
+    func autoreleaseOne() {
+        _ = value(forKey: "fresh")
+    }
+
+    /// Adds `delta` to the count.
+    fileprivate func change(by delta: Int) {
+        live.withLock { $0 += delta }
+    }
+}
+
+/// An Objective-C object that counts itself in `LiveObjects` from its creation to its deallocation.
+final class TrackedObject: NSObject {
+    /// The count it is part of.
+    private let counted: LiveObjects
+
+    /// A new object, counted.
+    init(counting live: LiveObjects) {
+        counted = live
+        super.init()
+        live.change(by: 1)
+    }
+
+    /// Takes the object out of the count once its last reference is gone.
+    deinit {
+        counted.change(by: -1)
+    }
+}
+
+/// `count` sources, the indices `count - 1` down to 0, each of whose `next()` autoreleases one object, as a store's
+/// enumerator hands out autoreleased entries.
+struct AutoreleasingSources: Sequence, IteratorProtocol {
+    /// Where the autoreleased objects are counted.
+    let live: LiveObjects
+    /// The sources not yet taken.
+    private var remaining: Int
+
+    /// Sources counting their objects in `live`.
+    init(live: LiveObjects, count: Int) {
+        self.live = live
+        remaining = count
+    }
+
+    /// The next index, after autoreleasing one object; `nil` once all are taken.
+    mutating func next() -> Int? {
+        guard remaining > 0 else { return nil }
+        remaining -= 1
+        live.autoreleaseOne()
+        return remaining
     }
 }

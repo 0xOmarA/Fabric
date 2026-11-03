@@ -1,6 +1,6 @@
 internal import FabricCore
 package import Foundation
-internal import OSLog
+package import OSLog
 
 /// "Export Logs…" (backbone 7.6, PN 1.14): the subsystem's entries of the last 24 hours from the unified log,
 /// scanned for secrets and streamed to a file one line at a time, so memory stays bounded however many entries
@@ -33,7 +33,14 @@ package struct OSLogExporter: Sendable {
 
     /// The last 24 hours from every process if the store allows it, otherwise from this process.
     @concurrent package func exportRecent(to destination: URL) async throws(LogExportError) -> LogExportSummary {
-        let start = Date().addingTimeInterval(-Double(Self.window.components.seconds))
+        try await exportEveryProcessIfAllowed(since: Date().addingTimeInterval(-Double(Self.window.components.seconds)), to: destination)
+    }
+
+    /// The entries since `start` from every process if the store allows it, otherwise from this process: the choice
+    /// `exportRecent(to:)` makes, for any start.
+    @concurrent package func exportEveryProcessIfAllowed(since start: Date, to destination: URL) async throws(LogExportError)
+        -> LogExportSummary
+    {
         do {
             return try await export(.allProcesses, since: start, to: destination)
         } catch .storeUnavailable(.allProcesses) {
@@ -41,16 +48,27 @@ package struct OSLogExporter: Sendable {
         }
     }
 
-    /// Writes the subsystem's entries of `scope` since `start` to `destination`, replacing it.
+    /// Writes the subsystem's entries of `scope` since `start` to `destination`, replacing it. The read starts at
+    /// `start`'s position, and every entry dated before `start` is still left out: the current process's store hands
+    /// out all of the process's entries wherever the position is.
     @concurrent package func export(_ scope: LogScope, since start: Date, to destination: URL) async throws(LogExportError) -> LogExportSummary {
         let store = try Self.store(scope)
         let entries: AnySequence<OSLogEntry>
         do {
-            entries = try store.getEntries(at: store.position(date: start), matching: NSPredicate(format: "subsystem == %@", subsystem))
+            entries = try store.getEntries(at: store.position(date: start), matching: predicate)
         } catch {
             throw .readFailed
         }
-        return try LogExportFile.write(entries.lazy.compactMap { $0 as? OSLogEntryLog }.map(LogExportEntry.init), scope: scope, to: destination)
+        return try LogExportFile.write(entries, scope: scope, to: destination) { entry in
+            guard let log = entry as? OSLogEntryLog, log.date >= start else { return nil }
+            return LogExportEntry(log)
+        }
+    }
+
+    /// The store query's filter: entries whose subsystem is exactly `subsystem`, which is passed as an argument, so no
+    /// character of it is read as predicate syntax.
+    package var predicate: NSPredicate {
+        NSPredicate(format: "subsystem == %@", subsystem)
     }
 
     /// The store of `scope`.
@@ -140,8 +158,9 @@ package enum LogExportLevel: Sendable, Equatable {
     /// A level this SDK does not name, by its raw value.
     case other(Int)
 
-    /// The level of a unified-log entry.
-    init(_ level: OSLogEntryLog.Level) {
+    /// The level of a unified-log entry; a level a later SDK adds keeps its raw value, so the export still tells it
+    /// apart.
+    package init(_ level: OSLogEntryLog.Level) {
         switch level {
         case .undefined: self = .undefined
         case .debug: self = .debug
@@ -154,7 +173,7 @@ package enum LogExportLevel: Sendable, Equatable {
     }
 
     /// The level's name in an export line.
-    var name: String {
+    package var name: String {
         switch self {
         case .undefined: "undefined"
         case .debug: "debug"
@@ -174,17 +193,42 @@ package enum LogExportFile {
     package static func write(_ entries: some Sequence<LogExportEntry>, scope: LogScope, to destination: URL) throws(LogExportError)
         -> LogExportSummary
     {
+        try write(entries, scope: scope, to: destination) { $0 }
+    }
+
+    /// Writes the entry `entry` makes of each of `sources` (none for a source it returns `nil` for), as
+    /// `write(_:scope:to:)` does. Taking the next source, making its entry and writing its line all run inside one
+    /// autorelease pool per source: a store's sequence and its entries' properties hand out autoreleased
+    /// Objective-C objects, and an export is one job that never returns to a run loop, so without the pool every
+    /// one of them would live until the export ends, however many entries it reads (MEM-09).
+    package static func write<Source>(
+        _ sources: some Sequence<Source>, scope: LogScope, to destination: URL, entry: (Source) -> LogExportEntry?
+    ) throws(LogExportError) -> LogExportSummary {
         let writer = try LogExportWriter(destination: destination)
+        var remaining = sources.makeIterator()
         var count = 0
-        for entry in entries {
-            try autoreleasepool { () throws(LogExportError) in
-                try writer.append(LogExportLine.format(entry))
+        var progress = LogExportProgress.reading
+        while progress == .reading {
+            progress = try autoreleasepool { () throws(LogExportError) -> LogExportProgress in
+                guard let source = remaining.next() else { return .exhausted }
+                if let made = entry(source) {
+                    try writer.append(LogExportLine.format(made))
+                    count &+= 1
+                }
+                return .reading
             }
-            count &+= 1
         }
         try writer.finish()
         return LogExportSummary(scope: scope, entries: count)
     }
+}
+
+/// Whether `LogExportFile.write` has more sources to take.
+private enum LogExportProgress {
+    /// The last pool took a source; the next may have another.
+    case reading
+    /// The sources ran out.
+    case exhausted
 }
 
 /// One exported line.
