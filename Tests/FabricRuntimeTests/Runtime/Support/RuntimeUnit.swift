@@ -10,6 +10,7 @@ import FabricStore
 import FabricStrings
 import FabricSync
 import FabricTestScratch
+import FabricTestStore
 import FabricTestTime
 import FabricWork
 import Foundation
@@ -171,7 +172,7 @@ final class RuntimeUnit: Sendable {
         let device = try DeviceId("RUNTIMEDEV")
         let store = StoreLocation(root: paths, account: account)
         let modules = try AccountComposition.accountModules()
-        let storeID = try AccountStoreFile.create(store, modules: modules, creator: .app)
+        let storeID = try await StoreTemplates.createAccountStore(store, modules: modules, creator: .app)
         let key = (0..<32).map { UInt8(($0 * 7 + 3) % 256) }
         keychain.place(namespace.sealingKeyItem(account), bytes: [1] + storeID.bytes + key + Array(repeating: 0, count: 8))
         let host = FixedHost()
