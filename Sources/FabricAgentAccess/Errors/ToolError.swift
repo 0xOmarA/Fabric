@@ -40,8 +40,8 @@ package enum ToolError: Error, Sendable, Hashable {
     case notPermittedInConversation(GateFact)
     /// `scope_insufficient`: the grant does not hold this scope, or not the class the call acts in.
     case scopeInsufficient(AccessScope)
-    /// `client_not_approved`.
-    case clientNotApproved
+    /// `client_not_approved`, with the code of the request the call recorded (4.4 step 2).
+    case clientNotApproved(RequestCode)
     /// `client_denied`.
     case clientDenied
     /// `client_unidentifiable`.

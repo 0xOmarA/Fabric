@@ -41,12 +41,15 @@ package struct CommandGateway: Sendable {
     let cancels: CancelValues
     /// The Fabric-side steps (4.7).
     let steps: StepServices
+    /// The daily quotas, persisted (12.1).
+    let quotas: any DailyQuotaLedger
 
     /// A gateway.
     package init(
         operations: any OperationsSource, index: any OperationIndex, keys: any AccessKeySource, limiter: AccessRateLimiter, time: TimeSource,
-        cancels: CancelValues, steps: StepServices
+        cancels: CancelValues, steps: StepServices, quotas: any DailyQuotaLedger
     ) {
+        self.quotas = quotas
         self.operations = operations
         self.index = index
         self.keys = keys
@@ -68,11 +71,7 @@ package struct CommandGateway: Sendable {
     func submit(_ prepared: PreparedCommand, charges: [AccessRateClass], call: CommandCall) async throws(ToolError) -> StartedCommand {
         let account = try await operations.operations(for: call.grant.account)
         try await checkPlanClass(prepared, call: call, account: account)
-        for charge in charges {
-            if case .refused(let delay) = await limiter.take(charge, for: call.client) {
-                throw .rateLimited(retryAfter: delay)
-            }
-        }
+        try await charge(charges, call: call)
         let keys = try await keys.keys(for: call.grant.account)
         let id = try CommandIdentity.command(for: call.identity, client: call.client, account: call.grant.account, tool: call.tool, key: keys.command)
         let origin = try origin(of: call)
@@ -98,6 +97,21 @@ package struct CommandGateway: Sendable {
             return StartedCommand(record: submitted, account: account, followUp: call.followUp)
         case .alreadyPresent:
             return try await raced(id, origin: origin, on: account, follow: call.followUp)
+        }
+    }
+
+    /// The extra charges' buckets (step 14), then the daily quotas of the tool's class and of each extra charge on the
+    /// resolved account (step 5's quota, charged once the account is known; 12.1), persisted so a restart resets none.
+    func charge(_ charges: [AccessRateClass], call: CommandCall) async throws(ToolError) {
+        for charge in charges {
+            if case .refused(let delay) = await limiter.take(charge, for: call.client) {
+                throw .rateLimited(retryAfter: delay)
+            }
+        }
+        for quota in [call.rate] + charges where quota.dailyQuota != nil {
+            if case .refused(let delay) = await quotas.charge(quota, client: call.client, account: call.grant.account) {
+                throw .rateLimited(retryAfter: delay)
+            }
         }
     }
 
@@ -373,6 +387,8 @@ struct CommandCall: Sendable {
     let tool: ToolName
     /// The tool's own class and `alsoActsIn`.
     let classes: Set<ActionClass>
+    /// The tool's rate class, whose daily quota a submission charges (12.1).
+    let rate: AccessRateClass
     /// The digest of the decoded input.
     let digest: ArgumentDigest
     /// What names the command.

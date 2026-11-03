@@ -434,6 +434,14 @@ struct CommandWorld {
     let files: FileDoubles
     /// The confirmations of this world's agent start.
     let confirmations: ConfirmationLedger
+    /// The daily quotas.
+    let quotas = MemoryQuotas()
+    /// The request rows step 2 records.
+    let requests = RecordingRequests()
+    /// The activity rows step 16 records.
+    let calls = RecordingCallActivity()
+    /// Step 2's unapproved half.
+    let unapproved: UnapprovedCalls
 
     /// A world on `time`.
     init(time: ManualTimeSource = ManualTimeSource()) {
@@ -447,13 +455,14 @@ struct CommandWorld {
         steps = StepDoubles(trace: trace)
         files = FileDoubles(trace: trace)
         confirmations = ConfirmationLedger(epoch: AgentStartEpoch(time: time.timeSource), time: time.timeSource)
+        unapproved = UnapprovedCalls(time: time.timeSource, sink: requests)
     }
 
     /// The gateway over the world's doubles.
     var gateway: CommandGateway {
         CommandGateway(
             operations: MemoryOperationsSource(accounts: [AccessWorld.aliceKey: alice, AccessWorld.aliceWorkKey: aliceWork, AccessWorld.bobKey: bob]),
-            index: index, keys: FixedKeys(), limiter: limiter, time: time.timeSource, cancels: .production, steps: steps.services)
+            index: index, keys: FixedKeys(), limiter: limiter, time: time.timeSource, cancels: .production, steps: steps.services, quotas: quotas)
     }
 
     /// A server over `catalog` with `standings` by principal name, the given facts (traced), and the world's services.
@@ -469,7 +478,8 @@ struct CommandWorld {
         AccessServer(
             catalog: catalog, grants: FixedGrants(standings: standings), facts: TracingFacts(facts: facts, trace: trace), limiter: limiter,
             info: ServerInfo(name: "fabric", title: "Fabric", version: "test"), commands: gateway, activity: RecordingActivity(trace: trace),
-            demand: demand, confirmations: confirmations, files: files ?? self.files.services)
+            demand: demand, confirmations: confirmations, files: files ?? self.files.services,
+            records: AccessRecords(unapproved: unapproved, activity: calls))
     }
 
     /// Stops the demand's tasks.

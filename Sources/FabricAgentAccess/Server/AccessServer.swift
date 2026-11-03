@@ -1,3 +1,4 @@
+internal import FabricAccount
 package import FabricCore
 package import FabricMCP
 internal import FabricRuntime
@@ -27,6 +28,8 @@ package actor AccessServer: MCPHandler {
     private let info: ServerInfo
     /// The services a call's steps use.
     private let services: CallServices
+    /// Step 2's unapproved half and step 16's recorder.
+    private let records: AccessRecords
     /// Calls in flight per connection.
     private var inFlight: [Int: Int] = [:]
     /// Calls in flight in the process.
@@ -34,11 +37,14 @@ package actor AccessServer: MCPHandler {
 
     /// A server; `activity` holds the process awake for each call (`AssertedWork.agentAccessCall`, never during a wait),
     /// `demand` learns the accounts each call is for (2.4) and `confirmations` holds this agent start's epoch and used
-    /// set (4.7), and `files` serves step 11 (7.7).
+    /// set (4.7), `files` serves step 11 (7.7), and `records` holds step 2's unapproved bucket and request recording and
+    /// step 16's activity recorder (4.4, 11).
     package init(
         catalog: AccessCatalog, grants: any GrantDirectory, facts: any AccountFactsSource, limiter: AccessRateLimiter, info: ServerInfo,
-        commands: CommandGateway, activity: any ActivityAssertions, demand: AccessDemand, confirmations: ConfirmationLedger, files: FileServices
+        commands: CommandGateway, activity: any ActivityAssertions, demand: AccessDemand, confirmations: ConfirmationLedger, files: FileServices,
+        records: AccessRecords
     ) {
+        self.records = records
         self.catalog = catalog
         self.grants = grants
         self.facts = facts
@@ -75,28 +81,43 @@ package actor AccessServer: MCPHandler {
         return ToolListing(tools: listed, next: nil)
     }
 
-    /// A call: steps 1 to 5 here, the typed steps in the tool's pipeline.
+    /// A call: steps 1 to 5 here, the typed steps in the tool's pipeline, and step 16's activity row.
     package func callTool(_ call: ToolCall, for peer: PeerContext) async -> CallOutcome {
         // Step 1: the name.
         guard let tool = catalog.tool(named: ToolName(wire: call.name)) else {
             return .fault(MCPFault(code: .invalidParams, message: "Unknown tool."))
         }
-        // Step 2: the client.
+        // Step 2: the client; an unapproved call takes the unapproved bucket first and records its request (4.4).
         let client: ApprovedClient
         switch await grants.standing(of: peer.principal) {
-        case .unidentifiable: return .complete(ToolError.clientUnidentifiable.resultBody)
-        case .notApproved: return .complete(ToolError.clientNotApproved.resultBody)
-        case .denied: return .complete(ToolError.clientDenied.resultBody)
-        case .approved(let approved): client = approved
+        case .unidentifiable:
+            return .complete(ToolError.clientUnidentifiable.resultBody)
+        case .notApproved(let key):
+            guard let measured = ClientMeasurement.measured(peer.principal) else {
+                return .complete(ToolError.clientUnidentifiable.resultBody)
+            }
+            let refusal: ToolError
+            switch await records.unapproved.admit(measured, declaredName: call.peer.declaredClient?.name, connection: peer.connection) {
+            case .rateLimited(let delay): refusal = .rateLimited(retryAfter: delay)
+            case .notApproved(let code): refusal = .clientNotApproved(code)
+            }
+            await record(tool, client: key, counting: .counted, outcome: .refused(code: refusal.code), audit: CallAudit())
+            return .complete(refusal.resultBody)
+        case .denied(let key):
+            await record(tool, client: key, counting: .counted, outcome: .refused(code: ToolError.clientDenied.code), audit: CallAudit())
+            return .complete(ToolError.clientDenied.resultBody)
+        case .approved(let approved):
+            client = approved
         }
         // Step 3: the base scope and the consented classes.
         let holding = Self.holding(tool.descriptor, among: client.grants)
+        let audit = CallAudit()
         guard !holding.isEmpty else {
-            return .complete(ToolError.scopeInsufficient(tool.descriptor.baseScope).resultBody)
+            return await refuse(.scopeInsufficient(tool.descriptor.baseScope), tool: tool, client: client.key, audit: audit)
         }
         // Step 4: the in-flight bounds.
         guard inFlight[peer.connection, default: 0] < Self.maximumInFlightPerConnection, inFlightTotal < Self.maximumInFlight else {
-            return .complete(ToolError.busy(retryAfter: .seconds(1)).resultBody)
+            return await refuse(.busy(retryAfter: .seconds(1)), tool: tool, client: client.key, audit: audit)
         }
         // The call counts from here, before the first suspension, so concurrent calls cannot pass the bound together.
         inFlight[peer.connection, default: 0] += 1
@@ -108,16 +129,37 @@ package actor AccessServer: MCPHandler {
             }
             inFlightTotal -= 1
         }
-        // Step 5: the rate bucket.
+        // Step 5: the rate bucket (the daily quotas are charged with the account, at submission).
         if case .refused(let delay) = await limiter.take(tool.descriptor.rate, for: client.key) {
-            return .complete(ToolError.rateLimited(retryAfter: delay).resultBody)
+            return await refuse(.rateLimited(retryAfter: delay), tool: tool, client: client.key, audit: audit)
         }
         // Steps 6 to 15; step 8 reads the facts that choose among exactly the accounts the listing names.
         let invocation = ToolInvocation(
             arguments: call.arguments, client: client, holding: holding, facts: facts, progress: call.progress, peer: call.peer,
             line: .line(call.lineIdentity(on: peer)), inputResponses: call.inputResponses, requestState: call.requestState,
-            connection: peer.connection, services: services)
-        return await tool.invoke(invocation)
+            connection: peer.connection, services: services, audit: audit)
+        let outcome = await tool.invoke(invocation)
+        // Step 16: one activity row, or one more in the hour's count, in one write.
+        let recorded = ActivityOutcomes.of(outcome)
+        let counting: ActivityCounting
+        switch (tool.descriptor.effect, recorded) {
+        case (.command, _), (_, .failed), (_, .pending), (_, .refused): counting = .listed
+        case (.readsLocalState, _), (.reads, _), (.waits, _): counting = .counted
+        }
+        await record(tool, client: client.key, counting: counting, outcome: counting == .counted ? .counted : recorded, audit: audit)
+        return outcome
+    }
+
+    /// A refusal at steps 3 to 5: its listed activity row, then its error.
+    private func refuse(_ error: ToolError, tool: AnyAccessTool, client: ClientKey, audit: CallAudit) async -> CallOutcome {
+        await record(tool, client: client, counting: .listed, outcome: .refused(code: error.code), audit: audit)
+        return .complete(error.resultBody)
+    }
+
+    /// Records one call's activity.
+    private func record(_ tool: AnyAccessTool, client: ClientKey, counting: ActivityCounting, outcome: ActivityOutcome, audit: CallAudit) async {
+        await records.activity.record(
+            CallActivity(client: client, tool: tool.descriptor.name, counting: counting, outcome: outcome, facts: audit.snapshot))
     }
 
     /// The step runner's pass (4.7): every open Fabric-side step is settled against its answer, so an Allow given while
@@ -166,5 +208,20 @@ package actor AccessServer: MCPHandler {
     /// The grants that hold `tool`'s base scope and every class listing requires (5.5).
     private static func holding(_ tool: AccessToolDescriptor, among grants: [AccessGrant]) -> [AccessGrant] {
         grants.filter { grant in grant.scope >= tool.baseScope && tool.listedClasses.allSatisfy(grant.admits) }
+    }
+}
+
+/// Step 2's unapproved half and step 16's recorder (agent access 4.4, 11), which the composition builds over
+/// `agent.sqlite` and the tests over doubles.
+package struct AccessRecords: Sendable {
+    /// The unapproved bucket and request recording.
+    let unapproved: UnapprovedCalls
+    /// The activity recorder.
+    let activity: any ActivityRecorder
+
+    /// Records from their parts.
+    package init(unapproved: UnapprovedCalls, activity: any ActivityRecorder) {
+        self.unapproved = unapproved
+        self.activity = activity
     }
 }

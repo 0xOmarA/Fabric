@@ -18,6 +18,9 @@ package enum DerivedKeyPurpose: Sendable, Hashable {
     case agentAccessControl
     /// Agent access's request key (agent access 4.3): the MACs of `access_request` rows.
     case agentAccessRequest
+    /// Agent access's activity key (agent access 11): the keyed digest of the conversation in a counted activity row's
+    /// aggregation key, so the unsealed column never names whom the user talks to.
+    case agentAccessActivity
 
     /// The HKDF `info` label; versioned, so a later derivation can coexist with this one. Agent access's labels are
     /// the ones AA 4.8 names, so both roles derive the same keys.
@@ -27,6 +30,7 @@ package enum DerivedKeyPurpose: Sendable, Hashable {
         case .agentAccessGrantAnchor: "fabric.agentAccess.grantAnchor.v1"
         case .agentAccessControl: "fabric.agentAccess.control.v1"
         case .agentAccessRequest: "fabric.agentAccess.request.v1"
+        case .agentAccessActivity: "fabric.agentAccess.activity.v1"
         }
     }
 }

@@ -18,6 +18,8 @@ package enum AccessMACPurpose: Sendable, Hashable, CaseIterable {
     case control
     /// An `access_request` row of `agent.sqlite`.
     case request
+    /// The conversation digest of a counted `access_activity` row.
+    case activity
 
     /// The FabricStore purpose whose label is AA 4.8's `info`.
     var derived: DerivedKeyPurpose {
@@ -25,6 +27,7 @@ package enum AccessMACPurpose: Sendable, Hashable, CaseIterable {
         case .grantAnchor: .agentAccessGrantAnchor
         case .control: .agentAccessControl
         case .request: .agentAccessRequest
+        case .activity: .agentAccessActivity
         }
     }
 }

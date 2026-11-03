@@ -1,0 +1,221 @@
+package import FabricAccount
+package import FabricCore
+internal import FabricCrypto
+package import FabricRuntime
+package import FabricStore
+internal import os
+
+/// Where step 2 records an unapproved client's request (agent access 4.3, 4.4 step 2): the agent's `access_request` row,
+/// MAC'd under every registered account's request key, and the request notice that carries the activation token. The
+/// agent's composition backs it with `AgentStoreRequests` and posts `fab1.a.request` from it (W12.7e).
+package protocol AccessRequestSink: Sendable {
+    /// Records `fields`, measured by this process, as the client's request row.
+    func record(_ fields: AccessRequestFields, activationToken: [UInt8]) async
+    /// Marks the client's row the most recently seen.
+    func touch(_ client: ClientKey) async
+}
+
+/// What step 2 answers an unapproved call (agent access 4.4 step 2, 12.1).
+package enum UnapprovedAnswer: Sendable, Hashable {
+    /// The unapproved bucket (per connection or for every unapproved client) is empty.
+    case rateLimited(retryAfter: Duration)
+    /// `client_not_approved` with the request's code.
+    case notApproved(RequestCode)
+}
+
+/// Step 2 for clients that are not approved (agent access 4.4 step 2, 12.1, 12.2): the unapproved rate bucket is taken
+/// first, per connection (burst 5, 30 a minute) and for every unapproved client together (burst 20, 120 a minute), so
+/// copying a binary to make many "clients" costs a bounded number of calls; then the request is recorded at most once
+/// per 10 minutes per client on the injected clock and otherwise answered from memory with no write.
+///
+/// Memory is bounded like the rows it mirrors: at most `AccessLimits.accessRequests` clients and
+/// `AccessLimits.unapprovedConnections` connection buckets, the least recently seen dropped first.
+package actor UnapprovedCalls {
+    /// The per-connection bucket.
+    static let perConnection = BucketLimit(burst: 5, refill: 30, per: .minute)
+    /// The bucket of every unapproved client together.
+    static let together = BucketLimit(burst: 20, refill: 120, per: .minute)
+
+    /// The clock.
+    private let time: TimeSource
+    /// Where requests are recorded.
+    private let sink: any AccessRequestSink
+    /// The shared bucket.
+    private var shared: Bucket
+    /// The per-connection buckets.
+    private var connections: [Int: Bucket] = [:]
+    /// What this process recorded per client.
+    private var requests: [ClientKey: RecordedRequest] = [:]
+
+    /// Step 2's unapproved half on `time`, recording into `sink`.
+    package init(time: TimeSource, sink: any AccessRequestSink) {
+        self.time = time
+        self.sink = sink
+        shared = Bucket(tokens: Self.together.burst, refilledAt: time.continuousNow)
+    }
+
+    /// The answer to one call of the unapproved client `client` on `connection`, which declared `declaredName`.
+    package func admit(_ client: MeasuredClient, declaredName: String?, connection: Int) async -> UnapprovedAnswer {
+        let now = time.continuousNow
+        var connectionBucket = connections[connection] ?? Bucket(tokens: Self.perConnection.burst, refilledAt: now)
+        connectionBucket.refill(Self.perConnection, now: now)
+        shared.refill(Self.together, now: now)
+        guard connectionBucket.tokens > 0 else {
+            store(connectionBucket, for: connection)
+            return .rateLimited(retryAfter: Self.perConnection.tokenInterval - connectionBucket.refilledAt.duration(to: now))
+        }
+        guard shared.tokens > 0 else {
+            store(connectionBucket, for: connection)
+            return .rateLimited(retryAfter: Self.together.tokenInterval - shared.refilledAt.duration(to: now))
+        }
+        connectionBucket.tokens -= 1
+        shared.tokens -= 1
+        store(connectionBucket, for: connection)
+        let key = client.key
+        if var known = requests[key] {
+            if known.writtenAt.duration(to: now) >= AccessLimits.requestRefresh {
+                known.writtenAt = now
+                requests[key] = known
+                await sink.touch(key)
+            }
+            return .notApproved(known.code)
+        }
+        let code = RequestCode.random()
+        var generator = SystemRandomNumberGenerator()
+        let token = RandomBytes.bytes(count: 16, using: &generator)
+        let fields = AccessRequestFields(
+            identity: ClientIdentity(code: client.code, kind: client.kind, displayName: Self.displayName(of: client), iconPath: client.bundlePath),
+            teamName: nil, declaredName: declaredName, code: code, activationHash: SHA256Digest.hash(token))
+        remember(RecordedRequest(code: code, writtenAt: now), for: key)
+        await sink.record(fields, activationToken: token)
+        return .notApproved(code)
+    }
+
+    /// Forgets `client`'s request (approved, denied or removed), so its next unapproved call records a new one.
+    package func forget(_ client: ClientKey) {
+        requests[client] = nil
+    }
+
+    /// How many clients and connections are remembered, for the bounds' tests.
+    package var remembered: RememberedCounts {
+        RememberedCounts(clients: requests.count, connections: connections.count)
+    }
+
+    /// The name 3.5 shows: the bundle's or the table's name, the signing identifier, or Fabric's own title for unsigned
+    /// code (whose bundle name anyone can choose).
+    static func displayName(of client: MeasuredClient) -> String {
+        switch client.displayName {
+        case .bundleName(let name), .listed(let name), .signingIdentifier(let name): name
+        case .fabricTitle: "An unsigned program"
+        }
+    }
+
+    /// Keeps `bucket` for `connection`, dropping the least recently used past the bound.
+    private func store(_ bucket: Bucket, for connection: Int) {
+        if connections[connection] == nil, connections.count >= AccessLimits.unapprovedConnections,
+            let oldest = connections.min(by: { $0.value.refilledAt < $1.value.refilledAt })
+        {
+            connections[oldest.key] = nil
+        }
+        connections[connection] = bucket
+    }
+
+    /// Remembers `request` for `client`, dropping the least recently written past the bound.
+    private func remember(_ request: RecordedRequest, for client: ClientKey) {
+        if requests.count >= AccessLimits.accessRequests, let oldest = requests.min(by: { $0.value.writtenAt < $1.value.writtenAt }) {
+            requests[oldest.key] = nil
+        }
+        requests[client] = request
+    }
+}
+
+/// What `UnapprovedCalls` remembers.
+package struct RememberedCounts: Sendable, Hashable {
+    /// Clients with a recorded request.
+    package let clients: Int
+    /// Connections with a bucket.
+    package let connections: Int
+}
+
+/// A request this process recorded.
+private struct RecordedRequest {
+    /// Its code.
+    let code: RequestCode
+    /// When its row was last written, on the injected clock.
+    var writtenAt: ContinuousClock.Instant
+}
+
+/// One token bucket of whole tokens.
+private struct Bucket {
+    /// Whole tokens left.
+    var tokens: Int64
+    /// The instant the partial token accruing now started.
+    var refilledAt: ContinuousClock.Instant
+
+    /// Adds the whole tokens that accrued since `refilledAt`, up to the burst.
+    mutating func refill(_ limit: BucketLimit, now: ContinuousClock.Instant) {
+        guard tokens < limit.burst else {
+            refilledAt = now
+            return
+        }
+        let whole = Int64(refilledAt.duration(to: now) / limit.tokenInterval)
+        guard whole > 0 else {
+            return
+        }
+        if whole >= limit.burst - tokens {
+            tokens = limit.burst
+            refilledAt = now
+        } else {
+            tokens += whole
+            refilledAt = refilledAt.advanced(by: limit.tokenInterval * Int(whole))
+        }
+    }
+}
+
+/// The production request sink's storage half (agent access 4.3): `access_request` rows in `agent.sqlite`, MAC'd under
+/// the request keys of the accounts registered now, and the fields this process measured, kept in memory so an added
+/// account signs only those (and rows that already verify, `AccessRequestReader.resigned`).
+package actor AgentStoreRequests {
+    /// The store.
+    private let store: AgentStatusStore
+    /// The registered accounts' keys.
+    private let accounts: @Sendable () async -> [AccessKeyring]
+    /// What this process measured, by client.
+    private var measured: [ClientKey: AccessRequestFields] = [:]
+
+    /// Requests in `store`, signed under `accounts`' keys.
+    package init(store: AgentStatusStore, accounts: @escaping @Sendable () async -> [AccessKeyring]) {
+        self.store = store
+        self.accounts = accounts
+    }
+
+    /// Writes `fields` with one MAC per registered account; a failure is logged and the call still answers.
+    package func record(_ fields: AccessRequestFields) async {
+        if measured.count >= AccessLimits.accessRequests, measured[fields.identity.key] == nil, let any = measured.keys.first {
+            measured[any] = nil
+        }
+        measured[fields.identity.key] = fields
+        do {
+            try await store.recordAccessRequest(fields, macs: fields.macs(under: await accounts()))
+        } catch {
+            Log.agentAccess.error("an agent-access request row could not be written: \(String(describing: error), privacy: .public)")
+        }
+    }
+
+    /// Marks `client`'s row the most recently seen.
+    package func touch(_ client: ClientKey) async {
+        do {
+            _ = try await store.touchAccessRequest(client)
+        } catch {
+            Log.agentAccess.error("an agent-access request row could not be refreshed: \(String(describing: error), privacy: .public)")
+        }
+    }
+
+    /// An account was added (4.3): every row is signed anew for the accounts registered now when this process measured
+    /// it or it verifies under `previous`, and deleted otherwise, in one transaction.
+    package func accountsChanged(previous: [AccessKeyring]) async throws(StoreFailure) {
+        let rows = try await store.accessRequests()
+        let kept = AccessRequestReader.resigned(rows, measured: measured, previous: previous, accounts: await accounts())
+        try await store.replaceAccessRequests(with: kept)
+    }
+}

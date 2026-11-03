@@ -118,7 +118,7 @@ enum CallPipeline {
                 let identity: CallIdentity =
                     fileStep.map { CallIdentity.step($0.command) } ?? call.framework.clientRequestID.map(CallIdentity.request) ?? invocation.line
                 let commandCall = CommandCall(
-                    client: invocation.client.key, grant: grant, tool: Tool.name, classes: classes, digest: digest, identity: identity,
+                    client: invocation.client.key, grant: grant, tool: Tool.name, classes: classes, rate: Tool.rate, digest: digest, identity: identity,
                     followUp: FollowUp(wait: wait, progress: CallProgress(reporter: invocation.progress)))
                 switch plan {
                 case .alreadyDone(let outcome):
@@ -140,6 +140,7 @@ enum CallPipeline {
             case .answered(let answered):
                 report = answered
             case .started(let started):
+                invocation.audit.operation(started.record.command)
                 let record = try await invocation.services.gateway.follow(started)
                 report = try await asserted(Tool.self, invocation) { () async throws(ToolError) -> Tool.Output in
                     try await reportOf(Tool.self, record, grant: grant, keys: invocation.services.gateway.keys)
@@ -355,6 +356,7 @@ enum CallPipeline {
         }
         // Step 8: the account, reading the offering facts only now; the call demands the accounts it resolved (2.4).
         let accounts = try await resolveAccount(Tool.self, arguments: parts.tool.root, invocation: invocation)
+        invocation.audit.resolved(accounts.resolved?.account)
         await invocation.services.demand.called(accounts.grants.map(\.account))
         for raise in raises {
             // The catalog refuses a raising rule on a tool with no account field, so a raise always has one grant.
@@ -370,6 +372,11 @@ enum CallPipeline {
         var rooms: [FieldName: GatedRoom] = [:]
         for gate in Tool.gate.applying(to: input) {
             try await check(gate, input: input, accounts: accounts, facts: invocation.facts, rooms: &rooms)
+        }
+        for name in rooms.keys.sorted(by: { $0.rawValue < $1.rawValue }) {
+            if let room = rooms[name]?.room {
+                invocation.audit.conversation(room)
+            }
         }
         let digest = try CommandIdentity.digest(of: Tool.Input.shape.encode(input))
         let submitter = accounts.resolved.map { grant in

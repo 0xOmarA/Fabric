@@ -84,13 +84,17 @@ struct DispatchTests {
         let call = try AccessWorld.call("no_arguments", "{}")
 
         // Act
-        let unapproved = await server.callTool(call, for: AccessWorld.peer())
+        let unapproved = await server.callTool(call, for: AccessWorld.measuredPeer())
         let stranger = await server.callTool(call, for: AccessWorld.peer("stranger"))
 
         // Assert
         #expect(unapproved.errorCode == "client_not_approved")
         #expect(unapproved.errorMember("retryable") == .bool(true))
-        #expect(unapproved.body?.content.first == .text(ToolError.clientNotApproved.message))
+        guard case .string(let code)? = unapproved.errorMember("request_code"), let request = RequestCode(code) else {
+            Issue.record("no request code")
+            return
+        }
+        #expect(unapproved.body?.content.first == .text(ToolError.clientNotApproved(request).message))
         #expect(unapproved.body?.structured == nil)
         #expect(stranger.errorCode == "client_unidentifiable")
     }

@@ -18,13 +18,17 @@ struct TestPrincipal: PeerPrincipal {
     let name: String
 }
 
-/// Grants fixed by the test, keyed by the principal's name; any other principal is unidentifiable.
+/// Grants fixed by the test, keyed by the principal's name; a measured client is `measured`, not approved unless the
+/// test names it; any other principal is unidentifiable.
 struct FixedGrants: GrantDirectory {
     /// The standings by principal name.
     let standings: [String: ClientStanding]
 
     /// The standing of `principal`'s name, or unidentifiable.
     func standing(of principal: PeerMeasurement) async -> ClientStanding {
+        if case .measured(let client)? = principal.principal as? ClientMeasurement {
+            return standings["measured"] ?? .notApproved(client.key)
+        }
         guard let test = principal.principal as? TestPrincipal else {
             return .unidentifiable
         }

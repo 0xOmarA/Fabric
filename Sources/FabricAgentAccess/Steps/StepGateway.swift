@@ -34,11 +34,7 @@ extension CommandGateway {
         if let pending = try await openStep(client: call.client, account: call.grant.account, tool: tag, arguments: call.digest) {
             return StoredStep(row: pending, joined: true)
         }
-        for charge in charges {
-            if case .refused(let delay) = await limiter.take(charge, for: call.client) {
-                throw .rateLimited(retryAfter: delay)
-            }
-        }
+        try await charge(charges, call: call)
         let source: StepIDSource? = fileStep.map(StepIDSource.after) ?? request.map(StepIDSource.request)
         let id: StepID
         if let source {
