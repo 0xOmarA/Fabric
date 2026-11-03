@@ -32,16 +32,16 @@ struct RestrictionSurfaceCompositionTests {
     /// The path of a device sign-out.
     static let deleteDevicesPath = "/_matrix/client/v3/delete_devices"
 
-    /// `/sync` answered `401 M_USER_LOCKED` with `soft_logout: true`: the shown account's banner is the restricted
-    /// session with no action (no Sign In Again), its session reads the lock with the server's reason, and the registry
-    /// stores the lock. A later `200` to `/sync` clears all three.
+    /// `/sync` answered `401 M_USER_LOCKED` with `soft_logout: true` once the owner started (its first poll held until
+    /// then, so the lock is the first answer it reads): the shown account's banner is the restricted session with no
+    /// action (no Sign In Again), its session reads the lock with the server's reason, and the registry stores the
+    /// lock. A later `200` to `/sync` clears all three.
     @Test func lockedAnswerShowsRestrictedAndOffersNoSignIn() async throws {
         // Arrange
         let clock = ManualTimeSource()
-        let open = try await OpenWindow.launch(rooms: 1, time: clock, syncJitter: .none) { scene, _ in
-            scene.transport.answer(.get, AccountRestrictionCompositionTests.syncPath, status: 401, body: AccountRestrictionCompositionTests.lockedBody)
-        }
+        let open = try await OpenWindow.launch(rooms: 1, time: clock, syncJitter: .none)
         await open.waitUntilOwned()
+        open.scene.transport.answer(.get, AccountRestrictionCompositionTests.syncPath, status: 401, body: AccountRestrictionCompositionTests.lockedBody)
         let process = try #require(open.composition.process)
         let health = open.session.health
         let key = open.account.key

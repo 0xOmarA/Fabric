@@ -103,8 +103,8 @@ final class MemoryKeychain: KeychainBackend {
 /// served to every request of its path, as a server that answers at once does (a standing `/sync` answer that names the
 /// position the poll came from is a poll with nothing new, which sync's non-advancing guard spaces on the clock).
 ///
-/// An answer is handed to the process on another thread after `start` returns; until then it counts as in flight
-/// (`answersInFlight`), and the scene is not at rest.
+/// An answer is handed to the process on the wire's own serial queue after `start` returns, in the order the wire
+/// decided the answers; until then it counts as in flight (`answersInFlight`), and the scene is not at rest.
 final class HeldTransport: HTTPTransport {
     /// The requests started, in order.
     private let started = Mutex<[StartedRequest]>([])
@@ -115,6 +115,8 @@ final class HeldTransport: HTTPTransport {
     /// The scripts (standing, one-time, deferred and prefix answers and losses) and the requests held, under one lock,
     /// so a request is decided and held in one step and a script set meanwhile always sees it.
     private let state = Mutex(WireState())
+    /// Where answers are handed over: one serial queue, so they reach the process in the order the wire decided them.
+    private let handOver = DispatchQueue(label: "app.fabric.test.heldWire")
 
     /// How a test's waits for the wire's requests run: the scene's settle, so a wait for a request that never starts
     /// fails at rest.
@@ -293,7 +295,7 @@ final class HeldTransport: HTTPTransport {
         pending.withLock { $0 += deliveries.count }
         for delivery in deliveries {
             let observer = delivery.observer
-            DispatchQueue.global().async { [self] in
+            handOver.async { [self] in
                 defer {
                     pending.withLock { $0 -= 1 }
                     arrived.notify()

@@ -155,8 +155,7 @@ struct RoomFormsCompositionTests {
 
         // Act
         model.send(reason: "Spam")
-        await open.scene.waitForSleeper(ahead: Self.firstRetry)
-        await open.scene.time.advance(by: Self.firstRetry)
+        await open.scene.run(until: { transport.count(.post, path) == 2 }, passingAtMost: Self.deadlinesBeforeTheRetry)
         await open.scene.settle { model.state != .sending }
         let state = model.state
         let bodies = transport.requests(.post, path).map(\.json)
@@ -167,9 +166,9 @@ struct RoomFormsCompositionTests {
         #expect(bodies == [["reason": "Spam"], ["reason": "Spam"]])
     }
 
-    /// The report intent's first retry after an outcome it cannot know (a lost answer): the user-visible profile's
-    /// first backoff with the scene's fixed jitter.
-    static let firstRetry = RetryPolicy.backoff(profile: .userVisible, attempt: .first, jitter: .none)
+    /// The most clock deadlines the scene passes, in order, before the report's retry after its lost answer goes out:
+    /// the retry's own and the background retries due before it.
+    static let deadlinesBeforeTheRetry = 10
 
     /// A report made while the server cannot be reached stays queued across a relaunch (a `userVisible` intent, DC 12.1):
     /// the next launch sends it once the server answers, and its intent ends succeeded.

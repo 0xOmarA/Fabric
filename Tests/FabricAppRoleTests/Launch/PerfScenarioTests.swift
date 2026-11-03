@@ -135,7 +135,7 @@ struct PerfScenarioTests {
         // Assert
         #expect(try result.decode(Bool.self, at: "reachedOldest"))
         #expect(try result.decode(Bool.self, at: "reachedNewest"))
-        #expect(rows == Int64(Self.mediaPhotos) + 1, "the photos and the day separator")
+        #expect(rows == Int64(Self.mediaPhotos) + 2, "the photos, their day separator and the history-visibility boundary above them")
         #expect(perScreen > 0)
         #expect(held > 0)
         #expect(held <= releaseRange, "held \(held), release range \(releaseRange) rows")
