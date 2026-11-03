@@ -177,11 +177,13 @@ struct HealthCompositionTests {
         transport.answer(.get, "/_matrix/client/v1/auth_metadata", status: 404, body: #"{"errcode":"M_UNRECOGNIZED","error":"no"}"#)
         transport.answer(.get, "/_matrix/client/v3/login", status: 200, body: #"{"flows":[{"type":"m.login.password"}]}"#)
         let registry = try #require(open.composition.process?.registry)
-        guard case .found(let row) = try await registry.account(open.account.key) else {
+        guard case .found(let row) = try await open.scene.settled(throwing: { try await registry.account(open.account.key) }) else {
             Issue.record("the account has no registry row")
             return
         }
-        _ = try await registry.transition(open.account.key, from: row.sequence, to: .softLoggedOut(.serverRequested))
+        _ = try await open.scene.settled(throwing: {
+            try await registry.transition(open.account.key, from: row.sequence, to: .softLoggedOut(.serverRequested))
+        })
         let actions = try #require(open.composition.bannerActions)
 
         // Act

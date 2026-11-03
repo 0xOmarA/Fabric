@@ -244,19 +244,19 @@ final class AppScene {
     /// the requests its wire parked and then, when it owns its clock, passes the next deadline, so time passes only
     /// while nothing else can happen, in deadline order, as it would on a machine that waits.
     func settle(until done: () -> Bool, sourceLocation: SourceLocation = #_sourceLocation) async {
-        await settle(observing: { observing(done) }, plain: { done() }, restingOn: [], sourceLocation: sourceLocation)
+        await settle(observing: { observing(done) }, plain: { done() }, restingOn: [], policy: restPolicy, sourceLocation: sourceLocation)
     }
 
     /// `settle(until:)` that also counts the external waits `extra` as rest: waits the test knows only it ends now (an
     /// acquisition blocked on a lock a foreign holder keeps, `storeLock`), although they end by themselves in general.
     func settle(restingOn extra: Set<String>, sourceLocation: SourceLocation = #_sourceLocation, until done: () -> Bool) async {
-        await settle(observing: { observing(done) }, plain: { done() }, restingOn: extra, sourceLocation: sourceLocation)
+        await settle(observing: { observing(done) }, plain: { done() }, restingOn: extra, policy: restPolicy, sourceLocation: sourceLocation)
     }
 
     /// `settle(until:)` for a condition that reads actor state (an ownership state, a store row): the same events wake
     /// it, except observed changes, and it rests the same way.
     func settle(untilAsync done: () async -> Bool, sourceLocation: SourceLocation = #_sourceLocation) async {
-        await settle(observing: done, plain: done, restingOn: [], sourceLocation: sourceLocation)
+        await settle(observing: done, plain: done, restingOn: [], policy: restPolicy, sourceLocation: sourceLocation)
     }
 
     /// The most rests one `settle` may pass short of its condition on a counting scene (each fails the parked requests or
@@ -266,27 +266,29 @@ final class AppScene {
 
     /// The loop of both waits: `observing` reads the condition while recording what wakes it, `plain` reads it again at
     /// rest; each rest short of the condition is handled by the scene's rest policy.
-    private func settle(observing: () async -> Bool, plain: () async -> Bool, restingOn extra: Set<String>, sourceLocation: SourceLocation) async {
+    private func settle(
+        observing: () async -> Bool, plain: () async -> Bool, restingOn extra: Set<String>, policy: SceneRestPolicy, sourceLocation: SourceLocation
+    ) async {
         var failedSinceTheClockMoved = false
         for _ in 0..<Self.restsPerSettle {
             guard case .resting(let generation) = await waitForEvents(observing: observing, plain: plain, restingOn: extra) else {
                 return
             }
-            switch restPolicy {
+            switch policy {
             case .failsAtRest:
                 Issue.record("the scene came to rest before the condition held: \(time.report)", sourceLocation: sourceLocation)
                 return
             case .passesDeadlinesAtRest:
-                if !failedSinceTheClockMoved, transport.failParked() > 0 {
+                if !failedSinceTheClockMoved, failHeldRequests() > 0 {
                     failedSinceTheClockMoved = true
                 } else if let next = time.nextDeadline {
                     failedSinceTheClockMoved = false
                     await time.advance(by: next.after)
-                } else if transport.failParked() == 0 {
+                } else if failHeldRequests() == 0 {
                     await wake.wait(since: generation)
                 }
             case .waitsForTheTestsClock:
-                if transport.failParked() == 0 {
+                if failHeldRequests() == 0 {
                     await wake.wait(since: generation)
                 }
             }
@@ -313,6 +315,29 @@ final class AppScene {
             task.cancel()
         }
         return await task.value
+    }
+
+    /// `settled(_:)` for an operation that throws: its value, or its error rethrown.
+    func settled<Value: Sendable>(
+        sourceLocation: SourceLocation = #_sourceLocation, throwing operation: @escaping @MainActor () async throws -> Value
+    ) async throws -> Value {
+        let outcome: Result<Value, any Error> = await settled(sourceLocation: sourceLocation) {
+            do {
+                return .success(try await operation())
+            } catch {
+                return .failure(error)
+            }
+        }
+        return try outcome.get()
+    }
+
+    /// Fails the requests the counting wire holds; how many (none on a homeserver scene, whose server holds its requests
+    /// for the test).
+    private func failHeldRequests() -> Int {
+        switch wire {
+        case .counting(let transport): transport.failParked()
+        case .homeserver: 0
+        }
     }
 
     /// Settles until `done` holds, and each time the scene comes to rest before, moves the clock exactly to its next
@@ -453,8 +478,16 @@ final class AppScene {
     let probe: RecordedHolderProbe
 
     /// Quits `composition` and waits for its run to end.
-    func quit(_ composition: AppComposition, run: Task<AppRunEnd, Never>) async -> AppRunEnd {
-        _ = await composition.quit()
+    ///
+    /// The quit runs as a tracked task of the scene's clock and the scene settles until the run ended, passing the clock's
+    /// deadlines at rest whatever its wire and whoever moves its clock (a teardown's bounded final pass ends on the clock),
+    /// so a quit never waits for time the test does not move.
+    func quit(_ composition: AppComposition, run: Task<AppRunEnd, Never>, sourceLocation: SourceLocation = #_sourceLocation) async -> AppRunEnd {
+        let quitting: @MainActor () async -> QuitProgress = { await composition.quit() }
+        let asked = time.activity.root("scene.quit", operation: quitting)
+        let ended: () -> Bool = { composition.phase == .ended || composition.phase == .failed }
+        await settle(observing: { ended() }, plain: { ended() }, restingOn: [], policy: .passesDeadlinesAtRest, sourceLocation: sourceLocation)
+        _ = await asked.value
         return await run.value
     }
 
