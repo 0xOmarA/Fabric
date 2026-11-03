@@ -146,6 +146,7 @@ struct RestrictionSurfaceCompositionTests {
             let agent = try await AccountRegistry.open(scene.paths, writer: .agent, profile: .host, signals: NoProcessSignals())
             try await agent.storeLock(AccountLock(reason: nil), for: account.key)
             scene.transport.answer(.get, AccountRestrictionCompositionTests.syncPath, status: 503, body: "{}")
+            AccountRestrictionCompositionTests.refuseTheOwnersStart(on: scene.transport, status: 503, body: SceneAnswer.unavailableBody)
         }
         let process = try #require(open.composition.process)
         let key = open.account.key
@@ -156,6 +157,7 @@ struct RestrictionSurfaceCompositionTests {
 
         // Act
         open.scene.transport.answer(.get, AccountRestrictionCompositionTests.syncPath, status: 200, body: #"{"next_batch":"after"}"#)
+        AccountRestrictionCompositionTests.acceptTheOwnersStart(on: open.scene.transport)
         await clock.advance(by: backoff)
         let cleared = await Self.storedLock(of: key, in: open) { $0 == .unlocked }
         await open.scene.settle { process.restrictions.restriction(of: key) == .unrestricted }

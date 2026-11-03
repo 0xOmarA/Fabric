@@ -386,7 +386,7 @@ final class AppScene {
                 return .held
             }
             if !framed, let source = frames.sources.last, source.running {
-                source.refresh()
+                await refresh(source)
                 framed = true
                 continue
             }
@@ -441,6 +441,14 @@ final class AppScene {
     /// composition's task there (a held migration chunk) leaves the scene at rest while it holds.
     func waitEndedOnlyByTheTest(_ source: String) {
         testEndedWaits.insert(source)
+    }
+
+    /// Runs one refresh of `source` as a tracked task of the scene's clock, as a display link's callback runs inside the
+    /// app: what a frame starts (a form the sign-in surface builds at its frame, its model's tasks) belongs to the
+    /// composition's activity, so the scene's rest waits for it, rather than to the test's own untracked task.
+    private func refresh(_ source: HandFrameSource) async {
+        let frame: @MainActor () async -> Void = { source.refresh() }
+        await time.activity.root("scene.frame", operation: frame).value
     }
 
     /// Whether the work already queued on the main actor when the composition came to rest ran without moving anything:

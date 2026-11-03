@@ -414,9 +414,14 @@ struct AccountRestrictionCompositionTests {
     /// (`body`): its rollback marker and its key upload, which the scene's server otherwise takes. A server that locked
     /// the account refuses every authenticated request, so no answer of the owner's start reads as the lock lifted.
     static func refuseTheOwnersStartAsLocked(on transport: HeldTransport, body: String = lockedBody) {
-        transport.answer(.get, pathPrefix: AppScene.rollbackMarkerPrefix, status: 401, body: body)
-        transport.answer(.put, pathPrefix: AppScene.rollbackMarkerPrefix, status: 401, body: body)
-        transport.answer(.post, "/_matrix/client/v3/keys/upload", status: 401, body: body)
+        refuseTheOwnersStart(on: transport, status: 401, body: body)
+    }
+
+    /// Answers the owner's first outbound requests (its rollback marker and its key upload) with `status` and `body`.
+    static func refuseTheOwnersStart(on transport: HeldTransport, status: Int, body: String) {
+        transport.answer(.get, pathPrefix: AppScene.rollbackMarkerPrefix, status: status, body: body)
+        transport.answer(.put, pathPrefix: AppScene.rollbackMarkerPrefix, status: status, body: body)
+        transport.answer(.post, "/_matrix/client/v3/keys/upload", status: status, body: body)
     }
 
     /// Answers the owner's first outbound requests again as the scene's server does once the server lifted the lock: the
