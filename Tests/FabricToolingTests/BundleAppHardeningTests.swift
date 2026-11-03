@@ -20,7 +20,7 @@ import Testing
 struct BundleAppHardeningTests {
     /// Signed with the identity, the app's `codesign` call carries the hardened runtime and the entitlements file, and
     /// the framework's call carries neither; signed ad hoc for a unit-test bundle, the app's call carries neither.
-    @Test func identitySigningHardensTheAppAndAdHocSigningDoesNot() throws {
+    @Test func identitySigningHardensTheAppAndAdHocSigningDoesNot() async throws {
         // Arrange
         let scratch = try Tooling.makeScratchDirectory()
         let app = try Self.appWithFramework(in: scratch)
@@ -29,8 +29,8 @@ struct BundleAppHardeningTests {
         let path = app.path(percentEncoded: false)
 
         // Act
-        let identity = try Self.signCalls(app, mode: "identity", script: script, in: scratch).calls
-        let adHoc = try Self.signCalls(app, mode: "adhoc", script: script, in: scratch).calls
+        let identity = try await Self.signCalls(app, mode: "identity", script: script, in: scratch).calls
+        let adHoc = try await Self.signCalls(app, mode: "adhoc", script: script, in: scratch).calls
 
         // Assert
         #expect(identity.count == 2 && adHoc.count == 2)
@@ -43,28 +43,28 @@ struct BundleAppHardeningTests {
     }
 
     /// An app hardened with exactly the entitlements file passes the check.
-    @Test func appHardenedWithExactlyTheEntitlementsFilePasses() throws {
+    @Test func appHardenedWithExactlyTheEntitlementsFilePasses() async throws {
         // Arrange
         let scratch = try Tooling.makeScratchDirectory()
         let script = try Self.checkScript(in: scratch)
-        let app = try Self.signedApp(in: scratch, named: "Hardened", options: ["--options", "runtime", "--entitlements", Self.entitlementsPath])
+        let app = try await Self.signedApp(in: scratch, named: "Hardened", options: ["--options", "runtime", "--entitlements", Self.entitlementsPath])
 
         // Act
-        let checked = try Self.check(app, with: script, acceptAdHoc: false)
+        let checked = try await Self.check(app, with: script, acceptAdHoc: false)
 
         // Assert
         #expect(checked.status == 0, "\(checked.standardError)")
     }
 
     /// An app with the entitlements but without the hardened runtime is refused for the missing runtime.
-    @Test func appWithoutTheHardenedRuntimeIsRefused() throws {
+    @Test func appWithoutTheHardenedRuntimeIsRefused() async throws {
         // Arrange
         let scratch = try Tooling.makeScratchDirectory()
         let script = try Self.checkScript(in: scratch)
-        let app = try Self.signedApp(in: scratch, named: "Soft", options: ["--entitlements", Self.entitlementsPath])
+        let app = try await Self.signedApp(in: scratch, named: "Soft", options: ["--entitlements", Self.entitlementsPath])
 
         // Act
-        let checked = try Self.check(app, with: script, acceptAdHoc: false)
+        let checked = try await Self.check(app, with: script, acceptAdHoc: false)
 
         // Assert
         #expect(checked.status == 1)
@@ -73,15 +73,15 @@ struct BundleAppHardeningTests {
 
     /// A hardened app whose entitlements add disable-library-validation is refused for entitlements that differ from
     /// the file's.
-    @Test func appWithLibraryValidationDisabledIsRefused() throws {
+    @Test func appWithLibraryValidationDisabledIsRefused() async throws {
         // Arrange
         let scratch = try Tooling.makeScratchDirectory()
         let script = try Self.checkScript(in: scratch)
-        let widened = try Self.entitlements(addingLibraryValidationTo: scratch)
-        let app = try Self.signedApp(in: scratch, named: "Wider", options: ["--options", "runtime", "--entitlements", widened.path(percentEncoded: false)])
+        let widened = try await Self.entitlements(addingLibraryValidationTo: scratch)
+        let app = try await Self.signedApp(in: scratch, named: "Wider", options: ["--options", "runtime", "--entitlements", widened.path(percentEncoded: false)])
 
         // Act
-        let checked = try Self.check(app, with: script, acceptAdHoc: false)
+        let checked = try await Self.check(app, with: script, acceptAdHoc: false)
 
         // Assert
         #expect(checked.status == 1)
@@ -91,14 +91,14 @@ struct BundleAppHardeningTests {
 
     /// A hardened app without entitlements is refused, because a hardened process is denied the microphone, camera
     /// and location without them.
-    @Test func hardenedAppWithoutEntitlementsIsRefused() throws {
+    @Test func hardenedAppWithoutEntitlementsIsRefused() async throws {
         // Arrange
         let scratch = try Tooling.makeScratchDirectory()
         let script = try Self.checkScript(in: scratch)
-        let app = try Self.signedApp(in: scratch, named: "Bare", options: ["--options", "runtime"])
+        let app = try await Self.signedApp(in: scratch, named: "Bare", options: ["--options", "runtime"])
 
         // Act
-        let checked = try Self.check(app, with: script, acceptAdHoc: false)
+        let checked = try await Self.check(app, with: script, acceptAdHoc: false)
 
         // Assert
         #expect(checked.status == 1)
@@ -107,16 +107,16 @@ struct BundleAppHardeningTests {
 
     /// A unit-test bundle's ad-hoc app passes without the hardened runtime, and is refused with it, because an ad-hoc
     /// hardened process cannot load its ad-hoc WebRTC framework.
-    @Test func adHocTestBundleAppMustNotBeHardened() throws {
+    @Test func adHocTestBundleAppMustNotBeHardened() async throws {
         // Arrange
         let scratch = try Tooling.makeScratchDirectory()
         let script = try Self.checkScript(in: scratch)
-        let plain = try Self.signedApp(in: scratch, named: "Plain", options: [])
-        let hardened = try Self.signedApp(in: scratch, named: "Hardened", options: ["--options", "runtime"])
+        let plain = try await Self.signedApp(in: scratch, named: "Plain", options: [])
+        let hardened = try await Self.signedApp(in: scratch, named: "Hardened", options: ["--options", "runtime"])
 
         // Act
-        let accepted = try Self.check(plain, with: script, acceptAdHoc: true)
-        let refused = try Self.check(hardened, with: script, acceptAdHoc: true)
+        let accepted = try await Self.check(plain, with: script, acceptAdHoc: true)
+        let refused = try await Self.check(hardened, with: script, acceptAdHoc: true)
 
         // Assert
         #expect(accepted.status == 0, "\(accepted.standardError)")
@@ -127,7 +127,7 @@ struct BundleAppHardeningTests {
     /// Signed with the identity for a debuggable `gui` bundle, the app's `codesign` call carries the hardened runtime
     /// and an entitlements file holding exactly the checked-in file's entitlements plus `get-task-allow`, and that
     /// file is gone once the call returns.
-    @Test func debuggableSigningAddsOnlyGetTaskAllowInAFileThatIsRemoved() throws {
+    @Test func debuggableSigningAddsOnlyGetTaskAllowInAFileThatIsRemoved() async throws {
         // Arrange
         let scratch = try Tooling.makeScratchDirectory()
         let app = try Self.appWithFramework(in: scratch)
@@ -137,7 +137,7 @@ struct BundleAppHardeningTests {
         let expected = try Self.entitlementFlags(adding: Self.getTaskAllow)
 
         // Act
-        let signed = try Self.signCalls(app, mode: "identity", debuggable: true, script: script, in: scratch, temporary: temporary)
+        let signed = try await Self.signCalls(app, mode: "identity", debuggable: true, script: script, in: scratch, temporary: temporary)
 
         // Assert
         let call = try #require(signed.calls.last)
@@ -150,19 +150,19 @@ struct BundleAppHardeningTests {
 
     /// A hardened app whose entitlements add `get-task-allow` is refused unless the check is for a debuggable `gui`
     /// bundle, where exactly that set passes and the plain file's set is refused for the missing `get-task-allow`.
-    @Test func getTaskAllowPassesOnlyTheDebuggableCheck() throws {
+    @Test func getTaskAllowPassesOnlyTheDebuggableCheck() async throws {
         // Arrange
         let scratch = try Tooling.makeScratchDirectory()
         let script = try Self.checkScript(in: scratch)
-        let widened = try Self.entitlements(adding: Self.getTaskAllow, in: scratch)
-        let debuggable = try Self.signedApp(
+        let widened = try await Self.entitlements(adding: Self.getTaskAllow, in: scratch)
+        let debuggable = try await Self.signedApp(
             in: scratch, named: "Debuggable", options: ["--options", "runtime", "--entitlements", widened.path(percentEncoded: false)])
-        let plain = try Self.signedApp(in: scratch, named: "Plain", options: ["--options", "runtime", "--entitlements", Self.entitlementsPath])
+        let plain = try await Self.signedApp(in: scratch, named: "Plain", options: ["--options", "runtime", "--entitlements", Self.entitlementsPath])
 
         // Act
-        let production = try Self.check(debuggable, with: script, acceptAdHoc: false)
-        let accepted = try Self.check(debuggable, with: script, acceptAdHoc: false, debuggable: true)
-        let missing = try Self.check(plain, with: script, acceptAdHoc: false, debuggable: true)
+        let production = try await Self.check(debuggable, with: script, acceptAdHoc: false)
+        let accepted = try await Self.check(debuggable, with: script, acceptAdHoc: false, debuggable: true)
+        let missing = try await Self.check(plain, with: script, acceptAdHoc: false, debuggable: true)
 
         // Assert
         #expect(production.status == 1)
@@ -177,7 +177,7 @@ struct BundleAppHardeningTests {
     /// `gui` assembly that also builds the audit bundle, and `sign` or `verify` of a bundle whose `Info.plist` names
     /// no `gui` suite; `verify` of an unsigned `gui` bundle gets past the refusal to the signature checks, which reject
     /// it.
-    @Test func debuggableIsRefusedForProductionAuditAndOtherSuiteBundles() throws {
+    @Test func debuggableIsRefusedForProductionAuditAndOtherSuiteBundles() async throws {
         // Arrange
         let scratch = try Tooling.makeScratchDirectory()
         let output = scratch.appending(path: "output", directoryHint: .isDirectory)
@@ -190,12 +190,12 @@ struct BundleAppHardeningTests {
         let assembly = ["--output", output.path(percentEncoded: false), "--debuggable"] + common
 
         // Act
-        let refused = try [
+        let refused = try await [
             Self.bundleScript(assembly), Self.bundleScript(["--suite", "keychain"] + assembly), Self.bundleScript(["--suite", "gui", "--audit"] + assembly),
             Self.bundleScript(["sign", production.path(percentEncoded: false), "--debuggable"] + common),
             Self.bundleScript(["verify", keychain.path(percentEncoded: false), "--debuggable"] + common),
         ]
-        let admitted = try Self.bundleScript(["verify", gui.path(percentEncoded: false), "--debuggable"] + common)
+        let admitted = try await Self.bundleScript(["verify", gui.path(percentEncoded: false), "--debuggable"] + common)
 
         // Assert
         #expect(refused.map(\.status) == [1, 1, 1, 1, 1])
@@ -245,9 +245,9 @@ struct BundleAppHardeningTests {
     }
 
     /// An app signed ad hoc as `identifier` with the extra `codesign` options.
-    private static func signedApp(in folder: URL, named name: String, options: [String]) throws -> URL {
+    private static func signedApp(in folder: URL, named name: String, options: [String]) async throws -> URL {
         let app = try app(in: folder, named: name)
-        let signed = try Tooling.run(
+        let signed = try await Tooling.run(
             URL(filePath: "/usr/bin/codesign"),
             arguments: ["--force", "--sign", "-", "--identifier", identifier] + options + [app.path(percentEncoded: false)])
         guard signed.status == 0 else {
@@ -257,15 +257,15 @@ struct BundleAppHardeningTests {
     }
 
     /// A copy of the entitlements file with `com.apple.security.cs.disable-library-validation` added.
-    private static func entitlements(addingLibraryValidationTo folder: URL) throws -> URL {
-        try entitlements(adding: "com.apple.security.cs.disable-library-validation", in: folder)
+    private static func entitlements(addingLibraryValidationTo folder: URL) async throws -> URL {
+        try await entitlements(adding: "com.apple.security.cs.disable-library-validation", in: folder)
     }
 
     /// A copy of the entitlements file with the entitlement `key` added, set to `true`.
-    private static func entitlements(adding key: String, in folder: URL) throws -> URL {
+    private static func entitlements(adding key: String, in folder: URL) async throws -> URL {
         let url = folder.appending(path: "widened-\(key).entitlements")
         try FileManager.default.copyItem(at: entitlementsFile, to: url)
-        let edited = try Tooling.run(
+        let edited = try await Tooling.run(
             URL(filePath: "/usr/bin/plutil"),
             arguments: ["-replace", key.replacing(".", with: "\\."), "-bool", "true", url.path(percentEncoded: false)])
         guard edited.status == 0 else {
@@ -290,8 +290,8 @@ struct BundleAppHardeningTests {
     }
 
     /// Runs `scripts/bundle.sh` itself with `arguments`.
-    private static func bundleScript(_ arguments: [String]) throws -> ProcessResult {
-        try Tooling.run(URL(filePath: "/bin/bash"), arguments: [Tooling.script("bundle.sh").path(percentEncoded: false)] + arguments)
+    private static func bundleScript(_ arguments: [String]) async throws -> ProcessResult {
+        try await Tooling.run(URL(filePath: "/bin/bash"), arguments: [Tooling.script("bundle.sh").path(percentEncoded: false)] + arguments)
     }
 
     /// The lines of `bundle.sh`'s functions `names`, extracted from the script.
@@ -339,7 +339,7 @@ struct BundleAppHardeningTests {
     /// flags of each entitlements file a call named, with `temporary` as the script's `TMPDIR`.
     private static func signCalls(
         _ app: URL, mode: String, debuggable: Bool = false, script: URL, in folder: URL, temporary: URL? = nil
-    ) throws -> SignCalls {
+    ) async throws -> SignCalls {
         let suffix = debuggable ? "\(mode)-debuggable" : mode
         let calls = folder.appending(path: "calls-\(suffix)")
         let granted = folder.appending(path: "granted-\(suffix)")
@@ -349,7 +349,7 @@ struct BundleAppHardeningTests {
             granted.path(percentEncoded: false),
         ]
         let environment = temporary.map { ["TMPDIR": $0.path(percentEncoded: false)] } ?? [:]
-        let run = try Tooling.run(URL(filePath: "/bin/bash"), arguments: arguments, environment: environment)
+        let run = try await Tooling.run(URL(filePath: "/bin/bash"), arguments: arguments, environment: environment)
         guard run.status == 0 else {
             throw ToolingError.scratchSetupFailed("sign_bundle failed: \(run.standardError)")
         }
@@ -376,8 +376,8 @@ struct BundleAppHardeningTests {
 
     /// Runs the extracted check on `app` as a unit-test bundle (`acceptAdHoc`) or any other bundle, as a debuggable
     /// `gui` bundle when `debuggable`.
-    private static func check(_ app: URL, with script: URL, acceptAdHoc: Bool, debuggable: Bool = false) throws -> ProcessResult {
-        try Tooling.run(
+    private static func check(_ app: URL, with script: URL, acceptAdHoc: Bool, debuggable: Bool = false) async throws -> ProcessResult {
+        try await Tooling.run(
             URL(filePath: "/bin/bash"),
             arguments: [script.path(percentEncoded: false), app.path(percentEncoded: false), acceptAdHoc ? "1" : "0", debuggable ? "1" : "0"])
     }

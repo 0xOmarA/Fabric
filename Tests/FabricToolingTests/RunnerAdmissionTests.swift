@@ -12,16 +12,16 @@ import Testing
 struct RunnerAdmissionTests {
     /// A new test that passes six iterations and fails the seventh is refused: the repetition pass fails, the later
     /// passes do not run, and all seven iterations are in the history.
-    @Test func standInThatFailsOnItsSeventhIterationIsRefused() throws {
+    @Test func standInThatFailsOnItsSeventhIterationIsRefused() async throws {
         // Arrange
-        let fixture = try AdmissionFixture.make(change: .newTest)
+        let fixture = try await AdmissionFixture.make(change: .newTest)
         let failing = Array(repeating: AdmissionIteration.passing(seconds: 0.01), count: 6) + [.failing]
         let environment = try fixture.streams(repeat: failing)
 
         // Act
-        let run = try fixture.runner(["admit"], environment: environment)
+        let run = try await fixture.runner(["admit"], environment: environment)
         let report = try fixture.admissionReport()
-        let outcomes = try fixture.historyOutcomes(of: AdmissionFixture.beta)
+        let outcomes = try await fixture.historyOutcomes(of: AdmissionFixture.beta)
 
         // Assert
         #expect(run.status == 1)
@@ -35,16 +35,16 @@ struct RunnerAdmissionTests {
     /// A new test over the unit ceiling in every iteration of the contention pass, and fast when it runs alone, is
     /// admitted: the contention pass, run at four times the CPU count, judges outcomes only. A width named by the
     /// caller's environment (an outer contention pass's) changes no pass: the others run at the default width.
-    @Test func standInSlowOnlyUnderContentionIsAdmitted() throws {
+    @Test func standInSlowOnlyUnderContentionIsAdmitted() async throws {
         // Arrange
-        let fixture = try AdmissionFixture.make(change: .newTest)
+        let fixture = try await AdmissionFixture.make(change: .newTest)
         let environment = try fixture.streams(
             repeat: AdmissionIteration.fast(20), contention: Array(repeating: .passing(seconds: 30), count: 5),
             serial: AdmissionIteration.fast(3)
         ).merging(["SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH": "3"]) { _, new in new }
 
         // Act
-        let run = try fixture.runner(["admit"], environment: environment)
+        let run = try await fixture.runner(["admit"], environment: environment)
         let report = try fixture.admissionReport()
 
         // Assert
@@ -56,15 +56,15 @@ struct RunnerAdmissionTests {
 
     /// A new test whose median own duration in the serial pass is over the unit target is refused, though every
     /// iteration passed and none is over the ceiling.
-    @Test func standInSlowInTheSerialPassIsRefused() throws {
+    @Test func standInSlowInTheSerialPassIsRefused() async throws {
         // Arrange
-        let fixture = try AdmissionFixture.make(change: .newTest)
+        let fixture = try await AdmissionFixture.make(change: .newTest)
         let environment = try fixture.streams(
             repeat: AdmissionIteration.fast(20), contention: AdmissionIteration.fast(5),
             serial: [.passing(seconds: 2), .passing(seconds: 0.1), .passing(seconds: 2)])
 
         // Act
-        let run = try fixture.runner(["admit"], environment: environment)
+        let run = try await fixture.runner(["admit"], environment: environment)
         let report = try fixture.admissionReport()
 
         // Assert
@@ -78,14 +78,14 @@ struct RunnerAdmissionTests {
     /// The serial pass judges a changed test (one the merge base already declares) on its ceiling alone: a median over
     /// the target is admitted, one iteration over the ceiling is refused.
     @Test(arguments: SerialTiming.allCases)
-    func changedTestIsJudgedOnItsCeilingAlone(timing: SerialTiming) throws {
+    func changedTestIsJudgedOnItsCeilingAlone(timing: SerialTiming) async throws {
         // Arrange
-        let fixture = try AdmissionFixture.make(change: .changedTest)
+        let fixture = try await AdmissionFixture.make(change: .changedTest)
         let environment = try fixture.streams(
             repeat: AdmissionIteration.fast(20), contention: AdmissionIteration.fast(5), serial: timing.iterations)
 
         // Act
-        let run = try fixture.runner(["admit"], environment: environment)
+        let run = try await fixture.runner(["admit"], environment: environment)
         let report = try fixture.admissionReport()
 
         // Assert
@@ -96,16 +96,16 @@ struct RunnerAdmissionTests {
 
     /// The order every pass runs in, and its arguments: the repetition pass 20 iterations until a failure, the
     /// contention pass 5, the serial pass 3 with `--no-parallel`, each narrowed to the changed test's suite.
-    @Test func passesRunInOrderWithTheirRepetitionsNarrowedToTheChangedSuite() throws {
+    @Test func passesRunInOrderWithTheirRepetitionsNarrowedToTheChangedSuite() async throws {
         // Arrange
-        let fixture = try AdmissionFixture.make(change: .newTest)
+        let fixture = try await AdmissionFixture.make(change: .newTest)
         let environment = try fixture.streams(
             repeat: AdmissionIteration.fast(20), contention: AdmissionIteration.fast(5), serial: AdmissionIteration.fast(3))
         let same = TestID(module: "RecorderBetaTests", suites: ["SharedNameTests"], function: "same()", file: "BetaTests.swift")
         let other = TestID(module: "RecorderBetaTests", suites: ["OtherTests"], function: "same()", file: "OtherTests.swift")
 
         // Act
-        let run = try fixture.runner(["admit"], environment: environment)
+        let run = try await fixture.runner(["admit"], environment: environment)
         let calls = try fixture.swiftTestCalls()
         let selections = try calls.map { try SwiftTestingSelection(words: $0.split(separator: " ").map(String.init)) }
 
@@ -121,14 +121,14 @@ struct RunnerAdmissionTests {
 
     /// A pass that ran the changed test fewer times than it asks, with nothing failing (a test that stopped repeating),
     /// refuses the admission.
-    @Test func admissionRefusesATestThatRanTooFewIterations() throws {
+    @Test func admissionRefusesATestThatRanTooFewIterations() async throws {
         // Arrange
-        let fixture = try AdmissionFixture.make(change: .newTest)
+        let fixture = try await AdmissionFixture.make(change: .newTest)
         let environment = try fixture.streams(
             repeat: AdmissionIteration.fast(12), contention: AdmissionIteration.fast(5), serial: AdmissionIteration.fast(3))
 
         // Act
-        let run = try fixture.runner(["admit"], environment: environment)
+        let run = try await fixture.runner(["admit"], environment: environment)
         let report = try fixture.admissionReport()
 
         // Assert
@@ -139,14 +139,14 @@ struct RunnerAdmissionTests {
     /// A pass that did not run the changed test (its stream never names it: disabled, or outside the suite's
     /// selection) or ran it skipped refuses the admission with the refusal naming the pass, though nothing failed.
     @Test(arguments: AdmissionGap.unlisted)
-    func changedTestThatAPassDidNotRunOrSkippedIsRefused(gap: AdmissionGap) throws {
+    func changedTestThatAPassDidNotRunOrSkippedIsRefused(gap: AdmissionGap) async throws {
         // Arrange
-        let fixture = try AdmissionFixture.make(change: .newTest)
+        let fixture = try await AdmissionFixture.make(change: .newTest)
         let environment = try fixture.streams(
             repeat: AdmissionIteration.fast(20), contention: gap.contention, serial: gap.serial)
 
         // Act
-        let run = try fixture.runner(["admit"], environment: environment)
+        let run = try await fixture.runner(["admit"], environment: environment)
         let report = try fixture.admissionReport()
 
         // Assert
@@ -161,16 +161,16 @@ struct RunnerAdmissionTests {
     /// run with the entry's reason; entries naming another test of the file, the test in another file, or only a
     /// prefix of the test's function or suite leave the skip refused.
     @Test(arguments: AdmissionAllowance.allCases)
-    func skippedTestIsAdmittedOnlyWhenTheAllowlistNamesIt(allowance: AdmissionAllowance) throws {
+    func skippedTestIsAdmittedOnlyWhenTheAllowlistNamesIt(allowance: AdmissionAllowance) async throws {
         // Arrange
-        let fixture = try AdmissionFixture.make(
+        let fixture = try await AdmissionFixture.make(
             changing: AdmissionFixture.changed(.newTest), base: ["scripts/allow/L21.txt": allowance.allowlist])
         let environment = try fixture.streams(
             repeat: Array(repeating: .skipped, count: 20), contention: Array(repeating: .skipped, count: 5),
             serial: Array(repeating: .skipped, count: 3))
 
         // Act
-        let run = try fixture.runner(["admit"], environment: environment)
+        let run = try await fixture.runner(["admit"], environment: environment)
         let report = try fixture.admissionReport()
 
         // Assert
@@ -183,16 +183,16 @@ struct RunnerAdmissionTests {
 
     /// A changed test that scripts/allow/L21.txt names, skipped in the serial pass after passing the repetition and
     /// contention passes, has an outcome that depends on the pass: refused as differing, never listed as not run.
-    @Test func allowListedTestSkippedInOnePassAndPassedInAnotherIsRefused() throws {
+    @Test func allowListedTestSkippedInOnePassAndPassedInAnotherIsRefused() async throws {
         // Arrange
-        let fixture = try AdmissionFixture.make(
+        let fixture = try await AdmissionFixture.make(
             changing: AdmissionFixture.changed(.newTest), base: ["scripts/allow/L21.txt": AdmissionAllowance.function.allowlist])
         let environment = try fixture.streams(
             repeat: AdmissionIteration.fast(20), contention: AdmissionIteration.fast(5),
             serial: Array(repeating: .skipped, count: 3))
 
         // Act
-        let run = try fixture.runner(["admit"], environment: environment)
+        let run = try await fixture.runner(["admit"], environment: environment)
         let report = try fixture.admissionReport()
 
         // Assert
@@ -207,14 +207,14 @@ struct RunnerAdmissionTests {
     /// A changed test that scripts/allow/L21.txt names and that runs is judged like any other: missing from a pass,
     /// stopped repeating early, or slow in the serial pass, it is refused as it would be without the entry.
     @Test(arguments: AdmissionGap.allowListed)
-    func allowListedTestThatRunsIsJudgedLikeAnyOther(gap: AdmissionGap) throws {
+    func allowListedTestThatRunsIsJudgedLikeAnyOther(gap: AdmissionGap) async throws {
         // Arrange
-        let fixture = try AdmissionFixture.make(
+        let fixture = try await AdmissionFixture.make(
             changing: AdmissionFixture.changed(.newTest), base: ["scripts/allow/L21.txt": AdmissionAllowance.function.allowlist])
         let environment = try fixture.streams(repeat: gap.repeat, contention: gap.contention, serial: gap.serial)
 
         // Act
-        let run = try fixture.runner(["admit"], environment: environment)
+        let run = try await fixture.runner(["admit"], environment: environment)
         let report = try fixture.admissionReport()
 
         // Assert
@@ -226,15 +226,15 @@ struct RunnerAdmissionTests {
 
     /// A test that passes the repetition pass and fails under contention has an outcome that depends on the width:
     /// refused, naming both passes, and the serial pass does not run.
-    @Test func outcomeThatDiffersUnderContentionIsRefused() throws {
+    @Test func outcomeThatDiffersUnderContentionIsRefused() async throws {
         // Arrange
-        let fixture = try AdmissionFixture.make(change: .newTest)
+        let fixture = try await AdmissionFixture.make(change: .newTest)
         let environment = try fixture.streams(
             repeat: AdmissionIteration.fast(20), contention: AdmissionIteration.fast(4) + [.failing],
             serial: AdmissionIteration.fast(3))
 
         // Act
-        let run = try fixture.runner(["admit"], environment: environment)
+        let run = try await fixture.runner(["admit"], environment: environment)
         let report = try fixture.admissionReport()
 
         // Assert
@@ -245,12 +245,12 @@ struct RunnerAdmissionTests {
     }
 
     /// A changed file declaring a Budget suite is refused before anything is built.
-    @Test func budgetSuiteIsRefusedBeforeAnythingIsBuilt() throws {
+    @Test func budgetSuiteIsRefusedBeforeAnythingIsBuilt() async throws {
         // Arrange
-        let fixture = try AdmissionFixture.make(change: .budgetSuite)
+        let fixture = try await AdmissionFixture.make(change: .budgetSuite)
 
         // Act
-        let run = try fixture.runner(["admit"], environment: fixture.standIns.environment)
+        let run = try await fixture.runner(["admit"], environment: fixture.standIns.environment)
 
         // Assert
         #expect(run.status == 1)
@@ -259,12 +259,12 @@ struct RunnerAdmissionTests {
     }
 
     /// A change without test files or test-support modules has nothing to admit: the run passes without building.
-    @Test func changeWithoutTestsAdmitsNothingAndBuildsNothing() throws {
+    @Test func changeWithoutTestsAdmitsNothingAndBuildsNothing() async throws {
         // Arrange
-        let fixture = try AdmissionFixture.make(change: .helperOnly)
+        let fixture = try await AdmissionFixture.make(change: .helperOnly)
 
         // Act
-        let run = try fixture.runner(["admit"], environment: fixture.standIns.environment)
+        let run = try await fixture.runner(["admit"], environment: fixture.standIns.environment)
 
         // Assert
         #expect(run.status == 0, "\(run.standardError)")
@@ -274,16 +274,16 @@ struct RunnerAdmissionTests {
 
     /// The gate lints with `--gate` against the base first (every rule but L6, which runs on the symbol graphs of the
     /// build right after it), then admits, then runs every suite of `all`: one exit status.
-    @Test func gateLintsThenAdmitsThenRunsEverySuite() throws {
+    @Test func gateLintsThenAdmitsThenRunsEverySuite() async throws {
         // Arrange
-        let fixture = try AdmissionFixture.make(change: .newTest)
+        let fixture = try await AdmissionFixture.make(change: .newTest)
         let environment = try fixture.streams(
             repeat: AdmissionIteration.fast(20), contention: AdmissionIteration.fast(5), serial: AdmissionIteration.fast(3))
         var root = fixture.standIns.repositoryRoot.resolvingSymlinksInPath().path(percentEncoded: false)
         if root.hasSuffix("/") { root.removeLast() }
 
         // Act
-        let run = try fixture.runner(["gate"], environment: environment)
+        let run = try await fixture.runner(["gate"], environment: environment)
         let order = try fixture.standIns.lines(of: fixture.standIns.environmentLog).map { $0.split(separator: "\t").first.map(String.init) ?? "" }
         let calls = try fixture.swiftTestCalls()
 
@@ -301,14 +301,14 @@ struct RunnerAdmissionTests {
     /// A failed step ends the gate before the next: a lint failure before anything is built, a refused admission
     /// before `all`.
     @Test(arguments: GateStop.allCases)
-    func gateStopsAtTheFirstFailedStep(stop: GateStop) throws {
+    func gateStopsAtTheFirstFailedStep(stop: GateStop) async throws {
         // Arrange
-        let fixture = try AdmissionFixture.make(change: .newTest)
+        let fixture = try await AdmissionFixture.make(change: .newTest)
         let environment = try fixture.streams(
             repeat: AdmissionIteration.fast(20), contention: AdmissionIteration.fast(5), serial: stop.serial)
 
         // Act
-        let run = try fixture.runner(["gate"], environment: environment.merging(stop.environment) { _, new in new })
+        let run = try await fixture.runner(["gate"], environment: environment.merging(stop.environment) { _, new in new })
 
         // Assert
         #expect(run.status == 1)
@@ -318,12 +318,12 @@ struct RunnerAdmissionTests {
     /// A changed FabricTestTime file selects FabricTestTime's self-tests alone, in the repetition pass alone: neither
     /// its importers nor a contention or serial pass. (The path is joined, not one literal: the test maps it and never
     /// reads it, which AffectedSelectionTests' oracle tells apart only that way.)
-    @Test func changedFabricTestTimeFileSelectsOnlyItsSelfTests() throws {
+    @Test func changedFabricTestTimeFileSelectsOnlyItsSelfTests() async throws {
         // Arrange
         let paths = [["Sources", "FabricTestTime", "ManualClock.swift"].joined(separator: "/")]
 
         // Act
-        let plan = try AdmissionPlan.ofRepository(paths)
+        let plan = try await AdmissionPlan.ofRepository(paths)
 
         // Assert
         #expect(plan.runs == [
@@ -337,7 +337,7 @@ struct RunnerAdmissionTests {
 
     /// Every test-support module of the repository (`FabricTest*`, `Fabric*Testing`) declares its self-tests (or that
     /// it has none), so a change to any of them is never refused for want of a declaration.
-    @Test func everyTestSupportModuleDeclaresItsSelfTests() throws {
+    @Test func everyTestSupportModuleDeclaresItsSelfTests() async throws {
         // Arrange
         let sources = Tooling.repositoryRoot.appending(path: "Sources", directoryHint: .isDirectory)
         let modules = try FileManager.default.contentsOfDirectory(atPath: sources.path(percentEncoded: false))
@@ -350,7 +350,7 @@ struct RunnerAdmissionTests {
         }
 
         // Act
-        let plan = try AdmissionPlan.ofRepository(paths)
+        let plan = try await AdmissionPlan.ofRepository(paths)
 
         // Assert
         #expect(modules.count >= 9)
@@ -362,12 +362,12 @@ struct RunnerAdmissionTests {
     /// test as new unless the merge base declares it; a test in a comment or string is no test, a helper file without
     /// tests selects nothing, an importer of a changed support module is not selected, and a support module without a
     /// declaration is refused.
-    @Test func changedFilesSelectTheirEnclosingSuitesAndOnlyDeclaredSelfTests() throws {
+    @Test func changedFilesSelectTheirEnclosingSuitesAndOnlyDeclaredSelfTests() async throws {
         // Arrange
-        let fixture = try AdmissionFixture.make(change: .mixed)
+        let fixture = try await AdmissionFixture.make(change: .mixed)
 
         // Act
-        let plan = try fixture.plan()
+        let plan = try await fixture.plan()
 
         // Assert
         #expect(plan.runs == [
@@ -384,13 +384,13 @@ struct RunnerAdmissionTests {
     /// A changed file inside a folder Package.swift excludes from its test target (a lint fixture shaped like a test
     /// file) is never compiled: it admits nothing, whatever `@Test` it declares, and the plan notes it as not
     /// admitted, while the changed test file beside it is admitted as before.
-    @Test func changedExcludedFixtureAdmitsNothingAndItsNeighbourStillIs() throws {
+    @Test func changedExcludedFixtureAdmitsNothingAndItsNeighbourStillIs() async throws {
         // Arrange
-        let fixture = try AdmissionFixture.make(change: .excludedFixture)
+        let fixture = try await AdmissionFixture.make(change: .excludedFixture)
         let piece = #"RecorderBetaTests\.SharedNameTests(?:[/.]|$)"#
 
         // Act
-        let plan = try fixture.plan()
+        let plan = try await fixture.plan()
 
         // Assert
         #expect(plan.runs == [AdmissionPlan.Run(suite: "unit", repeat: "^(?:\(piece))", judged: "^(?:\(piece))")])
@@ -404,14 +404,14 @@ struct RunnerAdmissionTests {
 
     /// A change holding an excluded fixture that declares tests is admitted when its real test passes every pass: no
     /// pass is asked to run the fixture's tests, so none is refused as not run.
-    @Test func excludedFixtureDeclaringTestsLeavesTheAdmissionToTheRealTest() throws {
+    @Test func excludedFixtureDeclaringTestsLeavesTheAdmissionToTheRealTest() async throws {
         // Arrange
-        let fixture = try AdmissionFixture.make(change: .excludedFixture)
+        let fixture = try await AdmissionFixture.make(change: .excludedFixture)
         let environment = try fixture.streams(
             repeat: AdmissionIteration.fast(20), contention: AdmissionIteration.fast(5), serial: AdmissionIteration.fast(3))
 
         // Act
-        let run = try fixture.runner(["admit"], environment: environment)
+        let run = try await fixture.runner(["admit"], environment: environment)
         let report = try fixture.admissionReport()
 
         // Assert
@@ -426,12 +426,12 @@ struct RunnerAdmissionTests {
     /// both, a Keychain or Gui test of a unit target is not run (it needs the owner), a LongTests suite is refused, and
     /// a changed `Fabric*Testing` module without a self-tests line is refused like a `FabricTest*` one.
     @Test(arguments: AdmissionRoute.allCases)
-    func changedSuiteIsRoutedToTheSuiteThatRunsItOrRefused(route: AdmissionRoute) throws {
+    func changedSuiteIsRoutedToTheSuiteThatRunsItOrRefused(route: AdmissionRoute) async throws {
         // Arrange
-        let fixture = try AdmissionFixture.make(changing: route.files)
+        let fixture = try await AdmissionFixture.make(changing: route.files)
 
         // Act
-        let plan = try fixture.plan()
+        let plan = try await fixture.plan()
 
         // Assert
         #expect(plan.runs == route.expectedRuns)
@@ -794,23 +794,23 @@ struct AdmissionFixture {
     }
 
     /// The fixture with `change` in its work tree, and RecorderBetaTests classified as unit tests.
-    static func make(change: AdmissionChange) throws -> AdmissionFixture {
+    static func make(change: AdmissionChange) async throws -> AdmissionFixture {
         let declared = change == .changedTest || change == .mixed
-        return try make(changing: changed(change), base: declared ? ["Tests/RecorderBetaTests/BetaTests.swift": betaFile()] : [:])
+        return try await make(changing: changed(change), base: declared ? ["Tests/RecorderBetaTests/BetaTests.swift": betaFile()] : [:])
     }
 
     /// The fixture whose base also holds `base` and whose work tree changes `files` over it.
-    static func make(changing files: [String: String], base extra: [String: String] = [:]) throws -> AdmissionFixture {
-        let standIns = try RunnerStandIns.make()
+    static func make(changing files: [String: String], base extra: [String: String] = [:]) async throws -> AdmissionFixture {
+        let standIns = try await RunnerStandIns.make()
         let root = standIns.repositoryRoot
         let base = baseFiles.merging(["Package.swift": manifest]) { first, _ in first }.merging(extra) { _, new in new }
         try write(base, under: root)
         try FileManager.default.copyItem(at: Tooling.script("affected.py"), to: root.appending(path: "scripts/affected.py"))
         try standIns.classify("RecorderBetaTests", as: "unit")
-        try standIns.git(["add", "-A"])
-        try standIns.git(["commit", "-q", "-m", "Admission fixture"])
+        try await standIns.git(["add", "-A"])
+        try await standIns.git(["commit", "-q", "-m", "Admission fixture"])
         try write(files, under: root)
-        let digest = try Tooling.run(URL(filePath: "/usr/bin/shasum"), arguments: ["-a", "256", root.appending(path: "Package.swift").path(percentEncoded: false)])
+        let digest = try await Tooling.run(URL(filePath: "/usr/bin/shasum"), arguments: ["-a", "256", root.appending(path: "Package.swift").path(percentEncoded: false)])
         let name = digest.standardOutput.split(separator: " ").first.map(String.init) ?? ""
         try write([".build/affected/dump-\(name).json": dump], under: root)
         return AdmissionFixture(standIns: standIns)
@@ -877,8 +877,8 @@ struct AdmissionFixture {
     }
 
     /// Runs the runner with `arguments`.
-    func runner(_ arguments: [String], environment: [String: String]) throws -> ProcessResult {
-        try Tooling.run(standIns.runner, arguments: arguments, environment: environment)
+    func runner(_ arguments: [String], environment: [String: String]) async throws -> ProcessResult {
+        try await Tooling.run(standIns.runner, arguments: arguments, environment: environment)
     }
 
     /// The `swift test` calls the stand-in compiler driver recorded, in order.
@@ -897,8 +897,8 @@ struct AdmissionFixture {
     }
 
     /// How many passed and failed outcomes the history holds for `testID`, by outcome.
-    func historyOutcomes(of testID: String) throws -> [String: Int] {
-        let result = try Tooling.run(
+    func historyOutcomes(of testID: String) async throws -> [String: Int] {
+        let result = try await Tooling.run(
             URL(filePath: "/usr/bin/python3"),
             arguments: [
                 "-I", "-c",
@@ -913,8 +913,8 @@ struct AdmissionFixture {
     }
 
     /// The admission plan of the work tree's change against develop.
-    func plan() throws -> AdmissionPlan {
-        try AdmissionPlan.run(repository: standIns.repositoryRoot, arguments: [])
+    func plan() async throws -> AdmissionPlan {
+        try await AdmissionPlan.run(repository: standIns.repositoryRoot, arguments: [])
     }
 }
 
@@ -961,15 +961,15 @@ struct AdmissionPlan: Decodable {
     let notes: [String]
 
     /// The plan of `paths` in this repository, mapped through the package graph SwiftPM evaluated.
-    static func ofRepository(_ paths: [String]) throws -> AdmissionPlan {
+    static func ofRepository(_ paths: [String]) async throws -> AdmissionPlan {
         let graph = try Tooling.makeScratchDirectory().appending(path: "graph.json")
-        try EvaluatedManifest.checkedIn().dump.write(to: graph)
-        return try run(repository: Tooling.repositoryRoot, arguments: ["--graph", graph.path(percentEncoded: false), "--paths"] + paths)
+        try await EvaluatedManifest.checkedIn().dump.write(to: graph)
+        return try await run(repository: Tooling.repositoryRoot, arguments: ["--graph", graph.path(percentEncoded: false), "--paths"] + paths)
     }
 
     /// Runs `scripts/affected.py --admit` under the system Python, as scripts/test.sh runs it.
-    static func run(repository: URL, arguments: [String]) throws -> AdmissionPlan {
-        let result = try Tooling.run(
+    static func run(repository: URL, arguments: [String]) async throws -> AdmissionPlan {
+        let result = try await Tooling.run(
             URL(filePath: "/usr/bin/python3"),
             arguments: ["-I", Tooling.script("affected.py").path(percentEncoded: false), "--repo", repository.path(percentEncoded: false),
                 "--admit"] + arguments)
