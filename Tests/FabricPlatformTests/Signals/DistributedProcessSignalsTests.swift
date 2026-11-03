@@ -74,7 +74,7 @@ enum SignalEcho {
     /// Written with every signal received, after the terminator.
     static let receivedMarker = "signals-received"
     /// The last signal the parent posts.
-    static let terminator = ProcessSignal.logExportRequested
+    static let terminator = ProcessSignal.agentAccessChanged
     /// The format of the record.
     static let format = SignalWireFormat(namespace: "record")
     /// The sender written into the record.
