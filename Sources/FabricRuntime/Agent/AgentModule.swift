@@ -69,18 +69,19 @@ package enum AgentModule: SchemaModule {
           url  TEXT    NOT NULL                 -- ActivationURL (store nids only); deleted 30 s after insertion
         ) STRICT
         """,
-        accessOperationTable,
-    ]
+    ] + versionTwo
     /// Version 1 to 2: the operation index, created empty (schema only).
     package static let steps: [MigrationStep] = [
-        MigrationStep(from: .first, statements: [accessOperationTable], followUp: .schemaOnly)
+        MigrationStep(from: .first, statements: versionTwo, followUp: .schemaOnly)
     ]
 
-    /// `access_operation` (agent access 4.3, 6.3): an index that names the tool and account of each operation the agent
-    /// started, newest 4,096 kept. Ownership is not here: it comes from the command's origin in the inbox, the import
-    /// tombstone or the intent, so a recreated file loses only this index, which `get_operation` then rebuilds from the
-    /// origin.
-    private static let accessOperationTable: StaticString = """
+    /// What version 2 adds: `access_operation` (agent access 4.3, 6.3), an index that names the tool and account of each
+    /// operation the agent started, newest 4,096 kept. Ownership is not here: it comes from the command's origin in the
+    /// inbox, the import tombstone or the intent, so a recreated file loses only this index, which `get_operation` then
+    /// rebuilds from the origin. It is a `[StaticString]` list literal so lint L11 and the statement-plan scan read it as
+    /// creation DDL.
+    private static let versionTwo: [StaticString] = [
+        """
         CREATE TABLE access_operation (
           operation_id  BLOB    PRIMARY KEY,    -- CommandID, 16 bytes
           account_key   BLOB    NOT NULL,       -- AccountKey text bytes
@@ -88,6 +89,7 @@ package enum AgentModule: SchemaModule {
           CHECK (length(operation_id) = 16)
         ) STRICT
         """
+    ]
 }
 
 /// The agent module's identifier, declared with the module.
