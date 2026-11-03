@@ -86,6 +86,35 @@ struct AccountLifecycleCrashMatrixTests {
         #expect(round.requestsWhenNothingRemains == (point.finishes ? nil : 0))
     }
 
+    /// A member creation killed right after its creation transaction committed (EI 1.9; PLAN W12.5 build note b), its
+    /// store then made unreadable before the next launch: `store.sqlite` without any permission, or the account
+    /// directory without its search permission, so looking for or opening the store answers `EACCES`, which is not
+    /// "no store". That launch's recovery leaves the row `creating` (`left(storeUnreadable)`), keeps the Keychain item
+    /// and owns nothing, and the store's files are byte for byte as the kill left them. With the permission back, the
+    /// launch after finishes the creation from its committed rows: the row is `active` and the app owns the account. A
+    /// recovery that read an unreadable store as absent would undo the committed account.
+    @Test(arguments: StoreDamage.allCases)
+    func committedCreationWithAnUnreadableStoreIsLeftCreatingUntilItCanBeReadAgain(_ damage: StoreDamage) async throws {
+        // Arrange
+        let mac = try LifecycleMac(upgrade: .asTuwunel)
+        let device = try mac.model.addDevice(for: try mac.model.registerUser("alice"))
+
+        // Act
+        let round = try await UnreadableCreationRound.run(damage, device: device, on: mac)
+
+        // Assert
+        #expect(round.killedAt == "creation.afterCreationTransaction")
+        #expect(round.whileUnreadable == ["left: unreadable"])
+        #expect(round.rowsWhileUnreadable == ["creating"])
+        #expect(round.itemWhileUnreadable)
+        #expect(round.ownedWhileUnreadable == 0)
+        #expect(round.filesUnchanged)
+        #expect(round.onceReadable == ["finished"])
+        #expect(round.rowsAtEnd == ["active"])
+        #expect(round.ownedAtEnd)
+        #expect(round.ledgerViolations == [])
+    }
+
     /// A guest's removal with "Leave conversations" killed between the local wipe and the leaves (EI 1.11, 1.36;
     /// `logout.afterSealingKeyDeleted`): the guest holds two joined rooms and one invite. At the kill no leave was sent and
     /// the account's folder is gone. The next launch of either role resumes the journal from the registry alone: exactly
@@ -811,6 +840,142 @@ struct CreationRound: Sendable {
             logins: after.filter { $0.request.method == .post && $0.request.path == "/_matrix/client/v3/login" }.count,
             requestsWhenNothingRemains: launch.rows.isEmpty ? after.count : nil)
     }
+}
+
+/// How a test makes a store unreadable without removing it.
+enum StoreDamage: String, CaseIterable, Sendable, CustomTestStringConvertible {
+    /// `store.sqlite` with no permission at all.
+    case storeFileWithoutPermission
+    /// The account directory without its search permission.
+    case directoryWithoutSearch
+
+    /// The file or folder whose permission changes, under `store`.
+    func target(of store: AccountPaths) -> URL {
+        switch self {
+        case .storeFileWithoutPermission: store.store
+        case .directoryWithoutSearch: store.directory
+        }
+    }
+
+    /// The damaged permission.
+    var damaged: Int {
+        switch self {
+        case .storeFileWithoutPermission: 0o000
+        case .directoryWithoutSearch: 0o600
+        }
+    }
+
+    /// The permission it had.
+    var restored: Int {
+        switch self {
+        case .storeFileWithoutPermission: 0o600
+        case .directoryWithoutSearch: 0o700
+        }
+    }
+
+    /// The name in test results.
+    var testDescription: String {
+        rawValue
+    }
+}
+
+/// A committed creation killed, its store unreadable at the next launch and readable at the one after.
+struct UnreadableCreationRound: Sendable {
+    /// Where the creating process died.
+    let killedAt: String?
+    /// The recovery's outcomes while the store was unreadable.
+    let whileUnreadable: [String]
+    /// The created row's stage kind then.
+    let rowsWhileUnreadable: [String]
+    /// Whether the Keychain held the created account's item then.
+    let itemWhileUnreadable: Bool
+    /// The accounts the launch owned then.
+    let ownedWhileUnreadable: Int
+    /// Whether the store's files were byte for byte as the kill left them, read once readable again.
+    let filesUnchanged: Bool
+    /// The recovery's outcomes once readable.
+    let onceReadable: [String]
+    /// The created row's stage kind at the end.
+    let rowsAtEnd: [String]
+    /// Whether the last launch owned the account.
+    let ownedAtEnd: Bool
+    /// The registry ledger's violations.
+    let ledgerViolations: [String]
+
+    /// Kills `device`'s creation after its creation transaction, damages its store as `damage` says, launches, repairs
+    /// the damage and launches again.
+    static func run(_ damage: StoreDamage, device: ModelAccount, on mac: LifecycleMac) async throws -> UnreadableCreationRound {
+        let session = try LifecycleMac.memberSession(of: device)
+        let killed = try await mac.incarnation(rules: [CreationKillPoint.afterCreationTransaction.rule]) { life in
+            let parts = try await life.heldApp()
+            let creation = AccountCreation(stores: AppStoreCreation(environment: parts.environment), recovery: parts.environment.creationRecovery)
+            _ = try? await creation.create(for: .member(session))
+        }
+        _ = try killed.outcome.get()
+        let killedAt: String? =
+            switch killed.end {
+            case .survived: nil
+            case .killed(let boundary): boundary.point.name
+            }
+        guard let account = mac.ledger.created.first else {
+            throw LifecycleFailure.unexpected("the creation made no row")
+        }
+        let store = StoreLocation(root: mac.paths, account: account).paths
+        let before = try StoreFiles.read(store.directory)
+        let target = damage.target(of: store).path(percentEncoded: false)
+        try FileManager.default.setAttributes([.posixPermissions: damage.damaged], ofItemAtPath: target)
+        let blocked = try await mac.incarnation { life in
+            try await Self.launch(account, in: life)
+        }
+        try FileManager.default.setAttributes([.posixPermissions: damage.restored], ofItemAtPath: target)
+        let unreadable = try blocked.outcome.get()
+        let unchanged = try StoreFiles.read(store.directory) == before
+        let readable = try await mac.incarnation { life in
+            try await Self.launch(account, in: life)
+        }
+        let end = try readable.outcome.get()
+        return UnreadableCreationRound(
+            killedAt: killedAt, whileUnreadable: unreadable.outcomes, rowsWhileUnreadable: unreadable.stages,
+            itemWhileUnreadable: mac.keychain.value(of: MemoryKeychainItem(mac.namespace.sealingKeyItem(account))) != nil,
+            ownedWhileUnreadable: unreadable.owned, filesUnchanged: unchanged, onceReadable: end.outcomes, rowsAtEnd: end.stages,
+            ownedAtEnd: end.owned == 1, ledgerViolations: mac.ledger.violations)
+    }
+
+    /// Launches the app, settles, and reads what its recovery did with `account`, the row's stage kind and how many
+    /// accounts it owns.
+    private static func launch(_ account: AccountKey, in life: LifecycleIncarnation) async throws -> RecoveryReading {
+        let app = try await life.launch(.app)
+        try await app.settle()
+        let outcomes = try app.recoveries.resolutions().filter { $0.account == account }.map { resolution in
+            switch resolution.outcome {
+            case .finished: "finished"
+            case .undone: "undone"
+            case .left(.running): "left: running"
+            case .left(.storeUnreadable): "left: unreadable"
+            case .notCreating: "not creating"
+            case .failed: "failed"
+            }
+        }
+        let stages = try await app.registry.accounts().filter { $0.key == account }.map { row in
+            switch row.stage {
+            case .creating: "creating"
+            case .active: "active"
+            case .softLoggedOut, .retired, .loggingOut, .unknown: "\(row.stage)"
+            }
+        }
+        let owned = await app.runtime.coordinator.runtime(of: account) == nil ? 0 : 1
+        return RecoveryReading(outcomes: outcomes, stages: stages, owned: owned)
+    }
+}
+
+/// What one launch's recovery did with an account.
+private struct RecoveryReading: Sendable {
+    /// The recovery's outcomes for it.
+    let outcomes: [String]
+    /// Its row's stage kind.
+    let stages: [String]
+    /// 1 when the launch owns it.
+    let owned: Int
 }
 
 /// What a launch resolved and left.
