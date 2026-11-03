@@ -6,9 +6,9 @@ import FabricTestScratchTesting
 import FabricUI
 import Testing
 
-/// The timeline's wall-clock and footprint budgets of ES 1.10 measured in process, in release (`scripts/test.sh
+/// The timeline's wall-clock budgets of ES 1.10 measured in process, in release (`scripts/test.sh
 /// bench`): ES-B2 warm room switch, ES-B3 cold room switch in a room of 100,000 events, ES-B4 main-thread work while
-/// scrolling 10,000 messages, ES-B13 footprint with 1,000 rooms and 100,000 cached events.
+/// scrolling 10,000 messages. ES-B13's idle bound is counted by `TimelineIdleHoldingTests` (CR-W13-85).
 ///
 /// Weaker oracle than the bundled app's scenarios (`app.*`, run by the gui suite, ES-S4): the window is never on
 /// screen, so frames are the scheduler's hand-driven refreshes rather than the display link's, and drawing goes to
@@ -147,35 +147,6 @@ struct TimelineBudgetTests {
         #expect(Self.percentile(0.99, of: samples) < .milliseconds(4), "\(samples.sorted().suffix(5))")
         #expect((samples.max() ?? .zero) < .microseconds(16_700))
         window.close()
-        await store.release()
-    }
-
-    /// ES-B13 `app.memory`: with 1,000 joined rooms holding 100,000 cached events, the room list and one room open and
-    /// idle, the process's physical footprint stays under 200 MB.
-    @Test func idleWithAThousandRoomsStaysWithinTheFootprintBudget() async throws {
-        // Arrange
-        let store = try await ListsStore.make()
-        let rooms = try (0..<1_000).map { try RoomId("!mem\($0):example.org") }
-        try await store.joinAll(rooms.enumerated().map { ListsRoom(room: $1, name: "Room \($0)", members: [ListsStore.alice]) })
-        for chunk in stride(from: 0, to: rooms.count, by: 10) {
-            try await store.sync(
-                rooms[chunk..<(chunk + 10)].flatMap { room in
-                    Self.messages(100, in: room).map { ListsMessage($0.id + room.rawValue, in: room, from: $0.sender, type: $0.type, content: $0.content, at: $0.timestamp) }
-                })
-        }
-        let list = RoomListWindow(store: store)
-        await list.run { list.shownRooms.count == RoomListModel.pageRows && list.scheduler.state == .paused }
-        let window = TimelineWindow(store: store)
-        _ = await window.show(rooms[0])
-        await window.run { window.scheduler.state == .paused }
-
-        // Act
-        let footprint = try ListsFootprint().physicalFootprint()
-
-        // Assert
-        #expect(footprint < 200 * 1_024 * 1_024, "\(footprint / 1_048_576) MB")
-        window.close()
-        list.close()
         await store.release()
     }
 }

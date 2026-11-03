@@ -96,6 +96,14 @@ final class ResponseCollector: Sendable {
         observer.transportReceived(byteCount: delivery.count)
     }
 
+    /// The size of each separate buffer the body is held in now, in body order (empty once it spilled, went to its file
+    /// or finished): the census meters how many bytes are held, this tells how. A delivery's regions held as one buffer
+    /// each, never joined into a block of the delivery's size, is what keeps a large unlengthed body from leaving large
+    /// blocks to the allocator (backbone 2.1, BB-A22); `ResponseCollectorHoldingTests` reads it.
+    var heldBufferSizes: [Int] {
+        state.withLock { $0.held.bufferSizes }
+    }
+
     /// Request body bytes went out.
     func sent(totalBytes: Int64) {
         observer.transportSent(totalBytes: totalBytes)
