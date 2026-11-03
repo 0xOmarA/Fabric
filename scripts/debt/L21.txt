@@ -177,7 +177,6 @@ Tests/FabricIntegrationTests/SyncEngine/SyncEngineBootstrapTests.swift:bootstrap
 Tests/FabricIntegrationTests/SyncEngine/SyncEngineBootstrapTests.swift:bootstrapKilledAt20PointsResumesAndEqualsReference  # I-SYNC-ENGINE: per-test time limit; the watchdog is the hang guard
 Tests/FabricIntegrationTests/SyncEngine/SyncEngineBootstrapTests.swift:unencryptedLazySkeletonRoomNamesSendersOnDemand  # I-SYNC-ENGINE: per-test time limit; the watchdog is the hang guard
 Tests/FabricIntegrationTests/SyncEngine/SyncEngineDeadlineTests.swift:blackHoledLongPollThenInterfaceChangeReissuesWithinTwoSeconds  # I-SYNC-ENGINE: per-test time limit; the watchdog is the hang guard
-Tests/FabricIntegrationTests/SyncEngine/SyncEngineDeadlineTests.swift:computedFirstByteAfterNinetySecondsIsNotCutBySyncEngine  # I-SYNC-ENGINE: per-test time limit; the watchdog is the hang guard
 Tests/FabricIntegrationTests/SyncEngine/SyncEngineDeadlineTests.swift:longPollFirstByteTimeoutEscalatesDeadline  # I-SYNC-ENGINE: per-test time limit; the watchdog is the hang guard
 Tests/FabricIntegrationTests/SyncEngine/SyncEngineDeadlineTests.swift:slowFirstByteSkeletonCompletes  # I-SYNC-ENGINE: per-test time limit; the watchdog is the hang guard
 Tests/FabricIntegrationTests/SyncEngine/SyncEngineDecryptionPathTests.swift:encryptedMessagesPagedIntoALimitedSyncGapDecrypt  # I-SYNC-ENGINE: per-test time limit; the watchdog is the hang guard
