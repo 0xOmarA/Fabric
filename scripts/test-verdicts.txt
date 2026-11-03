@@ -423,7 +423,12 @@ FabricSystemTests.CallSystemTests/incomingCallRingsBeforeQueuedMessagesDespiteDe
 FabricSystemTests.CallSystemTests/lateKeyRingReplacesTheInvitePlaceholderAndEndsFromReceipt | wall-clock-wait | e15803ce | pending S-CALLS
 FabricSystemTests.CallSystemTests/ringStopsWhenAnsweredElsewhereCancelledOrExpired | wall-clock-wait | e15803ce | pending S-CALLS
 FabricSystemTests.CatchUpSystemTests/acquisitionAfterUnobservedNightClassifiesByAge | wall-clock-wait | e15803ce | pending S-CATCHUP
+FabricSystemTests.CatchUpSystemTests/agentOnlyDeepGapMentionIsNotified | wall-clock-wait | 1fb1abcb | pending S-CATCHUP
+FabricSystemTests.CatchUpSystemTests/agentOnlyOvernightGapMentionIsNotifiedWithoutTheApp | wall-clock-wait | 1fb1abcb | pending S-CATCHUP
 FabricSystemTests.CatchUpSystemTests/blackholedNetworkWhileAwakeNotifiesEveryEventOnceUnderThe120sRule | wall-clock-wait | e15803ce | pending S-CATCHUP
+FabricSystemTests.CatchUpSystemTests/joinOnAnotherDeviceThenLimitedBatchNotifiesPostJoinMention | wall-clock-wait | 1fb1abcb | pending S-CATCHUP
+FabricSystemTests.CatchUpSystemTests/manyBusyRoomsAndTheirGapFillsShareOneEpisodeCap | wall-clock-wait | 1fb1abcb | pending S-CATCHUP
+FabricSystemTests.CatchUpSystemTests/wakeAfterSleepAppliesCatchUpLimitsAndSkipsReadRooms | wall-clock-wait | 1fb1abcb | pending S-CATCHUP
 FabricSystemTests.CommandDurabilitySystemTests/commandsSurviveKillBeforeImport | real-kill-loop | e15803ce | replaced-by FabricIntegrationTests.RealKillParityTests/inboxRealKillMatchesTheInProcessHalt
 FabricSystemTests.CommandDurabilitySystemTests/reimportAfterSucceededIntentCreatesNothing | wall-clock-wait | e15803ce | replaced-by FabricWorkTests.CommandImportTests/reimportAfterSucceededIntentCreatesNothing
 FabricSystemTests.CompactionTriggerSystemTests/overLimitCompactionDoesNotRetrigger | wall-clock-wait | e15803ce | replaced-by FabricRuntimeTests.CompactionConstantsTests/fourGigabyteLimitStartsARunPastItAndAgainOnlyFivePercentPastWhereARunStopped
@@ -434,8 +439,10 @@ FabricSystemTests.CrashAtomicitySystemTests/syncBatchIsAtomicAtEveryCrashPoint |
 FabricSystemTests.CrashSafeFilesSystemTests/crashLoopOnLargeCatchUpKeepsOneSpillFile | real-kill-loop | e15803ce | replaced-by FabricSyncTests.SyncEngineSpillFileTests/spilledCatchUpKeepsOneSpillFileAcrossCrashesUntilItsFinalUnitOrTheNextAcquisition
 FabricSystemTests.DecryptionNotificationSystemTests/lateKeyAfterOwnerChangePostsSilently | wall-clock-wait | e15803ce | pending S-CATCHUP
 FabricSystemTests.DecryptionNotificationSystemTests/lateRoomKeyUpgradesPlaceholderInPlace | wall-clock-wait | e15803ce | pending S-CATCHUP
+FabricSystemTests.DecryptionNotificationSystemTests/overnightUndecryptableDMsAreNotifiedAtWake | wall-clock-wait | 1fb1abcb | pending S-CATCHUP
 FabricSystemTests.DismissalSystemTests/dismissedNotificationsAreNeverPresentedAgain | wall-clock-wait | e15803ce | pending S-PORT-PN
 FabricSystemTests.FlowingResponseSystemTests/flowingResponseIsNeverCutByFabric | wall-clock-wait | e15803ce | pending S-CATCHUP
+FabricSystemTests.FocusReceiptSystemTests/idleUserIsNotFocusedWithoutRepublishedFacts | wall-clock-wait | 1fb1abcb | pending S-PORT-PN
 FabricSystemTests.FocusReceiptSystemTests/readingALiveConversationWithoutInputIsFocused | wall-clock-wait | e15803ce | pending S-PORT-PN
 FabricSystemTests.GuestOfferedActionsSystemTests/everyActionAGuestIsOfferedWorksBehindGuestStrict | wall-clock-wait | e15803ce | pending I-GUEST
 FabricSystemTests.GuestOwnerSystemTests/guestOwnerSendsOnlyListedRequestsAtLaunchInTheBackgroundAndInTheAgent | wall-clock-wait | e15803ce | pending I-GUEST
@@ -451,12 +458,16 @@ FabricSystemTests.HandoverNotificationSystemTests/handoversEveryThreeSecondsLose
 FabricSystemTests.HandoverNotificationSystemTests/killAtEveryLedgerAndReconcilerCrashPointPostsEachMessageOnce | real-kill-loop | e15803ce | replaced-by FabricIntegrationTests.NotificationCrashMatrixTests/notificationMatrixPresentsEachMessageOnceAtEveryBoundary
 FabricSystemTests.HandoverNotificationSystemTests/limitedLiveBatchGapIsEvaluatedAfterCrash | real-kill-loop | e15803ce | replaced-by FabricIntegrationTests.PresentationCrashPointTests/limitedLiveBatchGapIsPresentedOnceWhereverItsFillIsKilled
 FabricSystemTests.HandoverNotificationSystemTests/yieldInTheMiddleOfACatchUpDoesNotDoubleTheEpisodeCap | wall-clock-wait | e15803ce | pending S-HANDOVER
+FabricSystemTests.HealthSystemTests/missingPermissionStopsPostingInBothRolesAndIsVisible | wall-clock-wait | 1fb1abcb | pending S-PORT-PN
 FabricSystemTests.HealthSystemTests/stalledSyncRaisesOneHealthNoticeAndWithdrawsIt | wall-clock-wait | e15803ce | pending S-PORT-PN
 FabricSystemTests.HealthSystemTests/storeFailuresBecomeHealthAndLoseNothing | wall-clock-wait | e15803ce | pending U-RT-UNIT (its agent.sqlite damage cases, torn and rolledBack); its disk-full part replaced-by FabricRuntimeTests.DiskFullRuntimeTests/storeFailuresBecomeHealthOnManualBackoffAndLoseNothing
 FabricSystemTests.HealthSystemTests/supervisorRestartsStalledSyncAndReportsIt | wall-clock-wait | e15803ce | pending S-PORT-PN
 FabricSystemTests.HeldVerificationSystemTests/aMemberSignsTheVerificationsItMadeBeforeItHeldTheUserSigningKey | wall-clock-wait | e15803ce | pending U-RT-UNIT
 FabricSystemTests.HeldVerificationSystemTests/aRefusedHeldSignatureIsNotUploadedAgainUntilAKeyChanges | wall-clock-wait | e15803ce | pending U-RT-UNIT
+FabricSystemTests.HostControlLineSystemTests/ignoredYieldRequestsEndOnlyAtTheEscalation | wall-clock-wait | 1fb1abcb | pending S-PORT-REST
 FabricSystemTests.HostControlLineSystemTests/paginateLineLeavesNothingOfItsLeaseAfterAHandover | wall-clock-wait | e15803ce | pending S-PORT-REST
+FabricSystemTests.HostControlLineSystemTests/presenterFailureFailsEveryAddUntilCleared | wall-clock-wait | 1fb1abcb | pending S-PORT-REST
+FabricSystemTests.HostControlLineSystemTests/reconcilerLineIsWorkingWhileAPassRetriesAndSettledOnceItPosted | wall-clock-wait | 1fb1abcb | pending S-PORT-REST
 FabricSystemTests.HostFootprintSystemTests/agentHostReportsItsOwnFootprintWithinItsLifetimeMaximumAcrossASignIn | footprint-reading | e15803ce | pending S-IDLE-RESIDUE
 FabricSystemTests.HostSoakLongTests/hostIdleSoakHasNoTimeDrivenGrowth | footprint-reading | e15803ce | pending S-IDLE-RESIDUE
 FabricSystemTests.HostSoakOracleTests/fallingFloorIsNegativeGrowth | dead-support | e15803ce | pending S-IDLE-RESIDUE

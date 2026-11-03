@@ -177,12 +177,8 @@ Tests/FabricSystemTests/Backbone/CommandKindsSystemTests.swift:eventually-finds#
 Tests/FabricSystemTests/Backbone/HandoverCryptoSystemTests.swift:eventually#1  # S-HANDOVER: eventually poll
 Tests/FabricSystemTests/Backbone/HostControlLineSystemTests.swift:eventually#1  # S-PORT-REST: eventually poll
 Tests/FabricSystemTests/Backbone/HostControlLineSystemTests.swift:eventually#2  # S-PORT-REST: eventually poll
-Tests/FabricSystemTests/Backbone/HostControlLineSystemTests.swift:eventually#3  # S-PORT-REST: eventually poll
 Tests/FabricSystemTests/Backbone/HostControlLineSystemTests.swift:eventually-finds#1  # S-PORT-REST: eventuallyFinds poll
 Tests/FabricSystemTests/Backbone/HostControlLineSystemTests.swift:eventually-finds#2  # S-PORT-REST: eventuallyFinds poll
-Tests/FabricSystemTests/Backbone/HostControlLineSystemTests.swift:eventually-finds#3  # S-PORT-REST: eventuallyFinds poll
-Tests/FabricSystemTests/Backbone/HostControlLineSystemTests.swift:eventually-finds#4  # S-PORT-REST: eventuallyFinds poll
-Tests/FabricSystemTests/Backbone/HostControlLineSystemTests.swift:within-deadline#1  # S-PORT-REST: withinDeadline
 Tests/FabricSystemTests/Backbone/IdentityCustodySystemTests.swift:eventually#1  # S-PORT-REST: eventually poll
 Tests/FabricSystemTests/Backbone/IdentityCustodySystemTests.swift:eventually#2  # S-PORT-REST: eventually poll
 Tests/FabricSystemTests/Backbone/IdentityCustodySystemTests.swift:eventually-finds#1  # S-PORT-REST: eventuallyFinds poll
@@ -236,13 +232,8 @@ Tests/FabricSystemTests/PN/CallSystemTests.swift:eventually#1  # S-CALLS: eventu
 Tests/FabricSystemTests/PN/CallSystemTests.swift:eventually#2  # S-CALLS: eventually poll
 Tests/FabricSystemTests/PN/CallSystemTests.swift:eventually-finds#1  # S-CALLS: eventuallyFinds poll
 Tests/FabricSystemTests/PN/CatchUpSystemTests.swift:eventually#1  # S-CATCHUP: eventually poll
-Tests/FabricSystemTests/PN/CatchUpSystemTests.swift:eventually#2  # S-CATCHUP: eventually poll
-Tests/FabricSystemTests/PN/CatchUpSystemTests.swift:eventually#3  # S-CATCHUP: eventually poll
 Tests/FabricSystemTests/PN/DecryptionNotificationSystemTests.swift:eventually-finds#1  # S-CATCHUP: eventuallyFinds poll
 Tests/FabricSystemTests/PN/FocusReceiptSystemTests.swift:eventually#1  # S-IDLE-RESIDUE: eventually poll
-Tests/FabricSystemTests/PN/HealthSystemTests.swift:eventually#1  # S-IDLE-RESIDUE: eventually poll
-Tests/FabricSystemTests/PN/HealthSystemTests.swift:eventually#2  # S-IDLE-RESIDUE: eventually poll
-Tests/FabricSystemTests/PN/HealthSystemTests.swift:eventually-finds#1  # S-IDLE-RESIDUE: eventuallyFinds poll
 Tests/FabricSystemTests/PN/LifecycleSystemTests.swift:eventually#1  # S-REAL-PROCESS: eventually poll
 Tests/FabricSystemTests/PN/LifecycleSystemTests.swift:eventually#2  # S-REAL-PROCESS: eventually poll
 Tests/FabricSystemTests/PN/LifecycleSystemTests.swift:eventually#3  # S-REAL-PROCESS: eventually poll
@@ -265,7 +256,6 @@ Tests/FabricSystemTests/PN/Support/CenterRecords.swift:eventually-finds#2  # S-I
 Tests/FabricSystemTests/PN/Support/HealthRecords.swift:eventually#1  # S-IDLE-RESIDUE: eventually poll
 Tests/FabricSystemTests/PN/Support/HealthRecords.swift:eventually#2  # S-IDLE-RESIDUE: eventually poll
 Tests/FabricSystemTests/PN/Support/HealthRecords.swift:eventually-finds#1  # S-IDLE-RESIDUE: eventuallyFinds poll
-Tests/FabricSystemTests/PN/Support/HealthRecords.swift:eventually-finds#2  # S-IDLE-RESIDUE: eventuallyFinds poll
 Tests/FabricSystemTests/PN/Support/MentionsTwin.swift:eventually#1  # S-IDLE-RESIDUE: eventually poll
 Tests/FabricSystemTests/PN/Support/MentionsTwin.swift:eventually#2  # S-IDLE-RESIDUE: eventually poll
 Tests/FabricSystemTests/PN/Support/Offline.swift:eventually#1  # S-IDLE-RESIDUE: eventually poll

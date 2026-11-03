@@ -269,27 +269,6 @@ struct SecondAppCopy: Sendable {
     }
 }
 
-/// The owner of PN-S34 that ignores yields, which `HostControlLineSystemTests` stops hearing from before the app
-/// escalates.
-enum StoppedOwner {
-    /// Leaves the owner `agent` nothing to receive: the silent cross-signing bootstrap of the fresh account (EI 1.12)
-    /// has published the identity and signed the device, its long poll is flushed by a message and every later request
-    /// swallowed (`Offline`), so no sync response or bootstrap step arrives in the escalation window. The app's
-    /// escalation counts each commit it observes in the account store as the agent's liveness (PN 1.3.3), which such
-    /// arrivals would keep moving. An agent that ignores yields (`--ignore-yields`) does not yield at its commit
-    /// boundaries either (`BoundaryYield.never`), so the work it still finishes locally (the flush's notification, a
-    /// key query it starts) cannot end its ownership before the escalation.
-    static func quietOwner(_ agent: SystemHost, account: SystemAccount, scenario: SystemScenario) async throws -> Offline {
-        try await scenario.waitForCrossSigning(of: account, through: agent)
-        let carol = try await scenario.registerUser("carol")
-        let room = try await scenario.groupRoom(named: "Quiet", by: carol, members: [account.user])
-        try await scenario.waitForJoined([room], account: account, through: agent)
-        return try await Offline.begin(scenario, account: account, through: agent) {
-            try await scenario.sendDirect("m.room.message", ["msgtype": "m.text", "body": "flush-s34"], to: room, as: carol)
-        }
-    }
-}
-
 /// The logouts of PN-S41.
 enum LogoutCase: String, Sendable, CaseIterable, CustomTestStringConvertible {
     /// A logout and its wipe.
