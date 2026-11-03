@@ -3497,7 +3497,11 @@ those facts, CR-W11-16), `idle` (system input idle in
 seconds, or `growWithClock`), `advanceClock` (`milliseconds`, `asleep`: moves
 the manual clocks, waking each due sleeper in deadline order, and answers once
 the host is settled with the reading below; every event the advance caused is
-written before the answer), `clock` (the reading, moving nothing), `settle`
+written before the answer; with `untilOutside: true` it goes deadline by
+deadline, settling after each wake, stops after the first wake that changed the
+exchanges on the wire or wrote a `signal` event, finishes the millisecond it
+stopped in, and adds `advanced`, the whole milliseconds it moved, to the
+reading: how a timeline lets a host advance alone, ES 1.13.8), `clock` (the reading, moving nothing), `settle`
 (answers once the host is settled after an outside stimulus; with
 `untilExchanges: n`, once the coordinator also has exactly `n` exchanges on the
 wire, read while the host stayed settled, so a response a real server delivered

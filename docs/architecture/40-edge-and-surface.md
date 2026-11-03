@@ -5432,6 +5432,14 @@ the host goes through (`--homeserver`). One `Timeline`
   move. `sleepMachine(for:)` steps the same way on the hosts' continuous clocks
   only, bounded by continuous deadlines, while the listeners move as the
   server's time passes.
+- A host whose next deadline comes before every other host's and listener's
+  advances alone (`advanceClock` with `untilOutside`, PN 4.4) with its
+  listener frozen, up to one millisecond before the next other deadline or the
+  end; it stops after the first wake that changed its exchanges on the wire or
+  posted a signal, every other clock moves to the instant it reached, and only
+  then does its listener thaw, so the request it started meets a listener at
+  its own instant. A host that polls a lock every second through two hours
+  costs two lines instead of 7,200 steps.
 - A host the test stops (`SIGSTOP`) is neither settled nor advanced until it is
   resumed: its clocks stand still, the signals posted to it wait, and its
   listener moves with the others. A host whose process ended is left out; its
@@ -5440,8 +5448,9 @@ the host goes through (`--homeserver`). One `Timeline`
 Each rig writes a non-gating launch-phase report,
 `<run folder>/reports/process-rig/<tenant tag>.json`: each host's real time
 from spawn to `ready` and from `ready` to the first `owning` event a wait
-returned (`Stopwatch`), and the timeline's settles, rounds, transits, steps and
-relayed signals. The system suite takes no `.reservedServerSlots` trait.
+returned (`Stopwatch`), and the timeline's settles, rounds, transits, steps,
+lone advances and relayed signals, never gating. The system suite takes no
+`.reservedServerSlots` trait (CR-W13-109).
 
 ---
 

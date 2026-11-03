@@ -100,7 +100,7 @@ final class ProcessRigHost: HostEndpoint {
 /// ```json
 /// {"test": "FabricSystemTests/ProcessRigTests.swift/…", "tenant": "1a2b3c4d7",
 ///  "hosts": [{"name": "fabric-host-0-agent", "role": "agent", "spawnToReadyMicroseconds": 412500, "readyToOwningMicroseconds": 233100}],
-///  "timeline": {"settles": 14, "rounds": 17, "transits": 2, "steps": 3, "signalsRelayed": 1}}
+///  "timeline": {"settles": 14, "rounds": 17, "transits": 2, "steps": 3, "signalsRelayed": 1, "loneAdvances": 2}}
 /// ```
 enum ProcessRigReport {
     /// Writes the report of `test` on `tenant`; a report that cannot be written is left out, since no outcome depends
@@ -111,7 +111,7 @@ enum ProcessRigReport {
             "timeline": [
                 "settles": .number(JSONNumber(statistics.settles)), "rounds": .number(JSONNumber(statistics.rounds)),
                 "transits": .number(JSONNumber(statistics.transits)), "steps": .number(JSONNumber(statistics.steps)),
-                "signalsRelayed": .number(JSONNumber(statistics.signalsRelayed)),
+                "signalsRelayed": .number(JSONNumber(statistics.signalsRelayed)), "loneAdvances": .number(JSONNumber(statistics.loneAdvances)),
             ],
         ]
         guard let run = try? HarnessEnvironment.current.runDirectory() else {
