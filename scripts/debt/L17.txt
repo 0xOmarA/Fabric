@@ -93,7 +93,6 @@ Tests/FabricIntegrationTests/Guests/Support/GuestScenario.swift:system-time#1  #
 Tests/FabricIntegrationTests/Guests/Support/GuestScenario.swift:system-time#2  # I-GUEST: TimeSource.system
 Tests/FabricIntegrationTests/Guests/Support/GuestScenario.swift:system-time#3  # I-GUEST: TimeSource.system
 Tests/FabricIntegrationTests/Guests/Support/GuestScenario.swift:system-time#4  # I-GUEST: TimeSource.system
-Tests/FabricIntegrationTests/Harness/FootprintChild.swift:task-sleep#1  # LK-STREAMING: Task.sleep
 Tests/FabricIntegrationTests/Harness/HarnessSupportTests.swift:task-sleep#1  # I-HARNESS: Task.sleep
 Tests/FabricIntegrationTests/Harness/HarnessTestSupport.swift:task-sleep#1  # I-HARNESS: Task.sleep
 Tests/FabricIntegrationTests/Harness/TimeLimitScopeTests.swift:system-time#1  # I-HARNESS: TimeSource.system
