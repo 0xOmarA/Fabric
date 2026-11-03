@@ -11,9 +11,9 @@ import Testing
 /// The `app.*` scenarios a bench bundle drives (ES 1.10, ES-S4), run in process over the production composition with a
 /// short pacing: each drives the window as its bench run does and writes a result with the samples the launcher's
 /// budget reads. The scene runs on its manual clock: the driver's pauses sleep on it and `ScenarioRun.result()` passes
-/// each deadline in turn, its readings (`SteppedPerfReadings`) are fixed and its refreshes are dated by the frame meter's
-/// fixed pace, so every count below is exact on any machine. The figures themselves are the bench bundle's
-/// (`AppRoleGuiTests`), which never gates on them here.
+/// each deadline in turn, its readings (`SceneClockReadings`) are that clock and its refreshes are dated by the frame
+/// meter's fixed pace, so every count below, and every figure the clock alone decides, is exact on any machine. The
+/// bench bundle's figures (`AppRoleGuiTests`) are only reported.
 @MainActor
 @Suite(.scratchDirectory)
 struct PerfScenarioTests {
@@ -94,8 +94,8 @@ struct PerfScenarioTests {
         #expect(try result.decode([String].self, at: "echoSamples").count == 3)
     }
 
-    /// `app.idleCPU` reports the CPU and wall time of its three phases; each phase's wall time is the readings' span over
-    /// that phase, so the stepped readings make it exact.
+    /// `app.idleCPU` reports the CPU and wall time of its three phases; each phase's wall time is the span of the scene's
+    /// clock over the phase's pause (`pacing.run`, 300 ms), exactly, and the readings' CPU time never moves.
     @Test func idleCPUReportsCPUAndWallTimeForEachOfItsThreePhases() async throws {
         // Arrange
         let run = try await ScenarioRun.start(.idleCPU, rooms: 2, messages: 1)
@@ -108,7 +108,7 @@ struct PerfScenarioTests {
 
         // Assert
         #expect(try phases.map { UInt64(try $0.decode(String.self, at: "cpuNanoseconds")) } == [0, 0, 0])
-        #expect(try phases.map { UInt64(try $0.decode(String.self, at: "wallNanoseconds")) }.allSatisfy { ($0 ?? 0) > 0 })
+        #expect(try phases.map { UInt64(try $0.decode(String.self, at: "wallNanoseconds")) } == [300_000_000, 300_000_000, 300_000_000])
     }
 
     /// `app.mediaScroll` walks a room of 20 photos and 20 voice messages from its newest row to its oldest and back over

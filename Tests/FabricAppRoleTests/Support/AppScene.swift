@@ -21,7 +21,6 @@ import FabricTestTime
 import FabricUI
 import FabricVoIP
 import FabricWork
-import Synchronization
 import Testing
 import Foundation
 
@@ -223,7 +222,7 @@ final class AppScene {
         let recording = PerfScenarioRecording(base: milestones, name: scenario.rawValue, root: root) {}
         let composition = AppComposition(
             parts: parts, interval: Signposts.begin(.launchFirstFrame), signIn: .none,
-            scenario: .drive(scenario, recording: recording, meter: meter, pacing: pacing, readings: SteppedPerfReadings()))
+            scenario: .drive(scenario, recording: recording, meter: meter, pacing: pacing, readings: SceneClockReadings(time.continuous)))
         return ScenarioLaunch(composition: composition, recording: recording, meter: meter)
     }
 
@@ -1044,22 +1043,22 @@ struct OpenCustody: OutboundCustody {
     }
 }
 
-/// The bench readings of a scene's scenario run: each uptime reading is one millisecond after the previous one and the
-/// process's CPU time never moves, so a result's values are fixed by how many readings the driver took, never by how
-/// fast the machine is.
-final class SteppedPerfReadings: PerfReadings {
-    /// The readings taken so far.
-    private let taken = Mutex<UInt64>(0)
+/// The bench readings of a scene's scenario run: uptime is the scene's continuous clock, read as the time since its
+/// start, and the process's CPU time never moves, so a result's figures are fixed by the clock time the driver's pauses
+/// take, never by how fast the machine is (a phase that pauses 300 ms lasts exactly 300 ms).
+final class SceneClockReadings: PerfReadings {
+    /// The scene's continuous clock.
+    private let clock: ManualClock
 
-    /// Readings starting at zero.
-    init() {}
+    /// Readings of `clock`.
+    init(_ clock: ManualClock) {
+        self.clock = clock
+    }
 
-    /// One millisecond after the previous reading.
+    /// The clock's time since its start.
     func uptime() -> UptimeInstant {
-        UptimeInstant(nanoseconds: taken.withLock { taken in
-            taken &+= 1
-            return taken &* 1_000_000
-        })
+        let offset = clock.now.offset.components
+        return UptimeInstant(nanoseconds: UInt64(clamping: offset.seconds) * 1_000_000_000 + UInt64(clamping: offset.attoseconds / 1_000_000_000))
     }
 
     /// No CPU time.

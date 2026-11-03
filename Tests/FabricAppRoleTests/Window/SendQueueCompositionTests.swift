@@ -383,10 +383,11 @@ struct SendQueueCompositionTests {
     // MARK: Support
 
     /// Launches a window over one room with alice's message `received` and `extra`, the process on the clocks of `time`
-    /// with fixed backoff jitter, observing `systemEvents`, its wire answering as `script` sets it up, and returns once
+    /// (the scene's own, which it moves to its next deadline whenever it rests short of a condition, unless a test passes
+    /// one) with fixed backoff jitter, observing `systemEvents`, its wire answering as `script` sets it up, and returns once
     /// the process owns the account.
     static func launch(
-        time: ManualTimeSource = ManualTimeSource(), extra: [SceneMessage] = [], systemEvents: any SystemEvents = NoSystemEvents(),
+        time: ManualTimeSource? = nil, extra: [SceneMessage] = [], systemEvents: any SystemEvents = NoSystemEvents(),
         script: (CountingTransport) -> Void = { _ in }
     ) async throws -> OpenWindow {
         let scene = try AppScene(time: time, syncJitter: .none, systemEvents: systemEvents)
