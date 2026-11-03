@@ -111,7 +111,7 @@ struct IdentityManifestTests {
         found = []
         for path in sorted(glob.glob(os.path.join(api, '*.yaml'))):
             with open(path) as handle:
-                document = yaml.safe_load(handle)
+                document = yaml.load(handle, Loader=yaml.CSafeLoader)
             base = document['servers'][0]['variables']['basePath']['default']
             for key, item in (document.get('paths') or {}).items():
                 for method, operation in item.items():
@@ -128,7 +128,7 @@ struct IdentityManifestTests {
         found = {}
         for path in sorted(glob.glob(os.path.join(api, '*.yaml'))):
             with open(path) as handle:
-                document = yaml.safe_load(handle)
+                document = yaml.load(handle, Loader=yaml.CSafeLoader)
             for key, item in (document.get('paths') or {}).items():
                 for method, operation in item.items():
                     if method in ('get', 'put', 'post', 'delete'):

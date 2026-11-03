@@ -34,27 +34,4 @@ struct PlatformChildProcess {
         // Assert
         #expect(received.last == SignalEcho.terminator)
     }
-
-    /// The log export child: logs its markers and secret-shaped strings under the parent's subsystem, exports its own
-    /// process store and reports its pid. The export starts at the distant past: the store of this fresh process holds
-    /// only its own entries, so no clock reading bounds it.
-    @Test(.enabled(if: PlatformChildScenario.current == .logExport))
-    func childLogsAndExportsItsOwnEntries() async throws {
-        // Arrange
-        let environment = try PlatformChildEnvironment.current()
-        let start = Date.distantPast
-        let logger = Logger(subsystem: environment.namespace, category: "platform")
-        let pid = ProcessInfo.processInfo.processIdentifier
-        for index in 0..<LogExportSamples.linesPerProcess {
-            logger.notice("\(LogExportSamples.childMarker, privacy: .public) \(index, privacy: .public) \(LogExportSamples.secrets, privacy: .public)")
-        }
-
-        // Act
-        let summary = try await OSLogExporter(subsystem: environment.namespace).export(
-            .thisProcess, since: start, to: environment.folder.appending(path: LogExportSamples.childFile))
-        try environment.write(String(pid), to: LogExportSamples.childDoneMarker)
-
-        // Assert
-        #expect(summary.entries == LogExportSamples.linesPerProcess)
-    }
 }

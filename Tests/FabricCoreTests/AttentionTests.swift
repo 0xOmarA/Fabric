@@ -1,14 +1,16 @@
 import FabricCore
+import FabricTestTime
 import Testing
 
 /// Attention predicates evaluated against the consumer's clock (backbone 2.3; PN 1.7.9, 1.11.3; attack
 /// R1-B2).
 struct AttentionTests {
-    /// A manually advanced reading of `ContinuousClock`, standing in for the test clock of FabricTestDoubles
-    /// (W0.6), which this target cannot depend on.
+    /// A hand-advanced reading of a continuous clock as `ContinuousClock` instants, the type attention facts hold. Its
+    /// start is a manual clock's reading (`ManualClock.continuousInstant`), so the test never reads the real clock:
+    /// the predicates are pure, and only the distances from the start decide them.
     private struct ManualClock {
         /// The instant the clock started at.
-        let start = ContinuousClock.now
+        let start = ManualTimeSource().continuous.continuousInstant
         /// The time advanced so far.
         private(set) var elapsed: Duration = .zero
 

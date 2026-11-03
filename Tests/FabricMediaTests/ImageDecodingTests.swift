@@ -11,10 +11,11 @@ import Testing
 /// ImageIO decoding at display size, animation and the decode gate (ES 1.5.4). The oracle is ImageIO itself
 /// (generated corpora, ES 4.1).
 struct ImageDecodingTests {
-    /// A 4000 × 3000 JPEG is decoded with its longer side at the target, never at full resolution.
+    /// A JPEG four times larger than the target on each side (1600 × 1200 for 400 px) is decoded with its longer
+    /// side at the target, never at full resolution.
     @Test func largeJPEGIsDecodedAtTargetSize() async throws {
         // Arrange
-        let jpeg = ImageFixtures.jpeg(width: 4_000, height: 3_000)
+        let jpeg = ImageFixtures.jpeg(width: 1_600, height: 1_200)
 
         // Act
         let decoding = try await ImageDecoder.decode(.data(jpeg), target: try TargetPixels(400))

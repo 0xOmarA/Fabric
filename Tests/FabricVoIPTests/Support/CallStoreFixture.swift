@@ -3,6 +3,7 @@ import FabricCore
 import FabricJSON
 import FabricStore
 import FabricTestScratch
+import FabricTestTime
 import FabricVoIP
 import Foundation
 import Synchronization
@@ -105,11 +106,14 @@ struct CallStoreFixture {
         try await ProjectionAudit(registry: registry, readers: readers).audit(rooms.map(DirtyScope.room))
     }
 
-    /// A commit context for tests.
+    /// A commit context for tests, at one manual clock reading: the call projections compare instants of one
+    /// fixture's commits, never the real clock's.
     private static var context: CommitContext {
-        let now = ContinuousClock.now
-        return CommitContext(attention: .none, now: now, receivedAt: now)
+        CommitContext(attention: .none, now: instant, receivedAt: instant)
     }
+
+    /// The instant every commit of the fixtures is stamped with.
+    private static let instant = ManualTimeSource().continuous.continuousInstant
 }
 
 /// A crossRoom-stage projection that records `CallStateReader.changes(in:)` of every transaction that marked
