@@ -285,12 +285,13 @@ package struct FaultProxy: Sendable {
         _ = try await host.send("thaw", to: listener)
     }
 
-    /// Closes the listening socket, so new connections are refused (connectivity before a send).
+    /// Closes the listening socket, so new connections are refused (connectivity before a send), and keeps its port
+    /// taken by a socket that does not listen, so no other listener can take the port before `accept()`.
     package func refuse() async throws(HarnessFailure) {
         _ = try await host.send("refuse", to: listener)
     }
 
-    /// Opens the listening socket again on the same port.
+    /// Listens again on the port `refuse()` kept.
     package func accept() async throws(HarnessFailure) {
         _ = try await host.send("accept", to: listener)
     }

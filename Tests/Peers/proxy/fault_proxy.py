@@ -59,6 +59,8 @@ import asyncio
 import contextlib
 import json
 import re
+import socket
+import struct
 import sys
 from pathlib import Path
 
@@ -218,6 +220,8 @@ class Listener:
         self.closed = False
         self.runner = None
         self.site = None
+        # What keeps the port taken while the listener refuses connections (``refuse``), ``None`` while it accepts.
+        self.holder = None
         self.port = 0
 
     @property
@@ -238,24 +242,37 @@ class Listener:
         await self._listen(port)
 
     async def _listen(self, port):
-        self.site = web.TCPSite(self.runner, "127.0.0.1", port, reuse_address=True)
+        # SO_REUSEPORT lets ``refuse`` take the port with its holder while this socket still listens, and ``accept``
+        # listen on it again while the holder still has it, so the port is never free in between.
+        self.site = web.TCPSite(self.runner, "127.0.0.1", port, reuse_address=True, reuse_port=True)
         await self.site.start()
         self.port = self.site._server.sockets[0].getsockname()[1]
 
     async def refuse(self):
+        """Stops listening and keeps the port taken, so a new connection is refused and no other listener can take the
+        port before ``accept``; requests already received go on."""
         if self.site is not None:
+            self.holder = _PortHolder(self.port)
             await self.site.stop()
             self.site = None
 
     async def accept(self):
+        """Listens again on the port ``refuse`` kept, then lets the holder go."""
         if self.site is None:
             await self._listen(self.port)
+            self.holder.close()
+            self.holder = None
 
     async def close(self):
         """Stops listening, cancels every request still handled (its connection closes without an answer) and
         returns how many it cancelled."""
         self.closed = True
-        await self.refuse()
+        if self.site is not None:
+            await self.site.stop()
+            self.site = None
+        if self.holder is not None:
+            self.holder.close()
+            self.holder = None
         handlers = [task for task in self.tasks if not task.done()]
         for task in handlers:
             task.cancel()
@@ -648,6 +665,36 @@ class Listener:
             transport.set_write_buffer_limits(high=0)
             await request.writer.drain()
         await self.sleep(DELIVERY_GRACE_SECONDS)
+
+
+class _PortHolder:
+    """Keeps a refusing listener's port taken without listening on it: a socket bound to the port and connected to an
+    anchor socket of its own. A connection to the port then finds no listening socket and the kernel refuses it (the
+    client's connect fails with ``ECONNREFUSED``, as for a closed port, so the request is never sent), and no ephemeral
+    bind is given a port a connected socket holds. Closing a listening socket instead would free the port, and another
+    listener could take it before the listener binds it again."""
+
+    def __init__(self, port):
+        self.anchor = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        self.socket = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        try:
+            self.anchor.bind(("127.0.0.1", 0))
+            self.anchor.listen(16)
+            self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEPORT, 1)
+            self.socket.bind(("127.0.0.1", port))
+            # A loopback connect to a listening socket completes in the kernel; nothing accepts it.
+            self.socket.connect(self.anchor.getsockname())
+        except OSError:
+            self.close()
+            raise
+
+    def close(self):
+        """Resets the holding connection (no ``TIME_WAIT`` on the port) and closes both sockets."""
+        with contextlib.suppress(OSError):
+            self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0))
+        self.socket.close()
+        self.anchor.close()
 
 
 class WritePlan:
