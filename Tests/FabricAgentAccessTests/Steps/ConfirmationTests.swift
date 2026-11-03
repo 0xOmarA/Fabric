@@ -12,7 +12,8 @@ import Testing
 
 /// AA-T6's confirmation legs (agent access 4.7, 4.8, 7.4): a confirmation's token or `requestState` is bound to the
 /// client, tool, argument digest, expiry and agent start epoch, accepted once, refused after a restart, and a full used
-/// set answers `busy` with nothing evicted; the re-run body submits exactly once; no form request asks for a secret.
+/// set answers `busy` with nothing evicted; the re-run body submits exactly once; a declined, dismissed or unconfirmed
+/// answer submits nothing in either era; no form request asks for a secret.
 @Suite(.scratchDirectory)
 struct ConfirmationTests {
     /// A server for alice under Read and Send with the confirm probe.
@@ -243,22 +244,51 @@ struct ConfirmationTests {
         await world.finish()
     }
 
-    /// A declined answer is `confirmation_declined` and submits nothing.
-    @Test func declinedConfirmationSubmitsNothing() async throws {
+    /// An answer to a confirmation's form that does not go ahead (agent access 4.7): every one must leave the command
+    /// unsubmitted.
+    enum RefusingAnswer: String, CaseIterable, Sendable {
+        /// The user chose Don't Allow.
+        case decline = #"{"action":"decline"}"#
+        /// The user dismissed the form without a choice.
+        case cancel = #"{"action":"cancel"}"#
+        /// The user pressed OK with Confirm unticked.
+        case acceptUnconfirmed = #"{"action":"accept","content":{"confirm":false}}"#
+    }
+
+    /// The eliciting request a confirmation is asked over: each era re-enters with the sealed `requestState`.
+    enum ElicitingPeer: CaseIterable, Sendable {
+        /// A modern request that declared form elicitation (MRTR `input_required`).
+        case modern
+        /// A 2025-11-25 session that declared form elicitation (the legacy adapter's `elicitation/create`).
+        case legacy
+
+        /// The request's peer.
+        var request: RequestPeer {
+            switch self {
+            case .modern: AccessWorld.modernEliciting
+            case .legacy: AccessWorld.legacyEliciting
+            }
+        }
+    }
+
+    /// Don't Allow, a dismissal, and OK with Confirm unticked each answer `confirmation_declined` and submit nothing,
+    /// on a modern request and on a 2025-11-25 session alike.
+    @Test(arguments: RefusingAnswer.allCases, ElicitingPeer.allCases)
+    func declinedConfirmationSubmitsNothing(answer: RefusingAnswer, peer: ElicitingPeer) async throws {
         // Arrange
         let world = CommandWorld()
         let server = try Self.server(world)
-        let asked = await server.callTool(
-            try AccessWorld.call("confirm_probe", Self.arguments("a"), peer: AccessWorld.modernEliciting), for: AccessWorld.peer())
+        let asked = await server.callTool(try AccessWorld.call("confirm_probe", Self.arguments("a"), peer: peer.request), for: AccessWorld.peer())
         let state = try #require(asked.requestState)
 
         // Act
         let declined = await server.callTool(
             try AccessWorld.call(
-                "confirm_probe", Self.arguments("a"), peer: AccessWorld.modernEliciting, line: 2, requestState: state,
-                responses: [ConfirmProbe.prompt.key: #"{"action":"decline"}"#]), for: AccessWorld.peer())
+                "confirm_probe", Self.arguments("a"), peer: peer.request, line: 2, requestState: state,
+                responses: [ConfirmProbe.prompt.key: answer.rawValue]), for: AccessWorld.peer())
 
         // Assert
+        #expect(asked.inputRequests.map(\.key) == ["go"])
         #expect(declined.errorCode == "confirmation_declined")
         #expect(world.alice.submitted.isEmpty)
         await world.finish()
