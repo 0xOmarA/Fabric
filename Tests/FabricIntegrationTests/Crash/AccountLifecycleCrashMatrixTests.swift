@@ -145,6 +145,92 @@ struct AccountLifecycleCrashMatrixTests {
         #expect(round.ledgerViolations == [])
     }
 
+    /// A guest's removal while its upgrade is unresolved leaves no room (EI 1.11, 1.36; ES 1.4.7): the guest joined two
+    /// of Bob's rooms and starts an in-place upgrade whose answer the server holds after performing it (the old token
+    /// refused from then on). While the attempt runs, the removal's confirmation and the removal itself are unavailable.
+    /// The held answer is then lost (the connection drops) and the attempt's `whoami` answers 500 once, so the attempt
+    /// fails with its `requested` journal row left. The confirmation is then the interrupted-upgrade one, without "Leave
+    /// conversations", and the removal wipes the store and removes the row with no leave and no `/logout`: the user stays
+    /// joined in both rooms.
+    @Test func guestRemovalIsUnavailableWhileItsUpgradeRunsAndLeavesNoRoomOnceItWasInterrupted() async throws {
+        // Arrange
+        let mac = try LifecycleMac(upgrade: .inPlace(.revokedBeforeAnswer))
+        let guest = try await GuestSeed.signIn(on: mac)
+        let bob = try InProcessPeer(connection: mac.server, account: try mac.model.registerUser("bob"))
+
+        // Act
+        let round = try await InterruptedRemovalRound.run(guest: guest, bob: bob, on: mac)
+
+        // Assert
+        #expect(round.whileAttempting == ["unavailable", "unavailable"])
+        #expect(round.attempt == "failed")
+        #expect(round.journal == "requested")
+        #expect(round.confirmation == "interruptedUpgrade")
+        #expect(round.removal == "removalStarted")
+        #expect(!round.folderAtEnd)
+        #expect(!round.rowAtEnd)
+        #expect(round.leaves == 0)
+        #expect(round.logouts == 0)
+        #expect(round.memberships == ["join", "join"])
+        #expect(round.ledgerViolations == [])
+    }
+
+    /// A guest's upgrade onto another device killed at a creation point, then removed from a held launch (the
+    /// environment and runtime built, nothing run, as "Remove" before the first acquisition; EI 1.9, 1.36): the removal
+    /// resolves the replacing row first. Killed after the creation transaction, it finishes the new device instead of
+    /// removing anything: the new row `active`, the guest `retired(replacedAtUpgrade)` with its files kept, never
+    /// `loggingOut`. Killed after the binding, it undoes the new device (row, Keychain item and files gone) and starts the
+    /// guest's removal with no leave owed. Killed after the creation transaction with the new store unreadable, it leaves
+    /// the new row `creating` with its files unchanged and starts the guest's removal; the next launch, the store readable
+    /// again, makes the new row `active` and the guest is gone. No run leaves a row `creating` at its end.
+    @Test(arguments: HalfUpgradeRemoval.allCases)
+    func guestRemovalAfterAKilledUpgradeResolvesTheNewDeviceFirst(_ removal: HalfUpgradeRemoval) async throws {
+        // Arrange
+        let mac = try LifecycleMac(upgrade: .anotherDevice(.kept))
+        let guest = try await GuestSeed.signIn(on: mac)
+
+        // Act
+        let round = try await HalfUpgradeRemovalRound.run(removal, guest: guest, on: mac)
+
+        // Assert
+        #expect(round.killedAt == removal.killPoint)
+        #expect(round.removal == removal.expectedRemoval)
+        #expect(round.newWhileHeld == removal.expectedNewWhileHeld)
+        #expect(round.guestWhileHeld == removal.expectedGuestWhileHeld)
+        #expect(round.newLeftovers == removal.expectedNewLeftovers)
+        #expect(round.guestFolderAtEnd == removal.guestFilesKept)
+        #expect(round.newFilesUnchanged)
+        #expect(round.owedLeaves == [])
+        #expect(round.atEnd == removal.expectedAtEnd)
+        #expect(round.guestEverLoggingOut == !removal.guestFilesKept)
+        #expect(round.ledgerViolations == [])
+    }
+
+    /// After a completed upgrade onto another device, the old guest session is removed (EI 1.36): its confirmation is
+    /// its own (`oldSession`, no "Leave conversations"), and its removal leaves the new account's row as it was, sends no
+    /// leave and no `/logout`, and removes the old row.
+    @Test func removingTheOldGuestSessionOfACompletedUpgradeLeavesTheNewAccountAndNoRoom() async throws {
+        // Arrange
+        let mac = try LifecycleMac(upgrade: .anotherDevice(.kept))
+        let guest = try await GuestSeed.signIn(on: mac)
+        let bob = try InProcessPeer(connection: mac.server, account: try mac.model.registerUser("bob"))
+
+        // Act
+        let round = try await OldSessionRemovalRound.run(guest: guest, bob: bob, on: mac)
+
+        // Assert
+        #expect(round.upgrade == "upgradedOnNewDevice")
+        #expect(round.confirmation == "oldSession \(guest.model.userId.rawValue)")
+        #expect(round.removal == "removalStarted")
+        #expect(round.newBefore == round.newAfter)
+        #expect(round.newAfter.hasSuffix(" active"))
+        #expect(!round.guestRowAtEnd)
+        #expect(round.leaves == 0)
+        #expect(round.logouts == 0)
+        #expect(round.membership == "join")
+        #expect(round.ledgerViolations == [])
+    }
+
     /// A guest's removal with "Leave conversations" killed between the local wipe and the leaves (EI 1.11, 1.36;
     /// `logout.afterSealingKeyDeleted`): the guest holds two joined rooms and one invite. At the kill no leave was sent and
     /// the account's folder is gone. The next launch of either role resumes the journal from the registry alone: exactly
