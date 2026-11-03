@@ -1,6 +1,6 @@
 import FabricAPI
 import FabricAccount
-import FabricAgentAccess
+@testable import FabricAgentAccess
 import FabricCore
 import FabricJSON
 import FabricMCP
@@ -166,21 +166,34 @@ struct FileIntakeTests {
         await world.finish()
     }
 
-    /// Base64 text over 4 MiB of characters is `too_large` before anything is decoded or charged: the text past the
-    /// cap is not even valid base64, which a decode would refuse as `invalid_argument`.
+    /// Base64 text over 4 MiB of characters is `too_large` at step 11 before anything is decoded, charged or staged:
+    /// the text past the cap is not even valid base64, which a decode would refuse as `invalid_argument`. The value is
+    /// handed to step 11 already parsed, as the pipeline hands it over, so the case never parses 4 MiB of JSON.
     @Test func base64OverItsCapIsTooLargeBeforeDecoding() async throws {
         // Arrange
         let world = CommandWorld()
-        let server = try Self.server(world)
-        let text = String(repeating: "A", count: FileInput.maximumBase64Characters) + "!!!!"
+        let grant = AccessGrant(
+            client: AccessWorld.client, account: AccessWorld.aliceKey, user: AccessWorld.alice, scope: .readAndSend,
+            consentedClasses: Set(ActionClass.allCases), generation: 1, files: .askEachTime)
+        let text = String(decoding: [UInt8](repeating: UInt8(ascii: "A"), count: FileInput.maximumBase64Characters) + Array("!!!!".utf8), as: UTF8.self)
+        let field = FileField(name: "file", input: FileInput(source: .base64(text), name: nil, mimeType: nil))
+        let call = FileIntakeCall(
+            client: AccessWorld.client, grant: grant, tool: UploadProbe.name, actionClass: UploadProbe.actionClass, room: nil, connection: 1,
+            wait: .zero)
 
         // Act
-        let outcome = await server.callTool(try AccessWorld.call("upload_probe", Self.base64(text)), for: AccessWorld.peer())
+        let refusal: ToolError?
+        do {
+            _ = try await FileIntakeStep.run([field], call: call, gateway: world.gateway, services: world.files.services)
+            refusal = nil
+        } catch {
+            refusal = error
+        }
 
         // Assert
-        #expect(outcome.errorCode == "too_large")
+        #expect(refusal == .tooLarge(bytes: FileIntakeStep.maximumBase64Bytes))
         #expect(world.files.quota.charges.isEmpty)
-        #expect(world.alice.submitted.isEmpty)
+        #expect(world.files.staging.stagedFiles(of: AccessWorld.aliceKey).isEmpty)
         await world.finish()
     }
 
