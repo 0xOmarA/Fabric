@@ -40,7 +40,7 @@ package final class CannedUpstream: Sendable {
     }
 
     /// Starts listening on an ephemeral loopback port with `routes`, checked in order, and returns once the port is
-    /// bound.
+    /// bound. The wait for the port has no deadline and is a pending wait (`PendingWaits`).
     package static func start(routes: [CannedRoute] = []) async throws(HarnessFailure) -> CannedUpstream {
         let parameters = NWParameters.tcp
         parameters.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: .any)
@@ -56,23 +56,25 @@ package final class CannedUpstream: Sendable {
         listener.newConnectionHandler = { connection in
             CannedExchange(connection: connection, ledger: ledger).start(on: queue)
         }
-        let readiness = await withCheckedContinuation { (continuation: CheckedContinuation<ListenerReadiness, Never>) in
-            let once = ReadinessOnce(continuation)
-            listener.stateUpdateHandler = { state in
-                switch state {
-                case .ready:
-                    once.resume(listener.port.map { .ready($0.rawValue) } ?? .failed("the listener has no port"))
-                case .failed(let error):
-                    once.resume(.failed("\(error)"))
-                case .cancelled:
-                    once.resume(.failed("the listener was cancelled"))
-                case .setup, .waiting:
-                    break
-                @unknown default:
-                    break
+        let readiness = await PendingWaits.shared.awaiting("the canned upstream to listen on 127.0.0.1") {
+            await withCheckedContinuation { (continuation: CheckedContinuation<ListenerReadiness, Never>) in
+                let once = ReadinessOnce(continuation)
+                listener.stateUpdateHandler = { state in
+                    switch state {
+                    case .ready:
+                        once.resume(listener.port.map { .ready($0.rawValue) } ?? .failed("the listener has no port"))
+                    case .failed(let error):
+                        once.resume(.failed("\(error)"))
+                    case .cancelled:
+                        once.resume(.failed("the listener was cancelled"))
+                    case .setup, .waiting:
+                        break
+                    @unknown default:
+                        break
+                    }
                 }
+                listener.start(queue: queue)
             }
-            listener.start(queue: queue)
         }
         switch readiness {
         case .ready(let port):
@@ -454,35 +456,37 @@ private enum CannedParser {
 /// `GET /` for `localhost:<port>`, with `Sec-Fetch-Mode: cors`); the harness's self-tests send this to prove that
 /// their listeners keep such a request out of what a test counts, which URLSession cannot show because it always
 /// names the URL's own host.
+///
+/// It goes over a `LoopbackConnection` of its own, which reaches a port that Network.framework would refuse this
+/// process. It ends only on events: the other side closing after its answer, the kernel refusing its one connect
+/// because nothing listens, or the connection failing first. No deadline gives up on it, so an answer that comes late
+/// under load still arrives, and one that never comes is a hang the runner's watchdog reports with this wait
+/// (`PendingWaits`).
 package enum StrayRequest {
     /// The headers Node's `fetch` adds to a probe, as one reached a test's listener.
     package static let nodeFetch = ["User-Agent": "node", "Sec-Fetch-Mode": "cors", "Accept": "*/*", "Accept-Language": "*"]
 
     /// Sends `GET path` with `Host: authority` and `headers` to the loopback port of `url` on a connection of its own,
-    /// and returns once the other side closed it.
+    /// and returns once the other side closed it, or at once when the connect was refused.
     package static func send(path: String, authority: String, headers: [String: String] = [:], to url: URL) async -> StrayOutcome {
-        guard let port = url.port.flatMap({ UInt16(exactly: $0) }).flatMap({ NWEndpoint.Port(rawValue: $0) }) else {
+        guard let port = url.port.flatMap({ UInt16(exactly: $0) }) else {
             return .noAnswer
         }
-        let connection = NWConnection(host: "127.0.0.1", port: port, using: .tcp)
         let fields = headers.sorted { $0.key < $1.key }.map { "\($0.key): \($0.value)\r\n" }.joined()
-        let head = "GET \(path) HTTP/1.1\r\nHost: \(authority)\r\n\(fields)Connection: close\r\n\r\n"
+        let head = Array("GET \(path) HTTP/1.1\r\nHost: \(authority)\r\n\(fields)Connection: close\r\n\r\n".utf8)
         let queue = DispatchQueue(label: "fabric.stray-request")
-        return await withCheckedContinuation { (continuation: CheckedContinuation<StrayOutcome, Never>) in
-            let exchange = StrayExchange(connection: connection, continuation: continuation)
-            connection.stateUpdateHandler = { state in
-                switch state {
-                case .ready:
-                    exchange.send(Array(head.utf8))
-                case .waiting, .failed:
-                    exchange.finish()
-                case .setup, .preparing, .cancelled:
-                    break
-                @unknown default:
-                    break
+        return await PendingWaits.shared.awaiting("127.0.0.1:\(port) to answer the stray GET \(path)") {
+            await withCheckedContinuation { (continuation: CheckedContinuation<StrayOutcome, Never>) in
+                queue.async {
+                    let outcome: StrayOutcome =
+                        switch LoopbackConnection.connect(to: port) {
+                        case .open(let connection): StrayOutcome(received: connection.exchange(sending: head))
+                        case .refused: .refused
+                        case .failed: .noAnswer
+                        }
+                    continuation.resume(returning: outcome)
                 }
             }
-            connection.start(queue: queue)
         }
     }
 }
@@ -491,7 +495,9 @@ package enum StrayRequest {
 package enum StrayOutcome: Sendable, Equatable {
     /// The other side answered with this status.
     case answered(status: Int)
-    /// The connection was refused, failed or closed before a status line arrived.
+    /// Nothing listens on the port: the kernel refused the connect at once.
+    case refused
+    /// The connection failed or closed before a status line arrived.
     case noAnswer
 
     /// The outcome the bytes received before the connection ended show.
@@ -504,63 +510,4 @@ package enum StrayOutcome: Sendable, Equatable {
         }
         self = .answered(status: status)
     }
-}
-
-/// One stray request's connection: it sends the request, reads until the other side closes, and resumes its waiter
-/// once.
-private final class StrayExchange: Sendable {
-    /// The connection.
-    private let connection: NWConnection
-    /// The waiter until it was resumed, and the bytes received so far.
-    private let state: Mutex<StrayState>
-
-    /// An exchange on `connection` resuming `continuation`.
-    init(connection: NWConnection, continuation: CheckedContinuation<StrayOutcome, Never>) {
-        self.connection = connection
-        state = Mutex(StrayState(continuation: continuation))
-    }
-
-    /// Sends the request's bytes, then reads the answer.
-    func send(_ bytes: [UInt8]) {
-        connection.send(
-            content: Data(bytes),
-            completion: .contentProcessed { error in
-                if error == nil {
-                    self.receive()
-                } else {
-                    self.finish()
-                }
-            })
-    }
-
-    /// Reads until the other side closes the connection.
-    private func receive() {
-        connection.receive(minimumIncompleteLength: 1, maximumLength: 65_536) { data, _, isComplete, error in
-            if let data {
-                self.state.withLock { $0.received.append(contentsOf: data) }
-            }
-            if isComplete || error != nil {
-                self.finish()
-            } else {
-                self.receive()
-            }
-        }
-    }
-
-    /// Closes the connection and resumes the waiter with what arrived, unless an earlier end did.
-    func finish() {
-        connection.cancel()
-        state.withLock { state in
-            state.continuation?.resume(returning: StrayOutcome(received: state.received))
-            state.continuation = nil
-        }
-    }
-}
-
-/// The mutable part of a `StrayExchange`.
-private struct StrayState {
-    /// The waiter until it was resumed.
-    var continuation: CheckedContinuation<StrayOutcome, Never>?
-    /// The bytes received so far.
-    var received: [UInt8] = []
 }

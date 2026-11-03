@@ -30,6 +30,10 @@ internal import os
 /// The run loop's waits (its wakeups, the safety net) are tracked waits of `time`'s activity and its children are tracked
 /// tasks (backbone 3.7).
 ///
+/// `passEnds` is notified as each call of `importPending()` ends, after its inbox deletes, whether it returned or threw,
+/// so its generation counts the calls that ended. A test waits on it for a pass that leaves the store as it was (one
+/// that imports nothing, or a regression that skips its pruning), which no read of the store can see (CR-W13-82).
+///
 /// ```swift
 /// let importer = CommandImporter(inbox: inbox, writer: writer, handlers: handlers, time: time)
 /// try await importer.run(wakeups: trigger.wakeups)
@@ -47,6 +51,8 @@ package actor CommandImporter {
     private let time: TimeSource
     /// The most rows one page reads.
     private let pageSize: ImportPageSize
+    /// Notified as each `importPending()` call ends; its generation is the number of calls that ended.
+    package nonisolated let passEnds = WakeSignal()
 
     /// An importer for one owned account.
     package init(
@@ -68,7 +74,9 @@ package actor CommandImporter {
     /// (backbone 4.2). The last row of a page stays in the inbox until the next page has been read: `seq` is a
     /// plain rowid, which SQLite reuses after its largest value is deleted, and a row appended meanwhile must
     /// get a `seq` after the page's cursor, or a later page could import a newer row of its lane first.
+    /// `passEnds` is notified once the call ended, however it ended.
     package func importPending() async throws(StoreFailure) -> ImportReport {
+        defer { passEnds.notify() }
         var report = ImportReport()
         var progress = ImportProgress()
         let withdrawals = try await withdrawalTargets()

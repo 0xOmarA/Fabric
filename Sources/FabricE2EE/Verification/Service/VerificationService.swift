@@ -104,7 +104,8 @@ package struct VerificationService: Sendable {
     /// A `/keys/query` answer for `users` was applied (or their server could not answer), in the transaction that
     /// records it: every open flow with one of them that holds a step for the peer device's keys (`acceptHeld`,
     /// `startHeld`, `qrHeld`) learns of it, and sends its accept, start or reciprocating start, asks the user to confirm
-    /// the peer's scan, fails, or keeps waiting for the next answer.
+    /// the peer's scan, fails, or keeps waiting for the next answer; a ready flow without a code to show learns of it
+    /// too, and shows the code once the answer brought the keys it needs.
     package func deviceListsAnswered(_ users: [UserId], in txn: inout WriteTransaction) throws(StoreFailure) {
         for user in users {
             guard case .interned(let nid) = try txn.lookup(user) else {
@@ -113,6 +114,8 @@ package struct VerificationService: Sendable {
             for flow in try VerificationFlowStore.open(with: nid, own: device, in: txn) {
                 switch flow.state.phase {
                 case .sasNegotiating(.acceptHeld), .sasNegotiating(.startHeld), .qrHeld:
+                    try apply(.deviceListAnswered, to: flow, in: &txn)
+                case .ready(let ready) where ready.shownCode == nil:
                     try apply(.deviceListAnswered, to: flow, in: &txn)
                 case .requested, .ready, .sasNegotiating, .sasComparing, .sasConfirmed, .qrExchanging, .confirmingSignatures, .awaitingSecrets, .done:
                     continue
@@ -227,7 +230,8 @@ package struct VerificationService: Sendable {
     }
 }
 
-/// The service learns of every applied `/keys/query` answer, for its held accepts, starts, scans and reciprocates.
+/// The service learns of every applied `/keys/query` answer, for its held accepts, starts, scans and reciprocates and the
+/// codes its ready flows could not show yet.
 extension VerificationService: DeviceListAnswers {}
 
 /// Which verification an account may run (EI 1.24, 1.36).

@@ -1,3 +1,4 @@
+import FabricTestScratchTesting
 import Foundation
 import Testing
 
@@ -8,7 +9,7 @@ import FabricTestHarness
 /// `CannedUpstream` whose request log is the server's view, and every wait is an answer of the proxy (`await_pending`,
 /// `await_parked`, `await_finished`) or of the client, never a sleep: what the proxy has not answered yet is read from
 /// its own state on the virtual clock.
-struct FaultProxyFaultTests {
+@Suite(.scratchDirectory) struct FaultProxyFaultTests {
     /// A replaced answer carries the made-up status, body and headers, and with `never` the server is not asked: the
     /// upstream received only the second request.
     @Test func replacedAnswerIsHtmlRateLimitAndTheServerNeverSeesTheRequest() async throws {
@@ -344,7 +345,8 @@ struct FaultProxyFaultTests {
 
     /// A black-holed request is neither forwarded, answered nor reset: it stays open and parked with no deadline, so
     /// an hour of the listener's clock and a later request on another path change nothing, the upstream never sees it
-    /// and its entry has no status and no byte. Only closing the listener ends it, and then without an answer.
+    /// and its entry has no status and no byte. Only closing the listener ends it, and then without an answer. The
+    /// client's wait is pending for as long as the request is swallowed, and over once closing ended it.
     @Test func blackHoledRequestStaysOpenAndParkedOnTheVirtualClock() async throws {
         try await ProxyFixture.with { fixture in
             // Arrange
@@ -359,8 +361,10 @@ struct FaultProxyFaultTests {
             let barrier = try await fixture.viaProxy.send(ProxyFixture.versions)
             let afterAnHour = try await fixture.proxy.awaitParked(.everyOpenRequest)
             let log = try await fixture.proxy.log()
+            let waitsWhileSwallowed = LoopbackWaits.naming(port: url.port ?? 0)
             let cancelled = try await fixture.proxy.close()
             let outcome = await hole.value
+            let waitsAfter = LoopbackWaits.naming(port: url.port ?? 0)
 
             // Assert
             #expect(swallowed.inFlight == 1)
@@ -378,6 +382,8 @@ struct FaultProxyFaultTests {
             #expect(fixture.upstream.requests.map(\.path) == [ProxyFixture.versionsPath])
             #expect(cancelled == 1)
             #expect(outcome == .noAnswer)
+            #expect(waitsWhileSwallowed == ["\(authority) to answer the stray GET /hole"])
+            #expect(waitsAfter.isEmpty)
         }
     }
 
