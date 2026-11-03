@@ -51,10 +51,12 @@ struct NetFixture: Sendable {
 
     /// Runs `body` as `alice`, a seeded account of the process's pagination-history server (`PaginationHistory`), behind
     /// a proxy listener of the scenario's own, with a fresh coordinator; nothing is registered, and the server keeps
-    /// running for the other contract tests, and the listener shows the server as it is (`ServerFace.asIs`): the contract
-    /// tests read tuwunel's own answers. Audited as one scenario, as `with(configuration:proxyClock:face:spill:body:)`.
+    /// running for the other contract tests. The listener shows the server to Fabric's requests as `face` makes it: as it
+    /// is (`asIs`) for the contract tests, which read tuwunel's own answers, or as a server-quirk case's face; the face
+    /// is the listener's alone, so it never reaches another test of the shared server. Audited as one scenario, as
+    /// `with(configuration:proxyClock:face:spill:body:)`.
     static func with<Result: Sendable>(
-        seeded history: PaginationHistory, as alice: TestAccount, proxyClock: ProxyClock = .real,
+        seeded history: PaginationHistory, as alice: TestAccount, proxyClock: ProxyClock = .real, face: ServerFace = .asIs,
         body: @Sendable (NetFixture) async throws -> Result
     ) async throws -> Result {
         try await ScenarioAudit.scope {
@@ -62,7 +64,8 @@ struct NetFixture: Sendable {
             let proxy = try await server.proxy(clock: proxyClock)
             let outcome: Swift.Result<Result, any Error>
             do {
-                outcome = .success(try await run(server: server, proxy: proxy, face: .asIs, alice: alice, spill: .memoryOnly, body: body))
+                try await face.apply(to: proxy)
+                outcome = .success(try await run(server: server, proxy: proxy, face: face, alice: alice, spill: .memoryOnly, body: body))
             } catch {
                 outcome = .failure(error)
             }

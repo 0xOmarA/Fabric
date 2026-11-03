@@ -24,7 +24,10 @@ struct QuarantinedSendIntegrationTests {
     /// `PUT` ever reaches the proxy. Once the fault ends and the repair runs, the room is encrypted, healthy and its
     /// quarantine rows are gone. Before the quarantine recorded the first membership, the send failed as
     /// `notJoined`.
-    @Test(.engineGate(.shared), .timeLimit(.minutes(5)))
+    ///
+    /// Every wait is on the owner's change feed (`CommitWait`): a read of the store after each commit until it finds
+    /// what the step waits for, never a poll against a deadline.
+    @Test(.engineGate(.shared))
     func faultInOneRoomQuarantinesItAndBlocksPlaintextUntilRepair() async throws {
         try await EngineFixture.with { fixture in
             // Arrange
@@ -32,8 +35,8 @@ struct QuarantinedSendIntegrationTests {
             let other = try await fixture.createRoom(name: "unaffected")
             let setup = SendSetup(fixture, temporary: try TestScratch.newFolder(named: "plain"))
             let owner = try await SendOwner.acquire(fixture, setup: setup)
-            try await owner.settle(prefix: "e2ee.uploadKeys")
-            try await owner.awaitJoin(other)
+            try await Self.settle(owner, prefix: "e2ee.uploadKeys")
+            try await Self.awaitJoin(owner, other)
             try await bob.syncOnce()
             let dm = try await bob.createRoom(name: "DM", encryption: .encrypted, invite: [fixture.alice])
             let proxy = fixture.net.proxy
@@ -47,22 +50,29 @@ struct QuarantinedSendIntegrationTests {
 
             // Act
             let observed = try await owner.running { _ in
-                try await eventually("the DM is quarantined and the other room committed", timeout: .seconds(60)) {
-                    guard case .quarantined = try await owner.quarantine(of: dm) else {
-                        return false
+                try await Self.awaitCommit(owner, "the DM is quarantined and the other room committed") { snapshot throws(StoreFailure) -> Bool? in
+                    guard case .quarantined = try snapshot.quarantine(of: .room(dm)), try EngineProbes.placed(committed, in: other, snapshot) else {
+                        return nil
                     }
-                    return try await owner.read { snapshot throws(StoreFailure) in try EngineProbes.placed(committed, in: other, snapshot) }
+                    return true
                 }
                 let quarantinedEncryption = try await owner.encryption(of: dm)
                 try await owner.submit(send)
-                try await owner.waitForPhase(send.transaction, "the send is recorded") { isSent($0) || $0 == nil }
+                try await Self.awaitCommit(owner, "the send is recorded") { snapshot throws(StoreFailure) -> Bool? in
+                    guard case .found(let record) = try OutgoingRows.record(of: send.transaction, in: snapshot) else {
+                        return true
+                    }
+                    return isSent(record.phase) ? true : nil
+                }
                 let held = try await proxy.pending().holds.contains("repair")
                 let quarantineAtSend = try await owner.quarantine(of: dm)
                 let sendsBeforeRepair = try await Self.roomSends(proxy)
                 let encryptionReads = try await proxy.log().filter { $0.method == "GET" && ($0.path.removingPercentEncoding ?? $0.path).hasSuffix("/state/m.room.encryption/") }
                 try await proxy.removeRule(fault)
                 _ = try await proxy.release(name: "repair")
-                try await eventually("the repair cleared the quarantine", timeout: .seconds(60)) { try await owner.quarantine(of: dm) == .clear }
+                try await Self.awaitCommit(owner, "the repair cleared the quarantine") { snapshot throws(StoreFailure) -> Bool? in
+                    try snapshot.quarantine(of: .room(dm)) == .clear ? true : nil
+                }
                 return QuarantinedSendObservation(
                     quarantinedEncryption: quarantinedEncryption, repairHeldAtSend: held, quarantinedAtSend: quarantineAtSend != .clear,
                     sendsBeforeRepair: sendsBeforeRepair, encryptionReads: encryptionReads.count)
@@ -101,6 +111,51 @@ struct QuarantinedSendIntegrationTests {
     private static func roomSends(_ proxy: FaultProxy) async throws -> [String] {
         try await proxy.log().filter { $0.method == "PUT" }.map { $0.path.removingPercentEncoding ?? $0.path }.filter { $0.contains("/send/") }
     }
+
+    /// Runs the intent engine alone until no live intent of `prefix` is left, read after each of its commits.
+    private static func settle(_ owner: SendOwner, prefix: String) async throws {
+        _ = try await owner.running(sync: .off) { _ in
+            try await awaitCommit(owner, "every \(prefix) intent settles") { snapshot throws(StoreFailure) -> Bool? in
+                try snapshot.query(LiveIntentsOfKind.live, prefix + "%").isEmpty ? true : nil
+            }
+        }
+    }
+
+    /// Runs both engines until the store shows Alice joined to `room`, read after each commit of the sync engine.
+    private static func awaitJoin(_ owner: SendOwner, _ room: RoomId) async throws {
+        _ = try await owner.running { _ in
+            try await awaitCommit(owner, "Alice's join is observed") { snapshot throws(StoreFailure) -> Bool? in
+                try EngineProbes.ownMembership(of: room, snapshot) == 1 ? true : nil
+            }
+        }
+    }
+
+    /// The first non-nil result of `read` on a snapshot taken now and after each commit to the owner's store
+    /// (`CommitWait`): the engines' progress is what wakes the read, never a deadline. A read that fails, or a feed
+    /// that ends before `read` finds anything, fails the test with `what`.
+    @discardableResult
+    private static func awaitCommit<Value: Sendable>(
+        _ owner: SendOwner, _ what: String, _ read: @escaping @Sendable (borrowing ReadTransaction) throws(StoreFailure) -> Value?
+    ) async throws -> Value {
+        let readers = owner.readers
+        let found = await CommitWait.until(feed: owner.feed) { () async -> Result<Value, StoreFailure>? in
+            do throws(StoreFailure) {
+                return try await readers.read(read).value.map { .success($0) }
+            } catch {
+                return .failure(error)
+            }
+        }
+        guard let found else {
+            throw QuarantinedSendWaitFailure.feedEnded(what)
+        }
+        return try found.get()
+    }
+}
+
+/// Why a wait of the quarantined-send test ended without what it waited for.
+enum QuarantinedSendWaitFailure: Error {
+    /// The owner's change feed ended before the store showed `what`.
+    case feedEnded(String)
 }
 
 /// What the DM showed while it was quarantined.

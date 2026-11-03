@@ -59,6 +59,44 @@ struct PaginationContractTests {
         }
     }
 
+    /// C46 (DC 6.10, "`end` omitted at room start in /messages"), a server-quirk case per face: Alice syncs the permalink
+    /// room's last ten events and pages back to its creation. Her pages stop at the room's start: main opens with the
+    /// room-start boundary, holds no gap and the server's order, every event once; a later backfill demand toward the
+    /// start finds nothing to fill and sends no `/messages` request. Under `specMinimum` the final page carries no `end`
+    /// (the proxy drops it from an empty chunk, as a lazy server answers at the start), which must read as the start
+    /// rather than as a page that failed or a gap left open.
+    @Test(.tags(.serverQuirks), arguments: ServerFace.allCases)
+    func backPaginationToTheRoomsCreationEndsAtItsStartWithNoGapAndAsksNothingMore(face: ServerFace) async throws {
+        try await SeededHistoryFixture.with(face: face) { fixture in
+            // Arrange
+            let room = fixture.manifest.permalink.room
+            try await fixture.syncer.sync(limit: 10)
+            let unpaged = try await fixture.storedOrder(of: room)
+
+            // Act
+            let pages = try await fixture.paginateToRoomStart(room, rounds: 10)
+            let order = try await fixture.storedOrder(of: room)
+            let requests = try await fixture.fabricRequests(startingWith: "/messages")
+            let again = await fixture.controller.paginate(.searchBackfill(room))
+            let requestsAfter = try await fixture.fabricRequests(startingWith: "/messages")
+            let server = try await fixture.serverOrder(of: room)
+
+            // Assert
+            #expect(unpaged.mainGaps.count == 1)
+            #expect(!pages.isEmpty)
+            #expect(pages.allSatisfy { if case .paged = $0 { true } else { false } })
+            #expect(order.main.first == "boundary:\(TimelineBoundary.roomStart.rawValue)")
+            #expect(order.mainBoundaries.count == 1)
+            #expect(order.mainGaps.isEmpty)
+            #expect(order.islands.isEmpty)
+            #expect(order.mainEvents == server)
+            #expect(Set(order.mainEvents).count == order.mainEvents.count)
+            #expect(requests >= 1)
+            #expect(again == .nothingToFill)
+            #expect(requestsAfter == requests)
+        }
+    }
+
     /// DC 7.5: a permalink to an old message on a cold store becomes an island centred on it by tuwunel's `/context`;
     /// paging forward through the island's newer gap reaches main, folds the island into it, and main then holds the
     /// server's order from the island's first event to the live end, every event once.

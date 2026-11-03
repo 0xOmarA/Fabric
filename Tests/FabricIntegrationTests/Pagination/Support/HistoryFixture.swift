@@ -281,10 +281,10 @@ struct SeededHistoryFixture: RoomHistoryScenario {
     /// The seeded rooms and their events.
     let manifest: PaginationHistoryManifest
 
-    /// Runs `body` as the seed's Alice with a fresh store.
-    static func with(body: @Sendable (SeededHistoryFixture) async throws -> Void) async throws {
+    /// Runs `body` as the seed's Alice with a fresh store, her proxy listener showing the server to Fabric as `face`.
+    static func with(face: ServerFace = .asIs, body: @Sendable (SeededHistoryFixture) async throws -> Void) async throws {
         let history = try await PaginationHistory.shared()
-        try await NetFixture.with(seeded: history, as: history.manifest.alice) { net in
+        try await NetFixture.with(seeded: history, as: history.manifest.alice, face: face) { net in
             try await body(SeededHistoryFixture(net: net, parts: try await HistoryParts.make(net: net), manifest: history.manifest))
         }
     }
