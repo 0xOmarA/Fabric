@@ -38,7 +38,9 @@ extension AccountRuntime {
     /// homeserver-clock estimate shows expired is refreshed before any request is spent on a certain rejection
     /// (`TokenRefresher.prepareForRequests`). A teardown requested meanwhile does not wait for it beyond the refresh
     /// bound: it settles the refresh as every teardown does (`finishInFlight(within:)`, which aborts it at the bound and
-    /// leaves the marker for the next owner), and the lease then starts no loop.
+    /// leaves the marker for the next owner), and the lease then starts no loop. A refresh aborted at the bound ends its
+    /// own child too, in either order with the teardown's, so a requested teardown decides the answer whichever child the
+    /// group returned first.
     func prepareRequests(until teardown: WakeSignal) async -> RequestPreparation {
         guard case .running(let refresher) = owner.refresher else {
             return .ready
@@ -62,7 +64,7 @@ extension AccountRuntime {
             }
             let first = await group.next() ?? .teardownRequested
             group.cancelAll()
-            return first
+            return teardown.generation > 0 ? .teardownRequested : first
         }
     }
 
