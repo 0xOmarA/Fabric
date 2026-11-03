@@ -228,7 +228,7 @@ import Testing
     @Test func sleepIsNotSteppedBySuspendingDeadlines() async throws {
         // Arrange
         let log = TimelineCallLog()
-        let host = ScriptedHost("alice", log: log, deadlines: [.seconds(5)], clock: .suspending)
+        let host = ScriptedHost("alice", log: log, deadlines: [.seconds(5)], sleepsOn: .suspending)
         let listener = ScriptedListener("alice-listener", log: log)
         let timeline = Timeline()
         _ = await timeline.join(host, through: listener)

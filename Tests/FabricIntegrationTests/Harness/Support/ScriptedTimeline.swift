@@ -36,17 +36,17 @@ final class ScriptedHost: TimelineHost {
     /// Its clock, script and signals.
     private let state: Mutex<ScriptedHostState>
 
-    /// A host named `name` on `scope` whose clock wakes sleepers at `deadlines` (on `clock`), whose settles report
+    /// A host named `name` on `scope` whose clock wakes sleepers at `deadlines` (on `sleepsOn`), whose settles report
     /// `exchanges` in turn, which has posted `posted` already and whose wakes at `outside` start an exchange, so an
     /// advance alone stops there.
     init(
         _ name: String, scope: String = "root", log: TimelineCallLog, exchanges: [Int] = [0], deadlines: [Duration] = [],
-        clock: HostClockKind = .continuous, posted: [RelayedSignal] = [], outside: [Duration] = []
+        sleepsOn: HostClockKind = HostClockKind.continuous, posted: [RelayedSignal] = [], outside: [Duration] = []
     ) {
         self.name = name
         signalScope = scope
         self.log = log
-        state = Mutex(ScriptedHostState(exchanges: exchanges, deadlines: deadlines, clock: clock, posted: posted, outside: outside))
+        state = Mutex(ScriptedHostState(exchanges: exchanges, deadlines: deadlines, clock: sleepsOn, posted: posted, outside: outside))
     }
 
     /// Whether the test ended the host.
