@@ -1,6 +1,7 @@
 import FabricAPI
 import FabricAccount
 import FabricCore
+import FabricE2EE
 import FabricJSON
 import FabricNet
 import FabricNotify
@@ -60,12 +61,15 @@ final class LifecycleMac: Sendable {
     let namespace: KeychainNamespace
     /// Every registry commit of every incarnation, judged as it happens.
     let ledger: RegistryLedger
+    /// Sessions per salvage transaction in every process of the Mac.
+    let salvageChunk: SalvageChunkSize
     /// Woken by every registry commit and every ownership change of every process: what a settle waits for while a step
     /// runs outside the clock's tracked work.
     let progress: WakeSignal
 
     /// A Mac with an empty data root whose server answers a guest's upgrade as `upgrade` says.
-    init(upgrade: FabricTestServer.GuestUpgrade) throws {
+    init(upgrade: FabricTestServer.GuestUpgrade, salvageChunk: SalvageChunkSize = .standard) throws {
+        self.salvageChunk = salvageChunk
         let root = try TestScratch.newFolder(named: "mac")
         world = try CrashWorld(root: root)
         paths = FabricPaths(root: world.root)
@@ -127,7 +131,8 @@ final class LifecycleMac: Sendable {
             renderer: NotificationTextRenderer(resolver: L10nResolver(translations: [:])),
             vocabulary: ProjectionVocabulary(spoiler: "spoiler", hiddenSpoiler: "hidden", quote: "quote", codeBlock: "code", listItem: "item"),
             temporary: TemporaryPlaintextRoot(url: try TestScratch.newFolder(named: "plaintext")), deliveredList: .shared,
-            probe: NoHolderProbe(), resources: ResourceCensus(activity: source.activity), creationRecoveries: recoveries, syncJitter: .none)
+            probe: NoHolderProbe(), resources: ResourceCensus(activity: source.activity), creationRecoveries: recoveries, syncJitter: .none,
+            salvageChunk: salvageChunk)
         return LifecycleProcessParts(environment: environment, logouts: try await PendingServerLogouts.open(paths, profile: .host))
     }
 

@@ -2,7 +2,9 @@ import FabricAPI
 import FabricAccount
 import FabricCore
 import FabricE2EE
+import FabricJSON
 import FabricRuntime
+import FabricSQLite
 import FabricStore
 import FabricSync
 import FabricTestDoubles
@@ -134,6 +136,243 @@ struct AccountLifecycleCrashMatrixTests {
         #expect(round.receipts == [round.readReceipt])
         #expect(round.carried == [guest.key])
         #expect(round.ledgerViolations == [])
+    }
+
+    /// A revoked device's history salvaged into the user's new device, killed before each chunk's commit (EI 1.11;
+    /// `salvage.beforeCommit(k)`, chunks of two sessions): the old device received five rooms' Megolm sessions from Bob,
+    /// then was retired `deviceRevoked`; the user signs in again on a new device, whose first owner salvages the retired
+    /// store and is killed before its `chunk`-th commit. The next launch resumes from the cursor: the new store holds
+    /// exactly the old store's five sessions, each once and imported from the retired store, records the salvage done
+    /// with five merged, decrypts Bob's five messages, and the retired store's files are byte for byte as they were.
+    @Test(arguments: [1, 2, 3])
+    func revokedDeviceSalvageResumesAtEveryChunkCommit(chunk: Int) async throws {
+        // Arrange
+        let mac = try LifecycleMac(upgrade: .asTuwunel, salvageChunk: SalvageChunkSize(sessions: 2))
+        let old = try await SalvageSeed.make(on: mac, rooms: 5)
+
+        // Act
+        let round = try await SalvageRound.run(killedBefore: chunk, from: old, on: mac)
+
+        // Assert
+        #expect(round.killedAt == "salvage.beforeCommit")
+        #expect(round.progress == .finished(.done, merged: 5))
+        #expect(round.sessions == old.sessions)
+        #expect(round.importedFromRetiredStore == old.sessions.count)
+        #expect(round.bodies == old.bodies)
+        #expect(round.retiredStoreUnchanged)
+        #expect(round.ledgerViolations == [])
+    }
+}
+
+/// A user's revoked device with Bob's Megolm sessions of several rooms, retired as the server's revocation leaves it.
+struct SalvageSeed: Sendable {
+    /// The user.
+    let user: ModelAccount
+    /// The retired device's account.
+    let account: AccountKey
+    /// Bob's messages, one per room, in room order.
+    let events: [EventId]
+    /// Their bodies.
+    let bodies: [String?]
+    /// The retired store's inbound session IDs, sorted.
+    let sessions: [String]
+    /// The retired store's files and their bytes, by relative path.
+    let files: [String: Data]
+
+    /// Signs the user in on a device, lets Bob share one Megolm session per room of `rooms` with it, retires it
+    /// `deviceRevoked`, and reads what it left.
+    static func make(on mac: LifecycleMac, rooms count: Int) async throws -> SalvageSeed {
+        let user = try mac.model.registerUser("alice")
+        let bob = try InProcessPeer(connection: mac.server, account: try mac.model.registerUser("bob"))
+        try await bob.uploadKeys()
+        let session = try LifecycleMac.memberSession(of: user)
+        let seeded = try await mac.incarnation { life -> SeededRooms in
+            let parts = try await life.heldApp()
+            let creation = AccountCreation(stores: AppStoreCreation(environment: parts.environment), recovery: parts.environment.creationRecovery)
+            let account = try await creation.create(for: .member(session))
+            let app = try await life.launch(.app)
+            await app.log.waitForOwning(account)
+            try await app.settle()
+            var events: [EventId] = []
+            for index in 0..<count {
+                let room = try await bob.createRoom(inviting: [user.userId], encrypted: true)
+                try await app.settle()
+                try await RemovalRound.submit(MembershipCommand(room: room, action: .join(via: [])), lane: .serial(.room(room)), as: account, in: app)
+                try await app.settle()
+                _ = try await bob.sync()
+                events.append(try await bob.send(text: "history \(index)", in: room))
+                try await app.settle()
+            }
+            _ = try await AccountRetirement(registry: app.registry).retire(account, reason: .deviceRevoked(.hardLogout))
+            try await app.settle()
+            return SeededRooms(account: account, events: events)
+        }
+        let rooms = try seeded.outcome.get()
+        let folder = StoreLocation(root: mac.paths, account: rooms.account).paths.directory
+        let files = try StoreFiles.read(folder)
+        return SalvageSeed(
+            user: user, account: rooms.account, events: rooms.events, bodies: (0..<count).map { "history \($0)" },
+            sessions: try StoreFiles.sessionIds(in: StoreLocation(root: mac.paths, account: rooms.account).paths.store, readOnlyCopyOf: files, at: folder),
+            files: files)
+    }
+}
+
+/// The account and messages of a seeding run.
+private struct SeededRooms: Sendable {
+    /// The account.
+    let account: AccountKey
+    /// Bob's messages.
+    let events: [EventId]
+}
+
+/// A salvage killed before one chunk's commit, and what the next launch's salvage left.
+struct SalvageRound: Sendable {
+    /// Where the app died.
+    let killedAt: String?
+    /// The new store's salvage progress of the retired store.
+    let progress: SalvageProgress
+    /// The new store's inbound session IDs, sorted.
+    let sessions: [String]
+    /// How many of them came from the retired store.
+    let importedFromRetiredStore: Int
+    /// Bob's messages as the new store decrypted them.
+    let bodies: [String?]
+    /// Whether the retired store's files are as they were.
+    let retiredStoreUnchanged: Bool
+    /// The registry ledger's violations.
+    let ledgerViolations: [String]
+
+    /// Signs the user in on a new device whose salvage of `old` is killed before its `chunk`-th commit, then launches
+    /// again.
+    static func run(killedBefore chunk: Int, from old: SalvageSeed, on mac: LifecycleMac) async throws -> SalvageRound {
+        let device = try mac.model.addDevice(for: old.user)
+        let session = try LifecycleMac.memberSession(of: device)
+        let rule = CrashScopeRule(name: "salvage.beforeCommit", match: .index(chunk), action: .halt)
+        let killed = try await mac.incarnation(rules: [rule]) { life -> AccountKey in
+            let parts = try await life.heldApp()
+            let creation = AccountCreation(stores: AppStoreCreation(environment: parts.environment), recovery: parts.environment.creationRecovery)
+            let account = try await creation.create(for: .member(session))
+            let app = try await life.launch(.app)
+            try? await app.settle { !life.isAlive }
+            return account
+        }
+        let account = try killed.outcome.get()
+        let killedAt: String? =
+            switch killed.end {
+            case .survived: nil
+            case .killed(let boundary): boundary.point.name
+            }
+        let next = try await mac.incarnation { life -> SalvageEnd in
+            let app = try await life.launch(.app)
+            try await app.settle()
+            let owner = try await app.owner(of: account)
+            return try await owner.readers.read { snapshot throws(StoreFailure) in
+                let progress = try RetiredSalvageRecords.progress(of: old.account, in: snapshot)
+                let rows = try snapshot.query(InboundSessionsQuery.all, NoBindings())
+                let reader = DecryptedPayloadReader()
+                var bodies: [String?] = []
+                for event in old.events {
+                    guard case .interned(let reference) = try snapshot.lookup(event), case .decrypted(let decrypted) = try reader.read(reference.nid, in: snapshot),
+                        let contents = try? decrypted.payload.contents()
+                    else {
+                        bodies.append(nil)
+                        continue
+                    }
+                    bodies.append(try? contents.content.document().root.decode(String.self, at: "body"))
+                }
+                return SalvageEnd(progress: progress, sessions: rows, bodies: bodies)
+            }.value
+        }
+        let end = try next.outcome.get()
+        let folder = StoreLocation(root: mac.paths, account: old.account).paths.directory
+        return SalvageRound(
+            killedAt: killedAt, progress: end.progress, sessions: end.sessions.map(\.sessionId).sorted(),
+            importedFromRetiredStore: end.sessions.filter { $0.provenance.contains("retiredStore") }.count, bodies: end.bodies,
+            retiredStoreUnchanged: try StoreFiles.read(folder) == old.files, ledgerViolations: mac.ledger.violations)
+    }
+}
+
+/// What the next launch's new store holds.
+private struct SalvageEnd: Sendable {
+    /// The salvage's progress.
+    let progress: SalvageProgress
+    /// Its inbound sessions.
+    let sessions: [InboundSessionRow]
+    /// Bob's messages, decrypted.
+    let bodies: [String?]
+}
+
+/// One inbound Megolm session of a store: its ID and its encoded provenance.
+private struct InboundSessionRow: SQLRowDecodable, Sendable {
+    /// `session_id`.
+    let sessionId: String
+    /// `provenance_ref`, as text.
+    let provenance: String
+
+    /// Decodes `session_id, provenance_ref`.
+    init(row: borrowing RowCursor) throws(StoreFailure) {
+        sessionId = try row.text(0)
+        provenance = String(decoding: try row.blob(1), as: UTF8.self)
+    }
+}
+
+/// Every inbound Megolm session of a store.
+private enum InboundSessionsQuery: StoreQuery {
+    /// All of them.
+    case all
+
+    /// No parameters.
+    typealias Bindings = NoBindings
+    /// One session.
+    typealias Row = InboundSessionRow
+
+    /// The SQL.
+    var sql: StaticString { "SELECT session_id, provenance_ref FROM inbound_megolm ORDER BY session_id" }
+    /// `e2ee`.
+    var module: SchemaModuleID { SchemaModuleID("e2ee") }
+}
+
+/// A store folder's files, read for byte comparison and for a plain read of a copy.
+enum StoreFiles {
+    /// Every regular file under `folder` by relative path, with its bytes, leaving out `-shm` and `.lock` files, which
+    /// SQLite and the lock rebuild.
+    static func read(_ folder: URL) throws -> [String: Data] {
+        var files: [String: Data] = [:]
+        let base = folder.standardizedFileURL.path(percentEncoded: false)
+        guard let walker = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: [.isRegularFileKey]) else {
+            return files
+        }
+        for case let entry as URL in walker where entry.pathExtension != "lock" && !entry.lastPathComponent.hasSuffix("-shm") {
+            guard (try entry.resourceValues(forKeys: [.isRegularFileKey])).isRegularFile == true else {
+                continue
+            }
+            let path = entry.standardizedFileURL.path(percentEncoded: false)
+            files[String(path.dropFirst(base.count))] = try Data(contentsOf: entry)
+        }
+        return files
+    }
+
+    /// The inbound session IDs of the store at `store`, read from a copy of its folder's `files` beside `folder`, so the
+    /// store itself is never opened.
+    static func sessionIds(in store: URL, readOnlyCopyOf files: [String: Data], at folder: URL) throws -> [String] {
+        let copy = folder.deletingLastPathComponent().appending(path: folder.lastPathComponent + ".copy", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: copy, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: copy) }
+        for (path, bytes) in files {
+            let target = copy.appending(path: path)
+            try FileManager.default.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try bytes.write(to: target)
+        }
+        let connection = try SQLiteConnection(path: copy.appending(path: store.lastPathComponent).path(percentEncoded: false), mode: .existingOnly)
+        defer { connection.close() }
+        let statement = try connection.prepareUncached("SELECT session_id FROM inbound_megolm ORDER BY session_id")
+        var ids: [String] = []
+        while try statement.step() == .row {
+            if case .text(let id) = statement.column(at: 0) {
+                ids.append(id)
+            }
+        }
+        return ids.sorted()
     }
 }
 

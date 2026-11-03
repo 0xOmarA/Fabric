@@ -29,7 +29,7 @@ internal import os
 /// fails the chunk with an injected store failure). App only, member owners only, priority 3.
 ///
 /// ```swift
-/// try jobs.register(SalvageRetiredJob(own: own, sources: sources, decryption: decryption, creator: creator))
+/// try jobs.register(SalvageRetiredJob(own: own, sources: sources, decryption: decryption, creator: creator, chunk: .standard))
 /// ```
 package struct SalvageRetiredJob: DeferredJob {
     /// `e2ee.salvageRetired`.
@@ -38,9 +38,6 @@ package struct SalvageRetiredJob: DeferredJob {
     package static let drainPolicy = DrainPolicy.appOnly
     /// Level 3, as the key import.
     package static let priority = JobPriority.elevated
-    /// Sessions merged per transaction.
-    package static let sessionsPerChunk = 500
-
     /// This device.
     private let own: OwnDevice
     /// The user's retired stores.
@@ -51,13 +48,17 @@ package struct SalvageRetiredJob: DeferredJob {
     private let creator: IntentCreator
     /// The commits of this lease, numbering the crash point.
     private let commits = CommitCount()
+    /// Sessions merged per transaction.
+    private let chunk: SalvageChunkSize
 
-    /// A job salvaging `sources` into `own`'s store through `decryption`, querying keys through `creator`.
-    package init(own: OwnDevice, sources: any RetiredSalvageSources, decryption: DecryptionService, creator: IntentCreator) {
+    /// A job salvaging `sources` into `own`'s store through `decryption` in transactions of `chunk`, querying keys
+    /// through `creator`.
+    package init(own: OwnDevice, sources: any RetiredSalvageSources, decryption: DecryptionService, creator: IntentCreator, chunk: SalvageChunkSize) {
         self.own = own
         self.sources = sources
         self.decryption = decryption
         self.creator = creator
+        self.chunk = chunk
     }
 
     /// The first source that is not finished, from its cursor.
@@ -87,18 +88,19 @@ package struct SalvageRetiredJob: DeferredJob {
         let ownerMayCommit = await sources.previousOwnerMayCommit(plan.source)
         let owner = own.user
         let copiesPins = plan.source.pins == .copied
+        let limit = chunk.sessions
         let read: SalvageRead
         do {
             read = try await readers.read { snapshot throws(StoreFailure) in
-                let page = try SalvageSourceReader.sessions(after: plan.cursor, limit: Self.sessionsPerChunk, in: snapshot)
-                let pins = copiesPins && page.read < Self.sessionsPerChunk ? try SalvageSourceReader.verifiedPins(except: owner, in: snapshot) : []
+                let page = try SalvageSourceReader.sessions(after: plan.cursor, limit: limit, in: snapshot)
+                let pins = copiesPins && page.read < limit ? try SalvageSourceReader.verifiedPins(except: owner, in: snapshot) : []
                 return SalvageRead(page: page, pins: pins)
             }.value
         } catch {
             Log.backup.notice("a retired store's sessions could not be read now: \(String(describing: error), privacy: .public)")
             throw .classified(.storageTransient)
         }
-        guard read.page.read < Self.sessionsPerChunk else {
+        guard read.page.read < limit else {
             return .merge(SalvageBatch(plan: plan, sessions: read.page.sessions, cursor: read.page.last, end: .open))
         }
         guard ownerMayCommit else {
@@ -180,6 +182,22 @@ package struct SalvageRetiredJob: DeferredJob {
         let tracker = DeviceTracker(creator: creator)
         _ = try tracker.track(adopted, in: &txn)
         _ = try tracker.markDirty(adopted, in: &txn)
+    }
+}
+
+/// How many sessions one `e2ee.salvageRetired` transaction merges (EI 1.11): 500 in production, fewer where a test
+/// kills a salvage at each of several chunk commits without seeding hundreds of sessions (run-17 CR-LIFECYCLE). A
+/// source ends with the first page shorter than the chunk.
+package struct SalvageChunkSize: Sendable, Hashable {
+    /// Production's chunk.
+    package static let standard = SalvageChunkSize(sessions: 500)
+
+    /// Sessions per transaction, at least one.
+    package let sessions: Int
+
+    /// A chunk of `sessions` sessions; fewer than one is read as one, since a chunk that merges nothing never ends.
+    package init(sessions: Int) {
+        self.sessions = max(sessions, 1)
     }
 }
 
