@@ -1,6 +1,10 @@
+import FabricAPI
 import FabricCore
 @testable import FabricHostKit
+import FabricJSON
 import FabricNet
+import FabricStore
+import FabricSync
 import FabricTestServer
 import FabricTestTime
 import FabricTestScratch
@@ -9,10 +13,12 @@ import Foundation
 import Synchronization
 import Testing
 
-/// `RigTime`'s own checks (docs/TESTING.md 2 "Processes"; PN 4.4; BB CR-W13-97): the members' clocks and the server's
-/// move as one timeline, waking sleepers in one deadline order with every clock at the woken instant; two simulated
-/// hours of an owning member's long polls are exactly one answered poll per 30 s; and a request that leaves a member
-/// through a wait the rig does not track after a settle fails the rig at once.
+/// `RigTime`'s own checks (docs/TESTING.md 2 "Processes"; PN 4.4; BB CR-W13-97, CR-W13-107): the members' clocks and
+/// the server's move as one timeline, waking sleepers in one deadline order with every clock at the woken instant; one
+/// member's advance settles the whole rig; a member launched later starts at the machine's elapsed time; two simulated
+/// hours of an owning member's long polls are exactly one answered poll per 30 s; a request that leaves a member through
+/// a wait the rig does not track after a settle fails the rig at once; work after a settle is found at the next
+/// stimulus, settle or teardown; and every stimulus the rig sees ends the watch.
 @Suite(.scratchDirectory)
 struct RigTimeTests {
     /// Sleepers of two members and of the server wake earliest deadline first across all three, a tie going to the
@@ -58,18 +64,21 @@ struct RigTimeTests {
         }
     }
 
-    /// An agent owning an account, its long poll parked at the server, idles for two simulated hours: the server answers
-    /// exactly 240 long polls empty at their 30 s timeout, never more than one at a time, every one of them from that
-    /// agent, and no member deadline fires first (none is answered any other way); the self-check stays clean.
-    @Test func twoIdleHoursAreExactlyOneLongPollAnsweredPerThirtySeconds() async throws {
+    /// An agent owning an account, against a server that answers every endpoint an idle agent calls as a server does
+    /// (`IdleServer`), idles for two simulated hours: the server answers exactly 240 long polls empty at their 30 s
+    /// timeout, never more than one at a time, and no member deadline fires first (none is answered any other way); no
+    /// request of the whole run was withdrawn, the one long poll is the only request parked, and the self-check stays
+    /// clean.
+    @Test func twoIdleHoursAgainstAnAnsweringServerAreExactlyOneLongPollPerThirtySeconds() async throws {
         try await HostRig.with(named: "rig-time-idle") { rig in
             // Arrange
+            IdleServer.answer(rig.server)
             let agent = try await rig.launch(.agent)
             let account = try await rig.signIn("alice", through: agent)
             _ = try await agent.waitForOwning(account.key)
             try await rig.time.settle()
             let before = rig.server.exchanges(matching: .sync).count
-            let parkedBefore = rig.server.parked.filter { RequestPattern.sync.matches($0.request) }.count
+            let parkedBefore = rig.server.parked.map(\.request.path)
 
             // Act
             try await rig.time.advance(by: .seconds(7_200))
@@ -77,11 +86,12 @@ struct RigTimeTests {
             // Assert
             let polls = rig.server.exchanges(matching: .sync).dropFirst(before)
             let timedOut = rig.server.exchanges(matching: .sync).filter { $0.disposition == .answered(status: 200, by: .longPollTimeout) }
-            #expect(parkedBefore == 1)
+            #expect(parkedBefore == ["/_matrix/client/v3/sync"])
             #expect(polls.count == 240)
             #expect(timedOut.count == 240)
             #expect(rig.server.peakInFlight(matching: .sync) == 1)
-            #expect(rig.server.parked.filter { RequestPattern.sync.matches($0.request) }.count == 1)
+            #expect(rig.server.exchanges.filter { $0.disposition == .withdrawn }.isEmpty)
+            #expect(rig.server.parked.map(\.request.path) == ["/_matrix/client/v3/sync"])
             #expect(rig.wire.counts.unrouted == 0)
             #expect(rig.time.violations.isEmpty)
         }
@@ -230,11 +240,12 @@ struct RigTimeTests {
         }
     }
 
-    /// Work in a member after a settle and before any stimulus (a write in its crash world, a task of its activity that
-    /// ran) is found at the next settle, which fails with it, and so does the teardown.
-    @Test(arguments: [StrayWork.write, StrayWork.task])
+    /// Work after a settle and before any stimulus (a write in a member's crash world, a write under the rig root from
+    /// outside every crash scope, a task of a member's activity or of the server's that ran) is found at the next
+    /// settle, which fails with it, and so does the teardown.
+    @Test(arguments: StrayWork.allCases)
     func strayWorkAfterASettleFailsTheNextSettle(_ work: StrayWork) async throws {
-        let expected = RigSettleViolation(participant: "agent-1", breach: work.breach)
+        let expected = work.violation(member: "agent-1")
         await #expect(throws: RigFailure.activityAfterSettle([expected])) {
             try await HostRig.with(named: "rig-time-stray") { rig in
                 // Arrange
@@ -242,7 +253,7 @@ struct RigTimeTests {
                 try await rig.time.settle()
 
                 // Act
-                await work.run(in: agent, root: rig.root)
+                await work.run(in: rig, member: agent)
                 var refusal: RigFailure?
                 do {
                     try await rig.time.settle()
@@ -259,7 +270,7 @@ struct RigTimeTests {
 
     /// The same work after a stimulus the test declares (`stimulus()`, for a call the rig does not see) is no
     /// violation: the next settle returns and the rig ends clean.
-    @Test(arguments: [StrayWork.write, StrayWork.task])
+    @Test(arguments: StrayWork.allCases)
     func workAfterADeclaredStimulusIsNoViolation(_ work: StrayWork) async throws {
         try await HostRig.with(named: "rig-time-declared") { rig in
             // Arrange
@@ -268,12 +279,283 @@ struct RigTimeTests {
 
             // Act
             rig.time.stimulus()
-            await work.run(in: agent, root: rig.root)
+            await work.run(in: rig, member: agent)
             try await rig.time.settle()
 
             // Assert
             #expect(rig.time.violations.isEmpty)
         }
+    }
+
+    /// Every stimulus the rig sees without a declaration (a member's control line, a signal the test injects, and the
+    /// server's: the test's answer, failure, standing answer or update, a peer's request) ends the self-check's watch:
+    /// work after it is no violation, the next settle returns and the rig ends clean.
+    @Test(arguments: RigStimulus.allCases)
+    func workAfterAStimulusTheRigSeesIsNoViolation(_ stimulus: RigStimulus) async throws {
+        try await HostRig.with(named: "rig-time-seen") { rig in
+            // Arrange
+            let agent = try await rig.launch(.agent)
+            let account = try await rig.signIn("dana", through: agent)
+            _ = try await agent.waitForOwning(account.key)
+            try await rig.time.settle()
+            let parkedPolls = rig.server.parked.filter { RequestPattern.sync.matches($0.request) }.count
+
+            // Act
+            try await stimulus.give(in: rig, to: agent)
+            await StrayWork.task.run(in: rig, member: agent)
+            try await rig.time.settle()
+
+            // Assert
+            #expect(parkedPolls == 1)
+            #expect(rig.time.violations.isEmpty)
+        }
+    }
+
+    /// Work after a settle and before a stimulus the rig sees is found at that stimulus, before it acts: the violation
+    /// is recorded once the stimulus was given, with no settle in between, and the rig's teardown fails with it.
+    @Test(arguments: RigStimulus.allCases)
+    func workBeforeAStimulusIsFoundAtIt(_ stimulus: RigStimulus) async throws {
+        let expected = StrayWork.task.violation(member: "agent-1")
+        await #expect(throws: RigFailure.activityAfterSettle([expected])) {
+            try await HostRig.with(named: "rig-time-before") { rig in
+                // Arrange
+                let agent = try await rig.launch(.agent)
+                let account = try await rig.signIn("erin", through: agent)
+                _ = try await agent.waitForOwning(account.key)
+                try await rig.time.settle()
+                await StrayWork.task.run(in: rig, member: agent)
+                let before = rig.time.violations
+
+                // Act
+                try await stimulus.give(in: rig, to: agent)
+
+                // Assert
+                #expect(before.isEmpty)
+                #expect(rig.time.violations == [expected])
+            }
+        }
+    }
+
+    /// A member request held at a gate the rig does not track goes on the wire after a server stimulus (the test's
+    /// standing answer or update, a peer's request): it follows from the stimulus, so it is no violation, and the rig
+    /// settles and ends clean.
+    @Test(arguments: [RigStimulus.standingAnswer, .serverUpdate, .peerRequest])
+    func aRequestAfterAServerStimulusIsNoViolation(_ stimulus: RigStimulus) async throws {
+        let gate = UntrackedRequestGate()
+        try await HostRig.with(named: "rig-time-after-server") { rig in
+            // Arrange
+            let agent = try await rig.launch(.agent, [], through: { gate.transport(over: $0) })
+            let account = try await rig.signIn("frank", through: agent)
+            _ = try await agent.waitForOwning(account.key)
+            try await rig.time.settle()
+            gate.close(holding: "/_matrix/client/v3/sync")
+            try await rig.time.advance(by: .seconds(30))
+            let held = gate.heldCount
+
+            // Act
+            try await stimulus.give(in: rig, to: agent)
+            let released = gate.open()
+            try await rig.time.settle()
+
+            // Assert
+            #expect(held == 1)
+            #expect(released == 1)
+            #expect(rig.time.violations.isEmpty)
+        }
+    }
+
+    /// Awake time for one member settles the whole rig after its wake: the member's timer hands work to the other
+    /// member and to the server, and both have run when the advance returns, each wake and the advance's end being a
+    /// settle of the whole rig.
+    @Test func oneMembersAdvanceSettlesTheWorkItsWakeHandsTheRestOfTheRig() async throws {
+        try await HostRig.with(named: "rig-time-member") { rig in
+            // Arrange
+            let app = try await rig.launch(.app)
+            let agent = try await rig.launch(.agent)
+            let journal = RigWakeJournal()
+            let deadline = ManualClock.Instant(offset: app.time.continuous.now.offset + .seconds(10))
+            let server = rig.serverTime
+            app.time.activity.root("app.timer") {
+                try? await app.time.continuous.sleep(until: deadline, tolerance: nil)
+                journal.append(RigWake(name: "app", clocks: ""))
+                agent.time.activity.root("agent.handed") {
+                    journal.append(RigWake(name: "agent", clocks: ""))
+                }
+                server.activity.root("server.handed") {
+                    journal.append(RigWake(name: "server", clocks: ""))
+                }
+            }
+            try await rig.time.settle()
+            let settlesBefore = rig.time.settleCount
+
+            // Act
+            try await rig.time.advance(member: app, by: .seconds(10))
+
+            // Assert
+            #expect(journal.wakes.map(\.name).sorted() == ["agent", "app", "server"])
+            #expect(rig.time.settleCount >= settlesBefore + 2)
+            #expect(rig.time.violations.isEmpty)
+        }
+    }
+
+    /// A member launched after the rig's machine ran and slept starts its clocks at the machine's elapsed time
+    /// (`--clock-epoch`), so its receipts and those of a member launched at the start read one machine clock; the first
+    /// member's epoch is the machine's start.
+    @Test func aMemberLaunchedLaterStartsItsClocksAtTheRigMachinesElapsedTime() async throws {
+        try await HostRig.with(named: "rig-time-epoch") { rig in
+            // Arrange
+            let app = try await rig.launch(.app)
+            try await rig.time.advance(by: .seconds(30))
+            try await rig.time.sleepMachine(for: .seconds(15))
+
+            // Act
+            let agent = try await rig.launch(.agent)
+
+            // Assert
+            let appClock = try #require(MachineReading(app))
+            let agentClock = try #require(MachineReading(agent))
+            #expect(rig.time.machineElapsed == .seconds(45))
+            #expect(appClock.epochNanoseconds == 0)
+            #expect(agentClock.epochNanoseconds == 45_000_000_000)
+            #expect(appClock.machineNanoseconds == agentClock.machineNanoseconds)
+        }
+    }
+
+    /// A member severed while paused still holds the wakeups its clocks became due for; brought to its end, it gets
+    /// them, so its timer's task resumes and ends and its run returns with no task left.
+    @Test func aMemberSeveredWhilePausedGetsItsHeldWakeupsAsItIsBroughtToItsEnd() async throws {
+        try await HostRig.with(named: "rig-time-severed") { rig in
+            // Arrange
+            let agent = try await rig.launch(.agent)
+            let journal = RigWakeJournal()
+            let deadline = ManualClock.Instant(offset: agent.time.continuous.now.offset + .seconds(10))
+            agent.time.activity.root("agent.timer") {
+                try? await agent.time.continuous.sleep(until: deadline, tolerance: nil)
+                journal.append(RigWake(name: "agent", clocks: ""))
+            }
+            try await rig.time.settle()
+            try agent.pause()
+            try await rig.time.advance(by: .seconds(25))
+            let whilePaused = journal.wakes
+
+            // Act
+            try await agent.abandon()
+
+            // Assert
+            #expect(whilePaused.isEmpty)
+            #expect(journal.wakes.map(\.name) == ["agent"])
+            #expect(agent.hasRunEnded)
+            #expect(agent.time.sleeperCount == 0)
+            #expect(agent.time.activity.snapshot?.live == 0)
+        }
+    }
+}
+
+/// A stimulus a test gives a rig that the rig sees without a declaration.
+enum RigStimulus: String, Sendable, CaseIterable, CustomTestStringConvertible {
+    /// A control line to the member (`status`).
+    case controlLine
+    /// A signal the test injects to the member (`accountsChanged`).
+    case injectedSignal
+    /// The test answers the member's parked long poll empty.
+    case testAnswer
+    /// The test fails the member's parked long poll (`connectionLost`).
+    case testFail
+    /// The test gives the server a standing answer (for an endpoint no request names).
+    case standingAnswer
+    /// The test runs an update of the server's parked requests.
+    case serverUpdate
+    /// A peer's request: an in-process peer's sync.
+    case peerRequest
+
+    /// Gives it in `rig` to `member`.
+    func give(in rig: HostRig, to member: RigHost) async throws {
+        switch self {
+        case .controlLine:
+            try await member.command("status")
+        case .injectedSignal:
+            rig.signals.inject(.accountsChanged, to: member.identity.pid)
+        case .testAnswer:
+            guard let since = rig.server.parked.first(where: { RequestPattern.sync.matches($0.request) })?.request.queryValue("since") else {
+                throw RigStimulusFailure.noLongPollParked
+            }
+            rig.server.answer(.sync, with: .ok(["next_batch": .string(since)]))
+        case .testFail:
+            rig.server.fail(.sync, with: .connectionLost)
+        case .standingAnswer:
+            rig.server.answerAlways(RequestPattern(.get, "/_matrix/client/v3/rig-time/unused"), with: .response(.ok([:])))
+        case .serverUpdate:
+            rig.server.update { _ in }
+        case .peerRequest:
+            let peer = try InProcessPeer(connection: rig.server, account: try rig.model.registerUser("peer"))
+            _ = try await peer.sync()
+        }
+    }
+
+    /// The case, as the test list shows it.
+    var testDescription: String {
+        rawValue
+    }
+}
+
+/// Why a `RigStimulus` could not be given.
+enum RigStimulusFailure: Error, Equatable {
+    /// The test's answer needs the member's long poll parked at the server, and none is.
+    case noLongPollParked
+}
+
+/// A member's machine clock as its receipts read it: the epoch it was launched with and the epoch plus its continuous
+/// clock's offset.
+private struct MachineReading: Sendable {
+    /// `--clock-epoch`, in nanoseconds since boot.
+    let epochNanoseconds: Int64
+    /// The machine clock now, in nanoseconds since boot.
+    let machineNanoseconds: Int64
+
+    /// The reading of `member`; absent for a member on the system clocks.
+    init?(_ member: RigHost) {
+        guard case .manual(let time, let epoch) = member.member.environment.time else {
+            return nil
+        }
+        let offset = time.continuous.now.offset.components
+        epochNanoseconds = epoch.nanosecondsSinceBoot
+        machineNanoseconds = epoch.nanosecondsSinceBoot + offset.seconds * 1_000_000_000 + offset.attoseconds / 1_000_000_000
+    }
+}
+
+/// The endpoints an idle agent calls that `ServerModel` has no route for, answered as a homeserver without OAuth
+/// answers them, so an idle scenario runs against a server and not one that leaves requests parked until the client's
+/// deadline withdraws them.
+enum IdleServer {
+    /// `GET /_matrix/client/versions`: the versions this server speaks.
+    static let versions = RequestPattern(.get, "/_matrix/client/versions")
+    /// `GET /_matrix/client/v1/auth_metadata`: no OAuth 2.0 server, `404 M_UNRECOGNIZED`.
+    static let authMetadata = RequestPattern(.get, "/_matrix/client/v1/auth_metadata")
+    /// `GET /_matrix/client/v3/capabilities`: the room versions and a password change.
+    static let capabilities = RequestPattern(.get, "/_matrix/client/v3/capabilities")
+    /// `GET /_matrix/client/v1/media/config`: the upload limit.
+    static let mediaConfig = RequestPattern(.get, "/_matrix/client/v1/media/config")
+    /// `GET /_matrix/client/v3/room_keys/version`: no key backup exists, `404 M_NOT_FOUND`.
+    static let backupVersion = RequestPattern(.get, "/_matrix/client/v3/room_keys/version")
+    /// `POST /_matrix/client/v3/keys/device_signing/upload`: the cross-signing keys are taken, `200 {}`.
+    static let deviceSigningUpload = RequestPattern(.post, "/_matrix/client/v3/keys/device_signing/upload")
+
+    /// Gives `server` a standing answer for each of them.
+    static func answer(_ server: MemoryHomeserver) {
+        server.answerAlways(versions, with: .response(.ok(["versions": ["v1.11", "v1.12"]])))
+        server.answerAlways(authMetadata, with: .response(.matrixError(status: 404, errcode: "M_UNRECOGNIZED", message: "Unrecognized request")))
+        server.answerAlways(
+            capabilities,
+            with: .response(
+                .ok([
+                    "capabilities": [
+                        "m.change_password": ["enabled": true],
+                        "m.room_versions": ["default": "11", "available": ["10": "stable", "11": "stable"]],
+                    ]
+                ])))
+        server.answerAlways(mediaConfig, with: .response(.ok(["m.upload.size": 52_428_800])))
+        server.answerAlways(backupVersion, with: .response(.matrixError(status: 404, errcode: "M_NOT_FOUND", message: "No current backup version")))
+        server.answerAlways(deviceSigningUpload, with: .response(.ok([:])))
     }
 }
 
@@ -290,32 +572,44 @@ struct RigOrderCase: Sendable, CustomTestStringConvertible {
     }
 }
 
-/// Work a member does with no stimulus, standing for what a wait the rig does not track sets off.
+/// Work done with no stimulus, standing for what a wait the rig does not track sets off.
 enum StrayWork: String, Sendable, CaseIterable, CustomTestStringConvertible {
     /// A write in the member's crash world (every commit passes a store boundary): a boundary no production path reaches.
     case write
+    /// A write to a file under the rig root from a task outside every crash scope, which the member's world, live and
+    /// owning that file, records as a fault.
+    case outOfScopeWrite
     /// A tracked task of the member's activity that runs and ends.
     case task
+    /// A tracked task of the server's activity that runs and ends.
+    case serverTask
 
-    /// What the self-check finds.
-    var breach: RigSettleBreach {
+    /// What the self-check finds, `member` being the member's name.
+    func violation(member: String) -> RigSettleViolation {
         switch self {
-        case .write: .crashPoints(["rig.strayWrite#1"])
-        case .task: .tasksRan([])
+        case .write: RigSettleViolation(participant: member, breach: .crashPoints(["rig.strayWrite#1"]))
+        case .outOfScopeWrite: RigSettleViolation(participant: member, breach: .outOfScopeWrites(1))
+        case .task: RigSettleViolation(participant: member, breach: .tasksRan([]))
+        case .serverTask: RigSettleViolation(participant: RigTime.serverName, breach: .tasksRan([]))
         }
     }
 
-    /// Does it in `member`, whose world is `root`, and returns once it is done.
-    func run(in member: RigHost, root: URL) async {
+    /// Does it in `rig`, `member` being the member it concerns, and returns once it is done.
+    func run(in rig: HostRig, member: RigHost) async {
         switch self {
         case .write:
-            let file = root.appending(path: "stray.sqlite")
+            let file = rig.root.appending(path: "stray.sqlite")
             await CrashPoints.withScope(member.scope) {
                 _ = CrashPoint("rig.strayWrite", writing: file).reach()
             }
+        case .outOfScopeWrite:
+            _ = CrashPoint("rig.strayUnscopedWrite", writing: rig.root.appending(path: "stray-unscoped.sqlite")).reach()
         case .task:
             member.time.activity.root("rig.stray") {}
             await member.time.activity.quiescent()
+        case .serverTask:
+            rig.serverTime.activity.root("rig.stray.server") {}
+            await rig.serverTime.activity.quiescent()
         }
     }
 

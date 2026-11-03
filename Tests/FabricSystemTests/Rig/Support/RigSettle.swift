@@ -1,0 +1,105 @@
+import FabricCore
+@testable import FabricHostKit
+import FabricTestHarness
+import FabricTestTime
+
+/// The whole settle of a `HostRig` (`RigTime.settle()`): every participant (each member, then the server) settled at
+/// one moment, as a fixpoint over participants that each settle on their own.
+///
+/// One pass settles each participant in turn and reads it; a participant's work can make one checked earlier in the pass
+/// busy again (the server's route answers a request into another member's long poll, a member's signal reaches
+/// another), so the pass ends the settle only when a fresh reading of every participant equals the one taken right
+/// after its own settle in that pass and every one is settled. A pass repeats only when something ran, so a rig with
+/// work left settles in a second pass and a quiet one in the first.
+///
+/// ```swift
+/// let passes = try await RigSettle.fixpoint(members.map(RigMemberSettling.init) + [RigServerSettling(time: server.time)], what: "the rig to settle")
+/// ```
+enum RigSettle {
+    /// Settles `participants` in order, pass after pass, until one pass finds every one settled with none moved since
+    /// its own settle in that pass; returns how many passes it took. Throws `HarnessFailure.cancelled` naming `what`
+    /// when a participant's settle ends because the calling task was cancelled.
+    static func fixpoint(_ participants: [any RigSettleParticipant], what: String) async throws(HarnessFailure) -> Int {
+        var passes = 0
+        while true {
+            passes += 1
+            var settled: [RigSettleReading] = []
+            for participant in participants {
+                guard case .reached = await participant.settleAlone() else {
+                    throw .cancelled(what: what)
+                }
+                settled.append(participant.reading)
+            }
+            let now = participants.map(\.reading)
+            if now == settled, now.allSatisfy({ $0.state == .settled }) {
+                return passes
+            }
+        }
+    }
+}
+
+/// One participant of a rig's whole settle: a member or the server, or a scripted one in the fixpoint's own tests.
+protocol RigSettleParticipant: Sendable {
+    /// Waits until the participant is settled on its own; `.cancelled` when the calling task was cancelled first.
+    func settleAlone() async -> ActivityWaitEnd
+    /// What it has done so far and whether it is settled, now.
+    var reading: RigSettleReading { get }
+}
+
+/// What a participant has done and where it stands: a task that ran since moved the quiescence count, and one still
+/// running, or a wait only the participant itself ends, leaves it active.
+struct RigSettleReading: Sendable, Equatable {
+    /// How many times its busy count fell to zero.
+    let quiescences: Int
+    /// Whether it is settled now.
+    let state: RigParticipantState
+}
+
+/// Whether a participant is settled.
+enum RigParticipantState: Sendable, Equatable {
+    /// No task is busy and every wait it is parked at is one only something outside it ends.
+    case settled
+    /// A task is busy, or a task is parked at a wait the participant ends on its own (a keychain lane).
+    case active
+}
+
+/// A member in a rig's whole settle: settled as its `settle` line settles it (`HostQuiescence`).
+struct RigMemberSettling: RigSettleParticipant {
+    /// The member's clocks, whose activity counts its tasks.
+    let time: ManualTimeSource
+
+    /// The settle of `member`.
+    init(_ member: RigHost) {
+        time = member.time
+    }
+
+    /// Waits until no task of the member is busy and every external wait is one of `HostQuiescence.outsideWaits`.
+    func settleAlone() async -> ActivityWaitEnd {
+        await time.activity.quiescent(waitingOnlyOn: HostQuiescence.outsideWaits)
+    }
+
+    /// The member's activity now.
+    var reading: RigSettleReading {
+        let snapshot = time.activity.snapshot
+        let settled = (snapshot?.busy ?? 0) == 0 && (snapshot?.external.allSatisfy(HostQuiescence.outsideWaits.contains) ?? true)
+        return RigSettleReading(quiescences: snapshot?.quiescences ?? 0, state: settled ? .settled : .active)
+    }
+}
+
+/// The server in a rig's whole settle: settled once its activity (long-poll timers) is quiescent.
+struct RigServerSettling: RigSettleParticipant {
+    /// The server's clocks.
+    let time: ManualTimeSource
+
+    /// Waits until no task of the server is busy; the server's settle is not cancellable, so it always reaches it.
+    func settleAlone() async -> ActivityWaitEnd {
+        await time.settle()
+        return .reached
+    }
+
+    /// The server's activity now.
+    var reading: RigSettleReading {
+        let snapshot = time.activity.snapshot
+        return RigSettleReading(quiescences: snapshot?.quiescences ?? 0, state: (snapshot?.busy ?? 0) == 0 ? .settled : .active)
+    }
+}

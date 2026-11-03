@@ -20,9 +20,9 @@ import Synchronization
 ///   suspending clocks stand still, while the server, another machine, runs on. `advance(member:by:)` moves one member's
 ///   clocks alone (a clock that jumps on one machine).
 /// - `settle()` returns once every member is settled as its own `settle` is (no task busy, every external wait one
-///   only something outside it ends) and the server's activity is quiescent, all at one moment: a pass that finds any
-///   of them moved since it settled settles again. It follows every stimulus a test gives (an answer, a peer send, a
-///   relayed signal), and the advances end with it.
+///   only something outside it ends) and the server's activity is quiescent, all at one moment (`RigSettle`): a pass
+///   that finds any of them moved since it settled settles again. It follows every stimulus a test gives (an answer, a
+///   peer send, a relayed signal), each wake of an advance is followed by it, and the advances end with it.
 /// - A paused member's clocks move with the rest, but their wakeups are held (`ManualTimeSource.holdWakeups()`), as a
 ///   stopped process's timers fire only once it is continued; `RigHost.resume()` delivers them.
 /// - The self-check: once a `settle` or an advance returned, nothing may happen until the next stimulus, since every
@@ -32,9 +32,10 @@ import Synchronization
 ///   `RigSettleViolation`; from the first one on, every `settle` and advance throws `RigFailure.activityAfterSettle`,
 ///   and so does the rig's teardown. A violation is a quiescence bug (a wait the activity does not track, a settle that
 ///   returned early), never a reason to settle again. The stimuli the rig sees are its own entry points (`launch`, a
-///   member's lines, quit, signals, abandonment, `RigSignalBus.inject`) and the server's (a request of a peer, an
-///   answer, failure or standing answer of the test, an `update`); any other one (a call straight into a member's
-///   environment) is declared with `stimulus()`.
+///   member's lines, quit, signals, abandonment, `RigSignalBus.inject`) and the server's, which tells the rig of each
+///   before it acts (`MemoryHomeserver.observeStimuli`: a request of a peer, an answer, failure or standing answer of
+///   the test, an `update`, the shutdown); each is checked first, so work before it is found at it. Any other one (a
+///   call straight into a member's environment) is declared with `stimulus()`.
 ///
 /// ```swift
 /// try await HostRig.with(named: "idle") { rig in
@@ -56,10 +57,14 @@ final class RigTime: Sendable {
     /// The participant name of the server in violations and deadlines.
     static let serverName = "server"
 
-    /// The time of a rig over `server` and the members in `directory`.
+    /// The time of a rig over `server` and the members in `directory`; the server tells it of every stimulus the test
+    /// gives the server, before the stimulus acts.
     init(server: MemoryHomeserver, directory: RigDirectory) {
         self.server = server
         self.directory = directory
+        server.observeStimuli { [weak self] in
+            self?.stimulus()
+        }
     }
 
     // MARK: Reading
@@ -94,6 +99,12 @@ final class RigTime: Sendable {
     /// The self-check's findings so far, in the order they were found.
     var violations: [RigSettleViolation] {
         state.withLock { $0.violations }
+    }
+
+    /// How many whole-rig settles have run: one per `settle()`, one after each wake of an advance and one at each
+    /// advance's end. A settle of one member alone is not one.
+    var settleCount: Int {
+        state.withLock { $0.settles }
     }
 
     /// The command-line arguments that start a member's clocks on the rig's machine: `--clock-epoch` at the machine's
@@ -173,21 +184,11 @@ final class RigTime: Sendable {
     /// The self-check of a member request about to go on the wire: a request after a settle and before any stimulus is
     /// a violation, found here at once. Called by the rig's wire from the task that sends it.
     func checkRequest(_ request: TransportRequest, from member: String) {
-        guard let mark = state.withLock({ $0.mark }) else {
-            return
-        }
-        let answered = ServerStimuli(server)
-        guard answered == mark.server else {
-            // A peer's request or the test's answer reached the server since the settle: this request follows from it.
-            state.withLock { _ = $0.takeMark() }
-            return
-        }
         let breach = RigSettleBreach.request("\(request.method.rawValue) \(request.url.path(percentEncoded: true))")
         state.withLock { state in
-            guard state.mark != nil else {
+            guard state.takeMark() != nil else {
                 return
             }
-            state.mark = nil
             state.violations.append(RigSettleViolation(participant: member, breach: breach))
         }
     }
@@ -221,56 +222,34 @@ final class RigTime: Sendable {
         }
     }
 
-    /// Settles every member and the server until one pass finds all of them settled with none moved since it settled:
-    /// a member's work can make another busy (a request a route answers into another member's long poll, a signal), so
-    /// a single pass could end with an earlier one busy again. Each member settles as `RigHost.settle()` does, without
-    /// a pending wait of its own: the driving call holds one for the whole rig, so a wake costs no journal line. Each
-    /// wait is event-driven; a pass repeats only when something ran, which needs work to have been left. Throws
-    /// `HarnessFailure.cancelled` when the calling task is cancelled first.
-    private func settleEverything() async throws {
-        let members = directory.members
-        while true {
-            var settled: [ParticipantReading] = []
-            for member in members {
-                guard case .reached = await member.time.activity.quiescent(waitingOnlyOn: HostQuiescence.outsideWaits) else {
-                    throw HarnessFailure.cancelled(what: "the rig to settle")
-                }
-                settled.append(ParticipantReading(member.time))
-            }
-            await server.time.settle()
-            settled.append(ParticipantReading(server.time))
-            let now = members.map { ParticipantReading($0.time) } + [ParticipantReading(server.time)]
-            let outsideOnly = members.allSatisfy { member in
-                member.time.activity.snapshot?.external.allSatisfy(HostQuiescence.outsideWaits.contains) ?? true
-            }
-            if now == settled, now.allSatisfy({ $0.busy == 0 }), outsideOnly {
-                return
-            }
-        }
+    /// Settles every member and then the server as one fixpoint (`RigSettle`): a member's work can make another busy (a
+    /// request a route answers into another member's long poll, a signal), so a single pass could end with an earlier
+    /// one busy again. Each member settles as `RigHost.settle()` does, without a pending wait of its own: the driving
+    /// call holds one for the whole rig, so a wake costs no journal line. Throws `HarnessFailure.cancelled` when the
+    /// calling task is cancelled first.
+    private func settleEverything() async throws(HarnessFailure) {
+        let participants: [any RigSettleParticipant] = directory.members.map(RigMemberSettling.init) + [RigServerSettling(time: server.time)]
+        _ = try await RigSettle.fixpoint(participants, what: "the rig to settle")
+        state.withLock { $0.settles += 1 }
     }
 
-    /// Records the moment after a settle: the server's stimuli first, so a request from here on is checked at once, then
-    /// what every participant has done so far.
+    /// Records the moment after a settle: an empty mark first, so a request from here on is caught at once, then what
+    /// every participant has done so far.
     private func markSettled() {
-        let answered = ServerStimuli(server)
-        state.withLock { $0.mark = SettleMark(server: answered, members: [:], serverActivity: nil) }
+        state.withLock { $0.mark = SettleMark(members: [:], server: nil) }
         let members = Dictionary(uniqueKeysWithValues: directory.members.map { ($0.name, MemberReading($0)) })
-        let serverActivity = ParticipantReading(server.time)
+        let serverActivity = RigServerSettling(time: server.time).reading
         state.withLock { state in
             guard state.mark != nil else {
                 // A request went on the wire already, and was recorded.
                 return
             }
-            state.mark = SettleMark(server: answered, members: members, serverActivity: serverActivity)
+            state.mark = SettleMark(members: members, server: serverActivity)
         }
     }
 
-    /// What happened since `mark`: nothing when the server shows a stimulus of its own, otherwise one finding per
-    /// participant that did something.
+    /// What happened since `mark`: one finding per participant that did something.
     private func findings(since mark: SettleMark) -> [RigSettleViolation] {
-        guard ServerStimuli(server) == mark.server else {
-            return []
-        }
         var found: [RigSettleViolation] = []
         for member in directory.members {
             guard let before = mark.members[member.name] else {
@@ -289,7 +268,7 @@ final class RigTime: Sendable {
                 found.append(RigSettleViolation(participant: member.name, breach: .tasksRan(running)))
             }
         }
-        if let before = mark.serverActivity, ParticipantReading(server.time) != before {
+        if let before = mark.server, RigServerSettling(time: server.time).reading != before {
             let running = server.time.activity.snapshot?.running ?? []
             found.append(RigSettleViolation(participant: Self.serverName, breach: .tasksRan(running)))
         }
@@ -348,25 +327,10 @@ private struct RigParticipant {
     let source: ManualTimeSource
 }
 
-/// What a source's activity has done: a task that ran since moved the quiescence count, one still running is busy.
-private struct ParticipantReading: Equatable {
-    /// How many times the busy count fell to zero.
-    let quiescences: Int
-    /// The tasks busy now.
-    let busy: Int
-
-    /// The reading of `source` now.
-    init(_ source: ManualTimeSource) {
-        let snapshot = source.activity.snapshot
-        quiescences = snapshot?.quiescences ?? 0
-        busy = snapshot?.busy ?? 0
-    }
-}
-
 /// What a member has done: its activity and its crash world's reaches and faults.
 private struct MemberReading: Equatable {
     /// Its activity.
-    let activity: ParticipantReading
+    let activity: RigSettleReading
     /// Crash points its world reached.
     let boundaries: Int
     /// Writes under its world's root from outside its scope.
@@ -374,46 +338,18 @@ private struct MemberReading: Equatable {
 
     /// The reading of `member` now.
     init(_ member: RigHost) {
-        activity = ParticipantReading(member.time)
+        activity = RigMemberSettling(member).reading
         boundaries = member.scope.boundaries.count
         faults = member.scope.faults.count
     }
 }
 
-/// The server's stimuli as its request log shows them: every request logged (a peer's is a stimulus; a member's after a
-/// settle is caught on the wire first) and every exchange the test ended (`answer`, `fail`, a standing answer, `update`).
-private struct ServerStimuli: Equatable {
-    /// Requests logged.
-    let logged: Int
-    /// Exchanges the test or a stimulus ended.
-    let ended: Int
-
-    /// The reading of `server` now.
-    init(_ server: MemoryHomeserver) {
-        let exchanges = server.exchanges
-        logged = exchanges.count
-        ended = exchanges.count { exchange in
-            switch exchange.disposition {
-            case .answered(_, let source), .failed(_, let source):
-                switch source {
-                case .test, .standing, .stimulus: true
-                case .queued, .route, .longPollTimeout, .shutDown: false
-                }
-            case .parked, .withdrawn, .undeliverable:
-                false
-            }
-        }
-    }
-}
-
 /// The moment after a settle, as the self-check compares with it.
 private struct SettleMark {
-    /// The server's stimuli then.
-    let server: ServerStimuli
-    /// Every member's reading then, by name.
+    /// Every member's reading then, by name; empty while the mark is being taken.
     let members: [String: MemberReading]
     /// The server's activity then; absent while the mark is being taken.
-    let serverActivity: ParticipantReading?
+    let server: RigSettleReading?
 }
 
 /// A rig's time state.
@@ -424,6 +360,8 @@ private struct RigTimeState {
     var mark: SettleMark?
     /// What the self-check found.
     var violations: [RigSettleViolation] = []
+    /// Whole-rig settles so far.
+    var settles = 0
 
     /// Takes the mark: the self-check of it runs now, and nothing more is checked until the next settle.
     mutating func takeMark() -> SettleMark? {
