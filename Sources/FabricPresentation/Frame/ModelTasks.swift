@@ -33,9 +33,11 @@ package final class ModelTasks {
     /// backbone 6.4): a task counts from its spawn until its operation returns, even after its model went away, so a
     /// listener a closed room or window failed to end shows as one live task per room or window.
     private let live: LiveCounter
-    /// The activity of the census the root counts in: its composition's `TimeSource.activity`. Every `spawn` is a root of
-    /// it (backbone 3.7), so on a manual clock a model's read jobs keep the activity busy until they hand their result
-    /// back, and its listeners park at the tracked waits they wait on; production's activity is untracked.
+    /// The activity the root's tasks are counted in: its census's (the composition's `TimeSource.activity`), or, for a
+    /// root with a census nobody reads (a form or sheet model, a view controller), the activity of the task that made
+    /// it (`Activity.current`: a form a composition on a manual clock builds). Every `spawn` is a root of it (backbone
+    /// 3.7), so on a manual clock a model's jobs keep the activity busy until they hand their result back, and its
+    /// listeners park at the tracked waits they wait on; production's activity is untracked.
     private let activity: Activity
 
     /// An empty root counting its tasks in `census`.
@@ -47,7 +49,10 @@ package final class ModelTasks {
     /// census nobody reads (backbone 6.4).
     package init(census: ResourceCensus = .standalone()) {
         live = census.counter(CensusName("tasks.modelTasks"))
-        activity = census.activity
+        switch census.activity {
+        case .tracked: activity = census.activity
+        case .untracked: activity = Activity.current
+        }
     }
 
     /// The number of tasks whose operation has not returned, cancelled ones included (tests and diagnostics).

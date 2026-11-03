@@ -4,6 +4,7 @@ import FabricJSON
 import FabricNet
 import FabricTestServer
 import Foundation
+import Synchronization
 
 /// Which wire a scene's process sends through.
 enum SceneWireChoice: Sendable {
@@ -144,5 +145,41 @@ private struct SceneExchangeHandle: TransportHandle {
     /// Withdraws the request.
     func cancel() {
         withdraw()
+    }
+}
+
+/// What `settle(until:)` does when the scene comes to rest and its condition still does not hold.
+enum SceneRestPolicy: Sendable {
+    /// Fails at once: a homeserver scene, whose every request waits for the test and whose rest is exact.
+    case failsAtRest
+    /// Waits for the next event: a counting scene. Its unscripted requests fail as not connected while no path change
+    /// is ever reported, so an intent step retries at once (`waitForPath` under a satisfied path) and the scene is
+    /// rarely at rest; and a form or sheet model built outside the composition's tracked tasks is not counted, so rest
+    /// can come while its work runs. The window tests that still run counting scenes move to homeserver scenes in
+    /// U-APP-WINDOW.
+    case waitsPastRest
+}
+
+/// The wire's request count at each milestone, recorded as the milestone is: "no request before the first frame" is
+/// the count when `firstFrame` was recorded, whatever ran between that and the test's next look.
+final class RequestsAtMilestones: Sendable {
+    /// The counts by milestone kind, the first recording of each kind kept.
+    private let counts = Mutex<[String: Int]>([:])
+
+    /// Nothing recorded.
+    init() {}
+
+    /// Records `requests` for `kind` unless that kind was recorded already.
+    func record(_ kind: String, requests: Int) {
+        counts.withLock { counts in
+            if counts[kind] == nil {
+                counts[kind] = requests
+            }
+        }
+    }
+
+    /// The count when the first milestone of `kind` was recorded; absent before it.
+    func requests(at kind: String) -> Int? {
+        counts.withLock { $0[kind] }
     }
 }

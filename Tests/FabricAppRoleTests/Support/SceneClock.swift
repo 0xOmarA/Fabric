@@ -38,6 +38,11 @@ extension ManualTimeSource {
         }
     }
 
+    /// Whether a sleeper is parked now whose deadline lies exactly `lead` after its clock's current instant.
+    func hasSleeper(ahead lead: Duration) -> Bool {
+        sleepers.contains { aheadOfItsClock($0) == lead }
+    }
+
     /// How far ahead of its clock's current instant `sleeper` is due.
     private func aheadOfItsClock(_ sleeper: SleeperInfo) -> Duration {
         sleeper.deadline - clock(of: sleeper.clock).now.offset

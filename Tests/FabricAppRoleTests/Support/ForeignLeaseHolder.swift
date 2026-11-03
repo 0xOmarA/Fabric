@@ -14,9 +14,6 @@ import Synchronization
 /// holder.release()
 /// ```
 final class ForeignLeaseHolder: Sendable {
-    /// The external wait of an acquisition blocked on the lock: FileLeaseAcquirer's lock wait, which only the test ends
-    /// while a foreign holder keeps the lock.
-    nonisolated static let lockWait = "store.lock"
     /// The held lease.
     private let holder: LeaseHolder
 

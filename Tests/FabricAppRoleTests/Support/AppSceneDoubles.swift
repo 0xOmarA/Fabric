@@ -430,8 +430,17 @@ final class RecordedMilestones: LaunchRecording {
         recorded.withLock { $0 }
     }
 
+    /// Called with each milestone as it is recorded, before any waiter wakes.
+    private let observer = Mutex<(@Sendable (LaunchMilestone) -> Void)?>(nil)
+
+    /// Calls `body` with each later milestone as it is recorded (the scene's request counts at milestones).
+    func observe(_ body: @escaping @Sendable (LaunchMilestone) -> Void) {
+        observer.withLock { $0 = body }
+    }
+
     /// Records one milestone.
     func record(_ milestone: LaunchMilestone) {
+        observer.withLock { $0 }?(milestone)
         recorded.withLock { $0.append(milestone) }
         added.notify()
     }

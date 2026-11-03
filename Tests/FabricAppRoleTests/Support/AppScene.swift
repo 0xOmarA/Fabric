@@ -100,6 +100,10 @@ final class AppScene {
     /// The external waits that only the test ends (`Activity.idle(exceptWaitsOn:)`): while the composition waits on
     /// nothing else, it is at rest. A lock a test's foreign holder keeps (`ForeignLeaseHolder`) adds its wait.
     private(set) var testEndedWaits: Set<String>
+    /// What `settle` does when the scene comes to rest with its condition false.
+    let restPolicy: SceneRestPolicy
+    /// The wire's request count when each milestone was recorded, in milestone order.
+    let requestsAtMilestones = RequestsAtMilestones()
     /// Whether `signIn()` already placed the account (a scene signs in one account).
     private var signedIn = false
 
@@ -133,11 +137,13 @@ final class AppScene {
             self.wire = .counting(counting)
             transport = counting
             testEndedWaits = Self.answeredByScriptedDoubles
+            restPolicy = .waitsPastRest
         case .homeserver:
             let server = MemoryHomeserver(time: ManualTimeSource())
             self.wire = .homeserver(server)
             transport = SceneHomeserverWire(server: server, wake: wake)
             testEndedWaits = Self.answeredByScriptedDoubles.union([SceneHomeserverWire.parkedExchange])
+            restPolicy = .failsAtRest
         }
         system = AppSystem(
             paths: paths, namespace: namespace, keychain: keychain, transport: transport, presenter: presenter, platformSignals: LocalOnlySignals(),
@@ -148,6 +154,16 @@ final class AppScene {
             recording: milestones, time: time.timeSource, clock: TimeSourceInstantClock(time.timeSource), locale: Locale(identifier: "en_US_POSIX"),
             webSessions: browser, prompts: prompts, preferences: preferences, calls: callMedia, systemSettings: systemSettings,
             timeZone: macZone.parts)
+        let counted = self.wire
+        let requests = requestsAtMilestones
+        milestones.observe { milestone in
+            let count: Int =
+                switch counted {
+                case .counting(let transport): transport.count
+                case .homeserver(let server): HTTPMethod.allCases.reduce(0) { $0 + server.count(matching: RequestPattern($1, pathPrefix: "/")) }
+                }
+            requests.record(milestone.kind, requests: count)
+        }
     }
 
     /// The external waits the scene's scripted doubles end only when the test acts: the quit decision and the
@@ -261,8 +277,13 @@ final class AppScene {
                 if wake.generation != generation || wireAnswersPending {
                     continue
                 }
-                Issue.record("the scene came to rest before the condition held: \(time.report)", sourceLocation: sourceLocation)
-                return
+                switch restPolicy {
+                case .failsAtRest:
+                    Issue.record("the scene came to rest before the condition held: \(time.report)", sourceLocation: sourceLocation)
+                    return
+                case .waitsPastRest:
+                    await wake.wait(since: generation)
+                }
             }
         }
     }
@@ -328,11 +349,11 @@ final class AppScene {
     }
 
     /// Places a foreign process's lease on `account`'s store: the lock held as the agent holds it, never yielded until the
-    /// test releases it, its waiters' lock wait one only the test ends.
+    /// test releases it. The app's blocked acquisition waits on the lock at the same external wait as any acquisition
+    /// (`store.lock`), so while the holder keeps it the scene is never at rest: wait for ownership states through the
+    /// coordinator's changes.
     func holdLeaseAsForeignProcess(of account: AccountKey) async throws -> ForeignLeaseHolder {
-        let holder = try await ForeignLeaseHolder.hold(StoreLocation(root: paths, account: account))
-        testEndedWaits.insert(ForeignLeaseHolder.lockWait)
-        return holder
+        try await ForeignLeaseHolder.hold(StoreLocation(root: paths, account: account))
     }
 
     /// The probe the process asks before it escalates a yield: it confirms no process, so nothing is ever signalled.
