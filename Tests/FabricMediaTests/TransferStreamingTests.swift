@@ -23,7 +23,8 @@ struct TransferStreamingTests {
     /// Bytes written into the sparse source at a few offsets, so a chunk read or written at the wrong offset shows.
     private static let marker = Array("fabric-transfer".utf8)
 
-    /// A sparse file of 4 MiB or 64 MiB is staged as ciphertext by the media preparer and then opened from the cache
+    /// A sparse file of 4 MiB or 64 MiB is staged as ciphertext by the staging writer both preparers stage through
+    /// (FabricMedia's video and audio branch and FabricSync's attachment core) and then opened from the cache
     /// as a decrypted temporary file: both passes hold at most two chunks (2 MiB) and nothing once they returned, no
     /// file stays open, and the opened file has the source's size and its marked bytes at their offsets.
     @Test(arguments: [4 << 20, 64 << 20])
@@ -37,13 +38,12 @@ struct TransferStreamingTests {
         try FileManager.default.createDirectory(at: staging.accountDirectory, withIntermediateDirectories: true)
         let area = TemporaryPlaintextArea(root: scratch.appending(path: "tmp"), processID: 11)
         let census = ResourceCensus.standalone()
-        let preparer = MediaPreparer(staging: staging, temporary: area, mediaConfig: .unknown(.notYetLoaded), census: census)
 
         // Act
-        let plan = try await preparer.prepare(source, name: "archive.bin")
+        let content = try StagingWriter.stage(try FileByteSource(url: source), in: staging, census: census)
         let staged = census.heldBytes(Self.chunks).reading
         census.heldBytes(Self.chunks).resetPeak()
-        let opened = try await AttachmentReader.plaintext(of: try Self.cached(plan.content, in: scratch), use: .openFile, area: area, census: census)
+        let opened = try await AttachmentReader.plaintext(of: try Self.cached(content, in: scratch), use: .openFile, area: area, census: census)
         let read = census.heldBytes(Self.chunks).reading
         let file = try Self.temporaryFile(opened)
         let openedSize = try FileManager.default.attributesOfItem(atPath: file.path(percentEncoded: false))[.size] as? Int
@@ -54,7 +54,7 @@ struct TransferStreamingTests {
         let twoChunks = HeldReading(current: 0, peak: 2 * AttachmentCipher.chunkSize, imbalances: 0)
         #expect(staged == twoChunks)
         #expect(read == twoChunks)
-        #expect(plan.content.file.byteCount == UInt64(size))
+        #expect(content.file.byteCount == UInt64(size))
         #expect(openedSize == size)
         #expect(marked == Array(repeating: Self.marker, count: offsets.count))
         #expect(census.snapshot()[.live(CensusName("files.open"))] == 0)
