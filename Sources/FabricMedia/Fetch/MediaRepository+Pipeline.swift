@@ -225,8 +225,8 @@ extension MediaRepository {
         do {
             source = try FileByteSource(url: staged.file.url)
             sink = try FileAttachmentSink.create(at: destination, census: census)
-        } catch let failure as MediaStorageFailure {
-            throw .storage(failure)
+        } catch let failure as FileWriteFailure {
+            throw .storage(MediaStorageFailure(failure))
         } catch {
             throw .storage(.io)
         }
@@ -242,7 +242,7 @@ extension MediaRepository {
             do {
                 try finished.finish()
             } catch {
-                throw .storage(error)
+                throw .storage(MediaStorageFailure(error))
             }
         case .hashMismatch:
             throw .hashMismatch

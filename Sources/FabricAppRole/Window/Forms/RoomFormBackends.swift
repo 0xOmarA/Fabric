@@ -483,30 +483,30 @@ nonisolated private struct CommandRoomSettings: RoomSettingsEditing {
     /// leaves nothing staged. The preparer's thumbnail is not used (a room photo is shown from the image itself) and is
     /// deleted at once.
     private func setPhoto(_ choice: RoomPhotoChoice, in room: RoomId) async -> RoomSettingOutcome {
-        let plan: MediaPlan
+        let preparer = await media.preparers().attachments
+        let prepared: PreparedAttachment
         do {
-            plan = try await media.preparer().prepare(choice.file, name: choice.file.lastPathComponent)
+            switch try await preparer.prepare(.file(choice.file), name: choice.file.lastPathComponent, budget: .interface) {
+            case .prepared(let made): prepared = made
+            case .notAnImage: return .refused(.photoNotPrepared(.notAnImage))
+            }
         } catch {
-            return .refused(.photoNotPrepared(.preparation(error)))
+            return .refused(.photoNotPrepared(.preparation(MediaPreparationFailure(error))))
         }
-        if case .staged(let thumbnail, _) = plan.thumbnail {
-            try? FileManager.default.removeItem(at: thumbnail.file.url)
-        }
-        guard case .image = plan.kind, let image = MediaSends.files(of: plan)?.file else {
-            try? FileManager.default.removeItem(at: plan.content.file.url)
-            return .refused(.photoNotPrepared(.notAnImage))
+        if case .staged(let thumbnail, _) = prepared.thumbnail {
+            preparer.remove(thumbnail)
         }
         let dimensions: PhotoDimensions =
-            switch plan.geometry {
+            switch prepared.geometry {
             case .pixels(let size): .pixels(width: Int64(size.width), height: Int64(size.height))
             case .none: .unmeasured
             }
         do {
-            let command = SetRoomPhotoCommand(room: room, image: image, dimensions: dimensions)
+            let command = SetRoomPhotoCommand(room: room, image: prepared.content, dimensions: dimensions)
             _ = try await commands.submit(try RoomCommands.command(command, lane: .serial(.room(room))))
             return .applied
         } catch {
-            try? FileManager.default.removeItem(at: plan.content.file.url)
+            preparer.remove(prepared.content)
             Log.ui.error("a room photo could not be recorded: \(String(describing: error), privacy: .public)")
             return .failed(.storage)
         }

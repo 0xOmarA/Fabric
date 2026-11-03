@@ -83,6 +83,20 @@ package struct MediaLocator: Sendable {
     package func uploadDirect(_ file: StagedFile, _ name: DownloadName) -> UploadContent {
         UploadContent(filename: name.fileName, file: file)
     }
+
+    /// The original bytes of `uri` as one response read into memory through `sender`, for a reader that must never
+    /// write them to a file (agent access's `AttachmentReads`, AA 9, CR-W12-53): the download endpoint of this
+    /// generation, sent as a read, so the transport's single flight and negative caching apply.
+    package func read(
+        _ uri: MxcUri, through sender: any RequestSender, scope: RequestScope, options: ReadOptions
+    ) async throws(NetworkFailure) -> MediaContent {
+        switch generation {
+        case .authenticated, .unknown:
+            try await sender.read(GetContentAuthed(serverName: uri.server, mediaId: uri.mediaId), scope: scope, options: options).value
+        case .legacy:
+            try await sender.read(GetContent(serverName: uri.server, mediaId: uri.mediaId), scope: scope, options: options).value
+        }
+    }
 }
 
 /// The media path prefixes: the one place their text exists in `Sources/` (lint L14).

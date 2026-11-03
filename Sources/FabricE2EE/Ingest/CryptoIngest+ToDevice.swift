@@ -196,11 +196,15 @@ extension CryptoIngest {
         }
     }
 
-    /// Hands an event to the consumer of its type, or ignores it.
+    /// Records the event in agent access's arrival journal unless its type is key material (an `m.secret.*` sent over
+    /// Olm reaches here too), then hands it to the consumer of its type, or ignores it.
     private func consume(
         type: String, sender: UserId, content: JSONValue, channel: ToDeviceChannel, summary: inout ToDeviceSummary,
         in txn: inout WriteTransaction
     ) throws(StoreFailure) {
+        if !ToDeviceKeyMaterial.covers(type) {
+            try arrivals.record(type: type, sender: sender, encryption: ToDeviceArrivalChannel(channel), in: &txn)
+        }
         guard let consumer = consumers[type], let eventType = try? EventType(type) else {
             Log.crypto.debug("to-device \(type, privacy: .public) ignored")
             summary.ignored += 1

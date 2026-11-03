@@ -33,11 +33,16 @@ extension LedgerPass {
         }
         let worked = Set(try txn.query(GapWorkQuery.ofRoom, room).map(\.gap))
         let notifiable = PushEvaluator().notifiability(of: roomId, rules: account.rules)
-        for gap in gaps where gap.insertedCommit == commit && gap.fill != .unavailable && horizon.admits(gap.key) && !worked.contains(gap.gap) {
-            guard case .possible = notifiable else {
+        for gap in gaps where gap.insertedCommit == commit && horizon.admits(gap.key) {
+            try recordArrivalGap(room: room, in: &txn)
+            guard gap.fill != .unavailable, !worked.contains(gap.gap) else {
                 continue
             }
-            try createWork(for: gap, room: room, roomId: roomId, placed: placed, in: &txn)
+            if case .possible = notifiable {
+                try createWork(for: gap, room: room, roomId: roomId, placed: placed, in: &txn)
+            } else if journalFillsGaps {
+                try createWork(for: gap, room: room, roomId: roomId, placed: placed, in: &txn)
+            }
         }
     }
 

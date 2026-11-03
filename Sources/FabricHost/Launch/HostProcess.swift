@@ -13,11 +13,14 @@ internal import Foundation
 /// the crash-safe files opened (`agent.sqlite`, and `ui.sqlite` in the app), and with `--runtime held` the runtime
 /// starts only at the `start` line; a quit releases the hold too, so a held host that is asked to quit (or loses its
 /// lifeline) runs its already-quitting runtime to its immediate end and exits. An agent host's runtime starts only
-/// while background delivery is wanted, and the host quits when the preference is switched off while it runs
-/// (`HostStanding`); a quit during that dormancy exits without running the runtime. An agent host stops as the agent
+/// while its standing serves (background delivery wanted, or agent access on), under the plan of `ServingStanding`,
+/// and the host quits when a plan says stop while it runs (`HostStanding`); a quit during that dormancy exits without
+/// running the runtime. An agent host stops as the agent
 /// role does on launchd's `SIGTERM` (PN 1.2.4, backbone 3.3): on `SIGTERM` or a switch-off it quits and ends at most
 /// `agentStopBound` later even when a lease has not ended by then (an account standing by on `app.lock` waits in a
-/// lock call that only the app's quit ends), with the `exited` event's `bounded: true`. An app host is activated once
+/// lock call that only the app's quit ends), with the `exited` event's `bounded: true`. Responses and receipts reach the
+/// accounts through the host's `ProcessAccess` (agent access 2.6), the object the agent role builds: idle over a runtime
+/// that is never run until the host's runtime starts, then switched to it. An app host is activated once
 /// its runtime starts, as the UI role is when it launches (PN 1.8.1: the permission is read, and asked for while
 /// `notDetermined`).
 enum HostProcess {
@@ -43,8 +46,17 @@ enum HostProcess {
             return EX_SOFTWARE
         }
         let relay = relay(of: options, environment: environment, output: output)
+        let spare: ProcessRuntime
+        do {
+            spare = try ProcessRuntime(environment: environment.runtime, agentStatus: environment.agentStatus, logouts: environment.logouts)
+        } catch {
+            roleLock.release()
+            output.event("failed", JSONObject(members: [JSONObject.Member(key: "reason", value: .string(String(describing: HostStartFailure.composition(error))))]))
+            return EX_SOFTWARE
+        }
+        let access = ProcessAccess(initial: spare)
         let surface = await HostSurface(
-            routing: routing(of: options, relay: relay, output: output), accounts: runtime.accounts, role: options.role, idle: environment.idle,
+            routing: routing(of: options, relay: relay, output: output), accounts: access, role: options.role, idle: environment.idle,
             time: environment.time.source, output: output)
         let started = WakeSignal()
         let quitRequested = WakeSignal()
@@ -61,9 +73,11 @@ enum HostProcess {
             }
             await quit()
         }
-        let standing = standing(of: options, environment: environment, output: output)
+        let demand = HostDemand()
+        let standing = standing(of: options, environment: environment, demand: demand, output: output)
         let controller = HostController(
-            environment: environment, runtime: runtime, output: output, surface: surface, quit: quit, start: { started.notify() })
+            environment: environment, runtime: runtime, output: output, surface: surface, quit: quit, start: { started.notify() }, demand: demand,
+            standing: standing)
         let reporter = await HostReporter.open(coordinator: runtime.coordinator, board: environment.runtime.board, output: output)
         output.event(
             "ready",
@@ -78,18 +92,23 @@ enum HostProcess {
                 if case .held = options.start {
                     await started.wait(since: 0)
                 }
-                if let standing, case .quitting = await standing.waitUntilWanted(quit: quitRequested) {
-                    return .runtime
+                if let standing {
+                    switch await standing.waitUntilServing(quit: quitRequested) {
+                    case .quitting: return .runtime
+                    case .started(let plan): await runtime.apply(plan)
+                    }
                 }
+                await access.switchTo(ProcessAccess.Episode(runtime: runtime))
                 running.notify()
                 await runtime.run()
+                await access.episodeEnded()
                 return .runtime
             }
             if let standing {
                 let signals = environment.signals.incoming()
                 group.addTask {
                     await running.wait(since: 0)
-                    if case .switchedOff = await standing.watchWhileRunning(signals) {
+                    if case .switchedOff = await standing.followWhileRunning(signals, runtime: runtime) {
                         await stop()
                     }
                     return .helper
@@ -153,11 +172,14 @@ enum HostProcess {
         return EXIT_SUCCESS
     }
 
-    /// The background-delivery standing of an agent host (PN 1.2.4); an app host runs whatever the preference says.
-    private static func standing(of options: HostOptions, environment: HostEnvironment, output: HostOutput) -> HostStanding? {
+    /// The standing of an agent host (PN 1.2.4, agent access 2.3); an app host runs whatever the preferences say.
+    private static func standing(of options: HostOptions, environment: HostEnvironment, demand: HostDemand, output: HostOutput) -> HostStanding? {
         switch options.role {
         case .app: nil
-        case .agent: HostStanding(preferences: environment.preferences, platform: environment.platformSignals, output: output)
+        case .agent:
+            HostStanding(
+                preferences: environment.preferences, registry: environment.registry, platform: environment.platformSignals, demand: demand,
+                clock: environment.time.continuous, output: output)
         }
     }
 
