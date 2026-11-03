@@ -112,3 +112,64 @@ enum NoArguments: QueryTool {
         Output(accounts: Int64(context.accounts.count))
     }
 }
+
+/// Holds calls inside their bodies until the test releases them, keyed so concurrent tests never share a latch.
+actor CallLatches {
+    /// The one registry.
+    static let shared = CallLatches()
+
+    /// Calls held per key.
+    private var held: [Int64: [CheckedContinuation<Void, Never>]] = [:]
+    /// Waiters for a number of held calls per key.
+    private var watchers: [Int64: [(count: Int, resume: CheckedContinuation<Void, Never>)]] = [:]
+
+    /// Suspends the calling body until `release(_:)`.
+    func arrive(_ key: Int64) async {
+        await withCheckedContinuation { continuation in
+            held[key, default: []].append(continuation)
+            let count = held[key, default: []].count
+            let ready = watchers[key, default: []].filter { $0.count <= count }
+            watchers[key] = watchers[key, default: []].filter { $0.count > count }
+            ready.forEach { $0.resume.resume() }
+        }
+    }
+
+    /// Returns once `count` calls are held under `key`.
+    func held(_ count: Int, under key: Int64) async {
+        guard held[key, default: []].count < count else {
+            return
+        }
+        await withCheckedContinuation { continuation in
+            watchers[key, default: []].append((count: count, resume: continuation))
+        }
+    }
+
+    /// Lets every call held under `key` finish.
+    func release(_ key: Int64) {
+        held.removeValue(forKey: key)?.forEach { $0.resume() }
+    }
+}
+
+/// A tool whose body waits on `CallLatches` under its `key`, so a test can hold calls in flight.
+enum HeldCall: QueryTool {
+    /// Arguments.
+    struct Input: ToolInput {
+        /// The latch key.
+        let key: Int64
+        /// The shape.
+        static let shape = ObjectShape(Input.init(key:), Field("key", \.key, doc: "The latch key."))
+    }
+
+    typealias Output = NoArguments.Output
+    static let name: ToolName = "held_call"
+    static let title: StaticString = "Held Call"
+    static let description: ToolDescription = "Waits until the test releases it."
+    static let scope = ScopeRule<Input>.read
+    static let effect = ToolEffect.readsLocalState
+
+    /// Waits for the release.
+    static func run(_ input: Input, _ context: QueryContext) async throws(ToolError) -> Output {
+        await CallLatches.shared.arrive(input.key)
+        return Output(accounts: Int64(context.accounts.count))
+    }
+}

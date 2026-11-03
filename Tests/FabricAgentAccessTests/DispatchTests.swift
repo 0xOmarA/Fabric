@@ -245,4 +245,41 @@ struct DispatchTests {
         #expect(early.errorCode == "rate_limited")
         #expect(onTime.body?.status == .success)
     }
+
+    /// Eight calls in flight on one connection fill its bound: a ninth there is `busy`, retryable, before its body
+    /// runs, while a call on another connection runs; once the eight finish, the connection takes calls again.
+    @Test func ninthCallInFlightOnAConnectionIsBusy() async throws {
+        // Arrange
+        let key: Int64 = 9_001
+        let server = AccessWorld.server(
+            try AccessCatalog {
+                HeldCall.self
+                NoArguments.self
+            },
+            standing: AccessWorld.approved([AccessWorld.grant(AccessWorld.alice, key: AccessWorld.aliceKey, scope: .read)]),
+            facts: FixedFacts(accounts: [:], rooms: [:]))
+        let held = try AccessWorld.call("held_call", #"{"key":9001}"#)
+        let quick = try AccessWorld.call("no_arguments", "{}")
+        let calls = (0..<AccessServer.maximumInFlightPerConnection).map { _ in
+            Task { await server.callTool(held, for: AccessWorld.peer(connection: 1)) }
+        }
+        await CallLatches.shared.held(AccessServer.maximumInFlightPerConnection, under: key)
+
+        // Act
+        let ninth = await server.callTool(quick, for: AccessWorld.peer(connection: 1))
+        let elsewhere = await server.callTool(quick, for: AccessWorld.peer(connection: 2))
+        await CallLatches.shared.release(key)
+        var finished: [CallOutcome] = []
+        for call in calls {
+            finished.append(await call.value)
+        }
+        let after = await server.callTool(quick, for: AccessWorld.peer(connection: 1))
+
+        // Assert
+        #expect(ninth.errorCode == "busy")
+        #expect(ninth.errorMember("retryable") == .bool(true))
+        #expect(elsewhere.body?.status == .success)
+        #expect(finished.allSatisfy { $0.body?.status == .success })
+        #expect(after.body?.status == .success)
+    }
 }
