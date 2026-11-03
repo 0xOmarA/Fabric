@@ -691,3 +691,45 @@ private struct ArrivalWaiter {
     /// Its continuation.
     let resume: CheckedContinuation<Void, Never>
 }
+
+/// A query tool that asks the homeserver (its latency class) and waits until its deadline, so the deadline answers
+/// `server_unreachable` naming the account's server.
+enum StalledDirectoryRead: QueryTool {
+    /// Arguments.
+    struct Input: ToolInput {
+        /// The account.
+        let account: AccountRef?
+        /// The shape.
+        static let shape = ObjectShape(Input.init(account:), .account(\.account))
+    }
+
+    typealias Output = NoArguments.Output
+    static let name: ToolName = "stalled_directory_read"
+    static let title: StaticString = "Stalled Directory Read"
+    static let description: ToolDescription = "Waits on the server until its deadline, for the framework tests."
+    static let scope = ScopeRule<Input>.read
+    static let effect = ToolEffect.reads
+    static let latency = LatencyClass.homeserverRead
+    static let deadline = ToolDeadline.seconds(8)
+
+    /// Signals its arrival, then waits until cancelled.
+    static func run(_ input: Input, _ context: QueryContext) async throws(ToolError) -> Output {
+        try await StalledRead.run(NoArguments.Input(), context)
+    }
+}
+
+/// A tool that waits (its effect), so a call of it holds no activity assertion (5.9 step 12).
+enum WaitingProbe: QueryTool {
+    typealias Input = NoArguments.Input
+    typealias Output = NoArguments.Output
+    static let name: ToolName = "waiting_probe"
+    static let title: StaticString = "Waiting Probe"
+    static let description: ToolDescription = "Answers at once with a wait's effect, for the framework tests."
+    static let scope = ScopeRule<Input>.read
+    static let effect = ToolEffect.waits
+
+    /// Answers at once.
+    static func run(_ input: Input, _ context: QueryContext) async throws(ToolError) -> Output {
+        Output(accounts: Int64(context.accounts.count))
+    }
+}

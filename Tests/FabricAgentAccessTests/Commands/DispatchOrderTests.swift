@@ -151,4 +151,55 @@ struct DispatchOrderTests {
         #expect(world.trace.entries(startingWith: "end").count == 1)
         await world.finish()
     }
+
+    /// A read that asks the homeserver and outlives its deadline answers `server_unreachable` naming the account's
+    /// own server, not `waiting_for_owner`.
+    @Test func directoryReadPastItsDeadlineNamesTheAccountsServer() async throws {
+        // Arrange
+        let time = ManualTimeSource()
+        let world = CommandWorld(time: time)
+        let server = world.server(
+            try AccessCatalog { StalledDirectoryRead.self }, standings: ["approved": AccessWorld.sender], facts: FixedFacts(accounts: [:], rooms: [:]))
+        let stalled = try AccessWorld.call("stalled_directory_read", "{}")
+
+        // Act
+        let arrived = Arrivals.shared.count
+        let call = time.activity.root("test.call") {
+            let outcome = await server.callTool(stalled, for: AccessWorld.peer())
+            Arrivals.shared.arrive()
+            return outcome
+        }
+        await Arrivals.shared.reached(arrived + 1)
+        await time.settle()
+        await time.advance(by: .seconds(8))
+        let outcome = await call.value
+
+        // Assert
+        #expect(outcome.errorCode == "server_unreachable")
+        #expect(outcome.body?.content == [.text("server_unreachable: The account's server example.org could not be reached. Try again later.")])
+        await world.finish()
+    }
+
+    /// A tool whose effect waits holds no activity assertion: step 12 begins none for it, while a read begins and ends
+    /// one.
+    @Test func waitHoldsNoActivityAssertion() async throws {
+        // Arrange
+        let world = CommandWorld()
+        let server = world.server(
+            try AccessCatalog {
+                WaitingProbe.self
+                NoArguments.self
+            }, standings: ["approved": AccessWorld.sender], facts: FixedFacts(accounts: [:], rooms: [:]))
+
+        // Act
+        _ = await server.callTool(try AccessWorld.call("waiting_probe", "{}"), for: AccessWorld.peer())
+        let afterWait = world.trace.all
+        _ = await server.callTool(try AccessWorld.call("no_arguments", "{}", line: 2), for: AccessWorld.peer())
+        let afterRead = world.trace.all
+        await world.finish()
+
+        // Assert
+        #expect(afterWait == [])
+        #expect(afterRead == ["begin agentAccessCall", "end agentAccessCall"])
+    }
 }
