@@ -9,7 +9,9 @@ import Testing
 /// for a permission that is still `notDetermined`; nothing else in the runtime ever asked (PN-S13).
 @Suite(.scratchDirectory)
 struct ActivationPermissionTests {
-    /// An app process whose permission was never decided asks for it when it is activated, and not before.
+    /// An app process whose permission was never decided asks for it when it is activated, and not before: once the
+    /// launch's read is made and every task settled (a request the launch marked due would have been made by then),
+    /// nothing was asked.
     @Test
     func activationOfTheUIRoleRequestsAnUndecidedPermission() async throws {
         // Arrange
@@ -19,6 +21,7 @@ struct ActivationPermissionTests {
         let runtime = try unit.processRuntime()
         let running = time.activity.root("test.runtime") { await runtime.run() }
         await presenter.waitForFirstRead()
+        await time.settle()
         let requestsBeforeActivation = await presenter.requests
 
         // Act
