@@ -275,6 +275,17 @@ struct LocalLeave {
     let marker: EventRecord
 }
 
+/// A user's published cross-signing keys (`POST /keys/device_signing/upload`), each as uploaded with the signatures
+/// `POST /keys/signatures/upload` added since.
+struct CrossSigningRecord {
+    /// The master key.
+    var master: JSONValue?
+    /// The self-signing key.
+    var selfSigning: JSONValue?
+    /// The user-signing key.
+    var userSigning: JSONValue?
+}
+
 /// A device-list change: `user`'s device keys changed at `position`.
 struct DeviceListChange {
     /// The user ID text.
@@ -315,6 +326,8 @@ struct ModelState {
     var accountData: [AccountDataEntry] = []
     /// Device-list changes in order.
     var deviceListChanges: [DeviceListChange] = []
+    /// Each user's published cross-signing keys, by user ID text.
+    var crossSigning: [String: CrossSigningRecord] = [:]
     /// Leaves that wrote no leave event, in order.
     var localLeaves: [LocalLeave] = []
     /// Open user-interactive authentication sessions by ID.
