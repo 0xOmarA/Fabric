@@ -85,34 +85,43 @@ struct SyncEngineDeadlineTests {
     /// The first request after acquisition asks the server not to wait; tuwunel taking 90 s before its first byte does
     /// not make the engine or the coordinator cancel or reissue it: one request, applied (single-process variant of
     /// BB-A24: one runtime, no agent role, no watchdog, no ledger or poster; the full test runs in W10.3).
-    @Test(.engineGate(.shared), .timeLimit(.minutes(3)))
+    ///
+    /// The proxy holds the computed answer before its first byte (a named hold, which only this request matches) while
+    /// the coordinator's and the engine's clocks move 90 s, then lets it go. A count of the listener's sleepers would
+    /// not single the request out: the long poll the first engine had open when it stopped stays at the listener,
+    /// asleep on its clock, until news ends it. The engine runs as tracked work of the fixture's clocks, so the wait
+    /// for the answer's commit fails at once if the engine goes idle without it.
+    @Test(.engineGate(.shared))
     func computedFirstByteAfterNinetySecondsIsNotCutBySyncEngine() async throws {
         try await EngineFixture.with(proxyClock: .virtual) { fixture in
             // Arrange
             let room = try await fixture.createRoom(name: "Computed")
             let owner = try await fixture.acquire()
-            try await owner.syncOnce { snapshot throws(StoreFailure) in try EngineProbes.streaming(snapshot) }
+            try await owner.syncUntilCommitted { snapshot throws(StoreFailure) in try EngineProbes.streaming(snapshot) }
+            let before = try await owner.read { snapshot throws(StoreFailure) in try EngineProbes.token(snapshot) }
             let event = try await fixture.send("computed", to: room)
             try await fixture.net.proxy.addRule(
-                ProxyMatch(path: "^/_matrix/client/v3/sync$", since: .present, query: ["timeout": "0"]), .delay(.seconds(90), at: .firstByte), times: 1)
+                ProxyMatch(path: "^/_matrix/client/v3/sync$", since: .present, query: ["timeout": "0"]),
+                .hold(name: "computed", until: .release), times: 1)
             let recorder = SyncRecordingSender(fixture.net.coordinator)
             let observer = RecordingSyncObserver()
             let stop = SyncStopSwitch()
-            let task = owner.start(owner.parts(sender: recorder, observer: observer), stop: stop)
-            try await eventually("the proxy withholds the first byte") { try await fixture.net.proxy.pending().waitingMilliseconds.count == 1 }
+            let task = owner.startTracked(owner.parts(sender: recorder, observer: observer), stop: stop)
+            try await fixture.net.proxy.awaitPending(.holdsNamed("computed"), .exactly(1))
 
             // Act
-            for _ in 0..<18 {
-                try await fixture.net.proxy.advanceClock(by: .seconds(5))
-                await fixture.net.advance(by: .seconds(5), step: .seconds(1))
+            await fixture.net.advance(by: .seconds(90), step: .seconds(1))
+            let released = try await fixture.net.proxy.release(name: "computed")
+            _ = try await owner.untilCommitted("the computed answer's position is committed") { snapshot throws(StoreFailure) in
+                try EngineProbes.token(snapshot).flatMap { $0 == before ? nil : $0 }
             }
-            try await eventually("the computed response is applied") {
-                try await owner.read { snapshot throws(StoreFailure) in try EngineProbes.placed(event, in: room, snapshot) }
-            }
+            let placed = try await owner.read { snapshot throws(StoreFailure) in try EngineProbes.placed(event, in: room, snapshot) }
             stop.request(.terminating)
-            _ = try await task.value
+            _ = try await task.value.get()
 
             // Assert
+            #expect(released == 1)
+            #expect(placed)
             #expect(recorder.syncs.first?.profile == .computed(attempt: 0))
             #expect(recorder.syncs.filter { $0.profile == .computed(attempt: 1) }.isEmpty)
             #expect(observer.activities.filter { if case .backingOff = $0 { true } else { false } }.isEmpty)
