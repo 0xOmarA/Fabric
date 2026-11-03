@@ -141,6 +141,34 @@ import Testing
         #expect(outcome == .cancelled)
     }
 
+    /// A path that comes up after the engine was built but before its loop listens is seen when the loop starts: the
+    /// conditions stream replays nothing, so an engine that kept the path it read when it was built would hold the send
+    /// offline until the next path change. Here the send goes out once and leaves no row.
+    @Test func pathThatComesUpBeforeTheLoopListensLetsTheWaitingSendGoOut() async throws {
+        // Arrange
+        let fixture = try await WorkFixture.fresh()
+        let server = FakeServer()
+        let time = ManualTimeSource()
+        let conditions = TestConditions(path: .unsatisfied)
+        let harness = try EngineHarness(
+            owner: try await fixture.owner(), server: server, conditions: conditions, time: time.timeSource)
+        let send = newIntent(SendKind.self, SendPayload(room: try TestRooms.r(), body: "online", txnId: .generate()))
+        _ = try await harness.insert(send)
+        let engine = harness.engine()
+        conditions.setPath(.satisfied)
+
+        // Act
+        let state = try await engine.runUntilQuiescent()
+        let row = try await harness.owner.header(send.id)
+        await engine.stop()
+
+        // Assert
+        #expect(state == .waiting)
+        #expect(row == .noRow)
+        #expect(await server.timeline == ["online"])
+        #expect(await server.requests(of: .send).count == 1)
+    }
+
     /// A stopped engine hands out watches that are already resolved `engineStopped`, and its open watches resolve
     /// the same way when it stops.
     @Test func stoppingResolvesOpenWatchesAndLaterOnesEngineStopped() async throws {

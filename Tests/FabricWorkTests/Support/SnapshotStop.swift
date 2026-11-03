@@ -33,13 +33,14 @@ final class RunningEngine: Sendable {
 /// Holds an engine inside one of its scheduling snapshots: the `read`-th time a `SnapshotStopKind`'s start order is
 /// read, it tells the test and holds the snapshot until the test releases it, so events and commits queue behind a
 /// reconcile in hand at a point the test chose (backbone 3.3, 9.1). Started with `start(_:)`, it also cancels the
-/// engine's run at that read, so the cancel lands while the snapshot is in hand. Nothing waits on time: the test awaits
-/// the stop as an external wait and the read returns once the test releases it.
+/// engine's run at that read, so the cancel lands while the snapshot is in hand. A test can also wait for an earlier
+/// read to pass (`passed(reads:)`), so it acts only once the engine has read a snapshot that must not see the act.
+/// Nothing waits on time: the test awaits the stop as an external wait and the read returns once the test releases it.
 final class SnapshotStop: Sendable {
     /// The start-order read that stops.
     private let target: Int
-    /// The engine it cancels, and where the stop stands.
-    private let state = Mutex(SnapshotStopState.waiting(reads: 0, run: nil, waiter: nil))
+    /// The engine it cancels, where the stop stands, and the tests waiting for a read to pass.
+    private let state = Mutex(SnapshotStopState())
     /// Signalled once to end the held snapshot.
     private let gate = DispatchSemaphore(value: 0)
 
@@ -50,11 +51,7 @@ final class SnapshotStop: Sendable {
 
     /// The times a start order was read, the stopping read included.
     var reads: Int {
-        state.withLock { state in
-            switch state {
-            case .waiting(let reads, _, _), .stopped(let reads): reads
-            }
-        }
+        state.withLock { $0.reads }
     }
 
     /// Starts `engine.run()` and arms the stop to cancel it. The run starts under the stop's lock, so a snapshot that
@@ -62,8 +59,8 @@ final class SnapshotStop: Sendable {
     func start(_ engine: IntentEngine) -> RunningEngine {
         state.withLock { state in
             let running = RunningEngine(engine)
-            if case .waiting(let reads, _, let waiter) = state {
-                state = .waiting(reads: reads, run: running, waiter: waiter)
+            if case .waiting(_, let waiter) = state.progress {
+                state.progress = .waiting(run: running, waiter: waiter)
             }
             return running
         }
@@ -73,9 +70,9 @@ final class SnapshotStop: Sendable {
     func stopped() async {
         await ExternalWait.wait(on: "test.snapshotStop") { (resumer: TrackedResumer<Void, Never>) in
             let reached = state.withLock { state in
-                switch state {
-                case .waiting(let reads, let run, _):
-                    state = .waiting(reads: reads, run: run, waiter: resumer)
+                switch state.progress {
+                case .waiting(let run, _):
+                    state.progress = .waiting(run: run, waiter: resumer)
                     return false
                 case .stopped:
                     return true
@@ -87,30 +84,47 @@ final class SnapshotStop: Sendable {
         }
     }
 
+    /// Returns once `count` start orders were read. A read before the stopping one returns its snapshot before the
+    /// engine decides anything from that snapshot, so this tells the test which snapshot is in hand, not that the
+    /// reconcile that read it has finished.
+    func passed(reads count: Int) async {
+        await ExternalWait.wait(on: "test.snapshotStop.read") { (resumer: TrackedResumer<Void, Never>) in
+            let passed = state.withLock { state in
+                guard state.reads < count else {
+                    return true
+                }
+                state.readWaiters.append(ReadWaiter(reads: count, resumer: resumer))
+                return false
+            }
+            if passed {
+                resumer.resume(returning: ())
+            }
+        }
+    }
+
     /// Ends the held snapshot.
     func release() {
         gate.signal()
     }
 
     /// Called by the kind's start order inside a scheduling snapshot: the stopping read cancels the run it was started
-    /// with, wakes the test and holds the snapshot until `release()`; every other read only counts.
+    /// with, wakes the test and holds the snapshot until `release()`; every other read only counts. Either way it
+    /// wakes the tests waiting for this many reads.
     func reached() {
         let reach = state.withLock { state -> SnapshotReach in
-            switch state {
-            case .waiting(let reads, let run, let waiter):
-                guard reads + 1 == target else {
-                    state = .waiting(reads: reads + 1, run: run, waiter: waiter)
-                    return .passing
-                }
-                run?.cancel()
-                state = .stopped(reads: reads + 1)
-                return .stopping(waiter)
-            case .stopped(let reads):
-                state = .stopped(reads: reads + 1)
-                return .passing
+            state.reads += 1
+            let reads = state.reads
+            let due = state.readWaiters.filter { $0.reads <= reads }.map(\.resumer)
+            state.readWaiters.removeAll { $0.reads <= reads }
+            guard case .waiting(let run, let waiter) = state.progress, reads == target else {
+                return SnapshotReach(readers: due, stopping: .passing)
             }
+            run?.cancel()
+            state.progress = .stopped
+            return SnapshotReach(readers: due, stopping: .stopping(waiter))
         }
-        guard case .stopping(let waiter) = reach else {
+        reach.readers.forEach { $0.resume(returning: ()) }
+        guard case .stopping(let waiter) = reach.stopping else {
             return
         }
         waiter?.resume(returning: ())
@@ -119,7 +133,15 @@ final class SnapshotStop: Sendable {
 }
 
 /// What one start-order read does at a `SnapshotStop`.
-private enum SnapshotReach {
+private struct SnapshotReach {
+    /// The tests waiting for this many reads, to wake.
+    let readers: [TrackedResumer<Void, Never>]
+    /// Whether this read holds its snapshot.
+    let stopping: SnapshotHold
+}
+
+/// Whether one start-order read holds its snapshot.
+private enum SnapshotHold {
     /// It is the stopping read: wake the test if it waits, then hold the snapshot.
     case stopping(TrackedResumer<Void, Never>?)
     /// Not the stopping read: go on.
@@ -127,12 +149,30 @@ private enum SnapshotReach {
 }
 
 /// Where a `SnapshotStop` stands.
-private enum SnapshotStopState {
-    /// The stopping read has not come: `reads` start orders were read, `run` is cancelled at the stopping read when the
-    /// stop started it, and the test waits for the stop when `waiter` is set.
-    case waiting(reads: Int, run: RunningEngine?, waiter: TrackedResumer<Void, Never>?)
-    /// The stopping read came; `reads` start orders were read in all.
-    case stopped(reads: Int)
+private struct SnapshotStopState {
+    /// The start orders read so far.
+    var reads = 0
+    /// Whether the stopping read has come.
+    var progress = SnapshotStopProgress.waiting(run: nil, waiter: nil)
+    /// Tests waiting for a number of reads.
+    var readWaiters: [ReadWaiter] = []
+}
+
+/// Whether a `SnapshotStop`'s stopping read has come.
+private enum SnapshotStopProgress {
+    /// It has not come: `run` is cancelled at the stopping read when the stop started it, and the test waits for the
+    /// stop when `waiter` is set.
+    case waiting(run: RunningEngine?, waiter: TrackedResumer<Void, Never>?)
+    /// The stopping read came.
+    case stopped
+}
+
+/// A test waiting until a `SnapshotStop` has seen a number of start-order reads.
+private struct ReadWaiter {
+    /// The reads it waits for.
+    let reads: Int
+    /// Wakes it.
+    let resumer: TrackedResumer<Void, Never>
 }
 
 /// `RankedFetchKind`'s steps under another identifier whose start order, read inside the engine's scheduling

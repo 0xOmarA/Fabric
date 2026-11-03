@@ -107,14 +107,20 @@ package actor IntentEngine {
 
     /// Runs until the task is cancelled or ownership is lost; open handles then resolve `engineStopped`. An
     /// engine runs once: its writer's lease ends with it, and the next owner builds a new engine.
+    ///
+    /// It listens to the conditions before it reads them, so a path or credential change made after the engine was
+    /// built but before it listened is in the reading and one made after the reading arrives as an event: the
+    /// conditions stream replays nothing, and a path that came up in between would otherwise leave the engine offline
+    /// until the next change. The commit subscription comes last; the first reconcile reads the store after it.
     package func run() async throws(WorkStop) {
         guard case .notStarted = runState else {
             return
         }
         let mailbox = EngineMailbox()
         runState = .running(mailbox, Activity.currentLabel == nil ? .untracked : .tracked)
-        let subscription = feed.subscribeToEveryCommit()
         let conditionEvents = conditions.events()
+        adopt(conditions.current())
+        let subscription = feed.subscribeToEveryCommit()
         let exit = await withTrackedDiscardingTaskGroup(in: time.activity, returning: EngineExit.self) { group in
             group.addTask("work.engine.commits") {
                 for await _ in subscription.wakeups {
@@ -139,6 +145,13 @@ package actor IntentEngine {
             Log.intents.notice("intent engine stopped: ownership lost")
             throw .ownershipLost
         }
+    }
+
+    /// Takes the conditions read when the loop starts as the engine's own. Nothing is tracked before the loop starts, so
+    /// no waiting intent is made due here; the loop's acquisition reset covers every live intent, as a recovery would.
+    private func adopt(_ snapshot: WorkConditionSnapshot) {
+        path = snapshot.path
+        credentials = snapshot.credentials
     }
 
     /// A handle that resolves when the intent settles.

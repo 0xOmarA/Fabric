@@ -42,16 +42,17 @@ import Testing
         #expect(backlog.stop.reads == 3)
     }
 
-    /// An engine cancelled inside its second snapshot, which the path coming up started, with eight new room creations
-    /// committed and twenty events queued behind that snapshot, reads no further snapshot and sends no request once the
-    /// snapshot returns: not even for the creation that was due in that snapshot.
+    /// An engine cancelled inside its second snapshot, which the path coming up during its first snapshot started, with
+    /// eight new room creations committed and twenty events queued behind that snapshot, reads no further snapshot and
+    /// sends no request once the snapshot returns: not even for the creation that was due in that snapshot. The path
+    /// comes up only once the first snapshot is in hand, so that snapshot is read offline and the path's event is the
+    /// one batch the second snapshot absorbs, whichever way the engine's start and the test's task interleave.
     @Test func cancelledEngineReadsNoFurtherSnapshotAndStartsNothing() async throws {
         // Arrange
         let time = ManualTimeSource()
         let backlog = try await BacklogEngine.make(time: time)
-        let subscribers = backlog.harness.owner.feed.subscriberCount
         let running = backlog.stop.start(backlog.harness.engine())
-        _ = await backlog.harness.owner.feed.subscribed(atLeast: subscribers + 1)
+        await backlog.stop.passed(reads: 1)
         backlog.harness.conditions.setPath(.satisfied)
         await backlog.stop.stopped()
         for index in 0..<8 {
