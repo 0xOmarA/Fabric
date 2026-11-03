@@ -1,14 +1,19 @@
+internal import FabricJSON
 package import FabricMCP
 package import FabricRuntime
 package import FabricWork
 
 /// The tools a server offers, in listing order (agent access 5.8). Building it checks every entry, so a broken
-/// definition throws and never ships; `AccessCatalog.production()` is built by a unit test.
+/// definition throws and never ships; `AccessCatalog.production()` is built by a unit test. An operation tool's
+/// `outcome` is listed as the union of the command tools' outcomes, generated here, so a new command tool extends
+/// `get_operation`'s schema with no edit (15.15).
 package struct AccessCatalog: Sendable {
     /// The tools in listing order.
     package let tools: [AnyAccessTool]
     /// The tools by wire name: the one place a string selects code.
     private let byName: [ToolName: AnyAccessTool]
+    /// The command tools' report builders by name, for `get_operation` and `cancel_operation`.
+    let reporters: [ToolName: OperationReporter]
 
     /// Builds and checks a catalog of `entries`, listed in the given order.
     package init(entries: [AccessCatalogEntry]) throws(CatalogFailure) {
@@ -38,8 +43,33 @@ package struct AccessCatalog: Sendable {
                 tools.append(tool)
             }
         }
-        self.tools = tools
-        self.byName = byName
+        let outcomes = tools.compactMap { tool -> JSONValue? in
+            guard case .command(let outcome) = tool.descriptor.kind else {
+                return nil
+            }
+            return outcome
+        }
+        let listed = tools.map { tool in
+            guard case .operation = tool.descriptor.kind, !outcomes.isEmpty else {
+                return tool
+            }
+            return tool.withOutputSchema(Self.outcomeUnion(tool.descriptor.outputSchema, outcomes: outcomes))
+        }
+        self.tools = listed
+        self.byName = Dictionary(uniqueKeysWithValues: listed.map { ($0.descriptor.name, $0) })
+        reporters = Dictionary(uniqueKeysWithValues: listed.compactMap { tool in tool.reporter.map { (tool.descriptor.name, $0) } })
+    }
+
+    /// An operation tool's output schema with `outcome` listed as any of the command tools' outcomes.
+    private static func outcomeUnion(_ schema: JSONValue, outcomes: [JSONValue]) -> JSONValue {
+        guard case .object(var root) = schema, case .object(var properties)? = root["properties"] else {
+            return schema
+        }
+        properties["outcome"] = [
+            "anyOf": .array(outcomes), "description": "What the operation made, shaped by the tool named in tool.",
+        ]
+        root["properties"] = .object(properties)
+        return .object(root)
     }
 
     /// The same, written as a list of metatypes.
@@ -109,12 +139,7 @@ package struct AccessCatalog: Sendable {
                 throw .raiseNeedsStep(tool.name, raise.argument)
             }
         }
-        if case .command = tool.effect {
-            throw .commandEffectOnQuery(tool.name)
-        }
-        guard tool.baseScope == .read else {
-            throw .queryAboveRead(tool.name)
-        }
+        try checkKind(tool)
         var codes: Set<String> = []
         for failure in tool.domainFailures.registrations {
             guard FieldName.isValid(failure.code.rawValue), !ToolError.commonCodes.contains(failure.code.rawValue) else {
@@ -123,6 +148,52 @@ package struct AccessCatalog: Sendable {
             // Two cases of one type with one code would give a code two sentences.
             guard codes.insert(failure.code.rawValue).inserted else {
                 throw .domainCodeConflict(tool.name, failure.code.rawValue)
+            }
+        }
+    }
+}
+
+extension AccessCatalog {
+    /// The checks of 5.8 that depend on the tool's kind: a query or paged tool reads at `.read`; a paged tool has a
+    /// usable page size and an account field (its cursor is sealed under one account); a command tool declares a command
+    /// effect at `.readAndSend`, has an account field and no raising rule; an operation tool reads or withdraws only.
+    private static func checkKind(_ tool: AccessToolDescriptor) throws(CatalogFailure) {
+        switch tool.kind {
+        case .query, .paged:
+            if case .command = tool.effect {
+                throw .commandEffectOnQuery(tool.name)
+            }
+            guard tool.baseScope == .read else {
+                throw .queryAboveRead(tool.name)
+            }
+            if case .paged(let size) = tool.kind {
+                guard size.isValid else {
+                    throw .pageSize(tool.name)
+                }
+                guard tool.hasAccountField else {
+                    throw .accountFieldMissing(tool.name)
+                }
+            }
+        case .command:
+            guard case .command = tool.effect else {
+                throw .commandWithoutCommandEffect(tool.name)
+            }
+            guard tool.baseScope == .readAndSend else {
+                throw .commandBelowReadAndSend(tool.name)
+            }
+            guard tool.hasAccountField else {
+                throw .accountFieldMissing(tool.name)
+            }
+            guard tool.raises.isEmpty else {
+                throw .raiseOnCommand(tool.name)
+            }
+        case .operation:
+            switch tool.effect {
+            case .readsLocalState, .command(.removes): break
+            case .reads, .waits, .command(.adds), .command(.reachesState), .command(.replaces): throw .operationToolEffect(tool.name)
+            }
+            guard tool.actionClass == .read, tool.alsoActsIn.isEmpty, tool.raises.isEmpty else {
+                throw .operationToolEffect(tool.name)
             }
         }
     }
@@ -137,6 +208,21 @@ package enum AccessCatalogEntry: Sendable {
     package static func tool<Tool: QueryTool>(_ tool: Tool.Type) -> AccessCatalogEntry {
         .tool(AnyAccessTool(query: tool))
     }
+
+    /// A paged tool's entry.
+    package static func tool<Tool: PagedTool>(_ tool: Tool.Type) -> AccessCatalogEntry {
+        .tool(AnyAccessTool(paged: tool))
+    }
+
+    /// A command tool's entry.
+    package static func tool<Tool: CommandTool>(_ tool: Tool.Type) -> AccessCatalogEntry {
+        .tool(AnyAccessTool(command: tool))
+    }
+
+    /// A framework operation tool's entry.
+    package static func tool<Tool: OperationTool>(_ tool: Tool.Type) -> AccessCatalogEntry {
+        .tool(AnyAccessTool(operation: tool))
+    }
 }
 
 /// Builds catalog entries from a list of metatypes.
@@ -144,6 +230,21 @@ package enum AccessCatalogEntry: Sendable {
 package enum AccessCatalogBuilder {
     /// One query tool.
     package static func buildExpression<Tool: QueryTool>(_ tool: Tool.Type) -> [AccessCatalogEntry] {
+        [.tool(tool)]
+    }
+
+    /// One paged tool.
+    package static func buildExpression<Tool: PagedTool>(_ tool: Tool.Type) -> [AccessCatalogEntry] {
+        [.tool(tool)]
+    }
+
+    /// One command tool.
+    package static func buildExpression<Tool: CommandTool>(_ tool: Tool.Type) -> [AccessCatalogEntry] {
+        [.tool(tool)]
+    }
+
+    /// One framework operation tool.
+    package static func buildExpression<Tool: OperationTool>(_ tool: Tool.Type) -> [AccessCatalogEntry] {
         [.tool(tool)]
     }
 
@@ -196,8 +297,20 @@ package enum CatalogFailure: Error, Sendable, Hashable {
     case domainCodeConflict(ToolName, String)
     /// More than one account field.
     case accountFields(ToolName)
-    /// A room gate or a raising rule on a tool with no account field.
+    /// A room gate or a raising rule on a tool with no account field, or a paged or command tool without one.
     case accountFieldMissing(ToolName)
+    /// An input field takes the name of an argument the framework adds by the tool's kind.
+    case frameworkArgumentTaken(ToolName)
+    /// A paged tool's page size is not between 1 and 200 with its default within it.
+    case pageSize(ToolName)
+    /// A command tool declares no command effect.
+    case commandWithoutCommandEffect(ToolName)
+    /// A command tool's base scope is not `.readAndSend`.
+    case commandBelowReadAndSend(ToolName)
+    /// A command tool declares a raising rule (a plan's class is checked as a plan).
+    case raiseOnCommand(ToolName)
+    /// An operation tool does more than read or withdraw the caller's own operations.
+    case operationToolEffect(ToolName)
 }
 
 extension ToolError {
@@ -207,6 +320,7 @@ extension ToolError {
         "not_in_conversation", "event_not_found", "person_not_found", "operation_not_found", "not_supported",
         "needs_full_account", "facts_unknown", "not_permitted_in_conversation", "scope_insufficient", "client_not_approved",
         "client_denied", "client_unidentifiable", "rate_limited", "busy", "too_many_waits", "cursor_invalid", "cursor_expired",
-        "waiting_for_owner", "server_unreachable", "result_too_large", "fabric_restarted", "internal_fault",
+        "waiting_for_owner", "server_unreachable", "result_too_large", "fabric_restarted", "internal_fault", "no_pending_invite",
+        "server_refused", "request_id_conflict", "not_cancellable",
     ]
 }

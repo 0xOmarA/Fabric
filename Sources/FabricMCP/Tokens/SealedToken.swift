@@ -1,4 +1,5 @@
 package import CryptoKit
+package import FabricCore
 package import Foundation
 
 /// A value sealed for a client to carry and echo (agent access 4.8): cursors, handles, confirmation tokens and MRTR
@@ -27,6 +28,17 @@ package struct SealedToken: Sendable, Hashable {
         } catch {
             throw .unsealable
         }
+    }
+
+    /// Seals `payload` under the 32 key bytes `key`, for a caller that holds its key as `SecretBytes` (agent access's
+    /// per-account token keys, which FabricAgentAccess derives without CryptoKit).
+    package static func seal(_ payload: Data, keyBytes key: SecretBytes, binding: Data, prefix: TokenPrefix) throws(TokenFault) -> SealedToken {
+        try seal(payload, key: key.withSecretBytes { SymmetricKey(data: $0) }, binding: binding, prefix: prefix)
+    }
+
+    /// Opens the token under the 32 key bytes `key`, as `open(key:binding:prefix:)` does.
+    package func open(keyBytes key: SecretBytes, binding: Data, prefix: TokenPrefix) throws(TokenFault) -> Data {
+        try open(key: key.withSecretBytes { SymmetricKey(data: $0) }, binding: binding, prefix: prefix)
     }
 
     /// Opens the token under `key` and `binding`; a wrong prefix, key, binding or any changed bit is `invalid`.

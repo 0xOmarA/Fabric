@@ -2,7 +2,8 @@ package import FabricStore
 
 /// PN's schema module of `agent.sqlite` (PN 1.10.2, 1.8.7; backbone 3.1): the agent singleton's status row, the
 /// file's identity, one row per account with ownership, health, yield liveness and the crash-loop count, the
-/// health notices it showed, and the activation requests of its relay.
+/// health notices it showed, the activation requests of its relay, and agent access's operation index
+/// (`access_operation`, agent access 4.3, 6.3).
 ///
 /// The file is crash-safe with `CorruptionPolicy.recreate` (backbone 2.4): nothing in it is primary data, so a
 /// damaged file is renamed aside and rewritten from the agent's live state, and a power cut that moves it
@@ -12,13 +13,13 @@ package import FabricStore
 package enum AgentModule: SchemaModule {
     /// `agent`.
     package static let id = SchemaModuleID.agentStatus
-    /// Version 1.
-    package static let currentVersion = SchemaVersion.first
-    /// Every build reads version 1.
+    /// Version 2: version 1 with agent access's operation index (`access_operation`, CR-W12-105).
+    package static let currentVersion = SchemaVersion.second
+    /// Every build reads version 2: an older build never queries the new table.
     package static let minReaderBuild = BuildFloor.anyBuild
-    /// Every build writes version 1.
+    /// Every build writes version 2: an older build writes no operation (agent access does not run in it).
     package static let minWriterBuild = BuildFloor.anyBuild
-    /// The tables of PN 1.10.2 and 1.8.7.
+    /// The tables of PN 1.10.2 and 1.8.7, and agent access's operation index.
     package static let creation: [StaticString] = [
         """
         CREATE TABLE agent_status (
@@ -68,9 +69,27 @@ package enum AgentModule: SchemaModule {
           url  TEXT    NOT NULL                 -- ActivationURL (store nids only); deleted 30 s after insertion
         ) STRICT
         """,
+    ] + versionTwo
+    /// Version 1 to 2: the operation index, created empty (schema only).
+    package static let steps: [MigrationStep] = [
+        MigrationStep(from: .first, statements: versionTwo, followUp: .schemaOnly)
     ]
-    /// No steps yet.
-    package static let steps: [MigrationStep] = []
+
+    /// What version 2 adds: `access_operation` (agent access 4.3, 6.3), an index that names the tool and account of each
+    /// operation the agent started, newest 4,096 kept. Ownership is not here: it comes from the command's origin in the
+    /// inbox, the import tombstone or the intent, so a recreated file loses only this index, which `get_operation` then
+    /// rebuilds from the origin. It is a `[StaticString]` list literal so lint L11 and the statement-plan scan read it as
+    /// creation DDL.
+    private static let versionTwo: [StaticString] = [
+        """
+        CREATE TABLE access_operation (
+          operation_id  BLOB    PRIMARY KEY,    -- CommandID, 16 bytes
+          account_key   BLOB    NOT NULL,       -- AccountKey text bytes
+          tool          TEXT    NOT NULL,       -- the tool's wire name
+          CHECK (length(operation_id) = 16)
+        ) STRICT
+        """
+    ]
 }
 
 /// The agent module's identifier, declared with the module.
