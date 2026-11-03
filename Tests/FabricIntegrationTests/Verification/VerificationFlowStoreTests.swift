@@ -55,6 +55,8 @@ struct VerificationFlowStoreTests {
             .sasNegotiating(.acceptSent(accepted)), .sasNegotiating(.keySent(agreement)),
             .sasComparing(SasDisplay(agreement: agreement, theirKey: theirKey, codes: codes, earlyMac: mac)),
             .sasConfirmed(SasConfirmation(agreement: agreement, theirKey: theirKey)), .qrExchanging(QRExchange(shownCode: code)),
+            .sasNegotiating(.acceptHeld(ReceivedStart(fromDevice: bobDevice, offer: VerificationMachine.offer, canonicalContent: [6, 7]))),
+            .sasNegotiating(.startHeld), .qrHeld(.scan(code)), .qrHeld(.reciprocate(QRExchange(shownCode: code))),
             .confirmingSignatures(PendingSignatures(subjects: subjects, pending: [.peerMaster, .peerDevice], next: .requestSecrets)),
             .awaitingSecrets(PendingSecrets(subjects: subjects, requested: [.crossSigningSelfSigning], received: [], selfSignature: .uploading)),
             .done(.verifiedWithoutSecrets(missing: [.crossSigningMaster, .megolmBackupV1])), .done(.cancelled(by: .peer, code: .mismatchedSas)),
