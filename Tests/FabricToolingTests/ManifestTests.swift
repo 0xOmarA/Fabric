@@ -79,11 +79,11 @@ struct ManifestViolation: Sendable, CustomTestStringConvertible {
 @Suite(.scratchDirectory)
 struct ManifestGraphTests {
     /// Evaluates a manifest copy placed alone in a scratch package folder.
-    private func evaluate(manifest: String) throws -> ProcessResult {
+    private func evaluate(manifest: String) async throws -> ProcessResult {
         let scratch = try Tooling.makeScratchDirectory()
         defer { try? FileManager.default.removeItem(at: scratch) }
         try manifest.write(to: scratch.appending(path: "Package.swift"), atomically: true, encoding: .utf8)
-        return try Tooling.run(
+        return try await Tooling.run(
             URL(filePath: "/usr/bin/env"),
             arguments: ["swift", "package", "--package-path", scratch.path(), "dump-package"])
     }
@@ -96,13 +96,13 @@ struct ManifestGraphTests {
     /// BB-A20: each scratch edit of the manifest (an upward edge, a forbidden agent dependency, a third
     /// `Fabric` dependency) must fail evaluation with the rule's own message.
     @Test(arguments: ManifestViolation.all)
-    func manifestRejectsLayeringAndAgentClosureViolations(violation: ManifestViolation) throws {
+    func manifestRejectsLayeringAndAgentClosureViolations(violation: ManifestViolation) async throws {
         // Arrange
         let manifest = try checkedInManifest()
         let edited = manifest.replacingOccurrences(of: violation.original, with: violation.replacement)
 
         // Act
-        let result = try evaluate(manifest: edited)
+        let result = try await evaluate(manifest: edited)
 
         // Assert
         #expect(edited != manifest)
@@ -113,13 +113,13 @@ struct ManifestGraphTests {
     /// CR-W13-18: adding the manual clocks to either role fails evaluation with that role's rule, G3 for the agent
     /// role and G4 for the app role the executable bundles.
     @Test(arguments: ManifestViolation.manualClockSupport)
-    func manifestKeepsTheManualClockSupportOutOfBothRoles(violation: ManifestViolation) throws {
+    func manifestKeepsTheManualClockSupportOutOfBothRoles(violation: ManifestViolation) async throws {
         // Arrange
         let manifest = try checkedInManifest()
         let edited = manifest.replacingOccurrences(of: violation.original, with: violation.replacement)
 
         // Act
-        let result = try evaluate(manifest: edited)
+        let result = try await evaluate(manifest: edited)
 
         // Assert
         #expect(edited != manifest)
@@ -129,12 +129,12 @@ struct ManifestGraphTests {
 
     /// Guards the checked-in manifest itself, so the failures above prove the edits and not a broken
     /// baseline.
-    @Test func checkedInManifestEvaluatesAndListsTheDispatchingExecutable() throws {
+    @Test func checkedInManifestEvaluatesAndListsTheDispatchingExecutable() async throws {
         // Arrange
         let manifest = try checkedInManifest()
 
         // Act
-        let result = try evaluate(manifest: manifest)
+        let result = try await evaluate(manifest: manifest)
 
         // Assert
         #expect(result.status == 0)
@@ -144,7 +144,7 @@ struct ManifestGraphTests {
 
     /// BB-A20: a dispatch file that differs from the template by a single statement is caught by L15, so no
     /// extra role can slip into the executable.
-    @Test func dispatchFileThatDiffersByOneStatementFailsLintFifteen() throws {
+    @Test func dispatchFileThatDiffersByOneStatementFailsLintFifteen() async throws {
         // Arrange
         let root = try Tooling.makeScratchDirectory()
         defer { try? FileManager.default.removeItem(at: root) }
@@ -160,7 +160,7 @@ struct ManifestGraphTests {
             to: root.appending(path: "Sources/Fabric/main.swift"), atomically: true, encoding: .utf8)
 
         // Act
-        let result = try Tooling.run(
+        let result = try await Tooling.run(
             Tooling.script("lint.sh"), arguments: ["--root", root.path(), "--rules", "L15"])
 
         // Assert

@@ -18,21 +18,20 @@ struct EvaluatedManifest {
     /// runs and one evaluation costs a `swift package` run, so the process evaluates it once, in the scratch scope
     /// of the first test that asks, and every graph test reads that one result; the caller's suite must carry the
     /// `.scratchDirectory` trait.
-    static func checkedIn() throws -> EvaluatedManifest {
-        try checkedInOnce.get()
+    static func checkedIn() async throws -> EvaluatedManifest {
+        try await checkedInOnce.value()
     }
 
-    /// The one evaluation of the checked-in manifest per process; Swift runs a static initialiser exactly once,
-    /// whichever test gets there first.
-    private static let checkedInOnce = Result<EvaluatedManifest, any Error> { try evaluateCheckedIn() }
+    /// The one evaluation of the checked-in manifest per process, started by whichever test asks first.
+    private static let checkedInOnce = ProcessOnce { try await evaluateCheckedIn() }
 
     /// Evaluates the checked-in `Package.swift` with `dump-package` of a copy placed alone in a scratch folder.
-    private static func evaluateCheckedIn() throws -> EvaluatedManifest {
+    private static func evaluateCheckedIn() async throws -> EvaluatedManifest {
         let scratch = try Tooling.makeScratchDirectory()
         defer { try? FileManager.default.removeItem(at: scratch) }
         let manifest = try String(contentsOf: Tooling.repositoryRoot.appending(path: "Package.swift"), encoding: .utf8)
         try manifest.write(to: scratch.appending(path: "Package.swift"), atomically: true, encoding: .utf8)
-        let result = try Tooling.run(
+        let result = try await Tooling.run(
             URL(filePath: "/usr/bin/env"), arguments: ["swift", "package", "--package-path", scratch.path(), "dump-package"])
         let dump = Data(result.standardOutput.utf8)
         let package = try JSONDecoder().decode(DumpedPackage.self, from: dump)

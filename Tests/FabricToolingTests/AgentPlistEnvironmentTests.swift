@@ -9,13 +9,13 @@ import Testing
 struct AgentPlistEnvironmentTests {
     /// The template's `EnvironmentVariables` are exactly `MallocSpaceEfficient=1`, and the plist `bundle.sh
     /// agent-plist` renders for the development channel carries the same dictionary.
-    @Test func renderedAgentPlistStartsTheAgentInTheSpaceEfficientAllocatorMode() throws {
+    @Test func renderedAgentPlistStartsTheAgentInTheSpaceEfficientAllocatorMode() async throws {
         // Arrange
         let output = try Tooling.makeScratchDirectory().appending(path: "agent.plist")
         let template = Tooling.repositoryRoot.appending(path: "Packaging/agent.plist.template")
 
         // Act
-        let render = try Tooling.run(Tooling.script("bundle.sh"), arguments: ["agent-plist", "--output", output.path(percentEncoded: false)])
+        let render = try await Tooling.run(Tooling.script("bundle.sh"), arguments: ["agent-plist", "--output", output.path(percentEncoded: false)])
         let templateEnvironment = try Self.environment(of: template)
         let renderedEnvironment = try Self.environment(of: output)
 
@@ -27,16 +27,16 @@ struct AgentPlistEnvironmentTests {
 
     /// `bundle.sh`'s check of a rendered plist, run on a copy of the template whose `EnvironmentVariables` were
     /// removed, fails naming the key, so no bundle can ship an agent in the allocator's default mode.
-    @Test func plistCheckRefusesAnAgentPlistWithoutTheTemplatesEnvironment() throws {
+    @Test func plistCheckRefusesAnAgentPlistWithoutTheTemplatesEnvironment() async throws {
         // Arrange
         let scratch = try Tooling.makeScratchDirectory()
         let stripped = scratch.appending(path: "stripped.plist")
-        let rendered = try Tooling.run(Tooling.script("bundle.sh"), arguments: ["agent-plist", "--output", stripped.path(percentEncoded: false)])
-        let removal = try Tooling.run(URL(filePath: "/usr/bin/plutil"), arguments: ["-remove", "EnvironmentVariables", stripped.path(percentEncoded: false)])
+        let rendered = try await Tooling.run(Tooling.script("bundle.sh"), arguments: ["agent-plist", "--output", stripped.path(percentEncoded: false)])
+        let removal = try await Tooling.run(URL(filePath: "/usr/bin/plutil"), arguments: ["-remove", "EnvironmentVariables", stripped.path(percentEncoded: false)])
         let check = try Self.checkScript(in: scratch)
 
         // Act
-        let result = try Tooling.run(URL(filePath: "/bin/bash"), arguments: [check.path(percentEncoded: false), stripped.path(percentEncoded: false)])
+        let result = try await Tooling.run(URL(filePath: "/bin/bash"), arguments: [check.path(percentEncoded: false), stripped.path(percentEncoded: false)])
 
         // Assert
         #expect(rendered.status == 0)
