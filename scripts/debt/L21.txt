@@ -137,7 +137,6 @@ Tests/FabricIntegrationTests/Repair/QuarantinedSendIntegrationTests.swift:faultI
 Tests/FabricIntegrationTests/Runtime/RecentEmojiRuntimeTests.swift:reactionsAndMessagesSentThroughTheRuntimeUpdateRecentEmoji  # I-QUIRKS: per-test time limit; the watchdog is the hang guard
 Tests/FabricIntegrationTests/Search/PeopleSearchIntegrationTests.swift:localMemberAndDirectoryOnlyUserAreMergedAndLabelled  # I-QUIRKS: per-test time limit; the watchdog is the hang guard
 Tests/FabricIntegrationTests/Send/DirectInviteTests.swift:acceptingDirectInviteListsTheRoomUnderTheInviter  # I-SEND-DOCS: per-test time limit; the watchdog is the hang guard
-Tests/FabricIntegrationTests/Send/DirectInviteTests.swift:directInviteAcceptedElsewhereIsListedFromSync  # I-SEND-DOCS: per-test time limit; the watchdog is the hang guard
 Tests/FabricIntegrationTests/Send/EncryptedSendTests.swift:ciphertextCommittedBeforeRelease  # I-SEND-DOCS: per-test time limit; the watchdog is the hang guard
 Tests/FabricIntegrationTests/Send/EncryptedSendTests.swift:encryptedSendTypedWhileKeychainLockedStaysEditable  # I-SEND-DOCS: per-test time limit; the watchdog is the hang guard
 Tests/FabricIntegrationTests/Send/EncryptedSendTests.swift:offlineEncryptedSendSurvives503AndKillWithIdenticalCiphertext  # I-SEND-DOCS: per-test time limit; the watchdog is the hang guard
