@@ -122,8 +122,9 @@ struct OwnershipCoordinatorTests {
 
     /// The store's watermark is ahead of the Keychain item, so the new owner's custody mirror writes it at once; the
     /// write is in flight (held at the Keychain, its 2 s deadline never reached on the manual clock) when the process
-    /// quits: the owner's loops stop, but the writer keeps
-    /// the lock until the write lands; then the lock is released and the item records the store's watermark.
+    /// quits. Once the teardown has gone as far as it can (the tracked tasks settled, the held write the only wait left),
+    /// the owner's loops have stopped but the writer keeps the lock until the write lands; then the lock is released and
+    /// the item records the store's watermark.
     @Test
     func aQuitKeepsTheLockUntilTheInFlightCustodyMirrorLands() async throws {
         // Arrange
@@ -140,7 +141,7 @@ struct OwnershipCoordinatorTests {
 
         // Act
         await runtime.quit(.terminating)
-        await unit.server.waitUntilNoneWaiting()
+        await time.settle()
         let lockedWhileWriting = try await !unit.lockIsFree(account.key)
         let mirroredWhileWriting = unit.mirroredWatermark(of: account.key)
         unit.keychain.open()
@@ -155,7 +156,8 @@ struct OwnershipCoordinatorTests {
 
     /// As above, and the mirror write's caller waits past its 2 s background deadline on the runtime's clock (the
     /// caller hears `unavailable`) before the process quits: a Keychain call is never cancelled, so the teardown still
-    /// waits for the running write, the lock stays held until it lands, and then the item records the watermark.
+    /// waits for the running write once the tasks settled, the lock stays held until it lands, and then the item records
+    /// the watermark.
     @Test
     func aMirrorWritePastItsDeadlineStillHoldsTheLockUntilItLands() async throws {
         // Arrange
@@ -173,7 +175,7 @@ struct OwnershipCoordinatorTests {
 
         // Act
         await runtime.quit(.terminating)
-        await unit.server.waitUntilNoneWaiting()
+        await time.settle()
         let lockedWhileWriting = try await !unit.lockIsFree(account.key)
         let mirroredWhileWriting = unit.mirroredWatermark(of: account.key)
         unit.keychain.open()
