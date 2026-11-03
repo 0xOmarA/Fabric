@@ -216,7 +216,8 @@ import FabricTestHarness
         }
     }
 
-    /// Refusing closes the listening socket, so a new connection fails; accepting opens it again on the same port.
+    /// Refusing closes the listening socket, so a new connection is refused before the request is sent, and keeps the
+    /// port taken; accepting listens again on that port, which no other listener could take in between.
     @Test func refusedConnectionsFailUntilTheProxyAcceptsAgain() async throws {
         try await ProxyFixture.with { fixture in
             // Arrange
@@ -228,13 +229,16 @@ import FabricTestHarness
             }
             try await fixture.proxy.accept()
             let answered = try await HarnessHTTP(baseURL: fixture.proxy.url).send(ProxyFixture.versions)
+            let log = try await fixture.proxy.finishedLog()
 
             // Assert
-            guard case .transport = failure else {
+            guard case .transport(let reason) = failure else {
                 Issue.record("expected a transport failure, got \(String(describing: failure))")
                 return
             }
+            #expect(reason.contains("Code=-1004"), "a refused connection is URLError.cannotConnectToHost: \(reason)")
             #expect(answered.status == 200)
+            #expect(log.map(\.status) == [200])
             #expect(fixture.upstreamRequests(for: ProxyFixture.versionsPath).count == 1)
         }
     }
