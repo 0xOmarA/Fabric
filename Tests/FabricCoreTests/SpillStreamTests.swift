@@ -37,9 +37,11 @@ import Testing
         #expect(runs[0].largestItemRead == runs[1].largestItemRead)
     }
 
-    /// A room whose 6,000-member state array is partitioned is read in three parts of 2,000 members in state-key order,
-    /// the room's own view holding no state event and its one timeline event; every read is at most one chunk, and the
-    /// reads made for each part lie within that part's bytes and one chunk on either side, adding up to at most twice
+    /// A room whose 6,000-member state array (about 0.6 MB) is partitioned is read in three parts of 2,000 members in
+    /// state-key order, the room's own view holding no state event and its one timeline event. Building the room's view
+    /// reads only the room's bytes outside the state array, apart from at most a chunk at either edge of it. The reads
+    /// made when the parts are created count towards the first part; every read is at most one chunk, the reads made
+    /// for each part cover that part's bytes, lie within them and one chunk on either side, and add up to at most twice
     /// the part (the boundary scan and the part's own read) and two chunks.
     @Test func stateArrayIsReadOnePartAtATime() throws {
         // Arrange
@@ -48,30 +50,40 @@ import Testing
         let reader = try JSONStreamReader(body: .source(body), layout: .syncResponse)
         let room = try #require(reader.members.first)
         let state = try #require(room.partitions.first)
+        _ = body.takeReads()
 
         // Act
         let roomView = try reader.view(of: room)
+        let viewReads = body.takeReads()
         var parts = try reader.parts(of: state)
+        var pending = body.takeReads()
         var sizes: [Int] = []
         var keys: [String] = []
         var partReads: [[Range<Int>]] = []
         var partRanges: [Range<Int>] = []
-        _ = body.takeReads()
         while let part = try parts.next() {
             sizes.append(part.elements.count)
             keys += try part.elements.map { try $0.member("state_key").string() }
-            partReads.append(body.takeReads())
+            partReads.append(pending + body.takeReads())
+            pending = []
             partRanges.append(Self.range(of: part.index, members: part.elements.count, in: state.range))
         }
 
         // Assert
+        let interior = (state.range.lowerBound + Self.chunk)..<(state.range.upperBound - Self.chunk)
         #expect(state.placement == .partitioned)
         #expect(state.count == members)
         #expect(try roomView.member("state").member("events").count == 0)
         #expect(try roomView.member("timeline").member("events").count == 1)
+        #expect(!viewReads.isEmpty)
+        #expect(viewReads.allSatisfy { $0.count <= Self.chunk && $0.lowerBound >= room.range.lowerBound && $0.upperBound <= room.range.upperBound })
+        #expect(viewReads.allSatisfy { !$0.overlaps(interior) })
+        #expect(viewReads.reduce(0) { $0 + $1.count } <= room.range.count - state.range.count + 2 * Self.chunk)
         #expect(sizes == [2_000, 2_000, 2_000])
         #expect(keys == (0..<members).map { Self.member($0) })
+        #expect(partReads.count == 3)
         for (reads, part) in zip(partReads, partRanges) {
+            #expect(Self.covers(reads, part))
             #expect(reads.allSatisfy { $0.count <= Self.chunk })
             #expect(reads.allSatisfy { $0.lowerBound >= part.lowerBound - Self.chunk && $0.upperBound <= part.upperBound + Self.chunk })
             #expect(reads.reduce(0) { $0 + $1.count } <= 2 * part.count + 2 * Self.chunk)
@@ -188,6 +200,15 @@ import Testing
     private static func padded(_ index: Int) -> String {
         let digits = String(index)
         return String(repeating: "0", count: max(5 - digits.count, 0)) + digits
+    }
+
+    /// Whether the union of `reads` contains every byte of `range`.
+    private static func covers(_ reads: [Range<Int>], _ range: Range<Int>) -> Bool {
+        var reached = range.lowerBound
+        for read in reads.sorted(by: { $0.lowerBound < $1.lowerBound }) where read.lowerBound <= reached {
+            reached = max(reached, read.upperBound)
+        }
+        return reached >= range.upperBound
     }
 
     /// The bytes of part `index` of equal parts of `members` events inside the array at `array`: the array's `[`, the
