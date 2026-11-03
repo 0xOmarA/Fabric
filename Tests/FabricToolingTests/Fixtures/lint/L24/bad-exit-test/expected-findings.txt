@@ -1,0 +1,2 @@
+L24 Tests/FabricNetTests/BoardTests.swift:11: processExitsWith in boardDoesNotDeadlock: an exit test starts a child process; run the subject in process (docs/TESTING.md 2 "Processes"), or allowlist the exit test in scripts/allow/L24.txt with its tag and reason
+L24 Tests/FabricNetTests/BoardTests.swift:25: processExitsWith in boardFails: an exit test starts a child process; run the subject in process (docs/TESTING.md 2 "Processes"), or allowlist the exit test in scripts/allow/L24.txt with its tag and reason

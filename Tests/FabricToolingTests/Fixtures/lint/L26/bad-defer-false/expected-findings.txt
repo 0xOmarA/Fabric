@@ -1,0 +1,1 @@
+L26 Tests/FabricIntegrationTests/TimelineUI/Support/Harness.swift:7: defer: false in -: asks the window server for the window's device at once; build test windows with defer: true; a gating test never depends on the window server (docs/TESTING.md 2 "UI")

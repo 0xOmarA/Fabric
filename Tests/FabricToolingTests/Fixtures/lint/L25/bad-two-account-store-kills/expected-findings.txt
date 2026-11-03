@@ -1,0 +1,1 @@
+L25 scripts/allow/L25.txt:3: allowlist entry Tests/FabricSystemTests/Backbone/StoreKillTests.swift:accountStoreSurvivesAnotherKill is a second real kill of store kind accountStore (the first is line 2); a store kind has at most one real SIGKILL test (docs/TESTING.md rule 5)
