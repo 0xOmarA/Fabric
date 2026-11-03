@@ -5,10 +5,10 @@ import FabricTestTime
 import Synchronization
 import Testing
 
-/// How an exchange the transport completes hands its outcome over (backbone 3.7; PN 4.4 `settle`): its waiting callers
-/// count busy before it leaves the in-flight table, where the count a manual host's `settle {untilExchanges}` awaits
-/// falls, and once completed it takes no new caller, so a caller sent on before the table has dropped it starts an
-/// exchange of its own.
+/// How an exchange the transport completes hands its outcome over (backbone 3.7; PN 4.4 `settle`): its waiting callers,
+/// and the slot waiter its release grants, count busy before it leaves the in-flight table, where the count a manual
+/// host's `settle {untilExchanges}` awaits falls, and once completed it takes no new caller, so a caller sent on before
+/// the table has dropped it starts an exchange of its own.
 struct ExchangeSettlementTests {
     /// The caller parked on `net.exchange` already counts busy, and is no longer parked, when the exchange's `settled`
     /// runs (the coordinator's table removal), and receives the outcome after it.
@@ -36,6 +36,41 @@ struct ExchangeSettlementTests {
         #expect(removal.map { $0?.running } == [["test.caller"]])
         #expect(removal.map { $0?.external } == [[]])
         #expect(received.duty == .records)
+    }
+
+    /// An exchange whose every caller has left completes while another task waits for its slot (authentication takes
+    /// one slot at a time): the waiter the release grants already counts busy, and is no longer parked, when the
+    /// exchange leaves the table, so the in-flight count never falls while it is still parked behind the slot.
+    @Test func slotWaiterBehindAnExchangeWithNoCallerCountsBusyWhenTheExchangeLeavesTheTable() async throws {
+        // Arrange
+        let time = ManualTimeSource()
+        let gate = RateClassGate()
+        let key = SlotKey(scope: .anonymous(try HomeserverURL(validating: "https://hs.fabric.test")), rateClass: .authentication)
+        let grant = try await gate.acquire(key, priority: .userInitiated)
+        let atRemoval = Mutex<[ActivitySnapshot?]>([])
+        let exchange = try Self.exchange(on: time) { finished in
+            RequestCoordinator.settle(finished, returning: grant, to: gate) { _ in
+                atRemoval.withLock { $0.append(time.activity.snapshot) }
+            }
+        }
+        exchange.detach(exchange.attach())
+        let waiter = time.activity.throwingRoot("test.slotWaiter") {
+            try await gate.acquire(key, priority: .userInitiated)
+        }
+        await time.settle()
+        let parked = time.activity.snapshot
+
+        // Act
+        exchange.transportFinished(.cancelled(.started))
+        let granted = try await waiter.value
+        gate.release(granted)
+        let removal = atRemoval.withLock { $0 }
+
+        // Assert
+        #expect(exchange.attachedCallers == 0)
+        #expect(parked?.parked == ["test.slotWaiter"])
+        #expect(removal.map { $0?.running } == [["test.slotWaiter"]])
+        #expect(removal.map { $0?.parked } == [[]])
     }
 
     /// An exchange the transport completed refuses a joiner, which a single-flight read finds only while the table
