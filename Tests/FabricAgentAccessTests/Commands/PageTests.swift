@@ -104,7 +104,7 @@ struct PageTests {
 
     /// A page whose items would pass the 48,000-character budget stops at the last item that fits, at least one, and
     /// its cursor starts the next page at the first item left out.
-    @Test func pageStopsAtTheBudgetWithTheCursorOfTheLastItemKept() async throws {
+    @Test func pageStopsAtTheResultLimitWithTheCursorOfTheLastItemKept() async throws {
         // Arrange
         let world = CommandWorld()
         let server = try Self.server(world)

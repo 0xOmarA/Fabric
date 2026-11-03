@@ -56,6 +56,8 @@ final class MemoryOperations: AccountOperations {
         var submitFailure: CommandSubmitFailure?
         /// Waiters for a number of submissions or subscribers.
         var waiters: [CountWaiter] = []
+        /// Whether `endWaits()` was called: every later wait returns at once.
+        var waitsEnded = false
     }
 
     /// One waiter for a count.
@@ -143,11 +145,26 @@ final class MemoryOperations: AccountOperations {
         await waitFor(.subscribers, count)
     }
 
+    /// Resumes every waiter whatever its count, once the call it waits on has ended, so a test whose call never
+    /// submits fails on its expectations instead of waiting for ever.
+    func endWaits() {
+        let waiters = state.withLock { state -> [CountWaiter] in
+            defer {
+                state.waiters = []
+                state.waitsEnded = true
+            }
+            return state.waiters
+        }
+        for waiter in waiters {
+            waiter.resume.resume()
+        }
+    }
+
     /// Waits until the counted value reaches `count`.
     private func waitFor(_ counting: Counted, _ count: Int) async {
         await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
             let ready = state.withLock { state -> Bool in
-                guard Self.value(counting, in: state) < count else {
+                guard Self.value(counting, in: state) < count, !state.waitsEnded else {
                     return true
                 }
                 state.waiters.append(CountWaiter(counting: counting, count: count, resume: continuation))

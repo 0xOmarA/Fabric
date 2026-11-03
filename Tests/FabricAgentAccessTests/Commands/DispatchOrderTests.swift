@@ -136,7 +136,11 @@ struct DispatchOrderTests {
 
         // Act
         let arrived = Arrivals.shared.count
-        let call = time.activity.root("test.call") { await server.callTool(stalled, for: AccessWorld.peer()) }
+        let call = time.activity.root("test.call") {
+            let outcome = await server.callTool(stalled, for: AccessWorld.peer())
+            Arrivals.shared.arrive()
+            return outcome
+        }
         await Arrivals.shared.reached(arrived + 1)
         await time.settle()
         await time.advance(by: .seconds(20))
