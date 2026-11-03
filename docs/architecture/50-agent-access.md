@@ -2402,9 +2402,13 @@ package enum RoomGate: Sendable, Hashable {
   approved client when its scope and action class are held and its account-level gate
   holds for at least one granted account (`.room` and `.when` count as holding; `.choice` when any case holds). The
   `account` argument's schema is an `enum` of exactly those accounts' user IDs, optional when there is one, so the
-  schema itself says where the tool works. Where an enum cannot be used (a frozen Desktop listing), a call naming
-  another account answers `account_not_found`, and omitting it with several accounts answers `account_required`
-  listing the choices.
+  schema itself says where the tool works. Dispatch step 8 chooses among exactly those accounts (one function computes
+  them for both, CR-W12-104): a call that omits `account` runs on the one listed account, or answers
+  `account_required` listing the listed accounts, never one the listing left out, and a tool with no account field acts
+  under the listed accounts only. Where an enum cannot be used (a frozen Desktop listing), a call naming an account not
+  granted to the client answers `account_not_found`; naming a granted account where the gate fails answers the gate's
+  error with its fact (below); and when the tool is listed on no account, the choices are every granted account
+  holding its scope, so the call reaches the gate and is refused with the fact rather than an account error.
 - **Calls.** Every part is checked for the resolved account and room before the body runs. A failure is a typed error
   naming the fact: `not_supported` ("@alice:example.org's server does not allow changing display names
   (capability:m.set_displayname)."), `needs_full_account`, `not_permitted_in_conversation` ("You need power level 50
@@ -2525,8 +2529,9 @@ enum ProductionCatalogIndex {
   account field, since both are decided under the one account step 8 resolves; room gate key paths that name
   `ConversationRef` fields; total choice gates; command tools with base scope `.readAndSend`, an action class and `alsoActsIn` classes the
   admission table admits at that scope and an `OperationReport` output; no tool of a class no scope admits (4.2); `FileInput` fields only in
-  classes that take files (4.2); domain failure codes in snake_case, none equal to a `ToolError` code, and a code
-  declared by two tools only through the same `ToolDomainFailure` type (10.2); unique event kind names and resource
+  classes that take files (4.2); domain failure codes in snake_case, none equal to a `ToolError` code, none given to
+  two cases of one type, and a code declared by two tools only through the same `ToolDomainFailure` type, decided by
+  the type's identity, not by equal registrations (10.2); unique event kind names and resource
   templates; no two event kinds whose arrival filters overlap unless one refines the other (8.3). A command tool can
   only prepare a payload whose kind is registered for agent access, which the compiler checks (6.0, 6.3).
 - `ToolDescriptor` is pure data: name, title, description, base scope and raising argument names, action class,
@@ -2574,7 +2579,7 @@ tool gets all of them.
 | 5 | Rate bucket of the tool's class; daily quota | `rate_limited` with `retry_after_seconds` |
 | 6 | Strip framework arguments; decode `Input` from its shape | `invalid_argument` with the JSON Pointer path and the rule |
 | 7 | Raising scope rules: the raised scope held, and the rule's class admitted without a step and consented to | `scope_insufficient` |
-| 8 | Resolve the account (granted to this client and offering the tool); a tool with no account field acts under every offering grant, so it may carry no room gate or raising rule (5.8) | `account_required` with the choices, `account_not_found` |
+| 8 | Resolve the account: a named account among the grants step 3 passed; an omitted one among the accounts the listing offers the tool on (5.6), or every grant step 3 passed when it is offered on none; a tool with no account field acts under every such choice, so it may carry no room gate or raising rule (5.8); a raising rule of step 7 is checked again under the one resolved grant | `account_required` with the choices, `account_not_found`, `scope_insufficient` |
 | 9 | Account gate | `not_supported`, `needs_full_account`, `facts_unknown` |
 | 10 | Room gate: resolve the conversation through the grant's resolver (4.10), read `RoomCapabilities` once | `conversation_not_found`, `not_in_conversation`, `not_permitted_in_conversation` |
 | 11 | `FileInput` arguments (7.7): the `upload` rate bucket and the file's size from its daily byte quota; base64 decoded within its cap; a path stat-ed through the bridge (nothing read), its resolved location checked against the refused locations, then, while the grant asks for it, the `file_from_this_mac` step (4.7), answered within `wait_seconds` or reported as waiting; only then read through the bridge into staging | `file_not_allowed`, `file_unreadable`, `too_large`; a waiting report for the step |
@@ -3849,9 +3854,22 @@ package protocol ToolDomainFailure: CaseIterable, Sendable {
 }
 
 /// One registered failure: a snake_case code no `ToolError` case uses, whether a retry may succeed, and Fabric's
-/// sentence as a `StaticString` template whose slots take the user's own identifiers, numbers and gate facts only.
+/// sentence as a `FailureTemplate` whose slots take the user's own identifiers, numbers and gate facts only.
 package struct DomainFailureRegistration: Sendable, Hashable {
     package init(code: DomainFailureCode, retryable: Bool, template: FailureTemplate)
+}
+
+/// Static literal text and typed slots, written as an interpolated literal in the tool's file:
+/// `"\(.account) has \(.number) devices over the limit."`. Only `FailureSlot` values interpolate.
+package struct FailureTemplate: Sendable, Hashable, ExpressibleByStringInterpolation { /* parts, slots, rendered(_:) */ }
+package enum FailureSlot: Sendable, Hashable, CaseIterable { case account, number, fact }
+package struct FailureValues: Sendable, Hashable {
+    package init(account: AccountRef? = nil, number: Int64? = nil, fact: GateFact? = nil)
+}
+
+extension ToolError {
+    /// `.domain` with the template filled from `values`; a slot left unfilled is `internal_fault` (CR-W12-104).
+    package static func domain(_ failure: some ToolDomainFailure, filling values: FailureValues) -> ToolError
 }
 ```
 
@@ -3863,8 +3881,8 @@ included), and AA-G8 checks that list is total.
 
 **Domain failures are registrations.** A later tool whose domain has its own failure (`device_not_found`,
 `already_verified`, `knock_refused`, `upload_quota_exceeded`, `room_upgrade_required`) declares
-`enum Failure: ToolDomainFailure` in its own file and throws `.domain(Failure.deviceNotFound)` (a generic helper
-turns the case into its `DomainFailure`). The catalog collects every tool's cases into the descriptors and checks the
+`enum Failure: ToolDomainFailure` in its own file and throws `.domain(Failure.deviceNotFound, filling: values)`
+(the helper turns the case and the values into its `DomainFailure`). The catalog collects every tool's cases into the descriptors and checks the
 codes (5.8); AA-T9 renders every registered template with the code first and no unfilled slot; `fixture_fail`
 registers one domain failure, so AA-I9 checks the wire form of a registered code against the official schema; AA-G8
 checks that a tool returns no code it did not declare. Operation failures that only the command kind knows (a

@@ -8,6 +8,7 @@ import FabricRuntime
 import FabricSync
 import FabricTestScratchTesting
 import FabricTestTime
+import FabricWork
 import Testing
 
 /// The dispatch pipeline of agent access 5.9 through `AccessServer.callTool`: each step's refusal is the typed error
@@ -291,6 +292,53 @@ struct DispatchTests {
         #expect(ninth.errorCode == "busy")
         #expect(ninth.errorMember("retryable") == .bool(true))
         #expect(elsewhere.body?.status == .success)
+        #expect(finished.allSatisfy { $0.body?.status == .success })
+        #expect(after.body?.status == .success)
+    }
+
+    /// Sixty-four calls in flight from eight clients, eight on each one's connection, fill the process's bound (each
+    /// client within its own connection bound and read bucket): a call from a ninth client, which holds none, is `busy`
+    /// before its body runs; once they finish, it runs.
+    @Test func sixtyFifthCallInFlightInTheProcessIsBusy() async throws {
+        // Arrange
+        let key: Int64 = 9_002
+        let clients = AccessServer.maximumInFlight / AccessServer.maximumInFlightPerConnection + 1
+        var standings: [String: ClientStanding] = [:]
+        for index in 0..<clients {
+            let client = ClientKey(sha256Digest: Array(repeating: UInt8(index + 10), count: 32))
+            let grant = AccessGrant(
+                client: client, account: AccessWorld.aliceKey, user: AccessWorld.alice, scope: .read, consentedClasses: [.read],
+                generation: 1)
+            standings["client\(index)"] = ApprovedClient(key: client, grants: [grant]).map(ClientStanding.approved) ?? .notApproved(client)
+        }
+        let server = AccessServer(
+            catalog: try AccessCatalog {
+                HeldCall.self
+                NoArguments.self
+            },
+            grants: FixedGrants(standings: standings), facts: FixedFacts(accounts: [:], rooms: [:]),
+            limiter: AccessRateLimiter(time: ManualTimeSource().timeSource), info: ServerInfo(name: "fabric", title: "Fabric", version: "test"))
+        let held = try AccessWorld.call("held_call", #"{"key":9002}"#)
+        let quick = try AccessWorld.call("no_arguments", "{}")
+        let calls = (0..<AccessServer.maximumInFlight).map { index in
+            let client = index % (clients - 1)
+            return Task { await server.callTool(held, for: AccessWorld.peer("client\(client)", connection: client + 1)) }
+        }
+        await CallLatches.shared.held(AccessServer.maximumInFlight, under: key)
+        let ninth = AccessWorld.peer("client\(clients - 1)", connection: clients)
+
+        // Act
+        let beyond = await server.callTool(quick, for: ninth)
+        await CallLatches.shared.release(key)
+        var finished: [CallOutcome] = []
+        for call in calls {
+            finished.append(await call.value)
+        }
+        let after = await server.callTool(quick, for: ninth)
+
+        // Assert
+        #expect(beyond.errorCode == "busy")
+        #expect(beyond.errorMember("retryable") == .bool(true))
         #expect(finished.allSatisfy { $0.body?.status == .success })
         #expect(after.body?.status == .success)
     }
