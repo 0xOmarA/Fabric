@@ -4918,7 +4918,16 @@ began the long poll, makes it ask once more from the client's `since` with
 client's `since`. The client never gets an answer built from a token the
 listener chose: a swallowed answer's `next_batch` can count an event tuwunel had
 not finished writing when it built the answer, and only the answer from the
-client's own token is sure to hold it (CR-W13-86). While it waits for the timeout the request is parked. So a
+client's own token is sure to hold it (CR-W13-86). Every `/sync` answer of a
+virtual listener (long polls, catch-ups and initial syncs alike) is also checked
+for a *torn* answer before it goes on: tuwunel 1.9.3 wakes the long polls of a
+new event in `append_pdu` and sets the room's current state only afterwards, so
+an answer built in between lists the new state event in its timeline and, in
+`state_after`, the event it replaced (`unsigned.replaces_state`), and a client
+that follows MSC4222 keeps the replaced state for good (seen 2026-11-03 for an
+unban and a kick under the load of many tenants). Such an answer is asked again
+with the client's own query and `timeout=0`, at most eight times, and the first
+answer that is not torn is passed on (CR-W13-86). While it waits for the timeout the request is parked. So a
 client's `/sync` count depends only on its own events and the test's advances,
 whatever other tenants of the server do (tuwunel 1.9.3 ended no long poll early
 for them in the probe of 1.13.1, but nothing holds it to that). A

@@ -74,6 +74,19 @@ class VirtualLongPollTests(unittest.IsolatedAsyncioTestCase):
     async def parked(self):
         await self.listener.wait_until(lambda: len(self.listener.clock.waiting()) == 1)
 
+    async def asked_unless_answered(self, count, poll):
+        """Returns once the listener made ``count`` asks or ``poll`` ended, so a listener that answers without asking
+        again fails the test's assertions instead of leaving it waiting."""
+        asked = asyncio.ensure_future(self.server.asked(count))
+        await asyncio.wait({asked, poll}, return_when=asyncio.FIRST_COMPLETED)
+        asked.cancel()
+        await asyncio.gather(asked, return_exceptions=True)
+
+    def answer_if_asked(self, index, document):
+        """Answers ask ``index`` when the listener made it."""
+        if len(self.server.asks) > index:
+            self.server.answer(index, document)
+
     async def test_held_poll_answers_at_the_virtual_timeout_with_the_client_since(self):
         # Arrange
         poll = self.poll()
@@ -212,6 +225,146 @@ class VirtualLongPollTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.server.asks[1], {"timeout": "90000", "cancelled": True})
         self.assertEqual(self.server.asks[2], {"timeout": "0"})
         self.assertEqual(json.loads(payload), {"next_batch": "s8"})
+
+    async def test_torn_answer_to_the_client_since_is_asked_again_and_the_whole_one_goes_to_the_client(self):
+        # Arrange
+        poll = self.poll()
+        await self.server.asked(1)
+        whole = untorn_unban(next_batch="s3")
+
+        # Act
+        self.server.answer(0, torn_unban(next_batch="s2"))
+        await self.asked_unless_answered(2, poll)
+        self.answer_if_asked(1, whole)
+        status, _, payload = await poll
+
+        # Assert
+        self.assertEqual(status, 200)
+        self.assertEqual(json.loads(payload), whole)
+        self.assertEqual(self.server.asks, [{"since": "s1", "timeout": "90000"}, {"since": "s1", "timeout": "0"}])
+
+    async def test_torn_answer_at_the_timeout_is_asked_again_from_the_client_since(self):
+        # Arrange
+        poll = self.poll()
+        await self.server.asked(1)
+        await self.parked()
+        self.listener.clock.advance(30)
+        await self.server.asked(2)
+        whole = untorn_unban(next_batch="s5")
+
+        # Act
+        self.server.answer(1, torn_unban(next_batch="s4"))
+        await self.asked_unless_answered(3, poll)
+        self.answer_if_asked(2, whole)
+        _, _, payload = await poll
+
+        # Assert
+        self.assertEqual(json.loads(payload), whole)
+        self.assertEqual(self.server.asks[1:], [{"since": "s1", "timeout": "0"}, {"since": "s1", "timeout": "0"}])
+
+    async def test_catch_up_answer_that_is_torn_is_asked_again_with_the_client_query(self):
+        # Arrange
+        context = types.SimpleNamespace(
+            method="GET", path=SYNC, query={"since": "s1", "timeout": "0", "filter": "f"}, token="t")
+        torn = json.dumps(torn_unban(next_batch="s2")).encode()
+        whole = untorn_unban(next_batch="s3")
+        settled = asyncio.ensure_future(
+            self.listener._untorn(None, context, b"", "http://127.0.0.1:9" + SYNC, 200, {}, torn))
+
+        # Act
+        await self.asked_unless_answered(1, settled)
+        self.answer_if_asked(0, whole)
+        _, _, payload = await settled
+
+        # Assert
+        self.assertEqual(json.loads(payload), whole)
+        self.assertEqual(self.server.asks, [{"since": "s1", "timeout": "0", "filter": "f"}])
+
+    async def test_server_answering_torn_every_time_is_asked_a_bounded_number_of_times(self):
+        # Arrange
+        poll = self.poll()
+        await self.server.asked(1)
+        self.server.answer(0, torn_unban(next_batch="s2"))
+
+        # Act
+        for index in range(1, longpoll.TORN_ANSWER_LIMIT + 2):
+            await self.asked_unless_answered(index + 1, poll)
+            self.answer_if_asked(index, torn_unban(next_batch="s2"))
+        _, _, payload = await poll
+
+        # Assert
+        self.assertEqual(len(self.server.asks), longpoll.TORN_ANSWER_LIMIT + 1)
+        self.assertEqual(json.loads(payload), torn_unban(next_batch="s2"))
+
+
+class TornAnswerTests(unittest.TestCase):
+    def test_state_after_holding_the_state_a_timeline_event_replaces_is_torn(self):
+        # Arrange
+        answer = torn_unban(next_batch="s2")
+
+        # Act
+        verdict = longpoll.torn(answer)
+
+        # Assert
+        self.assertTrue(verdict)
+
+    def test_state_after_holding_the_timeline_event_itself_is_whole(self):
+        # Arrange
+        answer = untorn_unban(next_batch="s2")
+
+        # Act
+        verdict = longpoll.torn(answer)
+
+        # Assert
+        self.assertFalse(verdict)
+
+    def test_left_room_whose_state_after_still_shows_the_join_a_kick_replaced_is_torn(self):
+        # Arrange
+        kick = member_event("$kick", "@me:x", "leave", replaces="$join")
+        answer = {"next_batch": "s2", "rooms": {"leave": {"!r:x": {
+            "timeline": {"events": [kick]}, "state_after": {"events": [member_event("$join", "@me:x", "join")]}}}}}
+
+        # Act
+        verdict = longpoll.torn(answer)
+
+        # Assert
+        self.assertTrue(verdict)
+
+    def test_replaced_state_of_another_state_key_is_whole(self):
+        # Arrange
+        unban = member_event("$unban", "@bob:x", "leave", replaces="$ban")
+        answer = {"next_batch": "s2", "rooms": {"join": {"!r:x": {
+            "timeline": {"events": [unban]},
+            "state_after": {"events": [member_event("$ban", "@carol:x", "ban"), member_event("$unban", "@bob:x", "leave")]}}}}}
+
+        # Act
+        verdict = longpoll.torn(answer)
+
+        # Assert
+        self.assertFalse(verdict)
+
+
+def member_event(event_id, user, membership, replaces=None):
+    """An ``m.room.member`` event for ``user``, replacing the state event ``replaces`` when it is given."""
+    event = {"type": "m.room.member", "state_key": user, "event_id": event_id, "content": {"membership": membership}}
+    if replaces is not None:
+        event["unsigned"] = {"replaces_state": replaces}
+    return event
+
+
+def torn_unban(next_batch):
+    """The answer tuwunel built in the window after appending Bob's unban: the unban in the timeline, the ban it
+    replaced still in ``state_after``."""
+    return {"next_batch": next_batch, "rooms": {"join": {"!r:x": {
+        "timeline": {"events": [member_event("$unban", "@bob:x", "leave", replaces="$ban")]},
+        "state_after": {"events": [member_event("$ban", "@bob:x", "ban")]}}}}}
+
+
+def untorn_unban(next_batch):
+    """The answer once the room's state is set: the unban in the timeline and in ``state_after``."""
+    return {"next_batch": next_batch, "rooms": {"join": {"!r:x": {
+        "timeline": {"events": [member_event("$unban", "@bob:x", "leave", replaces="$ban")]},
+        "state_after": {"events": [member_event("$unban", "@bob:x", "leave")]}}}}}
 
 
 if __name__ == "__main__":

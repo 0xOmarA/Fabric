@@ -19,6 +19,19 @@ A listener opened with ``long_poll: virtual`` answers a ``GET /sync`` that carri
   an empty one with ``next_batch`` set to the client's ``since`` (the spec lets a server answer a timed-out poll with
   the token it was given). That last answer is the server's own, so nothing that arrived meanwhile is lost.
 
+**Torn answers.** tuwunel 1.9.3 retires an event's count and wakes the long polls waiting for it in ``append_pdu``,
+and sets the room's current state only afterwards (``build_and_append_pdu``'s ``set_room_state``). An answer built in
+between carries the new state event in its timeline and the state it replaced in ``state_after`` (seen 2026-11-03: a
+ban's unban in the timeline, the ban in ``state_after``); a client that follows MSC4222 keeps the replaced state, and
+the stream never sends the room's state again. The more tenants write to a shared server, the more often an answer
+lands in that window. So every ``/sync`` answer of a listener with ``long_poll: virtual`` (long polls, catch-ups and
+initial syncs alike) is checked before it goes to the client: an answer ``torn`` finds (``state_after`` holds an event
+that a timeline event of the same room replaces, its ``unsigned.replaces_state``) is asked again with the client's own
+query and ``timeout=0``, at most ``TORN_ANSWER_LIMIT`` times, and the first answer that is not torn goes to the
+client. Nothing waits on a clock for it: the ask after a torn answer reaches the server after the room's state was
+set, and the limit only stops a server that keeps answering torn (one whose state resolution rejected a timeline
+event) from being asked in a loop; its last answer then goes to the client as it is.
+
 So the number of ``/sync`` requests a client makes depends only on its own events and the test's advances: another
 tenant's activity on a shared server can neither end a long poll early nor change the token it returns. While it
 waits for the timeout the request is a sleeper on the listener's clock, so it counts as parked.
@@ -36,6 +49,10 @@ SYNC_PATH = re.compile(r"/_matrix/client/(r0|v3)/sync$")
 UPSTREAM_TIMEOUT_MILLISECONDS = 90_000
 # How many empty answers one long poll swallows before it stops asking and waits for its timeout.
 EMPTY_ANSWER_LIMIT = 4
+# How many times a torn answer is asked again before the last one goes to the client as it is.
+TORN_ANSWER_LIMIT = 8
+# The members of a room in a sync answer that hold the room's state after its timeline (MSC4222, stable and unstable).
+STATE_AFTER_MEMBERS = ("state_after", "org.matrix.msc4222.state_after")
 # Top-level members of a sync answer that are no news for the client: the token and the key counts a server sends
 # with every answer.
 QUIET_MEMBERS = {
@@ -101,6 +118,49 @@ def has_news(document):
                 return True
         else:
             return True
+    return False
+
+
+def torn(document):
+    """Whether a sync answer was built while the server had appended a state event but not yet set the room's state:
+    some room of ``rooms.join`` or ``rooms.leave`` lists in ``state_after`` an event that a state event of its own
+    timeline replaces (the timeline event's ``unsigned.replaces_state``, for the same type and state key)."""
+    rooms = document.get("rooms")
+    if not isinstance(rooms, dict):
+        return False
+    for section in ("join", "leave"):
+        entries = rooms.get(section)
+        if not isinstance(entries, dict):
+            continue
+        for room in entries.values():
+            if isinstance(room, dict) and _room_is_torn(room):
+                return True
+    return False
+
+
+def _room_is_torn(room):
+    timeline = room.get("timeline")
+    events = timeline.get("events") if isinstance(timeline, dict) else None
+    if not isinstance(events, list):
+        return False
+    replaced = set()
+    for event in events:
+        if not isinstance(event, dict) or "state_key" not in event:
+            continue
+        unsigned = event.get("unsigned")
+        previous = unsigned.get("replaces_state") if isinstance(unsigned, dict) else None
+        if isinstance(previous, str):
+            replaced.add((event.get("type"), event.get("state_key"), previous))
+    if not replaced:
+        return False
+    for member in STATE_AFTER_MEMBERS:
+        state = room.get(member)
+        state_events = state.get("events") if isinstance(state, dict) else None
+        if not isinstance(state_events, list):
+            continue
+        for event in state_events:
+            if isinstance(event, dict) and (event.get("type"), event.get("state_key"), event.get("event_id")) in replaced:
+                return True
     return False
 
 

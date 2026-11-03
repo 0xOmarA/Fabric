@@ -471,6 +471,8 @@ class Listener:
             status, headers, payload = await self._long_poll(request, context, body, target, long_poll)
         else:
             status, headers, payload = await self._forward(request, context, body, target, strip_ranges=bool(range_faults))
+            if self.long_poll == "virtual" and not routes and context.method == "GET" and longpoll.SYNC_PATH.search(context.path):
+                status, headers, payload = await self._untorn(request, context, body, target, status, headers, payload)
         self.host.learn_tokens(self, context, status, payload)
         payload = self._rewrite(context, faults, headers, payload)
         for fault in range_faults:
@@ -535,7 +537,7 @@ class Listener:
                 document = longpoll.document_of(status, payload)
                 if document is None or longpoll.has_news(document):
                     if asked == since:
-                        return status, headers, payload
+                        return await self._untorn(request, context, body, target, status, headers, payload)
                     # An answer the listener swallowed may have passed over an event the server had not finished
                     # writing when it built that answer; the answer from the client's own token holds everything since.
                     news_after_swallowing = True
@@ -550,9 +552,23 @@ class Listener:
             await asyncio.gather(timer, return_exceptions=True)
         query = longpoll.upstream_query(context.query, since, 0)
         status, headers, payload = await self._forward(request, context, body, target, query=query)
+        status, headers, payload = await self._untorn(request, context, body, target, status, headers, payload)
         document = longpoll.document_of(status, payload)
         if since is not None and document is not None and not longpoll.has_news(document):
             payload = longpoll.with_next_batch(document, since)
+        return status, headers, payload
+
+    async def _untorn(self, request, context, body, target, status, headers, payload):
+        """The ``/sync`` answer to pass on in place of ``status, headers, payload``: the answer itself unless it is torn
+        (``longpoll.torn``: built between the server's append of a state event and its update of the room's state),
+        else the first of up to ``longpoll.TORN_ANSWER_LIMIT`` asks with the client's own query and ``timeout=0`` that
+        is not torn, or the last of them."""
+        for _ in range(longpoll.TORN_ANSWER_LIMIT):
+            document = longpoll.document_of(status, payload)
+            if document is None or not longpoll.torn(document):
+                break
+            query = longpoll.upstream_query(context.query, context.query.get("since"), 0)
+            status, headers, payload = await self._forward(request, context, body, target, query=query)
         return status, headers, payload
 
     async def _forward(self, request, context, body, target, strip_ranges=False, query=None):
