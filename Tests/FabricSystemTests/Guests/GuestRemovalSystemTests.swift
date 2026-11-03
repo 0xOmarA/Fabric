@@ -33,7 +33,7 @@ struct GuestRemovalSystemTests {
             // Act
             try await app.arm("logout.afterSealingKeyDeleted")
             let removal = Task { try await app.removeAccount(guest.key, leaveConversations: true) }
-            let killed = try await app.waitForCrashPoint(timeout: .seconds(120))
+            let killed = try await app.waitForCrashPoint()
             _ = await removal.result
             let leavesBeforeResume = try await guests.requests(of: guest, endingWith: "/leave", since: mark).count
             let wiped = !FileManager.default.fileExists(atPath: guests.directory(of: guest.key).path(percentEncoded: false))

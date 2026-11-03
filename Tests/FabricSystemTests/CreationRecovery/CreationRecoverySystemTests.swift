@@ -33,7 +33,7 @@ struct CreationRecoverySystemTests {
             let finishMark = try await scenario.proxy.logMark()
             let finishing = try await scenario.launch(.app)
             let finished = try await finishing.creationRecovery()
-            try await finishing.waitForOwning(committed.account, timeout: .seconds(90))
+            try await finishing.waitForOwning(committed.account)
             let synced = try await eventuallyFinds("the finished account syncs", timeout: .seconds(90), interval: .milliseconds(200)) {
                 try await finishing.syncToken(of: committed.account)
             }
@@ -91,7 +91,7 @@ struct CreationRecoverySystemTests {
             let entriesDuringHold = rounds.storeEntries(of: held)
             try await app.command("keychain", ["state": "unlocked"])
             let created = try await signIn.value
-            try await app.waitForOwning(created, timeout: .seconds(90))
+            try await app.waitForOwning(created)
 
             // Assert
             #expect(recovered == [RecoveredCreation(account: held, outcome: "leftRunning")])
@@ -133,7 +133,7 @@ struct CreationRecoverySystemTests {
         let digestsAfterBlock = try rounds.storeDigests(of: killed.account)
         let readableHost = try await rounds.scenario.launch(.app)
         let readable = try await readableHost.creationRecovery()
-        try await readableHost.waitForOwning(killed.account, timeout: .seconds(90))
+        try await readableHost.waitForOwning(killed.account)
         let stageAfter = try rounds.row(of: killed.account)?.stage
         try await readableHost.quit()
         return UnreadableRound(

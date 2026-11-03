@@ -26,7 +26,7 @@ struct HandoverBudgetTests {
             // Act
             try await app.kill()
             let killed = ContinuousClock.now
-            let third = try await agent.waitForOwning(account.key, after: first, timeout: .seconds(30))
+            let third = try await agent.waitForOwning(account.key, after: first)
             let takeover = ContinuousClock.now - killed
 
             // Assert

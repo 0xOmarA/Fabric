@@ -19,6 +19,12 @@ internal import Synchronization
 /// transaction (PLAN W12.5 build note a). Values are secrets: this file is on the reveal allowlist (lint L5) because it
 /// stores them.
 ///
+/// The file outlives the processes that use it, so a keychain built for a crash world (a `HostRig` member's,
+/// docs/TESTING.md 2 "Crash injection") refuses every call of that world once it is dead, as a process that died
+/// reads and writes nothing more: the call answers "not available" and the file is untouched. The check is made under
+/// the file lock, so a write either landed before the death or never lands. A lane runs on its own thread, where the
+/// task-local scope is gone, so the world is the one the keychain was built in.
+///
 /// ```swift
 /// let keychain = HostKeychain(file: root.appending(path: "host-keychain.json"), output: output)
 /// let custodian = KeyCustodian(backend: keychain, namespace: .testRun("host"), time: .system)
@@ -32,12 +38,16 @@ final class HostKeychain: KeychainBackend {
     private let state = Mutex(KeychainView(lock: .unlocked, waiting: []))
     /// Where a read that starts waiting is reported.
     private let output: HostOutput
+    /// The crash world whose incarnation uses this keychain, absent for a process of its own (which the kernel ends).
+    private let world: CrashScope?
 
-    /// A keychain over `file`, created on the first write, reporting waiting reads to `output`.
-    init(file: URL, output: HostOutput) {
+    /// A keychain over `file`, created on the first write, reporting waiting reads to `output`; every call of
+    /// `world`'s incarnation is refused once that world is dead.
+    init(file: URL, output: HostOutput, world: CrashScope? = nil) {
         self.file = file
         lockFile = file.appendingPathExtension("lock")
         self.output = output
+        self.world = world
     }
 
     /// Locks, unlocks or holds this process's view; every read waiting for the user re-reads the new state.
@@ -53,22 +63,42 @@ final class HostKeychain: KeychainBackend {
         }
     }
 
+    /// Lets every read waiting for the user go once this keychain's crash world is dead (a dead process's dialog goes
+    /// with it): each one then answers "not available", and its lane ends. A read that starts later finds the world dead
+    /// under the same lock, so none is left waiting.
+    func releaseReadsOfDeadWorld() {
+        let released = state.withLock { view in
+            let waiting = view.waiting
+            view.waiting = []
+            return waiting
+        }
+        for read in released {
+            read.signal()
+        }
+    }
+
     /// Reads, waiting while the view waits for the user.
     func read(_ item: KeychainItemName) -> KeychainRead {
         while true {
             let gate = DispatchSemaphore(value: 0)
-            let lock = state.withLock { view in
+            let world = world
+            let turn = state.withLock { view -> ReadTurn in
+                if let world, world.life != .alive {
+                    return .worldDead
+                }
                 if case .awaitingUser = view.lock {
                     view.waiting.append(gate)
                 }
-                return view.lock
+                return .view(view.lock)
             }
-            switch lock {
-            case .unlocked:
+            switch turn {
+            case .worldDead:
+                return .failed(.notAvailable)
+            case .view(.unlocked):
                 return answer(item)
-            case .locked:
+            case .view(.locked):
                 return .failed(.interactionNotAllowed)
-            case .awaitingUser:
+            case .view(.awaitingUser):
                 output.event("keychain", JSONObject(members: [JSONObject.Member(key: "waiting", value: .string(item.account))]))
                 gate.wait()
             }
@@ -85,7 +115,7 @@ final class HostKeychain: KeychainBackend {
         }
         switch outcome {
         case .answered(let read): return read
-        case .unreadable: return .failed(.notAvailable)
+        case .unreadable, .worldDead: return .failed(.notAvailable)
         }
     }
 
@@ -142,7 +172,7 @@ final class HostKeychain: KeychainBackend {
     private func written(_ body: (inout [ItemKey: [UInt8]]) -> KeychainEdit<KeychainStatus>) -> KeychainStatus {
         switch locked(body) {
         case .answered(let status): return status
-        case .unreadable: return .notAvailable
+        case .unreadable, .worldDead: return .notAvailable
         }
     }
 
@@ -164,6 +194,9 @@ final class HostKeychain: KeychainBackend {
             }
         }
         defer { _ = flock(handle.fileDescriptor, LOCK_UN) }
+        if let world, world.life != .alive {
+            return .worldDead
+        }
         guard var items = KeychainFile.read(file) else {
             return .unreadable
         }
@@ -197,6 +230,14 @@ private struct KeychainView: Sendable {
     var waiting: [DispatchSemaphore]
 }
 
+/// What a read finds when it looks at its view.
+private enum ReadTurn {
+    /// The keychain's crash world is dead: the read answers "not available".
+    case worldDead
+    /// The view's state.
+    case view(KeychainLockState)
+}
+
 /// What one operation does to the file.
 private enum KeychainEdit<Answer> {
     /// Leaves the file as it is and answers.
@@ -211,6 +252,8 @@ private enum LockedOutcome<Answer> {
     case answered(Answer)
     /// The file could not be locked, read or written: the keychain is not available.
     case unreadable
+    /// The caller's crash world is dead: the process it stands for is gone, so the file was not touched.
+    case worldDead
 }
 
 /// The identity of one item in the file.

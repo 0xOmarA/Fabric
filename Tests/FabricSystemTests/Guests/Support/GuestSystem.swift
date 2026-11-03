@@ -58,7 +58,7 @@ struct GuestSystem: Sendable {
         }
         let guest = SystemGuest(key: key, user: TestAccount(userID: row.user, deviceID: row.device, accessToken: token, password: Self.password))
         let owning = owner ?? app
-        try await owning.waitForOwning(key, timeout: .seconds(90))
+        try await owning.waitForOwning(key)
         try await eventually("the guest's owner commits its first sync", timeout: .seconds(90), interval: .milliseconds(100)) {
             try await owning.syncToken(of: key) != nil
         }
@@ -168,7 +168,7 @@ struct GuestSystem: Sendable {
     func killUpgrade(_ guest: SystemGuest, through app: SystemHost, at rule: String) async throws {
         try await app.arm(rule)
         let attempt = Task { try await upgrade(guest, through: app) }
-        guard try await app.waitForCrashPoint(timeout: .seconds(120)) else {
+        guard try await app.waitForCrashPoint() else {
             attempt.cancel()
             throw HarnessFailure.timedOut(what: "the upgrade to reach \(rule)")
         }

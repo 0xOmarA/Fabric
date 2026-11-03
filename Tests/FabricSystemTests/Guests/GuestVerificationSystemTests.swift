@@ -52,7 +52,7 @@ struct GuestVerificationSystemTests {
             let secondSigned = try await second.waitForSignature(of: second.peer.user, account: secondNew, host: salvaging)
             try await salvaging.quit()
             let third = try await scenario.launch(.app, on: second.mac)
-            try await third.waitForOwning(secondNew, timeout: .seconds(90))
+            try await third.waitForOwning(secondNew)
             try await eventually("the third launch's owner commits a sync", timeout: .seconds(90), interval: .milliseconds(200)) {
                 try await third.syncToken(of: secondNew) != nil
             }

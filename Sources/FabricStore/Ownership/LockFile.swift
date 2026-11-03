@@ -105,8 +105,25 @@ enum LockFile {
                 throw FileSystemFailure(.lock, errno: failure)
             }
         }
+        #if DEBUG
+            try refuseInAbandonedWorld(handle)
+        #endif
         return .locked(handle)
     }
+
+    #if DEBUG
+        /// Gives back a lock the calling task just took when its crash world was abandoned (an in-process rig member
+        /// standing for a process that died, `CrashScope.abandon()`): a dead process takes no lock, so its late
+        /// attempts (a retry, a wait for a holder that let go after the death) never fence anyone or bump a generation.
+        /// Fails with `ENOLCK`, the lock unlocked and closed; nothing for a live world or a task outside every world.
+        private static func refuseInAbandonedWorld(_ handle: FileHandle) throws(FileSystemFailure) {
+            guard CrashPoints.scope?.life == .abandoned else {
+                return
+            }
+            unlock(handle)
+            throw FileSystemFailure(.lock, errno: ENOLCK)
+        }
+    #endif
 
     /// Marks `handle`'s descriptor close-on-exec, so a process Fabric spawns while the lock is held never carries
     /// a reference to the lock's open file description past its own exec.
