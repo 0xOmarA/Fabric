@@ -26,6 +26,7 @@ our @ISLAND_FILES = (
     'Sources/FabricTestHarness/Process/OwnFootprintIsland.swift',
     'Sources/FabricTestHarness/Process/KernelCallsIsland.swift',
     'Tests/FabricDesignTests/Support/ViewTreeIsland.swift',
+    'Tests/FabricTestScratchTests/EnvironmentIsland.swift',
 );
 
 my $UNSAFE = Lint::pattern('(^|[^A-Za-z0-9_])unsafe([^A-Za-z0-9_]|$)');

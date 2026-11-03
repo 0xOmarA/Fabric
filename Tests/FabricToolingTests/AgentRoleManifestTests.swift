@@ -15,9 +15,9 @@ struct AgentRoleManifestTests {
 
     /// G3 on the evaluated manifest: the transitive closure of `FabricAgentRole` holds the runtime and the platform
     /// adapters and none of the UI, media, WebRTC, app-role or test-support targets.
-    @Test func agentRoleClosureExcludesAppOnlyTargets() throws {
+    @Test func agentRoleClosureExcludesAppOnlyTargets() async throws {
         // Arrange
-        let manifest = try EvaluatedManifest.checkedIn()
+        let manifest = try await EvaluatedManifest.checkedIn()
 
         // Act
         let closure = manifest.closure(of: "FabricAgentRole")
@@ -31,12 +31,12 @@ struct AgentRoleManifestTests {
 
     /// L15 on the checked-in repository: `Sources/Fabric/` passes the rule, and the dispatch file names nothing but
     /// the two role libraries, `LaunchRole`, the command line and the two role entry points.
-    @Test func dispatcherReferencesOnlyRoleEntryPoints() throws {
+    @Test func dispatcherReferencesOnlyRoleEntryPoints() async throws {
         // Arrange
         let dispatch = try String(contentsOf: Tooling.repositoryRoot.appending(path: "Sources/Fabric/main.swift"), encoding: .utf8)
 
         // Act
-        let lint = try Tooling.run(Tooling.script("lint.sh"), arguments: ["--root", Tooling.repositoryRoot.path(), "--rules", "L15"])
+        let lint = try await Tooling.run(Tooling.script("lint.sh"), arguments: ["--root", Tooling.repositoryRoot.path(), "--rules", "L15"])
         let names = Self.capitalisedNames(in: dispatch)
 
         // Assert

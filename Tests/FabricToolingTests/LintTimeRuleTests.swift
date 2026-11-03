@@ -318,14 +318,14 @@ struct LintTimeRuleTests {
     /// Every `bad*` fixture of these rules reports exactly the sites in its `expected-findings.txt`, so a pattern that
     /// stops matching, matches more or numbers a site wrongly fails here, not only a missing rule id.
     @Test(arguments: violating)
-    func eachViolatingFixtureReportsExactlyItsSites(fixture: LintFixture) throws {
+    func eachViolatingFixtureReportsExactlyItsSites(fixture: LintFixture) async throws {
         // Arrange
         let expected = try String(
             contentsOf: fixture.directory.appending(path: "expected-findings.txt"), encoding: .utf8)
         let root = try Tooling.copyToScratch(fixture.directory)
 
         // Act
-        let result = try Tooling.run(
+        let result = try await Tooling.run(
             Tooling.script("lint.sh"), arguments: ["--root", root.path(), "--rules", fixture.rule])
 
         // Assert
@@ -347,13 +347,13 @@ struct LintTimeRuleTests {
 
     /// Sites are numbered per class, so a debt entry names one site and a new one is never covered by an old entry.
     @Test(arguments: SiteCase.all)
-    func siteCasesReportExactlyTheirSites(siteCase: SiteCase) throws {
+    func siteCasesReportExactlyTheirSites(siteCase: SiteCase) async throws {
         // Arrange
         let root = try LintRoot.make()
         for (path, text) in siteCase.files { try root.write(path, text) }
 
         // Act
-        let result = try root.lint(["--rules", siteCase.rule])
+        let result = try await root.lint(["--rules", siteCase.rule])
 
         // Assert
         #expect(result.standardOutput == siteCase.output)
@@ -363,20 +363,20 @@ struct LintTimeRuleTests {
     /// `--gate` refuses debt the base revision lacks, a converted site's entry is stale, and debt that shrank with
     /// its site passes: the migration debt of the real-time rules only shrinks.
     @Test(arguments: RatchetCase.all)
-    func debtRatchetDecidesEachCase(ratchetCase: RatchetCase) throws {
+    func debtRatchetDecidesEachCase(ratchetCase: RatchetCase) async throws {
         // Arrange
         let root = try LintRoot.make()
         let debtPath = "scripts/debt/\(ratchetCase.rule).txt"
         try root.write(ratchetCase.path, ratchetCase.baseFile)
         try root.write(debtPath, ratchetCase.baseDebt)
-        try root.git(["init", "-q", "-b", "develop"])
-        try root.git(["add", "-A"])
-        try root.git(["commit", "-q", "-m", "base"])
+        try await root.git(["init", "-q", "-b", "develop"])
+        try await root.git(["add", "-A"])
+        try await root.git(["commit", "-q", "-m", "base"])
         try root.write(ratchetCase.path, ratchetCase.file)
         try root.write(debtPath, ratchetCase.debt)
 
         // Act
-        let result = try root.lint(["--rules", ratchetCase.rule, "--gate", "--base", "develop"])
+        let result = try await root.lint(["--rules", ratchetCase.rule, "--gate", "--base", "develop"])
 
         // Assert
         #expect(result.standardOutput == ratchetCase.output)
@@ -386,7 +386,7 @@ struct LintTimeRuleTests {
     /// The parity oracle of the engine port compares fixtures with the old script, which had no real-time rules
     /// and knew L17 as the design-token rule; it must leave the overhaul's L17 fixtures out instead of running the
     /// old design-token rule (and the engine's L29) on them.
-    @Test func parityLeavesTheFixturesOfTheOverhaulRulesOutOfItsReferences() throws {
+    @Test func parityLeavesTheFixturesOfTheOverhaulRulesOutOfItsReferences() async throws {
         // Arrange
         let checkout = try ParityCheckout.make()
         try checkout.root.write(
@@ -395,7 +395,7 @@ struct LintTimeRuleTests {
         let oldScript = try checkout.writeOldScriptStandIn()
 
         // Act
-        let capture = try checkout.captureOld(oldScript: oldScript)
+        let capture = try await checkout.captureOld(oldScript: oldScript)
         let corpora = try FileManager.default.contentsOfDirectory(
             atPath: checkout.output.appending(path: "corpora").path(percentEncoded: false))
 

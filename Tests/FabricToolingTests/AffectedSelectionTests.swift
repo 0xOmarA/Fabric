@@ -11,12 +11,12 @@ import Testing
 struct AffectedSelectionTests {
     /// No tracked path falls through to the fail-safe "unknown": each maps to tests, to lint, to the opt-in runs that
     /// use it, to an explicit `none`, or is wide (the caller's tier rule decides what a wide path runs).
-    @Test func everyTrackedPathMapsToTestsLintOrADeclaredNothing() throws {
+    @Test func everyTrackedPathMapsToTestsLintOrADeclaredNothing() async throws {
         // Arrange
-        let tracked = try AffectedRepository.trackedFiles()
+        let tracked = try await AffectedRepository.trackedFiles()
 
         // Act
-        let mapped = try AffectedRepository.everyTrackedPath()
+        let mapped = try await AffectedRepository.everyTrackedPath()
         let unmapped = tracked.filter { path in
             guard let mapping = mapped.paths?[path] else { return true }
             return mapping.kind != "wide" && mapping.tests.isEmpty && !mapping.lint && !mapping.none && mapping.notRun.isEmpty
@@ -29,13 +29,13 @@ struct AffectedSelectionTests {
 
     /// Every file of a source target selects the target's own test target (`FabricSyncTests` for `Sources/FabricSync`),
     /// wide or not; a target without one of its own still maps to tests or is wide.
-    @Test func everySourceFileSelectsItsTargetsOwnTests() throws {
+    @Test func everySourceFileSelectsItsTargetsOwnTests() async throws {
         // Arrange
-        let manifest = try EvaluatedManifest.checkedIn()
-        let sources = try AffectedRepository.trackedFiles().filter { $0.hasPrefix("Sources/") }
+        let manifest = try await EvaluatedManifest.checkedIn()
+        let sources = try await AffectedRepository.trackedFiles().filter { $0.hasPrefix("Sources/") }
 
         // Act
-        let mapped = try AffectedRepository.everyTrackedPath()
+        let mapped = try await AffectedRepository.everyTrackedPath()
         let missing = sources.filter { path in
             let target = path.split(separator: "/")[1]
             let own = "\(target)Tests"
@@ -53,14 +53,14 @@ struct AffectedSelectionTests {
 
     /// A test that finds a built executable beside its bundle (`FABRIC_HOST_BIN`, `HostExecutable.url()`, the bundle's
     /// folder) runs that executable, so every file of the executable's target selects the test's area or target.
-    @Test func everyTestThatLaunchesABuiltExecutableIsSelectedByItsSources() throws {
+    @Test func everyTestThatLaunchesABuiltExecutableIsSelectedByItsSources() async throws {
         // Arrange
-        let manifest = try EvaluatedManifest.checkedIn()
-        let tracked = try AffectedRepository.trackedFiles()
-        let launches = try SourceReferences.executableLaunches(executables: manifest.executableTargets)
+        let manifest = try await EvaluatedManifest.checkedIn()
+        let tracked = try await AffectedRepository.trackedFiles()
+        let launches = try await SourceReferences.executableLaunches(executables: manifest.executableTargets)
 
         // Act
-        let mapped = try AffectedRepository.everyTrackedPath()
+        let mapped = try await AffectedRepository.everyTrackedPath()
         let missing = launches.flatMap { launch in
             tracked.filter { $0.hasPrefix("Sources/\(launch.executable)/") }
                 .filter { !(mapped.paths?[$0]?.reaches(launch.referrer) ?? false) }
@@ -78,13 +78,13 @@ struct AffectedSelectionTests {
     /// `Sources/Fabric/main.swift`) reads it at run time, so a change to that file selects the test's area or target.
     /// Folder names count for every file under them, except under Sources/, where tests name fixture folders of the
     /// same shape. The opt-in platform checks are left out: no suite of `all` runs them.
-    @Test func everyRepositoryFileATestReadsSelectsThatTest() throws {
+    @Test func everyRepositoryFileATestReadsSelectsThatTest() async throws {
         // Arrange
-        let tracked = try AffectedRepository.trackedFiles()
-        let reads = try SourceReferences.repositoryReads(tracked: tracked)
+        let tracked = try await AffectedRepository.trackedFiles()
+        let reads = try await SourceReferences.repositoryReads(tracked: tracked)
 
         // Act
-        let mapped = try AffectedRepository.everyTrackedPath()
+        let mapped = try await AffectedRepository.everyTrackedPath()
         let missing = reads.filter { !(mapped.paths?[$0.path]?.reaches($0.referrer) ?? false) }.map(\.description)
 
         // Assert
@@ -95,13 +95,13 @@ struct AffectedSelectionTests {
 
     /// A test that starts a Python peer (by its file, its folder) or sends one of its `ext_<owner>_` commands
     /// depends on that peer, so a change to the peer selects the test's area or target.
-    @Test func everyPeerATestDrivesSelectsThatTest() throws {
+    @Test func everyPeerATestDrivesSelectsThatTest() async throws {
         // Arrange
-        let tracked = try AffectedRepository.trackedFiles()
-        let drives = try SourceReferences.peerUses(tracked: tracked)
+        let tracked = try await AffectedRepository.trackedFiles()
+        let drives = try await SourceReferences.peerUses(tracked: tracked)
 
         // Act
-        let mapped = try AffectedRepository.everyTrackedPath()
+        let mapped = try await AffectedRepository.everyTrackedPath()
         let missing = drives.filter { !(mapped.paths?[$0.path]?.reaches($0.referrer) ?? false) }.map(\.description)
 
         // Assert
@@ -113,12 +113,12 @@ struct AffectedSelectionTests {
     /// The package's acceptance case: a FabricCore/Time file and one Sync file. The core file is reported wide and
     /// selects only FabricCore's own tests; the Sync file selects its dependents and the Sync areas. A target that
     /// depends on FabricCore but not on FabricSync (FabricCryptoTests) is not selected: wide is never expanded.
-    @Test func coreTimeChangeWithOneSyncFileIsWideAndSelectsTheSyncArea() throws {
+    @Test func coreTimeChangeWithOneSyncFileIsWideAndSelectsTheSyncArea() async throws {
         // Arrange
         let paths = ["Sources/FabricCore/Time/Time.swift", "Sources/FabricSync/Rooms/RoomState.swift"]
 
         // Act
-        let result = try AffectedRepository.map(paths)
+        let result = try await AffectedRepository.map(paths)
 
         // Assert
         #expect(result.tier == "mixed")
@@ -133,12 +133,12 @@ struct AffectedSelectionTests {
     }
 
     /// A diff of documents only runs lint and no suite.
-    @Test func docsOnlyChangeRunsLintOnly() throws {
+    @Test func docsOnlyChangeRunsLintOnly() async throws {
         // Arrange
         let paths = ["docs/PLAN.md", "docs/architecture/00-backbone.md"]
 
         // Act
-        let result = try AffectedRepository.map(paths)
+        let result = try await AffectedRepository.map(paths)
 
         // Assert
         #expect(result.tier == "docs-only")
@@ -148,12 +148,12 @@ struct AffectedSelectionTests {
     }
 
     /// A path no rule knows is the fail-safe: everything runs.
-    @Test func unmappedPathRunsEverything() throws {
+    @Test func unmappedPathRunsEverything() async throws {
         // Arrange
         let paths = ["Sources/FabricSync/Rooms/RoomState.swift", "Toolbox/new-kind-of-file.yaml"]
 
         // Act
-        let result = try AffectedRepository.map(paths)
+        let result = try await AffectedRepository.map(paths)
 
         // Assert
         #expect(result.tier == "everything")
@@ -163,16 +163,16 @@ struct AffectedSelectionTests {
 
     /// A changed support file of an area-mapped target (code without tests of its own, used across areas) selects
     /// the whole target, and a changed test file only its area.
-    @Test func supportFileSelectsTheWholeTargetAndATestFileItsArea() throws {
+    @Test func supportFileSelectsTheWholeTargetAndATestFileItsArea() async throws {
         // Arrange
         let support = "Tests/FabricSystemTests/Backbone/Support/SystemHost.swift"
-        let test = try AffectedRepository.trackedFiles().first {
+        let test = try await AffectedRepository.trackedFiles().first {
             $0.hasPrefix("Tests/FabricIntegrationTests/Spaces/") && $0.hasSuffix("Tests.swift")
         }
         let testPath = try #require(test)
 
         // Act
-        let result = try AffectedRepository.map([support, testPath])
+        let result = try await AffectedRepository.map([support, testPath])
 
         // Assert
         #expect(result.selection.contains("FabricSystemTests"))
@@ -181,9 +181,9 @@ struct AffectedSelectionTests {
 
     /// The pattern for an area run selects the tests of that area's files and no test of another area: Swift Testing
     /// matches it against the test's ID, which ends in the test's file name.
-    @Test func areaPatternSelectsTheChangedAreasTestsAndNoOthers() throws {
+    @Test func areaPatternSelectsTheChangedAreasTestsAndNoOthers() async throws {
         // Arrange
-        let changed = try #require(try AffectedRepository.trackedFiles().first {
+        let changed = try await #require(try AffectedRepository.trackedFiles().first {
             $0.hasPrefix("Tests/FabricIntegrationTests/Spaces/") && $0.hasSuffix("Tests.swift")
         })
         let file = String(changed.split(separator: "/").last ?? "")
@@ -194,7 +194,7 @@ struct AffectedSelectionTests {
         let otherModule = TestID(module: "FabricSyncTests", suites: ["SpacesSuite"], function: "joins()", file: file)
 
         // Act
-        let result = try AffectedRepository.map([changed])
+        let result = try await AffectedRepository.map([changed])
         let selection = try SwiftTestingSelection(words: ["--filter", result.suites["integration"] ?? "^$"])
 
         // Assert
@@ -204,10 +204,10 @@ struct AffectedSelectionTests {
 
     /// Every first-level folder of an area-mapped target (and its own files, as `(root)`) has an area in
     /// scripts/area-map.json, and every area names a folder that exists, so no new folder silently runs whole.
-    @Test func areaMapListsExactlyTheFoldersOfItsTargets() throws {
+    @Test func areaMapListsExactlyTheFoldersOfItsTargets() async throws {
         // Arrange
         let map = try AreaMapFile.load()
-        let tracked = try AffectedRepository.trackedFiles()
+        let tracked = try await AffectedRepository.trackedFiles()
 
         // Act
         let folders = Dictionary(uniqueKeysWithValues: map.areas.keys.map { target in
@@ -224,13 +224,13 @@ struct AffectedSelectionTests {
 
     /// Each target runs in the suite of scripts/test.sh that names it in `run_suite` (`ui` for FabricAppRoleTests,
     /// `design` for FabricDesignTests); every other target runs in `unit`.
-    @Test func suiteOfEveryTestTargetMatchesTheRunner() throws {
+    @Test func suiteOfEveryTestTargetMatchesTheRunner() async throws {
         // Arrange
-        let manifest = try EvaluatedManifest.checkedIn()
+        let manifest = try await EvaluatedManifest.checkedIn()
         let named = try RunnerSuites.targetsNamedInRunSuite()
 
         // Act
-        let mapped = try AffectedRepository.everyTrackedPath()
+        let mapped = try await AffectedRepository.everyTrackedPath()
         let suites = Dictionary(uniqueKeysWithValues: mapped.targets.map { ($0.target, $0.suite) })
         let expected = Dictionary(
             uniqueKeysWithValues: manifest.testTargets.subtracting(["FabricPlatformChecks"]).map { ($0, named[$0] ?? "unit") })
@@ -275,12 +275,12 @@ struct SourceReferenceRuleTests {
 struct AffectedFixtureTests {
     /// A module's own test target is area-mapped; a change in a folder none of its areas names runs it whole, while a
     /// bigger target that only depends on the module is reported as narrowed out.
-    @Test func ownTestTargetRunsWholeWhenNoAreaNamesTheChangedFolder() throws {
+    @Test func ownTestTargetRunsWholeWhenNoAreaNamesTheChangedFolder() async throws {
         // Arrange
         let fixture = try AffectedFixture.make()
 
         // Act
-        let result = try fixture.map(["Sources/FabricSync/Other/Other.swift"])
+        let result = try await fixture.map(["Sources/FabricSync/Other/Other.swift"])
 
         // Assert
         #expect(result.selection == ["FabricSyncTests"])
@@ -289,12 +289,12 @@ struct AffectedFixtureTests {
 
     /// A change in a folder an area names selects that area of every target that maps it, and the dependents through
     /// the graph.
-    @Test func changeInAnAreasFolderSelectsThatAreaOfEachTarget() throws {
+    @Test func changeInAnAreasFolderSelectsThatAreaOfEachTarget() async throws {
         // Arrange
         let fixture = try AffectedFixture.make()
 
         // Act
-        let result = try fixture.map(["Sources/FabricAccount/Account.swift"])
+        let result = try await fixture.map(["Sources/FabricAccount/Account.swift"])
 
         // Assert
         #expect(result.selection == ["FabricAccountTests", "FabricIntegrationTests/Login", "FabricSyncTests/Login"])
@@ -302,12 +302,12 @@ struct AffectedFixtureTests {
 
     /// A target edge (`FabricHost -> FabricIntegrationTests`) makes a change in the executable's closure reach the
     /// test target that launches it, narrowed by its areas.
-    @Test func runtimeEdgeMakesTheLaunchingTargetDependOnTheExecutable() throws {
+    @Test func runtimeEdgeMakesTheLaunchingTargetDependOnTheExecutable() async throws {
         // Arrange
         let fixture = try AffectedFixture.make()
 
         // Act
-        let result = try fixture.map(["Sources/FabricHost/main.swift"])
+        let result = try await fixture.map(["Sources/FabricHost/main.swift"])
 
         // Assert
         #expect(result.selection == ["FabricIntegrationTests/Host"])
@@ -316,12 +316,12 @@ struct AffectedFixtureTests {
     /// scripts/lib/swift-flags.sh holds the debug build options that scripts/test.sh and scripts/lint.sh share and
     /// names the symbol graph folder L6 reads, so a change to it is wide and runs lint, although no lint input
     /// pattern matches scripts/lib/.
-    @Test func sharedBuildOptionsChangeIsWideAndRunsLint() throws {
+    @Test func sharedBuildOptionsChangeIsWideAndRunsLint() async throws {
         // Arrange
         let fixture = try AffectedFixture.make()
 
         // Act
-        let result = try fixture.map(["scripts/lib/swift-flags.sh"])
+        let result = try await fixture.map(["scripts/lib/swift-flags.sh"])
 
         // Assert
         #expect(result.wide == ["scripts/lib/swift-flags.sh"])
@@ -331,7 +331,7 @@ struct AffectedFixtureTests {
     /// A changed file inside a folder Package.swift excludes from an area-mapped target (a fixture shaped like a test
     /// file, never compiled) selects the whole target, as data its tests read, not the area it lies in; and what it
     /// declares routes the target to no suite of its own (a `CallsTests` suite there adds no `calls` run).
-    @Test func excludedFixtureSelectsItsWholeTargetAndNoSuiteOfItsOwn() throws {
+    @Test func excludedFixtureSelectsItsWholeTargetAndNoSuiteOfItsOwn() async throws {
         // Arrange
         let fixture = try AffectedFixture.make()
         let path = "Tests/FabricIntegrationTests/Fixtures/Calls/VideoCallsTests.swift"
@@ -340,7 +340,7 @@ struct AffectedFixtureTests {
         try "struct VideoCallsTests {\n    @Test func connects() {}\n}\n".write(to: url, atomically: true, encoding: .utf8)
 
         // Act
-        let result = try fixture.map([path])
+        let result = try await fixture.map([path])
 
         // Assert
         #expect(result.selection == ["FabricIntegrationTests"])
@@ -349,12 +349,12 @@ struct AffectedFixtureTests {
 
     /// The graph comes from the dump cached under the manifest's SHA-256: a manifest SwiftPM could not even evaluate
     /// maps through its cached dump, and no `swift package` call is made.
-    @Test func cachedDumpOfTheManifestIsUsedWithoutEvaluatingIt() throws {
+    @Test func cachedDumpOfTheManifestIsUsedWithoutEvaluatingIt() async throws {
         // Arrange
         let fixture = try AffectedFixture.make()
 
         // Act
-        let result = try fixture.map(["Sources/FabricSync/Engine/Engine.swift"], useCache: true)
+        let result = try await fixture.map(["Sources/FabricSync/Engine/Engine.swift"], useCache: true)
 
         // Assert
         #expect(result.selection == ["FabricIntegrationTests/SyncEngine", "FabricSyncTests/SyncEngine"])
@@ -363,14 +363,14 @@ struct AffectedFixtureTests {
     /// `scripts/test.sh affected` maps the work tree's change against develop and runs each suite that holds a
     /// selected target once, narrowed to the selection: unit to FabricSyncTests, integration to the SyncEngine area's
     /// files; no lint for a source change.
-    @Test func runnerRunsEachSelectedSuiteOnceNarrowedToTheSelection() throws {
+    @Test func runnerRunsEachSelectedSuiteOnceNarrowedToTheSelection() async throws {
         // Arrange
-        let repository = try RunnerStandIns.make()
+        let repository = try await RunnerStandIns.make()
         defer { try? FileManager.default.removeItem(at: repository.scratch) }
         try AffectedFixture.populate(repository.repositoryRoot, scripts: true)
-        try repository.git(["add", "-A"])
-        try repository.git(["commit", "-q", "-m", "Fixture graph"])
-        try repository.git(["checkout", "-q", "-b", "change"])
+        try await repository.git(["add", "-A"])
+        try await repository.git(["commit", "-q", "-m", "Fixture graph"])
+        try await repository.git(["checkout", "-q", "-b", "change"])
         try "// changed\n".write(
             to: repository.repositoryRoot.appending(path: "Sources/FabricSync/Engine/Engine.swift"), atomically: true, encoding: .utf8)
         let syncUnit = TestID(module: "FabricSyncTests", suites: ["EngineTests"], function: "runs()", file: "EngineTests.swift")
@@ -379,7 +379,7 @@ struct AffectedFixtureTests {
         let loginArea = TestID(module: "FabricIntegrationTests", suites: ["LoginTests"], function: "logs()", file: "LoginTests.swift")
 
         // Act
-        let result = try Tooling.run(repository.runner, arguments: ["affected"], environment: repository.environment)
+        let result = try await Tooling.run(repository.runner, arguments: ["affected"], environment: repository.environment)
         let calls = try repository.lines(of: repository.swiftLog).filter { $0.hasPrefix("test ") }
         let selections = try calls.map { try SwiftTestingSelection(words: $0.split(separator: " ").map(String.init)) }
 
@@ -392,20 +392,20 @@ struct AffectedFixtureTests {
 
     /// A docs-only change runs lint and nothing else: one whole lint call (no rule skipped, so L6 runs its own build),
     /// no build of the runner's and no `swift test`.
-    @Test func runnerRunsLintAloneForADocsOnlyChange() throws {
+    @Test func runnerRunsLintAloneForADocsOnlyChange() async throws {
         // Arrange
-        let repository = try RunnerStandIns.make()
+        let repository = try await RunnerStandIns.make()
         defer { try? FileManager.default.removeItem(at: repository.scratch) }
         try AffectedFixture.populate(repository.repositoryRoot, scripts: true)
-        try repository.git(["add", "-A"])
-        try repository.git(["commit", "-q", "-m", "Fixture graph"])
-        try repository.git(["checkout", "-q", "-b", "change"])
+        try await repository.git(["add", "-A"])
+        try await repository.git(["commit", "-q", "-m", "Fixture graph"])
+        try await repository.git(["checkout", "-q", "-b", "change"])
         let docs = repository.repositoryRoot.appending(path: "docs", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: docs, withIntermediateDirectories: true)
         try "# Notes\n".write(to: docs.appending(path: "NOTES.md"), atomically: true, encoding: .utf8)
 
         // Act
-        let result = try Tooling.run(repository.runner, arguments: ["affected"], environment: repository.environment)
+        let result = try await Tooling.run(repository.runner, arguments: ["affected"], environment: repository.environment)
 
         // Assert
         #expect(result.status == 0, "\(result.standardError)")
@@ -416,14 +416,14 @@ struct AffectedFixtureTests {
     /// A change that both lints (a doc) and selects a suite (a source file) lints in two halves around the suite's
     /// build, as `all` does: every rule but L6 before it, L6 on the graphs it wrote into the package's
     /// `.build/symbolgraphs` right after it, and only then `swift test`.
-    @Test func runnerLintsAllButL6BeforeTheBuildAndL6AfterItWhenTheChangeLintsAndSelectsASuite() throws {
+    @Test func runnerLintsAllButL6BeforeTheBuildAndL6AfterItWhenTheChangeLintsAndSelectsASuite() async throws {
         // Arrange
-        let repository = try RunnerStandIns.make()
+        let repository = try await RunnerStandIns.make()
         defer { try? FileManager.default.removeItem(at: repository.scratch) }
         try AffectedFixture.populate(repository.repositoryRoot, scripts: true)
-        try repository.git(["add", "-A"])
-        try repository.git(["commit", "-q", "-m", "Fixture graph"])
-        try repository.git(["checkout", "-q", "-b", "change"])
+        try await repository.git(["add", "-A"])
+        try await repository.git(["commit", "-q", "-m", "Fixture graph"])
+        try await repository.git(["checkout", "-q", "-b", "change"])
         let docs = repository.repositoryRoot.appending(path: "docs", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: docs, withIntermediateDirectories: true)
         try "# Notes\n".write(to: docs.appending(path: "NOTES.md"), atomically: true, encoding: .utf8)
@@ -433,7 +433,7 @@ struct AffectedFixtureTests {
         if root.hasSuffix("/") { root.removeLast() }
 
         // Act
-        let result = try Tooling.run(repository.runner, arguments: ["affected"], environment: repository.environment)
+        let result = try await Tooling.run(repository.runner, arguments: ["affected"], environment: repository.environment)
         let order = try repository.lines(of: repository.environmentLog).map { String($0.split(separator: "\t").first ?? "") }
         let calls = try repository.lines(of: repository.swiftLog)
 
@@ -504,14 +504,14 @@ struct AffectedResult: Decodable {
 /// The mapper run over this repository with the package graph SwiftPM evaluated (``EvaluatedManifest``).
 enum AffectedRepository {
     /// Maps `paths` (one per line in a scratch file) and decodes the JSON.
-    static func map(_ paths: [String], perPath: Bool = false) throws -> AffectedResult {
+    static func map(_ paths: [String], perPath: Bool = false) async throws -> AffectedResult {
         let scratch = try Tooling.makeScratchDirectory()
         defer { try? FileManager.default.removeItem(at: scratch) }
         let graph = scratch.appending(path: "graph.json")
         let list = scratch.appending(path: "paths.txt")
-        try EvaluatedManifest.checkedIn().dump.write(to: graph)
+        try await EvaluatedManifest.checkedIn().dump.write(to: graph)
         try (paths.joined(separator: "\n") + "\n").write(to: list, atomically: true, encoding: .utf8)
-        return try AffectedScript.run(
+        return try await AffectedScript.run(
             repository: Tooling.repositoryRoot,
             arguments: ["--graph", graph.path(percentEncoded: false), "--paths-from", list.path(percentEncoded: false)]
                 + (perPath ? ["--per-path"] : []))
@@ -520,19 +520,19 @@ enum AffectedRepository {
     /// Every file of the work tree that git does not ignore, committed or not (`git ls-files --cached --others
     /// --exclude-standard`, less files deleted from the work tree), so the result depends on the files alone, as the
     /// runner's tree hash does.
-    static func trackedFiles() throws -> [String] {
-        try trackedOnce.get()
+    static func trackedFiles() async throws -> [String] {
+        try await trackedOnce.value()
     }
 
     /// Every tracked path mapped at once with `--per-path`: the repository does not change while a test process runs,
     /// so the process maps it once, in the scratch scope of the first test that asks, and the tests read that result.
-    static func everyTrackedPath() throws -> AffectedResult {
-        try everyTrackedOnce.get()
+    static func everyTrackedPath() async throws -> AffectedResult {
+        try await everyTrackedOnce.value()
     }
 
     /// The one listing of tracked files per process.
-    private static let trackedOnce = Result<[String], any Error> {
-        let result = try Tooling.run(
+    private static let trackedOnce = ProcessOnce<[String]> {
+        let result = try await Tooling.run(
             URL(filePath: "/usr/bin/git"),
             arguments: ["-C", Tooling.repositoryRoot.path(percentEncoded: false), "ls-files", "--cached", "--others", "--exclude-standard"])
         let root = Tooling.repositoryRoot
@@ -541,14 +541,14 @@ enum AffectedRepository {
     }
 
     /// The one mapping of every tracked path per process.
-    private static let everyTrackedOnce = Result<AffectedResult, any Error> { try map(trackedFiles(), perPath: true) }
+    private static let everyTrackedOnce = ProcessOnce<AffectedResult> { try await map(trackedFiles(), perPath: true) }
 }
 
 /// Runs `scripts/affected.py` under the system Python, isolated (`-I`), as scripts/test.sh runs it.
 enum AffectedScript {
     /// Runs the script with `--repo repository` and `arguments`; a non-zero exit throws with its message.
-    static func run(repository: URL, arguments: [String], script: URL = Tooling.script("affected.py")) throws -> AffectedResult {
-        let result = try Tooling.run(
+    static func run(repository: URL, arguments: [String], script: URL = Tooling.script("affected.py")) async throws -> AffectedResult {
+        let result = try await Tooling.run(
             URL(filePath: "/usr/bin/python3"),
             arguments: ["-I", script.path(percentEncoded: false), "--repo", repository.path(percentEncoded: false)] + arguments)
         guard result.status == 0 else {
@@ -590,8 +590,8 @@ enum SourceReferences {
     static let oracleFile = "Tests/FabricToolingTests/AffectedSelectionTests.swift"
 
     /// The Swift test files the oracle reads, with their code, read once per process like ``AffectedRepository``.
-    static func testFiles() throws -> [TestSource] {
-        try testFilesOnce.get()
+    static func testFiles() async throws -> [TestSource] {
+        try await testFilesOnce.value()
     }
 
     /// Comment lines (`//`, `///`, after any indentation), which the oracle leaves out: they name files and peers
@@ -599,9 +599,9 @@ enum SourceReferences {
     private static let commentLine = #"(?m)^[ \t]*//.*$"#
 
     /// The one reading of the test files per process.
-    private static let testFilesOnce = Result<[TestSource], any Error> {
+    private static let testFilesOnce = ProcessOnce<[TestSource]> {
         let comments = try NSRegularExpression(pattern: commentLine)
-        return try AffectedRepository.trackedFiles().filter { path in
+        return try await AffectedRepository.trackedFiles().filter { path in
             path.hasPrefix("Tests/") && path.hasSuffix(".swift") && path != oracleFile && !optInFolders.contains { path.hasPrefix($0) }
         }.map { path in
             let text = try String(contentsOf: Tooling.repositoryRoot.appending(path: path), encoding: .utf8)
@@ -627,10 +627,10 @@ enum SourceReferences {
     }
 
     /// Test files that read `FABRIC_HOST_BIN`, or find the build products folder and name an executable in it.
-    static func executableLaunches(executables: Set<String>) throws -> Set<ExecutableLaunch> {
+    static func executableLaunches(executables: Set<String>) async throws -> Set<ExecutableLaunch> {
         let map = try AreaMapFile.load()
         var launches: Set<ExecutableLaunch> = []
-        for file in try testFiles() {
+        for file in try await testFiles() {
             let code = file.code
             let referrer = referrer(of: file.path, map: map)
             if code.contains("FABRIC_HOST_BIN") {
@@ -646,11 +646,11 @@ enum SourceReferences {
 
     /// Repository paths named as string literals in test code: an exact tracked file, or (outside Sources/) a folder
     /// with every tracked file under it.
-    static func repositoryReads(tracked: [String]) throws -> Set<RuntimeRead> {
+    static func repositoryReads(tracked: [String]) async throws -> Set<RuntimeRead> {
         let map = try AreaMapFile.load()
         let trackedSet = Set(tracked)
         var reads: Set<RuntimeRead> = []
-        for file in try testFiles() {
+        for file in try await testFiles() {
             let referrer = referrer(of: file.path, map: map)
             reads.formUnion(try namedPaths(in: file.code, tracked: trackedSet).map { RuntimeRead(referrer: referrer, path: $0) })
         }
@@ -683,7 +683,7 @@ enum SourceReferences {
     /// Python peers test code starts or drives: by file name (`call_peer.py`, or `"call_peer"` for a name with an
     /// underscore), by folder (`Peers/calls`), or by an `ext_<owner>_` command of an extension module. Each code line is
     /// scanned once for those token shapes, and each token found is looked up among the peers' names.
-    static func peerUses(tracked: [String]) throws -> Set<RuntimeRead> {
+    static func peerUses(tracked: [String]) async throws -> Set<RuntimeRead> {
         let map = try AreaMapFile.load()
         var peersByName: [String: [String]] = [:]
         for peer in tracked where peer.hasPrefix("Tests/Peers/") && peer.hasSuffix(".py") {
@@ -702,7 +702,7 @@ enum SourceReferences {
         }
         let token = try NSRegularExpression(pattern: #"([A-Za-z0-9_]+\.py)\b|(Peers/[A-Za-z0-9_]+)|("ext_[a-z]+_)|("[a-z0-9]+_[a-z0-9_]+")"#)
         var uses: Set<RuntimeRead> = []
-        for file in try testFiles() {
+        for file in try await testFiles() {
             let referrer = referrer(of: file.path, map: map)
             for name in captures(of: token, in: file.code).flatMap({ $0 }) {
                 uses.formUnion((peersByName[name] ?? []).map { RuntimeRead(referrer: referrer, path: $0) })
@@ -831,14 +831,14 @@ struct AffectedFixture {
 
     /// Maps `paths` in the fixture, through the cached dump when `useCache` is set, else through the dump given
     /// with --graph.
-    func map(_ paths: [String], useCache: Bool = false) throws -> AffectedResult {
+    func map(_ paths: [String], useCache: Bool = false) async throws -> AffectedResult {
         var arguments = ["--paths"] + paths
         if !useCache {
             let graph = root.appending(path: "graph.json")
             try Self.dump.write(to: graph, atomically: true, encoding: .utf8)
             arguments += ["--graph", graph.path(percentEncoded: false)]
         }
-        return try AffectedScript.run(repository: root, arguments: arguments)
+        return try await AffectedScript.run(repository: root, arguments: arguments)
     }
 
     /// The SHA-256 of `data` in hexadecimal, the name scripts/affected.py gives the cached dump of a manifest.

@@ -11,17 +11,17 @@ struct BundleHelperSigningTests {
     /// A unit-test bundle's helper signed ad hoc with the hardened runtime (`flags=0x10002(adhoc,runtime)`, a
     /// requirement naming only its cdhash) passes; the same helper in a bundle that must carry a stable identity is
     /// refused for its cdhash; an ad-hoc helper without the hardened runtime is refused even in a unit-test bundle.
-    @Test func adHocHelperIsAcceptedOnlyInATestBundleAndOnlyWithTheHardenedRuntime() throws {
+    @Test func adHocHelperIsAcceptedOnlyInATestBundleAndOnlyWithTheHardenedRuntime() async throws {
         // Arrange
         let scratch = try Tooling.makeScratchDirectory()
-        let hardened = try Self.bundleWithHelper(in: scratch, named: "Hardened", options: ["--options", "runtime"])
-        let soft = try Self.bundleWithHelper(in: scratch, named: "Soft", options: [])
+        let hardened = try await Self.bundleWithHelper(in: scratch, named: "Hardened", options: ["--options", "runtime"])
+        let soft = try await Self.bundleWithHelper(in: scratch, named: "Soft", options: [])
         let check = try Self.checkScript(in: scratch)
 
         // Act
-        let testBundle = try Self.verify(hardened, with: check, acceptAdHoc: true)
-        let stableBundle = try Self.verify(hardened, with: check, acceptAdHoc: false)
-        let notHardened = try Self.verify(soft, with: check, acceptAdHoc: true)
+        let testBundle = try await Self.verify(hardened, with: check, acceptAdHoc: true)
+        let stableBundle = try await Self.verify(hardened, with: check, acceptAdHoc: false)
+        let notHardened = try await Self.verify(soft, with: check, acceptAdHoc: true)
 
         // Assert
         #expect(testBundle.status == 0, "\(testBundle.standardError)")
@@ -37,13 +37,13 @@ struct BundleHelperSigningTests {
 
     /// A `<name>.app` whose `Contents/Helpers/fabric-mcp` is a copy of `/bin/echo` signed ad hoc as
     /// `<identifier>.mcp` with the extra `codesign` options.
-    private static func bundleWithHelper(in folder: URL, named name: String, options: [String]) throws -> URL {
+    private static func bundleWithHelper(in folder: URL, named name: String, options: [String]) async throws -> URL {
         let app = folder.appending(path: "\(name).app", directoryHint: .isDirectory)
         let helpers = app.appending(path: "Contents/Helpers", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: helpers, withIntermediateDirectories: true)
         let helper = helpers.appending(path: "fabric-mcp", directoryHint: .notDirectory)
         try FileManager.default.copyItem(at: URL(filePath: "/bin/echo"), to: helper)
-        let signed = try Tooling.run(
+        let signed = try await Tooling.run(
             URL(filePath: "/usr/bin/codesign"),
             arguments: ["--force", "--sign", "-", "--identifier", identifier + ".mcp"] + options + [helper.path(percentEncoded: false)])
         guard signed.status == 0 else {
@@ -53,8 +53,8 @@ struct BundleHelperSigningTests {
     }
 
     /// Runs the extracted check on `app` with `ACCEPT_ADHOC` set as a unit-test bundle (1) or any other bundle (0).
-    private static func verify(_ app: URL, with script: URL, acceptAdHoc: Bool) throws -> ProcessResult {
-        try Tooling.run(
+    private static func verify(_ app: URL, with script: URL, acceptAdHoc: Bool) async throws -> ProcessResult {
+        try await Tooling.run(
             URL(filePath: "/bin/bash"),
             arguments: [script.path(percentEncoded: false), app.path(percentEncoded: false), identifier, acceptAdHoc ? "1" : "0"])
     }
