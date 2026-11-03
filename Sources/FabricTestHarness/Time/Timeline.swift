@@ -48,6 +48,13 @@
 /// clocks only (`asleep`), bounded only by continuous deadlines; the listeners move, as the server's time passes while
 /// the Mac sleeps.
 ///
+/// When one running host's next deadline comes before every other host's and every listener's, that host advances
+/// alone through its own deadlines (`advanceClock` with `untilOutside`) with its listener frozen, up to the next other
+/// deadline or the end: it stops after the first wake that starts or ends an exchange or posts a signal, every other
+/// clock then moves to the instant it reached, and only then does its listener let the parked request go on. So a host
+/// polling a lock every second for two hours costs one line, not 7,200 steps, and still meets every other clock at
+/// the instant it first does anything the others could see.
+///
 /// A host the test stopped (`SIGSTOP`, `stopped(_:)`) is neither settled nor advanced until `resumed(_:)`: its clocks
 /// stand still while it is stopped, as its runtime sees no time pass, and the signals posted to it wait for its
 /// resume. Its listener keeps moving with the others. A host whose process ended is left out for good; its listener
@@ -219,8 +226,14 @@ package actor Timeline {
         var remaining = duration
         try await settle()
         while remaining > .zero {
-            let step = nextStep(within: remaining, asleep: asleep)
             statistics.steps += 1
+            if let lone = loneHost(within: remaining, asleep: asleep) {
+                let advanced = try await advanceAlone(lone, asleep: asleep)
+                now += advanced
+                remaining -= advanced
+                continue
+            }
+            let step = nextStep(within: remaining, asleep: asleep)
             if step > Self.tick {
                 try await advanceHosts(by: step - Self.tick, asleep: asleep)
                 try await settle()
@@ -252,6 +265,59 @@ package actor Timeline {
             }
         }
         return max(step, Self.tick)
+    }
+
+    /// The running host whose next deadline comes before every other running host's and every listener's, with how
+    /// far it may advance alone: to the end of the advance when nothing else is due by then, else to one tick before
+    /// the next other deadline (that instant is a shared step's). `nil` when no host is alone that way.
+    private func loneHost(within remaining: Duration, asleep: Bool) -> LoneHost? {
+        let deadlines = members.indices.compactMap { index -> HostDue? in
+            guard members[index].phase == .running, let deadline = members[index].reading?.nextDeadline,
+                !asleep || deadline.clock == .continuous
+            else {
+                return nil
+            }
+            return HostDue(index: index, after: deadline.after)
+        }
+        guard let first = deadlines.min(by: { $0.after < $1.after }) else {
+            return nil
+        }
+        var others = deadlines.filter { $0.index != first.index }.map(\.after)
+        for member in members where member.phase == .running {
+            if let deadline = member.listenerReading?.nextDeadline {
+                others.append(deadline)
+            }
+        }
+        let span = others.filter { $0 <= remaining }.min().map { $0 - Self.tick } ?? remaining
+        guard span >= first.after, span > .zero else {
+            return nil
+        }
+        return LoneHost(index: first.index, span: span)
+    }
+
+    /// Advances `lone`'s host alone with its listener frozen, then every other clock to the instant it reached, then
+    /// lets its listener go on and settles; how far the clocks moved (nothing when the host ended on the way).
+    private func advanceAlone(_ lone: LoneHost, asleep: Bool) async throws(TimelineFailure) -> Duration {
+        try await listenerCommand(of: lone.index) { listener throws(HarnessFailure) in try await listener.freeze() }
+        let moved = try await hostAnswer(of: lone.index) { () async throws(HarnessFailure) in
+            try await members[lone.index].host.advanceAlone(by: lone.span, asleep: asleep)
+        }
+        let advanced = moved?.advanced ?? .zero
+        if advanced > .zero {
+            markEnded()
+            for index in members.indices where index != lone.index && members[index].phase == .running {
+                _ = try await hostAnswer(of: index) { () async throws(HarnessFailure) in
+                    try await members[index].host.advanceClock(by: advanced, asleep: asleep)
+                }
+            }
+            for index in members.indices {
+                try await advanceListener(of: index, by: advanced)
+            }
+        }
+        try await listenerCommand(of: lone.index) { listener throws(HarnessFailure) in try await listener.thaw() }
+        statistics.loneAdvances += 1
+        try await settle()
+        return advanced
     }
 
     /// Advances every running host's clocks by `duration`.
@@ -313,6 +379,18 @@ package actor Timeline {
         }
     }
 
+    /// Runs `command` on `index`'s listener.
+    private func listenerCommand(
+        of index: Int, _ command: (any TimelineListener) async throws(HarnessFailure) -> Void
+    ) async throws(TimelineFailure) {
+        let listener = members[index].listener
+        do {
+            try await command(listener)
+        } catch {
+            throw .counterpart(name: listenerName(of: index), failure: error)
+        }
+    }
+
     /// The name of `index`'s listener in failures.
     private func listenerName(of index: Int) -> String {
         "the listener of \(members[index].host.name)"
@@ -344,6 +422,8 @@ package struct TimelineStatistics: Sendable, Equatable {
     package var steps = 0
     /// Signals delivered to hosts.
     package var signalsRelayed = 0
+    /// Steps in which one host advanced alone through its own deadlines.
+    package var loneAdvances = 0
 
     /// No settle, round, step or signal yet.
     package init() {}
@@ -387,6 +467,22 @@ private enum MemberPhase: Equatable {
     case stopped
     /// Its process ended: left out for good.
     case ended
+}
+
+/// A running host's next deadline.
+private struct HostDue {
+    /// The host's place in join order.
+    let index: Int
+    /// The advance that wakes its first sleeper.
+    let after: Duration
+}
+
+/// A host that may advance alone, and how far.
+private struct LoneHost {
+    /// The host's place in join order.
+    let index: Int
+    /// How far it may advance before anything else is due.
+    let span: Duration
 }
 
 /// What one settle round showed.

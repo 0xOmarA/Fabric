@@ -22,6 +22,11 @@ package protocol TimelineHost: Sendable {
     /// the host is settled again, with its reading then (`advanceClock`).
     func advanceClock(by duration: Duration, asleep: Bool) async throws(HarnessFailure) -> HostClockReading
 
+    /// Moves the host's clocks deadline by deadline towards `duration` while nothing else moves, stopping after the
+    /// first wake that changed its exchanges on the wire or posted a signal (`advanceClock` with `untilOutside`); answers
+    /// how far the clocks moved (whole milliseconds) and the reading then.
+    func advanceAlone(by duration: Duration, asleep: Bool) async throws(HarnessFailure) -> HostAdvance
+
     /// Every signal the host posted so far, oldest first (its `signal` events); the timeline relays those past the
     /// ones it already carried.
     func postedSignals() -> [RelayedSignal]
@@ -42,6 +47,27 @@ package protocol TimelineListener: Sendable {
 
     /// Moves the listener's virtual clock by `duration`, waking every sleeper whose time came.
     func advanceClock(by duration: Duration) async throws(HarnessFailure)
+
+    /// Parks every request arriving or in flight before it is forwarded or answered, until `thaw()`: while its host
+    /// advances alone, a request the host starts waits at the listener until every clock reached the host's instant.
+    func freeze() async throws(HarnessFailure)
+
+    /// Lets the parked requests of a freeze go on.
+    func thaw() async throws(HarnessFailure)
+}
+
+/// How far a host advanced alone (`TimelineHost.advanceAlone`), and its reading then.
+package struct HostAdvance: Sendable, Equatable {
+    /// How far its clocks moved, in whole milliseconds.
+    package let advanced: Duration
+    /// Its reading once it settled there.
+    package let reading: HostClockReading
+
+    /// An advance of `advanced` ending at `reading`.
+    package init(advanced: Duration, reading: HostClockReading) {
+        self.advanced = advanced
+        self.reading = reading
+    }
 }
 
 /// What a manual host's `settle` and `advanceClock` answers say (PN 4.4): its clocks, its next deadline and the

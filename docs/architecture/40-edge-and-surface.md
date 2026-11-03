@@ -4722,13 +4722,16 @@ template and takes its `n` slots together (`HarnessPool.reserve`) in the test
 function's scope, which Swift Testing runs outside the time limit of each case,
 and the instances the test starts borrow those slots (`SlotReservation`), so the
 limit never counts the wait for other tests' servers; a server beyond the `n` is
-refused. The scenario fixtures every timed server test goes through
-(`NetFixture.with` of the integration suite, `SystemScenario.with` of the
-system suite) refuse at once, with `ServerSlotFailure.unreservedTimedTest`
-naming the test, a test whose time limit (its own or its suite's,
-`Test.current.timeLimit`) has no reservation, instead of waiting for a slot
-inside the limit; the check lives in the test targets because lint L1 keeps
-`Testing` out of the harness. Every other shared wait a scenario makes is
+refused. The integration suite's scenario fixture every timed server test
+goes through (`NetFixture.with`) refuses at once, with
+`ServerSlotFailure.unreservedTimedTest` naming the test, a test whose time
+limit (its own or its suite's, `Test.current.timeLimit`) has no reservation,
+instead of waiting for a slot inside the limit; the check lives in the test
+target because lint L1 keeps `Testing` out of the harness. The system suite
+has neither the trait nor the check: its `ProcessRig` takes `ServerFarm`
+tenants, which need no slot, and its legacy `SystemScenario` tests wait for
+their slots until their ports to `ProcessRig` and `HostRig` (run-17
+H-PROCESS-RIG). Every other shared wait a scenario makes is
 taken in the same scope: the integration suite's engine gate (crash tests arm
 process-wide crash points and hold it exclusively for minutes, every other
 sync-engine scenario holds it shared) is taken by the `.engineGate(mode)`
@@ -4829,7 +4832,10 @@ before the handler returns) and, among them, its **parked** ones: waiting on
 what only the test ends (a sleep on the virtual clock until its deadline comes,
 a hold until it is released, a frozen request until the thaw, a black hole), so
 right after an advance or a release the requests it woke count as open and not
-parked. `pending()` reports both with the virtual clock's next deadline, and
+parked. `pending()` reports both with the virtual clock's next deadline and
+the count of requests received since the listener opened (its log's next
+index, `received`: a request that arrived and finished between two readings
+leaves `open` as it was but moves it), and
 the test waits on the proxy's own answers, never by polling:
 `awaitPending(measure, count)` (holds, holds of a name, sleepers, black holes,
 open, parked, finishing; at least or exactly n), `awaitParked` (every open
@@ -5395,6 +5401,47 @@ through the Accessibility API:
 | Screen Recording and the screen | `status` (and `hello`) reports `screenRecording` (`CGPreflightScreenCaptureAccess`, never a prompt) with its one-time step beside `accessibility`, and `screen` (`locked` while the session dictionary's `CGSSessionScreenIsLocked` is true or the session is not on the console). Every interface step and `capture` answers `screenLocked(instruction:)` at once on a locked screen, so nothing times out behind a lock screen; the runner refuses a platform run with a screen-locked reason and holds `caffeinate -d -i -w <runner>` for the run (CR-W14-52). |
 | Capture | `capture(windowNumber:path:)` captures one window, alone (`SCContentFilter(desktopIndependentWindow:)`), at the display's scale with ScreenCaptureKit and writes a PNG, answering `captured` with the pixel size, scale and window frame; without the grant it answers `screenRecordingNotGranted(instruction:)`. Waits are on ScreenCaptureKit's answers within the request's deadline. Used by `GlassScreenCheck` (DESIGN.md 2.9.11) on W14.16's probe shell, W14.3's production window and W14.15. |
 | Unsafe | `AXUIElementCopyAttributeValue`, `AXUIElementCopyActionNames`, `AXUIElementCopyAttributeNames` and `AXUIElementCopyElementAtPosition` return through out-pointers, so their calls and the narrowing of a `CFTypeRef` to `AXUIElement` live in one island file, `Sources/FabricTestDriver/Accessibility/AccessibilityCalls.swift` (backbone 1.6, CR-W0-10). |
+
+
+#### 1.13.8 Rigs: `ProcessRig` and the timeline
+
+The system suites run hosts in process on `HostRig` (docs/TESTING.md 2
+"Processes") and, only for what a process boundary shows, as real `FabricHost`
+processes on `ProcessRig` (`Tests/FabricSystemTests/Rig/Support`). A
+`ProcessRig` takes a `ServerFarm` tenant of the test's configuration and runs
+at most three hosts, each with `--clock manual --signals relay`, the rig's
+shared epoch (`--clock-epoch`: the epoch plus the rig's time at the host's
+launch, so every host's receipts compare as one machine's) and a listener of
+its own on the tenant (virtual clock, virtual long polls) that every request of
+the host goes through (`--homeserver`). One `Timeline`
+(`Sources/FabricTestHarness/Time`) holds the hosts and their listeners:
+
+- `settle()` repeats rounds until one shows every running host settled with
+  exactly as many exchanges in flight as its listener holds open, every one of
+  them parked (`await_parked`), the listener's `open`, `parked` and `received`
+  unchanged across the round, and no signal a host posted (its `signal`
+  events) left to deliver to the other hosts of its root (`signal` lines). A
+  request on its way to the listener or an answer on its way to the host makes
+  the two sides disagree; either ends without a clock moving, so the next round
+  reads both again, and an answer tuwunel gives a parked long poll between two
+  advances is consumed before any clock moves.
+- `advance(by:)` steps to each earliest deadline among the running hosts and
+  their listeners: the hosts move to one millisecond before the step's instant,
+  the listeners to it (the server's timers there run first, and their answers
+  are consumed), then the hosts the last millisecond, with a settle after each
+  move. `sleepMachine(for:)` steps the same way on the hosts' continuous clocks
+  only, bounded by continuous deadlines, while the listeners move as the
+  server's time passes.
+- A host the test stops (`SIGSTOP`) is neither settled nor advanced until it is
+  resumed: its clocks stand still, the signals posted to it wait, and its
+  listener moves with the others. A host whose process ended is left out; its
+  listener keeps moving, so the requests it left parked end on its clock.
+
+Each rig writes a non-gating launch-phase report,
+`<run folder>/reports/process-rig/<tenant tag>.json`: each host's real time
+from spawn to `ready` and from `ready` to the first `owning` event a wait
+returned (`Stopwatch`), and the timeline's settles, rounds, transits, steps and
+relayed signals. The system suite takes no `.reservedServerSlots` trait.
 
 ---
 

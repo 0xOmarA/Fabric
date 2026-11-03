@@ -137,25 +137,73 @@ import Testing
 
     /// An advance steps to each earliest deadline among the hosts and the listeners in turn: the hosts move to just
     /// before the step's instant, then the listeners to it, then the hosts the last millisecond, settling around each.
+    /// Two hosts share the first deadline, so neither advances alone.
     @Test func advanceStepsToEachEarliestDeadlineListenersBeforeHosts() async throws {
         // Arrange
         let log = TimelineCallLog()
-        let host = ScriptedHost("alice", log: log, deadlines: [.seconds(10)])
-        let listener = ScriptedListener("alice-listener", log: log, deadlines: [.seconds(30)])
+        let alice = ScriptedHost("alice", log: log, deadlines: [.seconds(10)])
+        let bob = ScriptedHost("bob", log: log, deadlines: [.seconds(10)])
         let timeline = Timeline()
-        _ = await timeline.join(host, through: listener)
+        _ = await timeline.join(alice, through: ScriptedListener("alice-listener", log: log, deadlines: [.seconds(30)]))
+        _ = await timeline.join(bob, through: ScriptedListener("bob-listener", log: log))
 
         // Act
         try await timeline.advance(by: .seconds(40))
 
         // Assert
         #expect(
-            log.calls.filter { $0.contains(".advance(") } == [
+            log.calls.filter { $0.hasPrefix("alice") && $0.contains(".advance(") } == [
                 "alice.advance(9999)", "alice-listener.advance(10000)", "alice.advance(1)",
                 "alice.advance(19999)", "alice-listener.advance(20000)", "alice.advance(1)",
                 "alice.advance(9999)", "alice-listener.advance(10000)", "alice.advance(1)",
             ])
         #expect(await timeline.now == .seconds(40))
+    }
+
+    /// A host whose deadlines all come before anything else is due advances alone through them in one line, with its
+    /// listener frozen meanwhile, and the listener then moves by as much.
+    @Test func loneHostAdvancesThroughItsOwnDeadlinesInOneLine() async throws {
+        // Arrange
+        let log = TimelineCallLog()
+        let polls = (1...9).map { Duration.seconds($0) }
+        let host = ScriptedHost("app", log: log, deadlines: polls)
+        let timeline = Timeline()
+        _ = await timeline.join(host, through: ScriptedListener("app-listener", log: log, deadlines: [.seconds(30)]))
+
+        // Act
+        try await timeline.advance(by: .seconds(10))
+
+        // Assert
+        #expect(
+            log.calls.filter { $0.contains(".advance(") || $0.contains(".alone(") || $0.hasSuffix("freeze") || $0.hasSuffix("thaw") } == [
+                "app-listener.freeze", "app.alone(10000)", "app-listener.advance(10000)", "app-listener.thaw",
+            ])
+        #expect(await timeline.statistics.steps == 1)
+    }
+
+    /// A lone host's advance stops after the wake that started an exchange; every other clock moves to that instant
+    /// before its frozen listener lets the request go on, and the advance goes on from there.
+    @Test func loneHostThatStartsAnExchangeStopsTheOthersAtItsInstant() async throws {
+        // Arrange
+        let log = TimelineCallLog()
+        let app = ScriptedHost("app", log: log, deadlines: [.seconds(1), .seconds(2), .seconds(3)], outside: [.seconds(2)])
+        let agent = ScriptedHost("agent", log: log)
+        let timeline = Timeline()
+        _ = await timeline.join(app, through: ScriptedListener("app-listener", log: log))
+        _ = await timeline.join(agent, through: ScriptedListener("agent-listener", log: log))
+
+        // Act
+        try await timeline.advance(by: .seconds(5))
+
+        // Assert
+        #expect(
+            log.calls.filter { $0.contains(".advance(") || $0.contains(".alone(") || $0.hasSuffix("freeze") || $0.hasSuffix("thaw") } == [
+                "app-listener.freeze", "app.alone(5000)", "agent.advance(2000)", "app-listener.advance(2000)", "agent-listener.advance(2000)",
+                "app-listener.thaw",
+                "app-listener.freeze", "app.alone(3000)", "agent.advance(3000)", "app-listener.advance(3000)", "agent-listener.advance(3000)",
+                "app-listener.thaw",
+            ])
+        #expect(await timeline.now == .seconds(5))
     }
 
     /// A host deadline and a listener deadline at the same instant: the listener reaches the instant first, so a long

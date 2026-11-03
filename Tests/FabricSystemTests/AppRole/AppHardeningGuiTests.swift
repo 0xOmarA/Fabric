@@ -22,7 +22,7 @@ struct AppHardeningGuiTests {
     /// the release bundle); `--self-test media` decodes the bundled ring sound and plays it in a player; and a voice call
     /// from the bundle to the aiortc peer over tuwunel, as ES-S5 places it, connects and the peer hears Fabric's audio.
     /// Every wait is on an event (`HardeningProbe.placeCall`); none has a deadline.
-    @Test(.reservedServerSlots(1)) @MainActor func bundledAppIsHardenedAndCallsStillWork() async throws {
+    @Test @MainActor func bundledAppIsHardenedAndCallsStillWork() async throws {
         // Arrange
         let bundle = try AppBundleRig.assemble(suite: "gui")
         defer { AppBundleRig.unregister(bundle) }

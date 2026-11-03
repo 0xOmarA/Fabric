@@ -15,7 +15,7 @@ struct HandoverCryptoSystemTests {
     /// takes over and sends an encrypted message, whose room key it shares with nio's device over that session (EI S10:
     /// the session that most recently decrypted), read from the store the agent wrote: the app claims no one-time key
     /// of nio's device, and nio decrypts the message.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(4)))
+    @Test(.timeLimit(.minutes(4)))
     func agentReceivedOlmSessionUsedByAppAfterHandover() async throws {
         try await SystemScenario.with { scenario in
             // Arrange

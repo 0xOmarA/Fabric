@@ -70,6 +70,58 @@ struct HostQuiescence: Sendable {
         try await settled()
     }
 
+    /// Moves the clocks deadline by deadline towards `duration` (`asleep`: the continuous clock only, so only continuous
+    /// deadlines bound a step), settling after each wake, and stops after the first wake that left a different number
+    /// of exchanges on the wire or of posts (`posts()`, the `signal` events written) than the host had when the advance
+    /// began; returns how far the clocks moved, rounded up to the next whole millisecond (the host moves the rest of
+    /// that millisecond too, so its clocks stand on the millisecond the answer names).
+    ///
+    /// A timeline lets a host advance alone like this while no other host and no listener has a deadline before the
+    /// end, with the host's listener frozen: a request the host starts parks at its listener, so it is on the wire when
+    /// the count is read and the advance stops there, and the timeline brings every other clock to the instant the host
+    /// reached before the request goes on (ES 1.13.8).
+    func advanceAlone(by duration: Duration, asleep: Bool, posts: () -> Int) async throws(ControlFailure) -> Duration {
+        try await settled()
+        let exchangesBefore = exchanges.current
+        let postsBefore = posts()
+        var moved = Duration.zero
+        while moved < duration {
+            let rest = duration - moved
+            let step = nextWake(asleep: asleep).map { min(max($0, Self.smallestStep), rest) } ?? rest
+            if asleep {
+                await time.sleepMachine(for: step)
+            } else {
+                await time.advance(by: step)
+            }
+            try await settled()
+            moved += step
+            if exchanges.current != exchangesBefore || posts() != postsBefore {
+                break
+            }
+        }
+        let whole = min(duration, .milliseconds(HostDurations.millisecondsReaching(moved)))
+        if whole > moved {
+            if asleep {
+                await time.sleepMachine(for: whole - moved)
+            } else {
+                await time.advance(by: whole - moved)
+            }
+            try await settled()
+        }
+        return whole
+    }
+
+    /// The step a wake-by-wake advance never goes below, so a deadline already due cannot hold it in place.
+    private static let smallestStep = Duration.nanoseconds(1)
+
+    /// The advance that wakes the next sleeper that can wake: any while awake, a continuous one while the machine sleeps.
+    private func nextWake(asleep: Bool) -> Duration? {
+        guard asleep else {
+            return time.nextDeadline?.after
+        }
+        return time.clock(of: .continuous).nextDeadline?.after
+    }
+
     /// The external waits only something outside the process ends: a request on the wire, the agent's standby on
     /// `app.lock` and a lease acquisition waiting for another holder.
     static let outsideWaits: Set<String> = [RequestCoordinator.exchangeWaitSource, RoleLock.appStandbyWaitSource, FileLeaseAcquirer.holderWaitSource]

@@ -18,7 +18,7 @@ struct StoreDamageSystemTests {
     /// three messages once, the message posted before the damage is not posted again (one notification that alerts
     /// once; a silent update of it, such as the sender's display name a lazy server sends later, PN 1.7.8, posts
     /// nothing new), and the notice never alerts a second time.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(6)))
+    @Test(.timeLimit(.minutes(6)))
     func corruptAccountStoreBecomesHealthAndLosesNothing() async throws {
         try await SystemScenario.with { scenario in
             // Arrange

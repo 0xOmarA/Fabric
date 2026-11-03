@@ -19,7 +19,7 @@ struct FocusReceiptSystemTests {
     /// PN-S11: a message in the room an attentive user shows at its live edge in the key window is not posted; with the
     /// window not key, the timeline scrolled up, the user idle for over 5 minutes, the displays asleep, or another
     /// thread shown, the message is posted.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(6)))
+    @Test(.timeLimit(.minutes(6)))
     func focusedRoomAtLiveEdgeIsSuppressedOtherwisePosted() async throws {
         try await SystemScenario.with { scenario in
             // Arrange
@@ -55,7 +55,7 @@ struct FocusReceiptSystemTests {
     /// the window key and the row scrolled into view by an attentive user, exactly one receipt is sent, for that row.
     /// Each quiet state is held until the gate has judged it (its `gate` event for that publication of facts), so "no
     /// receipt" is the gate's decision for that state, never what a fixed wait happened to see.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(6)))
+    @Test(.timeLimit(.minutes(6)))
     func receiptsOnlyAfterAttentiveDisplay() async throws {
         try await SystemScenario.with { scenario in
             // Arrange

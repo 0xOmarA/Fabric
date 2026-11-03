@@ -20,8 +20,8 @@ internal import Synchronization
 /// line is also written to standard error, which the harness keeps in the host's log file, so a failed test's
 /// transcript survives the test process's memory.
 final class HostOutput: Sendable {
-    /// Serializes writes.
-    private let lock = Mutex(())
+    /// Serializes writes, and counts the events written by name.
+    private let lock = Mutex([String: Int]())
     /// Real time since the host started, for the transcript's `at`.
     private let start = Stopwatch.start()
     /// Where the lines go.
@@ -63,7 +63,17 @@ final class HostOutput: Sendable {
     func event(_ name: String, _ data: JSONObject = JSONObject()) {
         var stamped = data
         stamped["at"] = .number(JSONNumber(elapsedMilliseconds))
-        write(["event": .string(name), "data": .object(stamped)])
+        let line: JSONValue = ["event": .string(name), "data": .object(stamped)]
+        lock.withLock { counts in
+            sink.write(line: line)
+            counts[name, default: 0] &+= 1
+        }
+    }
+
+    /// How many events named `name` were written so far: an advance that stops at the host's first outside effect
+    /// compares the count of `signal` events, each a post to the other hosts (`HostQuiescence.advanceAlone`).
+    func eventCount(named name: String) -> Int {
+        lock.withLock { $0[name, default: 0] }
     }
 
     /// Real milliseconds since the host started, for the transcript only.

@@ -37,15 +37,16 @@ final class ScriptedHost: TimelineHost {
     private let state: Mutex<ScriptedHostState>
 
     /// A host named `name` on `scope` whose clock wakes sleepers at `deadlines` (on `clock`), whose settles report
-    /// `exchanges` in turn and which has posted `posted` already.
+    /// `exchanges` in turn, which has posted `posted` already and whose wakes at `outside` start an exchange, so an
+    /// advance alone stops there.
     init(
         _ name: String, scope: String = "root", log: TimelineCallLog, exchanges: [Int] = [0], deadlines: [Duration] = [],
-        clock: HostClockKind = .continuous, posted: [RelayedSignal] = []
+        clock: HostClockKind = .continuous, posted: [RelayedSignal] = [], outside: [Duration] = []
     ) {
         self.name = name
         signalScope = scope
         self.log = log
-        state = Mutex(ScriptedHostState(exchanges: exchanges, deadlines: deadlines, clock: clock, posted: posted))
+        state = Mutex(ScriptedHostState(exchanges: exchanges, deadlines: deadlines, clock: clock, posted: posted, outside: outside))
     }
 
     /// Whether the test ended the host.
@@ -89,7 +90,7 @@ final class ScriptedHost: TimelineHost {
 
     /// Moves the clock, dropping the sleepers it passes.
     func advanceClock(by duration: Duration, asleep: Bool) async throws(HarnessFailure) -> HostClockReading {
-        log.record("\(name).advance(\(duration.components.seconds * 1_000 + duration.components.attoseconds / 1_000_000_000_000_000)\(asleep ? ", asleep" : ""))")
+        log.record("\(name).advance(\(Self.milliseconds(duration))\(asleep ? ", asleep" : ""))")
         return try state.withLock { state throws(HarnessFailure) in
             guard !state.ended else {
                 throw .peerClosed(name: name)
@@ -99,6 +100,27 @@ final class ScriptedHost: TimelineHost {
             state.deadlines.removeAll { $0 <= now }
             return state.reading
         }
+    }
+
+    /// Moves the clock towards `duration`, stopping at the first wake that starts an exchange (`outside`).
+    func advanceAlone(by duration: Duration, asleep: Bool) async throws(HarnessFailure) -> HostAdvance {
+        log.record("\(name).alone(\(Self.milliseconds(duration)))")
+        return try state.withLock { state throws(HarnessFailure) in
+            guard !state.ended else {
+                throw .peerClosed(name: name)
+            }
+            let start = state.now
+            let stop = state.outside.filter { $0 > start && $0 <= start + duration }.min() ?? start + duration
+            state.now = stop
+            state.deadlines.removeAll { $0 <= stop }
+            state.outside.removeAll { $0 <= stop }
+            return HostAdvance(advanced: stop - start, reading: state.reading)
+        }
+    }
+
+    /// The whole milliseconds of `duration`, for the log.
+    static func milliseconds(_ duration: Duration) -> Int64 {
+        duration.components.seconds * 1_000 + duration.components.attoseconds / 1_000_000_000_000_000
     }
 
     /// The signals posted so far.
@@ -128,6 +150,8 @@ private struct ScriptedHostState {
     let clock: HostClockKind
     /// The signals it posted.
     var posted: [RelayedSignal]
+    /// The instants at which a wake starts an exchange.
+    var outside: [Duration]
     /// Its clock.
     var now = Duration.zero
     /// Its exchange count at the last settle.
@@ -188,9 +212,19 @@ final class ScriptedListener: TimelineListener {
         }
     }
 
+    /// Records the freeze.
+    func freeze() async throws(HarnessFailure) {
+        log.record("\(name).freeze")
+    }
+
+    /// Records the thaw.
+    func thaw() async throws(HarnessFailure) {
+        log.record("\(name).thaw")
+    }
+
     /// Moves the clock, dropping the sleepers it passes.
     func advanceClock(by duration: Duration) async throws(HarnessFailure) {
-        log.record("\(name).advance(\(duration.components.seconds * 1_000 + duration.components.attoseconds / 1_000_000_000_000_000))")
+        log.record("\(name).advance(\(ScriptedHost.milliseconds(duration)))")
         state.withLock { state in
             state.now += duration
             let now = state.now

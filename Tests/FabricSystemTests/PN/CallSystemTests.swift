@@ -17,7 +17,7 @@ struct CallSystemTests {
     /// PN-S19, under each response routing with only the agent running: Decline on the ring sends `m.call.reject` from
     /// the user's device (the owner's) and asks for no activation; Answer asks for the call's activation (navigation in
     /// process under `ui`, a relayed launch under `headless`).
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(5)), arguments: ["ui", "headless"])
+    @Test(.timeLimit(.minutes(5)), arguments: ["ui", "headless"])
     func declineFromAgentNotificationRejectsWithoutAWindow(routing: String) async throws {
         try await SystemScenario.with { scenario in
             // Arrange
@@ -49,7 +49,7 @@ struct CallSystemTests {
     /// PN-S20: invites with `version` `"1"`, `1` (a number) and a v0 invite without `party_id` each ring once; a MatrixRTC
     /// notify event (`m.rtc.notification`, and the unstable `org.matrix.msc4075.rtc.notification`) never rings and gives
     /// at most an `unsupportedCall` notification.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(5)))
+    @Test(.timeLimit(.minutes(5)))
     func callVersionVariantsAndUnstableNotifyTypes() async throws {
         try await SystemScenario.with { scenario in
             // Arrange

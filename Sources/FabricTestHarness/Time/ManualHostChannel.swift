@@ -44,6 +44,21 @@ package struct ManualHostChannel: TimelineHost {
         return try HostClockReading(answer: try await peer.send("advanceClock", arguments), of: name)
     }
 
+    /// `advanceClock` by `duration` with `untilOutside`: the answer's `advanced` and reading.
+    package func advanceAlone(by duration: Duration, asleep: Bool) async throws(HarnessFailure) -> HostAdvance {
+        let arguments: JSONValue = [
+            "milliseconds": .number(JSONNumber(duration.wholeMilliseconds)), "asleep": .bool(asleep), "untilOutside": true,
+        ]
+        let answer = try await peer.send("advanceClock", arguments)
+        let advanced: Int64
+        do {
+            advanced = try answer.decode(Int64.self, at: "advanced")
+        } catch {
+            throw .malformed(what: "\(name)'s advance", reason: "\(error)")
+        }
+        return HostAdvance(advanced: .milliseconds(advanced), reading: try HostClockReading(answer: answer, of: name))
+    }
+
     /// The host's `signal` events so far; one without a code is not a signal the host posted and is left out.
     package func postedSignals() -> [RelayedSignal] {
         peer.events(named: "signal").compactMap { event in

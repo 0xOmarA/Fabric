@@ -12,7 +12,7 @@ import Testing
 struct ProxyOracleSystemTests {
     /// A throttled body whose client hangs up after a second is logged with the bytes the proxy handed to the
     /// connection, not with the whole payload, so a response Fabric cut can never read as delivered.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(3)))
+    @Test(.timeLimit(.minutes(3)))
     func throttledBodyCutByItsClientLogsOnlyTheBytesSent() async throws {
         try await SystemScenario.with { scenario in
             // Arrange
@@ -39,7 +39,7 @@ struct ProxyOracleSystemTests {
 
     /// The `keysFirst` rewrite moves the named top-level keys of a `/sync` body to its front and keeps the others in
     /// the server's order, so BB-A22's catch-up can be delivered with `rooms` ahead of `to_device` and `account_data`.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(3)))
+    @Test(.timeLimit(.minutes(3)))
     func keysFirstRewriteMovesTheNamedSectionsToTheFrontOfASyncBody() async throws {
         try await SystemScenario.with { scenario in
             // Arrange

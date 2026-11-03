@@ -17,7 +17,7 @@ struct AlertSystemTests {
     /// and the notification is withdrawn. `expired`: the same request, then the proxy shifts the `Date` header eleven
     /// minutes ahead: the notification is withdrawn by its homeserver-clock deadline. `inRoom`: bob sends an in-room
     /// request addressed to the user in a DM: exactly one notification, the alert, and none for the request event.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(5)), arguments: VerificationCase.casesOfThisRun)
+    @Test(.timeLimit(.minutes(5)), arguments: VerificationCase.casesOfThisRun)
     func verificationRequestWhileAppClosedIsNotified(request: VerificationCase) async throws {
         try await SystemScenario.with { scenario in
             // Arrange
@@ -43,7 +43,7 @@ struct AlertSystemTests {
     /// user acknowledges the change (EI's `e2ee.pin` command, no retry): the reply is sent and the alert withdrawn.
     /// bob signs his device with each identity he publishes, as a client does on bootstrap, so the default policy
     /// shares the reply's key with it (C64) and bob can read the reply.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(6)))
+    @Test(.timeLimit(.minutes(6)))
     func blockedNotificationReplyRaisesNotSentAlert() async throws {
         try await SystemScenario.with { scenario in
             // Arrange
@@ -88,7 +88,7 @@ struct AlertSystemTests {
     /// from another device of the user, and sends a reply typed into a notification; an app host then started with its
     /// runtime held (no sync of its own, reading only what the agent committed) sees the decrypted body, the sent reply
     /// in the room's timeline, and the verification alert's row.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(5)))
+    @Test(.timeLimit(.minutes(5)))
     func agentOnlyKeyVerificationAndReplyVisibleInAppWithoutRestart() async throws {
         try await SystemScenario.with { scenario in
             // Arrange
