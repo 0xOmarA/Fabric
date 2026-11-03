@@ -28,7 +28,7 @@ FabricTestStore -> FabricStoreTests  # StoreTemplateEquivalenceTests and the cra
 # Python peers, by folder: the areas that start them or send their ext_<owner>_ commands, and the harness folders
 # that do it for them.
 Tests/Peers/ -> @FabricTestHarness/Environment  # HarnessEnvironment locates the peers folder
-Tests/Peers/EI/ -> FabricIntegrationTests/Backup FabricIntegrationTests/E2EECore FabricIntegrationTests/Encryption FabricIntegrationTests/IdentityOperations FabricIntegrationTests/Notify FabricIntegrationTests/SyncEngine FabricIntegrationTests/Verification FabricInteropTests/Crypto FabricRuntimeTests FabricSystemTests/Backbone FabricSystemTests/EI FabricSystemTests/PN @FabricTestHarness/Design  # identity drivers, the vodozemac oracle and ext_ei_ commands
+Tests/Peers/EI/ -> FabricIntegrationTests/Backup FabricIntegrationTests/E2EECore FabricIntegrationTests/Encryption FabricIntegrationTests/IdentityOperations FabricIntegrationTests/Notify FabricIntegrationTests/SyncEngine FabricIntegrationTests/Verification FabricInteropTests/Backup FabricInteropTests/Crypto FabricRuntimeTests FabricSystemTests/Backbone FabricSystemTests/EI FabricSystemTests/PN @FabricTestHarness/Design  # identity drivers, the vodozemac oracle and ext_ei_ commands
 Tests/Peers/calls/ -> FabricCallMediaTests FabricSystemTests/AppRole  # the aiortc call peer and its frame code
 Tests/Peers/design/ -> @FabricTestHarness/Design  # ext_design_ commands of the design corpus
 Tests/Peers/mcp/ -> @FabricTestHarness/AgentAccess  # the MCP client peer

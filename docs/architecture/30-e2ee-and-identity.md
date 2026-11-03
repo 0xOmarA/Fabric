@@ -4135,7 +4135,7 @@ folder). Counterparts are named per test; section 4 gives the oracle level.
 | Backup 12: logout, password change, key loss | Keys-at-risk count before logout; secret storage and backup independent of the password (1.11). | `logoutShowsAtRiskCountWhileUploadsBlocked`, `passwordChangeKeepsBackupDecryptable` (IT) |
 | Backup 5: imports from other implementations fail as a batch | Per-session outcomes, lenient non-security fields (1.27). | `malformedBackupSessionsImportedOrRejectedLikeVodozemac` (OT; 100 sessions, 3 malformed) |
 | Backup 11: dehydrated devices | Not in v1.19; Fabric implements none. A dehydrated device of the user appears as an ordinary listed device, and no EI flow depends on it. | covered by device-list tests |
-| Backup 13: manual export and import | Streaming in the spec format (1.31). | `export100kSessionsImportIntoFabricAndNio` (OT) |
+| Backup 13: manual export and import | Streaming in the spec format (1.31). | `keyExportsCrossBetweenFabricAndNioAndEachSideDecryptsTheSameMessages` (OT; 120 Fabric and 240 nio sessions, and the messages each side decrypts), `exportWritesEveryPageToTheFileAndReadsEachInTheSameStepsAtTenTimesTheSessions`, `importOfANioShapedFileHoldsTheSamePeaksAndMergesEveryBatchInTheSameStepsAtTenTimesTheSessions` (IT; pages, steps and held amounts equal at 30 and 300 sessions) |
 | Multi-process 10: SQLite contention | Backbone (one writer, fenced; chunked jobs). | BB-A1, `uploadDoesNotDelaySends` |
 | Multi-process 13: agent effects invisible to the app | Everything the agent learns is committed (keys, decrypted events, verification requests, outbox) and published by the cross-process watcher (backbone 2.5). | `agentOnlyKeyVerificationAndReplyVisibleInAppWithoutRestart` (ST) |
 | Multi-process 12: one undecodable stored value | Open enums, raw bytes, per-row codec version; `corruptRow` isolates one row. | `unknownAlgorithmAndCodecVersionIsolatedPerRow` (ET) |
@@ -4261,7 +4261,7 @@ decisions). Every EI test states its level in its documentation comment.
 | Identity operations | tuwunel UIA and MSC3967 | | `checker.py` | | `identityResetConvergesAfterKillAtEveryStep` |
 | Attachments | nio `encrypt_attachment`/`decrypt_attachment` | | | | `attachmentsInteropBothDirections`, `tamperedAttachmentNeverExposed` |
 | History sharing | tuwunel media and to-device | Megolm export | `bundle_driver.py` | | `inviteeGetsSharedHistoryOnly` |
-| Key export | nio `export_keys`/`import_keys` | | | | `export100kSessionsImportIntoFabricAndNio` |
+| Key export | nio `export_keys`/`import_keys` | | | | `keyExportsCrossBetweenFabricAndNioAndEachSideDecryptsTheSameMessages` |
 | Credentials, refresh, soft logout | tuwunel rotation, grace, revocation, TTLs (T3) | | | | `concurrent401sProduceExactlyOneRefresh`, `softLogoutReauthKeepsDeviceKeysAndHistory` |
 | Login, OAuth, UIA | tuwunel password, registration token, native OIDC (reserved-port mode, test browser), UIA | | | | `oauthLoginWithClockSkewAndDuplicateCallback`, `crossSigningResetKilledAfterUia401ResumesToCompletion` |
 | Keychain custody, binding | none possible (OS behaviour) | | | | Keychain double in AT; opt-in keychain suite against the login keychain with `app.fabric.test.<uuid>` services, deleted on teardown, whose writes run in the signed bundle launched through LaunchServices (`open -n -W build/Fabric.app --args --self-test keychain <case>`), never from a shell-launched test process (K13); PN-P5 and `headlessRoleUpdatesAppKeychainItemSilently` in wave 0 (PLAN W0.7) |
