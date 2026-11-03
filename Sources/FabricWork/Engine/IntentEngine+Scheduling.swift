@@ -18,7 +18,9 @@ extension IntentEngine {
         let snapshot: EngineSnapshot
         do {
             snapshot = try await readers.read { snapshot throws(StoreFailure) in
-                try EngineSnapshotReader.read(waitingFor: waited, kinds: kinds, in: snapshot, census: census)
+                try EngineSnapshotReader.read(
+                    LiveRowBuffer(reading: snapshot, census: census), waitingFor: waited, kinds: kinds, in: snapshot,
+                    census: census)
             }.value
         } catch {
             Log.intents.error("intent engine could not read the store: \(String(describing: error), privacy: .public)")

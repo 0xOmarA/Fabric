@@ -264,8 +264,9 @@ enum EngineExit: Sendable {
 
 /// What the loop learns from one snapshot.
 struct EngineSnapshot: Sendable {
-    /// Every live row (pending, awaiting, parked, failed) in start order (`StartOrdering`).
-    let headers: [IntentHeader]
+    /// Every live row (pending, awaiting, parked, failed) in start order (`StartOrdering`), in the buffer the query
+    /// read them into, counted in `work.engineSnapshotRows` (`LiveRowBuffer`).
+    let headers: LiveRows
     /// Every dependency row.
     let dependencies: [DependencyRow]
     /// Every watch row.
@@ -278,23 +279,19 @@ struct EngineSnapshot: Sendable {
     let holding: SnapshotHolding
 }
 
-/// One scheduling snapshot as the engine's census counts it (backbone 6.4, 9.1): one live `work.engineSnapshots` and its
-/// live rows in `work.engineSnapshotRows` (a count of rows, not bytes), from the read that made it until its last copy
-/// goes. A reconcile holds one snapshot and drops it before the next, so the rows meter peaks at one snapshot's rows
-/// (plus the waited-for headers `WaitedHeaders` keeps beside it) and both read zero between reconciles; a snapshot
-/// kept past its reconcile shows as an exact count instead of a footprint reading. Copies the scheduling makes of the
-/// rows are not seen here: `StartOrdering` is shown to reorder them in place by counting its reads and writes.
+/// One scheduling snapshot as the engine's census counts it (backbone 6.4, 9.1): one live `work.engineSnapshots` from the
+/// read that made it until its last copy goes; its rows count in `work.engineSnapshotRows` (a count of rows, not bytes)
+/// for as long as their buffer lives (`LiveRowBuffer`, `LiveRows`). A reconcile holds one snapshot and drops it before
+/// the next, and its rows stay in the one buffer the query read them into, so the rows meter peaks at one snapshot's
+/// rows (plus the waited-for headers `WaitedHeaders` keeps beside it) and both read zero between reconciles; a snapshot
+/// kept past its reconcile or a second buffer of its rows shows as an exact count instead of a footprint reading.
 final class SnapshotHolding: Sendable {
     /// The snapshot's place in `work.engineSnapshots`.
     private let live: LiveToken
-    /// The snapshot's rows in `work.engineSnapshotRows`.
-    private let rows: HeldAmount
 
-    /// Counts one snapshot of `count` live rows in `census` until this holding goes.
-    init(rows count: Int, census: ResourceCensus) {
+    /// Counts one snapshot in `census` until this holding goes.
+    init(census: ResourceCensus) {
         live = census.counter(CensusName("work.engineSnapshots")).token()
-        rows = HeldAmount(in: census.heldBytes(CensusName("work.engineSnapshotRows")))
-        rows.holds(count)
     }
 }
 

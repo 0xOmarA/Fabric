@@ -5,17 +5,18 @@ internal import FabricStore
 /// changes of commits (DC 5.2, 5.4).
 enum EngineSnapshotReader {
     /// Live rows in start order (`StartOrdering`), dependencies, watches, and the stored state of waited-for
-    /// intents that are not live. The rows are put in start order where they were read, and the live identifiers are
+    /// intents that are not live. `rows` holds the live rows as the store's query returned them (a `LiveRowBuffer`; a
+    /// test wraps one in a collection that counts its reads); they are put in start order where they are and become the
+    /// snapshot's rows in the same buffer, and, being consumed, admit no implicit copy here. The live identifiers are
     /// collected only when a handle waits: a reconcile runs after every batch of commits, and with thousands of live
-    /// intents each extra copy of the rows was a block of hundreds of kilobytes (backbone 9.1). The snapshot counts in
-    /// `census` for as long as it lives (`SnapshotHolding`).
-    static func read(
-        waitingFor waited: Set<IntentID>, kinds: IntentKindRegistry, in snapshot: borrowing ReadTransaction,
-        census: ResourceCensus
+    /// intents each extra copy of the rows was a block of hundreds of kilobytes (backbone 9.1). The snapshot counts in `census` for as long as it lives (`SnapshotHolding`),
+    /// its rows for as long as their buffer does.
+    static func read<Rows: LiveRowCollection>(
+        _ rows: consuming Rows, waitingFor waited: Set<IntentID>, kinds: IntentKindRegistry,
+        in snapshot: borrowing ReadTransaction, census: ResourceCensus
     ) throws(StoreFailure) -> EngineSnapshot {
-        var headers = try snapshot.query(IntentHeaderQuery.live, NoBindings())
-        try StartOrdering.apply(to: &headers, kinds: kinds, in: snapshot)
-        let notLive = waited.isEmpty ? waited : waited.subtracting(headers.lazy.map(\.id))
+        try StartOrdering.apply(to: &rows, kinds: kinds, in: snapshot)
+        let notLive = waited.isEmpty ? waited : waited.subtracting(rows.lazy.map(\.id))
         let settled = try notLive.map { id throws(StoreFailure) -> (IntentID, SettledWait) in
             switch try IntentRecords.header(of: id, in: snapshot) {
             case .found(let header):
@@ -28,9 +29,9 @@ enum EngineSnapshotReader {
         let dependencies = try snapshot.query(DependencyAllQuery.all, NoBindings())
         let watches = try snapshot.query(WatchAllQuery.all, NoBindings())
         return EngineSnapshot(
-            headers: headers, dependencies: dependencies, watches: watches,
+            headers: rows.frozen(), dependencies: dependencies, watches: watches,
             settledWaits: Dictionary(settled, uniquingKeysWith: { first, _ in first }), statementSteps: snapshot.statementSteps,
-            holding: SnapshotHolding(rows: headers.count, census: census))
+            holding: SnapshotHolding(census: census))
     }
 
     /// The intents whose watches the changes can satisfy: same input kind at a covering scope (the account
@@ -70,8 +71,9 @@ enum EngineSnapshotReader {
 /// another; a kind with `.creation` order costs nothing. The rows are reordered in place, by swaps along the positions
 /// and ranks of a ranking kind's rows: a reconcile follows every batch of commits, and copying the live rows to reorder
 /// them made a block of hundreds of kilobytes each time (backbone 9.1). The ordering works on any mutable collection of
-/// rows, so a test hands it one that counts its reads, writes and swaps: a copy of a row has to read it, and the ordering
-/// reads each row a fixed number of times, writes none and only swaps.
+/// rows, so a test hands it one that counts its reads, writes and swaps around the production `LiveRowBuffer`: a copy of
+/// the rows one at a time has to read each, and a copy of their buffer shows in the census; the ordering reads each row a
+/// fixed number of times, writes none and only swaps.
 enum StartOrdering {
     /// Reorders `headers` (creation order): every ranking kind's intents within their own places, those the ranking
     /// leaves out first in creation order, then the ranked ones in rank order. It reads every row once to list the

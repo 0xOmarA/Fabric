@@ -174,9 +174,10 @@ struct IntentEngineWorkTests {
     /// first and one per credential renewal) and holds one at a time: the rows its snapshots hold peak at exactly the
     /// live rows of one snapshot, and once it is quiescent between reconciles no snapshot and no row is held, at either
     /// size. A snapshot kept past its reconcile would leave one live with its rows and double the peak, and so would a
-    /// reconcile that kept every live header for its waits (none waits here); with
-    /// `reconcileKeepsBesideItsSnapshotOnlyTheHeadersHandlesWaitFor` and `StartOrderingInPlaceTests`, this replaces a
-    /// footprint reading of the same properties with exact counts (docs/TESTING.md rule 3).
+    /// reconcile that kept every live header for its waits (none waits here) or a second buffer of a snapshot's rows
+    /// (`LiveRowBuffer` counts each); with `reconcileKeepsBesideItsSnapshotOnlyTheHeadersHandlesWaitFor` and
+    /// `SnapshotRowBufferTests`, this replaces a footprint reading of the same properties with exact counts
+    /// (docs/TESTING.md rule 3).
     @Test func reconcileHoldsOneSnapshotOfRowsAtTwoHundredAndTwoThousandIntents() async throws {
         // Arrange
         var held: [Int: SnapshotCensusReading] = [:]
