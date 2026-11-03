@@ -4,11 +4,11 @@ package import FabricStore
 internal import FabricProtocol
 internal import os
 
-/// The production `BackupProgressWaiting`: re-reads the backup jobs' rows, or this device's key publication, on a
+/// The production `BackupProgressWaiting`: re-reads the backup jobs' rows, or this device's key upload, on a
 /// reader snapshot after every commit the owner's change feed publishes, and returns once the condition holds (EI 1.27,
-/// 1.12; the jobs and `e2ee.uploadKeys` commit through the same writer, so each chunk and the upload's record is a
-/// wakeup). The wait for a winner's backup key re-reads the synced `m.megolm_backup.v1` after every commit that changed
-/// account data, bounded on the continuous clock.
+/// 1.12; the jobs and `e2ee.uploadKeys` commit through the same writer, so each chunk and the upload's record or end
+/// is a wakeup). The wait for a winner's backup key re-reads the synced `m.megolm_backup.v1` after every commit that
+/// changed account data, bounded on the continuous clock.
 ///
 /// Only a changed copy ends that wait early: sync commits other account data (`m.direct`, room tags, a re-upsert of
 /// the same document) all the time, and a pause each such commit cut short would spend the operation's reads in a few
@@ -60,13 +60,14 @@ package struct BackupRowWaiter: BackupProgressWaiting {
         }
     }
 
-    /// Returns once this device's keys are published, or the store holds no Olm account. `e2ee.uploadKeys` records the
-    /// publication through the same writer, so its commit is a wakeup.
-    package func awaitDeviceKeysPublished() async {
+    /// Returns once this device's keys are published, no live `e2ee.uploadKeys` intent is left to publish them, or the
+    /// store holds no Olm account. The upload's record and its end commit through the same writer, so each is a
+    /// wakeup.
+    package func awaitDeviceKeyUpload() async {
         await wait { snapshot throws(StoreFailure) in
-            switch try OlmAccountStore.deviceKeysState(in: snapshot) {
-            case .found(.published), .confirmedAbsent: true
-            case .found(.unpublished), .found(.uploading): false
+            switch try DeviceKeysUpload.standing(in: snapshot) {
+            case .published, .stalled, .noAccount: true
+            case .inFlight: false
             }
         }
     }

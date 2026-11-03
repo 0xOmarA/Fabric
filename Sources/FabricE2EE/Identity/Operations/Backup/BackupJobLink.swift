@@ -46,7 +46,7 @@ package struct AdoptedBackupVersion: Sendable, Equatable {
 /// await progress.awaitRestore(of: old)                        // every restore_progress row of the version is done or failed
 /// await progress.awaitUploadDrained()                         // no stored session is waiting for upload
 /// await progress.awaitSyncedBackupKeyChange(within: .seconds(2))   // sync stored another m.megolm_backup.v1, or 2 s passed
-/// await progress.awaitDeviceKeysPublished()                   // e2ee.uploadKeys recorded the device keys published
+/// await progress.awaitDeviceKeyUpload()                       // the device keys are published, or no upload is left
 /// ```
 package protocol BackupProgressWaiting: Sendable {
     /// Returns once the full restore of `version` has no room left to fetch.
@@ -57,10 +57,11 @@ package protocol BackupProgressWaiting: Sendable {
     /// once `bound` passed: the pause between two reads of the document while a concurrent winner's key is awaited
     /// (EI 1.27 "Creating a version"). The bound keeps the reads going when sync is not running.
     func awaitSyncedBackupKeyChange(within bound: Duration) async
-    /// Returns once `olm_account.device_keys_state` is `published` (the server confirmed the upload that carried this
-    /// device's keys), or the store holds no Olm account, which the waiting step then reports: a device whose keys
-    /// the server does not hold cannot be signed (EI 1.12).
-    func awaitDeviceKeysPublished() async
+    /// Returns once no upload of this device's keys is in flight: `olm_account.device_keys_state` is `published` (the
+    /// server confirmed the upload that carried them), no live `e2ee.uploadKeys` intent is left to publish them (it
+    /// failed for good), or the store holds no Olm account. The waiting step then signs, or ends the operation: a
+    /// device whose keys the server does not hold cannot be signed (EI 1.12).
+    func awaitDeviceKeyUpload() async
 }
 
 /// The restore and upload state as the jobs' rows show it, read on one snapshot.

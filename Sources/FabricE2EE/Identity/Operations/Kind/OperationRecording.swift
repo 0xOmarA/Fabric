@@ -92,18 +92,18 @@ struct OperationRecording {
         return try OperationChecks(context: context).decide(kind, results: progress.results, keys: keys, payload, in: &txn)
     }
 
-    /// A refused signature of this device. While its keys are not published the server may simply not hold them yet
-    /// (an upload in flight, or a signature an earlier build sent before they were published), so the refusal is a
-    /// wait: the phase waits for the publication and plans the signature again (EI 1.12). A refusal of a device whose
-    /// keys the server confirmed ends the operation.
+    /// A refused signature of this device. While a live upload may still publish its keys the server may simply not
+    /// hold them yet (a signature an earlier build sent before they were published), so the refusal is a wait: the
+    /// phase waits for the upload and plans the signature again (EI 1.12). A refusal of a device whose keys the server
+    /// confirmed, or whose keys no upload is left to publish, ends the operation.
     private func refused(_ payload: IdentityOperationPayload, in txn: inout WriteTransaction) throws(StoreFailure)
         -> StepResult<IdentityOperationStep, IdentityOperationPayload>
     {
-        switch try OlmAccountStore.deviceKeysState(in: txn) {
-        case .found(.unpublished), .found(.uploading):
+        switch try DeviceKeysUpload.standing(in: txn) {
+        case .inFlight:
             Log.identity.notice("this device's signature was refused while its device keys are unpublished; it waits for them")
             return .next(.drain, payload.at(.waiting))
-        case .found(.published), .confirmedAbsent:
+        case .published, .stalled, .noAccount:
             Log.identity.notice("this device's signature by the self-signing key was refused")
             return try OperationFlow(context: context).end(payload, .deviceSignatureNotVisible, in: &txn)
         }

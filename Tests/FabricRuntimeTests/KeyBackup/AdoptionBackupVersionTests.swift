@@ -209,5 +209,5 @@ struct UnusedBackupProgress: BackupProgressWaiting {
     /// Returns at once.
     func awaitSyncedBackupKeyChange(within bound: Duration) async {}
     /// Returns at once.
-    func awaitDeviceKeysPublished() async {}
+    func awaitDeviceKeyUpload() async {}
 }

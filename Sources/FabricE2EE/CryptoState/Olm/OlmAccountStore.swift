@@ -53,10 +53,12 @@ package enum OlmAccountStore {
     }
 
     /// Records how far the signed device keys got towards the server; the account must exist, so a store
-    /// without one fails instead of silently recording nothing.
+    /// without one fails instead of silently recording nothing. The state is a trust input: the silent cross-signing
+    /// bootstrap starts only once it is `published` (EI 1.12), so `CrossSigningReadinessLoop`, which reads after
+    /// trust commits, wakes on the commit that records the publication.
     package static func setDeviceKeysState(_ state: Publication, in txn: inout WriteTransaction) throws(StoreFailure) {
         _ = try counter(in: txn)
-        try txn.execute(DeviceKeysStateUpdate.set, state, effect: .bookkeeping)
+        try txn.execute(DeviceKeysStateUpdate.set, state, effect: .changes([.trust: [.account]]))
     }
 
     /// Reserves `count` fresh key IDs and advances the custody watermark: the IDs exist only for keys this

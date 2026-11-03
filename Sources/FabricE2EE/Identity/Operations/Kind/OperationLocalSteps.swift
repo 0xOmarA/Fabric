@@ -116,8 +116,9 @@ struct OperationLocalSteps {
 
     /// Signs this device with the self-signing key the operation generated or adopted; without one there is
     /// nothing to sign. The signature is never planned before the server confirmed this device's keys (EI 1.12:
-    /// `deviceKeysPublished` comes first): a server that holds no keys for the device refuses it, so until then the
-    /// phase waits (`drain`, woken by the upload's record) and is planned again once they are published.
+    /// `deviceKeysPublished` comes first): a server that holds no keys for the device refuses it, so while a live
+    /// upload may still publish them the phase waits (`drain`, woken by the upload's record or end) and is planned
+    /// again; when none can, it ends `deviceSignatureNotVisible` without a request, so its lane moves on.
     private func signDevice(_ payload: IdentityOperationPayload, in txn: inout WriteTransaction) throws(StoreFailure)
         -> StepResult<IdentityOperationStep, IdentityOperationPayload>
     {
@@ -131,12 +132,20 @@ struct OperationLocalSteps {
             }
             seed = held.material
         }
-        guard case .found(let account) = try OlmAccountStore.account(in: txn) else {
-            return .failed(.localFault)
-        }
-        guard case .published = account.deviceKeysState else {
+        switch try DeviceKeysUpload.standing(in: txn) {
+        case .published:
+            break
+        case .inFlight:
             Log.identity.info("this device's signature waits until its device keys are published")
             return .next(.drain, payload.at(.waiting))
+        case .stalled:
+            Log.identity.notice("this device's keys are unpublished and no upload is live; its signature is not sent")
+            return try OperationFlow(context: context).end(payload, .deviceSignatureNotVisible, in: &txn)
+        case .noAccount:
+            return .failed(.localFault)
+        }
+        guard case .found(let account) = try OlmAccountStore.account(in: txn) else {
+            return .failed(.localFault)
         }
         guard let signature = try? IdentitySigning.deviceSignature(of: context.device, deviceKeys: account.deviceKeys, selfSigning: seed) else {
             return .failed(.localFault)
@@ -195,7 +204,7 @@ struct OperationLocalSteps {
 
     /// After the readiness wait: on once the rows show the condition, otherwise wait again; after the pause of
     /// `enableBackup`'s step 6, its check reads `m.megolm_backup.v1` again; the device signature is planned again once
-    /// this device's keys are published.
+    /// no upload of this device's keys is in flight (published, or none left to publish them, which the plan ends).
     private func drain(_ payload: IdentityOperationPayload, in txn: inout WriteTransaction) throws(StoreFailure)
         -> StepResult<IdentityOperationStep, IdentityOperationPayload>
     {
@@ -204,10 +213,10 @@ struct OperationLocalSteps {
         }
         switch step.phase {
         case .signDevice:
-            switch try OlmAccountStore.deviceKeysState(in: txn) {
-            case .found(.unpublished), .found(.uploading):
+            switch try DeviceKeysUpload.standing(in: txn) {
+            case .inFlight:
                 return .next(.drain, payload)
-            case .found(.published), .confirmedAbsent:
+            case .published, .stalled, .noAccount:
                 return .next(.plan, payload.entering(payload.position))
             }
         case .awaitRestore:

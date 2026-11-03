@@ -133,8 +133,8 @@ package struct IdentityOperationsKind: IntentKind {
     }
 
     /// `drain` waits on the backup jobs' rows (EI 1.27 `resetBackup` steps 1 and 3), pauses before `enableBackup`
-    /// reads `m.megolm_backup.v1` again for a concurrent winner's key (step 6), or waits until this device's keys are
-    /// published before its signature is planned (EI 1.12).
+    /// reads `m.megolm_backup.v1` again for a concurrent winner's key (step 6), or waits until no upload of this
+    /// device's keys is in flight before its signature is planned (EI 1.12).
     package func awaitReadiness(for step: IdentityOperationStep, _ payload: IdentityOperationPayload) async {
         guard case .drain = step, case .main(let index) = payload.position else {
             return
@@ -153,7 +153,7 @@ package struct IdentityOperationsKind: IntentKind {
         case .check(.winnerKey):
             await context.progress.awaitSyncedBackupKeyChange(within: context.winnerKeyWait.pause)
         case .signDevice:
-            await context.progress.awaitDeviceKeysPublished()
+            await context.progress.awaitDeviceKeyUpload()
         case .prepareIdentity, .prepareSecretStorage, .prepareBackup, .publishIdentity, .check, .patches, .signBackup, .createBackup,
             .deleteBackup, .adoptBackup, .finish:
             return
