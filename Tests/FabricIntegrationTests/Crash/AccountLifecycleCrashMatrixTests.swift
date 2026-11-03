@@ -363,7 +363,15 @@ struct SalvageRound: Sendable {
             }
         let next = try await mac.incarnation { life -> SalvageEnd in
             let app = try await life.launch(.app)
-            try await app.settle()
+            try await app.settle {
+                let progress = try await app.owner(of: account).readers.read { snapshot throws(StoreFailure) in
+                    try RetiredSalvageRecords.progress(of: old.account, in: snapshot)
+                }.value
+                if case .finished = progress {
+                    return true
+                }
+                return false
+            }
             let owner = try await app.owner(of: account)
             return try await owner.readers.read { snapshot throws(StoreFailure) in
                 let progress = try RetiredSalvageRecords.progress(of: old.account, in: snapshot)
@@ -525,10 +533,13 @@ struct CarryRound: Sendable {
             guard let newDevice = try await app.registry.accounts().first(where: { $0.replaces == .replacing(guest.key) }) else {
                 throw LifecycleFailure.noRow(guest.key)
             }
-            let carried = try await app.owner(of: newDevice.key).readers.read { snapshot throws(StoreFailure) in
-                try snapshot.query(CarriedSourcesQuery.all, NoBindings())
-            }.value
-            return try carried.map { try AccountKey($0) }
+            let read = { () async throws -> [String] in
+                try await app.owner(of: newDevice.key).readers.read { snapshot throws(StoreFailure) in
+                    try snapshot.query(CarriedSourcesQuery.all, NoBindings())
+                }.value
+            }
+            try await app.settle { try await !read().isEmpty }
+            return try await read().map { try AccountKey($0) }
         }
         let carried = try next.outcome.get()
         return CarryRound(
@@ -1082,6 +1093,10 @@ struct UpgradeRound: Sendable {
         let newDevice = rows.first { $0.replaces == .replacing(guest.key) && $0.stage == .active }
         var salvage: SalvageReading?
         if let newDevice {
+            try await app.settle {
+                let reading = try await Self.salvage(of: guest.key, into: newDevice.key, in: app)
+                return reading.done && !reading.carried.isEmpty
+            }
             salvage = try await Self.salvage(of: guest.key, into: newDevice.key, in: app)
         }
         return RelaunchReading(
