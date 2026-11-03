@@ -16,6 +16,7 @@ from clock import VirtualClock
 from fault_proxy import Catalog, Listener, ProxyHost
 
 SYNC = "/_matrix/client/v3/sync"
+PRESENCE = "/_matrix/client/v3/presence/@alice:x/status"
 
 
 class ScriptedWall:
@@ -42,7 +43,7 @@ class ScriptedServer:
 
     async def forward(self, request, context, body, target, strip_ranges=False, query=None):
         answer = asyncio.get_running_loop().create_future()
-        self.asks.append(dict(query))
+        self.asks.append(dict(query) if query is not None else {"forwarded": f"{context.method} {context.path}"})
         self._answers.append(answer)
         self.listener.changes.notify()
         try:
@@ -280,6 +281,121 @@ class VirtualLongPollTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(json.loads(payload), whole)
         self.assertEqual(self.server.asks, [{"since": "s1", "timeout": "0", "filter": "f"}])
 
+    async def test_catch_up_answer_missing_a_timeline_power_level_under_fabrics_live_filter_is_asked_again(self):
+        # Arrange
+        query = {"since": "s1", "timeout": "0", "filter": LIVE_FILTER}
+        context = types.SimpleNamespace(method="GET", path=SYNC, query=query, token="t")
+        torn = json.dumps(power_levels_answer(next_batch="s2", state_after={})).encode()
+        whole = power_levels_answer(next_batch="s3", state_after={"events": [POWER_LEVELS]})
+        settled = asyncio.ensure_future(
+            self.listener._untorn(None, context, b"", "http://127.0.0.1:9" + SYNC, 200, {}, torn))
+
+        # Act
+        await self.asked_unless_answered(1, settled)
+        self.answer_if_asked(0, whole)
+        _, _, payload = await settled
+
+        # Assert
+        self.assertEqual(json.loads(payload), whole)
+        self.assertEqual(self.server.asks, [query])
+
+    async def test_catch_up_answer_missing_a_timeline_power_level_under_a_filter_id_goes_to_the_client(self):
+        # Arrange
+        query = {"since": "s1", "timeout": "0", "filter": "f"}
+        context = types.SimpleNamespace(method="GET", path=SYNC, query=query, token="t")
+        answer = power_levels_answer(next_batch="s2", state_after={})
+
+        # Act
+        _, _, payload = await self.listener._untorn(
+            None, context, b"", "http://127.0.0.1:9" + SYNC, 200, {}, json.dumps(answer).encode())
+
+        # Assert
+        self.assertEqual(json.loads(payload), answer)
+        self.assertEqual(self.server.asks, [])
+
+    def sync_context(self, query):
+        return types.SimpleNamespace(method="GET", path=SYNC, query=query, token="t")
+
+    def presence_put(self, presence):
+        """``PUT /presence/{userId}/status`` choosing ``presence`` through the listener, as Fabric's command does."""
+        context = types.SimpleNamespace(method="PUT", path=PRESENCE, query={}, token="t")
+        body = json.dumps({"presence": presence, "status_msg": "In a meeting"}).encode()
+        return asyncio.ensure_future(self.listener._ask_upstream(None, context, body, "http://127.0.0.1:9" + PRESENCE, None))
+
+    async def test_asks_after_the_user_chose_away_carry_the_choice_and_not_the_long_polls_online(self):
+        # Arrange
+        query = {"since": "s1", "timeout": "30000", "set_presence": "online"}
+        poll = asyncio.ensure_future(
+            self.listener._ask_upstream(None, self.sync_context(query), b"", "http://127.0.0.1:9" + SYNC, 30_000))
+        await self.server.asked(1)
+        chosen = self.presence_put("unavailable")
+        await self.server.asked(2)
+        self.server.answer(1, {})
+        await chosen
+
+        # Act
+        self.server.answer(0, {"next_batch": "s2"})
+        await self.asked_unless_answered(3, poll)
+        await self.parked()
+        self.listener.clock.advance(30)
+        await self.asked_unless_answered(4, poll)
+        self.answer_if_asked(3, {"next_batch": "s3"})
+        await poll
+
+        # Assert
+        self.assertEqual(self.server.asks, [
+            {"since": "s1", "timeout": "90000", "set_presence": "online"},
+            {"forwarded": "PUT " + PRESENCE},
+            {"since": "s2", "timeout": "90000", "set_presence": "unavailable", "cancelled": True},
+            {"since": "s1", "timeout": "0", "set_presence": "unavailable"},
+        ])
+
+    async def test_torn_answer_asked_again_after_the_user_chose_away_carries_the_choice(self):
+        # Arrange
+        query = {"since": "s1", "timeout": "0"}
+        catch_up = asyncio.ensure_future(
+            self.listener._ask_upstream(None, self.sync_context(query), b"", "http://127.0.0.1:9" + SYNC, None))
+        await self.server.asked(1)
+        chosen = self.presence_put("unavailable")
+        await self.server.asked(2)
+        self.server.answer(1, {})
+        await chosen
+
+        # Act
+        self.server.answer(0, torn_unban(next_batch="s2"))
+        await self.asked_unless_answered(3, catch_up)
+        self.answer_if_asked(2, untorn_unban(next_batch="s3"))
+        await catch_up
+
+        # Assert
+        self.assertEqual(self.server.asks[2], {"since": "s1", "timeout": "0", "set_presence": "unavailable"})
+
+    async def test_choice_the_server_refused_is_not_carried_by_later_asks(self):
+        # Arrange
+        query = {"since": "s1", "timeout": "30000", "set_presence": "online"}
+        poll = asyncio.ensure_future(
+            self.listener._ask_upstream(None, self.sync_context(query), b"", "http://127.0.0.1:9" + SYNC, 30_000))
+        await self.server.asked(1)
+        refused = self.presence_put("unavailable")
+        await self.server.asked(2)
+        self.server.answer(1, {"errcode": "M_FORBIDDEN"}, status=403)
+        await refused
+
+        # Act
+        self.server.answer(0, {"next_batch": "s2"})
+        await self.asked_unless_answered(3, poll)
+        await self.parked()
+        self.listener.clock.advance(30)
+        await self.asked_unless_answered(4, poll)
+        self.answer_if_asked(3, {"next_batch": "s3"})
+        await poll
+
+        # Assert
+        self.assertEqual(self.server.asks[2:], [
+            {"since": "s2", "timeout": "90000", "set_presence": "online", "cancelled": True},
+            {"since": "s1", "timeout": "0", "set_presence": "online"},
+        ])
+
     async def test_server_answering_torn_every_time_is_asked_a_bounded_number_of_times(self):
         # Arrange
         poll = self.poll()
@@ -408,6 +524,37 @@ class TornAnswerTests(unittest.TestCase):
         # Assert
         self.assertFalse(verdict)
 
+    def test_power_level_left_out_of_state_after_under_a_filter_keeping_every_type_is_torn(self):
+        # Arrange
+        answer = power_levels_answer(next_batch="s2", state_after={"events": []})
+
+        # Act
+        verdict = longpoll.torn(answer, every_state_type=True)
+
+        # Assert
+        self.assertTrue(verdict)
+
+    def test_canonical_alias_under_an_empty_state_after_object_of_a_filter_keeping_every_type_is_torn(self):
+        # Arrange
+        alias = {"type": "m.room.canonical_alias", "state_key": "", "event_id": "$alias", "content": {"alias": "#a:x"}}
+        answer = {"next_batch": "s2", "rooms": {"join": {"!r:x": {"timeline": {"events": [alias]}, "state_after": {}}}}}
+
+        # Act
+        verdict = longpoll.torn(answer, every_state_type=True)
+
+        # Assert
+        self.assertTrue(verdict)
+
+    def test_power_level_in_state_after_under_a_filter_keeping_every_type_is_whole(self):
+        # Arrange
+        answer = power_levels_answer(next_batch="s2", state_after={"events": [POWER_LEVELS]})
+
+        # Act
+        verdict = longpoll.torn(answer, every_state_type=True)
+
+        # Assert
+        self.assertFalse(verdict)
+
     def test_answer_without_state_after_is_whole(self):
         # Arrange
         answer = {"next_batch": "s2", "rooms": {"join": {"!r:x": {
@@ -432,6 +579,95 @@ class TornAnswerTests(unittest.TestCase):
 
         # Assert
         self.assertFalse(verdict)
+
+
+class PresenceQueryTests(unittest.TestCase):
+    def test_ask_carries_a_choice_other_than_the_clients_set_presence(self):
+        # Arrange
+        client = {"since": "s1", "timeout": "30000", "set_presence": "online"}
+
+        # Act
+        asked = longpoll.upstream_query(client, "s2", 90000, "unavailable")
+
+        # Assert
+        self.assertEqual(asked, {"set_presence": "unavailable", "since": "s2", "timeout": "90000"})
+
+    def test_ask_of_a_client_without_set_presence_keeps_its_query_while_the_choice_is_online(self):
+        # Arrange
+        client = {"since": "s1", "timeout": "30000"}
+
+        # Act
+        asked = longpoll.upstream_query(client, "s1", 0, "online")
+
+        # Assert
+        self.assertEqual(asked, {"since": "s1", "timeout": "0"})
+
+
+class StateFilterTests(unittest.TestCase):
+    def test_fabrics_live_filter_keeps_every_state_type(self):
+        # Arrange
+        query = {"since": "s1", "timeout": "30000", "filter": LIVE_FILTER}
+
+        # Act
+        verdict = longpoll.keeps_every_state_type(query)
+
+        # Assert
+        self.assertTrue(verdict)
+
+    def test_request_without_a_filter_keeps_every_state_type(self):
+        # Arrange
+        query = {"since": "s1"}
+
+        # Act
+        verdict = longpoll.keeps_every_state_type(query)
+
+        # Assert
+        self.assertTrue(verdict)
+
+    def test_filter_listing_state_types_does_not_keep_every_type(self):
+        # Arrange
+        query = {"filter": json.dumps({"room": {"state": {"types": ["m.room.name"], "lazy_load_members": True}}})}
+
+        # Act
+        verdict = longpoll.keeps_every_state_type(query)
+
+        # Assert
+        self.assertFalse(verdict)
+
+    def test_filter_excluding_a_sender_does_not_keep_every_type(self):
+        # Arrange
+        query = {"filter": json.dumps({"room": {"state": {"not_senders": ["@bot:x"]}}})}
+
+        # Act
+        verdict = longpoll.keeps_every_state_type(query)
+
+        # Assert
+        self.assertFalse(verdict)
+
+    def test_filter_id_does_not_keep_every_type(self):
+        # Arrange
+        query = {"filter": "0"}
+
+        # Act
+        verdict = longpoll.keeps_every_state_type(query)
+
+        # Assert
+        self.assertFalse(verdict)
+
+
+# Fabric's live filter of the app role, as ``SyncFilter.live(.app).text`` sends it inline.
+LIVE_FILTER = json.dumps({
+    "room": {"timeline": {"limit": 20}, "state": {"lazy_load_members": False}, "ephemeral": {}, "account_data": {}},
+    "presence": {}, "account_data": {},
+})
+# A room's power levels as a timeline event and as ``state_after`` lists it once the room's state is set.
+POWER_LEVELS = {"type": "m.room.power_levels", "state_key": "", "event_id": "$levels", "content": {"users": {"@bob:x": 50}}}
+
+
+def power_levels_answer(next_batch, state_after):
+    """An answer whose timeline raises a power level, with ``state_after`` as given."""
+    return {"next_batch": next_batch, "rooms": {"join": {"!r:x": {
+        "timeline": {"events": [POWER_LEVELS]}, "state_after": state_after}}}}
 
 
 def member_event(event_id, user, membership, replaces=None):

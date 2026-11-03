@@ -211,6 +211,9 @@ class Listener:
         # Stray requests answered 421 per ``METHOD path``; kept apart from the counters, which a test may reset.
         self.strays = {}
         self.previous = {}
+        # The presence each access token last set, as the server applied it (``longpoll.PresenceChoices``): the asks a
+        # listener makes after a ``/sync`` request began carry it instead of the request's own ``set_presence``.
+        self.presence = longpoll.PresenceChoices()
         # The handler tasks of the requests this listener handles now, cancelled when it closes.
         self.tasks = set()
         # An event set at thaw while the listener is frozen, ``None`` while it is not.
@@ -466,13 +469,13 @@ class Listener:
         long_poll = longpoll.timeout_of(context.method, context.path, context.query) if self.long_poll == "virtual" else None
         if emulated is not None:
             status, headers, payload = emulated
-        elif long_poll is not None and not routes:
-            entry.faults.append("virtual_long_poll")
-            status, headers, payload = await self._long_poll(request, context, body, target, long_poll)
-        else:
+        elif routes:
             status, headers, payload = await self._forward(request, context, body, target, strip_ranges=bool(range_faults))
-            if not routes and context.method == "GET" and longpoll.SYNC_PATH.search(context.path):
-                status, headers, payload = await self._untorn(request, context, body, target, status, headers, payload)
+        else:
+            if long_poll is not None:
+                entry.faults.append("virtual_long_poll")
+            status, headers, payload = await self._ask_upstream(
+                request, context, body, target, long_poll, strip_ranges=bool(range_faults))
         self.host.learn_tokens(self, context, status, payload)
         payload = self._rewrite(context, faults, headers, payload)
         for fault in range_faults:
@@ -509,6 +512,22 @@ class Listener:
         self.guests.observe(context, status, payload)
         return await self._write(request, entry, plan, status, headers, payload)
 
+    async def _ask_upstream(self, request, context, body, target, long_poll, strip_ranges=False):
+        """The upstream's answer to a request no rule routed elsewhere: a long poll of ``long_poll`` milliseconds
+        answered on the listener's clock (``_long_poll``), any other request forwarded, and a ``/sync`` answer that is
+        torn asked again (``_untorn``). The presence the request sets is recorded as it goes to the server and taken
+        back if the server refuses it (``longpoll.PresenceChoices``), so the listener's later asks for this or an
+        older request carry it."""
+        presence = self.presence.began(context, body)
+        if long_poll is not None:
+            status, headers, payload = await self._long_poll(request, context, body, target, long_poll)
+        else:
+            status, headers, payload = await self._forward(request, context, body, target, strip_ranges=strip_ranges)
+            if context.method == "GET" and longpoll.SYNC_PATH.search(context.path):
+                status, headers, payload = await self._untorn(request, context, body, target, status, headers, payload)
+        self.presence.answered(presence, status)
+        return status, headers, payload
+
     async def _long_poll(self, request, context, body, target, timeout):
         """Answers a ``/sync`` long poll of ``timeout`` milliseconds on the listener's clock (``longpoll.py``): asks the
         server with a long upstream timeout, passes on an answer with news to the client's own ``since``, swallows an
@@ -523,7 +542,8 @@ class Listener:
         news_after_swallowing = False
         try:
             for _ in range(longpoll.EMPTY_ANSWER_LIMIT):
-                query = longpoll.upstream_query(context.query, asked, longpoll.UPSTREAM_TIMEOUT_MILLISECONDS)
+                query = longpoll.upstream_query(
+                    context.query, asked, longpoll.UPSTREAM_TIMEOUT_MILLISECONDS, self.presence.current(context))
                 ask = asyncio.ensure_future(self._forward(request, context, body, target, query=query))
                 try:
                     await asyncio.wait({timer, ask}, return_when=asyncio.FIRST_COMPLETED)
@@ -550,7 +570,7 @@ class Listener:
         finally:
             timer.cancel()
             await asyncio.gather(timer, return_exceptions=True)
-        query = longpoll.upstream_query(context.query, since, 0)
+        query = longpoll.upstream_query(context.query, since, 0, self.presence.current(context))
         status, headers, payload = await self._forward(request, context, body, target, query=query)
         status, headers, payload = await self._untorn(request, context, body, target, status, headers, payload)
         document = longpoll.document_of(status, payload)
@@ -563,11 +583,12 @@ class Listener:
         (``longpoll.torn``: built between the server's append of a state event and its update of the room's state),
         else the first of up to ``longpoll.TORN_ANSWER_LIMIT`` asks with the client's own query and ``timeout=0`` that
         is not torn, or the last of them."""
+        every_state_type = longpoll.keeps_every_state_type(context.query)
         for _ in range(longpoll.TORN_ANSWER_LIMIT):
             document = longpoll.document_of(status, payload)
-            if document is None or not longpoll.torn(document):
+            if document is None or not longpoll.torn(document, every_state_type):
                 break
-            query = longpoll.upstream_query(context.query, context.query.get("since"), 0)
+            query = longpoll.upstream_query(context.query, context.query.get("since"), 0, self.presence.current(context))
             status, headers, payload = await self._forward(request, context, body, target, query=query)
         return status, headers, payload
 

@@ -4927,10 +4927,21 @@ an answer built in between lists the new state event in its timeline while its
 replaced, or no change at all), and a client that follows MSC4222 keeps that
 state for good (seen 2026-11-03 for an unban, a ban and a kick under the load of
 many tenants, and for a guest's join on a server of the test's own). An answer is torn when a room's `state_after` lists, under the
-type and state key of the last state event of its timeline, another event, or,
-for an `m.room.member` event, none (a changed member is always in the delta; a
-type filter may leave other types out; tuwunel writes an empty `state_after` as
-`{}`, as it did for an unban the held-room scenario then waited on for good). Such an answer is asked again with the
+type and state key of the last state event of its timeline, another event, or
+none where the request's filter keeps that key: for an `m.room.member` event
+under every filter (a changed member is always in the delta), for any other type
+only when the request's inline filter keeps every state type (no `types`,
+`not_types`, `senders`, `not_senders`, `contains_url` or `limit` in its
+`room.state`, as Fabric's live filter), since a filter that restricts them, or
+an uploaded one the listener cannot read, may leave the key out (tuwunel writes
+an empty `state_after` as `{}`, as it did for an unban the held-room scenario
+then waited on for good; a raised power level or a new canonical alias left out
+of it would hold the room's older state the same way). Every ask the listener
+makes carries the presence the client's token chose last instead of the
+`set_presence` of the request it serves: tuwunel applies `set_presence` at
+every `/sync` it answers, a client's request only once, when it starts, so a
+re-ask of a long poll issued before the user chose away would make the user
+online again (`longpoll.PresenceChoices`). Such an answer is asked again with the
 client's own query and `timeout=0`, at most eight times, and the first answer
 that is not torn is passed on (CR-W13-86). A `rewrite` rule the test removes
 (`removeRule`, `clearRules`) rewrites no answer from then on, also not one of a

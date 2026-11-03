@@ -33,6 +33,11 @@ timeline has under some type and state key) is asked again with the client's own
 set, and the limit only stops a server that keeps answering torn (one whose state resolution rejected a timeline
 event) from being asked in a loop; its last answer then goes to the client as it is.
 
+**Presence.** Every ask carries the presence the client's token chose last (``PresenceChoices``), not the
+``set_presence`` of the request it serves: tuwunel applies ``set_presence`` at every ``/sync`` it answers, while a
+client's request applies it once, when it starts, so an ask that repeated a long poll's ``online`` after the user
+chose away would make the user online again. Until something else chooses, the latest choice is the request's own.
+
 So the number of ``/sync`` requests a client makes depends only on its own events and the test's advances: another
 tenant's activity on a shared server can neither end a long poll early nor change the token it returns. While it
 waits for the timeout the request is a sleeper on the listener's clock, so it counts as parked.
@@ -78,13 +83,88 @@ def timeout_of(method, path, query):
     return timeout if timeout > 0 else None
 
 
-def upstream_query(query, since, timeout_milliseconds):
-    """The query of an ask to the server: the client's, with ``since`` (dropped when ``None``) and ``timeout``."""
+def upstream_query(query, since, timeout_milliseconds, presence=None):
+    """The query of an ask to the server: the client's, with ``since`` (dropped when ``None``) and ``timeout``, and
+    with ``set_presence`` set to ``presence`` when that is given and differs from what the client's query sets
+    (``PresenceChoices.current``)."""
     asked = {key: value for key, value in query.items() if key not in ("since", "timeout")}
     if since is not None:
         asked["since"] = since
     asked["timeout"] = str(timeout_milliseconds)
+    if presence is not None and presence != query.get("set_presence", DEFAULT_PRESENCE):
+        asked["set_presence"] = presence
     return asked
+
+
+# The presence a ``/sync`` request without ``set_presence`` sets (spec: the client is marked online).
+DEFAULT_PRESENCE = "online"
+PRESENCE_PATH = re.compile(r"/_matrix/client/(r0|v3)/presence/[^/]+/status$")
+
+
+class PresenceChoices:
+    """The presence each access token last set at the server, so the listener's later asks do not set an older one.
+
+    A client's ``/sync`` sets its ``set_presence`` (``online`` when absent) once, when the request reaches the server;
+    tuwunel 1.9.3 applies it to the request's device at every ``/sync`` it answers (``maybe_ping_presence``, before it
+    waits). The listener asks the server more than once for one request (an empty answer swallowed, news from a later
+    token, the timeout, a torn answer), so an ask that repeated the request's own ``set_presence`` would undo a choice
+    the client made meanwhile: a ``PUT /presence/{userId}/status`` (the user chose away) or a later ``/sync`` with
+    another ``set_presence``. Each ask instead carries the token's latest choice, recorded when the request that makes
+    it reaches the listener (and taken back when the server refuses it), so a request nothing overtook asks exactly as
+    the client did and every ask sent after a choice arrived carries it.
+    """
+
+    def __init__(self):
+        self._by_token = {}
+
+    def began(self, context, body):
+        """Records the presence the request of ``context`` sets as it goes to the server: a ``GET /sync``'s
+        ``set_presence``, a ``PUT /presence/{userId}/status``'s ``presence``. Returns the ``PresenceChoice`` to hand to
+        ``answered``, ``None`` for a request that sets none."""
+        choice = _presence_set_by(context, body)
+        if choice is None:
+            return None
+        recorded = PresenceChoice(context.token, self._by_token.get(context.token), choice)
+        self._by_token[context.token] = choice
+        return recorded
+
+    def answered(self, recorded, status):
+        """Takes ``recorded`` back when the server refused its request (any status but 200) and nothing chose since."""
+        if recorded is None or status == 200 or self._by_token.get(recorded.token) != recorded.choice:
+            return
+        if recorded.previous is None:
+            del self._by_token[recorded.token]
+        else:
+            self._by_token[recorded.token] = recorded.previous
+
+    def current(self, context):
+        """The presence the token last set, ``None`` when it set none through this listener."""
+        return self._by_token.get(context.token)
+
+
+class PresenceChoice:
+    """One recorded choice: the token, the choice before it (``None``: none) and the choice."""
+
+    def __init__(self, token, previous, choice):
+        self.token = token
+        self.previous = previous
+        self.choice = choice
+
+
+def _presence_set_by(context, body):
+    if context.token is None:
+        return None
+    if context.method == "GET" and SYNC_PATH.search(context.path) is not None:
+        return context.query.get("set_presence", DEFAULT_PRESENCE)
+    if context.method != "PUT" or PRESENCE_PATH.search(context.path) is None:
+        return None
+    try:
+        document = json.loads(body)
+    except ValueError:
+        return None
+    if isinstance(document, dict) and isinstance(document.get("presence"), str):
+        return document["presence"]
+    return None
 
 
 def document_of(status, payload):
@@ -122,14 +202,18 @@ def has_news(document):
     return False
 
 
-def torn(document):
+def torn(document, every_state_type=False):
     """Whether a sync answer was built while the server had appended a state event but not yet set the room's state:
     some room of ``rooms.join`` or ``rooms.leave`` that carries ``state_after`` (MSC4222: the state at the end of the
     timeline, every state change since the client's token included) does not end where its timeline ends. For the
     last state event of the timeline under each type and state key, ``state_after`` lists another event under that key
-    (the state the timeline replaced), or, for an ``m.room.member`` event, lists none: every client filter the
-    listener serves keeps member events in the state, and a changed member is always in the delta (a type filter may
-    leave other types out, so their absence proves nothing)."""
+    (the state the timeline replaced), or lists none where the answer's filter keeps the key: an ``m.room.member``
+    event always (every client filter the listener serves keeps member events in the state, and a changed member is
+    always in the delta), any other type only when ``every_state_type`` says the client's state filter keeps every
+    type (``keeps_every_state_type``): a filter that restricts types or senders may leave the key out, so its absence
+    then proves nothing. tuwunel 1.9.3 answers in its window with the key left out as well as with the replaced
+    event, and with ``"state_after": {}``, for a power level, a canonical alias or a room's creation state as for a
+    member; a client that keeps every type would keep the older state for good."""
     rooms = document.get("rooms")
     if not isinstance(rooms, dict):
         return False
@@ -138,12 +222,12 @@ def torn(document):
         if not isinstance(entries, dict):
             continue
         for room in entries.values():
-            if isinstance(room, dict) and _room_is_torn(room):
+            if isinstance(room, dict) and _room_is_torn(room, every_state_type):
                 return True
     return False
 
 
-def _room_is_torn(room):
+def _room_is_torn(room, every_state_type):
     after = _state_after(room)
     if after is None:
         return False
@@ -159,9 +243,42 @@ def _room_is_torn(room):
         if key in after:
             if after[key] != event_id:
                 return True
-        elif key[0] == "m.room.member":
+        elif every_state_type or key[0] == "m.room.member":
             return True
     return False
+
+
+# The members of a room state filter that can leave a state event out of ``state_after`` (spec ``filter.yaml``,
+# ``StateFilter``): its types and senders, ``contains_url`` and ``limit``. ``lazy_load_members`` and
+# ``include_redundant_members`` concern member events only, which ``torn`` checks under every filter.
+STATE_FILTER_RESTRICTIONS = ("types", "not_types", "senders", "not_senders", "contains_url", "limit")
+
+
+def keeps_every_state_type(query):
+    """Whether the ``/sync`` request of ``query`` keeps every state event in ``state_after``: its ``filter`` is an
+    inline JSON filter (Fabric sends its filters inline, never uploaded) whose ``room.state`` has none of
+    ``STATE_FILTER_RESTRICTIONS``, an empty ``not_types`` and ``not_senders`` aside. A request without a filter keeps
+    every type too. A filter ID, or a filter the listener cannot read, may restrict anything: ``False``."""
+    text = query.get("filter")
+    if text is None:
+        return True
+    try:
+        document = json.loads(text)
+    except ValueError:
+        return False
+    if not isinstance(document, dict):
+        return False
+    room = document.get("room", {})
+    state = room.get("state", {}) if isinstance(room, dict) else None
+    if not isinstance(state, dict):
+        return False
+    for member in STATE_FILTER_RESTRICTIONS:
+        if member not in state:
+            continue
+        if member in ("not_types", "not_senders") and state[member] == []:
+            continue
+        return False
+    return True
 
 
 def _state_after(room):
