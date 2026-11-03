@@ -56,6 +56,9 @@ final class LifecycleMac: Sendable {
     let namespace: KeychainNamespace
     /// Every registry commit of every incarnation, judged as it happens.
     let ledger: RegistryLedger
+    /// Woken by every registry commit and every ownership change of every process: what a settle waits for while a step
+    /// runs outside the clock's tracked work.
+    let progress: WakeSignal
 
     /// A Mac with an empty data root whose server answers a guest's upgrade as `upgrade` says.
     init(upgrade: FabricTestServer.GuestUpgrade) throws {
@@ -75,7 +78,8 @@ final class LifecycleMac: Sendable {
             RequestPattern(.get, "/.well-known/matrix/client"), with: .response(.matrixError(status: 404, errcode: "M_NOT_FOUND", message: "none")))
         keychain = MemoryKeychain()
         namespace = KeychainNamespace.testRun("cr-life-\(UUID().uuidString.prefix(8))")
-        ledger = RegistryLedger(paths: paths)
+        progress = WakeSignal()
+        ledger = RegistryLedger(paths: paths, progress: progress)
     }
 
     /// Runs one incarnation of the Mac arming `rules`: `body` gets a launcher of the incarnation's processes.
@@ -184,10 +188,11 @@ struct LifecycleIncarnation: Sendable {
         let recoveries = ResolutionLog()
         let parts = try await mac.environment(role: role, signals: LoopbackSignals(platform: CountingSignals()), recoveries: recoveries)
         let runtime = try ProcessRuntime(environment: parts.environment, agentStatus: .none, logouts: parts.logouts)
-        let log = OwningWatch(runtime.coordinator)
+        let log = OwningWatch(runtime.coordinator, progress: mac.progress)
         let running = parts.environment.time.activity.root("test.process") { await runtime.run() }
         let launched = LifecycleProcess(
-            environment: parts.environment, runtime: runtime, running: running, recoveries: recoveries, log: log, time: mac.time)
+            environment: parts.environment, runtime: runtime, running: running, recoveries: recoveries, log: log, time: mac.time,
+            progress: mac.progress)
         process.onEnd { await launched.quit() }
         return launched
     }
@@ -213,15 +218,18 @@ final class LifecycleProcess: Sendable {
     let log: OwningWatch
     /// The Mac's clock.
     let time: ManualTimeSource
+    /// The Mac's registry commits and ownership changes.
+    let progress: WakeSignal
     /// Whether it quit.
     private let ended = Mutex(false)
 
     /// A process of its parts.
     init(
         environment: RuntimeEnvironment, runtime: ProcessRuntime, running: Task<Void, Never>, recoveries: ResolutionLog, log: OwningWatch,
-        time: ManualTimeSource
+        time: ManualTimeSource, progress: WakeSignal
     ) {
         self.time = time
+        self.progress = progress
         self.environment = environment
         self.runtime = runtime
         self.running = running
@@ -246,9 +254,15 @@ final class LifecycleProcess: Sendable {
     /// restart delay, a long poll's end), so the clock advances to the next deadline, exactly, and the loop reads again.
     /// The clock never moves more than `LifecycleMac.timeBound` in one call: past it the process is stuck, which fails.
     func settle() async throws {
+        try await settle { true }
+    }
+
+    /// `settle()`, and then until `condition` holds too (a journal that ends with a row's removal), read again after each
+    /// wait.
+    func settle(until condition: () async throws -> Bool) async throws {
         var advanced = Duration.zero
         while true {
-            let generation = log.generation
+            let generation = progress.generation
             await time.settle()
             let ownable = try await registry.accounts().filter(\.stage.isOwnable).map(\.key)
             let undecided = ownable.filter { account in
@@ -257,7 +271,7 @@ final class LifecycleProcess: Sendable {
                 case .acquiring, .yielding, .none: true
                 }
             }
-            if undecided.isEmpty {
+            if undecided.isEmpty, try await condition() {
                 return
             }
             advanced = try await step(since: generation, advanced: advanced, undecided: undecided.map(\.rawValue))
@@ -265,15 +279,16 @@ final class LifecycleProcess: Sendable {
     }
 
     /// One wait of `settle` or `quit` once the clock's tracked work was quiescent: none when a tracked task runs again
-    /// already (an outside answer came meanwhile; the next settle waits for it), for the outside step's ownership change
-    /// when one runs, otherwise an advance to the next deadline; returns how far the clock has moved in all.
+    /// already (an outside answer came meanwhile; the next settle waits for it), for the next registry commit or
+    /// ownership change while a step runs outside (a Keychain call, a lock or a wipe on a thread of its own, each of which
+    /// ends in one), otherwise an advance to the next deadline; returns how far the clock has moved in all.
     private func step(since generation: Int, advanced: Duration, undecided: [String]) async throws -> Duration {
         let report = time.report
         if !report.running.isEmpty {
             return advanced
         }
         if report.external.contains(where: { $0 != Self.serverExchange }) {
-            await log.waitForChange(since: generation)
+            await progress.wait(since: generation)
             return advanced
         }
         guard let next = time.nextDeadline, advanced + next.after <= LifecycleMac.timeBound else {
@@ -305,15 +320,15 @@ final class LifecycleProcess: Sendable {
         }
         await runtime.quit(.terminating)
         let finished = RunFinished()
-        let log = log
+        let progress = progress
         let watcher = Task { [running] in
             await running.value
             finished.mark()
-            log.poke()
+            progress.notify()
         }
         var advanced = Duration.zero
         while !finished.isMarked {
-            let generation = log.generation
+            let generation = progress.generation
             await time.settle()
             guard !finished.isMarked else {
                 break
@@ -366,9 +381,13 @@ final class RegistryLedger: Sendable {
     /// What the commits showed.
     private let state = Mutex(LedgerState())
 
-    /// A ledger of the Mac at `paths`.
-    init(paths: FabricPaths) {
+    /// Woken after each commit.
+    private let progress: WakeSignal
+
+    /// A ledger of the Mac at `paths` that wakes `progress` after each commit.
+    init(paths: FabricPaths, progress: WakeSignal) {
         self.paths = paths
+        self.progress = progress
     }
 
     #if DEBUG
@@ -395,6 +414,7 @@ final class RegistryLedger: Sendable {
                     state.stages[row.key, default: []].append(row.stage)
                 }
             }
+            progress.notify()
         }
     #endif
 
@@ -477,8 +497,8 @@ final class OwningWatch: Sendable {
     /// The task reading the stream.
     private let reading: Task<Void, Never>
 
-    /// Starts recording the states of every account on `coordinator`.
-    init(_ coordinator: OwnershipCoordinator) {
+    /// Starts recording the states of every account on `coordinator`, waking `progress` too at each change.
+    init(_ coordinator: OwnershipCoordinator, progress: WakeSignal) {
         let changes = coordinator.stateChanges()
         let states = states
         let changed = changed
@@ -486,6 +506,7 @@ final class OwningWatch: Sendable {
             for await change in changes {
                 states.list.withLock { $0.append(change) }
                 changed.notify()
+                progress.notify()
             }
         }
     }
@@ -493,21 +514,6 @@ final class OwningWatch: Sendable {
     /// Stops recording.
     deinit {
         reading.cancel()
-    }
-
-    /// The change count so far, for `waitForChange(since:)`.
-    var generation: Int {
-        changed.generation
-    }
-
-    /// Returns once a change came after `generation`.
-    func waitForChange(since generation: Int) async {
-        await changed.wait(since: generation)
-    }
-
-    /// Wakes every waiter, as a change does: the end of a run a quit waits for.
-    func poke() {
-        changed.notify()
     }
 
     /// `account`'s states so far.

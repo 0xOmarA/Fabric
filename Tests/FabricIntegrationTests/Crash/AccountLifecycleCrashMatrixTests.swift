@@ -4,11 +4,13 @@ import FabricCore
 import FabricE2EE
 import FabricRuntime
 import FabricStore
+import FabricSync
 import FabricTestDoubles
 import FabricTestScratchTesting
 import FabricTestServer
 import FabricTestStore
 import FabricTestTime
+import FabricWork
 import Foundation
 import Testing
 
@@ -81,6 +83,132 @@ struct AccountLifecycleCrashMatrixTests {
         #expect(round.logins == 0)
         #expect(round.requestsWhenNothingRemains == (point.finishes ? nil : 0))
     }
+
+    /// A guest's removal with "Leave conversations" killed between the local wipe and the leaves (EI 1.11, 1.36;
+    /// `logout.afterSealingKeyDeleted`): the guest holds two joined rooms and one invite. At the kill no leave was sent and
+    /// the account's folder is gone. The next launch of either role resumes the journal from the registry alone: exactly
+    /// the three rooms are left, once each, no `/logout` is sent (a guest has none to send), the server shows the guest
+    /// gone from all three, and the row is removed with no leave still owed.
+    @Test(arguments: [RuntimeRole.app, RuntimeRole.agent])
+    func guestRemovalKilledAfterTheWipeLeavesEveryRoomAtTheNextLaunchOfEitherRole(_ role: RuntimeRole) async throws {
+        // Arrange
+        let mac = try LifecycleMac(upgrade: .asTuwunel)
+        let guest = try await GuestSeed.signIn(on: mac)
+        let bob = try InProcessPeer(connection: mac.server, account: try mac.model.registerUser("bob"))
+
+        // Act
+        let round = try await RemovalRound.run(guest: guest, bob: bob, relaunching: role, on: mac)
+
+        // Assert
+        #expect(round.killedAt == "logout.afterSealingKeyDeleted")
+        #expect(round.leavesAtKill == 0)
+        #expect(!round.folderAtKill)
+        #expect(round.leftRooms.sorted() == round.rooms.map(\.rawValue).sorted())
+        #expect(round.leaves == 3)
+        #expect(round.logouts == 0)
+        #expect(round.memberships == ["leave", "leave", "leave"])
+        #expect(round.rowAtEnd == false)
+        #expect(round.owedLeaves == [])
+        #expect(round.ledgerViolations == [])
+    }
+}
+
+/// A guest's removal killed after its wipe, and the next launch's resumption of its journal.
+struct RemovalRound: Sendable {
+    /// Where the app died.
+    let killedAt: String?
+    /// The guest's rooms: two joined, one invited.
+    let rooms: [RoomId]
+    /// `/leave` requests when the app died.
+    let leavesAtKill: Int
+    /// Whether the guest's account folder existed when the app died.
+    let folderAtKill: Bool
+    /// The rooms of the `/leave` requests after the kill.
+    let leftRooms: [String]
+    /// `/leave` requests in all.
+    let leaves: Int
+    /// `/logout` requests in all.
+    let logouts: Int
+    /// The guest's membership in each room at the server, in room order.
+    let memberships: [String?]
+    /// Whether the guest's row exists once the next launch settled.
+    let rowAtEnd: Bool
+    /// The leaves the registry still owes.
+    let owedLeaves: [RoomId]
+    /// The registry ledger's violations.
+    let ledgerViolations: [String]
+
+    /// The removal killed after the wipe, then the next launch of `role` until the guest's row is gone.
+    static func run(guest: GuestSeed, bob: InProcessPeer, relaunching role: RuntimeRole, on mac: LifecycleMac) async throws -> RemovalRound {
+        let rule = CrashScopeRule(name: "logout.afterSealingKeyDeleted", match: .occurrence(1), action: .halt)
+        let killed = try await mac.incarnation(rules: [rule]) { life -> [RoomId] in
+            let app = try await life.launch(.app)
+            await app.log.waitForOwning(guest.key)
+            try await app.settle()
+            var rooms: [RoomId] = []
+            for _ in 0..<3 {
+                rooms.append(try await bob.createRoom(inviting: [guest.model.userId], encrypted: false))
+            }
+            try await app.settle()
+            for room in rooms.prefix(2) {
+                try await Self.join(room, as: guest.key, in: app)
+                try await app.settle()
+            }
+            _ = await app.runtime.guestRemoval().remove(
+                guest.key, consent: DestructiveConsent(confirming: .account(guest.key)), leaveConversations: true)
+            try? await app.settle { !life.isAlive }
+            return rooms
+        }
+        let rooms = try killed.outcome.get()
+        let killedAt: String? =
+            switch killed.end {
+            case .survived: nil
+            case .killed(let boundary): boundary.point.name
+            }
+        let leavesAtKill = Self.leaves(in: mac.server.exchanges).count
+        let folderAtKill = FilePresenceProbe.exists(StoreLocation(root: mac.paths, account: guest.key).paths.directory)
+        let next = try await mac.incarnation { life -> RemovalEnd in
+            let process = try await life.launch(role)
+            try await process.settle {
+                guard case .found = try await process.registry.account(guest.key) else {
+                    return true
+                }
+                return false
+            }
+            let row = try await process.registry.account(guest.key)
+            return RemovalEnd(row: row != .confirmedAbsent, owed: try await process.registry.pendingGuestLeaves(guest.key))
+        }
+        let end = try next.outcome.get()
+        let exchanges = mac.server.exchanges
+        return RemovalRound(
+            killedAt: killedAt, rooms: rooms, leavesAtKill: leavesAtKill, folderAtKill: folderAtKill,
+            leftRooms: Self.leaves(in: exchanges).compactMap { $0.request.path.split(separator: "/").dropLast().last.map(String.init) }
+                .compactMap { $0.removingPercentEncoding }, leaves: Self.leaves(in: exchanges).count,
+            logouts: exchanges.filter { $0.request.method == .post && $0.request.path == "/_matrix/client/v3/logout" }.count,
+            memberships: rooms.map { mac.model.membership(of: guest.model.userId, in: $0) }, rowAtEnd: end.row, owedLeaves: end.owed,
+            ledgerViolations: mac.ledger.violations)
+    }
+
+    /// The guest's runtime joins `room`, as the window's Join does.
+    private static func join(_ room: RoomId, as guest: AccountKey, in app: LifecycleProcess) async throws {
+        let owner = try await app.owner(of: guest)
+        let command = try Command(MembershipCommand(room: room, action: .join(via: [])), lane: .serial(.room(room)), origin: .ui)
+        _ = try await owner.submitter.submit(command)
+        owner.commandsSubmitted()
+    }
+
+    /// The `/rooms/{id}/leave` requests among `exchanges`.
+    private static func leaves(in exchanges: [ServerExchange]) -> [ServerExchange] {
+        exchanges.filter { $0.request.method == .post && $0.request.path.hasPrefix("/_matrix/client/v3/rooms/") && $0.request.path.hasSuffix("/leave") }
+    }
+}
+
+/// What the next launch left of a removed guest.
+private struct RemovalEnd: Sendable {
+    /// Whether its row exists.
+    let row: Bool
+    /// The leaves still owed.
+    let owed: [RoomId]
 }
 
 /// One point of a member account's creation and whether the next launch finishes or undoes it (EI 1.9).
@@ -482,13 +610,14 @@ struct UpgradeRound: Sendable {
         let app = try await life.launch(.app)
         let resolved = Set(await app.recoveries.resolutions().map(\.account))
         try await app.settle()
+        var finished = false
         if case .found(let row) = try await app.registry.account(guest.key), row.stage == .softLoggedOut(.upgradeInterrupted) {
             mac.answerNextLogin(with: try mac.model.signInAgain(guest.model))
-            _ = await app.upgrade.finish(guest.key, password: LifecycleMac.password)
+            finished = await app.upgrade.finish(guest.key, password: LifecycleMac.password) == .finished
             try await app.settle()
         }
         let rows = try await app.registry.accounts()
-        let end = try await Self.end(of: guest, rows: rows, in: app, on: mac)
+        let end = try await Self.end(of: guest, rows: rows, finished: finished, in: app, on: mac)
         var leftovers: [String] = []
         if point.run.onAnotherDevice, end == .memberInPlace || end == .memberAfterFinish {
             for account in replacing {
@@ -525,8 +654,11 @@ struct UpgradeRound: Sendable {
             end: end, salvaged: salvage?.done ?? false, carried: salvage?.carried ?? [], leftovers: leftovers)
     }
 
-    /// Where the guest ended, read from the registry rows and the stores.
-    private static func end(of guest: GuestSeed, rows: [RegisteredAccount], in app: LifecycleProcess, on mac: LifecycleMac) async throws -> UpgradeEnd {
+    /// Where the guest ended, read from the registry rows and the stores; `finished` says whether "Finish creating your
+    /// account" made it a member.
+    private static func end(
+        of guest: GuestSeed, rows: [RegisteredAccount], finished: Bool, in app: LifecycleProcess, on mac: LifecycleMac
+    ) async throws -> UpgradeEnd {
         guard let row = rows.first(where: { $0.key == guest.key }) else {
             return .other
         }
@@ -545,7 +677,7 @@ struct UpgradeRound: Sendable {
         let stored = RegistryLedger.storedAccess(of: guest.key, in: mac.paths)
         switch (row.access, stored) {
         case (.guest, 2): return .unchangedGuest
-        case (.member, 1): return mac.ledger.stages(of: guest.key).contains(.softLoggedOut(.upgradeInterrupted)) ? .memberAfterFinish : .memberInPlace
+        case (.member, 1): return finished ? .memberAfterFinish : .memberInPlace
         default: return .other
         }
     }
