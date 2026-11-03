@@ -10,9 +10,61 @@ import Testing
 /// the device and a query of its user's list is due the step waits for that answer. One user's two devices after a new
 /// login: the device that trusts the master key scans the new device's mode 0x02 code while its own list is due, and the
 /// new device receives the reciprocate while its list is due. An answer listing the device lets the step go on; one
-/// without it fails the flow as an unknown device; one overtaken by another change keeps it held. Weaker oracle: Fabric's
+/// without it fails the flow as an unknown device; one overtaken by another change keeps it held. The code the trusted
+/// device shows carries the new device's key, so it is built only once a list holds that key. Weaker oracle: Fabric's
 /// own machine on both sides; the snapshots each device holds are set by the test as the answers would leave them.
 struct VerificationQRHoldTests {
+    /// The trusted device accepts the new device's request while its own list is due without the new device: its ready
+    /// shows no code, never mode 0x02, which would say it does not trust the master key. An answer still without the new
+    /// device changes nothing. The answer listing the new device builds mode 0x01 (the master key, then the new device's
+    /// key as listed), sending nothing and keeping the deadline, and the new device's scan of that code verifies the
+    /// master key and asks the trusted device for the secrets.
+    @Test func theTrustedDevicesCodeIsBuiltOnlyOnceAnAnswerListsTheNewDevice() throws {
+        // Arrange
+        var generator = SplitMix(seed: 55)
+        let devices = try OwnDeviceFixtures.devices(using: &generator)
+        var new = try OwnDeviceFixtures.newParty(devices, phase: MachineFixtures.sentRequest(to: [devices.trusted.device]), using: &generator)
+        let received = VerificationPhase.requested(
+            RequestInfo(
+                ourMethods: VerificationMachine.supportedMethods, theirMethods: VerificationMachine.supportedMethods, targets: [],
+                origin: .received(requestedAt: 1), buffered: []))
+        var trusted = try OwnDeviceFixtures.trustedParty(devices, phase: received, using: &generator)
+        let listed = trusted.peer
+        trusted.peer = Self.without(devices.new.device, listed, listing: .queryDue)
+
+        // Act
+        let accepted = trusted.apply(.action(.accept))
+        for message in new.outgoingFrom(trusted, accepted) {
+            _ = new.apply(.message(message))
+        }
+        trusted.peer = Self.without(devices.new.device, listed, listing: .answered)
+        let withoutTheDevice = trusted.apply(.deviceListAnswered)
+        trusted.peer = listed
+        let answered = trusted.apply(.deviceListAnswered)
+        let code = try #require(Self.shownCode(trusted))
+        let scanned = new.apply(.action(.scanQR(code.encoded)))
+
+        // Assert
+        let master = devices.trusted.master.publicKey
+        guard case .ready(let ready) = accepted.phase else {
+            Issue.record("the accepted request must be ready, not \(accepted.phase)")
+            return
+        }
+        #expect(ready.shownCode == nil)
+        #expect(new.outgoingFrom(trusted, accepted).map(\.body.type) == [.ready])
+        #expect(withoutTheDevice.disposition == .ignored(.notApplicable))
+        #expect(withoutTheDevice.phase == accepted.phase)
+        #expect(answered.disposition == .applied)
+        #expect(answered.progress == .unchanged)
+        #expect(answered.effects.isEmpty)
+        #expect(answered.fixedPeer == nil)
+        #expect(code.mode == .selfVerifyingTrustedMaster)
+        #expect(code.firstKey == QRCodeKey(master))
+        #expect(code.secondKey == QRCodeKey(devices.new.deviceKey.publicKey))
+        #expect(scanned.effects.contains(.verifyOwnMaster(Ed25519Key(bytes: master.bytes))))
+        #expect(scanned.effects.contains(.requestSecrets([.crossSigningMaster, .crossSigningSelfSigning, .crossSigningUserSigning], from: devices.trusted.device)))
+    }
+
     /// The trusted device scans the new device's code while its own list is due without the new device: the scan is
     /// held, nothing is sent and no key is fixed. Once the answer lists the new device, the code's keys match the stored
     /// ones: the reciprocate start and `done` go out, the trusted device signs the new device, and the new device's keys
