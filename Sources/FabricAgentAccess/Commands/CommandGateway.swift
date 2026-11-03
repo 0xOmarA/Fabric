@@ -19,6 +19,9 @@ internal import os
 /// status on the account's change feed up to `wait_seconds`, turning each measured `running` status into the call's
 /// progress (7.3) with no tool code.
 ///
+/// The consent check is defence in depth: no grant that holds a tool lacks consent to the tool's own classes, so in
+/// practice the tool-class check refuses a payload of an unconsented class first.
+///
 /// The cancel route (4.2 rule 5) runs none of the class checks and needs no step: for the caller's own operation it
 /// submits `work.withdrawCommand` while the command is only in the inbox, the kind's cancel value once it is imported,
 /// or answers `not_cancellable`; a finished operation is answered unchanged and another client's is
@@ -208,6 +211,9 @@ package struct CommandGateway: Sendable {
         guard call.classes.contains(resolved) else {
             throw Self.refusal("a plan's payload acts in a class its tool does not declare")
         }
+        // Defence in depth: a call acts under a grant that holds its tool, and holding needs consent to every class
+        // the tool declares (5.5), so a class that passed the check above is already consented. A payload of an
+        // unconsented class is refused by the tool-class check first; this guard keeps the rule if that ever changes.
         guard call.grant.consentedClasses.contains(resolved) else {
             throw Self.refusal("a plan's payload acts in a class the grant has not consented to")
         }

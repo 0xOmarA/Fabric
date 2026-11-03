@@ -103,7 +103,9 @@ struct PlanClassTests {
     }
 
     /// A payload of a class the grant has not consented to is refused: a `converse` tool planning a membership change
-    /// under a grant that consented to `read` and `converse` only, with nothing stored.
+    /// under a grant that consented to `read` and `converse` only, with nothing stored. The refusal comes from the
+    /// tool-class check: a grant that has not consented to a class never holds a tool listing that class, so the
+    /// payload's unconsented class is always one its tool does not declare.
     @Test func classTheGrantHasNotConsentedToIsRefused() async throws {
         // Arrange
         let world = CommandWorld()
@@ -117,7 +119,28 @@ struct PlanClassTests {
 
         // Assert
         #expect(outcome.errorCode == "internal_fault")
+        #expect(world.trace.entries(startingWith: "index").isEmpty)
         #expect(world.trace.entries(startingWith: "submit").isEmpty)
+        await world.finish()
+    }
+
+    /// A `converse` tool's plan whose payload acts in `membership` or `roomSettings` is refused although the grant
+    /// consented to that class and Read and Send admits it without a step: only the tool's own classes count, so the
+    /// call is `internal_fault` with nothing indexed or submitted.
+    @Test(arguments: ["acts_membership", "acts_room_settings"])
+    func planOutsideItsToolsClassesIsRefusedThoughTheGrantConsentedToIt(plan: String) async throws {
+        // Arrange
+        let world = CommandWorld()
+        let server = try Self.server(world)
+
+        // Act
+        let outcome = await server.callTool(try AccessWorld.call("probe_converse", Self.plan(plan)), for: AccessWorld.peer())
+
+        // Assert
+        #expect(outcome.errorCode == "internal_fault")
+        #expect(world.trace.entries(startingWith: "index").isEmpty)
+        #expect(world.trace.entries(startingWith: "submit").isEmpty)
+        #expect(world.alice.submitted.isEmpty)
         await world.finish()
     }
 
