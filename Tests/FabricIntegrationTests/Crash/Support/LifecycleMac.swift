@@ -685,35 +685,86 @@ final class RegistryLedger: Sendable {
 
     /// `credentials.access` of `account`'s store (1 member, 2 guest), read from a copy of `store.sqlite` and its
     /// `-wal` (the file first, then the log, whose frames win at the copy's recovery); `nil` when the store or its row
-    /// cannot be read.
+    /// cannot be read. Another connection of the store may end while the copy is taken: its close checkpoints the log
+    /// into the file and deletes it, so a log listed before the copy may be gone when it is copied, or a later write
+    /// may restart it under the copied file. A copy is used only when neither file changed while it was taken (same
+    /// file number, size and modification time before and after), and taken again otherwise: every committed
+    /// transaction is then in the copied file or the copied log. The copy never waits; it repeats only after an actual
+    /// change of the files, which a store has only while some process writes or closes it.
     func storedAccess(of account: AccountKey) -> Int64? {
         let store = StoreLocation(root: paths, account: account).paths.store
+        let log = URL(filePath: store.path(percentEncoded: false) + "-wal")
         return copies.withLock { folder -> Int64? in
-            let manager = FileManager.default
-            let copy = folder.appending(path: "store.sqlite", directoryHint: .notDirectory)
-            for suffix in ["", "-wal", "-shm"] {
-                try? manager.removeItem(at: URL(filePath: copy.path(percentEncoded: false) + suffix))
-            }
-            guard (try? manager.copyItem(at: store, to: copy)) != nil else {
-                return nil
-            }
-            let log = URL(filePath: store.path(percentEncoded: false) + "-wal")
-            if manager.fileExists(atPath: log.path(percentEncoded: false)) {
-                guard (try? manager.copyItem(at: log, to: URL(filePath: copy.path(percentEncoded: false) + "-wal"))) != nil else {
+            for _ in 0..<Self.copyAttempts {
+                let before = [FileStamp(store), FileStamp(log)]
+                guard before[0] != .absent else {
                     return nil
                 }
+                let copy = folder.appending(path: "store.sqlite", directoryHint: .notDirectory)
+                let copied = Self.copyFiles(store: store, log: log, logPresent: before[1] != .absent, into: copy)
+                guard [FileStamp(store), FileStamp(log)] == before else {
+                    continue
+                }
+                guard copied else {
+                    return nil
+                }
+                return Self.access(in: copy)
             }
-            guard let connection = try? SQLiteConnection(path: copy.path(percentEncoded: false), mode: .existingOnly) else {
-                return nil
-            }
-            defer { connection.close() }
-            guard let statement = try? connection.prepareUncached("SELECT access FROM credentials WHERE id = 1"), (try? statement.step()) == .row,
-                case .integer(let code) = statement.column(at: 0)
-            else {
-                return nil
-            }
-            return code
+            return nil
         }
+    }
+
+    /// How often a copy is taken again after the files changed during it before the store counts as unreadable.
+    private static let copyAttempts = 100
+
+    /// Copies the store file and, when it was there, its log next to `copy`, replacing an earlier copy; whether both
+    /// copies were made.
+    private static func copyFiles(store: URL, log: URL, logPresent: Bool, into copy: URL) -> Bool {
+        let manager = FileManager.default
+        for suffix in ["", "-wal", "-shm"] {
+            try? manager.removeItem(at: URL(filePath: copy.path(percentEncoded: false) + suffix))
+        }
+        guard (try? manager.copyItem(at: store, to: copy)) != nil else {
+            return false
+        }
+        guard logPresent else {
+            return true
+        }
+        return (try? manager.copyItem(at: log, to: URL(filePath: copy.path(percentEncoded: false) + "-wal"))) != nil
+    }
+
+    /// `credentials.access` in the copied store at `copy`, or `nil` when it cannot be read.
+    private static func access(in copy: URL) -> Int64? {
+        guard let connection = try? SQLiteConnection(path: copy.path(percentEncoded: false), mode: .existingOnly) else {
+            return nil
+        }
+        defer { connection.close() }
+        guard let statement = try? connection.prepareUncached("SELECT access FROM credentials WHERE id = 1"), (try? statement.step()) == .row,
+            case .integer(let code) = statement.column(at: 0)
+        else {
+            return nil
+        }
+        return code
+    }
+}
+
+/// What a file's attributes say about whether it changed: absent, or its file number, size and modification time.
+private enum FileStamp: Equatable {
+    /// No file at the path.
+    case absent
+    /// The file as its attributes describe it.
+    case present(fileNumber: Int, size: Int64, modified: Date)
+
+    /// The stamp of the file at `url` now.
+    init(_ url: URL) {
+        guard let attributes = try? FileManager.default.attributesOfItem(atPath: url.path(percentEncoded: false)),
+            let fileNumber = (attributes[.systemFileNumber] as? NSNumber)?.intValue, let size = (attributes[.size] as? NSNumber)?.int64Value,
+            let modified = attributes[.modificationDate] as? Date
+        else {
+            self = .absent
+            return
+        }
+        self = .present(fileNumber: fileNumber, size: size, modified: modified)
     }
 }
 
