@@ -131,7 +131,7 @@ struct SyncBatchScript: Sendable {
     /// store under `root` and runs Fabric's key upload (`UploadKeysKind`'s
     /// generate, upload and record steps) against `sender`, so the server holds its device keys and signed one-time
     /// keys and the store their private halves.
-    private static func publishKeys(of own: OwnDevice, root: URL, sender: any RequestSender, time: ManualTimeSource) async throws {
+    static func publishKeys(of own: OwnDevice, root: URL, sender: any RequestSender, time: ManualTimeSource) async throws {
         let owner = try await PipelineOwner.open(root, route: parkingRoute, device: own.device, budget: try budget)
         let now = time.timeSource.continuousNow
         let context = CommitContext(attention: .none, now: now, receivedAt: now)
@@ -165,7 +165,7 @@ struct SyncBatchScript: Sendable {
     }
 
     /// The to-device events the model holds for `account`'s device: one `/sync` of the device, read raw.
-    private static func queuedToDevice(of account: ModelAccount, on server: MemoryHomeserver) async throws -> [String] {
+    static func queuedToDevice(of account: ModelAccount, on server: MemoryHomeserver) async throws -> [String] {
         let request = ServerRequest(
             .get, "/_matrix/client/v3/sync", query: [QueryItem(name: "timeout", value: "0")], caller: .bearer(account.accessToken))
         guard case .answered(let answer) = await server.exchange(request), answer.status == 200 else {
