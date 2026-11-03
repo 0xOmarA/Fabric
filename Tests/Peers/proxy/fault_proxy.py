@@ -34,7 +34,9 @@ on the clock (``rules.py``).
 and, among them, those parked: waiting on something only the test ends (a sleep on the virtual clock, a hold, a black
 hole, a frozen listener). A request waiting for its upstream, reading its body or writing its answer is open but not
 parked. ``await_parked`` answers once every open request is parked, which is when nothing more happens at the proxy
-until the test moves the clock or releases something (the settle condition of ProcessRig, docs/TESTING.md 2).
+until the test moves the clock or releases something (the settle condition of ProcessRig, docs/TESTING.md 2). The
+pending state also carries ``received``, the log's next index: a request that arrived and finished between two
+readings leaves ``open`` as it was but moves it, so the timeline that compares two readings sees it.
 
 **Tenant guard.** A listener opened for a tenant refuses, with 500 and the ``foreign_token`` counter, a request
 carrying an access token another tenant claimed (``claim_tokens``, or learned from a login, registration or refresh
@@ -344,6 +346,7 @@ class Listener:
             "next_deadline_milliseconds": self.clock.next_deadline(),
             "frozen": self.frozen is not None,
             "finishing": self.finishing,
+            "received": self.counters.next_index(),
         }
 
     async def wait_until(self, predicate):

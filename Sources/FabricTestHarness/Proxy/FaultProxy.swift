@@ -351,7 +351,8 @@ package struct FaultProxy: Sendable {
                 parked: try result.decode(Int.self, at: "parked"),
                 nextDeadline: try nullable(Int.self, at: "next_deadline_milliseconds", in: result).map { .milliseconds($0) },
                 frozen: try result.decode(Bool.self, at: "frozen") ? .frozen : .serving,
-                finishing: try result.decode(Int.self, at: "finishing"))
+                finishing: try result.decode(Int.self, at: "finishing"),
+                received: try result.decode(Int.self, at: "received"))
         }
     }
 

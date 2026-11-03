@@ -138,6 +138,10 @@ package struct ProxyPending: Sendable, Equatable {
     /// `finishedLog` calls the proxy holds until entries they picked finish (its `await_finished` commands still
     /// waiting), so a test can let an entry finish only once the wait for it is registered.
     package let finishing: Int
+    /// Requests the listener received since it opened (its log's next index, which a reset of the counters starts
+    /// again): a request that arrived and finished between two readings leaves `inFlight` as it was but moves this, so a
+    /// settle that compares two readings sees it (`Timeline`).
+    package let received: Int
 }
 
 /// Whether a listener is frozen (`FaultProxy.freeze()`).

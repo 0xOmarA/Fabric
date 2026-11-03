@@ -1,0 +1,398 @@
+/// The one time of a test whose hosts are real `FabricHost` processes on manual clocks and whose server is tuwunel behind
+/// proxy listeners on virtual clocks (docs/TESTING.md 2 "Processes"; PN 4.4; ES 1.13.8): it settles them together and
+/// moves their clocks together, so nothing a test asserts depends on how fast the machine ran.
+///
+/// Each host joins with the listener its requests go through (`join(_:through:)`). The timeline also carries the
+/// hosts' signals: a host on `--signals relay` writes each post as a `signal` event, and the timeline delivers it to
+/// every other host of the same root as a `signal` line.
+///
+/// **Settling.** A host's `settle` answers when no task of it is busy and it waits only on what something outside the
+/// process ends, a request on the wire among them; a listener's `await_parked` answers when every request it has open
+/// is parked on its virtual clock (or a hold, a black hole, a freeze). Neither alone says the whole is still: a request
+/// can be on its way to the listener, or tuwunel's answer on its way to the host, while both sides look settled. So
+/// `settle()` repeats rounds until one shows, for every running host, that the exchanges its coordinator has on the
+/// wire are exactly the requests its listener holds parked, with the listener's reading unchanged across the round
+/// and no relayed signal left to deliver:
+///
+/// ```
+/// round:  each running host's listener: await_parked            → open == parked == p, received r
+///         each running host: settle                             → exchangesInFlight e
+///         deliver every signal posted since the last round      → any delivered: next round
+///         e != p for a host                                     → next round (a request or an answer in transit)
+///         each listener again: pending                          → (p, p, r) unchanged: settled; else next round
+/// ```
+///
+/// A request in transit counts at its host and not yet at its listener; an answer in transit has left the listener
+/// and still counts at its host. Either ends on its own without any clock moving, so the next round reads both sides
+/// again (each read answers at once when its condition holds, or waits for it); a response tuwunel delivers between two
+/// advances is such a stimulus, and the host consumes it before the timeline moves a clock. Once a round is settled,
+/// nothing moves until the test or the next advance acts, except tuwunel answering a parked long poll later than its
+/// write: the next `settle`, which every advance step begins with, consumes that answer too, and a long poll's end at
+/// the listener asks tuwunel once more, so the answer is never lost.
+///
+/// **Advancing.** `advance(by:)` moves every clock in one global order of deadlines. Each step goes to the earliest
+/// deadline among the running hosts and their listeners (or the end of the advance), settling around every move:
+///
+/// ```
+/// step to now + d:   hosts      advanceClock(d − 1 ms)   nothing of theirs is due yet
+///                    settle
+///                    listeners  advance_clock(d)         the server's timers due at now + d run first
+///                    settle                              their answers are consumed
+///                    hosts      advanceClock(1 ms)       the hosts' timers due at now + d
+///                    settle
+/// ```
+///
+/// So a server timer and a host timer due at the same instant run server first (a long poll ends before the client's
+/// first-byte deadline for it, which is later anyway), and a request a host sends after the step registers at its
+/// listener at the step's instant, never earlier. `sleepMachine(for:)` steps the same way with the hosts' continuous
+/// clocks only (`asleep`), bounded only by continuous deadlines; the listeners move, as the server's time passes while
+/// the Mac sleeps.
+///
+/// A host the test stopped (`SIGSTOP`, `stopped(_:)`) is neither settled nor advanced until `resumed(_:)`: its clocks
+/// stand still while it is stopped, as its runtime sees no time pass, and the signals posted to it wait for its
+/// resume. Its listener keeps moving with the others. A host whose process ended is left out for good; its listener
+/// keeps moving too, so the requests it left parked end on its clock.
+///
+/// The timeline has one caller, the test: its methods must not run concurrently with each other.
+///
+/// ```swift
+/// let timeline = Timeline()
+/// let agent = await timeline.join(agentChannel, through: agentListener)
+/// try await timeline.settle()
+/// try await timeline.advance(by: .seconds(30))
+/// ```
+package actor Timeline {
+    /// How far the timeline has advanced since it began.
+    package private(set) var now: Duration = .zero
+    /// What the timeline did so far, for the rig's launch-phase report.
+    package private(set) var statistics = TimelineStatistics()
+    /// Every host that joined, in join order.
+    private var members: [Member] = []
+
+    /// An empty timeline at time zero.
+    package init() {}
+
+    /// Adds a running `host` whose requests go through `listener`; the next `settle()` includes it.
+    package func join(_ host: any TimelineHost, through listener: any TimelineListener) -> TimelineMember {
+        members.append(Member(host: host, listener: listener))
+        return TimelineMember(index: members.count - 1)
+    }
+
+    /// Leaves `member`'s host out of settling and advancing from now on: the test stopped its process.
+    package func stopped(_ member: TimelineMember) throws(TimelineFailure) {
+        try requireMember(member)
+        if case .running = members[member.index].phase {
+            members[member.index].phase = .stopped
+        }
+    }
+
+    /// Takes `member`'s host back into settling and advancing: the test resumed its process. Its clocks still read the
+    /// time it was stopped at, and the signals posted to it meanwhile are delivered by the next `settle()`.
+    package func resumed(_ member: TimelineMember) throws(TimelineFailure) {
+        try requireMember(member)
+        if case .stopped = members[member.index].phase {
+            members[member.index].phase = .running
+        }
+    }
+
+    /// Returns once every running host and its listener are settled together and no relayed signal waits to be
+    /// delivered to a running host (see the type's documentation).
+    package func settle() async throws(TimelineFailure) {
+        statistics.settles += 1
+        while true {
+            statistics.rounds += 1
+            if case .settled = try await round() {
+                return
+            }
+        }
+    }
+
+    /// Moves every clock by `duration` (whole milliseconds), step by step in deadline order, settling around every step.
+    package func advance(by duration: Duration) async throws(TimelineFailure) {
+        try await move(by: duration, asleep: false)
+    }
+
+    /// Moves every clock by `duration` (whole milliseconds) as a sleeping Mac sees it: the hosts' continuous clocks and
+    /// the listeners' clocks, step by step in the order of the continuous deadlines and the listeners'.
+    package func sleepMachine(for duration: Duration) async throws(TimelineFailure) {
+        try await move(by: duration, asleep: true)
+    }
+
+    // MARK: Settling
+
+    /// One settle round: whether it showed the whole settled.
+    private func round() async throws(TimelineFailure) -> RoundOutcome {
+        markEnded()
+        let running = members.indices.filter { members[$0].phase == .running }
+        var parked: [Int: ListenerReading] = [:]
+        for index in running {
+            parked[index] = try await parkedReading(of: index)
+        }
+        var readings: [Int: HostClockReading] = [:]
+        for index in running {
+            guard let reading = try await hostAnswer(of: index, { () async throws(HarnessFailure) in try await members[index].host.settle() }) else {
+                return .moved
+            }
+            readings[index] = reading
+        }
+        if try await relaySignals() {
+            return .moved
+        }
+        guard running.allSatisfy({ readings[$0]?.exchangesInFlight == parked[$0]?.open }) else {
+            statistics.transits += 1
+            return .moved
+        }
+        for index in running {
+            let current = try await currentReading(of: index)
+            guard current == parked[index] else {
+                statistics.transits += 1
+                return .moved
+            }
+        }
+        for index in running {
+            members[index].reading = readings[index]
+            members[index].listenerReading = parked[index]
+        }
+        return .settled
+    }
+
+    /// Delivers every signal a running host has waiting and every signal a host posted since the last round to the
+    /// other hosts of its root (a stopped one queues it, an ended one drops it); whether anything was delivered.
+    private func relaySignals() async throws(TimelineFailure) -> Bool {
+        var delivered = false
+        for index in members.indices where members[index].phase == .running && !members[index].queued.isEmpty {
+            let queued = members[index].queued
+            members[index].queued = []
+            for signal in queued {
+                delivered = try await deliver(signal, to: index) || delivered
+            }
+        }
+        for poster in members.indices {
+            let posted = members[poster].host.postedSignals()
+            guard posted.count > members[poster].relayed else {
+                continue
+            }
+            let fresh = posted[members[poster].relayed...]
+            members[poster].relayed = posted.count
+            let scope = members[poster].host.signalScope
+            for signal in fresh {
+                for receiver in members.indices where receiver != poster && members[receiver].host.signalScope == scope {
+                    switch members[receiver].phase {
+                    case .running: delivered = try await deliver(signal, to: receiver) || delivered
+                    case .stopped: members[receiver].queued.append(signal)
+                    case .ended: break
+                    }
+                }
+            }
+        }
+        return delivered
+    }
+
+    /// Delivers `signal` to the host of `index`; `false` when that host has ended meanwhile.
+    private func deliver(_ signal: RelayedSignal, to index: Int) async throws(TimelineFailure) -> Bool {
+        let answered: Void? = try await hostAnswer(of: index) { () async throws(HarnessFailure) in try await members[index].host.deliver(signal) }
+        guard answered != nil else {
+            return false
+        }
+        statistics.signalsRelayed += 1
+        return true
+    }
+
+    /// Leaves out every host whose process has ended.
+    private func markEnded() {
+        for index in members.indices where members[index].phase != .ended && members[index].host.hasEnded {
+            members[index].phase = .ended
+            members[index].queued = []
+        }
+    }
+
+    // MARK: Advancing
+
+    /// Moves every clock by `duration`, waking the hosts' and listeners' sleepers in one global deadline order.
+    private func move(by duration: Duration, asleep: Bool) async throws(TimelineFailure) {
+        guard duration >= .zero else {
+            throw .backwards(duration)
+        }
+        guard Duration.milliseconds(duration.wholeMilliseconds) == duration else {
+            throw .subMillisecond(duration)
+        }
+        var remaining = duration
+        try await settle()
+        while remaining > .zero {
+            let step = nextStep(within: remaining, asleep: asleep)
+            statistics.steps += 1
+            if step > Self.tick {
+                try await advanceHosts(by: step - Self.tick, asleep: asleep)
+                try await settle()
+            }
+            for index in members.indices {
+                try await advanceListener(of: index, by: step)
+            }
+            try await settle()
+            try await advanceHosts(by: Self.tick, asleep: asleep)
+            try await settle()
+            now += step
+            remaining -= step
+        }
+    }
+
+    /// The smallest move a step makes: the hosts' readings are in whole milliseconds, rounded up.
+    private static let tick = Duration.milliseconds(1)
+
+    /// The next step within `remaining`: to the earliest deadline of a running host (a continuous one while the machine
+    /// sleeps) or of its listener, read at the last settle, and at least one tick.
+    private func nextStep(within remaining: Duration, asleep: Bool) -> Duration {
+        var step = remaining
+        for member in members where member.phase == .running {
+            if let deadline = member.reading?.nextDeadline, !asleep || deadline.clock == .continuous {
+                step = min(step, deadline.after)
+            }
+            if let deadline = member.listenerReading?.nextDeadline {
+                step = min(step, deadline)
+            }
+        }
+        return max(step, Self.tick)
+    }
+
+    /// Advances every running host's clocks by `duration`.
+    private func advanceHosts(by duration: Duration, asleep: Bool) async throws(TimelineFailure) {
+        markEnded()
+        for index in members.indices where members[index].phase == .running {
+            _ = try await hostAnswer(of: index) { () async throws(HarnessFailure) in
+                try await members[index].host.advanceClock(by: duration, asleep: asleep)
+            }
+        }
+    }
+
+    // MARK: Failures
+
+    /// Runs a host's line; `nil` when it failed because the host ended (the host is left out from then on), a failure
+    /// of a running host otherwise.
+    private func hostAnswer<Answer: Sendable>(
+        of index: Int, _ line: () async throws(HarnessFailure) -> Answer
+    ) async throws(TimelineFailure) -> Answer? {
+        do {
+            return try await line()
+        } catch {
+            guard members[index].host.hasEnded else {
+                throw .counterpart(name: members[index].host.name, failure: error)
+            }
+            members[index].phase = .ended
+            members[index].queued = []
+            return nil
+        }
+    }
+
+    /// The reading of `index`'s listener once every request it has open is parked.
+    private func parkedReading(of index: Int) async throws(TimelineFailure) -> ListenerReading {
+        let listener = members[index].listener
+        do {
+            return try await listener.parkedReading()
+        } catch {
+            throw .counterpart(name: listenerName(of: index), failure: error)
+        }
+    }
+
+    /// The reading of `index`'s listener now.
+    private func currentReading(of index: Int) async throws(TimelineFailure) -> ListenerReading {
+        let listener = members[index].listener
+        do {
+            return try await listener.currentReading()
+        } catch {
+            throw .counterpart(name: listenerName(of: index), failure: error)
+        }
+    }
+
+    /// Moves the clock of `index`'s listener by `duration`.
+    private func advanceListener(of index: Int, by duration: Duration) async throws(TimelineFailure) {
+        let listener = members[index].listener
+        do {
+            try await listener.advanceClock(by: duration)
+        } catch {
+            throw .counterpart(name: listenerName(of: index), failure: error)
+        }
+    }
+
+    /// The name of `index`'s listener in failures.
+    private func listenerName(of index: Int) -> String {
+        "the listener of \(members[index].host.name)"
+    }
+
+    /// Fails for a member this timeline never handed out.
+    private func requireMember(_ member: TimelineMember) throws(TimelineFailure) {
+        guard members.indices.contains(member.index) else {
+            throw .unknownMember
+        }
+    }
+}
+
+/// A host of a `Timeline`, as `join(_:through:)` returned it.
+package struct TimelineMember: Sendable, Hashable {
+    /// Its place in join order.
+    fileprivate let index: Int
+}
+
+/// What a `Timeline` did so far: reported by the rig, never asserted against a budget.
+package struct TimelineStatistics: Sendable, Equatable {
+    /// `settle()` calls, the advances' own included.
+    package var settles = 0
+    /// Settle rounds: one per settle when nothing was in transit.
+    package var rounds = 0
+    /// Rounds that found a request or an answer in transit, or the listener moved during the round.
+    package var transits = 0
+    /// Advance steps.
+    package var steps = 0
+    /// Signals delivered to hosts.
+    package var signalsRelayed = 0
+
+    /// No settle, round, step or signal yet.
+    package init() {}
+}
+
+/// Why a `Timeline` failed.
+package enum TimelineFailure: Error, Sendable, Equatable {
+    /// A running host's line or a listener's command failed.
+    case counterpart(name: String, failure: HarnessFailure)
+    /// An advance by a negative duration: clocks only move forward.
+    case backwards(Duration)
+    /// An advance by a duration that is not whole milliseconds, which the clocks' lines cannot carry.
+    case subMillisecond(Duration)
+    /// A member this timeline never handed out.
+    case unknownMember
+}
+
+/// One host of the timeline and what the timeline knows of it.
+private struct Member {
+    /// The host.
+    let host: any TimelineHost
+    /// The listener its requests go through.
+    let listener: any TimelineListener
+    /// Whether it is settled and advanced.
+    var phase = MemberPhase.running
+    /// How many of its posted signals were already relayed.
+    var relayed = 0
+    /// Signals posted to it while it was stopped.
+    var queued: [RelayedSignal] = []
+    /// Its reading at the last settle.
+    var reading: HostClockReading?
+    /// Its listener's reading at the last settle.
+    var listenerReading: ListenerReading?
+}
+
+/// Where a host stands on the timeline.
+private enum MemberPhase: Equatable {
+    /// Settled and advanced with the others.
+    case running
+    /// Stopped by the test: neither settled nor advanced, its signals queued.
+    case stopped
+    /// Its process ended: left out for good.
+    case ended
+}
+
+/// What one settle round showed.
+private enum RoundOutcome {
+    /// Every running host and its listener agree and nothing moved during the round.
+    case settled
+    /// Something was in transit, moved or was delivered: another round.
+    case moved
+}

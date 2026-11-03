@@ -1,0 +1,228 @@
+import FabricTestHarness
+import Synchronization
+
+/// The order in which a `Timeline` asked its scripted participants for something, one line per call
+/// (`alice.settle`, `alice-listener.advance(30000)`), so a self-test reads the timeline's order of moves.
+final class TimelineCallLog: Sendable {
+    /// The lines so far.
+    private let lines = Mutex<[String]>([])
+
+    /// Records one call.
+    func record(_ line: String) {
+        lines.withLock { $0.append(line) }
+    }
+
+    /// Every call so far, oldest first.
+    var calls: [String] {
+        lines.withLock { $0 }
+    }
+
+    /// The calls whose line starts with `prefix`.
+    func calls(startingWith prefix: String) -> [String] {
+        calls.filter { $0.hasPrefix(prefix) }
+    }
+}
+
+/// A host of a `Timeline` self-test: a manual clock with sleepers at fixed instants, and exchange counts a script gives
+/// one per `settle` (the last one repeating), so a test plays an answer that the host consumes only at its second
+/// settle, or a request it sent that its listener sees only later. Nothing runs and no time passes.
+final class ScriptedHost: TimelineHost {
+    /// The host's name in the log.
+    let name: String
+    /// The root it runs on.
+    let signalScope: String
+    /// Where its calls are recorded.
+    private let log: TimelineCallLog
+    /// Its clock, script and signals.
+    private let state: Mutex<ScriptedHostState>
+
+    /// A host named `name` on `scope` whose clock wakes sleepers at `deadlines` (on `clock`), whose settles report
+    /// `exchanges` in turn and which has posted `posted` already.
+    init(
+        _ name: String, scope: String = "root", log: TimelineCallLog, exchanges: [Int] = [0], deadlines: [Duration] = [],
+        clock: HostClockKind = .continuous, posted: [RelayedSignal] = []
+    ) {
+        self.name = name
+        signalScope = scope
+        self.log = log
+        state = Mutex(ScriptedHostState(exchanges: exchanges, deadlines: deadlines, clock: clock, posted: posted))
+    }
+
+    /// Whether the test ended the host.
+    var hasEnded: Bool {
+        state.withLock { $0.ended }
+    }
+
+    /// Ends the host: its next line fails.
+    func end() {
+        state.withLock { $0.ended = true }
+    }
+
+    /// Adds a signal the host posted.
+    func post(_ signal: RelayedSignal) {
+        state.withLock { $0.posted.append(signal) }
+    }
+
+    /// How many settles it answered.
+    var settles: Int {
+        state.withLock { $0.settles }
+    }
+
+    /// The signals delivered to it, oldest first.
+    var delivered: [RelayedSignal] {
+        state.withLock { $0.delivered }
+    }
+
+    /// Answers with the next scripted exchange count.
+    func settle() async throws(HarnessFailure) -> HostClockReading {
+        log.record("\(name).settle")
+        return try state.withLock { state throws(HarnessFailure) in
+            guard !state.ended else {
+                throw .peerClosed(name: name)
+            }
+            let exchanges = state.exchanges.count > 1 ? state.exchanges.removeFirst() : state.exchanges.first ?? 0
+            state.settles += 1
+            state.current = exchanges
+            return state.reading
+        }
+    }
+
+    /// Moves the clock, dropping the sleepers it passes.
+    func advanceClock(by duration: Duration, asleep: Bool) async throws(HarnessFailure) -> HostClockReading {
+        log.record("\(name).advance(\(duration.components.seconds * 1_000 + duration.components.attoseconds / 1_000_000_000_000_000)\(asleep ? ", asleep" : ""))")
+        return try state.withLock { state throws(HarnessFailure) in
+            guard !state.ended else {
+                throw .peerClosed(name: name)
+            }
+            state.now += duration
+            let now = state.now
+            state.deadlines.removeAll { $0 <= now }
+            return state.reading
+        }
+    }
+
+    /// The signals posted so far.
+    func postedSignals() -> [RelayedSignal] {
+        state.withLock { $0.posted }
+    }
+
+    /// Records the delivery.
+    func deliver(_ signal: RelayedSignal) async throws(HarnessFailure) {
+        log.record("\(name).deliver(\(signal.code))")
+        try state.withLock { state throws(HarnessFailure) in
+            guard !state.ended else {
+                throw .peerClosed(name: name)
+            }
+            state.delivered.append(signal)
+        }
+    }
+}
+
+/// What a `ScriptedHost` holds.
+private struct ScriptedHostState {
+    /// The exchange counts of the coming settles; the last one repeats.
+    var exchanges: [Int]
+    /// The instants its sleepers wake at, on its clock.
+    var deadlines: [Duration]
+    /// The clock its sleepers wait on.
+    let clock: HostClockKind
+    /// The signals it posted.
+    var posted: [RelayedSignal]
+    /// Its clock.
+    var now = Duration.zero
+    /// Its exchange count at the last settle.
+    var current = 0
+    /// How many settles it answered.
+    var settles = 0
+    /// The signals delivered to it.
+    var delivered: [RelayedSignal] = []
+    /// Whether the test ended it.
+    var ended = false
+
+    /// Its reading now.
+    var reading: HostClockReading {
+        let next = deadlines.filter { $0 > now }.min().map { HostDeadline(after: $0 - now, clock: clock) }
+        return HostClockReading(continuous: now, suspending: now, nextDeadline: next, exchangesInFlight: current)
+    }
+}
+
+/// A listener of a `Timeline` self-test: a virtual clock with sleepers at fixed instants, and readings a script gives one
+/// per `await_parked` and one per `pending` (the last one repeating).
+final class ScriptedListener: TimelineListener {
+    /// The listener's name in the log.
+    let name: String
+    /// Where its calls are recorded.
+    private let log: TimelineCallLog
+    /// Its clock and scripts.
+    private let state: Mutex<ScriptedListenerState>
+
+    /// A listener named `name` whose `await_parked` answers report `parked` in turn and whose `pending` answers report
+    /// `current` in turn (each a count of open, all parked, and the received count), with sleepers at `deadlines`.
+    init(_ name: String, log: TimelineCallLog, parked: [ScriptedCounts] = [ScriptedCounts()], current: [ScriptedCounts]? = nil, deadlines: [Duration] = []) {
+        self.name = name
+        self.log = log
+        state = Mutex(ScriptedListenerState(parked: parked, current: current ?? parked, deadlines: deadlines))
+    }
+
+    /// How many `await_parked` calls it answered.
+    var parkedCalls: Int {
+        state.withLock { $0.parkedCalls }
+    }
+
+    /// Answers the next scripted parked reading.
+    func parkedReading() async throws(HarnessFailure) -> ListenerReading {
+        log.record("\(name).parked")
+        return state.withLock { state in
+            state.parkedCalls += 1
+            let counts = state.parked.count > 1 ? state.parked.removeFirst() : state.parked.first ?? ScriptedCounts()
+            return state.reading(counts)
+        }
+    }
+
+    /// Answers the next scripted current reading.
+    func currentReading() async throws(HarnessFailure) -> ListenerReading {
+        log.record("\(name).pending")
+        return state.withLock { state in
+            let counts = state.current.count > 1 ? state.current.removeFirst() : state.current.first ?? ScriptedCounts()
+            return state.reading(counts)
+        }
+    }
+
+    /// Moves the clock, dropping the sleepers it passes.
+    func advanceClock(by duration: Duration) async throws(HarnessFailure) {
+        log.record("\(name).advance(\(duration.components.seconds * 1_000 + duration.components.attoseconds / 1_000_000_000_000_000))")
+        state.withLock { state in
+            state.now += duration
+            let now = state.now
+            state.deadlines.removeAll { $0 <= now }
+        }
+    }
+}
+
+/// One scripted reading of a listener: `open` requests, all parked, `received` so far.
+struct ScriptedCounts: Sendable {
+    /// Open requests, every one parked.
+    var open = 0
+    /// Requests received so far.
+    var received = 0
+}
+
+/// What a `ScriptedListener` holds.
+private struct ScriptedListenerState {
+    /// The readings of the coming `await_parked` calls.
+    var parked: [ScriptedCounts]
+    /// The readings of the coming `pending` calls.
+    var current: [ScriptedCounts]
+    /// The instants its sleepers wake at.
+    var deadlines: [Duration]
+    /// Its clock.
+    var now = Duration.zero
+    /// How many `await_parked` calls it answered.
+    var parkedCalls = 0
+
+    /// The reading of `counts` now.
+    func reading(_ counts: ScriptedCounts) -> ListenerReading {
+        ListenerReading(
+            open: counts.open, parked: counts.open, received: counts.received, nextDeadline: deadlines.filter { $0 > now }.min().map { $0 - now })
+    }
+}
