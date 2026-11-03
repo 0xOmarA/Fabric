@@ -126,6 +126,32 @@ struct ConfirmationTests {
         await world.finish()
     }
 
+    /// A confirmation's `requestState` issued for one call's arguments, presented with an accepting answer on the same
+    /// tool with other arguments, confirms nothing: the user's OK for one command never runs another, so the call asks
+    /// again with a new state and nothing is submitted.
+    @Test func confirmationRequestStateIsBoundToItsArguments() async throws {
+        // Arrange
+        let world = CommandWorld()
+        let server = try Self.server(world)
+        let asked = await server.callTool(
+            try AccessWorld.call("confirm_probe", Self.arguments("a"), peer: AccessWorld.modernEliciting), for: AccessWorld.peer())
+        let state = try #require(asked.requestState)
+        let answer = [ConfirmProbe.prompt.key: #"{"action":"accept","content":{"confirm":true}}"#]
+
+        // Act
+        let otherArguments = await server.callTool(
+            try AccessWorld.call(
+                "confirm_probe", Self.arguments("b"), peer: AccessWorld.modernEliciting, line: 2, requestState: state, responses: answer),
+            for: AccessWorld.peer())
+
+        // Assert
+        #expect(otherArguments.inputRequests.map(\.key) == ["go"])
+        #expect(otherArguments.requestState != nil)
+        #expect(otherArguments.requestState != state)
+        #expect(world.alice.submitted.isEmpty)
+        await world.finish()
+    }
+
     /// A token issued before an agent restart (a new start epoch) is refused: the call asks again and nothing is
     /// submitted.
     @Test func tokenFromBeforeARestartIsRefused() async throws {
