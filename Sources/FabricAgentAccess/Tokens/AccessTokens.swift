@@ -14,6 +14,9 @@ package struct AccountAccessKeys: Sendable {
     package let token: SecretBytes
     /// `fabric.agentAccess.command.v1`: command identities from request ids and line identities.
     package let command: SecretBytes
+    /// `fabric.agentAccess.step.v1`: Fabric-side step bodies, step identities from request ids and step activation
+    /// tokens (4.7, CR-W12-107).
+    package let step: SecretBytes
     /// The account store's identity.
     package let store: StoreID
 
@@ -21,6 +24,7 @@ package struct AccountAccessKeys: Sendable {
     package init(derivingFrom input: SecretBytes, store: StoreID) {
         token = HKDF.sha256(input: input, salt: .zero, info: Array("fabric.agentAccess.token.v1".utf8), length: .key)
         command = HKDF.sha256(input: input, salt: .zero, info: Array("fabric.agentAccess.command.v1".utf8), length: .key)
+        step = HKDF.sha256(input: input, salt: .zero, info: Array("fabric.agentAccess.step.v1".utf8), length: .key)
         self.store = store
     }
 }
@@ -87,11 +91,18 @@ package enum TokenUse: Sendable, Hashable {
     case pageCursor(ToolName)
     /// A position a tool seals itself (`read_messages`' two cursors), named by the tool and its own purpose.
     case toolPosition(ToolName, purpose: StaticString)
+    /// A confirmation token of the token fallback, which the model passes back as `confirmation` (4.7).
+    case confirmationToken(ToolName)
+    /// The MRTR `requestState` of a confirmation (4.7).
+    case confirmationState(ToolName)
+    /// The MRTR `requestState` of a Fabric-side step (4.7).
+    case stepState(ToolName)
 
     /// The prefix the client sees.
     var prefix: TokenPrefix {
         switch self {
         case .pageCursor, .toolPosition: .pageCursor
+        case .confirmationToken, .confirmationState, .stepState: .state
         }
     }
 
@@ -100,6 +111,9 @@ package enum TokenUse: Sendable, Hashable {
         switch self {
         case .pageCursor(let tool): "page|\(tool.rawValue)"
         case .toolPosition(let tool, let purpose): "position|\(tool.rawValue)|\(purpose.description)"
+        case .confirmationToken(let tool): "confirmation|\(tool.rawValue)"
+        case .confirmationState(let tool): "confirmationState|\(tool.rawValue)"
+        case .stepState(let tool): "stepState|\(tool.rawValue)"
         }
     }
 

@@ -19,10 +19,14 @@ package struct AccessGrant: Sendable, Hashable {
     package let consentedClasses: Set<ActionClass>
     /// Bumped by the app on every change.
     package let generation: Int64
+    /// Whether a file from this Mac needs the user's Allow first ("Ask before sending files from this Mac", on by
+    /// default, 4.2, 7.7). The refused locations hold either way.
+    package let files: FileStepPolicy
 
-    /// A grant.
+    /// A grant; files ask first unless the user turned that off.
     package init(
-        client: ClientKey, account: AccountKey, user: UserId, scope: AccessScope, consentedClasses: Set<ActionClass>, generation: Int64
+        client: ClientKey, account: AccountKey, user: UserId, scope: AccessScope, consentedClasses: Set<ActionClass>, generation: Int64,
+        files: FileStepPolicy = .askEachTime
     ) {
         self.client = client
         self.account = account
@@ -30,6 +34,7 @@ package struct AccessGrant: Sendable, Hashable {
         self.scope = scope
         self.consentedClasses = consentedClasses
         self.generation = generation
+        self.files = files
     }
 
     /// Whether this grant lets a tool act in `actionClass` without a Fabric step: the scope admits the class and the
@@ -44,6 +49,14 @@ package struct AccessGrant: Sendable, Hashable {
     }
 }
 
+/// The grant option "Ask before sending files from this Mac" (agent access 4.2, 7.7).
+package enum FileStepPolicy: Sendable, Hashable {
+    /// Every file read from this Mac asks first in Fabric's step sheet (the default).
+    case askEachTime
+    /// Ordinary paths are read at once; the refused locations still hold.
+    case sendWithoutAsking
+}
+
 /// An approved client with every grant it holds, in account order (agent access 4.3).
 package struct ApprovedClient: Sendable, Hashable {
     /// The client.
@@ -53,17 +66,34 @@ package struct ApprovedClient: Sendable, Hashable {
     /// Whether the measured client renders the elicitation it declares (`InteractionQuirks`, 7.4), which picks the
     /// interaction route and grants nothing.
     package let elicitation: ElicitationRendering
+    /// Whether the measured client opens a custom-scheme URL elicitation (`InteractionQuirks`, AA-P17), which alone
+    /// allows a step's URL route (4.7) and grants nothing.
+    package let stepURLs: StepURLRendering
 
     /// A client with `grants`; `nil` when there are none, since a client with no grant is not approved. The grant
-    /// directory reads `elicitation` from `InteractionQuirks.rendersElicitation(_:)` over the measured client.
-    package init?(key: ClientKey, grants: [AccessGrant], elicitation: ElicitationRendering = .rendersWhatItDeclares) {
+    /// directory reads `elicitation` from `InteractionQuirks.rendersElicitation(_:)` and `stepURLs` from
+    /// `InteractionQuirks.opensCustomSchemeURL(_:adding:)` over the measured client; a client not so recorded gets no URL.
+    package init?(
+        key: ClientKey, grants: [AccessGrant], elicitation: ElicitationRendering = .rendersWhatItDeclares,
+        stepURLs: StepURLRendering = .refusesCustomSchemes
+    ) {
         guard !grants.isEmpty, grants.allSatisfy({ $0.client == key }) else {
             return nil
         }
         self.key = key
         self.grants = grants
         self.elicitation = elicitation
+        self.stepURLs = stepURLs
     }
+}
+
+/// Whether a measured client may be sent a step's `x-fabric-open:` URL elicitation (agent access 4.7, AA-P17). The URL
+/// has no host, which a conforming client may refuse, so only a client the probe recorded gets it.
+package enum StepURLRendering: Sendable, Hashable {
+    /// `InteractionQuirks` records the client as showing and opening custom-scheme URLs.
+    case opensCustomSchemes
+    /// Every other client: the complete waiting result, the step notice and "Needs you".
+    case refusesCustomSchemes
 }
 
 /// Whether a measured client renders the elicitation it declares (agent access 7.4).

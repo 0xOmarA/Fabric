@@ -60,7 +60,7 @@ package struct CancelValueBuilder: Sendable {
             let cancel = make(payload)
             return PreparedCommand(
                 kind: Cancel.kind, payloadVersion: version, lane: .independent, payload: cancel.jsonValue(), actionClass: cancel.actionClass,
-                submission: Cancel.submission)
+                submission: Cancel.submission, consent: Cancel.consent)
         }
     }
 }
