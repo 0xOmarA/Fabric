@@ -8,6 +8,7 @@ import FabricStrings
 import FabricSync
 import FabricTestDoubles
 import FabricTestScratch
+import FabricTestStore
 import FabricTestTime
 import FabricVoIP
 import Foundation
@@ -15,6 +16,11 @@ import Synchronization
 
 /// One owner of an account store with DC's projections, ES's call state and PN's ledger, and its poster: a
 /// `PresentationReconciler` over a `RecordingPresenter` of a shared notification center, on a test clock.
+///
+/// The store is cloned from the process's template of the module set (`StoreTemplates`) under the test VFS, which
+/// records each sync instead of flushing it, so a fixture costs a clone and one adoption transaction instead of a
+/// store creation and its full syncs (docs/TESTING.md 2 "Stores"). Every commit the fixture writes begins at the
+/// owner's continuous clock (`write`), so a test reads the instants of its commits off the clock it moves.
 ///
 /// Decisions come from the real ledger: events are placed through DC's `TimelineMerge` in live sync segments, so
 /// presents, updates, withdrawals, rings and re-alerts are what the ledger decides. `reopened` releases the writer
@@ -70,16 +76,16 @@ struct PosterFixture: Sendable {
     ) async throws -> PosterFixture {
         let root = try TestScratch.newFolder(named: "poster")
         let store = StoreLocation(root: FabricPaths(root: root), account: account)
-        _ = try AccountStoreFile.create(store, modules: try modules(), creator: .app)
+        _ = try await StoreTemplates.createAccountStore(store, modules: try modules(), creator: .app)
         return try await open(
             store, center: center, build: build, list: list, role: role, health: health, plaintext: PosterPlaintext(), homeserver: PosterHomeserverClock(),
             time: TestTimeSource(), activity: activity, census: census)
     }
 
-    /// A fresh store under `root`, for a test that hands the store to a child process.
+    /// A fresh store under `root`, for a test that hands the store to a successor owner (a crash world's clone).
     static func create(at root: URL, center: SharedNotificationCenter) async throws -> PosterFixture {
         let store = StoreLocation(root: FabricPaths(root: root), account: account)
-        _ = try AccountStoreFile.create(store, modules: try modules(), creator: .app)
+        _ = try await StoreTemplates.createAccountStore(store, modules: try modules(), creator: .app)
         return try await adopt(root, center: center)
     }
 
@@ -139,16 +145,27 @@ struct PosterFixture: Sendable {
             reconciler: PresentationReconciler(parts: parts, time: time.timeSource, census: census), jobs: jobs, census: census)
     }
 
-    /// Runs `body` in one fenced write with `origin`.
+    /// Runs `body` in one fenced write with `origin`, begun and received at the owner's continuous clock's reading, as
+    /// the owner's sync and jobs stamp their commits (backbone 3.7, CR-W6-4).
     @discardableResult
     func write<Value: Sendable>(_ origin: CommitOrigin, _ body: @Sendable (inout WriteTransaction) throws(StoreFailure) -> Value) async throws -> Value {
-        let now = ContinuousClock.now
+        let now = time.timeSource.continuousNow
         return try await writer.write(origin, context: CommitContext(attention: .none, now: now, receivedAt: now), body).value
     }
 
     /// Runs `body` on a reader snapshot.
     func read<Value: Sendable>(_ body: @Sendable (borrowing ReadTransaction) throws(StoreFailure) -> Value) async throws -> Value {
         try await readers.read(body).value
+    }
+
+    /// How many of the commits `subscription` delivered so far are transactions of `job`; drains them.
+    static func commits(of job: JobName, drainedFrom subscription: ChangeSubscription) -> Int {
+        subscription.drain().filter { record in
+            guard case .job(let committed, _) = record.origin else {
+                return false
+            }
+            return committed == job
+        }.count
     }
 
     /// Releases ownership.
