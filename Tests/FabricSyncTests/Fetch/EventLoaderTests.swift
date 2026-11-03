@@ -8,7 +8,7 @@ import Foundation
 import Testing
 
 /// The fetch-by-ID loader and focused views against a scripted homeserver (DC 7.5, 8.8). The scripted server is
-/// a weaker oracle; `FetchIntegrationTests` runs the same loads against tuwunel through the fault proxy.
+/// a weaker oracle; `PaginationContractTests` loads reply targets and unknown IDs from tuwunel through the fault proxy.
 @Suite(.serialized, .scratchDirectory)
 struct EventLoaderTests {
     /// Three loads of one ID while its request is held share that request: the first leads it, the two that arrive
