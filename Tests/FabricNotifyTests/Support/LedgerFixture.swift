@@ -63,9 +63,15 @@ struct LedgerFixture: Sendable {
     let policy: CatchUpPolicy
     /// Whether the ledger's rings can be answered (a full account's unless a test says otherwise).
     let incomingCalls: any IncomingCallOffer
+    /// Agent access's arrival journal the ledger writes (agent access 8.2): not recording unless a test passes one.
+    let arrivals: ArrivalJournal
 
-    /// A fresh store; `incomingCalls` answers whether a ring can be answered.
-    @concurrent static func make(policy: CatchUpPolicy = .standard, incomingCalls: any IncomingCallOffer = AnswerableCalls()) async throws -> LedgerFixture {
+    /// A fresh store; `incomingCalls` answers whether a ring can be answered, the owner posts with `posting`, and the
+    /// ledger writes `arrivals` (with its projection registered).
+    @concurrent static func make(
+        policy: CatchUpPolicy = .standard, incomingCalls: any IncomingCallOffer = AnswerableCalls(), posting: PostingProfile = .standard,
+        arrivals: ArrivalJournal = .notRecording()
+    ) async throws -> LedgerFixture {
         let root = try TestScratch.newFolder(named: "ledger")
         let store = StoreLocation(root: FabricPaths(root: root), account: account)
         _ = try await StoreTemplates.createAccountStore(store, modules: try modules(), creator: .app)
@@ -75,7 +81,7 @@ struct LedgerFixture: Sendable {
             parts: OwnerParts(
                 plaintext: ControlledPlaintext(), authenticity: ControlledAuthenticity(), homeserver: ControlledHomeserverClock(),
                 instants: CommitInstants(of: time.continuous), time: time),
-            policy: policy, incomingCalls: incomingCalls)
+            policy: policy, incomingCalls: incomingCalls, posting: posting, arrivals: arrivals)
     }
 
     /// A fresh store under `root`, for a test that runs owners of the store in crash-world incarnations of `root`.
@@ -98,14 +104,15 @@ struct LedgerFixture: Sendable {
     }
 
     /// The same store owned again by a new owner (a new writer and ledger with fresh memory), after this one released
-    /// it: a kill or a handover. The test's controls (plaintext, authenticity, homeserver clock, commit instants)
-    /// carry over, as they stand for the world outside the owner.
+    /// it: a kill or a handover. The test's controls (plaintext, authenticity, homeserver clock, commit instants) and
+    /// the arrival journal carry over, as they stand for the world outside the owner; the new owner posts with the
+    /// standard profile, as one taking a silent owner's store over does (agent access 2.4).
     @concurrent func reopened() async throws -> LedgerFixture {
         await writer.release()
         return try await Self.open(
             store,
             parts: OwnerParts(plaintext: plaintext, authenticity: authenticity, homeserver: homeserver, instants: instants, time: time),
-            policy: policy, incomingCalls: incomingCalls)
+            policy: policy, incomingCalls: incomingCalls, arrivals: arrivals)
     }
 
     /// The account store's modules.
@@ -113,18 +120,23 @@ struct LedgerFixture: Sendable {
         try SchemaModuleSet.accountStore(AccountSchema.dataCoreModules + [VoIPModule.self, NotifyModule.self])
     }
 
-    /// Acquires `store` and builds its writer, readers, projections and kinds over the test's controls `parts`.
-    private static func open(_ store: StoreLocation, parts: OwnerParts, policy: CatchUpPolicy, incomingCalls: any IncomingCallOffer) async throws -> LedgerFixture {
+    /// Acquires `store` and builds its writer, readers, projections and kinds over the test's controls `parts`, the
+    /// owner posting with `posting` and the ledger writing `arrivals`.
+    private static func open(
+        _ store: StoreLocation, parts: OwnerParts, policy: CatchUpPolicy, incomingCalls: any IncomingCallOffer, posting: PostingProfile = .standard,
+        arrivals: ArrivalJournal = .notRecording()
+    ) async throws -> LedgerFixture {
         let modules = try modules()
         let keys = FixtureKeys()
         let words = ProjectionVocabulary(spoiler: "spoiler", hiddenSpoiler: "spoiler, hidden", quote: "quote", codeBlock: "code block", listItem: "list item")
         let ledger = NotificationLedger(
             configuration: LedgerConfiguration(
                 account: me, accountKey: account, plaintext: parts.plaintext, authenticity: parts.authenticity, homeserverClock: parts.homeserver,
-                vocabulary: words, policy: policy, incomingCalls: incomingCalls))
+                vocabulary: words, policy: policy, incomingCalls: incomingCalls, posting: posting, arrivals: arrivals))
         let projections: [any Projection] = [
             RelationsIndex(ownUser: me, plaintext: parts.plaintext), RoomSummary(ownUser: me, plaintext: parts.plaintext, previewWords: words),
             UnreadCounts(account: me, plaintext: parts.plaintext), CallStateProjection(ownUser: me, plaintext: parts.plaintext), ledger,
+            ArrivalProjection(journal: arrivals),
         ]
         let lease = try await FileLeaseAcquirer(modules: modules).acquire(store, as: .app, wait: .immediate)
         let writer = try FencedWriter(store: store, lease: lease, registry: try ProjectionRegistry(projections), sealing: keys, feed: ChangeFeed())
@@ -140,7 +152,7 @@ struct LedgerFixture: Sendable {
         return LedgerFixture(
             store: store, writer: writer, readers: readers, ledger: ledger, plaintext: parts.plaintext, authenticity: parts.authenticity,
             homeserver: parts.homeserver, instants: parts.instants, time: parts.time, kinds: kinds, anomalies: anomalies, projections: projections,
-            policy: policy, incomingCalls: incomingCalls)
+            policy: policy, incomingCalls: incomingCalls, arrivals: arrivals)
     }
 
     /// Runs `body` in one fenced write with `origin` and the attention facts, committing at `now` and received at

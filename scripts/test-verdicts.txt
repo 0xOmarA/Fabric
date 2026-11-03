@@ -51,6 +51,9 @@
 #                      same setup (an existing test or one under a new name); its line names that test
 #   moved-lower        a test that started a server or process for logic that needs neither, deleted for one under a
 #                      new name that checks the same logic directly, with the same assertions
+#   moved-module       a test whose subject a change record moved into another module, deleted for one under a new
+#                      name in that module's test target that checks the moved code's behaviour, or what the record
+#                      put in place of a step it removed
 FabricAPITests.PhoneValidationTests/submitURLDecidesWhereTheCodeGoes | reversed-behaviour | 510a6510 | replaced-by FabricAccountTests.SignInFlowsTests/registrationPhoneCodeIsNeverSentOutsideTheServersHosts, FabricAccountTests.SignInFlowsTests/registrationPhoneCodeGoesToAnAdmittedHostExactlyAsTyped, FabricAccountTests.SignInFlowsTests/registrationPhoneCodeOverPlainHttpGoesOnlyToTheLocalHomeserverItself, FabricAPITests.PhoneValidationTests/phoneCodeIsReadFromTheSessionsSubmitURL
 FabricAccountTests.AccountDepartureRaceTests/departureAfterTheSessionEndedSendsNothing | wall-clock-wait | e15803ce | replaced-by FabricAccountTests.AccountDepartureHandOffTests/aDepartureForAnAccountWhoseDeviceWasAlreadyRevokedRunsNothingAndNamesTheEnd
 FabricAccountTests.AccountDepartureRaceTests/deviceRemovedWhileNothingCouldTakeEffectEntersNothing | wall-clock-wait | e15803ce | replaced-by FabricAccountTests.AccountDepartureHandOffTests/aDeviceRemovedWhileTheIntentCouldNotHaveTakenEffectEndsElsewhereWithoutTheJournal
@@ -604,3 +607,5 @@ FabricUITests.AvatarTests/compositeMembersOverlapInsideTheDisc | reversed-behavi
 FabricUITests.ReferenceMeasurementTests/referenceMeasurementsReproduceFromOwnerCaptures | reversed-behaviour | 2a08d634 | retired
 FabricUITests.UnreadMarkTests/unreadMarksSitAtTheirCentreAndMeetContrast | reversed-behaviour | 2a08d634 | retired
 FabricToolingTests.RunnerPreflightTests/allRunLintsOnceBeforeTheBuildAndLeavesTheBenchOut | reversed-behaviour | 8a3a1a93 | replaced-by FabricToolingTests.RunnerPreflightTests/allRunLintsAllButL6BeforeTheBuildAndL6OnItsGraphsAfterItAndLeavesTheBenchOut
+FabricMediaTests.MediaCensusTests/preparationReleasesItsChunksAndClosesItsStagingFile | moved-module | 64d2c6d0 | replaced-by FabricSyncTests.AttachmentPreparerCensusTests/fileStagingHoldsTwoChunksAtMostAndEndsAtTheBaseline
+FabricMediaTests.MediaCensusTests/preparationReleasesTheInMemoryCopyOfAnImage | moved-module | 64d2c6d0 | replaced-by FabricSyncTests.AttachmentPreparerCensusTests/stillImageRewriteStreamsThroughTheChunkMeterAndEndsAtTheBaseline

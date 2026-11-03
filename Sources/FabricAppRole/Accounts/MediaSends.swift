@@ -4,20 +4,22 @@ internal import FabricJSON
 package import FabricMedia
 internal import FabricProtocol
 internal import FabricPresentation
-package import FabricRichText
+internal import FabricRichText
 package import FabricSync
 package import Foundation
 internal import FabricWork
 internal import os
 
 /// Sends files from the composer (ES 1.5.7, 1.8.6): an attachment chip, a pasted image or long text the user chose to
-/// send as a file is staged by FabricMedia's preparer as ciphertext, then DC's send command carries the staged files
-/// (`SendAttachment`) with the message content the preparer's plan describes, through the account's send path, so the
-/// echo shows at once and the upload, the encryption decision and the event follow as one durable intent (DC 12.5).
+/// send as a file is staged as ciphertext by FabricSync's `AttachmentPreparer` (images and files) or, for what it does
+/// not read as an image and AVFoundation reads as video or audio, by FabricMedia's `MediaPreparer` (CR-W12-60); DC's
+/// send command then carries the staged files (`SendAttachment`) with the message content `AttachmentContent` builds,
+/// the one shape agent access sends too (Law 18), through the account's send path, so the echo shows at once and the
+/// upload, the encryption decision and the event follow as one durable intent (DC 12.5).
 ///
 /// Bytes that exist only in memory (a pasted image, pasted text) are written to a `0600` file of this process's
-/// temporary area for the preparer to read and deleted once it staged them; nothing is ever written as plaintext into
-/// `staging/` (attack R2-NOTIFICATIONS-17).
+/// temporary area for the preparers to read and deleted once they staged them; nothing is ever written as plaintext into
+/// `staging/` (attack R2-NOTIFICATIONS-17), and a still image's GPS-free rewrite goes straight into staged ciphertext.
 ///
 /// A file goes where the composer's text would (R021): `placement` is the composer's (the thread shown, the reply being
 /// written), and `m.relates_to` comes from the same `MessageRelation` builder the composer uses, so a file sent in a
@@ -61,11 +63,11 @@ nonisolated package struct MediaSends: Sendable {
 
     /// Sends `attachment` as one media message of `room` placed as `placement` says, with `caption`.
     package func send(_ attachment: FileToSend, in room: RoomId, placement: MessagePlacement, caption: MediaCaption) async -> MediaSendOutcome {
-        let plan: MediaPlan
+        let prepared: PreparedAttachment
         switch attachment {
         case .file(let url):
             switch await prepare(url, name: url.lastPathComponent) {
-            case .success(let prepared): plan = prepared
+            case .success(let made): prepared = made
             case .failure(let failure): return .notPrepared(failure)
             }
         case .bytes(let data, let name):
@@ -77,14 +79,14 @@ nonisolated package struct MediaSends: Sendable {
                 Log.media.error("pasted bytes could not be written for staging: \(String(describing: error), privacy: .public)")
                 return .notPrepared(.unreadable)
             }
-            let prepared = await prepare(file.url, name: name)
+            let made = await prepare(file.url, name: name)
             file.close()
-            switch prepared {
-            case .success(let made): plan = made
+            switch made {
+            case .success(let made): prepared = made
             case .failure(let failure): return .notPrepared(failure)
             }
         }
-        guard let files = Self.files(of: plan), let message = try? EventType("m.room.message") else {
+        guard let message = try? EventType("m.room.message") else {
             return .notRecorded(.localFault)
         }
         let fallback: ThreadFallbackTarget =
@@ -93,10 +95,10 @@ nonisolated package struct MediaSends: Sendable {
             case .none: .root
             }
         let relation = placement.relation(fallback: fallback)
-        let content = relation.applied(to: Self.content(of: plan, caption: caption.sent(by: media.user)))
+        let content = relation.applied(to: AttachmentContent.content(of: prepared, caption: caption.sent(by: media.user)))
         let command = SendRoomEventCommand(
             room: room, transaction: .generate(), eventType: message, content: content, target: relation.target, thread: relation.sendThread,
-            attachment: .media(files))
+            attachment: .media(prepared.files))
         do {
             _ = try await sends.submit(command, origin: .ui)
             return .sent
@@ -106,113 +108,91 @@ nonisolated package struct MediaSends: Sendable {
         }
     }
 
-    /// The plan of the file at `url`, or why it could not be made.
-    private func prepare(_ url: URL, name: String) async -> Result<MediaPlan, MediaPreparationFailure> {
+    /// The prepared attachment of the file at `url`, or why it could not be made: the core first, which reads images;
+    /// then FabricMedia for video and audio; then the core's file branch for anything else (ES 1.5.7's order of image,
+    /// audio-visual media, file).
+    private func prepare(_ url: URL, name: String) async -> Result<PreparedAttachment, MediaPreparationFailure> {
+        let preparers = await media.preparers()
         do {
-            return .success(try await media.preparer().prepare(url, name: name))
+            if case .prepared(let image) = try await preparers.attachments.prepare(.file(url), name: name, budget: .interface) {
+                return .success(image)
+            }
+        } catch {
+            return .failure(MediaPreparationFailure(error))
+        }
+        let audioVisual: AudioVisualPreparation
+        do {
+            audioVisual = try await preparers.media.prepare(url, name: name)
         } catch {
             return .failure(error)
         }
+        switch audioVisual {
+        case .prepared(let plan):
+            guard let prepared = Self.prepared(plan) else {
+                plan.remove()
+                return .failure(.unreadable)
+            }
+            return .success(prepared)
+        case .notAudioVisual:
+            do {
+                return .success(try await preparers.attachments.prepareFile(.file(url), name: name))
+            } catch {
+                return .failure(MediaPreparationFailure(error))
+            }
+        }
     }
 
-    /// The message content of `plan` with `caption`: `msgtype` of its kind, `filename` the file name, `body` the caption
-    /// (with `format` and `formatted_body` when it is formatted) or else the file name (`instant_messaging.md` 355 to
-    /// 360), `m.mentions` the caption's (an empty object without one, `mentions.md` 51 to 54), and `info` with the MIME
-    /// type, the size, the dimensions, the duration and the thumbnail's info; the send adds `url` or `file` (and the
-    /// thumbnail's) once the uploads finished, by the event's one encryption decision (C94).
-    static func content(of plan: MediaPlan, caption: MediaCaption) -> JSONObject {
-        var info = JSONObject(members: [
-            JSONObject.Member(key: "mimetype", value: .string(plan.mimeType.rawValue)),
-            JSONObject.Member(key: "size", value: .number(JSONNumber(plan.size.value))),
-        ])
-        if case .pixels(let size) = plan.geometry {
-            info["w"] = .number(JSONNumber(Int64(size.width)))
-            info["h"] = .number(JSONNumber(Int64(size.height)))
-        }
-        if case .measured(let duration) = plan.duration {
-            info["duration"] = .number(JSONNumber(duration.milliseconds))
-        }
-        if case .staged(let thumbnail, let size) = plan.thumbnail {
-            info["thumbnail_info"] = .object(
-                JSONObject(members: [
-                    JSONObject.Member(key: "mimetype", value: "image/jpeg"),
-                    JSONObject.Member(key: "size", value: .number(JSONNumber(Int64(clamping: thumbnail.file.byteCount)))),
-                    JSONObject.Member(key: "w", value: .number(JSONNumber(Int64(size.width)))),
-                    JSONObject.Member(key: "h", value: .number(JSONNumber(Int64(size.height)))),
-                ]))
-        }
-        let text: [JSONObject.Member]
-        switch caption {
-        case .none:
-            text = [
-                JSONObject.Member(key: "body", value: .string(plan.name.value)),
-                JSONObject.Member(key: "m.mentions", value: MentionsContent().jsonValue()),
-            ]
-        case .text(let caption):
-            let written = caption.messageContent(.text).jsonValue()
-            let keys: Set<String> = ["body", "format", "formatted_body", "m.mentions"]
-            text = Self.members(of: written).filter { keys.contains($0.key.rawValue) }
-        }
-        return JSONObject(
-            members: [JSONObject.Member(key: "msgtype", value: .string(msgtype(of: plan.kind)))] + text + [
-                JSONObject.Member(key: "filename", value: .string(plan.name.value)),
-                JSONObject.Member(key: "info", value: .object(info)),
-            ])
-    }
-
-    /// The members of an encoded content object (none for any other value, which content types never encode).
-    private static func members(of value: JSONValue) -> [JSONObject.Member] {
-        if case .object(let object) = value { object.members } else { [] }
-    }
-
-    /// The staged files of `plan` as DC's send command carries them; nil only if a staged name were not a leaf name,
-    /// which the preparer's random names never are.
-    static func files(of plan: MediaPlan) -> MediaFiles? {
-        guard let file = upload(plan.content, mimeType: plan.mimeType.rawValue) else {
+    /// FabricMedia's video or audio plan as the prepared attachment every send carries; nil only if a staged name were
+    /// not a leaf name, which the staging writer's random names never are.
+    static func prepared(_ plan: MediaPlan) -> PreparedAttachment? {
+        guard let content = try? StagedUpload(plan.content, mimeType: plan.mimeType) else {
             return nil
         }
+        let thumbnail: PreparedAttachmentThumbnail
         switch plan.thumbnail {
-        case .staged(let staged, _):
-            guard let thumbnail = upload(staged, mimeType: "image/jpeg") else {
+        case .staged(let staged, let size):
+            guard let jpeg = try? MIMEType("image/jpeg"), let upload = try? StagedUpload(staged, mimeType: jpeg) else {
                 return nil
             }
-            return MediaFiles(file: file, thumbnail: thumbnail)
-        case .unavailable:
-            return MediaFiles(file: file, thumbnail: nil)
+            thumbnail = .staged(upload, size)
+        case .unavailable(let reason):
+            thumbnail = .unavailable(reason)
         }
+        return PreparedAttachment(
+            content: content, kind: plan.kind, mimeType: plan.mimeType, size: plan.size, geometry: plan.geometry, duration: plan.duration,
+            thumbnail: thumbnail, name: plan.name)
     }
+}
 
-    /// DC's record of one staged file.
-    private static func upload(_ staged: StagedCiphertext, mimeType: String) -> StagedUpload? {
-        try? StagedUpload(
-            name: staged.file.url.lastPathComponent, size: Int64(clamping: staged.file.byteCount), mimeType: mimeType, encryption: staged.encryption)
-    }
+/// The caption of a media message: FabricSync's `AttachmentCaption`, which `AttachmentContent` writes for the interface
+/// and agent access alike (CR-W12-60).
+package typealias MediaCaption = AttachmentCaption
 
-    /// The `msgtype` of an attachment kind.
-    private static func msgtype(of kind: AttachmentKind) -> String {
-        switch kind {
-        case .image: "m.image"
-        case .video: "m.video"
-        case .audio: "m.audio"
-        case .file: "m.file"
+/// FabricMedia's preparation failure is what the composer reports for either half of a send's preparation, so its
+/// outcome type stays one (`MediaSendOutcome.notPrepared`).
+nonisolated extension MediaPreparationFailure {
+    /// The interface's failure of a core preparation failure: the composer shows the same reasons whichever half refused
+    /// the file. The interface budget re-encodes any image, so `locationNotRemovable` reaches it only if that changed, and
+    /// it reads as an unreadable file.
+    package init(_ failure: AttachmentPreparationFailure) {
+        switch failure {
+        case .unreadable, .locationNotRemovable: self = .unreadable
+        case .tooLarge(let limit): self = .tooLarge(limit: limit)
+        case .full: self = .storage(.full)
+        case .io: self = .storage(.io)
+        case .cipher: self = .cipher
         }
     }
 }
 
-/// The caption of a media message (`instant_messaging.md` 355 to 389): none, or the composer's text, which then is the
-/// message's `body` (and formatted body) while `filename` names the file. W14.7 decides which text becomes a caption;
-/// this is where one goes.
-nonisolated package enum MediaCaption: Sendable, Hashable {
-    /// No caption: `body` is the file name.
-    case none
-    /// This text.
-    case text(OutgoingText)
-
-    /// The caption as `own` sends it: its `m.mentions` never name `own`.
-    func sent(by own: UserId) -> MediaCaption {
-        switch self {
-        case .none: .none
-        case .text(let text): .text(text.sent(by: own))
+/// A video or audio plan that cannot become a prepared attachment is cleaned up here, because no intent will ever own
+/// its staged files.
+nonisolated extension MediaPlan {
+    /// Deletes the plan's staged files (a plan that could not become a send).
+    func remove() {
+        content.remove()
+        if case .staged(let staged, _) = thumbnail {
+            staged.remove()
         }
     }
 }

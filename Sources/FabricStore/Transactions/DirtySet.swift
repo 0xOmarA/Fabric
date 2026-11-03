@@ -48,6 +48,8 @@ package enum InputKind: Sendable, Hashable, CaseIterable {
     /// What Fabric knows about the account's homeserver (`ServerFacts`, ES 1.2.5): read by the window's media
     /// repository for the endpoint generation (C92); no projection declares it.
     case serverFacts
+    /// Agent access's arrival journal (derived, agent access 8.2): its projection's output, which no projection reads.
+    case arrivalJournal
 }
 
 /// The smallest scope a change applies to.

@@ -55,6 +55,11 @@ struct LedgerPass {
     var roomFacts: [RoomNid: RoomPushFacts] = [:]
     /// The call records the call-state projection changed in this transaction, by invite.
     let callChanges: [EventId: CallRecordChange]
+    /// What intake learned of each new candidate's event for the arrival journal (agent access 8.2), by event integer.
+    var arrivalReadings: [Int64: ArrivalReading] = [:]
+    /// Whether the journal holds a row waiting for its highlight: read once when a candidate first settles in the pass,
+    /// set whenever the pass writes such a row.
+    var journalHoldsPending: Bool?
 
     /// Prepares a pass: creates the state rows on first use and reads the account's facts.
     init(
@@ -72,7 +77,7 @@ struct LedgerPass {
         now = context.now
         receivedAt = context.receivedAt
         attention = context.attention
-        self.state = state
+        self.state = state.posting(configuration.posting)
         builder = NotificationContentBuilder(
             account: configuration.accountKey, user: configuration.account, storeTag: state.storeTag, privacy: state.privacy,
             vocabulary: configuration.vocabulary)

@@ -1,7 +1,7 @@
 package import FabricStore
 
 /// The account store's schema module `work` (backbone 4.2, DC 5.1): intents, their dependencies, the import
-/// tombstones, observation watches and deferred-job marks.
+/// tombstones, the withdrawal markers (agent access 7.3), observation watches and deferred-job marks.
 ///
 /// `AccountRuntime` registers it with the other account-store modules (backbone 10.3). The partial unique
 /// index `intent_live_key` makes the idempotency key unique only among rows that are not `failed` (5) or
@@ -9,8 +9,8 @@ package import FabricStore
 package enum WorkModule: SchemaModule {
     /// `work`.
     package static let id = SchemaModuleID("work")
-    /// Version 1.
-    package static let currentVersion = SchemaVersion.first
+    /// Version 2: version 1 plus `withdrawn_command` and `agent_command` (agent access 6.3, 7.3, CR-W12-50, CR-W12-93).
+    package static let currentVersion = SchemaVersion.second
     /// Every build reads version 1.
     package static let minReaderBuild = BuildFloor.anyBuild
     /// Every build writes version 1; rows a build cannot interpret are protected by `payload_version`, not by
@@ -76,9 +76,33 @@ package enum WorkModule: SchemaModule {
         ) STRICT, WITHOUT ROWID
         """,
         "CREATE INDEX job_mark_order ON job_mark (job, priority, item)",
+    ] + versionTwo
+    /// Version 1 to 2: the withdrawal markers' and the agent commands' tables, created empty.
+    package static let steps: [MigrationStep] = [MigrationStep(from: .first, statements: versionTwo, followUp: .schemaOnly)]
+
+    /// What version 2 adds (agent access 6.3, 7.3): `withdrawn_command`, the commands `work.withdrawCommand` dropped
+    /// unimported, and `agent_command`, the sealed payloads of the imported agent-access commands their status is read
+    /// from once their intents are gone, with how each deleted intent had ended (`AgentCommands`). A `[StaticString]` list, like every module's DDL, so the
+    /// statement-plan check's source scan finds it.
+    private static let versionTwo: [StaticString] = [
+        """
+        CREATE TABLE withdrawn_command (
+          command_id        BLOB    PRIMARY KEY,
+          withdrawn_commit  INTEGER NOT NULL
+        ) STRICT, WITHOUT ROWID
+        """,
+        """
+        CREATE TABLE agent_command (
+          command_id       BLOB    PRIMARY KEY,
+          kind             TEXT    NOT NULL,
+          payload          BLOB    NOT NULL,      -- the command's payload, sealed under the command ID
+          imported_commit  INTEGER NOT NULL,
+          ending           TEXT,                  -- how its intent ended when the engine deleted it (IntentEnd), else NULL
+          final_state      BLOB,                  -- a deleted success's last intent state, sealed under the command ID
+          CHECK (final_state IS NULL OR ending = '["succeeded"]')
+        ) STRICT, WITHOUT ROWID
+        """,
     ]
-    /// No steps yet.
-    package static let steps: [MigrationStep] = []
 
     /// The sealed `intent.payload` column; the row key is the intent ID.
     static let payloadColumn = SealedColumn(module: id, table: "intent", column: "payload")

@@ -163,6 +163,26 @@ final class RuntimeUnit: Sendable {
         try ProcessRuntime(environment: environment, agentStatus: agentStatus, logouts: logouts)
     }
 
+    /// A process runtime over the unit's environment whose requests go to `spareServer`, a homeserver of its own, so a
+    /// test that holds two runtimes of one process (`ProcessAccess`'s never-run stand-in and an episode) can tell
+    /// which one's sender it was given. Everything else is the unit's.
+    func spareRuntime(spareServer: SilentHomeserver) throws -> ProcessRuntime {
+        let base = environment
+        let network = RuntimeNetwork(sender: spareServer, transfers: spareServer, bytes: spareServer, control: spareServer)
+        let spare = RuntimeEnvironment(
+            role: base.role, paths: base.paths, network: network, registry: base.registry, credentials: base.credentials, custodian: base.custodian,
+            host: base.host, bindings: base.bindings, signals: base.signals, systemEvents: base.systemEvents, presenter: base.presenter,
+            authorization: base.authorization, board: base.board, attention: base.attention, time: base.time, build: base.build, renderer: base.renderer,
+            vocabulary: base.vocabulary, temporary: base.temporary, deliveredList: base.deliveredList, probe: base.probe, resources: base.resources,
+            activity: base.activity, safetyPasses: base.safetyPasses, migrations: base.migrations, accountSet: base.accountSet)
+        return try ProcessRuntime(environment: spare, agentStatus: .none, logouts: logouts)
+    }
+
+    /// A homeserver of its own for a spare runtime, on the unit's clocks.
+    func spareServer() -> SilentHomeserver {
+        SilentHomeserver(role: environment.role, facts: .silent, upgrade: .silent, time: environment.time)
+    }
+
     /// A signed-in account as login leaves it, with the registry row's `access` (a member's unless a test says otherwise)
     /// and the refresh token `refresh` the login issued (none unless a test says otherwise).
     func signIn(access: AccountAccess = .member, refresh: RefreshTokenGrant = .notIssued) async throws -> RegisteredAccount {

@@ -452,7 +452,9 @@ them):
   keeps its promise and changes its setup: with agent access off it asserts both of its current claims (the agent stops
   when delivery is turned off; a host started by hand with delivery off stays `dormant`); with agent access on (the
   default) it asserts that the agent is `serving(.onDemand)`, owns no account, makes no sync request and posts nothing
-  until a client's call demands an account. `AgentStandingTests`, `AgentRegistrarTests`, `AgentLifecycleTests`,
+  until a client's call demands an account (as built, CR-W12-93 (12): the off form in `LifecycleSystemTests`, the on form
+  in process over the production `ProcessRuntime` and `ServingStanding`, `ServingOnDemandTests`, because the system
+  harness's waits poll wall-clock deadlines). `AgentStandingTests`, `AgentRegistrarTests`, `AgentLifecycleTests`,
   `AgentRolePartsTests`, `StartupMachineTests` and `Tests/Platform/LoginItemChecks.swift` keep every current case
   under agent access off and gain the serving rows of the table under agent access on, with the test supports that
   map today's phases (`Tests/FabricRuntimeTests/Registration/Support/RegistrationRig.swift`,
@@ -466,21 +468,28 @@ and the posting profile move into one FabricRuntime component that both run (CR-
 
 ```swift
 /// Standing, the accounts an episode owns and how it posts (agent access 2.3, 2.4). The agent role and the agent host
-/// both run this; only the registration stamp differs (launchd's in the agent, `HostRegistration.always` in the host).
+/// both run this; only the standing source differs (the launchd registration stamp in the agent, none in the host).
 package actor ServingStanding {
-    /// Re-reads the preferences, accounts, `app.lock` and demand on every input and yields a plan when it changes.
-    package func plans(_ inputs: AsyncStream<StandingInput>) -> AsyncStream<ServingPlan>
+    /// Handles one input (`reread`, `demand(accounts)`, `lingerElapsed`) and reports the plan when it changed
+    /// (`PlanUpdate.unchanged` or `.changed(ServingPlan)`); each caller drives it from its own loop (CR-W12-93).
+    package func apply(_ input: StandingInput) async -> PlanUpdate
+    /// When the next account whose demand ended stops being owned (120 s after, on the injected clock).
+    package var releaseDeadline: ReleaseDeadline { get }
+    /// Sleeps, or waits for a wakeup, on the standing's clock until a `releaseDeadline` reading.
+    package nonisolated func sleep(until deadline: ClockReading) async throws(CancellationError)
+    package nonisolated func wait(until deadline: ClockReading, or signal: WakeSignal, since generation: Int) async -> TimedWake
 }
 
 /// What the process should be doing now.
 package enum ServingPlan: Sendable, Hashable {
     /// Unregister and exit (agent) or quit (host): both preferences say not wanted.
-    case stop(DormancyReason)
+    case stop(AgentDormancy)
     /// Idle without owning anything; the listener stays up when agent access is on.
     case idle(StandingReason)
-    /// Run an episode for exactly these accounts, posting with this profile. It owns each one while no app holds
-    /// `app.lock` and, like every agent episode while the app runs, otherwise only reads and vends request senders.
-    case own(OwnershipScope, PostingProfile)
+    /// Run an episode applying this plan: its `OwnershipScope` and `PostingProfile` (CR-W12-93). It owns each account
+    /// while no app holds `app.lock` and, like every agent episode while the app runs, otherwise only reads and vends
+    /// request senders.
+    case own(OwnershipPlan)
 }
 ```
 
@@ -520,7 +529,7 @@ AA-S23 covers it: answered in the app host, then the app quits before the intent
 (2.3). It reads the operation rule above through `OperationStatusReader` for the account's agent-origin operations
 that are not yet terminal, on each coalesced wakeup of the account's change source (the same watch 4.7 keeps for
 attention), so a status change made by another device's message arriving over sync updates demand without a timer.
-`ServingStanding` plans `own(.only(demanded), .silent)`; the episode acquires an account when it joins the set and yields it
+`ServingStanding` plans `own(OwnershipPlan(scope: .only(demanded), posting: .silent))`; the episode acquires an account when it joins the set and yields it
 120 seconds after its demand ends. While the app holds `app.lock` the same episode starts but acquires nothing, since
 the app owns every account (PN 1.2); it builds the demanded accounts' request senders exactly as a delivery-on agent's
 episode does while the app runs, so directory reads work with the app open and delivery off, and when the app quits
@@ -546,7 +555,7 @@ What a call sees while its account is being acquired:
 
 The episode runs with `PostingProfile.silent`, a new value beside W12.4's guest profile (the precedent for an owner that
 skips part of its work): sync (with `set_presence=offline`, PN 1.3.6), decryption, intents and token refresh run as for
-any owner; the ledger records its decisions as `suppressed(.deliveryOff)` with each room's horizon advanced; the poster
+any owner; the ledger records its decisions as `suppressed(.deviceDeliveryOff)` with each room's horizon advanced (its pass reads the account's device delivery as `off`, CR-W12-93); the poster
 and reconciler present nothing; no health notice is posted. Turning delivery on later therefore never posts messages a
 silent owner placed. Agent access's own notices are not the ledger's and follow 2.7. The app's launch takes over within
 PN's 300 ms, as from any agent owner.
@@ -611,7 +620,9 @@ package enum AgentAccess {
 same object (CR-W12-53). It forwards to the newest episode, as `EpisodeAccounts` does, and adds what tools need: the
 episode's `RequestSender` (`requestSender(for:)` is async: with no episode owning the account in `serving(.onDemand)`
 it waits for the demanded episode, 2.4), the change source for an account (`AccountFeedRelay`, moved from
-FabricAppRole to FabricRuntime, and `CommitWait`, in FabricStore beside `ChangeFeed` since CR-W13-28), whether this process owns an account now, and the account's facts (`ServerFactsRecord`,
+FabricAppRole to FabricRuntime, and `CommitWait`, in FabricStore beside `ChangeFeed` since CR-W13-28; it carries every
+commit made after `changes(of:)` returns, from the store version read when it is handed out, however late its relay
+first runs), whether this process owns an account now, and the account's facts (`ServerFactsRecord`,
 `AccountCapabilities`, the profile-field policy). The notification response router keeps using it through its existing
 protocols. `AgentAccessNotices` is declared in FabricRuntime and implemented in FabricPlatform (G2).
 
@@ -2708,7 +2719,10 @@ extension CommandDrafts {
   `everyRoomScopedReadRepositoryIsAgentRoomReadable`, lives in `Tests/FabricSyncTests/AgentAccess/`, whose target
   sees FabricSync and FabricE2EE (FabricStore's own tests cannot): it enumerates the room-scoped read repositories of
   those targets from a list the test keeps beside each target's repositories folder and fails when one has no
-  conformance or when a repositories folder holds a type the list does not name. That is safe to do ahead of use
+  conformance or when a repositories folder holds a type the list does not name. As built (CR-W12-93 (13)), the folders are
+  `Sources/FabricSync/Repositories/Room/` (`RoomTimelineRepository`, `RoomFactsRepository`, `RoomSummaryRepository`,
+  `RoomRelationsRepository`) and `Sources/FabricE2EE/Repositories/Room/` (`RoomSharingRepository`), each repository a
+  thin, room-bound wrapper over the static reads the interface's screens use. That is safe to do ahead of use
   because such a model can only be built from a `VisibleRoom` (4.10): the conformance adds no behaviour a test must
   prove beyond the repository's own tests. Writers never conform.
 - **Account-wide reads.** Only the `AgentReadable` models the initial tools and fixtures use are conformed now
@@ -2788,8 +2802,9 @@ deadline (8 s; 20 s for searches) bounds that wait and the error is the retryabl
    different message is never silently reported as the first one's success. Kinds that carry a `TransactionId` derive
    it from the `CommandID`.
 2. **Origin.** `CommandOrigin.agentAccess(AgentAccessOrigin(client: ClientKey, tool: CommandTag, arguments:
-   ArgumentDigest))`, where the tag is the tool's wire name, carried under a new inbox payload version, so an older
-   importer leaves such a command in the inbox until a newer owner runs it (BB 4.2, BB-A30, AA-P8). The origin, held
+   ArgumentDigest))`, where the tag is the tool's wire name, carried under the kind's existing payload version: an older
+   importer's envelope decoder refuses the origin it does not know, so it leaves such a command in the inbox, its lane
+   held, until a newer owner runs it (BB 4.2, BB-A30, AA-P8; CR-W12-93). The origin, held
    in the power-safe inbox and the intent, is what binds an operation to its client, names its tool and holds its
    argument digest, so nothing about an operation, its idempotency included, is lost when `agent.sqlite` is recreated
    (11). DC and PN read it like `.ui`: the app shows an agent's send as an ordinary pending
@@ -2882,14 +2897,15 @@ kind's package:
 | Kind | Succeeds when | `Success` |
 |------|---------------|-----------|
 | `sync.sendRoomEvent` | `OutgoingRows.record(of:)` reaches `sent(EventId)`; cancels with `sync.cancelOutgoing` while queued or waiting | `{room, event}` |
-| `sync.membership`, own values (`.join`, `.leave`, `.knock`, `.forget`) | `RoomFacts.ownMembership` reaches `joined`, `left`, `knocked`, or the room is forgotten | `{room, person: the user, membership}` |
-| `sync.membership`, values that target another person (`.invite`, `.kick`, `.ban`, `.unban`) | that person's `m.room.member` in the room's state reaches `invite`, `leave` (kicked by the user), `ban` or `leave` (unbanned); failure reasons `not_permitted` (the server's 403) and `person_not_in_conversation`; preview "Person" and "Change" rows | `{room, person, membership}` |
-| `sync.setState` | the event is in the room's state | `{room, key, event}` |
+| `sync.membership`, own values (`.join`, `.leave`, `.knock`, `.forget`) | `RoomFacts.ownMembership` reaches `joined`, `left`, `knocked`, or the room is forgotten; `person` is the account's own user, read from the store's binding row (`IdentityBindingStore.user(in:)`), and `membership` the spec's `m.room.member` value the change leads to: `join`, `leave`, `knock`, and `leave` for `.forget` (a forgotten room keeps the membership the user left it with) | `{room, person: the user, membership}` |
+| `sync.membership`, values that target another person (`.invite`, `.kick`, `.ban`, `.unban`) | that person's `m.room.member` in the room's state reaches `invite`, `leave` (kicked by the user), `ban` or `leave` (unbanned), which `membership` names, with the target as `person`; failure reasons `not_permitted` (the server's 403) and `person_not_in_conversation` (a 403 kick of someone the store does not show joined, invited or knocking: the spec gives both the same code); preview "Person" and "Change" rows | `{room, person, membership}` |
+| `sync.setState` | the room's state at the key holds the event the server returned; once the engine deleted the succeeded intent, the event its last state recorded (CR-W12-93) | `{room, type, key, event}` |
 | `sync.openDM` (version 2) | `RoomCreations.room(of:)` names the room, then the first message, if any, is sent | `{room, event?}` |
 | the display-name profile edit | the intent succeeds | `{display_name}` |
-| `sync.markRead` | the marker is stored (and sent, for a member) | `{room, event}` |
+| `sync.markRead` | the marker is stored and, for a member, its publishing intent (which takes the command's ID) succeeded; with no publishing intent of its own (nothing to publish, or one already live for the marker) stored is enough | `{room, event}` |
 | `sync.fillHistory` | the fill's pages are placed | `{room}` |
 | `sync.dismissInvite` | the invitation is dropped from the user's list | `{room}` |
+| `work.withdrawCommand` | it is imported: the importer applied it, so a target still in the inbox was dropped and reads `cancelled`, while one that had already run keeps its own status (CR-W12-93) | `{target}` |
 
 Every value of a registered kind has its status, success, failure reasons and preview from the start, so a later
 tool over a value no tool used yet (a kick tool over `sync.membership`) edits no registration: `fixture_moderate`
@@ -2972,7 +2988,7 @@ wave-14 packages still run beside the agent-access chain:
 |----------|-------|---------|-----|
 | `OperationStatusReader`; `ActionClass` and the per-value `PayloadActionClass`; per-kind status (`KindStatus`, `RegisteredSuccess` with each kind's own `Success` type, `KindFailure`), wait reasons, needs-user reasons with their `NeedsUserDestination` (`RecordSheetName` an open set) and `NeedsUserAnswer`, failure reasons, `CancelRule`, `needsConsent` and `CommandPreview` with per-value step lines through `RegisteredCommandPayload`, registered, every value of each kind, for the production kinds the initial tools and fixtures use | FabricWork (frozen: additive package API), the kinds' packages | W12.11 | 4.2, 6.3, 4.7 |
 | `AgentRoomReadable` and its conformance on every room-scoped read repository of FabricSync and FabricE2EE a person-facing screen reads, with the enumeration test in `FabricSyncTests`; `AgentReadable` and its conformance on the account-wide models the initial tools and fixtures use | FabricStore, DC (FabricSync), EI (FabricE2EE) | W12.11 | 6.0, 4.10 |
-| `CommandOrigin.agentAccess(AgentAccessOrigin(client:tool:arguments:))` under a new inbox payload version | FabricWork (frozen) | W12.11 | 6.3 |
+| `CommandOrigin.agentAccess(AgentAccessOrigin(client:tool:arguments:))` under the kind's payload version, refused by an older envelope decoder (CR-W12-93) | FabricWork (frozen) | W12.11 | 6.3 |
 | `ParkedAgentWork`: the account's agent-origin operations whose registered status is `needsUser`, read through `OperationStatusReader` (parks and record states alike), with `AgentAttribution` (client, preview, whether the grant still covers it) for the park and record sheets, which also refuse an answer for a client whose access changed (4.6); the `RecordSheets` table the interface fills, which resolves a `.record` destination's name to a sheet; PN 1.8.7's park alert extended to that origin | FabricRuntime, FabricNotify | W12.11 | 4.7 |
 | `work.withdrawCommand(commandID)`: the importer drops the row with a `cancelled` tombstone | FabricWork | W12.11 | 7.3, 4.6 |
 | `sync.fillHistory`, registered `.localOnly` | DC 12.1 | W12.11 | 6.4 |
@@ -3280,6 +3296,19 @@ definition (19.5).
     measures 12-megapixel JPEG, HEIC and PNG uploads that carry GPS metadata, and W12.11's
     `attachmentPreparerRemovesLocationFromCiphertext` checks that nio receives no GPS dictionary and that no plaintext
     file appears.
+  - *As built (CR-W12-101).* FabricSync's frameworks gain UniformTypeIdentifiers beside ImageIO and CoreGraphics; the
+    decrypting provider and the encrypting consumer are BB 1.6's island `CipherDataIsland.swift`, reading through
+    FabricCrypto's `AttachmentRangeReader`, which checks the staged file's SHA-256 once before handing out any range;
+    the core answers `notAnImage` or `prepared(PreparedAttachment)` from `prepare(_:name:budget:)` and takes files through
+    `prepareFile(_:name:)`; the agent's budget picks the largest subsample factor (1, 2, 4 or 8) that keeps the
+    thumbnail's side and skips the thumbnail (`ThumbnailUnavailable.overBudget`) when the decode would still hold more
+    than 4,000,000 pixels. Each thumbnail decode is one `ThumbnailRequest` (thumbnail size, subsample factor, decoded
+    pixels) that both builds the options ImageIO receives and goes to the preparer's `ThumbnailDecodeObserver` before
+    ImageIO runs (production: `LoggedThumbnailDecodes`, a debug line under `media`).
+    `attachmentPreparerDecodesWithinTheAgentsPixelLimit` (the name lint L20 and the runner accept for
+    `attachmentPreparerStaysWithinTheFootprint`) reads the requests a recording observer saw for staged 12-megapixel
+    photos (subsample factor 4 in ImageIO's options under the agent's budget, none under the interface's) and checks
+    that only staged ciphertext ever exists, never a footprint reading (TESTING rule 3).
   - *Video and audio from an agent.* AVFoundation stays out of the agent, so a source the core does not read as an
     image goes as `m.file` with the MIME type from the core's byte-signature table (common video and audio containers
     included, so a video goes as `m.file`, `video/mp4`); `m.video` and `m.audio` with duration and poster frame for
@@ -3361,8 +3390,11 @@ Every route reads one durable source through one hub, so a later event kind reac
 ### 8.2 The arrival journal
 
 `ChangeFeed` keeps no history and the cross-process watcher reports only "this account changed", so events come from a
-durable, bounded record in each account store, written by a projection of the commit pipeline (BB 2.3) after the
-ledger's stage. It records arrivals of every type, not only the ones today's kinds use, so a later event kind is a
+durable, bounded record in each account store, written in the commit pipeline (BB 2.3) at and after the ledger's stage:
+as built (CR-W12-93 (15)), PN's ledger pass writes the room events, own memberships, gaps, settle rows and late highlight
+decisions through FabricSync's `ArrivalJournal` with its own eligibility, `ArrivalProjection` (the last stage) the
+account-data rows and the journal's deletion, and EI's ingest the to-device rows. The DDL below is DC 3's as built: the
+store has no type interning, so `type` and `state_key` are text, and `arrived_ms` dates each row for the 14-day bound. It records arrivals of every type, not only the ones today's kinds use, so a later event kind is a
 derive function in its own file, never a projection change or a migration:
 
 ```sql
@@ -4771,7 +4803,7 @@ Unit (`FabricMCPTests`, `FabricMCPRelayTests`, `FabricAgentAccessTests`; no netw
 | AA-T10 | `dispatcherRunsItsStepsInOrder` | With recording fakes, the 16 steps of 5.9 run in order; a refusal at each step leaves every later step unrun and records one activity row; a payload of each class marked `admittedWithFabricStep` (`security`, `account`, `moderation`) in a plan that is not `afterFabricStep` is refused before anything is stored or submitted, whatever class the tool declared; a `membership` tool whose plan prepares a `MembershipCommand` kick, a `converse` tool that prepares a redaction of another person's message and a `roomSettings` tool that prepares a power-levels `SetStateCommand` are each refused as `internal_fault` with nothing stored; a payload whose class the grant has not consented to is refused; `.alreadyDone` from a `moderation`, `security` or `account` tool needs no step and submits nothing; a step over a step-class payload is stored with `preparedCommand: .shown` even when the body wrote `.hidden`; a `.cancellation` value in a plan is refused, while the cancel route submits `work.withdrawCommand`, `sync.cancelOutgoing` or a `moderation` or `security` kind's cancel value for the caller's own operation with no class check and no step, and refuses another client's; an `OpenDMCommand` that creates and invites resolves to `converse` and passes for `message_person`; a raised submission whose class is not its raising rule's (a kick through `fixture_raise`) and a `.localOnly` value that does not resolve to `read` are each refused with nothing submitted; a file path reaches `readFile` only after the location check and an allowed step; the `upload` charge is taken at step 11 with the file's size. |
 | AA-T11 | `rateBucketsRefillWithoutTimersAndQuotasPersist` | Buckets refill from the clock on take, with no timer; daily quotas are read back after reopening `agent.sqlite`; the table never holds more than 64 clients. |
 | AA-T12 | `everyBoundRefusesAtItsEdge` | Each `AccessLimits` constant: the last allowed value passes and the next is refused with its documented answer. |
-| AA-T13 | `servingStandingPlansHold` | `ServingStanding` gives every row of 2.3 with the launchd stamp and with `HostRegistration.always`; `stop` only when both preferences say not wanted; with delivery off, demand changes give `own(.only(demanded), .silent)` whether or not an app holds `app.lock`, and an account leaves the set 120 s after its demand ends; with the app holding `app.lock` that episode acquires nothing yet vends the demanded accounts' request senders; `ProcessRuntime` with `.only` acquires nothing else. |
+| AA-T13 | `servingStandingPlansHold` | `ServingStanding` gives every row of 2.3 with the launchd stamp and in the agent host's stampless form (`AgentStanding.unstamped`: the host is always the registered copy); `stop` only when both preferences say not wanted; with delivery off, demand changes give `own(.only(demanded), .silent)` whether or not an app holds `app.lock`, and an account leaves the set 120 s after its demand ends; with the app holding `app.lock` that episode acquires nothing yet vends the demanded accounts' request senders; `ProcessRuntime` with `.only` acquires nothing else. As built the table and its plans are `servingStandingPlansHold`, the linger `endedDemandLingersOneHundredTwentySecondsOfTheClock` (both `ServingStandingTests`), the app-held episode `onDemandEpisodeVendsASenderWhileTheAppOwns` (`ProcessAccessTests`) and the scope `planScopesAcquisitionAndYieldsWhatItChanges` (`OwnershipPlanTests`). |
 | AA-T14 | `clientTablesHold` | The wrapper walk stops at three steps and refuses decreasing start times; Apple platform binaries map to `.platform(identifier:)` with the interpreter warning and the "Part of macOS" signer line; Claude Code maps to `.commandLineAgent`, and `node` running it to `.interpreter` with the "runs as node" line; host kinds, `ClientTimeouts` and `InteractionQuirks` give the documented answers for each listed identity and the default for others: `.application` only for the main executable of an `APPL` bundle, `.program` (with its warning) for any other unlisted code, the interpreter warning for an unknown platform binary, and no URL route for any identity AA-P17 has not passed; `login` is stepped over and `sudo` is not; tmux and screen are terminals and `sshd-session` a remote session; fixture signatures with a Developer ID and a Mac App Store leaf are `.signed`, and an Apple Development, a Personal Team and an ad-hoc signature are `.unstable`; the display name of a bundle's own signed executable is its sealed bundle name, and of any other signed code its signing identifier, never its file name; an `APPL` bundle holding the Electron framework is `.application` only when `ElectronFuses` reads RunAsNode and NODE_OPTIONS off, and `.program` (with its warning) when either is on or the fuse wire cannot be read, over fixture framework binaries with each fuse state. |
 | AA-T15 | `textsFitTheirBudgets` | `instructions` is at most 1,500 characters and names `list_conversations`, `read_messages`, `wait_for_events`, the cursor rule and the untrusted-text rule in its first 400; descriptions are within 1,200. |
 | AA-T16 | `kitCoversEveryGateCaseEventKindAndLeaf` | The witness table covers every `AccountGate` and `RoomGate` case and a fixture declares each case (7.9), the table classifies every `AccountAction` as varying or universal, the trigger table covers every registered kind, every journal source (room event, own membership, settle, gap, to-device, account data) is used by some registered kind, `ArgumentSynthesis` has a rule for every leaf type in the catalog, every `AgentReadable` type has a leak probe in the generated index (declared in a scenario file, 17.4), and every registered needs-user reason has a destination and an answer `answerNeedsUser` can call (whether the app has a sheet for a record name is the app's `everyRecordDestinationOpensASheet`, 4.7). |
@@ -5219,7 +5251,7 @@ BB 1.7 gains these rows (CR-W12-55); `scripts/lint.sh` runs them with the others
 |--------|-------|--------|
 | Targets `FabricMCP` (2), `FabricMCPRelay` (2), `FabricMCPBridge` (3, the bundled executable `fabric-mcp`), `FabricAgentAccess` (8), `FabricAgentAccessFixtures` (9, test support); dependency and framework rows of `FabricPlatform`, `FabricAgentRole`, `FabricHost`; G4, G5, G8 wording; bundle layout `Contents/Helpers/fabric-mcp`, signed first, hardened runtime, identifier `<bundle id>.mcp`; `MachServices` in the plist template and BB-A32; `FabricHost` options, lines and probes; `FabricPlatformProbe` gains `FabricMCP` and the `--access-listener` mode of W12.10's platform legs | BB 1.1, 1.2, 1.4, BB-A32; ARCHITECTURE 2; `Package.swift`; `scripts/bundle.sh` | CR-W12-48 |
 | Island `Sources/FabricAccount/CodeIdentity/ProcessCodeCalls.swift`: the audit token's pid and pidversion, `proc_pidinfo` (`pbi_ppid`, start time), the code-signing calls | BB 1.6, lint L2 | CR-W12-49 |
-| `ActionClass` and each payload value's `PayloadActionClass` (`.is`, `.bySender`, `.cancellation`); `CommandOrigin.agentAccess(AgentAccessOrigin(client:tool:arguments:))` under a new inbox payload version; `OperationStatusReader` with per-kind status (`KindStatus`, `RegisteredSuccess` over each kind's own `Success` type, `KindFailure`), wait, needs-user (`NeedsUserDestination` with an open `RecordSheetName`, `NeedsUserAnswer`) and failure reasons, cancel rules, `needsConsent` and previews through `RegisteredCommandPayload`; `work.withdrawCommand`; `ClientKey`; `LogCategory.agentAccess`; signposts `access.call`, `access.wait`, `access.measure`, event `access.refused`; `UserReadAction.agentAccess(ClientKey)`; `ProcessSignals.agentAccessChanged`; `AssertedWork.agentAccessCall` | BB 4.3, 7.1, 7.5, 2.5; FabricCore and FabricWork (frozen, additive) | CR-W12-50 |
+| `ActionClass` and each payload value's `PayloadActionClass` (`.is`, `.bySender`, `.cancellation`); `CommandOrigin.agentAccess(AgentAccessOrigin(client:tool:arguments:))`, which an older envelope decoder refuses (CR-W12-93); `OperationStatusReader` with per-kind status (`KindStatus`, `RegisteredSuccess` over each kind's own `Success` type, `KindFailure`), wait, needs-user (`NeedsUserDestination` with an open `RecordSheetName`, `NeedsUserAnswer`) and failure reasons, cancel rules, `needsConsent` and previews through `RegisteredCommandPayload`; `work.withdrawCommand`; `ClientKey`; `LogCategory.agentAccess`; signposts `access.call`, `access.wait`, `access.measure`, event `access.refused`; `UserReadAction.agentAccess(ClientKey)`; `ProcessSignals.agentAccessChanged`; `AssertedWork.agentAccessCall` | BB 4.3, 7.1, 7.5, 2.5; FabricCore and FabricWork (frozen, additive) | CR-W12-50 |
 | `registry.sqlite` module `agent_access` (app-written), grant bodies bound to their generation, control rows with MACs; the Keychain item `agent-access.grant-anchor` (app-written, MACs under each account's anchor key; missing or unauthenticated with grant rows refuses every grant); `agent.sqlite` tables `access_request` (MAC'd per account), `access_step` (sealed with its binding), `access_catalog`, `access_operation`, `access_quota`, `access_control_applied` and `access_activity` with their caps and the `history_reset` row; `AccessGrantWriter` and the values both roles share in FabricRuntime's `AgentAccess/`; `AgentAccessPreference` in `device_preference` | BB 3.1, 3.8; EI's Keychain custody | CR-W12-51 |
 | Standing with `serving`, on-demand ownership (an episode for demanded accounts also while the app holds `app.lock`), `PostingProfile.silent`; PN 1.2.4's sentence split, with agent access's notices following the agent access preference, not background delivery; `MachServices` key; the scoped XPC exception; notification categories `fab1.a.request`, `fab1.a.step`, `fab1.a.attention`, `fab1.a.sent`, none with actions, and their routing; PN 1.8.7's park alert extended to `.agentAccess` origin; PN 1.15's agent-access rows and the media exception | PN 1.2.1, 1.2.3, 1.2.4, 1.3.7, 1.5, 1.7.10, 1.8.7, 1.15 | CR-W12-52 |
 | The registrations of CR-W12-50's per-kind status for the kinds tools use, made when a tool first uses them; `AgentRoomReadable` conformances, and `AgentReadable` ones as tools first need them; `sync.fillHistory` (`.localOnly`); the arrival journal of every room event with settle rows, gap rows and its own gap work, and the non-timeline source (to-device encrypted or plaintext, and account data), written only for accounts with a grant; `RoomCapabilities` where absent; `AttachmentReads`; `ParkedAgentWork` with `AgentAttribution` and `RecordSheets`; `AgentReadablePreference`; `ProcessAccess`, `AccountFeedRelay`, `AccountCapabilities` and `AccountAction` moved, the last two with `package typealias`es left in FabricPresentation (`CommitWait` is in FabricStore, CR-W13-28) | DC 4, 9.7, 12.1; EI (to-device); ES 1.4.7, 1.5; G3 | CR-W12-53 |
@@ -5256,7 +5288,7 @@ BB 1.7 gains these rows (CR-W12-55); `scripts/lint.sh` runs them with the others
 | R13 | The test transport differs from production | a bug only in the XPC path | the shared pump code, `PeerMeasurement` and everything above it are production code; the platform and gui suites run the real path unattended | small |
 | R14 | Approval fatigue (Desktop starts three copies) | repeated prompts | one request per client, prompts capped per client and in total, the badge, Don't Allow silences | none |
 | R15 | `agent.sqlite` is crash-safe with recovery `recreate` | a power cut can lose the last second of rows; a torn file loses the whole activity history, quotas, pending requests and pending steps (11) | writes stay visible from their power-safe origins for 7 days; operations are bound by origin, not by `agent.sqlite`; a `history_reset` row tells the user; AA-S27 | older history, read counts and refusals lost on a recreate; quotas reset once |
-| R16 | Frozen-surface additions (`CommandOrigin`, `UserReadAction`) during an update | an older build meets a newer command | the new inbox payload version keeps it in the inbox until a newer owner runs it (AA-P8, BB-A30) | none |
+| R16 | Frozen-surface additions (`CommandOrigin`, `UserReadAction`) during an update | an older build meets a newer command | the older envelope decoder refuses the unknown origin, which keeps the command in the inbox, untombstoned with its lane held, until a newer owner runs it (AA-P8, BB-A30; CR-W12-93) | none |
 | R17 | Moderation by agents (owner decision 17's answer A: admitted under Read and Send, each operation behind the user's Allow in Fabric) | a steered model asks to invite, remove or ban someone, change power levels or delete other people's messages | `ScopeAdmission`'s `moderation` row is `admittedWithFabricStep`: Read Only refuses the class, and under Read and Send each operation waits in Fabric's step sheet, which shows the person and the change, and `CommandGateway` refuses any plan whose payload is `moderation` outside a step, whatever class the tool declared, because the class is the command's own (4.2, AA-T10, AA-S30); rate limits and the activity log apply | a user who allows a steered request without reading it; no moderation tool is in the initial catalog |
 | R18 | A client refuses or warns on `x-fabric-open:` URLs, or cannot show a host for them as its own MUST asks (AA-P17) | the URL route does not open the step | the URL route is off unless AA-P17 passed for the measured client; the step notice, the operation's `waiting` text and Settings > Agents "Needs you" still reach the user | one more click for the user |
 | R19 | `ImageIO` decodes a non-subsampling format larger than expected, or buffers a lossless rewrite | footprint spike during an upload | under the agent's `PreparationBudget`, subsampled thumbnail decoding, thumbnails skipped for non-subsampling formats over 4 megapixels, re-encoding refused over 4 megapixels; one transfer at a time; AA-B4 with 12-megapixel images carrying GPS metadata | an agent upload of a large GIF or BMP has no thumbnail, and a large image whose format the lossless rewrite does not support is refused rather than sent with its location |

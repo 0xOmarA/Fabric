@@ -84,6 +84,9 @@ package struct SchemaVersion: Sendable, Hashable, Comparable, CustomStringConver
     /// The version after a module's sixth migration step (`sync` reached it first: the index of the user's own member
     /// events, built in a step of its own because it reads every event once).
     package static let seventh = SchemaVersion(validated: 7)
+    /// The version after a module's seventh migration step (`sync` reached it first: agent access's arrival journal,
+    /// AA 8.2).
+    package static let eighth = SchemaVersion(validated: 8)
 
     /// The version after this one.
     ///

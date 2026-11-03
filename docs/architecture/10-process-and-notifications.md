@@ -254,9 +254,22 @@ package enum BackgroundDeliveryPreference: Int, Sendable, Equatable {
     case off = 2
 }
 
+/// Whether this Mac serves agent access (agent access 2.3, owner decision 17; FabricRuntime): the always-on MCP
+/// server's switch, stored beside `BackgroundDeliveryPreference` in `device_preference` version 2's own table
+/// `agent_access_preference` (one row; absent means `.on`, CR-W12-93 (2)). Only the app writes it, and each write posts
+/// `agentStatusChanged`. A code a newer build wrote reads as `AgentAccessReading.unrecognized`, which standing treats
+/// as `.off`.
+package enum AgentAccessPreference: Int64, Sendable, Equatable, CaseIterable {
+    /// Serve agent access: the agent stays registered and listens even with delivery off or no account.
+    case on = 1
+    /// Do not serve: standing follows background delivery alone.
+    case off = 2
+}
+
 /// The app's view of the agent registration (FabricRuntime; published, logged at notice).
 package enum RegistrationState: Sendable, Equatable {
-    /// No initialised account exists or the preference is off; the agent is unregistered.
+    /// Neither preference wants the agent (no initialised account or delivery off, and agent access off); the
+    /// agent is unregistered.
     case notWanted(NotWantedReason)
     /// `register()` or the unregister-register pair is in progress.
     case registering
@@ -264,18 +277,31 @@ package enum RegistrationState: Sendable, Equatable {
     case verifying(attempt: RegistrationAttempt)
     /// A live agent of this build runs from this bundle.
     case running(AgentInstance)
+    /// A live agent of this build serves agent access without delivering notifications (agent access 2.3): no
+    /// account exists, or background delivery is off. Its `availability` is `notWanted`'s, so the notification
+    /// pane, the quit sheet and `EffectiveNotificationState` (1.10.1) read it as they read `notWanted`; the Agents
+    /// pane reads the case itself.
+    case serving(AgentInstance, ServingReason)
     /// The user must enable the item in System Settings (`.requiresApproval`).
     case needsApproval
     /// Registered but no live agent of this build after two attempts.
     case notRunning(RegistrationFailure)
 }
 
-/// Why registration is not wanted.
+/// Why registration is not wanted (agent access off in both cases).
 package enum NotWantedReason: Sendable, Equatable {
     /// No account store is initialised.
     case noAccounts
     /// `BackgroundDeliveryPreference.off`.
     case userTurnedOff
+}
+
+/// Why a registered agent serves agent access without delivering notifications (agent access 2.3).
+package enum ServingReason: Sendable, Equatable {
+    /// No account store is initialised (the agent's phase `serving(.noAccounts)`).
+    case noAccounts
+    /// Background delivery is off (the agent's phase `serving(.onDemand)`).
+    case deliveryOff
 }
 
 /// Which verification attempt is running.
@@ -305,18 +331,21 @@ package enum RegistrationFailure: Sendable, Equatable {
 ```
 
 Reconciliation runs at every app launch after `app.lock` and before any
-ownership acquisition (1.13), and again when the preference or the account set
-changes:
+ownership acquisition (1.13), and again when either preference or the account set
+changes. It follows agent access 2.3's standing table (CR-W12-52): the agent is
+wanted while background delivery is on and an initialised account exists, and
+otherwise serves while `AgentAccessPreference` is `.on`; it is not wanted only
+when both preferences say so:
 
 | Step | Action |
 |------|--------|
-| 1 | No initialised account, or preference `.off`: if `status` is `.enabled` or `.requiresApproval`, `unregister()` (the agent receives `SIGTERM` and exits, F-PN4); state `notWanted`. Notifications the agent posted stay visible and remain fully managed: they belong to the one bundle identifier, so the owner's reconciler withdraws them like any other (1.8.3). |
+| 1 | No initialised account, or background delivery `.off`, and `AgentAccessPreference` `.off`: if `status` is `.enabled` or `.requiresApproval`, `unregister()` (the agent receives `SIGTERM` and exits, F-PN4); state `notWanted`. With agent access `.on` the steps below run as for a wanted agent, whose verified state is then `serving` (step 7). Notifications the agent posted stay visible and remain fully managed: they belong to the one bundle identifier, so the owner's reconciler withdraws them like any other (1.8.3). |
 | 2 | Read the stamp `agent_registration(build_id, app_path)` from `registry.sqlite` (`device_preference` module, PN-owned) and `status`. The stamp records the copy the app intends to run as the agent, never that an agent was verified. |
 | 3 | `.notRegistered` or `.notFound`: write the stamp (own build, own bundle path), then `register()`. |
 | 4 | `.enabled` and (stamp build ≠ own build or stamp path ≠ own bundle path): write the stamp (own build, own bundle path), then `unregister()` and `register()`. The stamp is written before `register()`, so the agent launchd starts reads its own path and runs (1.2.4); an agent of another copy that reads the new stamp idles and never unregisters anything (1.2.4), so it can never race this registration. The old agent has already yielded every account because the app holds `app.lock` (1.3.3), so no lease is held while migrations run later; nothing about its notifications needs a handshake (1.8.5). |
 | 5 | `.requiresApproval`: state `needsApproval`; the banner offers `SMAppService.openSystemSettingsLoginItems()`. Re-checked on activation. |
-| 6 | Verify, at every launch whether or not step 3 or 4 ran: within 10 s of awake time (`SuspendingClock`), `agent.sqlite`'s `agent_status` shows `build_id == own` and `phase == running` (a `dormant` agent never passes), its `instance_id` differs from the one read before this reconcile's `register()` (when step 3 or 4 ran), and `RunningProcessProbe` confirms that pid runs this bundle's `Contents/MacOS/Fabric` with activation policy `.prohibited` (the headless role; the UI role is `.regular`), or, if `NSRunningApplication` cannot resolve the headless role (0.3 W0-12), that the pid is alive (`kill(pid, 0)`); no `LoginItems` path is ever checked. On failure: one more unregister-register pair (`attempt: .second`; the stamp already names this copy), then `notRunning(.noLiveAgent)`. |
-| 7 | On success set `running`. Nothing is written: the next launch verifies again, so a stamp can never stand in for a live agent (round 3: R3-NOTIFICATIONS-01). |
+| 6 | Verify, at every launch whether or not step 3 or 4 ran: within 10 s of awake time (`SuspendingClock`), `agent.sqlite`'s `agent_status` shows `build_id == own` and `phase` is `running`, `servingNoAccounts` or `servingOnDemand` (a `dormant` agent never passes, and a serving agent that owns nothing costs no unregister-register pair), its `instance_id` differs from the one read before this reconcile's `register()` (when step 3 or 4 ran), and `RunningProcessProbe` confirms that pid runs this bundle's `Contents/MacOS/Fabric` with activation policy `.prohibited` (the headless role; the UI role is `.regular`), or, if `NSRunningApplication` cannot resolve the headless role (0.3 W0-12), that the pid is alive (`kill(pid, 0)`); no `LoginItems` path is ever checked. On failure: one more unregister-register pair (`attempt: .second`; the stamp already names this copy), then `notRunning(.noLiveAgent)`. |
+| 7 | On success set `running`, or `serving(instance, .noAccounts)` when no initialised account exists and `serving(instance, .deliveryOff)` when background delivery is off (agent access on). Nothing is written: the next launch verifies again, so a stamp can never stand in for a live agent (round 3: R3-NOTIFICATIONS-01). |
 
 Every write of the preference posts `agentStatusChanged`, which makes a
 dormant agent re-read it (1.2.4). A stamp write posts nothing: the only agent
@@ -340,8 +369,21 @@ package enum AgentPhase: Sendable, Equatable {
     case dormant(DormantReason)
     /// Singleton: agent.sqlite open, status written, accounts loaded.
     case running
+    /// Serving agent access without delivering notifications (agent access 2.3): with no ownable account, or on
+    /// demand with background delivery off.
+    case serving(ServingMode)
     /// `SIGTERM` received: stopping owner components, then exit.
     case stopping
+}
+
+/// How a serving agent serves (FabricRuntime, agent access 2.3).
+package enum ServingMode: Sendable, Hashable {
+    /// No ownable account exists: the listener is up and nothing is owned (`agent_status.phase` code 7,
+    /// `AgentPhaseCode.servingNoAccounts`).
+    case noAccounts
+    /// Background delivery is off and accounts exist: an episode owns the accounts agent work demands, posting
+    /// silently (1.3.8; code 8, `AgentPhaseCode.servingOnDemand`).
+    case onDemand
 }
 
 /// Why the headless role stays dormant.
@@ -369,10 +411,20 @@ package enum DormantReason: Sendable, Equatable {
   never starts the headless role (it never passes the agent argument), so a failure
   means a stray manual start: that instance logs at `notice` and exits 0.
 - Preference and stamp: at launch and on `accountsChanged` or
-  `agentStatusChanged`, the agent reads `BackgroundDeliveryPreference`, the
-  account set and the registration stamp from `registry.sqlite`, and enters
-  `dormant` (owning nothing, syncing and posting nothing) in two cases:
-  - background delivery is not wanted (`userTurnedOff`, `noAccounts`): it calls
+  `agentStatusChanged`, the agent reads `BackgroundDeliveryPreference`,
+  `AgentAccessPreference`, the account set and the registration stamp from
+  `registry.sqlite` and hands them to FabricRuntime's `ServingStanding`
+  (agent access 2.3, CR-W12-59), which the agent host runs too. With the stamp
+  naming this bundle and agent access on, an agent that background delivery
+  does not want serves instead of going dormant: `serving(.noAccounts)` with no
+  initialised account, and `serving(.onDemand)` with delivery off, when an
+  episode owns only the accounts agent work demands and posts silently (1.3.8).
+  The phase codes are appended (`servingNoAccounts = 7`, `servingOnDemand = 8`),
+  so stored codes keep their meaning and an older build reads them as
+  unrecognised. It enters `dormant` (owning nothing, syncing and posting
+  nothing) in two cases:
+  - background delivery is not wanted (`userTurnedOff`, `noAccounts`) and
+    agent access is off: it calls
     `unregister()` on its own job (0.3 W0-9: launchd removes the job and ends
     the agent before the completion handler runs, F-PN24, so nothing waits for
     it; were it refused, the agent would stay dormant without exiting, so
@@ -387,11 +439,15 @@ package enum DormantReason: Sendable, Equatable {
     copy's app replaces the job itself (1.2.3 step 4). The app writes the stamp
     before `register()`, so the agent that registration starts always finds
     its own path (round 3: R3-NOTIFICATIONS-01).
-  It leaves `dormant` when a re-read shows it is wanted and the registered
-  copy. A dormant or stopped agent never syncs or posts against the user's
-  choice (round 2: R2-NOTIFICATIONS-11), and `agent_status.phase` shows
+  It leaves `dormant` when a re-read shows it is wanted, or serving, and the
+  registered copy. A dormant or stopped agent never syncs or posts against the
+  user's choice (round 2: R2-NOTIFICATIONS-11), and `agent_status.phase` shows
   `dormant` with its reason, which registration verification never accepts
-  (1.2.3 step 6).
+  (1.2.3 step 6). With agent access that promise is three (CR-W12-52): while
+  background delivery is off the agent posts no message, call or health
+  notification; agent access's own notices (agent access 2.7) follow the agent
+  access preference, not background delivery; and with delivery off the agent
+  syncs an account only while agent access demands it.
 - `SIGTERM`: a `DispatchSource` signal source on a dedicated queue moves to
   `stopping`: owner engines stop at the next commit boundary, writers close
   (releasing every `owner.lock`), and the process calls `_exit(0)` after at
@@ -728,6 +784,37 @@ package enum AccessProfile: Sendable, Equatable {
 | Agent role | backbone 10.3 without the app-only drains | the same profile, read from the row at each acquisition; the agent never runs the upgrade or its recovery (EI 1.36), and a token rejection it sees while the store holds a `guest_upgrade` row moves the account to `softLoggedOut(.upgradeInterrupted)`, never `retired` (EI 1.10), so the app's next acquisition still finds the account and its journal |
 | Verification requests (1.7.3) | presented by the owner that receives them | the same: a guest answers SAS requests from other people by either transport (EI 1.24), so the agent records the flow and presents the request exactly as for a member (the same title, body and Verify action, nothing marking a guest; decided under owner decision 13's delegation), and its Verify action opens the app |
 | Registration standing (1.2.3) | every `active` row | the same: a guest's notifications need the agent like anyone's |
+
+#### 1.3.8 The silent posting profile (agent access)
+
+Beside the access profile, each episode's owners are built with a posting
+profile (FabricNotify, agent access 2.4, CR-W12-59), which the process's
+standing chooses: `ServingStanding` plans `own(OwnershipPlan(scope:posting:))`,
+and `ProcessRuntime.apply(_:)` hands the plan to the coordinator, which yields
+an owned account with `YieldReason.planChanged` when the scope leaves it out or
+its profile changes, and acquires it again at once when it is still in scope
+(CR-W12-93 (1)).
+
+```swift
+/// How an owner posts the ledger's notices (FabricNotify), chosen by the process's standing for each episode.
+package enum PostingProfile: Sendable, Hashable {
+    /// The ledger presents as the account's notification preferences say.
+    case standard
+    /// The ledger presents nothing; every candidate is suppressed with the horizon advanced.
+    case silent
+}
+```
+
+A `silent` owner (the agent serving on demand with background delivery off)
+runs sync, decryption, intents and token refresh as any owner. The profile
+reaches the ledger through `LedgerConfiguration.posting`: its pass reads the
+account's `DeviceDelivery` as `.off`, so step 8 decides every candidate
+`suppressed(.deviceDeliveryOff)` with each room's horizon advanced, and the
+poster and reconciler have nothing to present (no separate suppression code,
+CR-W12-93 (3)). Turning background delivery on later therefore never posts what
+a silent owner placed. `HealthNoticer` wants no health notice while the plan is
+`silent` and withdraws the ones shown (CR-W12-93 (9)). Agent access's own
+notices are not the ledger's (agent access 2.7).
 
 Handover, sleep and wake, the startup machines and the logout order are
 unchanged; an agent of an older build never owns a guest (`schemaTooNew`) and
@@ -1476,7 +1563,7 @@ Other sources:
 | 5 Reduce | For new and open candidates of every dirty room: DC's `ReadPosition` (receipts, read marker, own later events, own join), redaction state, own membership, ignored list, all as they stand after the room's whole delta. | Law 7: read, redacted and left events are never shown. |
 | 6 Focus | New `live` candidates for which `AttentionFacts.isFocused(account, room, thread, at: context.now)` holds become `suppressed(.focused)`; candidates first placed by a `.pagination(_, .visibleGap(room))` page while that room is shown become `suppressed(.viewedInTimeline)`. | 1.7.9. |
 | 7 Calls | `RingDecider` over the dirty call states (1.9). | Ring lane. |
-| 8 Present | `live`: one individual notification each, in this transaction, whatever segment it is in. `catchUp`: in a sync segment that does not advance the sync position, a durable `pendingCatchUp` row; in the position-advancing segment (`BatchSegment.final`, which `LedgerReadModel` reports as advancing the position, 5.1), `CatchUpPolicy` over every `pendingCatchUp` candidate of the account, including rows left by an earlier owner's interrupted response from the same `since`, plus this segment's; in a gap-fill page or any other fetched placement, `CatchUpPolicy`'s page rules (1.7.5). Undecryptable `live`: grace (1.7.6); undecryptable `catchUp`: the envelope decision takes part in the policy as a placeholder or summary entry (1.7.6). `DeviceDelivery.off`: `suppressed(.deviceDeliveryOff)`. Alerts: present, withdraw or new generation. | |
+| 8 Present | `live`: one individual notification each, in this transaction, whatever segment it is in. `catchUp`: in a sync segment that does not advance the sync position, a durable `pendingCatchUp` row; in the position-advancing segment (`BatchSegment.final`, which `LedgerReadModel` reports as advancing the position, 5.1), `CatchUpPolicy` over every `pendingCatchUp` candidate of the account, including rows left by an earlier owner's interrupted response from the same `since`, plus this segment's; in a gap-fill page or any other fetched placement, `CatchUpPolicy`'s page rules (1.7.5). Undecryptable `live`: grace (1.7.6); undecryptable `catchUp`: the envelope decision takes part in the policy as a placeholder or summary entry (1.7.6). `DeviceDelivery.off` (as a `silent` owner reads it, 1.3.8): `suppressed(.deviceDeliveryOff)`. Alerts: present, withdraw or new generation. | |
 | 9 Sound | Rings always carry the ring sound and never consume another budget. Among this transaction's live presents at most one sounds (the highest of highlight with sound, other sound), whatever the episode's sound state, so a live present in a later segment is never silenced by catch-up presents of an earlier one; if the transaction belongs to an episode's response, a sounding live present marks the episode's sound used. Catch-up presents sound only through the episode's one sound (1.7.5). Updates (except one of a present the OS was never given, which keeps that present's sound, 1.8.2), summaries, placeholders that replace nothing and alerts other than verification requests are silent. | N12, N13; a ring in a later segment rings at once (round 2: R2-INTEGRITY-07). |
 | 10 Emit | Upsert `notify_presented` rows: ring lane first (rings, ring withdrawals, missed calls); then the message lane: withdrawals, updates, presents in ascending stream order, each with the next `decision_seq`. Mark `notificationLedger` dirty, which wakes the owner's reconciler through the in-process change feed. | Rings never wait behind messages (C106). |
 | 11 Gaps | For each gap placed after the horizon in this transaction (any cause: limited sync, join behind a gap, continuity loss, a quarantined delta's gap (DC 6.9)) in a room whose `notifiability` is `.possible` (1.6.2): insert `notify_gap_work` with the transaction's episode, if any, and a `notify.work` job mark in the same transaction; `NotifyWorkJob` then creates DC's `sync.notificationGapFill` intent (with the row's `intent_id`) or `sync.refreshRoomState` in its own transaction, because creating an intent marks `outgoing`, an input of earlier stages that a projection may not mark (`StoreFailure.projectionOrder`; CR-W7-6, 1.7.7). In a gap-fill page: apply the continuation rule of 1.7.7 to its row. For each gap DC deleted by coalescing in this transaction (`LedgerReadModel` reports (surviving ID, deleted ID); the survivor is always a gap that already existed and keeps its ID, DC 7.3): re-point the deleted gap's row to the survivor, keeping its own `intent_id`, or apply the both-rows rule when the survivor has a row too (1.7.7 rule 5). | Same transaction, so durable; muted rooms are skipped (attack R1-P4). |

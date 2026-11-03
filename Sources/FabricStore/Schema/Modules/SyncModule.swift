@@ -13,7 +13,8 @@
 package enum SyncModule: SchemaModule {
     /// `sync`.
     package static let id = SchemaModuleID.sync
-    /// Version 7: version 6 with the index `event_member_key`, so the own-join term finds the user's own member events
+    /// Version 8: version 7 with agent access's arrival journal (`access_arrival`, `access_arrival_epoch`, AA 8.2,
+    /// CR-W12-53 (1)). Version 7 added the index `event_member_key`, so the own-join term finds the user's own member events
     /// without reading the room's timeline (Law 11, DC 11.4). Version 6 added the indexes `room_summary_successor` and
     /// `timeline_gap_sequence`, so the room list finds the predecessors of a changed room and the unread counts the gaps
     /// of one sequence without reading a row per stored room (Law 11, DC 4.1, 11.4). Version 5 added the accepted third-party invitation tokens of each room
@@ -21,11 +22,12 @@ package enum SyncModule: SchemaModule {
     /// Version 3 added the rooms held after a removal or a ban (`held_room`), the index of user tags (`room_user_tag`),
     /// and the room-list sort key that carries the tag's `order` after the section (DC 10.5), whose rewrite
     /// `room_list_rekey` drives.
-    package static let currentVersion = SchemaVersion.seventh
-    /// Every build reads version 7: an older build reads `room_list_entry` only in `sort_key` order, which version 3's
+    package static let currentVersion = SchemaVersion.eighth
+    /// Every build reads version 8: an older build reads `room_list_entry` only in `sort_key` order, which version 3's
     /// layout keeps a total order, never queries the new tables, and reads `presence_outbox` by named columns.
     package static let minReaderBuild = BuildFloor.anyBuild
-    /// Every build writes version 7: an older build writing a 25-byte key beside 34-byte ones is overwritten by the
+    /// Every build writes version 8: an older build writes no arrival (agent access does not run in it), so a client
+    /// reading the journal meets a gap it never resumes across, which the next epoch ends; an older build writing a 25-byte key beside 34-byte ones is overwritten by the
     /// next commit of the room under this build, keys of two layouts never compare equal, a presence choice an older
     /// build records leaves `status` as the user last set it, a token an older build does not record is recorded
     /// again by the next member event that carries it (every join's state block does), and SQLite keeps the indexes of
@@ -33,7 +35,7 @@ package enum SyncModule: SchemaModule {
     package static let minWriterBuild = BuildFloor.anyBuild
     /// The tables of DC 3.2 to 3.5, in section order.
     package static let creation: [StaticString] =
-        SyncTables.positionAndRooms + SyncTables.eventsAndTimeline + SyncTables.localState + SyncTables.projections
+        SyncTables.positionAndRooms + SyncTables.eventsAndTimeline + SyncTables.localState + SyncTables.projections + versionEight
     /// Version 1 to 2: the two guest tables, created empty (schema only; DC 9.10). Version 2 to 3: the held-room,
     /// user-tag and rekey tables; every stored sort key takes the new layout at once with "no order" after its section
     /// byte (so the list never mixes layouts and stays in activity order meanwhile), and every listed room is named in
@@ -46,7 +48,8 @@ package enum SyncModule: SchemaModule {
     /// the two indexes, built from `room_summary` (one row per room) and `timeline_gap` (a few rows per room), whose rows
     /// they only index (schema only). Version 6 to 7: `event_member_key`, whose build reads every row of `event` once
     /// (about 3 SQLite steps per event): one statement SQLite cannot cut into chunks, run once per store, and the only
-    /// statement of its step, so no other work of an upgrade grows with the events behind it (DC 17).
+    /// statement of its step, so no other work of an upgrade grows with the events behind it (DC 17). Version 7 to 8:
+    /// the arrival journal's tables, created empty (schema only: the journal starts with an account's first grant).
     package static let steps: [MigrationStep] = [
         MigrationStep(
             from: .first,
@@ -134,6 +137,40 @@ package enum SyncModule: SchemaModule {
             from: .sixth,
             statements: ["CREATE INDEX event_member_key ON event (room_nid, state_key) WHERE type = 'm.room.member'"],
             followUp: .schemaOnly),
+        MigrationStep(from: .seventh, statements: versionEight, followUp: .schemaOnly),
+    ]
+
+    /// What version 8 adds: agent access's arrival journal (AA 8.2), one row per arrival of every source on one
+    /// sequence, written only while the account has a grant, and its epoch, created empty (the journal starts with an
+    /// account's first grant). A `[StaticString]` list, like every module's DDL, so the statement-plan check's source
+    /// scan finds it.
+    private static let versionEight: [StaticString] = [
+        """
+        CREATE TABLE access_arrival (
+          seq           INTEGER PRIMARY KEY,      -- monotonic within an epoch; one sequence for every source
+          source        INTEGER NOT NULL,         -- ArrivalSource
+          type          TEXT    NOT NULL,         -- event type (the account-data or to-device type for those sources; '' for a gap)
+          room_nid      INTEGER,                  -- absent for to-device and global account data
+          event_nid     INTEGER,                  -- absent for an invite known only from stripped state, a gap, to-device, account data
+          sender_nid    INTEGER,                  -- absent for account data and gaps
+          state_key     TEXT,                     -- for state events
+          ref_nid       INTEGER,                  -- to-device: the record its content went to, when one does
+          settles_seq   INTEGER,                  -- settle rows: the row they settle
+          flags         INTEGER NOT NULL,         -- ArrivalFlags
+          arrived_ms    INTEGER NOT NULL,         -- the homeserver's time of the arrival as known (AA 8.2's 14-day bound)
+          commit_seq    INTEGER NOT NULL,
+          CHECK ((source = 3) = (settles_seq IS NOT NULL))
+        ) STRICT
+        """,
+        "CREATE INDEX access_arrival_event ON access_arrival (event_nid) WHERE event_nid IS NOT NULL",
+        "CREATE INDEX access_arrival_pending ON access_arrival (seq) WHERE (flags & 32) != 0",
+        """
+        CREATE TABLE access_arrival_epoch (
+          id            INTEGER PRIMARY KEY CHECK (id = 1),
+          epoch         BLOB    NOT NULL,         -- 16 random bytes; replaced when the journal restarts
+          oldest_seq    INTEGER NOT NULL          -- the first sequence of the epoch; a cursor below it is expired
+        ) STRICT
+        """,
     ]
 }
 

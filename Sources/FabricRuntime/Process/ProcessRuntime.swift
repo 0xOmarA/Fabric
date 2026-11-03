@@ -121,6 +121,17 @@ package actor ProcessRuntime {
         await environment.creationRecoveries.recovered(resolutions)
     }
 
+    /// Applies the standing's ownership plan (agent access 2.3, 2.4): the accounts the coordinator may acquire and how
+    /// their owners post, which the health notices follow too (a silent process shows none). The account loops keep
+    /// running; an account the scope leaves out waits `outOfScope`, so an on-demand episode acquires and releases
+    /// accounts as demand changes without restarting.
+    package func apply(_ plan: OwnershipPlan) async {
+        await coordinator.apply(plan)
+        if case .agent(let noticer) = notices {
+            await noticer.post(as: plan.posting)
+        }
+    }
+
     /// The UI role became active (PN 1.8.1, 1.8.3): the permission is read for the activation, which asks for it while
     /// it is `notDetermined` (the interface role's rule), and every owned account's reconciler passes at once. The app
     /// role calls it at each activation, its launch included; the agent role is never activated.
