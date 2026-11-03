@@ -304,9 +304,9 @@ struct FixtureGrowth: Sendable {
     let payloadBytes: Int64
 
     /// Adds synthetic events until the store holds `events`; the statements are those of `sync` version 1, which
-    /// versions 2 to 7 keep for `event` (they add guest, held-room, user-tag, rekey and accepted-token tables, change
-    /// only the room list's sort key, add the presence choice's status, index tombstone successors and gaps by
-    /// sequence, and index member events by room and state key), and a fixture of a later `sync` version needs its own
+    /// versions 2 to 8 keep for `event` (they add guest, held-room, user-tag, rekey, accepted-token and arrival-journal
+    /// tables, change only the room list's sort key, add the presence choice's status, index tombstone successors and
+    /// gaps by sequence, and index member events by room and state key), and a fixture of a later `sync` version needs its own
     /// growth statements here.
     ///
     /// The rows take the event numbers after the store's highest and IDs that sort in that order, so every insert
@@ -314,7 +314,7 @@ struct FixtureGrowth: Sendable {
     /// test's setup and the store's writer, opened afterwards, applies its own durability.
     func grow(_ store: StoreLocation) throws {
         let syncVersion = try RawStore.integer("SELECT version FROM schema_module WHERE module = 'sync'", on: store)
-        guard (1...7).contains(syncVersion) else {
+        guard (1...8).contains(syncVersion) else {
             throw FixtureGrowthError.unknownSyncVersion(syncVersion)
         }
         let missing = events - (try RawStore.integer("SELECT count(*) FROM event", on: store))

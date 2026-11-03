@@ -109,6 +109,11 @@ final class SilentHomeserver: RequestSender, TransferSender, ResponseByteSource,
         }
     }
 
+    /// The requests started since the server was made.
+    var started: Int {
+        state.withLock { $0.started }
+    }
+
     /// The rooms whose state was read (`GET /rooms/{roomId}/state`, DC's repair and snapshot steps), one entry per
     /// request, in the order they were sent; each waits like any other request.
     var stateReads: [RoomId] {

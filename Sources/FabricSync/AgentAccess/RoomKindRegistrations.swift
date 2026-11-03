@@ -1,0 +1,709 @@
+package import FabricCore
+internal import FabricE2EE
+package import FabricJSON
+package import FabricStore
+package import FabricWork
+
+/// The agent-access registrations of DC's room command kinds that the initial tools and fixtures use (agent access 4.2,
+/// 6.3, CR-W12-50, CR-W12-53 (10)): every value's class, preview, waits, failure reasons, cancel rule and status
+/// reading, declared beside the kinds so `drafts.prepare` accepts them.
+///
+/// | Kind | Classes | Succeeds when | Own failure reasons |
+/// |------|---------|---------------|---------------------|
+/// | `sync.sendRoomEvent` | `converse` | the outgoing row reaches `sent(event)`, or `event_txn` names the placed event; cancelled with `sync.cancelOutgoing` | `not_permitted` (403) |
+/// | `sync.membership` | own values `membership`; values that target another person `moderation` | the store shows the target's (or the user's own) membership the change leads to; the intent succeeds only once it does; its success names the room, the person (the user for an own value) and that membership, `leave` for `forget` | `not_permitted` (403), `person_not_in_conversation` (a 403 kick of someone the store does not show in the room) |
+/// | `sync.setState` | `m.room.name`, `m.room.topic`, `m.room.avatar` `roomSettings`; every other type `moderation` | the room's state at the key holds the event the server returned | `not_permitted` (403) |
+/// | `sync.markRead` | `converse` | the marker is stored and, for a member, its publishing intent (the command's ID) succeeded | none |
+/// | `sync.openDM` | `converse` | its kept intent names the created room (`RoomCreations`) | `not_permitted` (403) |
+/// | `sync.cancelOutgoing` | `.cancellation` | it is imported: the import cancels the item | none |
+/// | `sync.fillHistory` | `read` (`.localOnly`) | its intent (the command's ID) succeeded: the fill's pages are placed, or the gap was already gone or `unavailable` | none |
+///
+/// Once a command's intent row is gone, the payload `AgentCommands` kept at import and the end it recorded when the
+/// engine deleted the row decide: a cancelled row reads `cancelled`, a failed one (dismissed, discarded or superseded by
+/// an own membership change) its failure, and a success the kind's reading over the intent's last state; a kind that
+/// makes no intent of the command's ID reads its own data for the payload.
+package enum RoomKindRegistrations {
+    /// The registrations of DC's room kinds, for a composition's `RegisteredKinds`.
+    package static let all: [KindRegistration] = [
+        KindRegistration(SendRoomEventCommand.self, intentKinds: [SendRoomEventKind.id]),
+        KindRegistration(MembershipCommand.self, intentKinds: [MembershipKind.id]),
+        KindRegistration(SetStateCommand.self, intentKinds: [SetStateKind.id]),
+        KindRegistration(MarkReadCommand.self, intentKinds: []),
+        KindRegistration(OpenDMCommand.self, intentKinds: [OpenDMKind.id]),
+        KindRegistration(CancelOutgoingCommand.self, intentKinds: []),
+        KindRegistration(FillHistoryCommand.self, intentKinds: [FillHistoryKind.id]),
+    ]
+}
+
+/// A room and an event: the success of a send or a read marker.
+package struct RoomEventSuccess: KindSuccess {
+    /// The room.
+    package let room: RoomId
+    /// The event.
+    package let event: EventId
+
+    /// A success from its parts.
+    package init(room: RoomId, event: EventId) {
+        self.room = room
+        self.event = event
+    }
+
+    /// Decodes `{"room", "event"}`.
+    package init(json: JSONView) throws(JSONDecodingError) {
+        room = try json.decode(RoomId.self, at: "room")
+        event = try json.decode(EventId.self, at: "event")
+    }
+
+    /// Encodes `{"room", "event"}`.
+    package func jsonValue() -> JSONValue {
+        ["room": room.jsonValue(), "event": event.jsonValue()]
+    }
+}
+
+/// A room: the success of a command whose effect is the room itself.
+package struct RoomSuccess: KindSuccess {
+    /// The room.
+    package let room: RoomId
+
+    /// A success in `room`.
+    package init(room: RoomId) {
+        self.room = room
+    }
+
+    /// Decodes `{"room"}`.
+    package init(json: JSONView) throws(JSONDecodingError) {
+        room = try json.decode(RoomId.self, at: "room")
+    }
+
+    /// Encodes `{"room"}`.
+    package func jsonValue() -> JSONValue {
+        ["room": room.jsonValue()]
+    }
+}
+
+/// A membership change that holds (agent access 6.3): the room, whose membership changed, and the spec's
+/// `m.room.member` value it leads to. An own value names the account's own user, read from the store; a targeted value
+/// its target. `forget` leads to `leave`, the membership a forgotten room keeps.
+package struct MembershipSuccess: KindSuccess {
+    /// The room.
+    package let room: RoomId
+    /// Whose membership changed: the account's own user for an own value, the target for a targeted one.
+    package let person: UserId
+    /// The membership the change leads to.
+    package let membership: ExpectedMembership
+
+    /// A success from its parts.
+    package init(room: RoomId, person: UserId, membership: ExpectedMembership) {
+        self.room = room
+        self.person = person
+        self.membership = membership
+    }
+
+    /// Decodes `{"room", "person", "membership"}`; a membership the spec does not define is refused.
+    package init(json: JSONView) throws(JSONDecodingError) {
+        room = try json.decode(RoomId.self, at: "room")
+        person = try json.decode(UserId.self, at: "person")
+        guard let membership = ExpectedMembership(wire: try json.decode(String.self, at: "membership")) else {
+            throw JSONDecodingError(.constraint(JSONConstraintViolation(rule: "sync.membership.success.membership")))
+        }
+        self.membership = membership
+    }
+
+    /// Encodes `{"room", "person", "membership"}`.
+    package func jsonValue() -> JSONValue {
+        ["room": room.jsonValue(), "person": person.jsonValue(), "membership": .string(membership.wireValue)]
+    }
+}
+
+/// A state event in place: its room, type and key, and the event the server returned for it.
+package struct StateSuccess: KindSuccess {
+    /// The room.
+    package let room: RoomId
+    /// The state event type.
+    package let eventType: EventType
+    /// The state key.
+    package let stateKey: StateKey
+    /// The event the server returned.
+    package let event: EventId
+
+    /// A success from its parts.
+    package init(room: RoomId, eventType: EventType, stateKey: StateKey, event: EventId) {
+        self.room = room
+        self.eventType = eventType
+        self.stateKey = stateKey
+        self.event = event
+    }
+
+    /// Decodes `{"room", "type", "key", "event"}`.
+    package init(json: JSONView) throws(JSONDecodingError) {
+        room = try json.decode(RoomId.self, at: "room")
+        eventType = try json.decode(EventType.self, at: "type")
+        stateKey = StateKey(try json.decode(String.self, at: "key"))
+        event = try json.decode(EventId.self, at: "event")
+    }
+
+    /// Encodes `{"room", "type", "key", "event"}`.
+    package func jsonValue() -> JSONValue {
+        ["room": room.jsonValue(), "type": eventType.jsonValue(), "key": .string(stateKey.rawValue), "event": event.jsonValue()]
+    }
+}
+
+/// The shared parts of the room kinds' registrations.
+enum RoomKindDefaults {
+    /// The server's refusal of the request (`M_FORBIDDEN`), as each room kind's `not_permitted`.
+    static func refused(_ reason: TerminalReason) -> Bool {
+        guard case .rejected(let code) = reason else {
+            return false
+        }
+        return code.rawValue == "M_FORBIDDEN"
+    }
+
+    /// The waits every room command can meet, each ending by itself.
+    static let waits = [
+        RegisteredWait(reason: .forNetwork, bound: "DC's retry policy gives up"),
+        RegisteredWait(reason: .forOwner, bound: "the next owner imports it"),
+        RegisteredWait(reason: .rateLimitedByServer, bound: "the server's retry_after_ms"),
+    ]
+}
+
+extension SendRoomEventCommand: RegisteredCommandPayload {
+    /// The room and the sent event.
+    package typealias Success = RoomEventSuccess
+
+    /// Every message and attachment send is `converse`.
+    package var actionClass: PayloadActionClass {
+        .is(.converse)
+    }
+
+    /// The conversation and the message as composed.
+    package var preview: CommandPreview {
+        CommandPreview(rows: [PreviewRow(label: "Conversation", value: .conversation(room)), PreviewRow(label: "Message", value: .messageContent)], stepLine: .none)
+    }
+
+    /// Any context.
+    package static let submission = SubmissionRule.anyContext
+    /// The agent submits it.
+    package static let consent = ConsentRule.agentSubmits
+    /// The server's refusal.
+    package static let failureReasons = [
+        KindFailureReason(code: "not_permitted", retry: .final, sentence: "The server did not let you send this message.")
+    ]
+    /// The room's waits.
+    package static let waits = RoomKindDefaults.waits
+    /// A queued send is cancelled with `sync.cancelOutgoing`.
+    package static let cancelRule = CancelRule.command(CancelOutgoingCommand.kind)
+
+    /// The outgoing row's phase: uploading with its progress, sent with its event, waiting while queued.
+    package static func reading(of intent: IntentHeader, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> KindReading<RoomEventSuccess> {
+        guard case .found(let payload) = try IntentRecords.payload(of: intent.id, as: SendRoomEventKind.self, in: snapshot),
+            case .found(let record) = try OutgoingRows.record(of: payload.transaction, in: snapshot)
+        else {
+            return .followIntent
+        }
+        switch record.phase {
+        case .uploading(let done, let total): return .running(.measured(done: done, total: total))
+        case .sent(let event): return .succeeded(RoomEventSuccess(room: payload.room, event: event))
+        case .queued, .waiting: return .waiting(.forOwner)
+        case .sending, .blocked, .failed: return .followIntent
+        }
+    }
+
+    /// The server's 403 is `not_permitted`.
+    package static func failure(of reason: TerminalReason, payload: SendRoomEventCommand, in snapshot: borrowing ReadTransaction) throws(StoreFailure)
+        -> FailureMeaning
+    {
+        RoomKindDefaults.refused(reason) ? .registered(failureReasons[0]) : .shared
+    }
+
+    /// The sent event: the outgoing row's while it is kept, `event_txn`'s once the event is placed and the row gone.
+    package static func reading(
+        afterIntentOf command: CommandID, payload: SendRoomEventCommand, after: AfterIntent, in snapshot: borrowing ReadTransaction
+    ) throws(StoreFailure) -> FinishedReading<RoomEventSuccess> {
+        if case .found(let record) = try OutgoingRows.record(of: payload.transaction, in: snapshot) {
+            guard case .sent(let event) = record.phase else {
+                return .notYetVisible
+            }
+            return .succeeded(RoomEventSuccess(room: payload.room, event: event))
+        }
+        guard let nid = try snapshot.query(EventTransactionQuery.byTransaction, payload.transaction.rawValue).first,
+            case .interned(let event) = try snapshot.identifier(of: nid)
+        else {
+            return .unknown
+        }
+        return .succeeded(RoomEventSuccess(room: payload.room, event: event))
+    }
+
+    /// The conversation and the message, from the intent.
+    package static func preview(of intent: IntentHeader, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> PreviewLookup {
+        guard case .found(let payload) = try IntentRecords.payload(of: intent.id, as: SendRoomEventKind.self, in: snapshot) else {
+            return .unavailable
+        }
+        return .preview(
+            CommandPreview(rows: [PreviewRow(label: "Conversation", value: .conversation(payload.room)), PreviewRow(label: "Message", value: .messageContent)], stepLine: .none))
+    }
+}
+
+extension MembershipCommand: RegisteredCommandPayload {
+    /// The room and the change that holds.
+    package typealias Success = MembershipSuccess
+
+    /// Own values are `membership`; every value that targets another person is `moderation` (agent access 4.2).
+    package var actionClass: PayloadActionClass {
+        switch action {
+        case .join, .leave, .knock, .forget: .is(.membership)
+        case .invite, .kick, .ban, .unban: .is(.moderation)
+        }
+    }
+
+    /// The conversation, the person for a targeted value, the change, and Fabric's line for each step-class value.
+    package var preview: CommandPreview {
+        let conversation = PreviewRow(label: "Conversation", value: .conversation(room))
+        switch action {
+        case .join: return CommandPreview(rows: [conversation, PreviewRow(label: "Change", value: .fabric("Join"))], stepLine: .none)
+        case .leave: return CommandPreview(rows: [conversation, PreviewRow(label: "Change", value: .fabric("Leave"))], stepLine: .none)
+        case .knock: return CommandPreview(rows: [conversation, PreviewRow(label: "Change", value: .fabric("Ask to join"))], stepLine: .none)
+        case .forget: return CommandPreview(rows: [conversation, PreviewRow(label: "Change", value: .fabric("Forget"))], stepLine: .none)
+        case .invite(let person):
+            return CommandPreview(
+                rows: [conversation, PreviewRow(label: "Person", value: .person(person)), PreviewRow(label: "Change", value: .fabric("Invite"))],
+                stepLine: .line("This invites someone to a conversation."))
+        case .kick(let person):
+            return CommandPreview(
+                rows: [conversation, PreviewRow(label: "Person", value: .person(person)), PreviewRow(label: "Change", value: .fabric("Remove"))],
+                stepLine: .line("This removes someone from a conversation."))
+        case .ban(let person):
+            return CommandPreview(
+                rows: [conversation, PreviewRow(label: "Person", value: .person(person)), PreviewRow(label: "Change", value: .fabric("Ban"))],
+                stepLine: .line("This bans someone from a conversation."))
+        case .unban(let person):
+            return CommandPreview(
+                rows: [conversation, PreviewRow(label: "Person", value: .person(person)), PreviewRow(label: "Change", value: .fabric("Lift the ban"))],
+                stepLine: .line("This lets a banned person join a conversation again."))
+        }
+    }
+
+    /// Any context, by the value's class.
+    package static let submission = SubmissionRule.anyContext
+    /// The agent submits it (after the user's step for a moderation value).
+    package static let consent = ConsentRule.agentSubmits
+    /// The server's 403, and a targeted person who is not in the conversation.
+    package static let failureReasons = [
+        KindFailureReason(code: "not_permitted", retry: .final, sentence: "The server did not allow this change."),
+        KindFailureReason(code: "person_not_in_conversation", retry: .final, sentence: "That person is not in the conversation."),
+    ]
+    /// The room's waits.
+    package static let waits = RoomKindDefaults.waits
+    /// Cancelled only while queued.
+    package static let cancelRule = CancelRule.beforeImportOnly
+
+    /// Succeeded once the store shows the membership the change leads to (the target's member event, or the user's own
+    /// room row for an own value), whatever the intent's state; otherwise the intent's state decides.
+    package static func reading(of intent: IntentHeader, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> KindReading<MembershipSuccess> {
+        guard case .found(let payload) = try IntentRecords.payload(of: intent.id, as: MembershipKind.self, in: snapshot),
+            try payload.holds(in: snapshot)
+        else {
+            return .followIntent
+        }
+        return .succeeded(try payload.success(in: snapshot))
+    }
+
+    /// Its intent succeeds only once the store showed the change (the kind's observation), so a success the engine
+    /// deleted holds; the store still showing the membership is not required, since the target may have moved on since.
+    /// The import always makes an intent of the command's ID, so a command with none names nothing.
+    package static func reading(afterIntentOf command: CommandID, payload: MembershipCommand, after: AfterIntent, in snapshot: borrowing ReadTransaction)
+        throws(StoreFailure) -> FinishedReading<MembershipSuccess>
+    {
+        switch after {
+        case .succeeded: .succeeded(try payload.success(in: snapshot))
+        case .noIntent: .unknown
+        }
+    }
+
+    /// The server's 403 is `person_not_in_conversation` for a kick of someone the store does not show joined, invited
+    /// or knocking, and `not_permitted` otherwise.
+    package static func failure(of reason: TerminalReason, payload: MembershipCommand, in snapshot: borrowing ReadTransaction) throws(StoreFailure)
+        -> FailureMeaning
+    {
+        guard RoomKindDefaults.refused(reason) else {
+            return .shared
+        }
+        guard case .kick(let person) = payload.action else {
+            return .registered(failureReasons[0])
+        }
+        switch try payload.membership(of: person, in: snapshot) {
+        case .some(.join), .some(.invite), .some(.knock): return .registered(failureReasons[0])
+        case .some(.leave), .some(.ban), .none: return .registered(failureReasons[1])
+        }
+    }
+
+    /// The command's own preview: the intent keeps the command.
+    package static func preview(of intent: IntentHeader, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> PreviewLookup {
+        guard case .found(let payload) = try IntentRecords.payload(of: intent.id, as: MembershipKind.self, in: snapshot) else {
+            return .unavailable
+        }
+        return .preview(payload.preview)
+    }
+}
+
+extension MembershipCommand {
+    /// The membership the change leads to (agent access 6.3): `join`, `leave`, `knock` for the own values (`forget`
+    /// keeps `leave`), and the target's `invite`, `leave` (kicked), `ban`, `leave` (unbanned).
+    var leadsTo: ExpectedMembership {
+        switch action {
+        case .join: .join
+        case .knock: .knock
+        case .leave, .forget: .leave
+        case .invite: .invite
+        case .kick, .unban: .leave
+        case .ban: .ban
+        }
+    }
+
+    /// The success this change reports once it holds: its target, or for an own value the account's own user, which the
+    /// store's binding row names (a store is bound at creation, so an unbound one is a broken invariant).
+    func success(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> MembershipSuccess {
+        let person: UserId
+        switch action {
+        case .join, .leave, .knock, .forget:
+            guard case .bound(let own) = try IdentityBindingStore.user(in: snapshot) else {
+                throw .constraint(ConstraintName(kind: .storeInvariant, detail: "identity_binding has no row; an own membership change names no user"))
+            }
+            person = own
+        case .invite(let target), .kick(let target), .ban(let target), .unban(let target):
+            person = target
+        }
+        return MembershipSuccess(room: room, person: person, membership: leadsTo)
+    }
+
+    /// Whether the store shows the membership this change leads to: the user's own room row for `join`, `leave` and
+    /// `knock`, the target's member event for a targeted value; `forget` has no membership to show.
+    func holds(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> Bool {
+        guard case .interned(let nid) = try snapshot.lookup(room) else {
+            return false
+        }
+        switch action {
+        case .join, .leave, .knock:
+            guard case .known(let meta) = try RoomMetaStore.presence(of: nid, in: snapshot) else {
+                return false
+            }
+            return ExpectedMembership(own: meta.ownMembership) == leadsTo
+        case .forget:
+            return false
+        case .invite(let person), .kick(let person), .ban(let person), .unban(let person):
+            return try membership(of: person, in: snapshot) == leadsTo
+        }
+    }
+
+    /// The membership the store shows for `person` in the command's room; nil when it shows none.
+    func membership(of person: UserId, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> ExpectedMembership? {
+        guard case .interned(let nid) = try snapshot.lookup(room), case .interned(let user) = try snapshot.lookup(person),
+            let stored = try snapshot.query(MemberMembershipQuery.ofMember, Parameters(nid, user)).first?.membership
+        else {
+            return nil
+        }
+        return ExpectedMembership(stored: stored)
+    }
+}
+
+extension SetStateCommand: RegisteredCommandPayload {
+    /// The room, type and key.
+    package typealias Success = StateSuccess
+
+    /// A conversation's name, topic and picture are `roomSettings`; every other state type is `moderation`.
+    package var actionClass: PayloadActionClass {
+        switch eventType.rawValue {
+        case "m.room.name", "m.room.topic", "m.room.avatar": .is(.roomSettings)
+        default: .is(.moderation)
+        }
+    }
+
+    /// The conversation and the setting, with Fabric's line for a moderation value.
+    package var preview: CommandPreview {
+        let rows = [PreviewRow(label: "Conversation", value: .conversation(room)), PreviewRow(label: "Setting", value: .fabric(eventType.rawValue))]
+        switch actionClass {
+        case .is(.roomSettings): return CommandPreview(rows: rows, stepLine: .none)
+        case .is, .bySender, .cancellation: return CommandPreview(rows: rows, stepLine: .line("This changes who can do what in a conversation."))
+        }
+    }
+
+    /// Any context, by the value's class.
+    package static let submission = SubmissionRule.anyContext
+    /// The agent submits it.
+    package static let consent = ConsentRule.agentSubmits
+    /// The server's 403.
+    package static let failureReasons = [KindFailureReason(code: "not_permitted", retry: .final, sentence: "The server did not allow this change.")]
+    /// The room's waits.
+    package static let waits = RoomKindDefaults.waits
+    /// Cancelled only while queued.
+    package static let cancelRule = CancelRule.beforeImportOnly
+
+    /// Succeeded once the room's state at the key holds the event the server returned, whatever the intent's state;
+    /// otherwise the intent's state decides.
+    package static func reading(of intent: IntentHeader, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> KindReading<StateSuccess> {
+        guard case .found(let payload) = try IntentRecords.payload(of: intent.id, as: SetStateKind.self, in: snapshot), case .event(let event) = payload.sent,
+            try payload.command.stateHolds(event, in: snapshot)
+        else {
+            return .followIntent
+        }
+        return .succeeded(StateSuccess(room: payload.command.room, eventType: payload.command.eventType, stateKey: payload.command.stateKey, event: event))
+    }
+
+    /// A success the engine deleted names the event its last state recorded: the intent succeeds only once the store
+    /// holds it, and a later change of the key does not undo that the change was made. The import always makes an intent
+    /// of the command's ID, so a command with none names nothing.
+    package static func reading(afterIntentOf command: CommandID, payload: SetStateCommand, after: AfterIntent, in snapshot: borrowing ReadTransaction)
+        throws(StoreFailure) -> FinishedReading<StateSuccess>
+    {
+        guard case .succeeded(let final) = after, case .found(let state) = final.payload(as: SetStateKind.self), case .event(let event) = state.sent else {
+            return .unknown
+        }
+        return .succeeded(StateSuccess(room: payload.room, eventType: payload.eventType, stateKey: payload.stateKey, event: event))
+    }
+
+    /// The server's 403 is `not_permitted`.
+    package static func failure(of reason: TerminalReason, payload: SetStateCommand, in snapshot: borrowing ReadTransaction) throws(StoreFailure)
+        -> FailureMeaning
+    {
+        RoomKindDefaults.refused(reason) ? .registered(failureReasons[0]) : .shared
+    }
+
+    /// The command's own preview: the intent keeps the command.
+    package static func preview(of intent: IntentHeader, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> PreviewLookup {
+        guard case .found(let payload) = try IntentRecords.payload(of: intent.id, as: SetStateKind.self, in: snapshot) else {
+            return .unavailable
+        }
+        return .preview(payload.command.preview)
+    }
+}
+
+extension SetStateCommand {
+    /// Whether the room's state at this command's key holds `event`.
+    func stateHolds(_ event: EventId, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> Bool {
+        guard case .interned(let nid) = try snapshot.lookup(room), case .interned(let reference) = try snapshot.lookup(event),
+            let row = try snapshot.query(StateRowQuery.byKey, Parameters(nid, eventType.rawValue, stateKey.rawValue)).first
+        else {
+            return false
+        }
+        return row.event == reference.nid
+    }
+}
+
+extension MarkReadCommand: RegisteredCommandPayload {
+    /// The room and the event read up to.
+    package typealias Success = RoomEventSuccess
+
+    /// A read receipt others see: `converse`.
+    package var actionClass: PayloadActionClass {
+        .is(.converse)
+    }
+
+    /// The conversation marked read.
+    package var preview: CommandPreview {
+        CommandPreview(rows: [PreviewRow(label: "Conversation", value: .conversation(room)), PreviewRow(label: "Change", value: .fabric("Mark as read"))], stepLine: .none)
+    }
+
+    /// Any context.
+    package static let submission = SubmissionRule.anyContext
+    /// The agent submits it.
+    package static let consent = ConsentRule.agentSubmits
+    /// None of its own.
+    package static let failureReasons: [KindFailureReason] = []
+    /// The room's waits.
+    package static let waits = RoomKindDefaults.waits
+    /// Cancelled only while queued.
+    package static let cancelRule = CancelRule.beforeImportOnly
+
+    /// Its marker intents follow their own state.
+    package static func reading(of intent: IntentHeader, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> KindReading<RoomEventSuccess> {
+        .followIntent
+    }
+
+    /// The import stored the marker; for a member it also made the publishing intent of the command's ID, whose row
+    /// the reader follows while it is live (running, then failed or succeeded). With that intent's success deleted, or
+    /// with none made (nothing to publish, or an earlier command's publishing intent already live for the marker), the
+    /// marker is stored: succeeded.
+    package static func reading(afterIntentOf command: CommandID, payload: MarkReadCommand, after: AfterIntent, in snapshot: borrowing ReadTransaction)
+        throws(StoreFailure) -> FinishedReading<RoomEventSuccess>
+    {
+        .succeeded(RoomEventSuccess(room: payload.room, event: payload.event))
+    }
+
+    /// No reasons of its own.
+    package static func failure(of reason: TerminalReason, payload: MarkReadCommand, in snapshot: borrowing ReadTransaction) throws(StoreFailure)
+        -> FailureMeaning
+    {
+        .shared
+    }
+
+    /// Its marker intents do not keep the command.
+    package static func preview(of intent: IntentHeader, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> PreviewLookup {
+        .unavailable
+    }
+}
+
+extension OpenDMCommand: RegisteredCommandPayload {
+    /// The new room.
+    package typealias Success = RoomSuccess
+
+    /// Starting a chat with one person is `converse` (agent access 4.2).
+    package var actionClass: PayloadActionClass {
+        .is(.converse)
+    }
+
+    /// The person.
+    package var preview: CommandPreview {
+        CommandPreview(rows: [PreviewRow(label: "Person", value: .person(user)), PreviewRow(label: "Change", value: .fabric("Start a direct chat"))], stepLine: .none)
+    }
+
+    /// Any context.
+    package static let submission = SubmissionRule.anyContext
+    /// The agent submits it.
+    package static let consent = ConsentRule.agentSubmits
+    /// The server's refusal.
+    package static let failureReasons = [KindFailureReason(code: "not_permitted", retry: .final, sentence: "The server did not let you start this chat.")]
+    /// The room's waits.
+    package static let waits = RoomKindDefaults.waits
+    /// Cancelled only while queued.
+    package static let cancelRule = CancelRule.beforeImportOnly
+
+    /// Succeeded once the kept intent names the created room (`RoomCreations`); otherwise the intent's state decides.
+    package static func reading(of intent: IntentHeader, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> KindReading<RoomSuccess> {
+        guard intent.state == .succeeded, case .known(let room) = try RoomCreations.room(of: intent.id, in: snapshot) else {
+            return .followIntent
+        }
+        return .succeeded(RoomSuccess(room: room))
+    }
+
+    /// The kind keeps its succeeded rows, which `reading(of:in:)` reads, so a command with no intent row names nothing.
+    package static func reading(afterIntentOf command: CommandID, payload: OpenDMCommand, after: AfterIntent, in snapshot: borrowing ReadTransaction)
+        throws(StoreFailure) -> FinishedReading<RoomSuccess>
+    {
+        .unknown
+    }
+
+    /// The server's 403 is `not_permitted`.
+    package static func failure(of reason: TerminalReason, payload: OpenDMCommand, in snapshot: borrowing ReadTransaction) throws(StoreFailure)
+        -> FailureMeaning
+    {
+        RoomKindDefaults.refused(reason) ? .registered(failureReasons[0]) : .shared
+    }
+
+    /// The person, from the creation intent's direct-chat purpose (the intent keeps the request it built, whose
+    /// purpose names the person).
+    package static func preview(of intent: IntentHeader, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> PreviewLookup {
+        guard case .found(let payload) = try IntentRecords.payload(of: intent.id, as: OpenDMKind.self, in: snapshot) else {
+            return .unavailable
+        }
+        switch payload.purpose {
+        case .direct(let user): return .preview(OpenDMCommand(user: user).preview)
+        case .room, .roomInSpace, .verificationRequest: return .unavailable
+        }
+    }
+}
+
+extension CancelOutgoingCommand: RegisteredCommandPayload {
+    /// The room of the cancelled item.
+    package typealias Success = RoomSuccess
+
+    /// Only stops one of the client's own sends.
+    package var actionClass: PayloadActionClass {
+        .cancellation
+    }
+
+    /// The conversation whose queued message is cancelled.
+    package var preview: CommandPreview {
+        CommandPreview(rows: [PreviewRow(label: "Conversation", value: .conversation(room)), PreviewRow(label: "Change", value: .fabric("Cancel a message not sent yet"))], stepLine: .none)
+    }
+
+    /// Any context (the gateway's cancel route).
+    package static let submission = SubmissionRule.anyContext
+    /// The agent submits it.
+    package static let consent = ConsentRule.agentSubmits
+    /// None of its own.
+    package static let failureReasons: [KindFailureReason] = []
+    /// It never waits.
+    package static let waits: [RegisteredWait] = []
+    /// It is never cancelled.
+    package static let cancelRule = CancelRule.beforeImportOnly
+
+    /// It creates no intent.
+    package static func reading(of intent: IntentHeader, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> KindReading<RoomSuccess> {
+        .followIntent
+    }
+
+    /// The import cancelled the item (the send's own status reads `cancelled`): imported is succeeded.
+    package static func reading(
+        afterIntentOf command: CommandID, payload: CancelOutgoingCommand, after: AfterIntent, in snapshot: borrowing ReadTransaction
+    ) throws(StoreFailure) -> FinishedReading<RoomSuccess> {
+        .succeeded(RoomSuccess(room: payload.room))
+    }
+
+    /// It makes no intent, so it never fails.
+    package static func failure(of reason: TerminalReason, payload: CancelOutgoingCommand, in snapshot: borrowing ReadTransaction) throws(StoreFailure)
+        -> FailureMeaning
+    {
+        .shared
+    }
+
+    /// It creates no intent.
+    package static func preview(of intent: IntentHeader, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> PreviewLookup {
+        .unavailable
+    }
+}
+
+extension FillHistoryCommand: RegisteredCommandPayload {
+    /// The room whose history was filled.
+    package typealias Success = RoomSuccess
+
+    /// Placing older history changes nothing for anyone else: `read` (agent access 4.2).
+    package var actionClass: PayloadActionClass {
+        .is(.read)
+    }
+
+    /// The conversation whose older messages are loaded.
+    package var preview: CommandPreview {
+        CommandPreview(rows: [PreviewRow(label: "Conversation", value: .conversation(room)), PreviewRow(label: "Change", value: .fabric("Load older messages"))], stepLine: .none)
+    }
+
+    /// Only `QueryContext.local`, at read scope.
+    package static let submission = SubmissionRule.localOnly
+    /// The agent submits it.
+    package static let consent = ConsentRule.agentSubmits
+    /// None of its own: a history the server will not give reads as the gap's `unavailable`, not a failure.
+    package static let failureReasons: [KindFailureReason] = []
+    /// The room's waits.
+    package static let waits = RoomKindDefaults.waits
+    /// Cancelled only while queued.
+    package static let cancelRule = CancelRule.beforeImportOnly
+
+    /// Its intent's state decides while it runs.
+    package static func reading(of intent: IntentHeader, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> KindReading<RoomSuccess> {
+        .followIntent
+    }
+
+    /// The import always makes an intent of the command's ID, which the engine deletes at success: a deleted success is
+    /// the fill done, and no intent names nothing.
+    package static func reading(afterIntentOf command: CommandID, payload: FillHistoryCommand, after: AfterIntent, in snapshot: borrowing ReadTransaction)
+        throws(StoreFailure) -> FinishedReading<RoomSuccess>
+    {
+        switch after {
+        case .succeeded: .succeeded(RoomSuccess(room: payload.room))
+        case .noIntent: .unknown
+        }
+    }
+
+    /// No reasons of its own.
+    package static func failure(of reason: TerminalReason, payload: FillHistoryCommand, in snapshot: borrowing ReadTransaction) throws(StoreFailure)
+        -> FailureMeaning
+    {
+        .shared
+    }
+
+    /// The conversation, from the intent's kept command.
+    package static func preview(of intent: IntentHeader, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> PreviewLookup {
+        guard case .found(let payload) = try IntentRecords.payload(of: intent.id, as: FillHistoryKind.self, in: snapshot) else {
+            return .unavailable
+        }
+        return .preview(payload.command.preview)
+    }
+}

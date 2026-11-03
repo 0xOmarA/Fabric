@@ -31,22 +31,24 @@ struct LoginTokenCompositionTests {
         }
         open.window.openSettings(.accounts)
         let tokens = open.session.settings.loginTokens
-        await open.scene.settle { tokens.offered }
+        await open.scene.settle { tokens.state.availability != .unavailable(.notYetKnown) }
+        let offered = tokens.offered
 
         // Act
         tokens.generate()
-        await open.scene.settle { if case .authentication = open.window.form?.kind { true } else { false } }
+        await open.scene.settle { if case .authentication = open.window.form?.kind { true } else { tokens.state.activity != .authenticating } }
         let sheetKind = open.window.form?.kind
         let sheetIsTheSettingsStages =
             if case .authentication(let shown) = sheetKind { shown === open.session.settings.stages } else { false }
         open.scene.transport.answer(.post, Self.getToken, status: 200, body: #"{"login_token":"syt_settings_token","expires_in_ms":120000}"#)
         open.session.settings.stages.submitPassword("correct horse")
-        await open.scene.settle { if case .showing = tokens.state.activity { true } else { false } }
+        await open.scene.settle { tokens.state.activity != .authenticating }
         let activity = tokens.state.activity
         let requests = open.scene.transport.count(.post, Self.getToken)
         await open.close()
 
         // Assert
+        #expect(offered)
         #expect(sheetIsTheSettingsStages, "the settings' authentication sheet was not shown")
         #expect(activity == .showing(LoginTokenText("syt_settings_token"), remaining: .seconds(120)))
         #expect(requests == 2)
@@ -159,7 +161,8 @@ struct LoginTokenCompositionTests {
             feed: surface.feed, flows: flows)
         open.window.openSettings(.accounts)
         let tokens = open.session.settings.loginTokens
-        await open.scene.settle { tokens.offered }
+        await open.scene.settle { tokens.state.availability != .unavailable(.notYetKnown) }
+        let offered = tokens.offered
         let reported = await issuer.availability()
         open.scene.transport.answer(.get, Self.capabilitiesPath, status: 200, body: Self.capabilities(getLoginToken: "{\"enabled\":false}"))
         let recorded = surface.feed.subscribe([.serverFacts])
@@ -175,6 +178,7 @@ struct LoginTokenCompositionTests {
         await open.close()
 
         // Assert
+        #expect(offered)
         #expect(reported == .available)
         #expect(issue == .unavailable(.disabled))
         #expect(requests == 0)

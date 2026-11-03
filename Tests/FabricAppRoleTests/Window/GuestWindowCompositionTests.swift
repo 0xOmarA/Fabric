@@ -40,10 +40,10 @@ struct GuestWindowCompositionTests {
         open.window.perform(.newRoom)
         let forms = open.window.statistics.formsPresented
         open.window.perform(.roomInfo)
-        await open.scene.settle { open.window.inspector.shown is RoomInfoController }
+        await open.commandsSettled()
         let roomInfo = (open.window.inspector.shown as? RoomInfoController)?.buttons
         open.window.navigate(to: .user(open.account.key, AppScene.alice))
-        await open.scene.settle { open.window.inspector.shown is UserProfileController }
+        await open.commandsSettled()
         let profile = (open.window.inspector.shown as? UserProfileController)?.buttons
         let personPrompts = open.scene.prompts.personPrompts
         let told = open.scene.prompts.informations
@@ -134,7 +134,8 @@ struct GuestWindowCompositionTests {
     /// A guest accepts an invite to a room whose stripped state says nothing of guests; the server refuses the join with
     /// 403 `M_FORBIDDEN` (the member event read back is absent), and the bar shows "This room doesn't allow guests." with
     /// the invite still there and Decline only. Decline then leaves: its request reaches the server although the refused
-    /// join stood first in the room's lane, and the refused join is gone from the store.
+    /// join stood first in the room's lane, and the refused join is gone from the store. The waits for the bar and for the
+    /// leave have no other end yet (docs/TESTING.md 2, known waits without an end).
     @Test func aGuestsRefusedAcceptIsWordedAndDeclineStillWorks() async throws {
         // Arrange
         let invited = try RoomId("!inv:fabric.test")
@@ -186,7 +187,7 @@ struct GuestWindowCompositionTests {
         let terms = model.state.notice
         let asked = open.scene.transport.count(.post, "/_matrix/client/v3/publicRooms") + open.scene.transport.count(.get, "/_matrix/client/v3/publicRooms")
         model.search(text: "", server: nil)
-        await open.scene.settle { model.state.activity == .idle && model.state.notice != nil }
+        await open.scene.settle { model.state.activity == .idle }
         let listed = model.state.notice
         let credentials = open.scene.transport.requests(.get, "/_matrix/client/v3/publicRooms").map(\.authorization)
         let stage = try await open.composition.process?.registry.account(open.account.key)
@@ -215,7 +216,7 @@ struct GuestWindowCompositionTests {
         let open = try await OpenWindow.launch(rooms: 1, access: .guest)
         open.session.open(open.rooms[0], origin: .keyboard)
         open.window.perform(.roomInfo)
-        await open.scene.settle { open.window.inspector.shown is RoomInfoController }
+        await open.commandsSettled()
         (open.window.inspector.shown as? RoomInfoController)?.invite(nil)
         guard case .invite(let model) = open.window.form?.kind else {
             Issue.record("the invite form is not shown")
@@ -253,12 +254,13 @@ struct GuestWindowCompositionTests {
 
         // Act
         open.window.navigate(to: .user(open.account.key, AppScene.alice))
-        await open.scene.settle { open.scene.transport.count(.get, "/_matrix/client/v3/profile/@alice:fabric.test") > 0 }
-        await open.scene.settle { (open.window.inspector.shown as? UserProfileController)?.nameField.stringValue == access.expectations.profileName }
+        await open.commandsSettled()
+        let lookups = open.scene.transport.count(.get, "/_matrix/client/v3/profile/@alice:fabric.test")
         let name = (open.window.inspector.shown as? UserProfileController)?.nameField.stringValue
         await open.close()
 
         // Assert
+        #expect(lookups > 0)
         #expect(name == access.expectations.profileName)
     }
 
@@ -294,7 +296,11 @@ struct GuestWindowCompositionTests {
     /// paths only and asks no TURN credentials (`GET /voip/turnServer` is not on the list, ES 1.4.7); a member's call asks
     /// for them before its invite. The calls' policy says so too, since the coordinator's guest refusal would keep a
     /// guest's request off the wire even if the calls asked. This is the guest's one offered action the system host cannot
-    /// reach (`everyActionAGuestIsOfferedWorksBehindGuestStrict`).
+    /// reach (`everyActionAGuestIsOfferedWorksBehindGuestStrict`). The start returns once the call's media is prepared,
+    /// and the call sends its invite after that, so the wait for the invite also ends once the start returned with no
+    /// call in the registry, or the call it placed ended (`intentKinds(holding:orOnceEnded:)`); the wait for the call's
+    /// session ends once the window took any phase of it. A start that sends nothing, or a call that ends at once, fails
+    /// the test instead of hanging it.
     @Test(arguments: [WindowAccess.member, .guest])
     func aCallPlacedFromTheWindowAsksForTURNOnlyForAMember(_ access: WindowAccess) async throws {
         // Arrange
@@ -306,21 +312,52 @@ struct GuestWindowCompositionTests {
         }
         await open.scene.settle { open.session.capabilities.current.versions == facts.versions }
         open.session.open(open.rooms[0], origin: .keyboard)
-        await open.scene.settle { open.session.callPeer == .known(open.rooms[0], .user(AppScene.alice)) }
+        await open.scene.settle { open.session.callPeer != .unknown }
+        guard open.session.callPeer == .known(open.rooms[0], .user(AppScene.alice)) else {
+            Issue.record("the room's call would go to \(open.session.callPeer)")
+            await open.close()
+            return
+        }
         let offered = open.window.canPerform(.startVoiceCall)
 
         // Act
+        let room = open.rooms[0]
+        let registry = open.session.calls.registry
         open.window.perform(.startVoiceCall)
-        try await open.scene.waitForIntent("sync.sendRoomEvent", of: open.account.key, feed: open.session.surface.feed)
-        await open.scene.settle { open.session.calls.live[open.rooms[0]] != nil }
+        let kinds = try await open.intentKinds(holding: "sync.sendRoomEvent") {
+            await open.commandsSettled()
+            guard await registry.sessions().contains(where: { $0.call.room == room }) else {
+                return
+            }
+            await open.scene.settle { Self.callPhases(of: room, in: open).contains(.ended) }
+        }
+        guard kinds.contains("sync.sendRoomEvent") else {
+            Issue.record("the call sent no invite: \(kinds)")
+            await open.close()
+            return
+        }
+        await open.scene.settle { !Self.callPhases(of: room, in: open).isEmpty }
+        let phases = Self.callPhases(of: room, in: open)
         let turnAsks = open.scene.transport.count(.get, "/_matrix/client/v3/voip/turnServer")
         let policy = open.session.calls.turnRequests
         await open.close()
 
         // Assert
+        #expect(phases.contains { $0 != .ended }, "the call's phases: \(phases)")
         #expect(offered)
         #expect(policy == (access.expectations.asksTurn ? TurnRequests.asked : .never))
         #expect((turnAsks > 0) == access.expectations.asksTurn, "\(turnAsks) TURN requests")
+    }
+
+    /// The phases the window took of `room`'s call so far, in order: `AccountCalls` records each as it applies the
+    /// registry's sessions, and holds the call in `live` while its phase is not `ended`.
+    static func callPhases(of room: RoomId, in open: OpenWindow) -> [CallPhaseName] {
+        open.scene.milestones.milestones.compactMap { milestone in
+            guard case .callPhase(room: room, phase: let phase) = milestone else {
+                return nil
+            }
+            return phase
+        }
     }
 
     /// An own text message of the scene's first room.

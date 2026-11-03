@@ -12,7 +12,8 @@ import Testing
 /// Fixing the keys of a device this device has not listed yet (EI 1.24, C70): the keys being verified are the ones
 /// `/keys/query` lists, and Bob's request or request-less start itself asks for his list, so the user's Accept of a
 /// request-less start, Bob's start in a ready flow, or the user's own SAS start can come before that answer, as can an
-/// accept after a known contact's new device started and so made his answered list due again. The accept or start is
+/// accept after a known contact's new device started and so made his answered list due again, or the user's start after a
+/// contact's new device took the user's in-room request, whose ready makes her answered list due again. The accept or start is
 /// held until the answer is recorded, then goes out, or fails the flow as an unknown device when the answer does not list
 /// the device or the user's server cannot answer; after the answer they go out or fail at once. Through EI's service over
 /// one store, the answers recorded by `e2ee.queryKeys`'s own recording step, which tells the service which users each
@@ -331,16 +332,69 @@ struct VerificationHeldAcceptTests {
         #expect(sent.map(\.transaction) == ["t1"])
     }
 
-    /// Records a `/keys/query` answer listing `devices` of Bob, each with keys of its own signed by it, through the
-    /// bench's `e2ee.queryKeys`, which tells the service, for `batch` (the users whose lists are due now unless given).
-    private static func recordAnswer(on bench: VerificationBench, listing devices: [DeviceId], to batch: [PendingQuery]? = nil) async throws {
+    /// The user asks Alice in their direct chat while her list is answered with her phone only, and her new laptop takes
+    /// the request. Its in-room ready marks her list due, as a request would, so the user's SAS start is held and nothing
+    /// but the request goes into the room; once the answer listing the laptop is recorded, this device's
+    /// `m.key.verification.start` goes into the room relating to the request, and the flow waits for the accept.
+    @Test func anInRoomReadyFromAnUnlistedDeviceMakesTheUsersStartWaitForTheAnswerListingIt() async throws {
+        // Arrange
+        let bench = try await VerificationBench.make()
+        let alice = VerificationBench.alice
+        let phone = try DeviceId("ALICEPHONE")
+        let laptop = try DeviceId("ALICELAPTOP")
+        try await bench.track([alice])
+        try await Self.recordAnswer(on: bench, of: alice, listing: [phone])
+        let answeredBefore = try await bench.listState(of: alice)
+        let queued = try await bench.write { service, txn throws(StoreFailure) in try service.start(.user(alice), in: &txn) }
+        let request = try EventId("$own-request")
+        try await bench.write { service, txn throws(StoreFailure) in
+            try service.recordInRoomRequest(request, room: VerificationBench.room, to: alice, in: &txn)
+        }
+        let ready = try VerificationBench.roomEvent(
+            "$laptop-ready", type: "m.key.verification.ready", from: alice, device: laptop.rawValue, relatingTo: request.rawValue,
+            content: ["methods": ["m.sas.v1"]])
+        let flow = FlowID(event: request)
+
+        // Act
+        try await bench.receive(inRoom: ready)
+        let changed = try await bench.listState(of: alice)
+        let started = try await bench.write { service, txn throws(StoreFailure) in try service.perform(.startSas, on: flow, in: &txn) }
+        let held = try await bench.phase(request.rawValue)
+        let sentWhileHeld = try await bench.roomSends()
+        try await Self.recordAnswer(on: bench, of: alice, listing: [phone, laptop])
+        let answered = try await bench.phase(request.rawValue)
+        let sent = try await bench.roomSends()
+
+        // Assert
+        guard case .fresh? = answeredBefore else {
+            Issue.record("Alice's list must be answered before her laptop takes the request, not \(String(describing: answeredBefore))")
+            return
+        }
+        #expect(queued == .requestedInRoom)
+        #expect(changed == .dirty)
+        #expect(started == .applied)
+        #expect(held == .sasNegotiating(.startHeld))
+        #expect(sentWhileHeld.map(\.type) == ["m.room.message"])
+        #expect(Self.isStartSent(answered))
+        #expect(sent.map(\.type) == ["m.room.message", "m.key.verification.start"])
+        #expect(sent.last?.relatesTo == request.rawValue)
+        #expect(sent.last?.text("method") == "m.sas.v1")
+        #expect(sent.last?.text("from_device") == "SENDDEVICE")
+    }
+
+    /// Records a `/keys/query` answer listing `devices` of `user` (Bob unless given), each with keys of its own signed by
+    /// it, through the bench's `e2ee.queryKeys`, which tells the service, for `batch` (the users whose lists are due now
+    /// unless given).
+    private static func recordAnswer(
+        on bench: VerificationBench, of user: UserId = VerificationBench.bob, listing devices: [DeviceId], to batch: [PendingQuery]? = nil
+    ) async throws {
         var listed: [JSONObject.Member] = []
         for device in devices {
-            let owner = OwnDevice(user: VerificationBench.bob, device: device, account: bench.own.account)
+            let owner = OwnDevice(user: user, device: device, account: bench.own.account)
             listed.append(JSONObject.Member(key: JSONKey(device.rawValue), value: try KeySigning.deviceKeys(of: try OlmAccountSecrets.generate(), for: owner)))
         }
         let body: JSONValue = [
-            "device_keys": .object(JSONObject(members: [JSONObject.Member(key: JSONKey(VerificationBench.bob.rawValue), value: .object(JSONObject(members: listed)))]))
+            "device_keys": .object(JSONObject(members: [JSONObject.Member(key: JSONKey(user.rawValue), value: .object(JSONObject(members: listed)))]))
         ]
         try await bench.recordQueryAnswer(body, to: batch)
     }
@@ -393,6 +447,17 @@ struct VerificationHeldAcceptTests {
             return false
         }
         return true
+    }
+}
+
+/// The members of a queued in-room event.
+extension RoomSend {
+    /// The string member `name` of the content.
+    fileprivate func text(_ name: String) -> String? {
+        guard case .object(let object) = content, case .string(let text)? = object[JSONKey(name)] else {
+            return nil
+        }
+        return text
     }
 }
 
