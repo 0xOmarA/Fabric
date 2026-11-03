@@ -28,7 +28,7 @@ struct HorizonEligibilityTests {
     /// bootstrap pages, `/context` islands, events fetched by ID without placement, held-sync permalinks (an island
     /// of events newer than the live end, then the sync response overlapping it), quarantined deltas (some carrying
     /// the user's read receipt on one of their events), limited batches whose live-end gap coalesces with a
-    /// quarantine gap, and repairs. After every step, read in one snapshot: every event of a sync batch is in main;
+    /// quarantine gap, and repairs. After every step that wrote, read in one snapshot: every event of a sync batch is in main;
     /// every event placed in main at or above the horizon, not sent by the user, has exactly one candidate; events
     /// below the horizon, events only in islands and unplaced events have none; no event has more than one
     /// presented row; every gap-work row names a gap of main, at most one row per gap, so a closed gap's work is gone;
@@ -43,7 +43,7 @@ struct HorizonEligibilityTests {
         let fixture = try await LedgerFixture.make()
         try await fixture.createRoom(Self.room, members: [Self.alice], origin: LedgerOrigins.initialSkeleton(.partial(index: 0)))
         try await fixture.sync(Self.room, Array(server[15..<20]), limited: true, origin: LedgerOrigins.initialSkeleton())
-        var view = try await fixture.inspect(Self.room, events: ids)
+        var view = try await fixture.inspect(Self.room, events: ids, presented: .rowsOnly)
         var tail = 20
         var quarantined = false
         var quarantines = 0
@@ -52,6 +52,7 @@ struct HorizonEligibilityTests {
         // Act
         for step in 0..<30 {
             var synced: [TestEvent] = []
+            var wrote = true
             switch Int.random(in: 0..<12, using: &generator) {
             case 0...3 where tail < server.count:
                 let count = Swift.min(Int.random(in: 1...5, using: &generator), server.count - tail)
@@ -59,6 +60,7 @@ struct HorizonEligibilityTests {
                 tail += count
             case 4...6:
                 guard let range = Self.randomGapRange(view, index: index, generator: &generator) else {
+                    wrote = false
                     break
                 }
                 let size = Int.random(in: 1...4, using: &generator)
@@ -67,17 +69,21 @@ struct HorizonEligibilityTests {
                 try await fixture.page(Self.room, gap: range.gap, page, closing: page.count == range.count, origin: origins[Int.random(in: 0..<3, using: &generator)])
             case 7:
                 guard let range = Self.randomGapRange(view, index: index, generator: &generator), range.count >= 3 else {
+                    wrote = false
                     break
                 }
                 let center = Int.random(in: (range.lowerBound + 1)..<(range.upperBound - 1), using: &generator)
                 try await fixture.island(Self.room, Array(server[(center - 1)...(center + 1)]), focus: server[center].id)
             case 8:
                 guard let range = Self.randomGapRange(view, index: index, generator: &generator) else {
+                    wrote = false
                     break
                 }
                 let target = server[Int.random(in: range.lowerBound..<range.upperBound, using: &generator)]
                 if view.nids[target.id] == nil {
                     try await fixture.storeUnplaced(Self.room, target)
+                } else {
+                    wrote = false
                 }
             case 9 where tail < server.count:
                 let count = Swift.min(Int.random(in: 1...4, using: &generator), server.count - tail)
@@ -97,9 +103,12 @@ struct HorizonEligibilityTests {
                 synced = try await Self.syncSegment(fixture, server: server, tail: tail, count: count, step: step, forceLimited: true, generator: &generator)
                 tail += count
             default:
-                break
+                wrote = false
             }
-            view = try await fixture.inspect(Self.room, events: ids)
+            guard wrote else {
+                continue
+            }
+            view = try await fixture.inspect(Self.room, events: ids, presented: .rowsOnly)
             violations += Self.violations(view, server: server, synced: synced, quarantined: quarantined, step: step)
         }
 

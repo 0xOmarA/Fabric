@@ -238,7 +238,7 @@ struct EpisodeScenario {
         for room in rooms where room.limited {
             let pages = Array(room.hidden.randomChunks(using: &generator, maximum: 3).reversed())
             for (index, page) in pages.enumerated() {
-                let view = try await fixture.inspect(room.id, events: [])
+                let view = try await fixture.inspect(room.id, events: [], presented: .rowsOnly)
                 guard !view.gapWork(of: room.id).isEmpty, let gap = view.gaps[room.id]?.first else {
                     break
                 }
@@ -249,7 +249,7 @@ struct EpisodeScenario {
 
     /// The individual grants of ranking the whole response's catch-up candidates at once.
     func wholeResponseRanking(_ fixture: LedgerFixture, liveSounded: Bool) async throws -> Set<EventId> {
-        let view = try await fixture.inspect(rooms.map(\.id), events: rooms.flatMap { $0.events.map(\.id) })
+        let view = try await fixture.inspect(rooms.map(\.id), events: rooms.flatMap { $0.events.map(\.id) }, presented: .rowsOnly)
         var candidates: [CatchUpCandidate] = []
         var byKey: [Int64: EventId] = [:]
         for room in rooms {

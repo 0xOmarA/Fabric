@@ -25,7 +25,7 @@ struct LedgerView: Sendable {
     let gaps: [RoomId: [GapID]]
     /// Each inspected room's quarantine alert row, when it has one.
     let quarantineAlerts: [RoomId: LedgerAlert]
-    /// Every presented row with its request.
+    /// Every presented row, with its request when the view was read `withRequests`.
     let presented: [PresentedNotification]
     /// Every gap-work row.
     let gapWork: [LedgerGapWork]
@@ -88,21 +88,32 @@ struct CountedView: Sendable {
     let counts: [RoomCountsReading]
 }
 
+/// How much of each presented row a `LedgerView` reads.
+enum PresentedDetail: Sendable {
+    /// The row and its decoded request (the text, sound and category a test checks).
+    case withRequests
+    /// The row only: its identifier, state and revision, without opening its sealed payload, for property tests that
+    /// count rows after every step.
+    case rowsOnly
+}
+
 extension LedgerFixture {
     /// What one snapshot shows of `rooms` and `events`: see `LedgerView`.
-    func inspect(_ rooms: [RoomId], events: [EventId]) async throws -> LedgerView {
-        try await read { snapshot throws(StoreFailure) in try LedgerView(rooms: rooms, events: events, in: snapshot) }
+    func inspect(_ rooms: [RoomId], events: [EventId], presented detail: PresentedDetail = .withRequests) async throws -> LedgerView {
+        try await read { snapshot throws(StoreFailure) in try LedgerView(rooms: rooms, events: events, presented: detail, in: snapshot) }
     }
 
     /// What one snapshot shows of `room` and `events`.
-    func inspect(_ room: RoomId, events: [EventId]) async throws -> LedgerView {
-        try await inspect([room], events: events)
+    func inspect(_ room: RoomId, events: [EventId], presented detail: PresentedDetail = .withRequests) async throws -> LedgerView {
+        try await inspect([room], events: events, presented: detail)
     }
 }
 
 extension LedgerView {
-    /// Reads the view of `rooms` and `events` in `snapshot`.
-    init(rooms ids: [RoomId], events: [EventId], in snapshot: borrowing ReadTransaction) throws(StoreFailure) {
+    /// Reads the view of `rooms` and `events` in `snapshot`, with the presented rows' requests as `detail` says.
+    init(rooms ids: [RoomId], events: [EventId], presented detail: PresentedDetail = .withRequests, in snapshot: borrowing ReadTransaction)
+        throws(StoreFailure)
+    {
         var nids: [EventId: EventNid] = [:]
         var keys: [EventId: [UInt8]] = [:]
         for event in events {
@@ -135,7 +146,10 @@ extension LedgerView {
         }
         var presented: [PresentedNotification] = []
         for row in try LedgerInspection.presented(in: snapshot) {
-            presented.append(PresentedNotification(row: row, request: try LedgerInspection.request(of: row, in: snapshot)))
+            switch detail {
+            case .withRequests: presented.append(PresentedNotification(row: row, request: try LedgerInspection.request(of: row, in: snapshot)))
+            case .rowsOnly: presented.append(PresentedNotification(row: row, request: nil))
+            }
         }
         self.init(
             nids: nids, keys: keys, rooms: rooms, candidates: candidates, horizons: horizons, mainEvents: mainEvents, mainItems: mainItems, gaps: gaps,
