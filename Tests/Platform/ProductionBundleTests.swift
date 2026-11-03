@@ -53,9 +53,14 @@ struct ProductionBundleTests {
     /// The assembled bundle carries the icon actool compiled from `Packaging/AppIcon.icon` (ES 1.12 step 4,
     /// CR-W14-32): `Resources/Assets.car` whose `AppIcon` has image stacks for the default (Aqua) and the dark
     /// appearance, `Info.plist` naming it in `CFBundleIconName` and `CFBundleIconFile`, and the static
-    /// `Resources/AppIcon.icns` fallback with every size from 16 to 1024 pixels that the bundle resolves by name and that
-    /// renders: drawn at 64 points it is mostly opaque, has many colours, and matches the checked-in flat export drawn
-    /// inside the macOS icon grid's content box (824 of 1024 pixels, 100 from each edge).
+    /// `Resources/AppIcon.icns` fallback with every size from 16 to 1024 pixels, which renders: drawn at 64 points it is
+    /// mostly opaque, has many colours, and matches the checked-in flat export drawn inside the macOS icon grid's content
+    /// box (824 of 1024 pixels, 100 from each edge). The icon the bundle resolves by name draws that same icon; on macOS
+    /// 27 the name resolves through the asset catalogue's image stack (5 representations) before the icns (10), so the
+    /// check compares what each draws, not their representation counts (W14.16, the PROC-W1210 follow-up). The same
+    /// catalogue carries DESIGN.md 2.8's custom symbols, which the bundle resolves by name, so FabricUI's
+    /// `SymbolCatalogue` finds them in the main bundle, and `AccentColor`, which `NSAccentColorName` names (2.6.7;
+    /// CR-W14-55).
     @Test func productionBundleIconIsPresentAndRenders() throws {
         // Arrange
         let output = try Repository.scratchFolder(named: "icon-output")
@@ -76,7 +81,13 @@ struct ProductionBundleTests {
         let byName = try #require(Bundle(url: assembled.app)?.image(forResource: iconFile))
         let sizes = Set(icon.representations.map(\.pixelsWide))
         let rendered = try IconRendering(image: icon, side: 64)
+        let renderedByName = try IconRendering(image: byName, side: 64)
         let reference = try IconRendering(image: master, side: 64, inset: 100.0 / 1024.0)
+        let bundle = try #require(Bundle(url: assembled.app))
+        let symbols = ["fabric.face.smiling", "fabric.face.smiling.badge.plus", "fabric.shield.dotted", "fabric.slash.square"]
+        let unresolved = symbols.filter { NSImage(symbolName: $0, bundle: bundle, variableValue: 1) == nil }
+        let accentName = try Repository.plistString("NSAccentColorName", in: plist)
+        let accent = NSColor(named: accentName, bundle: bundle)
 
         // Assert
         #expect(assembled.outcome.status == 0)
@@ -84,10 +95,14 @@ struct ProductionBundleTests {
         #expect(iconFile == "AppIcon")
         #expect(stacks.isSuperset(of: ["NSAppearanceNameAqua", "NSAppearanceNameDarkAqua"]))
         #expect(sizes.isSuperset(of: [16, 32, 64, 128, 256, 512, 1024]))
-        #expect(byName.representations.count == icon.representations.count)
+        #expect(!byName.representations.isEmpty)
+        #expect(renderedByName.meanDifference(from: reference) < 0.05)
         #expect(rendered.opaqueFraction > 0.5)
         #expect(rendered.distinctColours > 16)
         #expect(rendered.meanDifference(from: reference) < 0.05)
+        #expect(unresolved.isEmpty, "\(unresolved)")
+        #expect(accentName == "AccentColor")
+        #expect(accent != nil)
     }
 
     /// A copy of `Identity.plist` whose `SigningIdentity` is `fingerprint`.

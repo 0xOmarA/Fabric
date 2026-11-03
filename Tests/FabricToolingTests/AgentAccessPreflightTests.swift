@@ -10,8 +10,8 @@ struct AgentAccessPreflightTests {
     /// past the gate would leave a line in the stand-in lint or `swift` log. The link matters for speed: macOS checks a
     /// newly written script on its first run, which costs several tenths of a second, so no script a test writes may
     /// run while the gate holds.
-    private static func repository() throws -> RunnerStandIns {
-        let repository = try RunnerStandIns.make()
+    private static func repository() async throws -> RunnerStandIns {
+        let repository = try await RunnerStandIns.make()
         try FileManager.default.removeItem(at: repository.runner)
         try FileManager.default.createSymbolicLink(at: repository.runner, withDestinationURL: Tooling.script("test.sh"))
         return repository
@@ -33,14 +33,14 @@ struct AgentAccessPreflightTests {
 
     /// A Python without the SDK stops an `all` run in preflight naming the interpreter and the pinned version, before
     /// lint or any build.
-    @Test func allRunStopsBeforeLintWhenTheMcpSdkIsMissing() throws {
+    @Test func allRunStopsBeforeLintWhenTheMcpSdkIsMissing() async throws {
         // Arrange
-        let repository = try Self.repository()
+        let repository = try await Self.repository()
         defer { try? FileManager.default.removeItem(at: repository.scratch) }
         let environment = Self.environment(of: repository, reportingSDK: nil)
 
         // Act
-        let result = try Tooling.run(repository.runner, arguments: ["all"], environment: environment)
+        let result = try await Tooling.run(repository.runner, arguments: ["all"], environment: environment)
 
         // Assert
         #expect(result.status == 1)
@@ -53,14 +53,14 @@ struct AgentAccessPreflightTests {
 
     /// A Python with another version of the SDK stops an `all` run in preflight naming the version it found and the
     /// pinned one, before lint or any build.
-    @Test func allRunStopsBeforeLintWhenTheMcpSdkIsNotThePinnedVersion() throws {
+    @Test func allRunStopsBeforeLintWhenTheMcpSdkIsNotThePinnedVersion() async throws {
         // Arrange
-        let repository = try Self.repository()
+        let repository = try await Self.repository()
         defer { try? FileManager.default.removeItem(at: repository.scratch) }
         let environment = Self.environment(of: repository, reportingSDK: "2.2.0")
 
         // Act
-        let result = try Tooling.run(repository.runner, arguments: ["all"], environment: environment)
+        let result = try await Tooling.run(repository.runner, arguments: ["all"], environment: environment)
 
         // Assert
         #expect(result.status == 1)
@@ -70,7 +70,7 @@ struct AgentAccessPreflightTests {
     }
 
     /// The schema pin accepts the pinned files and refuses a changed one by name, without fetching anything.
-    @Test func schemaPinRefusesAChangedSchemaByName() throws {
+    @Test func schemaPinRefusesAChangedSchemaByName() async throws {
         // Arrange
         let pinned = Tooling.repositoryRoot.appending(path: ".tools/mcp-spec", directoryHint: .isDirectory)
         let copy = try Tooling.makeScratchDirectory().appending(path: "mcp-spec", directoryHint: .isDirectory)
@@ -82,8 +82,8 @@ struct AgentAccessPreflightTests {
         let python = Tooling.repositoryRoot.appending(path: ".tools/venv/bin/python")
 
         // Act
-        let good = try Tooling.run(python, arguments: ["-I", Tooling.script("mcp-spec.py").path(percentEncoded: false), intact.path(percentEncoded: false)])
-        let bad = try Tooling.run(python, arguments: ["-I", Tooling.script("mcp-spec.py").path(percentEncoded: false), copy.path(percentEncoded: false)])
+        let good = try await Tooling.run(python, arguments: ["-I", Tooling.script("mcp-spec.py").path(percentEncoded: false), intact.path(percentEncoded: false)])
+        let bad = try await Tooling.run(python, arguments: ["-I", Tooling.script("mcp-spec.py").path(percentEncoded: false), copy.path(percentEncoded: false)])
 
         // Assert
         #expect(good.status == 0, "\(good.standardError)")

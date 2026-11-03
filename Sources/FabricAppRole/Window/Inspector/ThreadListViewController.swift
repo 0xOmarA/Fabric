@@ -61,7 +61,7 @@ package final class ThreadListViewController: NSViewController, FrameClient {
         scrollView.hasVerticalScroller = true
         scrollView.documentView = table
         status.alignment = .center
-        status.textColor = FabricColor.color(.secondaryLabel)
+        status.textColor = LegacyStyle.color(.secondaryLabel)
         let container = NSView()
         container.addSubview(scrollView)
         container.addSubview(status)

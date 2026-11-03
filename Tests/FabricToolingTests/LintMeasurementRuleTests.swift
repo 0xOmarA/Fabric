@@ -167,13 +167,13 @@ struct LintMeasurementRuleTests {
     /// Each violating fixture yields exactly its findings, in order, with the rule's exit status; a check that
     /// stopped firing, fired twice or named the wrong line or symbol changes the output.
     @Test(arguments: MeasurementFixture.all)
-    func measurementRulePrintsExactlyTheFindingsOfItsFixture(fixture: MeasurementFixture) throws {
+    func measurementRulePrintsExactlyTheFindingsOfItsFixture(fixture: MeasurementFixture) async throws {
         // Arrange
         let root = try Tooling.copyToScratch(
             Tooling.lintFixtures.appending(path: "\(fixture.rule)/\(fixture.name)", directoryHint: .isDirectory))
 
         // Act
-        let result = try Tooling.run(Tooling.script("lint.sh"), arguments: ["--root", root.path(), "--rules", fixture.rule])
+        let result = try await Tooling.run(Tooling.script("lint.sh"), arguments: ["--root", root.path(), "--rules", fixture.rule])
 
         // Assert
         #expect(result.standardOutput == fixture.output)
@@ -182,7 +182,7 @@ struct LintMeasurementRuleTests {
 
     /// A debt entry for one test's time limit lifts that trait only: a time limit added to another test of the same
     /// file is a finding, so the debt of a file cannot grow behind an entry.
-    @Test func timeLimitDebtEntryLiftsOnlyTheTraitOfItsOwnTest() throws {
+    @Test func timeLimitDebtEntryLiftsOnlyTheTraitOfItsOwnTest() async throws {
         // Arrange
         let root = try LintRoot.make()
         try root.write(
@@ -201,7 +201,7 @@ struct LintMeasurementRuleTests {
             "scripts/debt/L21.txt", "Tests/FabricSyncTests/RoomTests.swift:older  # E-WATCHDOG: per-test time limit\n")
 
         // Act
-        let result = try root.lint(["--rules", "L21"])
+        let result = try await root.lint(["--rules", "L21"])
 
         // Assert
         #expect(
@@ -211,7 +211,7 @@ struct LintMeasurementRuleTests {
 
     /// A debt entry for the runner's `bench` case lifts that case's serial run only: `--no-parallel` in another case
     /// is a finding, and the serial flag of `cost` is none.
-    @Test func runnerDebtEntryLiftsOnlyItsOwnCase() throws {
+    @Test func runnerDebtEntryLiftsOnlyItsOwnCase() async throws {
         // Arrange
         let root = try LintRoot.make()
         try root.write("Tests/FabricCoreTests/CoreTests.swift", "import Testing\n")
@@ -232,7 +232,7 @@ struct LintMeasurementRuleTests {
         try root.write("scripts/debt/L21.txt", "scripts/test.sh:bench  # P-BENCH-REPORT: serial Budget run of bench\n")
 
         // Act
-        let result = try root.lint(["--rules", "L21"])
+        let result = try await root.lint(["--rules", "L21"])
 
         // Assert
         #expect(result.standardOutput == "L21 scripts/test.sh:7: \(MeasurementMessage.serial)\n")
@@ -241,7 +241,7 @@ struct LintMeasurementRuleTests {
 
     /// A debt entry for one function's task-group loop lifts that function only: the same loop in another function
     /// of the file is a finding.
-    @Test func taskGroupDebtEntryLiftsOnlyTheFunctionItNames() throws {
+    @Test func taskGroupDebtEntryLiftsOnlyTheFunctionItNames() async throws {
         // Arrange
         let root = try LintRoot.make()
         let loop = """
@@ -258,7 +258,7 @@ struct LintMeasurementRuleTests {
         try root.write("scripts/debt/L22.txt", "Sources/FabricMCP/Server.swift:serve  # C-AGENT: plain task group loop\n")
 
         // Act
-        let result = try root.lint(["--rules", "L22"])
+        let result = try await root.lint(["--rules", "L22"])
 
         // Assert
         #expect(
@@ -269,7 +269,7 @@ struct LintMeasurementRuleTests {
 
     /// An allowlisted opt-in gate lifts the gate of its own suite only: a second condition trait in the same file
     /// is a finding.
-    @Test func gateAllowlistEntryLiftsOnlyTheSuiteItNames() throws {
+    @Test func gateAllowlistEntryLiftsOnlyTheSuiteItNames() async throws {
         // Arrange
         let root = try LintRoot.make()
         try root.write(
@@ -288,7 +288,7 @@ struct LintMeasurementRuleTests {
             "scripts/allow/L21.txt", "Tests/FabricAccountTests/KeychainTests.swift:KeychainTests  # opt-in keychain suite\n")
 
         // Act
-        let result = try root.lint(["--rules", "L21"])
+        let result = try await root.lint(["--rules", "L21"])
 
         // Assert
         #expect(
@@ -299,19 +299,19 @@ struct LintMeasurementRuleTests {
 
     /// With `--changed`, the runner is judged only when it differs from the base: a branch that changed a test file
     /// but not scripts/test.sh is not blamed for the runner's old serial line.
-    @Test func changedRunOnlyJudgesTheRunnerWhenItChanged() throws {
+    @Test func changedRunOnlyJudgesTheRunnerWhenItChanged() async throws {
         // Arrange
         let root = try LintRoot.make()
         try root.write("Tests/FabricCoreTests/CoreTests.swift", "import Testing\n")
         try root.write("scripts/test.sh", "#!/usr/bin/env bash\nswift test --no-parallel\n")
-        try root.git(["init", "-q", "-b", "develop"])
-        try root.git(["add", "-A"])
-        try root.git(["commit", "-q", "-m", "base"])
-        try root.git(["checkout", "-q", "-b", "work"])
+        try await root.git(["init", "-q", "-b", "develop"])
+        try await root.git(["add", "-A"])
+        try await root.git(["commit", "-q", "-m", "base"])
+        try await root.git(["checkout", "-q", "-b", "work"])
         try root.write("Tests/FabricCoreTests/CoreTests.swift", "import Testing\n\n@Test(.timeLimit(.minutes(1))) func core() {}\n")
 
         // Act
-        let result = try root.lint(["--rules", "L21", "--changed", "--base", "develop"])
+        let result = try await root.lint(["--rules", "L21", "--changed", "--base", "develop"])
 
         // Assert
         #expect(result.standardOutput == "L21 Tests/FabricCoreTests/CoreTests.swift:3: \(MeasurementMessage.timeLimit(on: "core"))\n")

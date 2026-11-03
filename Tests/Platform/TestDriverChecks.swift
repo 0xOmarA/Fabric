@@ -98,8 +98,9 @@ import Testing
         case .notGranted: .accessibilityNotGranted(instruction: status.instruction)
         }
         #expect(answer == expected)
-        #expect(status.instruction.contains("System Settings > Privacy & Security > Accessibility"))
+        #expect(status.instruction.contains("System Settings > Privacy & Security > Device Control and Data Access"))
         #expect(status.instruction.contains("Fabric Test Driver.app"))
+        #expect(status.screenRecordingInstruction.contains("Privacy & Security > Screen & System Audio Recording"))
         #expect(status.pid == driver.status.pid)
     }
 

@@ -95,6 +95,12 @@ struct PixelGrid: Equatable {
         }.get()
     }
 
+    /// The colour at a point of a render at scale 2 (points from the top leading corner): the pixel under the point's
+    /// centre.
+    func colour(atPoint point: CGPoint) -> SRGBValue {
+        self[x: Int((point.x * 2).rounded(.down)), y: Int((point.y * 2).rounded(.down))]
+    }
+
     /// The colour at (`x`, `y`) with its alpha, un-premultiplied; transparent black outside the grid.
     subscript(x x: Int, y y: Int) -> SRGBValue {
         guard x >= 0, y >= 0, x < width, y < height else {

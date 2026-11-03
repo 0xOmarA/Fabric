@@ -61,13 +61,13 @@ struct LintTrackingRuleTests {
     /// Each fixture prints exactly its expected findings, each with the kind and number of its debt symbol, and
     /// fails only when it expects some.
     @Test(arguments: TrackingFixture.all)
-    func lintPrintsExactlyTheFindingsOfEachTrackingFixture(fixture: TrackingFixture) throws {
+    func lintPrintsExactlyTheFindingsOfEachTrackingFixture(fixture: TrackingFixture) async throws {
         // Arrange
         let root = try Tooling.copyToScratch(fixture.directory)
         let expected = try fixture.expectedFindings()
 
         // Act
-        let result = try Tooling.run(Tooling.script("lint.sh"), arguments: ["--root", root.path(), "--rules", "L23"])
+        let result = try await Tooling.run(Tooling.script("lint.sh"), arguments: ["--root", root.path(), "--rules", "L23"])
 
         // Assert
         #expect(result.standardOutput == expected)
@@ -113,12 +113,12 @@ struct LintTrackingRuleTests {
     }
 
     /// `--debt-owner` lists only the named package's entries, with their location, and fails while any remain.
-    @Test func debtOwnerListsOnlyThePackagesEntries() throws {
+    @Test func debtOwnerListsOnlyThePackagesEntries() async throws {
         // Arrange
         let root = try Self.root(Self.twoSites.merging(["scripts/debt/L23.txt": Self.twoSitesDebt]) { _, new in new })
 
         // Act
-        let result = try root.lint(["--rules", "L23", "--debt-owner", "C-SYNC"])
+        let result = try await root.lint(["--rules", "L23", "--debt-owner", "C-SYNC"])
 
         // Assert
         #expect(
@@ -129,12 +129,12 @@ struct LintTrackingRuleTests {
     }
 
     /// A package that owns no entry is done: nothing listed, exit 0.
-    @Test func debtOwnerOfAPackageWithoutEntriesIsClean() throws {
+    @Test func debtOwnerOfAPackageWithoutEntriesIsClean() async throws {
         // Arrange
         let root = try Self.root(Self.twoSites.merging(["scripts/debt/L23.txt": Self.twoSitesDebt]) { _, new in new })
 
         // Act
-        let result = try root.lint(["--rules", "L23", "--debt-owner", "H-CLOCK"])
+        let result = try await root.lint(["--rules", "L23", "--debt-owner", "H-CLOCK"])
 
         // Assert
         #expect(result.standardOutput.isEmpty)
@@ -143,12 +143,12 @@ struct LintTrackingRuleTests {
     }
 
     /// A misspelt package is a usage error, never an empty (finished) list.
-    @Test func debtOwnerRefusesAPackageNoRuleKnows() throws {
+    @Test func debtOwnerRefusesAPackageNoRuleKnows() async throws {
         // Arrange
         let root = try Self.root(Self.twoSites.merging(["scripts/debt/L23.txt": Self.twoSitesDebt]) { _, new in new })
 
         // Act
-        let result = try root.lint(["--rules", "L23", "--debt-owner", "C-NTE"])
+        let result = try await root.lint(["--rules", "L23", "--debt-owner", "C-NTE"])
 
         // Assert
         #expect(result.standardOutput.isEmpty)
@@ -157,20 +157,20 @@ struct LintTrackingRuleTests {
     }
 
     /// Once develop has the debt list, `--gate` refuses an entry it lacks (a new site added to the debt).
-    @Test func gateRefusesL23DebtGrowth() throws {
+    @Test func gateRefusesL23DebtGrowth() async throws {
         // Arrange
         let root = try Self.root([
             "Sources/FabricNet/Waiter.swift": Self.twoSites["Sources/FabricNet/Waiter.swift"] ?? "",
             "scripts/debt/L23.txt": "Sources/FabricNet/Waiter.swift:continuation#1  # C-NET: raw continuation\n",
         ])
-        try root.git(["init", "-q", "-b", "develop"])
-        try root.git(["add", "-A"])
-        try root.git(["commit", "-q", "-m", "base"])
+        try await root.git(["init", "-q", "-b", "develop"])
+        try await root.git(["add", "-A"])
+        try await root.git(["commit", "-q", "-m", "base"])
         for (path, text) in Self.twoSites { try root.write(path, text) }
         try root.write("scripts/debt/L23.txt", Self.twoSitesDebt)
 
         // Act
-        let result = try root.lint(["--rules", "L23", "--gate", "--base", "develop"])
+        let result = try await root.lint(["--rules", "L23", "--gate", "--base", "develop"])
 
         // Assert
         #expect(
@@ -180,17 +180,17 @@ struct LintTrackingRuleTests {
     }
 
     /// The seed that comes with the rule passes `--gate`: develop has neither the rule's module nor its debt.
-    @Test func gateAcceptsTheSeedOfARuleTheBaseLacks() throws {
+    @Test func gateAcceptsTheSeedOfARuleTheBaseLacks() async throws {
         // Arrange
         let root = try Self.root(["README": "base\n"])
-        try root.git(["init", "-q", "-b", "develop"])
-        try root.git(["add", "-A"])
-        try root.git(["commit", "-q", "-m", "base"])
+        try await root.git(["init", "-q", "-b", "develop"])
+        try await root.git(["add", "-A"])
+        try await root.git(["commit", "-q", "-m", "base"])
         for (path, text) in Self.twoSites { try root.write(path, text) }
         try root.write("scripts/debt/L23.txt", Self.twoSitesDebt)
 
         // Act
-        let result = try root.lint(["--rules", "L23", "--gate", "--base", "develop"])
+        let result = try await root.lint(["--rules", "L23", "--gate", "--base", "develop"])
 
         // Assert
         #expect(result.standardOutput.isEmpty)
@@ -198,17 +198,17 @@ struct LintTrackingRuleTests {
     }
 
     /// Once develop has the rule, debt that develop lacks entirely is growth from zero and is refused.
-    @Test func gateRefusesNewDebtOfARuleTheBaseHas() throws {
+    @Test func gateRefusesNewDebtOfARuleTheBaseHas() async throws {
         // Arrange
         let root = try Self.root(["scripts/lint/rules/L23.pm": "# the rule on develop\n"])
-        try root.git(["init", "-q", "-b", "develop"])
-        try root.git(["add", "-A"])
-        try root.git(["commit", "-q", "-m", "base"])
+        try await root.git(["init", "-q", "-b", "develop"])
+        try await root.git(["add", "-A"])
+        try await root.git(["commit", "-q", "-m", "base"])
         try root.write("Sources/FabricSync/Feed.swift", Self.twoSites["Sources/FabricSync/Feed.swift"] ?? "")
         try root.write("scripts/debt/L23.txt", "Sources/FabricSync/Feed.swift:async-stream#1  # C-SYNC: plain AsyncStream\n")
 
         // Act
-        let result = try root.lint(["--rules", "L23", "--gate", "--base", "develop"])
+        let result = try await root.lint(["--rules", "L23", "--gate", "--base", "develop"])
 
         // Assert
         #expect(
