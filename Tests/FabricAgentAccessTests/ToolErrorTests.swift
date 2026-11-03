@@ -1,3 +1,4 @@
+import FabricAPI
 import FabricAgentAccess
 import FabricCore
 import FabricJSON
@@ -17,8 +18,9 @@ struct ToolErrorTests {
         .notSupported(GateFact(text: "spec:v1.16")), .needsFullAccount(.guestAccount), .factsUnknown(GateFact(text: "power:unknown")),
         .notPermittedInConversation(GateFact(text: "power:kick:50/0")), .scopeInsufficient(.readAndSend), .clientNotApproved,
         .clientDenied, .clientUnidentifiable, .rateLimited(retryAfter: .seconds(2)), .busy(retryAfter: .milliseconds(1)), .tooManyWaits,
-        .cursorInvalid, .cursorExpired, .waitingForOwner, .serverUnreachable, .resultTooLarge, .fabricRestarted,
-        .internalFault(FaultReference(random: 0xDEAD_BEEF)),
+        .cursorInvalid, .cursorExpired, .waitingForOwner, .serverUnreachable(try! ServerName("example.org")), .resultTooLarge,
+        .fabricRestarted, .internalFault(FaultReference(random: 0xDEAD_BEEF)), .noPendingInvite, .serverRefused(.forbidden),
+        .requestIdConflict, .notCancellable,
     ]
 
     /// Every message starts with its code and a colon, every common code is in `commonCodes` (so no domain failure can
@@ -73,6 +75,27 @@ struct ToolErrorTests {
         #expect(notFound == [.invalidParams, .resourceNotFound, .resourceNotFound])
         #expect(
             others == [.notApproved, .busy, .unavailable, .refused, .tooLarge, .cursorExpired, .invalidParams, .internalError, .restarted])
+    }
+
+    /// A server's refusal names its error code as a public value in the sentence and the error object, and a refusal
+    /// that carried no code says so; the account's own server names itself in `server_unreachable`.
+    @Test func serverRefusalNamesItsErrcodeAndUnreachableNamesTheServer() throws {
+        // Arrange
+        let refused = ToolError.serverRefused(.forbidden)
+        let bare = ToolError.serverRefused(.noMatrixBody)
+        let unreachable = ToolError.serverUnreachable(try ServerName("example.org"))
+
+        // Act
+        let texts = [refused.message, bare.message, unreachable.message]
+
+        // Assert
+        #expect(
+            texts == [
+                "server_refused: The server refused this (M_FORBIDDEN).", "server_refused: The server refused this (no errcode).",
+                "server_unreachable: The account's server example.org could not be reached. Try again later.",
+            ])
+        #expect(refused.errorObject == ["code": "server_refused", "retryable": false, "errcode": "M_FORBIDDEN"])
+        #expect(unreachable.retryable)
     }
 
     /// A fault reference is eight hex digits of its random value.

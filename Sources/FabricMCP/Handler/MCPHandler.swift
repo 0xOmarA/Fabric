@@ -311,6 +311,14 @@ package struct ProgressReporter: Sendable {
     /// Sends one notification.
     let send: @Sendable (JSONValue) async -> Void
 
+    /// A reporter for the request whose `_meta.progressToken` is `token`, sending each notification through `send`: the
+    /// connection's outbound queue in production, a recorder where a handler's progress is checked without a
+    /// connection (agent access 7.3).
+    package init(token: JSONValue, send: @escaping @Sendable (JSONValue) async -> Void) {
+        self.token = token
+        self.send = send
+    }
+
     /// Reports progress; `total` and `message` are optional, and `message` must be Fabric's own text.
     package func report(progress: Int64, total: Int64?, message: String?) async {
         var params: JSONObject = ["progressToken": token, "progress": .number(JSONNumber(progress))]
