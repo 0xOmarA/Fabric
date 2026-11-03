@@ -71,4 +71,30 @@ struct ControlLoopCensusTests {
         #expect(loop.answered == 180)
         #expect(try census.snapshot().difference(from: before).isEmpty)
     }
+
+    /// While the input stays open, `untilAnswered` returns on the answer of the fiftieth line fed: by then every line
+    /// is answered and none is live, with nothing but the answers awaited.
+    @Test func untilAnsweredReturnsOnceEveryFedLineIsAnsweredWhileTheInputStaysOpen() async throws {
+        // Arrange
+        let census = ResourceCensus.standalone()
+        let (input, feed) = AsyncStream<String>.makeStream()
+        let loop = ControlLoop(census: census)
+        let running = Task { await loop.run(lines: input) { _ in } }
+        for index in 0..<50 {
+            feed.yield("line \(index)")
+        }
+
+        // Act
+        let wait = await loop.untilAnswered(50)
+        let answered = loop.answered
+        let live = loop.live
+        feed.finish()
+        await running.value
+
+        // Assert
+        #expect(wait == .reached)
+        #expect(answered == 50)
+        #expect(live == 0)
+        #expect(census.snapshot()[Self.lines] == 0)
+    }
 }

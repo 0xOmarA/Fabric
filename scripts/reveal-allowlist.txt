@@ -78,11 +78,11 @@ Sources/FabricE2EE/History/Bundle/EncryptedFileCoding.swift
 Sources/FabricRuntime/Responses/ReplyContent.swift
 
 # FabricHost: the host keychain double stores item values with withSecretBytes (W10.3).
-Sources/FabricHost/Environment/HostKeychain.swift
+Sources/FabricHostKit/Environment/HostKeychain.swift
 # FabricHost: the identity control line notes the recovery key a sheet shows, in both spellings (W10.3, EI 1.25).
-Sources/FabricHost/Control/HostController+Identity.swift
+Sources/FabricHostKit/Control/HostController+Identity.swift
 # FabricHost: the profile control line answers the display name a profile card shows (W12.4, ES 1.4.7).
-Sources/FabricHost/Control/HostController+Window.swift
+Sources/FabricHostKit/Control/HostController+Window.swift
 # FabricAppRole: the one file that puts a call signal's SDP and candidates into the content of its send (W12.1, ES 1.6.4).
 Sources/FabricAppRole/Calls/RoomCallSignals.swift
 # FabricRuntime: the one file that puts a people search's typed term into `POST /user_directory/search` (DC 14.6).

@@ -37,7 +37,8 @@ my %FRAMEWORKS = (
     FabricMCP => "$COMMON CryptoKit",
     FabricMCPTesting => "$COMMON CryptoKit",
     FabricMCPBridge => "$COMMON Security Dispatch",
-    FabricHost => "$COMMON Network",
+    FabricHostKit => "$COMMON Network",
+    FabricHost => "$COMMON",
 );
 
 # An import declaration, with attributes and an access level, as the former grep matched it.

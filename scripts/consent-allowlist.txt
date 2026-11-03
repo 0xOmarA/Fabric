@@ -12,8 +12,8 @@ Sources/FabricUI/Forms/Security/SecurityActionModel.swift
 # FabricUI: confirming removal builds the consent for deleting damaged interface state (W11.4).
 Sources/FabricUI/Forms/Storage/StorageSettingsModel.swift
 # FabricHost: the logout control line stands for the app's confirmation dialog and builds its consent (W10.3, EI 1.11).
-Sources/FabricHost/Control/HostController+Lifecycle.swift
+Sources/FabricHostKit/Control/HostController+Lifecycle.swift
 # FabricHost: the removeAccount control line stands for the Accounts pane's guest removal confirmation (W12.4, EI 1.36).
-Sources/FabricHost/Control/HostController+Guests.swift
+Sources/FabricHostKit/Control/HostController+Guests.swift
 # FabricAppRole: confirming Clear Media Cache builds the consent for deleting every opened account's media cache (W12.1).
 Sources/FabricAppRole/Settings/LocalPanes.swift
