@@ -23,6 +23,7 @@ struct CallSystemTests {
     /// 50 s of awake time, and ends its lifetime less its age after the response: the age cut to the 10 s bound (55 s)
     /// or clamped at zero (65 s). The presenter still holds the ring 1 ms before the end's pass (the reconciler's 50 ms
     /// coalescing after the end), removes it at that pass, and adds one silent missed call; nothing re-adds it later.
+    /// Ringing changes nothing of the long poll: the agent asks for one `/sync` per 30 s period while it rings.
     @Test(arguments: RigSenderSkew.allCases)
     func skewedLiveRingEndsAtItsLifetimeLessItsBoundedAge(_ skew: RigSenderSkew) async throws {
         try await HostRig.with(named: "ring-skew-\(skew.rawValue)") { rig in
@@ -32,12 +33,14 @@ struct CallSystemTests {
             rig.server.shape(.sync, .unsignedAge(.fixed(skew.age)))
             try await call.bobSends("m.call.invite", CallEvents.invite(callID: "skew", lifetime: 65_000))
             let ring = try #require(try call.center().adds.first { $0.kind == .ring })
+            let pollsAtTheRing = rig.server.exchanges(matching: .sync).count
 
             // Act
             try await rig.time.advance(by: skew.ringLasts - .milliseconds(1))
             let before = try call.center()
             try await rig.time.advance(by: .milliseconds(1))
             let after = try call.center()
+            let pollsWhileRinging = rig.server.exchanges(matching: .sync).count - pollsAtTheRing
             try await rig.time.advance(by: .seconds(60))
             let later = try call.center()
 
@@ -50,6 +53,7 @@ struct CallSystemTests {
             #expect(after.removals == [ring.request.identifier])
             #expect(after.adds.filter { $0.kind == .missedCall }.map(\.request.sound) == [NotificationSound.none])
             #expect(later.adds == after.adds)
+            #expect(pollsWhileRinging == skew.longPollsWhileRinging)
         }
     }
 
@@ -187,6 +191,15 @@ enum RigSenderSkew: String, Sendable, CaseIterable, CustomTestStringConvertible 
         switch self {
         case .slow: .seconds(70)
         case .fast: .seconds(-300)
+        }
+    }
+
+    /// The long polls the agent starts while the ring lasts: one each time the server answers the waiting one empty at
+    /// its 30 s timeout.
+    var longPollsWhileRinging: Int {
+        switch self {
+        case .slow: 1
+        case .fast: 2
         }
     }
 
