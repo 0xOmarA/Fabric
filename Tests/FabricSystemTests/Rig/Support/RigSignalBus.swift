@@ -14,7 +14,7 @@ import Synchronization
 /// receives any more. Every post, delivery, hold and drop is counted.
 ///
 /// ```swift
-/// let bus = RigSignalBus()
+/// let bus = RigSignalBus(timeline: rig.time)
 /// let port = bus.port(for: 900_001, yieldRequests: .handled)
 /// port.post(.yieldRequested(account))   // reaches every other member's `incoming()` now
 /// #expect(bus.counts.delivered == 1)
@@ -22,9 +22,13 @@ import Synchronization
 final class RigSignalBus: Sendable {
     /// The members' subscribers, held signals and the counts.
     private let state = Mutex(BusState())
+    /// The rig's time, told of every signal a test injects.
+    private let timeline: RigTime
 
-    /// A bus with no member.
-    init() {}
+    /// A bus with no member, whose injected signals are stimuli of `timeline`.
+    init(timeline: RigTime) {
+        self.timeline = timeline
+    }
 
     /// The port of the member with pid `member`, which handles yield requests as `yieldRequests` says; the member
     /// takes part from now on.
@@ -51,6 +55,7 @@ final class RigSignalBus: Sendable {
 
     /// Delivers `signal` to `member` alone, as if a process outside the rig had posted it (a test's stimulus).
     func inject(_ signal: ProcessSignal, to member: Int32) {
+        timeline.stimulus()
         state.withLock { state in
             state.counts.posted += 1
             state.deliver(signal, to: member)

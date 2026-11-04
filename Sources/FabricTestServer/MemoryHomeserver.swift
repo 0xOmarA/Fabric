@@ -45,6 +45,8 @@ package final class MemoryHomeserver: Sendable {
     package let epoch: ServerInstant
     /// Scripts, routes, parked requests and the log.
     private let state = Mutex(HomeserverState())
+    /// Who is told of each stimulus before it acts (`observeStimuli`); none until a rig asks.
+    private let stimulusObserver = Mutex<StimulusObserver?>(nil)
 
     /// Monday 2026-10-26 09:00 UTC, where the design corpus's history starts (DESIGN 5.2).
     package static let defaultEpoch = ServerInstant(milliseconds: 1_793_005_200_000)
@@ -71,6 +73,7 @@ package final class MemoryHomeserver: Sendable {
     /// Answers every request `match` names with `outcome`: the parked ones now, oldest first, and every later one on
     /// arrival, until `stopAnswering(match)`. A later standing answer for the same match replaces this one.
     package func answerAlways(_ match: RequestPattern, with outcome: ServerOutcome) {
+        noteStimulus()
         let effects = state.withLock { state -> ArrivalEffects in
             state.standing.removeAll { $0.match == match }
             state.standing.append(ScriptedAnswer(match: match, outcome: outcome))
@@ -92,14 +95,16 @@ package final class MemoryHomeserver: Sendable {
     /// when none is parked.
     @discardableResult
     package func answer(_ match: RequestPattern, with response: ServerResponse) -> ServerExchange? {
-        answerOldest(match, with: .response(response))
+        noteStimulus()
+        return answerOldest(match, with: .response(response))
     }
 
     /// Fails the oldest parked request `match` names with `fault` and returns its exchange as failed; absent when
     /// none is parked.
     @discardableResult
     package func fail(_ match: RequestPattern, with fault: ServerFault) -> ServerExchange? {
-        answerOldest(match, with: .fault(fault))
+        noteStimulus()
+        return answerOldest(match, with: .fault(fault))
     }
 
     /// Adds a stateful route after the existing ones; routes are asked in the order they were added.
@@ -121,6 +126,7 @@ package final class MemoryHomeserver: Sendable {
     /// answers it gave: a stimulus from outside the request flow (a peer's message reaching the parked `/sync` of the
     /// accounts in its room) that is atomic with respect to arrivals.
     package func update(_ body: (inout RouteContext) -> Void) {
+        noteStimulus()
         let effects = state.withLock { state -> ArrivalEffects in
             var context = RouteContext(now: now, parked: state.parkedRequests)
             body(&context)
@@ -133,6 +139,7 @@ package final class MemoryHomeserver: Sendable {
     /// `awaitRequest` ends with `.shutDown`, and later requests fail with `notConnected` and are not logged. A test
     /// that leaves requests parked calls it last, so no task stays parked on the server.
     package func shutDown() {
+        noteStimulus()
         let effects = state.withLock { state -> ArrivalEffects in
             state.phase = .shutDown
             var effects = ArrivalEffects()
@@ -144,6 +151,16 @@ package final class MemoryHomeserver: Sendable {
             return effects
         }
         effects.perform()
+    }
+
+    /// Tells `observer` of every stimulus the test gives the server from outside a member's wire, each time before it
+    /// acts: `answer`, `fail`, `answerAlways`, `update`, `shutDown`, and every request of an in-process peer or a
+    /// `RequestSender` (`exchange`). A request through `receive` (`MemoryTransport`, a member's own wire) is not one, and
+    /// neither is what the server does on its own (a route's answer, a long poll's timeout). A `HostRig`'s self-check
+    /// observes them, so work after its settle and before one of them is found at it (docs/TESTING.md 2 "Processes").
+    /// A later observer replaces this one; `observer` is never called inside the server's critical section.
+    package func observeStimuli(_ observer: @escaping @Sendable () -> Void) {
+        stimulusObserver.withLock { $0 = StimulusObserver(notify: observer) }
     }
 
     // MARK: Request log
@@ -222,6 +239,7 @@ package final class MemoryHomeserver: Sendable {
     /// Sends `request` to the server and waits, as a tracked wait, for what comes back: a `RequestSender` call, or an
     /// in-process peer talking to the server. Cancelling the calling task withdraws a parked request.
     package func exchange(_ request: ServerRequest) async -> ServerReply {
+        noteStimulus()
         let ticket = issueTicket()
         return await withTaskCancellationHandler {
             await TrackedContinuation.wait { (resumer: TrackedResumer<ServerReply, Never>) in
@@ -272,6 +290,11 @@ package final class MemoryHomeserver: Sendable {
     }
 
     // MARK: Internal
+
+    /// Tells the stimulus observer, if any, that a stimulus is about to act.
+    private func noteStimulus() {
+        stimulusObserver.withLock { $0 }?.notify()
+    }
 
     /// Answers the oldest parked request `match` names.
     private func answerOldest(_ match: RequestPattern, with outcome: ServerOutcome) -> ServerExchange? {
@@ -338,6 +361,12 @@ package final class MemoryHomeserver: Sendable {
         }
         return LongPollTimer(cancel: { task.cancel() })
     }
+}
+
+/// Who `MemoryHomeserver.observeStimuli(_:)` tells of a stimulus.
+private struct StimulusObserver: Sendable {
+    /// Called before the stimulus acts.
+    let notify: @Sendable () -> Void
 }
 
 /// A request's handle in the server, issued before it is received so its caller can withdraw it at any time.

@@ -133,8 +133,9 @@ enum HostProbes {
         ]
     }
 
-    /// The verification flows: `{"flows": [{"flow", "peer", "role", "phase", "codes"}]}`, `phase` by case name (and the
-    /// result's case for `done`), `codes` the SAS shown while comparing.
+    /// The verification flows: `{"flows": [{"flow", "peer", "peerDevice", "role", "phase", "codes"}]}`, `peerDevice` the
+    /// peer's device once the flow fixed it (null before), `phase` by case name (and the result's case for `done`),
+    /// `codes` the SAS shown while comparing.
     private static func verificationFlows(of own: OwnDevice, _ snapshot: borrowing ReadTransaction) throws(StoreFailure) -> JSONValue {
         let flows = try VerificationFlowReader(device: own).flows(in: snapshot)
         return [
@@ -166,7 +167,8 @@ enum HostProbes {
                         case .responder: "responder"
                         }
                     return [
-                        "flow": flow.id.jsonValue(), "peer": .string(flow.peerUser.rawValue), "role": .string(role), "phase": .string(phase),
+                        "flow": flow.id.jsonValue(), "peer": .string(flow.peerUser.rawValue),
+                        "peerDevice": flow.peerDevice.map { .string($0.rawValue) } ?? .null, "role": .string(role), "phase": .string(phase),
                         "codes": codes,
                     ]
                 })

@@ -4,12 +4,14 @@ import FabricJSON
 import FabricProtocol
 import FabricSync
 import FabricTestTime
+import Foundation
 import Synchronization
 
 /// A `/sync` server that answers from a script, recording every request, whose script has an end: a `/sync` request
 /// the script has no answer for parks until the test answers its `since` or the engine cancels it (a terminating stop
-/// does). Bootstrap chunks and `GET /joined_rooms` are answered from their own scripts and any other endpoint fails as
-/// a local fault.
+/// does). Bootstrap chunks and `GET /joined_rooms` are answered from their own scripts, global account data is kept as
+/// a server keeps it (a `PUT` replaces the document, a `GET` answers it or 404 `M_NOT_FOUND`), so a shared-document edit
+/// the applier queued runs its round trip here, and any other endpoint fails as a local fault.
 ///
 /// Answers keyed by `since` take precedence and repeat (a response requested again from the same position gets the
 /// same body); ordered answers are given once each, in order. A request past `endScript(afterRequests:)` parks
@@ -46,6 +48,10 @@ final class ScriptedSyncServer: RequestSender {
     private let memberState = Mutex<ScriptedMemberState>(.unscripted)
     /// The member state reads received, answered or failed.
     private let memberStateReads = Mutex(0)
+    /// Global account-data documents by decoded request path.
+    private let documents = Mutex<[String: JSONObject]>([:])
+    /// The account-data requests, as `METHOD path`.
+    private let documentRequests = Mutex<[String]>([])
     /// The clock every answer is stamped with.
     private let receipts: ManualClock
     /// The `Date` every answer carries: none unless a case dates them (EI E9: the homeserver's clock).
@@ -147,6 +153,16 @@ final class ScriptedSyncServer: RequestSender {
         memberState.withLock { $0 = content.map { .content(Array($0.utf8)) } ?? .notFound }
     }
 
+    /// The global account-data document of `type` the account's `PUT`s left, if any.
+    func accountData(_ type: String, of user: UserId) -> JSONObject? {
+        documents.withLock { $0[Self.decodedPath(GetAccountData(userId: user, type: type))] }
+    }
+
+    /// The account-data requests so far, as `METHOD path`, oldest first.
+    var accountDataRequests: [String] {
+        documentRequests.withLock { $0 }
+    }
+
     /// The member state reads so far, including those that failed.
     var memberStateRequests: Int {
         memberStateReads.withLock { $0 }
@@ -193,6 +209,8 @@ final class ScriptedSyncServer: RequestSender {
         } else if endpoint is GetJoinedRooms {
             joinedRoomsReads.withLock { $0 += 1 }
             answer = joinedRooms.withLock { $0 }.map(ScriptedSyncAnswer.body)
+        } else if endpoint is GetAccountData || endpoint is SetAccountData {
+            answer = try accountData(endpoint)
         } else {
             answer = nil
         }
@@ -211,6 +229,36 @@ final class ScriptedSyncServer: RequestSender {
         case .failure(let failure):
             throw failure
         }
+    }
+
+    /// Answers a global account-data request from the stored documents: a `PUT` stores its body's object and answers
+    /// `{}`, a `GET` answers the stored object or 404 `M_NOT_FOUND`.
+    private func accountData<E: Endpoint>(_ endpoint: E) throws(NetworkFailure) -> ScriptedSyncAnswer {
+        let path = Self.decodedPath(endpoint)
+        documentRequests.withLock { $0.append("\(E.method.rawValue) \(path)") }
+        let answer = documents.withLock { documents -> JSONObject? in
+            switch (E.method, endpoint.body) {
+            case (.put, .json(let encoded)):
+                guard let root = try? JSONDocument.parse(encoded.bytes).root, let object = try? JSONObject(json: root) else {
+                    return nil
+                }
+                documents[path] = object
+                return JSONObject(members: [])
+            case (.get, _):
+                return documents[path]
+            case (.put, _), (.post, _), (.delete, _):
+                return nil
+            }
+        }
+        guard let answer else {
+            throw .rejected(.notFound, status: 404)
+        }
+        return .body(JSONValue.object(answer).encoded())
+    }
+
+    /// The decoded request path of `endpoint`.
+    private static func decodedPath<E: Endpoint>(_ endpoint: E) -> String {
+        endpoint.target.removingPercentEncoding ?? endpoint.target
     }
 
     /// Reads go through `send`.
