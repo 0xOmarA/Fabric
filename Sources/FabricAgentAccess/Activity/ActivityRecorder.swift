@@ -12,9 +12,21 @@ internal import os
 package final class CallAudit: Sendable {
     /// The facts so far.
     private let facts = Mutex(AuditFacts())
+    /// The error the call answered, when it failed or was refused.
+    private let error = Mutex<ToolError?>(nil)
 
     /// An empty audit.
     package init() {}
+
+    /// The call answered `failure` (a resource read maps it to its JSON-RPC code, 10.1).
+    func failed(_ failure: ToolError) {
+        error.withLock { $0 = failure }
+    }
+
+    /// The error the call answered, if it failed.
+    package var failure: ToolError? {
+        error.withLock { $0 }
+    }
 
     /// Step 8 resolved `account`.
     func resolved(_ account: AccountKey?) {

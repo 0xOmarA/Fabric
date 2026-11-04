@@ -1,8 +1,10 @@
 internal import FabricAccount
 package import FabricCore
+internal import FabricJSON
 package import FabricMCP
 internal import FabricRuntime
 package import FabricSync
+internal import FabricWork
 
 /// The agent-access server (agent access 2.1, 5.9): implements `MCPHandler` over a catalog, the grant directory, the
 /// gate facts, the rate limiter and the command gateway. It looks a connection's grants up from its measured principal
@@ -30,6 +32,8 @@ package actor AccessServer: MCPHandler {
     private let services: CallServices
     /// Step 2's unapproved half and step 16's recorder.
     private let records: AccessRecords
+    /// The event hub: every route's one reader of the arrival journal (8.4).
+    private let events: EventHub
     /// Calls in flight per connection.
     private var inFlight: [Int: Int] = [:]
     /// Calls in flight in the process.
@@ -38,13 +42,14 @@ package actor AccessServer: MCPHandler {
     /// A server; `activity` holds the process awake for each call (`AssertedWork.agentAccessCall`, never during a wait),
     /// `demand` learns the accounts each call is for (2.4) and `confirmations` holds this agent start's epoch and used
     /// set (4.7), `files` serves step 11 (7.7), and `records` holds step 2's unapproved bucket and request recording and
-    /// step 16's activity recorder (4.4, 11).
+    /// step 16's activity recorder (4.4, 11), and `events` the hub the waits and push routes read (8.4 to 8.6).
     package init(
         catalog: AccessCatalog, grants: any GrantDirectory, facts: any AccountFactsSource, limiter: AccessRateLimiter, info: ServerInfo,
         commands: CommandGateway, activity: any ActivityAssertions, demand: AccessDemand, confirmations: ConfirmationLedger, files: FileServices,
-        records: AccessRecords
+        records: AccessRecords, events: EventHub
     ) {
         self.records = records
+        self.events = events
         self.catalog = catalog
         self.grants = grants
         self.facts = facts
@@ -83,6 +88,11 @@ package actor AccessServer: MCPHandler {
 
     /// A call: steps 1 to 5 here, the typed steps in the tool's pipeline, and step 16's activity row.
     package func callTool(_ call: ToolCall, for peer: PeerContext) async -> CallOutcome {
+        await dispatch(call, for: peer, audit: CallAudit())
+    }
+
+    /// Steps 1 to 16 of one call (5.9), the error it answered kept in `audit` for a resource read's mapping (10.1).
+    private func dispatch(_ call: ToolCall, for peer: PeerContext, audit: CallAudit) async -> CallOutcome {
         // Step 1: the name.
         guard let tool = catalog.tool(named: ToolName(wire: call.name)) else {
             return .fault(MCPFault(code: .invalidParams, message: "Unknown tool."))
@@ -91,9 +101,11 @@ package actor AccessServer: MCPHandler {
         let client: ApprovedClient
         switch await grants.standing(of: peer.principal) {
         case .unidentifiable:
+            audit.failed(.clientUnidentifiable)
             return .complete(ToolError.clientUnidentifiable.resultBody)
         case .notApproved(let key):
             guard let measured = ClientMeasurement.measured(peer.principal) else {
+                audit.failed(.clientUnidentifiable)
                 return .complete(ToolError.clientUnidentifiable.resultBody)
             }
             let refusal: ToolError
@@ -101,9 +113,11 @@ package actor AccessServer: MCPHandler {
             case .rateLimited(let delay): refusal = .rateLimited(retryAfter: delay)
             case .notApproved(let code): refusal = .clientNotApproved(code)
             }
+            audit.failed(refusal)
             await record(tool, client: key, counting: .counted, outcome: .refused(code: refusal.code), audit: CallAudit())
             return .complete(refusal.resultBody)
         case .denied(let key):
+            audit.failed(.clientDenied)
             await record(tool, client: key, counting: .counted, outcome: .refused(code: ToolError.clientDenied.code), audit: CallAudit())
             return .complete(ToolError.clientDenied.resultBody)
         case .approved(let approved):
@@ -111,7 +125,6 @@ package actor AccessServer: MCPHandler {
         }
         // Step 3: the base scope and the consented classes.
         let holding = Self.holding(tool.descriptor, among: client.grants)
-        let audit = CallAudit()
         guard !holding.isEmpty else {
             return await refuse(.scopeInsufficient(tool.descriptor.baseScope), tool: tool, client: client.key, audit: audit)
         }
@@ -152,6 +165,7 @@ package actor AccessServer: MCPHandler {
 
     /// A refusal at steps 3 to 5: its listed activity row, then its error.
     private func refuse(_ error: ToolError, tool: AnyAccessTool, client: ClientKey, audit: CallAudit) async -> CallOutcome {
+        audit.failed(error)
         await record(tool, client: client, counting: .listed, outcome: .refused(code: error.code), audit: audit)
         return .complete(error.resultBody)
     }
@@ -169,24 +183,111 @@ package actor AccessServer: MCPHandler {
     }
 
     /// A change of agent access (4.6, `agentAccessChanged`): every open Fabric-side step the allow check now refuses
-    /// is withdrawn, so a later Allow submits nothing.
+    /// is withdrawn, so a later Allow submits nothing, and each listening client whose listing changed is told (4.4
+    /// step 6).
     package func accessChanged() async throws(ToolError) {
+        await announceListingChanges()
         try await services.gateway.withdrawStepsAfterAccessChange()
     }
 
-    /// No resources yet.
+    /// The resource listing (9): only account-level resources, once or per granted account, each named only by the
+    /// user's own account; nothing before approval, since the listing would name the accounts.
     package func listResources(for peer: PeerContext, page: ListPage) async throws(MCPFault) -> ResourceListing {
-        ResourceListing(resources: [], next: nil)
+        guard page.cursor == nil else {
+            throw MCPFault(code: .invalidParams, message: "Invalid cursor.")
+        }
+        guard case .approved(let client) = await grants.standing(of: peer.principal) else {
+            return ResourceListing(resources: [], next: nil)
+        }
+        var listed: [JSONValue] = []
+        for entry in catalog.resources {
+            switch entry.resource.listing {
+            case .templateOnly:
+                continue
+            case .listedOnce:
+                if let uri = try? entry.template.expand([:]) {
+                    listed.append(entry.listed(ResourceURI(canonical: uri), title: entry.resource.title))
+                }
+            case .listedPerAccount:
+                for grant in client.grants {
+                    if let uri = try? entry.template.expand(["account": grant.user.rawValue]) {
+                        listed.append(entry.listed(ResourceURI(canonical: uri), title: "\(entry.resource.title) of \(grant.user.rawValue)"))
+                    }
+                }
+            }
+        }
+        return ResourceListing(resources: listed, next: nil)
     }
 
-    /// No resource templates yet.
+    /// The resource templates (9): every resource's template, whatever the standing, so the listing reveals nothing.
     package func listResourceTemplates(for peer: PeerContext, page: ListPage) async throws(MCPFault) -> ResourceTemplateListing {
-        ResourceTemplateListing(templates: [], next: nil)
+        guard page.cursor == nil else {
+            throw MCPFault(code: .invalidParams, message: "Invalid cursor.")
+        }
+        return ResourceTemplateListing(templates: catalog.resources.map(\.templateObject), next: nil)
     }
 
-    /// Every resource is unknown until resources are registered.
+    /// A resource read (9, 10.1): the mirrored tool's dispatch with the template's parameters as its arguments, so the
+    /// read takes step 2 (an unapproved client's first read records its request and answers `-31001`), the tool's
+    /// gates, scope, audit, rate class and result budget; a failure answers the fixed JSON-RPC code of its `ToolError`
+    /// for the request's era. A URI of no template reads as unknown.
     package func readResource(_ read: ResourceReadRequest, for peer: PeerContext) async -> ReadOutcome {
-        .notFound
+        guard let (entry, values) = Self.match(read.uri, in: catalog.resources) else {
+            guard case .approved = await grants.standing(of: peer.principal) else {
+                return await refusedRead(read, for: peer)
+            }
+            return .notFound
+        }
+        guard let document = try? JSONDocument.parse(JSONValue.object(entry.resource.read.arguments(values)).encoded()) else {
+            return .failed(ToolError.internalFault(FaultReference.logged("a resource's arguments did not encode")).readFault(era: read.peer.era))
+        }
+        let call = ToolCall(mirroring: read, tool: entry.resource.read.tool.rawValue, arguments: document.root)
+        let audit = CallAudit()
+        switch await dispatch(call, for: peer, audit: audit) {
+        case .fault(let fault):
+            return .failed(fault)
+        case .inputRequired(let requests, let state):
+            return .inputRequired(requests, state: state)
+        case .complete(let body):
+            guard body.status == ResultStatus.success, let structured = body.structured else {
+                let error = audit.failure ?? .internalFault(FaultReference.logged("a resource read failed without a tool error"))
+                return .failed(error.readFault(era: read.peer.era))
+            }
+            let uri = (try? entry.template.expand(values)) ?? read.uri
+            let contents: JSONValue = ["uri": .string(uri), "mimeType": "application/json", "text": .string(String(decoding: structured.encoded(), as: UTF8.self))]
+            return .contents([contents], lifetime: entry.resource.listing == .templateOnly ? .uncached : .list)
+        }
+    }
+
+    /// A read of a URI no template matches: step 2 still runs for a client that is not approved (4.4 step 2), so an
+    /// unapproved client's first read records its request and answers `-31001` whatever it names.
+    private func refusedRead(_ read: ResourceReadRequest, for peer: PeerContext) async -> ReadOutcome {
+        switch await grants.standing(of: peer.principal) {
+        case .approved:
+            return .notFound
+        case .unidentifiable:
+            return .failed(ToolError.clientUnidentifiable.readFault(era: read.peer.era))
+        case .denied:
+            return .failed(ToolError.clientDenied.readFault(era: read.peer.era))
+        case .notApproved:
+            guard let measured = ClientMeasurement.measured(peer.principal) else {
+                return .failed(ToolError.clientUnidentifiable.readFault(era: read.peer.era))
+            }
+            switch await records.unapproved.admit(measured, declaredName: read.peer.declaredClient?.name, connection: peer.connection) {
+            case .rateLimited(let delay): return .failed(ToolError.rateLimited(retryAfter: delay).readFault(era: read.peer.era))
+            case .notApproved(let code): return .failed(ToolError.clientNotApproved(code).readFault(era: read.peer.era))
+            }
+        }
+    }
+
+    /// The resource whose template `uri` matches, with its decoded values.
+    private static func match(_ uri: String, in resources: [CatalogResource]) -> (CatalogResource, [String: String])? {
+        for entry in resources {
+            if let values = try? entry.template.match(uri) {
+                return (entry, values)
+            }
+        }
+        return nil
     }
 
     /// No prompts.
@@ -199,10 +300,100 @@ package actor AccessServer: MCPHandler {
         throw MCPFault(code: .invalidParams, message: "Unknown prompt.")
     }
 
-    /// The changes announced so far: the completion of each legacy URL elicitation this connection received, once its
-    /// step is answered (4.7). List and resource changes join with events and resources (W12.7d).
+    /// A listen stream's or legacy session's changes (3.3, 4.7, 8.6): one feed of the connection, into which the step
+    /// routes yield each legacy URL elicitation's completion, the push routes the resources its subscriptions name once
+    /// the client's grant covers them, and the list changes once its listing changes. The subscription itself was
+    /// acknowledged by the protocol layer whatever the standing (12.2); before approval nothing is sent on it.
     package func changes(for peer: PeerContext, interest: ChangeInterest) async -> TrackedStream<ServerChange> {
-        await services.gateway.steps.elicitations.feed(for: peer.connection)
+        let feeds = services.gateway.steps.elicitations.feeds
+        let opened = feeds.open(on: peer.connection, principal: peer.principal, interest: interest)
+        let standing = await grants.standing(of: peer.principal)
+        _ = feeds.setListing(Self.listingKey(of: standing), of: opened.id)
+        if case .approved(let client) = standing {
+            await events.startPushing(client.grants.map(\.account))
+        }
+        return opened.stream
+    }
+
+    /// An account's arrival journal changed (8.4, 8.6; the composition calls it from the account's change source): the
+    /// pending waits read again, and the push routes send `resources/updated` for each subscribed URI an event touched,
+    /// to the feeds whose client's current grant covers the account and can see the room.
+    package func journalChanged(_ account: AccountKey) async {
+        await events.journalChanged(account)
+        let feeds = services.gateway.steps.elicitations.feeds
+        var covering: [(FeedView, ApprovedClient, AccessGrant)] = []
+        for feed in feeds.open {
+            guard case .approved(let client) = await grants.standing(of: feed.principal), let grant = client.grants.first(where: { $0.account == account }) else {
+                continue
+            }
+            covering.append((feed, client, grant))
+        }
+        guard let user = covering.first?.2.user else {
+            return
+        }
+        let changes = await events.pushPass(account, user: user)
+        for change in changes {
+            for (feed, client, _) in covering {
+                if let room = change.room, !(await events.visible(room, to: client.key, on: account)) {
+                    continue
+                }
+                for uri in change.touches where Self.wants(feed.interest, uri: uri, resources: catalog.resources) {
+                    feeds.updated(uri, on: feed.id)
+                }
+            }
+        }
+    }
+
+    /// Whether `interest` names `uri`, compared in canonical form.
+    private static func wants(_ interest: ChangeInterest, uri: ResourceURI, resources: [CatalogResource]) -> Bool {
+        switch interest.resources {
+        case .every:
+            return true
+        case .only(let uris):
+            return uris.contains { requested in canonical(requested, resources: resources) == uri.text }
+        }
+    }
+
+    /// A URI in canonical form: matched against the catalog's templates and expanded again; one of no template as sent.
+    private static func canonical(_ uri: String, resources: [CatalogResource]) -> String {
+        for entry in resources {
+            if let canonical = try? entry.template.canonical(uri) {
+                return canonical
+            }
+        }
+        return uri
+    }
+
+    /// What a standing lists (4.4 step 6): unapproved clients one fixed listing, an approved client its grants.
+    private static func listingKey(of standing: ClientStanding) -> ListingKey {
+        guard case .approved(let client) = standing else {
+            return ListingKey(approved: false, grants: [])
+        }
+        return ListingKey(
+            approved: true,
+            grants: client.grants.map { grant in
+                "\(grant.account.rawValue)|\(grant.scope.rawValue)|\(grant.consentedClasses.map(\.rawValue).sorted().joined(separator: ","))"
+            })
+    }
+
+    /// The list changes after a change of agent access (4.4 step 6, 8.6): each feed whose client's listing changed gets
+    /// `tools/list_changed` and `resources/list_changed` when it listens for them, and the push routes start for the
+    /// accounts newly granted, so a client that subscribed before approval gets updates from approval on.
+    private func announceListingChanges() async {
+        let feeds = services.gateway.steps.elicitations.feeds
+        for feed in feeds.open {
+            let standing = await grants.standing(of: feed.principal)
+            let key = Self.listingKey(of: standing)
+            guard case .some(let earlier) = feeds.setListing(key, of: feed.id), earlier != key else {
+                continue
+            }
+            for list in [ListKind.tools, .resources] where feed.interest.lists.contains(list) {
+                feeds.yield(.listChanged(list), to: feed.id)
+            }
+            if case .approved(let client) = standing {
+                await events.startPushing(client.grants.map(\.account))
+            }
+        }
     }
 
     /// The grants that hold `tool`'s base scope and every class listing requires (5.5).

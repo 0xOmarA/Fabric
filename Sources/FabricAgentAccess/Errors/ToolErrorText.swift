@@ -38,6 +38,8 @@ extension ToolError {
             "No event by that ID is available in this conversation."
         case .personNotFound:
             "No person by that ID was found."
+        case .personBlocked:
+            "The user ignores this person in Fabric, so Fabric won't contact them for this client."
         case .noPendingInvite:
             "The account has no pending invitation to this conversation."
         case .operationNotFound:
@@ -187,13 +189,13 @@ extension ToolError {
         case .accountUnavailable, .waitingForOwner, .serverUnreachable, .factsUnknown:
             .unavailable
         case .scopeInsufficient, .notSupported, .needsFullAccount, .notPermittedInConversation, .notInConversation, .serverRefused,
-            .notCancellable, .noPendingInvite, .confirmationRequired, .confirmationDeclined, .fileNotAllowed, .fileUnreadable, .fileNotPrepared:
+            .personBlocked, .notCancellable, .confirmationRequired, .confirmationDeclined, .fileNotAllowed, .fileUnreadable, .fileNotPrepared:
             .refused
         case .resultTooLarge, .tooLarge:
             .tooLarge
         case .cursorExpired:
             .cursorExpired
-        case .accountNotFound, .conversationNotFound, .eventNotFound, .personNotFound, .operationNotFound:
+        case .accountNotFound, .conversationNotFound, .eventNotFound, .personNotFound, .operationNotFound, .noPendingInvite:
             Self.notFound(era: era)
         case .invalidArgument, .accountRequired, .cursorInvalid, .requestIdConflict:
             .invalidParams

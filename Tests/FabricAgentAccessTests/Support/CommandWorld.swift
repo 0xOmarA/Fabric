@@ -452,7 +452,7 @@ struct CommandWorld {
         index = MemoryIndex(trace: trace)
         limiter = AccessRateLimiter(time: time.timeSource)
         demand = AccessDemand(time: time.timeSource, operations: MemoryDemandOperations(), sink: demandSink)
-        steps = StepDoubles(trace: trace)
+        steps = StepDoubles(trace: trace, time: time.timeSource)
         files = FileDoubles(trace: trace)
         confirmations = ConfirmationLedger(epoch: AgentStartEpoch(time: time.timeSource), time: time.timeSource)
         unapproved = UnapprovedCalls(time: time.timeSource, sink: requests)
@@ -475,11 +475,19 @@ struct CommandWorld {
     func server(
         _ catalog: AccessCatalog, standings: [String: ClientStanding], facts: FixedFacts, confirmations: ConfirmationLedger, files: FileServices? = nil
     ) -> AccessServer {
+        server(catalog, grants: FixedGrants(standings: standings), facts: facts, confirmations: confirmations, files: files)
+    }
+
+    /// A server as above over `grants`, reading events through `events` (a hub over an empty journal when `nil`).
+    func server(
+        _ catalog: AccessCatalog, grants: any GrantDirectory, facts: FixedFacts, confirmations: ConfirmationLedger? = nil, files: FileServices? = nil,
+        events: EventHub? = nil
+    ) -> AccessServer {
         AccessServer(
-            catalog: catalog, grants: FixedGrants(standings: standings), facts: TracingFacts(facts: facts, trace: trace), limiter: limiter,
+            catalog: catalog, grants: grants, facts: TracingFacts(facts: facts, trace: trace), limiter: limiter,
             info: ServerInfo(name: "fabric", title: "Fabric", version: "test"), commands: gateway, activity: RecordingActivity(trace: trace),
-            demand: demand, confirmations: confirmations, files: files ?? self.files.services,
-            records: AccessRecords(unapproved: unapproved, activity: calls))
+            demand: demand, confirmations: confirmations ?? self.confirmations, files: files ?? self.files.services,
+            records: AccessRecords(unapproved: unapproved, activity: calls), events: events ?? hub(catalog, journal: MemoryJournal()))
     }
 
     /// Stops the demand's tasks.

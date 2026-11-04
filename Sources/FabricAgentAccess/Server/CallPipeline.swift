@@ -19,7 +19,7 @@ enum CallPipeline {
 
     /// Runs a query tool.
     static func query<Tool: QueryTool>(_ tool: Tool.Type, _ invocation: ToolInvocation) async -> CallOutcome {
-        await answer {
+        await answer(invocation.audit) {
             () async throws(ToolError) -> ToolResultBody in
             let call = try await prepare(Tool.self, invocation, framework: NoFrameworkArguments.self)
             let output = try await begin(Tool.self, invocation, account: call.accounts.resolved) { () async throws(ToolError) -> Tool.Output in
@@ -31,7 +31,7 @@ enum CallPipeline {
 
     /// Runs a paged tool: opens the cursor under the call's filters, reads one page and stops it at the budget.
     static func paged<Tool: PagedTool>(_ tool: Tool.Type, _ invocation: ToolInvocation) async -> CallOutcome {
-        await answer {
+        await answer(invocation.audit) {
             () async throws(ToolError) -> ToolResultBody in
             let call = try await prepare(Tool.self, invocation, framework: PageArguments.self)
             let limit = try pageLimit(call.framework.limit, size: Tool.pageSize)
@@ -65,7 +65,7 @@ enum CallPipeline {
     /// a confirmation the body asks is answered by the request's route; a step plan stores the step and answers by the
     /// step's route.
     static func command<Tool: CommandTool>(_ tool: Tool.Type, _ invocation: ToolInvocation) async -> CallOutcome {
-        await answer {
+        await answer(invocation.audit) {
             () async throws(ToolError) -> CallOutcome in
             let call = try await prepare(Tool.self, invocation, framework: CommandArguments.self)
             guard let grant = call.accounts.resolved else {
@@ -286,7 +286,7 @@ enum CallPipeline {
 
     /// Runs a framework operation tool over the caller's operations.
     static func operation<Tool: OperationTool>(_ tool: Tool.Type, _ invocation: ToolInvocation) async -> CallOutcome {
-        await answer {
+        await answer(invocation.audit) {
             () async throws(ToolError) -> ToolResultBody in
             let call = try await prepare(Tool.self, invocation, framework: NoFrameworkArguments.self)
             let desk = OperationDesk(
@@ -314,19 +314,21 @@ enum CallPipeline {
     }
 
     /// The tool error of a failed step as the call's result.
-    private static func answer(_ steps: () async throws(ToolError) -> ToolResultBody) async -> CallOutcome {
+    private static func answer(_ audit: CallAudit, _ steps: () async throws(ToolError) -> ToolResultBody) async -> CallOutcome {
         do throws(ToolError) {
             return .complete(try await steps())
         } catch {
+            audit.failed(error)
             return .complete(error.resultBody)
         }
     }
 
     /// The tool error of a failed step as the call's result, for a call that may answer by re-entry.
-    private static func answer(_ steps: () async throws(ToolError) -> CallOutcome) async -> CallOutcome {
+    private static func answer(_ audit: CallAudit, _ steps: () async throws(ToolError) -> CallOutcome) async -> CallOutcome {
         do throws(ToolError) {
             return try await steps()
         } catch {
+            audit.failed(error)
             return .complete(error.resultBody)
         }
     }

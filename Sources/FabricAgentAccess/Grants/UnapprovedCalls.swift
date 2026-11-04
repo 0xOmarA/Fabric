@@ -28,8 +28,8 @@ package enum UnapprovedAnswer: Sendable, Hashable {
 /// copying a binary to make many "clients" costs a bounded number of calls; then the request is recorded at most once
 /// per 10 minutes per client on the injected clock and otherwise answered from memory with no write.
 ///
-/// Memory is bounded like the rows it mirrors: at most `AccessLimits.accessRequests` clients and
-/// `AccessLimits.unapprovedConnections` connection buckets, the least recently seen dropped first.
+/// Memory is bounded like the rows it mirrors: at most `AccessLimits.unapprovedClients` clients and
+/// `AccessLimits.unapprovedBuckets` connection buckets, the least recently seen dropped first.
 package actor UnapprovedCalls {
     /// The per-connection bucket.
     static let perConnection = BucketLimit(burst: 5, refill: 30, per: .minute)
@@ -112,7 +112,7 @@ package actor UnapprovedCalls {
 
     /// Keeps `bucket` for `connection`, dropping the least recently used past the bound.
     private func store(_ bucket: Bucket, for connection: Int) {
-        if connections[connection] == nil, connections.count >= AccessLimits.unapprovedConnections,
+        if connections[connection] == nil, connections.count >= AccessLimits.unapprovedBuckets,
             let oldest = connections.min(by: { $0.value.refilledAt < $1.value.refilledAt })
         {
             connections[oldest.key] = nil
@@ -122,7 +122,7 @@ package actor UnapprovedCalls {
 
     /// Remembers `request` for `client`, dropping the least recently written past the bound.
     private func remember(_ request: RecordedRequest, for client: ClientKey) {
-        if requests.count >= AccessLimits.accessRequests, let oldest = requests.min(by: { $0.value.writtenAt < $1.value.writtenAt }) {
+        if requests.count >= AccessLimits.unapprovedClients, let oldest = requests.min(by: { $0.value.writtenAt < $1.value.writtenAt }) {
             requests[oldest.key] = nil
         }
         requests[client] = request
@@ -135,6 +135,12 @@ package struct RememberedCounts: Sendable, Hashable {
     package let clients: Int
     /// Connections with a bucket.
     package let connections: Int
+
+    /// Counts.
+    package init(clients: Int, connections: Int) {
+        self.clients = clients
+        self.connections = connections
+    }
 }
 
 /// A request this process recorded.
