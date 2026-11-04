@@ -417,6 +417,7 @@ FabricSyncTests.VerificationSendTests/requestIntoALeftChatFailsVisiblyAndTheNext
 FabricSyncTests.VerificationSendTests/requestWhoseDirectChatCannotBeCreatedFailsVisibly | wall-clock-wait | e15803ce | replaced-by FabricSyncTests.VerificationSendTests/requestWhoseChatCreationIsRefusedIsAFailedFlowWithNothingSent
 FabricSyncTests.VerificationSendTests/sentInRoomRequestBecomesTheFlowOfItsEventId | wall-clock-wait | e15803ce | replaced-by FabricSyncTests.VerificationSendTests/sentRequestIsRecordedAsTheFlowNamedByItsEventId
 FabricSyncTests.VerificationSendTests/verificationEventGoesOutWhileARoomMessageAheadIsInFlight | wall-clock-wait | e15803ce | replaced-by FabricSyncTests.VerificationSendTests/readyGoesOutOnTheVerificationLaneWhileARoomMessageIsHeld
+FabricSystemTests.AgentAllocatorModeTests/freedMemoryLeavesTheFootprintOnlyInTheSpaceEfficientMode | footprint-reading | 20098028 | reported-by FabricSystemTests.AgentAllocatorModeReportTests/freedMemoryKeptInEachAllocatorModeReport
 FabricSystemTests.AgentSoakBudgetTests/agentStaysWithinFootprintAndIdleCpuOverTenThousandEvents | footprint-reading | e15803ce | pending S-IDLE-RESIDUE
 FabricSystemTests.AgentSoakGuiTests/agentIdleSoakHasNoTimeDrivenGrowth | footprint-reading | 13644937 | reported-by FabricSystemTests.AgentSoakGuiReportTests/bundledAgentIdleFootprintOverTwoHoursReport
 FabricSystemTests.AgentSoakGuiTests/agentStaysWithinBudgetsOverAMillionEventsAndTwoHundredHandovers | footprint-reading | 13644937 | reported-by FabricSystemTests.AgentSoakGuiReportTests/bundledAgentFootprintAndIdleCpuOverAMillionEventsReport
@@ -501,14 +502,17 @@ FabricSystemTests.LargeCatchUpBudgetTests/largeCatchUpStaysWithinItsTransactionA
 FabricSystemTests.LargeCatchUpNotificationSystemTests/overnightCatchUpOverManyRoomsIsBounded | wall-clock-wait | e15803ce | pending S-CATCHUP
 FabricSystemTests.LargeCatchUpNotificationSystemTests/ringInALaterSegmentRingsAtOnce | wall-clock-wait | e15803ce | pending S-CATCHUP
 FabricSystemTests.LargeCatchUpSystemTests/largeCatchUpIsAppliedInBoundedSegmentsAndResumesAfterKill | wall-clock-wait | e15803ce | pending S-CATCHUP
-FabricSystemTests.LifecycleSystemTests/stoppedOwnerKeepsOwnershipAndEscalationOnlySignals | wall-clock-wait | e15803ce | pending S-REAL-PROCESS
-FabricSystemTests.OwnershipSystemTests/replacedLockFileStillFencesStaleOwner | wall-clock-wait | e15803ce | pending S-REAL-PROCESS
-FabricSystemTests.OwnershipSystemTests/stoppedOwnerKeepsOwnershipWhileOtherProcessWaits | wall-clock-wait | e15803ce | pending S-REAL-PROCESS
+FabricSystemTests.LifecycleSystemTests/stoppedOwnerKeepsOwnershipAndEscalationOnlySignals | wall-clock-wait | e15803ce | replaced-by FabricSystemTests.LifecycleSystemTests/escalationSignalsOnlyARunningHolderOnManualTime
+FabricSystemTests.OwnershipSystemTests/replacedLockFileStillFencesStaleOwner | wall-clock-wait | e15803ce | replaced-by FabricSystemTests.OwnershipSystemTests/replacedLockFileFencesTheStaleOwnerOnManualTime
+FabricSystemTests.OwnershipSystemTests/stoppedOwnerKeepsOwnershipWhileOtherProcessWaits | wall-clock-wait | e15803ce | replaced-by FabricSystemTests.OwnershipSystemTests/stoppedOwnerKeepsOwnershipAcrossTwoManualHours
 FabricSystemTests.PlacementRaceSystemTests/mentionRacingBootstrapChunkIsNotifiedOnce | scheduler-race | e15803ce | replaced-by FabricNotifyTests.WriterOrderTests/mentionRacingABootstrapChunkIsNotifiedOnce
 FabricSystemTests.PlacementRaceSystemTests/mentionRacingRepairAndVisibleGapIsNotifiedOnce | scheduler-race | e15803ce | replaced-by FabricNotifyTests.WriterOrderTests/mentionsPlacedByARepairAVisibleGapPageAndALiveSegmentInAnyOrderAreNotifiedOnce
 FabricSystemTests.PostingSystemTests/agentOnlyPostsTheSameSetAsTheApp | wall-clock-wait | e15803ce | pending S-PORT-PN
 FabricSystemTests.PostingSystemTests/appOwnerPostsPlainEncryptedMentionKeywordAndSkipsMutedRoom | wall-clock-wait | e15803ce | pending S-PORT-PN
 FabricSystemTests.PushRuleSystemTests/malformedEventDoesNotDropOthersInItsBatch | wall-clock-wait | e15803ce | pending S-PORT-PN
+FabricSystemTests.QuietStopTests/holderIsFrozenOnlyAfterItReleasesTheWriteLock | wall-clock-wait | 20098028 | replaced-by FabricSystemTests.QuietStopTests/holderInsideItsWriteTransactionRunsOnAndIsFrozenOnceItLetsGo
+FabricSystemTests.QuietStopTests/holderTakesTheWriteLockOnceAnotherWriterLetsGo | wall-clock-wait | 20098028 | retired
+FabricSystemTests.QuietStopTests/holderThatKeepsTheWriteLockIsNeverLeftFrozen | wall-clock-wait | 20098028 | replaced-by FabricSystemTests.QuietStopTests/holderOfALockFileAtEveryStopIsLeftRunningAndRefused
 FabricSystemTests.ReadElsewhereSystemTests/offlineReadsAreFlushedByTheAgentAfterQuit | wall-clock-wait | e15803ce | pending S-PORT-PN
 FabricSystemTests.ReadElsewhereSystemTests/readElsewhereWithdrawsInEveryOwnershipLayout | wall-clock-wait | e15803ce | pending S-PORT-PN
 FabricSystemTests.ReadElsewhereSystemTests/withdrawalsAndEditsReachNotificationsPostedByTheOtherRole | wall-clock-wait | e15803ce | pending S-PORT-PN

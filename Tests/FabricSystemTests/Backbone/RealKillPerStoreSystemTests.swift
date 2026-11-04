@@ -1,4 +1,5 @@
 import FabricCore
+import FabricJSON
 import FabricSQLite
 import FabricTestHarness
 import FabricTestScratch
@@ -44,8 +45,10 @@ struct RealKillPerStoreSystemTests {
             try await rig.stop(app)
 
             // Act
+            let batchesBefore = agent.endedSyncBatches
             let released = try await agent.listener.release(name: "catch-up")
-            let killed = try await agent.waitForCrashPoint()
+            let killed = try await agent.diesBeforeItsNextSyncBatchEnds(after: batchesBefore)
+            try #require(killed, "the agent applied the response without dying at sync.afterSegment(1)")
             let left = try KilledAccountStore.read(account.key, root: rig.root, into: try TestScratch.newFolder(named: "killed-store"))
             try await rig.resume(app)
             let next = try await app.waitForOwning(account.key, after: first)
@@ -54,7 +57,6 @@ struct RealKillPerStoreSystemTests {
 
             // Assert
             #expect(released == 1)
-            #expect(killed)
             #expect(left.integrity == ["ok"])
             #expect(left.token == nil)
             #expect(left.messages == 4)
@@ -63,6 +65,42 @@ struct RealKillPerStoreSystemTests {
             #expect(placed.map(\.event) == messages.map(\.rawValue))
             #expect(placed.map(\.placements) == [1, 1, 1, 1, 1, 1])
         }
+    }
+}
+
+extension ProcessRigHost {
+    /// How many sync batches the host reported ended so far (its `activity` events, PN 4.4).
+    fileprivate var endedSyncBatches: Int {
+        events(named: "activity").filter(Self.isEndedSyncBatch).count
+    }
+
+    /// Whether the host dies at its armed crash point before it reports the end of a sync batch beyond the first
+    /// `ended`: `true` when it was killed there (`waitForCrashPoint()`), `false` when such a batch ended first (the
+    /// point was never reached), so a host that applies the whole response fails the test instead of waiting for good.
+    fileprivate func diesBeforeItsNextSyncBatchEnds(after ended: Int) async throws -> Bool {
+        var seen = 0
+        do {
+            _ = try await next(event: "activity") { data in
+                guard Self.isEndedSyncBatch(data) else {
+                    return false
+                }
+                seen += 1
+                return seen > ended
+            }
+        } catch {
+            return try await waitForCrashPoint()
+        }
+        return false
+    }
+
+    /// Whether `data` is an `activity` event's end of a sync batch.
+    private static func isEndedSyncBatch(_ data: JSONView) -> Bool {
+        (try? data.decode(String.self, at: "work")) == "syncBatch" && (try? data.decode(String.self, at: "state")) == "ended"
+    }
+
+    /// Whether `event` is the end of a sync batch.
+    private static func isEndedSyncBatch(_ event: PeerEvent) -> Bool {
+        isEndedSyncBatch(event.data)
     }
 }
 
