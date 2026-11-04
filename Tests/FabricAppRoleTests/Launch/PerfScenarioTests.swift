@@ -1,7 +1,9 @@
+import AppKit
 import FabricAccount
 import FabricAppRole
 import FabricCore
 import FabricJSON
+import FabricPresentation
 import FabricStore
 import FabricTestScratch
 import FabricTestScratchTesting
@@ -22,8 +24,8 @@ struct PerfScenarioTests {
     static let pacing = PerfScenarioPacing(samples: 3, gap: .milliseconds(10), settle: .milliseconds(20), run: .milliseconds(300))
     /// The period of the display the hand-driven frames stand in for: 100 refreshes a second.
     static let refreshMilliseconds: UInt16 = 10
-    /// The photos of the media room: a room more than twice as long as the release range, so interest that is never
-    /// released holds more rows than the range has.
+    /// The photos of the media room: a room longer than nine screens, so interest asked for four screens ahead, and
+    /// interest never released, hold more photo rows than a seven-screen band crosses.
     static let mediaPhotos = 45
 
     /// `app.roomSwitchWarm` shows every room once and then measures one switch per sample, each ending at the refresh
@@ -117,30 +119,41 @@ struct PerfScenarioTests {
     }
 
     /// `app.mediaScroll` walks a room of 45 portrait photos from its newest row to its oldest and back over refreshes
-    /// dated a fixed period apart, and every row of the room is shown on the way. The most media interest the window
-    /// held at once stays within the rows of the release range, the visible screen and four screens on either side (C78:
-    /// interest is released beyond four screens), counted in rows, not a footprint. Every photo comes within two screens
-    /// of the viewport on the way and the room is longer than the release range, so interest that is never released
-    /// holds all 45 photos, above the bound. The footprint figures are only reported.
-    @Test func mediaScrollHoldsInterestOnlyWithinTheReleaseRangeByCount() async throws {
+    /// dated a fixed period apart, and every row of the room is shown on the way. Interest is asked for within two
+    /// screens ahead of the viewport and released beyond four behind it (C78), so the most interest the window held at
+    /// once is at most the photo rows one band of seven screens (two ahead, the visible one, four behind) crosses
+    /// anywhere in the room, counted in the timeline's own row frames, not a footprint. Interest asked for four screens
+    /// ahead holds the photos of a nine-screen band, and interest never released holds all 45: the room is longer than
+    /// nine screens, so both exceed the bound. The footprint figures are only reported.
+    @Test func mediaScrollRequestsInterestWithinTwoScreensByCount() async throws {
         // Arrange
         let run = try await ScenarioRun.startMedia(photos: Self.mediaPhotos)
 
         // Act
-        let result = try await run.result()
+        let result = try await run.result(quitting: false)
+        let table = try #require(run.launch.composition.window?.timeline.table)
+        let screen = table.visibleRect.height
+        let photoRows = try #require(run.launch.composition.window?.timeline.displayed).indices.compactMap { index -> NSRect? in
+            guard case .media(let media)? = run.launch.composition.window?.timeline.displayed[index].content, media.kind == .image else {
+                return nil
+            }
+            return table.rect(ofRow: index)
+        }
+        await run.quit()
         let held = try result.decode(Int64.self, at: "maxHeldInterest")
-        let perScreen = try result.decode(Int64.self, at: "rowsPerScreen")
         let rows = try result.decode(Int64.self, at: "rows")
-        let releaseRange = Int64(2 * TimelineMediaInterest.releaseScreens + 1) * perScreen
+        let sevenScreens = Self.mostRows(of: photoRows, crossedByABandOf: 7 * screen)
+        let nineScreens = Self.mostRows(of: photoRows, crossedByABandOf: 9 * screen)
 
         // Assert
         #expect(try result.decode(Bool.self, at: "reachedOldest"))
         #expect(try result.decode(Bool.self, at: "reachedNewest"))
         #expect(rows == Int64(Self.mediaPhotos) + 2, "the photos, their day separator and the history-visibility boundary above them")
-        #expect(perScreen > 0)
+        #expect(photoRows.count == Self.mediaPhotos)
         #expect(held > 0)
-        #expect(held <= releaseRange, "held \(held), release range \(releaseRange) rows")
-        #expect(releaseRange < Int64(Self.mediaPhotos), "the room is too short for interest never released to exceed the bound")
+        #expect(held <= Int64(sevenScreens), "held \(held), a seven-screen band crosses \(sevenScreens) photo rows of \(screen) pt screens")
+        #expect(sevenScreens < nineScreens, "the room is too short for interest asked for four screens ahead to exceed the bound")
+        #expect(nineScreens < Self.mediaPhotos, "the room is too short for interest never released to exceed a nine-screen band")
         #expect(result[JSONKey("startFootprintBytes")] != nil)
         #expect(result[JSONKey("peakFootprintBytes")] != nil)
         #expect(result[JSONKey("endFootprintBytes")] != nil)
@@ -157,6 +170,17 @@ struct PerfScenarioTests {
 
         // Assert
         #expect(try unknownResult.decode(String.self, at: "error") == "unknown scenario")
+    }
+
+    /// The most of `rows` (frames in the timeline's flipped coordinates) one band `height` tall crosses anywhere: the
+    /// rows a band crosses change only at their edges, and a band whose bottom edge lies just past a row's top edge
+    /// crosses the most of any band over that edge, so the bands so placed for each row cover every count there is.
+    static func mostRows(of rows: [NSRect], crossedByABandOf height: CGFloat) -> Int {
+        let inside: CGFloat = 1.0 / 1024
+        return rows.map { row in
+            let band = NSRect(x: row.minX, y: row.minY + inside - height, width: row.width, height: height)
+            return rows.filter { $0.intersects(band) }.count
+        }.max() ?? 0
     }
 }
 
