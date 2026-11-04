@@ -76,6 +76,17 @@ struct MemberResidue: Sendable, Equatable {
         }
     }
 
+    /// How many rows each table gained since `earlier` (a negative count for one that lost rows), for the tables whose
+    /// count moved: what a growth check compares with the exact rows its operations add.
+    func rowGrowth(since earlier: MemberResidue) -> [String: Int] {
+        Set(rows.keys).union(earlier.rows.keys).reduce(into: [:]) { growth, table in
+            let moved = (rows[table] ?? 0) - (earlier.rows[table] ?? 0)
+            if moved != 0 {
+                growth[table] = moved
+            }
+        }
+    }
+
     /// The measures and tables that differ from `earlier`, each as `name: before -> after`, for a failure's message.
     func changes(since earlier: MemberResidue) -> [String] {
         func moves(_ now: [String: Int], _ then: [String: Int], _ kind: String) -> [String] {
