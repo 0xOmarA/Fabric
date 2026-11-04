@@ -22,6 +22,10 @@ import Synchronization
 /// pipeline queues (`m.direct` after a direct invite's join, recent emoji after a reaction) reads its own write back and
 /// ends, instead of looping on a server that never stores it.
 ///
+/// A test can also script the answers to one request line (`script(_:first:)`), ahead of every rule above: a lost
+/// response of a request the server applied, a refusal, or a JSON answer, in order; the bodies of every request are
+/// kept per line (`bodies(of:)`), so a test reads what the code sent and answers the reads that follow from it.
+///
 /// A held `PUT` parks at a tracked wait, so a manual time source's `settle()` and the engine's `runUntilQuiescent()`
 /// return while it is held. `awaitHeld(_:settling:)`, `awaitPuts(_:settling:)` and `awaitRequest(_:settling:)` wait
 /// until the engine's clocks are quiescent and then say whether the server got there: a request that will never come
@@ -102,6 +106,17 @@ final class ScriptedSendServer: RequestSender, TransferSender {
     /// Refuses the next `count` room-event `PUT`s with `kind` and `status`.
     func refuse(_ count: Int, with kind: MatrixErrorKind, status: Int) {
         state.withLock { $0.refusals += Array(repeating: SendRefusal(kind: kind, status: status), count: count) }
+    }
+
+    /// Answers the next requests whose line (`METHOD path`, as `requests` logs it) is `line` with `replies`, one each in
+    /// order and ahead of every other rule; later requests of the line are answered by those rules again.
+    func script(_ line: String, first replies: [ScriptedReply]) {
+        state.withLock { $0.scripted[line, default: []] += replies }
+    }
+
+    /// The JSON bodies of the requests whose line is `line`, in arrival order (empty bytes for a request without one).
+    func bodies(of line: String) -> [[UInt8]] {
+        state.withLock { $0.bodies[line] ?? [] }
     }
 
     /// Answers every `POST /createRoom` with `room` as the created room's ID.
@@ -218,6 +233,9 @@ final class ScriptedSendServer: RequestSender, TransferSender {
     /// Answers a request from the script.
     func send<E: Endpoint>(_ endpoint: E, scope: RequestScope, options: SendOptions) async throws(NetworkFailure) -> Received<E.Response> {
         let path = log(endpoint)
+        if let scripted = try scriptedAnswer(endpoint, at: path, trace: options.trace) {
+            return scripted
+        }
         if Self.isAccountData(path) {
             return try accountData(endpoint, at: path, trace: options.trace)
         }
@@ -342,6 +360,9 @@ final class ScriptedSendServer: RequestSender, TransferSender {
     /// member list otherwise.
     func read<E: ReadEndpoint>(_ endpoint: E, scope: RequestScope, options: ReadOptions) async throws(NetworkFailure) -> Received<E.Response> {
         let path = log(endpoint)
+        if let scripted = try scriptedAnswer(endpoint, at: path, trace: options.base.trace) {
+            return scripted
+        }
         if Self.isAccountData(path) {
             return try accountData(endpoint, at: path, trace: options.base.trace)
         }
@@ -404,11 +425,40 @@ final class ScriptedSendServer: RequestSender, TransferSender {
         throw .localFault(.unbuildableRequest(.invalidURL))
     }
 
-    /// Logs `endpoint` as `METHOD path` and returns the decoded path.
+    /// Logs `endpoint` as `METHOD path`, keeps its body under that line, and returns the decoded path.
     private func log<E: Endpoint>(_ endpoint: E) -> String {
         let path = Self.path(of: endpoint)
-        state.withLock { $0.requests.append("\(E.method.rawValue) \(path)") }
+        let body: [UInt8] =
+            switch endpoint.body {
+            case .json(let encoded): encoded.bytes
+            case .none, .form, .file: []
+            }
+        state.withLock { state in
+            let line = "\(E.method.rawValue) \(path)"
+            state.requests.append(line)
+            state.bodies[line, default: []].append(body)
+        }
         return path
+    }
+
+    /// The next scripted reply of the request line of `endpoint` at `path`, taken from the script; `nil` when none is
+    /// left, so the server's other rules answer.
+    private func scriptedAnswer<E: Endpoint>(_ endpoint: E, at path: String, trace: TraceID) throws(NetworkFailure) -> Received<E.Response>? {
+        let line = "\(E.method.rawValue) \(path)"
+        let reply = state.withLock { state -> ScriptedReply? in
+            guard var replies = state.scripted[line], !replies.isEmpty else {
+                return nil
+            }
+            let next = replies.removeFirst()
+            state.scripted[line] = replies
+            return next
+        }
+        switch reply {
+        case .none: return nil
+        case .lost: throw .outcomeUnknown(.connectionLostAfterSend)
+        case .refused(let kind, let status): throw .rejected(kind, status: status)
+        case .json(let text): return try Self.answer(E.self, json: text, trace: trace)
+        }
     }
 
     /// Whether `path` is an account-data document's, global (`/user/{userId}/account_data/{type}`) or per room
@@ -513,6 +563,20 @@ private struct SendServerState: Sendable {
     var requests: [String] = []
     /// Account-data documents by decoded request path.
     var documents: [String: JSONObject] = [:]
+    /// The scripted replies left, by request line.
+    var scripted: [String: [ScriptedReply]] = [:]
+    /// The request bodies, by request line.
+    var bodies: [String: [[UInt8]]] = [:]
+}
+
+/// A scripted answer to one request.
+enum ScriptedReply: Sendable {
+    /// The server applied the request and its response was lost on the way back: the caller sees an unknown outcome.
+    case lost
+    /// The server refused the request with this Matrix error and HTTP status.
+    case refused(MatrixErrorKind, status: Int)
+    /// A 200 answer of this JSON text.
+    case json(String)
 }
 
 /// Whether the server got where a test waited for it to get.

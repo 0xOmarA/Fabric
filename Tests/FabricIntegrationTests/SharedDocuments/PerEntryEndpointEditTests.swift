@@ -13,8 +13,9 @@ import Testing
 /// Shared-document edits whose documents tuwunel writes through per-entry endpoints (DC 13.3): push rules
 /// through `/pushrules/global/{kind}/{ruleId}` with `before` and `after`, room tags through
 /// `/user/{u}/rooms/{r}/tags/{tag}`; the read-back reads the whole ruleset or tag set. An edit whose write never
-/// verifies keeps retrying, so the time limit turns that regression into a failure instead of a hang.
-@Suite(.scratchDirectory, .timeLimit(.minutes(3)))
+/// verifies keeps retrying on the fixture's manual clock, which nothing advances, so that regression parks its run;
+/// the runner's no-progress watchdog names it (docs/TESTING.md 2, "Waiting").
+@Suite(.scratchDirectory)
 struct PerEntryEndpointEditTests {
     /// A content rule added, a second one placed before it, the first disabled and the second deleted each
     /// land as tuwunel's ruleset shows them, and enabling a rule that does not exist fails with the typed
