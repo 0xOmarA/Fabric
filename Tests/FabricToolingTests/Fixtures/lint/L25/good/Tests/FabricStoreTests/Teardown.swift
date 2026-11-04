@@ -38,6 +38,8 @@ struct Teardown {
     static let text = "sync.afterParse=fail"
     /// A count of kills, and a stream ended, which is no process.
     static func ends(_ stream: TrackedStream) { stream.terminate(); _ = skillLevel(); _ = killCount }
+    /// The SQLite test world's in-process kill (a trailing closure only) and a liveness probe, which kill no process.
+    static func halts(_ world: SQLiteTestWorld, _ pid: pid_t) -> Bool { world.kill { _ in kill(pid, 0) == 0 } }
     // CrashPoints.arm(rule); kill(pid, SIGKILL); host.kill(); "crashAt" in a comment
     /// Doc comments name `CrashPoints.arm`, `.terminate` and `kill(pid, SIGKILL)` too.
     static let note = 0

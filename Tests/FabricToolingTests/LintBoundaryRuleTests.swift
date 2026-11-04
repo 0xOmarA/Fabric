@@ -66,7 +66,7 @@ struct LintBoundaryRuleTests {
             "L24/bad-real-long-poll", "L24/bad-open-application", "L24/bad-max-servers", "L24/bad-untagged-entry",
             "L24/bad-debt-unknown-owner", "L24/good",
             "L25/bad-crash-points-arm", "L25/bad-crash-points-parse", "L25/bad-terminate", "L25/bad-crash-at",
-            "L25/bad-kill-sigkill", "L25/bad-system-host-kill", "L25/bad-managed-process-kill",
+            "L25/bad-kill-sigkill", "L25/bad-kill-verb-parameters", "L25/bad-system-host-kill", "L25/bad-managed-process-kill",
             "L25/bad-process-terminate", "L25/bad-two-account-store-kills", "L25/bad-unknown-store-kind",
             "L25/bad-untagged-entry", "L25/good",
             "L26/bad-order-front", "L26/bad-modal", "L26/bad-app-windows", "L26/bad-activate", "L26/bad-pasteboard",
@@ -174,6 +174,36 @@ struct LintBoundaryRuleTests {
         #expect(
             result.standardOutput
                 == "L25 Tests/FabricSystemTests/Backbone/KillTests.swift:8: kill() in added: kills a process with SIGKILL; halt a crash world in process instead (docs/TESTING.md rule 5)\n")
+        #expect(result.status == 1)
+    }
+
+    /// A `--changed` run whose only change renames a case of StoreFileKind judges the `store:` entries, which now
+    /// name a kind the enum lacks, though the allowlist itself did not change.
+    @Test func changedRunJudgesStoreEntriesWhenTheStoreKindsChange() async throws {
+        // Arrange
+        let root = try LintRoot.make()
+        try root.write(
+            "Sources/FabricStore/Files/StoreFileKind.swift", "/// Kinds.\npackage enum StoreFileKind {\n    case inbox\n}\n")
+        try root.write(
+            "Tests/FabricStoreTests/KillTests.swift",
+            "import Darwin\n\n/// Kills.\nfunc killInbox(_ pid: pid_t) {\n    kill(pid, SIGKILL)\n}\n")
+        try root.write(
+            "scripts/allow/L25.txt",
+            "Tests/FabricStoreTests/KillTests.swift:killInbox  # store:inbox: the inbox's one real kill\n")
+        try await root.git(["init", "-q", "-b", "develop"])
+        try await root.git(["add", "-A"])
+        try await root.git(["commit", "-q", "-m", "base"])
+        try root.write(
+            "Sources/FabricStore/Files/StoreFileKind.swift",
+            "/// Kinds.\npackage enum StoreFileKind {\n    case commandInbox\n}\n")
+
+        // Act
+        let result = try await root.lint(["--rules", "L25", "--changed", "--base", "develop"])
+
+        // Assert
+        #expect(
+            result.standardOutput
+                == "L25 scripts/allow/L25.txt:1: allowlist entry Tests/FabricStoreTests/KillTests.swift:killInbox names store kind `inbox`, which is no case of StoreFileKind (commandInbox)\n")
         #expect(result.status == 1)
     }
 

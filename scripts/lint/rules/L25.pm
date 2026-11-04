@@ -9,13 +9,19 @@
 #   rule without `=fail` kills it);
 # - a terminating crash-point rule: `action: .terminate`, `CrashPointAction.terminate`, `CrashPointRule.terminating(`
 #   and rule text with `=terminate` in a string literal, each of which ends a process with SIGKILL at the point;
-# - a process kill: `kill(` with `SIGKILL` (or 9), a kill verb called with no arguments (`kill()`:
-#   `ProcessController.kill`, `SystemHost.kill`, a rig host's kill), a ManagedProcess kill (`send(.kill)`,
-#   `ProcessSignal.kill`), and `terminate()` on a Foundation `Process` the file declares (`let child = Process()`,
-#   `child: Process`) used as a kill: anywhere but inside a `defer` block, where it is teardown.
+# - a process kill: the system call `kill(pid, signal)` (free, `Darwin.` or `Glibc.`, two unlabelled arguments) with
+#   `SIGKILL` (or 9), every other call of a kill verb, whatever its arguments (`kill()`: `ProcessController.kill`,
+#   `SystemHost.kill`, a rig host's kill; `kill(pid)`, `host.kill(signal: .kill)`: a test's own verb), a ManagedProcess
+#   kill (`send(.kill)`, `ProcessSignal.kill`), and `terminate()` on a Foundation `Process` the file declares
+#   (`let child = Process()`, `child: Process`) used as a kill: anywhere but inside a `defer` block, where it is
+#   teardown.
 #
-# The body of a function named `kill` is the verb itself, not a kill: its callers are the findings. Matched on the code
-# view (comments gone, string contents blanked); rule text and the control command are matched in string literals.
+# The body of a kill verb without parameters (`func kill()`) is the verb itself, not a kill: its callers are the
+# findings. A kill verb with parameters gets no such exemption: its body is judged like any code, and its callers are
+# findings too, so a helper such as `func kill(_ child: pid_t)` cannot carry a real kill past the per-store count. A
+# kill verb called with only a trailing closure (`world.kill { instant in ... }`, the SQLite test world's in-process
+# kill) is no call this rule matches; a verb of that shape that kills a process is found in its body. Matched on the
+# code view (comments gone, string contents blanked); rule text and the control command are matched in string literals.
 # Each finding's symbol is the function, initialiser or computed property it stands in, so an allowlist entry
 # `path:function  # tag: reason` lifts the kills of one test.
 #
@@ -23,7 +29,9 @@
 #
 # - `store:<kind>:` the one real SIGKILL test of a store kind, a case of `StoreFileKind`
 #   (Sources/FabricStore/Files/StoreFileKind.swift, read by this rule). A store kind has at most one such entry, so
-#   the rule counts them: a second entry for one kind is a finding, as is a kind the enum does not have.
+#   the rule counts them: a second entry for one kind is a finding, as is a kind the enum does not have. A `--changed`
+#   run judges the entries when either the allowlist or StoreFileKind.swift changed, so a renamed or removed case is
+#   caught by the change that makes it (scripts/test-runtime-edges.txt selects lint for that file).
 # - `harness:` the harness's own process verbs and their self-tests (the lifeline, the process controller, a peer's
 #   teardown escalation).
 # - `tooling:` the runner's and the scratch facility's stand-in tests.
@@ -110,6 +118,49 @@ sub process_names {
     return \%names;
 }
 
+# arguments($text): the top-level arguments of a call's argument text, split at the commas outside any bracket; none
+# for an empty call.
+sub arguments {
+    my ($text) = @_;
+    return () if $text =~ /\A\s*\z/;
+    my (@arguments, $depth);
+    my $current = '';
+    $depth = 0;
+    for my $character (split //, $text) {
+        $depth++ if $character =~ /[(\[{]/;
+        $depth-- if $character =~ /[)\]}]/;
+        if ($character eq ',' && $depth == 0) {
+            push @arguments, $current;
+            $current = '';
+        } else {
+            $current .= $character;
+        }
+    }
+    return (@arguments, $current);
+}
+
+# system_call($before, @arguments): whether a call of `kill` is the system call `kill(pid, signal)`: free or qualified
+# by `Darwin.` or `Glibc.`, with two unlabelled arguments. Any other call is a kill verb.
+sub system_call {
+    my ($before, @arguments) = @_;
+    return 0 if $before =~ /\.\s*\z/ && $before !~ /(?<![A-Za-z0-9_.])(?:Darwin|Glibc)\s*\.\s*\z/a;
+    return 0 unless @arguments == 2;
+    return !grep { /\A\s*$IDENT\s*:(?!:)/ } @arguments;
+}
+
+# in_kill_verb($string, $offset): whether an offset lies in the body of a kill verb without parameters (`func kill()`),
+# the verb itself; the body of a `func kill` with parameters is judged like any code.
+sub in_kill_verb {
+    my ($string, $offset) = @_;
+    return 0 unless Lint::SwiftText::function_before($string, $offset) eq 'kill';
+    my $head = substr($string, 0, $offset);
+    my $parameterless = 0;
+    while ($head =~ /(?<![A-Za-z0-9_.])func\s+kill(?![A-Za-z0-9_])/ga) {
+        $parameterless = substr($head, pos($head)) =~ /\A\s*(?:<[^>{]*>\s*)?\(\s*\)/ ? 1 : 0;
+    }
+    return $parameterless;
+}
+
 # store_kinds($root): the cases of StoreFileKind, or undef when the file is missing or declares none.
 sub store_kinds {
     my ($root) = @_;
@@ -180,8 +231,8 @@ return {
         my $add = sub {
             my ($at, $name, $message) = @_;
             return if $seen{"$at $name"}++;
+            return if in_kill_verb($string, $at);
             my $function = Lint::SwiftText::function_before($string, $at);
-            return if $function eq 'kill';
             my $line = Lint::SwiftText::line_of($text, $at);
             push @findings, {
                 at => $at, path => $rel, symbol => $function,
@@ -196,20 +247,21 @@ return {
             my ($pattern, $name, $message) = @$check;
             $add->($code_offset->($-[1]), $name, $message) while $full =~ /$pattern/g;
         }
-        # `kill(` with SIGKILL or 9 among its arguments, a free call or Darwin's.
-        while ($string =~ /(?:(?<![A-Za-z0-9_.])|(?<=Darwin\.)|(?<=Glibc\.))(kill)\s*(\()/ga) {
+        # Every parenthesised call of a function named `kill`: the system call with SIGKILL, or any kill verb.
+        while ($string =~ /(?<![A-Za-z0-9_])(kill)\s*(\()/ga) {
             my ($at, $open) = ($-[1], $-[2]);
-            next if substr($string, 0, $at) =~ /func\s+\z/;
+            my $before = substr($string, 0, $at);
+            next if $before =~ /func\s+\z/;
             my $close = Lint::SwiftText::matching($string, $open);
-            my $arguments = substr($string, $open + 1, $close - $open - 1);
-            next unless $arguments =~ /(?<![A-Za-z0-9_])SIGKILL(?![A-Za-z0-9_])|,\s*9\s*\z/a;
-            $add->($at, 'kill(SIGKILL)', $KILL_MESSAGE);
-        }
-        # A kill verb called without arguments: ProcessController.kill, SystemHost.kill, a rig host's kill.
-        while ($string =~ /(?<![A-Za-z0-9_])(kill)\s*\(\s*\)/ga) {
-            my $at = $-[1];
-            next if substr($string, 0, $at) =~ /func\s+\z/;
-            $add->($at, 'kill()', $KILL_MESSAGE);
+            my @arguments = arguments(substr($string, $open + 1, $close - $open - 1));
+            if (!@arguments) {
+                $add->($at, 'kill()', $KILL_MESSAGE);
+            } elsif (system_call($before, @arguments)) {
+                next unless grep { /(?<![A-Za-z0-9_])SIGKILL(?![A-Za-z0-9_])/a } @arguments or $arguments[1] =~ /\A\s*9\s*\z/;
+                $add->($at, 'kill(SIGKILL)', $KILL_MESSAGE);
+            } else {
+                $add->($at, 'kill(...)', $KILL_MESSAGE);
+            }
         }
         # terminate() on a Foundation Process, outside a defer block.
         my $names = process_names($string);
@@ -229,7 +281,8 @@ return {
     finish => sub {
         my ($context) = @_;
         my $changed = $context->{changed};
-        return [] if $changed && !$changed->{'scripts/allow/L25.txt'};
+        # The entries' store kinds depend on StoreFileKind as much as on the list, so a change to either judges them.
+        return [] if $changed && !$changed->{'scripts/allow/L25.txt'} && !$changed->{$STORE_KINDS};
         return [allowlist_findings($context)];
     },
 };
