@@ -22,8 +22,8 @@ struct HandoverResidueSystemTests {
     /// notified, Alice's reply queued, encrypted and sent, which reads the room and withdraws the notification, and a
     /// handover to a newly launched app member and back): after every handover the agent's lease census holds the one
     /// current lease and no ended lease with a component alive, and after round 20 the agent's census, armed timers,
-    /// locks and leases are exactly those after round 10, its store having gained only the rows of the twenty messages
-    /// in between.
+    /// locks and leases are exactly those after round 10, its armed timers exactly an owner's idle wakeups, and its
+    /// store has gained only the rows of the twenty messages in between.
     @Test func handoversLeaveNoResidue() async throws {
         try await HostRig.with(named: "handovers") { rig in
             // Arrange
@@ -62,6 +62,7 @@ struct HandoverResidueSystemTests {
             #expect(leases.map(\.currentLeases) == Array(repeating: 1, count: 20))
             #expect(twentieth.census == tenth.census)
             #expect(twentieth.sleepers.sorted() == tenth.sleepers.sorted())
+            #expect(twentieth.sleepers.sorted() == HandoverRounds.ownerWakeups.sorted())
             #expect(twentieth.heldLocks == tenth.heldLocks)
             #expect(twentieth.rowGrowth(since: tenth) == HandoverRounds.rowsOfTenRounds)
             #expect(center.adds.count == 20)
@@ -86,6 +87,18 @@ struct HandoverRounds {
         "decrypted_event": 20, "event": 20, "event_effective": 20, "event_ref": 20, "event_thread": 20, "event_txn": 10, "megolm_index_use": 20,
         "notify_candidate": 10, "notify_history": 10, "notify_presented": 10, "search_doc": 20, "search_fts": 20, "search_fts_data": 5,
         "search_fts_docsize": 20, "search_fts_idx": 5, "timeline_item": 20,
+    ]
+
+    /// The agent's armed timers once it owns the account again after a round, each as `label on clock in distance` (in
+    /// any order: timers due at one instant wake in registration order): an owner's idle wakeups and nothing else. The
+    /// owner loop's pause after the last answer, the long poll's 30 s timeout and the coordinator's first-byte deadline
+    /// 15 s behind it, the process's safety pass and the importer's and the reconciler's 5-minute safety nets, and the
+    /// new lease's hourly restriction probe.
+    static let ownerWakeups = [
+        "ownerLoop on continuous in 0.1 seconds", "ownerLoop.deadline on suspending in 30.0 seconds",
+        "net.exchange.deadlines on continuous in 45.0 seconds", "process.safetyPasses on suspending in 300.0 seconds",
+        "work.import.safetyNet on continuous in 300.0 seconds", "notify.reconcile.loop.deadline on suspending in 300.0 seconds",
+        "loop.restrictionRelease.deadline on continuous in 3600.0 seconds",
     ]
 
     /// The agent.
