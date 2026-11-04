@@ -5273,6 +5273,11 @@ the held requests; a backoff, a timeout or a schedule is the test's to advance.
 A client that asks for a frame at every frame while the rest of the composition
 rests fails a wait after 1,000 such frames (a perf run's `run(until:)` after
 100,000), never running frames until the runner's watchdog.
+`settleEnding(until:)` is the same wait recording nothing: it returns how the
+wait ended (`SceneSettleEnd`: held, cancelled, at rest, framing at rest, past
+its deadlines), and `failure(of:)` the issue `settle` records for that end, so
+the scene's own tests check a wait that fails at rest without a recorded known
+issue, which would end a `--repeat-until fail` run after its first repetition.
 Every wait a test makes goes through the scene: `settled(_:)` for an awaited
 composition call, `committed(feed:_:)` for a store value, `waitForSleeper(ahead:)`
 before an advance, and the wire's and milestones' own waits. A quit settles

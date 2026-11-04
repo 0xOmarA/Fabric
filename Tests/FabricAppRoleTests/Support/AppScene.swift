@@ -309,28 +309,58 @@ final class AppScene {
     /// refreshes) runs many, and one that never ends still fails rather than runs forever.
     nonisolated static let runFrames = 100_000
 
-    /// The loop of both waits: `observing` reads the condition while recording what wakes it, `plain` reads it again at
-    /// rest; each rest short of the condition passes the next deadline within the patience or fails.
+    /// `settle(until:)` that records nothing: how the wait ended, for the tests of the wait itself, which look at a wait
+    /// that fails without recording an issue of their own (a recorded known issue would end a `--repeat-until fail`
+    /// run after its first repetition).
+    func settleEnding(until done: () -> Bool) async -> SceneSettleEnd {
+        await settleEnding(observing: { observing(done) }, plain: { done() })
+    }
+
+    /// The issue a wait that ended at `end` records, read now: none for a wait whose condition held or whose test was
+    /// cancelled.
+    func failure(of end: SceneSettleEnd) -> String? {
+        switch end {
+        case .held, .cancelled:
+            nil
+        case .framingAtRest(let frames):
+            "the scene ran \(frames) frames at rest before the condition held: \(restReport)"
+        case .resting:
+            "the scene came to rest before the condition held: \(restReport)"
+        case .passedDeadlines(let deadlines):
+            "the scene passed \(deadlines) deadlines at rest before the condition held: \(restReport)"
+        }
+    }
+
+    /// Both waits: the loop's end, its issue recorded at `sourceLocation` when it failed.
     private func settle(observing: () async -> Bool, plain: () async -> Bool, sourceLocation: SourceLocation) async {
+        let end = await settleEnding(observing: observing, plain: plain)
+        if let failure = failure(of: end) {
+            Issue.record(Comment(rawValue: failure), sourceLocation: sourceLocation)
+        }
+    }
+
+    /// The loop of both waits: `observing` reads the condition while recording what wakes it, `plain` reads it again at
+    /// rest; each rest short of the condition passes the next deadline within the patience or ends the wait failed.
+    private func settleEnding(observing: () async -> Bool, plain: () async -> Bool) async -> SceneSettleEnd {
         var passed = Duration.zero
         for _ in 0...Self.restDeadlines {
             switch await waitForEvents(observing: observing, plain: plain, framesAtRest: Self.restFrames) {
-            case .held, .cancelled:
-                return
+            case .held:
+                return .held
+            case .cancelled:
+                return .cancelled
             case .framingAtRest(let frames):
-                Issue.record("the scene ran \(frames) frames at rest before the condition held: \(restReport)", sourceLocation: sourceLocation)
-                return
+                return .framingAtRest(frames: frames)
             case .resting:
                 break
             }
             guard let next = time.nextDeadline, passed + next.after <= patience else {
-                Issue.record("the scene came to rest before the condition held: \(restReport)", sourceLocation: sourceLocation)
-                return
+                return .resting
             }
             passed += next.after
             await time.advance(by: next.after)
         }
-        Issue.record("the scene passed \(Self.restDeadlines) deadlines at rest before the condition held: \(restReport)", sourceLocation: sourceLocation)
+        return .passedDeadlines(Self.restDeadlines)
     }
 
     /// Runs `operation` (a call into the composition the test awaits, such as a settings backend's read) as a tracked task

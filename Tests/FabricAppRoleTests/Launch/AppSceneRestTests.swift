@@ -16,7 +16,7 @@ import Testing
 @Suite(.scratchDirectory)
 struct AppSceneRestTests {
     /// A launched homeserver scene whose condition never holds comes to rest with its requests parked at the server and
-    /// fails the wait there, with one issue, its clock moved by no more than the rest patience.
+    /// fails the wait there, with the rest's issue, its clock moved by no more than the rest patience.
     @Test func homeserverSceneFailsAWaitAtRestWhenItsConditionNeverHolds() async throws {
         // Arrange
         let scene = try AppScene(wire: .homeserver)
@@ -26,19 +26,20 @@ struct AppSceneRestTests {
         await scene.runUntilFirstFrame()
 
         // Act
-        await withKnownIssue {
-            await scene.settle { false }
-        }
+        let settled = await scene.settleEnding { false }
+        let failure = scene.failure(of: settled)
         let offset = scene.time.continuous.now.offset
         let end = await scene.quit(composition, run: run)
 
         // Assert
+        #expect(settled == .resting)
+        #expect(failure?.hasPrefix("the scene came to rest before the condition held") == true)
         #expect(offset <= scene.patience)
         #expect(end == .quit)
     }
 
     /// A launched scene on the held wire whose condition never holds comes to rest with its requests held and fails the
-    /// wait there, with one issue, its requests still held and its clock moved by no more than the rest patience.
+    /// wait there, its requests still held and its clock moved by no more than the rest patience.
     @Test func heldWireSceneFailsAWaitAtRestWithItsRequestsHeld() async throws {
         // Arrange
         let scene = try AppScene()
@@ -49,14 +50,13 @@ struct AppSceneRestTests {
         await scene.milestones.waitFor("runtimeStarted")
 
         // Act
-        await withKnownIssue {
-            await scene.settle { false }
-        }
+        let settled = await scene.settleEnding { false }
         let held = scene.transport.heldKeys
         let continuous = scene.time.continuous.now.offset
         let end = await scene.quit(composition, run: run)
 
         // Assert
+        #expect(settled == .resting)
         #expect(held.contains("\(HTTPMethod.get) /_matrix/client/v3/sync"))
         #expect(continuous <= scene.patience)
         #expect(end == .quit)
@@ -95,13 +95,12 @@ struct AppSceneRestTests {
         _ = scene.time.activity.root("test.longTimer", operation: sleeping)
 
         // Act
-        await withKnownIssue {
-            await scene.settle { ended.value != nil }
-        }
+        let settled = await scene.settleEnding { ended.value != nil }
         let offsetAtRest = scene.time.continuous.now.offset
         await scene.time.advance(by: .seconds(2))
 
         // Assert
+        #expect(settled == .resting)
         #expect(offsetAtRest == .zero)
         #expect(ended.value == true)
     }

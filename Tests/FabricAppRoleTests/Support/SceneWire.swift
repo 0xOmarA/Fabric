@@ -162,6 +162,22 @@ enum SceneWaitEnd: Sendable {
     case cancelled
 }
 
+/// How a scene's `settle` ended: the condition held, the test was cancelled, or the wait failed, in one of three ways.
+enum SceneSettleEnd: Sendable, Equatable {
+    /// The condition held.
+    case held
+    /// The test was cancelled.
+    case cancelled
+    /// The composition was at rest but for a frame source that kept asking for frames, `frames` of them in a row.
+    case framingAtRest(frames: Int)
+    /// The scene came to rest with the condition false and no deadline within the rest patience: nothing more happens
+    /// without the test.
+    case resting
+    /// The scene passed this many deadlines at rest, each within the patience, and the condition still did not hold: a
+    /// timer that keeps re-arming at once.
+    case passedDeadlines(Int)
+}
+
 /// The wire's request count at each milestone, recorded as the milestone is: "no request before the first frame" is
 /// the count when `firstFrame` was recorded, whatever ran between that and the test's next look.
 final class RequestsAtMilestones: Sendable {
