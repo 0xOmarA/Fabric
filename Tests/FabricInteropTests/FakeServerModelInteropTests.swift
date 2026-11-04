@@ -88,6 +88,132 @@ struct FakeServerModelInteropTests {
         #expect(real == expected)
     }
 
+    /// A joined room's `summary` gives its joined and invited member counts in an initial `/sync` and whenever they
+    /// changed since `since`: after a member joined, after an invite, and after a member joined in a gap the capped
+    /// timeline does not show. (tuwunel also sends `m.heroes`, and decides on other sections by what its earlier answers
+    /// held; the facts leave both out, as the model does.)
+    @Test func summaryCountsFollowEveryChangeOfTheMemberCounts() async throws {
+        // Arrange
+        let tuwunel = try await TuwunelRuleServer.make(guests: false)
+
+        // Act
+        let model = try await Self.summaryFacts(on: ModelRuleServer())
+        let real = try await Self.summaryFacts(on: tuwunel)
+
+        // Assert
+        let expected = [
+            "initial: joined 1, invited 1", "after a join: joined 2, invited 0", "after an invite: joined 2, invited 1",
+            "after a join in a gap: joined 3, invited 0, limited true",
+        ]
+        #expect(model == expected)
+        #expect(real == expected)
+    }
+
+    /// The facts of `summaryCountsFollowEveryChangeOfTheMemberCounts` on `server`.
+    static func summaryFacts(on server: some RuleServer) async throws -> [String] {
+        let alice = try await server.user("alice")
+        let bob = try await server.user("bob")
+        let carol = try await server.user("carol")
+        let room = try await server.createRoom(alice, ["invite": [.string(bob.userId)]])
+        let roomPath = "rooms/\(RulePath.segment(room))"
+        func summary(_ answer: RuleAnswer) -> String {
+            guard let counts = answer.json.field("rooms")?.field("join")?.field(room)?.field("summary") else {
+                return "no summary"
+            }
+            let joined = counts.field("m.joined_member_count")?.integerValue.map { "\($0)" } ?? "-"
+            let invited = counts.field("m.invited_member_count")?.integerValue.map { "\($0)" } ?? "-"
+            return "joined \(joined), invited \(invited)"
+        }
+        let first = try await server.sync(alice, since: nil)
+        var facts = ["initial: " + summary(first)]
+        _ = try await server.call(.post, "\(roomPath)/join", body: [:], as: bob)
+        let afterJoin = try await server.sync(alice, since: first.json.field("next_batch")?.textValue)
+        facts.append("after a join: " + summary(afterJoin))
+        _ = try await server.call(.post, "\(roomPath)/invite", body: ["user_id": .string(carol.userId)], as: alice)
+        let afterInvite = try await server.sync(alice, since: afterJoin.json.field("next_batch")?.textValue)
+        facts.append("after an invite: " + summary(afterInvite))
+        _ = try await server.call(.post, "\(roomPath)/join", body: [:], as: carol)
+        for index in 0..<12 {
+            _ = try await server.call(.put, "\(roomPath)/send/m.room.message/gap\(index)", body: ["msgtype": "m.text", "body": "gap"], as: bob)
+        }
+        let afterGap = try await server.sync(alice, since: afterInvite.json.field("next_batch")?.textValue)
+        let limited = afterGap.json.field("rooms")?.field("join")?.field(room)?.field("timeline")?.field("limited") == .bool(true)
+        facts.append("after a join in a gap: " + summary(afterGap) + ", limited \(limited)")
+        server.endHeldRequests()
+        return facts
+    }
+
+    /// A kick: a non-member's kick is refused, a joined user's kick by a member makes the target leave, a kick repeated
+    /// after the target left (a retry after a lost response) is refused with `M_FORBIDDEN` like a real refusal, `GET
+    /// /joined_rooms` lists a room for its joined members only, the kicked user no longer, `GET /members` gives the
+    /// members' current member events, each naming the room, to a member and refuses a non-member, and a state read with
+    /// `format=event` gives the whole member event the kick wrote, with its room.
+    @Test func kickMakesTheTargetLeaveARepeatIsRefusedAndJoinedRoomsFollow() async throws {
+        // Arrange
+        let tuwunel = try await TuwunelRuleServer.make(guests: false)
+
+        // Act
+        let model = try await Self.kickFacts(on: ModelRuleServer())
+        let real = try await Self.kickFacts(on: tuwunel)
+
+        // Assert
+        let expected = [
+            "joined rooms of the joined member: true", "members: kicker join,target join", "members for a non-member: 403 M_FORBIDDEN",
+            "kick by a non-member: 403 M_FORBIDDEN", "kick: 200", "membership after the kick: leave", "repeated kick: 403 M_FORBIDDEN",
+            "members after the kick: kicker join,target leave",
+            "member event with format=event: type m.room.member, state key is the target true, sender is the kicker true, event ID true, room ID true, membership leave",
+            "joined rooms of the kicked user: false", "joined rooms of the kicker: true",
+        ]
+        #expect(model == expected)
+        #expect(real == expected)
+    }
+
+    /// The facts of `kickMakesTheTargetLeaveARepeatIsRefusedAndJoinedRoomsFollow` on `server`.
+    static func kickFacts(on server: some RuleServer) async throws -> [String] {
+        let alice = try await server.user("alice")
+        let bob = try await server.user("bob")
+        let carol = try await server.user("carol")
+        let room = try await server.createRoom(alice, ["invite": [.string(bob.userId)]])
+        let roomPath = "rooms/\(RulePath.segment(room))"
+        _ = try await server.call(.post, "\(roomPath)/join", body: [:], as: bob)
+        func lists(_ account: RuleAccount) async throws -> Bool {
+            guard case .array(let rooms)? = try await server.call(.get, "joined_rooms", as: account).json.field("joined_rooms") else {
+                return false
+            }
+            return rooms.contains(.string(room))
+        }
+        func members(as account: RuleAccount) async throws -> String {
+            let answer = try await server.call(.get, "\(roomPath)/members", as: account)
+            guard case .array(let chunk)? = answer.json.field("chunk") else {
+                return answer.outcome
+            }
+            let labels = chunk.map { event -> String in
+                let key = event.field("state_key")?.textValue
+                let who = key == alice.userId ? "kicker" : key == bob.userId ? "target" : "other"
+                return "\(who) \(event.field("content")?.field("membership")?.textValue ?? "?")\(event.field("room_id")?.textValue == room ? "" : " outside the room")"
+            }
+            return labels.sorted().joined(separator: ",")
+        }
+        let kick: JSONValue = ["user_id": .string(bob.userId)]
+        var facts = ["joined rooms of the joined member: \(try await lists(bob))"]
+        facts.append("members: " + (try await members(as: alice)))
+        facts.append("members for a non-member: " + (try await members(as: carol)))
+        facts.append("kick by a non-member: " + (try await server.call(.post, "\(roomPath)/kick", body: kick, as: carol)).outcome)
+        facts.append("kick: " + (try await server.call(.post, "\(roomPath)/kick", body: kick, as: alice)).outcome)
+        let member = try await server.call(.get, "\(roomPath)/state/m.room.member/\(RulePath.segment(bob.userId))", as: alice)
+        facts.append("membership after the kick: " + (member.json.field("membership")?.textValue ?? member.outcome))
+        facts.append("repeated kick: " + (try await server.call(.post, "\(roomPath)/kick", body: kick, as: alice)).outcome)
+        facts.append("members after the kick: " + (try await members(as: alice)))
+        let event = try await server.call(.get, "\(roomPath)/state/m.room.member/\(RulePath.segment(bob.userId))", query: ["format": "event"], body: nil, as: alice)
+        facts.append(
+            "member event with format=event: type \(event.json.field("type")?.textValue ?? "-"), state key is the target "
+                + "\(event.json.field("state_key")?.textValue == bob.userId), sender is the kicker \(event.json.field("sender")?.textValue == alice.userId), "
+                + "event ID \(event.json.field("event_id")?.textValue != nil), room ID \(event.json.field("room_id")?.textValue == room), membership \(event.json.field("content")?.field("membership")?.textValue ?? "-")")
+        facts.append("joined rooms of the kicked user: \(try await lists(bob))")
+        facts.append("joined rooms of the kicker: \(try await lists(alice))")
+        return facts
+    }
+
     /// Joining a room the server does not hold, by room ID or through `/join`, with an ID naming the server itself or
     /// a room-version-12 ID naming none, is 500 `M_UNKNOWN`: the server has no other server to join through.
     @Test func joiningAnUnknownRoomFindsNoServerToJoinThrough() async throws {

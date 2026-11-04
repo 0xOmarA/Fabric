@@ -107,8 +107,6 @@ Tests/FabricIntegrationTests/Send/PresenceRuntimeTests.swift:eventually#2  # I-S
 Tests/FabricIntegrationTests/Send/PresenceRuntimeTests.swift:eventually-finds#1  # I-SEND-DOCS: eventuallyFinds poll
 Tests/FabricIntegrationTests/Send/PresenceTests.swift:eventually#1  # I-SEND-DOCS: eventually poll
 Tests/FabricIntegrationTests/Send/QueueEditingTests.swift:eventually#1  # I-SEND-DOCS: eventually poll
-Tests/FabricIntegrationTests/Send/RoomStateSendTests.swift:eventually#1  # I-SEND-DOCS: eventually poll
-Tests/FabricIntegrationTests/Send/RoomStateSendTests.swift:eventually#2  # I-SEND-DOCS: eventually poll
 Tests/FabricIntegrationTests/Send/SendDurabilityTests.swift:eventually#1  # I-SEND-DOCS: eventually poll
 Tests/FabricIntegrationTests/Send/SendDurabilityTests.swift:eventually#2  # I-SEND-DOCS: eventually poll
 Tests/FabricIntegrationTests/Send/SendDurabilityTests.swift:eventually-finds#1  # I-SEND-DOCS: eventuallyFinds poll

@@ -29,6 +29,9 @@ import FabricJSON
 ///   drops the messages up to it, so repeating a `since` delivers its messages again, as tuwunel does;
 /// - `device_lists.changed`: the user and the users who share a joined room with the user, whose keys changed after
 ///   `since`, or at any position for an initial sync, as tuwunel lists the uploader and room mates there too;
+/// - each joined room's `summary`: the joined and invited member counts in an initial `/sync` and whenever either count
+///   changed since `since`, as tuwunel gives them (`m.heroes`, and tuwunel's choice in other sections, which depends on
+///   its earlier answers, are not modelled);
 /// - `device_one_time_keys_count` and `device_unused_fallback_key_types`, always.
 ///
 /// An incremental answer with no rooms, account data, to-device messages or device-list changes is not given: the
@@ -164,10 +167,34 @@ extension ModelState {
             members = lastEvents(
                 of: room, for: user, in: start..<room.events.count, state: room.state(after: start), limited: start > 0)
         }
+        if let summary = summary(of: room, window: window) {
+            members.append(ModelMember("summary", summary))
+        }
         if !accountData.isEmpty {
             members.append(ModelMember("account_data", .members([ModelMember("events", .array(accountData))])))
         }
         return .members(members)
+    }
+
+    /// The `summary` of a joined room's section: `m.joined_member_count` and `m.invited_member_count` in an initial
+    /// `/sync` and whenever either count differs from the one at `since` (a user who joined since meets changed counts),
+    /// as tuwunel sends them; `nil` otherwise. Whether tuwunel sends counts in other sections depends on what its earlier
+    /// answers to the device held, and it adds `m.heroes`; neither is modelled, and a client reads a missing summary as
+    /// no news.
+    private func summary(of room: RoomRecord, window: TimelineWindow) -> JSONValue? {
+        let now = room.memberCounts(in: room.state)
+        switch window {
+        case .initial, .joinedSince:
+            break
+        case .joinedAt(let since):
+            guard room.memberCounts(in: room.state(after: room.events.prefix { $0.position <= since }.count)) != now else {
+                return nil
+            }
+        }
+        return .members([
+            ModelMember("m.joined_member_count", .number(JSONNumber(Int64(now.joined)))),
+            ModelMember("m.invited_member_count", .number(JSONNumber(Int64(now.invited)))),
+        ])
     }
 
     /// The `timeline`, and `state` when it is capped, of a section that gives `room`'s events after `since` that come

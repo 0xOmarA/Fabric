@@ -115,7 +115,6 @@ Tests/FabricIntegrationTests/Notify/MentionsOnlyIntegrationTests.swift:mentionsO
 Tests/FabricIntegrationTests/Runtime/RecentEmojiRuntimeTests.swift:reactionsAndMessagesSentThroughTheRuntimeUpdateRecentEmoji  # I-QUIRKS: per-test time limit; the watchdog is the hang guard
 Tests/FabricIntegrationTests/Search/PeopleSearchIntegrationTests.swift:localMemberAndDirectoryOnlyUserAreMergedAndLabelled  # I-QUIRKS: per-test time limit; the watchdog is the hang guard
 Tests/FabricIntegrationTests/Send/DirectInviteTests.swift:acceptingDirectInviteListsTheRoomUnderTheInviter  # I-SEND-DOCS: per-test time limit; the watchdog is the hang guard
-Tests/FabricIntegrationTests/Send/DirectInviteTests.swift:directInviteAcceptedElsewhereIsListedFromSync  # I-SEND-DOCS: per-test time limit; the watchdog is the hang guard
 Tests/FabricIntegrationTests/Send/EncryptedSendTests.swift:ciphertextCommittedBeforeRelease  # I-SEND-DOCS: per-test time limit; the watchdog is the hang guard
 Tests/FabricIntegrationTests/Send/EncryptedSendTests.swift:encryptedSendTypedWhileKeychainLockedStaysEditable  # I-SEND-DOCS: per-test time limit; the watchdog is the hang guard
 Tests/FabricIntegrationTests/Send/EncryptedSendTests.swift:offlineEncryptedSendSurvives503AndKillWithIdenticalCiphertext  # I-SEND-DOCS: per-test time limit; the watchdog is the hang guard
@@ -135,14 +134,11 @@ Tests/FabricIntegrationTests/Send/PresenceRuntimeTests.swift:chosenPresenceSubmi
 Tests/FabricIntegrationTests/Send/PresenceTests.swift:chosenPresenceIsPublishedAndReadBackFromTuwunel  # I-SEND-DOCS: per-test time limit; the watchdog is the hang guard
 Tests/FabricIntegrationTests/Send/QueueEditingTests.swift:editAfterFrozenBytesBecomesReplacement  # I-SEND-DOCS: per-test time limit; the watchdog is the hang guard
 Tests/FabricIntegrationTests/Send/QueueEditingTests.swift:redactionOfSentMessageRedactsItOnTheServer  # I-SEND-DOCS: per-test time limit; the watchdog is the hang guard
-Tests/FabricIntegrationTests/Send/RoomStateSendTests.swift:gapInLargeEncryptedRoomNeedsNoMembersRefetch  # I-SEND-DOCS: per-test time limit; the watchdog is the hang guard
-Tests/FabricIntegrationTests/Send/RoomStateSendTests.swift:strippedEncryptionStillSendsEncryptedAfterStateGet  # I-SEND-DOCS: per-test time limit; the watchdog is the hang guard
 Tests/FabricIntegrationTests/Send/SendDurabilityTests.swift:firstOfFiveFailsThenSucceedsOrderPreserved  # I-SEND-DOCS: per-test time limit; the watchdog is the hang guard
 Tests/FabricIntegrationTests/Send/SendDurabilityTests.swift:offlineThreeSendsSurviveNavigationAndKill  # I-SEND-DOCS: per-test time limit; the watchdog is the hang guard
 Tests/FabricIntegrationTests/Send/SendDurabilityTests.swift:sendResumesWithSameTransactionId  # I-SEND-DOCS: per-test time limit; the watchdog is the hang guard
 Tests/FabricIntegrationTests/Send/SendEchoBudgetTests.swift:echoWithin100msDuring300RoomCatchUp  # P-LATENCY-UI: per-test time limit; the watchdog is the hang guard
 Tests/FabricIntegrationTests/Send/TypingTests.swift:typingBehavesAgainstTuwunel  # I-SEND-DOCS: per-test time limit; the watchdog is the hang guard
-Tests/FabricIntegrationTests/SharedDocuments/PerEntryEndpointEditTests.swift:PerEntryEndpointEditTests  # I-SEND-DOCS: per-test time limit; the watchdog is the hang guard
 Tests/FabricIntegrationTests/Spaces/SpaceHierarchyIntegrationTests.swift:SpaceHierarchyIntegrationTests  # I-QUIRKS: per-test time limit; the watchdog is the hang guard
 Tests/FabricIntegrationTests/SyncEngine/GuestThreadFillIntegrationTests.swift:roomMessagesRouteClosesThreadGapsFromStoredRowsOrFillsThroughMessages  # I-SYNC-ENGINE: per-test time limit; the watchdog is the hang guard
 Tests/FabricIntegrationTests/SyncEngine/SyncEngineBootstrapResumeTests.swift:chunkCancelledAtTheServerMoreTimesThanTheAttemptLimitStillCompletes  # I-SYNC-ENGINE: per-test time limit; the watchdog is the hang guard

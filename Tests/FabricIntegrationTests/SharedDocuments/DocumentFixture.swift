@@ -6,19 +6,22 @@ import FabricSync
 import FabricTestDoubles
 import FabricTestHarness
 import FabricTestScratch
+import FabricTestTime
 import FabricWork
 import Foundation
 
 /// `sync.sharedDocumentEdit` wired to the real coordinator of a `NetFixture` (URLSession through the fault
 /// proxy to tuwunel): a fresh account store of DC's modules, the inbox, the importer with the shared-document
 /// handlers, and intent engines started and stopped by the test, which is how a test kills the owner between
-/// two steps and lets the next owner resume from the store alone. Alice's second device is a nio peer that
-/// edits the same documents through its own requests, straight to tuwunel.
+/// two steps and lets the next owner resume from the store alone. Alice's second device reads and writes the same
+/// documents in plain HTTP under its own token, straight to tuwunel, as a client that writes whole values does; no
+/// process of its own is started. The importer and every engine run on the coordinator's test clock (`net.clocks`),
+/// which only the test moves, so no retry or backoff passes on its own.
 struct DocumentFixture {
     /// The server, proxy and coordinator.
     let net: NetFixture
-    /// Alice's second device, driven by nio.
-    let nio: NioPeer
+    /// Alice's second device, logged in with her password.
+    let secondDevice: TestAccount
     /// The store's writer, publishing to `feed`.
     let writer: FencedWriter
     /// The store's readers.
@@ -32,22 +35,15 @@ struct DocumentFixture {
     /// Imports them as the owner does.
     let importer: CommandImporter
 
-    /// Runs `body` with a fresh server, coordinator, store and nio device.
+    /// Runs `body` with a fresh tenant, coordinator, store and second device.
     static func with(body: @Sendable (DocumentFixture) async throws -> Void) async throws {
         try await NetFixture.with { net in
-            let nio = try await NioPeer.start(account: try await secondDevice(of: net), homeserver: net.server.serverURL)
-            do {
-                try await body(try await make(net: net, nio: nio))
-            } catch {
-                await nio.stop()
-                throw error
-            }
-            await nio.stop()
+            try await body(try await make(net: net, secondDevice: try await secondDevice(of: net)))
         }
     }
 
     /// Builds the store and the import over `net`.
-    private static func make(net: NetFixture, nio: NioPeer) async throws -> DocumentFixture {
+    private static func make(net: NetFixture, secondDevice: TestAccount) async throws -> DocumentFixture {
         let folder = try TestScratch.newFolder(named: "documents")
         let store = StoreLocation(root: FabricPaths(root: folder), account: net.account)
         let modules = try AccountSchema.dataCoreModuleSet()
@@ -68,8 +64,8 @@ struct DocumentFixture {
         let submitter = InboxCommandSubmitter(
             inbox: inbox, account: net.account, role: .app, signals: IgnoredDocumentSignals(), localImports: ImportTrigger())
         return DocumentFixture(
-            net: net, nio: nio, writer: writer, readers: try ReaderPool(store: store, connections: ReaderCount(2), profile: .host, sealing: keys),
-            feed: feed, kinds: kinds, submitter: submitter, importer: CommandImporter(inbox: inbox, writer: writer, handlers: handlers, time: .system))
+            net: net, secondDevice: secondDevice, writer: writer, readers: try ReaderPool(store: store, connections: ReaderCount(2), profile: .host, sealing: keys),
+            feed: feed, kinds: kinds, submitter: submitter, importer: CommandImporter(inbox: inbox, writer: writer, handlers: handlers, time: net.clocks.timeSource))
     }
 
     /// Alice's user ID.
@@ -90,16 +86,15 @@ struct DocumentFixture {
         _ = try await importer.importPending()
     }
 
-    /// Starts an owner's intent engine on `time`; retry delays only pass when that clock moves.
-    func startEngine(time: TimeSource = .system) -> RunningEngine {
+    /// Starts an owner's intent engine on the coordinator's test clock; retry delays only pass when the test moves it.
+    func startEngine() -> RunningEngine {
         let engine = IntentEngine(
-            writer: writer, readers: readers, feed: feed, kinds: kinds, conditions: ReachableNetwork(), time: time, jitter: .none)
+            writer: writer, readers: readers, feed: feed, kinds: kinds, conditions: ReachableNetwork(), time: net.clocks.timeSource, jitter: .none)
         return RunningEngine(engine: engine, task: Task { try await engine.run() })
     }
 
-    /// Runs an engine until `intent` settles or parks, then stops it. A cancelled test (its time limit passed)
-    /// stops the engine, which resolves the wait as `engineStopped`, so an edit that never settles fails the
-    /// test instead of hanging the run.
+    /// Runs an engine until `intent` settles or parks, then stops it: the outcome resolves the wait, so nothing
+    /// polls. A cancelled test stops the engine, which resolves the wait as `engineStopped`.
     func run(_ intent: IntentID) async throws -> IntentOutcome {
         let running = startEngine()
         let outcome = await withTaskCancellationHandler {
@@ -128,26 +123,24 @@ struct DocumentFixture {
             .requiring(status: 200..<300, path: path)
     }
 
-    /// The document at `path` as nio reads it, `nil` when the server answers 404.
-    func nioReadIfPresent(_ path: String) async throws -> JSONObject? {
-        let result = try await nio.peer.send("raw_request", ["method": "GET", "path": .string(path)])
-        switch try result.decode(Int.self, at: "status") {
+    /// The document at `path` as Alice's second device reads it, `nil` when the server answers 404.
+    func secondDeviceReadIfPresent(_ path: String) async throws -> JSONObject? {
+        let response = try await net.server.request(RawAdminRequest(method: .get, path: path), as: secondDevice)
+        switch response.status {
         case 200..<300:
-            let text = try result.decode(String.self, at: "body")
-            return try JSONObject(json: try JSONDocument.parse(Array(text.utf8)).root)
+            return try JSONObject(json: try response.document().root)
         case 404:
             return nil
         case let status:
-            throw DocumentFixtureError.nioReadFound(status)
+            throw DocumentFixtureError.secondDeviceReadFound(status)
         }
     }
 
-    /// Writes `document` at `path` from nio, as a client that writes whole values does.
-    func nioWrite(_ document: JSONObject, at path: String) async throws {
-        let result = try await nio.peer.send("raw_request", ["method": "PUT", "path": .string(path), "body": .object(document)])
-        let status = try result.decode(Int.self, at: "status")
-        guard (200..<300).contains(status) else {
-            throw DocumentFixtureError.nioWriteRefused(status)
+    /// Writes `document` at `path` from Alice's second device, as a client that writes whole values does.
+    func secondDeviceWrite(_ document: JSONObject, at path: String) async throws {
+        let response = try await net.server.request(RawAdminRequest(method: .put, path: path, body: .object(document)), as: secondDevice)
+        guard (200..<300).contains(response.status) else {
+            throw DocumentFixtureError.secondDeviceWriteRefused(response.status)
         }
     }
 
@@ -166,7 +159,7 @@ struct DocumentFixture {
     private static func secondDevice(of net: NetFixture) async throws -> TestAccount {
         let body: JSONValue = [
             "type": "m.login.password", "identifier": ["type": "m.id.user", "user": .string(net.alice.userID.rawValue)],
-            "password": .string(net.alice.password), "initial_device_display_name": "nio",
+            "password": .string(net.alice.password), "initial_device_display_name": "second device",
         ]
         let root = try await net.server.request(RawAdminRequest(method: .post, path: "/_matrix/client/v3/login", body: body), as: nil)
             .requiring(status: 200..<300, path: "login").document().root
@@ -192,10 +185,10 @@ struct RunningEngine {
 
 /// Why the fixture stopped.
 enum DocumentFixtureError: Error {
-    /// tuwunel refused nio's write with this status.
-    case nioWriteRefused(Int)
-    /// tuwunel answered nio's read with this status.
-    case nioReadFound(Int)
+    /// tuwunel refused the second device's write with this status.
+    case secondDeviceWriteRefused(Int)
+    /// tuwunel answered the second device's read with this status.
+    case secondDeviceReadFound(Int)
 }
 
 /// The network is reachable and credentials never change.
