@@ -85,6 +85,19 @@ package enum Activity: Sendable {
         }
     }
 
+    /// How many times the busy count has fallen to zero and whether `condition` holds, read at one moment without
+    /// listing a label; `nil` for an untracked activity, which counts nothing. A settle that reads several activities
+    /// after every wake (an in-process rig's, docs/TESTING.md 2 "Processes") compares these, where a `snapshot` sorts
+    /// and copies every task's label and costs more than the work a wake does.
+    package func reading(_ condition: ActivityCondition) -> ActivityReading? {
+        switch self {
+        case .untracked:
+            nil
+        case .tracked(let ledger):
+            ledger.reading(condition)
+        }
+    }
+
     /// The label of the calling task when it is tracked, for logs and hang reports.
     package static var currentLabel: String? {
         TrackedTaskMark.current?.label
@@ -107,6 +120,39 @@ package enum ActivityWaitEnd: Sendable, Equatable {
     case reached
     /// The waiting task was cancelled before it held.
     case cancelled
+}
+
+/// A state of an activity that a waiter waits for or a reading reports on.
+package enum ActivityCondition: Sendable, Hashable {
+    /// No tracked task is busy (`Activity.quiescent()`).
+    case quiescent
+    /// No tracked task is busy and none is parked at an external wait (`Activity.idle()`).
+    case idle
+    /// No tracked task is busy and every external wait is on one of these sources (`Activity.quiescent(waitingOnlyOn:)`).
+    case quiescentWaitingOnlyOn(Set<String>)
+}
+
+/// Whether an `ActivityCondition` holds at the moment of a reading.
+package enum ActivityConditionState: Sendable, Hashable {
+    /// It holds.
+    case holds
+    /// It does not: a task is busy, or one is parked at an external wait the condition does not allow.
+    case unmet
+}
+
+/// An activity's quiescence count and one condition's state, read at one moment (`Activity.reading(_:)`): two readings
+/// differ when a task ran in between (the count moved) or the state changed.
+package struct ActivityReading: Sendable, Equatable {
+    /// How many times the busy count has fallen to zero.
+    package let quiescences: Int
+    /// The condition's state.
+    package let condition: ActivityConditionState
+
+    /// The reading of `quiescences` quiescences with the condition `condition`; tests build the reading they expect.
+    package init(quiescences: Int, condition: ActivityConditionState) {
+        self.quiescences = quiescences
+        self.condition = condition
+    }
 }
 
 /// The counts of a tracked activity at one moment (backbone 3.7): the hang report and the exact live-task count of leak
@@ -256,6 +302,14 @@ package final class ActivityLedger: Sendable {
         }
     }
 
+    /// The quiescence count and the state of `condition` now.
+    func reading(_ condition: ActivityCondition) -> ActivityReading {
+        let ledgerCondition = LedgerCondition(condition)
+        return state.withLock { state in
+            ActivityReading(quiescences: state.quiescences, condition: state.holds(ledgerCondition) ? .holds : .unmet)
+        }
+    }
+
     /// The counts and labels now.
     func snapshot() -> ActivitySnapshot {
         state.withLock { state in
@@ -330,6 +384,15 @@ private enum LedgerCondition: Equatable {
     /// No tracked task is busy and every external wait is on one of these sources
     /// (`Activity.quiescent(waitingOnlyOn:)`).
     case externalOnlyOn(Set<String>)
+
+    /// The ledger's form of `condition`.
+    init(_ condition: ActivityCondition) {
+        switch condition {
+        case .quiescent: self = .quiescent
+        case .idle: self = .idle
+        case .quiescentWaitingOnlyOn(let sources): self = .externalOnlyOn(sources)
+        }
+    }
 }
 
 /// One task waiting in `Activity.quiescent()` or `Activity.idle()`.

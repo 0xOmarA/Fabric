@@ -329,7 +329,8 @@ struct RunnerAdmissionTests {
         #expect(plan.runs == [
             AdmissionPlan.Run(
                 suite: "unit",
-                repeat: #"^(?:FabricCoreTests\..*/(?:ManualTimeSourceTests)\.swift:|FabricCoreTests\..*/(?:TestWaitersTests)\.swift:)"#,
+                repeat: #"^(?:FabricCoreTests\..*/(?:ManualTimeSourceTests)\.swift:|FabricCoreTests\..*/(?:TestWaitersTests)\.swift:"#
+                    + #"|FabricCoreTests\..*/(?:ManualTimelineTests)\.swift:)"#,
                 judged: nil),
         ])
         #expect(plan.tests.isEmpty && plan.refused.isEmpty)

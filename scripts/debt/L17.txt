@@ -123,8 +123,6 @@ Tests/FabricIntegrationTests/Send/Support/SendOwner.swift:system-time#2  # I-SEN
 Tests/FabricIntegrationTests/Send/Support/SendOwner.swift:system-time#3  # I-SEND-DOCS: TimeSource.system
 Tests/FabricIntegrationTests/Send/Support/SendOwner.swift:system-time#4  # I-SEND-DOCS: TimeSource.system
 Tests/FabricIntegrationTests/Send/Support/SendOwner.swift:system-time#5  # I-SEND-DOCS: TimeSource.system
-Tests/FabricIntegrationTests/SharedDocuments/DocumentFixture.swift:default-clock#1  # I-SEND-DOCS: real clock as a default
-Tests/FabricIntegrationTests/SharedDocuments/DocumentFixture.swift:system-time#1  # I-SEND-DOCS: TimeSource.system
 Tests/FabricIntegrationTests/Spaces/HierarchyFixture.swift:clock-now#1  # I-QUIRKS: real clock read
 Tests/FabricIntegrationTests/Spaces/HierarchyFixture.swift:system-time#1  # I-QUIRKS: TimeSource.system
 Tests/FabricIntegrationTests/ViewModels/Support/CatchUpScenario.swift:clock-construction#1  # I-QUIRKS: real clock constructed

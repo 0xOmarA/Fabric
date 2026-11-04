@@ -180,7 +180,7 @@ struct HostRigTests {
             let running = await probe.identify(pid: agent.identity.pid)
             try agent.pause()
             let paused = await probe.identify(pid: agent.identity.pid)
-            try agent.resume()
+            try await agent.resume()
             let interface = await probe.identify(pid: app.identity.pid)
             let unknown = await probe.identify(pid: RigDirectory.firstPid - 1)
             await probe.terminate(pid: agent.identity.pid)

@@ -1,4 +1,5 @@
 import FabricCore
+import FabricJSON
 import FabricStore
 import FabricSync
 import FabricTestScratchTesting
@@ -50,6 +51,56 @@ struct DirectInviteJoinFromSyncTests {
         #expect(reason == .terminating)
     }
 
+    /// The whole of a direct invite another client of the user accepted, end to end on the scripted server: the stream
+    /// delivers the invite and then the join, the join's commit queues the `m.direct` edit, the intent engine runs it
+    /// (it reads the server's `m.direct`, absent, writes exactly the room under Bob and reads it back), and the next sync
+    /// brings the server's document back as account data. Then no edit is pending, no intent of the edit is left, the
+    /// synced `m.direct` lists the room under Bob, and the lookup half of `openDM(bob)` finds the room instead of
+    /// creating a second chat. Every step is a scripted answer or a commit, so nothing waits on a clock.
+    @Test func directInviteAcceptedElsewhereIsWrittenToTheServerAndFoundByTheDirectLookup() async throws {
+        // Arrange
+        let local = try await LocalEngine.make()
+        local.server.answer(since: nil, with: .body(Self.invite(nextBatch: "s1")))
+        local.server.answer(since: "s1", with: .body(Self.join(nextBatch: "s2")))
+        let time = local.time
+        let stop = SyncStopSwitch()
+        let engine = SyncEngine(parts: local.parts(), stop: stop)
+        let room = try RoomId(Self.room)
+        let bob = try UserId(Self.bob)
+        let me = LocalEngine.me
+        let document = SharedDocumentKey.globalAccountData(try EventType("m.direct"))
+        let path = "/_matrix/client/v3/user/\(me.rawValue)/account_data/m.direct"
+        let intents = IntentEngine(
+            writer: local.writer, readers: local.readers, feed: local.feed, kinds: local.kinds, conditions: AlwaysOnline(), time: time.timeSource,
+            jitter: .none)
+
+        // Act
+        let run = time.activity.throwingRoot("sync.engine") { try await engine.run() }
+        await time.settle()
+        let queued = try await local.read { snapshot throws(StoreFailure) in try SharedDocumentPending.edits(for: document, in: snapshot) }
+        _ = try await intents.runUntilQuiescent()
+        let written = try #require(local.server.accountData("m.direct", of: me))
+        let echo = #"{"type":"m.direct","content":\#(String(decoding: JSONValue.object(written).encoded(), as: UTF8.self))}"#
+        local.server.answer(since: "s2", with: .body(SyntheticSync.response(nextBatch: "s3", accountData: [echo])))
+        await time.settle()
+        stop.request(.terminating)
+        let reason = try await run.value
+        await intents.stop()
+        let pending = try await local.read { snapshot throws(StoreFailure) in try SharedDocumentPending.edits(for: document, in: snapshot) }
+        let editsLeft = try await local.read { snapshot throws(StoreFailure) in try snapshot.query(DirectEditIntents.live, NoBindings()) }
+        let found = try await local.read { snapshot throws(StoreFailure) in try DirectRooms.existing(with: bob, account: me, presence: .joined, in: snapshot) }
+
+        // Assert
+        #expect(queued == [.direct(.add(bob, room))])
+        #expect(written == JSONObject(members: [JSONObject.Member(key: JSONKey(Self.bob), value: [.string(Self.room)])]))
+        #expect(local.server.accountDataRequests == ["GET \(path)", "PUT \(path)", "GET \(path)"])
+        #expect(pending.isEmpty)
+        #expect(editsLeft == [0])
+        #expect(found == .existing(room))
+        #expect(local.server.requests.map { $0.since?.rawValue } == [nil, "s1", "s2", "s3"] as [String?])
+        #expect(reason == .terminating)
+    }
+
     /// A response inviting the user to the room, the own member event sent by Bob with `is_direct`.
     static func invite(nextBatch: String) -> [UInt8] {
         let stripped = [
@@ -70,4 +121,20 @@ struct DirectInviteJoinFromSyncTests {
         let state = SyntheticSync.baseState(room: room, creator: bob, encrypted: false) + [bobJoin, ownJoin]
         return SyntheticSync.response(nextBatch: nextBatch, joined: [SyntheticSync.room(room, state: state, timeline: [ownJoin])])
     }
+}
+
+/// How many shared-document edits have a row: a succeeded edit's row goes, a live or failed one stays.
+private enum DirectEditIntents: StoreQuery {
+    /// Every row of the edit kinds.
+    case live
+
+    /// No parameters.
+    typealias Bindings = NoBindings
+    /// The count.
+    typealias Row = Int64
+
+    /// The SQL.
+    var sql: StaticString { "SELECT count(*) FROM intent WHERE kind LIKE 'sync.sharedDocumentEdit%'" }
+    /// `work`.
+    var module: SchemaModuleID { WorkModule.id }
 }
