@@ -12,8 +12,9 @@ import Foundation
 /// go through the listener and a `GatedSender`, peers (nio, other users' raw requests) talk to tuwunel directly.
 ///
 /// Every deadline, backoff and bounded wait of Fabric's runs on the scenario's manual clocks (`time`): the coordinator,
-/// the intent engine, the share waits and the homeserver clock. Nothing moves them but the test, so a retry or a bound
-/// happens exactly when the test advances to it, however fast the machine runs.
+/// the intent engine, the share waits and the homeserver clock. The listener's delays and long polls run on its
+/// virtual clock (docs/TESTING.md 2, Servers). Nothing moves either but the test, so a retry, a bound or a proxy
+/// delay happens exactly when the test advances to it, however fast the machine runs.
 struct EncryptionScenario: Sendable {
     /// The server.
     let server: ScenarioServer
@@ -37,7 +38,7 @@ struct EncryptionScenario: Sendable {
         policy: any SharingPolicySource = FixedSharingPolicy(.crossSignedOrIdentityless), keys: KeyPublication = .beforeTest,
         _ body: @Sendable (EncryptionScenario) async throws -> Result
     ) async throws -> Result {
-        try await ScenarioServer.with(.standard) { server, proxy in
+        try await ScenarioServer.with(.standard, proxyClock: .virtual) { server, proxy in
             let alice = try await server.registerUser(prefix: "alice")
             let account = try AccountKey("0123456789abcdef0123456789abcdef")
             let homeserver = try HomeserverURL(validating: proxy.url.absoluteString)
