@@ -34,8 +34,8 @@ struct RingMatrixTests {
     /// ends is still delivered 1 ms before its end and withdrawn at it (its lifetime less its age, the age clamped by
     /// its response's window and bounded at 10 s: 70 s of sender skew cut to the bound, 300 s the other way clamped
     /// at zero), re-alerting once per 25 s of awake time meanwhile; an invite while the user's own call is answered is a
-    /// silent call-waiting alert that never re-alerts and ends at its lifetime; a hangup 0.5 s before a re-alert
-    /// deadline leaves nothing re-added; a ring whose banner the user closed is never re-added by its re-alerts, stays
+    /// silent call-waiting alert that never re-alerts and ends at its lifetime; a hangup 1 ms before a re-alert
+    /// deadline, or at it after the re-alert it brought, leaves nothing re-added; a ring whose banner the user closed is never re-added by its re-alerts, stays
     /// dismissed, and its hangup still gives the missed call.
     @Test(arguments: RingEnding.allCases)
     func ringEndsExactlyOnAnswerCancelOrLifetime(_ ending: RingEnding) async throws {
@@ -192,7 +192,9 @@ enum RingEnding: String, Sendable, CaseIterable, CustomTestStringConvertible {
     case fastSendersLifetime
     /// An invite while the user's own call is answered: call waiting, its 30 s lifetime ends it.
     case busy
-    /// The caller hangs up 0.5 s before the first re-alert deadline.
+    /// The caller hangs up 1 ms before the first re-alert deadline.
+    case hangupJustBeforeReAlert
+    /// The caller hangs up at the first re-alert deadline, after the re-alert it brought.
     case hangupAtReAlert
     /// The user closes the ring banner; the caller hangs up 55 s later.
     case bannerClosed
@@ -209,7 +211,7 @@ enum RingEnding: String, Sendable, CaseIterable, CustomTestStringConvertible {
         case .lifetime, .busy: RingInvite(lifetime: 30_000, age: 1_000, window: .seconds(10))
         case .slowSendersLifetime: RingInvite(lifetime: 62_000, age: 71_000, window: .seconds(15))
         case .fastSendersLifetime: RingInvite(lifetime: 62_000, age: -299_000, window: .seconds(15))
-        case .hangupAtReAlert, .bannerClosed: RingInvite(lifetime: 90_000, age: 1_000, window: .seconds(10))
+        case .hangupJustBeforeReAlert, .hangupAtReAlert, .bannerClosed: RingInvite(lifetime: 90_000, age: 1_000, window: .seconds(10))
         }
     }
 
@@ -245,8 +247,8 @@ enum RingEnding: String, Sendable, CaseIterable, CustomTestStringConvertible {
             try await rig.advance(by: RingMatrixTests.start.duration(to: end) - .milliseconds(1))
             before = try rig.fixture.center.state().isDelivered(identifier)
             try await rig.advance(by: .milliseconds(1))
-        case .hangupAtReAlert:
-            try await rig.advance(by: LedgerDeadlines.reAlertInterval - .milliseconds(500))
+        case .hangupJustBeforeReAlert, .hangupAtReAlert:
+            try await rig.advance(by: LedgerDeadlines.reAlertInterval - (self == .hangupAtReAlert ? .zero : .milliseconds(1)))
             before = try rig.fixture.center.state().isDelivered(identifier)
             try await rig.sync(room, [.hangup("$hangup", from: RingMatrixTests.bob, call: "c1")])
         case .bannerClosed:
@@ -296,9 +298,13 @@ enum RingEnding: String, Sendable, CaseIterable, CustomTestStringConvertible {
                 first: RingAdd(category: .callWaiting, sound: NotificationSound.none), endsAfter: .seconds(29), deliveredBeforeTheEnd: true,
                 deliveredAfterTheEnd: false, outcome: .expired, ringAdds: 1, addsAfterTheEnd: 0, missedCalls: [NotificationSound.none], rowState: .withdrawn,
                 sleepersLeft: 0)
-        case .hangupAtReAlert:
+        case .hangupJustBeforeReAlert:
             return RingObservation(
                 first: ring, endsAfter: .seconds(89), deliveredBeforeTheEnd: true, deliveredAfterTheEnd: false, outcome: .callerEnded, ringAdds: 1,
+                addsAfterTheEnd: 0, missedCalls: [NotificationSound.none], rowState: .withdrawn, sleepersLeft: 0)
+        case .hangupAtReAlert:
+            return RingObservation(
+                first: ring, endsAfter: .seconds(89), deliveredBeforeTheEnd: true, deliveredAfterTheEnd: false, outcome: .callerEnded, ringAdds: 2,
                 addsAfterTheEnd: 0, missedCalls: [NotificationSound.none], rowState: .withdrawn, sleepersLeft: 0)
         case .bannerClosed:
             return RingObservation(

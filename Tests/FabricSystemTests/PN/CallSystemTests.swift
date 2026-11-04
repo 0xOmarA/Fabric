@@ -141,7 +141,8 @@ struct CallSystemTests {
 
     /// PN-S20: invites with `version` `"1"`, `1` (a number) and a v0 invite without `party_id` each ring once and their
     /// hangups leave one missed call each; a MatrixRTC notify event (`m.rtc.notification`, and the unstable
-    /// `org.matrix.msc4075.rtc.notification`) never rings.
+    /// `org.matrix.msc4075.rtc.notification`) mentioning the room, which the push rules notify, never rings and is one
+    /// `unsupportedCall` notification each (PN 1.9, "Not v1.19").
     @Test func callVersionVariantsAndUnstableNotifyTypes() async throws {
         try await HostRig.with(named: "ring-variants") { rig in
             // Arrange
@@ -169,6 +170,7 @@ struct CallSystemTests {
             #expect(Set(state.adds.filter { $0.kind == .ring }.map(\.request.identifier)).count == 3)
             #expect(state.adds.filter { $0.kind == .missedCall }.count == 3)
             #expect(state.delivered.filter { $0.request.category == .ring }.isEmpty)
+            #expect(state.adds.filter { $0.request.category == .unsupportedCall }.count == 2)
         }
     }
 }
