@@ -14,21 +14,24 @@ struct KeyImportCensusTests {
     /// The sessions held.
     private static let sessions = CensusName("e2ee.importSessions")
 
-    /// 680 sessions in two pieces: the first chunk holds all 680 (the second piece's sessions come only at the file's
-    /// end), merges 500 and carries 180; once the import finished both meters read zero, with no imbalance.
+    /// Seven sessions in two pieces of just over half the file each, merged four per transaction: the first piece holds
+    /// fewer than four, so the first chunk reads on and holds all seven (the second piece's sessions come only at the
+    /// file's end), merges four and carries three; once the import finished both meters read zero, with no imbalance.
+    /// `BatchLimitTests` pins the production limits.
     @Test func finishedImportReleasesTheBytesAndSessionsItHeld() async throws {
         // Arrange
         let harness = try await ImportHarness.create()
-        _ = try harness.writeExport(sessions: 680)
+        let written = try harness.writeExport(sessions: 7)
         let census = ResourceCensus.standalone()
-        let jobs = try harness.jobs(census: census)
+        let jobs = try harness.jobs(limits: KeyImportLimits(sessionsPerChunk: 4, pieceBytes: Int(written.bytes / 2) + 1), census: census)
 
         // Act
         _ = harness.submit()
         try await harness.drain(jobs)
 
         // Assert
-        #expect(census.heldBytes(Self.sessions).reading == HeldReading(current: 0, peak: 680, imbalances: 0))
+        #expect(census.heldBytes(Self.sessions).reading == HeldReading(current: 0, peak: 7, imbalances: 0))
+        #expect(harness.merges.all == [4, 3])
         #expect(census.heldBytes(Self.reader).current == 0)
         #expect(census.heldBytes(Self.reader).peak > 0)
         #expect(census.heldBytes(Self.reader).reading.imbalances == 0)
@@ -39,9 +42,9 @@ struct KeyImportCensusTests {
     @Test func failedImportReleasesWhatItsFirstPassHeld() async throws {
         // Arrange
         let harness = try await ImportHarness.create()
-        _ = try harness.writeExport(sessions: 300)
+        let written = try harness.writeExport(sessions: 5)
         let census = ResourceCensus.standalone()
-        let jobs = try harness.jobs(census: census)
+        let jobs = try harness.jobs(limits: ImportHarness.smallLimits(for: written), census: census)
 
         // Act
         _ = harness.submit(passphrase: "not the passphrase")

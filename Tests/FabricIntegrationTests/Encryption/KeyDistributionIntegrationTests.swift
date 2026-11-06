@@ -5,6 +5,7 @@ import FabricJSON
 import FabricStore
 import FabricTestHarness
 import FabricTestScratchTesting
+import FabricTestTime
 import Foundation
 import Testing
 
@@ -13,10 +14,12 @@ import Testing
 /// fault proxy in front of Fabric fails, holds and observes those requests.
 @Suite(.scratchDirectory)
 struct KeyDistributionIntegrationTests {
-    /// The proxy answers the first three `PUT /sendToDevice/m.room.encrypted` with 500: the room event's `PUT`
-    /// is issued only after the fourth succeeded, with the same transaction ID throughout, and nio decrypts the
-    /// message with the key it received. Level L1 (tuwunel, nio).
-    @Test(.timeLimit(.minutes(3)))
+    /// The proxy answers the first three `PUT /sendToDevice/m.room.encrypted` with 500: after each the engine's next
+    /// deadline is that share's retry, exactly 2 s, 4 s and 8 s away (backbone 4.6, `mustSucceed`, no jitter), and
+    /// nothing else sleeps; the share goes out again only when the clock reaches it. The room event's `PUT` is issued
+    /// only after the fourth share succeeded, with the same transaction ID throughout, no timer is left once the send
+    /// is done, and nio decrypts the message with the key it received. Level L1 (tuwunel, nio).
+    @Test
     func roomEventFollowsSuccessfulToDevicePut() async throws {
         try await EncryptionScenario.with { scenario in
             // Arrange
@@ -32,8 +35,17 @@ struct KeyDistributionIntegrationTests {
                 times: 3)
 
             // Act
-            let sent = try await scenario.device.withEngine { engine in
-                try await SendDriver(device: scenario.device, engine: engine).send(try .text("after the keys"), to: room).sent()
+            let retried = try await scenario.device.withEngine { engine in
+                let sending = SendDriver(device: scenario.device, engine: engine).start(try .text("after the keys"), to: room)
+                var retries: [[SleeperInfo]] = []
+                for attempt in 1...3 {
+                    await scenario.sender.untilRequests(.sendToDevice, atLeast: attempt)
+                    try await scenario.settle()
+                    let sleepers = scenario.time.sleepers
+                    retries.append(sleepers)
+                    await scenario.time.advance(by: try #require(scenario.time.nextDeadline).after)
+                }
+                return RetriedSend(sent: try await sending.value.sent(), retries: retries, sleepersAfter: scenario.time.sleeperCount)
             }
             try await nio.syncOnce()
             let received = try await nio.waitForMessage(body: "after the keys")
@@ -42,13 +54,16 @@ struct KeyDistributionIntegrationTests {
             await nio.stop()
             let shares = try await scenario.puts(containing: "/sendToDevice/m.room.encrypted/")
             let events = try await scenario.puts(containing: "/send/m.room.encrypted/")
+            #expect(retried.retries.map { $0.map(\.label) } == Array(repeating: ["work.intent.retryTimer"], count: 3))
+            #expect(retried.retries.map { $0.map(\.deadline) } == [[.seconds(2)], [.seconds(6)], [.seconds(14)]])
+            #expect(retried.sleepersAfter == 0)
             #expect(shares.map(\.status) == [500, 500, 500, 200])
             #expect(Set(shares.map(\.path)).count == 1)
             #expect(events.count == 1)
             #expect((events.first?.index ?? 0) > (shares.last?.index ?? Int.max))
-            #expect(sent.outcome == .allDevices)
+            #expect(retried.sent.outcome == .allDevices)
             #expect(try received.data.decode(Bool.self, at: "decrypted"))
-            #expect(try received.data.decode(String.self, at: "event_id") == sent.event.rawValue)
+            #expect(try received.data.decode(String.self, at: "event_id") == retried.sent.event.rawValue)
         }
     }
 
@@ -56,7 +71,7 @@ struct KeyDistributionIntegrationTests {
     /// stopped before it reaches the proxy). The next owner sends the share with the frozen transaction ID and
     /// bytes, the send continues with the session prepared before the kill, and nio decrypts the message.
     /// Level L1 (tuwunel, nio).
-    @Test(.timeLimit(.minutes(3)))
+    @Test
     func killAfterRoomKeyEncryptionDeliversDecryptable() async throws {
         try await EncryptionScenario.with { scenario in
             // Arrange
@@ -103,7 +118,7 @@ struct KeyDistributionIntegrationTests {
     /// and the held message's `encrypt` is refused and prepared again onto that same new session. Both events use
     /// it, carol's device has no share of it, and nio (bob) decrypts both (attack R1-IC-06). Level L1 (tuwunel,
     /// nio).
-    @Test(.timeLimit(.minutes(3)))
+    @Test
     func callEventAndMessageInOneRoomBothDecrypt() async throws {
         try await EncryptionScenario.with { scenario in
             // Arrange
@@ -159,6 +174,16 @@ struct KeyDistributionIntegrationTests {
             #expect(try receivedCall.data.decode(Bool.self, at: "decrypted"))
         }
     }
+}
+
+/// A send whose key share failed three times, with the sleepers seen after each failure.
+private struct RetriedSend: Sendable {
+    /// The event that went out.
+    let sent: SentEvent
+    /// The parked sleepers after each failed share, before the clock moved.
+    let retries: [[SleeperInfo]]
+    /// The sleepers left once the send was done.
+    let sleepersAfter: Int
 }
 
 /// What the two lanes of `callEventAndMessageInOneRoomBothDecrypt` did.

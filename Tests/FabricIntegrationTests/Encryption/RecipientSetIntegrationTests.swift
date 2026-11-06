@@ -15,7 +15,7 @@ struct RecipientSetIntegrationTests {
     /// Bob's list was queried for the first message; bob then logs in a second device, and no sync tells Fabric.
     /// Eight days of homeserver time later (the list's validation moved back), the next message re-queries bob
     /// before sharing, so the second device receives the key and decrypts the message. Level L1 (tuwunel, nio).
-    @Test(.timeLimit(.minutes(3)))
+    @Test
     func staleDeviceListRevalidatedBeforeShare() async throws {
         try await EncryptionScenario.with { scenario in
             // Arrange
@@ -54,7 +54,7 @@ struct RecipientSetIntegrationTests {
     /// Fabric creates an encrypted DM with bob invited and sends its first message at once, before bob joins: the
     /// invitee is a recipient (history visibility `shared`), bob's device gets the key, and after joining nio
     /// decrypts the message from the room's history. Level L1 (tuwunel, nio).
-    @Test(.timeLimit(.minutes(3)))
+    @Test
     func dmMessageSentImmediatelyAfterCreateIncludesInvitee() async throws {
         try await EncryptionScenario.with { scenario in
             // Arrange
