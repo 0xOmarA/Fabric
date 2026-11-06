@@ -48,7 +48,8 @@ package struct AgentAccessParts: Sendable {
     /// Parts from their values.
     package init(
         catalog: [AccessCatalogEntry], listener: any MCPListener, accounts: ProcessAccess, accessRegistry: AgentAccessRegistry,
-        devicePreferences: DevicePreferences, agentStore: AgentStatusStore, grantAnchor: any GrantAnchorReading, notices: any AgentAccessNotices, demand: any AccessDemandSink, signals: any ProcessSignals,
+        devicePreferences: DevicePreferences, agentStore: AgentStatusStore, grantAnchor: any GrantAnchorReading, notices: any AgentAccessNotices,
+        demand: any AccessDemandSink, signals: any ProcessSignals,
         clock: TimeSource, activity: any ActivityAssertions, build: BuildStamp, kinds: RegisteredKinds, rates: RateLimitMode
     ) {
         self.catalog = catalog
