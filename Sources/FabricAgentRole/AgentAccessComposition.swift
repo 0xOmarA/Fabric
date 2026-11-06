@@ -45,7 +45,8 @@ enum AgentAccessComposition {
             await AccountPrivacy.level(of: account, in: accounts)
         }
         let parts = AgentAccessParts(
-            catalog: AccessCatalog.productionEntries, listener: listener, accounts: accounts, accessRegistry: registry, agentStore: process.agentStore,
+            catalog: AccessCatalog.productionEntries, listener: listener, accounts: accounts, accessRegistry: registry,
+            devicePreferences: process.preferences, agentStore: process.agentStore,
             grantAnchor: KeychainGrantAnchor(backend: SystemKeychain(), item: options.namespace.grantAnchorItem), notices: notices,
             demand: LifecycleDemandSink(events: events), signals: process.signals, clock: options.time, activity: ProcessActivityAssertions(),
             build: process.builds.running, kinds: kinds, rates: .standard)

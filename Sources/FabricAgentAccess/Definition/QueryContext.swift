@@ -1,8 +1,10 @@
 package import FabricCore
 package import FabricMCP
+package import FabricRuntime
 package import FabricSync
 package import FabricStore
 package import FabricWork
+internal import os
 
 /// Handed to query bodies (agent access 5.4). Every member reads; nothing here submits a command another person could
 /// see. The framework builds it after the dispatcher's checks, so a body sees only the account and rooms those checks
@@ -10,6 +12,9 @@ package import FabricWork
 package struct QueryContext: Sendable {
     /// The approved client making the call.
     package let client: ApprovedClient
+    /// Read-only device preferences of this Mac (`registry.sqlite`'s `device_preference`), by typed key, only for keys
+    /// conforming to `AgentReadablePreference` (agent access 5.4, 6.0).
+    package let device: DeviceReads
     /// The grant of the account the dispatcher resolved, when the tool names one or the client has one account.
     private let resolved: AccountReads?
     /// Every granted account the call covers.
@@ -35,10 +40,11 @@ package struct QueryContext: Sendable {
 
     /// A context; only the dispatcher builds one.
     init(
-        client: ApprovedClient, resolved: AccountReads?, accounts: [AccountReads], gatedRooms: [FieldName: GatedRoom],
+        client: ApprovedClient, device: DeviceReads, resolved: AccountReads?, accounts: [AccountReads], gatedRooms: [FieldName: GatedRoom],
         budget: ResultBudget, progress: CallProgress, local: LocalCommands, raised: RaisedCommands?, keys: any AccessKeySource
     ) {
         self.client = client
+        self.device = device
         self.resolved = resolved
         self.accounts = accounts
         self.gatedRooms = gatedRooms
@@ -58,7 +64,7 @@ package struct QueryContext: Sendable {
     /// The same context for a command body: `raised` absent, since a plan is checked as a plan.
     var withoutRaised: QueryContext {
         QueryContext(
-            client: client, resolved: resolved, accounts: accounts, gatedRooms: gatedRooms, budget: budget, progress: progress, local: local,
+            client: client, device: device, resolved: resolved, accounts: accounts, gatedRooms: gatedRooms, budget: budget, progress: progress, local: local,
             raised: nil, keys: keys)
     }
 
@@ -138,6 +144,48 @@ package protocol AccountReadSource: Sendable {
     func scope(under grant: AccessGrant) async throws(ToolError) -> AccountReadScope
     /// The room `reference` names when `grant` shows it and the account's membership is one of `memberships`.
     func visibleRoom(_ reference: ConversationRef, in memberships: Set<OwnMembership>, under grant: AccessGrant) async throws(ToolError) -> VisibleRoom
+}
+
+/// This Mac's device preferences as a body reads them (agent access 5.4, 6.0): by typed key, and only for keys
+/// conforming to `AgentReadablePreference`, an explicit list, so a body cannot read a value nobody chose to show an
+/// agent. These are this Mac's settings, not account data, and name no room, so no grant filters them. Preferences that
+/// cannot be read are an `internal_fault`, since no account is unavailable.
+///
+/// ```swift
+/// let delivery = try await context.device.value(BackgroundDeliveryPreference.self)
+/// ```
+package struct DeviceReads: Sendable {
+    /// Where the preferences are read.
+    private let source: any DevicePreferenceSource
+
+    /// Reads from `source`.
+    package init(source: any DevicePreferenceSource) {
+        self.source = source
+    }
+
+    /// The current value of `key`.
+    package func value<Key: AgentReadablePreference>(_ key: Key.Type) async throws(ToolError) -> Key.Reading {
+        do {
+            return try await Key.reading(from: try await source.preferences())
+        } catch {
+            Log.agentAccess.error("this Mac's device preferences could not be read: \(String(describing: error), privacy: .public)")
+            throw .internalFault(FaultReference.logged("this Mac's device preferences could not be read"))
+        }
+    }
+}
+
+/// Where `DeviceReads` reads (agent access 6.0): the process's `DevicePreferences` in every composition.
+package protocol DevicePreferenceSource: Sendable {
+    /// The open device preferences.
+    func preferences() async throws(StoreFailure) -> DevicePreferences
+}
+
+/// The process's open preferences are their own source.
+extension DevicePreferences: DevicePreferenceSource {
+    /// This actor.
+    package nonisolated func preferences() async throws(StoreFailure) -> DevicePreferences {
+        self
+    }
 }
 
 /// A conversation a room gate resolved through the grant's resolver (4.10) and checked, with the capabilities read

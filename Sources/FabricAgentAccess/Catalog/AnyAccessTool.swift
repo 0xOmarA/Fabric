@@ -212,6 +212,8 @@ struct CallServices: Sendable {
     let confirmations: ConfirmationLedger
     /// Step 11's services (7.7).
     let files: FileServices
+    /// This Mac's device preferences, for `QueryContext.device` (5.4).
+    let device: DeviceReads
 }
 
 /// The grants a tool is offered on (agent access 5.6).

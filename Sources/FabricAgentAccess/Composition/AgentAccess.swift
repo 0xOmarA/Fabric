@@ -21,6 +21,8 @@ package struct AgentAccessParts: Sendable {
     package let accounts: ProcessAccess
     /// The registry's `agent_access` module (grants, clients, control requests), read only.
     package let accessRegistry: AgentAccessRegistry
+    /// This Mac's device preferences in `registry.sqlite`, read only: what `QueryContext.device` reads (5.4).
+    package let devicePreferences: DevicePreferences
     /// `agent.sqlite`: requests, steps, operations, quotas, activity and the catalog summary (the agent is its only
     /// writer).
     package let agentStore: AgentStatusStore
@@ -45,14 +47,15 @@ package struct AgentAccessParts: Sendable {
 
     /// Parts from their values.
     package init(
-        catalog: [AccessCatalogEntry], listener: any MCPListener, accounts: ProcessAccess, accessRegistry: AgentAccessRegistry, agentStore: AgentStatusStore,
-        grantAnchor: any GrantAnchorReading, notices: any AgentAccessNotices, demand: any AccessDemandSink, signals: any ProcessSignals,
+        catalog: [AccessCatalogEntry], listener: any MCPListener, accounts: ProcessAccess, accessRegistry: AgentAccessRegistry,
+        devicePreferences: DevicePreferences, agentStore: AgentStatusStore, grantAnchor: any GrantAnchorReading, notices: any AgentAccessNotices, demand: any AccessDemandSink, signals: any ProcessSignals,
         clock: TimeSource, activity: any ActivityAssertions, build: BuildStamp, kinds: RegisteredKinds, rates: RateLimitMode
     ) {
         self.catalog = catalog
         self.listener = listener
         self.accounts = accounts
         self.accessRegistry = accessRegistry
+        self.devicePreferences = devicePreferences
         self.agentStore = agentStore
         self.grantAnchor = grantAnchor
         self.notices = notices
@@ -119,7 +122,7 @@ package enum AgentAccess {
         let server = AccessServer(
             catalog: catalog, grants: directory, facts: sources, limiter: limiter, info: ServerInfo(name: "fabric", title: "Fabric", version: Self.version),
             commands: gateway, activity: parts.activity, demand: demand, confirmations: ConfirmationLedger(epoch: AgentStartEpoch(time: time), time: time),
-            files: files, records: records, events: events)
+            files: files, records: records, events: events, device: DeviceReads(source: parts.devicePreferences))
         let approvals = ApprovalEventRecorder(
             store: parts.agentStore,
             serverTime: { account in

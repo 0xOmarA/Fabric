@@ -492,21 +492,31 @@ struct CommandWorld {
         server(catalog, grants: FixedGrants(standings: standings), facts: facts, confirmations: confirmations, files: files)
     }
 
-    /// A server as above over `grants`, reading events through `events` (a hub over an empty journal when `nil`).
+    /// A server as above over `grants`, reading events through `events` (a hub over an empty journal when `nil`) and
+    /// device preferences from `device` (none open when `nil`).
     func server(
         _ catalog: AccessCatalog, grants: any GrantDirectory, facts: FixedFacts, confirmations: ConfirmationLedger? = nil, files: FileServices? = nil,
-        events: EventHub? = nil
+        events: EventHub? = nil, device: DeviceReads? = nil
     ) -> AccessServer {
         AccessServer(
             catalog: catalog, grants: grants, facts: TracingFacts(facts: facts, trace: trace), limiter: limiter,
             info: ServerInfo(name: "fabric", title: "Fabric", version: "test"), commands: gateway, activity: RecordingActivity(trace: trace),
             demand: demand, confirmations: confirmations ?? self.confirmations, files: files ?? self.files.services,
-            records: AccessRecords(unapproved: unapproved, activity: calls), events: events ?? hub(catalog, journal: MemoryJournal()))
+            records: AccessRecords(unapproved: unapproved, activity: calls), events: events ?? hub(catalog, journal: MemoryJournal()),
+            device: device ?? DeviceReads(source: NoDevicePreferences()))
     }
 
     /// Stops the demand's tasks.
     func finish() async {
         await demand.stop()
+    }
+}
+
+/// No device preferences are open: a body that reads one meets the store's failure.
+struct NoDevicePreferences: DevicePreferenceSource {
+    /// Always fails, as an unreadable `registry.sqlite` does.
+    func preferences() async throws(StoreFailure) -> DevicePreferences {
+        throw .io(code: 14)
     }
 }
 

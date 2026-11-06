@@ -389,7 +389,7 @@ enum CallPipeline {
         let raisedCommands: RaisedCommands? =
             if let submitter, let raise = raises.first { RaisedCommands(submitter: submitter, actionClass: raise.actionClass) } else { nil }
         let context = QueryContext(
-            client: invocation.client, resolved: accounts.resolved.map { AccountReads(grant: $0, source: invocation.services.gateway.reads) },
+            client: invocation.client, device: invocation.services.device, resolved: accounts.resolved.map { AccountReads(grant: $0, source: invocation.services.gateway.reads) },
             accounts: accounts.grants.map { AccountReads(grant: $0, source: invocation.services.gateway.reads) }, gatedRooms: rooms, budget: .full,
             progress: CallProgress(reporter: invocation.progress), local: LocalCommands(submitter: submitter), raised: raisedCommands,
             keys: invocation.services.gateway.keys)

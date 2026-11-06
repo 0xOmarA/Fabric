@@ -10,8 +10,8 @@ internal import FabricWork
 /// gate facts, the rate limiter and the command gateway. It looks a connection's grants up from its measured principal
 /// at every request, so a revocation reaches the next request without the protocol layer knowing grants exist. Steps 1
 /// to 5 run here; steps 6 to 15 in the tool's typed pipeline (`CallPipeline`), which reads the facts that choose the
-/// offered accounts only at step 8. No composition builds one
-/// yet: only the framework tests do, until `AgentAccess.compose` lands in W12.7e (CR-W12-102 (4)).
+/// offered accounts only at step 8. Only `AgentAccess.compose` and the framework
+/// tests build one.
 package actor AccessServer: MCPHandler {
     /// The most requests in flight per connection, waits not counted (12.2).
     package static let maximumInFlightPerConnection = 8
@@ -42,11 +42,12 @@ package actor AccessServer: MCPHandler {
     /// A server; `activity` holds the process awake for each call (`AssertedWork.agentAccessCall`, never during a wait),
     /// `demand` learns the accounts each call is for (2.4) and `confirmations` holds this agent start's epoch and used
     /// set (4.7), `files` serves step 11 (7.7), and `records` holds step 2's unapproved bucket and request recording and
-    /// step 16's activity recorder (4.4, 11), and `events` the hub the waits and push routes read (8.4 to 8.6).
+    /// step 16's activity recorder (4.4, 11), `events` the hub the waits and push routes read (8.4 to 8.6), and
+    /// `device` this Mac's preferences a body may read (5.4).
     package init(
         catalog: AccessCatalog, grants: any GrantDirectory, facts: any AccountFactsSource, limiter: AccessRateLimiter, info: ServerInfo,
         commands: CommandGateway, activity: any ActivityAssertions, demand: AccessDemand, confirmations: ConfirmationLedger, files: FileServices,
-        records: AccessRecords, events: EventHub
+        records: AccessRecords, events: EventHub, device: DeviceReads
     ) {
         self.records = records
         self.events = events
@@ -56,7 +57,8 @@ package actor AccessServer: MCPHandler {
         self.limiter = limiter
         self.info = info
         services = CallServices(
-            gateway: commands, activity: activity, reporters: catalog.reporters, demand: demand, confirmations: confirmations, files: files)
+            gateway: commands, activity: activity, reporters: catalog.reporters, demand: demand, confirmations: confirmations, files: files,
+            device: device)
     }
 
     /// Server info and the constant instructions.
