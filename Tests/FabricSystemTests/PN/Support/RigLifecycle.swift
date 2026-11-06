@@ -14,7 +14,8 @@ import Testing
 enum LogoutCase: String, Sendable, CaseIterable, CustomTestStringConvertible {
     /// A logout and its wipe, with no network until the wipe is done.
     case wipe
-    /// The same logout, its agent killed between the notifications' removal and the directory's deletion.
+    /// The same logout, its agent's crash world halted between the notifications' removal and the directory's deletion
+    /// (every later point of the world fails, as the process's death would leave it), then severed: a kill there.
     case wipeKilledBeforeDeletion
     /// A soft logout that keeps everything.
     case softLoggedOut
@@ -76,7 +77,7 @@ enum LogoutCase: String, Sendable, CaseIterable, CustomTestStringConvertible {
             rig.server.answerAlways(Self.serverLogout, with: .fault(.notConnected))
             let addsBefore = try rig.center.adds().count
             try await catchUp.owner.command("logout", ["account": .string(key.rawValue)])
-            try await catchUp.settlePresented()
+            try await Self.passOffline(catchUp)
             let wiped = !RigFiles.accountDirectoryExists(key, in: rig)
             try await catchUp.bob.send(text: "after-wipe-s41", in: room)
             try await Self.finishJournal(catchUp, through: catchUp.owner, after: outage)
@@ -86,18 +87,17 @@ enum LogoutCase: String, Sendable, CaseIterable, CustomTestStringConvertible {
             let outage = RigOutage.begin(catchUp)
             rig.server.answerAlways(Self.serverLogout, with: .fault(.notConnected))
             let addsBefore = try rig.center.adds().count
-            let pause = CrashPause()
-            catchUp.owner.scope.arm(CrashScopeRule(name: "notify.afterNotificationWipeBeforeDelete", match: .every, action: .pause(pause)))
+            catchUp.owner.scope.arm(CrashScopeRule(name: "notify.afterNotificationWipeBeforeDelete", match: .every, action: .halt))
             try await catchUp.owner.command("logout", ["account": .string(key.rawValue)])
-            _ = await pause.arrival()
+            try await Self.passOffline(catchUp)
+            let halted = Self.haltedAtTheWipe(catchUp.owner.scope.life)
             catchUp.owner.sever()
-            pause.release()
             try await catchUp.owner.bringToEnd(.leave)
-            let directoryKept = RigFiles.accountDirectoryExists(key, in: rig)
+            let directoryKept = halted && RigFiles.accountDirectoryExists(key, in: rig)
             let lost = try #require(posted.allAdds.first)
             try SharedNotificationCenter(file: RigFiles.center(of: rig)).append(.add(lost.request, build: lost.build, presenter: Self.platform))
             let resumed = try await rig.launch(.agent)
-            try await catchUp.settlePresented()
+            try await Self.passOffline(catchUp)
             let wiped = !RigFiles.accountDirectoryExists(key, in: rig)
             try await catchUp.bob.send(text: "after-wipe-s41", in: room)
             try await Self.finishJournal(catchUp, through: resumed, after: outage)
@@ -123,6 +123,22 @@ enum LogoutCase: String, Sendable, CaseIterable, CustomTestStringConvertible {
             }
             return try LogoutOutcome(softLogout: catchUp, posted: posted, addsBefore: addsBefore, sessionEnded: ended, ends: ends)
         }
+    }
+
+    /// Lets the offline time pass: the clocks move by `RetryProfile.mustSucceed`'s cap, the longest backoff any of the
+    /// owner's failing requests waits before its next attempt (its jitter only shortens it), so every step the logout
+    /// can take without the network is taken, and the rig settles past the reconciler's coalescing.
+    private static func passOffline(_ catchUp: CatchUpRig) async throws {
+        try await catchUp.rig.time.advance(by: RetryProfile.mustSucceed.cap)
+        try await catchUp.settlePresented()
+    }
+
+    /// Whether `life` is the crash world's death at the logout wipe's own point.
+    private static func haltedAtTheWipe(_ life: CrashWorldLife) -> Bool {
+        guard case .halted(let boundary) = life else {
+            return false
+        }
+        return boundary.point.name == "notify.afterNotificationWipeBeforeDelete"
     }
 
     /// Stops `host` as `SIGTERM` stops an agent and moves the clocks by the agent's stop bound

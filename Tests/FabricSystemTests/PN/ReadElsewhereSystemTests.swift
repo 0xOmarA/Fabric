@@ -15,7 +15,7 @@ import Testing
 /// other device (`CatchUpRig`) are in-process peers of the rig's server, the other device's receipts and marks are
 /// "read elsewhere", bob's redactions and edits are his events, and every read of the one shared center, the store or
 /// the server follows a settle, so it sees the members' final word with no wall-clock wait. A time without network is
-/// the account's `/sync`s held at the server (`RigNight`), or every request of the account failing as unconnected
+/// the account's `/sync`s held at the server (`RigNight`), or every request of the account timing out
 /// (`RigOutage`) where its writes must wait too.
 @Suite(.scratchDirectory)
 struct ReadElsewhereSystemTests {
@@ -188,7 +188,7 @@ struct ReadElsewhereSystemTests {
     }
 
     /// PN-S30: three rooms, each marked unread by the other device, are shown and read in the app while every request
-    /// of the account fails unconnected (the receipt gate sees each room's newest row visible to an attentive user, and
+    /// of the account times out (the receipt gate sees each room's newest row visible to an attentive user, and
     /// the app reports a receipt for each); the app quits, the agent owns, and the network comes back with only the
     /// agent running: the agent sends the three receipts, which the server holds for the newest message of each room,
     /// and the three marked-unread flags are cleared in the store and on the server (PN 1.11.3: opening a room resets
@@ -409,23 +409,32 @@ enum RigEncryptedRoom {
     }
 }
 
-/// A time the account has no network at all (PN-S30): every request of the account's owners fails unconnected at the
-/// server, writes included, until the outage ends; requests already parked there (the long poll) fail at once.
+/// A time the account has no network at all (PN-S30), as a black-holed network looks to a client: every request of the
+/// account's owners times out at the server (`ServerFault.timedOut`), writes included, until the outage ends; requests
+/// already parked there (the long poll) time out at once. A `notConnected` answer is not used: a member meets it with
+/// a wait for a network path change that only the platform ends, so the rig would never settle.
 struct RigOutage: Sendable {
     /// The account.
     let catchUp: CatchUpRig
 
-    /// The patterns of every request the account's owners make.
+    /// The patterns of every request the account's owners make: a member's requests reach the rig's server through
+    /// its HTTP transport with the account's token (`ServerCaller.bearer`), an in-process sender's under the account's
+    /// key (`ServerCaller.account`).
     private var patterns: [RequestPattern] {
-        let caller = CallerPattern.only(.account(catchUp.account.key))
-        return [FabricAPI.HTTPMethod.get, .post, .put, .delete].map { RequestPattern($0, pathPrefix: "/_matrix/", caller: caller) }
+        var patterns: [RequestPattern] = []
+        for caller in [CallerPattern.only(.account(catchUp.account.key)), .only(.bearer(catchUp.account.user.accessToken))] {
+            for method in [FabricAPI.HTTPMethod.get, .post, .put, .delete] {
+                patterns.append(RequestPattern(method, pathPrefix: "/_matrix/", caller: caller))
+            }
+        }
+        return patterns
     }
 
     /// Takes the network away and settles the rig.
     static func begin(_ catchUp: CatchUpRig) -> RigOutage {
         let outage = RigOutage(catchUp: catchUp)
         for pattern in outage.patterns {
-            catchUp.rig.server.answerAlways(pattern, with: .fault(.notConnected))
+            catchUp.rig.server.answerAlways(pattern, with: .fault(.timedOut))
         }
         return outage
     }
