@@ -55,7 +55,8 @@ struct ThreadComposerCompositionTests {
         // Arrange
         let open = try await Self.launch()
         let room = open.rooms[0]
-        open.session.show(room, anchor: .liveEnd, thread: .thread(root: Self.root))
+        let session = open.session
+        await open.scene.settled { session.show(room, anchor: .liveEnd, thread: .thread(root: Self.root)) }
 
         // Act
         await open.sendInComposer("see you there")
@@ -78,7 +79,8 @@ struct ThreadComposerCompositionTests {
         let url = try await Self.threadActivation(of: Self.reply, root: Self.root, in: room, open: open)
 
         // Act
-        await open.composition.queue.open(urls: [url.text])
+        let queue = open.composition.queue
+        await open.scene.settled { await queue.open(urls: [url.text]) }
         await open.scene.settle { open.session.shownThread == .thread(root: Self.root) }
         await open.sendInComposer("on my way")
         let sent = await Self.outgoing(in: open, room: room) { $0.content["body"] == "on my way" }

@@ -49,7 +49,7 @@ struct MemberLoadingCompositionTests {
         // Arrange
         let open = try await Self.launch()
         await open.waitUntilOwned()
-        open.session.open(Self.room, origin: .keyboard)
+        await open.openRoom(Self.room)
         let before = try await Self.coverage(in: open)
 
         // Act
@@ -85,7 +85,7 @@ struct MemberLoadingCompositionTests {
         // Arrange
         let open = try await Self.launch()
         await open.waitUntilOwned()
-        open.session.open(Self.room, origin: .keyboard)
+        await open.openRoom(Self.room)
         guard case .room(_, _, let composer) = open.session.shown else {
             Issue.record("the room is not shown")
             await open.close()
@@ -94,7 +94,7 @@ struct MemberLoadingCompositionTests {
 
         // Act
         composer.textView.insertText("@Da", replacementRange: NSRange(location: NSNotFound, length: 0))
-        await composer.autocompleteSettled()
+        await open.scene.settled { await composer.autocompleteSettled() }
         let end = try await Self.loadingEnd(in: open)
         let dave = try await open.scene.read(open.account.key) { snapshot throws(StoreFailure) in
             try snapshot.query(MemberRowProbe.membership, FabricStore.Parameters(Self.room.rawValue, "@dave:fabric.test")).first

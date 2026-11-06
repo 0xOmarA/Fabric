@@ -21,7 +21,7 @@ struct ComposingCommandsTests {
     @Test func firstKeystrokeInTheComposerRecordsTheRoomsTypingState() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
-        open.session.open(open.rooms[0], origin: .keyboard)
+        await open.openRoom(open.rooms[0])
         guard case .room(_, _, let composer) = open.session.shown else {
             Issue.record("the room is not shown")
             return
@@ -47,7 +47,7 @@ struct ComposingCommandsTests {
     @Test func sendRightAfterTheFirstKeystrokeRecordsTheRoomsTypingStateAsStopped() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
-        open.session.open(open.rooms[0], origin: .keyboard)
+        await open.openRoom(open.rooms[0])
         guard case .room(_, _, let composer) = open.session.shown else {
             Issue.record("the room is not shown")
             return
@@ -59,7 +59,7 @@ struct ComposingCommandsTests {
         // Act
         composer.textView.doCommand(by: #selector(NSResponder.insertNewline(_:)))
         let state = try await open.scene.waitForTypingState(.stopped, of: room, account: account, feed: open.session.surface.feed)
-        await composer.sendsSettled()
+        await open.scene.settled { await composer.sendsSettled() }
         await open.close()
 
         // Assert
@@ -95,21 +95,19 @@ extension AppScene {
         return newest
     }
 
-    /// Waits until `account`'s store holds `expected` as the typing state of `room`, reading again at every commit
-    /// `feed` carries; the suite's time limit bounds the wait.
+    /// Waits through the scene until `account`'s store holds `expected` as the typing state of `room`, read now, at
+    /// every commit `feed` carries and at rest (`committed(feed:_:)`): a state that never comes fails the wait once the
+    /// scene rests, and a read the store refuses is rethrown at once.
     func waitForTypingState(_ expected: OwnTyping, of room: RoomId, account: AccountKey, feed: ChangeFeed) async throws -> OwnTyping? {
-        let subscription = feed.subscribeToEveryCommit()
-        var wakeups = subscription.wakeups.makeAsyncIterator()
-        while true {
-            let state = try await read(account) { snapshot throws(StoreFailure) in try snapshot.query(TypingStateProbe.ofRoom, room.rawValue).first?.state }
-            if state == expected {
-                return state
+        let found = await committed(feed: feed) { () async -> Result<OwnTyping, any Error>? in
+            do {
+                let state = try await typingState(of: room, account: account)
+                return state == expected ? .success(expected) : nil
+            } catch {
+                return .failure(error)
             }
-            guard await wakeups.next() != nil else {
-                return nil
-            }
-            _ = subscription.drain()
         }
+        return try found?.get()
     }
 }
 

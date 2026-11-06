@@ -702,9 +702,15 @@ struct OpenWindow {
     /// composer's task root keeps the activity of the task that built it (`ModelTasks`), so a send the test starts from
     /// that composer runs as tracked work of the scene, and the scene rests only once the send has ended.
     func showRoomWithRows(_ room: RoomId) async throws {
+        await openRoom(room)
+        await scene.settle { !window.timeline.displayed.isEmpty && Self.powerRulesRead(window.timeline.shownRoomCapabilities) }
+    }
+
+    /// Opens `room` as the keyboard does, inside a scene operation, so its composer's sends are tracked work of the scene
+    /// and a test can await them inside the scene (`settled(_:)`), where a send that never ends fails at rest.
+    func openRoom(_ room: RoomId) async {
         let session = session
         await scene.settled { session.open(room, origin: .keyboard) }
-        await scene.settle { !window.timeline.displayed.isEmpty && Self.powerRulesRead(window.timeline.shownRoomCapabilities) }
     }
 
     /// Whether the rows were configured with the room's power rules read (DC 9.7), which the actions they decide wait

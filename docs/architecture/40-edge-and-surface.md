@@ -5337,7 +5337,10 @@ next probe, so the test advances to it rather than by a delay from where the
 clock stands after the short timers its waits let run), `begin(_:_:)` and `result(of:)` for a composition call the
 test lets run while it acts (a plain `Task` is untracked, so the scene could rest
 and fail before it ran), which the test may cancel (`SceneOperation.cancel()`) as
-a user leaving the call's wait, and the wire's and milestones' own waits. A form
+a user leaving the call's wait, and the wire's and milestones' own waits. A
+composition call that returns its own outcome is awaited directly only when the
+script answers every request it makes beforehand, since a request it did not
+script stays held until the watchdog (docs/TESTING.md 2 "Waiting"). A form
 sheet's model counts its tasks in the activity of the task that built it, so a
 test presses the button that opens a form inside `settled(_:)`: a form opened
 from the test's own task does its work untracked, and the scene could rest before

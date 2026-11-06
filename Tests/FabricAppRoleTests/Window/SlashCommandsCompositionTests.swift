@@ -26,7 +26,7 @@ struct SlashCommandsCompositionTests {
     @Test func inviteCommandQueuesTheInvitationOfTheNamedPerson() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 2)
-        open.session.open(open.rooms[1], origin: .keyboard)
+        await open.openRoom(open.rooms[1])
         let bob = try UserId("@bob:fabric.test")
 
         // Act
@@ -53,7 +53,7 @@ struct SlashCommandsCompositionTests {
         transport.answer(
             .get, "/_matrix/client/v3/rooms/!room0:fabric.test/state/m.room.member/@bob:fabric.test", status: 404,
             body: #"{"errcode":"M_NOT_FOUND","error":"none"}"#)
-        open.session.open(open.rooms[0], origin: .keyboard)
+        await open.openRoom(open.rooms[0])
 
         // Act
         await open.sendInComposer("/invite @bob:fabric.test")
@@ -70,7 +70,7 @@ struct SlashCommandsCompositionTests {
     @Test func topicCommandRecordsTheTypedTopic() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1, state: [0: [Self.admin]])
-        open.session.open(open.rooms[0], origin: .keyboard)
+        await open.openRoom(open.rooms[0])
 
         // Act
         await open.sendInComposer("/topic Weekly sync on Fridays")
@@ -88,7 +88,7 @@ struct SlashCommandsCompositionTests {
     @Test func roomNickCommandRenamesTheUserInThatRoomOnly() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
-        open.session.open(open.rooms[0], origin: .keyboard)
+        await open.openRoom(open.rooms[0])
 
         // Act
         await open.sendInComposer("/myroomnick Captain")
@@ -109,7 +109,7 @@ struct SlashCommandsCompositionTests {
         let open = try await OpenWindow.launch(rooms: 1) { scene, account in
             try await scene.replaceOwnMember(of: try RoomId("!room0:fabric.test"), content: #"{"membership":7,"displayname":"Old"}"#, in: account.key)
         }
-        open.session.open(open.rooms[0], origin: .keyboard)
+        await open.openRoom(open.rooms[0])
 
         // Act
         await open.sendInComposer("/myroomnick Captain")
@@ -128,7 +128,7 @@ struct SlashCommandsCompositionTests {
     @Test func banAndKickCommandsQueueTheModerationWithTheTypedReason() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1, crowdedIn: [0], state: [0: [Self.admin]])
-        open.session.open(open.rooms[0], origin: .keyboard)
+        await open.openRoom(open.rooms[0])
         let carol = try UserId("@carol:fabric.test")
 
         // Act
@@ -148,7 +148,7 @@ struct SlashCommandsCompositionTests {
     @Test func joinCommandQueuesTheJoinOfTheNamedRoomAndKeepsAnInvalidTargetInTheComposer() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
-        open.session.open(open.rooms[0], origin: .keyboard)
+        await open.openRoom(open.rooms[0])
         let elsewhere = try RoomId("!elsewhere:fabric.test")
         await open.sendInComposer("/join nowhere")
         let textAfterInvalid = open.window.pane.composer?.textView.string
@@ -179,7 +179,7 @@ struct SlashCommandsCompositionTests {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         open.scene.transport.answer(.post, "/_matrix/client/v3/rooms/!room0:fabric.test/leave", status: 200, body: "{}")
-        open.session.open(open.rooms[0], origin: .keyboard)
+        await open.openRoom(open.rooms[0])
         open.scene.prompts.confirmation = .cancelled
         await open.sendInComposer("/leave")
         let kindsAfterCancel = try await open.scene.intentKinds(of: open.account.key)
@@ -201,8 +201,9 @@ struct SlashCommandsCompositionTests {
 }
 
 extension OpenWindow {
-    /// Puts `text` into the shown room's composer and sends it as Return does, then waits until the composer has the
-    /// send's outcome (a room command has been handed to the window by then).
+    /// Puts `text` into the shown room's composer and sends it as Return does, then settles the scene until the composer
+    /// has the send's outcome (a room command has been handed to the window by then), so a send that never ends fails at
+    /// rest. The room must have been opened inside the scene (`openRoom(_:)`), which makes its sends tracked work.
     func sendInComposer(_ text: String) async {
         guard let composer = window.pane.composer else {
             Issue.record("no room is shown, so there is no composer")
@@ -210,7 +211,7 @@ extension OpenWindow {
         }
         composer.textView.setDocument(RichDocument(blocks: [.paragraph([.text(UserText(text))])]))
         composer.send()
-        await composer.sendsSettled()
+        await scene.settled { await composer.sendsSettled() }
     }
 
     /// The payloads of the account's intents of `kind`, in creation order, once there are at least `count` of them, read
