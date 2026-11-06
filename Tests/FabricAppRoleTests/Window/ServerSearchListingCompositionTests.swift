@@ -10,7 +10,6 @@ import FabricStore
 import FabricSync
 import FabricTestScratchTesting
 import FabricUI
-import Observation
 import Testing
 
 /// "Search older messages on the server" as the production window composes it (DC 7.5, 14.9; ES 1.8.11; SEARCH-08;
@@ -18,8 +17,9 @@ import Testing
 /// side is `ServerSearchSession` over the app's `LeaseServerSearch`, the runtime's `AccountServerSearch` and FabricNet's
 /// classification. Each test scripts `POST /search` on the wire and reads what the pane's model lists.
 ///
-/// No wait has a clock or a time limit: a test waits for the account's ownership (`waitUntilOwned`) and then for the
-/// pane model's own observation callbacks (`untilResults`), so every count it reads is final.
+/// No wait has a clock or a time limit: a test waits for the account's ownership (`waitUntilOwned`) and then settles the
+/// scene until the pane model shows what it waits for (`untilResults`), so every count it reads is final, and a model
+/// that never shows it fails the wait once the scene comes to rest.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct ServerSearchListingCompositionTests {
@@ -41,12 +41,12 @@ struct ServerSearchListingCompositionTests {
         }
         await open.waitUntilOwned()
         let model = try Self.searchPane(of: open, for: "plans")
-        await Self.untilResults(of: model) { $0.server == .offered }
+        await Self.untilResults(of: model, in: open) { $0.server == .offered }
         let localOnly = Self.events(of: model)
 
         // Act
         model.searchServer()
-        await Self.untilResults(of: model) { $0.server == .finished || Self.stopped($0.server) }
+        await Self.untilResults(of: model, in: open) { $0.server == .finished || Self.stopped($0.server) }
         let results = try #require(Self.results(of: model))
         let stored = try await open.scene.read(open.account.key) { snapshot throws(StoreFailure) in
             try snapshot.query(EventArrivalQuery.ofEvent, "$planning:fabric.test")
@@ -76,11 +76,11 @@ struct ServerSearchListingCompositionTests {
         }
         await open.waitUntilOwned()
         let model = try Self.searchPane(of: open, for: "budget")
-        await Self.untilResults(of: model) { $0.server == .offered }
+        await Self.untilResults(of: model, in: open) { $0.server == .offered }
 
         // Act
         model.searchServer()
-        await Self.untilResults(of: model) { $0.server == .finished || Self.stopped($0.server) }
+        await Self.untilResults(of: model, in: open) { $0.server == .finished || Self.stopped($0.server) }
         let results = try #require(Self.results(of: model))
         let fetches = open.scene.transport.paths.filter { $0.contains("/context/") || $0.contains("/event/") }
         await open.close()
@@ -104,7 +104,7 @@ struct ServerSearchListingCompositionTests {
         }
         await open.waitUntilOwned()
         let model = try Self.searchPane(of: open, for: "budget")
-        await Self.untilResults(of: model) { _ in true }
+        await Self.untilResults(of: model, in: open) { _ in true }
 
         // Act
         model.searchServer()
@@ -138,12 +138,12 @@ struct ServerSearchListingCompositionTests {
         }
         await open.waitUntilOwned()
         let model = try Self.searchPane(of: open, for: "budget")
-        await Self.untilResults(of: model) { _ in true }
+        await Self.untilResults(of: model, in: open) { _ in true }
         let offer = Self.results(of: model)?.server
 
         // Act
         model.searchServer()
-        await Self.untilResults(of: model) { $0.server == .finished || Self.stopped($0.server) }
+        await Self.untilResults(of: model, in: open) { $0.server == .finished || Self.stopped($0.server) }
         let requests = open.scene.transport.requests(.post, Self.searchPath)
         await open.close()
 
@@ -167,11 +167,11 @@ struct ServerSearchListingCompositionTests {
         }
         await open.waitUntilOwned()
         let model = try Self.searchPane(of: open, for: "budget")
-        await Self.untilResults(of: model) { $0.server == .offered }
+        await Self.untilResults(of: model, in: open) { $0.server == .offered }
 
         // Act
         model.searchServer()
-        await Self.untilResults(of: model) { $0.server != .searching }
+        await Self.untilResults(of: model, in: open) { $0.server != .searching }
         let progress = Self.results(of: model)?.server
         await open.close()
 
@@ -187,17 +187,13 @@ struct ServerSearchListingCompositionTests {
         return pane.model
     }
 
-    /// Returns once `model` shows results that satisfy `done`, woken by the model's own observation callbacks.
-    static func untilResults(of model: SearchModel, _ done: @escaping @MainActor (SearchResults) -> Bool) async {
-        while !(results(of: model).map(done) ?? false), !Task.isCancelled {
-            await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-                withObservationTracking {
-                    _ = model.state
-                } onChange: {
-                    continuation.resume()
-                }
-            }
-        }
+    /// Returns once `model` shows results that satisfy `done`, settling `open`'s scene (`AppScene.settle(until:)`, woken by
+    /// the model's observed changes as by the scene's own events); the wait fails once the scene comes to rest without
+    /// them.
+    static func untilResults(
+        of model: SearchModel, in open: OpenWindow, sourceLocation: SourceLocation = #_sourceLocation, _ done: (SearchResults) -> Bool
+    ) async {
+        await open.scene.settle(until: { results(of: model).map(done) ?? false }, sourceLocation: sourceLocation)
     }
 
     /// The shown results, nil while none are shown.

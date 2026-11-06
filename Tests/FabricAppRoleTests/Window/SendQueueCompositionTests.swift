@@ -546,30 +546,35 @@ struct SendQueueCompositionTests {
     }
 
     /// The version of the commit that stored the ignore of alice: the first of `commits`' records that marks account data
-    /// at the room (DC 9.9), up to the version at which the store first reads her ignored. It waits until every commit
-    /// up to that version was published, so the record is never looked for before it arrives; `nil` when no commit up to
-    /// it marked the room.
-    static func ignoreCommit(of open: OpenWindow, among commits: ChangeSubscription) async -> StoreVersion? {
+    /// at the room (DC 9.9), up to the version at which the store first reads her ignored. The scene's wait reads it now,
+    /// at every commit of the window's feed and at rest (`AppScene.committed(feed:_:)`) until every commit up to that
+    /// version was published, so the record is never looked for before it arrives; `nil` when no commit up to it marked
+    /// the room, or when the scene came to rest before the store read her ignored, where the wait recorded its issue.
+    static func ignoreCommit(
+        of open: OpenWindow, among commits: ChangeSubscription, sourceLocation: SourceLocation = #_sourceLocation
+    ) async -> StoreVersion? {
         let readers = open.session.surface.readers
-        var wakeups = commits.wakeups.makeAsyncIterator()
         var records: [CommitRecord] = []
         var stored = IgnoreStored.notYet
-        while !Task.isCancelled {
+        let marking = await open.scene.committed(feed: open.session.surface.feed, sourceLocation: sourceLocation) { () async -> IgnoreMarking? in
             records += commits.drain()
             if case .notYet = stored, let read = try? await readers.read({ snapshot throws(StoreFailure) in try snapshot.query(IgnoredUsersProbe.count, NoBindings()).first }),
                 (read.value ?? 0) > 0
             {
                 stored = .at(read.version)
             }
-            if case .at(let version) = stored, records.contains(where: { $0.commitSeq >= version.commitSeq }) {
-                return records.first { $0.commitSeq <= version.commitSeq && !$0.changes.restricted(to: [.accountData], .room(room)).isEmpty }
-                    .map { StoreVersion(generation: $0.generation, commitSeq: $0.commitSeq) }
-            }
-            guard await wakeups.next() != nil else {
+            guard case .at(let version) = stored, records.contains(where: { $0.commitSeq >= version.commitSeq }) else {
                 return nil
             }
+            guard let record = records.first(where: { $0.commitSeq <= version.commitSeq && !$0.changes.restricted(to: [.accountData], .room(room)).isEmpty }) else {
+                return .unmarked
+            }
+            return .marked(StoreVersion(generation: record.generation, commitSeq: record.commitSeq))
         }
-        return nil
+        guard case .marked(let version) = marking else {
+            return nil
+        }
+        return version
     }
 
     /// Whether `threads` shows its model's threads as read at `version` or later.
@@ -590,6 +595,14 @@ enum IgnoreStored {
     case notYet
     /// First at this version.
     case at(StoreVersion)
+}
+
+/// What the commits up to the version that first stored the ignore show, once all of them were published.
+enum IgnoreMarking: Sendable {
+    /// The commit at this version marked account data at the room.
+    case marked(StoreVersion)
+    /// None of them marked the room.
+    case unmarked
 }
 
 /// A message row as the pending-redaction tests compare it.
