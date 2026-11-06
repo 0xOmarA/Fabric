@@ -62,6 +62,12 @@ struct GuestWorld: Sendable {
         return GuestWorld(time: time, server: server, model: model, guest: guest, unit: unit, key: key)
     }
 
+    /// Makes `GET /login` answer `flows` from now on.
+    func answerLoginFlows(_ flows: JSONValue) {
+        server.stopAnswering(Self.loginFlows)
+        server.answerAlways(Self.loginFlows, with: .response(.ok(["flows": flows])))
+    }
+
     /// Makes `/versions` answer `versions` from now on.
     func advertise(_ versions: [String]) {
         server.stopAnswering(Self.versions)
@@ -123,10 +129,85 @@ struct GuestLaunch: Sendable {
             versions: stored.values.versions, generation: MediaEndpointGeneration(versions: stored.values.versions, access: row.access.tokenAccess), capabilities: capabilities)
     }
 
+    /// One upgrade attempt of the guest through the runtime with the password "chosen-pw", answering every UIA stage
+    /// with `answer`; returns once the attempt ended, and, when it upgraded, the owner owns again after the access
+    /// change, and the runtime settled.
+    func upgrade(answering answer: UIAAnswer) async -> GuestUpgradeOutcome {
+        let owned = recorder.history.filter(\.isOwning).count
+        let outcome = await runtime.guestUpgrade(authenticator: NoBrowserAvailable()).attempt(
+            world.key, password: Passphrase("chosen-pw"), responder: ScriptedStageAnswer(answer: answer))
+        if case .upgraded = outcome {
+            await recorder.waitForOwning(times: owned + 1)
+        }
+        await world.time.settle()
+        return outcome
+    }
+
+    /// What the guest's store holds of its upgrade: the journal, `credentials.access` and `identity_binding.gate_basis`.
+    func upgradeReading() async throws -> GuestUpgradeReading {
+        try await owner().readers.read { snapshot throws(StoreFailure) in
+            GuestUpgradeReading(
+                journal: try GuestUpgradeRecord.read(in: snapshot), credentialsAccess: try snapshot.query(GuestStoreCode.access, NoBindings()).first,
+                gateBasis: try snapshot.query(GuestStoreCode.gateBasis, NoBindings()).first)
+        }.value
+    }
+
     /// Quits the runtime and waits for its run to end.
     func quit() async {
         await runtime.quit(.terminating)
         await running.value
+    }
+}
+
+/// What a guest's store holds of its upgrade.
+struct GuestUpgradeReading: Sendable, Equatable {
+    /// The `guest_upgrade` journal.
+    let journal: GuestUpgradeLookup
+    /// `credentials.access` (1 member, 2 guest).
+    let credentialsAccess: Int64?
+    /// `identity_binding.gate_basis` (1 the server's marker, 2 local evidence).
+    let gateBasis: Int64?
+}
+
+/// The codes of a guest's credentials and identity binding.
+private enum GuestStoreCode: StoreQuery {
+    /// `credentials.access`.
+    case access
+    /// `identity_binding.gate_basis`.
+    case gateBasis
+
+    /// No parameters.
+    typealias Bindings = NoBindings
+    /// The code.
+    typealias Row = Int64
+
+    /// The SQL.
+    var sql: StaticString {
+        switch self {
+        case .access: "SELECT access FROM credentials WHERE id = 1"
+        case .gateBasis: "SELECT gate_basis FROM identity_binding WHERE id = 1"
+        }
+    }
+    /// `account`.
+    var module: SchemaModuleID { .account }
+}
+
+/// No browser sheet can be shown; the model asks for none.
+struct NoBrowserAvailable: WebAuthenticator {
+    /// No window can present the sheet.
+    func authenticate(_ request: WebAuthRequest) async throws(WebAuthFailure) -> WebAuthResult {
+        throw .presentationUnavailable
+    }
+}
+
+/// Answers every UIA stage with one scripted answer.
+struct ScriptedStageAnswer: UIAResponder {
+    /// The answer.
+    let answer: UIAAnswer
+
+    /// `answer`, whatever the stage.
+    func respond(to request: UIAStageRequest) async -> UIAAnswer {
+        answer
     }
 }
 
