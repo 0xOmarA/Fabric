@@ -12,12 +12,35 @@ import Testing
 /// `agent.sqlite`'s request, activity and applied-control rows, killed at every boundary once and again in recovery.
 @Suite(.scratchDirectory)
 struct AccessCrashTests {
-    /// Killed anywhere in an approval, a widening, a step answer, a denial and a removal, the reader never refuses the
-    /// grants as unanchored, and the app's retry of the same writes leaves the widened grant, the answer and no row of
-    /// the removed client.
-    @Test func grantWritesHoldAtEveryBoundaryKilledOnceAndTwice() async throws {
+    /// Killed anywhere in an approval under Read Only and its widening to Read and Send, the reader never refuses the
+    /// grants as unanchored, and the app's retry of the widening leaves the widened grant.
+    @Test func approvalAndWideningHoldAtEveryBoundaryKilledOnceAndTwice() async throws {
         // Arrange
-        let scenario = GrantWrites()
+        let scenario = ApprovalAndWidening()
+
+        // Act
+        let report = try await CrashMatrix.run(scenario: scenario) { _, observed in
+            var violations: [String] = []
+            if observed.unanchoredBeforeRecovery {
+                violations.append("the grants read as unanchored before recovery")
+            }
+            if observed.after != .widened {
+                violations.append("after recovery the grant read \(observed.after)")
+            }
+            return violations
+        }
+
+        // Assert
+        #expect(report.findings.map(\.description) == [])
+        #expect(report.boundaries.contains { $0.text.hasPrefix("anchor.afterWrite") })
+    }
+
+    /// Killed anywhere in a step answer, a denial of a second client and its removal, over alice's widened grant, the
+    /// reader never refuses the grants as unanchored, and the app's retry of the three writes leaves the answer, no row
+    /// of the removed client and alice still widened.
+    @Test func answerDenialAndRemovalHoldAtEveryBoundaryKilledOnceAndTwice() async throws {
+        // Arrange
+        let scenario = AnswerDenialAndRemoval()
 
         // Act
         let report = try await CrashMatrix.run(scenario: scenario) { _, observed in
@@ -39,7 +62,7 @@ struct AccessCrashTests {
 
         // Assert
         #expect(report.findings.map(\.description) == [])
-        #expect(report.boundaries.contains { $0.text.hasPrefix("anchor.afterWrite") })
+        #expect(!report.boundaries.isEmpty)
     }
 
     /// Killed anywhere in Clear History… and Forget All Apps… (the control rows, the empty sets staged, the deletion of
@@ -97,6 +120,39 @@ struct AccessCrashTests {
         #expect(report.boundaries.contains { $0.text.hasPrefix("agentStore.afterWrite") })
     }
 
+    /// Killed anywhere in an upload charge, the refund of a command's two quotas and one write of a refused client's
+    /// counts: the charge reads its amount or nothing, the refund reads applied to both quotas or to neither, the
+    /// batch's counts read added to both rows or to neither, and the retry of what did not land leaves every write
+    /// applied once.
+    @Test func quotaAndRefusalCountWritesHoldAtEveryBoundaryKilledOnceAndTwice() async throws {
+        // Arrange
+        let scenario = QuotaAndCountWrites()
+
+        // Act
+        let report = try await CrashMatrix.run(scenario: scenario) { _, observed in
+            var violations: [String] = []
+            if ![QuotaAndCountWrites.uploadBefore, QuotaAndCountWrites.uploadAfter].contains(observed.before.upload) {
+                violations.append("the upload charge read \(observed.before.upload) bytes")
+            }
+            if ![QuotaAndCountWrites.quotasBefore, QuotaAndCountWrites.quotasAfter].contains(observed.before.quotas) {
+                violations.append("the refund read \(observed.before.quotas)")
+            }
+            if ![QuotaAndCountWrites.refusalsBefore, QuotaAndCountWrites.refusalsAfter].contains(observed.before.refusals) {
+                violations.append("the refusal counts read \(observed.before.refusals)")
+            }
+            let expected = QuotaAndCountReading(
+                upload: QuotaAndCountWrites.uploadAfter, quotas: QuotaAndCountWrites.quotasAfter, refusals: QuotaAndCountWrites.refusalsAfter)
+            if observed.after != expected {
+                violations.append("after recovery \(observed.after)")
+            }
+            return violations
+        }
+
+        // Assert
+        #expect(report.findings.map(\.description) == [])
+        #expect(report.boundaries.contains { $0.text.hasPrefix("agentStore.afterWrite") })
+    }
+
     /// Killed anywhere in the first start after `agent.sqlite` was damaged (its recreation, the `history_reset` row and
     /// a listed call), the file never holds a call's row without the reset row before it, never two reset rows, and
     /// the next start leaves exactly one.
@@ -121,11 +177,19 @@ struct AccessCrashTests {
     }
 }
 
-/// What a grant scenario's recovery saw.
-private struct GrantObservation: Sendable {
+/// What the approval scenario's recovery saw.
+private struct WideningObservation: Sendable {
     /// Whether the reader refused every grant as unanchored before the retry.
     let unanchoredBeforeRecovery: Bool
     /// The grant after the retry.
+    let after: GrantState
+}
+
+/// What the answer, denial and removal scenario's recovery saw.
+private struct DecisionObservation: Sendable {
+    /// Whether the reader refused every grant as unanchored before the retry.
+    let unanchoredBeforeRecovery: Bool
+    /// Alice's grant after the retry.
     let after: GrantState
     /// The step answer after the retry.
     let answer: StepAnswer?
@@ -141,13 +205,9 @@ private enum GrantState: Sendable, Equatable {
     case other(String)
 }
 
-/// Approves alice under Read Only, widens to Read and Send, records a step answer, denies a second client and removes
-/// it, with a file-backed anchor under the root; the recovery reads, then retries every write as the app's next attempt
-/// would.
-private struct GrantWrites: CrashScenario {
-    /// The step answered.
-    static let step = try! StepID(bytes: Array(repeating: 3, count: 16))
-
+/// Approves alice under Read Only, then widens her to Read and Send, with a file-backed anchor under the root; the
+/// recovery reads, then retries the widening as the app's next attempt would.
+private struct ApprovalAndWidening: CrashScenario {
     /// The anchor's named point.
     var namedPoints: [String] { ["anchor.afterWrite"] }
 
@@ -159,44 +219,69 @@ private struct GrantWrites: CrashScenario {
         _ = try await AgentAccessRegistry.open(FabricPaths(root: root), profile: .host).generation()
     }
 
-    /// The writes.
+    /// The approval, then the widening.
     func operate(_ process: CrashProcess) async throws {
-        let world = try await Self.world(process.incarnation.root)
+        let world = try await AnchoredWorld.open(process.incarnation.root)
         try await world.approve(on: [GrantWorld.alice], body: GrantWorld.body(.read, classes: [.read]))
         try await world.approve(on: [GrantWorld.alice], body: GrantWorld.body())
-        try await world.writer.record(.allowed, to: Self.step, on: GrantWorld.alice)
-        try await world.writer.deny(try world.request(for: GrantWorld.script, verifiedFor: [GrantWorld.alice]))
-        try await world.writer.remove(GrantWorld.script.key)
     }
 
-    /// Reads, retries the writes, reads again.
-    func recover(_ process: CrashProcess) async throws -> GrantObservation {
-        let world = try await Self.world(process.incarnation.root)
+    /// Reads, retries the widening, reads again.
+    func recover(_ process: CrashProcess) async throws -> WideningObservation {
+        let world = try await AnchoredWorld.open(process.incarnation.root)
         let before = await world.grants.current()
         try await world.approve(on: [GrantWorld.alice], body: GrantWorld.body())
-        try await world.writer.record(.allowed, to: Self.step, on: GrantWorld.alice)
-        try await world.writer.deny(try world.request(for: GrantWorld.script, verifiedFor: [GrantWorld.alice]))
-        try await world.writer.remove(GrantWorld.script.key)
-        await world.grants.noteChanged()
-        let after: GrantState
-        switch await world.grants.current() {
-        case .verified(let set):
-            after = set.grant(of: GrantWorld.claude.key, on: GrantWorld.alice)?.body == GrantWorld.body() ? .widened : .other("\(set)")
-        case let reading:
-            after = .other("\(reading)")
-        }
-        var unanchored = false
-        if case .anchorUnverified = before {
-            unanchored = true
-        }
-        let removedKept = try await world.registry.snapshot().clients.contains { $0.identity.key == GrantWorld.script.key }
-        return GrantObservation(
-            unanchoredBeforeRecovery: unanchored, after: after, answer: try await world.grants.answer(to: Self.step, on: GrantWorld.alice),
-            removedClientKept: removedKept)
+        return WideningObservation(unanchoredBeforeRecovery: AnchoredWorld.isUnanchored(before), after: await AnchoredWorld.aliceGrant(world))
+    }
+}
+
+/// Over alice's widened approval, records a step answer, denies a second client and removes it, with a file-backed
+/// anchor under the root; the recovery reads, then retries the three writes as the app's next attempt would.
+private struct AnswerDenialAndRemoval: CrashScenario {
+    /// The step answered.
+    static let step = try! StepID(bytes: Array(repeating: 3, count: 16))
+
+    /// None: no write here changes a grant set, so the anchor is never written.
+    var namedPoints: [String] { [] }
+
+    /// Everything lives under the root.
+    var survivingState: CrashSurvivingState { .underTheRoot }
+
+    /// Approves alice under Read and Send.
+    func seed(_ root: URL) async throws {
+        try await AnchoredWorld.open(root).approve(on: [GrantWorld.alice])
     }
 
+    /// The answer, the denial and the removal.
+    func operate(_ process: CrashProcess) async throws {
+        let world = try await AnchoredWorld.open(process.incarnation.root)
+        try await Self.decide(world)
+    }
+
+    /// Reads, retries the three writes, reads again.
+    func recover(_ process: CrashProcess) async throws -> DecisionObservation {
+        let world = try await AnchoredWorld.open(process.incarnation.root)
+        let before = await world.grants.current()
+        try await Self.decide(world)
+        let removedKept = try await world.registry.snapshot().clients.contains { $0.identity.key == GrantWorld.script.key }
+        return DecisionObservation(
+            unanchoredBeforeRecovery: AnchoredWorld.isUnanchored(before), after: await AnchoredWorld.aliceGrant(world),
+            answer: try await world.grants.answer(to: Self.step, on: GrantWorld.alice), removedClientKept: removedKept)
+    }
+
+    /// Records the answer, denies the script client and removes it.
+    private static func decide(_ world: GrantWorld) async throws {
+        try await world.writer.record(.allowed, to: step, on: GrantWorld.alice)
+        try await world.writer.deny(try world.request(for: GrantWorld.script, verifiedFor: [GrantWorld.alice]))
+        try await world.writer.remove(GrantWorld.script.key)
+    }
+}
+
+/// The grant worlds of the crash scenarios: one root whose anchor is a file under it, so a kill leaves nothing outside
+/// the root.
+private enum AnchoredWorld {
     /// A world over `root` whose anchor is a file under it.
-    static func world(_ root: URL) async throws -> GrantWorld {
+    static func open(_ root: URL) async throws -> GrantWorld {
         let paths = FabricPaths(root: root)
         let registry = try await AgentAccessRegistry.open(paths, profile: .host)
         let anchor = FileAnchor(url: root.appending(path: "anchor.json"))
@@ -206,6 +291,25 @@ private struct GrantWrites: CrashScenario {
             paths: paths, registry: registry, anchor: MemoryGrantAnchor(), sealing: sealing, signals: signals,
             writer: AccessGrantWriter(registry: registry, anchor: anchor, sealing: sealing, signals: signals),
             grants: AgentAccessGrants(registry: registry, anchor: anchor, sealing: sealing, rooms: HiddenRooms(hidden: [])))
+    }
+
+    /// Whether `reading` refused every grant as unanchored.
+    static func isUnanchored(_ reading: GrantSetReading) -> Bool {
+        if case .anchorUnverified = reading {
+            return true
+        }
+        return false
+    }
+
+    /// Claude Code's grant on alice, read afresh.
+    static func aliceGrant(_ world: GrantWorld) async -> GrantState {
+        await world.grants.noteChanged()
+        switch await world.grants.current() {
+        case .verified(let set):
+            return set.grant(of: GrantWorld.claude.key, on: GrantWorld.alice)?.body == GrantWorld.body() ? .widened : .other("\(set)")
+        case let reading:
+            return .other("\(reading)")
+        }
     }
 }
 
@@ -235,19 +339,19 @@ private struct ForgetWrites: CrashScenario {
 
     /// Approves alice.
     func seed(_ root: URL) async throws {
-        try await GrantWrites.world(root).approve(on: [GrantWorld.alice])
+        try await AnchoredWorld.open(root).approve(on: [GrantWorld.alice])
     }
 
     /// The writes.
     func operate(_ process: CrashProcess) async throws {
-        let world = try await GrantWrites.world(process.incarnation.root)
+        let world = try await AnchoredWorld.open(process.incarnation.root)
         try await world.writer.clearActivity(of: Self.file, before: 10, accounts: [GrantWorld.alice])
         try await world.writer.forgetAll(of: Self.file, accounts: [GrantWorld.alice])
     }
 
     /// Reads, retries the forget, reads again.
     func recover(_ process: CrashProcess) async throws -> ForgetObservation {
-        let world = try await GrantWrites.world(process.incarnation.root)
+        let world = try await AnchoredWorld.open(process.incarnation.root)
         let before = await world.grants.current()
         try await world.writer.forgetAll(of: Self.file, accounts: [GrantWorld.alice])
         let snapshot = try await world.registry.snapshot()
@@ -255,12 +359,8 @@ private struct ForgetWrites: CrashScenario {
             if case .forgetAll = request.action { return true }
             return false
         }
-        var unanchored = false
-        if case .anchorUnverified = before {
-            unanchored = true
-        }
         return ForgetObservation(
-            unanchoredBeforeRecovery: unanchored, clientsAfter: snapshot.clients.count,
+            unanchoredBeforeRecovery: AnchoredWorld.isUnanchored(before), clientsAfter: snapshot.clients.count,
             anchorAfter: try await FileAnchor(url: process.incarnation.root.appending(path: "anchor.json")).contents(),
             forgetIsCurrent: forget?.generation == snapshot.generation)
     }
@@ -485,8 +585,165 @@ private struct AgentStoreWrites: CrashScenario {
     }
 }
 
-/// A failure the matrix injects.
+/// Two quotas of one command, as the refund reads them.
+private struct CommandQuotas: Sendable, Equatable, CustomStringConvertible {
+    /// The day's sends.
+    let sends: Int64
+    /// The day's new conversations.
+    let conversations: Int64
+
+    /// Both, for a violation's text.
+    var description: String { "\(sends) sends and \(conversations) new conversations" }
+}
+
+/// One refused client's two account-less count rows.
+private struct RefusalCounts: Sendable, Equatable, CustomStringConvertible {
+    /// Its refused `send_message` calls.
+    let sends: Int64
+    /// Its refused `read_messages` calls.
+    let reads: Int64
+
+    /// Both, for a violation's text.
+    var description: String { "\(sends) refused sends and \(reads) refused reads" }
+}
+
+/// What the quota and count scenario reads at one instant.
+private struct QuotaAndCountReading: Sendable, Equatable {
+    /// The day's upload bytes.
+    let upload: Int64
+    /// The command's two quotas.
+    let quotas: CommandQuotas
+    /// The refused client's counts.
+    let refusals: RefusalCounts
+}
+
+/// What the quota and count scenario's recovery saw.
+private struct QuotaAndCountObservation: Sendable {
+    /// Before the retry.
+    let before: QuotaAndCountReading
+    /// After the retry.
+    let after: QuotaAndCountReading
+}
+
+/// The `agent.sqlite` writes `AgentStoreWrites` does not reach: over a command's two charged quotas and one refusal
+/// already counted, a single upload charge (as `AgentStoreQuotas.charge(bytes:)` makes it), the refund of both quotas
+/// (as `AgentStoreQuotas.refund` makes it) and one write of a refused client's counts of two tools (as
+/// `ActivityRecorder.recordRefusals` makes it, one existing row and one new), each followed by its named point; the
+/// recovery reads, then retries each write whose effect it does not read, as a retry that checks first would.
+private struct QuotaAndCountWrites: CrashScenario {
+    /// A homeserver instant.
+    static let noon = ServerInstant(milliseconds: 20_000 * 86_400_000 + 43_200_000)
+    /// The refused client.
+    static let refused = GrantWorld.script.key
+    /// The bytes the upload charges.
+    static let uploadAfter: Int64 = 4_096
+    /// The upload quota before the charge.
+    static let uploadBefore: Int64 = 0
+    /// The command's quotas the seed charges.
+    static let quotasBefore = CommandQuotas(sends: 3, conversations: 2)
+    /// The command's quotas after the refund of one of each.
+    static let quotasAfter = CommandQuotas(sends: 2, conversations: 1)
+    /// The refused client's counts the seed writes, its first refusal.
+    static let refusalsBefore = RefusalCounts(sends: 1, reads: 0)
+    /// Its counts after the batch of 3 sends and 2 reads.
+    static let refusalsAfter = RefusalCounts(sends: 4, reads: 2)
+
+    /// The point after each write.
+    var namedPoints: [String] { ["agentStore.afterWrite"] }
+
+    /// Everything lives under the root.
+    var survivingState: CrashSurvivingState { .underTheRoot }
+
+    /// Creates `agent.sqlite` with its file id, the command's charged quotas and the refused client's first count.
+    func seed(_ root: URL) async throws {
+        let store = try await AgentStatusStore.open(FabricPaths(root: root), profile: .host)
+        _ = try await store.fileID()
+        _ = try await store.chargeAccessQuotas([Self.charge(.sends, amount: 3, limit: 1_000), Self.charge(.newConversations, amount: 2, limit: 10)])
+        try await store.countActivity([try Self.refusals(of: "send_message", count: 1)])
+    }
+
+    /// The writes.
+    func operate(_ process: CrashProcess) async throws {
+        let store = try await AgentStatusStore.open(FabricPaths(root: process.incarnation.root), profile: .host)
+        try await Self.charge(store)
+        try Self.reach(1)
+        try await Self.refund(store)
+        try Self.reach(2)
+        try await Self.count(store)
+        try Self.reach(3)
+    }
+
+    /// Reads, retries what did not land, reads again.
+    func recover(_ process: CrashProcess) async throws -> QuotaAndCountObservation {
+        let store = try await AgentStatusStore.open(FabricPaths(root: process.incarnation.root), profile: .host)
+        let before = try await Self.reading(store)
+        if before.upload != Self.uploadAfter {
+            try await Self.charge(store)
+        }
+        if before.quotas != Self.quotasAfter {
+            try await Self.refund(store)
+        }
+        if before.refusals != Self.refusalsAfter {
+            try await Self.count(store)
+        }
+        return QuotaAndCountObservation(before: before, after: try await Self.reading(store))
+    }
+
+    /// The upload charge.
+    private static func charge(_ store: AgentStatusStore) async throws {
+        _ = try await store.chargeAccessQuota(charge(.uploadBytes, amount: uploadAfter, limit: 200 * 1_024 * 1_024))
+    }
+
+    /// The refund of one send and one new conversation.
+    private static func refund(_ store: AgentStatusStore) async throws {
+        try await store.refundAccessQuotas([charge(.sends, amount: 1, limit: 1_000), charge(.newConversations, amount: 1, limit: 10)])
+    }
+
+    /// The refused client's counts since its first refusal, in one write.
+    private static func count(_ store: AgentStatusStore) async throws {
+        try await store.countActivity([try refusals(of: "send_message", count: 3), try refusals(of: "read_messages", count: 2)])
+    }
+
+    /// What `store` holds now.
+    private static func reading(_ store: AgentStatusStore) async throws -> QuotaAndCountReading {
+        let rows = try await store.activity(after: 0, limit: 10).filter { $0.client == refused && $0.account == nil }
+        return QuotaAndCountReading(
+            upload: try await use(.uploadBytes, in: store),
+            quotas: CommandQuotas(sends: try await use(.sends, in: store), conversations: try await use(.newConversations, in: store)),
+            refusals: RefusalCounts(
+                sends: rows.first { $0.tool == "send_message" }?.count ?? 0, reads: rows.first { $0.tool == "read_messages" }?.count ?? 0))
+    }
+
+    /// The day's use of `quota`.
+    private static func use(_ quota: DailyQuota, in store: AgentStatusStore) async throws -> Int64 {
+        try await store.accessQuotaUse(client: GrantWorld.claude.key, account: GrantWorld.alice, quota: quota, at: noon)
+    }
+
+    /// `amount` of `quota` within `limit`.
+    private static func charge(_ quota: DailyQuota, amount: Int64, limit: Int64) -> QuotaCharge {
+        QuotaCharge(client: GrantWorld.claude.key, account: GrantWorld.alice, quota: quota, amount: amount, limit: limit, at: noon)
+    }
+
+    /// `count` of the refused client's `client_not_approved` refusals of `tool`.
+    private static func refusals(of tool: String, count: Int64) throws -> AccountlessCount {
+        guard let item = AccountlessCount(client: refused, tool: tool, outcome: .refused(code: "client_not_approved"), count: count) else {
+            throw AgentStoreWriteFailure.countBelowOne
+        }
+        return item
+    }
+
+    /// The named point after write `index`.
+    private static func reach(_ index: Int) throws {
+        if CrashPoint("agentStore.afterWrite", index: index).reach() == .fail {
+            throw AgentStoreWriteFailure.injected
+        }
+    }
+}
+
+/// Why an agent-store scenario stopped.
 private enum AgentStoreWriteFailure: Error {
-    /// The named point failed.
+    /// The named point failed, as the matrix injects.
     case injected
+    /// A scenario built a count below 1, which no write takes.
+    case countBelowOne
 }

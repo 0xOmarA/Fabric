@@ -75,14 +75,6 @@ extension AgentStatusStore {
         }
     }
 
-    /// Deletes `client`'s request row (approved, denied or removed).
-    package func deleteAccessRequest(_ client: ClientKey) async throws(StoreFailure) {
-        try await database.write { txn throws(StoreFailure) in
-            try txn.execute(AccessRequestDelete.row, client.bytes)
-            try txn.execute(AccessRequestMACTrim.orphans, NoBindings())
-        }
-    }
-
     /// Writes one row and its MACs inside `txn`.
     private static func write(_ txn: inout DatabaseTransaction, _ row: AccessRequestBinding, macs: [AccountKey: AccessMAC]) throws(StoreFailure) {
         try txn.execute(AccessRequestDelete.row, row.client)
