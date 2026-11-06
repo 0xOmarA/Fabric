@@ -7,8 +7,9 @@ import Testing
 
 /// Crypto state across a handover between an agent and an app `FabricHost` process on one root (backbone 3.4, 3.5; EI
 /// 1.2; C3, C14, C27), on a `ProcessRig`: the new owner, another process, reads the Olm sessions the old one committed,
-/// with no cache to go stale and no restart. The in-process interleavings of a handover are `RotatedKeyHandoverSystemTests`
-/// and `IndexReuseSystemTests`; this is the one test of the claim across a real process boundary.
+/// with no cache to go stale and no restart. The in-process interleavings of a handover are `RotatedKeyHandoverSystemTests`,
+/// `IndexReuseSystemTests` and `HandoverNotificationSystemTests` (PN-S3: the inbound Olm ratchet handed over at
+/// `e2ee.afterToDevice` and at every other point of a delivery); this one hands the account over between two processes.
 @Suite(.scratchDirectory)
 struct HandoverCryptoSystemTests {
     /// C14: the agent decrypts nio's first room key, which opens an inbound Olm session from nio's device; the app then
