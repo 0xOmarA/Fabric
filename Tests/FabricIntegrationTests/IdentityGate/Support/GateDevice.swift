@@ -154,7 +154,7 @@ final class GateDevice: Sendable {
             return try gate.startConfirmation(in: &txn)
         }
         if let confirmation = pending {
-            _ = try await owner.run(until: confirmation)
+            _ = try await owner.outcome(of: confirmation)
         }
         if case .confirmed = try await owner.binding().gate {
             try await owner.settle()

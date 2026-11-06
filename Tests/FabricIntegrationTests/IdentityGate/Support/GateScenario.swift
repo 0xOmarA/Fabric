@@ -192,7 +192,7 @@ struct GateScenario: Sendable {
                     trace: TraceID.random()),
                 in: &txn)
         }
-        guard case .parked(.interactiveAuthRequired) = try await owner.run(until: id) else {
+        guard case .parked(.interactiveAuthRequired) = try await owner.outcome(of: id) else {
             throw GateDeviceError.notSent("the deletion did not park on interactive authentication")
         }
         return id

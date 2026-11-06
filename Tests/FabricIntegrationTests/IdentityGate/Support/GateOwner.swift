@@ -151,7 +151,7 @@ final class GateOwner: Sendable {
     }
 
     /// Runs an engine through the driver until `id` settles and returns how it ended.
-    func run(until id: IntentID) async throws -> IntentOutcome {
+    func outcome(of id: IntentID) async throws -> IntentOutcome {
         let engine = makeEngine()
         let watch = await engine.watch(id)
         return try await running(engine) {

@@ -94,7 +94,7 @@ struct IdentityGateIntegrationTests {
             let advanced = scenario.device.driver.advances.count
 
             // Act
-            let outcome = try await scenario.device.owner.run(until: try #require(change.confirmation.intent))
+            let outcome = try await scenario.device.owner.outcome(of: try #require(change.confirmation.intent))
 
             // Assert
             let markerRequests = try await scenario.markerRequests(since: mark)
@@ -168,7 +168,7 @@ struct IdentityGateIntegrationTests {
             }
 
             // Act
-            let confirmation = try await scenario.device.owner.run(until: try #require(change.confirmation.intent))
+            let confirmation = try await scenario.device.owner.outcome(of: try #require(change.confirmation.intent))
             let after = try await scenario.send("behind a parked account operation", to: room)
 
             // Assert
