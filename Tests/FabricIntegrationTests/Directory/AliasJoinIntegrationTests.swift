@@ -62,7 +62,12 @@ struct AliasJoinIntegrationTests {
                 let retry = try await Self.retryFirstAttempt(of: clicks[0], owner: owner, clocks: fixture.net.clocks)
                 var settlements: [IntentSettlement] = []
                 for click in clicks {
-                    settlements.append(try await owner.settledOnCommits(click))
+                    let settlement = try await owner.settledOnCommits(click)
+                    settlements.append(settlement)
+                    // A join that did not succeed holds the room's lane (C54): the next click never runs.
+                    guard settlement == .gone else {
+                        break
+                    }
                 }
                 _ = try await owner.untilCommitted("the store shows Alice joined") { snapshot throws(StoreFailure) -> Bool? in
                     try EngineProbes.ownMembership(of: room, snapshot) == 1 ? true : nil

@@ -51,7 +51,9 @@ struct UpgradeIntegrationTests {
 
     /// Upgrading shows one entry for the chain in the room list, the new room, and carries the old room's tag, its
     /// room-specific push rules and their enabled state to it as shared-document edits, leaving the old room's
-    /// settings where they were.
+    /// settings where they were. tuwunel copies the tag itself when the upgrade joins the user to the new room, so the
+    /// new room's tag on the server cannot tell Fabric's carry: the carry shows as the tag edit's one read of the new
+    /// room's tags (its latest copy, which already holds the tag, so the edit writes nothing).
     @Test
     func upgradeShowsOneEntryCarriesTagsAndRules() async throws {
         try await EngineFixture.with { fixture in
@@ -91,6 +93,7 @@ struct UpgradeIntegrationTests {
             let oldTags = try await fixture.tags(of: old)
             let roomRules = try await fixture.pushRules("room")
             let overrideRules = try await fixture.pushRules("override")
+            let carriedTagReads = Self.requests(try await fixture.net.proxy.counters().requests, "GET", ofTagsOf: outcome.replacement)
 
             // Assert
             #expect(outcome.settled == .succeeded)
@@ -103,6 +106,7 @@ struct UpgradeIntegrationTests {
             let carried = overrideRules.first { Self.ruleId($0) == outcome.replacement.rawValue }
             #expect(carried.flatMap(Self.conditionPatterns) == [outcome.replacement.rawValue])
             #expect(Self.ruleIds(overrideRules).contains(old.rawValue))
+            #expect(carriedTagReads == 1)
         }
     }
 
@@ -159,6 +163,14 @@ extension UpgradeIntegrationTests {
     /// The `rule_id` of every rule of a list.
     static func ruleIds(_ rules: [JSONValue]) -> [String] {
         rules.compactMap(ruleId)
+    }
+
+    /// How many requests of `method` the proxy forwarded to `room`'s tags (`/user/{userId}/rooms/{roomId}/tags`, the
+    /// IDs percent-encoded in the path): the counters' keys name the room by its opaque part, which needs no encoding.
+    static func requests(_ counts: [String: Int], _ method: String, ofTagsOf room: RoomId) -> Int {
+        let opaque = room.rawValue.dropFirst().prefix { $0 != ":" }
+        return counts.filter { $0.key.hasPrefix("\(method) /_matrix/client/v3/user/") && $0.key.hasSuffix("/tags") && $0.key.contains("/rooms/%21\(opaque)%3A") }
+            .values.reduce(0, +)
     }
 
     /// The `pattern` of every condition of a rule.
