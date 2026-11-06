@@ -95,9 +95,10 @@ package final class MemoryHomeserver: Sendable {
     /// routes, as a server or a proxy that has not answered yet would: it parks (no long-poll timer runs for it) and
     /// stays parked whatever the routes write, until `release(_:)` lets it go on or its caller withdraws it. A fault
     /// the test injects, not a rule of a homeserver's, so no interop check covers it. The request log records it
-    /// `parked` and `awaitRequest` counts it on arrival, so a test waits for the held request as an event.
-    package func hold(_ match: RequestPattern) {
-        state.withLock { $0.holds.append(match) }
+    /// `parked` and `awaitRequest` counts it on arrival, so a test waits for the held request as an event. With
+    /// `predicate`, only the requests of `match` it accepts are held (a `/sync` without `since`, a bootstrap chunk).
+    package func hold(_ match: RequestPattern, where predicate: @escaping @Sendable (ServerRequest) -> Bool = { _ in true }) {
+        state.withLock { $0.holds.append(HoldRule(match: match, predicate: predicate)) }
     }
 
     /// Ends `hold(match)` and lets every request it holds go on, oldest first, as if it arrived now: a queued answer, a
@@ -630,6 +631,19 @@ private struct ParkedEntry {
     var held = false
 }
 
+/// One `hold`: the requests of `match` that `predicate` accepts.
+private struct HoldRule {
+    /// The requests it may hold.
+    let match: RequestPattern
+    /// Which of them it holds.
+    let predicate: @Sendable (ServerRequest) -> Bool
+
+    /// Whether it holds `request`.
+    func holds(_ request: ServerRequest) -> Bool {
+        match.matches(request) && predicate(request)
+    }
+}
+
 /// One logged request.
 private struct ExchangeRecord {
     /// The request.
@@ -728,7 +742,7 @@ private struct HomeserverState {
     /// What happens to an unanswered long poll.
     var longPolls = LongPollMode.answerEmptyAtTimeout
     /// The requests `hold` holds back, in the order they were added.
-    var holds: [RequestPattern] = []
+    var holds: [HoldRule] = []
     /// `awaitRequest` waiters by ticket.
     var waiters: [Int: RequestWaiter] = [:]
     /// Calls dropped because their incarnation was dead.
@@ -797,7 +811,7 @@ private struct HomeserverState {
                 reply: reply, timer: timer)
         }
         var effects = ArrivalEffects()
-        if holds.contains(where: { $0.matches(arrival.request) }) {
+        if holds.contains(where: { $0.holds(arrival.request) }) {
             var held = entry(nil)
             held.held = true
             parked.append(held)
@@ -852,10 +866,10 @@ private struct HomeserverState {
     /// Ends the hold of `match` and lets each request it held go on, oldest first, as `arrive` would at `now` (a request
     /// another hold names stays held); adds one to `released` for each.
     mutating func release(_ match: RequestPattern, now: ManualClock.Instant, server: MemoryHomeserver, released: inout Int) -> ArrivalEffects {
-        holds.removeAll { $0 == match }
+        holds.removeAll { $0.match == match }
         var effects = ArrivalEffects()
         let tickets = parked.filter { entry in
-            entry.held && match.matches(entry.request) && !holds.contains { $0.matches(entry.request) }
+            entry.held && match.matches(entry.request) && !holds.contains { $0.holds(entry.request) }
         }.map(\.ticket)
         for ticket in tickets {
             guard let index = parked.firstIndex(where: { $0.ticket == ticket }) else {

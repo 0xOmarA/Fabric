@@ -742,7 +742,9 @@ struct MemoryHomeserverTests {
     /// A held request parks ahead of the standing answer and the routes that would answer it, with no long-poll timer:
     /// an hour of server time, a standing answer for its path, a stimulus answering every parked request a route sees
     /// and `answer` all leave it parked; `release` lets it go on as if it arrived then, so the standing answer takes it,
-    /// and a held long poll gets its timer from the release. A request that arrives after the release is not held.
+    /// and a held long poll gets its timer from the release. A request that arrives after the release is not held, and a
+    /// hold with a predicate holds only what it accepts: with `/sync`s without `since` held, `answer` takes the long poll
+    /// that arrived after the since-less one, and the since-less one only after its release.
     @Test func heldRequestStaysParkedUntilItsReleaseThenGoesOnAsIfItArrivedThen() async throws {
         // Arrange
         let time = ManualTimeSource()
@@ -774,6 +776,16 @@ struct MemoryHomeserverTests {
         await time.advance(by: .seconds(30))
         let pollReply = await poll.value
         let later = await server.exchange(Self.versions)
+        server.hold(.sync) { $0.queryValue("since") == nil }
+        let initial = time.activity.root("initial") { await server.exchange(ServerRequest(.get, Self.syncPath)) }
+        _ = await server.awaitRequest(.sync, count: 2)
+        let polled = time.activity.root("polled") { await server.exchange(Self.longPoll(since: "h2")) }
+        _ = await server.awaitRequest(.sync, count: 3)
+        let answeredWhileHeld = server.answer(.sync, with: .ok(["next_batch": "p2"]))
+        _ = await polled.value
+        server.release(.sync)
+        let answeredAfterRelease = server.answer(.sync, with: .ok(["next_batch": "i1"]))
+        _ = await initial.value
 
         // Assert
         #expect(answered == nil)
@@ -785,9 +797,12 @@ struct MemoryHomeserverTests {
         #expect(sleepersAfterRelease == 1)
         #expect(Self.text(of: pollReply)?.contains(#""next_batch":"h1""#) == true)
         #expect(Self.text(of: later) == #"{"versions":["standing"]}"#)
+        #expect(answeredWhileHeld?.request.queryValue("since") == "h2")
+        #expect(answeredAfterRelease.map { $0.request.queryValue("since") == nil } == true)
         #expect(
             server.exchanges.map(\.disposition) == [
                 .answered(status: 200, by: .standing), .answered(status: 200, by: .longPollTimeout), .answered(status: 200, by: .standing),
+                .answered(status: 200, by: .test), .answered(status: 200, by: .test),
             ])
     }
 

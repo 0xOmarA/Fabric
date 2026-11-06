@@ -47,7 +47,6 @@ Tests/FabricSystemTests/Backbone/IdentityCustodySystemTests.swift:deletedStoreNe
 Tests/FabricSystemTests/Backbone/IdentityCustodySystemTests.swift:sameBootDirectoryRestoreIsRetiredBeforeAnyOutboundUseSystem  # S-PORT-REST: per-test time limit; the watchdog is the hang guard
 Tests/FabricSystemTests/Backbone/ProxyOracleSystemTests.swift:keysFirstRewriteMovesTheNamedSectionsToTheFrontOfASyncBody  # S-PORT-REST: per-test time limit; the watchdog is the hang guard
 Tests/FabricSystemTests/Backbone/ProxyOracleSystemTests.swift:throttledBodyCutByItsClientLogsOnlyTheBytesSent  # S-PORT-REST: per-test time limit; the watchdog is the hang guard
-Tests/FabricSystemTests/Backbone/ResumableWorkSystemTests.swift:bootstrapChunkInterruptedByAcquisitionReRunsFromPending  # S-PORT-REST: per-test time limit; the watchdog is the hang guard
 Tests/FabricSystemTests/EI/AccountStoreSwapSystemTests.swift:swappedAccountStoreRefused  # S-PORT-REST: per-test time limit; the watchdog is the hang guard
 Tests/FabricSystemTests/EI/IdentityOperationSystemTests.swift:allSessionsReachBackupIncludingAgentOnly  # S-PORT-REST: per-test time limit; the watchdog is the hang guard
 Tests/FabricSystemTests/EI/IdentityOperationSystemTests.swift:freshAccountBootstrapsCrossSigningWithoutTheUser  # S-PORT-REST: per-test time limit; the watchdog is the hang guard
