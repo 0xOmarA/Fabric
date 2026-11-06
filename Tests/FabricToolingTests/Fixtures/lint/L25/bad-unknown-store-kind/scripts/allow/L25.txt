@@ -1,0 +1,2 @@
+# Allowlist of the fixture.
+Tests/FabricIntegrationTests/Crash/MediaKillTests.swift:mediaCacheSurvivesAKill  # store:mediaCache: the media cache's one real kill

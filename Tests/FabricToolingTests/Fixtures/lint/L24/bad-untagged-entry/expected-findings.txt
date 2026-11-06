@@ -1,0 +1,1 @@
+L24 scripts/allow/L24.txt:2: allowlist entry Tests/FabricSearchTests/Support/Oracle.swift:run carries no tag of L24; start its reason with one of harness:, opt-in:, oracle:, own-server:, real-process:, tooling: (docs/TESTING.md section 3)

@@ -1,0 +1,1 @@
+L25 Tests/FabricSystemTests/Support/HostArming.swift:10: crashAt in arm: arms a host's process-wide crash points over its control line, and a rule without =fail kills it with SIGKILL; halt a crash world in process instead (docs/TESTING.md rule 5)
