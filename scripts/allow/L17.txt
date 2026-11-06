@@ -1,5 +1,6 @@
 # Allowlist of lint L17 (real time in Swift test code; BB 1.7, docs/TESTING.md sections 2 and 3). Files that read or wait on
 # the real clock on purpose. One file per line, `path  # reason`; an entry that lifts no finding is itself a finding.
+Tests/FabricCallMediaTests/CallSetupReportTests.swift  # report suite (scripts/test.sh report): wall-clock figures that never gate (docs/TESTING.md rule 4)
 Tests/FabricCoreTests/OpenedClockTests.swift:system-time#1  # test of the system clock adapter itself (TimeSource.system); it reads that clock but never waits on it
 Tests/FabricCoreTests/OpenedClockTests.swift:system-time#2  # test of the system clock adapter itself (TimeSource.system); it reads that clock but never waits on it
 Tests/FabricCoreTests/TimeSourceTests.swift:clock-now#1  # test of the system clock adapter itself (TimeSource.system); it reads that clock but never waits on it

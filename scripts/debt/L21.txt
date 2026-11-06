@@ -206,8 +206,6 @@ Tests/FabricSystemTests/Guests/GuestVerificationSystemTests.swift:upgradeOntoAno
 Tests/FabricSystemTests/PN/AlertSystemTests.swift:agentOnlyKeyVerificationAndReplyVisibleInAppWithoutRestart  # S-IDLE-RESIDUE: per-test time limit; the watchdog is the hang guard
 Tests/FabricSystemTests/PN/AlertSystemTests.swift:blockedNotificationReplyRaisesNotSentAlert  # S-IDLE-RESIDUE: per-test time limit; the watchdog is the hang guard
 Tests/FabricSystemTests/PN/AlertSystemTests.swift:verificationRequestWhileAppClosedIsNotified  # S-IDLE-RESIDUE: per-test time limit; the watchdog is the hang guard
-Tests/FabricSystemTests/PN/CallSystemTests.swift:callVersionVariantsAndUnstableNotifyTypes  # S-CALLS: per-test time limit; the watchdog is the hang guard
-Tests/FabricSystemTests/PN/CallSystemTests.swift:declineFromAgentNotificationRejectsWithoutAWindow  # S-CALLS: per-test time limit; the watchdog is the hang guard
 Tests/FabricSystemTests/PN/CatchUpSystemTests.swift:streamResetSkeletonNotifiesNewestUnreadOnly  # S-CATCHUP: per-test time limit; the watchdog is the hang guard
 Tests/FabricSystemTests/PN/DecryptionNotificationSystemTests.swift:newOwnerDecryptsAndNotifiesWithoutRestart  # S-CATCHUP: per-test time limit; the watchdog is the hang guard
 Tests/FabricSystemTests/PN/DismissalSystemTests.swift:inviteNotifiesOnceFromStrippedStateWithoutFetch  # S-IDLE-RESIDUE: per-test time limit; the watchdog is the hang guard

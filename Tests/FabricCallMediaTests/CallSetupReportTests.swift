@@ -25,8 +25,8 @@ import Testing
             var samples: [Duration] = []
 
             // Act
-            for _ in 0..<Self.calls {
-                samples.append(try await Self.measureOneSetup(rig))
+            for number in 1...Self.calls {
+                samples.append(try await Self.measureOneSetup(rig, number: number))
             }
             return samples
         }
@@ -36,20 +36,27 @@ import Testing
         try ReportRun.record(try ReportFigure(scenario: "call.setup", durations: samples, target: Self.target))
     }
 
-    /// One call: invite submission to first remote frame, then a hang-up and a wait until everything is released.
-    private static func measureOneSetup(_ rig: CallRig) async throws -> Duration {
-        let invitesBefore = rig.sender.sent.filter { $0.type == "m.call.invite" }.count
-        _ = try await rig.registry.startCall(
+    /// One call: invite submission to first remote frame, then a hang-up and a wait until everything is released. The
+    /// two instants are wall-clock readings of this report suite (L17 allowlist), taken as the submission and the frame
+    /// wake their waits; nothing waits on the clock.
+    private static func measureOneSetup(_ rig: CallRig, number: Int) async throws -> Duration {
+        async let invited = Self.instant(after: { try await rig.sender.submitted("m.call.invite", count: number) })
+        let call = try await rig.registry.startCall(
             in: rig.room, target: .anyMember, media: .video,
             capture: CapturePlan(audio: .receiveOnly, video: .synthetic(.frameCounter)))
-        let media = try await rig.mediaSession()
-        let firstFrame = try await rig.firstRemoteFrame(of: media)
-        let invite = try #require(rig.sender.sent.filter { $0.type == "m.call.invite" }.dropFirst(invitesBefore).first)
-        await rig.registry.hangUp(in: rig.room)
-        _ = try await rig.peerCall(in: "ended")
-        _ = try await eventually("the registry to release the call", timeout: .seconds(10)) { () -> Bool? in
-            await rig.registry.activity() == .quiescent ? true : nil
+        let media = try await rig.mediaSession(of: call)
+        for await _ in try await rig.engine.remoteVideoFrames(of: media) {
+            let firstFrame = ContinuousClock.now
+            _ = try await rig.hangUpAndSettle(call)
+            _ = try await rig.peerCall(in: "ended", .call(call))
+            return try await invited.duration(to: firstFrame)
         }
-        return invite.at.duration(to: firstFrame)
+        throw CallRigFailure.sessionEnded("a remote frame")
+    }
+
+    /// The wall-clock instant `event` returned at.
+    private static func instant(after event: @Sendable () async throws -> Void) async throws -> ContinuousClock.Instant {
+        try await event()
+        return ContinuousClock.now
     }
 }
