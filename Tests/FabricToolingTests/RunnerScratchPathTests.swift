@@ -116,8 +116,9 @@ struct RunnerScratchPathTests {
     }
 
     /// A `--filter` after `--` narrows the report suites like any suite's (ANDed with each report suite's pattern) and
-    /// stays out of bench.sh's arguments; `--opt-in` adds the gui suite's report suites (FABRIC_OPT_IN_SUITE=gui).
-    @Test func reportFilterNarrowsTheReportSuitesAndOptInAddsTheGuiOnes() async throws {
+    /// stays out of bench.sh's arguments; `--opt-in` adds the gui suite's report suites (FABRIC_OPT_IN_SUITE=gui). Its
+    /// name avoids the word the unit suite skips opt-in tests by, so `unit` runs it.
+    @Test func reportFilterNarrowsTheReportSuitesAndOptInAddsTheOwnerAttendedOnes() async throws {
         // Arrange
         let repository = try await RunnerStandIns.make()
         defer { try? FileManager.default.removeItem(at: repository.scratch) }
