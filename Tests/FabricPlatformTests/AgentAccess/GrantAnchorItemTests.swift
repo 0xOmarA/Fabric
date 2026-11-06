@@ -7,7 +7,8 @@ import Testing
 
 /// The Keychain item `agent-access.grant-anchor` (agent access 4.3) over EI's backend: missing only for
 /// `errSecItemNotFound`, never for a Keychain that cannot answer; staging keeps the current entry; promotion moves
-/// next to current; a foreign value reads as unreadable; deleting removes the item.
+/// next to current; a foreign value reads as unreadable; deleting removes the item. The writer's changes are what the
+/// agent's reader reads.
 struct GrantAnchorItemTests {
     /// Alice's account.
     private static let alice = try! AccountKey("11111111111111111111111111111111")
@@ -23,19 +24,20 @@ struct GrantAnchorItemTests {
     @Test func stagingKeepsCurrentAndPromotionMovesNext() async throws {
         // Arrange
         let backend = DictionaryItems()
-        let anchor = KeychainGrantAnchor(backend: backend, item: Self.item)
+        let anchor = KeychainGrantAnchorWriter(backend: backend, item: Self.item)
+        let reader = KeychainGrantAnchor(backend: backend, item: Self.item)
 
         // Act
-        let before = try await anchor.contents()
+        let before = try reader.contents()
         try await anchor.stage(Self.first, for: Self.alice)
         try await anchor.promote(Self.alice)
-        let promoted = try await anchor.contents()
+        let promoted = try reader.contents()
         try await anchor.stage(Self.second, for: Self.alice)
-        let staged = try await anchor.contents()
+        let staged = try reader.contents()
         try await anchor.remove(Self.alice)
-        let removed = try await anchor.contents()
+        let removed = try reader.contents()
         try await anchor.deleteAll()
-        let deleted = try await anchor.contents()
+        let deleted = try reader.contents()
 
         // Assert
         #expect(before == .missing)
@@ -53,10 +55,10 @@ struct GrantAnchorItemTests {
         _ = foreign.add(Self.item, value: SecretBytes(Array("not json".utf8)))
 
         // Act
-        let lockedRead = await #expect(throws: GrantAnchorFailure.self) {
-            try await KeychainGrantAnchor(backend: locked, item: Self.item).contents()
+        let lockedRead = #expect(throws: GrantAnchorFailure.self) {
+            try KeychainGrantAnchor(backend: locked, item: Self.item).contents()
         }
-        let foreignRead = try await KeychainGrantAnchor(backend: foreign, item: Self.item).contents()
+        let foreignRead = try KeychainGrantAnchor(backend: foreign, item: Self.item).contents()
 
         // Assert
         #expect(lockedRead == .unavailable)

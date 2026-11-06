@@ -1939,7 +1939,8 @@ restarts. The other agent-access keys are derived the same way, each with its ow
 purposes: `fabric.agentAccess.command.v1` (request ids, 6.3), `fabric.agentAccess.grantAnchor.v1` (4.3),
 `fabric.agentAccess.control.v1` (step answers and control rows, 4.7, 11), `fabric.agentAccess.request.v1` (request
 rows, 4.3), `fabric.agentAccess.step.v1` (step bodies, step ids from request ids and step activation tokens, 4.7,
-CR-W12-107). Associated data binds the client key, account
+CR-W12-107), `fabric.agentAccess.activity.v1` (the conversation digest of a counted activity row's aggregation key and
+the sealed activity details, 11, CR-W12-108). Associated data binds the client key, account
 key, token kind or tool name, and store identity. Possession is never authorisation: every use re-checks the grant, and
 an operation handle is answered only for the client its command's origin names, which lives in the power-safe inbox and
 the intent, so it survives a recreated `agent.sqlite` (11). A token of another client, account, tool or store, or a
@@ -4078,8 +4079,10 @@ typed error code, `request_id_conflict` and `not_cancellable`; `no_pending_invit
 
 The owner's rule: every action an agent takes is recorded in a log the user can see.
 
-- **What is recorded.** One row per call that changed or tried to change something (written before the command is
-  submitted and updated with the outcome), per refused call (approval, scope, gate, rate, encrypted conversations
+- **What is recorded.** One row per call that changed or tried to change something (written once at step 16 with
+  the call's outcome, its follow-up wait included, in the call's one write; an agent killed before step 16 leaves no
+  row for that call, and the pane still shows its command from the inbox and the intent, see Durability below,
+  CR-W12-108), per refused call (approval, scope, gate, rate, encrypted conversations
   excluded, file location), and per approval event the agent observes (approved, scope widened or narrowed, accounts
   changed, revoked, denied). Reads and channel pushes are counted, not listed: one row per (client, account, tool or
   `push`, conversation, hour) with a count, upserted in the call's or the push's own write in `agent.sqlite`, never
@@ -4108,7 +4111,8 @@ The owner's rule: every action an agent takes is recorded in a log the user can 
 - **Bounds.** At most 10,000 rows per account and 90 days, pruned in the writing transaction every 256 inserts; the
   rows of an account that left the registry are deleted at the next agent start. Rows with no account (refusals of
   unapproved clients, approval events) have their own cap of 2,000 rows, oldest first, and an unapproved client's
-  refusals are aggregated like reads (one row per client and hour with a count), so copying a binary to make new
+  refusals are counted like reads, one row per client, tool and outcome with a count (an account-less row has no
+  homeserver clock, so no hour, Law 14), so copying a binary to make new
   "clients" cannot grow the file without bound. No timer.
 - **Clear.** The app cannot delete rows (it does not write `agent.sqlite`): Clear History… writes
   `clear_activity_before` in the registry's `agent_access` module and signals; the agent deletes the rows and the
@@ -4138,11 +4142,13 @@ The owner's rule: every action an agent takes is recorded in a log the user can 
   those for the last 7 days (DC's intent retention), so a write never disappears from view; operation ownership and
   `get_operation` come from that origin, not from `agent.sqlite` (4.8). What is lost: older history, read counts,
   refusals, approval events, quotas (reset once per recreate, which only a torn file causes) and pending steps, whose
-  operations then answer `operation_not_found` and whose retry makes a new step. After a recreate the agent writes one
-  `history_reset` row, and the pane shows "Activity before <time> was lost when Fabric's agent data was reset."
+  operations then answer `operation_not_found` and whose retry makes a new step. A file that succeeds a damaged one
+  (recreated now, or with a damaged `agent.sqlite.corrupt-<n>` renamed aside beside it) gets one `history_reset` row
+  in the transaction that writes its file id, before any other activity row, so a kill between the recreation and the
+  row cannot lose it, and the pane shows "Activity before <time> was lost when Fabric's agent data was reset."
   Making the file power-safe would put a full sync on every call's row and is not worth it given the above; the
-  activity row written before submitting is likewise less durable than the inbox command it records, which is why the
-  pane reads the command too.
+  activity row of a command call, written at step 16, is likewise less durable than the inbox command it records (and
+  missing when the agent died before step 16), which is why the pane reads the command too.
 
 `AuditNote.target(_:)` is how a body names its target; the dispatcher fills client, account, tool, outcome and
 operation, and a body that names nothing gets the account as its target.
@@ -4191,7 +4197,7 @@ All constants in `AccessLimits`, each with a unit test at its edge (AA-T12); non
 | Inbound line (client to Fabric) | 5 MiB: the largest request, a 3 MiB base64 file with 1 MiB of other members, fits (3.7, 7.7) | the bridge sends `lineAbandoned` and discards the rest; the agent answers `-32600` with no `id` member, or on a 2025-06-18 session closes it (3.7) |
 | Outbound line (Fabric to client) | 6 MiB: the largest answer, a 4 MiB blob as base64 with its envelope, fits (9) | an answer that would pass it is a typed error (`result_too_large`, or `too_large` for media), never a cut line |
 | JSON nesting | 64 levels | `-32700` |
-| Connections | 32 in total, 8 per client, 4 unapproved in total | `close(.tooManyConnections)`; unapproved processes cannot crowd out approved clients |
+| Connections | 32 in total, 8 per client, 4 unapproved in total (`ConnectionBounds`: a connection counts with the standing it had at its hello until it ends) | `close(.tooManyConnections)`; unapproved processes cannot crowd out approved clients |
 | In-flight requests | 8 per connection and 64 per process, pending waits not counted | `busy` (retryable) |
 | Pending waits | 4 per connection, 8 per client, 32 per process | `too_many_waits` |
 | Outbound queue | 2 MiB per connection waiting behind the line being written, which is not counted and may be up to the outbound line bound | the connection closes (the client stopped reading); one large answer never closes a client that reads |
@@ -5442,7 +5448,7 @@ run compares both checked-in indexes, as `ProductionCatalogIndex.swift`'s header
 | AA-L3 Tool text | Tool titles and descriptions are `StaticString` literals with no interpolation; descriptions are at most 1,200 characters. |
 | AA-L4 Descriptors only | `Tests/FabricSystemTests/AgentAccess/` uses from `FabricAgentAccess` only the descriptor types (`ToolDescriptor`, `EventKindDescriptor`, `ResourceDescriptor`, `GateFact`), so the generic tests never build the server. |
 | AA-L5 One composition | Only `AgentAccess.compose` constructs `AccessServer`; `AgentRole.swift` and the test host's `HostMember.swift` (FabricHostKit, BB CR-W13-102) reach it only through that call. |
-| AA-L6 Consent and grants | No file of `FabricAgentAccess`, `FabricAgentRole` or `FabricPlatform/AgentAccess` names `AccessGrantWriter` or `StepConsentSubmitter`, or writes the grant anchor; the only agent-access file on `scripts/consent-allowlist.txt` is `Sources/FabricRuntime/AgentAccess/AppSide/StepConsentSubmitter.swift`, constructible only from the app role's `AccessGrantWriter` (4.7). |
+| AA-L6 Consent and grants | No file of `FabricAgentAccess`, `FabricAgentRole` or `FabricPlatform/AgentAccess` names `AccessGrantWriter` or `StepConsentSubmitter`, and none of them but `Sources/FabricPlatform/AgentAccess/KeychainGrantAnchorWriter.swift`, the app's writer of the grant anchor (4.3), names `KeychainGrantAnchorWriter` or `GrantAnchorWriting`, so the agent reads the anchor only through `KeychainGrantAnchor` (`GrantAnchorReading`) and no agent-process code writes it (CR-W12-108); the only agent-access file on `scripts/consent-allowlist.txt` is `Sources/FabricRuntime/AgentAccess/AppSide/StepConsentSubmitter.swift`, constructible only from the app role's `AccessGrantWriter` (4.7). |
 | AA-L7 Engine seam | `Sources/FabricAgentAccess/Tools/` and `Events/Kinds/` name no `DatabaseReader`, SQL string or store row type, and construct no `VisibleRoom`; they reach the engine only through `AccountReads`, `DirectoryReads`, `DeviceReads` and `CommandDrafts` (6.0). |
 | AA-L8 Generated indexes | `Sources/FabricAgentAccess/Catalog/Generated/ProductionCatalogIndex.swift` equals what `scripts/generate-catalog-index.sh` writes from `Tools/`, `Events/Kinds/` and `Resources/Production/` (5.8), and `Tests/FabricSystemTests/AgentAccess/Support/Generated/ToolCaseIndex.swift` equals what `scripts/generate-tool-case-index.sh` writes from the scenario files' `ToolCase` and `LeakProbeProvider` declarations (17.5). |
 
