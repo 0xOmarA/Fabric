@@ -355,11 +355,17 @@ extension SendOwner {
     /// How `intent` settled, read now and again after each commit of the owner's writer: the settlement the engine
     /// commits, whether or not sync runs. It returns `.failed` without throwing, so a caller that goes on to a wait only
     /// the expected settlement ends (a peer's or sync's arrival) first `#require`s that settlement.
+    ///
+    /// An intent that backs off never settles until the test moves the fixture's clocks, and while sync runs its long
+    /// poll keeps the work from going idle, so the wait also ends at once with `SendPhaseWaitFailure.retrying` when an
+    /// intent of the owner's engine sleeps its retry timer (`endingAtRetry`); with sync off it fails at idle too.
     func settled(_ intent: IntentID, _ what: String) async throws -> IntentSettlement {
-        try await untilCommitted(what) { snapshot throws(StoreFailure) -> IntentSettlement? in
-            switch try IntentRecords.header(of: intent, in: snapshot) {
-            case .noRow: .gone
-            case .found(let header): IntentSettlement(header.state)
+        try await endingAtRetry(what) {
+            try await self.untilCommitted(what) { snapshot throws(StoreFailure) -> IntentSettlement? in
+                switch try IntentRecords.header(of: intent, in: snapshot) {
+                case .noRow: .gone
+                case .found(let header): IntentSettlement(header.state)
+                }
             }
         }
     }
