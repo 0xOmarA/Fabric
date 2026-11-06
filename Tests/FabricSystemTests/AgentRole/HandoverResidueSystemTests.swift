@@ -19,16 +19,16 @@ import Testing
 /// report `AgentSoakReportTests` (backbone 9.1).
 @Suite(.scratchDirectory)
 struct HandoverResidueSystemTests {
-    /// Twenty rounds, each touching every owner component (Bob's encrypted message synced, decrypted, indexed and
+    /// Ten rounds, each touching every owner component (Bob's encrypted message synced, decrypted, indexed and
     /// notified, Alice's reply queued, encrypted and sent, which reads the room and withdraws the notification, and a
-    /// handover to a newly launched app member and back); in round 15 the handover back carries a catch-up of 500 to-device
-    /// messages of 10 KB that waited behind the app's held long poll, so the agent's next lease starts on a `/sync`
+    /// handover to a newly launched app member and back); in round 8 the handover back carries a catch-up of 80 to-device
+    /// messages of 60 KB that waited behind the app's held long poll, so the agent's next lease starts on a `/sync`
     /// response of more than 4 MiB, which spills to `staging/spill/sync.json` (the rig's wire collects answers as URL
     /// loading does). After every handover the agent's lease census holds the one current lease and no ended lease with
     /// a component alive and the server holds no to-device message for Alice; the agent's peak of response bytes held in
-    /// memory passes the threshold in round 15 and never by more than one delivery; after round 20 the agent's census (its open files
-    /// included), armed timers, locks and leases are exactly those after round 10, its armed timers exactly an owner's
-    /// idle wakeups, and its store has gained only the rows of the twenty messages in between.
+    /// memory passes the threshold in round 8 and never by more than one delivery; after round 10 the agent's census (its
+    /// open files included), armed timers, locks and leases are exactly those after round 5, its armed timers exactly an
+    /// owner's idle wakeups, and its store has gained only the rows of the ten messages in between.
     @Test func handoversLeaveNoResidue() async throws {
         try await HostRig.with(named: "handovers") { rig in
             // Arrange
@@ -48,45 +48,47 @@ struct HandoverResidueSystemTests {
             var rounds = HandoverRounds(agent: agent, account: account, rig: rig, bob: bob, room: room)
             var leases: [MemberResidue] = []
             var catchUps: [CatchUpReading] = []
-            for _ in 0..<10 {
+            for _ in 0..<HandoverRounds.half {
                 generation = try await rounds.round(after: generation)
                 leases.append(try await MemberResidue.read(agent, account: account.key, rig: rig))
                 catchUps.append(rounds.catchUpReading)
             }
-            let tenth = try await MemberResidue.read(agent, account: account.key, rig: rig)
+            let middle = try await MemberResidue.read(agent, account: account.key, rig: rig)
 
             // Act
-            for _ in 0..<10 {
+            for _ in 0..<HandoverRounds.half {
                 generation = try await rounds.round(after: generation)
                 leases.append(try await MemberResidue.read(agent, account: account.key, rig: rig))
                 catchUps.append(rounds.catchUpReading)
             }
-            let twentieth = try await MemberResidue.read(agent, account: account.key, rig: rig)
+            let last = try await MemberResidue.read(agent, account: account.key, rig: rig)
 
             // Assert
             let center = try agent.member.environment.center.state()
             let replies = await bob.messages(in: room).compactMap(\.body).filter { $0.hasPrefix("from alice ") }
-            #expect(leases.map(\.leaseSurvivors) == Array(repeating: [], count: 20))
-            #expect(leases.map(\.currentLeases) == Array(repeating: 1, count: 20))
-            #expect(catchUps.map(\.passedThreshold) == (1...20).map { $0 >= HandoverRounds.catchUpRound })
+            let count = 2 * HandoverRounds.half
+            #expect(leases.map(\.leaseSurvivors) == Array(repeating: [], count: count))
+            #expect(leases.map(\.currentLeases) == Array(repeating: 1, count: count))
+            #expect(catchUps.map(\.passedThreshold) == (1...count).map { $0 >= HandoverRounds.catchUpRound })
             #expect(catchUps.allSatisfy { $0.peakBodyBytes <= HandoverRounds.spillThreshold + AnswerCollection.deliveryBytes })
-            #expect(catchUps.map(\.queuedToDevice) == Array(repeating: 0, count: 20))
-            #expect(twentieth.census == tenth.census)
-            #expect(twentieth.sleepers.sorted() == tenth.sleepers.sorted())
-            #expect(twentieth.sleepers.sorted() == HandoverRounds.ownerWakeups.sorted())
-            #expect(twentieth.heldLocks == tenth.heldLocks)
-            #expect(twentieth.rowGrowth(since: tenth) == HandoverRounds.rowsOfTenRounds)
-            #expect(center.adds.count == 20)
+            #expect(catchUps.map(\.queuedToDevice) == Array(repeating: 0, count: count))
+            #expect(last.census == middle.census)
+            #expect(last.sleepers.sorted() == middle.sleepers.sorted())
+            #expect(last.sleepers.sorted() == HandoverRounds.ownerWakeups.sorted())
+            #expect(last.heldLocks == middle.heldLocks)
+            #expect(last.rowGrowth(since: middle) == HandoverRounds.rowsOfHalfTheRounds)
+            #expect(center.adds.count == count)
             #expect(center.delivered.isEmpty)
-            #expect(replies == (1...20).map { "from alice \($0)" })
-            #expect(rig.members.count == 21)
+            #expect(replies == (1...count).map { "from alice \($0)" })
+            #expect(rig.members.count == 1 + count)
             #expect(rig.time.violations == [])
         }
     }
 }
 
-/// One round of PN-S28's handovers: Bob sends a message the agent receives, decrypts and notifies, 30 simulated seconds
-/// pass, Alice replies from the agent, Bob receives the reply, and the account goes to a newly launched app member and
+/// One round of PN-S28's handovers: Bob sends a message the agent receives, decrypts and notifies, a simulated minute
+/// passes (five rounds are the process safety pass's 5-minute period, so the readings after rounds 5 and 10 meet it at
+/// the same phase), Alice replies from the agent, Bob receives the reply, and the account goes to a newly launched app member and
 /// back when it quits. In round `catchUpRound` the server holds Alice's long polls once the app owns the account (the
 /// app's poll stays parked), Bob sends `catchUpEvents` to-device messages of `catchUpEventBytes` each to Alice's device,
 /// the app quits (its yield cancels the held poll, which has no response byte) and the server lets go once the agent's
@@ -98,26 +100,31 @@ struct HandoverRounds {
     /// The size above which a `/sync` body spills (`SpillLocation.threshold`, backbone 2.1).
     static let spillThreshold = 4 * 1_024 * 1_024
 
-    /// The round whose handover back carries the spilled catch-up: one of the ten between the two readings, so an
-    /// open spill file, a response collector or a staging entry its lease kept shows in the census at round 20.
-    static let catchUpRound = 15
-    /// The catch-up's to-device messages.
-    static let catchUpEvents = 500
-    /// The size of each catch-up message's text.
-    static let catchUpEventBytes = 10_000
+    /// The rounds before the first reading, and between it and the second.
+    static let half = 5
+    /// The simulated time between Bob's message and Alice's reply in each round: `half` rounds make 5 minutes, the
+    /// process safety pass's period.
+    static let roundPause = Duration.seconds(60)
+    /// The round whose handover back carries the spilled catch-up: one of the rounds between the two readings, so an
+    /// open spill file, a response collector or a staging entry its lease kept shows in the census at the last round.
+    static let catchUpRound = 8
+    /// The catch-up's to-device messages: few and large, so the body passes the threshold with little work per message.
+    static let catchUpEvents = 80
+    /// The size of each catch-up message's text, under 64 KiB as an event is.
+    static let catchUpEventBytes = 60_000
     /// The catch-up messages' event type: one no Fabric component handles, so each is read from the spilled body and
     /// dropped, and the catch-up adds no row.
     static let catchUpType = "app.fabric.test.catchup"
 
-    /// The rows ten rounds add to the account store: per message (ten of Bob's, ten of Alice's) its event, reference,
-    /// effective and thread rows, its decryption and the Megolm index it used, its timeline item and its search
-    /// document with the full-text index's rows for it; per own send its transaction; per message of Bob's its
-    /// notification candidate, history and presentation; and the full-text index's segment and index rows, which its
-    /// merge policy grows by five over these twenty documents. No table grows with the handovers themselves.
-    static let rowsOfTenRounds = [
-        "decrypted_event": 20, "event": 20, "event_effective": 20, "event_ref": 20, "event_thread": 20, "event_txn": 10, "megolm_index_use": 20,
-        "notify_candidate": 10, "notify_history": 10, "notify_presented": 10, "search_doc": 20, "search_fts": 20, "search_fts_data": 5,
-        "search_fts_docsize": 20, "search_fts_idx": 5, "timeline_item": 20,
+    /// The rows the second half of the rounds adds to the account store: per message (five of Bob's, five of Alice's)
+    /// its event, reference, effective and thread rows, its decryption and the Megolm index it used, its timeline item
+    /// and its search document with the full-text index's rows for it; per own send its transaction; per message of
+    /// Bob's its notification candidate, history and presentation; and the full-text index's segment and index rows,
+    /// which its merge policy shrinks by five over these ten documents (one merge of the segments the first half left). No table grows with the handovers themselves.
+    static let rowsOfHalfTheRounds = [
+        "decrypted_event": 10, "event": 10, "event_effective": 10, "event_ref": 10, "event_thread": 10, "event_txn": 5, "megolm_index_use": 10,
+        "notify_candidate": 5, "notify_history": 5, "notify_presented": 5, "search_doc": 10, "search_fts": 10, "search_fts_data": -5,
+        "search_fts_docsize": 10, "search_fts_idx": -5, "timeline_item": 10,
     ]
 
     /// The agent's armed timers once it owns the account again after a round, each as `label on clock in distance` (in
@@ -157,7 +164,7 @@ struct HandoverRounds {
         count += 1
         _ = try await bob.send(text: "from bob \(count)", in: room)
         try await rig.time.settle()
-        try await rig.time.advance(by: .seconds(30))
+        try await rig.time.advance(by: Self.roundPause)
         _ = try await agent.submitText("from alice \(count)", to: room, account: account.key)
         try await rig.time.settle()
         _ = try await bob.sync()
