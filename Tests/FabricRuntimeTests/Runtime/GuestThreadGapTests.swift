@@ -140,7 +140,7 @@ struct GuestThreadScene: Sendable {
         let chat = try await GuestChat.start(role: .app, rooms: [kind])
         let room = chat.rooms[0]
         let root = try await chat.bob.send(text: "root", in: room)
-        await chat.world.time.settle()
+        await chat.world.settle()
         await chat.launch.quit()
         let sent = try await post(replies: replies, among: count, root: root, in: room, by: chat.bob)
         let fill = RequestPattern(.get, "/_matrix/client/v3/rooms/\(GuestWorld.segment(room))/messages")

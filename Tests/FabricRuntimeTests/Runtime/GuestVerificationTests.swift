@@ -19,10 +19,10 @@ import Testing
 /// group room, and with no signature upload. A guest and a member, each owned by its own production `ProcessRuntime`
 /// (the guest's of `GuestWorld`, the member's a second process environment on the same server and clock), share
 /// Hosty's encrypted group room; every step goes through the production verification commands and every read follows
-/// a settle. A to-device flow moves no clock: each of its messages is one the model hands to the other device's next
-/// `/sync`. An in-room step is an encrypted send, which waits for the room's device lists within the sharing step's
-/// bound when its encryption ran first (EI 1.17), so while a step's outcome is not stored yet the clock moves to the
-/// next deadline, at most `GuestVerificationPair.deadlineSteps` times; no bound of a flow (minutes) comes near.
+/// an idle settle (`GuestWorld.settle()`), which also waits out the Keychain lane an encrypted send's custody mirror
+/// write runs on. No step moves a clock: a to-device message is one the model hands to the other device's held
+/// `/sync`, an in-room one an encrypted send whose device lists, Olm sessions and room-key shares are all answers of the
+/// model, so each step's outcome is stored once the world is idle.
 ///
 /// Weaker oracle (Fabric on both ends): the SAS arithmetic against an independent implementation is
 /// `SasInteropTests`' (vodozemac), and a member's SAS against nio is `NioSasIntegrationTests`'.
@@ -186,11 +186,11 @@ struct GuestVerificationPair: Sendable {
         let recorder = OwnershipRecorder(memberRuntime.coordinator, account: memberKey)
         let memberRunning = memberUnit.environment.time.activity.root("test.member") { await memberRuntime.run() }
         await recorder.waitForOwning()
-        await world.time.settle()
+        await world.settle()
         let hosty = try InProcessPeer(connection: world.server, account: try world.model.registerUser("hosty"))
         try await hosty.uploadKeys()
         let group = try await hosty.createRoom(inviting: [world.guest.userId, member.userId], encrypted: true)
-        await world.time.settle()
+        await world.settle()
         try await guestLaunch.join(group)
         let pair = GuestVerificationPair(
             world: world, guestLaunch: guestLaunch, memberUnit: memberUnit, memberRuntime: memberRuntime, memberRunning: memberRunning,
@@ -296,7 +296,7 @@ struct GuestVerificationPair: Sendable {
         }
         _ = try await owner.submitter.submit(try Command(payload, lane: lane, origin: .ui))
         _ = try await owner.owner.importer.importPending()
-        await world.time.settle()
+        await world.settle()
     }
 
     /// Every flow `side`'s store holds.
@@ -318,56 +318,38 @@ struct GuestVerificationPair: Sendable {
         return try await owner.readers.read { snapshot throws(StoreFailure) in try reader.flows(in: snapshot) }.value
     }
 
-    /// The one flow of `side` not in `excluding`, once `side`'s store holds it.
+    /// The one flow of `side` not in `excluding`, as `side`'s store holds it once the world is idle.
     private func newFlow(of side: GuestVerificationSide, excluding: [FlowID]) async throws -> FlowID {
-        let found = try await driven { try await flows(of: side).first { !excluding.contains($0.id) } }
-        guard let found else {
+        guard let found = try await flows(of: side).first(where: { !excluding.contains($0.id) }) else {
             throw GuestVerificationError.noNewFlow
         }
         return found.id
     }
 
-    /// Flow `id` of `side`, once `reached` holds for it (or as it stands after the last deadline step).
+    /// Flow `id` of `side` as its store holds it once the world is idle; `reached` must hold for it.
     private func flow(_ id: FlowID, of side: GuestVerificationSide, until reached: @Sendable (FlowSummary) -> Bool = { _ in true }) async throws
         -> FlowSummary
     {
-        _ = try await driven { try await flows(of: side).first { $0.id == id && reached($0) } }
         guard let found = try await flows(of: side).first(where: { $0.id == id }) else {
             throw GuestVerificationError.flowGone
         }
+        guard reached(found) else {
+            throw GuestVerificationError.notReached(found.phase)
+        }
         return found
     }
-
-    /// What `read` finds, moving the clock to the next deadline while it finds nothing, at most `deadlineSteps` times:
-    /// an in-room step is an encrypted send that waits within the sharing step's bound when its encryption ran before
-    /// the room's device lists arrived (EI 1.17). Nothing when the last step found nothing.
-    private func driven<Found: Sendable>(_ read: () async throws -> Found?) async throws -> Found? {
-        for _ in 0..<Self.deadlineSteps {
-            if let found = try await read() {
-                return found
-            }
-            guard let deadline = world.time.nextDeadline else {
-                return nil
-            }
-            await world.time.advance(by: deadline.after)
-        }
-        return try await read()
-    }
-
-    /// The most deadlines one step of a flow passes.
-    static let deadlineSteps = 8
 
     /// The member opens a direct chat with the guest (`sync.openDM`), the guest joins it from its invite (the room the
     /// member's store lists as its direct chat with the guest), and both stores list it as their joined direct chat with
     /// the other; returns the room.
     func openDirectChat() async throws -> RoomId {
         try await submitAsMember(OpenDMCommand(user: world.guest.userId), lane: .independent)
-        guard let invited = try await driven({ try await directChat(of: .member, presence: .joinedOrInvited) }) else {
+        guard let invited = try await directChat(of: .member, presence: .joinedOrInvited) else {
             throw GuestVerificationError.noDirectChat(invited: nil, guest: nil, member: nil)
         }
         try await guestLaunch.join(invited)
-        let guestChat = try await driven { try await directChat(of: .guest, presence: .joined) }
-        let memberChat = try await driven { try await directChat(of: .member, presence: .joined) }
+        let guestChat = try await directChat(of: .guest, presence: .joined)
+        let memberChat = try await directChat(of: .member, presence: .joined)
         guard guestChat == invited, memberChat == invited else {
             throw GuestVerificationError.noDirectChat(invited: invited, guest: guestChat, member: memberChat)
         }
@@ -440,6 +422,8 @@ enum GuestVerificationError: Error, Equatable {
     case noNewFlow
     /// The flow is no longer stored.
     case flowGone
+    /// The flow stood at this phase once the world was idle, short of the one the step needs.
+    case notReached(VerificationPhase)
     /// The guest and the member hold no direct chat with each other: the guest's invited one, and each side's joined
     /// one, as far as each was found.
     case noDirectChat(invited: RoomId?, guest: RoomId?, member: RoomId?)

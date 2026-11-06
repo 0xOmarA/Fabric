@@ -32,14 +32,14 @@ struct GuestReadPositionTests {
         var newest: [RoomId: EventId] = [:]
         for _ in 0..<2 {
             let room = try await bob.createRoom(inviting: [world.guest.userId], encrypted: false)
-            await world.time.settle()
+            await world.settle()
             try await first.join(room)
             for index in 0..<3 {
                 newest[room] = try await bob.send(text: "message \(index)", in: room)
             }
             rooms.append(room)
         }
-        await world.time.settle()
+        await world.settle()
         let start = world.server.exchanges.count
 
         // Act

@@ -166,7 +166,7 @@ enum GuestGateSteps {
         let bob = try InProcessPeer(connection: world.server, account: bobAccount)
         try await bob.uploadKeys()
         let room = try await bob.createRoom(inviting: [world.guest.userId], encrypted: true)
-        await world.time.settle()
+        await world.settle()
         try await launch.join(room)
         _ = try await bob.sync()
         return GuestChat(world: world, launch: launch, bob: bob, bobAccount: bobAccount, rooms: [room])

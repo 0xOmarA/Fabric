@@ -14,7 +14,8 @@ import Foundation
 /// A guest account of one process role over a `ServerModel` (EI 1.36, ES 1.4.7; docs/TESTING.md 2, "Servers"): the
 /// model registers the guest, the account is created as guest sign-in creates it (`AccountCreation` of a
 /// `GuestSession`), and each `launch()` runs a production `ProcessRuntime` of the role that acquires it, so every request
-/// the guest's owner sends is the runtime's own and every answer the model's, on one manual clock nothing advances.
+/// the guest's owner sends is the runtime's own and every answer the model's, on one manual clock nothing advances
+/// unless a test moves it by a production bound; backoffs carry no jitter (`SyncJitter.none`), so that bound is exact.
 /// `/versions`, which the model does not serve, answers the versions `advertise(_:)` set last; `GET /login` answers the
 /// password flow; `/auth_metadata` answers 404 `M_UNRECOGNIZED`, as tuwunel without OAuth does.
 ///
@@ -54,7 +55,7 @@ struct GuestWorld: Sendable {
         server.answerAlways(Self.versions, with: .response(.ok(["versions": .array(versions.map { .string($0) })])))
         server.answerAlways(Self.authMetadata, with: .response(.matrixError(status: 404, errcode: "M_UNRECOGNIZED", message: "Unrecognized request")))
         let guest = try model.registerGuest()
-        let unit = try await RuntimeUnit.make(role: role, time: time.timeSource, sender: server.sender(time: time.timeSource), host: host)
+        let unit = try await RuntimeUnit.make(role: role, time: time.timeSource, sender: server.sender(time: time.timeSource), syncJitter: .none, host: host)
         let session = GuestSession(
             homeserver: try HomeserverURL(validating: "https://example.org"), userId: guest.userId, deviceId: guest.deviceId,
             tokens: IssuedTokens(access: guest.accessToken, refresh: .notIssued, lifetime: .unstated, issuedAt: .unknown(.notReportedByServer)))
@@ -73,8 +74,24 @@ struct GuestWorld: Sendable {
     @discardableResult
     func act(as account: ModelAccount, _ method: HTTPMethod, _ path: String, body: JSONValue = [:]) async -> ServerReply {
         let reply = await server.exchange(ServerRequest(method, path, body: .bytes(body.encoded()), caller: .bearer(account.accessToken)))
-        await time.settle()
+        await settle()
         return reply
+    }
+
+    /// Returns once nothing in the world moves without a new stimulus (`Activity.idle()`): no tracked task is busy and
+    /// none is parked at an external wait. `ManualTimeSource.settle()` returns while a Keychain call is on its lane
+    /// thread (an external wait: a custody mirror write before a ciphertext leaves, a sealing-key read), whose answer
+    /// then lands at a moment the test does not choose; a read made then, or a clock move past the call's deadline,
+    /// would depend on the lane's speed. Every request of this world is to `MemoryHomeserver`, whose waits are tracked,
+    /// so idleness always comes.
+    func settle() async {
+        _ = await time.activity.idle()
+    }
+
+    /// Moves the clocks by `duration`, as `ManualTimeSource.advance(by:)` does, then settles (`settle()`).
+    func advance(by duration: Duration) async {
+        await time.advance(by: duration)
+        await settle()
     }
 
     /// The path segment of `room`, percent-encoded as on the wire.
@@ -101,7 +118,7 @@ struct GuestWorld: Sendable {
         let recorder = OwnershipRecorder(runtime.coordinator, account: key)
         let running = unit.environment.time.activity.root("test.process") { await runtime.run() }
         await recorder.waitForOwning()
-        await time.settle()
+        await settle()
         return GuestLaunch(world: self, runtime: runtime, running: running, recorder: recorder)
     }
 
@@ -156,7 +173,7 @@ struct GuestLaunch: Sendable {
         let command = try Command(payload, lane: lane, origin: .ui)
         _ = try await owner.submitter.submit(command)
         _ = try await owner.owner.importer.importPending()
-        await world.time.settle()
+        await world.settle()
     }
 
     /// Joins `room` as the window's Join does.
@@ -174,7 +191,7 @@ struct GuestLaunch: Sendable {
         if case .upgraded = outcome {
             await recorder.waitForOwning(times: owned + 1)
         }
-        await world.time.settle()
+        await world.settle()
         return outcome
     }
 

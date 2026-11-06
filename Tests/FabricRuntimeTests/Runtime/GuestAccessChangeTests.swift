@@ -27,7 +27,7 @@ struct GuestAccessChangeTests {
         change.world.unit.presenter.listings.open()
         let outcome = await change.upgrading.value
         let states = await change.launch.recorder.waitForOwning(times: change.ownedBefore + 1)
-        await change.world.time.settle()
+        await change.world.settle()
         let composed = await change.launch.runtime.coordinator.runtime(of: change.world.key)?.composedAccess
         await change.launch.quit()
         change.world.server.shutDown()

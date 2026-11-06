@@ -28,7 +28,7 @@ struct GuestRoomAccessTests {
         let bobAccount = try world.model.registerUser("bob")
         let bob = try InProcessPeer(connection: world.server, account: bobAccount)
         let room = try await bob.createRoom(inviting: [world.guest.userId], encrypted: false)
-        await world.time.settle()
+        await world.settle()
         try await launch.join(room)
         let start = world.server.exchanges.count
         let segment = GuestWorld.segment(room)

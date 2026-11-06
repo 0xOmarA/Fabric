@@ -29,7 +29,7 @@ struct GuestContinuityTests {
         let world = chat.world
         let (removed, cut, failing) = (chat.rooms[0], chat.rooms[1], chat.rooms[2])
         _ = try await chat.bob.send(text: "before the removal", in: cut)
-        await world.time.settle()
+        await world.settle()
         GuestContinuitySteps.hide([removed], from: ["leave", "invite"], on: world.server)
         await world.act(
             as: chat.bobAccount, .post, "/_matrix/client/v3/rooms/\(GuestWorld.segment(removed))/kick",
@@ -63,8 +63,6 @@ struct GuestContinuityTests {
 enum GuestContinuitySteps {
     /// The refusals of the stored position that make a continuity loss (`FailurePolicy`'s limit).
     static let positionRefusals = 3
-    /// The most backoff deadlines `untilSkeleton(of:from:)` passes.
-    static let deadlineSteps = 8
 
     /// Leaves `rooms` out of the named sections of every later `/sync` answer.
     static func hide(_ rooms: [RoomId], from sections: [String], on server: MemoryHomeserver) {
@@ -87,19 +85,16 @@ enum GuestContinuitySteps {
         return "/_matrix/client/v3/rooms/\(GuestWorld.segment(room))/state/m.room.member/\(user)"
     }
 
-    /// Settles, moving the clock to each next deadline (the engine's backoff after a refused position) until the
-    /// guest's device sent a `/sync` without `since` (the new skeleton) from exchange `start` on, at most
-    /// `deadlineSteps` times.
+    /// Settles, then moves the clock by the sync engine's backoff after each refused position but the last, exactly as
+    /// `FailurePolicy` sets it under the world's jitter-free backoff (`RetryProfile.userVisible`, attempts 1 and 2): the
+    /// third refusal is the continuity loss, after which the guest's device sends the new skeleton `/sync` at once.
     static func untilSkeleton(of world: GuestWorld, from start: Int) async throws {
-        await world.time.settle()
-        for _ in 0..<deadlineSteps {
-            let skeleton = world.guestRequests(from: start).contains { RequestPattern.sync.matches($0) && $0.queryValue("since") == nil }
-            guard !skeleton, let deadline = world.time.nextDeadline else {
-                break
-            }
-            await world.time.advance(by: deadline.after)
+        await world.settle()
+        var attempt = RetryAttempt.first
+        for _ in 1..<positionRefusals {
+            await world.advance(by: RetryPolicy.backoff(profile: .userVisible, attempt: attempt, jitter: .none))
+            attempt = attempt.next
         }
-        await world.time.settle()
     }
 
     /// Those of `rooms` the guest's store holds as joined or invited, in the given order.

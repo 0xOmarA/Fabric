@@ -36,7 +36,7 @@ struct GuestEncryptionTests {
 
         // Act
         let incoming = try await session.bob.send(text: "from Bob", in: room)
-        await session.world.time.settle()
+        await session.world.settle()
         let decryptedIncoming = try await GuestSessionRequestsTests.body(of: incoming, in: session.launch)
         try await GuestEncryptionSteps.send("from the guest", in: room, of: session)
         let counts = try await session.bob.sync()
@@ -76,8 +76,8 @@ struct GuestEncryptionTests {
 
         // Act
         let withheld = try await session.bob.send(text: "kept back", in: room)
-        await session.world.time.settle()
-        await session.world.time.advance(by: .seconds(11))
+        await session.world.settle()
+        await session.world.advance(by: .seconds(11))
         let before = try await GuestSessionRequestsTests.body(of: withheld, in: session.launch)
         let reasons = try await GuestEncryptionSteps.undecryptableReasons(in: session.launch)
         let requestsBefore = try await GuestEncryptionSteps.keyRequests(in: session.launch)
@@ -85,7 +85,7 @@ struct GuestEncryptionTests {
         for request in held {
             _ = await session.world.server.exchange(request)
         }
-        await session.world.time.settle()
+        await session.world.settle()
         let after = try await GuestSessionRequestsTests.body(of: withheld, in: session.launch)
         let requestsAfter = try await GuestEncryptionSteps.keyRequests(in: session.launch)
         let keyRequestSends = session.world.guestRequests(from: start).filter { $0.path.contains("/sendToDevice/m.room_key_request/") }.count
@@ -115,23 +115,14 @@ enum GuestEncryptionSteps {
     /// Every to-device send.
     static let toDevice = RequestPattern(.put, pathPrefix: "/_matrix/client/v3/sendToDevice/")
 
-    /// Sends `body` from the guest in the encrypted `room` through the production send command, then moves the clock to
-    /// each next deadline, at most `deadlineSteps` times, until the encrypted event left: the send waits when its
-    /// encryption step ran before Bob's device list arrived, and then follows the list within the sharing step's bound
-    /// on the clock (EI 1.17).
+    /// Sends `body` from the guest in the encrypted `room` through the production send command and returns once the world
+    /// is idle: Bob's device list, the Olm session's one-time key, the room-key share and the ciphertext are each an answer
+    /// of the model, and the custody mirror write before the ciphertext leaves a Keychain lane call the idle settle waits
+    /// out, so the encrypted event has left without any clock moving.
     static func send(_ body: String, in room: RoomId, of session: GuestChat) async throws {
         let command = SendRoomEventCommand(
             room: room, transaction: .generate(), eventType: try EventType("m.room.message"), content: ["msgtype": "m.text", "body": .string(body)])
         try await session.launch.submit(command, lane: command.queue)
-        let path = "/_matrix/client/v3/rooms/\(GuestWorld.segment(room))/send/m.room.encrypted/"
-        for _ in 0..<deadlineSteps {
-            guard !session.world.guestRequests().contains(where: { $0.method == .put && $0.path.hasPrefix(path) }),
-                let deadline = session.world.time.nextDeadline
-            else {
-                return
-            }
-            await session.world.time.advance(by: deadline.after)
-        }
     }
 
     /// Loosens the guest's sharing policy to `crossSignedOrIdentityless` as the Settings pane does, so its room keys
@@ -139,9 +130,6 @@ enum GuestEncryptionSteps {
     static func shareWithIdentitylessUsers(in session: GuestChat) async throws {
         try await session.launch.submit(SharingPolicyCommand(.account(.crossSignedOrIdentityless)), lane: .independent)
     }
-
-    /// The most deadlines `send(_:in:of:)` passes.
-    static let deadlineSteps = 8
 
     /// Whether `request` belongs to cross-signing, signatures or key backup.
     static func isIdentityOrBackupRequest(_ request: ServerRequest) -> Bool {

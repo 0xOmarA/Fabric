@@ -45,7 +45,7 @@ struct GuestSessionRequestsTests {
                     "sender_key": "c2VuZGVya2V5c2VuZGVya2V5c2VuZGVya2V5c2Vu", "session_id": "bm90YXNlc3Npb25ub3Rhc2Vzc2lvbm5vdGFzZXNz",
                 ],
             ], from: session.bobAccount.userId, to: session.world.guest)
-        await session.world.time.settle()
+        await session.world.settle()
         let requests = session.world.guestRequests(from: start)
         let decrypted = try await Self.body(of: secret, in: session.launch)
         await session.end()
@@ -77,7 +77,7 @@ struct GuestSessionRequestsTests {
         _ = try await session.bob.send(text: "plain message", in: plain)
         _ = try await session.bob.send(
             ["msgtype": "m.text", "body": "hi guest", "m.mentions": ["user_ids": [.string(session.world.guest.userId.rawValue)]]], type: "m.room.message", in: plain)
-        await session.world.time.settle()
+        await session.world.settle()
         try await session.launch.submit(
             MarkRoomReadCommand(room: plain, receipt: .read, evidence: ReadEvidence(userAction: .markRoomRead)), lane: .independent)
         try await session.launch.submit(SetMarkedUnreadCommand(room: other, flag: .yes), lane: .independent)
@@ -169,7 +169,7 @@ struct GuestChat: Sendable {
         for kind in kinds {
             rooms.append(try await bob.createRoom(inviting: [world.guest.userId], encrypted: kind == .encrypted))
         }
-        await world.time.settle()
+        await world.settle()
         for room in rooms {
             try await launch.join(room)
         }

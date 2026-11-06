@@ -105,10 +105,10 @@ struct OfferedActionFixture: Sendable {
         try await bob.uploadKeys()
         let room = try await bob.createRoom(inviting: [world.guest.userId, carol.userId], encrypted: false)
         try await InProcessPeer(connection: world.server, account: carol).join(room)
-        await world.time.settle()
+        await world.settle()
         try await launch.join(room)
         let target = try await bob.send(text: "target", in: room)
-        await world.time.settle()
+        await world.settle()
         world.server.answerAlways(
             RequestPattern(.get, pathPrefix: "/_matrix/client/v3/rooms/\(GuestWorld.segment(room))/context/"),
             with: .response(.matrixError(status: 404, errcode: "M_NOT_FOUND", message: "Event not found")))
@@ -192,19 +192,18 @@ struct OfferedActionFixture: Sendable {
             return .sends(.put, send + "m.room.redaction/")
         case .sendInEncryptedRoom:
             let encrypted = try await bob.createRoom(inviting: [world.guest.userId], encrypted: true)
-            await world.time.settle()
+            await world.settle()
             try await launch.join(encrypted)
             try await sendEvent("m.room.message", ["msgtype": "m.text", "body": "secret"], in: encrypted)
-            try await untilEncryptedSendLeft(in: encrypted)
             return .sends(.put, send + "m.room.encrypted/")
         case .joinRoom, .acceptInvite, .joinSuccessor:
             let invited = try await bob.createRoom(inviting: [world.guest.userId], encrypted: false)
-            await world.time.settle()
+            await world.settle()
             try await launch.join(invited)
             return .sends(.post, "/rooms/\(GuestWorld.segment(invited))/join")
         case .declineInvite:
             let invited = try await bob.createRoom(inviting: [world.guest.userId], encrypted: false)
-            await world.time.settle()
+            await world.settle()
             try await membership(.leave, in: invited)
             return .sends(.post, "/rooms/\(GuestWorld.segment(invited))/leave")
         case .leave:
@@ -273,7 +272,7 @@ struct OfferedActionFixture: Sendable {
             let owner = try await launch.owner()
             _ = await owner.paginationController(sender: world.server.sender(time: world.time.timeSource), time: world.time.timeSource)
                 .paginate(.focus(room, try EventId("$not-stored:example.org")))
-            await world.time.settle()
+            await world.settle()
             return .sends(.get, "/context/")
         case .localSearch, .listDevices, .exportKeys, .importKeys, .verifyOtherDevice, .localNotificationSettings:
             throw OfferedActionError.performedInTheWindow(action)
@@ -305,24 +304,6 @@ struct OfferedActionFixture: Sendable {
         }
         return try EventId(sent.eventId)
     }
-
-    /// Advances the clock to each next deadline, at most `deadlineSteps` times, until the guest's encrypted send in
-    /// `room` left. The send waits when its encryption step ran before Bob's device list arrived: Bob is then a deferred
-    /// recipient (EI 1.17; an `m.no_olm` notice goes to his devices) and the message follows his list within the
-    /// sharing step's bound on the clock. Whether the list or the step comes first is the engine's order, so the test
-    /// lets the bound pass instead of depending on it.
-    private func untilEncryptedSendLeft(in room: RoomId) async throws {
-        let path = "/_matrix/client/v3/rooms/\(GuestWorld.segment(room))/send/m.room.encrypted/"
-        for _ in 0..<Self.deadlineSteps {
-            guard !world.guestRequests().contains(where: { $0.method == .put && $0.path.hasPrefix(path) }), let deadline = world.time.nextDeadline else {
-                return
-            }
-            await world.time.advance(by: deadline.after)
-        }
-    }
-
-    /// The most deadlines `untilEncryptedSendLeft(in:)` passes.
-    static let deadlineSteps = 8
 
     /// Submits the membership change `action` in `target`.
     private func membership(_ action: MembershipAction, in target: RoomId) async throws {
