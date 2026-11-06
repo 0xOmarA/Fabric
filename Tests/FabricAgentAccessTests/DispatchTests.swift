@@ -301,6 +301,41 @@ struct DispatchTests {
         #expect(after.body?.status == .success)
     }
 
+    /// A pending wait holds no execution slot (8.5, 12.2: waits not counted): with as many waits pending on one
+    /// connection as the process's whole in-flight bound, another call on that connection and one on another connection
+    /// both run, and the waits still answer once released.
+    @Test func pendingWaitsTakeNoExecutionSlot() async throws {
+        // Arrange
+        let key: Int64 = 9_003
+        let server = AccessWorld.server(
+            try AccessCatalog {
+                HeldWait.self
+                NoArguments.self
+            },
+            standing: AccessWorld.approved([AccessWorld.grant(AccessWorld.alice, key: AccessWorld.aliceKey, scope: .read)]),
+            facts: FixedFacts(accounts: [:], rooms: [:]))
+        let wait = try AccessWorld.call("held_wait", #"{"key":9003}"#)
+        let quick = try AccessWorld.call("no_arguments", "{}")
+        let waits = (0..<AccessServer.maximumInFlight).map { _ in
+            Task { await server.callTool(wait, for: AccessWorld.peer(connection: 1)) }
+        }
+        await CallLatches.shared.held(AccessServer.maximumInFlight, under: key)
+
+        // Act
+        let sameConnection = await server.callTool(quick, for: AccessWorld.peer(connection: 1))
+        let otherConnection = await server.callTool(quick, for: AccessWorld.peer(connection: 2))
+        await CallLatches.shared.release(key)
+        var answered: [CallOutcome] = []
+        for wait in waits {
+            answered.append(await wait.value)
+        }
+
+        // Assert
+        #expect(sameConnection.body?.status == .success)
+        #expect(otherConnection.body?.status == .success)
+        #expect(answered.allSatisfy { $0.body?.status == .success })
+    }
+
     /// Sixty-four calls in flight from eight clients, eight on each one's connection, fill the process's bound (each
     /// client within its own connection bound and read bucket): a call from a ninth client, which holds none, is `busy`
     /// before its body runs; once they finish, it runs.

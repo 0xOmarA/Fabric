@@ -104,9 +104,22 @@ final class RecordingCallActivity: ActivityRecorder {
         rows.withLock { $0 }
     }
 
+    /// The refusal writes, each one write's counts.
+    private let refusalWrites = Mutex<[[RefusalCount]]>([])
+
+    /// The refusal writes so far.
+    var refusals: [[RefusalCount]] {
+        refusalWrites.withLock { $0 }
+    }
+
     /// Records one.
     func record(_ activity: CallActivity) async {
         rows.withLock { $0.append(activity) }
+    }
+
+    /// Records one write of refusal counts.
+    func recordRefusals(_ refusals: [RefusalCount]) async {
+        refusalWrites.withLock { $0.append(refusals) }
     }
 }
 

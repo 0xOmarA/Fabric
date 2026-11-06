@@ -69,6 +69,26 @@ extension AgentStatusStore {
         }
     }
 
+    /// Adds each of `counts` to its account-less row, creating the row with that count on the first, in one write: the
+    /// refusals of clients with no grant that the agent counted in memory since its last write for the client (agent
+    /// access 4.4 step 2, 11).
+    package func countActivity(_ counts: [AccountlessCount]) async throws(StoreFailure) {
+        let fresh = RuntimeRandom.sixteenBytes()
+        let lineage = lineage
+        try await database.write { txn throws(StoreFailure) in
+            try Self.ensureIdentity(&txn, fresh: fresh, lineage: lineage)
+            for item in counts {
+                let aggregate = ActivityAggregate(item.record, conversation: nil)
+                let bindings = ActivityBinding(item.record, aggregate: aggregate.text)
+                try txn.execute(AccessActivityAdd.counts, AccessActivityAdd.bindings(bindings, count: item.count))
+                guard try txn.query(AccessActivityAggregateCount.of, aggregate.text).first == item.count else {
+                    continue
+                }
+                try Self.prune(&txn, after: item.record)
+            }
+        }
+    }
+
     /// The rows after `seq`, oldest first, at most `limit` (the app's pane reads them).
     package func activity(after seq: Int64, limit: Int) async throws(StoreFailure) -> [StoredActivity] {
         try await database.read { txn throws(StoreFailure) in
@@ -368,6 +388,24 @@ package enum ActivityOutcome: Sendable, Hashable {
     }
 }
 
+/// Refusals of one client, tool and outcome counted in memory, written together as one account-less row's count
+/// (agent access 11): such a row has no account, no hour and no conversation.
+package struct AccountlessCount: Sendable, Hashable {
+    /// The row: a client, a tool and an outcome, with no account and no time.
+    let record: ActivityRecord
+    /// How many to add, at least 1.
+    let count: Int64
+
+    /// `count` refusals of `client`'s calls of `tool` answered `outcome`; `nil` for a count below 1.
+    package init?(client: ClientKey, tool: String, outcome: ActivityOutcome, count: Int64) {
+        guard count >= 1 else {
+            return nil
+        }
+        record = ActivityRecord(client: client, account: nil, tool: tool, outcome: outcome, operation: nil, at: nil)
+        self.count = count
+    }
+}
+
 /// The aggregation key of a counted row: client, account, tool, outcome, hour and a keyed digest of the conversation,
 /// so the unsealed column never names whom the user talks to (agent access 11).
 package struct ActivityAggregate: Sendable, Hashable {
@@ -423,7 +461,7 @@ extension SealedColumn {
 }
 
 /// One activity row's columns.
-private struct ActivityBinding: Sendable {
+struct ActivityBinding: Sendable {
     /// The reset row.
     static let reset = ActivityBinding(at: nil, client: nil, account: nil, tool: nil, outcome: ActivityOutcome.historyReset.text, operation: nil, aggregate: nil)
 
@@ -490,6 +528,30 @@ enum AccessActivityInsert: StoreStatement {
             VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (aggregate) DO UPDATE SET count = count + 1
             """
         }
+    }
+    /// `agent`.
+    var module: SchemaModuleID { .agentStatus }
+}
+
+/// Adds a count to an account-less counted row.
+enum AccessActivityAdd: StoreStatement {
+    /// Inserted with the count, or the count added.
+    case counts
+
+    /// At, hour, client, account, tool, outcome, operation, aggregate, count.
+    typealias Bindings = Parameters<Int64?, Int64?, [UInt8]?, [UInt8]?, String?, String, [UInt8]?, String?, Int64>
+
+    /// The parameters of `row` with `count`.
+    static func bindings(_ row: ActivityBinding, count: Int64) -> Bindings {
+        Parameters(row.at, row.at.map { $0 / 3_600_000 }, row.client, row.account, row.tool, row.outcome, row.operation, row.aggregate, count)
+    }
+
+    /// The SQL.
+    var sql: StaticString {
+        """
+        INSERT INTO access_activity (at, hour_bucket, client_key, account_key, tool, outcome, operation, aggregate, count)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (aggregate) DO UPDATE SET count = count + excluded.count
+        """
     }
     /// `agent`.
     var module: SchemaModuleID { .agentStatus }

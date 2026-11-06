@@ -65,6 +65,31 @@ struct ActivityRecorderTests {
         #expect(world.signals.count == 1)
         await world.signal.stop()
     }
+
+    /// Refusal counts of clients with no grant (4.4 step 2, 11): one write adds each count to its account-less row
+    /// (client, tool and code, no account and no time), a later write adds to the same rows, a count below 1 writes
+    /// nothing, and each write that wrote is announced.
+    @Test func refusalCountsAddToTheirAccountlessRows() async throws {
+        // Arrange
+        let world = try await Self.recorder("refusals")
+        let plain = RefusalCount(client: Self.client, tool: "no_arguments", code: "client_not_approved", count: 1)
+        let named = RefusalCount(client: Self.client, tool: "name_length", code: "client_not_approved", count: 3)
+
+        // Act
+        await world.recorder.recordRefusals([plain, named])
+        await world.recorder.recordRefusals([RefusalCount(client: Self.client, tool: "no_arguments", code: "client_not_approved", count: 4)])
+        await world.recorder.recordRefusals([RefusalCount(client: Self.client, tool: "no_arguments", code: "client_not_approved", count: 0)])
+        let rows = try await world.store.activity(after: 0, limit: 10)
+
+        // Assert
+        #expect(rows.map(\.tool) == ["no_arguments", "name_length"])
+        #expect(rows.map(\.count) == [5, 3])
+        #expect(rows.allSatisfy { $0.account == nil && $0.at == nil && $0.client == Self.client })
+        #expect(rows.allSatisfy { $0.outcome == .refused(code: "client_not_approved") })
+        #expect(try await world.store.activityCount(of: nil) == 2)
+        #expect(world.signals.count == 1)
+        await world.signal.stop()
+    }
 }
 
 /// A recorder and what it writes into.

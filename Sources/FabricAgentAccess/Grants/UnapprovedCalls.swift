@@ -28,8 +28,15 @@ package enum UnapprovedAnswer: Sendable, Hashable {
 /// copying a binary to make many "clients" costs a bounded number of calls; then the request is recorded at most once
 /// per 10 minutes per client on the injected clock and otherwise answered from memory with no write.
 ///
-/// Memory is bounded like the rows it mirrors: at most `AccessLimits.unapprovedClients` clients and
-/// `AccessLimits.unapprovedBuckets` connection buckets, the least recently seen dropped first.
+/// The refusals of clients with no grant (unapproved, and denied, which take no bucket) are counted here too, in memory,
+/// and handed to the activity log at the client's first refusal and then at most once per 10 minutes, so a client
+/// nobody approved cannot make the agent write at its call rate (4.4 step 2, 11); a refusal of the unapproved bucket
+/// itself is neither counted nor written. Counts not yet written when the agent stops are lost, at most 10 minutes of
+/// one refused client's calls.
+///
+/// Memory is bounded like the rows it mirrors: at most `AccessLimits.unapprovedClients` clients with a request and as
+/// many with refusal counts, and `AccessLimits.unapprovedBuckets` connection buckets, the least recently seen dropped
+/// first.
 package actor UnapprovedCalls {
     /// The per-connection bucket.
     static let perConnection = BucketLimit(burst: 5, refill: 30, per: .minute)
@@ -46,6 +53,8 @@ package actor UnapprovedCalls {
     private var connections: [Int: Bucket] = [:]
     /// What this process recorded per client.
     private var requests: [ClientKey: RecordedRequest] = [:]
+    /// The refusals of clients with no grant not yet written, with when each client's were last written.
+    private var refusals: [ClientKey: PendingRefusals] = [:]
 
     /// Step 2's unapproved half on `time`, recording into `sink`.
     package init(time: TimeSource, sink: any AccessRequestSink) {
@@ -91,6 +100,30 @@ package actor UnapprovedCalls {
         return .notApproved(code)
     }
 
+    /// Counts one refusal of `client`, which holds no grant, for `tool` with `code`, and answers what to write now: every
+    /// count of the client not yet written when this is its first refusal or its last write is 10 minutes old on the
+    /// injected clock, and nothing otherwise.
+    package func refused(_ client: ClientKey, tool: ToolName, code: String) -> [RefusalCount] {
+        let now = time.continuousNow
+        let key = RefusalKey(tool: tool, code: code)
+        guard var pending = refusals[client] else {
+            if refusals.count >= AccessLimits.unapprovedClients, let oldest = refusals.min(by: { $0.value.writtenAt < $1.value.writtenAt }) {
+                refusals[oldest.key] = nil
+            }
+            refusals[client] = PendingRefusals(writtenAt: now, counts: [:])
+            return [RefusalCount(client: client, tool: tool, code: code, count: 1)]
+        }
+        pending.counts[key, default: 0] &+= 1
+        guard pending.writtenAt.duration(to: now) >= AccessLimits.requestRefresh else {
+            refusals[client] = pending
+            return []
+        }
+        refusals[client] = PendingRefusals(writtenAt: now, counts: [:])
+        return pending.counts.sorted { $0.key < $1.key }.map { entry in
+            RefusalCount(client: client, tool: entry.key.tool, code: entry.key.code, count: entry.value)
+        }
+    }
+
     /// Forgets `client`'s request (approved, denied or removed), so its next unapproved call records a new one.
     package func forget(_ client: ClientKey) {
         requests[client] = nil
@@ -98,7 +131,7 @@ package actor UnapprovedCalls {
 
     /// How many clients and connections are remembered, for the bounds' tests.
     package var remembered: RememberedCounts {
-        RememberedCounts(clients: requests.count, connections: connections.count)
+        RememberedCounts(clients: requests.count, connections: connections.count, refusingClients: refusals.count)
     }
 
     /// The name 3.5 shows: the bundle's or the table's name, the signing identifier, or Fabric's own title for unsigned
@@ -135,11 +168,35 @@ package struct RememberedCounts: Sendable, Hashable {
     package let clients: Int
     /// Connections with a bucket.
     package let connections: Int
+    /// Clients with refusal counts.
+    package let refusingClients: Int
 
     /// Counts.
-    package init(clients: Int, connections: Int) {
+    package init(clients: Int, connections: Int, refusingClients: Int) {
         self.clients = clients
         self.connections = connections
+        self.refusingClients = refusingClients
+    }
+}
+
+/// One client's refusals not yet written.
+private struct PendingRefusals {
+    /// When its counts were last written, on the injected clock.
+    var writtenAt: ContinuousClock.Instant
+    /// The counts by tool and code.
+    var counts: [RefusalKey: Int64]
+}
+
+/// What a refusal is counted under: the tool and the code.
+private struct RefusalKey: Hashable, Comparable {
+    /// The tool.
+    let tool: ToolName
+    /// The code.
+    let code: String
+
+    /// By tool, then code, so a write lists its counts in one order.
+    static func < (lhs: RefusalKey, rhs: RefusalKey) -> Bool {
+        lhs.tool.rawValue != rhs.tool.rawValue ? lhs.tool.rawValue < rhs.tool.rawValue : lhs.code < rhs.code
     }
 }
 
@@ -188,6 +245,9 @@ package actor AgentStoreRequests {
     private let accounts: @Sendable () async -> [AccessKeyring]
     /// What this process measured, by client.
     private var measured: [ClientKey: AccessRequestFields] = [:]
+    /// The clients of `measured`, least recently recorded first, so the one dropped past the bound is the one whose row
+    /// the store's own cap drops first.
+    private var recordedOrder: [ClientKey] = []
 
     /// Requests in `store`, signed under `accounts`' keys.
     package init(store: AgentStatusStore, accounts: @escaping @Sendable () async -> [AccessKeyring]) {
@@ -195,17 +255,26 @@ package actor AgentStoreRequests {
         self.accounts = accounts
     }
 
-    /// Writes `fields` with one MAC per registered account; a failure is logged and the call still answers.
+    /// Writes `fields` with one MAC per registered account; a failure is logged and the call still answers. At most
+    /// `AccessLimits.accessRequests` clients' fields are kept, the least recently recorded dropped first.
     package func record(_ fields: AccessRequestFields) async {
-        if measured.count >= AccessLimits.accessRequests, measured[fields.identity.key] == nil, let any = measured.keys.first {
-            measured[any] = nil
+        let key = fields.identity.key
+        recordedOrder.removeAll { $0 == key }
+        if measured[key] == nil, measured.count >= AccessLimits.accessRequests, !recordedOrder.isEmpty {
+            measured[recordedOrder.removeFirst()] = nil
         }
-        measured[fields.identity.key] = fields
+        recordedOrder.append(key)
+        measured[key] = fields
         do {
             try await store.recordAccessRequest(fields, macs: fields.macs(under: await accounts()))
         } catch {
             Log.agentAccess.error("an agent-access request row could not be written: \(String(describing: error), privacy: .public)")
         }
+    }
+
+    /// How many clients' measured fields are kept, for the bound's test.
+    package var measuredCount: Int {
+        measured.count
     }
 
     /// Marks `client`'s row the most recently seen.

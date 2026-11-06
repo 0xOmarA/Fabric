@@ -244,6 +244,54 @@ struct ResourceTests {
         #expect(error.readFault(era: .modern).code == .refused)
         #expect(other.failure == nil)
     }
+
+    /// Media handles (4.8): an `m1.` handle opens to the event, file and encryption it sealed for its own client and
+    /// account only; another client's tokens, another account's (with the same keys or its own), a tampered handle and
+    /// the same reference sealed as another token kind are all `cursor_invalid`.
+    @Test func mediaHandlesAreBoundToTheirClientAndAccount() async throws {
+        // Arrange
+        let keys = try await FixedKeys().keys(for: AccessWorld.aliceKey)
+        let mine = AccessTokens(client: AccessWorld.client, account: AccessWorld.aliceKey, keys: keys)
+        let otherClient = AccessTokens(client: ClientKey(sha256Digest: Array(repeating: 8, count: 32)), account: AccessWorld.aliceKey, keys: keys)
+        let otherAccountSameKeys = AccessTokens(client: AccessWorld.client, account: AccessWorld.aliceWorkKey, keys: keys)
+        let otherAccount = AccessTokens(
+            client: AccessWorld.client, account: AccessWorld.aliceWorkKey, keys: try await FixedKeys().keys(for: AccessWorld.aliceWorkKey))
+        let encrypted = MediaReference(event: try EventId("$photo:example.org"), file: .thumbnail, encryption: ["v": "v2", "key": ["k": "secret"]])
+        let plain = MediaReference(event: try EventId("$file:example.org"), file: .main, encryption: nil)
+        let handle = try MediaHandle.seal(encrypted, tokens: mine)
+        let plainHandle = try MediaHandle.seal(plain, tokens: mine)
+        var tampered = Array(handle)
+        let middle = tampered.count / 2
+        tampered[middle] = tampered[middle] == "A" ? "B" : "A"
+        let asEventCursor = try mine.seal(encrypted, for: .eventCursor).text
+
+        // Act
+        let opened = try MediaHandle.open(handle, tokens: mine)
+        let openedPlain = try MediaHandle.open(plainHandle, tokens: mine)
+        let refusals = [
+            Self.refusal { () throws(ToolError) in _ = try MediaHandle.open(handle, tokens: otherClient) },
+            Self.refusal { () throws(ToolError) in _ = try MediaHandle.open(handle, tokens: otherAccountSameKeys) },
+            Self.refusal { () throws(ToolError) in _ = try MediaHandle.open(handle, tokens: otherAccount) },
+            Self.refusal { () throws(ToolError) in _ = try MediaHandle.open(String(tampered), tokens: mine) },
+            Self.refusal { () throws(ToolError) in _ = try MediaHandle.open(asEventCursor, tokens: mine) },
+        ]
+
+        // Assert
+        #expect(handle.hasPrefix("m1."))
+        #expect(opened == encrypted)
+        #expect(openedPlain == plain)
+        #expect(refusals == Array(repeating: "cursor_invalid", count: 5))
+    }
+
+    /// The code of the error `body` throws, or `nil` when it returns.
+    private static func refusal(_ body: () throws(ToolError) -> Void) -> String? {
+        do {
+            try body()
+            return nil
+        } catch {
+            return error.code
+        }
+    }
 }
 
 /// Grants the test switches: unapproved until set.

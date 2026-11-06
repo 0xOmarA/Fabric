@@ -118,6 +118,68 @@ struct AccessRecordingTests {
         await world.finish()
     }
 
+    /// An unapproved client's refusals write at most once per 10 minutes (4.4 step 2, 11; AA-S1): its first refusal is
+    /// written at once with count 1; the next four within the minute, and the bucket's refusal after them, write
+    /// nothing; the first refusal 10 minutes later writes the four and itself as one count of 5. The bucket's refusal
+    /// is not counted at all.
+    @Test func unapprovedRefusalsWriteAtMostOncePerTenMinutes() async throws {
+        // Arrange
+        let time = ManualTimeSource()
+        let world = CommandWorld(time: time)
+        let server = try Self.server(world)
+        let client = AccessWorld.measured()
+        let call = try AccessWorld.call("no_arguments", "{}")
+        var codes: [String?] = []
+        for _ in 0..<6 {
+            codes.append(await server.callTool(call, for: AccessWorld.measuredPeer(client)).errorCode)
+        }
+        let writesWithinTheMinute = world.calls.refusals
+        await time.advance(by: .seconds(600))
+
+        // Act
+        let later = await server.callTool(call, for: AccessWorld.measuredPeer(client))
+
+        // Assert
+        #expect(codes == Array(repeating: "client_not_approved", count: 5) + ["rate_limited"])
+        #expect(later.errorCode == "client_not_approved")
+        #expect(writesWithinTheMinute.map { $0.map(\.count) } == [[1]])
+        #expect(world.calls.refusals.map { $0.map(\.count) } == [[1], [5]])
+        #expect(world.calls.refusals.flatMap { $0 }.allSatisfy { $0.client == client.key && $0.code == "client_not_approved" })
+        #expect(world.calls.recorded.isEmpty)
+        await world.finish()
+    }
+
+    /// A denied client's refusals take no bucket and write at most once per 10 minutes too: its first refusal is
+    /// written at once; the calls of two tools after it within 10 minutes write nothing; the first call 10 minutes later
+    /// writes each tool's count in one write.
+    @Test func deniedRefusalsWriteAtMostOncePerTenMinutes() async throws {
+        // Arrange
+        let time = ManualTimeSource()
+        let world = CommandWorld(time: time)
+        let denied = try ClientKey(bytes: Array(repeating: 7, count: 16))
+        let server = world.server(try Self.catalog(), standings: ["denied": .denied(denied)], facts: FixedFacts(accounts: [:], rooms: [:]))
+        let plain = try AccessWorld.call("no_arguments", "{}")
+        let named = try AccessWorld.call("name_length", #"{"name":"a"}"#)
+        _ = await server.callTool(plain, for: AccessWorld.peer("denied"))
+        for _ in 0..<20 {
+            _ = await server.callTool(plain, for: AccessWorld.peer("denied"))
+            _ = await server.callTool(named, for: AccessWorld.peer("denied"))
+        }
+        let writesWithinTenMinutes = world.calls.refusals.count
+        await time.advance(by: .seconds(600))
+
+        // Act
+        let later = await server.callTool(plain, for: AccessWorld.peer("denied"))
+
+        // Assert
+        #expect(later.errorCode == "client_denied")
+        #expect(writesWithinTenMinutes == 1)
+        #expect(world.calls.refusals.map { $0.map(\.tool) } == [["no_arguments"], ["name_length", "no_arguments"]])
+        #expect(world.calls.refusals.map { $0.map(\.count) } == [[1], [20, 21]])
+        #expect(world.calls.recorded.isEmpty)
+        await world.finish()
+    }
+
     /// Step 5's daily quota, charged with the account at submission: the tool's class is charged once per submitted
     /// call on the resolved account, and the call past the quota is `rate_limited` with nothing submitted.
     @Test func submissionChargesTheDailyQuotaOfItsAccount() async throws {
@@ -207,8 +269,8 @@ struct AccessRecordingTests {
     }
 
     /// AA-T10's activity leg: a refusal at each step records exactly one row (an unapproved client's counted, account-
-    /// less; a scope refusal listed), a successful read is counted, and a submitted command is listed with its account
-    /// and operation.
+    /// less, through the refusal counts; a scope refusal listed), a successful read is counted, and a submitted command
+    /// is listed with its account and operation.
     @Test func everyCallRecordsOneActivityRow() async throws {
         // Arrange
         let world = CommandWorld()
@@ -224,12 +286,13 @@ struct AccessRecordingTests {
         let submitted = try #require(world.alice.submitted.first?.id)
 
         // Assert
-        #expect(rows.map(\.tool) == ["no_arguments", "probe_converse", "no_arguments", "probe_converse"])
-        #expect(rows.map(\.counting) == [.counted, .listed, .counted, .listed])
-        #expect(rows.map(\.outcome) == [.refused(code: "client_not_approved"), .refused(code: "scope_insufficient"), .counted, .succeeded])
-        #expect(rows[0].facts.account == nil)
-        #expect(rows[3].facts.account == AccessWorld.aliceKey)
-        #expect(rows[3].facts.operation == submitted)
+        #expect(world.calls.refusals.map { $0.map(\.tool) } == [["no_arguments"]])
+        #expect(world.calls.refusals.flatMap { $0.map(\.code) } == ["client_not_approved"])
+        #expect(rows.map(\.tool) == ["probe_converse", "no_arguments", "probe_converse"])
+        #expect(rows.map(\.counting) == [.listed, .counted, .listed])
+        #expect(rows.map(\.outcome) == [.refused(code: "scope_insufficient"), .counted, .succeeded])
+        #expect(rows[2].facts.account == AccessWorld.aliceKey)
+        #expect(rows[2].facts.operation == submitted)
         await world.finish()
     }
 }

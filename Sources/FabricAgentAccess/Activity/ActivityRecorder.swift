@@ -93,7 +93,8 @@ package struct CallActivity: Sendable, Hashable {
 package enum ActivityCounting: Sendable, Hashable {
     /// A call that changed or tried to change something, or a refusal: one row.
     case listed
-    /// A read (or an unapproved client's refusal): one row per client, account, tool, conversation and hour.
+    /// A read: one row per client, account, tool, conversation and hour. (A refusal of a client with no grant is
+    /// counted too, but in memory first: `recordRefusals`.)
     case counted
 }
 
@@ -102,6 +103,30 @@ package enum ActivityCounting: Sendable, Hashable {
 package protocol ActivityRecorder: Sendable {
     /// Records `activity`.
     func record(_ activity: CallActivity) async
+    /// Adds the refusals a client with no grant collected since its last write (4.4 step 2: at most one write per 10
+    /// minutes per client), each to its account-less counted row, in one write.
+    func recordRefusals(_ refusals: [RefusalCount]) async
+}
+
+/// Refusals of one client with no grant (unapproved or denied), one tool and one code, counted in memory since the
+/// client's last write (agent access 4.4 step 2, 11).
+package struct RefusalCount: Sendable, Hashable {
+    /// The client.
+    package let client: ClientKey
+    /// The catalog's tool name.
+    package let tool: ToolName
+    /// The refusal's code.
+    package let code: String
+    /// How many, at least 1.
+    package let count: Int64
+
+    /// A count.
+    package init(client: ClientKey, tool: ToolName, code: String, count: Int64) {
+        self.client = client
+        self.tool = tool
+        self.code = code
+        self.count = count
+    }
 }
 
 /// The production recorder (agent access 11): listed rows with their targets sealed under the account's sealing key
@@ -156,6 +181,23 @@ package struct AgentStoreActivity: ActivityRecorder {
             }
         } catch {
             Log.agentAccess.error("an agent-access activity row could not be written: \(String(describing: error), privacy: .public)")
+            return
+        }
+        await signal.changed()
+    }
+
+    /// Adds `refusals` to their account-less rows in one write, announced like any other.
+    package func recordRefusals(_ refusals: [RefusalCount]) async {
+        let counts = refusals.compactMap { refusal in
+            AccountlessCount(client: refusal.client, tool: refusal.tool.rawValue, outcome: .refused(code: refusal.code), count: refusal.count)
+        }
+        guard !counts.isEmpty else {
+            return
+        }
+        do {
+            try await store.countActivity(counts)
+        } catch {
+            Log.agentAccess.error("agent-access refusal counts could not be written: \(String(describing: error), privacy: .public)")
             return
         }
         await signal.changed()

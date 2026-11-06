@@ -1,3 +1,4 @@
+import FabricAccount
 import FabricAgentAccess
 import FabricCore
 import FabricMCP
@@ -178,8 +179,8 @@ struct AccessLimitsTests {
         #expect(await gate.isReading == false)
     }
 
-    /// `UnapprovedCalls`' memory bounds (12.2): 65 unapproved clients leave 64 remembered, the least recently seen
-    /// dropped; five connections leave four buckets.
+    /// `UnapprovedCalls`' memory bounds (12.2): 65 unapproved clients leave 64 remembered, with 64 refusal counts, the
+    /// least recently seen dropped; five connections leave four buckets.
     @Test func unapprovedMemoryStaysWithinItsBounds() async throws {
         // Arrange
         let time = ManualTimeSource()
@@ -188,12 +189,14 @@ struct AccessLimitsTests {
         // Act
         for index in 0..<65 {
             _ = await calls.admit(AccessWorld.measured("client\(index)"), declaredName: nil, connection: index % 5 + 1)
+            _ = await calls.refused(AccessWorld.measured("client\(index)").key, tool: "no_arguments", code: "client_not_approved")
             await time.advance(by: .seconds(1))
         }
         let remembered = await calls.remembered
 
         // Assert
-        #expect(remembered == RememberedCounts(clients: AccessLimits.unapprovedClients, connections: AccessLimits.unapprovedBuckets))
+        #expect(remembered == RememberedCounts(
+                    clients: AccessLimits.unapprovedClients, connections: AccessLimits.unapprovedBuckets, refusingClients: AccessLimits.unapprovedClients))
     }
 }
 

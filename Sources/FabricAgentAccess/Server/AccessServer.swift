@@ -97,7 +97,8 @@ package actor AccessServer: MCPHandler {
         guard let tool = catalog.tool(named: ToolName(wire: call.name)) else {
             return .fault(MCPFault(code: .invalidParams, message: "Unknown tool."))
         }
-        // Step 2: the client; an unapproved call takes the unapproved bucket first and records its request (4.4).
+        // Step 2: the client; an unapproved call takes the unapproved bucket first and records its request (4.4); the
+        // refusals of a client with no grant are counted in memory and written at most once per 10 minutes.
         let client: ApprovedClient
         switch await grants.standing(of: peer.principal) {
         case .unidentifiable:
@@ -108,17 +109,21 @@ package actor AccessServer: MCPHandler {
                 audit.failed(.clientUnidentifiable)
                 return .complete(ToolError.clientUnidentifiable.resultBody)
             }
-            let refusal: ToolError
             switch await records.unapproved.admit(measured, declaredName: call.peer.declaredClient?.name, connection: peer.connection) {
-            case .rateLimited(let delay): refusal = .rateLimited(retryAfter: delay)
-            case .notApproved(let code): refusal = .clientNotApproved(code)
+            case .rateLimited(let delay):
+                // The bucket's refusal is answered from memory: neither counted nor written (4.4 step 2).
+                let refusal = ToolError.rateLimited(retryAfter: delay)
+                audit.failed(refusal)
+                return .complete(refusal.resultBody)
+            case .notApproved(let code):
+                let refusal = ToolError.clientNotApproved(code)
+                audit.failed(refusal)
+                await countRefusal(tool, client: key, code: refusal.code)
+                return .complete(refusal.resultBody)
             }
-            audit.failed(refusal)
-            await record(tool, client: key, counting: .counted, outcome: .refused(code: refusal.code), audit: CallAudit())
-            return .complete(refusal.resultBody)
         case .denied(let key):
             audit.failed(.clientDenied)
-            await record(tool, client: key, counting: .counted, outcome: .refused(code: ToolError.clientDenied.code), audit: CallAudit())
+            await countRefusal(tool, client: key, code: ToolError.clientDenied.code)
             return .complete(ToolError.clientDenied.resultBody)
         case .approved(let approved):
             client = approved
@@ -128,19 +133,25 @@ package actor AccessServer: MCPHandler {
         guard !holding.isEmpty else {
             return await refuse(.scopeInsufficient(tool.descriptor.baseScope), tool: tool, client: client.key, audit: audit)
         }
-        // Step 4: the in-flight bounds.
-        guard inFlight[peer.connection, default: 0] < Self.maximumInFlightPerConnection, inFlightTotal < Self.maximumInFlight else {
-            return await refuse(.busy(retryAfter: .seconds(1)), tool: tool, client: client.key, audit: audit)
-        }
-        // The call counts from here, before the first suspension, so concurrent calls cannot pass the bound together.
-        inFlight[peer.connection, default: 0] += 1
-        inFlightTotal += 1
-        defer {
-            inFlight[peer.connection, default: 1] -= 1
-            if inFlight[peer.connection] == 0 {
-                inFlight[peer.connection] = nil
+        // Step 4: the in-flight bounds. A wait takes no execution slot (8.5, 12.2: pending waits are not counted), so
+        // waits never starve other calls; the hub bounds pending waits instead (`too_many_waits`).
+        let slot = ExecutionSlot.of(tool.descriptor.effect)
+        if case .taken = slot {
+            guard inFlight[peer.connection, default: 0] < Self.maximumInFlightPerConnection, inFlightTotal < Self.maximumInFlight else {
+                return await refuse(.busy(retryAfter: .seconds(1)), tool: tool, client: client.key, audit: audit)
             }
-            inFlightTotal -= 1
+            // The call counts from here, before the first suspension, so concurrent calls cannot pass the bound together.
+            inFlight[peer.connection, default: 0] += 1
+            inFlightTotal += 1
+        }
+        defer {
+            if case .taken = slot {
+                inFlight[peer.connection, default: 1] -= 1
+                if inFlight[peer.connection] == 0 {
+                    inFlight[peer.connection] = nil
+                }
+                inFlightTotal -= 1
+            }
         }
         // Step 5: the rate bucket (the daily quotas are charged with the account, at submission).
         if case .refused(let delay) = await limiter.take(tool.descriptor.rate, for: client.key) {
@@ -168,6 +179,15 @@ package actor AccessServer: MCPHandler {
         audit.failed(error)
         await record(tool, client: client, counting: .listed, outcome: .refused(code: error.code), audit: audit)
         return .complete(error.resultBody)
+    }
+
+    /// Counts a refusal of a client with no grant in memory and writes the client's counts when they are due: at its
+    /// first refusal, then at most once per 10 minutes (4.4 step 2, 11).
+    private func countRefusal(_ tool: AnyAccessTool, client: ClientKey, code: String) async {
+        let due = await records.unapproved.refused(client, tool: tool.descriptor.name, code: code)
+        if !due.isEmpty {
+            await records.activity.recordRefusals(due)
+        }
     }
 
     /// Records one call's activity.
@@ -232,12 +252,14 @@ package actor AccessServer: MCPHandler {
     /// gates, scope, audit, rate class and result budget; a failure answers the fixed JSON-RPC code of its `ToolError`
     /// for the request's era. A URI of no template reads as unknown.
     package func readResource(_ read: ResourceReadRequest, for peer: PeerContext) async -> ReadOutcome {
-        guard let (entry, values) = Self.match(read.uri, in: catalog.resources) else {
+        guard let matched = Self.match(read.uri, in: catalog.resources) else {
             guard case .approved = await grants.standing(of: peer.principal) else {
                 return await refusedRead(read, for: peer)
             }
             return .notFound
         }
+        let entry = matched.entry
+        let values = matched.values
         guard let document = try? JSONDocument.parse(JSONValue.object(entry.resource.read.arguments(values)).encoded()) else {
             return .failed(ToolError.internalFault(FaultReference.logged("a resource's arguments did not encode")).readFault(era: read.peer.era))
         }
@@ -281,10 +303,10 @@ package actor AccessServer: MCPHandler {
     }
 
     /// The resource whose template `uri` matches, with its decoded values.
-    private static func match(_ uri: String, in resources: [CatalogResource]) -> (CatalogResource, [String: String])? {
+    private static func match(_ uri: String, in resources: [CatalogResource]) -> MatchedResource? {
         for entry in resources {
             if let values = try? entry.template.match(uri) {
-                return (entry, values)
+                return MatchedResource(entry: entry, values: values)
             }
         }
         return nil
@@ -399,6 +421,30 @@ package actor AccessServer: MCPHandler {
     /// The grants that hold `tool`'s base scope and every class listing requires (5.5).
     private static func holding(_ tool: AccessToolDescriptor, among grants: [AccessGrant]) -> [AccessGrant] {
         grants.filter { grant in grant.scope >= tool.baseScope && tool.listedClasses.allSatisfy(grant.admits) }
+    }
+}
+
+/// A resource URI matched to its catalog entry (agent access 9): the entry and the template's decoded values.
+private struct MatchedResource: Sendable {
+    /// The resource.
+    let entry: CatalogResource
+    /// The template's values, by variable name.
+    let values: [String: String]
+}
+
+/// Whether a call counts against the in-flight bounds of step 4 (agent access 5.9, 12.2).
+private enum ExecutionSlot {
+    /// It holds a slot from step 4 until it returns.
+    case taken
+    /// A wait: it holds none while pending (8.5), its own bounds being the hub's.
+    case none
+
+    /// The slot a tool of `effect` takes.
+    static func of(_ effect: ToolEffect) -> ExecutionSlot {
+        switch effect {
+        case .waits: .none
+        case .readsLocalState, .reads, .command: .taken
+        }
     }
 }
 
