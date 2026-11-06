@@ -1,4 +1,4 @@
-internal import FabricCore
+package import FabricCore
 package import FabricStore
 internal import os
 
@@ -19,7 +19,7 @@ internal import os
 /// reopen and open handlers relay through the same cold path (F-PN23).
 ///
 /// ```swift
-/// let relay = ActivationRelay(store: agentStore, signals: signals, launcher: launcher, awake: time.suspending)
+/// let relay = ActivationRelay(store: agentStore, signals: signals, launcher: launcher, time: time)
 /// group.addTask { await relay.run() }
 /// await relay.relay(.url(url))
 /// ```
@@ -40,12 +40,15 @@ package actor ActivationRelay {
     /// Woken by every append.
     private let appended = WakeSignal()
 
-    /// A relay writing to `store`, posting to `signals`, launching through `launcher`, timing on `awake`.
-    package init(store: AgentStatusStore, signals: any ProcessSignals, launcher: any FreshInstanceLauncher, awake: any Clock<Duration>) {
+    /// A relay writing to `store`, posting to `signals`, launching through `launcher`, timing its retention on the
+    /// suspending clock of `time`. Its waits are tracked waits of `time`'s activity, wherever the relay was built: a
+    /// relay opened on the activity of the building task (untracked in a composition root) would leave its run busy
+    /// while it waits for a retention, and a settle of the process's activity would never return.
+    package init(store: AgentStatusStore, signals: any ProcessSignals, launcher: any FreshInstanceLauncher, time: TimeSource) {
         self.store = store
         self.signals = signals
         self.launcher = launcher
-        self.awake = OpenedClock(awake, activity: Activity.current)
+        awake = OpenedClock.suspending(of: time)
     }
 
     /// Deletes every request at start, then deletes each appended request 30 s of awake time after it was

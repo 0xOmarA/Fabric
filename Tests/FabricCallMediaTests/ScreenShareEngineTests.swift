@@ -1,5 +1,6 @@
 @testable import FabricCallMedia
 import FabricCore
+import FabricTestTime
 import FabricVoIP
 import Testing
 
@@ -16,7 +17,7 @@ import Testing
     /// Content that was never picked is refused as no screen, before the session's capture is touched.
     @Test func unpickedContentIsRefusedAsNoScreen() async throws {
         // Arrange
-        let engine = WebRTCCallEngine(configuration: .automated, time: .system)
+        let engine = WebRTCCallEngine(configuration: .automated, time: ManualTimeSource().timeSource)
         let session = try await engine.prepare(MediaSessionRequest(iceServers: [], capture: Self.synthetic))
 
         // Act
@@ -32,7 +33,7 @@ import Testing
     /// A session the engine does not know fails as `unknownSession`.
     @Test func unknownSessionIsRefusedAsUnknownSession() async {
         // Arrange
-        let engine = WebRTCCallEngine(configuration: .automated, time: .system)
+        let engine = WebRTCCallEngine(configuration: .automated, time: ManualTimeSource().timeSource)
 
         // Act
         let failure = await #expect(throws: CallMediaFailure.self) {
@@ -47,7 +48,7 @@ import Testing
     /// as Stop Sharing, never as a capture failure that would end the call.
     @Test func captureStoppedOnItsOwnIsReportedAsScreenShareStopped() async throws {
         // Arrange
-        let engine = WebRTCCallEngine(configuration: .automated, time: .system)
+        let engine = WebRTCCallEngine(configuration: .automated, time: ManualTimeSource().timeSource)
         let session = try await engine.prepare(MediaSessionRequest(iceServers: [], capture: Self.synthetic))
         let events = engine.events(session)
         let deliver = try #require(engine.sessions[session]?.deliver)
