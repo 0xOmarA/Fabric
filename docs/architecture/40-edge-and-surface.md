@@ -2113,7 +2113,11 @@ Disk: `~/Library/Caches/Fabric/<AccountKey>/media/`, one file per resource
 named by the SHA-256 of the key's encoding, with an index in
 `media-index.sqlite` beside it (through FabricSQLite; requested dependency,
 6.3). The index is written only by the app's `MediaRepository` (holder of
-`app.lock`), is not fenced, and is never needed for correctness.
+`app.lock`), is not fenced, and is never needed for correctness. The cache
+makes `media/` and its import folder `media/tmp/` one level at a time inside
+`<AccountKey>/`, which only the account's owner makes (at acquisition, backbone
+3.1); when that directory is missing (the logout wipe moved it) every write
+fails as storage `io` and nothing is made (CR-W13-116).
 
 ```sql
 CREATE TABLE media_entry (

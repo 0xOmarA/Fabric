@@ -6,6 +6,11 @@ internal import os
 /// The media disk cache of one account (ES 1.5.3): `~/Library/Caches/Fabric/<AccountKey>/media/`, one file
 /// per resource named by the hex SHA-256 of its key, indexed by `media-index.sqlite` beside the folder.
 ///
+/// The cache makes its folder and the import folder inside it one level at a time and never the account's cache
+/// directory `<AccountKey>/` itself, which the owner makes at acquisition (backbone 3.1). Once the logout wipe moved
+/// that directory away, every write fails as `io` and makes nothing, so a cache still open in a window cannot leave a
+/// logged-out account's media or index on disk.
+///
 /// Files hold the bytes exactly as served: ciphertext for encrypted attachments, so encrypted media is never
 /// at rest in plaintext here (ES 1.5.6). A file becomes visible only once its row exists; a kill between
 /// installing a file and indexing it leaves a file without a row, which the launch sweep deletes, and a row
@@ -21,6 +26,10 @@ internal import os
 package actor DiskMediaCache {
     /// The folder of the cache files.
     package nonisolated let directory: URL
+    /// The folder of the cache files as the cache creates it: inside the account's cache directory, never with it.
+    private nonisolated let folder: AccountFolder
+    /// `tmp/` inside the cache folder, where an import is written before it is moved into place.
+    package nonisolated let importFolder: AccountFolder
     /// The index file beside the folder.
     package nonisolated let indexURL: URL
     /// Pool budgets.
@@ -42,7 +51,8 @@ package actor DiskMediaCache {
     /// Rows deleted per eviction transaction.
     static let evictionBatch = 200
 
-    /// The cache in `directory`, with its index at `directory`'s sibling `media-index.sqlite`.
+    /// The cache in `directory`, with its index at `directory`'s sibling `media-index.sqlite`. `directory`'s parent is the
+    /// account's cache directory, which the cache never makes.
     package init(directory: URL, budgets: CacheBudgets = CacheBudgets(), census: ResourceCensus = .standalone()) {
         self.init(directory: directory, budgets: budgets, census: census) { (index: MediaIndex) throws(MediaStorageFailure) -> Int in
             try index.entryCount()
@@ -55,6 +65,8 @@ package actor DiskMediaCache {
         readEntryCount: @escaping @Sendable (MediaIndex) throws(MediaStorageFailure) -> Int
     ) {
         self.directory = directory
+        folder = AccountFolder([directory.lastPathComponent], in: directory.deletingLastPathComponent())
+        importFolder = folder.appending("tmp")
         indexURL = directory.deletingLastPathComponent().appending(path: "media-index.sqlite", directoryHint: .notDirectory)
         self.budgets = budgets
         entries = census.counter(CensusName("cache.media.entries"))
@@ -114,8 +126,13 @@ package actor DiskMediaCache {
     package func importFile(_ source: URL, as key: MediaKeyDigest, pool: CachePool, content: CachedContent)
         throws(MediaStorageFailure) -> CachedFile
     {
+        do throws(MediaStorageFailure) {
+            try Self.makeFolder(folder)
+        } catch {
+            try? FileManager.default.removeItem(at: source)
+            throw error
+        }
         do {
-            try Self.makeDirectory(directory)
             _ = try FileManager.default.replaceItemAt(file(for: key), withItemAt: source)
         } catch {
             try? FileManager.default.removeItem(at: source)
@@ -126,7 +143,7 @@ package actor DiskMediaCache {
 
     /// Creates the cache folder if needed, so a download can write its partial file beside its destination.
     package func prepareDirectory() throws(MediaStorageFailure) {
-        try Self.makeDirectory(directory)
+        try Self.makeFolder(folder)
     }
 
     /// Deletes `key`'s file and row (a redaction, a corrupted file).
@@ -250,7 +267,7 @@ package actor DiskMediaCache {
         if case .open(let opened) = index {
             return opened
         }
-        try Self.makeDirectory(directory)
+        try Self.makeFolder(folder)
         let opened = try MediaIndex(url: indexURL)
         index = .open(opened)
         countEntries(opened)
@@ -272,12 +289,13 @@ package actor DiskMediaCache {
         countedEntries = rows
     }
 
-    /// Creates `url` and its parents, classifying a failure as a storage failure.
-    private static func makeDirectory(_ url: URL) throws(MediaStorageFailure) {
+    /// Creates `folder` inside the account's cache directory, classifying a failure as a storage failure: a full disk as
+    /// `full`, and a cache directory the logout wipe moved away (or any other refusal) as `io`.
+    private static func makeFolder(_ folder: AccountFolder) throws(MediaStorageFailure) {
         do {
-            try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+            try folder.create(.standard)
         } catch {
-            throw MediaStorageFailure(fileError: error)
+            throw MediaStorageFailure(folderFailure: error)
         }
     }
 
@@ -355,6 +373,15 @@ extension MediaStorageFailure {
     /// The class of a file-system error: no space left, or another failure (FabricAPI's one classification).
     init(fileError: any Error) {
         self.init(FileWriteFailure(fileError: fileError))
+    }
+
+    /// The media storage failure of a folder the cache could not make: `full` on a full disk, `io` when the account's
+    /// cache directory is gone (the logout wipe moved it) or the creation was refused.
+    init(folderFailure: AccountFolderFailure) {
+        switch folderFailure {
+        case .diskFull: self = .full
+        case .accountDirectoryMissing, .refused: self = .io
+        }
     }
 
     /// The media storage failure of a failed file write (the moved attachment sink's, CR-W12-60).

@@ -45,6 +45,8 @@ struct RepositoryHarness: Sendable {
             let time = ManualTimeSource()
             let transfers = FakeTransfers()
             let outgoing = FakeOutgoing()
+            // The account's cache directory, which the owner makes at acquisition; the cache makes only `media/` in it.
+            try FileManager.default.createDirectory(at: root.appending(path: "cache", directoryHint: .isDirectory), withIntermediateDirectories: false)
             let cache = DiskMediaCache(directory: root.appending(path: "cache/media", directoryHint: .isDirectory), budgets: budgets)
             let decoded = DecodedImageCache(caps: DecodedCacheCaps(content: 64 << 20, avatars: 8 << 20))
             let area = TemporaryPlaintextArea(root: root.appending(path: "tmp", directoryHint: .isDirectory), processID: 1)
