@@ -127,7 +127,7 @@ struct CatchUpRigTests {
             // Assert
             #expect(mentionStates == [CandidateCode.shown] || mentionStates == [CandidateCode.summarised])
             #expect(mention.identifiers.count <= 1)
-            #expect(mention.allSatisfy { $0.presenter == catchUp.owner.name })
+            #expect(mention.allSatisfy { $0.presenter == catchUp.owner.role.name })
             #expect(rig.members.map(\.role) == [.agent])
             #expect(try catchUp.store.candidateCount(of: sent.all) == 30)
             #expect(try catchUp.store.gapWorkCount() == 0)
