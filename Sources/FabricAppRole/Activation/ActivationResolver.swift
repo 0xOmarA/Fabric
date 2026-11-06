@@ -56,6 +56,10 @@ nonisolated package struct StoreActivationResolver: ActivationResolving {
         switch url.destination {
         case .healthFix:
             return .destination(.settings(.notifications))
+        case .agentAccess:
+            /* Settings > Agents and its sheets come with W14.9; until then an agent-access notice opens the pane that
+               shows agent access's preference. */
+            return .destination(.settings(.notifications))
         case .notification(let notification):
             return await destination(of: notification)
         }
