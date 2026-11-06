@@ -43,7 +43,13 @@ struct CatchUpRig: Sendable {
     /// for `owner` to own it, with bob, carol and the account's other device registered; returns once the rig
     /// settled. The caller has given the server `IdleServer`'s answers before launching anything.
     static func make(in rig: HostRig, signingInThrough owner: RigHost) async throws -> CatchUpRig {
-        let account = try await rig.signIn("alice", through: owner)
+        try await make(in: rig, signingIn: try rig.model.registerUser("alice"), through: owner)
+    }
+
+    /// `make(in:signingInThrough:)` for `user`, registered at the server already (with what the test wrote for it, such
+    /// as push rules, before the sign-in).
+    static func make(in rig: HostRig, signingIn user: ModelAccount, through owner: RigHost) async throws -> CatchUpRig {
+        let account = try await rig.signIn(user, through: owner)
         _ = try await owner.waitForOwning(account.key)
         let bobAccount = try rig.model.registerUser("bob")
         let bob = try InProcessPeer(connection: rig.server, account: bobAccount)

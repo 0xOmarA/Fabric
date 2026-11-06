@@ -183,6 +183,26 @@ package final class ServerModel: Sendable {
         }
     }
 
+    /// Stores an event of `type` from `sender` in `room` with `content` as given, whatever its shape (a string where an
+    /// object belongs, as a hostile server or a buggy client's event reaches every member), and answers the parked
+    /// `/sync`s it concerns, as a send would; returns its ID. A room the model does not hold stores nothing. The send
+    /// route refuses such content, so a test that needs a malformed event writes it here.
+    @discardableResult
+    package func appendEvent(type: String, content: JSONValue, from sender: UserId, in room: RoomId) -> EventId? {
+        var appended: String?
+        server.update { context in
+            state.withLock { state in
+                guard state.rooms[room.rawValue] != nil else {
+                    return
+                }
+                appended = state.append(
+                    to: room.rawValue, sender: sender.rawValue, type: type, stateKey: nil, content: content, now: context.now)
+                state.wake(&context)
+            }
+        }
+        return appended.flatMap { try? EventId($0) }
+    }
+
     // MARK: Inspection
 
     /// The one-time keys `account`'s device has left.

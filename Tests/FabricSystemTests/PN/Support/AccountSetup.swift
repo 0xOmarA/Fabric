@@ -36,9 +36,19 @@ extension SystemScenario {
     /// Waits until `event` is placed in `account`'s main sequence, read through `host`: the ledger evaluated it in the
     /// same transaction (PN 1.7.3), so its notification decision is committed.
     func waitForPlaced(_ events: [EventId], account: SystemAccount, through host: SystemHost, timeout: Duration = .seconds(90)) async throws {
-        try await eventually("\(events.count) events are placed", timeout: timeout, interval: .milliseconds(100)) {
+        try await waitForEvents(events, to: .placed, account: account, through: host, timeout: timeout)
+    }
+
+    /// Waits until every one of `events` is decrypted in `account`'s store, read through `host`.
+    func waitForDecrypted(_ events: [EventId], account: SystemAccount, through host: SystemHost, timeout: Duration = .seconds(90)) async throws {
+        try await waitForEvents(events, to: .decrypted, account: account, through: host, timeout: timeout)
+    }
+
+    /// Waits until every one of `events` reached `stage` in `account`'s store, read through `host`.
+    private func waitForEvents(_ events: [EventId], to stage: EventStage, account: SystemAccount, through host: SystemHost, timeout: Duration) async throws {
+        try await eventually("\(events.count) events are \(stage)", timeout: timeout, interval: .milliseconds(100)) {
             let states = (try? await host.eventStates(events, account: account.key)) ?? []
-            return states.count == events.count && states.allSatisfy { $0.placements >= 1 }
+            return states.count == events.count && states.allSatisfy { stage.isReached(by: $0) }
         }
     }
 
@@ -80,47 +90,37 @@ extension SystemScenario {
 /// Push rules written at the server as the user (spec `pushrules.yaml`), the way another client of the user changes
 /// them: Fabric learns them from `m.push_rules` account data in its sync, like any change made elsewhere.
 enum PushRules {
-    /// Adds a content rule that highlights messages containing `keyword`.
-    static func keyword(_ keyword: String, for user: TestAccount, in scenario: SystemScenario) async throws {
-        try await put(
-            "content", "kw-\(keyword)",
-            ["pattern": .string(keyword), "actions": ["notify", ["set_tweak": "highlight"], ["set_tweak": "sound", "value": "default"]]],
-            for: user, in: scenario)
-    }
-
     /// Mutes `room`: an override rule matching its ID with no actions, which beats every default rule.
     static func mute(_ room: RoomId, for user: TestAccount, in scenario: SystemScenario) async throws {
-        try await put(
-            "override", "mute-\(abs(room.rawValue.hashValue))",
-            ["conditions": [["kind": "event_match", "key": "room_id", "pattern": .string(room.rawValue)]], "actions": []], for: user, in: scenario)
-    }
-
-    /// Enables or disables the master rule (`.m.rule.master`), which silences everything while enabled.
-    static func master(enabled: Bool, for user: TestAccount, in scenario: SystemScenario) async throws {
         _ = try await scenario.instance.request(
-            RawAdminRequest(method: .put, path: "/_matrix/client/v3/pushrules/global/override/.m.rule.master/enabled", body: ["enabled": .bool(enabled)]),
+            RawAdminRequest(
+                method: .put, path: "/_matrix/client/v3/pushrules/global/override/mute-\(abs(room.rawValue.hashValue))",
+                body: ["conditions": [["kind": "event_match", "key": "room_id", "pattern": .string(room.rawValue)]], "actions": []]),
             as: user
-        ).requiring(status: 200..<300, path: "pushrules enabled")
-    }
-
-    /// Enables or disables a server-default rule of `kind`.
-    static func setEnabled(_ ruleID: String, kind: String, enabled: Bool, for user: TestAccount, in scenario: SystemScenario) async throws {
-        _ = try await scenario.instance.request(
-            RawAdminRequest(method: .put, path: "/_matrix/client/v3/pushrules/global/\(kind)/\(ruleID)/enabled", body: ["enabled": .bool(enabled)]),
-            as: user
-        ).requiring(status: 200..<300, path: "pushrules enabled")
-    }
-
-    /// Writes rule `ruleID` of `kind` with `body`.
-    static func put(_ kind: String, _ ruleID: String, _ body: JSONValue, for user: TestAccount, in scenario: SystemScenario) async throws {
-        _ = try await scenario.instance.request(
-            RawAdminRequest(method: .put, path: "/_matrix/client/v3/pushrules/global/\(kind)/\(ruleID)", body: body), as: user
         ).requiring(status: 200..<300, path: "pushrules")
     }
+}
 
-    /// The whole push rule set the server holds for `user`.
-    static func ruleset(of user: TestAccount, in scenario: SystemScenario) async throws -> JSONDocument {
-        try await scenario.instance.request(RawAdminRequest(method: .get, path: "/_matrix/client/v3/pushrules/"), as: user)
-            .requiring(status: 200..<300, path: "pushrules").document()
+/// How far a scenario waits an event along.
+enum EventStage: Sendable, CustomStringConvertible {
+    /// Placed in the main sequence at least once.
+    case placed
+    /// Decrypted: the store holds its body.
+    case decrypted
+
+    /// Whether `state` has reached the stage.
+    func isReached(by state: EventState) -> Bool {
+        switch self {
+        case .placed: state.placements >= 1
+        case .decrypted: state.body != nil
+        }
+    }
+
+    /// The stage's name in a wait's description.
+    var description: String {
+        switch self {
+        case .placed: "placed"
+        case .decrypted: "decrypted"
+        }
     }
 }

@@ -165,10 +165,6 @@ Tests/FabricSystemTests/PN/LifecycleSystemTests.swift:logoutRemovesEveryNotifica
 Tests/FabricSystemTests/PN/LifecycleSystemTests.swift:notificationResponseIsHandledWhicheverRoleReceivesIt  # S-PORT-PN: per-test time limit; the watchdog is the hang guard
 Tests/FabricSystemTests/PN/LifecycleSystemTests.swift:prefixSweepCleansADeletedStoreAndNeverAnUnknownStage  # S-PORT-PN: per-test time limit; the watchdog is the hang guard
 Tests/FabricSystemTests/PN/ParkedSecurityHeadSystemTests.swift:parkedAccountSecurityHeadNeverBlocksOutboundCrypto  # S-IDLE-RESIDUE: per-test time limit; the watchdog is the hang guard
-Tests/FabricSystemTests/PN/PushRuleSystemTests.swift:masterRuleAndDeviceSwitchShowOffWithoutWritingRules  # S-IDLE-RESIDUE: per-test time limit; the watchdog is the hang guard
-Tests/FabricSystemTests/PN/PushRuleSystemTests.swift:mentionsOnlyEncryptedRoomMatchesTuwunelOnThePlaintextTwin  # S-IDLE-RESIDUE: per-test time limit; the watchdog is the hang guard
-Tests/FabricSystemTests/PN/PushRuleSystemTests.swift:oneSoundPerBatchAndQuietEventsNeverAlertAgain  # S-IDLE-RESIDUE: per-test time limit; the watchdog is the hang guard
-Tests/FabricSystemTests/PN/PushRuleSystemTests.swift:ruleChangeInTheSameBatchAppliesAndMalformedRuleIsSkipped  # S-IDLE-RESIDUE: per-test time limit; the watchdog is the hang guard
 Tests/FabricSystemTests/PN/StoreDamageSystemTests.swift:corruptAccountStoreBecomesHealthAndLosesNothing  # S-IDLE-RESIDUE: per-test time limit; the watchdog is the hang guard
 Tests/FabricUITests/Timeline/TimelineBudgetTests.swift:TimelineBudgetTests  # P-LATENCY-UI: per-test time limit; the watchdog is the hang guard
 scripts/test.sh:bench  # P-BENCH-REPORT: serial Budget run of bench

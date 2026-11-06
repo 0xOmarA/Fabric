@@ -211,6 +211,28 @@ struct ServerModelTests {
         #expect(replaced.threadedReceipts(world.room) == ["\(events[0]) m.read \(bob) -", "\(events[2]) m.read \(bob) \(events[0])"])
     }
 
+    /// An event the test appends with content that is not an object reaches Bob's next `/sync` as stored, after
+    /// Alice's message and with its own event ID; appending to a room the model does not hold stores nothing.
+    @Test func appendedMalformedEventReachesTheNextSyncAsStored() async throws {
+        // Arrange
+        let world = try await ModelWorld.make(time: ManualTimeSource())
+        let since = try await world.bob.since()
+        let sent = await world.alice.call(.put, "rooms/\(world.roomPath)/send/m.room.message/t1", body: ["body": "good"])
+        let alice = try #require(world.alice.account).userId
+
+        // Act
+        let appended = world.model.appendEvent(type: "m.room.message", content: "not an object", from: alice, in: try RoomId(world.room))
+        let elsewhere = world.model.appendEvent(type: "m.room.message", content: "not an object", from: alice, in: try RoomId("!absent:elsewhere.test"))
+        let answer = await world.bob.call(.get, "sync", query: ["since": since, "timeout": "0"])
+        let events = answer.json?.field("rooms")?.field("join")?.field(world.room)?.field("timeline")?.field("events")?.arrayElements ?? []
+
+        // Assert
+        #expect(events.map { $0.field("event_id")?.textValue } == [sent.json?.field("event_id")?.textValue, appended?.rawValue])
+        #expect(events.last?.field("content") == "not an object")
+        #expect(events.last?.field("sender")?.textValue == alice.rawValue)
+        #expect(elsewhere == nil)
+    }
+
     /// An initial `/sync` of Bob with an inline filter listing one of his two rooms gives that room alone; without
     /// one, both.
     @Test func inlineRoomFilterGivesOnlyTheListedRooms() async throws {
