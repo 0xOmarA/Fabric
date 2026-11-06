@@ -5230,9 +5230,17 @@ route or the long-poll rule answers it, so a parked request is a tracked wait
 and nothing resolves without a stimulus. A `/sync` with `since` is answered
 empty (`next_batch` kept at `since`) when the server clock passes its
 `timeout`. Its request log counts exactly and wakes `awaitRequest` on arrival;
-calls from a dead crash-world incarnation are dropped; answers carry the
-server clock's `Date` and the shaping a quirk case asks for (`unsigned.age`,
-omitted fields, lazy members). Components that take a `RequestSender` use
+calls from a dead crash-world incarnation are dropped.
+`MemoryHomeserver.closeConnections(of:)` records every parked request of a
+crash world that died as ended, as a server sees a killed process's
+connections close: the log records it `callerDied` and it leaves the in-flight
+count (`peakInFlight(matching:)`) at once. Nothing is delivered and the entry
+stays parked, so the dead caller's task stays where it was, and whatever ends
+the entry later (an answer, which goes undelivered, a withdrawal or the
+shutdown) leaves the log as it is; a `HostRig` calls it at a member's death
+(`RigHost.sever()`, CR-W13-130). Answers carry the server clock's `Date` and
+the shaping a quirk case asks for (`unsigned.age`, omitted fields, lazy
+members). Components that take a `RequestSender` use
 `sender(time:)` with their own time source, which stamps their receipts (the
 server clock only dates the answers); runtime and app compositions reach it
 through FabricNet's real coordinator over `MemoryTransport` (FabricTestDoubles),
@@ -5639,7 +5647,8 @@ Each member has a stand-in pid, the rig's signal bus, the rig's holder probe
 bound to the rig's root; members share the root's files and their role locks
 exclude each other as processes' do. A member can be paused at a crash point
 and abandoned (`RigHost.abandon()`: a simulated kill, every later point fails
-and its locks are released at that instant). `RigTime` moves the members'
+and its locks are released at that instant, and the server closes the requests
+it had parked). `RigTime` moves the members'
 clocks and the server's as one discrete-event timeline: `advance(by:)` moves
 every clock to the earliest deadline among them, wakes that one sleeper,
 settles everything and repeats (the server first on a tie, then members in
@@ -6114,7 +6123,7 @@ from the specification (weaker oracle).
 | `joinRateLimitDoesNotDelayMessageSends` | proxy answers `joinRoom` with 429 and `Retry-After: 30` during "Join all rooms of this space" | the second join's pause is a sleeper at exactly 30 s past the first join's answer, still parked after 29 test seconds and `idle()` with one join request at the proxy, and it joins once the test clock reaches 30 s; a message and a receipt in another room are sent before the test clock moves |
 | `interfaceChangeReissuesByteLessComputedRequestAtOnce` | proxy delays the first byte of a `timeout=0` `/sync` by 90 s; a `primaryInterfaceChanged` epoch at 15 s | the request is cancelled at the epoch and reissued on a new connection within 1 s; the proxy counts two `since`-carrying `/sync` requests and the second response is applied (attack R3-PERFORMANCE-01; replaces round two's `computedSyncSurvivesInterfaceChangeWhileServerComputes`) |
 | `wakeCancelsComputedRequestIssuedBeforeSleep` | computed `/sync` black-holed, then a synthetic sleep and wake | the request is cancelled at the wake epoch and reissued within 1 s |
-| BB-A33 `yieldCancelsRequestWithoutBytesAndFinishesFlowingResponse` (system, replaces round two's `appLaunchDuringAgentComputeWaitsForResponseNotRestart`) | the proxy delays the first byte of the agent's catch-up `/sync` by 90 s, and in a second run throttles a flowing 5 MB response; the app launches meanwhile and the user sends a message | byte-less: the agent cancels at once and the app owns within 300 ms; flowing: the agent finishes the response, the message goes out through the agent's import, the app owns within the completion plus 300 ms and the proxy counts one request for that `since` (attacks R3-PERFORMANCE-01, R3-PERFORMANCE-10) |
+| BB-A33 (a) `ByteLessYieldSystemTests/yieldCancelsARequestWithoutBytesAndTheAppOwnsWithNoClockAdvance` (system, `HostRig`, 2 cases; replaces round two's `appLaunchDuringAgentComputeWaitsForResponseNotRestart` and the byte-less cancel of run-17's deleted `yieldCancelsRequestWithoutBytesAndFinishesFlowingResponse`); (b) `TakeoverTraceSystemTests/flowingResponseIsFinishedByTheYieldingAgentAndDeliveredOnce` (system, `HostRig`; replaces that deleted test's flowing response, CR-W13-141) | (a) the rig's server holds the agent's `/sync` before its first byte, and in the second case keeps holding it while the agent's clock advances 90 s past the poll's timeout and first-byte deadline; an app launches meanwhile; (b) the agent's `/sync` answered with about 60 KB of room state whose body flows at 1 KB per second of the server clock (`MemoryHomeserver.pace`), while the app launches | (a) with no clock advanced from the launch on, the agent cancels the request at the yield (the server logs it withdrawn) and the app owns at exactly the next generation, its first `/sync` from the position the agent committed, never two `/sync`s in flight, and it decrypts the message sent while the request was held; (b) the app does not own while the body flows; once the clocks moved past its last byte, it owns at exactly the next generation, the body was delivered whole and once, and the server is asked for that response's `since` once. Timings are reports, never gated (BB 9.1, CR-W13-92; attacks R3-PERFORMANCE-01, R3-PERFORMANCE-10) |
 | `stagedMediaIsNeverPlaintextOnDisk` | image and video sends with a marker pattern, kill mid-upload, relaunch | no file under `accounts/` or the cache contains the pattern at any sampled point; the send completes once |
 | `offlineLaunchPastTokenLifetimeKeepsSessionAndDevice` | proxy refuses all connections at launch, token expired | cached UI, session kept; after reconnect one refresh and the same device |
 | `tokenEndpoint503Html502AndResetNeverEndSession` | token endpoint faults | session unchanged; refresh retried |

@@ -70,7 +70,6 @@ Tests/FabricSystemTests/AppRole/Support/AppBundleRig.swift:eventually-finds#1  #
 Tests/FabricSystemTests/Backbone/CommandKindsSystemTests.swift:eventually#1  # S-PORT-REST: eventually poll
 Tests/FabricSystemTests/Backbone/CommandKindsSystemTests.swift:eventually#2  # S-PORT-REST: eventually poll
 Tests/FabricSystemTests/Backbone/CommandKindsSystemTests.swift:eventually-finds#1  # S-PORT-REST: eventuallyFinds poll
-Tests/FabricSystemTests/Backbone/HandoverCryptoSystemTests.swift:eventually#1  # S-HANDOVER: eventually poll
 Tests/FabricSystemTests/Backbone/HostControlLineSystemTests.swift:eventually#1  # S-PORT-REST: eventually poll
 Tests/FabricSystemTests/Backbone/HostControlLineSystemTests.swift:eventually#2  # S-PORT-REST: eventually poll
 Tests/FabricSystemTests/Backbone/HostControlLineSystemTests.swift:eventually-finds#1  # S-PORT-REST: eventuallyFinds poll
