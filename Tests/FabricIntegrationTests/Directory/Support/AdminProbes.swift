@@ -10,37 +10,31 @@ import Foundation
 extension AdminOwner {
     /// The rooms of the room list, in list order.
     func listedRooms() async throws -> [RoomId] {
-        try await read { snapshot throws(StoreFailure) in
-            var rooms: [RoomId] = []
-            for row in try snapshot.query(ListedRoomsProbe.all, NoBindings()) {
-                if case .interned(let room) = try snapshot.identifier(of: row.room) {
-                    rooms.append(room)
-                }
+        try await read { snapshot throws(StoreFailure) in try Self.listedRooms(in: snapshot) }
+    }
+
+    /// The rooms of the room list in `snapshot`, in list order: the form a commit wait reads.
+    static func listedRooms(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> [RoomId] {
+        var rooms: [RoomId] = []
+        for row in try snapshot.query(ListedRoomsProbe.all, NoBindings()) {
+            if case .interned(let room) = try snapshot.identifier(of: row.room) {
+                rooms.append(room)
             }
-            return rooms
         }
+        return rooms
     }
 
-    /// The text of a global account-data document, `nil` when the store holds none.
-    func globalDocument(_ type: String) async throws -> String? {
-        try await read { snapshot throws(StoreFailure) in
-            try snapshot.query(GlobalDocumentProbe.ofType, type).first.map { String(decoding: $0, as: UTF8.self) }
-        }
+    /// The text of a global account-data document in `snapshot`, `nil` when the store holds none.
+    static func globalDocument(_ type: String, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> String? {
+        try snapshot.query(GlobalDocumentProbe.ofType, type).first.map { String(decoding: $0, as: UTF8.self) }
     }
 
-    /// The text of a room's account-data document, `nil` when the store holds none.
-    func roomDocument(_ type: String, of room: RoomId) async throws -> String? {
-        try await read { snapshot throws(StoreFailure) in
-            guard case .interned(let nid) = try snapshot.lookup(room) else {
-                return nil
-            }
-            return try snapshot.query(RoomDocumentProbe.ofRoom, Parameters(nid.value, type)).first.map { String(decoding: $0, as: UTF8.self) }
+    /// The text of a room's account-data document in `snapshot`, `nil` when the store holds none.
+    static func roomDocument(_ type: String, of room: RoomId, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> String? {
+        guard case .interned(let nid) = try snapshot.lookup(room) else {
+            return nil
         }
-    }
-
-    /// The number of live intents whose kind starts with `prefix`.
-    func liveIntents(_ prefix: String) async throws -> Int {
-        try await read { snapshot throws(StoreFailure) in try snapshot.query(LiveIntentsOfKind.live, prefix + "%").count }
+        return try snapshot.query(RoomDocumentProbe.ofRoom, Parameters(nid.value, type)).first.map { String(decoding: $0, as: UTF8.self) }
     }
 }
 
