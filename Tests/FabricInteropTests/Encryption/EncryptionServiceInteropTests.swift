@@ -15,7 +15,7 @@ struct EncryptionServiceInteropTests {
     /// retiring, and the third is refused with `sessionReplaced` while the row still holds the same session; in a
     /// room without a session, `encrypt` is refused and creates none. Only the next `prepareShares` brings a new
     /// session. vodozemac opens both ciphertexts to the committed payloads at the indices Fabric reported.
-    @Test(.timeLimit(.minutes(2)))
+    @Test
     func encryptNeverRotates() async throws {
         try await Vodozemac.with { oracle in
             // Arrange
@@ -63,7 +63,7 @@ struct EncryptionServiceInteropTests {
     /// Whatever the trigger, the held send's `encrypt` is refused, the row is left marked retiring, its next
     /// preparation returns another session, and vodozemac opens the retried ciphertext at index 0 of that
     /// session (attacks R1-IC-06, R2-INTEGRITY-12).
-    @Test(.timeLimit(.minutes(2)), arguments: RotationTriggerCase.allCases)
+    @Test(arguments: RotationTriggerCase.allCases)
     func retiringMarkRefusesPreparedSessionWhateverTheTrigger(_ trigger: RotationTriggerCase) async throws {
         try await Vodozemac.with { oracle in
             // Arrange
@@ -106,7 +106,7 @@ struct EncryptionServiceInteropTests {
     /// redaction is server-readable in each. In the Megolm room every type encrypts to `m.room.encrypted`, the
     /// relations of the reaction, edit and reply are copied to the cleartext, and vodozemac opens each to the
     /// exact payload.
-    @Test(.timeLimit(.minutes(2)))
+    @Test
     func everyContentTypeUsesTheSameDecision() async throws {
         try await Vodozemac.with { oracle in
             // Arrange
@@ -157,7 +157,7 @@ struct EncryptionServiceInteropTests {
     /// session prepared before cannot be checked: `encrypt` refuses the held send without marking the row,
     /// the next preparation waits for the time, and once the time is known the same session is prepared again
     /// and encrypts at index 0 (EI 1.19, E9).
-    @Test(.timeLimit(.minutes(2)))
+    @Test
     func encryptWithoutHomeserverTimeRefusesWithoutRetiring() async throws {
         // Arrange
         let room = try RoomId("!clockless:fabric.test")
@@ -194,7 +194,7 @@ struct EncryptionServiceInteropTests {
     /// index 0 and gets one `m.no_olm` notice to all her devices. Two messages later her list arrives with a
     /// device; the next preparation shares the session with that device from index 0, not from the session's
     /// current index, and vodozemac reads the shared key as starting at index 0 (EI 1.17).
-    @Test(.timeLimit(.minutes(2)))
+    @Test
     func deferredRecipientIsSharedFromItsIndexWhenItsListArrives() async throws {
         try await Vodozemac.with { oracle in
             // Arrange

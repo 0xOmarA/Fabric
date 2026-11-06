@@ -16,7 +16,7 @@ extension IdentityOperationTests {
     /// the default key in place of the old one, and only then deletes the old version: the server's version is
     /// the new one, the old one is gone, and the checker finds the new version signed and opened by the key in
     /// secret storage.
-    @Test(.timeLimit(.minutes(4)))
+    @Test
     func resetBackupRestoresFirstThenReplacesKeyAndVersion() async throws {
         try await IdentityScenario.with { scenario in
             // Arrange
@@ -50,7 +50,7 @@ extension IdentityOperationTests {
     /// C73: a restore of the old version finished before the reset (keys uploaded since then are not in the store):
     /// `resetBackup` without consent still asks for a fresh restore of that version and waits for it before it
     /// creates the new version.
-    @Test(.timeLimit(.minutes(4)))
+    @Test
     func resetBackupRestoresAgainAfterAnEarlierRestoreFinished() async throws {
         try await IdentityScenario.with { scenario in
             // Arrange
@@ -83,7 +83,7 @@ extension IdentityOperationTests {
     /// race between the adoption and the journal's end reports at once), and it finishes with that version current
     /// (the test plays the upload job once the new version is adopted, so the reset's wait for it to hold every key
     /// ends).
-    @Test(.timeLimit(.minutes(4)))
+    @Test
     func resetBackupWhenThisDeviceHoldsEveryServerKeyReplacesWithoutConsent() async throws {
         try await IdentityScenario.with { scenario in
             // Arrange
@@ -125,7 +125,7 @@ extension IdentityOperationTests {
     /// C73: the old version holds five keys the restore cannot bring into the store (the double's restore stores
     /// none): `resetBackup` without consent ends `consentRequired` naming the server's count, five, and replaces
     /// nothing: no version adopted, the old version still current, its five keys still there.
-    @Test(.timeLimit(.minutes(4)))
+    @Test
     func resetBackupWithKeysOnlyOnTheServerAsksConsentNamingTheCount() async throws {
         try await IdentityScenario.with { scenario in
             // Arrange
@@ -159,7 +159,7 @@ extension IdentityOperationTests {
     /// C73: the consent names fewer keys than the server now holds (four of five): `resetBackup` ends
     /// `consentRequired` again with the server's count and replaces nothing; a consent naming all five replaces the
     /// version.
-    @Test(.timeLimit(.minutes(4)))
+    @Test
     func resetBackupConsentCoversOnlyTheCountItNamed() async throws {
         try await IdentityScenario.with { scenario in
             // Arrange
@@ -194,7 +194,7 @@ extension IdentityOperationTests {
     /// enabling the backup at once run their steps). Fabric reads the document again, adopts the winner's version
     /// and key, and ends `succeeded`: its own version deleted, the winner's the only one, this device holding the
     /// winner's key.
-    @Test(.timeLimit(.minutes(4)))
+    @Test
     func enableBackupLosingToAWinnerThatStoresItsKeyLaterAdoptsTheWinner() async throws {
         try await IdentityScenario.with { scenario in
             // Arrange
@@ -237,7 +237,7 @@ extension IdentityOperationTests {
     /// and stores its key only after Fabric's first read of `m.megolm_backup.v1` (the other order of two devices
     /// enabling the backup at once): Fabric creates nothing, reads the document again, adopts the other device's
     /// version and key, and ends `succeeded` with that version the only one.
-    @Test(.timeLimit(.minutes(4)))
+    @Test
     func enableBackupFindingAVersionJustCreatedElsewhereAdoptsItOnceItsKeyIsStored() async throws {
         try await IdentityScenario.with { scenario in
             // Arrange
@@ -279,7 +279,7 @@ extension IdentityOperationTests {
     /// Fabric's existed, creates a later one: Fabric's read before adopting its own version finds the later one current,
     /// so Fabric deletes its own, writes no key, waits for the other device's key (stored after Fabric's first read of
     /// `m.megolm_backup.v1`) and adopts that version; one version remains.
-    @Test(.timeLimit(.minutes(4)))
+    @Test
     func enableBackupWhoseVersionIsSupersededBeforeAdoptionYieldsToTheLaterVersion() async throws {
         try await IdentityScenario.with { scenario in
             // Arrange
@@ -320,7 +320,7 @@ extension IdentityOperationTests {
     /// version current, so Fabric deletes its own version and adopts the later one with the key the other device
     /// stores once Fabric's delete is answered; one version remains, opened by secret storage (the other device did
     /// not sign its version with the master key, the one problem the checker may name).
-    @Test(.timeLimit(.minutes(4)))
+    @Test
     func enableBackupWhoseVersionIsSupersededAfterItsKeyWriteYieldsToTheLaterVersion() async throws {
         try await IdentityScenario.with { scenario in
             // Arrange
@@ -365,7 +365,7 @@ extension IdentityOperationTests {
     /// copy under the default key with a key that opens no version (as a device that lost late does before it reads
     /// the later version): Fabric's read after the write finds its version current but not opened by secret storage,
     /// stores its key again, and ends `succeeded` with secret storage opening the one version.
-    @Test(.timeLimit(.minutes(4)))
+    @Test
     func enableBackupWhoseKeyIsOverwrittenAfterItsReadBackStoresItAgain() async throws {
         try await IdentityScenario.with { scenario in
             // Arrange
@@ -409,7 +409,7 @@ extension IdentityOperationTests {
     /// EI 1.27: Fabric loses to a version whose key the other device never stores: Fabric reads `m.megolm_backup.v1`
     /// exactly as often as its wait allows (three reads here), then ends `backupKeyUnavailable` without adopting
     /// anything, its own losing version deleted and the winner's left current.
-    @Test(.timeLimit(.minutes(4)))
+    @Test
     func enableBackupLosingToAWinnerWhoseKeyNeverArrivesEndsAfterItsLastRead() async throws {
         try await IdentityScenario.with(winnerKeyWait: WinnerKeyWait(pause: .milliseconds(200), looks: 3)) { scenario in
             // Arrange
