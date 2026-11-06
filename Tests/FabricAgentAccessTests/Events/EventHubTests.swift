@@ -129,6 +129,28 @@ struct EventHubTests {
         #expect(DerivationLog.shared.derived(on: account) == [shown.seq])
     }
 
+    /// The push routes read the ignore list too (8.6, 4.10): a push pass after an ignored sender's message and another
+    /// person's message in another room reports only the other person's change.
+    @Test func ignoredSendersNeverReachAPushPass() async throws {
+        // Arrange
+        let world = CommandWorld()
+        let journal = MemoryJournal()
+        let ignored = MemoryIgnored()
+        let carol = try UserId("@carol:example.org")
+        let elsewhere = try RoomId("!elsewhere:example.org")
+        ignored.set(AccessWorld.aliceKey, [carol])
+        let hub = world.hub(try Self.catalog(), journal: journal, ignored: ignored)
+        await hub.startPushing([AccessWorld.aliceKey])
+        journal.append(AccessWorld.aliceKey, source: .roomEvent, type: "m.room.message", room: elsewhere, sender: carol)
+        journal.append(AccessWorld.aliceKey, source: .roomEvent, type: "m.room.message", room: Self.room, sender: Self.bob)
+
+        // Act
+        let changes = await hub.pushPass(AccessWorld.aliceKey, user: AccessWorld.alice)
+
+        // Assert
+        #expect(changes.map(\.room) == [Self.room])
+    }
+
     /// The user's own events are left out unless the filter asks for them, so an agent that replies does not wake itself.
     @Test func ownEventsNeedIncludeMyOwn() async throws {
         // Arrange
