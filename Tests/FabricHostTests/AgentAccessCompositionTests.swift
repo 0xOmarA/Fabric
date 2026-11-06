@@ -496,13 +496,13 @@ struct EpisodeReading: Equatable {
 
 extension CompositionWorld {
     /// A new episode over the same root: a fresh runtime the process's accounts switch to, running, after its own first
-    /// parked `/sync` (counted from the one after every request its predecessors made) is answered.
-    func nextEpisode() async throws -> Episode {
+    /// parked `/sync` (counted from the one after every request its predecessors made) is answered with `firstSync`.
+    func nextEpisode(firstSync: JSONValue = ["next_batch": "s2"]) async throws -> Episode {
         let next = try ProcessRuntime(environment: host.environment.runtime, agentStatus: host.environment.agentStatus, logouts: host.environment.logouts)
         await access.switchTo(ProcessAccess.Episode(runtime: next))
         let first = syncs.nextOrdinal()
         let running = manual.activity.root("test.runtime") { await next.run() }
-        try await syncs.answerFirstParked(from: first, with: ["next_batch": "s2"])
+        try await syncs.answerFirstParked(from: first, with: firstSync)
         try await settle()
         return Episode(runtime: next, running: running)
     }

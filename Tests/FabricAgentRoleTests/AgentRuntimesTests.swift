@@ -36,6 +36,26 @@ struct AgentRuntimesTests {
         #expect(environment.role == .agent)
     }
 
+    /// The episode environment's arrival-journal switch reads the registry's grant rows (agent access 8.2): an account a
+    /// grant row names records and another does not, so the agent's owner journals a granted account from its
+    /// acquisition on.
+    @Test func episodeEnvironmentSwitchesTheArrivalJournalFromTheRegistrysGrantRows() async throws {
+        // Arrange
+        let parts = try await AgentEpisodeFixture.parts(named: "grant-presence", time: ManualTimeSource().timeSource)
+        let granted = try AccountKey("11111111111111111111111111111111")
+        let other = try AccountKey("22222222222222222222222222222222")
+        try await GrantRows.write(naming: granted, under: parts.paths)
+
+        // Act
+        let environment = try AgentRuntimes.environment(of: parts, safetyPasses: AgentEventFeed())
+        let grantedJournal = await environment.grantPresence.journal(for: granted)
+        let otherJournal = await environment.grantPresence.journal(for: other)
+
+        // Assert
+        #expect(grantedJournal == .recording)
+        #expect(otherJournal == .off)
+    }
+
     /// A runtime `AgentRuntimes` starts runs its safety pass on the role's clocks (`AgentLaunchOptions.time`) once 5
     /// minutes of awake time have passed, and the pass reaches the lifecycle's stream as `safetyPassRan`, the wakeup the
     /// disk-build check rides on: nothing a nanosecond before the interval, exactly one event at it.
