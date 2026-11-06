@@ -13,14 +13,6 @@ Tests/FabricAppRoleTests/Window/SettingsCompositionTests.swift:yield-loop#1  # U
 Tests/FabricDesignTests/Support/DesignScene.swift:eventually#1  # U-UI-GALLERY: eventually poll
 Tests/FabricDesignTests/Support/DesignScene.swift:eventually#2  # U-UI-GALLERY: eventually poll
 Tests/FabricDesignTests/Support/DesignSceneDoubles.swift:yield-loop#1  # U-UI-GALLERY: Task.yield loop
-Tests/FabricIntegrationTests/AccountLifecycle/DeviceBootstrapIntegrationTests.swift:eventually#1  # I-QUIRKS: eventually poll
-Tests/FabricIntegrationTests/AccountLifecycle/EngineOperationRunner.swift:eventually-finds#1  # I-QUIRKS: eventuallyFinds poll
-Tests/FabricIntegrationTests/AccountLifecycle/LogoutJournalIntegrationTests.swift:eventually#1  # I-QUIRKS: eventually poll
-Tests/FabricIntegrationTests/AccountLifecycle/LogoutScenario.swift:eventually#1  # I-QUIRKS: eventually poll
-Tests/FabricIntegrationTests/Credentials/CredentialRefreshIntegrationTests.swift:eventually#1  # I-QUIRKS: eventually poll
-Tests/FabricIntegrationTests/Credentials/CredentialRefreshIntegrationTests.swift:eventually#2  # I-QUIRKS: eventually poll
-Tests/FabricIntegrationTests/Credentials/CredentialRefreshIntegrationTests.swift:eventually#3  # I-QUIRKS: eventually poll
-Tests/FabricIntegrationTests/Credentials/CredentialRefreshIntegrationTests.swift:eventually#4  # I-QUIRKS: eventually poll
 Tests/FabricIntegrationTests/Guests/GuestRemovalIntegrationTests.swift:eventually-finds#1  # I-GUEST: eventuallyFinds poll
 Tests/FabricIntegrationTests/Guests/GuestRemovalIntegrationTests.swift:eventually-finds#2  # I-GUEST: eventuallyFinds poll
 Tests/FabricIntegrationTests/Guests/GuestTombstoneIntegrationTests.swift:eventually-finds#1  # I-GUEST: eventuallyFinds poll
@@ -47,7 +39,6 @@ Tests/FabricIntegrationTests/Harness/HarnessSupportTests.swift:within-deadline#1
 Tests/FabricIntegrationTests/Harness/HarnessSupportTests.swift:within-deadline#2  # I-HARNESS: withinDeadline
 Tests/FabricIntegrationTests/Harness/HarnessSupportTests.swift:within-deadline#3  # I-HARNESS: withinDeadline
 Tests/FabricIntegrationTests/Harness/TuwunelInstanceTests.swift:eventually#1  # I-HARNESS: eventually poll
-Tests/FabricIntegrationTests/Login/SignInIntegrationTests.swift:eventually#1  # I-QUIRKS: eventually poll
 Tests/FabricIntegrationTests/Media/MediaFixture.swift:eventually-finds#1  # I-QUIRKS: eventuallyFinds poll
 Tests/FabricIntegrationTests/Notify/Alerts/ReplyAlertIntegrationTests.swift:eventually#1  # I-QUIRKS: eventually poll
 Tests/FabricIntegrationTests/Notify/Alerts/ReplyAlertIntegrationTests.swift:eventually-finds#1  # I-QUIRKS: eventuallyFinds poll

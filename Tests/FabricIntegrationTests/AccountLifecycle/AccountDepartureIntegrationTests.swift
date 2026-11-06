@@ -5,6 +5,7 @@ import FabricJSON
 import FabricNet
 import FabricTestHarness
 import FabricTestScratchTesting
+import FabricTestTime
 import Foundation
 import Testing
 
@@ -18,13 +19,14 @@ struct AccountDepartureIntegrationTests {
     /// same UIA session; tuwunel deactivates the account and refuses the device's token; the account enters the
     /// journal at `stoppingOwners`, and the journal completes with nothing local left (its server logout finds the
     /// token ended).
-    @Test(.timeLimit(.minutes(2)))
+    @Test
     func deactivationThroughUiaEntersTheLogoutJournal() async throws {
         try await LogoutScenario.with { scenario in
             // Arrange
             let device = try await scenario.signIn("leaver")
             let sender = try scenario.sender(for: device)
-            let runner = try await EngineOperationRunner.make(account: device.account, user: device.user.userID, homeserver: scenario.homeserver, sender: sender)
+            let runner = try await EngineOperationRunner.make(
+                account: device.account, user: device.user.userID, homeserver: scenario.homeserver, sender: sender, time: scenario.time)
             let departure = AccountDeparture(
                 account: device.account, runner: runner, journal: scenario.journal(), session: RegistrySessionWatch(registry: scenario.registry, signals: scenario.signals))
             let acceptedBefore = try await scenario.tokenAccepted(device)
@@ -58,14 +60,15 @@ struct AccountDepartureIntegrationTests {
     /// `account.logoutAll` ends every session of the user: this device's token and the token of the user's other
     /// device are both refused afterwards; the account enters the journal and the journal completes with nothing
     /// local left.
-    @Test(.timeLimit(.minutes(2)))
+    @Test
     func signOutEverywhereRefusesEveryTokenAndEntersTheLogoutJournal() async throws {
         try await LogoutScenario.with { scenario in
             // Arrange
             let device = try await scenario.signIn("everywhere")
             let other = try await scenario.secondDevice(of: device)
             let sender = try scenario.sender(for: device)
-            let runner = try await EngineOperationRunner.make(account: device.account, user: device.user.userID, homeserver: scenario.homeserver, sender: sender)
+            let runner = try await EngineOperationRunner.make(
+                account: device.account, user: device.user.userID, homeserver: scenario.homeserver, sender: sender, time: scenario.time)
             let departure = AccountDeparture(
                 account: device.account, runner: runner, journal: scenario.journal(), session: RegistrySessionWatch(registry: scenario.registry, signals: scenario.signals))
             let acceptedBefore = [try await scenario.tokenAccepted(device), try await scenario.tokenAccepted(other)]
@@ -88,14 +91,14 @@ struct AccountDepartureIntegrationTests {
 
 /// The departure parts of the logout scenario.
 extension LogoutScenario {
-    /// A coordinator sending as `device` through the proxy, recording request bodies.
+    /// A coordinator sending as `device` through the proxy on the scenario's clocks, recording request bodies.
     func sender(for device: SignedInDevice) throws -> HoldingSender {
         HoldingSender(
             upstream: RequestCoordinator(
                 configuration: CoordinatorConfiguration(
                     accounts: SingleAccount(account: device.account, homeserver: homeserver),
                     credentials: StaticToken(token: AccessToken(device.user.accessToken)), transport: URLSessionTransport(appVersion: "test"),
-                    time: .system, spill: .memoryOnly)))
+                    time: time.timeSource, spill: .memoryOnly)))
     }
 
     /// Another device of `device`'s user, signed in with the password directly on tuwunel.
