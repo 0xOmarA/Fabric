@@ -254,7 +254,9 @@ package actor InProcessPeer {
     }
 
     /// Sends an event of `type` with `content` to `room`: Megolm-encrypted in an encrypted room, after sharing the
-    /// session's key with every joined device that lacks it.
+    /// session's key with every joined device that lacks it. An encrypted event carries the content's `m.relates_to` in
+    /// its cleartext and not in the encrypted payload, as the spec has clients send relations (a thread reply stays
+    /// visible to the server and to a client's thread placement before decryption).
     @discardableResult
     package func send(_ content: JSONValue, type: String, in room: RoomId) async throws(PeerError) -> EventId {
         guard let record = rooms[room.rawValue] else {
@@ -264,8 +266,9 @@ package actor InProcessPeer {
         var wire = content
         if record.encrypted {
             let session = try await shareRoomKey(room.rawValue)
+            let relation = content.field("m.relates_to")
             let plaintext: JSONValue = .members([
-                ModelMember("content", content), ModelMember("room_id", .string(room.rawValue)),
+                ModelMember("content", content.removing(["m.relates_to"])), ModelMember("room_id", .string(room.rawValue)),
                 ModelMember("type", .string(type)),
             ])
             let encryption: MegolmEncryption
@@ -282,6 +285,9 @@ package actor InProcessPeer {
                 ModelMember("device_id", .string(deviceId.rawValue)), ModelMember("sender_key", .string(identityKey)),
                 ModelMember("session_id", .string(session.sessionId.value)),
             ])
+            if let relation {
+                wire = wire.setting("m.relates_to", to: relation)
+            }
         }
         let answer = try await call(
             .put, "rooms/\(Self.segment(room.rawValue))/send/\(Self.segment(eventType))/\(nextTransaction())", body: wire)

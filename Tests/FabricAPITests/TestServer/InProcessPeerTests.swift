@@ -113,6 +113,32 @@ struct InProcessPeerTests {
         #expect(await world.bob.messages(in: world.room).compactMap(DecryptedMessage.init).map(\.body) == ["early"])
     }
 
+    /// Alice's thread reply in the encrypted room leaves her device with its `m.relates_to` in the cleartext of the
+    /// `m.room.encrypted` event and not in the encrypted payload, as the spec has clients send relations, and Bob still
+    /// decrypts its body.
+    @Test func anEncryptedThreadReplyCarriesItsRelationInTheCleartext() async throws {
+        // Arrange
+        let world = try await PeerWorld.make()
+        let root = try await world.alice.send(text: "root", in: world.room)
+        let relation: JSONValue = ["rel_type": "m.thread", "event_id": .string(root.rawValue)]
+        let send = RequestPattern(.put, pathPrefix: "/_matrix/client/v3/rooms/\(world.room.rawValue.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? "")/send/")
+
+        // Act
+        try await world.alice.send(["msgtype": "m.text", "body": "reply", "m.relates_to": relation], type: "m.room.message", in: world.room)
+        try await world.bob.sync()
+        let wire = try #require(world.server.exchanges(matching: send).last?.request.body.json)
+
+        // Assert
+        guard case .parsed(let document) = wire else {
+            Issue.record("the reply's body is not JSON")
+            return
+        }
+        #expect(document.root["m.relates_to"]?["rel_type"].flatMap { try? $0.decode(String.self) } == "m.thread")
+        #expect(document.root["m.relates_to"]?["event_id"].flatMap { try? $0.decode(String.self) } == root.rawValue)
+        #expect(document.root["ciphertext"] != nil)
+        #expect(await world.bob.messages(in: world.room).compactMap(DecryptedMessage.init).map(\.body) == ["root", "reply"])
+    }
+
     /// The same Megolm message sent again under a new event ID decrypts once and is counted as a replay the second
     /// time.
     @Test func megolmMessageSentAgainUnderAnotherEventIsCountedAsAReplay() async throws {
