@@ -65,9 +65,9 @@ struct DecryptionRigTests {
             let keys = try await RigKeys.make(in: rig, role: .app)
             let late = try await keys.withheldMessage("late-s8")
             try await rig.time.advance(by: LedgerGrace.decryption - .milliseconds(1))
-            let beforeGrace = try keys.catchUp.center().adds.filter { $0.kind == .event }
+            let beforeGrace = try keys.catchUp.center().adds.of(.event)
             try await rig.time.advance(by: .milliseconds(1) + PresentationReconciler.coalescing)
-            let placeholder = try #require(try keys.catchUp.center().adds.first { $0.request.category == .placeholder })
+            let placeholder = try #require(try keys.catchUp.center().adds.ofCategory(.placeholder).first)
 
             // Act
             try await keys.release(late)
@@ -77,8 +77,8 @@ struct DecryptionRigTests {
             try await rig.time.advance(by: .seconds(5))
             try await keys.release(quick)
             try await rig.time.advance(by: .seconds(5))
-            let adds = try keys.catchUp.center().adds.filter { $0.kind == .event }
-            let quickAdds = adds.filter { $0.text.contains("quick-s8") }
+            let adds = try keys.catchUp.center().adds.of(.event)
+            let quickAdds = adds.containing("quick-s8")
 
             // Assert
             #expect(beforeGrace.isEmpty)
@@ -90,7 +90,7 @@ struct DecryptionRigTests {
             #expect(lateAdds.last?.request.interruption == .passive)
             #expect(quickAdds.count == 1)
             #expect(quickAdds.first?.request.category == .message)
-            #expect(adds.filter { $0.request.category == .placeholder }.count == 1)
+            #expect(adds.ofCategory(.placeholder).count == 1)
         }
     }
 
@@ -110,7 +110,7 @@ struct DecryptionRigTests {
             try await keys.catchUp.settlePresented()
             try await keys.release(withheld)
             try await rig.time.advance(by: .seconds(10))
-            let adds = try keys.catchUp.center().adds.filter { $0.kind == .event }
+            let adds = try keys.catchUp.center().adds.of(.event)
             let identifiers = adds.identifiers
 
             // Assert
@@ -136,10 +136,7 @@ struct DecryptionRigTests {
 
             // Act
             try await night.end(rest: .asleep)
-            let shown = try #require(
-                try keys.catchUp.center().adds.first { add in
-                    (add.kind == .event && add.request.category == .placeholder) || add.kind == .summary
-                })
+            let shown = try #require(try keys.catchUp.center().adds.firstPlaceholderOrSummary)
             let badgeRooms = try keys.catchUp.store.roomsWithNotifications()
             try await keys.release(withheld)
             let updates = Array(try keys.catchUp.center().adds(of: shown.request.identifier).dropFirst())
@@ -147,8 +144,8 @@ struct DecryptionRigTests {
             // Assert
             #expect(!shown.text.lowercased().contains("decrypt"))
             #expect(badgeRooms == [keys.room.rawValue])
-            #expect(updates.allSatisfy { $0.request.sound == NotificationSound.none })
-            #expect(updates.allSatisfy { $0.request.interruption == .passive })
+            #expect(Set(updates.sounds).isSubset(of: [NotificationSound.none]))
+            #expect(Set(updates.interruptions).isSubset(of: [Interruption.passive]))
             #expect(shown.kind == .summary || updates.last?.text.contains("-s53") == true)
         }
     }

@@ -42,37 +42,26 @@ struct LargeCatchUpNotificationSystemTests {
             // Act
             try await night.end(rest: .asleep)
             try await rig.time.advance(by: .seconds(120))
-            let filled = Set(rig.server.exchanges.dropFirst(pagesBefore).compactMap { LargeCatchUpRooms.pagedRoom(of: $0.request) })
+            let filled = Set(LargeCatchUpRooms.pagedRooms(in: Array(rig.server.exchanges.dropFirst(pagesBefore))))
             let store = catchUp.store
             let adds = try catchUp.center().adds
-            let byText = try catchUp.eventAdds(byText: sent.texts.flatMap { $0 })
-            let summaries = adds.filter { $0.kind == .summary }
-            let mentionOutcomes = try mentions.map { room, index in
-                let states = try store.candidateStates(of: sent.events[room][index])
-                return (states == [CandidateCode.shown] && byText[sent.texts[room][index]]?.identifiers.count == 1)
-                    || (states == [CandidateCode.summarised] && !summaries.isEmpty)
-            }
-            let pageRooms = rig.server.pacedBodies.compactMap { body in
-                rig.server.exchanges.first { $0.id == body.exchange }.flatMap { LargeCatchUpRooms.pagedRoom(of: $0.request) }
-            }
-            let firstPages = pageRooms.reduce(into: [String]()) { order, room in
-                if !order.contains(room) {
-                    order.append(room)
-                }
-            }
-            let mutedTexts = sent.texts.suffix(30).flatMap { $0 }
-            let nightIndividual = byText.values.flatMap { $0 }
+            let byText = try catchUp.eventAdds(byText: sent.allTexts)
+            let mentionOutcomes = try sent.mentionsNotifiedOnce(mentions, store: store, byText: byText, summariesShown: !adds.of(.summary).isEmpty)
+            let firstPages = LargeCatchUpRooms.firstPagedRooms(on: rig.server)
+            let nightIndividual = byText.allAdds
+            let unmuted = LargeCatchUpRooms.identifiers(of: pairs + groups)
+            let pairIdentifiers = LargeCatchUpRooms.identifiers(of: pairs)
 
 
             // Assert
-            #expect(filled == Set((pairs + groups).map(\.rawValue)))
+            #expect(filled == Set(unmuted))
             #expect(try store.gapWorkCount() == 0)
             #expect(rig.server.pacedBodies.peakFlowing == 2)
-            #expect(Set(firstPages.prefix(10)) == Set(pairs.map(\.rawValue)))
+            #expect(Set(firstPages.prefix(10)) == Set(pairIdentifiers))
             #expect(mentionOutcomes == [Bool](repeating: true, count: mentions.count))
-            #expect(mutedTexts.allSatisfy { byText[$0] == nil })
+            #expect(RigTexts.noneShown(RigTexts.flat(Array(sent.texts.suffix(30))), in: byText))
             #expect(nightIndividual.identifiers.count <= 20)
-            #expect((nightIndividual + summaries).sounding.count <= 1)
+            #expect((nightIndividual + adds.of(.summary)).sounding.count <= 1)
         }
     }
 
@@ -106,13 +95,13 @@ struct LargeCatchUpNotificationSystemTests {
             // Act
             try await night.end(rest: .asleep)
             let adds = try catchUp.center().adds
-            let rings = adds.filter { $0.kind == .ring }
-            let mentionAdds = adds.filter { $0.kind == .event && $0.text.contains("s54 mention") }
+            let rings = adds.of(.ring)
+            let mentionAdds = adds.of(.event).containing("s54 mention")
 
             // Assert
-            #expect(rings.map(\.request.sound) == (ages == .reported ? [.ring] : []))
+            #expect(rings.sounds == (ages == .reported ? [.ring] : []))
             #expect(mentionAdds.identifiers.count == 1)
-            #expect(adds.filter { $0.kind == .event || $0.kind == .summary }.sounding.count <= 1)
+            #expect(adds.messagesAndSummaries.sounding.count <= 1)
         }
     }
 }
@@ -132,6 +121,39 @@ extension LargeCatchUpRooms {
     /// Every `GET` under `/rooms/`: a test paces them to hold each gap-fill page in flight for a second of the server
     /// clock (the account's other room reads answer as fast as before, and none is made during a catch-up).
     static let pages = RequestPattern(.get, pathPrefix: "/_matrix/client/v3/rooms/")
+
+    /// The ID texts of `rooms`, in order.
+    static func identifiers(of rooms: [RoomId]) -> [String] {
+        var texts: [String] = []
+        for room in rooms {
+            texts.append(room.rawValue)
+        }
+        return texts
+    }
+
+    /// The rooms the `/messages` requests of `exchanges` page through, in order, a room once per page.
+    static func pagedRooms(in exchanges: [ServerExchange]) -> [String] {
+        var rooms: [String] = []
+        for exchange in exchanges {
+            if let room = pagedRoom(of: exchange.request) {
+                rooms.append(room)
+            }
+        }
+        return rooms
+    }
+
+    /// The rooms of `server`'s paced `/messages` pages in the order their first page began, each once.
+    static func firstPagedRooms(on server: MemoryHomeserver) -> [String] {
+        let exchanges = server.exchanges
+        var order: [String] = []
+        for body in server.pacedBodies {
+            guard body.exchange.position < exchanges.count, let room = pagedRoom(of: exchanges[body.exchange.position].request), !order.contains(room) else {
+                continue
+            }
+            order.append(room)
+        }
+        return order
+    }
 
     /// The room whose `/messages` `request` pages through; absent for any other request.
     static func pagedRoom(of request: ServerRequest) -> String? {

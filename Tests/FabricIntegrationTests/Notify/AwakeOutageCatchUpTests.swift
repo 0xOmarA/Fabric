@@ -63,13 +63,16 @@ struct AwakeOutageCatchUpTests {
         let candidates = try await fixture.candidates(Self.room)
         let live = candidates.filter { $0.arrival == .live }
         let caughtUp = candidates.filter { $0.arrival == .catchUp }
+        let liveShownIndividually = live.allSatisfy { $0.state == .shown(.individual) }
+        let caughtUpAtMostThree = caughtUp.filter { $0.state == .shown(.individual) }.count <= 3
+        let caughtUpDecided = caughtUp.allSatisfy { $0.state == .shown(.individual) || $0.state == .summarised }
 
         // Assert
         #expect(candidates.count == 20)
         #expect(live.count == ages.liveOfTwenty)
-        #expect(live.allSatisfy { $0.state == .shown(.individual) })
-        #expect(caughtUp.filter { $0.state == .shown(.individual) }.count <= 3)
-        #expect(caughtUp.allSatisfy { $0.state == .shown(.individual) || $0.state == .summarised })
+        #expect(liveShownIndividually)
+        #expect(caughtUpAtMostThree)
+        #expect(caughtUpDecided)
         await fixture.release()
     }
 }

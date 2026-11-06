@@ -85,23 +85,23 @@ struct CatchUpRigTests {
             // Act
             try await night.end(rest: .asleep)
             let adds = try catchUp.center().adds
-            let byText = try catchUp.eventAdds(byText: sent.texts.flatMap { $0 })
+            let byText = try catchUp.eventAdds(byText: sent.allTexts)
             let store = catchUp.store
-            let counts = try rooms.map { try store.counts(of: $0) }
+            let counts = try store.notifyAndHighlightCounts(of: rooms)
 
             // Assert
-            #expect(sent.texts[0].allSatisfy { byText[$0] == nil })
+            #expect(RigTexts.noneShown(sent.texts[0], in: byText))
             #expect(byText[sent.texts[1][20]]?.identifiers.count == 1)
             #expect(byText[sent.texts[2][17]]?.identifiers.count == 1)
-            #expect(sent.texts.allSatisfy { roomTexts in roomTexts.filter { byText[$0] != nil }.count <= 3 })
-            #expect(adds.filter { $0.kind == .event }.identifiers.count <= 20)
-            #expect(!adds.filter { $0.kind == .summary }.isEmpty)
-            #expect(adds.filter { $0.kind == .event || $0.kind == .summary }.sounding.count <= 1)
+            #expect(RigTexts.mostShownInARoom(sent.texts, in: byText) <= 3)
+            #expect(byText.allAdds.identifiers.count <= 20)
+            #expect(!adds.of(.summary).isEmpty)
+            #expect(adds.messagesAndSummaries.sounding.count <= 1)
             #expect(try store.candidateCount(of: sent.all) == 120)
             #expect(try store.gapWorkCount() == 0)
             #expect(try store.episodeCount() == 0)
-            #expect(counts.map { $0?.notify } == [0, 24, 24, 24, 24])
-            #expect(counts.map { $0?.highlight } == [0, 1, 1, 0, 0])
+            #expect(counts.notify == [0, 24, 24, 24, 24])
+            #expect(counts.highlight == [0, 1, 1, 0, 0])
         }
     }
 
@@ -126,8 +126,8 @@ struct CatchUpRigTests {
             // Assert
             #expect(mentionStates == [CandidateCode.shown] || mentionStates == [CandidateCode.summarised])
             #expect(mention.identifiers.count <= 1)
-            #expect(mention.allSatisfy { $0.presenter == catchUp.owner.role.name })
-            #expect(rig.members.map(\.role) == [.agent])
+            #expect(mention.presenters.isSubset(of: [catchUp.owner.role.name]))
+            #expect(rig.memberRoles == [.agent])
             #expect(try catchUp.store.candidateCount(of: sent.all) == 30)
             #expect(try catchUp.store.gapWorkCount() == 0)
         }
@@ -151,17 +151,13 @@ struct CatchUpRigTests {
             try await night.end(rest: .asleep)
             let store = catchUp.store
             let adds = try catchUp.center().adds
-            let byText = try catchUp.eventAdds(byText: sent.texts.flatMap { $0 })
-            let summaries = adds.filter { $0.kind == .summary }
-            let mentionOutcomes = try mentions.map { room, index in
-                let states = try store.candidateStates(of: sent.events[room][index])
-                return (states == [CandidateCode.shown] && byText[sent.texts[room][index]] != nil) || (states == [CandidateCode.summarised] && !summaries.isEmpty)
-            }
-            let inversions = try store.individualBelowSummarised(excluding: mentions.map { sent.events[$0.key][$0.value] })
+            let byText = try catchUp.eventAdds(byText: sent.allTexts)
+            let mentionOutcomes = try sent.mentionsNotifiedOnce(mentions, store: store, byText: byText, summariesShown: !adds.of(.summary).isEmpty)
+            let inversions = try store.individualBelowSummarised(excluding: sent.events(at: mentions))
 
             // Assert
-            #expect(adds.filter { $0.kind == .event }.identifiers.count <= 20)
-            #expect(adds.filter { $0.kind == .event || $0.kind == .summary }.sounding.count <= 1)
+            #expect(byText.allAdds.identifiers.count <= 20)
+            #expect(adds.messagesAndSummaries.sounding.count <= 1)
             #expect(mentionOutcomes == [Bool](repeating: true, count: mentions.count))
             #expect(inversions == 0)
             #expect(try store.candidateCount(of: sent.all) == 192)
@@ -186,12 +182,12 @@ struct CatchUpRigTests {
             let store = catchUp.store
             let mention = try catchUp.eventAdds(byText: [sent.texts[0][60]])[sent.texts[0][60]] ?? []
             let mentionStates = try store.candidateStates(of: sent.events[0][60])
-            let latestSummaries = Dictionary(grouping: try catchUp.center().adds.filter { $0.kind == .summary }, by: \.request.identifier).compactMap { $0.value.last }
+            let latestSummaries = try catchUp.center().adds.latestSummaries
 
             // Assert
             #expect(mentionStates == [CandidateCode.shown] || mentionStates == [CandidateCode.summarised])
             #expect(mention.identifiers.count <= 1)
-            #expect(latestSummaries.allSatisfy { !$0.text.contains("More messages") })
+            #expect(latestSummaries.containing("More messages").isEmpty)
             #expect(try store.placedCount(of: sent.all) == 330)
             #expect(try store.gapWorkCount() == 0)
         }
@@ -215,7 +211,7 @@ struct CatchUpRigTests {
             }
             try await catchUp.bob.invite(catchUp.account.user.userId, to: team)
             try await catchUp.settlePresented()
-            let invite = try #require(try catchUp.center().adds.first { $0.kind == .invite })
+            let invite = try #require(try catchUp.center().adds.of(.invite).first)
             try await path.join(team, invite: invite, in: catchUp)
             let flushRoom = try await catchUp.groupRooms(1)[0]
             let night = try await RigNight.begin(catchUp, flush: flushRoom, rest: .asleep)
@@ -254,15 +250,16 @@ struct CatchUpRigTests {
             let next = try await rig.launch(.app)
             _ = try await next.waitForOwning(catchUp.account.key)
             try await catchUp.settlePresented()
-            let byText = try catchUp.eventAdds(byText: sent.texts.flatMap { $0 })
-            let individual = try next.member.environment.center.state().adds.filter { $0.kind == .event }
+            let byText = try catchUp.eventAdds(byText: sent.allTexts)
+            let adds = try next.member.environment.center.state().adds
+            let individual = byText.allAdds
             let undecided = try catchUp.store.undecidedCount(of: sent.all)
 
             // Assert
             #expect(individual.identifiers.count <= 20)
             #expect(individual.identifiers.count >= 1)
-            #expect(sent.texts.allSatisfy { roomTexts in roomTexts.filter { byText[$0] != nil }.count <= 3 })
-            #expect(try next.member.environment.center.state().adds.filter { $0.kind == .event || $0.kind == .summary }.sounding.count <= 1)
+            #expect(RigTexts.mostShownInARoom(sent.texts, in: byText) <= 3)
+            #expect(adds.messagesAndSummaries.sounding.count <= 1)
             #expect(try catchUp.store.candidateCount(of: sent.all) == 40)
             #expect(undecided == 0)
         }
@@ -294,22 +291,19 @@ struct CatchUpRigTests {
             // Act
             try await night.end(after: .seconds(20), rest: .awake)
             let store = catchUp.store
-            let arrivals = try events.map { try store.arrivals(of: $0) }
-            let states = try events.map { try store.candidateStates(of: $0) }
-            let byText = try catchUp.eventAdds(byText: (0..<20).map { BurstText.text("s5", $0) })
-            let liveShown = (0..<20).filter { arrivals[$0] == [ArrivalCode.live] }
-            let caughtUpShown = (0..<20).filter { arrivals[$0] == [ArrivalCode.catchUp] && states[$0] == [CandidateCode.shown] }
-            let caughtUpSummarised = (0..<20).filter { arrivals[$0] == [ArrivalCode.catchUp] && states[$0] == [CandidateCode.summarised] }
-            let liveAddedOnce = liveShown.filter { states[$0] == [CandidateCode.shown] && byText[BurstText.text("s5", $0)]?.identifiers.count == 1 }
+            let texts = RigTexts.burst("s5", count: 20)
+            let byText = try catchUp.eventAdds(byText: texts)
+            let split = OutageSplit(arrivals: try store.arrivals(of: events), states: try store.candidateStates(of: events), texts: texts, byText: byText)
+            let adds = try catchUp.center().adds
 
             // Assert
-            #expect(liveShown == ages.live)
-            #expect(liveAddedOnce == ages.live)
-            #expect(caughtUpShown.count <= 3)
-            #expect(caughtUpShown.count + caughtUpSummarised.count == 20 - ages.live.count)
+            #expect(split.live == ages.live)
+            #expect(split.liveAddedOnce == ages.live)
+            #expect(split.caughtUpShown.count <= 3)
+            #expect(split.caughtUpShown.count + split.caughtUpSummarised.count == 20 - ages.live.count)
             #expect(try store.candidateCount(of: events) == 20)
             #expect(try store.notifiedCount(of: events) == 20)
-            #expect(try catchUp.center().adds.filter { $0.kind == .event || $0.kind == .summary }.sounding.count <= 1)
+            #expect(adds.messagesAndSummaries.sounding.count <= 1)
         }
     }
 }

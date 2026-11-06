@@ -58,38 +58,37 @@ struct LargeCatchUpSystemTests {
             try await night.end(rest: .asleep)
             try await catchUp.owner.abandon()
             let afterSegmentHalt = try catchUp.store.values("SELECT token FROM sync_position")
-            let second = try await LargeCatchUpRooms.nextAgent(in: catchUp) { scope in
-                scope.arm(CrashScopeRule(name: "sync.afterStatePart", match: .index(5), action: .fail))
-            }
+            let second = try await LargeCatchUpRooms.nextAgent(in: catchUp, halting: CrashScopeRule(name: "sync.afterStatePart", match: .index(5), action: .fail))
             try await second.member.abandon()
             let afterPartHalt = try catchUp.store.values("SELECT token FROM sync_position")
-            let third = try await LargeCatchUpRooms.nextAgent(in: catchUp) { _ in }
+            let third = try await LargeCatchUpRooms.nextAgent(in: catchUp, halting: nil)
             let after = try catchUp.store.values("SELECT token FROM sync_position")
             let units = first.units + second.tally.units + third.tally.units
             let placed = try catchUp.store.placedCount(of: sent.all)
             let doubled = try catchUp.store.integer(
                 "SELECT COUNT(*) FROM (SELECT event_nid FROM timeline_item WHERE event_nid IS NOT NULL GROUP BY event_nid HAVING COUNT(*) > 1)")
-            let secretBodies = try await third.member.eventStates(secrets, account: catchUp.account.key).map(\.body)
+            let secretBodies = LargeCatchUpRooms.bodies(of: try await third.member.eventStates(secrets, account: catchUp.account.key))
             let joined = try await third.member.probe("room", account: catchUp.account.key, room: crowd).decode(Int64.self, at: "joined")
-            let messageAdds = try catchUp.center().adds.filter { $0.kind == .event && $0.text.contains("large r") }
-            let mutedAdds = messageAdds.filter { $0.text.contains("large r0 ") }
-            let alerting = messageAdds.filter(\.alerts).map { "\($0.request.identifier.rawValue) \($0.text)" }
+            let messageAdds = try catchUp.center().adds.of(.event).containing("large r")
+            let mutedAdds = messageAdds.containing("large r0 ")
+            let alerting = messageAdds.alertingPresentations
+            let bounds = UnitBounds(units)
 
             // Assert
             #expect(!before.isEmpty)
             #expect(afterSegmentHalt == before)
             #expect(afterPartHalt == before)
             #expect(after != before)
-            #expect(third.tally.units.map(\.kind) == [.segment, .segment, .segment, .statePart, .statePart, .statePart, .segment])
-            #expect(first.units.map(\.kind) == [.segment, .segment, .halted])
-            #expect(units.filter { $0.kind != .halted }.allSatisfy { $0.commits == 1 })
-            #expect(units.filter { $0.kind == .halted }.allSatisfy { $0.commits >= 1 })
-            #expect(units.filter { $0.kind != .statePart }.allSatisfy { $0.events <= 100 })
-            #expect(units.filter { $0.kind == .statePart }.allSatisfy { $0.members <= 500 })
+            #expect(UnitBounds.kinds(of: third.tally.units) == [.segment, .segment, .segment, .statePart, .statePart, .statePart, .segment])
+            #expect(UnitBounds.kinds(of: first.units) == [.segment, .segment, .halted])
+            #expect(bounds.unitsNotOneTransaction == 0)
+            #expect(bounds.haltedUnitsWithoutACommit == 0)
+            #expect(bounds.mostEventsInARoomSegment <= 100)
+            #expect(bounds.mostMembersInAStatePart <= 500)
             #expect(placed == 250)
             #expect(doubled == 0)
             #expect(joined == 503)
-            #expect(secretBodies == (0..<3).map { BurstText.text("large secret", $0) })
+            #expect(secretBodies == RigTexts.burst("large secret", count: 3))
             #expect(mutedAdds.isEmpty)
             #expect(messageAdds.count > mutedAdds.count)
             #expect(Set(alerting).count == alerting.count)
@@ -127,7 +126,7 @@ struct LargeCatchUpSystemTests {
             _ = try await app.waitForOwning(account)
             try await rig.time.settle()
             let plan = try await app.probe("bootstrapPlan", account: account).decode([Int64].self, at: "states")
-            let chunks = rig.server.exchanges(matching: .sync).dropFirst(syncsBefore).filter { !$0.request.query.contains { $0.name == "since" } }
+            let chunks = rig.server.sincelessSyncs(after: syncsBefore)
             var joined: [Int64] = []
             for room in rooms {
                 joined.append(try await app.probe("room", account: account, room: room).decode(Int64.self, at: "joined"))
@@ -140,6 +139,52 @@ struct LargeCatchUpSystemTests {
             #expect(chunks.count == 2)
             #expect(joined == [Int64](repeating: 2, count: 26))
         }
+    }
+}
+
+/// The bounds a large catch-up's units kept, read from their tallies.
+struct UnitBounds: Sendable, Equatable {
+    /// Units that reached their point in other than exactly one store transaction.
+    let unitsNotOneTransaction: Int
+    /// Halted units that committed nothing before their point.
+    let haltedUnitsWithoutACommit: Int
+    /// The most timeline rows one unit that is not a state part added.
+    let mostEventsInARoomSegment: Int64
+    /// The most member rows one state part added.
+    let mostMembersInAStatePart: Int64
+
+    /// The bounds of `units`.
+    init(_ units: [UnitCount]) {
+        var notOne = 0
+        var haltedEmpty = 0
+        var events: Int64 = 0
+        var members: Int64 = 0
+        for unit in units {
+            switch unit.kind {
+            case .halted:
+                haltedEmpty += unit.commits >= 1 ? 0 : 1
+                events = max(events, unit.events)
+            case .segment:
+                notOne += unit.commits == 1 ? 0 : 1
+                events = max(events, unit.events)
+            case .statePart:
+                notOne += unit.commits == 1 ? 0 : 1
+                members = max(members, unit.members)
+            }
+        }
+        unitsNotOneTransaction = notOne
+        haltedUnitsWithoutACommit = haltedEmpty
+        mostEventsInARoomSegment = events
+        mostMembersInAStatePart = members
+    }
+
+    /// The kinds of `units`, in order.
+    static func kinds(of units: [UnitCount]) -> [UnitKind] {
+        var kinds: [UnitKind] = []
+        for unit in units {
+            kinds.append(unit.kind)
+        }
+        return kinds
     }
 }
 
@@ -167,6 +212,15 @@ enum LargeCatchUpRooms {
         return room
     }
 
+    /// The decrypted bodies of `states`, in order (absent for one that did not decrypt).
+    static func bodies(of states: [EventState]) -> [String?] {
+        var bodies: [String?] = []
+        for state in states {
+            bodies.append(state.body)
+        }
+        return bodies
+    }
+
     /// Mutes `room` for the account, as another client of the user does: an override rule matching the room with no
     /// actions, in `m.push_rules` written at the server (the spec's defaults fill every other rule).
     static func mute(_ room: RoomId, in catchUp: CatchUpRig) async throws {
@@ -186,16 +240,18 @@ enum LargeCatchUpRooms {
         }
     }
 
-    /// Launches the next agent with the account's `/sync`s held, tallies its units, lets `arm` arm its crash world,
-    /// then releases the `/sync`s and settles: the agent has done all it does with the catch-up response.
-    static func nextAgent(in catchUp: CatchUpRig, arm: (CrashScope) -> Void) async throws -> TalliedAgent {
+    /// Launches the next agent with the account's `/sync`s held, tallies its units, arms `halting` in its crash world
+    /// when given, then releases the `/sync`s and settles: the agent has done all it does with the catch-up response.
+    static func nextAgent(in catchUp: CatchUpRig, halting: CrashScopeRule?) async throws -> TalliedAgent {
         let rig = catchUp.rig
         rig.model.holdSyncs(of: catchUp.account.user)
         let agent = try await rig.launch(.agent)
         _ = try await agent.waitForOwning(catchUp.account.key)
         try await rig.time.settle()
         let tally = UnitTally(store: catchUp.store, scope: agent.scope)
-        arm(agent.scope)
+        if let halting {
+            agent.scope.arm(halting)
+        }
         rig.model.releaseSyncs(of: catchUp.account.user)
         try await catchUp.settlePresented()
         return TalliedAgent(member: agent, tally: tally)

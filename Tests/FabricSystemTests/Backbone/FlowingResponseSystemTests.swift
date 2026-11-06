@@ -47,19 +47,19 @@ struct FlowingResponseSystemTests {
             _ = try await agent.waitForOwning(account)
             try await rig.time.advance(by: .seconds(700))
             let bodies = rig.server.pacedBodies
-            let initialSyncs = rig.server.exchanges(matching: .sync).filter { !$0.request.query.contains { $0.name == "since" } }
+            let initialSyncs = rig.server.sincelessSyncs(after: 0)
             let lifecycle = try await agent.probe("position", account: account).decode(String.self, at: "lifecycle")
-            let health = agent.events(named: "health").compactMap { try? $0.data.decode(String.self, at: "health") }
+            let health = agent.healthReports
 
             // Assert
             #expect(bodies.count == 1)
             #expect(bodies.first?.flow == .completed)
-            #expect(bodies.first.map { $0.delivered == $0.size } == true)
+            #expect(bodies.first?.delivered == bodies.first?.size)
             #expect((bodies.first?.size ?? 0) > Self.stateEvents * Self.padding)
             #expect(initialSyncs.count == 1)
             #expect(lifecycle == "initialized")
-            #expect(health.contains { $0.hasPrefix("catchingUp") })
-            #expect(!health.contains { $0.contains("syncStalled") })
+            #expect(health.anyHasPrefix("catchingUp"))
+            #expect(!health.anyContains("syncStalled"))
         }
     }
 }
