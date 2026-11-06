@@ -5356,10 +5356,14 @@ dispatches to `scripts/gui-automation.sh`, which PN's `gui-notify` subcommand al
 `lint` (`scripts/lint.sh` alone; the runner builds nothing, lint's L6 runs the incremental debug build it reads the
 symbol graphs of; CR-W13-77), `bench` (dispatch only, never part of `all`;
 the daily health run calls it), `design` (wave 14's verification
-harness and renders, `FabricDesignTests`, against tuwunel and the nio venv:
-offscreen windows only, no screen capture, no permission and no session
-beyond the one every AppKit test uses; its Budget suites go to `bench`;
-DESIGN.md 4.4 and 5; CR-W14-14), `all` (everything except `keychain`,
+harness and renders, `FabricDesignTests`, in process over the corpus's
+`MemoryHomeserver` worlds and in-process peers on one manual clock, with no
+tuwunel, nio or other process; offscreen windows only, no screen capture, no
+permission and no session beyond the one every AppKit test uses; sharded by
+surface, one `swift test` call per line of `scripts/design-shards.txt` or the one
+`--shard NAME` names, so the machine queue runs shards side by side, and
+`cost design` measures one shard; its Budget suites go to `bench`; DESIGN.md 4.4
+and 5; CR-W14-14, CR-W14-58), `all` (everything except `keychain`,
 `platform`, `gui`, `profile`, `gui-automation`, `bench`, `design`, whose renders
 take minutes), `affected [--base REF]` (the suites holding the test targets the change
 affects, from the merge base of HEAD and REF, default `develop`, plus uncommitted and

@@ -18930,8 +18930,9 @@ Deterministic means the corpus lives in process (`docs/TESTING.md` 2, "Servers")
 The cast. Renders, mockups, the gallery and every example in this spec use only these people, rooms and servers
 (principle 19). Fabric signs in as Noor Haddad, `@noor:example.org`. People on `example.org`: Ava Chen, Ben Ortiz,
 Maya Lindqvist, Priya Nair, Sam Taylor, Mallory Quinn, Alice Chen, Bob Martinez, Chloé Moreau, Release Bot, and 60
-members `@m01` to `@m60`. On `example.net`: Élodie Laurent (`@élodie:example.net`) and a second Ava Chen
-(`@ava:example.net`, for the duplicate-name suffix). Half the people have photos (fixture images of abstract
+members `@m01` to `@m60`. On `example.net`: Élodie Laurent (`@elodie:example.net`) and a second Ava Chen
+(`@ava:example.net`, for the duplicate-name suffix). Élodie's user ID is `@elodie:example.net`: registration takes
+only the historical localpart characters, so the accent is in her display name only (CR-W14-58). Half the people have photos (fixture images of abstract
 shapes, no faces), half get monograms.
 
 | # | Content | Made by | Shows |
@@ -18970,7 +18971,9 @@ How the corpus is built (adapted from W14.2, CR-W14-14):
 - `DesignScene` lives in `Tests/FabricDesignTests/Support/` because it composes FabricAppRole, and
   FabricTestHarness may import nothing above FabricCore (BB 1.1, lint L1). `Sources/FabricTestHarness/Design/`
   holds what needs neither: the sidecar model, render keys and sets, the audits that read sidecars and pixels, the
-  critic packet builder and `DesignCorpus`, whose Fabric actions the test side performs through `CorpusFabric`.
+  critic packet builder and the corpus's cast, rows and manifest (`CorpusModel`). `DesignCorpus`, which drives the
+  worlds and the peers (FabricTestServer) and Fabric's own actions, lives on the test side beside the scene
+  (CR-W14-58).
 - The scene composes the app role as U-APP-SCENE's deterministic `AppScene` does: one `ManualTimeSource` for
   `AppSystem`, `KeyCustodian`, `InterfaceParts` and the commit context; the `MemoryHomeserver` transport; scene
   wakes so `settle(until:)` awaits frames, observation, commits and arrivals and fails at quiescence;

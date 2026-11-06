@@ -125,6 +125,7 @@ Owner decision 18 (2026-10-27) sets these rules. Lint L17-L28 and the runner enf
 | L26 | Window-server calls in test code outside the opt-in suites (`Tests/Platform`, `Tests/XCUI`, the GUI driver): ordering windows on screen, modal sessions and sheets, `NSApp.windows` and focus, `NSPasteboard.general`, `defer: false`, `NSScreen` and the window server's lists. Entries are tagged `witness:` or `opt-in:` |
 | L27 | Test-only APIs (the test VFS and its worlds, StoreTemplates, a crash scope's test actions, `import` of a test-support module) in production targets. Entries are tagged `shim:` or `test-process:` |
 | L28 | Real time in `Tests/Peers/**/*.py`: `asyncio.sleep`, `time.sleep`, `time.time`, `time.monotonic`, `loop.time()` deadlines, `asyncio.wait_for`, `call_later`, outside the proxy's `clock.py` and `scripts/allow/L28.txt` |
+| L31 | A reference capture in git (DESIGN.md principle 19): a tracked file under `.build/design-refs/`, a tracked file with the content of a file there (its git blob hash), or one named like a capture of an `index.json` there (CR-W14-58) |
 
 The design-token rule that W14.1 added to BB 1.7 as L17 (CR-W14-31) before these numbers were set is L29: the lint engine (CR-W13-24) moved its module, fixtures and messages, and BB 1.7 renumbered its row.
 

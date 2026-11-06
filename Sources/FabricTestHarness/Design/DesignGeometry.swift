@@ -64,13 +64,14 @@ package struct DesignSize: Sendable, Hashable {
         self.height = height
     }
 
-    /// The size as render file names spell it, `1100x720`.
+    /// The size as render file names spell it, `1440x900`.
     package var token: String { "\(width)x\(height)" }
 
-    /// The default window of set A and most other sets (DESIGN.md 5.3).
-    package static let standard = DesignSize(width: 1100, height: 720)
-    /// The size of the owner's full-window captures, used where a surface has a reference of that size (set A, R).
-    package static let capture = DesignSize(width: 1728, height: 1084)
+    /// The default window of set A and most other sets (DESIGN.md 5.3, revision 3): 1440 x 900 points.
+    package static let standard = DesignSize(width: 1440, height: 900)
+    /// The window of a set R pair whose Slack capture shows a whole window (DESIGN.md 5.3), until each pair takes its
+    /// capture's own size.
+    package static let capture = DesignSize(width: 1440, height: 900)
     /// The small window of set B.
     package static let small = DesignSize(width: 760, height: 480)
     /// The large window of set B.

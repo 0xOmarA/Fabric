@@ -98,7 +98,7 @@ struct RenderAuditTests {
         #expect(sidecar.render == key)
         #expect(sidecar.scale == 2)
         let boxRecord = try #require(sidecar.views.first { $0.className == "NSBox" })
-        #expect(boxRecord.frame == DesignRect(x: 100, y: 160, width: 200, height: 60))
+        #expect(boxRecord.frame == DesignRect(x: 100, y: 340, width: 200, height: 60))
         let fill = try #require(boxRecord.colours.first { $0.slot == .fill })
         #expect(fill.role == "systemBlueColor")
         #expect(fill.colour.deltaE(to: expectedBlue) < 0.5)
@@ -108,7 +108,7 @@ struct RenderAuditTests {
         let replyRecord = try #require(sidecar.views.first { $0.accessibility?.label == "Reply to Alice" })
         #expect(replyRecord.accessibility?.role == "AXButton")
         #expect(replyRecord.accessibility?.actions == ["Show Replies"])
-        #expect(replyRecord.frame == DesignRect(x: 100, y: 388, width: 90, height: 32))
+        #expect(replyRecord.frame == DesignRect(x: 100, y: 568, width: 90, height: 32))
         let searchRecord = try #require(sidecar.views.first { $0.className == "NSSearchField" })
         #expect(searchRecord.nextKeyView == replyRecord.id)
     }
