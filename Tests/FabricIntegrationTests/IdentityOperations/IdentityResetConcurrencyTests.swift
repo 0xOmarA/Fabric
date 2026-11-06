@@ -159,7 +159,7 @@ extension IdentityOperationTests {
             #expect(report.master == reset.master)
             #expect(report.keyIds.values.allSatisfy { Set($0) == [reset.keyId, old] })
             #expect(report.problems.allSatisfy { $0.contains("copies under other keys ['\(old)']") })
-            #expect(scenario.device.advances.since(advanced) == [ClockAdvance(label: OutcomeDriver.retryTimer, after: .seconds(1))])
+            #expect(scenario.device.advances.since(advanced) == [ClockAdvance(label: OutcomeDriver.retryTimer, after: .seconds(2))])
             #expect(scenario.device.sender.hookFailures == [])
         }
     }
@@ -198,7 +198,7 @@ extension IdentityOperationTests {
             #expect(report.keyIds.count == 3)
             #expect(report.keyIds.values.allSatisfy { $0 == [old] })
             #expect(try await scenario.accountData("m.secret_storage.key.\(newKey)")?.members.isEmpty ?? true)
-            #expect(scenario.device.advances.since(advanced) == [ClockAdvance(label: OutcomeDriver.retryTimer, after: .seconds(1))])
+            #expect(scenario.device.advances.since(advanced) == [ClockAdvance(label: OutcomeDriver.retryTimer, after: .seconds(2))])
             #expect(scenario.device.sender.hookFailures == [])
         }
     }
@@ -237,7 +237,7 @@ extension IdentityOperationTests {
             #expect(report.keyIds.count == 3)
             #expect(report.keyIds.values.allSatisfy { $0 == [old] })
             #expect(try await scenario.accountData("m.secret_storage.key.\(newKey)")?.members.isEmpty ?? true)
-            #expect(scenario.device.advances.since(advanced) == [ClockAdvance(label: OutcomeDriver.retryTimer, after: .seconds(1))])
+            #expect(scenario.device.advances.since(advanced) == [ClockAdvance(label: OutcomeDriver.retryTimer, after: .seconds(2))])
             #expect(scenario.device.sender.hookFailures == [])
         }
     }

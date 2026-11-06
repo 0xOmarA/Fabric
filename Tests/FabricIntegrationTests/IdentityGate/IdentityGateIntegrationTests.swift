@@ -70,8 +70,9 @@ struct IdentityGateIntegrationTests {
     }
 
     /// The response to the marker's `PUT` is lost (the owner dies after tuwunel answered). The next owner never
-    /// resends the frozen content: it fetches the marker again and re-checks the precondition. Unchanged, the
-    /// marker already names this store at its watermark and the gate is confirmed without a second write;
+    /// resends the frozen content: it fetches the marker again and re-checks the precondition at once, with the clock
+    /// unmoved (a new engine makes every live intent due on acquisition; no retry timer survives the kill).
+    /// Unchanged, the marker already names this store at its watermark and the gate is confirmed without a second write;
     /// replaced in the meantime by another store's marker, the store is retired as an identity conflict and the
     /// other store's marker stays (attack R2-INTEGRITY-10's audit).
     @Test(arguments: MarkerMeanwhile.allCases)
@@ -90,6 +91,7 @@ struct IdentityGateIntegrationTests {
             try await meanwhile.apply(to: scenario)
             let markerAfterLoss = try await scenario.markerOnServer()
             let mark = try await scenario.logMark()
+            let advanced = scenario.device.driver.advances.count
 
             // Act
             let outcome = try await scenario.device.owner.run(until: try #require(change.confirmation.intent))
@@ -98,6 +100,7 @@ struct IdentityGateIntegrationTests {
             let markerRequests = try await scenario.markerRequests(since: mark)
             #expect(scenario.sender.requests(.setAccountData).count == writesBefore + 1)
             #expect(markerRequests.map(\.method) == ["GET"])
+            #expect(scenario.device.driver.advances.since(advanced) == [])
             #expect(try await scenario.markerOnServer() == markerAfterLoss)
             switch meanwhile {
             case .unchanged:

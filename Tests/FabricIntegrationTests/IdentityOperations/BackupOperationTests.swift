@@ -324,8 +324,9 @@ extension IdentityOperationTests {
     /// C73, EI 1.27: alice's other device creates its later version only after Fabric adopted its own (Fabric's read
     /// before adoption still found its own current): Fabric stores its key, its read after the write finds the later
     /// version current, so Fabric deletes its own version and adopts the later one with the key the other device
-    /// stores once Fabric's delete is answered; one version remains, opened by secret storage (the other device did
-    /// not sign its version with the master key, the one problem the checker may name).
+    /// stores once Fabric's delete is answered, so before Fabric's first read of it and with no pause of the clock;
+    /// one version remains, opened by secret storage (the other device did not sign its version with the master key,
+    /// the one problem the checker may name).
     @Test
     func enableBackupWhoseVersionIsSupersededAfterItsKeyWriteYieldsToTheLaterVersion() async throws {
         try await IdentityScenario.with { scenario in
@@ -364,7 +365,7 @@ extension IdentityOperationTests {
             #expect(device.sender.requests.filter { $0.operation == .deleteRoomKeysVersion }.count == 1)
             #expect(report.problems.filter { !$0.contains("not signed by the published master key") } == [], "\(report.problems)")
             #expect(report.backup?.version == current)
-            #expect(device.advances.since(advanced) == [ClockAdvance(label: OutcomeDriver.backupRowsBound, after: WinnerKeyWait.standard.pause)])
+            #expect(device.advances.since(advanced) == [])
             #expect(device.sender.hookFailures == [])
         }
     }
