@@ -22,7 +22,7 @@ struct StreamServerQuirkTests {
     /// `specMinimum`, lazily loaded members, every event twice with a timestamp ten years ahead, the room listed as an
     /// invite too and malformed items spliced in under `hostile`, shifted ages and timestamps under `skewedAge`), and
     /// the room stays joined (DC 6.4 section precedence, "events delivered twice" of DC 6.10).
-    @Test(.tags(.serverQuirks), .engineGate(.shared), arguments: ServerFace.allCases)
+    @Test(.tags(.serverQuirks), arguments: ServerFace.allCases)
     func streamedMessagesArePlacedOnceInTheOrderTheyWereSent(face: ServerFace) async throws {
         try await EngineFixture.with(proxyClock: .virtual, face: face) { fixture in
             // Arrange
@@ -65,7 +65,7 @@ struct StreamServerQuirkTests {
     /// `lazyEverywhere` Bob's member event is withheld while the batch's `m.joined_member_count` says 2, so the list
     /// holds Alice alone and is marked partial, which makes an encrypted send fetch the members first (DC 6.10's first
     /// row, DC 6.7).
-    @Test(.tags(.serverQuirks), .engineGate(.shared), arguments: ServerFace.allCases)
+    @Test(.tags(.serverQuirks), arguments: ServerFace.allCases)
     func silentJoinerBehindALimitedBatchIsListedOrTheListIsMarkedPartial(face: ServerFace) async throws {
         try await EngineFixture.with(proxyClock: .virtual, face: face) { fixture in
             // Arrange

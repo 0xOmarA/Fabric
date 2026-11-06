@@ -17,7 +17,7 @@ struct TypingTests {
     /// Alice's typing command, imported as the owner does, reaches Bob: nio's sync shows her among the room's typers;
     /// her stop then clears her from the list. The proxy saw exactly two typing `PUT`s, both answered 200 (one per
     /// command: the stop is Fabric's request, not only the server's 10 s timeout).
-    @Test(.engineGate(.shared), .timeLimit(.minutes(5)))
+    @Test(.timeLimit(.minutes(5)))
     func typingBehavesAgainstTuwunel() async throws {
         try await EngineFixture.with { fixture in
             // Arrange
@@ -66,7 +66,7 @@ private struct ObservedTyping: Sendable {
 
 /// The typers nio held when a wait for a typing state ended.
 struct TypingObservation: Sendable, Equatable {
-    /// Whether the awaited state was seen before the wait's deadline.
+    /// Whether the awaited state was seen (the wait ends only when it is).
     let matched: Bool
     /// The users of the last typing notice nio applied.
     let users: [String]
@@ -74,14 +74,11 @@ struct TypingObservation: Sendable, Equatable {
 
 /// The typing command of `ext_sync_typing.py`.
 extension NioPeer {
-    /// Syncs until `room`'s typers include `user` (`typing`) or not, for at most `timeout`.
-    func waitForTyping(of user: UserId, in room: RoomId, typing: Bool, timeout: Duration = .seconds(30)) async throws -> TypingObservation {
+    /// Syncs until `room`'s typers include `user` (`typing`) or not: nio long-polls the server for the room's typing
+    /// notices, with no deadline of its own.
+    func waitForTyping(of user: UserId, in room: RoomId, typing: Bool) async throws -> TypingObservation {
         let result = try await peer.send(
-            "ext_sync_wait_typing",
-            [
-                "room": .string(room.rawValue), "user_id": .string(user.rawValue), "typing": .bool(typing),
-                "timeout_ms": .number(JSONNumber(timeout.wholeMilliseconds)),
-            ])
+            "ext_sync_wait_typing", ["room": .string(room.rawValue), "user_id": .string(user.rawValue), "typing": .bool(typing)])
         return TypingObservation(matched: try result.decode(Bool.self, at: "matched"), users: try result.decode([String].self, at: "users"))
     }
 }

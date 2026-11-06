@@ -5,6 +5,7 @@ import FabricStore
 import FabricSync
 import FabricTestHarness
 import FabricTestScratchTesting
+import FabricTestTime
 import Foundation
 import Testing
 
@@ -16,9 +17,9 @@ struct SyncEngineIslandTests {
     /// becomes an island with more than ten unknown predecessors; once the response is released, the island is spliced
     /// into main at the live end: every message is in main exactly once, in tuwunel's order, no island is left, and no
     /// two neighbouring events of main skip a server event without a gap between them (no gapless hole).
-    @Test(.engineGate(.shared), .timeLimit(.minutes(4)))
+    @Test
     func heldSyncPermalinkIslandIsSplicedIntoMain() async throws {
-        try await EngineFixture.with { fixture in
+        try await EngineFixture.with(proxyClock: .virtual) { fixture in
             // Arrange
             let bob = try await fixture.peer("bob")
             let owner = try await fixture.acquire()
@@ -32,24 +33,22 @@ struct SyncEngineIslandTests {
             let newest = try #require(fresh.last)
             try await fixture.net.proxy.addRule(ProxyMatch(path: "^/_matrix/client/v3/sync$", since: .present), .hold(name: "held", until: .release), times: 1)
             let stop = SyncStopSwitch()
-            let task = owner.start(owner.parts(), stop: stop)
-            try await eventually("the proxy holds the response", timeout: .seconds(45)) { try await fixture.net.proxy.pending().holds.contains("held") }
+            let task = owner.startTracked(owner.parts(), stop: stop)
+            try await fixture.net.proxy.awaitPending(.holdsNamed("held"), .exactly(1))
             let loader = ContextLoader(
                 sender: fixture.net.coordinator, account: fixture.net.account, readers: owner.readers, writer: owner.writer,
-                settlement: FetchedEventSettlement(account: fixture.alice, payloads: NoStoredPayloads()), time: .system)
+                settlement: FetchedEventSettlement(account: fixture.alice, payloads: NoStoredPayloads()), time: fixture.net.clocks.timeSource)
             _ = await loader.focus(on: newest, in: room, trace: .random())
             let island = try await owner.read { snapshot throws(StoreFailure) in try snapshot.query(StoredItemsQuery.ofRoom, room.rawValue) }
 
             // Act
             try await fixture.net.proxy.release(name: "held")
-            try await eventually("the held response is applied", timeout: .seconds(45)) {
-                try await owner.read { snapshot throws(StoreFailure) in
-                    let rows = try snapshot.query(StoredItemsQuery.ofRoom, room.rawValue)
-                    return StoredOrder(rows: rows).islands.isEmpty && StoredOrder(rows: rows).mainEvents.contains(newest.rawValue)
-                }
+            _ = try await owner.untilCommitted("the held response is applied") { snapshot throws(StoreFailure) -> Bool? in
+                let order = StoredOrder(rows: try snapshot.query(StoredItemsQuery.ofRoom, room.rawValue))
+                return order.islands.isEmpty && order.mainEvents.contains(newest.rawValue) ? true : nil
             }
             stop.request(.terminating)
-            _ = try await task.value
+            _ = try await task.value.get()
             let order = StoredOrder(rows: try await owner.read { snapshot throws(StoreFailure) in try snapshot.query(StoredItemsQuery.ofRoom, room.rawValue) })
             let server = try await fixture.serverOrder(of: room)
             await bob.stop()

@@ -5,24 +5,24 @@ import FabricStore
 import FabricSync
 import FabricTestHarness
 import FabricTestScratchTesting
+import FabricTestTime
 import Foundation
 import Testing
 
 /// Yields as the sync engine meets them (DC 6.3 step 5; backbone 3.3; attacks R3-PERFORMANCE-01, R3-PERFORMANCE-04).
 /// Single-process variants: the engine's stop is set directly, as the owner's runtime sets it at a yield; the
 /// two-process BB-A33 runs in W10.3. The oracle is the requests the engine under test issued (a recording sender
-/// in front of the coordinator) and the store, never the proxy's per-token totals: the arrange's `syncOnce` stops
-/// its engine while that engine's 30 s long poll may still be on its way to the proxy, and such a cancelled request
-/// can be counted, or swallowed by a black hole meant for the engine under test, after the test read the counters.
-/// The proxy's faults therefore match only the engine under test's first request, the `timeout=0` request a fresh
-/// engine issues (DC 6.3 step 3), which the earlier engine's long poll never is.
+/// in front of the coordinator) and the store. The arrange's `syncOnce` stops its engine before that engine sends
+/// another request, and the proxy's faults match only a fresh engine's first request, the `timeout=0` request
+/// (DC 6.3 step 3), which no long poll is. The proxy runs on its virtual clock, so no long poll it holds ends by
+/// itself and a throttled body moves only when the test advances that clock.
 @Suite(.scratchDirectory)
 struct SyncEngineYieldTests {
     /// A yield while the request has received no byte (black-holed by the proxy) cancels it at once: the engine
-    /// returns within a second, the stored position is unchanged and no further request is issued.
-    @Test(.engineGate(.shared), .timeLimit(.minutes(3)))
+    /// returns without the test moving any clock, the stored position is unchanged and no further request is issued.
+    @Test
     func yieldBeforeFirstByteCancelsAtOnce() async throws {
-        try await EngineFixture.with { fixture in
+        try await EngineFixture.with(proxyClock: .virtual) { fixture in
             // Arrange
             _ = try await fixture.createRoom(name: "Yield")
             let owner = try await fixture.acquire()
@@ -31,60 +31,57 @@ struct SyncEngineYieldTests {
             try await Self.blackHoleFreshEngineRequest(fixture)
             let recorder = SyncRecordingSender(fixture.net.coordinator)
             let stop = SyncStopSwitch()
-            let task = owner.start(owner.parts(sender: recorder), stop: stop)
-            try await eventually("the proxy swallows the request") { try await fixture.net.proxy.pending().blackHoles == 1 }
+            let task = owner.startTracked(owner.parts(sender: recorder), stop: stop)
+            try await fixture.net.proxy.awaitPending(.blackHoles, .exactly(1))
+            let clockBefore = fixture.net.clocks.continuous.now
 
             // Act
-            let yieldedAt = ContinuousClock.now
             stop.request(.requested)
-            let reason = try await task.value
-            let elapsed = ContinuousClock.now - yieldedAt
+            let reason = try await task.value.get()
+            let clockAfter = fixture.net.clocks.continuous.now
             let after = try await owner.read { snapshot throws(StoreFailure) in try EngineProbes.token(snapshot) }
 
             // Assert
             #expect(reason == .requested)
-            #expect(elapsed < .seconds(1))
+            #expect(clockAfter == clockBefore)
             #expect(after == position)
             #expect(recorder.syncs == [Self.freshEngineRequest(from: position)])
             await owner.release()
         }
     }
 
-    /// The earlier engine's long poll reaching the proxy only after the engine under test was armed (the race that
-    /// made `yieldBeforeFirstByteCancelsAtOnce` count two requests) neither takes the black hole nor counts as the
-    /// engine's request: the late long poll is forwarded, the engine's own request is the one swallowed, the yield
-    /// cancels it, and the engine issued that one request only. The synthetic late poll carries a marker that a
-    /// zero delay rule tags in the proxy's log, so the oracle reads only the tagged entry and the black-holed one:
-    /// the arrange's own engine may still send its real long poll at any moment, and that untagged entry is ignored.
-    /// An untagged long poll sent first stands for that real one, so every run holds an untagged entry after `mark`.
-    /// The listener ends long polls on its own clock and marks each it answers so (`virtual_long_poll`); that mark is
-    /// the listener's, not the test's, so the oracle leaves it out.
-    @Test(.engineGate(.shared), .timeLimit(.minutes(3)))
+    /// A long poll of an earlier engine that reaches the proxy only after the engine under test was armed (the race
+    /// a stopped engine's request in flight would make) neither takes the black hole nor counts as the engine's
+    /// request: the late long poll is forwarded, the engine's own request is the one swallowed, the yield cancels it,
+    /// and the engine issued that one request only. The synthetic late poll carries a marker that a zero delay rule
+    /// tags in the proxy's log, so the oracle reads only the tagged entry and the black-holed one; an untagged long poll
+    /// sent first stands for an earlier engine's real one, so every run holds an untagged entry after `mark`. Each
+    /// poll is awaited at the proxy, where it waits for its timeout on the listener's virtual clock (parked). The
+    /// listener marks each long poll it ends on its clock (`virtual_long_poll`); that mark is the listener's, not the
+    /// test's, so the oracle leaves it out.
+    @Test
     func yieldBeforeFirstByteIgnoresPreviousEngineLongPollArrivingLate() async throws {
-        try await EngineFixture.with { fixture in
+        try await EngineFixture.with(proxyClock: .virtual) { fixture in
             // Arrange
             _ = try await fixture.createRoom(name: "Late")
             let owner = try await fixture.acquire()
             try await owner.syncOnce { snapshot throws(StoreFailure) in try EngineProbes.streaming(snapshot) }
             let position = try #require(try await owner.read { snapshot throws(StoreFailure) in try EngineProbes.token(snapshot) })
             try await Self.blackHoleFreshEngineRequest(fixture)
-            let mark = try await fixture.net.proxy.log().last.map { $0.index + 1 } ?? 0
+            let mark = try await fixture.net.proxy.logMark()
+            let parkedBefore = try await fixture.net.proxy.pending().parked
             let untagged = try await Self.lateLongPoll(fixture, from: position, marking: .untagged)
-            try await eventually("an untagged long poll reaches the proxy") {
-                try await fixture.net.proxy.log(since: mark).contains { $0.path == "/_matrix/client/v3/sync" && Self.ruleFaults(of: $0).isEmpty }
-            }
+            try await fixture.net.proxy.awaitPending(.parked, .exactly(parkedBefore + 1))
             let late = try await Self.lateLongPoll(fixture, from: position, marking: .tagged)
-            try await eventually("the late long poll reaches the proxy") {
-                try await fixture.net.proxy.log(since: mark).contains { $0.faults.contains(Self.lateLongPollTag) }
-            }
+            try await fixture.net.proxy.awaitPending(.parked, .exactly(parkedBefore + 2))
             let recorder = SyncRecordingSender(fixture.net.coordinator)
             let stop = SyncStopSwitch()
-            let task = owner.start(owner.parts(sender: recorder), stop: stop)
-            try await eventually("the proxy swallows a request") { try await fixture.net.proxy.pending().blackHoles == 1 }
+            let task = owner.startTracked(owner.parts(sender: recorder), stop: stop)
+            try await fixture.net.proxy.awaitPending(.blackHoles, .exactly(1))
 
             // Act
             stop.request(.requested)
-            let reason = try await task.value
+            let reason = try await task.value.get()
             let after = try await owner.read { snapshot throws(StoreFailure) in try EngineProbes.token(snapshot) }
             let faults = try await fixture.net.proxy.log(since: mark).filter { $0.path == "/_matrix/client/v3/sync" }.map(Self.ruleFaults)
                 .filter { !$0.isEmpty }
@@ -98,6 +95,46 @@ struct SyncEngineYieldTests {
             #expect(after == position)
             #expect(faults == [[Self.lateLongPollTag], ["black_hole"]])
             #expect(recorder.syncs == [Self.freshEngineRequest(from: position)])
+            await owner.release()
+        }
+    }
+
+    /// A yield while the response is arriving (throttled by the proxy on its virtual clock) lets it finish: once the
+    /// engine reported its first response bytes the stop is requested, the proxy clock then lets every remaining
+    /// throttle step go, every unit commits, the newest message is placed, and the engine returns without requesting
+    /// again.
+    @Test
+    func yieldWhileTheResponseFlowsFinishesItsLastUnitWithoutAnotherRequest() async throws {
+        try await EngineFixture.with(proxyClock: .virtual) { fixture in
+            // Arrange
+            let room = try await fixture.createRoom(name: "Flowing")
+            let owner = try await fixture.acquire()
+            try await owner.syncOnce { snapshot throws(StoreFailure) in try EngineProbes.streaming(snapshot) }
+            let position = try #require(try await owner.read { snapshot throws(StoreFailure) in try EngineProbes.token(snapshot) })
+            var sent: [EventId] = []
+            for index in 0..<6 {
+                sent.append(try await fixture.send(String(repeating: "x", count: 2_000) + " \(index)", to: room))
+            }
+            let last = try #require(sent.last)
+            try await fixture.net.proxy.addRule(
+                ProxyMatch(path: "^/_matrix/client/v3/sync$", since: .present, query: ["timeout": "0"]), .throttle(bytesPerSecond: 2_000), times: 1)
+            let observer = RecordingSyncObserver()
+            let recorder = SyncRecordingSender(fixture.net.coordinator)
+            let stop = SyncStopSwitch()
+            let task = owner.startTracked(owner.parts(sender: recorder, observer: observer), stop: stop)
+            await observer.untilByteReports(atLeast: 1)
+
+            // Act
+            stop.request(.requested)
+            try await fixture.net.proxy.advanceClock(by: .seconds(120))
+            let reason = try await task.value.get()
+            let placed = try await owner.read { snapshot throws(StoreFailure) in try EngineProbes.placed(last, in: room, snapshot) }
+
+            // Assert
+            #expect(reason == .requested)
+            #expect(placed)
+            #expect(recorder.syncs == [Self.freshEngineRequest(from: position)])
+            #expect(!observer.committedUnits.isEmpty)
             await owner.release()
         }
     }

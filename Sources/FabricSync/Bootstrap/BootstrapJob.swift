@@ -124,7 +124,7 @@ package actor BootstrapJob {
     /// Fetches and applies one chunk.
     private func run(_ planned: PlannedChunk) async -> ChunkResult {
         let trace = TraceID.random()
-        let spill = BootstrapSpill(paths: parts.store.paths)
+        let spill = BootstrapSpill(paths: parts.store.paths, threshold: parts.bootstrapSpill)
         defer { spill.delete() }
         do {
             try await write(JobName("bootstrap"), trace) { txn throws(StoreFailure) in try BootstrapPlanStore.markInFlight(planned.chunk.rooms, in: &txn) }

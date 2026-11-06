@@ -17,7 +17,7 @@ import Testing
 struct SendEchoBudgetTests {
     /// Ten messages submitted during the catch-up of 300 rooms each show within 100 ms of the submission, and each
     /// reaches the store's outgoing row afterwards.
-    @Test(.engineGate(.shared), .timeLimit(.minutes(8)))
+    @Test(.timeLimit(.minutes(8)))
     func echoWithin100msDuring300RoomCatchUp() async throws {
         try await EngineFixture.with { fixture in
             // Arrange

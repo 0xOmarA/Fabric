@@ -56,10 +56,13 @@ package struct CryptoIngest: Sendable {
         self.init(device: device, creator: creator, sources: sources, consumers: consumers, keyBackup: .ignored)
     }
 
-    /// Ingest as above that applies `m.key_backup` as `keyBackup` says (a member owner's composition).
+    /// Ingest as above that applies `m.key_backup` as `keyBackup` says (a member owner's composition), whose decryption
+    /// decrypts at most `inlineBudget` waiting events inline per transaction: `standard` in every composition, lowered
+    /// by a test so that a handful of events crosses the budget (CR-W13-111).
     package init(
         device: OwnDevice, creator: IntentCreator, sources: DecryptionSources, consumers: [any ToDeviceConsumer],
-        keyBackup: KeyBackupPreferenceIngest, arrivals: any ToDeviceArrivalSink = NoToDeviceArrivals()
+        keyBackup: KeyBackupPreferenceIngest, arrivals: any ToDeviceArrivalSink = NoToDeviceArrivals(),
+        inlineBudget: DecryptionBudget = .standard
     ) {
         self.keyBackup = keyBackup
         self.arrivals = arrivals
@@ -67,7 +70,7 @@ package struct CryptoIngest: Sendable {
         tracker = DeviceTracker(creator: creator)
         keys = KeyMaintenance(creator: creator)
         repair = ChannelRepair(creator: creator)
-        decryption = DecryptionService(device: device, creator: creator, sources: sources)
+        decryption = DecryptionService(device: device, creator: creator, sources: sources, inlineBudget: inlineBudget)
         self.consumers = consumers.reduce(into: [:]) { table, consumer in
             consumer.eventTypes.forEach { type in table[type] = table[type] ?? consumer }
         }

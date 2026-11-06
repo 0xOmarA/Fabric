@@ -29,7 +29,7 @@ struct SettingsIntegrationTests {
     /// back through Fabric's readers after sync: the pack a user enabled globally comes before the room's own pack,
     /// recent emoji are ordered by recency and by count, a blocked-invites setting reads as blocking, a room opened
     /// to guests reads as `can_join`, and the ACL reads as its lists with the literal flag.
-    @Test(.engineGate(.shared), .timeLimit(.minutes(6)))
+    @Test(.timeLimit(.minutes(6)))
     func settingsRoundTripThroughTuwunelSyncAndReaders() async throws {
         try await EngineFixture.with { fixture in
             // Arrange
@@ -92,7 +92,7 @@ struct SettingsIntegrationTests {
     /// (`FailedIntentDismissal`) and that user lifts the block, the same command invites them. (FabricIntegrationTests cannot link
     /// FabricAppRole; `RoomFormsCompositionTests.inviteBlockedIsReportedNotInvited` drives the app's inviter over the
     /// failed intent this test shows tuwunel producing.)
-    @Test(.engineGate(.shared), .timeLimit(.minutes(4)))
+    @Test(.timeLimit(.minutes(4)))
     func invitePermissionBehavesAgainstTuwunel() async throws {
         try await EngineFixture.with { fixture in
             // Arrange
