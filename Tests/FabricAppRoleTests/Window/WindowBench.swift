@@ -1,3 +1,4 @@
+import FabricAPI
 import FabricAccount
 import FabricAppRole
 import FabricCore
@@ -25,8 +26,8 @@ import Testing
 struct WindowBench {
     /// The launched window.
     let open: OpenWindow
-    /// The foreign holder of the account's lease.
-    private let holder: ForeignLeaseHolder
+    /// The foreign holder of the account's lease, until released.
+    private let holder: HeldHolder
 
     /// The window.
     var window: MainWindowController {
@@ -43,22 +44,24 @@ struct WindowBench {
         open.scene
     }
 
-    /// Launches as `OpenWindow.launch` does with the account's lease held by a foreign process from before the launch,
-    /// and returns once the app waits for that holder to yield (`observing(.waitingForYield)`), which only the test ends.
+    /// Launches as `OpenWindow.launch` does (the account a guest when `access` says so, `prepare` writing what else the
+    /// store should hold) with the account's lease held by a foreign process from before the launch, and returns once
+    /// the app waits for that holder to yield (`observing(.waitingForYield)`), which only the test ends.
     static func launch(
-        rooms count: Int, messages: Int = 0, extra: [SceneMessage] = [], state: [Int: [SceneState]] = [:],
-        sourceLocation: SourceLocation = #_sourceLocation
+        rooms count: Int, messages: Int = 0, extra: [SceneMessage] = [], state: [Int: [SceneState]] = [:], access: TokenAccess = .member,
+        sourceLocation: SourceLocation = #_sourceLocation, prepare: (AppScene, RegisteredAccount) async throws -> Void = { _, _ in }
     ) async throws -> WindowBench {
         let held = HeldHolder()
-        let open = try await OpenWindow.launch(rooms: count, messages: messages, extra: extra, state: state) { scene, account in
+        let open = try await OpenWindow.launch(rooms: count, messages: messages, extra: extra, access: access, state: state) { scene, account in
+            try await prepare(scene, account)
             held.holder = try await scene.holdLeaseAsForeignProcess(of: account.key)
         }
-        let holder = try #require(held.holder, sourceLocation: sourceLocation)
+        _ = try #require(held.holder, sourceLocation: sourceLocation)
         let coordinator = try #require(open.composition.process?.runtime.coordinator, sourceLocation: sourceLocation)
         let account = open.account.key
         await open.scene.settle(
             untilAsync: { await coordinator.state(of: account) == .observing(.waitingForYield) }, sourceLocation: sourceLocation)
-        return WindowBench(open: open, holder: holder)
+        return WindowBench(open: open, holder: held)
     }
 
     /// The kinds of the commands in the account's inbox, oldest first.
@@ -84,18 +87,28 @@ struct WindowBench {
         }
     }
 
-    /// Lets the holder go, then quits the app: the app's acquisition waits on the holder's lock, which only its release
-    /// ends, so the quit could not end the run while it is held.
+    /// Lets the holder go: the app's acquisition goes on by itself from now on, so the app owns the account and its
+    /// owner imports what the window recorded. Only the first call lets anything go.
+    func releaseHolder() {
+        guard let released = holder.holder else {
+            return
+        }
+        holder.holder = nil
+        open.scene.release(released)
+    }
+
+    /// Lets the holder go if it still holds, then quits the app: the app's acquisition waits on the holder's lock, which
+    /// only its release ends, so the quit could not end the run while it is held.
     func close() async {
-        open.scene.release(holder)
+        releaseHolder()
         await open.close()
     }
 }
 
-/// The foreign holder a bench's preparation took, handed out of the preparation's closure.
+/// The foreign holder a bench's preparation took, handed out of the preparation's closure, until the bench releases it.
 @MainActor
 private final class HeldHolder {
-    /// The holder, once taken.
+    /// The holder, once taken and until released.
     var holder: ForeignLeaseHolder?
 
     /// Nothing held yet.

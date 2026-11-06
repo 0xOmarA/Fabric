@@ -203,8 +203,8 @@ struct WindowCommandsTests {
 
     /// Declining an invite the server refuses (the server notices room: 403 `M_CANNOT_LEAVE_SERVER_NOTICE_ROOM`, the
     /// member event read back still `invite`) keeps the invite and its bar, and a sheet says why; the refused decline no
-    /// longer holds the room's lane. The wait for the sheet has no other end yet (docs/TESTING.md 2, known waits without
-    /// an end).
+    /// longer holds the room's lane. The test waits for the bar's decline to end (`standingActionsSettled()`), however it
+    /// ends, so a decline that ends without the sheet fails the test at once.
     @Test func refusedDeclineKeepsTheInviteAndExplains() async throws {
         // Arrange
         let invited = try RoomId("!notices:fabric.test")
@@ -222,7 +222,7 @@ struct WindowCommandsTests {
 
         // Act
         open.window.pane.standingBar?.decline(nil)
-        await open.scene.settle { !open.scene.prompts.informations.isEmpty }
+        await open.scene.settled { await open.session.standingActionsSettled() }
         let told = open.scene.prompts.informations
         let bar = open.window.pane.standingBar?.shown
         let membership = try await open.scene.read(open.account.key) { snapshot throws(StoreFailure) in
@@ -393,7 +393,7 @@ struct WindowCommandsTests {
     @Test func searchAllRoomsShowsThePaneWhoseQueryListsTheOneLocalHit() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1, messages: 1)
-        open.window.perform(.searchAllRooms)
+        await open.scene.settled { open.window.perform(.searchAllRooms) }
         let pane = try #require(open.window.inspector.shown as? SearchPaneController)
 
         // Act

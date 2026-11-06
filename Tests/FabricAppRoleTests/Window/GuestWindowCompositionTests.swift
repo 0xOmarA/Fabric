@@ -134,8 +134,10 @@ struct GuestWindowCompositionTests {
     /// A guest accepts an invite to a room whose stripped state says nothing of guests; the server refuses the join with
     /// 403 `M_FORBIDDEN` (the member event read back is absent), and the bar shows "This room doesn't allow guests." with
     /// the invite still there and Decline only. Decline then leaves: its request reaches the server although the refused
-    /// join stood first in the room's lane, and the refused join is gone from the store. The waits for the bar and for the
-    /// leave have no other end yet (docs/TESTING.md 2, known waits without an end).
+    /// join stood first in the room's lane, and the refused join is gone from the store. The test waits for each of the
+    /// bar's answers to end (`standingActionsSettled()`), however it ends, and reads the bar and the requests once the
+    /// scene rests, so an Accept that records no join, a refusal the bar never shows or a Decline that stops before its
+    /// request fails the test at once.
     @Test func aGuestsRefusedAcceptIsWordedAndDeclineStillWorks() async throws {
         // Arrange
         let invited = try RoomId("!inv:fabric.test")
@@ -153,18 +155,65 @@ struct GuestWindowCompositionTests {
 
         // Act
         open.window.pane.standingBar?.accept(nil)
-        await open.scene.settle { open.window.pane.standingBar?.shown.buttons == [.decline] }
+        await open.scene.settled { await open.session.standingActionsSettled() }
+        let restAfterAccept = await open.scene.rest()
         let refused = open.window.pane.standingBar?.shown
         open.window.pane.standingBar?.decline(nil)
-        await open.scene.settle { transport.count(.post, "/_matrix/client/v3/rooms/!inv:fabric.test/leave") > 0 }
+        await open.scene.settled { await open.session.standingActionsSettled() }
+        let restAfterDecline = await open.scene.rest()
         let failedJoin = try await open.scene.read(open.account.key) { snapshot throws(StoreFailure) in try FailedJoins.newest(in: invited, in: snapshot) }
         await open.close()
 
         // Assert
         #expect(offered == StandingBarContent(line: AppCopy.invitedLine, buttons: [.accept, .decline]))
+        #expect(restAfterAccept == .resting)
         #expect(refused == StandingBarContent(line: "This room doesn't allow guests.", buttons: [.decline]))
+        #expect(restAfterDecline == .resting)
         #expect(transport.count(.post, "/_matrix/client/v3/rooms/!inv:fabric.test/leave") == 1)
         #expect(failedJoin == .none)
+    }
+
+    /// A guest's Settings refuse what needs a full account before anything is asked: a push-rule choice and turning key
+    /// backup on each end with their explanation, and with the composition at rest afterwards nothing reached the server
+    /// or the account's inbox; this Mac's own preferences and the key export still apply. Another process keeps the
+    /// account, so no owner of this process sends anything in the background and the counts are exact.
+    @Test func aGuestsSettingsRefuseWhatNeedsAFullAccountBeforeAnyRequestOrCommand() async throws {
+        // Arrange
+        let bench = try await WindowBench.launch(rooms: 1, access: .guest)
+        let settings = bench.session.settings
+        await bench.scene.settled { settings.startNotifications() }
+        await bench.scene.settle { if case .ready = settings.notifications { true } else { false } }
+        guard case .ready(let notifications) = settings.notifications else {
+            Issue.record("the notification pane did not load: \(settings.notifications)")
+            await bench.close()
+            return
+        }
+        let security = settings.securityActions
+        let restBefore = await bench.scene.rest()
+        let requestsBefore = bench.scene.transport.count
+        let commandsBefore = try await bench.commandKinds()
+
+        // Act
+        notifications.apply(.rule(.directChats(.off)))
+        let rule = notifications.state.notice
+        security.begin(.enableBackup)
+        let backup = security.state
+        let exportAvailability = security.availability(of: .exportKeys(destination: URL(filePath: "/dev/null"), passphrase: Passphrase("p")))
+        let localAvailability = notifications.availability(of: .deviceDelivery(.off))
+        let restAfter = await bench.scene.rest()
+        let requestsAfter = bench.scene.transport.count
+        let commandsAfter = try await bench.commandKinds()
+        await bench.close()
+
+        // Assert
+        #expect(rule == .needsFullAccount(.pushRules))
+        #expect(backup == .finished(.enableBackup, .refused(.needsFullAccount(.recoveryAndBackup))))
+        #expect(exportAvailability == .offered)
+        #expect(localAvailability == .offered)
+        #expect(restBefore == .resting)
+        #expect(restAfter == .resting)
+        #expect(requestsAfter == requestsBefore)
+        #expect(commandsAfter == commandsBefore)
     }
 
     /// A guest's directory: search terms ask nothing and say they need a full account; the list itself goes without a
