@@ -25,15 +25,13 @@ struct ManifestViolation: Sendable, CustomTestStringConvertible {
             expectedMessage: "layering violation: FabricCore -> FabricProtocol"),
         ManifestViolation(
             name: "FabricUI added to FabricAgentRole",
-            original: #"Node(name: "FabricAgentRole", level: 9, kind: .library, deps: ["FabricAccount", "FabricAgentAccess", "FabricNet", "FabricNotify", "FabricPlatform", "FabricRichText", "FabricRuntime", "FabricStore", "FabricStrings", "FabricSync", "FabricWork"])"#,
-            replacement:
-                #"Node(name: "FabricAgentRole", level: 9, kind: .library, deps: ["FabricAccount", "FabricAgentAccess", "FabricNet", "FabricNotify", "FabricPlatform", "FabricRichText", "FabricRuntime", "FabricStore", "FabricStrings", "FabricSync", "FabricWork", "FabricUI"])"#,
+            original: agentRoleDeps,
+            replacement: agentRoleDeps + #""FabricUI", "#,
             expectedMessage: "layering violation: FabricAgentRole -> FabricUI"),
         ManifestViolation(
             name: "FabricPresentation added to FabricAgentRole",
-            original: #"Node(name: "FabricAgentRole", level: 9, kind: .library, deps: ["FabricAccount", "FabricAgentAccess", "FabricNet", "FabricNotify", "FabricPlatform", "FabricRichText", "FabricRuntime", "FabricStore", "FabricStrings", "FabricSync", "FabricWork"])"#,
-            replacement:
-                #"Node(name: "FabricAgentRole", level: 9, kind: .library, deps: ["FabricAccount", "FabricAgentAccess", "FabricNet", "FabricNotify", "FabricPlatform", "FabricRichText", "FabricRuntime", "FabricStore", "FabricStrings", "FabricSync", "FabricWork", "FabricPresentation"])"#,
+            original: agentRoleDeps,
+            replacement: agentRoleDeps + #""FabricPresentation", "#,
             expectedMessage: "agent role reaches app-only code"),
         ManifestViolation(
             name: "third dependency on the Fabric executable",
