@@ -1,0 +1,304 @@
+import FabricAPI
+import FabricAccount
+import FabricAgentAccess
+import FabricCore
+@testable import FabricHostKit
+import FabricJSON
+import FabricNet
+import FabricProtocol
+import FabricRuntime
+import FabricStore
+import FabricSync
+import FabricTestScratch
+import FabricTestScratchTesting
+import FabricTestServer
+import FabricTestTime
+import Testing
+
+/// The production facts and reads of agent access (agent access 4.10, 6.0; CR-W12-109) over a composed host's account
+/// store, filled by one scripted `/sync`: `ProcessAccountSources`' one resolver (aliases resolved by the account's
+/// homeserver through its request sender, a room the grant hides answering `conversation_not_found` exactly like an
+/// unknown one, room-scoped reads built from the `VisibleRoom` it returns), `ProcessGrantRoomVisibility` over the same
+/// reading, and `RegistryGrantDirectory.grant`'s mapping of a grant's options to the room filter.
+@Suite(.scratchDirectory)
+struct ProcessAccountSourcesTests {
+    /// A joined room without encryption, room version 10.
+    private static let plain = try! RoomId("!plain:fabric.test")
+    /// A joined room with `m.room.encryption`, room version 11.
+    private static let secret = try! RoomId("!secret:fabric.test")
+    /// An invitation whose stripped state has no `m.room.encryption`.
+    private static let invitedPlain = try! RoomId("!invitedplain:fabric.test")
+    /// An invitation whose stripped state has `m.room.encryption`.
+    private static let invitedSecret = try! RoomId("!invitedsecret:fabric.test")
+    /// A room the store does not hold.
+    private static let unknown = try! RoomId("!unknown:fabric.test")
+    /// The alias the homeserver resolves to `plain`.
+    private static let lobby = try! RoomAlias("#lobby:fabric.test")
+    /// The alias the homeserver resolves to `secret`.
+    private static let vault = try! RoomAlias("#vault:fabric.test")
+    /// An alias the homeserver does not know.
+    private static let nowhere = try! RoomAlias("#nowhere:fabric.test")
+
+    /// An alias names the room the account's homeserver resolves it to, asked once through the account's request sender;
+    /// an alias the server does not know is `conversation_not_found`.
+    @Test func aliasResolvesThroughTheAccountsHomeserverToTheRoomItNames() async throws {
+        // Arrange
+        let world = try await SourcesWorld.start(named: "sources-alias")
+        let grant = try world.grant(rooms: .everyRoom)
+
+        // Act
+        let resolved = try await world.sources.visibleRoom(.alias(Self.lobby), in: Set(FabricAgentAccess.OwnMembership.allCases), under: grant)
+        let missing = await Self.failure { () async throws(ToolError) in
+            _ = try await world.sources.visibleRoom(.alias(Self.nowhere), in: Set(FabricAgentAccess.OwnMembership.allCases), under: grant)
+        }
+        let lobbyRequests = world.host.server.count(matching: SourcesWorld.directory("lobby"))
+        await world.stop()
+
+        // Assert
+        #expect(resolved == VisibleRoom(resolvedByGrant: Self.plain))
+        #expect(missing == .conversationNotFound)
+        #expect(lobbyRequests == 1)
+    }
+
+    /// Under a grant without encrypted conversations, a joined encrypted room, an invitation whose stripped state shows
+    /// encryption and an alias of an encrypted room each answer `conversation_not_found`, exactly what an unknown room
+    /// and a room in none of the asked memberships answer; the same rooms are visible under a grant that includes them.
+    @Test func roomTheGrantHidesAnswersConversationNotFoundExactlyLikeAnUnknownRoom() async throws {
+        // Arrange
+        let world = try await SourcesWorld.start(named: "sources-hidden")
+        let unencrypted = try world.grant(rooms: .unencryptedOnly)
+        let every = try world.grant(rooms: .everyRoom)
+        let any = Set(FabricAgentAccess.OwnMembership.allCases)
+        let references: [ConversationRef] = [
+            .room(Self.secret), .room(Self.invitedSecret), .alias(Self.vault), .room(Self.unknown), .room(Self.plain), .room(Self.invitedPlain),
+        ]
+
+        // Act
+        var hidden: [ToolError?] = []
+        var shown: [ToolError?] = []
+        for reference in references {
+            hidden.append(await Self.failure { () async throws(ToolError) in _ = try await world.sources.visibleRoom(reference, in: any, under: unencrypted) })
+            shown.append(await Self.failure { () async throws(ToolError) in _ = try await world.sources.visibleRoom(reference, in: any, under: every) })
+        }
+        let joinedOnly = await Self.failure { () async throws(ToolError) in
+            _ = try await world.sources.visibleRoom(.room(Self.invitedPlain), in: [.joined], under: every)
+        }
+        await world.stop()
+
+        // Assert
+        #expect(hidden == [.conversationNotFound, .conversationNotFound, .conversationNotFound, .conversationNotFound, nil, nil])
+        #expect(shown == [nil, nil, nil, .conversationNotFound, nil, nil])
+        #expect(joinedOnly == .conversationNotFound)
+    }
+
+    /// The gate's room is the resolver's: `room(_:under:)` answers the room an alias names and refuses a room the grant
+    /// hides; the scope carries the grant's filter, and a room-scoped read model built over the returned `VisibleRoom`
+    /// reads that room's facts (its room version) and not another room's.
+    @Test func roomScopedReadsAreBuiltFromTheResolversVisibleRoom() async throws {
+        // Arrange
+        let world = try await SourcesWorld.start(named: "sources-reads")
+        let grant = try world.grant(rooms: .unencryptedOnly)
+
+        // Act
+        let gated = try await world.sources.room(.alias(Self.lobby), under: grant)
+        let refused = await Self.failure { () async throws(ToolError) in _ = try await world.sources.room(.room(Self.secret), under: grant) }
+        let scope = try await world.sources.scope(under: grant)
+        let visible = try await world.sources.visibleRoom(.alias(Self.lobby), in: [.joined], under: grant)
+        let version = try await RoomFactsRepository(scope: scope, room: visible).roomVersion()
+        await world.stop()
+
+        // Assert
+        #expect(gated.room == Self.plain)
+        #expect(refused == .conversationNotFound)
+        #expect(scope.rooms == .unencryptedOnly)
+        #expect(version == .known(.known(.v10)))
+    }
+
+    /// The grant view the event hub applies reads the same state: an encrypted room is hidden only when the grant
+    /// excludes encrypted conversations, and a room of an account the process cannot read is hidden.
+    @Test func grantRoomVisibilityHidesEncryptedRoomsOnlyWhenTheGrantExcludesThem() async throws {
+        // Arrange
+        let world = try await SourcesWorld.start(named: "sources-visibility")
+        let visibility = ProcessGrantRoomVisibility(access: world.access)
+        let stranger = try AccountKey("cccccccccccccccccccccccccccccccc")
+
+        // Act
+        let secretExcluded = await visibility.visible(Self.secret, on: world.account, encrypted: .excluded)
+        let invitedSecretExcluded = await visibility.visible(Self.invitedSecret, on: world.account, encrypted: .excluded)
+        let plainExcluded = await visibility.visible(Self.plain, on: world.account, encrypted: .excluded)
+        let secretIncluded = await visibility.visible(Self.secret, on: world.account, encrypted: .included)
+        let unreadable = await visibility.visible(Self.plain, on: stranger, encrypted: .excluded)
+        await world.stop()
+
+        // Assert
+        #expect(secretExcluded == false)
+        #expect(invitedSecretExcluded == false)
+        #expect(plainExcluded == true)
+        #expect(secretIncluded == true)
+        #expect(unreadable == false)
+    }
+
+    /// A verified grant's "Include encrypted conversations" maps to the server's room filter and its "Ask before sending
+    /// files" to the file step policy.
+    @Test(arguments: [
+        GrantMapping(encrypted: .included, files: .ask, rooms: .everyRoom, policy: .askEachTime),
+        GrantMapping(encrypted: .excluded, files: .dontAsk, rooms: .unencryptedOnly, policy: .sendWithoutAsking),
+    ])
+    func verifiedGrantMapsItsOptionsToTheRoomFilter(_ mapping: GrantMapping) throws {
+        // Arrange
+        let options = GrantOptions(encrypted: mapping.encrypted, newPeople: .dontAsk, joining: .dontAsk, files: mapping.files, sends: .notify, pushes: .off)
+        let verified = VerifiedGrant(
+            client: SourcesWorld.client, account: try AccountKey("dddddddddddddddddddddddddddddddd"), generation: 3,
+            body: GrantBody(scope: .read, options: options, consentedClasses: [], grantedAt: nil))
+
+        // Act
+        let grant = RegistryGrantDirectory.grant(verified, user: try UserId("@alice:fabric.test"))
+
+        // Assert
+        #expect(grant.rooms == mapping.rooms)
+        #expect(grant.files == mapping.policy)
+        #expect(grant.generation == 3)
+    }
+
+    /// The tool error `body` throws, `nil` when it returns.
+    private static func failure(_ body: () async throws(ToolError) -> Void) async -> ToolError? {
+        do {
+            try await body()
+            return nil
+        } catch {
+            return error
+        }
+    }
+}
+
+/// One case of the grant mapping: the grant's options and the server's form of them.
+struct GrantMapping: Sendable, CustomTestStringConvertible {
+    /// "Include encrypted conversations".
+    let encrypted: EncryptedConversations
+    /// "Ask before sending files from this Mac".
+    let files: AskFirst
+    /// The room filter it maps to.
+    let rooms: GrantRoomFilter
+    /// The file step policy it maps to.
+    let policy: FileStepPolicy
+
+    /// The options' names.
+    var testDescription: String { "\(encrypted.rawValue), files \(files)" }
+}
+
+/// A composed host whose runtime owns Alice's account, its store filled by one scripted initial `/sync` with two
+/// joined rooms (one encrypted) and two invitations (one encrypted), and a homeserver that resolves `#lobby` and
+/// `#vault` and knows no other alias.
+private struct SourcesWorld {
+    /// The client the grants name.
+    static let client = try! ClientKey(bytes: Array(repeating: 0xC3, count: 16))
+    /// The host.
+    let host: ComposedHost
+    /// The runtime.
+    let runtime: ProcessRuntime
+    /// Its run.
+    let running: Task<Void, Never>
+    /// The process's accounts.
+    let access: ProcessAccess
+    /// Alice's account.
+    let account: AccountKey
+    /// The sources under test.
+    let sources: ProcessAccountSources
+
+    /// `GET /directory/room/#<localpart>:fabric.test`, as the request's path encodes it.
+    static func directory(_ localpart: String) -> RequestPattern {
+        RequestPattern(.get, "/_matrix/client/v3/directory/room/%23\(localpart)%3Afabric.test")
+    }
+
+    /// Starts the world on a scratch folder named `name`.
+    static func start(named name: String) async throws -> SourcesWorld {
+        let host = try await ComposedHost.build(named: name, HostSettleTests.manualApp)
+        let runtime = try ProcessRuntime(environment: host.environment.runtime, agentStatus: host.environment.agentStatus, logouts: host.environment.logouts)
+        let access = ProcessAccess(initial: runtime)
+        await access.switchTo(ProcessAccess.Episode(runtime: runtime))
+        let account = try await HostProvisioner(environment: host.environment).provision(
+            ProvisionRequest(
+                user: try UserId("@alice:fabric.test"), device: try DeviceId("ALICEDEV"),
+                tokens: IssuedTokens(access: AccessToken("token-a"), refresh: .notIssued, lifetime: TokenLifetime(milliseconds: nil), issuedAt: .unknown(.notReportedByServer)),
+                homeserver: try HomeserverURL(validating: ComposedHost.homeserver), policy: try ProvisionedSharingPolicy(member: nil)))
+        host.server.answerAlways(directory("lobby"), with: .response(.ok(["room_id": "!plain:fabric.test", "servers": ["fabric.test"]])))
+        host.server.answerAlways(directory("vault"), with: .response(.ok(["room_id": "!secret:fabric.test", "servers": ["fabric.test"]])))
+        host.server.answerAlways(
+            directory("nowhere"), with: .response(.matrixError(status: 404, errcode: "M_NOT_FOUND", message: "no such alias")))
+        let manual = try host.manual
+        let running = manual.activity.root("test.runtime") { await runtime.run() }
+        let quiescence = try #require(host.environment.quiescence)
+        _ = await host.server.awaitRequest(.sync)
+        _ = host.server.answer(.sync, with: .ok(initialSync))
+        try await quiescence.settle(untilExchanges: nil)
+        return SourcesWorld(
+            host: host, runtime: runtime, running: running, access: access, account: account,
+            sources: ProcessAccountSources(access: access, migrations: .empty))
+    }
+
+    /// A grant of Read on Alice's account with the room filter `rooms`.
+    func grant(rooms: GrantRoomFilter) throws -> AccessGrant {
+        AccessGrant(
+            client: Self.client, account: account, user: try UserId("@alice:fabric.test"), scope: .read, consentedClasses: [], generation: 1,
+            rooms: rooms)
+    }
+
+    /// Quits the runtime and waits for its run and its tasks.
+    func stop() async {
+        await runtime.quit(.terminating)
+        await running.value
+        if let manual = try? host.manual {
+            await manual.settle()
+        }
+    }
+
+    /// The initial `/sync`: `!plain` (version 10) and `!secret` (version 11, encrypted) joined, `!invitedplain` and
+    /// `!invitedsecret` (encrypted in its stripped state) invited.
+    private static var initialSync: JSONValue {
+        [
+            "next_batch": "s1",
+            "rooms": [
+                "join": [
+                    "!plain:fabric.test": joined("plain", version: "10", encrypted: false),
+                    "!secret:fabric.test": joined("secret", version: "11", encrypted: true),
+                ],
+                "invite": [
+                    "!invitedplain:fabric.test": invited(encrypted: false),
+                    "!invitedsecret:fabric.test": invited(encrypted: true),
+                ],
+            ],
+        ]
+    }
+
+    /// A joined room's section: its creation, Alice's join and, when `encrypted`, `m.room.encryption`.
+    private static func joined(_ name: String, version: String, encrypted: Bool) -> JSONValue {
+        var events: [JSONValue] = [
+            state("m.room.create", "", ["creator": "@bob:fabric.test", "room_version": .string(version)], id: "$create-\(name)"),
+            state("m.room.member", "@alice:fabric.test", ["membership": "join"], id: "$alice-\(name)"),
+        ]
+        if encrypted {
+            events.append(state("m.room.encryption", "", ["algorithm": "m.megolm.v1.aes-sha2"], id: "$encryption-\(name)"))
+        }
+        return ["state": ["events": .array(events)], "timeline": ["events": [], "limited": false]]
+    }
+
+    /// An invitation's stripped state: the creation, Alice's invite and, when `encrypted`, `m.room.encryption`.
+    private static func invited(encrypted: Bool) -> JSONValue {
+        var events: [JSONValue] = [
+            ["type": "m.room.create", "state_key": "", "sender": "@bob:fabric.test", "content": ["creator": "@bob:fabric.test", "room_version": "10"]],
+            ["type": "m.room.member", "state_key": "@alice:fabric.test", "sender": "@bob:fabric.test", "content": ["membership": "invite"]],
+        ]
+        if encrypted {
+            events.append(["type": "m.room.encryption", "state_key": "", "sender": "@bob:fabric.test", "content": ["algorithm": "m.megolm.v1.aes-sha2"]])
+        }
+        return ["invite_state": ["events": .array(events)]]
+    }
+
+    /// A state event of Bob's.
+    private static func state(_ type: String, _ key: String, _ content: JSONValue, id: String) -> JSONValue {
+        [
+            "type": .string(type), "state_key": .string(key), "sender": "@bob:fabric.test", "event_id": .string(id),
+            "origin_server_ts": 1_793_005_200_000, "content": content,
+        ]
+    }
+}

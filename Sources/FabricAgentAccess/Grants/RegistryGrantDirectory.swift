@@ -81,7 +81,7 @@ package struct RegistryGrantDirectory: GrantDirectory {
     }
 
     /// The server's form of a verified grant.
-    static func grant(_ grant: VerifiedGrant, user: UserId) -> AccessGrant {
+    package static func grant(_ grant: VerifiedGrant, user: UserId) -> AccessGrant {
         AccessGrant(
             client: grant.client, account: grant.account, user: user, scope: grant.body.scope, consentedClasses: grant.body.consentedClasses,
             generation: grant.generation, files: grant.body.options.files == .ask ? .askEachTime : .sendWithoutAsking,

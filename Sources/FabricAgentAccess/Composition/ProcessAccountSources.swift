@@ -138,12 +138,11 @@ private struct RoomVisibilityReading: Sendable {
         case .known(.invited): membership = .invited
         case .known(.knocked), .known(.left), .known(.banned), .confirmedAbsent, .unknown, .unavailable: membership = nil
         }
-        let encrypted: Bool
         switch try facts.encryption(of: room, in: snapshot) {
-        case .encrypted: encrypted = true
-        case .unencrypted, .unknown: encrypted = false
+        case .encrypted: return RoomVisibilityReading(membership: membership, encrypted: true)
+        case .unencrypted, .unknown: break
         }
-        return RoomVisibilityReading(membership: membership, encrypted: encrypted)
+        return RoomVisibilityReading(membership: membership, encrypted: try facts.strippedStateShowsEncryption(of: room, in: snapshot))
     }
 }
 

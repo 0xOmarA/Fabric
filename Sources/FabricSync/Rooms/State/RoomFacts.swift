@@ -114,6 +114,16 @@ package struct RoomFacts: Sendable {
         return try RefreshRoomStateKind.live(of: room, in: txn)
     }
 
+    /// Whether the stripped state of `room`'s invite or knock shows `m.room.encryption` (agent access 4.10): an invited
+    /// room has no current state yet, so its stripped state is all that tells a grant without encrypted conversations
+    /// to hide it. `false` when the store holds no invite or knock row for the room.
+    package func strippedStateShowsEncryption<T: RoomStateQuerying & ~Copyable>(of room: RoomId, in txn: borrowing T) throws(StoreFailure) -> Bool {
+        guard case .interned(let nid) = try txn.lookup(room), let invite = try txn.query(InviteRowQuery.byRoom, nid).first else {
+            return false
+        }
+        return StrippedState(bytes: invite.stripped).content(type: StateTypes.encryption) != nil
+    }
+
     /// The user's own membership, with the inviter of an invite (DC 9.1, 9.2).
     package func ownMembership<T: RoomStateQuerying & ~Copyable>(of room: RoomId, in txn: borrowing T) throws(StoreFailure)
         -> Knowledge<OwnMembershipFact>
