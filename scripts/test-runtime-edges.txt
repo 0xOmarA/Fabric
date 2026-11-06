@@ -61,6 +61,7 @@ scripts/large-tables.txt -> FabricSyncTests  # StatementPlanTests reads the larg
 scripts/lint.sh -> FabricE2EETests  # CryptoStateLintTests runs lint on a fixture root
 scripts/test.sh -> FabricAccountTests FabricTestScratchTests  # SignedBundleLaunchTests and ScratchScopeTests read the runner
 Sources/Fabric/main.swift -> FabricToolingTests  # ManifestTests and AgentRoleManifestTests read the role dispatch
+Sources/FabricStore/Files/StoreFileKind.swift -> FabricToolingTests lint  # L25 counts the store: entries of scripts/allow/L25.txt against its cases; LintBoundaryRuleTests names its path in fixtures and finding text
 Sources/FabricTestDriver/Channel/DriverProtocol.swift -> FabricToolingTests  # DriverProtocolCopyTests compares it with the platform copy
 Tests/Platform/Support/DriverProtocol.swift -> FabricToolingTests  # the platform checks' copy of the driver protocol
 Sources/FabricUI/Design/Symbols.xcassets/ -> FabricToolingTests  # AppIconCatalogTests compiles the custom symbols into the scratch app with bundle-app.sh (CR-W14-55)

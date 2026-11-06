@@ -1,0 +1,2 @@
+L24 Tests/FabricIntegrationTests/Support/Slots.swift:6: FABRIC_MAX_SERVERS in -: FABRIC_MAX_SERVERS is gone: the harness caps exclusive servers at its constant and no run reserves or resizes the cap (CR-W13-86); take a tenant of ServerFarm.shared.tenant(_:)
+L24 scripts/test.sh:4: FABRIC_MAX_SERVERS is gone: the harness caps exclusive servers at its constant and no run reserves or resizes the cap (CR-W13-86); take a tenant of ServerFarm.shared.tenant(_:)

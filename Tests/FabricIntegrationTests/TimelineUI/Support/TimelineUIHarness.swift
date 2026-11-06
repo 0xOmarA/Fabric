@@ -50,7 +50,7 @@ final class TimelineUIHarness {
             echoes: TimelineUINoEchoes(),
             freshness: FreshnessBoard(), warm: WarmTimelines(), formatter: TimeFormatter(calendar: calendar, locale: Locale(identifier: "en_US_POSIX")))
         model = TimelineModel(context: context, room: room, thread: .main)
-        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 800, height: 600), styleMask: [.titled, .resizable], backing: .buffered, defer: false)
+        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 800, height: 600), styleMask: [.titled, .resizable], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
         window.contentViewController = timeline
         window.setContentSize(NSSize(width: 800, height: 600))

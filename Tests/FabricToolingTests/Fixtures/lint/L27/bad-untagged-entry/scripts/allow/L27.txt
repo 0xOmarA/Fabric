@@ -1,0 +1,2 @@
+# Allowlist of the fixture.
+Sources/FabricSQLite/Connection.swift:SQLiteTestVFS  # a debug build installs the test VFS in a test process
