@@ -36,14 +36,11 @@ struct ReportIntegrationTests {
 
             // Act
             let outcome = try await owner.running(sync: .off) { _ in
-                let event = try await owner.settled(
-                    try await owner.submit(RoomAdminCommand(.reportEvent(room, offending, reason: .stated("spam"))), lane: .independent), "report the event")
-                let wholeRoom = try await owner.settled(
-                    try await owner.submit(RoomAdminCommand(.reportRoom(room, reason: "off-topic")), lane: .independent), "report the room")
-                let person = try await owner.settled(
-                    try await owner.submit(RoomAdminCommand(.reportUser(bob.userID, reason: "harassment")), lane: .independent), "report the user")
+                let event = try await owner.settledOnCommits(try await owner.submit(RoomAdminCommand(.reportEvent(room, offending, reason: .stated("spam"))), lane: .independent))
+                let wholeRoom = try await owner.settledOnCommits(try await owner.submit(RoomAdminCommand(.reportRoom(room, reason: "off-topic")), lane: .independent))
+                let person = try await owner.settledOnCommits(try await owner.submit(RoomAdminCommand(.reportUser(bob.userID, reason: "harassment")), lane: .independent))
                 let missingIntent = try await owner.submit(RoomAdminCommand(.reportEvent(room, unknown, reason: .none)), lane: .independent)
-                let missing = try await owner.settled(missingIntent, "report the unknown event")
+                let missing = try await owner.settledOnCommits(missingIntent)
                 return ReportOutcome(event: event, room: wholeRoom, user: person, missing: missing, missingReason: try await owner.terminalReason(of: missingIntent))
             }
             await owner.release()

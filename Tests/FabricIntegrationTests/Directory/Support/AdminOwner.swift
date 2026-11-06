@@ -9,6 +9,8 @@ import FabricStore
 import FabricSync
 import FabricTestDoubles
 import FabricTestHarness
+import FabricTestStore
+import FabricTestTime
 import FabricWork
 import Foundation
 
@@ -17,6 +19,10 @@ import Foundation
 /// shared-document edits, the send kinds, the room-administration kinds and their command handlers, and the inbox
 /// with its submitter and importer. The engines run in `running(_:)`; leaving it stops them the way a killed
 /// process stops, so whatever step was in flight never records.
+///
+/// Every component runs on the fixture's clocks (`fixture.net.clocks`), which only the test moves, and reads the
+/// homeserver's time from the `Date` headers of the answers (`ServerDateSender`), never from this Mac's clock
+/// (docs/TESTING.md 2): a backoff fires when the test advances the clocks by it, and a wait reads at the owner's commits.
 struct AdminOwner: Sendable {
     /// The fixture.
     let fixture: EngineFixture
@@ -34,6 +40,9 @@ struct AdminOwner: Sendable {
     let own: OwnDevice
     /// The test's controls, shared by every owner of the test.
     let setup: SendSetup
+    /// The sender every kind and the sync engine use: the recorder, with each answer's `Date` fed to the owner's
+    /// homeserver clock.
+    let sender: ServerDateSender
     /// The inbox submitter.
     let submitter: InboxCommandSubmitter
     /// The importer.
@@ -67,7 +76,8 @@ struct AdminOwner: Sendable {
         ScenarioAudit.register(store: fixture.store, sealing: fixture.keys, projections: projections)
         let writer = try FencedWriter(store: fixture.store, lease: lease, registry: try ProjectionRegistry(projections), sealing: fixture.keys, feed: feed)
         let readers = try ReaderPool(store: fixture.store, connections: ReaderCount(3), profile: .host, sealing: fixture.keys)
-        let sender = setup.sender
+        let time = net.clocks.timeSource
+        let sender = ServerDateSender(base: setup.sender, time: net.clocks)
         let custody = setup.custody
         var kinds = IntentKindRegistry()
         let steps = StateSnapshotSteps(sender: sender, account: net.account, readers: readers, paths: fixture.store.paths, ingest: RoomStateIngest(account: me))
@@ -80,7 +90,7 @@ struct AdminOwner: Sendable {
         try kinds.register(SendToDeviceKind(device: own, sender: sender, custody: custody))
         try kinds.register(RequestKeyKind(device: own, sender: sender, custody: custody))
         try kinds.register(RepairChannelKind(device: own, sender: sender, custody: custody, tracker: DeviceTracker(creator: IntentCreator(kinds: kinds))))
-        let encryptionContext = EncryptionContext(device: own, facts: DCRoomFacts(account: me), policy: FixedSharingPolicy(.crossSignedOrIdentityless), homeserverClock: LocalHomeserverClock(), time: .system)
+        let encryptionContext = EncryptionContext(device: own, facts: DCRoomFacts(account: me), policy: FixedSharingPolicy(.crossSignedOrIdentityless), homeserverClock: sender.clock, time: time)
         try kinds.register(CompleteSharesKind(context: encryptionContext, creator: IntentCreator(kinds: kinds)))
         let editor = SharedDocumentEditor(account: me, accountKey: net.account, sender: sender)
         try kinds.register(SharedDocumentEditKind<UserDocuments>(editor: editor))
@@ -91,16 +101,16 @@ struct AdminOwner: Sendable {
             device: own, sender: sender, transfers: net.coordinator, facts: DCRoomFacts(account: me),
             encryption: EncryptionService(context: encryptionContext, creator: IntentCreator(kinds: kinds)),
             verification: VerificationService(
-                device: own, creator: IntentCreator(kinds: kinds), clock: LocalHomeserverClock(), room: UnavailableRoomTransport(),
+                device: own, creator: IntentCreator(kinds: kinds), clock: sender.clock, room: UnavailableRoomTransport(),
                 release: BlockedSendRelease(context: encryptionContext, kinds: kinds)),
             custody: custody, readers: readers,
             feed: feed, staging: staging, temporary: setup.temporary, uploadLimit: FixedUploadLimit(limit: setup.uploadLimit),
-            versions: ServerAskedVersions(sender: sender, scope: own.scope), homeserverClock: LocalHomeserverClock(), time: .system)
+            versions: ServerAskedVersions(sender: sender, scope: own.scope), homeserverClock: sender.clock, time: time)
         let pipeline = SendPipeline(context: context)
         try pipeline.register(into: &kinds)
         let administration = RoomAdminPipeline(
             context: RoomAdminContext(
-                device: own, sender: sender, readers: readers, feed: feed, time: .system,
+                device: own, sender: sender, readers: readers, feed: feed, time: time,
                 identity: .session(try FixedIdentityAccess(server: "https://identity.example.org", token: "idtoken"))))
         try administration.register(into: &kinds)
         var handlers = CommandHandlerRegistry()
@@ -112,8 +122,8 @@ struct AdminOwner: Sendable {
         let sources = DecryptionSources(events: StoredEncryptedEvents(), membership: VisibleMembershipAtEvent(), relevance: NotifyingRelevance(), backup: NoKeyBackup())
         return AdminOwner(
             fixture: fixture, writer: writer, readers: readers, feed: feed, kinds: kinds,
-            crypto: CryptoIngest(device: own, creator: IntentCreator(kinds: kinds), sources: sources), own: own, setup: setup, submitter: submitter,
-            importer: CommandImporter(inbox: inbox, writer: writer, handlers: handlers, time: .system), inbox: inbox, staging: staging)
+            crypto: CryptoIngest(device: own, creator: IntentCreator(kinds: kinds), sources: sources), own: own, setup: setup, sender: sender,
+            submitter: submitter, importer: CommandImporter(inbox: inbox, writer: writer, handlers: handlers, time: time), inbox: inbox, staging: staging)
     }
 
     /// Writes the identity binding and Alice's Olm account the first time the store is owned.
@@ -129,46 +139,65 @@ struct AdminOwner: Sendable {
         }
     }
 
-    /// Runs the intent engine and the sync engine while `body` runs, then stops both as a killed process stops:
-    /// nothing in flight records.
+    /// Runs the intent engine and, unless `sync` is `off`, the sync engine while `body` runs, then stops both as a killed
+    /// process stops: nothing in flight records.
+    ///
+    /// Both run as tracked work of the fixture's clocks: the intent engine through `runUntilQuiescent()`, the sync
+    /// engine as `sync.engine`, so `clocks.settle()` returns only once what a step woke has parked again and a wait at
+    /// the owner's commits (`untilCommitted`) can tell work that went idle from work still applying. A backoff or an
+    /// observation deadline fires only when the test advances the clocks.
     func running<Value: Sendable>(sync: SyncMode = .on, _ body: @Sendable (AdminRun) async throws -> Value) async throws -> Value {
-        let engine = IntentEngine(writer: writer, readers: readers, feed: feed, kinds: kinds, conditions: setup.conditions, time: .system, jitter: .none)
-        let engineTask = Task { try await engine.run() }
-        let stop = SyncStopSwitch()
-        let syncTask: Task<SyncStopReason, any Error>? =
+        let engine = IntentEngine(
+            writer: writer, readers: readers, feed: feed, kinds: kinds, conditions: setup.conditions, time: fixture.net.clocks.timeSource, jitter: .none)
+        let syncRun: AdminSyncRun? =
             switch sync {
-            case .on: Task { () async throws -> SyncStopReason in try await SyncEngine(parts: parts(), stop: stop).run() }
+            case .on: startSync()
             case .off: nil
             }
-        let run = AdminRun(owner: self, engine: engine, engineTask: engineTask)
         let result: Result<Value, any Error>
         do {
-            result = .success(try await body(run))
+            _ = try await engine.runUntilQuiescent()
+            result = .success(try await body(AdminRun(owner: self, engine: engine, sync: syncRun)))
         } catch {
             result = .failure(error)
         }
-        engineTask.cancel()
-        stop.request(.terminating)
-        _ = await engineTask.result
-        if let syncTask {
-            _ = await syncTask.result
+        await engine.stop()
+        if let syncRun {
+            _ = await syncRun.stop()
         }
         return try result.get()
+    }
+
+    /// Starts the sync engine over this owner's parts on a fresh stop, as a tracked task of the fixture's clocks
+    /// (`sync.engine`), as `EngineOwner.startTracked` does.
+    private func startSync() -> AdminSyncRun {
+        let stop = SyncStopSwitch()
+        let engine = SyncEngine(parts: parts(), stop: stop)
+        let task = fixture.net.clocks.activity.root("sync.engine") { () async -> Result<SyncStopReason, SyncEngineFailure> in
+            do throws(SyncEngineFailure) {
+                return .success(try await engine.run())
+            } catch {
+                return .failure(error)
+            }
+        }
+        return AdminSyncRun(stopSwitch: stop, task: task)
     }
 
     /// The sync engine's parts over this owner.
     private func parts() -> SyncEngineParts {
         SyncEngineParts(
-            store: fixture.store, writer: writer, readers: readers, sender: setup.sender, bytes: CoordinatorBytes(coordinator: fixture.net.coordinator),
-            crypto: crypto, verification: unwiredVerification(),
-            kinds: kinds, user: fixture.alice, role: .app, time: .system, observer: SilentSyncObserver(), ephemeral: EphemeralState(), jitter: .none)
+            store: fixture.store, writer: writer, readers: readers, sender: sender, bytes: CoordinatorBytes(coordinator: fixture.net.coordinator),
+            crypto: crypto, verification: unwiredVerification(), kinds: kinds, user: fixture.alice, role: .app, time: fixture.net.clocks.timeSource,
+            observer: SilentSyncObserver(), ephemeral: EphemeralState(), jitter: .none)
     }
 
     /// Verification flows whose room events go nowhere: the directory tests never verify in a room.
     private func unwiredVerification() -> VerificationService {
-        let context = EncryptionContext(device: own, facts: DCRoomFacts(account: fixture.alice), policy: FixedSharingPolicy(.crossSignedOrIdentityless), homeserverClock: LocalHomeserverClock(), time: .system)
+        let context = EncryptionContext(
+            device: own, facts: DCRoomFacts(account: fixture.alice), policy: FixedSharingPolicy(.crossSignedOrIdentityless), homeserverClock: sender.clock,
+            time: fixture.net.clocks.timeSource)
         return VerificationService(
-            device: own, creator: IntentCreator(kinds: kinds), clock: LocalHomeserverClock(), room: UnavailableRoomTransport(),
+            device: own, creator: IntentCreator(kinds: kinds), clock: sender.clock, room: UnavailableRoomTransport(),
             release: BlockedSendRelease(context: context, kinds: kinds))
     }
 
@@ -209,13 +238,23 @@ struct AdminOwner: Sendable {
         try await read { snapshot throws(StoreFailure) in try IntentRecords.header(of: intent, in: snapshot) }
     }
 
-    /// Runs the intent engine until no live intent of `prefix` is left.
-    func settle(prefix: String, timeout: Duration = .seconds(90)) async throws {
-        try await running(sync: .off) { _ in
-            try await eventually("every \(prefix) intent settles", timeout: timeout) {
-                try await read { snapshot throws(StoreFailure) in try snapshot.query(LiveIntentsOfKind.live, prefix + "%") }.isEmpty
+    /// Runs the intent engine, with sync off, until no live intent of `prefix` is left, and stops it: the wait reads at
+    /// the owner's commits and fails at once when the fixture's work went idle with such an intent still live (a retry
+    /// the test has not advanced to, a request that never comes), so it never needs a deadline.
+    func settle(prefix: String) async throws {
+        let engine = IntentEngine(
+            writer: writer, readers: readers, feed: feed, kinds: kinds, conditions: setup.conditions, time: fixture.net.clocks.timeSource, jitter: .none)
+        let pattern = prefix + "%"
+        do {
+            _ = try await engine.runUntilQuiescent()
+            _ = try await untilCommitted("every \(prefix) intent settles") { snapshot throws(StoreFailure) -> Bool? in
+                try snapshot.query(LiveIntentsOfKind.live, pattern).isEmpty ? true : nil
             }
+        } catch {
+            await engine.stop()
+            throw error
         }
+        await engine.stop()
     }
 
     /// Releases ownership (the writer closes and the lock goes).
@@ -226,7 +265,7 @@ struct AdminOwner: Sendable {
     /// Runs `body` in one fenced write.
     @discardableResult
     func write<Value: Sendable>(_ body: @Sendable (inout WriteTransaction) throws(StoreFailure) -> Value) async throws -> Value {
-        let now = ContinuousClock.now
+        let now = fixture.net.clocks.timeSource.continuousNow
         return try await writer.write(.commandImport(.random()), context: CommitContext(attention: .none, now: now, receivedAt: now), body).value
     }
 
@@ -242,13 +281,28 @@ struct AdminRun: Sendable {
     let owner: AdminOwner
     /// The intent engine.
     let engine: IntentEngine
-    /// Its task, which ends by itself when the engine loses ownership (a crash point).
-    let engineTask: Task<Void, any Error>
+    /// The sync engine's run, absent when the scope runs with sync off.
+    let sync: AdminSyncRun?
 
-    /// Waits until the intent engine stopped by itself (an armed crash point ends the run as a lost lease does).
-    func engineStopped() async throws {
-        let task = engineTask
-        _ = await NamedWait.until("the intent engine stops") { await task.result }
+    /// Stops the sync engine now, as a terminating process stops it (a long poll in flight records nothing), and
+    /// returns how it ended; `nil` when the scope runs with sync off. The intent engine keeps running.
+    @discardableResult
+    func stopSync() async -> Result<SyncStopReason, SyncEngineFailure>? {
+        await sync?.stop()
+    }
+}
+
+/// A sync engine running as tracked work of the fixture's clocks.
+struct AdminSyncRun: Sendable {
+    /// Its stop.
+    let stopSwitch: SyncStopSwitch
+    /// Its task, whose value is the engine's end.
+    let task: Task<Result<SyncStopReason, SyncEngineFailure>, Never>
+
+    /// Requests a terminating stop and returns the engine's end once it has stopped; again after a stop, the same end.
+    func stop() async -> Result<SyncStopReason, SyncEngineFailure> {
+        stopSwitch.request(.terminating)
+        return await task.value
     }
 }
 
@@ -270,60 +324,127 @@ private enum AdminBindingProbe: StoreQuery {
 
 /// Reads and waits of the room-administration tests.
 extension AdminOwner {
-    /// Syncs until the store shows Alice joined to every room of `rooms`.
+    /// Runs the sync engine alone, on a fresh stop, until the store shows Alice joined to every room of `rooms`, then
+    /// stops it as a terminating process would. The store is read now and after each commit of the owner's writer,
+    /// never on a timer; the engine stopping first ends the wait with its reason.
     func awaitJoin(_ rooms: RoomId...) async throws {
-        try await running { _ in
-            try await eventually("Alice's joins are observed", timeout: .seconds(60)) {
-                try await read { snapshot throws(StoreFailure) in
-                    for room in rooms where try EngineProbes.ownMembership(of: room, snapshot) != 1 {
-                        return false
-                    }
-                    return true
-                }
+        let run = startSync()
+        let commits = feed.subscribeToEveryCommit()
+        let readers = self.readers
+        let joined: @Sendable (borrowing ReadTransaction) throws(StoreFailure) -> Bool = { snapshot throws(StoreFailure) in
+            for room in rooms where try EngineProbes.ownMembership(of: room, snapshot) != 1 {
+                return false
             }
+            return true
+        }
+        let end = try await withThrowingTaskGroup(of: AdminJoinWaitEnd.self, returning: AdminJoinWaitEnd?.self) { group in
+            group.addTask {
+                try await Self.held(joined, on: commits, readers: readers)
+                return .held
+            }
+            group.addTask {
+                .engineStopped(String(describing: await run.task.value))
+            }
+            do {
+                let first = try await group.next()
+                run.stopSwitch.request(.terminating)
+                group.cancelAll()
+                return first
+            } catch {
+                run.stopSwitch.request(.terminating)
+                group.cancelAll()
+                throw error
+            }
+        }
+        _ = await run.stop()
+        switch end {
+        case .held:
+            return
+        case .engineStopped(let reason):
+            throw HarnessFailure.malformed(what: "Alice's joins in the store", reason: "the sync engine stopped first: \(reason)")
+        case nil:
+            throw HarnessFailure.malformed(what: "Alice's joins in the store", reason: "the wait ended without an outcome")
         }
     }
 
-    /// Waits until `intent` settled and returns how: the store is polled rather than the engine's handle, so a
-    /// test that times out stops its engines instead of waiting on a handle that resolves only when they stop.
-    func settled(_ intent: IntentID, _ what: String, timeout: Duration = .seconds(60)) async throws -> IntentSettlement {
-        try await eventuallyFinds(what, timeout: timeout) { () async throws -> IntentSettlement? in
-            switch try await self.intent(intent) {
-            case .noRow: return .gone
-            case .found(let header):
-                switch header.state {
-                case .succeeded: return .succeeded
-                case .failed: return .failed
-                case .parked: return .parked
-                case .cancelled: return .gone
-                case .pending, .awaitingObservation: return nil
+    /// Returns once a snapshot read now or after one of `commits` satisfies `condition`; throws `CancellationError`
+    /// when the wait is cancelled first.
+    private static func held(
+        _ condition: @escaping @Sendable (borrowing ReadTransaction) throws(StoreFailure) -> Bool, on commits: ChangeSubscription, readers: ReaderPool
+    ) async throws {
+        if try await readers.read(condition).value {
+            return
+        }
+        for await _ in commits.wakeups {
+            _ = commits.drain()
+            if try await readers.read(condition).value {
+                return
+            }
+        }
+        throw CancellationError()
+    }
+
+    /// The first non-nil value of `read` over a snapshot, read now and after each commit of the owner's writer.
+    ///
+    /// It fails at once with `EngineCommitWaitFailure.idle` when the fixture's tracked work (the engines of
+    /// `running`, the coordinator) is idle, no task busy and none waiting on the outside, and one more read still finds
+    /// nothing: nothing can commit then without a new stimulus. While the sync engine runs its long poll is such an
+    /// outside wait, so the wait cannot fail at idle then: a wait a test relies on reads for an arrival or a terminal
+    /// fact, and the test's `#expect` checks the value. A wait that never ends is registered with `PendingWaits` under
+    /// `what`, so the runner's hang report names it.
+    func untilCommitted<Value: Sendable>(
+        _ what: String, _ read: @escaping @Sendable (borrowing ReadTransaction) throws(StoreFailure) -> Value?
+    ) async throws -> Value {
+        let readers = self.readers
+        let clocks = fixture.net.clocks
+        let feed = self.feed
+        do {
+            return try await PendingWaits.shared.awaiting(what) { () async throws(CommitWaitFailure<StoreFailure>) -> Value in
+                try await CommitWait.until(feed: feed, idle: clocks.activity) { () async throws(StoreFailure) -> Value? in
+                    try await readers.read(read).value
                 }
             }
+        } catch .idle {
+            throw EngineCommitWaitFailure.idle(what, clocks: clocks.report.description)
+        } catch .read(let failure) {
+            throw failure
+        } catch {
+            throw EngineCommitWaitFailure.stoppedWaiting(what)
         }
     }
 
-    /// How `intent` settled, read now and again after each commit of the owner's writer: no clock and no deadline, so a
-    /// loaded machine slows the wait instead of failing it (docs/TESTING.md); the commit that settles the intent is the
-    /// one that wakes it.
+    /// How `intent` settled, read now and again after each commit of the owner's writer (`untilCommitted`): the
+    /// settlement the engine commits, whether or not sync runs, so a `.failed` one fails the caller's `#expect` at once.
+    /// With sync off it fails at idle when the intent waits for something no one will bring.
     func settledOnCommits(_ intent: IntentID) async throws -> IntentSettlement {
-        let settled = await CommitWait.until(feed: feed) { () async -> IntentSettlement? in
-            switch try? await self.intent(intent) {
-            case .none: return nil
+        try await untilCommitted("intent \(intent) settles") { snapshot throws(StoreFailure) -> IntentSettlement? in
+            switch try IntentRecords.header(of: intent, in: snapshot) {
             case .noRow: return .gone
-            case .found(let header):
-                switch header.state {
-                case .succeeded: return .succeeded
-                case .failed: return .failed
-                case .parked: return .parked
-                case .cancelled: return .gone
-                case .pending, .awaitingObservation: return nil
-                }
+            case .found(let header): return Self.settlement(of: header.state)
             }
         }
-        guard let settled else {
-            throw HarnessFailure.malformed(what: "the intent's settlement", reason: "the wait was cancelled or the feed ended first")
+    }
+
+    /// The settlement of an intent in `state`, `nil` while it is still live.
+    static func settlement(of state: IntentState) -> IntentSettlement? {
+        switch state {
+        case .succeeded: .succeeded
+        case .failed: .failed
+        case .parked: .parked
+        case .cancelled: .gone
+        case .pending, .awaitingObservation: nil
         }
-        return settled
+    }
+
+    /// How far the fixture's clocks must move to wake the intent engine's first retry timer (`work.intent.retryTimer`),
+    /// `nil` when none sleeps. Read it once `clocks.settle()` returned after the commit of the failed attempt; with
+    /// jitter `.none` it is the kind's backoff for that attempt. The sync engine's request deadline sleeps on the same
+    /// clocks, so a test never advances by the clocks' next deadline.
+    func retryDelay() -> Duration? {
+        let clocks = fixture.net.clocks
+        return clocks.sleepers.first { $0.label == "work.intent.retryTimer" }.map { sleeper in
+            sleeper.deadline - clocks.clock(of: sleeper.clock).now.offset
+        }
     }
 
     /// Why `intent` ended as it did, `nil` when its row is gone.
@@ -333,4 +454,12 @@ extension AdminOwner {
         }
         return header.terminalReason
     }
+}
+
+/// How `AdminOwner.awaitJoin` ended.
+private enum AdminJoinWaitEnd: Sendable {
+    /// The store showed every join.
+    case held
+    /// The engine stopped first; the description of its result.
+    case engineStopped(String)
 }
