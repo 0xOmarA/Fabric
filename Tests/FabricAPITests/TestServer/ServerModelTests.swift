@@ -109,9 +109,10 @@ struct ServerModelTests {
     }
 
     /// With a timeline limit of three, Alice sends six messages after Bob's `since`: his capped window holds the last
-    /// three, and paging back from its `prev_batch` two at a time gives the third and second, then the first and the
-    /// room's last state event, each page newest first with an `end` the next page begins from, until a page reaches
-    /// the room's first event and has no `end`; a page forwards from Bob's `since` gives the first two, oldest first.
+    /// three, and paging back from its `prev_batch` two at a time gives the third and second, then the first and Bob's
+    /// join, each page newest first with an `end` the next page begins from, the page that reaches the room's
+    /// creation too, and only the empty page past it has none; a page forwards from Bob's `since` gives the first two,
+    /// oldest first.
     @Test func messagesPageBackFromAPrevBatchNewestFirstUntilTheRoomsStart() async throws {
         // Arrange
         let world = try await ModelWorld.make(time: ManualTimeSource(), timelineLimit: 3)
@@ -127,6 +128,8 @@ struct ServerModelTests {
         let second = await world.bob.call(
             .get, "rooms/\(world.roomPath)/messages", query: ["from": first.json?.field("end")?.textValue ?? "", "dir": "b", "limit": "2"])
         let whole = await world.bob.call(.get, "rooms/\(world.roomPath)/messages", query: ["from": prevBatch, "dir": "b", "limit": "100"])
+        let past = await world.bob.call(
+            .get, "rooms/\(world.roomPath)/messages", query: ["from": whole.json?.field("end")?.textValue ?? "", "dir": "b", "limit": "100"])
         let forwards = await world.bob.call(.get, "rooms/\(world.roomPath)/messages", query: ["from": since, "dir": "f", "limit": "2"])
 
         // Assert
@@ -136,14 +139,16 @@ struct ServerModelTests {
         #expect(second.bodies == ["a1", "-"])
         #expect(whole.bodies.prefix(3) == ["a3", "a2", "a1"])
         #expect(whole.json?.field("chunk")?.arrayElements?.last?.field("type")?.textValue == "m.room.create")
-        #expect(whole.json?.field("end") == nil)
+        #expect(whole.json?.field("end") != nil)
+        #expect(past.bodies.isEmpty)
+        #expect(past.json?.field("end") == nil)
         #expect(forwards.bodies == ["a1", "a2"])
     }
 
     /// Bob's other device reads Alice's second message: the next incremental `/sync` of Alice and of Bob from before it
     /// gives the room's `m.receipt` with Bob's `m.read` at that event and an empty timeline; a later read of the
     /// third message replaces it, so a `/sync` from before both gives only the newer one; a private receipt reaches
-    /// Bob's own `/sync` only; a receipt of an event the room does not hold is refused.
+    /// Bob's own `/sync` only; a receipt of an event the room does not hold is answered, as tuwunel answers it.
     @Test func readReceiptReachesTheNextSyncOfEveryMemberAndAPrivateOneItsOwnUserOnly() async throws {
         // Arrange
         let world = try await ModelWorld.make(time: ManualTimeSource())
@@ -175,7 +180,7 @@ struct ServerModelTests {
         #expect(bobSees.receipts(world.room) == ["\(events[2]) m.read \(bob)"])
         #expect(bobPrivate.receipts(world.room) == ["\(events[2]) m.read.private \(bob)"])
         #expect(alicePrivate.receipts(world.room) == ["\(events[2]) m.read \(bob)"])
-        #expect(unknown.status == 403)
+        #expect(unknown.status == 200)
     }
 
     /// With a timeline limit of three, Bob leaves two rooms after his `since`: one where Alice sent two messages, whose

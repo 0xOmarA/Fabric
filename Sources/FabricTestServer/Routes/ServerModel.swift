@@ -255,7 +255,7 @@ package final class ServerModel: Sendable {
                 case (5, _) where request.matches(["rooms", nil, "receipt", nil, nil]):
                     .answer(
                         .response(
-                            try state.receipt(
+                            state.receipt(
                                 request.segments[1], type: request.segments[3], eventId: request.segments[4], by: try device(), now: now)))
                 default: .pass
                 }
