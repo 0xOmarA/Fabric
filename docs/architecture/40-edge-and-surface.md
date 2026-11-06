@@ -1971,8 +1971,12 @@ whose sender is the guest itself, in a room whose guest access is no longer
 `can_join`, shows the room as left with the line "This room no longer allows
 guests." and Create Account… instead of the line a member gets for leaving
 (DC 9.10). A leave another user sent is a removal and keeps the member's
-removal line with its reason, even in a room that no longer allows guests. Fabric
-sends nothing of its own. tuwunel leaves the guest joined (EI T6), so there
+removal line with its reason, even in a room that no longer allows guests. The
+line names the remover by the display name of their member event in the room;
+while the store holds none (a server that lazy-loads members may deliver the
+removal first), it names them by user ID and changes to the name in place at
+the commit that stores the member event, with no request of its own
+(CR-W13-140). Fabric sends nothing of its own. tuwunel leaves the guest joined (EI T6), so there
 the room stays joined, and its details show the guest-access row as everyone
 else sees it.
 
