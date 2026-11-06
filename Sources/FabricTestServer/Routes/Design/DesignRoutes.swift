@@ -193,6 +193,7 @@ private struct DesignPerson: Sendable {
     let displayName: String
 }
 
+/// The two reads of a login body the scripted `/login` makes.
 extension JSONValue {
     /// The member `key` of an object; nil for other values.
     fileprivate subscript(key: String) -> JSONValue? {
