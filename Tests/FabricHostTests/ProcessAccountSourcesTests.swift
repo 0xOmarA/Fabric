@@ -238,6 +238,8 @@ struct SourcesWorld {
     let account: AccountKey
     /// The sources under test.
     let sources: ProcessAccountSources
+    /// The runtime's `/sync` requests, answered by ordinal.
+    let syncs: SyncAnswers
 
     /// `GET /directory/room/#<localpart>:fabric.test`, as the request's path encodes it.
     static func directory(_ localpart: String) -> RequestPattern {
@@ -262,12 +264,12 @@ struct SourcesWorld {
         let manual = try host.manual
         let running = manual.activity.root("test.runtime") { await runtime.run() }
         let quiescence = try #require(host.environment.quiescence)
-        _ = await host.server.awaitRequest(.sync)
-        _ = host.server.answer(.sync, with: .ok(initialSync))
+        let syncs = SyncAnswers(server: host.server)
+        try await syncs.answerNext(with: initialSync)
         try await quiescence.settle(untilExchanges: nil)
         return SourcesWorld(
             host: host, runtime: runtime, running: running, access: access, account: account,
-            sources: ProcessAccountSources(access: access, migrations: .empty))
+            sources: ProcessAccountSources(access: access, migrations: .empty), syncs: syncs)
     }
 
     /// A grant of Read on Alice's account with the room filter `rooms`.
@@ -277,11 +279,11 @@ struct SourcesWorld {
             rooms: rooms)
     }
 
-    /// Answers the runtime's next `/sync` with `body` and waits until the host is quiescent again.
+    /// Answers the runtime's `/sync` after the ones answered with `body`, requiring that it arrived and that the answer
+    /// reached it, and waits until the host is quiescent again.
     func sync(_ body: JSONValue) async throws {
         let quiescence = try #require(host.environment.quiescence)
-        _ = await host.server.awaitRequest(.sync)
-        _ = host.server.answer(.sync, with: .ok(body))
+        try await syncs.answerNext(with: body)
         try await quiescence.settle(untilExchanges: nil)
     }
 
