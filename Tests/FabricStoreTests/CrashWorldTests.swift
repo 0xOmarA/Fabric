@@ -168,10 +168,62 @@ struct CrashWorldTests {
         #expect(CrashWorld.current?.isAlive == nil)
     }
 
+    /// Once a run returned, its incarnation keeps nothing its end actions captured, even while a task it left parked for
+    /// good still carries its scope, whose halt handler holds the incarnation's life: what a simulated process's end
+    /// closes (its runtime, its registry) is never kept reachable through such a task (CR-W13-112).
+    @Test func anEndedIncarnationKeepsNothingItsEndActionsCapturedWhileATaskItLeftParkedLives() async throws {
+        // Arrange
+        let fixture = try StoreFixture.fresh()
+        let world = try CrashWorld(root: fixture.root.root)
+        let release = WakeSignal()
+        let witness = EndWitness()
+
+        // Act
+        let run = try await world.run { process in
+            let captured = EndCapture()
+            witness.watch(captured)
+            process.onEnd { withExtendedLifetime(captured) {} }
+            let since = release.generation
+            return Activity.untracked.root("test.parkedForGood") { await release.wait(since: since) }
+        }
+        let parked = run.outcome.get()
+        let keptAfterTheRun = witness.isAlive
+        release.notify()
+        await parked.value
+
+        // Assert
+        #expect(keptAfterTheRun == false)
+    }
+
     /// The answer of `work`, run on a thread of its own (which a task-local value does not follow).
     private static func onThreadOfItsOwn(_ work: @escaping @Sendable () -> Bool?) async -> Bool? {
         await withCheckedContinuation { (continuation: CheckedContinuation<Bool?, Never>) in
             Thread { continuation.resume(returning: work()) }.start()
         }
     }
+}
+
+/// What an end action captures, standing for a simulated process's runtime and stores.
+private final class EndCapture: Sendable {}
+
+/// Holds an `EndCapture` weakly, to tell whether anything still keeps it.
+private final class EndWitness: Sendable {
+    /// The capture, held weakly.
+    private let reference = Mutex(WeakCapture())
+
+    /// Watches `capture` without keeping it.
+    func watch(_ capture: EndCapture) {
+        reference.withLock { $0.capture = capture }
+    }
+
+    /// Whether something still keeps the capture.
+    var isAlive: Bool {
+        reference.withLock { $0.capture != nil }
+    }
+}
+
+/// A weak reference to an `EndCapture`.
+private struct WeakCapture {
+    /// The capture, while something keeps it.
+    weak var capture: EndCapture?
 }

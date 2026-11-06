@@ -453,4 +453,73 @@ struct MediaRepositoryTests {
             #expect(try await harness.cache.bytes(in: .avatars) == 0)
         }
     }
+
+    /// Once the logout wipe moved the account's cache directory away, a sent image the repository would import from its
+    /// staged ciphertext and a plain resource it would download both fail as storage `io`: nothing is requested or
+    /// imported, and the cache directory is never made again, whether the cache's index was still closed or already open
+    /// when the wipe ran (backbone 3.1, ES 1.5.3).
+    @Test(arguments: [IndexAtWipe.closed, .open])
+    func noFetchMakesTheCacheDirectoryAgainAfterTheWipeMovedIt(index: IndexAtWipe) async throws {
+        try await RepositoryHarness.with { harness in
+            // Arrange
+            let cacheDirectory = harness.root.appending(path: "cache", directoryHint: .isDirectory)
+            var expectedRequests: [String] = []
+            if case .open = index {
+                harness.transfers.answer(RepositoryHarness.downloadPath("before"), with: .bytes(Data("before".utf8)))
+                let before = await harness.repository.subscribe(
+                    MediaRequest(
+                        key: try MediaResourceKey(source: .plain(try RepositoryHarness.uri("before")), variant: .original), role: .content,
+                        target: .file, priority: .visible, demand: .automatic),
+                    for: MediaConsumer())
+                _ = await firstState(of: before, where: isSettled)
+                expectedRequests = [RepositoryHarness.downloadPath("before")]
+            }
+            let tombstone = harness.root.appending(path: ".wipe-cache", directoryHint: .isDirectory)
+            try FileManager.default.moveItem(at: cacheDirectory, to: tombstone)
+            try FileManager.default.removeItem(at: tombstone)
+            let fixture = try encryptAttachment(ImageFixtures.png(width: 20, height: 10))
+            let stagedURL = harness.root.appending(path: "staged.bin", directoryHint: .notDirectory)
+            try fixture.ciphertext.write(to: stagedURL)
+            let sentURI = try RepositoryHarness.uri("sent")
+            harness.outgoing.stage(
+                StagedCiphertext(file: StagedFile(url: stagedURL, byteCount: UInt64(fixture.ciphertext.count)), encryption: fixture.encryption),
+                for: sentURI)
+            harness.transfers.answer(RepositoryHarness.downloadPath("plain"), with: .bytes(Data("plain".utf8)))
+            let sent = MediaRequest(
+                key: try MediaResourceKey(source: .encrypted(EncryptedFileRef(uri: sentURI, encryption: fixture.encryption)), variant: .original),
+                role: .content, target: .file, priority: .visible, demand: .automatic)
+            let plain = MediaRequest(
+                key: try MediaResourceKey(source: .plain(try RepositoryHarness.uri("plain")), variant: .original), role: .content,
+                target: .file, priority: .visible, demand: .automatic)
+
+            // Act
+            let sentState = await firstState(of: await harness.repository.subscribe(sent, for: MediaConsumer()), where: isSettled)
+            let plainState = await firstState(of: await harness.repository.subscribe(plain, for: MediaConsumer()), where: isSettled)
+
+            // Assert
+            guard case .failed(.storage(.io), _) = sentState, case .failed(.storage(.io), _) = plainState else {
+                Issue.record("expected storage failures, got \(String(describing: sentState)) and \(String(describing: plainState))")
+                return
+            }
+            #expect(harness.transfers.requests == expectedRequests)
+            #expect(harness.outgoing.imported.isEmpty)
+            #expect(!FileManager.default.fileExists(atPath: cacheDirectory.path(percentEncoded: false)))
+        }
+    }
+}
+
+/// Whether the media cache had opened its index when the logout wipe moved the account's cache directory away.
+enum IndexAtWipe: Sendable, CustomTestStringConvertible {
+    /// The cache had not been used yet.
+    case closed
+    /// A resource had been cached, so the index is open on the moved file.
+    case open
+
+    /// The case's name in the test report.
+    var testDescription: String {
+        switch self {
+        case .closed: "closed"
+        case .open: "open"
+        }
+    }
 }
