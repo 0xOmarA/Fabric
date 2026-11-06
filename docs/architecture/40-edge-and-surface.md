@@ -4161,33 +4161,38 @@ or memory-only UI (C81).
 ### 1.10 Performance budgets and the benchmark harness
 
 Release builds on this machine (backbone 0.3 environment). Budgets may only be
-tightened (backbone 9.1). Each row is protected by a counted test in the ui,
-integration or unit suite (backbone Law 22, owner decision 18); the scenario
-column names the release-report measurement, which never fails a run or holds a
-package's Done (CR-W13-26). ES-B18 and ES-B19 are the owner's sliding-sync
-trigger (attack R3-PERFORMANCE-05).
+tightened (backbone 9.1). Each row is a product target protected by a counted
+test in the ui, integration, unit or calls suite (backbone Law 22, owner
+decision 18, docs/TESTING.md rule 4): requests and decryptions before the first
+paint, store reads, rows read, layout passes and row views per frame, frame
+applications, held bytes, cache entries, timer firings. "Protected by" names
+that count; a count another run-17 package still owes names the package until
+its test lands (CR-W13-99). The scenario column names the release-report
+measurement, which never fails a run or holds a package's Done (CR-W13-26). A
+row marked *report only* says why no count bounds it further. ES-B18 and
+ES-B19 are the owner's sliding-sync trigger (attack R3-PERFORMANCE-05).
 
-| ID | Metric | Budget | Scenario |
-|----|--------|--------|----------|
-| ES-B1 | Cold launch to first frame, 2,000 cached rooms, network blocked | p50 250 ms, p95 350 ms; zero requests and zero decryptions before the paint | `app.coldLaunch` |
-| ES-B2 | Room switch, warm room | p95 16 ms from click to first timeline frame | `app.roomSwitchWarm` |
-| ES-B3 | Room switch, cold room with 100,000 events | p95 60 ms | `app.roomSwitchCold` |
-| ES-B4 | Scrolling 10,000 mixed messages at 120 Hz | frame time p99 under 8.3 ms, none over 16.7 ms; main-thread work per frame p99 under 4 ms | `app.scroll10k` |
-| ES-B5 | Typing at 30 keys/s in a room with 10,000 members while 50 events/s arrive elsewhere | main-thread time per keystroke p99 under 8 ms; no store, crypto or network signpost interval starts on the main thread | `app.typing` |
-| ES-B6 | Send to echo visible | p95 16 ms (backbone) | `app.sendEcho` |
-| ES-B7 | HTML to `RichDocument` | p50 20 µs typical; 64 KiB worst case under 5 ms | `richtext.parse` |
-| ES-B8 | Measuring a typical message at 600 pt; the same with two typeset formulas (W12.6) | p50 60 µs | `layout.measure`, `layout.measure.maths` |
-| ES-B9 | 4000 × 3000 JPEG decoded to 400 px | under 15 ms | `media.decode` |
-| ES-B10 | Coordinator overhead per request (admission, classification; fake transport) | p99 under 50 µs | `net.coordinator` |
-| ES-B11 | App idle CPU with 1,000 rooms, receipts and typing streaming into another room: window frontmost and static / occluded / minimised | under 2% / 0.5% / 0.5%; no Core Animation animation on a layer outside the visible bounds | `app.idleCPU` |
-| ES-B12 | Requests in 10 idle minutes (counting proxy) | owner: long polls (at most 21 with 30 s polls) and scheduled token refreshes (one per half token lifetime: none in the scenario, whose tokens outlive the window; 4 per 10 minutes with 5-minute OAuth tokens), nothing else; non-owner: none | `idleProcessesMakeOnlyLongPolls` (2.1) |
-| ES-B13 | App memory, 1,000 rooms, 100,000 cached events, one room open, idle | physical footprint under 200 MB, decoded images extra within their cap | `app.memory` |
-| ES-B14 | Scrolling 2,000 voice messages and 2,000 12 MP photos top to bottom and back | peak footprint under 400 MB; downloads only within visible ± 2 screens; footprint back within 10% of the start | `app.mediaScroll` |
-| ES-B15 | Upload and download of an encrypted file of any size | what the transfer pipeline holds does not follow the file's size (MEM-05), as counts (CR-W13-85): the cipher's held bytes (`crypto.attachmentChunks`) peak at two 1 MiB chunks when a 4 MiB and a 64 MiB file are staged and opened; every read is the next chunk and every chunk is on disk before the next is read; the upload body is the staged file and a download goes to its file as it arrives, holding one delivery; the keystream at offsets past 2^31 and 2^32 is the counter block of that offset, and sparse files of 4,000,000,001 and 2^32 + 17 bytes are planned and read at their offsets; decrypted file equals the source | `TransferStreamingTests` (FabricMediaTests), `AttachmentStreamingAccountingTests`, `AttachmentKeystreamLargeOffsetTests` (FabricCryptoTests), `ResponseCollectorHoldingTests` (FabricNetTests); the footprint and time of a 4 GB transfer are report figures (`MediaTransferReportTests`) |
-| ES-B16 | Catch-up of 300 updated rooms | one UI application per frame; no main-thread interval over 50 ms | BB-A8 |
-| ES-B17 | Call setup, Fabric to aiortc on loopback, no TURN | invite sent to first remote frame p95 under 1.5 s | `call.setup` in `CallSetupReportTests` (FabricCallMediaTests, report); gated by `CallSetupSignallingTests` (FabricVoIPTests): no timer and no TURN request on the setup path (CR-W13-26) |
-| ES-B18 (reporting) | First sign-in to a large account: seeded tuwunel (`seeded(.largeAccount)`, 1.13.1: 3,000 rooms, 200 encrypted rooms of 300 members), loopback | first 60 rooms rendered p95 under 10 s after the token arrives; store `initialized` under 120 s; no main-thread interval over 50 ms | `app.firstSyncLargeAccount` (gui) |
-| ES-B19 (reporting) | Wake to live on the same account after 48 h asleep (20,000 events in 1,500 rooms arrived meanwhile), agent role owning | a message nio sends 30 s after wake is notified p95 within 30 s of being sent; a call invite sent then rings with at least 20 s of its 60 s lifetime left | `system.wakeToLiveLargeAccount.*` in `WakeToLiveReportTests` (FabricSystemTests, report) |
+| ID | Metric | Budget (reported target) | Protected by (gating count) | Scenario (report) |
+|----|--------|--------------------------|-----------------------------|-------------------|
+| ES-B1 | Cold launch to first frame, 2,000 cached rooms, network blocked | p50 250 ms, p95 350 ms; zero requests and zero decryptions before the paint | Zero requests and zero decrypt calls before the first frame (`LaunchPathTests/firstFrameMakesZeroRequestsAndZeroDecryptCalls`, FabricAppRoleTests); the first page's steps equal at 100, 1,000 and 10,000 rooms (`RoomListVolumeTests/firstPageStepsAreEqualAtOneHundredOneThousandAndTenThousandRooms`); zero Megolm decryptions on a relaunch (`DecryptionCountTests/relaunchOverDecryptedEventsMakesZeroMegolmDecryptions`); the launch's statement list owed by run-17 P-LATENCY-UI | `app.coldLaunch` |
+| ES-B2 | Room switch, warm room | p95 16 ms from click to first timeline frame | Zero store reads and one frame (owed by run-17 P-LATENCY-UI: `LayoutWorkMeter`) | `app.roomSwitchWarm` |
+| ES-B3 | Room switch, cold room with 100,000 events | p95 60 ms | One window query of at most 100 rows and one frame (owed by run-17 P-LATENCY-UI); the window statements never scan a large table (`StatementPlanTests/hotStatementsNeverScanLargeTables`) | `app.roomSwitchCold` |
+| ES-B4 | Scrolling 10,000 mixed messages at 120 Hz | frame time p99 under 8.3 ms, none over 16.7 ms; main-thread work per frame p99 under 4 ms | Layout passes and row views per frame at most the visible rows plus overscan (owed by run-17 P-LATENCY-UI: `LayoutWorkMeter`); a client that keeps asking is bounded per frame (`FrameSchedulerTests/clientThatKeepsAskingIsBoundedPerFrame`) | `app.scroll10k` |
+| ES-B5 | Typing at 30 keys/s in a room with 10,000 members while 50 events/s arrive elsewhere | main-thread time per keystroke p99 under 8 ms; no store, crypto or network signpost interval starts on the main thread | Mentions against 10,000 members are asked off the main thread (`ComposerVolumeTests/mentionsAgainstTenThousandMembersAreAskedOffTheMainThread`); per-keystroke counts owed by run-17 P-LATENCY-UI | `app.typing` |
+| ES-B6 | Send to echo visible | p95 16 ms (backbone) | The echo is published while the submission's commit is held, with zero syncs of the TestVFS ledger before it (owed by run-17 P-LATENCY-UI, BB-A23) | `app.sendEcho` |
+| ES-B7 | HTML to `RichDocument` | p50 20 µs typical; 64 KiB worst case under 5 ms | *Report only*: one pass of the parser over the input, a constant cost per byte that no count of Fabric's bounds further | `richtext.parse` |
+| ES-B8 | Measuring a typical message at 600 pt; the same with two typeset formulas (W12.6) | p50 60 µs | *Report only*: Core Text's typesetting, a platform cost per message; how often Fabric measures is ES-B4's count | `layout.measure`, `layout.measure.maths` |
+| ES-B9 | 4000 × 3000 JPEG decoded to 400 px | under 15 ms | *Report only*: ImageIO's decode, a platform cost per image | `media.decode` |
+| ES-B10 | Coordinator overhead per request (admission, classification; fake transport) | p99 under 50 µs | *Report only* for the time (a constant per request); what the coordinator holds is counted (`CoordinatorCensusTests`) | `net.coordinator` |
+| ES-B11 | App idle CPU with 1,000 rooms, receipts and typing streaming into another room: window frontmost and static / occluded / minimised | under 2% / 0.5% / 0.5%; no Core Animation animation on a layer outside the visible bounds | A refresh with nothing waiting runs no frame and a source with nothing asked pauses (`FrameSchedulerTests/refreshWithNothingWaitingRunsNoFrame`, `FrameSchedulerTests/repeatedRequestsRunTheClientOnceThenTheSourcePauses`); the CPU share is a report | `app.idleCPU` |
+| ES-B12 | Requests in 10 idle minutes | owner: long polls (at most 21 with 30 s polls) and scheduled token refreshes (one per half token lifetime: none in the scenario, whose tokens outlive the window; 4 per 10 minutes with 5-minute OAuth tokens), nothing else; non-owner: none | Exact request counts on the manual clock: two idle hours against an answering server are exactly one long poll per 30 s (`HostRigTests/twoIdleHoursAgainstAnAnsweringServerAreExactlyOneLongPollPerThirtySeconds`); 20 periods with max in flight 1, non-owner 0 and exact refreshes owed by run-17 S-IDLE-RESIDUE (`idleRequestsAreExactlyOneLongPollPerPeriod`, planned) | none (the counts are the measurement) |
+| ES-B13 | App memory, 1,000 rooms, 100,000 cached events, one room open, idle | physical footprint under 200 MB, decoded images extra within their cap | The idle list holds its first page and the timeline one page, equally for accounts of 62 and 186 rooms (`TimelineIdleHoldingTests/idleListAndTimelineHoldOnePageEachForAnAccountThreeTimesLarger`, CR-W13-85) | `app.memory` |
+| ES-B14 | Scrolling 2,000 voice messages and 2,000 12 MP photos top to bottom and back | peak footprint under 400 MB; downloads only within visible ± 2 screens; footprint back within 10% of the start | Media interest follows the rows in the table while scrolling (`InlineImageTests/inlineImageInterestFollowsTheRowsInTheTableWhileScrolling`); cache entries and bytes at their caps (1.5.3); the footprint is a report | `app.mediaScroll` |
+| ES-B15 | Upload and download of an encrypted file of any size | what the transfer pipeline holds does not follow the file's size (MEM-05) | As counts (CR-W13-85): the cipher's held bytes (`crypto.attachmentChunks`) peak at two 1 MiB chunks when a 4 MiB and a 64 MiB file are staged and opened; every read is the next chunk and every chunk is on disk before the next is read; the upload body is the staged file and a download goes to its file as it arrives, holding one delivery; the keystream at offsets past 2^31 and 2^32 is the counter block of that offset, and sparse files of 4,000,000,001 and 2^32 + 17 bytes are planned and read at their offsets; decrypted file equals the source (`TransferStreamingTests` (FabricMediaTests), `AttachmentStreamingAccountingTests`, `AttachmentKeystreamLargeOffsetTests` (FabricCryptoTests), `ResponseCollectorHoldingTests` (FabricNetTests)) | the footprint and time of a 4 GB transfer (`MediaTransferReportTests`) |
+| ES-B16 | Catch-up of 300 updated rooms | one UI application per frame; no main-thread interval over 50 ms | The first frame shows exactly one page of rooms from one read (`CatchUpRoomListTests/firstFrameShowsExactlyOnePageOfRoomsFromOneRead`); per-frame application counts owed by run-17 P-LATENCY-UI | BB-A8 |
+| ES-B17 | Call setup, Fabric to aiortc on loopback, no TURN | invite sent to first remote frame p95 under 1.5 s | No timer and no TURN request on the setup path (`CallSetupSignallingTests/callSetupSignallingHasNoTimerAndNoTurnRequest`, FabricVoIPTests, CR-W13-26) | `call.setup` in `CallSetupReportTests` (FabricCallMediaTests) |
+| ES-B18 (reporting) | First sign-in to a large account: seeded tuwunel (`seeded(.largeAccount)`, 1.13.1: 3,000 rooms, 200 encrypted rooms of 300 members), loopback | first 60 rooms rendered p95 under 10 s after the token arrives; store `initialized` under 120 s; no main-thread interval over 50 ms | The main-thread clause is ES-B16's count; no other clause gates (the owner's sliding-sync evidence) | `app.firstSyncLargeAccount` (gui) |
+| ES-B19 (reporting) | Wake to live on the same account after 48 h asleep (20,000 events in 1,500 rooms arrived meanwhile), agent role owning | a message nio sends 30 s after wake is notified p95 within 30 s of being sent; a call invite sent then rings with at least 20 s of its 60 s lifetime left | none (the owner's sliding-sync evidence, never gated) | `system.wakeToLiveLargeAccount.*` in `WakeToLiveReportTests` (FabricSystemTests) |
 
 Harness:
 
@@ -4218,9 +4223,12 @@ Harness:
   DIR` joins the figures the `*ReportTests` suites wrote (`ReportRun`, figure
   format 3) (CR-W13-26). `app.*` scenarios need the logged-in GUI session and
   run in `AppGuiReportTests` (`gui --opt-in`).
-- Always-on guards in every test: the backbone's main run-loop observer (an
-  interval over 100 ms fails the test; over 16 ms emits a `ui.mainThreadStall`
-  signpost event) and, in system tests, the fault proxy's request counters.
+- Always-on guards: the fault proxy's and `MemoryHomeserver`'s request
+  counters in system tests and SQLite step counters in store tests. The
+  backbone's main run-loop observer emits a `ui.mainThreadStall` signpost
+  event over 16 ms; its failing a test over 100 ms is a wall-clock check that
+  run-17 P-LATENCY-UI replaces with per-frame counts (owed), after which a
+  stall is a signpost only, never a test assertion.
 
 The bundle's `app.*` scenarios (W12.1, CR-W12-6) run on roots the `gui`
 suite seeds through DC's writers (`SeedPlan`: rooms in list order, their
@@ -4235,7 +4243,7 @@ counts a keystroke's insertion plus the refreshes until the next key, with the
 "50 events/s elsewhere" load made of 50 sends a second recorded in the second
 room (store commits, echo and list updates the window applies; an offline
 bench root receives no sync traffic), and its signpost clause stays with the
-in-process Budget suite's stall detector; ES-B11 reads the kernel's process
+in-process stall detector (a report; P-LATENCY-UI's per-keystroke counts gate); ES-B11 reads the kernel's process
 CPU clock per phase (frontmost and static, covered by an opaque window,
 minimised), cross-checked against `ps -o time=` around the run, without the
 receipt and typing stream (no sync traffic offline) and without the Core
@@ -4723,7 +4731,9 @@ more (`ReservedServerSlots`, `SlotReservation`, `HarnessPool.withEverySlot`
 and `FABRIC_MAX_SERVERS` are gone, CR-W13-86): the integration scenario
 fixtures run on tenants of the farm's servers (`ScenarioServer`, below), so a
 test's server costs its registrations and never a wait for another test's
-server. A shared wait a scenario makes is still taken outside the limit: the
+server. A shared wait a scenario makes is still taken outside the limit (until
+run-17 I-SYNC-ENGINE deletes `EngineTestGate`, its crash tests then arming
+per task through `CrashScope`, docs/TESTING.md rule 5): the
 integration suite's engine gate (crash tests arm process-wide crash points and
 hold it exclusively for minutes, every other sync-engine scenario holds it
 shared) is taken by the `.engineGate(mode)` trait, and `EngineFixture.with`
@@ -5484,11 +5494,41 @@ through the Accessibility API:
 | Unsafe | `AXUIElementCopyAttributeValue`, `AXUIElementCopyActionNames`, `AXUIElementCopyAttributeNames` and `AXUIElementCopyElementAtPosition` return through out-pointers, so their calls and the narrowing of a `CFTypeRef` to `AXUIElement` live in one island file, `Sources/FabricTestDriver/Accessibility/AccessibilityCalls.swift` (backbone 1.6, CR-W0-10). |
 
 
-#### 1.13.8 Rigs: `ProcessRig` and the timeline
+#### 1.13.8 Rigs: `HostRig`, `ProcessRig` and the timeline
 
 The system suites run hosts in process on `HostRig` (docs/TESTING.md 2
 "Processes") and, only for what a process boundary shows, as real `FabricHost`
-processes on `ProcessRig` (`Tests/FabricSystemTests/Rig/Support`). A
+processes on `ProcessRig` (`Tests/FabricSystemTests/Rig/Support`).
+
+`HostRig` (CR-W13-97, CR-W13-104, CR-W13-107) composes several production hosts
+(`launch(.app)`, `launch(.agent)`) on one root in the test process. Its server
+is a `MemoryHomeserver` on a manual clock of its own with `ServerModel`'s
+stateful routes, and its counterparts are `InProcessPeer`s; it starts no
+tuwunel and no proxy and opens no socket, so every member's request goes
+through the one `RigWire` and is a tracked wait of the member that sent it.
+Each member has a stand-in pid, the rig's signal bus, the rig's holder probe
+(the app's), manual clocks of its own (`--clock manual`) and a crash scope
+bound to the rig's root; members share the root's files and their role locks
+exclude each other as processes' do. A member can be paused at a crash point
+and abandoned (`RigHost.abandon()`: a simulated kill, every later point fails
+and its locks are released at that instant). `RigTime` moves the members'
+clocks and the server's as one discrete-event timeline: `advance(by:)` moves
+every clock to the earliest deadline among them, wakes that one sleeper,
+settles everything and repeats (the server first on a tie, then members in
+launch order; `.reverse` the other way); `sleepMachine(for:)` moves the
+members' continuous clocks while the server runs on; a paused member's
+wakeups are held until it resumes. `settle()` returns once every member and
+the server are quiescent at one moment. The rig checks itself: once a settle
+or an advance returned, nothing may happen until the next stimulus the rig
+sees (its own entry points, and every answer, update or peer request the
+server reports through `observeStimuli` before it acts); a request on the
+wire, a crash point reached or a task that ran before one is a
+`RigSettleViolation`, and from then on every settle, advance and the teardown
+fail with `RigFailure.activityAfterSettle`, since it shows a wait the
+activity does not track, never a reason to settle again (`HostRigTests`,
+`RigTimeTests`).
+
+A
 `ProcessRig` takes a `ServerFarm` tenant of the test's configuration and runs
 at most three hosts, each with `--clock manual --signals relay`, the rig's
 shared epoch (`--clock-epoch`: the epoch plus the rig's time at the host's
@@ -5535,6 +5575,35 @@ from spawn to `ready` and from `ready` to the first `owning` event a wait
 returned (`Stopwatch`), and the timeline's settles, rounds, transits, steps,
 lone advances and relayed signals, never gating. The system suite takes no
 `.reservedServerSlots` trait (CR-W13-109).
+
+The settle protocol in one line: a `ProcessRig` is settled when each host's
+`exchangesInFlight` equals the requests its listener holds open and parked on
+the virtual clock and nothing moved across a round. A response tuwunel
+delivers is a stimulus like a test's action: the timeline consumes it before
+any clock moves, so no deadline fires while a real answer is on its way.
+
+#### 1.13.9 Interface tests
+
+Interface tests (FabricUITests, FabricAppRoleTests; docs/TESTING.md 2 "UI",
+CR-W13-41) run in process with no run loop of their own and no WindowServer
+dependence:
+
+- Windows are created with `defer: true` and never ordered front. Panels,
+  popups and sheets take `SurfacePresentation.offscreen(SurfaceRecorder)`,
+  which records each show, hide and sheet; a test reads the recorder, never a
+  window's `isVisible`, `NSApp.windows` or `NSPasteboard.general` (1.13.5).
+- Layout is explicit (`layoutSubtreeIfNeeded`), and frames come from a
+  hand-driven `FrameSource`, so frames are counted rather than timed
+  (`FrameSchedulerTests`).
+- Time is one `ManualTimeSource`; the wire is a held transport or
+  `MemoryHomeserver`, whose requests park until the test answers; models
+  expose settle hooks (1.13.5), so a test asserts once the model settled.
+- Renders use an explicit pixel size, scale 2 and sRGB, independent of the
+  attached displays (`GalleryRenderer`), and write files only when
+  `FABRIC_DESIGN_RENDERS` is set.
+- Each test meets docs/TESTING.md rule 6's target for its class, measured
+  only by `scripts/test.sh cost`. Lint L26 (owed by run-17
+  L-RULES-BOUNDARIES) refuses window-server calls in UI and app-role tests.
 
 ---
 
