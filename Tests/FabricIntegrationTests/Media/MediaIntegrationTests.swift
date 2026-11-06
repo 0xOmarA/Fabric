@@ -21,7 +21,7 @@ struct MediaIntegrationTests {
     /// does for those endpoints only with a valid token, and the proxy sees no request under the legacy
     /// `/_matrix/media/` prefix. nio's attachment decrypts and hash-verifies to exactly the bytes nio
     /// encrypted.
-    @Test(.timeLimit(.minutes(2)))
+    @Test
     func everyMediaSurfaceUsesAuthenticatedEndpoints() async throws {
         try await MediaFixture.with(configuration: ServerConfiguration(previews: .localFixtures)) { media in
             // Arrange
@@ -99,7 +99,7 @@ struct MediaIntegrationTests {
     /// C61: an attachment whose served ciphertext differs by one byte from what nio hashed shows "file is
     /// corrupted" (`hashMismatch`, retried only on user action), leaves nothing in the cache, and no plaintext
     /// is written anywhere, while an intact nio upload opens.
-    @Test(.timeLimit(.minutes(2)))
+    @Test
     func corruptedAttachmentShowsHashMismatch() async throws {
         try await MediaFixture.with { media in
             // Arrange
@@ -129,7 +129,7 @@ struct MediaIntegrationTests {
     /// C79: with the media cache on a full 64 MB volume, a 4 MiB attachment (larger than what APFS keeps in
     /// reserve) shows the storage placeholder (`storage(.full)`, retried later), the store file on the same
     /// volume keeps every byte, and once space is freed the retry loads the file.
-    @Test(.timeLimit(.minutes(2)))
+    @Test
     func mediaCacheOnFullDiskShowsPlaceholderAndLeavesStoreIntact() async throws {
         let volumeRoot = try TestScratch.newFolder(named: "disk")
         let disk = try DiskImage.create(in: volumeRoot)
@@ -177,7 +177,7 @@ struct MediaIntegrationTests {
 
     /// MEDIA-08: messages in an encrypted room and in a room of unknown encryption make no `preview_url`
     /// request, whatever links they hold; the same links in an unencrypted room make exactly one.
-    @Test(.timeLimit(.minutes(2)))
+    @Test
     func encryptedRoomMakesNoPreviewRequests() async throws {
         try await MediaFixture.with(configuration: ServerConfiguration(previews: .localFixtures)) { media in
             // Arrange

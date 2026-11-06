@@ -63,7 +63,9 @@ struct PaginationFixture {
         let writer = try FencedWriter(
             store: schema.store, lease: lease, registry: try ProjectionRegistry(projections), sealing: schema.keys, feed: feed)
         let readers = try schema.readers()
-        let server = ScriptedHomeserver(room)
+        let clock = ManualTimeSource()
+        let time = clock.timeSource
+        let server = ScriptedHomeserver(room, time: time)
         let settlement = FetchedEventSettlement(account: me, payloads: payloads)
         let steps = StateSnapshotSteps(
             sender: server, account: schema.store.account, readers: readers, paths: schema.store.paths, ingest: RoomStateIngest(account: me),
@@ -73,8 +75,6 @@ struct PaginationFixture {
         try kinds.register(repair)
         try kinds.register(RefreshRoomStateKind(steps: steps))
         let anomalies = RoomAnomalies(kinds: kinds)
-        let clock = ManualTimeSource()
-        let time = clock.timeSource
         let exchange = PageExchange(
             sender: server, account: schema.store.account, writer: writer, settlement: settlement, anomalies: anomalies, time: time)
         let work = FakeGapWork()

@@ -3,6 +3,7 @@ import FabricNotify
 import FabricStore
 import FabricSync
 import FabricTestHarness
+import FabricTestTime
 import FabricWork
 import Foundation
 
@@ -14,34 +15,55 @@ extension LedgerHistoryFixture {
         let job = NotifyWorkJob(kinds: kinds)
         while case .chunk(let plan) = try await read({ snapshot throws(StoreFailure) in try job.prepareChunk(snapshot) }) {
             let output = try await job.compute(plan)
-            _ = try await writer.write(.job(NotifyWorkJob.name, .random()), context: CommitContext(attention: .none, now: .now, receivedAt: .now)) {
+            let now = net.clocks.timeSource.continuousNow
+            _ = try await writer.write(.job(NotifyWorkJob.name, .random()), context: CommitContext(attention: .none, now: now, receivedAt: now)) {
                 txn throws(StoreFailure) in try job.commit(output, in: &txn)
             }.value
         }
     }
 
-    /// An intent engine over the fixture's kinds, running until stopped.
+    /// An intent engine over the fixture's kinds on the coordinator's test clock, running until stopped.
     func startIntents() -> RunningIntents {
-        let engine = IntentEngine(writer: writer, readers: readers, feed: feed, kinds: kinds, conditions: AlwaysOnline(), time: .system, jitter: .none)
+        let engine = IntentEngine(
+            writer: writer, readers: readers, feed: feed, kinds: kinds, conditions: AlwaysOnline(), time: net.clocks.timeSource, jitter: .none)
         return RunningIntents(engine: engine, task: Task { try await engine.run() })
     }
 
-    /// Drains `NotifyWorkJob` and runs the intent engine until no gap work and no live gap fill is left.
-    func settleGapFills(timeout: Duration = .seconds(90)) async throws {
-        try await runWorkJob()
+    /// Drains `NotifyWorkJob` and runs the intent engine until a drain leaves no live gap fill: each round drains the
+    /// job, which gives every marked gap its fill, then awaits the outcome of every live fill as a pending wait (it ends
+    /// when the fill settles, never after a time), so a fill that never settles is a hang the runner's watchdog names.
+    /// Gap work still left after the last round has no fill that could end it; the tests assert there is none.
+    func settleGapFills() async throws {
         let running = startIntents()
         do {
-            try await eventually("every notification gap fill settles", timeout: timeout) {
+            while true {
                 try await runWorkJob()
-                let work = try await gapWork()
-                let live = try await liveGapFills()
-                return work.isEmpty && live.isEmpty
+                let fills = try await liveGapFillIDs()
+                if fills.isEmpty {
+                    break
+                }
+                for fill in fills {
+                    _ = await PendingWaits.shared.awaiting("the notification gap fill \(fill) to settle") { await running.outcome(of: fill) }
+                }
             }
         } catch {
             await running.stop()
             throw error
         }
         await running.stop()
+    }
+
+    /// The IDs of the live `sync.notificationGapFill` intents.
+    func liveGapFillIDs() async throws -> [IntentID] {
+        try await read { snapshot throws(StoreFailure) in
+            try snapshot.query(LiveIntentIDsOfKind.live, NotificationGapFillKind.id.rawValue).map { bytes throws(StoreFailure) in
+                do {
+                    return try IntentID(bytes: bytes)
+                } catch {
+                    throw .corruptRow(RowLocation(module: WorkModule.id, column: "intent_id", defect: .outOfRange))
+                }
+            }
+        }
     }
 
     /// The live `sync.notificationGapFill` intents.
@@ -121,6 +143,22 @@ struct RunningIntents: Sendable {
         task.cancel()
         _ = await task.result
     }
+}
+
+/// The IDs of the live intents of one kind.
+enum LiveIntentIDsOfKind: StoreQuery {
+    /// Pending or awaiting observation, as `LiveIntentsOfKind.live` counts them.
+    case live
+
+    /// The kind.
+    typealias Bindings = String
+    /// The intent ID.
+    typealias Row = [UInt8]
+
+    /// The SQL.
+    var sql: StaticString { "SELECT intent_id FROM intent WHERE kind = ?1 AND state IN (1, 2) ORDER BY created_commit, intent_id" }
+    /// `work`.
+    var module: SchemaModuleID { WorkModule.id }
 }
 
 /// Reads a room's numeric ID.

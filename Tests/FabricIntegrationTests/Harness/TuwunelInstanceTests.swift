@@ -88,22 +88,29 @@ struct TuwunelInstanceTests {
         }
     }
 
-    /// A third caller of a two-slot pool waits until a slot is released: the pool counts it as waiting (the
-    /// observable state, no pause of a guessed length) and it holds no slot until the first is released.
-    @Test func poolWaitsForAReleasedSlotWhenAllAreHeld() async throws {
+    /// A third caller of a two-slot pool waits until a slot is released: the pool counts it as waiting before it holds
+    /// a slot, and it holds none until the first is released. The test races the pool's count of waiting callers
+    /// reaching one against the third caller's `acquire()` returning, so a pool that grants a slot beyond its capacity
+    /// loses the race at once instead of the test polling or pausing.
+    @Test func poolWaitsForAReleasedSlotWhenAllAreHeld() async {
         // Arrange
         let pool = HarnessPool(capacity: 2, environment: .current)
         let first = await pool.acquire()
         let second = await pool.acquire()
         let thirdHasSlot = Flag()
+        let thirdAcquired = AsyncStream<Void>.makeStream()
 
         // Act
         async let third: Void = {
             let slot = await pool.acquire()
             thirdHasSlot.raise()
+            thirdAcquired.continuation.yield()
+            thirdAcquired.continuation.finish()
             await slot.release()
         }()
-        try await eventually("the third caller waits") { await pool.waitingCallers == 1 }
+        let winner = await PendingWaits.shared.awaiting("the third caller to wait for a slot") {
+            await Self.firstOf(pool: pool, thirdAcquired: thirdAcquired.stream)
+        }
         let heldWhileWaiting = await pool.heldSlots
         let acquiredWhileFull = thirdHasSlot.isRaised
         await first.release()
@@ -111,10 +118,41 @@ struct TuwunelInstanceTests {
         await second.release()
 
         // Assert
+        #expect(winner == .thirdWaits)
         #expect(heldWhileWaiting == 2)
         #expect(acquiredWhileFull == false)
         #expect(thirdHasSlot.isRaised)
         #expect(await pool.heldSlots == 0)
+    }
+
+    /// Which side of `firstOf(pool:thirdAcquired:)` came first.
+    private enum PoolRaceWinner: Sendable, Equatable {
+        /// The pool counted the third caller as waiting.
+        case thirdWaits
+        /// The third caller's `acquire()` returned.
+        case thirdAcquired
+    }
+
+    /// Whichever comes first: `pool` counting one waiting caller, or `thirdAcquired` delivering the third caller's
+    /// slot; the other side is cancelled, so the race ends either way. `nil` only when both sides end empty.
+    private static func firstOf(pool: HarnessPool, thirdAcquired: AsyncStream<Void>) async -> PoolRaceWinner? {
+        await withTaskGroup(of: PoolRaceWinner?.self) { group in
+            group.addTask {
+                switch await pool.untilWaiting(atLeast: 1) {
+                case .reached: .thirdWaits
+                case .cancelled: nil
+                }
+            }
+            group.addTask {
+                for await _ in thirdAcquired {
+                    return .thirdAcquired
+                }
+                return nil
+            }
+            let winner = await group.next() ?? nil
+            group.cancelAll()
+            return winner
+        }
     }
 
     /// A body that throws is reported as the body's own error, not as a failed start, so a test can tell its own

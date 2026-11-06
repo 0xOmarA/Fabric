@@ -324,10 +324,14 @@ struct SearchStore {
         await writer.release()
     }
 
+    /// The instant every commit of `context` is stamped with: one never-advanced manual clock's continuous reading,
+    /// never the system clock (docs/TESTING.md rule 2), as `CommitInstants` stamps the notify fixtures' commits. A test
+    /// that orders commits by instant names later ones with `commitInstant.advanced(by:)`.
+    static let commitInstant = ManualTimeSource().continuous.continuousInstant
+
     /// A commit context for tests.
     static var context: CommitContext {
-        let now = ContinuousClock.now
-        return CommitContext(attention: .none, now: now, receivedAt: now)
+        CommitContext(attention: .none, now: commitInstant, receivedAt: commitInstant)
     }
 
     /// A content version: SHA-256 of the stored bytes and the decryption bytes.
