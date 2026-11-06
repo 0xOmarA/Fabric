@@ -33,21 +33,22 @@ package struct BackupUploadJob: DeferredJob {
     package static let drainPolicy = DrainPolicy.anyOwner
     /// Level 4: background maintenance that yields to sync and sends (backbone 6.6).
     package static let priority = JobPriority.normal
-    /// Sessions per chunk (EI 1.27).
-    package static let sessionsPerChunk = 100
-
     /// This device.
     private let device: OwnDevice
     /// The request coordinator.
     private let sender: any RequestSender
     /// Creates the version read after a wrong-version answer.
     private let reads: BackupVersionReads
+    /// How many sessions one chunk uploads.
+    package let limits: BackupUploadLimits
 
-    /// A job uploading for `device` through `sender`; `creator`'s registry holds `ReadBackupVersionKind`.
-    package init(device: OwnDevice, sender: any RequestSender, creator: IntentCreator) {
+    /// A job uploading for `device` through `sender`, `limits.sessionsPerChunk` sessions per chunk; `creator`'s registry
+    /// holds `ReadBackupVersionKind`.
+    package init(device: OwnDevice, sender: any RequestSender, creator: IntentCreator, limits: BackupUploadLimits = .standard) {
         self.device = device
         self.sender = sender
         reads = BackupVersionReads(creator: creator)
+        self.limits = limits
     }
 
     /// The next chunk: a trust to rewrite, or the next sessions to upload.
@@ -64,7 +65,7 @@ package struct BackupUploadJob: DeferredJob {
             return .drained
         }
         var items: [BackupUploadItem] = []
-        for eligible in try BackupEligibility.next(limit: Self.sessionsPerChunk, generation: state.generation, in: snapshot) {
+        for eligible in try BackupEligibility.next(limit: limits.sessionsPerChunk, generation: state.generation, in: snapshot) {
             guard let id = CryptoSessionID(eligible.session), case .found(let stored) = try InboundMegolmStore.session(id.crypto, in: snapshot)
             else {
                 continue
@@ -241,5 +242,21 @@ enum BackupUploadVerdicts {
             return false
         }
         return try TrustGraph.deviceTrust(of: user, device: device, own: own, in: snapshot) == .verified
+    }
+}
+
+/// How many sessions one chunk of the backup upload sends and records (EI 1.27, C72): the request's body and the
+/// transaction recording it stay bounded however many sessions wait. Injectable so a test crosses chunk boundaries with
+/// a few sessions; production uses `standard`.
+package struct BackupUploadLimits: Sendable, Equatable {
+    /// Sessions per chunk.
+    package let sessionsPerChunk: Int
+
+    /// Production: 100 sessions per chunk.
+    package static let standard = BackupUploadLimits(sessionsPerChunk: 100)
+
+    /// Limits of `sessionsPerChunk`, raised to one when below, so every chunk makes progress.
+    package init(sessionsPerChunk: Int) {
+        self.sessionsPerChunk = max(sessionsPerChunk, 1)
     }
 }
