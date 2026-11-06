@@ -5238,7 +5238,12 @@ count (`peakInFlight(matching:)`) at once. Nothing is delivered and the entry
 stays parked, so the dead caller's task stays where it was, and whatever ends
 the entry later (an answer, which goes undelivered, a withdrawal or the
 shutdown) leaves the log as it is; a `HostRig` calls it at a member's death
-(`RigHost.sever()`, CR-W13-130). Answers carry the server clock's `Date` and
+(`RigHost.sever()`, CR-W13-130). `hold(_:where:)` parks every later request a
+pattern (and, when given, a predicate) names ahead of scripted answers and
+routes, with no long-poll timer and out of sight of routes, `answer` and
+`answerAlways`, until `release(_:)` lets each go on as if it arrived then
+(CR-W13-157): a test waits for the held request with `awaitRequest`, as it
+waits for a proxy hold. Answers carry the server clock's `Date` and
 the shaping a quirk case asks for (`unsigned.age`, omitted fields, lazy
 members). Components that take a `RequestSender` use
 `sender(time:)` with their own time source, which stamps their receipts (the

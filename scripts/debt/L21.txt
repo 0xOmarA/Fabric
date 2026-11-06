@@ -43,16 +43,6 @@ Tests/FabricIntegrationTests/Send/SendDurabilityTests.swift:offlineThreeSendsSur
 Tests/FabricIntegrationTests/Send/SendDurabilityTests.swift:sendResumesWithSameTransactionId  # I-SEND-DOCS: per-test time limit; the watchdog is the hang guard
 Tests/FabricIntegrationTests/Send/TypingTests.swift:typingBehavesAgainstTuwunel  # I-SEND-DOCS: per-test time limit; the watchdog is the hang guard
 Tests/FabricIntegrationTests/ViewModels/PacedFramesTests.swift:PacedFramesTests  # I-QUIRKS: per-test time limit; the watchdog is the hang guard
-Tests/FabricSystemTests/Backbone/IdentityCustodySystemTests.swift:deletedStoreNeverReusesDeviceIdentity  # S-PORT-REST: per-test time limit; the watchdog is the hang guard
-Tests/FabricSystemTests/Backbone/IdentityCustodySystemTests.swift:sameBootDirectoryRestoreIsRetiredBeforeAnyOutboundUseSystem  # S-PORT-REST: per-test time limit; the watchdog is the hang guard
-Tests/FabricSystemTests/Backbone/ProxyOracleSystemTests.swift:keysFirstRewriteMovesTheNamedSectionsToTheFrontOfASyncBody  # S-PORT-REST: per-test time limit; the watchdog is the hang guard
-Tests/FabricSystemTests/Backbone/ProxyOracleSystemTests.swift:throttledBodyCutByItsClientLogsOnlyTheBytesSent  # S-PORT-REST: per-test time limit; the watchdog is the hang guard
-Tests/FabricSystemTests/EI/AccountStoreSwapSystemTests.swift:swappedAccountStoreRefused  # S-PORT-REST: per-test time limit; the watchdog is the hang guard
-Tests/FabricSystemTests/EI/IdentityOperationSystemTests.swift:allSessionsReachBackupIncludingAgentOnly  # S-PORT-REST: per-test time limit; the watchdog is the hang guard
-Tests/FabricSystemTests/EI/IdentityOperationSystemTests.swift:freshAccountBootstrapsCrossSigningWithoutTheUser  # S-PORT-REST: per-test time limit; the watchdog is the hang guard
-Tests/FabricSystemTests/EI/IdentityOperationSystemTests.swift:resetWithServerOnlyKeysRestoresFirstOrNamesCount  # S-PORT-REST: per-test time limit; the watchdog is the hang guard
-Tests/FabricSystemTests/EI/IdentityOperationSystemTests.swift:simultaneousBackupEnableYieldsOneVersion  # S-PORT-REST: per-test time limit; the watchdog is the hang guard
-Tests/FabricSystemTests/Guests/GuestVerificationSystemTests.swift:upgradeOntoAnotherDeviceSignsTheGuestsVerifications  # S-PORT-REST: per-test time limit; the watchdog is the hang guard
 Tests/FabricSystemTests/PN/AlertSystemTests.swift:agentOnlyKeyVerificationAndReplyVisibleInAppWithoutRestart  # S-IDLE-RESIDUE: per-test time limit; the watchdog is the hang guard
 Tests/FabricSystemTests/PN/AlertSystemTests.swift:blockedNotificationReplyRaisesNotSentAlert  # S-IDLE-RESIDUE: per-test time limit; the watchdog is the hang guard
 Tests/FabricSystemTests/PN/AlertSystemTests.swift:verificationRequestWhileAppClosedIsNotified  # S-IDLE-RESIDUE: per-test time limit; the watchdog is the hang guard

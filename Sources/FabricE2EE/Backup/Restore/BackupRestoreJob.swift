@@ -69,6 +69,12 @@ package struct BackupRestoreJob: DeferredJob {
         }
         try releaseSettledRooms(of: version.version, in: snapshot)
         guard try RestoreProgressStore.isSeeded(version.version, in: snapshot) else {
+            // A store that knows no room has nothing to seed: a seed would write no row, the version would still read
+            // as not seeded, and every pass would seed again without end. The first room the store learns of makes
+            // the next plan seed.
+            guard try RestoreProgressStore.hasRoomsToSeed(in: snapshot) else {
+                return .drained
+            }
             return .chunk(.seed(version.version))
         }
         guard let room = try RestoreProgressStore.nextPending(version.version, in: snapshot) else {
