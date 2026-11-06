@@ -78,7 +78,7 @@ package final class MemoryHomeserver: Sendable {
             state.standing.removeAll { $0.match == match }
             state.standing.append(ScriptedAnswer(match: match, outcome: outcome))
             var effects = ArrivalEffects()
-            for parked in state.parked where match.matches(parked.request) {
+            for parked in state.parked where !parked.held && match.matches(parked.request) {
                 effects.merge(state.finish(parked.ticket, with: outcome, by: .standing, server: self))
             }
             return effects
@@ -91,16 +91,39 @@ package final class MemoryHomeserver: Sendable {
         state.withLock { $0.standing.removeAll { $0.match == match } }
     }
 
-    /// Answers the oldest parked request `match` names with `response` and returns its exchange as answered; absent
-    /// when none is parked.
+    /// Holds back every request `match` names that arrives from now on, ahead of queued answers, standing answers and
+    /// routes, as a server or a proxy that has not answered yet would: it parks (no long-poll timer runs for it) and
+    /// stays parked whatever the routes write, until `release(_:)` lets it go on or its caller withdraws it. A fault
+    /// the test injects, not a rule of a homeserver's, so no interop check covers it. The request log records it
+    /// `parked` and `awaitRequest` counts it on arrival, so a test waits for the held request as an event.
+    package func hold(_ match: RequestPattern) {
+        state.withLock { $0.holds.append(match) }
+    }
+
+    /// Ends `hold(match)` and lets every request it holds go on, oldest first, as if it arrived now: a queued answer, a
+    /// standing answer, the routes, the long-poll rule, else it stays parked. A request another hold still names stays
+    /// held. Returns how many it let go; one its caller withdrew meanwhile is gone and not counted.
+    @discardableResult
+    package func release(_ match: RequestPattern) -> Int {
+        noteStimulus()
+        var released = 0
+        let effects = state.withLock { state in
+            state.release(match, now: time.continuous.now, server: self, released: &released)
+        }
+        effects.perform()
+        return released
+    }
+
+    /// Answers the oldest parked request `match` names with `response` (a held one excepted: only `release` lets it go
+    /// on) and returns its exchange as answered; absent when none is parked.
     @discardableResult
     package func answer(_ match: RequestPattern, with response: ServerResponse) -> ServerExchange? {
         noteStimulus()
         return answerOldest(match, with: .response(response))
     }
 
-    /// Fails the oldest parked request `match` names with `fault` and returns its exchange as failed; absent when
-    /// none is parked.
+    /// Fails the oldest parked request `match` names with `fault` (a held one excepted) and returns its exchange as
+    /// failed; absent when none is parked.
     @discardableResult
     package func fail(_ match: RequestPattern, with fault: ServerFault) -> ServerExchange? {
         noteStimulus()
@@ -336,7 +359,7 @@ package final class MemoryHomeserver: Sendable {
     /// Answers the oldest parked request `match` names.
     private func answerOldest(_ match: RequestPattern, with outcome: ServerOutcome) -> ServerExchange? {
         let answered = state.withLock { state -> AnsweredOldest? in
-            guard let oldest = state.parked.first(where: { match.matches($0.request) }) else {
+            guard let oldest = state.parked.first(where: { !$0.held && match.matches($0.request) }) else {
                 return nil
             }
             let effects = state.finish(oldest.ticket, with: outcome, by: .test, server: self)
@@ -599,10 +622,12 @@ private struct ParkedEntry {
     /// Where its reply goes.
     let reply: @Sendable (ServerReply) -> Void
     /// The timer of a long poll.
-    let timer: LongPollTimer?
+    var timer: LongPollTimer?
     /// Whether its caller's crash world died while it was parked (`closeConnections(of:)`): the log already records
     /// its end, so whatever later ends the entry (an answer, a withdrawal, the shutdown) leaves the log as it is.
     var connectionClosed = false
+    /// Whether a `hold` parked it, so that only its `release` lets it go on.
+    var held = false
 }
 
 /// One logged request.
@@ -702,6 +727,8 @@ private struct HomeserverState {
     var paced: [PacedRecord] = []
     /// What happens to an unanswered long poll.
     var longPolls = LongPollMode.answerEmptyAtTimeout
+    /// The requests `hold` holds back, in the order they were added.
+    var holds: [RequestPattern] = []
     /// `awaitRequest` waiters by ticket.
     var waiters: [Int: RequestWaiter] = [:]
     /// Calls dropped because their incarnation was dead.
@@ -718,9 +745,9 @@ private struct HomeserverState {
         log.indices.map { exchange(at: ServerExchangeID(position: $0)) }
     }
 
-    /// The parked requests as routes see them.
+    /// The parked requests as routes see them: a held one is not theirs to answer (`hold`), so they do not see it.
     var parkedRequests: [ParkedRequest] {
-        parked.map { ParkedRequest(exchange: $0.exchange, request: $0.request) }
+        parked.filter { !$0.held }.map { ParkedRequest(exchange: $0.exchange, request: $0.request) }
     }
 
     /// The exchange `id` as it stands.
@@ -770,6 +797,13 @@ private struct HomeserverState {
                 reply: reply, timer: timer)
         }
         var effects = ArrivalEffects()
+        if holds.contains(where: { $0.matches(arrival.request) }) {
+            var held = entry(nil)
+            held.held = true
+            parked.append(held)
+            effects.waiters += countForWaiters(id)
+            return effects
+        }
         switch decide(arrival.request, server: server, effects: &effects) {
         case .answer(let outcome, let source):
             parked.append(entry(nil))
@@ -813,6 +847,42 @@ private struct HomeserverState {
             }
         }
         return .park
+    }
+
+    /// Ends the hold of `match` and lets each request it held go on, oldest first, as `arrive` would at `now` (a request
+    /// another hold names stays held); adds one to `released` for each.
+    mutating func release(_ match: RequestPattern, now: ManualClock.Instant, server: MemoryHomeserver, released: inout Int) -> ArrivalEffects {
+        holds.removeAll { $0 == match }
+        var effects = ArrivalEffects()
+        let tickets = parked.filter { entry in
+            entry.held && match.matches(entry.request) && !holds.contains { $0.matches(entry.request) }
+        }.map(\.ticket)
+        for ticket in tickets {
+            guard let index = parked.firstIndex(where: { $0.ticket == ticket }) else {
+                continue
+            }
+            parked[index].held = false
+            released += 1
+            let request = parked[index].request
+            switch decide(request, server: server, effects: &effects) {
+            case .answer(let outcome, let source):
+                effects.merge(finish(ticket, with: outcome, by: source, server: server))
+            case .park:
+                switch LongPolls.deadline(of: request, mode: longPolls, arrivedAt: now) {
+                case .notALongPoll:
+                    break
+                case .now(let since):
+                    effects.merge(finish(ticket, with: LongPolls.empty(since: since), by: .longPollTimeout, server: server))
+                case .at(let deadline):
+                    if let current = parked.firstIndex(where: { $0.ticket == ticket }) {
+                        parked[current].timer = server.startLongPollTimer(ticket, deadline: deadline)
+                    }
+                }
+            case .parkForRoute:
+                break
+            }
+        }
+        return effects
     }
 
     /// Delivers the answers `context` gave to parked requests.
