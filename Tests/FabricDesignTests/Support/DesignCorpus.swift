@@ -199,7 +199,7 @@ final class DesignCorpus {
         let world = try self.world(of: person)
         let account = try world.routes.register(person.localpart, password: person.password, displayName: person.displayName)
         let made = try InProcessPeer(connection: world.server, account: account)
-        try await made.uploadKeys(oneTimeKeys: 20)
+        try await made.uploadKeys(oneTimeKeys: Self.oneTimeKeys)
         peers[person] = made
         accounts[person] = account
         manifest.people[person] = account.userId
@@ -339,6 +339,10 @@ final class DesignCorpus {
     /// asleep but for its last minutes, as a laptop between conversations is, so the awake-time timers of two days
     /// (the store's five-minute safety passes) do not all run between two messages.
     static let awakeGap = Duration.seconds(600)
+
+    /// The one-time keys each peer publishes: Fabric's one device claims one per peer device, and the fallback key
+    /// covers any further claim, so more would only cost key generation per scene.
+    static let oneTimeKeys = 2
 }
 
 /// The corpus's instants, as distances from the worlds' epoch, Monday 2026-10-26 09:00 UTC (DESIGN.md 5.2).

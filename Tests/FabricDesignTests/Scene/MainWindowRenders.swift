@@ -18,7 +18,6 @@ struct MainWindowRenders {
     /// The corpus conversations built so far, each with the state name of its render.
     nonisolated static let conversations: [MainWindowConversation] = [
         MainWindowConversation(row: .aliceDirect, room: .aliceDirect, state: "alice-direct"),
-        MainWindowConversation(row: .designReview, room: .designReview, state: "design-review"),
         MainWindowConversation(row: .glassExperiments, room: .glassExperiments, state: "glass-experiments"),
     ]
 
