@@ -22,6 +22,29 @@ enum HostAgentAccessServer {
         port: HostAccessPort, rates: RateLimitMode, catalog: [AccessCatalogEntry], environment: HostEnvironment, access: ProcessAccess, demand: HostDemand,
         output: HostOutput
     ) async {
+        guard
+            case .composed(let service, let listener) = await compose(
+                port: port, rates: rates, catalog: catalog, environment: environment, access: access, demand: demand, output: output)
+        else {
+            return
+        }
+        let bound: UInt16
+        do {
+            bound = try await listener.start()
+        } catch {
+            output.event("accessFailed", ["reason": "cannot listen on the access port"])
+            return
+        }
+        output.event("accessListening", ["port": .number(JSONNumber(Int64(bound)))])
+        await service.run()
+    }
+
+    /// The server `AgentAccess.compose` builds over the host's parts with its listener not started yet, or `failed`
+    /// after `accessFailed` with the reason (a catalog failing 5.8: `catalog: …`, logged as a `fault`).
+    static func compose(
+        port: HostAccessPort, rates: RateLimitMode, catalog: [AccessCatalogEntry], environment: HostEnvironment, access: ProcessAccess, demand: HostDemand,
+        output: HostOutput
+    ) async -> HostAccessComposition {
         let listener: HostAccessListener
         let parts: AgentAccessParts
         do {
@@ -37,27 +60,25 @@ enum HostAgentAccessServer {
                 activity: environment.runtime.activity, build: environment.options.build, kinds: try AgentAccessKinds.table(), rates: rates)
         } catch {
             output.event("accessFailed", ["reason": .string(String(describing: error))])
-            return
+            return .failed
         }
-        let service: AgentAccessService
         do {
-            service = try AgentAccess.compose(parts)
+            return .composed(try AgentAccess.compose(parts), listener)
         } catch {
             Log.agentAccess.fault("the agent-access catalog failed its checks; the server stays off")
             listener.stop()
             output.event("accessFailed", ["reason": .string("catalog: \(error)")])
-            return
+            return .failed
         }
-        let bound: UInt16
-        do {
-            bound = try await listener.start()
-        } catch {
-            output.event("accessFailed", ["reason": "cannot listen on the access port"])
-            return
-        }
-        output.event("accessListening", ["port": .number(JSONNumber(Int64(bound)))])
-        await service.run()
     }
+}
+
+/// What composing the host's server gave.
+enum HostAccessComposition {
+    /// The service and its listener, not started.
+    case composed(AgentAccessService, HostAccessListener)
+    /// Nothing serves; `accessFailed` was written.
+    case failed
 }
 
 /// The demanded accounts go to the host's standing (agent access 2.4), as the agent's lifecycle hands them to
