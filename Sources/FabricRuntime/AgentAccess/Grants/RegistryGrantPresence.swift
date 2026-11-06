@@ -30,11 +30,7 @@ package actor RegistryGrantPresence: AgentGrantPresence {
     /// be read.
     package func journal(for account: AccountKey) async -> ArrivalRecordingState {
         do {
-            let registry = try await opened()
-            guard try await registry.accessPreference() == .on, try await registry.hasGrantRows(for: account) else {
-                return .off
-            }
-            return .recording
+            return try await opened().arrivalRecording(for: account)
         } catch {
             Log.agentAccess.error("the agent-access module could not be read for the arrival journal: \(String(describing: error), privacy: .public)")
             return .off
@@ -49,5 +45,18 @@ package actor RegistryGrantPresence: AgentGrantPresence {
         let opened = try await AgentAccessRegistry.open(paths, profile: profile)
         registry = opened
         return opened
+    }
+}
+
+extension AgentAccessRegistry {
+    /// Whether `account`'s arrival journal is written (agent access 8.2): recording while agent access is on and a grant
+    /// row names the account, off otherwise. Only the row's presence counts, not its verification, so a forged row can
+    /// only switch the journal on, which grants nothing. `AgentAccessGrants` and `RegistryGrantPresence` both answer
+    /// with it.
+    package func arrivalRecording(for account: AccountKey) async throws(StoreFailure) -> ArrivalRecordingState {
+        guard try await accessPreference() == .on, try await hasGrantRows(for: account) else {
+            return .off
+        }
+        return .recording
     }
 }
