@@ -1,0 +1,1 @@
+L25 Tests/FabricSystemTests/Backbone/OwnerKillTests.swift:11: kill() in killedOwnerIsReplaced: kills a process with SIGKILL; halt a crash world in process instead (docs/TESTING.md rule 5)

@@ -1,0 +1,3 @@
+L27 Sources/FabricAppRole/Launch/Composition.swift:1: import FabricTestDoubles: imports the test-support module FabricTestDoubles into a production target; production code never reaches test-only machinery (docs/TESTING.md 2)
+L27 Sources/FabricAppRole/Launch/Composition.swift:3: import FabricMCPTesting: imports the test-support module FabricMCPTesting into a production target; production code never reaches test-only machinery (docs/TESTING.md 2)
+L27 Sources/FabricAppRole/Launch/Composition.swift:4: import FabricTestStore: imports the test-support module FabricTestStore into a production target; production code never reaches test-only machinery (docs/TESTING.md 2)
