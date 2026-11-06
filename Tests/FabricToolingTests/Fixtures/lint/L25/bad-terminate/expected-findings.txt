@@ -1,0 +1,5 @@
+L25 Tests/FabricSystemTests/Support/Terminators.swift:6: terminate in -: a terminating crash point kills the process with SIGKILL; halt a crash world in process instead (docs/TESTING.md rule 5)
+L25 Tests/FabricSystemTests/Support/Terminators.swift:8: terminate in -: a terminating crash point kills the process with SIGKILL; halt a crash world in process instead (docs/TESTING.md rule 5)
+L25 Tests/FabricSystemTests/Support/Terminators.swift:10: terminate in -: a terminating crash point kills the process with SIGKILL; halt a crash world in process instead (docs/TESTING.md rule 5)
+L25 Tests/FabricSystemTests/Support/Terminators.swift:12: terminate in -: a terminating crash point kills the process with SIGKILL; halt a crash world in process instead (docs/TESTING.md rule 5)
+L25 Tests/FabricSystemTests/Support/Terminators.swift:14: terminate in -: crash-point rule text with =terminate kills the process with SIGKILL; halt a crash world in process instead (docs/TESTING.md rule 5)

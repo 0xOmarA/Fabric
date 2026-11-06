@@ -1,0 +1,2 @@
+L25 Tests/FabricStoreTests/KillTests.swift:12: kill(SIGKILL) in childDies: kills a process with SIGKILL; halt a crash world in process instead (docs/TESTING.md rule 5)
+L25 Tests/FabricStoreTests/KillTests.swift:13: kill(SIGKILL) in childDies: kills a process with SIGKILL; halt a crash world in process instead (docs/TESTING.md rule 5)

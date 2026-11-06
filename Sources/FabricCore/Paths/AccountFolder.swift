@@ -12,7 +12,9 @@ internal import os
 /// the move lands between two levels, so a late writer cannot bring a retired account directory back (CR-W13-71).
 /// Code that writes under `accounts/<AccountKey>/` creates its folders only through this type (a `/sync` body through
 /// the `SpillPlan` that carries one); lint L30 refuses every other folder creation in the production targets outside
-/// the store's creation and the places that create folders elsewhere.
+/// the store's creation and the places that create folders elsewhere. The account's cache directory
+/// `<caches>/<AccountKey>/` is used the same way: only an acquisition makes it, and the media cache makes `media/` in it
+/// through this type (`AccountPaths.mediaFolder`, CR-W13-116).
 ///
 /// ```swift
 /// let photos = paths.account(key).stagingFolder.appending("profile-photo")

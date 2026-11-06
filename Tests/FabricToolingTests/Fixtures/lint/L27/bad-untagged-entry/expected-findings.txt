@@ -1,0 +1,1 @@
+L27 scripts/allow/L27.txt:2: allowlist entry Sources/FabricSQLite/Connection.swift:SQLiteTestVFS carries no tag of L27; start its reason with one of shim:, test-process: (docs/TESTING.md section 3)

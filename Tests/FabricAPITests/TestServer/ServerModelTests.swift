@@ -332,6 +332,44 @@ struct ServerModelTests {
         #expect(world.server.exchanges(matching: ModelClient.register).last?.disposition == .answered(status: 200, by: .stimulus))
     }
 
+    /// An emulated upgrade whose old token is kept with its answer held: the server performs the upgrade at the stage
+    /// and parks the answer, the old token goes on answering `whoami` as the full user while it is held, and releasing
+    /// it delivers the old token itself.
+    @Test func upgradeKeptWithItsAnswerHeldMakesTheGuestFullBeforeTheAnswerArrives() async throws {
+        // Arrange
+        let time = ManualTimeSource()
+        let world = try await ModelWorld.make(time: time)
+        world.model.setGuestUpgrade(.inPlace(.keptAnswerHeld))
+        let guestAccount = try world.model.registerGuest()
+        let guest = ModelClient(server: world.server, account: guestAccount)
+        let guestToken = try #require(guest.tokenText())
+        let anonymous = ModelClient(server: world.server, account: nil)
+        let request: JSONValue = ["password": "pw", "guest_access_token": .string(guestToken)]
+        let challenge = await anonymous.call(.post, "register", body: request)
+        let session = challenge.json?.field("session")?.textValue ?? ""
+        let stage = request.setting(
+            "auth", to: ["type": "m.login.registration_token", "token": "model-registration-token", "session": .string(session)])
+        let upgrade = time.activity.root("upgrade") { await anonymous.call(.post, "register", body: stage) }
+        _ = await world.server.awaitRequest(ModelClient.register, count: 2)
+        await time.settle()
+
+        // Act
+        let heldWhileParked = world.server.parked.map(\.request.path)
+        let whoamiWhileHeld = await guest.call(.get, "account/whoami")
+        let released = world.model.releaseHeldUpgrade()
+        let answer = await upgrade.value
+
+        // Assert
+        #expect(heldWhileParked == ["/_matrix/client/v3/register"])
+        #expect(whoamiWhileHeld.status == 200)
+        #expect(whoamiWhileHeld.json?.field("is_guest") == nil)
+        #expect(whoamiWhileHeld.json?.field("device_id")?.textValue == guestAccount.deviceId.rawValue)
+        #expect(released)
+        #expect(answer.status == 200)
+        #expect(answer.json?.field("access_token")?.textValue == guestToken)
+        #expect(world.model.current(guestAccount)?.kind == .full)
+    }
+
     /// tuwunel's behaviour, the default: an upgrade naming the guest's own localpart is refused 400 `M_USER_IN_USE`
     /// before any stage, and one naming another user registers that user through the normal stage while the guest
     /// stays a guest.
