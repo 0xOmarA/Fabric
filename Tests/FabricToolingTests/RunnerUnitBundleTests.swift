@@ -198,6 +198,33 @@ struct RunnerUnitBundleTests {
         #expect(result.standardError.contains("test.sh: unit: 3 bundles, at most 2 at a time"))
     }
 
+    /// The report's unit total is the time the bundles took together, not the sum of their own times: two bundles that
+    /// ran at once from second 0 (30 s and 40 s) and a third from second 30 to 50 make a 50 s unit suite in a 60 s run,
+    /// where the sum would be 90 s, over the whole run. The runner's clock (`FABRIC_CLOCK`) prints the reading each
+    /// call's start and end are set to, so the result holds whatever order the bundles ended in.
+    @Test func theUnitTotalCountsBundlesThatRanAtOnceOnce() async throws {
+        // Arrange
+        let repository = try await RunnerStandIns.make()
+        defer { try? FileManager.default.removeItem(at: repository.scratch) }
+        let bin = try UnitBundles.make(in: repository, named: ["RecorderAlphaTests", "RecorderBetaTests", "RecorderGammaTests"])
+        let clock = try UnitBundles.clock(in: repository, readings: [
+            "start unit-RecorderAlphaTests": 0, "end unit-RecorderAlphaTests": 30,
+            "start unit-RecorderBetaTests": 0, "end unit-RecorderBetaTests": 40,
+            "start unit-RecorderGammaTests": 30, "end unit-RecorderGammaTests": 50, "run end": 60,
+        ])
+        let environment = UnitBundles.environment(of: repository, bin: bin, width: 2).merging(clock) { _, new in new }
+
+        // Act
+        let result = try await Tooling.run(repository.runner, arguments: ["unit"], environment: environment)
+        let report = try JSONDecoder().decode(
+            SuiteTotals.self, from: Data(contentsOf: URL(filePath: "\(try UnitBundles.runFolder(of: repository))/test-report.json")))
+
+        // Assert
+        #expect(result.status == 0, "\(result.standardError)")
+        #expect(report.streams.map(\.seconds).sorted() == [20, 30, 40])
+        #expect(Dictionary(uniqueKeysWithValues: report.totals.map { ($0.name, $0.seconds) }) == ["all": 60, "unit": 50])
+    }
+
     /// A bundle that fails fails the unit run, which names it, while the other bundles still run to their end.
     @Test func aFailingBundleFailsTheUnitRunAndIsNamed() async throws {
         // Arrange
@@ -348,6 +375,28 @@ struct SerialUnitRun: Sendable, CustomTestStringConvertible {
     var testDescription: String { "\(arguments.joined(separator: " ")) at width \(width)" }
 }
 
+/// The part of the JSON report that holds each call's seconds and each suite's total.
+struct SuiteTotals: Decodable {
+    /// One call of the run.
+    struct Call: Decodable {
+        /// The seconds the call took.
+        let seconds: Double
+    }
+
+    /// One suite's, the whole run's or lint's total.
+    struct Total: Decodable {
+        /// The suite, `all` or `lint`.
+        let name: String
+        /// Its seconds.
+        let seconds: Double
+    }
+
+    /// Every call of the run.
+    let streams: [Call]
+    /// The totals the report states against scripts/test-budgets.txt.
+    let totals: [Total]
+}
+
 /// A stand-in build folder of test bundles for the runner's unit suite, and the package whose test targets they are.
 enum UnitBundles {
     /// Unit bundles: two of the runner's long bundles (launched first, in the order the runner lists them, Search before
@@ -394,6 +443,21 @@ enum UnitBundles {
     /// The stand-ins' environment with the build folder `bin` and the unit bundle width `width`.
     static func environment(of repository: RunnerStandIns, bin: String, width: Int) -> [String: String] {
         repository.environment.merging(["FAKE_SWIFT_BIN_PATH": bin, "FABRIC_UNIT_BUNDLE_WIDTH": String(width)]) { _, new in new }
+    }
+
+    /// Writes a stand-in runner clock (`FABRIC_CLOCK`) that prints the seconds `readings` gives for the reading it is
+    /// asked for, 0 for any other, and returns the environment that names it.
+    static func clock(in repository: RunnerStandIns, readings: [String: Int]) throws -> [String: String] {
+        let table = repository.scratch.appending(path: "clock-readings.tsv")
+        try readings.map { "\($0.key)\t\($0.value)\n" }.joined().write(to: table, atomically: true, encoding: .utf8)
+        let program = repository.scratch.appending(path: "clock")
+        try """
+            #!/bin/sh
+            awk -F '\\t' -v reading="$1" '$1 == reading { print $2; found = 1 } END { if (!found) print 0 }' "$CLOCK_READINGS"
+
+            """.write(to: program, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: program.path(percentEncoded: false))
+        return ["FABRIC_CLOCK": program.path(percentEncoded: false), "CLOCK_READINGS": table.path(percentEncoded: false)]
     }
 
     /// The one run folder (`.tools/run/<run>`) the runner made.

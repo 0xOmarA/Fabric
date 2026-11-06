@@ -4,7 +4,8 @@
 scripts/test.sh hands every `swift test` call a stream path (`--event-stream-output-path`) and an xUnit path, and
 lists each call in a manifest, one tab-separated line per call:
 
-    <label> <TAB> <exit status> <TAB> <stream path> <TAB> <seconds the call took> <TAB> <xUnit path> [<TAB> <hang path>]
+    <label> <TAB> <exit status> <TAB> <stream path> <TAB> <seconds the call took> <TAB> <xUnit path>
+        [<TAB> <hang path> [<TAB> <seconds into the run the call started at>]]
 
 This script reads every stream, pairs each test's and each parameterized case's started and ended events by test ID,
 iteration and case ID, and derives one outcome per test: passed, failed, skipped or unfinished. It writes the JSON
@@ -19,6 +20,10 @@ the test processes appended to (FabricTestHarness `PendingWaits`, one JSON line 
 per wait that ended, `done`, each with its `process`). Every unfinished test of a stopped call is a hang work item
 that lists the waits still pending for it; waits of no unfinished test are listed with the call. A hang is never an
 outcome, so it never reaches a FLAKY verdict, and nothing retries.
+
+The optional seventh field says when the call started, so a suite's total in the report is the time its calls took
+together: calls that ran at once (the unit suite's bundles, run-17 package E-RUNNER-FINAL) count their common time
+once, calls that ran one after another add up. A call without it counts as run on its own.
 
 A run fails on:
   - a failed test (an issue that counts as a failure, recorded in any of its iterations or cases);
@@ -314,11 +319,16 @@ class TestRecord:
 class Stream:
     """One `swift test` call: its manifest line and what its stream holds."""
 
-    def __init__(self, label: str, status: int, path: str, seconds: float, xunit: str, hang: str | None = None) -> None:
+    def __init__(
+        self, label: str, status: int, path: str, seconds: float, xunit: str, hang: str | None = None,
+        started: float | None = None,
+    ) -> None:
         self.label = label
         self.status = status
         self.path = path
         self.seconds = seconds
+        # The seconds into the run the call started at, when the manifest says; calls that overlap share their time.
+        self.started = started
         self.xunit = xunit
         # Where the watchdog writes its file when it stops the call, and what the file and its journal held.
         self.hang_path = hang
@@ -521,18 +531,37 @@ def read_manifest(path: str) -> list[Stream]:
                 fields = raw.rstrip("\n").split("\t")
                 try:
                     label, status, stream, seconds, xunit, *rest = fields
-                    if len(rest) > 1:
+                    if len(rest) > 2:
                         raise ValueError("too many fields")
-                    streams.append(Stream(label, int(status), stream, float(seconds), xunit, rest[0] if rest else None))
+                    started = float(rest[1]) if len(rest) == 2 else None
+                    streams.append(Stream(
+                        label, int(status), stream, float(seconds), xunit, rest[0] if rest else None, started))
                 except ValueError as error:
                     raise InputError(
-                        f"{path}:{number}: expected label, exit status, stream, seconds, xUnit path and an optional "
-                        "watchdog file") from error
+                        f"{path}:{number}: expected label, exit status, stream, seconds, xUnit path, an optional "
+                        "watchdog file and an optional start") from error
     except FileNotFoundError:
         return streams
     except OSError as error:
         raise InputError(f"cannot read the manifest {path}: {error.strerror}") from error
     return streams
+
+
+def busy_seconds(streams: list[Stream]) -> float:
+    """The seconds in which at least one of the calls ran: the length of the union of the calls' intervals for those
+    whose start the manifest gives, plus the whole length of each call without one, as if it ran on its own."""
+    total = sum(stream.seconds for stream in streams if stream.started is None)
+    intervals = sorted(
+        (stream.started, stream.started + stream.seconds) for stream in streams if stream.started is not None)
+    covered_until = None
+    for start, end in intervals:
+        if covered_until is None or start > covered_until:
+            total += end - start
+            covered_until = end
+        elif end > covered_until:
+            total += end - covered_until
+            covered_until = end
+    return total
 
 
 def seconds_text(value: float | None) -> str:
@@ -664,11 +693,12 @@ class Report:
                     f"{test_class} ceiling; a real-time wait or a hang, make it deterministic")
 
     def suite_totals(self) -> list[dict]:
-        """Each suite's seconds against its budget, and the whole run's and lint's (reported, never gating)."""
-        totals: dict[str, float] = {}
+        """Each suite's seconds against its budget, and the whole run's and lint's (reported, never gating). A suite's
+        seconds are the time its calls took together (`busy_seconds`), so bundles that ran at once count once."""
+        calls: dict[str, list[Stream]] = {}
         for stream in self.streams:
-            name = stream.label.split("-", 1)[0]
-            totals[name] = totals.get(name, 0.0) + stream.seconds
+            calls.setdefault(stream.label.split("-", 1)[0], []).append(stream)
+        totals = {name: busy_seconds(streams) for name, streams in calls.items()}
         if self.run_seconds is not None:
             totals["all"] = self.run_seconds
         if self.lint_seconds is not None:

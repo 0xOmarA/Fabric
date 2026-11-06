@@ -193,7 +193,8 @@
 # bundles run at once, at least 1; see `unit`), FABRIC_TESTING_HELPER (SwiftPM's swiftpm-testing-helper, which launches
 # a unit bundle; replaced only by the runner's own tests). Set only by the runner's own tests (run-17
 # package U-TOOLING), so none of them waits on a clock or touches the Mac: FABRIC_SLEEP (the program every pause of
-# the runner runs, `runner_sleep`), FABRIC_MOUNT and FABRIC_HDIUTIL (the tools that list and detach the volumes a killed
+# the runner runs, `runner_sleep`), FABRIC_CLOCK (the program every time reading of the runner runs, `runner_clock`),
+# FABRIC_MOUNT and FABRIC_HDIUTIL (the tools that list and detach the volumes a killed
 # test left mounted) and FABRIC_DRIVER_TEST_OVERRIDES (a file sourced after scripts/lib/platform-driver.sh that
 # replaces the platform driver's tick and process seams with a scripted driver).
 # Refused: FABRIC_PROXY_PROFILE. A whole suite never runs under one fault-proxy profile; a test whose behaviour depends
@@ -218,6 +219,16 @@ fail() { echo "test.sh: $*" >&2; exit 1; }
 runner_sleep() {
     "${FABRIC_SLEEP:-/bin/sleep}" "$1"
 }
+
+# runner_clock READING: prints the whole seconds since the runner started, the reading every time the run report
+# states (each call's start and length, lint's seconds, the whole run's) is taken from: bash's SECONDS, unless the
+# runner's own tests name in FABRIC_CLOCK a stand-in that prints the reading they set for READING (`run start`,
+# `run end`, `start LABEL` and `end LABEL` of a call, `lint start` and `lint end`), so a report of calls that ran at
+# once is checked without waiting on a clock and whatever order the calls ended in.
+runner_clock() {
+    if [[ -n "${FABRIC_CLOCK-}" ]]; then "$FABRIC_CLOCK" "$1"; else echo "$SECONDS"; fi
+}
+RUN_STARTED="$(runner_clock "run start")"
 
 [[ -z "${FABRIC_PROXY_PROFILE+set}" ]] \
     || fail "FABRIC_PROXY_PROFILE is set; whole-suite profile runs no longer exist (profiles are cases of the tests that need them), so unset it"
@@ -421,11 +432,13 @@ swift_test() {
 # <run>/events-LABEL.jsonl, its xUnit report <run>/xunit-LABEL.xml (COMMAND names both), its pending-waits journal and
 # its hang report, writes its output to <run>/swift-test-LABEL.log (and to the console for `console`; not for a
 # `bundle`, since bundles run at once and their lines would interleave) and lists the call in STREAMS (label, exit
-# status, stream, seconds, xUnit report, hang report) for the report. Returns the call's exit status. A bundle whose
+# status, stream, seconds, xUnit report, hang report, and the seconds into the run it started at, so the report counts
+# calls that ran at once, a unit run's bundles, once in their suite's total) for the report. Returns the call's exit status. A bundle whose
 # selection matched none of its tests exits with Swift Testing's EXIT_NO_TESTS_FOUND (69), which `swift test` does not
 # pass on either: with no test started in its stream, that is a call that passed.
 run_call() {
-    local label="$1" interval="$2" echo="$3" status started=$SECONDS; shift 3
+    local label="$1" interval="$2" echo="$3" status started ended; shift 3
+    started="$(runner_clock "start $label")"
     local log="$FABRIC_RUN_DIR/swift-test-$label.log" stream="$FABRIC_RUN_DIR/events-$label.jsonl"
     local xunit="$FABRIC_RUN_DIR/xunit-$label.xml" waits="$FABRIC_RUN_DIR/waits-$label.jsonl"
     local hang="$FABRIC_RUN_DIR/hang-$label.json"
@@ -443,7 +456,9 @@ run_call() {
             status=0
         fi
     fi
-    printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$label" "$status" "$stream" "$((SECONDS - started))" "$xunit" "$hang" >> "$STREAMS"
+    ended="$(runner_clock "end $label")"
+    printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$label" "$status" "$stream" "$((ended - started))" "$xunit" "$hang" \
+        "$((started - RUN_STARTED))" >> "$STREAMS"
     if grep -q "No matching test cases were run" "$log"; then
         echo "test.sh: NOTICE suite $label matched no tests" >&2
     fi
@@ -888,9 +903,9 @@ LINT_AFTER_BUILD=0
 # The gate lints first (see the header): the whole tree, and no debt list grown against the base.
 LINT_SECONDS=""
 if [[ "$SUITE" == gate ]]; then
-    lint_started=$SECONDS
+    lint_started="$(runner_clock "lint start")"
     "$SCRIPT_DIR/lint.sh" --gate --base "$AFFECTED_BASE" --skip-rules L6 || fail "lint --gate failed"
-    LINT_SECONDS=$((SECONDS - lint_started))
+    LINT_SECONDS=$(($(runner_clock "lint end") - lint_started))
     LINT_AFTER_BUILD=1
 fi
 
@@ -923,9 +938,9 @@ fi
 
 case "$SUITE" in
     all)
-        lint_started=$SECONDS
+        lint_started="$(runner_clock "lint start")"
         "$SCRIPT_DIR/lint.sh" --changed --skip-rules L6 || fail "lint failed"
-        LINT_SECONDS=$((SECONDS - lint_started))
+        LINT_SECONDS=$(($(runner_clock "lint end") - lint_started))
         LINT_AFTER_BUILD=1 ;;
     affected)
         # Without a suite to build for, lint is the whole run: one lint.sh call, which builds for L6 itself.
@@ -937,9 +952,9 @@ case "$SUITE" in
             exit 0
         fi
         if [[ $AFFECTED_LINT -eq 1 ]]; then
-            lint_started=$SECONDS
+            lint_started="$(runner_clock "lint start")"
             "$SCRIPT_DIR/lint.sh" --skip-rules L6 || fail "lint failed"
-            LINT_SECONDS=$((SECONDS - lint_started))
+            LINT_SECONDS=$(($(runner_clock "lint end") - lint_started))
             LINT_AFTER_BUILD=1
         fi ;;
     lint)
@@ -1038,9 +1053,9 @@ fi
 
 # The second half of the run's lint (see section 1): L6 on the symbol graphs the build above just wrote.
 if [[ $LINT_AFTER_BUILD -eq 1 ]]; then
-    lint_started=$SECONDS
+    lint_started="$(runner_clock "lint start")"
     "$SCRIPT_DIR/lint.sh" --rules L6 --symbol-graphs "$SYMBOL_GRAPHS" || fail "lint failed (L6)"
-    LINT_SECONDS=$((${LINT_SECONDS:-0} + SECONDS - lint_started))
+    LINT_SECONDS=$((${LINT_SECONDS:-0} + $(runner_clock "lint end") - lint_started))
 fi
 
 # The report suites' build: release, as the figures of a release report are, with testing enabled because some test
@@ -1058,7 +1073,8 @@ case "$SUITE" in
     report) [[ $OPT_IN -eq 1 ]] && export FABRIC_OPT_IN_SUITE=gui ;;
 esac
 
-# The run's `swift test` calls, one line each (label, exit status, event stream, seconds, xUnit report), which
+# The run's `swift test` calls, one line each (label, exit status, event stream, seconds, xUnit report, hang report,
+# start), which
 # scripts/test-report.py judges when the suites are done (`report_run`).
 STREAMS="$FABRIC_RUN_DIR/streams.tsv"
 
@@ -1195,7 +1211,7 @@ exit 124;
 # build/test-report.md, build/test-work-items.json and <run>/test-report.json; fails when the report finds a reason to
 # fail the run (see the header, FLAKY among them) or cannot judge it or record it.
 report_run() {
-    local timing=(--run-seconds "$SECONDS") outputs
+    local timing=(--run-seconds "$(($(runner_clock "run end") - RUN_STARTED))") outputs
     [[ -n "$LINT_SECONDS" && "$1" != admit ]] && timing+=(--lint-seconds "$LINT_SECONDS")
     outputs=(--json "$FABRIC_RUN_DIR/test-report.json" --markdown "$REPO_ROOT/build/test-report.md"
         --work-items "$REPO_ROOT/build/test-work-items.json")
