@@ -181,7 +181,7 @@ struct RoomFormsCompositionTests {
     static let deadlinesBeforeTheRetry = 10
 
     /// A report made while the server cannot be reached stays queued across a relaunch (a `userVisible` intent, DC 12.1):
-    /// the next launch sends it once the server answers, and its intent ends succeeded. The first launch's report runs
+    /// the next launch sends it again once the server answers, and its intent ends succeeded. The first launch's report runs
     /// as a scene operation, so the scene rests at its held request; the user then leaves the report's wait.
     @Test func aReportMadeOfflineIsSentAfterRelaunch() async throws {
         // Arrange
@@ -207,12 +207,14 @@ struct RoomFormsCompositionTests {
         let states = try await open.scene.waitForIntentStates("sync.roomAdmin", of: open.account.key, feed: feed) { states in
             !states.contains(IntentState.pending.rawValue) && !states.contains(IntentState.awaitingObservation.rawValue)
         }
+        let sent = transport.count(.post, path)
         let body = transport.requests(.post, path).last?.json
         _ = await open.scene.quit(relaunched, run: run)
 
         // Assert
         #expect(waited == .failed(.connection(.cancelled)))
         #expect(states == [IntentState.succeeded.rawValue])
+        #expect(sent == 2)
         #expect(body == ["reason": "Spam"])
     }
 

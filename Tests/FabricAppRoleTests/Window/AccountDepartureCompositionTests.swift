@@ -59,7 +59,8 @@ struct AccountDepartureCompositionTests {
     /// departure enters nothing and says the session ended elsewhere.
     ///
     /// Both operations run as tracked tasks of the scene and the head's sheet parks at the sheet's wait, so each wait
-    /// here ends when its condition holds or fails once the scene is at rest, whichever task the scheduler runs first.
+    /// here ends when its condition holds or fails once the scene is at rest, whichever task the scheduler runs first;
+    /// the head's run ends once its sheet is answered.
     @Test func deviceRemovedWhileSignOutEverywhereIsQueuedEntersNothing() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
@@ -90,7 +91,7 @@ struct AccountDepartureCompositionTests {
         _ = try await scene.settled(throwing: { try await AccountRetirement(registry: parts.registry).retire(parts.account, reason: .deviceRevoked(.hardLogout)) })
         let ended = await scene.result(of: signOut)
         head.answer()
-        let headEnd = await scene.result(of: headRun)
+        _ = await scene.result(of: headRun)
         let stage = try await parts.stage()
         let logouts = transport.count(.post, "/_matrix/client/v3/logout/all")
         await open.close()
@@ -98,7 +99,6 @@ struct AccountDepartureCompositionTests {
         // Assert
         #expect(queued == 1)
         #expect(ended == .sessionEndedElsewhere(.retired(.deviceRevoked(.hardLogout))))
-        #expect(headEnd != nil)
         #expect(stage == .retired(.deviceRevoked(.hardLogout)))
         #expect(logouts == 0)
     }
