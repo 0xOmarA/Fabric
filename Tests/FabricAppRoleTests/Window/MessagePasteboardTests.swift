@@ -11,6 +11,9 @@ import Testing
 /// with no text nothing, so Copy leaves the pasteboard as it was. The pane putting the text on a pasteboard is
 /// `TimelineActionsTests`' `copyPutsTheMessageTextOnThePasteboard`.
 struct MessagePasteboardTests {
+    /// A formatted body with a pill of Alice and a link to a plan.
+    static let formattedBody = #"<a href="https://matrix.to/#/@alice:fabric.test">Alice</a> read <a href="https://example.org/plan">the plan</a>"#
+
     /// A plain message gives its body; a formatted one its pill by the pill's text and its link by its text followed by
     /// the address, the text the message's own selection copies as plain text.
     @Test func aMessageGivesItsTextWithPillsByTheirTextAndLinksWithTheirAddress() throws {
@@ -18,9 +21,7 @@ struct MessagePasteboardTests {
         let plain = try TimelineRowFixtures.text("$plain:fabric.test", body: "message 0", own: false)
         let formatted = try TimelineRowFixtures.message(
             "$formatted:fabric.test",
-            document: RichContent.document(
-                html: #"<a href="https://matrix.to/#/@alice:fabric.test">Alice</a> read <a href="https://example.org/plan">the plan</a>"#),
-            own: false)
+            document: RichContent.document(html: Self.formattedBody), own: false)
 
         // Act
         let plainText = MessagePasteboard.text(of: plain)
