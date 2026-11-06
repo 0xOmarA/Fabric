@@ -4,6 +4,7 @@ import FabricJSON
 import FabricRuntime
 import FabricStore
 import FabricTestHarness
+import FabricTestServer
 import FabricTestTime
 import Foundation
 import Synchronization
@@ -223,19 +224,21 @@ final class RigHost: HostEndpoint {
     }
 
     /// The instant of the member's death. From here its crash world is dead (every later point fails, so no store of it
-    /// commits again; the homeserver drops its calls and never delivers an answer to it; the shared keychain and
-    /// notification-center files refuse its calls; a point parked at a pause fails once let go), its lock files are
-    /// released (`files.heldLocks` is 0, so another member takes `app.lock`, `agent.lock` and `owner.lock` at once),
-    /// its signals reach no one and nothing reaches it, and its later lines are dropped (its events kept apart for
-    /// `lines.droppedEvents(named:)`). A keychain read held for the user (`awaitingUser`), the dialog of a process that
-    /// is gone, answers "not available" and its lane ends. Its tasks are still there, running on in the dead world,
-    /// until `bringToEnd(_:)`.
+    /// commits again; the homeserver closes the requests it had parked, as a server sees a dead process's connections
+    /// close, so none stays in flight beside a successor's, drops its later calls and never delivers an answer to it;
+    /// the shared keychain and notification-center files refuse its calls; a point parked at a pause fails once let
+    /// go), its lock files are released (`files.heldLocks` is 0, so another member takes `app.lock`, `agent.lock` and
+    /// `owner.lock` at once), its signals reach no one and nothing reaches it, and its later lines are dropped (its
+    /// events kept apart for `lines.droppedEvents(named:)`). A keychain read held for the user (`awaitingUser`), the
+    /// dialog of a process that is gone, answers "not available" and its lane ends. Its tasks are still there, running
+    /// on in the dead world, until `bringToEnd(_:)`.
     func sever() {
         timeline.stimulus()
         life.withLock { $0.phase = .abandoned }
         lines.end(.abandoned)
         bus.remove(identity.pid)
         scope.abandon()
+        timeline.server.closeConnections(of: scope)
         member.environment.keychain.releaseReadsOfDeadWorld()
     }
 

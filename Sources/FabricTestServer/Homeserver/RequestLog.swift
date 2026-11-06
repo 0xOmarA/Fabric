@@ -39,6 +39,9 @@ package enum ExchangeDisposition: Sendable, Equatable {
     case withdrawn
     /// Its answer was ready when its caller's crash-world incarnation was already dead: nothing was delivered.
     case undeliverable
+    /// Its caller's crash-world incarnation died while it was parked (`MemoryHomeserver.closeConnections(of:)`): the
+    /// connection closed, as a dead process's sockets do, and nothing was delivered.
+    case callerDied
 }
 
 /// Who answered an exchange.
