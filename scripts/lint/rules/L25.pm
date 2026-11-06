@@ -47,8 +47,9 @@ use warnings;
 use Lint::SwiftText;
 use Lint::Tags;
 
-# The packages that may own L25 debt: the ports and deletions of the system suites that still kill processes.
-our @OWNERS = qw(CR-LIFECYCLE I-SEND-DOCS P-LATENCY-UI S-PORT-PN S-PORT-REST S-REAL-PROCESS);
+# The packages that may own L25 debt: the unfinished ports and deletions of the suites that still kill processes or
+# arm crash points process-wide. A package that lands leaves this list, so `--debt-owner` never names a finished one.
+our @OWNERS = qw(I-GUEST I-SYNC-ENGINE P-LATENCY-UI S-PORT-PN S-PORT-REST S-REAL-PROCESS);
 
 # The file that declares the store kinds whose real kills the allowlist counts.
 our $STORE_KINDS = 'Sources/FabricStore/Files/StoreFileKind.swift';
