@@ -539,6 +539,63 @@ struct ActivityTests {
         #expect(activity.snapshot?.quiescences == 1)
     }
 
+    /// A wait that ends on cancellation, parked when its task is cancelled, ends with its cancellation value: the task
+    /// counts busy, ends, and the resumer its waker kept no longer ends anything (CR-W13-152).
+    @Test func cancellingAParkedCancellableWaitEndsItWithItsCancellationValue() async {
+        // Arrange
+        let activity = Activity.tracked()
+        let pending = TimeRecorder<TrackedResumer<Int, Never>?>(nil)
+        let root = activity.root("waiter") {
+            await TrackedContinuation.wait(endingOnCancelWith: 0) { (resumer: TrackedResumer<Int, Never>) in
+                pending.update { $0 = resumer }
+            }
+        }
+        await activity.quiescent()
+        let parked = activity.snapshot
+
+        // Act
+        root.cancel()
+        await activity.quiescent()
+        let afterCancel = activity.snapshot
+        let late = pending.value?.resume(returning: 5)
+        let value = await root.value
+
+        // Assert
+        #expect(parked?.parked == ["waiter"])
+        #expect(afterCancel?.live == 0)
+        #expect(late == false)
+        #expect(value == 0)
+        #expect(activity.snapshot?.imbalances == 0)
+    }
+
+    /// A task cancelled before it waits returns the cancellation value at once: the waker never gets a resumer and the
+    /// task never parks there (it parked once before, at the signal its cancellation ended) (CR-W13-152).
+    @Test func cancellableWaitOfAnAlreadyCancelledTaskNeverParks() async {
+        // Arrange
+        let activity = Activity.tracked()
+        let signal = WakeSignal()
+        let pending = TimeRecorder<TrackedResumer<Int, Never>?>(nil)
+        let root = activity.root("waiter") {
+            await signal.wait(since: 0)
+            return await TrackedContinuation.wait(endingOnCancelWith: 0) { (resumer: TrackedResumer<Int, Never>) in
+                pending.update { $0 = resumer }
+            }
+        }
+        await activity.quiescent()
+
+        // Act
+        root.cancel()
+        await activity.quiescent()
+        let handed = pending.value
+        handed?.resume(returning: 5)
+        let value = await root.value
+
+        // Assert
+        #expect(handed == nil)
+        #expect(value == 0)
+        #expect(activity.snapshot?.quiescences == 2)
+    }
+
     /// An external wait leaves its task idle and names its source while it is pending; the answer counts the task busy
     /// before resuming it and clears the source.
     @Test func externalWaitNamesItsSourceUntilItIsAnswered() async {

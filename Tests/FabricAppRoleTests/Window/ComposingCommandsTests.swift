@@ -1,13 +1,17 @@
 import AppKit
+import FabricAPI
 import FabricAccount
 import FabricAppRole
 import FabricCore
+import FabricPresentation
 import FabricStore
 import FabricSync
 import FabricTestScratchTesting
+import FabricTestTime
 import FabricWork
 import FabricUI
 import Foundation
+import Synchronization
 import Testing
 
 /// The shown composer's typing notifications reach the account (ES 1.8.6 rule 11, DC 12.1 `sync.typing`): the session
@@ -65,6 +69,64 @@ struct ComposingCommandsTests {
         // Assert
         #expect(composer.textView.string.isEmpty)
         #expect(state == .stopped)
+    }
+}
+
+/// `ComposingCommands.recorded()` on its own (CR-W13-152): a wait for the typing hand-overs ends when its task is
+/// cancelled, so a hand-over that never ends holds no caller that stopped waiting (a scene that came to rest first).
+@MainActor
+@Suite
+struct ComposingCommandsWaitTests {
+    /// A cancelled wait for the hand-overs ends while the typing command before it is still being recorded; the
+    /// command goes on, is recorded once the inbox lets it through, and a later wait ends behind it.
+    @Test func cancelledWaitForTheHandOversEndsWhileATypingCommandIsStillBeingRecorded() async throws {
+        // Arrange
+        let inbox = HeldInbox()
+        let capabilities = LiveCapabilities(AccountCapabilities(access: .member, versions: .known(SupportedVersions(versions: ["v1.17"]))))
+        let composing = ComposingCommands(commands: inbox, capabilities: capabilities, time: ManualTimeSource().timeSource)
+        let waiters = Activity.tracked()
+        composing.deliver(.typing(.typing), in: try RoomId("!typing:fabric.test"))
+        await inbox.latch.untilHeld(atLeast: 1)
+        let waiting: @MainActor () async -> Void = { await composing.recorded() }
+        let waiter = waiters.root("test.recorded", operation: waiting)
+        await waiters.quiescent()
+        let parked = waiters.snapshot?.parked
+
+        // Act
+        waiter.cancel()
+        await waiters.quiescent()
+        let afterCancel = waiters.snapshot?.live
+        inbox.latch.open()
+        await waiter.value
+        await composing.recorded()
+
+        // Assert
+        #expect(parked == ["test.recorded"])
+        #expect(afterCancel == 0)
+        #expect(inbox.kinds == [SetTypingCommand.kind])
+    }
+}
+
+/// An inbox that holds each command at a latch until the test opens it, then records it.
+final class HeldInbox: CommandSubmitter {
+    /// Where each submit waits.
+    let latch = ClockFreeLatch()
+    /// The kinds of the commands recorded, in order.
+    private let recorded = Mutex<[CommandKindID]>([])
+
+    /// An inbox holding every command until `latch` opens.
+    init() {}
+
+    /// The kinds of the commands recorded so far.
+    var kinds: [CommandKindID] {
+        recorded.withLock { $0 }
+    }
+
+    /// Waits at the latch, then records `command`.
+    func submit(_ command: Command) async throws(CommandSubmitFailure) -> CommandReceipt {
+        await latch.pass()
+        recorded.withLock { $0.append(command.kind) }
+        return CommandReceipt(id: command.id, placement: .alreadyPresent)
     }
 }
 

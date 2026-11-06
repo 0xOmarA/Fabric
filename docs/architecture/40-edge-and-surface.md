@@ -5338,6 +5338,11 @@ clock stands after the short timers its waits let run), `begin(_:_:)` and `resul
 test lets run while it acts (a plain `Task` is untracked, so the scene could rest
 and fail before it ran), which the test may cancel (`SceneOperation.cancel()`) as
 a user leaving the call's wait, and the wire's and milestones' own waits. A
+scene that rests before a `settled(_:)` operation returned records the failure,
+cancels the operation and awaits its end, so an operation run there ends on
+cancellation: the composer's `sendsSettled()` and `autocompleteSettled()` and
+`ComposingCommands.recorded()` wait through
+`TrackedContinuation.wait(endingOnCancelWith:_:)` (CR-W13-152). A
 composition call that returns its own outcome is awaited directly only when the
 script answers every request it makes beforehand, since a request it did not
 script stays held until the watchdog (docs/TESTING.md 2 "Waiting"). A form
