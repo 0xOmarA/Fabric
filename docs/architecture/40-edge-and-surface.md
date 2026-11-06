@@ -4602,7 +4602,8 @@ outcome depends on how long a run took. `media_rc_create_*` is per user and stay
 
 Lifecycle: `HarnessPool` caps concurrent exclusive instances (`TuwunelInstance.start`) at
 `HarnessPool.exclusiveCapacity` (4, a constant of the harness: no runner variable sizes it and no test reserves slots,
-CR-W13-86); farm servers take no slot. Per (server name, admin room) a template database is created once
+CR-W13-86); farm servers take no slot. `untilWaiting(atLeast:)` returns once that many callers wait for a slot, so the
+cap's own test races it against an `acquire()` returning instead of polling the count (CR-W13-149). Per (server name, admin room) a template database is created once
 per machine and tuwunel binary and each server starts from an APFS clone (`clonefile(2)`, one call
 for the whole folder, no process spawned; CR-W13-22). Templates live in the machine's cache
 (`HarnessEnvironment.cacheDirectory`: `.tools/cache`, or `FABRIC_CACHE_DIR`) as
@@ -5158,7 +5159,9 @@ previews, and the answers of an application service under
 `/_matrix/app/v1/thirdparty/...` for a registered bridge (1.13.1); it reports
 every request it answers (path with query, `Authorization`) on its output, so a
 test checks what tuwunel forwarded, and answers a stray (the proxy listener's
-rule, 1.13.3) 421, reporting it apart; a `Process`
+rule, 1.13.3) 421, reporting it apart; its first output line names its port, which
+`serve` awaits as an event (the line, the end of its output or a cancellation,
+never a time; CR-W13-149); a `Process`
 controller in the harness for SIGKILL, SIGSTOP and SIGCONT of hosts at named
 crash points (backbone `CrashPoint`).
 
