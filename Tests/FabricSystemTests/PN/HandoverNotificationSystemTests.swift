@@ -8,8 +8,10 @@ import Testing
 /// Notifications and decryption across owner changes at every point of the incoming pipeline (PN 1.3, 1.7.5, 1.8.3;
 /// PN-S3, C3; BB 3.4, 3.5, BB-A6), on a `HostPair`: the owner is parked at one crash point of a sync batch, its Olm
 /// to-device step, the ledger's commit or a reconciler pass while it applies a batch of Bob's (a new room key over Olm,
-/// an encrypted and a plain message), and the account is handed over there by a yield, a quit or a death. Every
-/// interleaving the old storm hoped to reach in five minutes is one case here.
+/// an encrypted and a plain message), and the account is handed over there by a yield, a quit or a death; and the owner
+/// dies in the last pass of its yield or its quit, between that pass's first add and its record. Every interleaving the
+/// old storm hoped to reach in five minutes is one case here, and the coverage tests fail when a delivery or a handover
+/// reaches a point that has none.
 @Suite(.scratchDirectory)
 struct HandoverNotificationSystemTests {
     /// PN-S3 and C3: wherever in the incoming pipeline the owner is cut, and however the account changes hands there,
@@ -50,6 +52,64 @@ struct HandoverNotificationSystemTests {
             #expect(adds.allSatisfy { $0.alerting.count <= 1 })
             #expect(pair.claims == 0)
             #expect(pair.peakSyncsInFlight == 1)
+        }
+    }
+
+    /// PN-S3, C3 and PN 1.8.4: the owner dies in its last reconciler pass, after the pass added the first notification
+    /// of a batch it applied and before it recorded that add (the agent while it yields to a launched app, the app
+    /// after `SIGTERM`). The member standing by finds the add in the delivered list and records it without a second
+    /// alerting add: each of Bob's messages before, in and after the cut batch is placed once and decrypted, with
+    /// exactly one notification identifier and at most one alerting add; no one-time key was claimed and never two
+    /// `/sync`s were in flight.
+    @Test(arguments: LastPassHandover.allCases)
+    func ownerDyingInItsLastPassLeavesOneNotificationPerMessage(handover: LastPassHandover) async throws {
+        try await HostPair.with(named: "last-pass-\(handover.rawValue)") { pair in
+            // Arrange
+            let owner = try await pair.owner(for: handover.ownerKind)
+            let before = try await pair.deliver("before")
+            try await pair.settle()
+
+            // Act
+            let cut = try await pair.dieInTheLastPass(owner, by: handover) { try await pair.deliver("cut") }
+            let after = try await pair.deliver("after")
+            try await pair.settle()
+            let deliveries = [before, cut.made, after]
+            let successor = cut.successor.host
+            let states = try await successor.eventStates(deliveries.flatMap(\.events), account: pair.alice.key)
+            let adds = try deliveries.flatMap(\.texts).map { try pair.adds(containing: $0, through: successor) }
+
+            // Assert
+            #expect(cut.boundary.point.name == LastPassHandover.point)
+            #expect(cut.successor.generation == owner.generation + 1)
+            #expect(states.map(\.placements) == Array(repeating: 1, count: 6))
+            #expect(states.map(\.body) == deliveries.flatMap(\.decryptedBodies))
+            #expect(adds.map { Set($0.map(\.request.identifier)).count } == Array(repeating: 1, count: 6))
+            #expect(adds.allSatisfy { $0.alerting.count <= 1 })
+            #expect(pair.claims == 0)
+            #expect(pair.peakSyncsInFlight == 1)
+        }
+    }
+
+    /// The cases above name every crash point a handover reaches: the owner's crash world, recorded from the start of a
+    /// yield or a quit with one of Bob's batches applied and not yet presented until the successor owns, reaches the
+    /// points of `DeliveryPoint` (its last pass presents the batch) and `notify.midLastPass`, besides the store and
+    /// shared-file commits every write passes, so a point added to a handover fails here until it has its cases.
+    @Test(arguments: LastPassHandover.allCases)
+    func everyPointAHandoverReachesHasHandoverCases(handover: LastPassHandover) async throws {
+        try await HostPair.with(named: "handover-points-\(handover.rawValue)") { pair in
+            // Arrange
+            let owner = try await pair.owner(for: handover.ownerKind)
+            _ = try await pair.deliver("recorded")
+            try await pair.rig.time.settle()
+            let reachedBefore = owner.host.scope.boundaries.count
+
+            // Act
+            _ = try await pair.handOver(owner, by: handover)
+            let reached = owner.host.scope.boundaries.dropFirst(reachedBefore).map(\.point.name)
+            let own = Set(reached.filter(PipelinePoints.isPipelinePoint)).subtracting(DeliveryPoint.allCases.map(\.rawValue))
+
+            // Assert
+            #expect(own == [LastPassHandover.point])
         }
     }
 

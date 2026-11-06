@@ -176,6 +176,57 @@ struct HostPair: Sendable {
         return HandoverCut(boundary: boundary, successor: Ownership(host: successor, generation: generation), made: made)
     }
 
+    /// Kills `owner` in its last reconciler pass (PN 1.3.2, 1.8.4): once `stimulus` gave it a batch and the owner applied
+    /// it, with nothing presented yet (no clock moved), the handover `handover` starts; the yielding owner's last pass
+    /// adds the batch's first notification and parks at `notify.midLastPass`, before it records the add; there the owner
+    /// dies (`RigHost.sever()`), so its add stays in the center unrecorded, and the member standing by owns. Returns once
+    /// the successor owns the account and the rig settled (`settle()`).
+    func dieInTheLastPass<Made: Sendable>(
+        _ owner: Ownership, by handover: LastPassHandover, while stimulus: @Sendable () async throws -> Made
+    ) async throws -> HandoverCut<Made> {
+        let host = owner.host
+        let point = LastPassHandover.point
+        let pause = CrashPause(listedAs: Self.cutWait)
+        host.scope.arm(CrashScopeRule(name: point, match: .occurrence(host.scope.occurrences(of: point) + 1), action: .pause(pause)))
+        let made = try await stimulus()
+        try await rig.time.settle()
+        let successor = try await begin(handover, of: host)
+        let boundary = await pause.arrival()
+        host.sever()
+        try await host.bringToEnd(.leave)
+        rig.time.stimulus()
+        pause.release()
+        let generation = try await successor.waitForOwning(alice.key, after: owner.generation)
+        try await settle()
+        return HandoverCut(boundary: boundary, successor: Ownership(host: successor, generation: generation), made: made)
+    }
+
+    /// Hands the account over from `owner` by `handover` with no cut: once the owner wrote `yielding` and, for a quit,
+    /// its run ended, the member standing by owns. Returns the successor once it owns; nothing is settled after.
+    func handOver(_ owner: Ownership, by handover: LastPassHandover) async throws -> Ownership {
+        let host = owner.host
+        let transitions = host.ownership(of: alice.key).count
+        let successor = try await begin(handover, of: host)
+        try await host.waitForState("yielding", of: alice.key, skipping: transitions)
+        if case .appQuitting = handover {
+            _ = await host.runEnd()
+        }
+        let generation = try await successor.waitForOwning(alice.key, after: owner.generation)
+        return Ownership(host: successor, generation: generation)
+    }
+
+    /// Starts `handover` from `host`, which owns the account: an app's launch for the agent, `SIGTERM` for the app.
+    /// Returns the member that is to own the account next.
+    private func begin(_ handover: LastPassHandover, of host: RigHost) async throws -> RigHost {
+        switch handover {
+        case .agentYielding:
+            return try await rig.launch(.app)
+        case .appQuitting:
+            host.signalTerminate()
+            return agent
+        }
+    }
+
     /// The external wait a cut owner's parked task is listed under (`CrashPause(listedAs:)`).
     static let cutWait = "handover.cut"
 
@@ -230,6 +281,31 @@ enum HandoverKind: String, Sendable, CaseIterable, CustomTestStringConvertible {
     case quit
     /// The app owns and dies at the point: the point fails and the agent standing by takes over (BB 3.5, DC 20.3).
     case failAndAbandon
+
+    /// The name in test results.
+    var testDescription: String {
+        rawValue
+    }
+}
+
+/// How an owner starts the handover whose last reconciler pass a case cuts (PN 1.3.2: every yield but a logout's or a
+/// fenced writer's runs one).
+enum LastPassHandover: String, Sendable, CaseIterable, CustomTestStringConvertible {
+    /// The agent owns and yields to an app launched on the root (BB 3.4).
+    case agentYielding
+    /// The app owns and quits on `SIGTERM`, yielding to the agent standing by (BB 3.5).
+    case appQuitting
+
+    /// The crash point a last pass reaches after its first add and before it records it.
+    static let point = "notify.midLastPass"
+
+    /// The handover kind whose owner this one starts from (`HostPair.owner(for:)`).
+    var ownerKind: HandoverKind {
+        switch self {
+        case .agentYielding: .yield
+        case .appQuitting: .quit
+        }
+    }
 
     /// The name in test results.
     var testDescription: String {
