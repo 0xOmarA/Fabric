@@ -350,8 +350,13 @@ package final class ServerModel: Sendable {
                 .answer(.response(try state.uploadKeys(request, by: try device())))
             },
             route("model.keys", .post, exact: client + "keys/query") { state, request, device, _ throws(ModelRefusal) in
-                _ = try device()
-                return .answer(.response(try state.queryKeys(request)))
+                .answer(.response(try state.queryKeys(request, by: try device())))
+            },
+            route("model.keys", .post, exact: client + "keys/device_signing/upload") { state, request, device, _ throws(ModelRefusal) in
+                .answer(.response(try state.uploadSigningKeys(request, by: try device())))
+            },
+            route("model.keys", .post, exact: client + "keys/signatures/upload") { state, request, device, _ throws(ModelRefusal) in
+                .answer(.response(try state.uploadSignatures(request, by: try device())))
             },
             route("model.keys", .post, exact: client + "keys/claim") { state, request, device, _ throws(ModelRefusal) in
                 _ = try device()

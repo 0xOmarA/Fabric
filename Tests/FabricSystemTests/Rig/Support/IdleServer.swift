@@ -16,8 +16,6 @@ enum IdleServer {
     static let mediaConfig = RequestPattern(.get, "/_matrix/client/v1/media/config")
     /// `GET /_matrix/client/v3/room_keys/version`: no key backup exists, `404 M_NOT_FOUND`.
     static let backupVersion = RequestPattern(.get, "/_matrix/client/v3/room_keys/version")
-    /// `POST /_matrix/client/v3/keys/device_signing/upload`: the cross-signing keys are taken, `200 {}`.
-    static let deviceSigningUpload = RequestPattern(.post, "/_matrix/client/v3/keys/device_signing/upload")
 
     /// Gives `server` a standing answer for each of them.
     static func answer(_ server: MemoryHomeserver) {
@@ -34,6 +32,5 @@ enum IdleServer {
                 ])))
         server.answerAlways(mediaConfig, with: .response(.ok(["m.upload.size": 52_428_800])))
         server.answerAlways(backupVersion, with: .response(.matrixError(status: 404, errcode: "M_NOT_FOUND", message: "No current backup version")))
-        server.answerAlways(deviceSigningUpload, with: .response(.ok([:])))
     }
 }

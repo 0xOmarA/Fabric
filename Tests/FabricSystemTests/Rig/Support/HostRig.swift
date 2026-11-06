@@ -130,11 +130,12 @@ final class HostRig: Sendable {
             }
         let platform = HostPlatform(process: identity, signals: port, probe: probe, lifeline: .inProcess)
         let scope = CrashScope(world: root)
-        let memberWire = transport(RigMemberWire(wire: wire, member: name))
+        let wire = wire
         let member: HostMember
         do throws(HostStartFailure) {
             member = try await CrashPoints.withScope(scope) { () async throws(HostStartFailure) -> HostMember in
-                try await HostMember.start(options, platform: platform, output: output, wire: { _ in memberWire })
+                try await HostMember.start(
+                    options, platform: platform, output: output, wire: { census in transport(RigMemberWire(wire: wire, member: name, census: census)) })
             }
         } catch {
             signals.remove(identity.pid)
