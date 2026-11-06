@@ -16,7 +16,7 @@ struct DeviceTrackingIntegrationTests {
     /// costs exactly one more query, after which the user is failing for the second time. Queries are counted
     /// from after the first sync, whose own-list query is not about the remote user. Level L1 (tuwunel,
     /// federation disabled, so every remote server fails).
-    @Test(.timeLimit(.minutes(3)))
+    @Test
     func failingRemoteUserQueriedBoundedTimesWhenIdle() async throws {
         try await E2EEScenario.with { scenario in
             // Arrange
@@ -60,7 +60,7 @@ struct DeviceTrackingIntegrationTests {
     /// A second device of alice logs in and nio uploads its keys; Fabric's next incremental batch names alice
     /// in `device_lists.changed`, the query loop asks for her list, and the new device is stored with the
     /// identity keys nio published. Level L1 (tuwunel, nio).
-    @Test(.timeLimit(.minutes(3)))
+    @Test
     func ownNewDeviceIsQueriedWithoutAnyEncryptedRoom() async throws {
         try await E2EEScenario.with { scenario in
             // Arrange

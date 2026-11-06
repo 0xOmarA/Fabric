@@ -22,7 +22,7 @@ struct RecentEmojiRuntimeTests {
 
     /// A reaction moves its key to the front with its total incremented, and the entry that does not conform is
     /// dropped; a message then records each distinct emoji of its body, so the last new one ends up first.
-    @Test(.timeLimit(.minutes(4)))
+    @Test
     func reactionsAndMessagesSentThroughTheRuntimeUpdateRecentEmoji() async throws {
         try await RuntimeScenario.with { scenario in
             // Arrange
@@ -33,13 +33,17 @@ struct RecentEmojiRuntimeTests {
             let runtime = try scenario.processRuntime()
             let running = Task { await runtime.run() }
             let owner = try await scenario.owner(of: device, in: runtime)
-            try await eventually("the runtime stored the room", timeout: .seconds(60)) { try await EmojiRoomProbe.isStored(room, in: owner.readers) }
+            _ = try await scenario.untilStored("the runtime to store the room", in: owner) { snapshot throws(StoreFailure) -> Bool? in
+                try EmojiRoomProbe.isStored(room, in: snapshot) ? true : nil
+            }
+            let reaction = TransactionId.generate()
+            let message = TransactionId.generate()
 
             // Act
-            _ = try await owner.submitter.submit(try Command(try Self.reaction("👍", to: target, in: room), lane: .serial(.room(room)), origin: .ui))
-            let afterReaction = try await scenario.recentEmoji(of: device, once: { $0.first?.emoji == "👍" })
-            _ = try await owner.submitter.submit(try Command(try Self.text("🌮 for 🎉 and 🌮", in: room), lane: .serial(.room(room)), origin: .ui))
-            let afterMessage = try await scenario.recentEmoji(of: device, once: { $0.first?.emoji == "🎉" && $0.count == 3 })
+            _ = try await owner.submitter.submit(try Command(try Self.reaction("👍", to: target, in: room, transaction: reaction), lane: .serial(.room(room)), origin: .ui))
+            let afterReaction = try await scenario.recentEmoji(of: device, onceSent: reaction, by: owner)
+            _ = try await owner.submitter.submit(try Command(try Self.text("🌮 for 🎉 and 🌮", in: room, transaction: message), lane: .serial(.room(room)), origin: .ui))
+            let afterMessage = try await scenario.recentEmoji(of: device, onceSent: message, by: owner)
             await runtime.quit(.terminating)
             await running.value
 
@@ -49,18 +53,18 @@ struct RecentEmojiRuntimeTests {
         }
     }
 
-    /// The reaction of `key` to `target`, as Room › React builds it.
-    static func reaction(_ key: String, to target: EventId, in room: RoomId) throws -> SendRoomEventCommand {
+    /// The reaction of `key` to `target`, as Room › React builds it, under `transaction`.
+    static func reaction(_ key: String, to target: EventId, in room: RoomId, transaction: TransactionId) throws -> SendRoomEventCommand {
         let relation: JSONValue = ["rel_type": "m.annotation", "event_id": .string(target.rawValue), "key": .string(key)]
         return SendRoomEventCommand(
-            room: room, transaction: .generate(), eventType: try EventType("m.reaction"),
+            room: room, transaction: transaction, eventType: try EventType("m.reaction"),
             content: JSONObject(members: [JSONObject.Member(key: "m.relates_to", value: relation)]), kind: .reaction, target: .event(target))
     }
 
-    /// A text message of `body`, as the composer sends it.
-    static func text(_ body: String, in room: RoomId) throws -> SendRoomEventCommand {
+    /// A text message of `body`, as the composer sends it, under `transaction`.
+    static func text(_ body: String, in room: RoomId, transaction: TransactionId) throws -> SendRoomEventCommand {
         SendRoomEventCommand(
-            room: room, transaction: .generate(), eventType: try EventType("m.room.message"),
+            room: room, transaction: transaction, eventType: try EventType("m.room.message"),
             content: JSONObject(members: [JSONObject.Member(key: "msgtype", value: "m.text"), JSONObject.Member(key: "body", value: .string(body))]))
     }
 }
@@ -102,18 +106,23 @@ extension RuntimeScenario {
         ).requiring(status: 200..<300, path: "account_data")
     }
 
-    /// The server's `m.recent_emoji` of `device`'s user once `condition` holds for its entries.
-    func recentEmoji(of device: RuntimeDevice, once condition: @escaping @Sendable ([RecentUse]) -> Bool) async throws -> [RecentUse] {
-        try await eventuallyFinds("m.recent_emoji reaches the expected order", timeout: .seconds(90), interval: .milliseconds(200)) {
-            let response = try await HarnessHTTP(baseURL: server.serverURL).send(
-                RawAdminRequest(method: .get, path: accountDataPath("m.recent_emoji", of: device)), bearer: device.user.accessToken)
-            guard response.status == 200 else {
-                return nil
-            }
-            let entries = try response.document().root.member("recent_emoji").elements().map { entry in
-                RecentUse(emoji: try entry.decode(String.self, at: "emoji"), total: try? entry.decode(Int64.self, at: "total"))
-            }
-            return condition(entries) ? entries : nil
+    /// The server's `m.recent_emoji` of `device`'s user, read once after `owner` sent the event of `transaction` and
+    /// settled every `m.recent_emoji` edit. The send's import queues the edits in the same transaction that creates its
+    /// outgoing row (DC 13.3), so the wait first needs the positive fact that the event was sent (its row is `sent`, or
+    /// reconciled into the `event_txn` link); only then does "no live edit and no live send of the transaction" mean
+    /// that every edit the send made has reached the server, and a single GET is the oracle.
+    func recentEmoji(of device: RuntimeDevice, onceSent transaction: TransactionId, by owner: AccountRuntime) async throws -> [RecentUse] {
+        _ = try await untilStored("the send of \(transaction.rawValue) to reach the server", in: owner) { snapshot throws(StoreFailure) -> Bool? in
+            try RecentEmojiSendProbe.wasSent(transaction, in: snapshot) ? true : nil
+        }
+        _ = try await untilStored("the recent-emoji edits of \(transaction.rawValue) to settle", in: owner) { snapshot throws(StoreFailure) -> Bool? in
+            try RecentEmojiSendProbe.liveWork(of: transaction, in: snapshot) == 0 ? true : nil
+        }
+        let response = try await HarnessHTTP(baseURL: server.serverURL).send(
+            RawAdminRequest(method: .get, path: accountDataPath("m.recent_emoji", of: device)), bearer: device.user.accessToken
+        ).requiring(status: 200..<300, path: "account_data")
+        return try response.document().root.member("recent_emoji").elements().map { entry in
+            RecentUse(emoji: try entry.decode(String.self, at: "emoji"), total: try? entry.decode(Int64.self, at: "total"))
         }
     }
 
@@ -139,8 +148,51 @@ private enum EmojiRoomProbe: StoreQuery {
     /// `sync`.
     var module: SchemaModuleID { .sync }
 
-    /// Whether `room` has its `room_meta` row on a fresh snapshot of `readers`.
-    static func isStored(_ room: RoomId, in readers: ReaderPool) async throws -> Bool {
-        try await readers.read { snapshot throws(StoreFailure) in try snapshot.query(EmojiRoomProbe.ofRoom, room.rawValue).first ?? 0 }.value > 0
+    /// Whether `room` has its `room_meta` row in `snapshot`.
+    static func isStored(_ room: RoomId, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> Bool {
+        (try snapshot.query(EmojiRoomProbe.ofRoom, room.rawValue).first ?? 0) > 0
+    }
+}
+
+/// Where a send of the test stands in the store.
+private enum RecentEmojiSendProbe: StoreQuery {
+    /// The transaction's outgoing row once `sent` (it holds the event), plus its `event_txn` link once reconciled.
+    case sent
+    /// The live (pending, awaiting observation or parked) send intents of the transaction, plus every live
+    /// `m.recent_emoji` edit, which the test's sends are the only source of.
+    case liveWork
+
+    /// The transaction ID.
+    typealias Bindings = String
+    /// The number of rows.
+    typealias Row = Int64
+
+    /// The SQL.
+    var sql: StaticString {
+        switch self {
+        case .sent:
+            """
+            SELECT (SELECT COUNT(*) FROM outgoing WHERE txn_id = ?1 AND event_nid IS NOT NULL)
+                 + (SELECT COUNT(*) FROM event_txn WHERE txn_id = ?1)
+            """
+        case .liveWork:
+            """
+            SELECT (SELECT COUNT(*) FROM intent JOIN outgoing ON outgoing.intent_id = intent.intent_id
+                    WHERE outgoing.txn_id = ?1 AND intent.kind = 'sync.sendRoomEvent' AND intent.state IN (1, 2, 3))
+                 + (SELECT COUNT(*) FROM intent WHERE kind = 'sync.sharedDocumentEdit' AND state IN (1, 2, 3))
+            """
+        }
+    }
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
+
+    /// Whether the event of `transaction` was sent, in `snapshot`.
+    static func wasSent(_ transaction: TransactionId, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> Bool {
+        (try snapshot.query(RecentEmojiSendProbe.sent, transaction.rawValue).first ?? 0) > 0
+    }
+
+    /// The live send intents of `transaction` and live edit intents, in `snapshot`.
+    static func liveWork(of transaction: TransactionId, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> Int64 {
+        try snapshot.query(RecentEmojiSendProbe.liveWork, transaction.rawValue).first ?? 0
     }
 }

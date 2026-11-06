@@ -8,6 +8,7 @@ import FabricProtocol
 import FabricStore
 import FabricSync
 import FabricTestHarness
+import FabricTestTime
 
 /// The tuwunel side of the room-state differential test (DC 20.2 "Sync engine, state model"): Alice's raw
 /// `/sync` responses, read through FabricProtocol's sync views and applied by `RoomStateIngest` to an account
@@ -136,6 +137,8 @@ struct InteropAccountStore {
     let writer: FencedWriter
     /// The readers.
     let readers: ReaderPool
+    /// The clocks that stamp the store's commits; nothing advances them.
+    let time: ManualTimeSource
 
     /// A new store.
     static func make() async throws -> InteropAccountStore {
@@ -147,12 +150,12 @@ struct InteropAccountStore {
         let lease = try await FileLeaseAcquirer(modules: modules, build: BuildIdentity.buildNumber).acquire(store, as: .app, wait: .immediate)
         return InteropAccountStore(
             writer: try FencedWriter(store: store, lease: lease, registry: .empty, sealing: keys, feed: ChangeFeed()),
-            readers: try ReaderPool(store: store, connections: ReaderCount(2), profile: .host, sealing: keys))
+            readers: try ReaderPool(store: store, connections: ReaderCount(2), profile: .host, sealing: keys), time: ManualTimeSource())
     }
 
     /// Runs `body` in one commit.
     func write<Value: Sendable>(_ body: @Sendable (inout WriteTransaction) throws(StoreFailure) -> Value) async throws -> Value {
-        let now = ContinuousClock.now
+        let now = time.timeSource.continuousNow
         return try await writer.write(.commandImport(TraceID.random()), context: CommitContext(attention: .none, now: now, receivedAt: now), body).value
     }
 

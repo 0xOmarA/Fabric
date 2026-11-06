@@ -26,10 +26,12 @@ struct E2EEScenario: Sendable {
     /// The clocks of the coordinator and the device.
     let clocks: TestTimeSource
 
-    /// Runs `body` against a tenant of the shared server, a proxy listener, a coordinator and a device, and tears
-    /// everything down.
-    static func with<Result: Sendable>(_ body: @Sendable (E2EEScenario) async throws -> Result) async throws -> Result {
-        try await ScenarioServer.with(.standard) { server, proxy in
+    /// Runs `body` against a tenant of the shared server, a proxy listener whose delays and served time follow
+    /// `proxyClock`, a coordinator and a device, and tears everything down.
+    static func with<Result: Sendable>(
+        proxyClock: ProxyClock = .real, _ body: @Sendable (E2EEScenario) async throws -> Result
+    ) async throws -> Result {
+        try await ScenarioServer.with(.standard, proxyClock: proxyClock) { server, proxy in
             let alice = try await server.registerUser(prefix: "alice")
             let account = try AccountKey("0123456789abcdef0123456789abcdef")
             let homeserver = try HomeserverURL(validating: proxy.url.absoluteString)

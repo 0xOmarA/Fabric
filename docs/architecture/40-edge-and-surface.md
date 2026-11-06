@@ -4599,13 +4599,14 @@ outcome depends on how long a run took. `media_rc_create_*` is per user and stay
 | `guests: .allowedWithOperator` | `allow_guest_registration = true`, `create_admin_room = true`, `grant_admin_to_first_user = true`; the operator is the account every template registers first (it is the server's administrator, `admin()`, `TestTenant.operatorAccount()`), and its token goes to the fault proxy | the in-place upgrade through the proxy's `upgrade_emulation` (1.13.3, 4.2); the room that stops allowing guests, whose compliant leave the operator writes with tuwunel's admin command `users force-leave-room` (EI T6) |
 | `tokenlessReads: .allowed` | `allow_public_room_directory_without_auth = true` (tuwunel refuses a token-less `GET /publicRooms` by default, EI T6) | the guest suites that join from the directory list (`everyActionAGuestIsOfferedWorksBehindGuestStrict`) |
 | `tokenlessReads: .profilesNeedAToken` | `require_auth_for_profile_requests = true` | the token-less profile refusal of `guestTokenlessReadsRefusedByTheServerAreWorded`, a real refusal; its directory case runs on the default (`tokenlessReads: .serverDefaults`), which refuses the directory |
-| `appservice: .registered(registration)` | `appservice_dir = "<instance>/appservices"`; the launcher writes the registration YAML there (`id`, `url` of a `FixtureHTTP` started before the instance, `as_token`, `hs_token`, `sender_localpart`, `protocols`, empty namespaces), which tuwunel loads at startup as an operator-installed bridge | `third_party_lookup.yaml` (`thirdPartyLookupBehavesAgainstTuwunel`) |
+| `appservice: .registered(registration)` | `appservice_dir = "<instance>/appservices"`; the launcher writes the registration YAML there (`id`, `url` of a `FixtureHTTP` started before the instance, `as_token`, `hs_token`, `sender_localpart`, `protocols`, empty alias and room namespaces, and a user namespace that is empty unless the registration shares one: `users: .shared(regex:)` writes one non-exclusive entry), which tuwunel loads at startup as an operator-installed bridge | `third_party_lookup.yaml` (`thirdPartyLookupBehavesAgainstTuwunel`); the relations interop variant's service acts as the room's users with `user_id` and `ts` (`RelationsInteropTests`, `AppserviceRegistrationTests`) |
 | `seeded(.largeAccount)` | none; the template database is built once per machine by `Tests/Peers/seed/seed_large_account.py` (raw client API with the server's registration token: 300 users, 3,000 rooms, 200 encrypted rooms of 300 members, 2,780 small rooms of the account and two others, 20 direct rooms of the account and the counterpart (private chats marked direct, so a call there rings; the other rooms are public so members join without invites), a recent message per room; its manifest lists users, tokens and rooms) and cached as `.tools/templates/large-account-<seed script SHA-256>/` (`db/`, `manifest.json`), then cloned per run like every template (`LargeAccount.prepare`, `Sources/FabricTestHarness/Seeded/`); ES-B19's 48 h backlog is sent by the scenario: nio's encrypted share (100 encrypted rooms, 1,400 messages through `ext_soak_send`) and the small rooms' members over the raw API (1,400 rooms, 18,600 messages), BB CR-W13-3 | ES-B18, ES-B19 (1.10) |
 | `seeded(.paginationHistory)` (`PaginationHistory`) | none; the database is built once per machine by `Tests/Peers/seed/seed_pagination_history.py` (raw client API with the server's registration token: Alice, Bob and Carol; four rooms Alice creates one after another, each with its name in its creation content so no two creations share a room version 12 ID: Bob's 80 messages, the C23 room of 100 rounds of superseded state (400 state events) and its live end, Bob's 51 threads under one later message, and Bob's 10 messages with his 10 replies), cached by `SeedCache` as `.tools/templates/pagination-history-<SHA-256 of the script>/` with the manifest of every user's token and every event ID. One server per test process starts from a clone on first use (single flight, no `HarnessPool` slot, ended by its lifeline at process exit) and every contract test shares it as the same Alice, which is sound because they only read; each test keeps its own store and proxy listener (`ScenarioServer.seeded`, `NetFixture.with(seeded:as:)`), CR-W13-114 | `PaginationContractTests`: C23 back-pagination to the room's start, `/context` centring and folding, the `/threads` page of 50 and its `next_batch`, `/event` for known and unknown IDs |
 
 Lifecycle: `HarnessPool` caps concurrent exclusive instances (`TuwunelInstance.start`) at
 `HarnessPool.exclusiveCapacity` (4, a constant of the harness: no runner variable sizes it and no test reserves slots,
-CR-W13-86); farm servers take no slot. Per (server name, admin room) a template database is created once
+CR-W13-86); farm servers take no slot. `untilWaiting(atLeast:)` returns once that many callers wait for a slot, so the
+cap's own test races it against an `acquire()` returning instead of polling the count (CR-W13-149). Per (server name, admin room) a template database is created once
 per machine and tuwunel binary and each server starts from an APFS clone (`clonefile(2)`, one call
 for the whole folder, no process spawned; CR-W13-22). Templates live in the machine's cache
 (`HarnessEnvironment.cacheDirectory`: `.tools/cache`, or `FABRIC_CACHE_DIR`) as
@@ -4806,13 +4807,20 @@ fixtures with no event of its own is a pending wait with no deadline
 (`NamedWait.until`, `PendingWaits`).
 
 Footprint figures of in-process workloads, which only report suites record
-(docs/TESTING.md rule 3; `MediaTransferReportTests`), read the
-test process's own `phys_footprint` and lifetime maximum in-process
-(`ProcessFootprint`, `proc_pid_rusage` on its own pid, BB 1.6), never with a
-tool that inspects the process from outside. `ProcessFootprintTests` checks
-that the lifetime maximum keeps a peak the process gave back (anonymous pages
-mapped, written and unmapped by `TransientPages`), with the current footprint
-measurably below it (CR-W0-16).
+(docs/TESTING.md rule 3; `MediaTransferReportTests`,
+`ProcessFootprintReportTests`), read the test process's own `phys_footprint`
+and lifetime maximum in-process (`ProcessFootprint`, `proc_pid_rusage` on its
+own pid, BB 1.6), never with a tool that inspects the process from outside.
+`ProcessFootprint.read()` hands its kernel call to
+`ProcessFootprintHighWater.fold(kernel:)`, whose plausibility check and fold
+`ProcessFootprintHighWaterTests` checks on literal kernel figures in a fresh
+mark. The real reading around a peak the process gave back (anonymous pages
+mapped, written and unmapped by `TransientPages`) is a report:
+`ProcessFootprintReportTests` records the lifetime maximum before and after the
+release and the current footprint after it as figures, and fails only on what
+its exit-test child does functionally (every reading passes the plausibility
+check, the process's mark holds the maximum the last reading answered, the
+mapping was written), never on a figure (CR-W0-16, CR-W13-151).
 
 #### 1.13.2 Peers over JSON lines
 
@@ -5171,7 +5179,9 @@ previews, and the answers of an application service under
 `/_matrix/app/v1/thirdparty/...` for a registered bridge (1.13.1); it reports
 every request it answers (path with query, `Authorization`) on its output, so a
 test checks what tuwunel forwarded, and answers a stray (the proxy listener's
-rule, 1.13.3) 421, reporting it apart; a `Process`
+rule, 1.13.3) 421, reporting it apart; its first output line names its port, which
+`serve` awaits as an event (the line, the end of its output or a cancellation,
+never a time; CR-W13-149); a `Process`
 controller in the harness for SIGKILL, SIGSTOP and SIGCONT of hosts at named
 crash points (backbone `CrashPoint`).
 
@@ -6101,7 +6111,7 @@ from the specification (weaker oracle).
 | `wakeCancelsBlackHoledLongPollAndReissuesWithinOneSecond` | stale connection (no reset) plus a synthetic wake | new `/sync` within 1 s |
 | BB-A15, BB-A19 | response dropped after forwarding `/send`, `createRoom` | one event, one room |
 | BB-A16 and `mediaCreateRateLimitedByTuwunelHonoursRetryAfter` | HTML 429 every third request; real media-create limiter | no request of the paused operation before the delay; other operations continue |
-| `joinRateLimitDoesNotDelayMessageSends` | proxy answers `joinRoom` with 429 and `Retry-After: 30` during "Join all rooms of this space" | joins wait 30 s; a message and a receipt in another room are sent within 1 s |
+| `joinRateLimitDoesNotDelayMessageSends` | proxy answers `joinRoom` with 429 and `Retry-After: 30` during "Join all rooms of this space" | the second join's pause is a sleeper at exactly 30 s past the first join's answer, still parked after 29 test seconds and `idle()` with one join request at the proxy, and it joins once the test clock reaches 30 s; a message and a receipt in another room are sent before the test clock moves |
 | `interfaceChangeReissuesByteLessComputedRequestAtOnce` | proxy delays the first byte of a `timeout=0` `/sync` by 90 s; a `primaryInterfaceChanged` epoch at 15 s | the request is cancelled at the epoch and reissued on a new connection within 1 s; the proxy counts two `since`-carrying `/sync` requests and the second response is applied (attack R3-PERFORMANCE-01; replaces round two's `computedSyncSurvivesInterfaceChangeWhileServerComputes`) |
 | `wakeCancelsComputedRequestIssuedBeforeSleep` | computed `/sync` black-holed, then a synthetic sleep and wake | the request is cancelled at the wake epoch and reissued within 1 s |
 | BB-A33 `yieldCancelsRequestWithoutBytesAndFinishesFlowingResponse` (system, replaces round two's `appLaunchDuringAgentComputeWaitsForResponseNotRestart`) | the proxy delays the first byte of the agent's catch-up `/sync` by 90 s, and in a second run throttles a flowing 5 MB response; the app launches meanwhile and the user sends a message | byte-less: the agent cancels at once and the app owns within 300 ms; flowing: the agent finishes the response, the message goes out through the agent's import, the app owns within the completion plus 300 ms and the proxy counts one request for that `since` (attacks R3-PERFORMANCE-01, R3-PERFORMANCE-10) |
