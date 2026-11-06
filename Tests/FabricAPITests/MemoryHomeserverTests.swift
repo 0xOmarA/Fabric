@@ -361,6 +361,48 @@ struct MemoryHomeserverTests {
         #expect(time.sleeperCount == 0)
     }
 
+    /// A crash world dies with a long poll parked and the server closes its connections, as a server sees a killed
+    /// process's sockets close: the poll is logged `callerDied` at once, so a successor's poll arriving next is the only
+    /// one in flight; the dead caller's task is given nothing and stays parked where it was, its poll's timer with it; and what ends the entry
+    /// later (an answer, which goes undelivered, or the task's withdrawal) leaves the log as it is.
+    @Test(arguments: LaterEnd.allCases)
+    func parkedRequestOfADeadWorldIsClosedAtOnceAndItsLaterEndLeavesTheLog(later: LaterEnd) async throws {
+        // Arrange
+        let time = ManualTimeSource()
+        let server = MemoryHomeserver(time: time)
+        let scope = CrashScope(world: try TestScratch.newFolder(named: "world"))
+        let dead = time.activity.root("dead") {
+            await CrashPoints.withScope(scope) { await server.exchange(Self.longPoll(since: "s1")) }
+        }
+        _ = await server.awaitRequest(.sync)
+        await time.settle()
+
+        // Act
+        scope.abandon()
+        server.closeConnections(of: scope)
+        await time.settle()
+        let atTheClose = server.exchanges.map(\.disposition)
+        let parkedTasks = time.activity.snapshot?.parked.sorted()
+        let successor = time.activity.root("successor") { await server.exchange(Self.longPoll(since: "s1")) }
+        _ = await server.awaitRequest(.sync, count: 2)
+        let peak = server.peakInFlight(matching: .sync)
+        switch later {
+        case .answer: _ = server.answer(.sync, with: .ok(["next_batch": "s2"]))
+        case .withdrawal: dead.cancel()
+        }
+        let deadReply = await dead.value
+        let afterTheLaterEnd = server.exchanges.map(\.disposition)
+        successor.cancel()
+        _ = await successor.value
+
+        // Assert
+        #expect(atTheClose == [.callerDied])
+        #expect(parkedTasks == ["dead", "memoryHomeserver.longPoll"])
+        #expect(peak == 1)
+        #expect(deadReply == later.deadReply)
+        #expect(afterTheLaterEnd == [.callerDied, .parked])
+    }
+
     /// Waiting for the n-th matching request resumes on that arrival with its exchange, and at once when it already
     /// arrived.
     @Test func awaitRequestResumesOnTheNthMatchingArrival() async throws {
@@ -757,5 +799,26 @@ private final class StimulusJournal: Sendable {
     /// The parked counts heard so far.
     var parkedCounts: [Int] {
         counts.withLock { $0 }
+    }
+}
+
+/// What ends a dead caller's parked request after the server closed its connections.
+enum LaterEnd: String, Sendable, CaseIterable, CustomTestStringConvertible {
+    /// The test answers it.
+    case answer
+    /// The dead caller's task is cancelled and withdraws it.
+    case withdrawal
+
+    /// The name in test results.
+    var testDescription: String {
+        rawValue
+    }
+
+    /// What the dead caller's task is given: a refusal either way, never the answer.
+    var deadReply: ServerReply {
+        switch self {
+        case .answer: .refused(.callerDead)
+        case .withdrawal: .refused(.cancelled)
+        }
     }
 }
