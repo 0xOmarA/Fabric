@@ -1,0 +1,10 @@
+# The shards of the design suite (DESIGN.md 4.4 and 5.1, W14.17): each is one `swift test` process, which
+# `scripts/test.sh design` runs one after another and `scripts/test.sh design --shard NAME` runs alone, so the machine
+# queue can run the shards side by side as jobs of their own. AppKit renders on the main thread of its process, so
+# shards are how the matrix renders in parallel. Each line is `<shard> <Suite>[,<Suite>...]`: the suites (type names in
+# FabricDesignTests) the shard runs; every suite of the target is in exactly one shard
+# (FabricToolingTests' everyDesignSuiteIsInExactlyOneShard). A package that adds a surface's render suites adds
+# them to its surface's shard, or a shard of their own when the surface's renders would make a shard pass the 10 s
+# per-test class or the cost report's per-shard figure.
+harness CriticPacketTests,RenderAuditTests,StructureAuditTests
+scene DesignSceneTests

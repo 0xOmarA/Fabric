@@ -258,7 +258,7 @@ let suiteTests: [Target] = [
         "FabricDesignTests",
         depending: [
             "FabricAppRole", "FabricUI", "FabricPresentation", "FabricRuntime", "FabricAccount", "FabricStore", "FabricNet", "FabricTestHarness",
-            "FabricTestScratch", "FabricTestScratchTesting",
+            "FabricTestServer", "FabricTestScratch", "FabricTestScratchTesting",
         ],
         exclude: ["Fixtures"]),
     testTarget("FabricToolingTests", depending: [], exclude: ["Fixtures"]),
