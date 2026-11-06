@@ -229,8 +229,8 @@ struct AccessRecordsTests {
 
         // Act
         let store = try await AgentStatusStore.open(paths, profile: .host)
-        try await store.recordHistoryResetIfRecreated()
-        try await store.recordHistoryResetIfRecreated()
+        try await store.recordHistoryResetIfDue()
+        try await store.recordHistoryResetIfDue()
         let rows = try await store.activity(after: 0, limit: 10)
 
         // Assert

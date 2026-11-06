@@ -33,7 +33,10 @@ extension AgentStatusStore {
         _ record: ActivityRecord, detail: (@Sendable (Int64) throws(StoreFailure) -> SealedBlob)? = nil
     ) async throws(StoreFailure) -> Int64 {
         let bindings = ActivityBinding(record, aggregate: nil)
+        let fresh = RuntimeRandom.sixteenBytes()
+        let lineage = lineage
         return try await database.write { txn throws(StoreFailure) in
+            try Self.ensureIdentity(&txn, fresh: fresh, lineage: lineage)
             try txn.execute(AccessActivityInsert.row, bindings.parameters)
             let seq = try txn.query(LastInsertQuery.rowid, NoBindings()).first ?? 0
             if let detail {
@@ -50,7 +53,10 @@ extension AgentStatusStore {
         _ record: ActivityRecord, aggregate: ActivityAggregate, detail: (@Sendable (Int64) throws(StoreFailure) -> SealedBlob)? = nil
     ) async throws(StoreFailure) {
         let bindings = ActivityBinding(record, aggregate: aggregate.text)
+        let fresh = RuntimeRandom.sixteenBytes()
+        let lineage = lineage
         try await database.write { txn throws(StoreFailure) in
+            try Self.ensureIdentity(&txn, fresh: fresh, lineage: lineage)
             try txn.execute(AccessActivityInsert.counted, bindings.parameters)
             guard try txn.changes() == 1, try txn.query(AccessActivityAggregateCount.of, aggregate.text).first == 1 else {
                 return
@@ -81,17 +87,26 @@ extension AgentStatusStore {
         return Int(count ?? 0)
     }
 
-    /// Writes the `history_reset` row once per recreated file (11): the pane then says what was lost.
-    package func recordHistoryResetIfRecreated() async throws(StoreFailure) {
-        guard opening == .recreated else {
+    /// Writes the file's identity if it is missing, with the `history_reset` row in the same transaction when the file
+    /// succeeds a damaged one (11): the pane then says what was lost. Every first write of an identity goes through
+    /// here, and so does every activity insert, so no row of a recreated file exists without the reset row before it,
+    /// and a kill between the recreation and the row leaves the identity unwritten for the next start to write both.
+    package func recordHistoryResetIfDue() async throws(StoreFailure) {
+        let fresh = RuntimeRandom.sixteenBytes()
+        let lineage = lineage
+        try await database.write { txn throws(StoreFailure) in
+            try Self.ensureIdentity(&txn, fresh: fresh, lineage: lineage)
+        }
+    }
+
+    /// Inserts the file identity `fresh` when the file has none, and with it, in a file that succeeds a damaged one,
+    /// the `history_reset` row (11).
+    static func ensureIdentity(_ txn: inout DatabaseTransaction, fresh: [UInt8], lineage: AgentFileLineage) throws(StoreFailure) {
+        try txn.execute(AgentFileStatement.insertIfMissing, fresh)
+        guard try txn.changes() == 1, lineage == .succeedsDamagedFile, try txn.query(AccessActivityResetQuery.exists, NoBindings()).isEmpty else {
             return
         }
-        try await database.write { txn throws(StoreFailure) in
-            guard try txn.query(AccessActivityResetQuery.exists, NoBindings()).isEmpty else {
-                return
-            }
-            try txn.execute(AccessActivityInsert.row, ActivityBinding.reset.parameters)
-        }
+        try txn.execute(AccessActivityInsert.row, ActivityBinding.reset.parameters)
     }
 
     /// Whether control request `id` was already applied to this file.
@@ -117,8 +132,9 @@ extension AgentStatusStore {
             named = file
         }
         let fresh = RuntimeRandom.sixteenBytes()
+        let lineage = lineage
         return try await database.write { txn throws(StoreFailure) in
-            try txn.execute(AgentFileStatement.insertIfMissing, fresh)
+            try Self.ensureIdentity(&txn, fresh: fresh, lineage: lineage)
             guard try txn.query(AgentFileQuery.current, NoBindings()).first == named.bytes else {
                 return .otherFile
             }
@@ -150,10 +166,10 @@ extension AgentStatusStore {
     }
 
     /// The agent start's housekeeping of the activity log (11), before the server takes calls: the `history_reset` row
-    /// when the file was recreated, and the deletion of the rows of every account that left the registry while the
+    /// when the file succeeds a damaged one, and the deletion of the rows of every account that left the registry while the
     /// agent was not running. The agent's composition calls it once per start (W12.7e wires it).
     package func startActivityLog(registered: Set<AccountKey>) async throws(StoreFailure) {
-        try await recordHistoryResetIfRecreated()
+        try await recordHistoryResetIfDue()
         _ = try await deleteActivity(ofAccountsNotIn: registered)
     }
 

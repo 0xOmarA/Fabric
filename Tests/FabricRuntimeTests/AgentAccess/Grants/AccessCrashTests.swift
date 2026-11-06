@@ -96,6 +96,29 @@ struct AccessCrashTests {
         #expect(report.findings.map(\.description) == [])
         #expect(report.boundaries.contains { $0.text.hasPrefix("agentStore.afterWrite") })
     }
+
+    /// Killed anywhere in the first start after `agent.sqlite` was damaged (its recreation, the `history_reset` row and
+    /// a listed call), the file never holds a call's row without the reset row before it, never two reset rows, and
+    /// the next start leaves exactly one.
+    @Test func historyResetHoldsAtEveryBoundaryKilledOnceAndTwice() async throws {
+        // Arrange
+        let scenario = ResetWrites()
+
+        // Act
+        let report = try await CrashMatrix.run(scenario: scenario) { _, observed in
+            var violations: [String] = []
+            if observed.othersBefore > 0 && observed.resetsBefore == 0 {
+                violations.append("a call's row was kept with no history_reset row")
+            }
+            if observed.resetsBefore > 1 || observed.resetsAfter != 1 {
+                violations.append("history_reset rows read \(observed.resetsBefore) before and \(observed.resetsAfter) after recovery")
+            }
+            return violations
+        }
+
+        // Assert
+        #expect(report.findings.map(\.description) == [])
+    }
 }
 
 /// What a grant scenario's recovery saw.
@@ -306,6 +329,55 @@ private struct FileAnchor: GrantAnchorWriting {
     }
 }
 
+/// What the reset scenario's recovery saw.
+private struct ResetObservation: Sendable {
+    /// `history_reset` rows before the retry.
+    let resetsBefore: Int
+    /// Rows of any other kind before the retry.
+    let othersBefore: Int
+    /// `history_reset` rows after the retry.
+    let resetsAfter: Int
+}
+
+/// Over a torn `agent.sqlite`, an agent start opens it (recreating it), runs the activity log's start housekeeping
+/// (the `history_reset` row) and lists one call; the recovery is the next agent start.
+private struct ResetWrites: CrashScenario {
+    /// The point after each write.
+    var namedPoints: [String] { ["agentStore.afterWrite"] }
+
+    /// Everything lives under the root.
+    var survivingState: CrashSurvivingState { .underTheRoot }
+
+    /// A torn file where `agent.sqlite` lives.
+    func seed(_ root: URL) async throws {
+        let paths = FabricPaths(root: root)
+        try FileManager.default.createDirectory(at: paths.agentStore.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data(repeating: 0x5A, count: 8_192).write(to: paths.agentStore)
+    }
+
+    /// The first start after the damage.
+    func operate(_ process: CrashProcess) async throws {
+        let store = try await AgentStatusStore.open(FabricPaths(root: process.incarnation.root), profile: .host)
+        try await store.startActivityLog(registered: [GrantWorld.alice])
+        if CrashPoint("agentStore.afterWrite", index: 1).reach() == .fail {
+            throw AgentStoreWriteFailure.injected
+        }
+        _ = try await store.appendActivity(
+            ActivityRecord(client: GrantWorld.claude.key, account: GrantWorld.alice, tool: "send_message", outcome: .succeeded, operation: nil, at: nil))
+    }
+
+    /// The next start.
+    func recover(_ process: CrashProcess) async throws -> ResetObservation {
+        let store = try await AgentStatusStore.open(FabricPaths(root: process.incarnation.root), profile: .host)
+        let before = try await store.activity(after: 0, limit: 10)
+        try await store.startActivityLog(registered: [GrantWorld.alice])
+        let after = try await store.activity(after: 0, limit: 10)
+        return ResetObservation(
+            resetsBefore: before.filter { $0.outcome == .historyReset }.count, othersBefore: before.filter { $0.outcome != .historyReset }.count,
+            resetsAfter: after.filter { $0.outcome == .historyReset }.count)
+    }
+}
+
 /// What an agent-store scenario's recovery saw.
 private struct StoreObservation: Sendable {
     /// Whether the forget was applied before the retry.
@@ -366,7 +438,7 @@ private struct AgentStoreWrites: CrashScenario {
         try Self.reach(5)
         _ = try await store.appendActivity(Self.row(GrantWorld.alice))
         try Self.reach(6)
-        _ = try await store.deleteActivity(ofAccountsNotIn: [GrantWorld.alice])
+        try await store.startActivityLog(registered: [GrantWorld.alice])
         try Self.reach(7)
         _ = try await store.applyControl(try await Self.forget(store), covered: [GrantWorld.alice], accountless: true)
         try Self.reach(8)
