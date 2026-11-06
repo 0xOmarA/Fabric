@@ -4184,7 +4184,7 @@ trigger (attack R3-PERFORMANCE-05).
 | ES-B9 | 4000 × 3000 JPEG decoded to 400 px | under 15 ms | `media.decode` |
 | ES-B10 | Coordinator overhead per request (admission, classification; fake transport) | p99 under 50 µs | `net.coordinator` |
 | ES-B11 | App idle CPU with 1,000 rooms, receipts and typing streaming into another room: window frontmost and static / occluded / minimised | under 2% / 0.5% / 0.5%; no Core Animation animation on a layer outside the visible bounds | `app.idleCPU` |
-| ES-B12 | Requests in 10 idle minutes (`MemoryHomeserver`'s exchanges and each member's request log, in a `HostRig`) | owner: exactly one long poll per 30 s period (20 in the window, the last still held), none in flight beside another, and the scheduled token refreshes (one per half token lifetime: 4 per 10 minutes with the scenario's 5-minute tokens), nothing else; under tuwunel's presence re-send after a timed-out poll, exactly one immediate repoll per held poll; non-owner: none | `idleRequestsAreExactlyOneLongPollPerPeriod` (2.1; BB CR-W13-129) |
+| ES-B12 | Requests in 10 idle minutes (`MemoryHomeserver`'s exchanges and each member's request log, in a `HostRig`) | owner: exactly one long poll per 30 s period (20 in the window, the last still held), none in flight beside another, and the scheduled token refreshes (one per half token lifetime: 4 per 10 minutes with the scenario's 5-minute tokens), nothing else, for an owner that caught up with an encrypted room and a peer's message (no member list, key query, receipt, to-device or room-key request, CR-W13-133); under tuwunel's presence re-send after a timed-out poll, exactly one immediate repoll per held poll; non-owner: none | `idleRequestsAreExactlyOneLongPollPerPeriod` (2.1; BB CR-W13-129) |
 | ES-B13 | App memory, 1,000 rooms, 100,000 cached events, one room open, idle | physical footprint under 200 MB, decoded images extra within their cap | `app.memory` |
 | ES-B14 | Scrolling 2,000 voice messages and 2,000 12 MP photos top to bottom and back | peak footprint under 400 MB; downloads only within visible ± 2 screens; footprint back within 10% of the start | `app.mediaScroll` |
 | ES-B15 | Upload and download of an encrypted file of any size | what the transfer pipeline holds does not follow the file's size (MEM-05), as counts (CR-W13-85): the cipher's held bytes (`crypto.attachmentChunks`) peak at two 1 MiB chunks when a 4 MiB and a 64 MiB file are staged and opened; every read is the next chunk and every chunk is on disk before the next is read; the upload body is the staged file and a download goes to its file as it arrives, holding one delivery; the keystream at offsets past 2^31 and 2^32 is the counter block of that offset, and sparse files of 4,000,000,001 and 2^32 + 17 bytes are planned and read at their offsets; decrypted file equals the source | `TransferStreamingTests` (FabricMediaTests), `AttachmentStreamingAccountingTests`, `AttachmentKeystreamLargeOffsetTests` (FabricCryptoTests), `ResponseCollectorHoldingTests` (FabricNetTests); the footprint and time of a 4 GB transfer are report figures (`MediaTransferReportTests`) |
@@ -5188,7 +5188,12 @@ server clock's `Date` and the shaping a quirk case asks for (`unsigned.age`,
 omitted fields, lazy members). Components that take a `RequestSender` use
 `sender(time:)` with their own time source, which stamps their receipts (the
 server clock only dates the answers); runtime and app compositions reach it
-through FabricNet's real coordinator over `MemoryTransport` (FabricTestDoubles).
+through FabricNet's real coordinator over `MemoryTransport` (FabricTestDoubles),
+which in a `HostRig` collects every answer as URL loading does
+(`MemoryCollection.urlLoading`, FabricNet's `AnswerCollection`): bodies arrive
+in deliveries of at most 64 KiB, a `/sync` body above 4 MiB spills to the
+account's file, and the member's census counts `files.open` and
+`net.responseBody` (CR-W13-133).
 It tells an observer (`observeStimuli`) of every stimulus the test gives it, an
 answer, a failure, a standing answer, an update, the shutdown or the request of
 an in-process peer, before the stimulus acts; a request through `MemoryTransport`
