@@ -59,6 +59,28 @@ extension ProcessRig {
                 transaction: try? event.member("unsigned").decode(String.self, at: "transaction_id"))
         }
     }
+
+    /// The current state of `room` as `viewer` reads it from the server (`GET /state`), one entry per state event.
+    func state(of room: RoomId, as viewer: TestAccount) async throws -> [ServerStateEvent] {
+        let response = try await tenant.request(
+            RawAdminRequest(method: .get, path: "/_matrix/client/v3/rooms/\(room.rawValue)/state"), as: viewer
+        ).requiring(status: 200..<300, path: "state")
+        return try response.document().root.elements().map { event in
+            ServerStateEvent(
+                type: try event.decode(String.self, at: "type"), stateKey: try event.decode(String.self, at: "state_key"),
+                event: try event.decode(String.self, at: "event_id"))
+        }
+    }
+}
+
+/// One state event of a room's current state as the server returns it in `/state`.
+struct ServerStateEvent: Sendable, Equatable {
+    /// The event type.
+    let type: String
+    /// The state key.
+    let stateKey: String
+    /// The event ID.
+    let event: String
 }
 
 /// One text message as the server returns it in `/messages`.
