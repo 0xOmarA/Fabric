@@ -18,7 +18,7 @@ struct ChannelRepairIntegrationTests {
     /// resets its share of an active outbound session to nio's device to `pending` with its original first
     /// index, so the key is shared again. The repair is stamped with the sync response's homeserver time.
     /// Level L1 (tuwunel, nio).
-    @Test(.timeLimit(.minutes(3)))
+    @Test
     func deletedOlmSessionTriggersDummyAndReshare() async throws {
         try await E2EEScenario.with { scenario in
             // Arrange

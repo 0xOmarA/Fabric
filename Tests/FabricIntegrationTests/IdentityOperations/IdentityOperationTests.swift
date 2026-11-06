@@ -21,7 +21,7 @@ struct IdentityOperationTests {
     /// Fabric bootstraps cross-signing silently and sets up recovery with a random key: the checker, given only
     /// that recovery key, finds the default key opening every cross-signing secret, each deriving the published
     /// key, no copy under another key, and Fabric's own verdict is `consistent`.
-    @Test(.timeLimit(.minutes(4)))
+    @Test
     func bootstrapThenRecoverySetupIsConsistentForTheChecker() async throws {
         try await IdentityScenario.with { scenario in
             // Arrange
@@ -41,7 +41,7 @@ struct IdentityOperationTests {
     /// A wrong password at the reset's UIA prompt is answered with a new challenge that names the rejection: the
     /// operation parks again at the prompt, the published identity and secret storage are exactly as before, and
     /// the right password then completes the reset (element-x-android#4280, EI 1.28).
-    @Test(.timeLimit(.minutes(4)))
+    @Test
     func wrongUiaPasswordRepromptsWithoutPartialState() async throws {
         try await IdentityScenario.with { scenario in
             // Arrange

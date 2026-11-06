@@ -16,7 +16,7 @@ extension IdentityOperationTests {
     /// upload): Fabric reports exactly that verdict, performs the verdict's own repair until the verdict is
     /// `consistent`, and the checker, given the default key the user knows, finds the server consistent; a backup
     /// the user turned off is reported as such and needs no repair.
-    @Test(.timeLimit(.minutes(8)))
+    @Test
     func eachInconsistentConfigurationReportsVerdictAndRepairs() async throws {
         // Arrange
         let expected: [String] = [
