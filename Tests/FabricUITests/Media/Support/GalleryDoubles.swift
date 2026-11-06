@@ -194,6 +194,8 @@ struct GalleryMediaHarness: Sendable {
         try await withScratchDirectory(named: "gallery-media") { root in
             let time = ManualTimeSource()
             let transfers = EchoingTransfers()
+            // The account's cache directory, which the owner makes at acquisition; the cache makes only `media/` in it.
+            try FileManager.default.createDirectory(at: root.appending(path: "cache", directoryHint: .isDirectory), withIntermediateDirectories: false)
             let cache = DiskMediaCache(directory: root.appending(path: "cache/media", directoryHint: .isDirectory))
             let repository = MediaRepository(
                 MediaDependencies(

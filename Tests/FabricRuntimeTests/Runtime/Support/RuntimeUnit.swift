@@ -53,14 +53,15 @@ final class RuntimeUnit: Sendable {
     /// ones an earlier process of the same Mac left. The custodian's Keychain deadlines and the authorization monitor run
     /// on the runtime's two clocks: manual clocks nothing advances make every Keychain answer beat its deadline. Every
     /// owner's sync engine, intent engine and loop supervisor draw their backoff jitter from `syncJitter` (`random`, as
-    /// in production, unless a test advances by exact backoffs).
+    /// in production, unless a test advances by exact backoffs). The app's launch reports its creation recovery to
+    /// `creationRecoveries`.
     static func make(
         role: RuntimeRole = .app, presenting: UnitPresenter = .counting, time: TimeSource = ManualTimeSource().timeSource,
         activity: any ActivityAssertions = NoActivityAssertions(),
         safetyPasses: any SafetyPassObserver = NoSafetyPassObserver(), migrations: DataMigrationSet = .current,
         accountSet: UnitAccountSet = .registry, serverFacts: SilentFacts = .silent, upgrade: SilentUpgrade = .silent,
         sender: (any RequestSender)? = nil, root: UnitRoot = .fresh, keychain sharedKeychain: UnitKeychain = .fresh,
-        syncJitter: SyncJitter = .random
+        syncJitter: SyncJitter = .random, creationRecoveries: any CreationRecoveryObserver = NoCreationRecoveryObserver()
     ) async throws -> RuntimeUnit {
         let paths: FabricPaths =
             switch root {
@@ -106,7 +107,7 @@ final class RuntimeUnit: Sendable {
             temporary: TemporaryPlaintextRoot(url: try TestScratch.newFolder(named: "plaintext")),
             deliveredList: .shared, probe: NoHolderProbe(), resources: ResourceCensus(activity: time.activity), activity: activity,
             safetyPasses: safetyPasses, migrations: migrations,
-            accountSet: reading, syncJitter: syncJitter)
+            accountSet: reading, creationRecoveries: creationRecoveries, syncJitter: syncJitter)
         return RuntimeUnit(
             paths: paths, keychain: keychain, namespace: namespace, custodian: custodian, registry: registry,
             logouts: try await PendingServerLogouts.open(paths, profile: .host), platform: platform, server: server, presenter: presenter,

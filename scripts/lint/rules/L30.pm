@@ -5,11 +5,13 @@
 # targets of Sources/, every folder creation (a `createDirectory(` call, whatever its `withIntermediateDirectories:`,
 # and POSIX `mkdir(` or `mkdirat(`) is a finding outside the functions scripts/allow/L30.txt lists: `AccountFolder.create`
 # (FabricCore), which makes the folders inside an account directory one level at a time and never the directory itself,
-# the store's creation, and the functions that create folders outside the account directories (the data root, the
-# caches, the temporary folder). The test-code targets (FabricTest*, FabricBench, FabricHost, FabricHostKit,
-# FabricTestDriver, FabricPlatformProbe, as L19 names them) make scratch folders as they like. Each finding carries the function it sits
-# in as its symbol, so an allowlist entry names one function. Patterns match the code view of Lint::SwiftText (comments
-# removed, string contents blanked).
+# the store's creation, the acquisition's making of the account's cache directory under the lease (CR-W13-116), and the
+# functions that create folders outside the account directories (the data root, the temporary folder). The test-code
+# targets (FabricTest*, FabricBench, FabricHost, FabricHostKit, FabricTestDriver, FabricPlatformProbe, as L19 names
+# them) make scratch folders as they like. Each finding carries as its symbol the innermost function whose body holds it
+# (`-` for a stored property's initialiser or other code in no function), so an allowlist entry names one function and
+# lifts nothing placed after it. Patterns match the code view of Lint::SwiftText (comments removed, string contents
+# blanked).
 package Lint::Rule::L30;
 
 use strict;

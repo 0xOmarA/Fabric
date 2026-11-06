@@ -6,9 +6,11 @@ import FabricStore
 import FabricTestHarness
 import FabricWork
 
-/// One run of `resetIdentity` stopped at a crash point and resumed on the same store (C67's single-process
-/// variant): the crash point asks to fail, which stops the engine the way a lost lease does (nothing records),
-/// then a new engine resumes the journal, answering the UIA prompt whenever it parks.
+/// One run of `resetIdentity` killed at a crash point and resumed on the same store (C67's single-process variant;
+/// docs/TESTING.md rule 5): the first engine runs inside a crash scope over the device's data root whose `halt` rule
+/// kills it at the point, so nothing it does afterwards commits (every later crash point of the scope fails, the
+/// store's commit boundaries among them) or reaches the shared doubles, then a new engine outside the scope resumes the
+/// journal from the store alone, answering the UIA prompt whenever it parks.
 struct CrashRun: Sendable {
     /// The crash point armed.
     let point: String
@@ -66,38 +68,55 @@ struct CrashRun: Sendable {
         }
     }
 
-    /// Runs `prepared` with `name(k)` armed to fail, resuming after each stop with the point disarmed, until the
-    /// operation settles; then a fresh engine runs once more on the same store, which must find nothing to do. The
-    /// point is armed in a crash scope of this run's tasks (the engines it starts inherit it), so an identity
-    /// operation of another test that reaches the same point goes on.
+    /// Runs `prepared` in a crash scope over the device's root that kills it at `name(k)` (answering the UIA prompt
+    /// inside the scope while the kill has not come), then resumes outside it after the kill until the operation
+    /// settles; then a fresh engine runs once more on the same store, which must find nothing to do.
     private static func run(_ prepared: PreparedIdentityOperation, in scenario: IdentityScenario, armed name: String, at k: Int) async throws
         -> EndedRun
     {
-        let scope = CrashScope(
-            world: scenario.device.store.location.paths.directory, rules: [CrashScopeRule(name: name, match: .index(k), action: .fail)])
-        return try await CrashPoints.withScope(scope) { () async throws -> EndedRun in
+        let rule = CrashScopeRule(name: name, match: .index(k), action: .halt)
+        let world = scenario.device.store.location.paths.directory
+        let doomed = try await CrashPoints.withRules([rule], world: world) { scope async throws -> DoomedRun in
             let started = try await scenario.device.perform(prepared)
             var outcome = started.outcome
-            var crashes = 0
-            for _ in 0..<Self.roundLimit {
-                switch outcome {
-                case .parked(.interactiveAuthRequired):
-                    outcome = try await scenario.device.answer(started.id, password: scenario.alice.password)
-                case .engineStopped:
-                    crashes += 1
-                    scope.disarm(name: name)
-                    outcome = try await scenario.device.drive(started.id)
-                case .succeeded, .removed, .failed, .parked, .cancelled:
-                    try await scenario.device.settle()
-                    return EndedRun(id: started.id, outcome: outcome == .removed ? .succeeded : outcome, crashes: crashes)
-                }
+            while case .parked(.interactiveAuthRequired) = outcome, scope.life == .alive {
+                outcome = try await scenario.device.answer(started.id, password: scenario.alice.password)
             }
-            throw IdentitySetupError.operationDidNotSucceed("resumed reset", String(describing: outcome))
+            return DoomedRun(id: started.id, outcome: outcome, killed: scope.life != .alive)
         }
+        var outcome = doomed.outcome
+        var crashes = doomed.killed ? 1 : 0
+        if doomed.killed {
+            outcome = try await scenario.device.drive(doomed.id)
+        }
+        let started = doomed
+        for _ in 0..<Self.roundLimit {
+            switch outcome {
+            case .parked(.interactiveAuthRequired):
+                outcome = try await scenario.device.answer(started.id, password: scenario.alice.password)
+            case .engineStopped:
+                crashes += 1
+                outcome = try await scenario.device.drive(started.id)
+            case .succeeded, .removed, .failed, .parked, .cancelled:
+                try await scenario.device.settle()
+                return EndedRun(id: started.id, outcome: outcome == .removed ? .succeeded : outcome, crashes: crashes)
+            }
+        }
+        throw IdentitySetupError.operationDidNotSucceed("resumed reset", String(describing: outcome))
     }
 
     /// The most stops, prompts and resumptions one run may take.
     private static let roundLimit = 8
+}
+
+/// What the killed first run left.
+private struct DoomedRun: Sendable {
+    /// The operation.
+    let id: IntentID
+    /// Its outcome when the scope ended.
+    let outcome: IntentOutcome
+    /// Whether the scope's `halt` killed the run.
+    let killed: Bool
 }
 
 /// An operation run to its end.
