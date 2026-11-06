@@ -12,14 +12,16 @@ import Testing
 
 /// The membership intents tuwunel serves that no other suite submits (DC 9.1, 9.2, 12.1; ES 4.1: leaving.yaml,
 /// banning.yaml, knocking.yaml): leave and forget, ban and unban, and knock, each through `sync.membership` on the real
-/// engine, with tuwunel's member events and sync as the oracle and the fault proxy scripting refusals.
+/// engine, with tuwunel's member events and sync as the oracle and the fault proxy scripting refusals. The engines run
+/// on the fixture's clocks, which the tests never move, so an intent is confirmed by what the store shows (sync's
+/// member event, or the knock's own record), never by an observation deadline; each wait reads a settlement.
 @Suite(.scratchDirectory)
 struct MembershipActionTests {
     /// A forget of a room Alice is still joined to is refused by tuwunel, stays failed and schedules nothing; in
     /// another room `leave` applies Alice's `left` membership and tuwunel's member event states `leave`, then
     /// `forget` succeeds, tuwunel stops listing the room in a sync that includes left rooms, and the room waits for
     /// the compaction job's deletion.
-    @Test(.timeLimit(.minutes(5)))
+    @Test
     func leavingBehavesAgainstTuwunel() async throws {
         try await EngineFixture.with { fixture in
             // Arrange
@@ -38,14 +40,14 @@ struct MembershipActionTests {
             // Act
             let outcomes = try await owner.running { _ in
                 let early = try await owner.submit(MembershipCommand(room: kept, action: .forget), lane: .serial(.room(kept)))
-                let refused = try await owner.settled(early, "the forget of a joined room settles", timeout: .seconds(90))
+                let refused = try await owner.settled(early, "the forget of a joined room settles")
                 let scheduledWhileJoined = try await owner.read { snapshot throws(StoreFailure) in try MembershipProbes.forgotten(snapshot) }
                 let leave = try await owner.submit(MembershipCommand(room: room, action: .leave), lane: lane)
-                let left = try await owner.settled(leave, "the leave settles", timeout: .seconds(90))
+                let left = try await owner.settled(leave, "the leave settles")
                 let ownAfterLeave = try await owner.read { snapshot throws(StoreFailure) in try EngineProbes.ownMembership(of: room, snapshot) }
                 let listedAfterLeave = try await fixture.leftRoomsInSync()
                 let forget = try await owner.submit(MembershipCommand(room: room, action: .forget), lane: lane)
-                let forgotten = try await owner.settled(forget, "the forget settles", timeout: .seconds(90))
+                let forgotten = try await owner.settled(forget, "the forget settles")
                 let scheduled = try await owner.read { snapshot throws(StoreFailure) in try MembershipProbes.forgotten(snapshot) }
                 return LeaveOutcomes(
                     refused: refused, scheduledWhileJoined: scheduledWhileJoined, left: left, ownAfterLeave: ownAfterLeave,
@@ -75,7 +77,7 @@ struct MembershipActionTests {
     /// Alice bans Bob through `sync.membership`: one `POST /ban` answered 200, the intent confirmed (by the store
     /// showing Bob banned, or after the observation deadline by the member event read back), sync stores Bob's
     /// `ban`, and tuwunel's member event states it; the unban that follows leaves both `leave`.
-    @Test(.timeLimit(.minutes(5)))
+    @Test
     func banThenUnbanBehavesAgainstTuwunel() async throws {
         try await EngineFixture.with { fixture in
             // Arrange
@@ -92,11 +94,11 @@ struct MembershipActionTests {
             // Act
             let outcomes = try await owner.running { _ in
                 let ban = try await owner.submit(MembershipCommand(room: room, action: .ban(bob.account.userID), reason: .stated("spam")), lane: lane)
-                let banned = try await owner.settled(ban, "the ban settles", timeout: .seconds(90))
+                let banned = try await owner.settled(ban, "the ban settles")
                 let storedAfterBan = try await owner.storedMembership(of: bob.account.userID, in: room, becomes: .ban)
                 let serverAfterBan = try await fixture.membership(of: bob.account.userID, in: room, as: fixture.net.alice)
                 let unban = try await owner.submit(MembershipCommand(room: room, action: .unban(bob.account.userID)), lane: lane)
-                let unbanned = try await owner.settled(unban, "the unban settles", timeout: .seconds(90))
+                let unbanned = try await owner.settled(unban, "the unban settles")
                 let storedAfterUnban = try await owner.storedMembership(of: bob.account.userID, in: room, becomes: .leave)
                 return BanOutcomes(
                     banned: banned, storedAfterBan: storedAfterBan, serverAfterBan: serverAfterBan, unbanned: unbanned, storedAfterUnban: storedAfterUnban)
@@ -121,7 +123,7 @@ struct MembershipActionTests {
     /// shows Alice's own membership `knocked` as soon as the server answered, and the intent is confirmed by that
     /// stored membership, never by the observation deadline's read-back of the member event (Alice's user is not
     /// interned in a store that never synced the room); Bob sees her `knock`.
-    @Test(.timeLimit(.minutes(5)))
+    @Test
     func knockOnAKnockRoomIsAppliedAndConfirmed() async throws {
         try await EngineFixture.with { fixture in
             // Arrange
@@ -136,7 +138,7 @@ struct MembershipActionTests {
             // Act
             let outcome = try await owner.running(sync: .off) { _ in
                 let knock = try await owner.submit(MembershipCommand(room: room, action: .knock(via: []), reason: .stated("let me in")), lane: .serial(.room(room)))
-                return try await owner.settled(knock, "the knock settles", timeout: .seconds(90))
+                return try await owner.settled(knock, "the knock settles")
             }
             let own = try await owner.read { snapshot throws(StoreFailure) in try EngineProbes.ownMembership(of: room, snapshot) }
             await owner.release()
@@ -154,7 +156,7 @@ struct MembershipActionTests {
 
     /// The same knock refused with `M_FORBIDDEN` by a scripted server: the member event read back does not state
     /// `knock`, so the refusal stands, the intent fails, and the store never shows Alice knocked.
-    @Test(.timeLimit(.minutes(5)))
+    @Test
     func knockRefusedWithForbiddenFailsAndRecordsNothing() async throws {
         try await EngineFixture.with { fixture in
             // Arrange
@@ -172,7 +174,7 @@ struct MembershipActionTests {
             // Act
             let outcome = try await owner.running(sync: .off) { _ in
                 let knock = try await owner.submit(MembershipCommand(room: room, action: .knock(via: [])), lane: .serial(.room(room)))
-                return try await owner.settled(knock, "the knock settles", timeout: .seconds(90))
+                return try await owner.settled(knock, "the knock settles")
             }
             let own = try await owner.read { snapshot throws(StoreFailure) in try EngineProbes.ownMembership(of: room, snapshot) }
             await owner.release()
@@ -237,10 +239,10 @@ enum MembershipProbes {
 extension SendOwner {
     /// `user`'s stored membership code in `room` once it is `membership`, which only sync writes for another member.
     func storedMembership(of user: UserId, in room: RoomId, becomes membership: Membership) async throws -> Int64? {
-        try await eventually("the store shows \(user.rawValue) with membership \(membership)", timeout: .seconds(60)) {
-            try await read { snapshot throws(StoreFailure) in try MembershipProbes.membership(of: user, in: room, snapshot) } == membership.rawValue
+        try await untilCommitted("the store shows \(user.rawValue) with membership \(membership)") { snapshot throws(StoreFailure) -> Int64? in
+            let stored = try MembershipProbes.membership(of: user, in: room, snapshot)
+            return stored == membership.rawValue ? stored : nil
         }
-        return try await read { snapshot throws(StoreFailure) in try MembershipProbes.membership(of: user, in: room, snapshot) }
     }
 }
 

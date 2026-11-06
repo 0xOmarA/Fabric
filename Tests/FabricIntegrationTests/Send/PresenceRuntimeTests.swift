@@ -5,6 +5,7 @@ import FabricRuntime
 import FabricStore
 import FabricSync
 import FabricTestHarness
+import FabricTestStore
 import FabricTestScratchTesting
 import FabricWork
 import Foundation
@@ -25,8 +26,8 @@ import Testing
 struct PresenceRuntimeTests {
     /// Choosing `unavailable` once the account's sync settled sends exactly one presence `PUT` with the account's own
     /// token, answered 200, leaves no live `sync.presence` intent behind, and tuwunel then reports the user
-    /// `unavailable`.
-    @Test(.timeLimit(.minutes(4)))
+    /// `unavailable`. Every wait is an event: the proxy's black hole and finished log, and the owner's commits.
+    @Test
     func chosenPresenceSubmittedToTheRuntimeIsPutToTuwunel() async throws {
         try await RuntimeScenario.with { scenario in
             // Arrange
@@ -38,9 +39,10 @@ struct PresenceRuntimeTests {
             try await scenario.syncSettled(owner)
 
             // Act
-            _ = try await owner.submitter.submit(try Command(SetPresenceCommand(presence: .unavailable), lane: .independent, origin: .ui))
+            let choice = try Command(SetPresenceCommand(presence: .unavailable), lane: .independent, origin: .ui)
+            _ = try await owner.submitter.submit(choice)
+            let settled = try await scenario.presenceIntentSettled(IntentID(choice.id), owner)
             let answered = try await scenario.finishedPresencePuts(by: device)
-            try await scenario.presenceIntentSettled(owner)
             let puts = try await scenario.presencePuts(by: device)
             let server = try await scenario.presence(of: device)
             let syncsAfter = try await scenario.proxy.log().filter { $0.path == RuntimeScenario.syncPath && $0.index > (answered.last?.index ?? 0) }
@@ -48,6 +50,7 @@ struct PresenceRuntimeTests {
             await running.value
 
             // Assert
+            #expect(settled == .gone)
             #expect(answered.map(\.status) == [200])
             #expect(puts.count == 1)
             #expect(server == "unavailable", "the /sync requests after the PUT carried set_presence \(syncsAfter.map { $0.query["set_presence"] ?? "none" })")
@@ -70,29 +73,59 @@ extension RuntimeScenario {
 
     /// Waits until no `/sync` of the account reaches tuwunel any more: the stream waits on a swallowed continuation
     /// (`swallowContinuations`), which it sends only after the skeleton committed, every skeleton and chunk request
-    /// was answered and the bootstrap plan has no room left to fetch.
+    /// was answered and the bootstrap plan has no room left to fetch. Each part is an event: the proxy's black hole,
+    /// the proxy finishing every initial `/sync` it logged, and the owner's commits showing the plan done.
     func syncSettled(_ owner: AccountRuntime) async throws {
-        try await eventually("the account's sync settles", timeout: .seconds(120), interval: .milliseconds(50)) {
-            guard try await proxy.pending().blackHoles >= 1,
-                try await proxy.log().allSatisfy({ $0.path != Self.syncPath || $0.query["since"] != nil || $0.progress == .finished })
-            else {
-                return false
+        try await proxy.awaitPending(.blackHoles, .atLeast(1))
+        _ = try await proxy.finishedLog { $0.path == Self.syncPath && $0.query["since"] == nil }
+        let readers = owner.readers
+        let feed = owner.feed
+        let done = await PendingWaits.shared.awaiting("the account's bootstrap plan is done") {
+            await CommitWait.until(feed: feed) { () async -> Result<Bool, StoreFailure>? in
+                do throws(StoreFailure) {
+                    let finished = try await readers.read { snapshot throws(StoreFailure) -> Bool in
+                        let pending = try BootstrapPlanStore.pending(limit: 1, in: snapshot)
+                        let inFlight = try BootstrapPlanStore.hasInFlight(in: snapshot)
+                        return pending.isEmpty && !inFlight
+                    }.value
+                    return finished ? .success(true) : nil
+                } catch {
+                    return .failure(error)
+                }
             }
-            return try await owner.readers.read { snapshot throws(StoreFailure) in
-                let pending = try BootstrapPlanStore.pending(limit: 1, in: snapshot)
-                let inFlight = try BootstrapPlanStore.hasInFlight(in: snapshot)
-                return pending.isEmpty && !inFlight
-            }.value
+        }
+        guard try done?.get() == true else {
+            throw PresenceRuntimeWaitFailure.feedEnded("the account's bootstrap plan is done")
         }
     }
 
-    /// Waits until `owner` has no live `sync.presence` intent left.
-    func presenceIntentSettled(_ owner: AccountRuntime) async throws {
-        try await eventually("the presence intent settles", timeout: .seconds(60)) {
-            try await owner.readers.read { snapshot throws(StoreFailure) in
-                try snapshot.query(LiveIntentsOfKind.live, PublishPresenceKind.id.rawValue)
-            }.value.isEmpty
+    /// Waits until the intent of the presence command `intent` settled (its row settled, or gone once its command was
+    /// imported) and `owner` has no live `sync.presence` intent left, read at the owner's commits; returns how it
+    /// settled.
+    func presenceIntentSettled(_ intent: IntentID, _ owner: AccountRuntime) async throws -> IntentSettlement {
+        let readers = owner.readers
+        let feed = owner.feed
+        let settled = await PendingWaits.shared.awaiting("the presence intent settles") {
+            await CommitWait.until(feed: feed) { () async -> Result<IntentSettlement, StoreFailure>? in
+                do throws(StoreFailure) {
+                    return try await readers.read { snapshot throws(StoreFailure) -> IntentSettlement? in
+                        guard try snapshot.query(LiveIntentsOfKind.live, PublishPresenceKind.id.rawValue).isEmpty else {
+                            return nil
+                        }
+                        switch try IntentRecords.header(of: intent, in: snapshot) {
+                        case .found(let header): return IntentSettlement(header.state)
+                        case .noRow: return try IntentRecords.wasImported(intent, in: snapshot) ? .gone : nil
+                        }
+                    }.value.map { .success($0) }
+                } catch {
+                    return .failure(error)
+                }
+            }
         }
+        guard let settled else {
+            throw PresenceRuntimeWaitFailure.feedEnded("the presence intent settles")
+        }
+        return try settled.get()
     }
 
     /// The rooms `device`'s user has joined, as tuwunel lists them.
@@ -118,11 +151,17 @@ extension RuntimeScenario {
         }
     }
 
-    /// The entries of `presencePuts(by:)` once at least one has finished, all of them finished.
+    /// The entries of `presencePuts(by:)`, each once the proxy finished it; read after the presence intent settled, so
+    /// every `PUT` it sent is logged.
     func finishedPresencePuts(by device: RuntimeDevice) async throws -> [ProxyLogEntry] {
-        try await eventuallyFinds("a presence PUT reaches tuwunel", timeout: .seconds(60), interval: .milliseconds(50)) {
-            let puts = try await presencePuts(by: device)
-            return puts.isEmpty || puts.contains { $0.progress != .finished } ? nil : puts
-        }
+        let path = GetPresence(userId: device.user.userID).target.removingPercentEncoding
+        let token = device.user.accessToken
+        return try await proxy.finishedLog { $0.method == "PUT" && $0.path.removingPercentEncoding == path && $0.accessToken == token }
     }
+}
+
+/// Why a wait of the presence runtime test ended without what it waited for.
+enum PresenceRuntimeWaitFailure: Error {
+    /// The owner's change feed ended before the store showed `what`.
+    case feedEnded(String)
 }

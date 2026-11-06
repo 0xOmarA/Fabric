@@ -19,7 +19,7 @@ struct MembershipRetryTests {
 
     /// An unban of Bob, who is joined and not banned, is refused with `M_FORBIDDEN`; the member event read back
     /// states `join`, not the requested `leave`, so the refusal stands and the intent fails.
-    @Test(.timeLimit(.minutes(5)))
+    @Test
     func unbanOfMemberWhoIsNotBannedStillFails() async throws {
         try await EngineFixture.with { fixture in
             // Arrange
@@ -35,7 +35,7 @@ struct MembershipRetryTests {
             // Act
             let outcome = try await owner.running { _ in
                 let unban = try await owner.submit(MembershipCommand(room: room, action: .unban(bob.account.userID)), lane: .serial(.room(room)))
-                return try await owner.settled(unban, "the unban settles", timeout: .seconds(90))
+                return try await owner.settled(unban, "the unban settles")
             }
             await owner.release()
             let unbans = try await fixture.net.proxy.log().filter { $0.method == "POST" && $0.path.hasSuffix("/unban") }
@@ -52,7 +52,7 @@ struct MembershipRetryTests {
     /// `M_CANNOT_LEAVE_SERVER_NOTICE_ROOM` without forwarding it, as a server that keeps her in its server notices room
     /// does. The member event read back still states `join`, so the refusal stands: the intent fails with that code, the
     /// store keeps the room joined, and the server still lists Alice.
-    @Test(.timeLimit(.minutes(5)))
+    @Test
     func refusedOwnLeaveStaysJoined() async throws {
         try await EngineFixture.with { fixture in
             // Arrange
@@ -68,7 +68,7 @@ struct MembershipRetryTests {
             // Act
             let outcome = try await owner.running { _ in
                 let leave = try await owner.submit(MembershipCommand(room: room, action: .leave), lane: .serial(.room(room)))
-                let settled = try await owner.settled(leave, "the leave settles", timeout: .seconds(90))
+                let settled = try await owner.settled(leave, "the leave settles")
                 let header = try await owner.intent(leave)
                 let reason: ReasonColumn<TerminalReason>? = if case .found(let found) = header { found.terminalReason } else { nil }
                 return RefusedLeave(settled: settled, reason: reason)

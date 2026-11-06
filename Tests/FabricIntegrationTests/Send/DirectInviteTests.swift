@@ -17,8 +17,9 @@ import Testing
 /// `DirectInviteJoinFromSyncTests`, on scripted answers.
 @Suite(.scratchDirectory)
 struct DirectInviteTests {
-    /// Fabric accepts the direct invite through `sync.membership`; the join's recording queues the `m.direct` edit.
-    @Test(.timeLimit(.minutes(5)))
+    /// Fabric accepts the direct invite through `sync.membership`; the join's recording queues the `m.direct` edit. Every
+    /// wait reads the store at the owner's commits for an arrival or a settlement.
+    @Test
     func acceptingDirectInviteListsTheRoomUnderTheInviter() async throws {
         try await EngineFixture.with { fixture in
             // Arrange
@@ -32,7 +33,7 @@ struct DirectInviteTests {
             // Act
             let found = try await owner.running { _ in
                 let join = try await owner.submit(MembershipCommand(room: room, action: .join(via: [])), lane: .serial(.room(room)))
-                _ = try await owner.settled(join, "the join settles", timeout: .seconds(90))
+                _ = try await owner.settled(join, "the join settles")
                 return try await owner.awaitListedDirect(room, with: bob.account.userID)
             }
             let directness = try await owner.read { snapshot throws(StoreFailure) in try DirectProbes.directness(of: room, snapshot) }
@@ -102,8 +103,8 @@ extension SendOwner {
     /// Syncs until Alice's invite to `room` is stored and returns the room's summary directness then.
     func awaitDirectInvite(_ room: RoomId) async throws -> Int64? {
         try await running { _ in
-            try await eventually("the direct invite is stored", timeout: .seconds(60)) {
-                try await read { snapshot throws(StoreFailure) in try EngineProbes.ownMembership(of: room, snapshot) == OwnMembership.invited.rawValue }
+            _ = try await untilCommitted("the direct invite is stored") { snapshot throws(StoreFailure) -> Bool? in
+                try EngineProbes.ownMembership(of: room, snapshot) == OwnMembership.invited.rawValue ? true : nil
             }
         }
         return try await read { snapshot throws(StoreFailure) in try DirectProbes.directness(of: room, snapshot) }
@@ -113,13 +114,11 @@ extension SendOwner {
     /// returns what the lookup half of `openDM` finds for `inviter`, the room's other member (a lazy server may never
     /// send the inviter's member event, so the lookup is asked for the inviter by ID rather than for a stored member).
     func awaitListedDirect(_ room: RoomId, with inviter: UserId) async throws -> DirectRoomLookup {
-        try await eventually("m.direct lists the room", timeout: .seconds(60)) {
-            try await read { snapshot throws(StoreFailure) in
-                guard try snapshot.query(LiveIntentsOfKind.live, "sync.sharedDocumentEdit%").isEmpty else {
-                    return false
-                }
-                return try DirectProbes.listed(room, snapshot)
+        _ = try await untilCommitted("m.direct lists the room") { snapshot throws(StoreFailure) -> Bool? in
+            guard try snapshot.query(LiveIntentsOfKind.live, "sync.sharedDocumentEdit%").isEmpty else {
+                return nil
             }
+            return try DirectProbes.listed(room, snapshot) ? true : nil
         }
         let me = fixture.alice
         return try await read { snapshot throws(StoreFailure) in

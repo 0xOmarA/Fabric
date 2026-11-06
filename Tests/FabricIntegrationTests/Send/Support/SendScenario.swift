@@ -106,17 +106,19 @@ extension SendRoomEventCommand {
 }
 
 /// Reads of Alice's store the send tests assert on.
+///
+/// Every wait reads the store now and after each commit of the owner's writer (`SendOwner.untilCommitted`), never on
+/// a timer and never against a deadline: a wait reads for an arrival or a terminal fact, and the test's `#expect`
+/// checks what it found.
 extension SendOwner {
-    /// Syncs until the store shows Alice joined to every room of `rooms`.
+    /// Runs both engines until the store shows Alice joined to every room of `rooms`.
     func awaitJoin(_ rooms: RoomId...) async throws {
         try await running { _ in
-            try await eventually("Alice's joins are observed", timeout: .seconds(60)) {
-                try await read { snapshot throws(StoreFailure) in
-                    for room in rooms where try EngineProbes.ownMembership(of: room, snapshot) != 1 {
-                        return false
-                    }
-                    return true
+            _ = try await untilCommitted("Alice's joins are observed") { snapshot throws(StoreFailure) -> Bool? in
+                for room in rooms where try EngineProbes.ownMembership(of: room, snapshot) != 1 {
+                    return nil
                 }
+                return true
             }
         }
     }
@@ -129,27 +131,39 @@ extension SendOwner {
         return record.phase
     }
 
-    /// Waits until `transaction`'s row satisfies `condition` (a missing row passes `nil`).
-    func waitForPhase(
-        _ transaction: TransactionId, _ what: String, timeout: Duration = .seconds(60), _ condition: @escaping @Sendable (OutgoingPhase?) -> Bool
-    ) async throws {
-        try await eventually(what, timeout: timeout) { condition(try await phase(transaction)) }
+    /// The first phase of `transaction`'s row that satisfies `condition` (a missing row passes `nil`), read at the
+    /// owner's commits; the caller's condition reads a terminal phase or an arrival (`isSent($0) || $0 == nil`,
+    /// `.waiting(.custodyMirrorWritable)`).
+    @discardableResult
+    func waitForPhase(_ transaction: TransactionId, _ what: String, _ condition: @escaping @Sendable (OutgoingPhase?) -> Bool) async throws -> OutgoingPhase? {
+        try await untilCommitted(what) { snapshot throws(StoreFailure) -> PhaseReading? in
+            let phase: OutgoingPhase? =
+                switch try OutgoingRows.record(of: transaction, in: snapshot) {
+                case .found(let record): record.phase
+                case .noRow: nil
+                }
+            return condition(phase) ? PhaseReading(phase: phase) : nil
+        }.phase
     }
 
-    /// Waits until `intent` settled and returns how: the store is polled rather than the engine's handle, so a
-    /// test that times out stops its engines instead of waiting on a handle that resolves only when they stop.
-    func settled(_ intent: IntentID, _ what: String, timeout: Duration = .seconds(60)) async throws -> IntentSettlement {
-        try await eventuallyFinds(what, timeout: timeout) { () async throws -> IntentSettlement? in
-            switch try await self.intent(intent) {
-            case .noRow: return .gone
-            case .found(let header):
-                switch header.state {
-                case .succeeded: return .succeeded
-                case .failed: return .failed
-                case .parked: return .parked
-                case .cancelled: return .gone
-                case .pending, .awaitingObservation: return nil
-                }
+    /// The first terminal phase of `transaction`'s row, read at the owner's commits: `blocked`, `sent` or `failed`, or
+    /// `nil` once the row is gone. Run with sync off, the wait fails at once when the work went idle first.
+    func terminalPhase(_ transaction: TransactionId, _ what: String) async throws -> OutgoingPhase? {
+        try await waitForPhase(transaction, what) { phase in
+            switch phase {
+            case .none, .blocked, .sent, .failed: true
+            case .queued, .waiting, .uploading, .sending: false
+            }
+        }
+    }
+
+    /// How `intent` settled, read now and again after each commit of the owner's writer: the settlement the engine
+    /// commits, whether or not sync runs, so a `.failed` one fails the caller's `#expect` at once.
+    func settled(_ intent: IntentID, _ what: String) async throws -> IntentSettlement {
+        try await untilCommitted(what) { snapshot throws(StoreFailure) -> IntentSettlement? in
+            switch try IntentRecords.header(of: intent, in: snapshot) {
+            case .noRow: .gone
+            case .found(let header): IntentSettlement(header.state)
             }
         }
     }
@@ -186,6 +200,12 @@ struct NioMessage: Sendable, Equatable {
     let decrypted: Bool
 }
 
+/// One phase a `waitForPhase` read found, `nil` for a row that is gone.
+struct PhaseReading: Sendable {
+    /// The phase.
+    let phase: OutgoingPhase?
+}
+
 /// How an intent ended, as the store shows it.
 enum IntentSettlement: Sendable, Equatable {
     /// Succeeded and kept for display.
@@ -196,6 +216,17 @@ enum IntentSettlement: Sendable, Equatable {
     case parked
     /// Its row is gone: succeeded and deleted, or cancelled.
     case gone
+
+    /// The settlement of an intent in `state`, `nil` while it is still live.
+    init?(_ state: IntentState) {
+        switch state {
+        case .succeeded: self = .succeeded
+        case .failed: self = .failed
+        case .parked: self = .parked
+        case .cancelled: self = .gone
+        case .pending, .awaitingObservation: return nil
+        }
+    }
 }
 
 /// Whether a phase is `sent`.

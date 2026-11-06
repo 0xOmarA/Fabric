@@ -16,8 +16,9 @@ import Testing
 struct TypingTests {
     /// Alice's typing command, imported as the owner does, reaches Bob: nio's sync shows her among the room's typers;
     /// her stop then clears her from the list. The proxy saw exactly two typing `PUT`s, both answered 200 (one per
-    /// command: the stop is Fabric's request, not only the server's 10 s timeout).
-    @Test(.timeLimit(.minutes(5)))
+    /// command: the stop is Fabric's request, not only the server's 10 s timeout). With sync off the wait for the intents
+    /// to settle fails at once if the work goes idle with one still live.
+    @Test
     func typingBehavesAgainstTuwunel() async throws {
         try await EngineFixture.with { fixture in
             // Arrange
@@ -36,13 +37,13 @@ struct TypingTests {
                 let typing = try await bob.waitForTyping(of: alice, in: room, typing: true)
                 try await owner.submit(SetTypingCommand(room: room, typing: .stopped), lane: .independent)
                 let stopped = try await bob.waitForTyping(of: alice, in: room, typing: false)
-                try await eventually("the typing intent settles", timeout: .seconds(60)) {
-                    try await owner.read { snapshot throws(StoreFailure) in try snapshot.query(LiveIntentsOfKind.live, "sync.typing%") }.isEmpty
+                _ = try await owner.untilCommitted("the typing intent settles") { snapshot throws(StoreFailure) -> Bool? in
+                    try snapshot.query(LiveIntentsOfKind.live, "sync.typing%").isEmpty ? true : nil
                 }
                 return ObservedTyping(typing: typing, stopped: stopped)
             }
             await owner.release()
-            let puts = try await fixture.net.proxy.log(since: logStart).filter { $0.method == "PUT" && $0.path.contains("/typing/") }
+            let puts = try await fixture.net.proxy.finishedLog(since: logStart) { $0.method == "PUT" && $0.path.contains("/typing/") }
             await bob.stop()
 
             // Assert

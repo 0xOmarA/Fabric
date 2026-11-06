@@ -7,6 +7,7 @@ import FabricSync
 import FabricTestHarness
 import FabricTestScratch
 import FabricTestScratchTesting
+import FabricTestTime
 import FabricWork
 import Foundation
 import Testing
@@ -20,7 +21,11 @@ struct EncryptedSendTests {
     /// C34: a send typed offline goes out when the path returns, its first `PUT` answered 503; the process is then
     /// killed, and the next owner resends exactly the committed ciphertext under the same transaction ID; nio
     /// decrypts it and the server holds it once.
-    @Test(.timeLimit(.minutes(5)))
+    ///
+    /// The retry delay lives only in the first engine's memory: once the failed attempt committed and the clocks
+    /// settled, its retry timer sleeps the kind's first backoff, and the kill ends it with exactly one `PUT` sent. The
+    /// next owner's engine finds the send due at once, so its resend goes out with the fixture's clocks unmoved.
+    @Test
     func offlineEncryptedSendSurvives503AndKillWithIdenticalCiphertext() async throws {
         try await EngineFixture.with { fixture in
             // Arrange
@@ -34,19 +39,36 @@ struct EncryptedSendTests {
             _ = try await fixture.net.proxy.addRule(
                 ProxyMatch(method: .put, path: "/send/m\\.room\\.encrypted/"), .replace(unavailable, forward: .never), times: 1)
             let send = try SendRoomEventCommand.text("survives 503 and kill", in: room)
+            let clocks = fixture.net.clocks
             setup.conditions.set(.unsatisfied)
 
             // Act
-            try await first.running { _ in
+            let refused = try await first.running { _ in
                 try await first.submit(send)
                 setup.conditions.set(.satisfied)
-                try await eventually("the first PUT was answered 503", timeout: .seconds(60)) { !setup.sender.puts.isEmpty }
+                _ = await setup.sender.untilPuts(atLeast: 1)
+                let answered = try await fixture.net.proxy.finishedLog { $0.method == "PUT" && $0.path.contains("/send/m.room.encrypted/") }
+                _ = try await first.untilCommitted("the refused attempt is committed") { snapshot throws(StoreFailure) -> Bool? in
+                    guard case .found(let record) = try OutgoingRows.record(of: send.transaction, in: snapshot),
+                        case .found(let header) = try IntentRecords.header(of: record.intent, in: snapshot)
+                    else {
+                        return nil
+                    }
+                    return header.attempts >= 1 ? true : nil
+                }
+                await clocks.settle()
+                return RefusedAttempt(statuses: answered.map(\.status), retryDelay: first.retryDelay())
             }
+            let putsBeforeKill = setup.sender.puts.count
             await first.release()
+            let clockAtRestart = clocks.continuous.now
             let second = try await SendOwner.acquire(fixture, setup: setup)
-            try await second.running { _ in
+            let resent = try await second.running { _ in
+                let resent = await setup.sender.untilPuts(atLeast: 2)
                 try await second.waitForPhase(send.transaction, "the send is recorded") { isSent($0) || $0 == nil }
+                return resent
             }
+            let clockAtResend = clocks.continuous.now
             await second.release()
             try await bob.syncOnce()
             let received = try await bob.waitForMessage(body: "survives 503 and kill")
@@ -55,8 +77,13 @@ struct EncryptedSendTests {
             await bob.stop()
 
             // Assert
-            #expect(puts.count >= 2)
-            #expect(Set(puts.map(\.transaction)) == [send.transaction])
+            #expect(refused.statuses == [503])
+            #expect(refused.retryDelay == RetryPolicy.backoff(profile: SendRoomEventKind.profile, attempt: .first, jitter: .none))
+            #expect(putsBeforeKill == 1)
+            #expect(resent == .reached)
+            #expect(clockAtResend == clockAtRestart)
+            #expect(puts.count == 2)
+            #expect(puts.map(\.transaction) == [send.transaction, send.transaction])
             #expect(Set(puts.map(\.body)).count == 1)
             #expect(Set(puts.map(\.eventType.rawValue)) == ["m.room.encrypted"])
             #expect(events.count == 1)
@@ -67,7 +94,7 @@ struct EncryptedSendTests {
     /// BB-A12: the process dies after the encrypting transaction committed (ratchet advanced, ciphertext and
     /// transaction ID frozen) and before the `PUT`; the next owner sends exactly that ciphertext under that
     /// transaction ID, nio decrypts it, and the session encrypted one message only (no second index used).
-    @Test(.timeLimit(.minutes(5)))
+    @Test
     func ciphertextCommittedBeforeRelease() async throws {
         try await EngineFixture.with { fixture in
             // Arrange
@@ -84,7 +111,7 @@ struct EncryptedSendTests {
             try await CrashPoints.withRules([rule], world: fixture.store.paths.directory) { _ in
                 try await first.running { run in
                     try await first.submit(send)
-                    try await run.engineStopped()
+                    await run.engineStopped()
                 }
             }
             let frozen = try await first.payload(of: send.transaction)?.stage
@@ -125,8 +152,9 @@ struct EncryptedSendTests {
 
     /// EI 1.7: an encrypted send's `PUT` waits until the custody mirror holds the watermark committed with its
     /// ciphertext; a mirror that becomes unavailable meanwhile keeps it in the readiness wait, which writes nothing
-    /// and resumes when the keychain unlocks.
-    @Test(.timeLimit(.minutes(5)))
+    /// and resumes when the keychain unlocks. Once the send's row shows it sending, the mirror's wait parking is raced
+    /// against a `PUT` of its transaction coming back: the wait wins and no such `PUT` was recorded.
+    @Test
     func transmitWaitsForCustodyMirror() async throws {
         try await EngineFixture.with { fixture in
             // Arrange
@@ -147,17 +175,16 @@ struct EncryptedSendTests {
             let waiting = try await owner.running { _ in
                 setup.custody.hold()
                 try await owner.submit(send)
-                try await eventually("the PUT waits for the mirror", timeout: .seconds(60)) {
-                    try await owner.phase(send.transaction) == .sending && setup.custody.parked > 0
-                        && setup.sender.puts.allSatisfy { $0.transaction != send.transaction }
-                }
+                try await owner.waitForPhase(send.transaction, "the send reaches transmit") { $0 == .sending || isSent($0) || $0 == nil }
+                let race = await Self.race(setup, send.transaction)
+                let racePuts = setup.sender.puts.filter { $0.transaction == send.transaction }.count
                 setup.custody.lock()
                 setup.custody.release()
                 let heldPuts = setup.sender.puts.filter { $0.transaction == send.transaction }.count
                 let frozen = try await owner.payload(of: send.transaction)?.stage
                 setup.custody.unlock()
                 try await owner.waitForPhase(send.transaction, "the send is recorded") { isSent($0) || $0 == nil }
-                return MirrorWait(heldPuts: heldPuts, frozen: frozen)
+                return MirrorWait(race: race, racePuts: racePuts, heldPuts: heldPuts, frozen: frozen)
             }
             await owner.release()
             try await bob.syncOnce()
@@ -170,6 +197,8 @@ struct EncryptedSendTests {
                 Issue.record("the send waited without frozen ciphertext: \(String(describing: waiting.frozen))")
                 return
             }
+            #expect(waiting.race == .mirrorWaitParked)
+            #expect(waiting.racePuts == 0)
             #expect(waiting.heldPuts == 0)
             #expect(setup.custody.asked.contains(watermark))
             #expect(puts.count == 1)
@@ -180,7 +209,7 @@ struct EncryptedSendTests {
     /// Attack R3-INTEGRITY-11: messages typed while the keychain is locked freeze nothing; an edit rewrites the
     /// queued message in place and a cancel deletes the other one without a redaction, so after the unlock the
     /// server holds one message with the edited text, no `m.replace` and no redaction.
-    @Test(.timeLimit(.minutes(5)))
+    @Test
     func encryptedSendTypedWhileKeychainLockedStaysEditable() async throws {
         try await EngineFixture.with { fixture in
             // Arrange
@@ -234,6 +263,22 @@ struct EncryptedSendTests {
         return object[key]
     }
 
+    /// Which comes first once `transaction`'s send is sending: a wait parking at the custody mirror, or a `PUT` of the
+    /// transaction coming back to the recorder; the other wait is cancelled.
+    private static func race(_ setup: SendSetup, _ transaction: TransactionId) async -> MirrorRace {
+        await withTaskGroup(of: MirrorRace.self, returning: MirrorRace.self) { group in
+            group.addTask {
+                await setup.custody.untilParked(1) == .reached ? .mirrorWaitParked : .cancelled
+            }
+            group.addTask {
+                await setup.sender.untilPut(of: transaction) == .reached ? .putCameBack : .cancelled
+            }
+            let first = await group.next() ?? .cancelled
+            group.cancelAll()
+            return first
+        }
+    }
+
     /// Whether a stage holds frozen request bytes.
     private static func isFrozen(_ stage: SendStage) -> Bool {
         if case .frozen = stage {
@@ -245,10 +290,32 @@ struct EncryptedSendTests {
 
 /// What a send held at the custody wait showed.
 struct MirrorWait: Sendable {
+    /// Which won the race of the mirror's wait against the send's `PUT`.
+    let race: MirrorRace
+    /// The `PUT`s of the send when the race ended.
+    let racePuts: Int
     /// The `PUT`s of the send while the mirror held it.
     let heldPuts: Int
     /// Its stage then.
     let frozen: SendStage?
+}
+
+/// What ended `EncryptedSendTests.race`.
+enum MirrorRace: Sendable, Equatable {
+    /// A wait parked at the custody mirror.
+    case mirrorWaitParked
+    /// A `PUT` of the send came back.
+    case putCameBack
+    /// Neither: the racing task was cancelled.
+    case cancelled
+}
+
+/// What the 503 test's first owner saw of its refused attempt.
+struct RefusedAttempt: Sendable {
+    /// The statuses the proxy answered the send's `PUT`s with.
+    let statuses: [Int?]
+    /// The first engine's retry timer, once the refused attempt committed and the clocks settled.
+    let retryDelay: Duration?
 }
 
 /// What a queue typed while the keychain was locked showed after the edit and the cancel.

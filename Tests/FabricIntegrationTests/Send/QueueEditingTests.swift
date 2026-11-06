@@ -19,8 +19,9 @@ struct QueueEditingTests {
     /// the original stays at `transmit`, its bytes frozen and its outcome unknown, through the move to a new owner;
     /// the user edits it there, and the edit is imported before any retry or sync can learn the outcome. The server then holds the original once and an
     /// `m.replace` with the edit, which nio reads as the original's new text. A message edited while it waits
-    /// offline is sent once with the edited text and no `m.replace`.
-    @Test(.timeLimit(.minutes(5)))
+    /// offline is sent once with the edited text and no `m.replace`. The first owner's `PUT` is awaited as it comes back
+    /// to the recorder and the proxy's log entry for it as finished, and the server is read once for the dropped event.
+    @Test
     func editAfterFrozenBytesBecomesReplacement() async throws {
         try await EngineFixture.with { fixture in
             // Arrange
@@ -35,12 +36,12 @@ struct QueueEditingTests {
             let lane = Lane.serial(.room(room))
 
             // Act
-            try await first.running(sync: .off) { _ in
+            let dropped = try await first.running(sync: .off) { _ in
                 try await first.submit(frozen)
-                try await eventually("the dropped PUT reached the server", timeout: .seconds(30)) {
-                    try await fixture.sent("m.room.message", in: room).count == 1
-                }
+                _ = await setup.sender.untilPuts(atLeast: 1)
+                return try await fixture.net.proxy.finishedLog { $0.method == "PUT" && $0.path.contains("/send/m.room.message/") }
             }
+            let reachedServer = try await fixture.sent("m.room.message", in: room)
             await first.release()
             let second = try await SendOwner.acquire(fixture, setup: setup)
             let replacement = TransactionId.generate()
@@ -67,6 +68,8 @@ struct QueueEditingTests {
             await bob.stop()
 
             // Assert
+            #expect(dropped.count == 1)
+            #expect(reachedServer.map(\.body) == ["original"])
             #expect(originalAtEdit?.step == SendRoomEventStep.transmit.rawValue)
             #expect(originalAtEdit?.state == .pending)
             #expect(history.map(\.body) == ["original", "* edited after freeze", "edited offline"])
@@ -82,7 +85,7 @@ struct QueueEditingTests {
     /// The user redacts a message Fabric sent: `sync.redact` issues one `PUT /rooms/{room}/redact/{event}/{txnId}`
     /// under the redaction's transaction ID with the reason, sync brings the redaction back and reconciles its row,
     /// and tuwunel serves Alice's only message with its content stripped and her redaction with the reason.
-    @Test(.timeLimit(.minutes(5)))
+    @Test
     func redactionOfSentMessageRedactsItOnTheServer() async throws {
         try await EngineFixture.with { fixture in
             // Arrange
@@ -102,7 +105,7 @@ struct QueueEditingTests {
                 try await owner.waitForPhase(send.transaction, "the message is recorded") { isSent($0) || $0 == nil }
                 try await owner.submit(
                     RedactCommand(room: room, target: .pending(send.transaction), reason: .stated("typo"), transaction: redaction), lane: .serial(.room(room)))
-                try await owner.waitForPhase(redaction, "the redaction is reconciled", timeout: .seconds(90)) { $0 == nil }
+                try await owner.waitForPhase(redaction, "the redaction is reconciled") { $0 == nil }
             }
             await owner.release()
             let history = try await fixture.history(of: room)

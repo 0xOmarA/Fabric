@@ -8,6 +8,7 @@ import FabricStore
 import FabricSync
 import FabricTestDoubles
 import FabricTestHarness
+import FabricTestTime
 import FabricVoIP
 import FabricWork
 import Foundation
@@ -16,7 +17,9 @@ import Foundation
 /// the encryption service, the send pipeline and its command handlers, EI's `e2ee.pin` handler, the inbox) with PN's ledger and its alert
 /// sources registered after DC's projections, over the ledger's store (`LedgerEngine`: DC's modules, `account`,
 /// `e2ee`, `voip`, `notify`). A reply typed into a notification is then imported, parked and sent exactly as the
-/// account runtime does it, and the alert sources see each intent change in the transaction that records it.
+/// account runtime does it, and the alert sources see each intent change in the transaction that records it. Like
+/// `SendOwner`, every component runs on the fixture's clocks and reads the homeserver's time from the answers'
+/// `Date` headers (`ServerDateSender`), never from this Mac's clock.
 enum ReplyOwner {
     /// Acquires `fixture`'s store as the app and builds the owner; the first acquisition writes the identity binding
     /// and Alice's Olm account.
@@ -55,7 +58,8 @@ enum ReplyOwner {
         ScenarioAudit.register(store: fixture.store, sealing: fixture.keys, projections: projections)
         let writer = try FencedWriter(store: fixture.store, lease: lease, registry: try ProjectionRegistry(projections), sealing: fixture.keys, feed: feed)
         let readers = try ReaderPool(store: fixture.store, connections: ReaderCount(3), profile: .host, sealing: fixture.keys)
-        let sender = setup.sender
+        let time = net.clocks.timeSource
+        let sender = ServerDateSender(base: setup.sender, time: net.clocks)
         let custody = setup.custody
         var kinds = IntentKindRegistry()
         let steps = StateSnapshotSteps(sender: sender, account: net.account, readers: readers, paths: fixture.store.paths, ingest: RoomStateIngest(account: me))
@@ -68,7 +72,7 @@ enum ReplyOwner {
         try kinds.register(SendToDeviceKind(device: own, sender: sender, custody: custody))
         try kinds.register(RequestKeyKind(device: own, sender: sender, custody: custody))
         try kinds.register(RepairChannelKind(device: own, sender: sender, custody: custody, tracker: DeviceTracker(creator: IntentCreator(kinds: kinds))))
-        let encryptionContext = EncryptionContext(device: own, facts: DCRoomFacts(account: me), policy: FixedSharingPolicy(.crossSignedOrIdentityless), homeserverClock: LocalHomeserverClock(), time: .system)
+        let encryptionContext = EncryptionContext(device: own, facts: DCRoomFacts(account: me), policy: FixedSharingPolicy(.crossSignedOrIdentityless), homeserverClock: sender.clock, time: time)
         try kinds.register(CompleteSharesKind(context: encryptionContext, creator: IntentCreator(kinds: kinds)))
         let editor = SharedDocumentEditor(account: me, accountKey: net.account, sender: sender)
         try kinds.register(SharedDocumentEditKind<UserDocuments>(editor: editor))
@@ -76,7 +80,7 @@ enum ReplyOwner {
         let staging = fixture.store.paths.staging
         try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
         let verification = VerificationService(
-            device: own, creator: IntentCreator(kinds: kinds), clock: LocalHomeserverClock(), room: UnavailableRoomTransport(),
+            device: own, creator: IntentCreator(kinds: kinds), clock: sender.clock, room: UnavailableRoomTransport(),
             release: BlockedSendRelease(context: encryptionContext, kinds: kinds))
         let context = SendContext(
             device: own, sender: sender, transfers: net.coordinator, facts: DCRoomFacts(account: me),
@@ -84,7 +88,7 @@ enum ReplyOwner {
             verification: verification,
             custody: custody, readers: readers,
             feed: feed, staging: staging, temporary: setup.temporary, uploadLimit: FixedUploadLimit(limit: setup.uploadLimit),
-            versions: ServerAskedVersions(sender: sender, scope: own.scope), homeserverClock: LocalHomeserverClock(), time: .system)
+            versions: ServerAskedVersions(sender: sender, scope: own.scope), homeserverClock: sender.clock, time: time)
         let pipeline = SendPipeline(context: context)
         try pipeline.register(into: &kinds)
         var handlers = CommandHandlerRegistry()
@@ -96,8 +100,8 @@ enum ReplyOwner {
         return SendOwner(
             fixture: fixture, writer: writer, readers: readers, feed: feed, kinds: kinds,
             crypto: CryptoIngest(device: own, creator: IntentCreator(kinds: kinds), sources: sources), verification: verification, own: own,
-            setup: setup, submitter: submitter,
-            importer: CommandImporter(inbox: inbox, writer: writer, handlers: handlers, time: .system), inbox: inbox, staging: staging)
+            setup: setup, sender: sender, submitter: submitter,
+            importer: CommandImporter(inbox: inbox, writer: writer, handlers: handlers, time: time), inbox: inbox, staging: staging)
     }
 }
 

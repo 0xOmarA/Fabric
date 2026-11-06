@@ -5,6 +5,7 @@ import FabricNotify
 import FabricStore
 import FabricSync
 import FabricTestHarness
+import FabricTestStore
 import FabricTestScratch
 import FabricTestScratchTesting
 import FabricWork
@@ -27,8 +28,9 @@ struct ReplyAlertIntegrationTests {
 
     /// The parked reply has one pending `responseNotSent` notification for the room with the reason
     /// `blockedByPolicy`; after the acknowledgement the reply is sent, nio decrypts it, and that one
-    /// notification is withdrawn with no other presented.
-    @Test(.timeLimit(.minutes(5)))
+    /// notification is withdrawn with no other presented. The reply's row is read once after its import; its park and
+    /// its send are read as the intent's committed settlement, and Bob's identity at the owner's commits.
+    @Test
     func notificationReplyThatParksRaisesOneNotSentAlert() async throws {
         try await LedgerEngine.with { fixture in
             // Arrange
@@ -51,12 +53,10 @@ struct ReplyAlertIntegrationTests {
             let parked = try await owner.running { _ in
                 _ = try await SendSubmitter(submitter: owner.submitter, submissions: setup.submissions).submit(reply, origin: .notificationResponse(Self.notification))
                 _ = try await owner.importer.importPending()
-                let intent = try await eventuallyFinds("the reply is imported", timeout: .seconds(30)) { () async throws -> IntentID? in
-                    guard case .found(let record) = try await owner.outgoing(reply.transaction) else {
-                        return nil
-                    }
-                    return record.intent
+                guard case .found(let record) = try await owner.outgoing(reply.transaction) else {
+                    throw ReplyAlertTestFailure.notImported
                 }
+                let intent = record.intent
                 let settlement = try await owner.settled(intent, "the reply parks")
                 let alert = try await owner.read { snapshot throws(StoreFailure) in try StoredAlert.read(.intent(intent), in: snapshot) }
                 return ParkedReply(intent: intent, settlement: settlement, alert: alert)
@@ -84,14 +84,37 @@ struct ReplyAlertIntegrationTests {
     }
 
     /// Runs Alice's engines until her store shows `user`'s identity in `state` (the sync engine follows
-    /// `device_lists.changed`, EI queries the keys and the trust graph pins them).
+    /// `device_lists.changed`, EI queries the keys and the trust graph pins them): the store is read now and after each
+    /// commit of the owner's writer (the plain `CommitWait`, since sync runs and its long poll keeps the work from
+    /// going idle), and the wait is registered with `PendingWaits`.
     private static func awaitIdentity(of user: UserId, _ state: UserIdentityState, _ owner: SendOwner) async throws {
+        let readers = owner.readers
+        let feed = owner.feed
+        let what = "\(user.rawValue)'s identity is \(state)"
         try await owner.running { _ in
-            try await eventually("\(user.rawValue)'s identity is \(state)", timeout: .seconds(60)) {
-                try await owner.read { snapshot throws(StoreFailure) in try TrustGraph.userIdentity(of: user, in: snapshot) } == state
+            let reached = await PendingWaits.shared.awaiting(what) {
+                await CommitWait.until(feed: feed) { () async -> Result<Bool, StoreFailure>? in
+                    do throws(StoreFailure) {
+                        let now = try await readers.read { snapshot throws(StoreFailure) in try TrustGraph.userIdentity(of: user, in: snapshot) }.value
+                        return now == state ? .success(true) : nil
+                    } catch {
+                        return .failure(error)
+                    }
+                }
+            }
+            guard try reached?.get() == true else {
+                throw ReplyAlertTestFailure.feedEnded(what)
             }
         }
     }
+}
+
+/// Why the reply-alert test could not go on.
+private enum ReplyAlertTestFailure: Error {
+    /// The reply had no outgoing row right after its import.
+    case notImported
+    /// The owner's change feed ended before the store showed `what`.
+    case feedEnded(String)
 }
 
 /// What the test saw once the reply parked.
