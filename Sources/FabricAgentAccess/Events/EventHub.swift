@@ -211,18 +211,18 @@ package actor EventHub {
             }
         }
         let deadline = clock.now.advanced(by: request.timeout)
-        var found: [AccessEvent] = []
+        var found: [CollectedEvent] = []
         while true {
             let generation = changed.generation
             let pass = try await collect(request, expanded: expanded, from: positions, room: Self.maximumEvents &- found.count)
             positions = pass.positions
             found += pass.events
             if !found.isEmpty || clock.now >= deadline {
-                return try EventWaitResult(events: found, cursor: EventCursor.seal(positions, tokens: tokens), skippedEvents: skipped)
+                return try EventWaitResult(events: Self.folded(found), cursor: EventCursor.seal(positions, tokens: tokens), skippedEvents: skipped)
             }
             switch await clock.wait(until: deadline, or: changed, since: generation) {
             case .cancelled:
-                return try EventWaitResult(events: found, cursor: EventCursor.seal(positions, tokens: tokens), skippedEvents: skipped)
+                return try EventWaitResult(events: Self.folded(found), cursor: EventCursor.seal(positions, tokens: tokens), skippedEvents: skipped)
             case .deadline:
                 continue
             case .signalled:
@@ -313,7 +313,7 @@ package actor EventHub {
         _ request: EventWaitRequest, expanded: Set<EventKindName>, from positions: [AccountKey: EventPosition], room: Int
     ) async throws(ToolError) -> CollectedPass {
         var positions = positions
-        var events: [AccessEvent] = []
+        var events: [CollectedEvent] = []
         for grant in request.accounts.sorted(by: { $0.account.rawValue < $1.account.rawValue }) {
             guard var position = positions[grant.account] else {
                 continue
@@ -339,11 +339,11 @@ package actor EventHub {
         return CollectedPass(events: events, positions: positions)
     }
 
-    /// The event `arrival` gives this request, if any: an ignored sender and a room the grant cannot see are dropped
-    /// before any kind derives; the user's own events need `include_my_own`.
+    /// The event `arrival` gives this request, if any, with its fold: an ignored sender and a room the grant cannot see
+    /// are dropped before any kind derives; the user's own events need `include_my_own`.
     private func event(
         of arrival: JournalArrival, for request: EventWaitRequest, grant: AccessGrant, expanded: Set<EventKindName>, ignored: Set<UserId>
-    ) async throws(ToolError) -> AccessEvent? {
+    ) async throws(ToolError) -> CollectedEvent? {
         if let sender = arrival.sender, ignored.contains(sender) {
             return nil
         }
@@ -357,9 +357,36 @@ package actor EventHub {
         guard let kind = claimed.kind, let payload = claimed.payload, expanded.contains(kind) else {
             return nil
         }
-        return AccessEvent(
+        let event = AccessEvent(
             kind: kind, account: grant.user, accountKey: grant.account, conversation: arrival.room, sender: arrival.sender, at: arrival.at,
             eventID: arrival.event, revision: arrival.source == .settle ? .decrypted : .placed, payload: payload.payload, seq: arrival.seq)
+        return CollectedEvent(event: event, fold: payload.fold)
+    }
+
+    /// One result's events with the folding kinds' events folded (8.3): events of one account and kind whose folds give
+    /// the same key become the first of them, in its place, its payload counting them. Only events this result carries
+    /// fold, and they passed the ignore list and the grant view, so a count never includes a room the client cannot see.
+    static func folded(_ collected: [CollectedEvent]) -> [AccessEvent] {
+        var counts: [FoldIdentity: Int] = [:]
+        for item in collected {
+            if let fold = item.fold {
+                counts[FoldIdentity(account: item.event.accountKey, kind: item.event.kind, key: fold.key), default: 0] &+= 1
+            }
+        }
+        var placed: Set<FoldIdentity> = []
+        var events: [AccessEvent] = []
+        for item in collected {
+            guard let fold = item.fold else {
+                events.append(item.event)
+                continue
+            }
+            let identity = FoldIdentity(account: item.event.accountKey, kind: item.event.kind, key: fold.key)
+            guard placed.insert(identity).inserted else {
+                continue
+            }
+            events.append(item.event.withPayload(fold.counted(counts[identity] ?? 1)))
+        }
+        return events
     }
 
     /// The kind that claims `arrival` and its payload, derived once per account and sequence.
@@ -392,6 +419,24 @@ private struct PendingWait: Sendable {
     let connection: Int
 }
 
+/// One event a pass found, with how it folds.
+struct CollectedEvent: Sendable {
+    /// The event as derived.
+    let event: AccessEvent
+    /// Its fold, or `nil` when its kind never folds.
+    let fold: PayloadFold?
+}
+
+/// What folded events share: the account, the kind and the kind's key.
+private struct FoldIdentity: Sendable, Hashable {
+    /// The account.
+    let account: AccountKey
+    /// The kind.
+    let kind: EventKindName
+    /// The kind's key.
+    let key: EventFoldKey
+}
+
 /// What one arrival derived to.
 private struct DerivedArrival: Sendable {
     /// The kind that claimed it, `nil` for none.
@@ -402,8 +447,8 @@ private struct DerivedArrival: Sendable {
 
 /// One pass's events and the positions after it.
 private struct CollectedPass: Sendable {
-    /// The events.
-    let events: [AccessEvent]
+    /// The events, before folding.
+    let events: [CollectedEvent]
     /// The positions.
     let positions: [AccountKey: EventPosition]
 }

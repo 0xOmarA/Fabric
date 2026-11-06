@@ -81,6 +81,16 @@ package enum ArrivalDiscriminator: Sendable, Hashable {
         }
     }
 
+    /// Which case this is, so a test can name every case and the compiler finds a case added without one (AA-T17).
+    package var form: ArrivalDiscriminatorForm {
+        switch self {
+        case .any: .any
+        case .memberChange: .memberChange
+        case .relation: .relation
+        case .msgtype: .msgtype
+        }
+    }
+
     /// Whether `facts` satisfy this discriminator; a fact the reader could not establish satisfies only `.any`.
     func holds(for facts: ArrivalFacts) -> Bool {
         switch self {
@@ -90,6 +100,19 @@ package enum ArrivalDiscriminator: Sendable, Hashable {
         case .msgtype(let types): facts.msgtype.map(types.contains) ?? false
         }
     }
+}
+
+/// The cases of `ArrivalDiscriminator` without their values (agent access 8.3): AA-T17 builds a discriminator of each
+/// and checks its evaluation, so a new case with no evaluator, or one that answers the same for every arrival, fails.
+package enum ArrivalDiscriminatorForm: Sendable, Hashable, CaseIterable {
+    /// `ArrivalDiscriminator.any`.
+    case any
+    /// `ArrivalDiscriminator.memberChange`.
+    case memberChange
+    /// `ArrivalDiscriminator.relation`.
+    case relation
+    /// `ArrivalDiscriminator.msgtype`.
+    case msgtype
 }
 
 /// The journal rows a kind is built from (agent access 8.3): sources, event types (empty for a source whose rows carry
@@ -262,6 +285,13 @@ package struct AccessEvent: Sendable, Hashable {
     package let payload: JSONValue
     /// The journal sequence it came from.
     package let seq: Int64
+
+    /// The same event with `payload`, for a folded event's count (8.3).
+    func withPayload(_ payload: JSONValue) -> AccessEvent {
+        AccessEvent(
+            kind: kind, account: account, accountKey: accountKey, conversation: conversation, sender: sender, at: at, eventID: eventID, revision: revision,
+            payload: payload, seq: seq)
+    }
 
     /// The wire object: the common fields, then the payload's members.
     package var jsonValue: JSONValue {

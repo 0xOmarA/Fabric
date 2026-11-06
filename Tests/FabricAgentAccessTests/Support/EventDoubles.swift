@@ -329,3 +329,169 @@ extension CommandWorld {
             time: time.timeSource)
     }
 }
+
+/// The new display names the rename probe reads, by event: the test writes one before appending its arrival, standing in
+/// for the store read a real `display_name_changed` makes.
+final class ProbeNames: Sendable {
+    /// The shared table.
+    static let shared = ProbeNames()
+    /// The names by event ID.
+    private let names = Mutex<[String: Int64]>([:])
+
+    /// `event` set the display name numbered `name`.
+    func set(_ event: EventId, name: Int64) {
+        names.withLock { $0[event.rawValue] = name }
+    }
+
+    /// The name `event` set.
+    func name(of event: EventId) -> Int64? {
+        names.withLock { $0[event.rawValue] }
+    }
+}
+
+/// A probe `display_name_changed` kind (8.3): an `m.room.member` display name change, folded by person and new name.
+enum ProbeRename: AccessEventKind {
+    /// The payload.
+    struct Payload: ToolOutput {
+        /// Who renamed.
+        let person: UserId
+        /// The new name's number.
+        let newName: Int64
+        /// How many conversations the folded event covers.
+        let conversationsAffected: Int64
+        /// The shape.
+        static let shape = ObjectShape(
+            Payload.init(person:newName:conversationsAffected:), Field("person", \.person, doc: "Who renamed."),
+            Field("new_name", \.newName, doc: "The new name's number."),
+            Field("conversations_affected", \.conversationsAffected, doc: "How many conversations the event covers."))
+    }
+
+    static let name: EventKindName = "display_name_changed"
+    static let summary: StaticString = "A rename."
+    static let refines: EventKindName? = nil
+    static let arrivals = ArrivalFilter.roomEvent(["m.room.member"], .memberChange([.displayName]))
+    static let changesConversationList = false
+    static let folding = EventFolding<Payload>.byKey(
+        key: { EventFoldKey($0.person.rawValue, String($0.newName)) },
+        counted: { payload, count in Payload(person: payload.person, newName: payload.newName, conversationsAffected: Int64(count)) })
+
+    /// The sender's rename to the name the test set for the event.
+    static func derive(_ arrival: JournalArrival, _ reads: any DerivationReads) async throws(ToolError) -> Payload? {
+        guard let sender = arrival.sender, let event = arrival.event, let newName = ProbeNames.shared.name(of: event) else {
+            return nil
+        }
+        return Payload(person: sender, newName: newName, conversationsAffected: 1)
+    }
+
+    /// Nothing.
+    static func touches(_ payload: Payload, arrival: JournalArrival, account: UserId) -> [ResourceURI] {
+        []
+    }
+
+    /// Never pushed.
+    static func channelLine(_ payload: Payload, account: UserId) -> ChannelLine? {
+        nil
+    }
+}
+
+/// A probe `membership_changed` kind (8.3): an `m.room.member` membership change, disjoint from the rename probe.
+enum ProbeMembership: AccessEventKind {
+    /// The payload.
+    typealias Payload = ProbeMessage.Payload
+
+    static let name: EventKindName = "membership_changed"
+    static let summary: StaticString = "A membership change."
+    static let refines: EventKindName? = nil
+    static let arrivals = ArrivalFilter.roomEvent(["m.room.member"], .memberChange([.membership]))
+    static let changesConversationList = false
+
+    /// Every arrival.
+    static func derive(_ arrival: JournalArrival, _ reads: any DerivationReads) async throws(ToolError) -> Payload? {
+        Payload(seq: arrival.seq)
+    }
+
+    /// Nothing.
+    static func touches(_ payload: Payload, arrival: JournalArrival, account: UserId) -> [ResourceURI] {
+        []
+    }
+
+    /// Never pushed.
+    static func channelLine(_ payload: Payload, account: UserId) -> ChannelLine? {
+        nil
+    }
+}
+
+/// A probe kind over to-device events, disjoint from every room-event kind.
+enum ProbeToDevice: AccessEventKind {
+    /// The payload.
+    typealias Payload = ProbeMessage.Payload
+
+    static let name: EventKindName = "device_message"
+    static let summary: StaticString = "A to-device message."
+    static let refines: EventKindName? = nil
+    static let arrivals = ArrivalFilter.toDevice(["m.room_key_request"])
+    static let changesConversationList = false
+
+    /// Every arrival.
+    static func derive(_ arrival: JournalArrival, _ reads: any DerivationReads) async throws(ToolError) -> Payload? {
+        Payload(seq: arrival.seq)
+    }
+
+    /// Nothing.
+    static func touches(_ payload: Payload, arrival: JournalArrival, account: UserId) -> [ResourceURI] {
+        []
+    }
+
+    /// Never pushed.
+    static func channelLine(_ payload: Payload, account: UserId) -> ChannelLine? {
+        nil
+    }
+}
+
+/// A SplitMix64 source, so the random-arrival test draws the same arrivals on every run.
+struct SplitMix: RandomNumberGenerator {
+    /// The position.
+    private var state: UInt64
+
+    /// A source at the start of `seed`'s sequence.
+    init(seed: UInt64) {
+        state = seed
+    }
+
+    /// The next 64 bits.
+    mutating func next() -> UInt64 {
+        state &+= 0x9E37_79B9_7F4A_7C15
+        var mixed = state
+        mixed = (mixed ^ (mixed >> 30)) &* 0xBF58_476D_1CE4_E5B9
+        mixed = (mixed ^ (mixed >> 27)) &* 0x94D0_49BB_1331_11EB
+        return mixed ^ (mixed >> 31)
+    }
+}
+
+/// A probe kind refining `membership_changed`: a membership change in a direct chat. Its filter overlaps only the kind
+/// it refines.
+enum ProbeDirectMembership: AccessEventKind {
+    /// The payload.
+    typealias Payload = ProbeMessage.Payload
+
+    static let name: EventKindName = "direct_membership_changed"
+    static let summary: StaticString = "A membership change in a direct chat."
+    static let refines: EventKindName? = "membership_changed"
+    static let arrivals = ArrivalFilter.roomEvent(["m.room.member"], .memberChange([.membership]))
+    static let changesConversationList = false
+
+    /// A change flagged direct.
+    static func derive(_ arrival: JournalArrival, _ reads: any DerivationReads) async throws(ToolError) -> Payload? {
+        arrival.flags.contains(.direct) ? Payload(seq: arrival.seq) : nil
+    }
+
+    /// Nothing.
+    static func touches(_ payload: Payload, arrival: JournalArrival, account: UserId) -> [ResourceURI] {
+        []
+    }
+
+    /// Never pushed.
+    static func channelLine(_ payload: Payload, account: UserId) -> ChannelLine? {
+        nil
+    }
+}

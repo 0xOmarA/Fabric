@@ -28,6 +28,38 @@ package protocol AccessEventKind: Sendable {
     static var changesConversationList: Bool { get }
     /// Whether it may be pushed on a Claude Code channel, and its Fabric-written line (8.7); `nil` never pushes.
     static func channelLine(_ payload: Payload, account: UserId) -> ChannelLine?
+    /// How its arrivals fold within one result (8.3): `display_name_changed` folds one person's rename to one name seen
+    /// in many conversations into one event that counts them. Most kinds never fold, the default.
+    static var folding: EventFolding<Payload> { get }
+}
+
+extension AccessEventKind {
+    /// Each arrival is its own event unless the kind declares a fold.
+    package static var folding: EventFolding<Payload> {
+        .never
+    }
+}
+
+/// How a kind's events fold within one result (agent access 8.3). The hub folds after the ignore list and the grant
+/// view have dropped arrivals, so a folded count counts only what the client may see (4.10).
+package enum EventFolding<Payload: Sendable>: Sendable {
+    /// Every arrival is its own event.
+    case never
+    /// Events of one account whose payloads give the same key become one event: the first one's common fields and its
+    /// payload rebuilt by `counted` with how many events folded into it.
+    case byKey(key: @Sendable (Payload) -> EventFoldKey, counted: @Sendable (Payload, Int) -> Payload)
+}
+
+/// What makes two events of one kind and account the same folded event (agent access 8.3): for a rename, the person and
+/// the new name.
+package struct EventFoldKey: Sendable, Hashable {
+    /// The parts compared.
+    let parts: [String]
+
+    /// A key of its parts, in order.
+    package init(_ parts: String...) {
+        self.parts = parts
+    }
 }
 
 /// The store reads a kind's derivation may make (agent access 8.3, 6.0): the account's own store, read-only.
@@ -47,14 +79,24 @@ package struct ChannelLine: Sendable, Hashable {
     }
 }
 
-/// One derived event before the common fields are added: the payload as JSON and what it changes.
-struct DerivedPayload: Sendable, Hashable {
+/// One derived event before the common fields are added: the payload as JSON, what it changes and how it folds.
+struct DerivedPayload: Sendable {
     /// The payload.
     let payload: JSONValue
     /// The resources it changes.
     let touches: [ResourceURI]
     /// Whether it changes the conversation list.
     let changesConversationList: Bool
+    /// How it folds with events of the same key, or that it never folds.
+    let fold: PayloadFold?
+}
+
+/// A derived payload's fold (agent access 8.3): its key and its payload rebuilt for a count, encoded.
+struct PayloadFold: Sendable {
+    /// The key.
+    let key: EventFoldKey
+    /// The payload of `count` folded events.
+    let counted: @Sendable (Int) -> JSONValue
 }
 
 /// An event kind erased once, when the catalog is built (agent access 8.3, 5.8).
@@ -83,9 +125,16 @@ package struct AnyEventKind: Sendable {
             guard let payload = try await Kind.derive(arrival, reads) else {
                 return nil
             }
+            let fold: PayloadFold?
+            switch Kind.folding {
+            case .never:
+                fold = nil
+            case .byKey(let key, let counted):
+                fold = PayloadFold(key: key(payload), counted: { count in Kind.Payload.shape.encode(counted(payload, count)) })
+            }
             return DerivedPayload(
                 payload: Kind.Payload.shape.encode(payload), touches: Kind.touches(payload, arrival: arrival, account: account),
-                changesConversationList: Kind.changesConversationList)
+                changesConversationList: Kind.changesConversationList, fold: fold)
         }
     }
 

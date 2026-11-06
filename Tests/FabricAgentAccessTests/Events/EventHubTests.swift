@@ -61,6 +61,211 @@ struct EventHubTests {
         #expect(messages.events.last?.payload == ["conversation": .string(Self.room.rawValue)])
     }
 
+    /// AA-T17 over random arrivals: every arrival yields at most one event, of the most refined kind that claims it
+    /// (`mention` before `message`, a gap as `messages_missing`, a membership change as `membership_changed`, a rename
+    /// or an unknown member change as nothing); a filter for `message` returns its refinements. Adding a kind that refines
+    /// `membership_changed` moves no arrival away from that kind's waiters (only the claimed changes' kind changes), and
+    /// adding a disjoint kind leaves every existing kind's results unchanged while its own arrivals reach its own waiters.
+    @Test func eventKindsClaimEachArrivalOnceOverRandomArrivals() async throws {
+        // Arrange
+        let world = CommandWorld()
+        let journal = MemoryJournal()
+        let base = try AccessCatalog {
+            ProbeMessage.self
+            ProbeMention.self
+            ProbeMembership.self
+            MessagesMissingEvent.self
+        }
+        let refined = try AccessCatalog {
+            ProbeMessage.self
+            ProbeMention.self
+            ProbeMembership.self
+            MessagesMissingEvent.self
+            ProbeDirectMembership.self
+        }
+        let disjoint = try AccessCatalog {
+            ProbeMessage.self
+            ProbeMention.self
+            ProbeMembership.self
+            MessagesMissingEvent.self
+            ProbeToDevice.self
+        }
+        let hubs = [world.hub(base, journal: journal), world.hub(refined, journal: journal), world.hub(disjoint, journal: journal)]
+        var starts: [String] = []
+        for hub in hubs {
+            starts.append(try await hub.wait(Self.wait(["message"])).cursor)
+        }
+        var random = SplitMix(seed: 0x17)
+        var expected: [Int64: EventKindName] = [:]
+        var expectedRefined: [Int64: EventKindName] = [:]
+        var toDevice: [Int64] = []
+        for _ in 0..<320 {
+            switch Int.random(in: 0..<4, using: &random) {
+            case 0:
+                let mentions = Bool.random(using: &random)
+                let relation = EventRelation.allCases.randomElement(using: &random)
+                let arrival = journal.append(
+                    AccessWorld.aliceKey, source: Bool.random(using: &random) ? .roomEvent : .settle, type: "m.room.message", room: Self.room,
+                    sender: Self.bob, flags: mentions ? [.mentionsMe] : [], facts: ArrivalFacts(relation: relation))
+                expected[arrival.seq] = mentions ? "mention" : "message"
+                expectedRefined[arrival.seq] = expected[arrival.seq]
+            case 1:
+                let change = Bool.random(using: &random) ? MemberChange.allCases.randomElement(using: &random) : nil
+                let direct = Bool.random(using: &random)
+                let arrival = journal.append(
+                    AccessWorld.aliceKey, source: .roomEvent, type: "m.room.member", room: Self.room, sender: Self.bob, flags: direct ? [.direct] : [],
+                    facts: ArrivalFacts(memberChange: change))
+                if change == .membership {
+                    expected[arrival.seq] = "membership_changed"
+                    expectedRefined[arrival.seq] = direct ? "direct_membership_changed" : "membership_changed"
+                }
+            case 2:
+                let arrival = journal.append(AccessWorld.aliceKey, source: .gap, type: "", room: Self.room)
+                expected[arrival.seq] = "messages_missing"
+                expectedRefined[arrival.seq] = "messages_missing"
+            default:
+                toDevice.append(journal.append(AccessWorld.aliceKey, source: .toDevice, type: "m.room_key_request", sender: Self.bob).seq)
+            }
+        }
+
+        // Act
+        var results: [[AccessEvent]] = []
+        for (hub, start) in zip(hubs, starts) {
+            results.append(try await Self.drain(hub, kinds: ["message", "membership_changed"], after: start))
+        }
+        let devices = try await Self.drain(hubs[2], kinds: ["device_message"], after: starts[2])
+
+        // Assert
+        let claimed = expected.keys.sorted()
+        #expect(results[0].map(\.seq) == claimed)
+        #expect(results[0].map(\.kind) == claimed.compactMap { expected[$0] })
+        #expect(results[1].map(\.seq) == claimed)
+        #expect(results[1].map(\.kind) == claimed.compactMap { expectedRefined[$0] })
+        #expect(results[1].contains { $0.kind == "direct_membership_changed" })
+        #expect(results[2].map(\.seq) == results[0].map(\.seq))
+        #expect(results[2].map(\.kind) == results[0].map(\.kind))
+        #expect(devices.map(\.seq) == toDevice)
+    }
+
+    /// Every `ArrivalDiscriminator` case has an evaluator (AA-T17, 8.3): a discriminator of each case matches an arrival
+    /// whose facts satisfy it and refuses one whose facts do not or are unknown, and `.any` matches both. A new case
+    /// needs a form, and this switch then needs its witness, so a case added without an evaluator fails here.
+    @Test func everyArrivalDiscriminatorCaseHasAnEvaluator() throws {
+        // Arrange
+        let witnesses = ArrivalDiscriminatorForm.allCases.map { form in
+            switch form {
+            case .any:
+                DiscriminatorWitness(
+                    discriminator: .any, holding: ArrivalFacts(memberChange: .avatar), failing: nil)
+            case .memberChange:
+                DiscriminatorWitness(
+                    discriminator: .memberChange([.displayName]), holding: ArrivalFacts(memberChange: .displayName),
+                    failing: ArrivalFacts(memberChange: .membership))
+            case .relation:
+                DiscriminatorWitness(
+                    discriminator: .relation([.replace]), holding: ArrivalFacts(relation: .replace), failing: ArrivalFacts(relation: .thread))
+            case .msgtype:
+                DiscriminatorWitness(
+                    discriminator: .msgtype(["m.text"]), holding: ArrivalFacts(msgtype: "m.text"), failing: ArrivalFacts(msgtype: "m.image"))
+            }
+        }
+        let arrival = { (facts: ArrivalFacts) in
+            JournalArrival(
+                account: AccessWorld.aliceKey, seq: 1, source: .roomEvent, type: "m.room.message", room: Self.room, event: nil, sender: Self.bob,
+                flags: ArrivalFlags([]), facts: facts)
+        }
+
+        // Act
+        let judged = witnesses.map { witness in
+            let filter = ArrivalFilter(sources: [.roomEvent], types: [], discriminator: witness.discriminator)
+            return JudgedWitness(
+                form: witness.discriminator.form, holding: filter.matches(arrival(witness.holding)),
+                failing: witness.failing.map { filter.matches(arrival($0)) }, unknown: filter.matches(arrival(.unknown)))
+        }
+
+        // Assert
+        #expect(judged.map(\.form) == ArrivalDiscriminatorForm.allCases)
+        for result in judged {
+            #expect(result.holding, "\(result.form) refuses facts that satisfy it")
+            #expect(result.failing != true, "\(result.form) matches facts that do not satisfy it")
+            #expect(result.unknown == (result.form == .any), "\(result.form) judges unknown facts wrongly")
+        }
+    }
+
+    /// `display_name_changed` folds (8.3, 4.10): one person's rename to one name in several conversations within one
+    /// result is one event, in the place of the first, whose `conversations_affected` counts the conversations the grant
+    /// can see; a rename to another name and another person's rename to the same name stay their own events.
+    @Test func aRenameAcrossConversationsFoldsIntoOneEventCountingVisibleOnes() async throws {
+        // Arrange
+        let world = CommandWorld()
+        let journal = MemoryJournal()
+        let visibility = MemoryVisibility()
+        let hidden = try RoomId("!hidden:example.org")
+        let second = try RoomId("!second:example.org")
+        let third = try RoomId("!third:example.org")
+        let carol = try UserId("@carol:example.org")
+        visibility.hide(hidden)
+        let catalog = try AccessCatalog {
+            ProbeRename.self
+            MessagesMissingEvent.self
+        }
+        let hub = world.hub(catalog, journal: journal, visibility: visibility)
+        let start = try await hub.wait(Self.wait(["display_name_changed"]))
+        let renames: [RenameRow] = [
+            RenameRow(room: Self.room, sender: Self.bob, name: 7), RenameRow(room: hidden, sender: Self.bob, name: 7),
+            RenameRow(room: second, sender: carol, name: 7), RenameRow(room: second, sender: Self.bob, name: 7),
+            RenameRow(room: third, sender: Self.bob, name: 8), RenameRow(room: third, sender: Self.bob, name: 7),
+        ]
+        var seqs: [Int64] = []
+        for rename in renames {
+            let event = try EventId("$\(UUID().uuidString):example.org")
+            ProbeNames.shared.set(event, name: rename.name)
+            seqs.append(
+                journal.append(
+                    AccessWorld.aliceKey, source: .roomEvent, type: "m.room.member", room: rename.room, event: event, sender: rename.sender,
+                    facts: ArrivalFacts(memberChange: .displayName)
+                ).seq)
+        }
+
+        // Act
+        let result = try await hub.wait(Self.wait(["display_name_changed"], after: start.cursor))
+
+        // Assert
+        #expect(result.events.map(\.seq) == [seqs[0], seqs[2], seqs[4]])
+        #expect(result.events.map(\.sender) == [Self.bob, carol, Self.bob])
+        #expect(
+            result.events.map(\.payload) == [
+                ["person": .string(Self.bob.rawValue), "new_name": 7, "conversations_affected": 3],
+                ["person": .string(carol.rawValue), "new_name": 7, "conversations_affected": 1],
+                ["person": .string(Self.bob.rawValue), "new_name": 8, "conversations_affected": 1],
+            ])
+    }
+
+    /// The ignore list is read at every pass (4.10): a sender's messages yield nothing while the account ignores them,
+    /// and once they are removed from the list their next message is an event again.
+    @Test func aSenderRemovedFromTheIgnoreListYieldsEventsAgain() async throws {
+        // Arrange
+        let world = CommandWorld()
+        let journal = MemoryJournal()
+        let ignored = MemoryIgnored()
+        let carol = try UserId("@carol:example.org")
+        ignored.set(AccessWorld.aliceKey, [carol])
+        let hub = world.hub(try Self.catalog(), journal: journal, ignored: ignored)
+        let start = try await hub.wait(Self.wait(["message"]))
+        journal.append(AccessWorld.aliceKey, source: .roomEvent, type: "m.room.message", room: Self.room, sender: carol)
+        let whileIgnored = try await hub.wait(Self.wait(["message"], after: start.cursor))
+        ignored.set(AccessWorld.aliceKey, [])
+        let after = journal.append(AccessWorld.aliceKey, source: .roomEvent, type: "m.room.message", room: Self.room, sender: carol)
+
+        // Act
+        let unignored = try await hub.wait(Self.wait(["message"], after: whileIgnored.cursor))
+
+        // Assert
+        #expect(whileIgnored.events.isEmpty)
+        #expect(unignored.events.map(\.seq) == [after.seq])
+        #expect(unignored.events.map(\.sender) == [carol])
+    }
+
     /// AA-T8's event-kind legs (5.8): two kinds whose arrival filters overlap with no refinement are refused, whatever
     /// their order; disjoint discriminators, or a declared refinement, are accepted; a refinement of an unknown kind is
     /// refused.
@@ -244,6 +449,20 @@ struct EventHubTests {
         #expect(skipped.cursor.hasPrefix("e1."))
     }
 
+    /// Every event of `kinds` after `after`, waiting at once until an answer is empty.
+    private static func drain(_ hub: EventHub, kinds: Set<EventKindName>, after: String) async throws -> [AccessEvent] {
+        var cursor = after
+        var events: [AccessEvent] = []
+        while true {
+            let answer = try await hub.wait(Self.wait(kinds, after: cursor))
+            guard !answer.events.isEmpty else {
+                return events
+            }
+            events += answer.events
+            cursor = answer.cursor
+        }
+    }
+
     /// What `body` answers or throws.
     static func attempt<Value: Sendable>(_ body: () async throws(ToolError) -> Value) async -> Result<Value, ToolError> {
         do {
@@ -262,4 +481,36 @@ struct EventHubTests {
             return error
         }
     }
+}
+
+/// A discriminator with facts that satisfy it and, but for `.any`, facts that do not.
+private struct DiscriminatorWitness {
+    /// The discriminator.
+    let discriminator: ArrivalDiscriminator
+    /// Facts it holds for.
+    let holding: ArrivalFacts
+    /// Facts it fails for, `nil` for `.any`.
+    let failing: ArrivalFacts?
+}
+
+/// How a filter of one witness judged its arrivals.
+private struct JudgedWitness {
+    /// The discriminator's case.
+    let form: ArrivalDiscriminatorForm
+    /// Whether the satisfying facts matched.
+    let holding: Bool
+    /// Whether the other facts matched, `nil` for `.any`.
+    let failing: Bool?
+    /// Whether unknown facts matched.
+    let unknown: Bool
+}
+
+/// One rename the fold test appends.
+private struct RenameRow {
+    /// The conversation.
+    let room: RoomId
+    /// Who renamed.
+    let sender: UserId
+    /// The new name's number.
+    let name: Int64
 }
