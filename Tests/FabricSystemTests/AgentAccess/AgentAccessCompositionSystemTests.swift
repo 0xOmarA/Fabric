@@ -10,25 +10,29 @@ import Foundation
 import Testing
 
 /// The production composition served by an agent-role `FabricHost --clock manual --agent-access on` and reached through
-/// the shipped relay by the MCP SDK (agent access 2.6, 4.3, 4.4, 17.3; capability test of W12.7e): the production
+/// the shipped relay by the MCP SDK (agent access 2.6, 2.7, 4.3, 4.4, 17.3; capability test of W12.7e): the production
 /// catalog is listed before approval, an unapproved call answers `client_not_approved`, records its request and posts
-/// `fab1.a.request` through the host's recording presenter, and the catalog summary the agent published at start in
-/// `access_catalog` names exactly the tools it serves.
+/// `fab1.a.request` through the host's recording presenter with background delivery off (the notices follow the agent
+/// access preference, not delivery), and the catalog summary the agent published at start in `access_catalog` names
+/// exactly the tools it serves. The host binds a port the system picks (`--access-port any`), so no other process can
+/// take it first, and a server that fails to start ends the wait with its reason.
 @Suite(.scratchDirectory, .serialized)
 struct AgentAccessCompositionSystemTests {
-    /// Agent access turned on as the app's Settings writes it, before the agent starts.
-    private static func turnOn(_ root: URL) async throws {
-        try await DevicePreferences.open(FabricPaths(root: root), profile: .host, signals: QuietSignals()).setAgentAccess(.on)
+    /// Agent access turned on and background delivery turned off, as the app's Settings writes them, before the agent
+    /// starts.
+    private static func turnOnWithDeliveryOff(_ root: URL) async throws {
+        let preferences = try await DevicePreferences.open(FabricPaths(root: root), profile: .host, signals: QuietSignals())
+        try await preferences.setAgentAccess(.on)
+        try await preferences.setBackgroundDelivery(.off)
     }
 
     @Test func agentHostServesTheProductionCatalogAndRecordsUnapprovedRequests() async throws {
         try await ProcessRig.with { rig in
             // Arrange
-            try await Self.turnOn(rig.root)
-            let port = try await PortReservation.reserve()
+            try await Self.turnOnWithDeliveryOff(rig.root)
             let agent = try await rig.launch(
-                .agent, arguments: ["--agent-access", "on", "--access-port", String(port), "--presenter-authorization", "authorized"])
-            _ = try await agent.next(event: "accessListening") { _ in true }
+                .agent, arguments: ["--agent-access", "on", "--access-port", "any", "--presenter-authorization", "authorized"])
+            let port = try await AccessServerStart.of(agent).port
             let client = try await MCPClientPeer.start()
 
             // Act

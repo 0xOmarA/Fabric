@@ -344,15 +344,17 @@ enum YieldRequestHandling: Sendable, Equatable {
     }
 }
 
-/// `--agent-access off|on`, `--access-port <port>` and `--rate-limits lifted` (agent access 17.3, W12.7e's part): an
-/// agent-access host serves `AgentAccess.compose` over `HostAccessListener` on the loopback port, so the system suites
-/// reach the composition that ships through the test relay. `on` needs the port; the port or `--rate-limits` without
-/// `on` is refused, and `lifted` is AA-B8's counted runs' only. `--agent-access fixtures` comes with W12.7f's fixtures.
+/// `--agent-access off|on`, `--access-port <port>|any` and `--rate-limits lifted` (agent access 17.3, W12.7e's part):
+/// an agent-access host serves `AgentAccess.compose` over `HostAccessListener` on the loopback port, so the system
+/// suites reach the composition that ships through the test relay. `on` needs the port; `any` binds a free loopback
+/// port the system picks and `accessListening` names it, so a test never races another process for a reserved port
+/// (ES 1.13.1). The port or `--rate-limits` without `on` is refused, and `lifted` is AA-B8's counted runs' only.
+/// `--agent-access fixtures` comes with W12.7f's fixtures.
 enum HostAgentAccess: Sendable, Equatable {
     /// No agent-access server (the default).
     case off
     /// The production composition on `port`, its rate buckets as `rates` says.
-    case on(port: UInt16, rates: RateLimitMode)
+    case on(port: HostAccessPort, rates: RateLimitMode)
 
     /// The choice of the three options' values.
     init(access: String?, port: String?, rates: String?) throws(HostOptionError) {
@@ -369,18 +371,31 @@ enum HostAgentAccess: Sendable, Equatable {
             guard let port else {
                 throw .missing("--access-port")
             }
-            guard let number = UInt16(port), number > 0 else {
+            let chosen: HostAccessPort
+            if port == "any" {
+                chosen = .anyFree
+            } else if let number = UInt16(port), number > 0 {
+                chosen = .fixed(number)
+            } else {
                 throw .malformed("--access-port", port)
             }
             switch rates {
-            case .none: self = .on(port: number, rates: .standard)
-            case "lifted": self = .on(port: number, rates: .lifted)
+            case .none: self = .on(port: chosen, rates: .standard)
+            case "lifted": self = .on(port: chosen, rates: .lifted)
             case .some(let other): throw .malformed("--rate-limits", other)
             }
         case let other:
             throw .malformed("--agent-access", other)
         }
     }
+}
+
+/// The loopback port a host's access listener binds (agent access 3.10, 17.3).
+enum HostAccessPort: Sendable, Equatable {
+    /// This port, which the caller reserved.
+    case fixed(UInt16)
+    /// A free port the system picks at bind time, reported in `accessListening`.
+    case anyFree
 }
 
 /// The option values of a command line, consumed one option at a time.
