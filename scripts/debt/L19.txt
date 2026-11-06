@@ -74,14 +74,11 @@ Tests/FabricIntegrationTests/Send/QueueEditingTests.swift:eventually#1  # I-SEND
 Tests/FabricIntegrationTests/Send/SendDurabilityTests.swift:eventually#1  # I-SEND-DOCS: eventually poll
 Tests/FabricIntegrationTests/Send/SendDurabilityTests.swift:eventually#2  # I-SEND-DOCS: eventually poll
 Tests/FabricIntegrationTests/Send/SendDurabilityTests.swift:eventually-finds#1  # I-SEND-DOCS: eventuallyFinds poll
-Tests/FabricIntegrationTests/Send/SendEchoBudgetTests.swift:eventually#1  # P-LATENCY-UI: eventually poll
 Tests/FabricIntegrationTests/Send/Support/SendOwner.swift:eventually#1  # I-SEND-DOCS: eventually poll
 Tests/FabricIntegrationTests/Send/Support/SendScenario.swift:eventually#1  # I-SEND-DOCS: eventually poll
 Tests/FabricIntegrationTests/Send/Support/SendScenario.swift:eventually#2  # I-SEND-DOCS: eventually poll
 Tests/FabricIntegrationTests/Send/Support/SendScenario.swift:eventually-finds#1  # I-SEND-DOCS: eventuallyFinds poll
 Tests/FabricIntegrationTests/Send/TypingTests.swift:eventually#1  # I-SEND-DOCS: eventually poll
-Tests/FabricIntegrationTests/ViewModels/Support/CatchUpScenario.swift:eventually#1  # I-QUIRKS: eventually poll
-Tests/FabricIntegrationTests/ViewModels/Support/CatchUpScenario.swift:eventually#2  # I-QUIRKS: eventually poll
 Tests/FabricInteropTests/E2EECore/Support/CoreDevice.swift:within-deadline#1  # I-SEND-DOCS: withinDeadline
 Tests/FabricSystemTests/AppRole/AppRoleGuiTests.swift:eventually#1  # I-QUIRKS: eventually poll
 Tests/FabricSystemTests/AppRole/AppRoleGuiTests.swift:eventually-finds#1  # I-QUIRKS: eventuallyFinds poll
@@ -162,4 +159,3 @@ Tests/FabricSystemTests/PN/Support/Offline.swift:eventually#1  # S-IDLE-RESIDUE:
 Tests/FabricSystemTests/PN/Support/StoreRows.swift:eventually#1  # S-IDLE-RESIDUE: eventually poll
 Tests/FabricSystemTests/PN/Support/SyncGate.swift:eventually#1  # S-IDLE-RESIDUE: eventually poll
 Tests/FabricSystemTests/PN/Support/SyncGate.swift:eventually#2  # S-IDLE-RESIDUE: eventually poll
-Tests/FabricUITests/Timeline/TimelineBudgetTests.swift:yield-loop#1  # P-LATENCY-UI: Task.yield loop

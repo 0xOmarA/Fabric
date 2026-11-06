@@ -72,6 +72,7 @@ internal import SQLite3
         if case .ready = run {
             ledger.executedStatements &+= 1
             run = .running
+            counting.runStarted { sqlText }
         }
         let status = unsafe sqlite3_step(handle)
         switch status {
@@ -149,14 +150,24 @@ internal import SQLite3
     /// `VM_STEP` is a deterministic measure of the rows SQLite visited, including rows a scan reads and discards;
     /// `FULLSCAN_STEP` counts the steps forward of full table scans, so an index seek adds none; `SORT` counts
     /// sort operations and `AUTOINDEX` the steps of the loops that fill automatic indexes.
+    ///
+    /// A run that was under way is reported to the counting's run log with its steps (CR-W13-145).
     private func endRun() {
-        if case .running = run {
-            run = .finished
-        }
-        ledger.virtualMachineSteps &+= takeCounter(SQLITE_STMTSTATUS_VM_STEP)
+        let steps = takeCounter(SQLITE_STMTSTATUS_VM_STEP)
+        ledger.virtualMachineSteps &+= steps
         ledger.fullScanSteps &+= takeCounter(SQLITE_STMTSTATUS_FULLSCAN_STEP)
         ledger.sorts &+= takeCounter(SQLITE_STMTSTATUS_SORT)
         ledger.autoIndexSteps &+= takeCounter(SQLITE_STMTSTATUS_AUTOINDEX)
+        if case .running = run {
+            run = .finished
+            counting.runEnded(steps: steps) { sqlText }
+        }
+    }
+
+    /// The statement's SQL as it was prepared (`sqlite3_sql`), its key in a run log; SQLite keeps the text for every
+    /// statement prepared with `sqlite3_prepare_v3`, so the fallback names only a statement SQLite lost it for.
+    private var sqlText: String {
+        unsafe sqlite3_sql(handle).map { unsafe String(cString: $0) } ?? "statement without SQL text"
     }
 
     /// One statement counter since its last read, resetting it (`sqlite3_stmt_status` with the reset flag).

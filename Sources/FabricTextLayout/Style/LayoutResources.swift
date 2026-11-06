@@ -27,6 +27,7 @@ enum LayoutResources {
         }
         let created = makeFont(key)
         table.fonts[key] = created
+        LayoutMetering.record(.fontCreation)
         return created
     }
 

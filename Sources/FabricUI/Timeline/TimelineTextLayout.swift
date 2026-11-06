@@ -12,6 +12,9 @@ package import FabricTextLayout
 /// `LayoutKey` (identity, content revision, width, style, open `details`), so an edit, a late decryption or a width
 /// change can never reuse a stale layout.
 ///
+/// Its work is counted on `meter` (ES 1.10, ES-B2 to B4): the rows it measures and typesets, and the Core Text work the
+/// engine does for them, so a test checks a room switch or a scroll by its layout work; production counts nothing.
+///
 /// ```swift
 /// let missing = layout.unmeasured(rows, in: timeline, width: width)
 /// await layout.measure(missing, in: timeline, width: width)
@@ -26,13 +29,18 @@ package final class TimelineTextLayout {
     private let names: any MentionNameLookup
     /// The text size and appearance.
     package private(set) var style: StyleSheet
+    /// Where its layout work is counted.
+    private let meter: any LayoutWorkMeter
 
-    /// A layout over the shared caches, styled by `style`.
-    package init(heights: HeightCache, prepared: PreparedTextCache, names: any MentionNameLookup, style: StyleSheet) {
+    /// A layout over the shared caches, styled by `style`, counting its work on `meter` (nothing in production).
+    package init(
+        heights: HeightCache, prepared: PreparedTextCache, names: any MentionNameLookup, style: StyleSheet, meter: any LayoutWorkMeter = UnmeteredLayout()
+    ) {
         self.heights = heights
         self.prepared = prepared
         self.names = names
         self.style = style
+        self.meter = meter
     }
 
     /// The name lookup pills and accessibility labels use.
@@ -91,8 +99,9 @@ package final class TimelineTextLayout {
             return
         }
         let requests = rows.map(request(for:))
-        let measured = await TextLayoutEngine.measure(requests)
+        let measured = await TextLayoutEngine.measure(requests, meter: meter)
         for (row, measurement) in zip(rows, measured) {
+            meter.record(.rowMeasured)
             heights.store(measurement, for: row.key, in: timeline)
         }
     }
@@ -100,7 +109,8 @@ package final class TimelineTextLayout {
     /// Measures one row now, on the caller's actor: the visible rows during a live resize, where waiting for an
     /// off-main batch would let the rows overlap (ES 1.8.5, about 2 ms for the visible rows).
     package func measureNow(_ row: TextRow, in timeline: TimelineKey) -> Double {
-        let measurement = TextLayoutEngine.measurement(of: request(for: row))
+        let measurement = TextLayoutEngine.measurement(of: request(for: row), meter: meter)
+        meter.record(.rowMeasuredOnMainActor)
         heights.store(measurement, for: row.key, in: timeline)
         return measurement.height
     }
@@ -129,8 +139,9 @@ package final class TimelineTextLayout {
             return
         }
         let requests = rows.map(request(for:))
-        let texts = await TextLayoutEngine.prepare(requests)
+        let texts = await TextLayoutEngine.prepare(requests, meter: meter)
         for (row, text) in zip(rows, texts) {
+            meter.record(.rowPrepared)
             prepared.store(text, for: row.key, in: timeline)
             heights.store(text.measurement, for: row.key, in: timeline)
         }
