@@ -4,9 +4,9 @@ package import Foundation
 /// The appearance a render is drawn in. Each render sets it explicitly, so the Mac's own appearance never leaks
 /// into a render (DESIGN.md 5.4 step 4).
 package enum DesignAppearance: String, Sendable, CaseIterable {
-    /// Dark Aqua, judged against the owner's captures.
+    /// Dark Aqua, judged against Slack's dark Aubergine captures and the owner's anchors (DESIGN.md 5.6).
     case dark
-    /// Aqua, judged on structure and colour roles (no light captures exist, OWNER-RULES 4).
+    /// Aqua, judged against Slack's light Aubergine captures (DESIGN.md 5.6).
     case light
 }
 
