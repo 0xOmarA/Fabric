@@ -21,6 +21,12 @@ extension ManualTimeSource {
         sleepers.contains { aheadOfItsClock($0) == lead }
     }
 
+    /// How far ahead of its clock's current instant the earliest sleeper of the tracked task labelled `label` is due;
+    /// none while no such sleeper is parked.
+    func lead(ofSleeperLabelled label: String) -> Duration? {
+        sleepers.first { $0.label == label }.map(aheadOfItsClock)
+    }
+
     /// How far ahead of its clock's current instant `sleeper` is due.
     private func aheadOfItsClock(_ sleeper: SleeperInfo) -> Duration {
         sleeper.deadline - clock(of: sleeper.clock).now.offset

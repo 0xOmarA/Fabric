@@ -93,9 +93,10 @@ final class MemoryKeychain: KeychainBackend {
 /// The scene's wire with no network (docs/TESTING.md 2, "Servers"; ES 1.13.5): it counts every request the coordinator
 /// starts and holds each until the test answers it, as a server that has not answered yet does. A test scripts a
 /// homeserver's answers per method and path (`answer(_:_:status:body:)`, `answer(_:pathPrefix:status:body:)`, or
-/// `answerOnce` for the next request only), loses the answers of the next requests to a path (`loseAnswers`: the
-/// request left and its connection dropped), or fails the requests held now as not connected (`failHeld()`). Nothing
-/// fails by itself: an offline test scripts its failure.
+/// `answerOnce` for the next request only), serves the paths under a prefix as account data the server keeps
+/// (`keepAccountData(_:pathPrefix:)`: a read answers what the last write to its path stored), loses the answers of the
+/// next requests to a path (`loseAnswers`: the request left and its connection dropped), or fails the requests held now
+/// as not connected (`failHeld()`). Nothing fails by itself: an offline test scripts its failure.
 ///
 /// A request held waits on FabricNet's exchange wait (`net.exchange`), which the scene counts as rest, so a scene whose
 /// requests are all held is at rest and a wait whose condition does not hold fails there. An answer scripted later
@@ -117,8 +118,8 @@ final class HeldTransport: HTTPTransport {
     private let arrived: WakeSignal
     /// Answers decided but not yet handed to the process.
     private let pending = Mutex(0)
-    /// The scripts (standing, one-time, deferred and prefix answers and losses) and the requests held, under one lock,
-    /// so a request is decided and held in one step and a script set meanwhile always sees it.
+    /// The scripts (standing, one-time, deferred and prefix answers, losses and the account data kept) and the requests
+    /// held, under one lock, so a request is decided and held in one step and a script set meanwhile always sees it.
     private let state = Mutex(WireState())
     /// Where answers are handed over: one serial queue, so they reach the process in the order the wire decided them.
     private let handOver = DispatchQueue(label: "app.fabric.test.heldWire")
@@ -157,7 +158,18 @@ final class HeldTransport: HTTPTransport {
     /// Answers every later `method` request whose path starts with `prefix`, and the ones held now, with `status` and the
     /// JSON text `body`.
     func answer(_ method: HTTPMethod, pathPrefix prefix: String, status: Int, body: String) {
-        deliver(state.withLock { $0.script { $0.prefixed["\(method) \(prefix)"] = ScriptedAnswer.of(status: status, body: body) } })
+        deliver(state.withLock { $0.script { $0.prefixed["\(method) \(prefix)"] = .fixed(ScriptedAnswer.of(status: status, body: body)) } })
+    }
+
+    /// Serves the later `access` requests whose path starts with `prefix`, and the ones held now, as a server keeps
+    /// account data: a write (`PUT`) stores its body under its path and is answered `200 {}`; a read (`GET`) is answered
+    /// the body the last write to its path stored, `404 M_NOT_FOUND` before any (the spec's answer for account data never
+    /// set). What the wire stored stays when a test scripts another answer for a while, as the server's data does, so
+    /// a read served again after a refusal answers the last write the wire took. A write whose answer the test loses
+    /// (`loseAnswers`) never reaches the data. An exact or a longer prefix answer the test scripts wins, as with any
+    /// prefix answer.
+    func keepAccountData(_ access: AccountDataAccess, pathPrefix prefix: String) {
+        deliver(state.withLock { $0.script { $0.prefixed["\(access.method) \(prefix)"] = .accountData(access) } })
     }
 
     /// Loses the answers of the next `times` `method` requests to `path`: they leave and their connection drops.
@@ -238,7 +250,7 @@ final class HeldTransport: HTTPTransport {
         let seen = SeenRequest(query: query, authorization: request.authorization, body: body)
         let key = "\(request.method) \(path)"
         started.withLock { $0.append(StartedRequest(method: request.method, url: request.url.absoluteString, path: path, seen: seen)) }
-        let waiting = HeldRequest(key: key, since: query.first { $0.name == "since" }?.value, observer: observer)
+        let waiting = HeldRequest(key: key, path: path, since: query.first { $0.name == "since" }?.value, body: body, observer: observer)
         let start = state.withLock { $0.start(waiting) }
         arrived.notify()
         deliver(start.deliveries)
@@ -382,10 +394,13 @@ private struct ScriptedAnswer: Sendable {
     }
 
     /// A response of `status` with `body`.
-    private init(status: Int, body: [UInt8]) {
+    init(status: Int, body: [UInt8]) {
         self.status = status
         self.body = body
     }
+
+    /// The spec's answer to a read of account data never set: `404 M_NOT_FOUND`.
+    static let accountDataNotFound = of(status: 404, body: #"{"errcode":"M_NOT_FOUND","error":"Account data not found"}"#)
 
     /// Whether this answer repeats, to a poll from `since`, data the client already has: its body's `next_batch` is that
     /// position and it carries more than the position, so it is the batch that led there, which a server never sends
@@ -400,6 +415,30 @@ private struct ScriptedAnswer: Sendable {
     }
 }
 
+/// Which requests for account data a held wire keeps (`HeldTransport.keepAccountData(_:pathPrefix:)`).
+enum AccountDataAccess: Sendable {
+    /// Reads (`GET`): answered what the last write to the path stored.
+    case read
+    /// Writes (`PUT`): stored under their path and taken.
+    case write
+
+    /// The method of these requests.
+    var method: HTTPMethod {
+        switch self {
+        case .read: .get
+        case .write: .put
+        }
+    }
+}
+
+/// A held wire's standing answer to the requests of a path prefix.
+private enum PrefixedAnswer {
+    /// The same answer to every request.
+    case fixed(ScriptedAnswer)
+    /// The account data the wire keeps under the prefix: a write is stored, a read answers what was stored.
+    case accountData(AccountDataAccess)
+}
+
 /// The scripts of a held wire: what it answers, once or always, and which answers it loses.
 private struct WireScripts {
     /// The standing answers, by method and path.
@@ -407,8 +446,12 @@ private struct WireScripts {
     /// Answers that replace standing ones once a request of their trigger starts, by the trigger's method and path.
     var deferred: [String: [DeferredAnswer]] = [:]
     /// The standing answers by method and path prefix, for paths that end in a value the test does not know (the
-    /// transaction ID a producer generates); an exact answer wins, then the longest prefix.
-    var prefixed: [String: ScriptedAnswer] = [:]
+    /// transaction ID a producer generates, the device an account data type names); an exact answer wins, then the
+    /// longest prefix.
+    var prefixed: [String: PrefixedAnswer] = [:]
+    /// The account data the wire keeps (`HeldTransport.keepAccountData(_:pathPrefix:)`): the body of the last write
+    /// taken, by path.
+    var accountData: [String: [UInt8]] = [:]
     /// How many more answers to each method and path are lost.
     var losses: [String: Int] = [:]
     /// Answers for the next requests to a method and path, oldest first, each used once before the standing answer.
@@ -438,7 +481,7 @@ private struct WireScripts {
     }
 
     /// The answer the scripts give `request` now, if any: its next one-time answer, else its standing answer (exact,
-    /// then the longest prefix).
+    /// then the longest prefix). A write to account data the wire keeps is stored here, as the server takes it.
     mutating func answer(for request: HeldRequest) -> ScriptedAnswer? {
         if var next = queued[request.key], !next.isEmpty {
             let answer = next.removeFirst()
@@ -446,10 +489,17 @@ private struct WireScripts {
             return answer
         }
         let byPrefix = prefixed.filter { request.key.hasPrefix($0.key) }.max { $0.key.count < $1.key.count }?.value
-        guard let standing = standing[request.key] ?? byPrefix, !standing.repeatsData(to: request.since) else {
+        switch standing[request.key].map(PrefixedAnswer.fixed) ?? byPrefix {
+        case .none:
             return nil
+        case .fixed(let standing):
+            return standing.repeatsData(to: request.since) ? nil : standing
+        case .accountData(.write):
+            accountData[request.path] = request.body
+            return ScriptedAnswer.of(status: 200, body: "{}")
+        case .accountData(.read):
+            return accountData[request.path].map { ScriptedAnswer(status: 200, body: $0) } ?? ScriptedAnswer.accountDataNotFound
         }
-        return standing
     }
 }
 
@@ -530,8 +580,12 @@ private struct Delivery {
 private struct HeldRequest {
     /// Its method and path.
     let key: String
+    /// Its URL path, without the query: where account data the wire keeps is stored.
+    let path: String
     /// Its `since` query item: the stream position a `/sync` poll came from; none for any other request.
     let since: String?
+    /// Its body bytes: what a write to account data the wire keeps stores.
+    let body: [UInt8]
     /// Its exchange's observer.
     let observer: any TransportObserver
 }

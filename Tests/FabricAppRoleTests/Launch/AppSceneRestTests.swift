@@ -1,6 +1,7 @@
 import FabricAPI
 import FabricAppRole
 import FabricCore
+import FabricJSON
 import FabricNet
 import FabricTestScratchTesting
 import FabricTestTime
@@ -213,10 +214,12 @@ struct AppSceneRestTests {
     }
 }
 
-/// One exchange's observer that records how it finished and wakes the test.
+/// One exchange's observer that records how it finished, and the status and body text of an answer, and wakes the test.
 final class RecordedExchange: TransportObserver {
     /// How the exchange finished, in order (it finishes once).
     private let finished = Mutex<[String]>([])
+    /// The answers it finished with, each its status and body text.
+    private let answered = Mutex<[String]>([])
     /// Woken when it finishes.
     private let wake: WakeSignal
 
@@ -230,6 +233,11 @@ final class RecordedExchange: TransportObserver {
         finished.withLock { $0 }
     }
 
+    /// The answers the exchange finished with so far, each as its status, a space and its body text.
+    var answers: [String] {
+        answered.withLock { $0 }
+    }
+
     /// Nothing to record.
     func transportReceivedHead() {}
 
@@ -239,7 +247,7 @@ final class RecordedExchange: TransportObserver {
     /// Nothing to record.
     func transportSent(totalBytes: Int64) {}
 
-    /// Records the completion: a failure as not connected, anything else by its kind.
+    /// Records the completion: a failure as not connected, anything else by its kind, and an answer's status and body.
     func transportFinished(_ completion: TransportCompletion) {
         let name: String =
             switch completion {
@@ -248,6 +256,14 @@ final class RecordedExchange: TransportObserver {
             case .cancelled: "cancelled"
             case .response: "response"
             }
+        if case .response(let response) = completion {
+            let text: String =
+                switch response.body {
+                case .memory(let bytes): String(decoding: bytes, as: UTF8.self)
+                case .source: "a body read by range"
+                }
+            answered.withLock { $0.append("\(response.status) \(text)") }
+        }
         finished.withLock { $0.append(name) }
         wake.notify()
     }

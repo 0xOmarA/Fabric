@@ -5290,8 +5290,11 @@ scripted later answering the held requests it applies to) and fails nothing by i
 answer that carries data is served once per position: a poll from the `next_batch` it leads to is held, as a
 server holds a long poll with nothing new, so a script never keeps sync applying one batch in a loop that never
 parks and keeps the scene from resting (an answer that names the poll's own position and nothing else still
-answers, spaced by sync's non-advancing guard). Its server answers the
-owner's rollback marker and key upload as a server with nothing stored does and
+answers, spaced by sync's non-advancing guard). Its server keeps the owner's
+rollback marker as account data, as a server with nothing stored for the device
+does: absent until the identity gate writes it, then a read answers what the
+last write stored, so the gate's read-back shows its write and the gate confirms
+(EI 1.7). It takes the key upload that the confirmed gate lets out and
 answers `503` to the other background requests a test is not about. A
 `MemoryHomeserver` (`AppScene(wire: .homeserver)`) parks every request likewise.
 `settle(until:)` wakes on frames asked for, launch milestones, requests leaving
@@ -5312,7 +5315,10 @@ the scene's own tests check a wait that fails at rest without a recorded known
 issue, which would end a `--repeat-until fail` run after its first repetition.
 Every wait a test makes goes through the scene: `settled(_:)` for an awaited
 composition call, `committed(feed:_:)` for a store value, `waitForSleeper(ahead:)`
-before an advance, `begin(_:_:)` and `result(of:)` for a composition call the
+before an advance (or `waitForSleeper(labelled:)`, which returns the lead of a
+deadline the code set from an instant the test does not see, such as a loop's
+next probe, so the test advances to it rather than by a delay from where the
+clock stands after the short timers its waits let run), `begin(_:_:)` and `result(of:)` for a composition call the
 test lets run while it acts (a plain `Task` is untracked, so the scene could rest
 and fail before it ran), which the test may cancel (`SceneOperation.cancel()`) as
 a user leaving the call's wait, and the wire's and milestones' own waits. A form

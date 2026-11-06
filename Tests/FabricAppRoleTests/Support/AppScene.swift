@@ -176,17 +176,17 @@ final class AppScene {
     /// window and the sign-in make in the background, which a test does not answer unless it is about them.
     ///
     /// The owner's first outbound steps are answered as a server with nothing stored for this device answers them: the
-    /// identity gate's rollback marker is absent and its write is taken (so the gate confirms the store and outbound
-    /// work may go out, EI 1.7), and the device's key upload is taken. Everything else in the background is answered
-    /// `503`, a server temporarily unavailable for it: the server facts refresh (`/versions`, `/capabilities`,
-    /// `/media/config`, `/auth_metadata`), the key backup's version, the own-key query, the joined rooms a skeleton is
-    /// checked against, profiles, TURN credentials, the login flows and contact list Settings read, and the sign-in
-    /// page's password-reset and registration probes (DESIGN 3.22). The work that asked backs off on the scene's clock or carries on without the answer, as it does
-    /// while the server is down, and nothing reads the network as gone. A test that is about one of them scripts its own
-    /// answer, which replaces this one; every other request is held until the test answers it.
+    /// identity gate's rollback marker is account data the server keeps, absent until the gate writes it and then what
+    /// the last write stored, so the gate's read-back shows its write and it confirms the store, and outbound work may
+    /// go out (EI 1.7); the device's key upload is taken. Everything else in the background is answered `503`, a server
+    /// temporarily unavailable for it: the server facts refresh (`/versions`, `/capabilities`, `/media/config`,
+    /// `/auth_metadata`), the key backup's version, the own-key query, the joined rooms a skeleton is checked against,
+    /// profiles, TURN credentials, the login flows and contact list Settings read, and the sign-in page's password-reset
+    /// and registration probes (DESIGN 3.22). The work that asked backs off on the scene's clock or carries on without
+    /// the answer, as it does while the server is down, and nothing reads the network as gone. A test that is about one
+    /// of them scripts its own answer, which replaces this one; every other request is held until the test answers it.
     nonisolated static let backgroundAnswers: [SceneAnswer] = [
-        SceneAnswer(.get, prefix: rollbackMarkerPrefix, status: 404, body: #"{"errcode":"M_NOT_FOUND","error":"Not found"}"#),
-        SceneAnswer(.put, prefix: rollbackMarkerPrefix, status: 200, body: "{}"),
+        .accountData(.read, prefix: rollbackMarkerPrefix), .accountData(.write, prefix: rollbackMarkerPrefix),
         SceneAnswer(.post, path: "/_matrix/client/v3/keys/upload", status: 200, body: #"{"one_time_key_counts":{"signed_curve25519":50}}"#),
         .unavailable(.get, path: "/_matrix/client/versions"), .unavailable(.get, path: "/_matrix/client/v3/capabilities"),
         .unavailable(.get, path: "/_matrix/client/v1/media/config"), .unavailable(.get, path: "/_matrix/client/v1/auth_metadata"),
@@ -413,6 +413,17 @@ final class AppScene {
     func waitForSleeper(ahead lead: Duration, sourceLocation: SourceLocation = #_sourceLocation) async {
         let time = time
         await settle(until: { time.hasSleeper(ahead: lead) }, sourceLocation: sourceLocation)
+    }
+
+    /// Settles until the tracked task labelled `label` sleeps and returns how far ahead of its clock's current instant
+    /// it is due; `nil`, with the issue recorded, when the scene comes to rest first. For a delay the code under test
+    /// measures from an instant the test does not see (a loop's deadline set as the loop started): the test moves the
+    /// clock to that deadline, not by the delay from where the clock stands now, which the waits since may have moved by
+    /// the short timers they let run at rest.
+    func waitForSleeper(labelled label: String, sourceLocation: SourceLocation = #_sourceLocation) async -> Duration? {
+        let time = time
+        await settle(until: { time.lead(ofSleeperLabelled: label) != nil }, sourceLocation: sourceLocation)
+        return time.lead(ofSleeperLabelled: label)
     }
 
     /// The first value `read` gives (nil: not yet), read now, at every commit of `feed` and at rest; `nil`, with the
@@ -1011,29 +1022,18 @@ final class AppScene {
 struct SceneAnswer: Sendable {
     /// The method answered.
     let method: HTTPMethod
-    /// The path, or the prefix of the paths, answered.
-    let path: SceneAnswerPath
-    /// The status.
-    let status: Int
-    /// The JSON body.
-    let body: String
+    /// What the server answers and to which paths.
+    private let reply: SceneReply
 
     /// Answers every `method` request to `path` with `status` and `body`.
     init(_ method: HTTPMethod, path: String, status: Int, body: String) {
-        self.init(method: method, path: .exact(path), status: status, body: body)
+        self.init(method: method, reply: .fixed(.exact(path), status: status, body: body))
     }
 
-    /// Answers every `method` request whose path starts with `prefix` with `status` and `body`.
-    init(_ method: HTTPMethod, prefix: String, status: Int, body: String) {
-        self.init(method: method, path: .prefix(prefix), status: status, body: body)
-    }
-
-    /// An answer of `status` and `body` to `method` requests of `path`.
-    private init(method: HTTPMethod, path: SceneAnswerPath, status: Int, body: String) {
+    /// An answer of `reply` to `method` requests.
+    private init(method: HTTPMethod, reply: SceneReply) {
         self.method = method
-        self.path = path
-        self.status = status
-        self.body = body
+        self.reply = reply
     }
 
     /// The spec's error body of a server that is temporarily unavailable.
@@ -1041,29 +1041,45 @@ struct SceneAnswer: Sendable {
 
     /// `503` to every `method` request to `path`.
     static func unavailable(_ method: HTTPMethod, path: String) -> SceneAnswer {
-        SceneAnswer(method: method, path: .exact(path), status: 503, body: unavailableBody)
+        SceneAnswer(method: method, reply: .fixed(.exact(path), status: 503, body: unavailableBody))
     }
 
     /// `503` to every `method` request whose path starts with `prefix`.
     static func unavailable(_ method: HTTPMethod, prefix: String) -> SceneAnswer {
-        SceneAnswer(method: method, path: .prefix(prefix), status: 503, body: unavailableBody)
+        SceneAnswer(method: method, reply: .fixed(.prefix(prefix), status: 503, body: unavailableBody))
+    }
+
+    /// The `access` requests whose path starts with `prefix` served as account data the server keeps
+    /// (`HeldTransport.keepAccountData(_:pathPrefix:)`): a write is stored and taken, a read answers what the last write
+    /// to its path stored.
+    static func accountData(_ access: AccountDataAccess, prefix: String) -> SceneAnswer {
+        SceneAnswer(method: access.method, reply: .accountData(access, prefix: prefix))
     }
 
     /// Whether the answer answers requests to `path`: its own path, or a prefix of it.
     func covers(_ path: String) -> Bool {
-        switch self.path {
-        case .exact(let own): own == path
-        case .prefix(let prefix): path.hasPrefix(prefix) || prefix == path
+        switch reply {
+        case .fixed(.exact(let own), _, _): own == path
+        case .fixed(.prefix(let prefix), _, _), .accountData(_, let prefix): path.hasPrefix(prefix)
         }
     }
 
     /// Scripts the answer on `wire`.
     func script(on wire: HeldTransport) {
-        switch path {
-        case .exact(let path): wire.answer(method, path, status: status, body: body)
-        case .prefix(let prefix): wire.answer(method, pathPrefix: prefix, status: status, body: body)
+        switch reply {
+        case .fixed(.exact(let path), let status, let body): wire.answer(method, path, status: status, body: body)
+        case .fixed(.prefix(let prefix), let status, let body): wire.answer(method, pathPrefix: prefix, status: status, body: body)
+        case .accountData(let access, let prefix): wire.keepAccountData(access, pathPrefix: prefix)
         }
     }
+}
+
+/// What a scene answer answers and to which paths.
+private enum SceneReply: Sendable {
+    /// The same status and JSON body to every request of the path or prefix.
+    case fixed(SceneAnswerPath, status: Int, body: String)
+    /// The account data the server keeps under the prefix, read or written.
+    case accountData(AccountDataAccess, prefix: String)
 }
 
 /// Which paths a scene answer answers.

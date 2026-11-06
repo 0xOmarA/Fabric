@@ -41,6 +41,8 @@ struct AccountRestrictionCompositionTests {
     /// How often the owner probes a suspension with the oldest restricted park: the maintenance profile's cap, an hour
     /// (CR-W0-17).
     static let probeInterval = RetryProfile.maintenance.cap
+    /// The label of the release loop's sleep until its next probe (`RestrictionReleaseLoop`'s deadline wait).
+    static let releaseDeadline = "loop.\(RestrictionReleaseLoop.name.rawValue).deadline"
     /// The path of an upload the server allocates the media ID for (`POST`).
     static let directUploadPath = "/_matrix/media/v3/upload"
     /// The path every upload to a created media ID starts with (`PUT`), before its server name and media ID.
@@ -216,16 +218,19 @@ struct AccountRestrictionCompositionTests {
 
     /// The owner's rate-limited probe of a suspension, through the production composition: two sends in two rooms are
     /// refused with `403 M_USER_SUSPENDED` and park while the release loop sleeps on the scene's clock. The next launch's
-    /// lease start probes with the older send only, which the server refuses again, so it parks again; an advance a
-    /// second short of the interval sends nothing, and the rest of it brings exactly one more probe, again of the older
-    /// send. Once the server lifts the suspension, the next interval's probe goes through: the watch signals the lift,
-    /// the younger send is released without the user retrying, and each send went out over its own transaction ID only.
+    /// lease start probes with the older send only, which the server refuses again, so it parks again, and the loop
+    /// sleeps until its next probe, due an interval after an instant within the relaunch; an advance to a second short
+    /// of that deadline sends nothing, and the rest of it brings exactly one more probe, again of the older send. The
+    /// clock moves to the loop's own deadline, set as the loop started, not by an interval from where the clock stands,
+    /// since the scene's waits since may have let short timers move it. Once the server lifts the suspension, the next
+    /// interval's probe goes through: the watch signals the lift, the younger send is released without the user
+    /// retrying, and each send went out over its own transaction ID only.
     @Test func suspendedSendsAreProbedAtTheLeaseStartThenHourlyUntilTheServerAnswers() async throws {
         // Arrange
         let clock = ManualTimeSource()
         let open = try await OpenWindow.launch(rooms: 2, time: clock, syncJitter: .none)
         await open.waitUntilOwned()
-        await open.scene.waitForSleeper(ahead: Self.probeInterval)
+        _ = await open.scene.waitForSleeper(labelled: Self.releaseDeadline)
         let transport = open.scene.transport
         let olderPrefix = Self.sendPrefix(Self.refusedRoom)
         let youngerPrefix = Self.sendPrefix(Self.otherRoom)
@@ -240,6 +245,7 @@ struct AccountRestrictionCompositionTests {
         let firstLaunchSends = transport.paths(.put, prefix: olderPrefix) + transport.paths(.put, prefix: youngerPrefix)
         await open.close()
         open.composition.window?.close()
+        let relaunchedAt = clock.continuous.now.offset
         let relaunched = try await Self.relaunch(open)
         let surface = relaunched.session.surface
         await transport.waitForRequests(2, .put, prefix: olderPrefix)
@@ -249,7 +255,10 @@ struct AccountRestrictionCompositionTests {
         let runtime = try await Self.runtime(relaunched)
         let signals = runtime.restrictions.signals()
         let whileSuspended = runtime.restrictions.current
-        await clock.advance(by: Self.probeInterval - .seconds(1))
+        let probeLead = try #require(await open.scene.waitForSleeper(labelled: Self.releaseDeadline))
+        let sleeperSeenAt = clock.continuous.now.offset
+        let probeArmedAt = sleeperSeenAt + probeLead - Self.probeInterval
+        await clock.advance(by: probeLead - .seconds(1))
         let shortOfTheInterval = transport.paths(.put, prefix: olderPrefix).count
         await clock.advance(by: .seconds(1))
         await transport.waitForRequests(3, .put, prefix: olderPrefix)
@@ -275,6 +284,8 @@ struct AccountRestrictionCompositionTests {
         #expect(reparked == .parked(.accountRestricted))
         #expect(atLeaseStart == 2)
         #expect(whileSuspended == .restricted(.suspended))
+        #expect(probeArmedAt >= relaunchedAt)
+        #expect(probeArmedAt <= sleeperSeenAt)
         #expect(shortOfTheInterval == 2)
         #expect(youngerWhileRefused == 1)
         #expect(lifted == .lifted(open.account.key))
@@ -425,7 +436,7 @@ struct AccountRestrictionCompositionTests {
     }
 
     /// Answers the owner's first outbound requests again as the scene's server does once the server lifted the lock: the
-    /// rollback marker and the key upload taken.
+    /// rollback marker kept as account data (a read answers the last write the server took) and the key upload taken.
     static func acceptTheOwnersStart(on transport: HeldTransport) {
         AppScene.backgroundAnswers.filter { answer in
             [HTTPMethod.get, .put].contains(answer.method) && answer.covers(AppScene.rollbackMarkerPrefix)
