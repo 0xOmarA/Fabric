@@ -3195,6 +3195,12 @@ position although no event is placed, and a key naming a join that is not placed
 can move it back past events of threads with no row (W13.1's `lazy-everywhere`
 cell: the counts kept the gap the batch gave while a rebuild counted exactly from
 the join).
+A change of the room's bootstrap state (`room_meta.bootstrap`, 6.5) recounts
+every scope with a row: it decides whether a scope without a stored own receipt
+carries `ownReceiptUnknown` (11.3), so the write that changes it marks `receipts`
+at the room. A chunk response that does not mention a planned room marks the room
+done in a commit that marks nothing else of it, and its rows kept a flag a rebuild
+no longer sets (CR-W13-132, `JoinBatchOrderCountsTests`).
 `rebuild` (repair, audit) recomputes from primary data with the same
 per-event classification function. FabricBench seeds 40 rooms with 1,000+
 unread events each and receipt traffic (17); `UnreadApplyWorkTests` gates the
@@ -4088,7 +4094,7 @@ mechanism is backbone-wide and DC's part is named.
 | Sync: membership lifecycle leftovers | 9.1 epochs, section precedence. | `kickAndReinviteWhileOfflineShowsInvite` [T N], `declineReinviteAcceptPaginates` [T N] |
 | Sync: initial or catch-up never completes | Computed-request first-byte deadlines, idle deadlines, byte liveness, chunks, bounded segments. | `throttled5MBInitialSyncCompletes` [T P], `three504ThenSuccessCommitsOnce` [T P], `slowFirstByteSkeletonCompletes` [T P: first byte after 90 s], BB-A22, BB-A24 |
 | Sync: black-holed long poll mistaken for server work | 6.3 step 3: the repeat after a first-byte timeout is a long poll with an escalated deadline, never a computed request. | `blackHoledLongPollThenInterfaceChangeReissuesWithinTwoSeconds` [T P: the proxy black-holes the long poll past its deadline, a `primaryInterfaceChanged` epoch 10 s into the repeat cancels it and the next long poll is issued within 2 s on the new connection; the waiting counts toward `syncStalled`] (attack R3-PERFORMANCE-01) |
-| Sync: yield during a response | 6.3 step 5, backbone 3.3. | `yieldWhileTheResponseFlowsFinishesItsLastUnitWithoutAnotherRequest` [T P: a yield between segments of a flowing catch-up; the proxy sees that `since` requested once], `yieldBeforeFirstByteCancelsAtOnce` [T P] (attack R3-PERFORMANCE-04), BB-A33 |
+| Sync: yield during a response | 6.3 step 5, backbone 3.3. | `yieldWhileTheResponseFlowsFinishesItsLastUnitWithoutAnotherRequest` [T P: the stop is requested once the engine reports the first bytes of a catch-up the proxy throttles on its virtual clock; every unit commits, the newest message is placed, and the engine's recorded requests (`SyncRecordingSender`) hold that `since` once], `yieldBeforeFirstByteCancelsAtOnce` [T P] (attack R3-PERFORMANCE-04), BB-A33 |
 | Sync: oversized encrypted join | 6.4 step 5a, backbone 2.1. | `encryptedJoinLargerThanAStatePartTracksMembersPartByPart` [T N: the engine under a lowered `SegmentBudget` (state parts of 5 events) applies a 29-event encrypted join in state parts, each tracking only its own members (5, 5, 5, 5, 3), every joined member tracked once and the member list complete; `ProductionBoundsTests` pins the production bounds] (attack R3-PERFORMANCE-06) |
 | Sending: locked keychain | 12.2, 12.4, backbone 4.4. | `encryptedSendTypedWhileKeychainLockedStaysEditable` [T N: the custody mirror held unavailable; the send shows `waiting(.custodyMirrorWritable)`, an edit rewrites it in place and a cancel deletes it with no redaction; after unlock the remaining send goes out once and nothing was parked] (attack R3-INTEGRITY-11) |
 | Storage: unbounded growth | 16. | `storeGrowthPerDayIsZeroOnceEvictionSettles` (store-level encrypted days with eviction on: after settling, a day's exact row delta is zero in every table but the day's inbound session, residue included), `fourGigabyteLimitStartsARunPastItAndAgainOnlyFivePercentPastWhereARunStopped`, `overLimitCompactionDoesNotRetrigger`, `evictedEventsReleaseTheirIntegersOnceNoKeptRowNamesThem` |

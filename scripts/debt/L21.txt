@@ -71,7 +71,6 @@ Tests/FabricIntegrationTests/Encryption/SharingPolicyIntegrationTests.swift:uncr
 Tests/FabricIntegrationTests/Encryption/SharingWaitsIntegrationTests.swift:tenMessagesInFirstTwoSecondsAfterLoginAllDeliver  # I-E2EE: per-test time limit; the watchdog is the hang guard
 Tests/FabricIntegrationTests/Harness/ProcessFootprintTests.swift:lifetimeMaximumKeepsAPeakThatWasFreedAgain  # I-HARNESS: per-test time limit; the watchdog is the hang guard
 Tests/FabricIntegrationTests/Harness/ScenarioAuditTests.swift:engineScenarioEndingWithAQueuedRecountLeavesThoseCountsToTheRecount  # I-HARNESS: per-test time limit; the watchdog is the hang guard
-Tests/FabricIntegrationTests/Harness/ScenarioAuditTests.swift:engineScenarioEndingWithDriftedCountsReportsTheProjectionOfThatRoom  # I-HARNESS: per-test time limit; the watchdog is the hang guard
 Tests/FabricIntegrationTests/IdentityGate/IdentityGateIntegrationTests.swift:bootChangeJumpsKeyCounterPastAnyDiscardedId  # I-QUIRKS: per-test time limit; the watchdog is the hang guard
 Tests/FabricIntegrationTests/IdentityGate/IdentityGateIntegrationTests.swift:lostMarkerResponseRebasesAndRechecks  # I-QUIRKS: per-test time limit; the watchdog is the hang guard
 Tests/FabricIntegrationTests/IdentityGate/IdentityGateIntegrationTests.swift:parkedAccountSecurityHeadNeverBlocksOutboundCrypto  # I-QUIRKS: per-test time limit; the watchdog is the hang guard
