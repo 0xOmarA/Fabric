@@ -9,10 +9,19 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct DesignCorpusTests {
-    /// Every row the corpus builds reaches Fabric's store: rooms under their names, encryption as each row says, the DM
-    /// listed as direct, every person under their own name, and the peers' messages decrypted by Fabric's device; the
-    /// corpus's settle fails at rest when any expectation is still unmet, so a render can never pass on absent data.
-    /// The rows still to be built (`DesignCorpus.builtRows` lists the others) are W14.17's remaining work.
+    /// How many store facts each built row records: a row that silently stops seeding part of its table (a dropped
+    /// reaction, a room no longer made) changes its count.
+    static let expectationCounts: [CorpusRow: Int] = [
+        .cast: 7, .aliceDirect: 5, .bobDirect: 7, .designReview: 24, .polls: 5, .glassExperiments: 4, .community: 6, .spaces: 20, .invites: 2,
+        .accountData: 1, .upgrade: 1, .announcements: 2, .knock: 1, .undecryptable: 1, .heldRooms: 4,
+    ]
+
+    /// Every row the corpus builds reaches Fabric's store: rooms under their names, encryption as each row says, the DMs
+    /// listed as direct, every person under their own name, the peers' messages, relations and polls decrypted by
+    /// Fabric's device, Noor's own sends and the refused one, spaces, invites, removals and bans, the upgrade's
+    /// successor and the read-only room's power levels, and the directory's listings on the world; the corpus's settle
+    /// fails at rest when any expectation is still unmet, so a render can never pass on absent data. Each of 5.2's 24
+    /// rows is either built or names what it waits for (`DesignCorpus.owedRows`).
     @Test
     func designCorpusSeedsEveryListedState() async throws {
         // Arrange
@@ -22,12 +31,14 @@ struct DesignCorpusTests {
         let run = try await DesignScene.run { scene in
             let session = try await scene.signIn()
             let manifest = try await DesignCorpus(scene: scene, session: session).seed(rows)
-            return (manifest, try await CorpusPresence.unmet(manifest, in: session))
+            return (manifest, try await CorpusPresence.unmet(manifest, in: session, worlds: scene.worlds))
         }
 
         // Assert
-        #expect(run.value.0.rows == rows, "\(run.value.0.rows)")
+        #expect(run.value.0.rows == rows.sorted(), "\(run.value.0.rows)")
         #expect(run.value.1.isEmpty, "\(run.value.1)")
-        #expect(run.value.0.expectations.values.map(\.count).reduce(0, +) >= 20)
+        #expect(Set(rows).union(DesignCorpus.owedRows.keys) == Set(CorpusRow.allCases))
+        #expect(rows.count == 15, "\(rows)")
+        #expect(run.value.0.expectations.mapValues(\.count) == Self.expectationCounts, "\(run.value.0.expectations.mapValues(\.count))")
     }
 }

@@ -199,6 +199,12 @@ package enum CorpusRoom: Hashable, Sendable {
     case fabricDesign
     /// Row 8: the space Fabric Team.
     case fabricTeam
+    /// Row 8: the subspace Research of Fabric Design.
+    case research
+    /// Row 8: Research's room `index` (0 to 2 joined, 3 to 6 not joined).
+    case researchRoom(Int)
+    /// Row 8: small space `index` (1 to 12).
+    case smallSpace(Int)
     /// Row 9.
     case bookClub
     /// Row 9.
@@ -213,6 +219,14 @@ package enum CorpusRoom: Hashable, Sendable {
     case knockClub
     /// Row 16.
     case priyaDirect
+    /// Row 22: public and world-readable, never joined.
+    case climbingClub
+    /// Row 22: Noor removed by Maya.
+    case oldOffice
+    /// Row 22: Noor banned.
+    case spamHub
+    /// Row 22: a room Noor left.
+    case leftRoom
 }
 
 /// What Fabric's store must hold after sync for a row to count as seeded (DESIGN.md 5.2:
@@ -233,6 +247,23 @@ package enum CorpusExpectation: Sendable, Equatable {
     case event(EventId, in: RoomId)
     /// `user` is a member of `room` named `name`.
     case member(UserId, named: String, in: RoomId)
+    /// Fabric's account is invited to the room.
+    case invited(RoomId)
+    /// Fabric's account was removed from the room, or left it.
+    case left(RoomId)
+    /// Fabric's account is banned from the room.
+    case banned(RoomId)
+    /// The room is a space.
+    case space(RoomId)
+    /// The room's state holds `type` under `stateKey`.
+    case state(RoomId, type: String, stateKey: String)
+    /// An outgoing item of Fabric's in the room failed.
+    case failedSend(RoomId)
+    /// The room's summary names `successor` as the room that replaced it.
+    case successor(of: RoomId, is: RoomId)
+    /// The world's room directory lists the room (rows 14 and 22: the directory is browsed at render time, never
+    /// synced, so this one is read from the world).
+    case listedInDirectory(RoomId)
 }
 
 /// What a corpus build seeded: the people, the rooms, and per row what Fabric's store must hold.

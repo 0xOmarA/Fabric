@@ -58,6 +58,11 @@ package final class DesignRoutes: Sendable {
         directory.withLock { $0.append(entry) }
     }
 
+    /// Whether the directory lists `room`.
+    package func isListed(_ room: RoomId) -> Bool {
+        directory.withLock { $0.contains { $0.room == room } }
+    }
+
     /// Answers a preview of `url` with `openGraph` (an object of `og:` members, as a server reads them from the page).
     package func preview(_ url: String, as openGraph: JSONValue) {
         previews.withLock { $0[url] = openGraph }

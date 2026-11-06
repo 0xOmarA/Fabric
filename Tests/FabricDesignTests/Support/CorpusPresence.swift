@@ -5,21 +5,29 @@ import FabricE2EE
 import FabricStore
 import FabricSync
 import FabricTestHarness
+import FabricTestServer
 import Foundation
 
 /// Checks a corpus manifest against Fabric's store after sync (DESIGN.md 5.2: `designCorpusSeedsEveryListedState`
 /// fails if any row is missing from Fabric's store, so a render can never pass on absent data). Every expectation is
-/// read through the production read paths the surfaces use: room summaries, room facts and the decrypted payload
-/// reader.
+/// read through the production read paths the surfaces use: room summaries (names, kinds, the send queue, successors),
+/// room facts (encryption, Fabric's own membership, state) and the decrypted payload reader.
 @MainActor
 enum CorpusPresence {
     /// The expectations of each row that Fabric's store does not meet, empty when every row is present.
-    static func unmet(_ manifest: CorpusManifest, in session: AccountSession) async throws -> [CorpusRow: [CorpusExpectation]] {
+    static func unmet(_ manifest: CorpusManifest, in session: AccountSession, worlds: DesignWorlds) async throws -> [CorpusRow: [CorpusExpectation]] {
         let surface = session.surface
         let user = surface.account.userId
         var unmet: [CorpusRow: [CorpusExpectation]] = [:]
         for row in manifest.rows {
             for expectation in manifest.expectations[row] ?? [] {
+                if case .listedInDirectory(let room) = expectation {
+                    /* The directory is browsed, never synced (DESIGN.md 5.2): the world must list it for the render to read. */
+                    if !worlds.org.routes.isListed(room) {
+                        unmet[row, default: []].append(expectation)
+                    }
+                    continue
+                }
                 let holds = try await surface.readers.read { snapshot throws(StoreFailure) -> Bool in
                     try Self.holds(expectation, account: user, in: snapshot)
                 }.value
@@ -67,6 +75,35 @@ enum CorpusPresence {
                 return false
             }
             return text.revealForDisplay().contains(name)
+        case .invited(let room):
+            if case .known(.invited) = try facts.ownMembership(of: room, in: snapshot) { return true }
+            return false
+        case .left(let room):
+            if case .known(.left) = try facts.ownMembership(of: room, in: snapshot) { return true }
+            return false
+        case .banned(let room):
+            if case .known(.banned) = try facts.ownMembership(of: room, in: snapshot) { return true }
+            return false
+        case .space(let room):
+            guard case .summarised(let summary) = try RoomSummaryRead.summary(of: room, in: snapshot) else {
+                return false
+            }
+            return summary.kind == .space
+        case .state(let room, let type, let stateKey):
+            if case .content = try facts.state(type, stateKey: stateKey, of: room, in: snapshot) { return true }
+            return false
+        case .failedSend(let room):
+            guard case .summarised(let summary) = try RoomSummaryRead.summary(of: room, in: snapshot) else {
+                return false
+            }
+            return summary.sendQueue == .failed
+        case .listedInDirectory:
+            return false
+        case .successor(let room, let successor):
+            guard case .summarised(let summary) = try RoomSummaryRead.summary(of: room, in: snapshot) else {
+                return false
+            }
+            return summary.successor == successor
         }
     }
 

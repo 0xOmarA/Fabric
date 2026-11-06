@@ -23,25 +23,38 @@ import Foundation
 /// between events (`at(_:)`), from Monday 2026-10-26 09:00 UTC (the worlds' epoch) to Wednesday 09:53; `finish()` moves it
 /// to the renders' "now", Wednesday 10:00. Each row records what Fabric's store must hold afterwards in `manifest`.
 ///
-/// Rows built so far: 1 (the cast), 2 (the DM with Alice), 4 (Design Review's conversation) and 6 (Glass Experiments);
-/// `builtRows` lists them, and the other rows are W14.17's remaining work.
+/// `builtRows` lists the rows the corpus builds. A row the in-process worlds cannot make yet (row 10's tags need the
+/// tags API, rows 16, 17, 19 to 21, 23 and 24 their own surfaces' doubles, rows 1, 2 and 4's photos and files the media
+/// routes) is listed in `owedRows` with what it waits for, so `designCorpusSeedsEveryListedState` reads which rows a
+/// run covers from one place.
 @MainActor
 final class DesignCorpus {
     /// The rows this corpus builds.
-    static let builtRows: [CorpusRow] = [.cast, .aliceDirect, .designReview, .glassExperiments]
+    static let builtRows: [CorpusRow] = [
+        .cast, .aliceDirect, .bobDirect, .designReview, .polls, .glassExperiments, .community, .spaces, .invites, .accountData, .upgrade,
+        .announcements, .knock, .undecryptable, .heldRooms,
+    ]
 
     /// The scene.
     let scene: DesignScene
     /// Noor's session.
     let session: AccountSession
     /// What was seeded.
-    private(set) var manifest = CorpusManifest()
+    var manifest = CorpusManifest()
     /// The peers, by person.
     private var peers: [CorpusPerson: InProcessPeer] = [:]
     /// Each person's first device.
-    private var accounts: [CorpusPerson: ModelAccount] = [:]
+    var accounts: [CorpusPerson: ModelAccount] = [:]
     /// Noor's latest message in each room, for the receipts that read it.
     private var lastOfNoor: [RoomId: EventId] = [:]
+    /// The second devices of the people who have one, and their accounts.
+    private var secondDevices: [CorpusPerson: InProcessPeer] = [:]
+    /// The accounts of the second devices.
+    private var secondAccounts: [CorpusPerson: ModelAccount] = [:]
+    /// The events later steps refer to (a thread's root, a reaction's target, a pinned message), by the line's key.
+    var events: [String: EventId] = [:]
+    /// The 60 members `@m01` to `@m60` on `example.org`, by number (row 7).
+    var members: [Int: ModelAccount] = [:]
 
     /// A corpus over `scene`, acting as Noor through `session`.
     init(scene: DesignScene, session: AccountSession) {
@@ -53,7 +66,8 @@ final class DesignCorpus {
     /// Seeds `rows` and settles until Fabric's store holds every expectation; the manifest. People are registered when
     /// a row first needs them, and row 1 registers the whole cast. Each row first makes its room on Monday morning; then every row's events are replayed
     /// in one time order, so the worlds' clock only moves forward and each event carries its own instant.
-    func seed(_ rows: [CorpusRow] = DesignCorpus.builtRows) async throws -> CorpusManifest {
+    func seed(_ asked: [CorpusRow] = DesignCorpus.builtRows) async throws -> CorpusManifest {
+        let rows = Set(asked.flatMap { [$0] + Self.requirements(of: $0) })
         try await shareKeysWithPeopleWithoutCrossSigning()
         manifest.people[.noor] = try UserId(CorpusPerson.noor.userID)
         if rows.contains(.cast) {
@@ -65,10 +79,25 @@ final class DesignCorpus {
             case .aliceDirect: steps += try await setUpAliceDirect()
             case .designReview: steps += try await setUpDesignReview()
             case .glassExperiments: steps += try await setUpGlassExperiments()
+            case .bobDirect: steps += bobDirectSteps()
+            case .polls: steps += pollSteps()
+            case .community: steps += communitySteps()
+            case .spaces: steps += spaceSteps()
+            case .invites: steps += inviteSteps()
+            case .accountData: steps += accountDataSteps()
+            case .upgrade: steps += upgradeSteps()
+            case .announcements: steps += announcementSteps()
+            case .knock: steps += knockSteps()
+            case .undecryptable: steps += undecryptableSteps()
+            case .heldRooms: steps += heldRoomSteps()
             default: break
             }
         }
-        for step in steps.sorted(by: { $0.line.at < $1.line.at }) {
+        if rows.contains(.designReview) {
+            steps += designReviewRelationSteps()
+        }
+        let ordered = steps.enumerated().sorted { ($0.element.line.at, $0.offset) < ($1.element.line.at, $1.offset) }.map(\.element)
+        for step in ordered {
             try await replay(step)
         }
         if rows.contains(.cast) {
@@ -77,28 +106,50 @@ final class DesignCorpus {
         try await at(CorpusTime.now)
         let session = session
         let manifest = manifest
+        let worlds = scene.worlds
         try await scene.settle("every seeded row in Fabric's store") {
-            (try? await CorpusPresence.unmet(manifest, in: session).isEmpty) ?? false
+            (try? await CorpusPresence.unmet(manifest, in: session, worlds: worlds).isEmpty) ?? false
         }
         return manifest
     }
 
-    /// Sends one step's message at its instant (or, for a receipt, reads Noor's latest message there), recording the
-    /// expectation the step asks for.
+    /// The rows a row builds on: the polls, the relations and the undecryptable messages live in Design Review.
+    static func requirements(of row: CorpusRow) -> [CorpusRow] {
+        switch row {
+        case .polls, .undecryptable, .accountData: [.designReview]
+        case .spaces: [.designReview, .glassExperiments]
+        default: []
+        }
+    }
+
+    /// Sends one step's message at its instant (or, for a receipt, reads Noor's latest message there; for an action,
+    /// runs it), recording the expectation the step asks for.
     private func replay(_ step: CorpusStep) async throws {
         try await at(step.line.at)
         switch (step.line.from, step.kind) {
+        case (_, .action(let action)):
+            try await action()
         case (.noor, _):
-            lastOfNoor[step.room] = try await noorSends(step.line.text, in: step.room)
+            let room = try step.inRoom()
+            let event = try await noorSends(step.line.text, in: room)
+            lastOfNoor[room] = event
+            if let key = step.line.key {
+                events[key] = event
+            }
         case (let person, .receipt):
-            if let last = lastOfNoor[step.room] {
-                try await receipt(of: person, reading: last, in: step.room)
+            let room = try step.inRoom()
+            if let last = lastOfNoor[room] {
+                try await receipt(of: person, reading: last, in: room)
             }
         case (let person, .message(let expectation)):
-            let event = try await peerSends(step.line.text, from: person, in: step.room)
+            let room = try step.inRoom()
+            let event = try await peerSends(step.line.text, from: person, in: room)
+            if let key = step.line.key {
+                events[key] = event
+            }
             switch expectation {
-            case .decrypted: manifest.expect(.decrypted(event, in: step.room), for: step.row)
-            case .stored: manifest.expect(.event(event, in: step.room), for: step.row)
+            case .decrypted: manifest.expect(.decrypted(event, in: room), for: step.row)
+            case .stored: manifest.expect(.event(event, in: room), for: step.row)
             case .none: break
             }
         }
@@ -192,7 +243,7 @@ final class DesignCorpus {
 
     /// `person`'s peer, registering the person on their world (with a password, for the scripted login) and uploading
     /// device and one-time keys on first use.
-    private func peer(_ person: CorpusPerson) async throws -> InProcessPeer {
+    func peer(_ person: CorpusPerson) async throws -> InProcessPeer {
         if let known = peers[person] {
             return known
         }
@@ -207,7 +258,7 @@ final class DesignCorpus {
     }
 
     /// The world `person` lives on.
-    private func world(of person: CorpusPerson) throws -> DesignWorld {
+    func world(of person: CorpusPerson) throws -> DesignWorld {
         guard let world = scene.worlds.world(named: person.server) else {
             throw CorpusFailure.world("no world \(person.server)")
         }
@@ -215,12 +266,12 @@ final class DesignCorpus {
     }
 
     /// `person`'s user ID.
-    private func user(_ person: CorpusPerson) throws -> UserId {
+    func user(_ person: CorpusPerson) throws -> UserId {
         try UserId(person.userID)
     }
 
     /// Sends one raw request of `person`'s first device to their world and fails unless it succeeded.
-    private func call(_ person: CorpusPerson, _ method: FabricAPI.HTTPMethod, _ path: String, body: JSONValue) async throws {
+    func call(_ person: CorpusPerson, _ method: FabricAPI.HTTPMethod, _ path: String, body: JSONValue) async throws {
         guard let account = accounts[person] else {
             throw CorpusFailure.world("\(person) has no account")
         }
@@ -233,39 +284,70 @@ final class DesignCorpus {
     }
 
     /// Writes a state event as `person`.
-    private func putState(as person: CorpusPerson, in room: RoomId, type: String, stateKey: String = "", content: JSONValue) async throws {
+    func putState(as person: CorpusPerson, in room: RoomId, type: String, stateKey: String = "", content: JSONValue) async throws {
         try await call(person, .put, "rooms/\(Self.segment(room.rawValue))/state/\(type)/\(Self.segment(stateKey))", body: content)
     }
 
     /// Sets `person`'s display name in `room`, as a client's profile change writes it into each joined room.
-    private func setDisplayName(of person: CorpusPerson, in room: RoomId) async throws {
+    func setDisplayName(of person: CorpusPerson, in room: RoomId) async throws {
         try await putState(
             as: person, in: room, type: "m.room.member", stateKey: person.userID,
             content: ["membership": "join", "displayname": .string(person.displayName)])
     }
 
     /// A read receipt of `person` on `event`.
-    private func receipt(of person: CorpusPerson, reading event: EventId, in room: RoomId) async throws {
+    func receipt(of person: CorpusPerson, reading event: EventId, in room: RoomId) async throws {
         try await call(person, .post, "rooms/\(Self.segment(room.rawValue))/receipt/m.read/\(Self.segment(event.rawValue))", body: [:])
     }
 
     /// `person`'s peer syncs (so it knows every joined device) and sends `text` into `room`; the event's ID.
-    private func peerSends(_ text: String, from person: CorpusPerson, in room: RoomId) async throws -> EventId {
+    func peerSends(_ text: String, from person: CorpusPerson, in room: RoomId) async throws -> EventId {
         let sender = try await peer(person)
         try await sender.sync()
         return try await sender.send(text: text, in: room)
     }
 
+    /// `person`'s peer syncs and sends an event of `type` with `content` into `room`, encrypted where the room is;
+    /// the event's ID.
+    func peerSends(_ content: JSONValue, type: String, from person: CorpusPerson, in room: RoomId) async throws -> EventId {
+        let sender = try await peer(person)
+        try await sender.sync()
+        return try await sender.send(content, type: type, in: room)
+    }
+
+    /// `person`'s second device (Priya's laptop, rows 4 and 15), a peer of its own with its device and one-time keys on
+    /// the world, made on first use.
+    func secondDevice(of person: CorpusPerson) async throws -> InProcessPeer {
+        if let known = secondDevices[person] {
+            return known
+        }
+        let world = try world(of: person)
+        let device = try world.model.addDevice(for: try account(person))
+        let made = try InProcessPeer(connection: world.server, account: device)
+        try await made.uploadKeys(oneTimeKeys: Self.oneTimeKeys)
+        secondDevices[person] = made
+        secondAccounts[person] = device
+        return made
+    }
+
+    /// The account of `person`'s second device, once `secondDevice(of:)` made it.
+    func secondDeviceAccount(of person: CorpusPerson) throws -> ModelAccount {
+        guard let device = secondAccounts[person] else {
+            throw CorpusFailure.world("\(person) has no second device")
+        }
+        return device
+    }
+
     /// A path segment, percent-encoded.
-    private static func segment(_ text: String) -> String {
+    static func segment(_ text: String) -> String {
         text.addingPercentEncoding(withAllowedCharacters: .alphanumerics.union(CharacterSet(charactersIn: "-._~"))) ?? text
     }
 
     // MARK: Fabric's own actions
 
     /// Noor accepts the invite to `room` through the window's room actions, and the corpus settles until her join is on
-    /// the world.
-    private func noorAccepts(_ room: RoomId) async throws {
+    /// the world; in a room where she is `named`, her room profile follows.
+    func noorAccepts(_ room: RoomId, named: Bool = true) async throws {
         let model = scene.worlds.org.model
         let noor = try user(.noor)
         let readers = session.surface.readers
@@ -277,12 +359,14 @@ final class DesignCorpus {
         }
         try await session.actions.accept(room)
         try await scene.settle("Noor's join of \(room.rawValue)") { model.membership(of: noor, in: room) == "join" }
-        try await setDisplayName(of: .noor, in: room)
+        if named {
+            try await setDisplayName(of: .noor, in: room)
+        }
     }
 
     /// Noor sends `text` into `room` through her account's send path, as the composer submits it, and the corpus settles
     /// until the world holds it; the event's ID.
-    private func noorSends(_ text: String, in room: RoomId) async throws -> EventId {
+    func noorSends(_ text: String, in room: RoomId) async throws -> EventId {
         let model = scene.worlds.org.model
         let noor = CorpusPerson.noor.userID
         let before = model.timeline(of: room).filter { $0.sender == noor }.count
@@ -297,8 +381,27 @@ final class DesignCorpus {
         return id
     }
 
+    /// Noor sends an event of `type` with `content` into `room` through her account's send path, as the composer or the
+    /// menus submit it (`kind`, `target` and `thread` as they set them), and the corpus settles until the world holds it;
+    /// the event's ID.
+    func noorSends(
+        _ content: JSONObject, type: String, kind: OutgoingKind, target: SendTarget, thread: SendThread, in room: RoomId
+    ) async throws -> EventId {
+        let model = scene.worlds.org.model
+        let noor = CorpusPerson.noor.userID
+        let before = model.timeline(of: room).count { $0.sender == noor }
+        let send = SendRoomEventCommand(
+            room: room, transaction: .generate(), eventType: try EventType(type), content: content, kind: kind, target: target, thread: thread)
+        _ = try await session.surface.sends.submit(send, origin: .ui)
+        try await scene.settle("Noor's \(type) in \(room.rawValue)") { model.timeline(of: room).count { $0.sender == noor } > before }
+        guard let event = model.timeline(of: room).last(where: { $0.sender == noor }), let id = try? EventId(event.eventId) else {
+            throw CorpusFailure.world("Noor's \(type) in \(room.rawValue)")
+        }
+        return id
+    }
+
     /// Lists `room` as Noor's direct chat with `person` in `m.direct`, through the account's shared-document edit.
-    private func markDirect(_ room: RoomId, with person: CorpusPerson) async throws {
+    func markDirect(_ room: RoomId, with person: CorpusPerson) async throws {
         let keyed = try KeyedDocumentEdit(.direct(.add(try user(person), room)))
         _ = try await session.surface.commands.submit(try Command(EditSharedDocumentCommand(keyed), lane: keyed.lane, origin: .ui))
     }
@@ -321,7 +424,7 @@ final class DesignCorpus {
 
     /// Moves the scene's clock to `instant` (from the worlds' epoch) and lets the composition come to rest; an instant
     /// before the clock's reading fails, since the corpus's history only moves forward.
-    private func at(_ instant: Duration) async throws {
+    func at(_ instant: Duration) async throws {
         let now = scene.time.continuous.now.offset
         guard instant >= now else {
             throw CorpusFailure.world("the corpus moved back in time to \(instant) from \(now)")
@@ -366,16 +469,24 @@ enum CorpusTime {
     static let now = wednesday(hour: 10, minute: 0)
 }
 
-/// One event of the corpus's replay: a row's message or receipt, in its room.
+/// One event of the corpus's replay: a row's message or receipt in its room, or an action of its own.
 struct CorpusStep {
     /// The row it belongs to.
     let row: CorpusRow
-    /// The room.
-    let room: RoomId
+    /// The room of a message or a receipt; an action finds its own.
+    let room: RoomId?
     /// Who, when and what.
     let line: CorpusLine
-    /// A message, or a read receipt on Noor's latest message.
+    /// A message, a read receipt on Noor's latest message, or an action.
     let kind: CorpusStepKind
+
+    /// The step's room; a message or a receipt without one fails.
+    func inRoom() throws -> RoomId {
+        guard let room else {
+            throw CorpusFailure.missingRoom("the room of \(row)'s step at \(line.at)")
+        }
+        return room
+    }
 }
 
 /// What a corpus step does.
@@ -384,6 +495,8 @@ enum CorpusStepKind {
     case message(CorpusStepExpectation)
     /// The line's sender reads Noor's latest message in the room.
     case receipt
+    /// Runs a step of its own at the line's instant: a room made, a relation sent, a state written.
+    case action(@MainActor () async throws -> Void)
 }
 
 /// What Fabric's store must show of a peer's message.
@@ -396,7 +509,7 @@ enum CorpusStepExpectation {
     case none
 }
 
-/// One line of a corpus conversation: who sends it, when, and its text.
+/// One line of a corpus conversation: who sends it, when, its text, and the key later steps find its event under.
 struct CorpusLine {
     /// The sender.
     let from: CorpusPerson
@@ -404,6 +517,16 @@ struct CorpusLine {
     let at: Duration
     /// The text.
     let text: String
+    /// The key of `DesignCorpus.events` the sent event is kept under, when a later step refers to it.
+    let key: String?
+
+    /// A line from its parts.
+    init(from: CorpusPerson, at: Duration, text: String, key: String? = nil) {
+        self.from = from
+        self.at = at
+        self.text = text
+        self.key = key
+    }
 }
 
 /// The corpus's conversations, in the cast's own words (DESIGN.md 5.2, principle 19).
@@ -436,12 +559,11 @@ enum CorpusText {
     /// Row 4: Design Review's conversation, Tuesday and Wednesday.
     static let designReview: [CorpusLine] = [
         CorpusLine(from: .ava, at: CorpusTime.tuesday(hour: 10, minute: 30), text: "Welcome to Design Review. Shell feedback goes here."),
-        CorpusLine(from: .ben, at: CorpusTime.tuesday(hour: 11, minute: 2), text: "The toolbar items line up with the cards now."),
+        CorpusLine(from: .ben, at: CorpusTime.tuesday(hour: 11, minute: 2), text: "The toolbar items line up with the cards now.", key: "ben-toolbar"),
         CorpusLine(from: .maya, at: CorpusTime.tuesday(hour: 11, minute: 4), text: "Agreed, and the gutters read well at 980 points."),
-        CorpusLine(from: .priya, at: CorpusTime.tuesday(hour: 15, minute: 20), text: "Here is the inset I used:\n```\nlet inset = FabricMetric.cardGutter\n```"),
-        CorpusLine(from: .ava, at: CorpusTime.wednesday(hour: 9, minute: 10), text: "@Noor Haddad can you check the header capsules?"),
+        CorpusLine(from: .ava, at: CorpusTime.wednesday(hour: 9, minute: 10), text: "@Noor Haddad can you check the header capsules?", key: "ava-mention"),
         CorpusLine(from: .noor, at: CorpusTime.wednesday(hour: 9, minute: 14), text: "On it."),
-        CorpusLine(from: .noor, at: CorpusTime.wednesday(hour: 9, minute: 15), text: "The Find button needs one more point of padding."),
+        CorpusLine(from: .noor, at: CorpusTime.wednesday(hour: 9, minute: 15), text: "The Find button needs one more point of padding.", key: "noor-padding"),
         CorpusLine(from: .chloe, at: CorpusTime.wednesday(hour: 9, minute: 40), text: "Spec link: https://example.org/design/header"),
         CorpusLine(from: .ben, at: CorpusTime.wednesday(hour: 9, minute: 53), text: "Pushed the padding fix."),
     ]
