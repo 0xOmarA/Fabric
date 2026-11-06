@@ -15,7 +15,7 @@ import Testing
 /// owner records after refreshing `/versions`, so a v1.11 server's `M_UNRECOGNIZED` never sends a download to the legacy
 /// endpoints and a legacy-only server is asked there first.
 @MainActor
-@Suite(.serialized, .scratchDirectory, .timeLimit(.minutes(1)))
+@Suite(.serialized, .scratchDirectory)
 struct MediaEndpointCompositionTests {
     /// Facts an earlier owner recorded for a server that advertises only versions before v1.11 make the room list's
     /// avatar go straight to the legacy thumbnail endpoint, never to the authenticated one first.

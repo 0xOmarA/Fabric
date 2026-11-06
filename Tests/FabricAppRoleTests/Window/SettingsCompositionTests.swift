@@ -23,7 +23,7 @@ import Testing
 /// interactive authentication sheet, the ledger's and the push rules' notification settings, the security pane's key
 /// export, the media cache and the text size.
 @MainActor
-@Suite(.serialized, .scratchDirectory, .timeLimit(.minutes(2)))
+@Suite(.serialized, .scratchDirectory)
 struct SettingsCompositionTests {
     /// No pane of an account's Settings says that it is not available: every pane shows its form (the notification pane
     /// once the account's facts were read, as `notificationsRead(_:)` waits for them).

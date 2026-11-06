@@ -22,7 +22,7 @@ import Testing
 /// (weaker oracle; the wire is checked against tuwunel by `RoomActionsEndpointTests`). Every wait reads the store again
 /// at each commit of the window's feed or runs the window's frames until a condition holds; none waits on the clock.
 @MainActor
-@Suite(.serialized, .scratchDirectory, .timeLimit(.minutes(2)))
+@Suite(.serialized, .scratchDirectory)
 struct RoomActionsCompositionTests {
     /// Mark as Unread on a room with nothing unread sets the stored flag and gives the row the marked badge, queues only
     /// the flag's publication (no receipt, no `m.fully_read`) and leaves the read position where it was. The Unread

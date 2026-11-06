@@ -2,22 +2,6 @@
 # from the findings on develop. One `path:symbol  # OWNER: why` per line; the owning package converts or deletes
 # the code and deletes the entry. `scripts/lint.sh --gate` refuses an entry develop does not have.
 Tests/FabricAppRoleTests/Launch/AppLaunchBudgetTests.swift:AppLaunchBudgetTests  # P-LATENCY-UI: per-test time limit; the watchdog is the hang guard
-Tests/FabricAppRoleTests/Window/AccountDepartureCompositionTests.swift:AccountDepartureCompositionTests  # U-APP-WINDOW: per-test time limit; the watchdog is the hang guard
-Tests/FabricAppRoleTests/Window/ComposingCommandsTests.swift:ComposingCommandsTests  # U-APP-WINDOW: per-test time limit; the watchdog is the hang guard
-Tests/FabricAppRoleTests/Window/EncryptedReplyFetchCompositionTests.swift:EncryptedReplyFetchCompositionTests  # U-APP-WINDOW: per-test time limit; the watchdog is the hang guard
-Tests/FabricAppRoleTests/Window/ExportLogsMenuTests.swift:ExportLogsMenuTests  # U-APP-WINDOW: per-test time limit; the watchdog is the hang guard
-Tests/FabricAppRoleTests/Window/GuestWindowCompositionTests.swift:GuestWindowCompositionTests  # U-APP-WINDOW: per-test time limit; the watchdog is the hang guard
-Tests/FabricAppRoleTests/Window/IgnoredUsersCompositionTests.swift:IgnoredUsersCompositionTests  # U-APP-WINDOW: per-test time limit; the watchdog is the hang guard
-Tests/FabricAppRoleTests/Window/MediaCompositionTests.swift:MediaCompositionTests  # U-APP-WINDOW: per-test time limit; the watchdog is the hang guard
-Tests/FabricAppRoleTests/Window/MediaEndpointCompositionTests.swift:MediaEndpointCompositionTests  # U-APP-WINDOW: per-test time limit; the watchdog is the hang guard
-Tests/FabricAppRoleTests/Window/ReplyFetchCompositionTests.swift:ReplyFetchCompositionTests  # U-APP-WINDOW: per-test time limit; the watchdog is the hang guard
-Tests/FabricAppRoleTests/Window/RoomActionsCompositionTests.swift:RoomActionsCompositionTests  # U-APP-WINDOW: per-test time limit; the watchdog is the hang guard
-Tests/FabricAppRoleTests/Window/RoomFormsCompositionTests.swift:RoomFormsCompositionTests  # U-APP-WINDOW: per-test time limit; the watchdog is the hang guard
-Tests/FabricAppRoleTests/Window/SettingsCompositionTests.swift:SettingsCompositionTests  # U-APP-WINDOW: per-test time limit; the watchdog is the hang guard
-Tests/FabricAppRoleTests/Window/SignInCompositionTests.swift:SignInCompositionTests  # U-APP-WINDOW: per-test time limit; the watchdog is the hang guard
-Tests/FabricAppRoleTests/Window/SlashCommandsCompositionTests.swift:SlashCommandsCompositionTests  # U-APP-WINDOW: per-test time limit; the watchdog is the hang guard
-Tests/FabricAppRoleTests/Window/SupportContactsCompositionTests.swift:SupportContactsCompositionTests  # U-APP-WINDOW: per-test time limit; the watchdog is the hang guard
-Tests/FabricAppRoleTests/Window/ThreadListCompositionTests.swift:ThreadListCompositionTests  # U-APP-WINDOW: per-test time limit; the watchdog is the hang guard
 Tests/FabricIntegrationTests/AccountLifecycle/AccountDepartureIntegrationTests.swift:deactivationThroughUiaEntersTheLogoutJournal  # I-QUIRKS: per-test time limit; the watchdog is the hang guard
 Tests/FabricIntegrationTests/AccountLifecycle/AccountDepartureIntegrationTests.swift:signOutEverywhereRefusesEveryTokenAndEntersTheLogoutJournal  # I-QUIRKS: per-test time limit; the watchdog is the hang guard
 Tests/FabricIntegrationTests/AccountLifecycle/DeviceBootstrapIntegrationTests.swift:firstKeysUpload500ThenKilledStillUploads  # I-QUIRKS: per-test time limit; the watchdog is the hang guard

@@ -17,7 +17,7 @@ import Testing
 /// store, show its root. A panel built over any other history, or a lease that never reaches the runtime's loader,
 /// fails this test.
 @MainActor
-@Suite(.serialized, .scratchDirectory, .timeLimit(.minutes(2)))
+@Suite(.serialized, .scratchDirectory)
 struct ThreadListCompositionTests {
     /// The room.
     static let room = try! RoomId("!room0:fabric.test")

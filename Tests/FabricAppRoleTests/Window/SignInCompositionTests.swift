@@ -20,7 +20,7 @@ import Testing
 /// process's coordinator and Keychain, browser callbacks that reach `application(_:open:)` finish the browser stage, and
 /// the new account replaces the form.
 @MainActor
-@Suite(.serialized, .scratchDirectory, .timeLimit(.minutes(1)))
+@Suite(.serialized, .scratchDirectory)
 struct SignInCompositionTests {
     /// A Mac with no account launches to the sign-in form; a password sign-in creates the account, whose store custody
     /// finds usable and whose creation transaction seeded the bootstrap checklist, and the window shows its room list in

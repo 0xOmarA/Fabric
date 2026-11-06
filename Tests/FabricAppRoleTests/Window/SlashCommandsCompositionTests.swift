@@ -17,7 +17,7 @@ import Testing
 /// with Return is carried out for that room through the account's inbox, read back from the store as the intent the owner
 /// imported, never from a mock; what cannot be done is said in a sheet.
 @MainActor
-@Suite(.serialized, .scratchDirectory, .timeLimit(.minutes(2)))
+@Suite(.serialized, .scratchDirectory)
 struct SlashCommandsCompositionTests {
     /// Power levels making the account an admin, so the room's rules (DC 9.7) let it moderate and set the topic.
     static let admin = SceneState(type: "m.room.power_levels", content: #"{"users":{"@me:fabric.test":100}}"#)

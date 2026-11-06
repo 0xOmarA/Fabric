@@ -22,7 +22,7 @@ import Testing
 /// a guest exactly as `AccountCreation` stores one (a registry row and credentials of access `guest`), and a member
 /// account through the same steps is the control.
 @MainActor
-@Suite(.serialized, .scratchDirectory, .timeLimit(.minutes(3)))
+@Suite(.serialized, .scratchDirectory)
 struct GuestWindowCompositionTests {
     /// A guest's message menu has no Delete on a server whose versions are not known to reach v1.18; File › New Message
     /// and New Room explain that they need a full account instead of asking for a person or opening the form; Room Info

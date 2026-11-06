@@ -25,7 +25,7 @@ import Testing
 /// form's model counts its tasks in the activity of the task that built it, so a form opened from the test's own task
 /// would run its work untracked and the scene could rest before that work ran.
 @MainActor
-@Suite(.serialized, .scratchDirectory, .timeLimit(.minutes(2)))
+@Suite(.serialized, .scratchDirectory)
 struct RoomFormsCompositionTests {
     /// Room Info's Invite People opens the invite form; inviting someone queues their invitation on the room's lane and
     /// reads "invited" once the server took it, and someone already joined is answered as a member at once. The kind

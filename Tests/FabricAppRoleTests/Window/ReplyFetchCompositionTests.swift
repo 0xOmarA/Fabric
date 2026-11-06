@@ -13,7 +13,7 @@ import Testing
 /// placeholder, the shown account's lease fetches the target with `GET /rooms/{roomId}/event/{eventId}` through the
 /// app's `LeaseEventLoading` and the runtime's `EventLoader`, and the quote resolves from the stored answer.
 @MainActor
-@Suite(.serialized, .scratchDirectory, .timeLimit(.minutes(2)))
+@Suite(.serialized, .scratchDirectory)
 struct ReplyFetchCompositionTests {
     /// The room.
     static let room = try! RoomId("!room0:fabric.test")

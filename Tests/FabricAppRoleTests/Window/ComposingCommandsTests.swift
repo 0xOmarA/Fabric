@@ -14,7 +14,7 @@ import Testing
 /// gives every composer it builds the account's `ComposingCommands`, whose commands the owner imports into the room's
 /// typing state and its `sync.typing` intent (read back from the store, never from a mock).
 @MainActor
-@Suite(.serialized, .scratchDirectory, .timeLimit(.minutes(2)))
+@Suite(.serialized, .scratchDirectory)
 struct ComposingCommandsTests {
     /// The first committed keystroke in the shown room's composer records the room's typing state as typing, through
     /// the inbox and the owner's import, and queues the room's `sync.typing` intent.
