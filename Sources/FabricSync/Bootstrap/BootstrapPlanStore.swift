@@ -26,7 +26,7 @@ package enum BootstrapPlanStore {
     package static func plan(_ room: RoomId, priority: Int64, in txn: inout WriteTransaction) throws(StoreFailure) {
         let nid = try txn.intern(room)
         try txn.execute(PlanWrite.upsertPending, Parameters(nid, priority), effect: .bookkeeping)
-        try txn.execute(RoomBootstrapWrite.set, Parameters(RoomBootstrap.pending, nid), effect: .bookkeeping)
+        try setBootstrap(.pending, room: room, nid: nid, in: &txn)
     }
 
     /// Marks `room`'s chunk applied.
@@ -35,7 +35,19 @@ package enum BootstrapPlanStore {
             return
         }
         try txn.execute(PlanStateWrite.done, nid, effect: .bookkeeping)
-        try txn.execute(RoomBootstrapWrite.set, Parameters(RoomBootstrap.done, nid), effect: .bookkeeping)
+        try setBootstrap(.done, room: room, nid: nid, in: &txn)
+    }
+
+    /// Writes the room's bootstrap state. The state decides whether the room's own receipts count as loaded (DC 11.3:
+    /// counts carry `ownReceiptUnknown` while the chunk is pending and no own receipt is stored), so a change marks
+    /// `receipts` at the room and the counts count every row again in this transaction: a chunk response that does
+    /// not mention a planned room marks it done in a commit with no other mark of it, and the rows kept the flag a
+    /// rebuild no longer sets (BB-A9). An unchanged state marks nothing.
+    private static func setBootstrap(_ state: RoomBootstrap, room: RoomId, nid: RoomNid, in txn: inout WriteTransaction) throws(StoreFailure) {
+        guard try txn.query(RoomBootstrapRead.ofRoom, nid).first != state.rawValue else {
+            return
+        }
+        try txn.execute(RoomBootstrapWrite.set, Parameters(state, nid), effect: .changes([.receipts: [.room(room)]]))
     }
 
     /// Returns `room` to pending after its chunk failed for a reason of its own (its section could not be
@@ -160,6 +172,22 @@ private enum PlanReset: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "UPDATE bootstrap_plan SET state = 1 WHERE state = 2" }
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
+}
+
+/// Reads `room_meta.bootstrap`.
+private enum RoomBootstrapRead: StoreQuery {
+    /// One room.
+    case ofRoom
+
+    /// The room.
+    typealias Bindings = RoomNid
+    /// The stored code.
+    typealias Row = Int64
+
+    /// The SQL.
+    var sql: StaticString { "SELECT bootstrap FROM room_meta WHERE room_nid = ?1" }
     /// `sync`.
     var module: SchemaModuleID { .sync }
 }

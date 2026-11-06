@@ -18,7 +18,7 @@ import Testing
 @Suite(.scratchDirectory)
 struct DirectInviteTests {
     /// Fabric accepts the direct invite through `sync.membership`; the join's recording queues the `m.direct` edit.
-    @Test(.engineGate(.shared), .timeLimit(.minutes(5)))
+    @Test(.timeLimit(.minutes(5)))
     func acceptingDirectInviteListsTheRoomUnderTheInviter() async throws {
         try await EngineFixture.with { fixture in
             // Arrange

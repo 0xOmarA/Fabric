@@ -21,7 +21,7 @@ import Testing
 struct MediaSendTests {
     /// C33: a photo, then a text; the photo's upload is held by the proxy and the process killed while it is in
     /// flight; after the restart the photo lands exactly once, before the text, and the server serves its bytes.
-    @Test(.engineGate(.shared), .timeLimit(.minutes(5)))
+    @Test(.timeLimit(.minutes(5)))
     func throttledUploadKilledHalfwayLandsOnceBeforeFollowingText() async throws {
         try await EngineFixture.with { fixture in
             // Arrange
@@ -64,7 +64,7 @@ struct MediaSendTests {
     /// C91 (scaled: 2 MB, one dropped response, a kill during the upload): an encrypted video is killed while its
     /// upload's response is lost; the next owner repeats the upload to the same media ID (the server keeps the first
     /// copy) and sends the event exactly once; nio decrypts the event and the file.
-    @Test(.engineGate(.shared), .timeLimit(.minutes(6)))
+    @Test(.timeLimit(.minutes(6)))
     func killDuringEncryptedVideoUploadSendsExactlyOnce() async throws {
         try await EngineFixture.with { fixture in
             // Arrange
@@ -112,7 +112,7 @@ struct MediaSendTests {
 
     /// C91: a file larger than the server's `m.upload.size` is refused before any byte moves: no media is created and
     /// nothing is uploaded, and the item shows the limit.
-    @Test(.engineGate(.shared), .timeLimit(.minutes(4)))
+    @Test(.timeLimit(.minutes(4)))
     func fileAboveUploadLimitFailsBeforeAnyTransfer() async throws {
         try await EngineFixture.with(configuration: ServerConfiguration(media: .uploadLimit(bytes: 10_485_760))) { fixture in
             // Arrange
@@ -148,7 +148,7 @@ struct MediaSendTests {
     /// C94: the image is staged while the room is still unencrypted and queued while Fabric is offline; encryption
     /// turns on before the send runs, so its one decision encrypts both the upload and the event: the proxy sees only
     /// `m.room.encrypted`, the server holds the staged ciphertext, and nio decrypts the image.
-    @Test(.engineGate(.shared), .timeLimit(.minutes(5)))
+    @Test(.timeLimit(.minutes(5)))
     func imageSentWhileEncryptionTurnsOnMidPreparationIsEncrypted() async throws {
         try await EngineFixture.with { fixture in
             // Arrange
@@ -200,7 +200,7 @@ struct MediaSendTests {
     /// Attack R2-NOTIFICATIONS-17: a file with a marker pattern is sent into a room confirmed unencrypted and into an
     /// encrypted one; no file under the account directory ever contains the marker, nio downloads the plain one
     /// byte-identical and decrypts the encrypted one to the original.
-    @Test(.engineGate(.shared), .timeLimit(.minutes(6)))
+    @Test(.timeLimit(.minutes(6)))
     func stagedMediaIsNeverPlaintextOnDisk() async throws {
         try await EngineFixture.with { fixture in
             // Arrange
@@ -284,10 +284,8 @@ extension EngineFixture {
         return try response.document().root.decode(Int64.self, at: "m.upload.size")
     }
 
-    /// Runs `body` against a server of `configuration` and a fresh store, as `with` does for the plain server,
-    /// in a test that holds the engine gate (its `engineGate` trait).
+    /// Runs `body` against a server of `configuration` and a fresh store, as `with` does for the plain server.
     static func with(configuration: ServerConfiguration, body: @Sendable (EngineFixture) async throws -> Void) async throws {
-        try EngineTestGate.require(.shared)
         try await NetFixture.with(configuration: configuration) { net in
             let root = try TestScratch.folder().appending(path: "fabric-root", directoryHint: .isDirectory)
             let store = StoreLocation(root: FabricPaths(root: root), account: net.account)

@@ -4,6 +4,7 @@ import FabricE2EE
 import FabricJSON
 import FabricNet
 import FabricTestHarness
+import FabricTestTime
 import Foundation
 
 /// tuwunel with Fabric devices of several accounts, each with its own coordinator, for history sharing between
@@ -53,16 +54,19 @@ struct HistoryScenario: Sendable {
             accessToken: try login.decode(String.self, at: "access_token"), password: account.password)
     }
 
-    /// A Fabric device of `account` talking to tuwunel through a coordinator of its own, with its keys published.
+    /// A Fabric device of `account` talking to tuwunel through a coordinator of its own, with its keys published; the
+    /// coordinator and the device share a manual time source of their own, as one process's components do.
     func device(for account: TestAccount, key: String, facts: SharedHistoryFacts = SharedHistoryFacts()) async throws -> BackupDevice {
         let accountKey = try AccountKey(key)
+        let time = ManualTimeSource()
         let coordinator = RequestCoordinator(
             configuration: CoordinatorConfiguration(
                 accounts: SingleAccount(account: accountKey, homeserver: try HomeserverURL(validating: server.serverURL.absoluteString)),
                 credentials: StaticToken(token: AccessToken(account.accessToken)), transport: URLSessionTransport(appVersion: "test"),
-                time: .system, spill: .memoryOnly))
+                time: time.timeSource, spill: .memoryOnly))
         await network.follow(coordinator)
-        let device = try await BackupDevice.create(user: account.userID, device: account.deviceID, account: accountKey, sender: coordinator, facts: facts)
+        let device = try await BackupDevice.create(
+            user: account.userID, device: account.deviceID, account: accountKey, sender: coordinator, time: time, facts: facts)
         try await device.settle()
         return device
     }

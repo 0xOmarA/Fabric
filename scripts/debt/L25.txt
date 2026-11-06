@@ -1,7 +1,6 @@
 # Migration debt of lint L25 (process-wide crash arming, `terminate` and process kills in tests): suites that still
 # kill hosts or arm crash points process-wide. One entry per line, `path:function  # OWNER: what`; the owning package
 # ports or deletes the test and deletes the entry. Debt only shrinks (`scripts/lint.sh --gate`).
-Tests/FabricIntegrationTests/Send/EncryptedSendTests.swift:ciphertextCommittedBeforeRelease  # I-SYNC-ENGINE: arms a crash point process-wide instead of in a crash scope; the engine-gate cluster moves to a crash scope
 Tests/FabricSystemTests/Backbone/HandoverBudgetTests.swift:killedOwnerIsReplacedWithinOneSecond  # P-LATENCY-UI: a handover budget test that kills its owner; the budget tests are deleted
 Tests/FabricSystemTests/Backbone/ResumableWorkSystemTests.swift:bootstrapChunkInterruptedByAcquisitionReRunsFromPending  # S-PORT-REST: kills a host mid-chunk; the port halts in process
 Tests/FabricSystemTests/Guests/Support/GuestSystem.swift:arm  # I-GUEST: arms a host's process-wide crash points to hold a guest upgrade's salvage back; the upgrade runs in process

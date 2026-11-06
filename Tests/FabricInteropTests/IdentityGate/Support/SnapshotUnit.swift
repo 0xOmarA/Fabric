@@ -5,6 +5,7 @@ import FabricJSON
 import FabricStore
 import FabricSync
 import FabricTestScratch
+import FabricTestTime
 import FabricWork
 import Foundation
 import Synchronization
@@ -41,7 +42,7 @@ enum SnapshotUnit {
         let lease = try await FileLeaseAcquirer(modules: modules).acquire(location, as: .app, wait: .immediate)
         let feed = ChangeFeed()
         let context = EncryptionContext(
-            device: unit.core.own, facts: unit.facts, policy: FixedSharingPolicy(.crossSignedOrIdentityless), homeserverClock: unit.clock, time: .system, bounds: ShareBounds(deviceLists: .zero, olmSessions: .zero))
+            device: unit.core.own, facts: unit.facts, policy: FixedSharingPolicy(.crossSignedOrIdentityless), homeserverClock: unit.clock, time: ManualTimeSource().timeSource, bounds: ShareBounds(deviceLists: .zero, olmSessions: .zero))
         var kinds = unit.core.kinds
         try kinds.register(CompleteSharesKind(context: context, creator: IntentCreator(kinds: kinds)))
         try kinds.register(ConfirmIdentityKind(marker: marker, retirements: AcceptedRetirements()))

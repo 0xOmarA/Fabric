@@ -21,7 +21,7 @@ import WebRTC
     /// A voice call without microphone offers exactly one audio section, receive-only, so no microphone opens (E5).
     @Test func listenOnlyVoiceOfferHasOneReceiveOnlyAudioSection() async throws {
         // Arrange
-        let engine = await WebRTCCallEngine(configuration: .automated, time: .system)
+        let engine = await WebRTCCallEngine(configuration: .automated, time: ManualTimeSource().timeSource)
         let session = try await engine.prepare(MediaSessionRequest(iceServers: [], capture: Self.listenOnly))
 
         // Act
@@ -37,7 +37,7 @@ import WebRTC
     /// Synthetic video is offered sending and receiving, after the receive-only audio section.
     @Test func syntheticVideoOfferListsReceiveOnlyAudioThenSendingVideo() async throws {
         // Arrange
-        let engine = await WebRTCCallEngine(configuration: .automated, time: .system)
+        let engine = await WebRTCCallEngine(configuration: .automated, time: ManualTimeSource().timeSource)
         let session = try await engine.prepare(MediaSessionRequest(iceServers: [], capture: Self.synthetic))
 
         // Act
@@ -57,7 +57,7 @@ import WebRTC
     /// exactly the remote offer's two sections.
     @MainActor @Test func answeringAfterOwnOfferRollsBackAndReusesTheVideoTrack() async throws {
         // Arrange
-        let engine = WebRTCCallEngine(configuration: .automated, time: .system)
+        let engine = WebRTCCallEngine(configuration: .automated, time: ManualTimeSource().timeSource)
         let own = try await engine.prepare(MediaSessionRequest(iceServers: [], capture: Self.synthetic))
         let other = try await engine.prepare(MediaSessionRequest(iceServers: [], capture: Self.synthetic))
         _ = try await engine.makeOffer(own, .none)
@@ -82,7 +82,7 @@ import WebRTC
     /// already finished.
     @Test func unknownSessionFailsAsUnknownSession() async {
         // Arrange
-        let engine = await WebRTCCallEngine(configuration: .automated, time: .system)
+        let engine = await WebRTCCallEngine(configuration: .automated, time: ManualTimeSource().timeSource)
         let unknown = MediaSessionID(99)
 
         // Act
@@ -103,7 +103,7 @@ import WebRTC
     /// changes nothing.
     @Test func endedSessionHoldsNothingAndFinishesItsEvents() async throws {
         // Arrange
-        let engine = await WebRTCCallEngine(configuration: .automated, time: .system)
+        let engine = await WebRTCCallEngine(configuration: .automated, time: ManualTimeSource().timeSource)
         let session = try await engine.prepare(MediaSessionRequest(iceServers: [], capture: Self.synthetic))
         let events = engine.events(session)
         let during = await engine.resources()

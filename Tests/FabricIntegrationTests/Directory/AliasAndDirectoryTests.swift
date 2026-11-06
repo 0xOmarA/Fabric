@@ -20,7 +20,7 @@ struct AliasAndDirectoryTests {
     /// (tuwunel answers 409 `M_UNKNOWN`, not the specification's `M_ROOM_IN_USE`, and the intent keeps the code the
     /// server gave), and removing it leaves nothing to resolve. The alias is the tenant's own name, which no other test
     /// on the shared server claims.
-    @Test(.engineGate(.shared), .timeLimit(.minutes(4)))
+    @Test(.timeLimit(.minutes(4)))
     func directoryBehavesAgainstTuwunel() async throws {
         try await EngineFixture.with { fixture in
             // Arrange
@@ -65,7 +65,7 @@ struct AliasAndDirectoryTests {
     /// when it is unlisted; the room's own visibility reads back as set. The listing is the shared server's, so every
     /// query filters by the tenant's own name for "Haystack", which the listed rooms' names carry and no other test's
     /// do: the pages hold this test's rooms and nothing else.
-    @Test(.engineGate(.shared), .timeLimit(.minutes(4)))
+    @Test(.timeLimit(.minutes(4)))
     func listPublicRoomsBehavesAgainstTuwunel() async throws {
         try await EngineFixture.with { fixture in
             // Arrange

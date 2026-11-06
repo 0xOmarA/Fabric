@@ -75,7 +75,7 @@ final class ResponseCollector: Sendable {
             case .spill(let plan): declared.exceeds(plan.threshold) ? Self.openSpillFile(plan) : .memory
             case .file(let plan): Self.fileSink(for: head, plan: plan)
             }
-        let held = HeldBody(declared: declared, limit: SpillLocation.threshold)
+        let held = HeldBody(declared: declared, limit: SpillThreshold.standard.bytes)
         changeState { state in
             state.head = head
             state.sink = sink
