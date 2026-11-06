@@ -189,7 +189,7 @@ struct GrantMapping: Sendable, CustomTestStringConvertible {
 /// A composed host whose runtime owns Alice's account, its store filled by one scripted initial `/sync` with two
 /// joined rooms (one encrypted) and two invitations (one encrypted), and a homeserver that resolves `#lobby` and
 /// `#vault` and knows no other alias.
-private struct SourcesWorld {
+struct SourcesWorld {
     /// The client the grants name.
     static let client = try! ClientKey(bytes: Array(repeating: 0xC3, count: 16))
     /// The host.
@@ -252,14 +252,14 @@ private struct SourcesWorld {
         }
     }
 
-    /// The initial `/sync`: `!plain` (version 10) and `!secret` (version 11, encrypted) joined, `!invitedplain` and
-    /// `!invitedsecret` (encrypted in its stripped state) invited.
+    /// The initial `/sync`: `!plain` ("Lobby", version 10) and `!secret` (version 11, encrypted) joined, `!invitedplain`
+    /// and `!invitedsecret` (encrypted in its stripped state) invited.
     private static var initialSync: JSONValue {
         [
             "next_batch": "s1",
             "rooms": [
                 "join": [
-                    "!plain:fabric.test": joined("plain", version: "10", encrypted: false),
+                    "!plain:fabric.test": joined("plain", version: "10", encrypted: false, name: "Lobby"),
                     "!secret:fabric.test": joined("secret", version: "11", encrypted: true),
                 ],
                 "invite": [
@@ -270,14 +270,18 @@ private struct SourcesWorld {
         ]
     }
 
-    /// A joined room's section: its creation, Alice's join and, when `encrypted`, `m.room.encryption`.
-    private static func joined(_ name: String, version: String, encrypted: Bool) -> JSONValue {
+    /// A joined room's section: its creation, Alice's join, `m.room.name` when `name` is given and, when `encrypted`,
+    /// `m.room.encryption`.
+    private static func joined(_ id: String, version: String, encrypted: Bool, name: String? = nil) -> JSONValue {
         var events: [JSONValue] = [
-            state("m.room.create", "", ["creator": "@bob:fabric.test", "room_version": .string(version)], id: "$create-\(name)"),
-            state("m.room.member", "@alice:fabric.test", ["membership": "join"], id: "$alice-\(name)"),
+            state("m.room.create", "", ["creator": "@bob:fabric.test", "room_version": .string(version)], id: "$create-\(id)"),
+            state("m.room.member", "@alice:fabric.test", ["membership": "join"], id: "$alice-\(id)"),
         ]
+        if let name {
+            events.append(state("m.room.name", "", ["name": .string(name)], id: "$name-\(id)"))
+        }
         if encrypted {
-            events.append(state("m.room.encryption", "", ["algorithm": "m.megolm.v1.aes-sha2"], id: "$encryption-\(name)"))
+            events.append(state("m.room.encryption", "", ["algorithm": "m.megolm.v1.aes-sha2"], id: "$encryption-\(id)"))
         }
         return ["state": ["events": .array(events)], "timeline": ["events": [], "limited": false]]
     }

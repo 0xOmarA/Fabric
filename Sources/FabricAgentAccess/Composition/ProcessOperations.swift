@@ -22,8 +22,8 @@ internal import Synchronization
 /// let receipt = try await account.submit(command)
 /// ```
 package final class ProcessOperationsSource: OperationsSource, DemandOperationsSource {
-    /// The process's accounts.
-    private let access: ProcessAccess
+    /// The process's accounts (the send notices read the sent room through it).
+    let access: ProcessAccess
     /// The registered kinds.
     private let kinds: RegisteredKinds
     /// The accounts' change wakeups.
@@ -95,8 +95,8 @@ package final class ProcessOperationsSource: OperationsSource, DemandOperationsS
         return try await submitter.submit(command)
     }
 
-    /// What committed data says about `id` on `account`.
-    fileprivate func operation(_ id: CommandID, on account: AccountKey) async throws(StoreFailure) -> OperationLookupResult {
+    /// What committed data says about `id` on `account` (the account operations' read and the send notices').
+    func operation(_ id: CommandID, on account: AccountKey) async throws(StoreFailure) -> OperationLookupResult {
         guard case .readers(let readers) = await access.readers(for: account) else {
             throw .sealingKeyUnavailable(.locked)
         }

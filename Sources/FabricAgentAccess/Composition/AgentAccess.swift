@@ -28,9 +28,9 @@ package struct AgentAccessParts: Sendable {
     package let agentStore: AgentStatusStore
     /// The Keychain anchor of the current grant set (4.3), read only.
     package let grantAnchor: any GrantAnchorReading
-    /// Posts the approval requests' notices (`AccessRecords`), each new Fabric-side step's (`CommandGateway`) and the
-    /// attention notice of each operation that waits for the user (`AttentionNotices`); the send notice is not built
-    /// yet (CR-W12-109).
+    /// Posts the approval requests' notices (`AccessRecords`), each new Fabric-side step's (`CommandGateway`), the
+    /// attention notice of each operation that waits for the user (`AttentionNotices`) and the coalesced notice of each
+    /// message an approved client sent (`SentNotices`).
     package let notices: any AgentAccessNotices
     /// Where the demanded accounts go: the serving lifecycle's `ServingStanding.apply(.demand(_:))` (2.4).
     package let demand: any AccessDemandSink
@@ -102,8 +102,9 @@ package enum AgentAccess {
         let quotas = AgentStoreQuotas(store: parts.agentStore, clock: clocks)
         let steps = StepServices(
             store: parts.agentStore, answers: grants, grants: grants, serverClock: clocks, elicitations: StepElicitations(feeds: feeds))
+        let sent = SentNotices(time: time, sends: operations, choices: GrantSendNoticeChoices(grants: grants), notices: parts.notices)
         let gateway = CommandGateway(
-            operations: operations, index: parts.agentStore, keys: keys, limiter: limiter, time: time, cancels: .production, steps: steps,
+            operations: SendNoticingOperations(base: operations, sends: sent), index: parts.agentStore, keys: keys, limiter: limiter, time: time, cancels: .production, steps: steps,
             quotas: quotas, reads: sources, notices: parts.notices)
         let demand = AccessDemand(time: time, operations: operations, sink: parts.demand)
         let attention = AttentionNotices(time: time, operations: operations, names: GrantClientNames(grants: grants), notices: parts.notices)
@@ -137,7 +138,7 @@ package enum AgentAccess {
             }, signal: signal)
         return AgentAccessService(
             parts: parts, catalog: catalog, server: server, grants: grants, bounds: ConnectionBounds(grants: directory), transfers: transfers, relays: relays,
-            demand: demand, attention: attention, requests: requests, approvals: approvals, signal: signal, keys: keys)
+            demand: demand, attention: attention, sent: sent, requests: requests, approvals: approvals, signal: signal, keys: keys)
     }
 
     /// The version `initialize` reports.
@@ -163,7 +164,7 @@ package enum AgentAccess {
 /// log is started for the registered accounts (11) and the pending control requests are applied; then the listener's
 /// connections are served, each account's change source relayed to the event hub and the operation follow-ups, and
 /// every `agentAccessChanged` re-reads the grants, records approval events, applies control requests, withdraws steps
-/// the new grants refuse, refollows the granted accounts' demand and attention notices and tells listening clients
+/// the new grants refuse, refollows the granted accounts' demand, attention and send notices and tells listening clients
 /// their listing changed. An
 /// `accountsChanged` re-signs the request rows for the accounts registered now.
 ///
@@ -192,6 +193,8 @@ package actor AgentAccessService {
     private let demand: AccessDemand
     /// The attention notices of operations that wait for the user.
     private let attention: AttentionNotices
+    /// The notices of the messages approved clients sent.
+    private let sent: SentNotices
     /// The request rows.
     private let requests: AgentStoreRequests
     /// The coalescer of the activity pane's `agentStatusChanged`.
@@ -202,7 +205,8 @@ package actor AgentAccessService {
     /// A service of its parts; only `AgentAccess.compose` builds one.
     fileprivate init(
         parts: AgentAccessParts, catalog: AccessCatalog, server: AccessServer, grants: AgentAccessGrants, bounds: ConnectionBounds,
-        transfers: BridgeTransferDirectory, relays: AccountChangeRelays, demand: AccessDemand, attention: AttentionNotices, requests: AgentStoreRequests,
+        transfers: BridgeTransferDirectory, relays: AccountChangeRelays, demand: AccessDemand, attention: AttentionNotices, sent: SentNotices,
+        requests: AgentStoreRequests,
         approvals: ApprovalEventRecorder, signal: ActivitySignal, keys: ProcessAccessKeys
     ) {
         self.parts = parts
@@ -215,6 +219,7 @@ package actor AgentAccessService {
         self.relays = relays
         self.demand = demand
         self.attention = attention
+        self.sent = sent
         self.requests = requests
         self.signal = signal
         self.keys = keys
@@ -242,6 +247,7 @@ package actor AgentAccessService {
         }
         await demand.stop()
         await attention.stop()
+        await sent.stop()
         await signal.stop()
     }
 
@@ -304,6 +310,7 @@ package actor AgentAccessService {
         }
         await demand.follow(granted)
         await attention.follow(granted)
+        await sent.follow(granted)
     }
 
     /// An account was added or removed (4.3, 11).
