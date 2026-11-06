@@ -310,19 +310,17 @@ class CallPeer:
         }
 
     async def cmd_expect_video_frames(self, args):
-        """Waits until the current call received ``count`` frames whose counter reads."""
+        """Answers once the current call received ``count`` frames whose counter reads, or fails when the call ends first.
+
+        There is no deadline: the answer is the event the test waits for, and a wait that never ends is a hang the
+        test run's guard reports (docs/TESTING.md section 2).
+        """
         call = self._current(args)
         count = int(args.get("count", 10))
-        timeout = args.get("timeout_ms", 20000) / 1000
         if len(call.video_counters) < count:
             waiter = asyncio.get_running_loop().create_future()
             call.frame_waiters.append((count, waiter))
-            try:
-                await asyncio.wait_for(waiter, timeout)
-            except asyncio.TimeoutError:
-                raise PeerError(
-                    "timeout", f"{len(call.video_counters)} readable of {call.video_frames} frames, wanted {count}"
-                ) from None
+            await waiter
         return {
             "frames": call.video_frames,
             "counters": call.video_counters[:count],

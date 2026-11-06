@@ -258,6 +258,26 @@ struct RunnerAdmissionTests {
         #expect(try fixture.standIns.lines(of: fixture.standIns.swiftLog).isEmpty)
     }
 
+    /// A changed file declaring a report suite (`*ReportTests`, run only by `scripts/test.sh report`) is listed as not run
+    /// with that reason and runs nothing, so its skips in every pass are never refused: the run passes without building.
+    @Test func reportSuiteIsListedAsNotRunAndBuildsNothing() async throws {
+        // Arrange
+        let fixture = try await AdmissionFixture.make(change: .reportSuite)
+
+        // Act
+        let plan = try await fixture.plan()
+        let run = try await fixture.runner(["admit"], environment: fixture.standIns.environment)
+
+        // Assert
+        #expect(plan.runs.isEmpty)
+        #expect(plan.tests.isEmpty)
+        #expect(plan.refused.isEmpty)
+        #expect(plan.notRun.map(\.what) == ["RecorderBetaTests.SetupReportTests (Tests/RecorderBetaTests/SetupReportTests.swift)"])
+        #expect(plan.notRun.allSatisfy { $0.reason.hasPrefix("report suite: runs only under scripts/test.sh report") })
+        #expect(run.status == 0, "\(run.standardError)")
+        #expect(try fixture.standIns.lines(of: fixture.standIns.swiftLog).isEmpty)
+    }
+
     /// A change without test files or test-support modules has nothing to admit: the run passes without building.
     @Test func changeWithoutTestsAdmitsNothingAndBuildsNothing() async throws {
         // Arrange
@@ -737,6 +757,8 @@ enum AdmissionChange {
     case changedTest
     /// A file declaring `ThroughputBudgetTests`.
     case budgetSuite
+    /// A file declaring `SetupReportTests`, a report suite.
+    case reportSuite
     /// A helper file of RecorderBetaTests without tests.
     case helperOnly
     /// The base declares `same()`; the change adds `added()` to its suite and a file-scope `loose()`, edits the helper,
@@ -826,6 +848,8 @@ struct AdmissionFixture {
             ["Tests/RecorderBetaTests/BetaTests.swift": betaFile().replacingOccurrences(of: "2 * 2 == 4", with: "3 * 3 == 9")]
         case .budgetSuite:
             ["Tests/RecorderBetaTests/ThroughputBudgetTests.swift": "struct ThroughputBudgetTests {\n    @Test func fast() {}\n}\n"]
+        case .reportSuite:
+            ["Tests/RecorderBetaTests/SetupReportTests.swift": "struct SetupReportTests {\n    @Test func setupReport() {}\n}\n"]
         case .helperOnly:
             ["Tests/RecorderBetaTests/Support.swift": "enum Support { static let changed = 1 }\n"]
         case .mixed:

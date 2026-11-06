@@ -439,10 +439,10 @@ FabricSystemTests.AppGuiBudgetTests/appRoomSwitchWarmIsWithinBudget | stopwatch-
 FabricSystemTests.AppGuiBudgetTests/appScroll10kIsWithinBudget | stopwatch-budget | 04c01a07 | reported-by FabricSystemTests.AppGuiReportTests/appScroll10kReport
 FabricSystemTests.AppGuiBudgetTests/appSendEchoIsWithinBudget | stopwatch-budget | 04c01a07 | reported-by FabricSystemTests.AppGuiReportTests/appSendEchoReport
 FabricSystemTests.AppGuiBudgetTests/appTypingIsWithinBudget | stopwatch-budget | 04c01a07 | reported-by FabricSystemTests.AppGuiReportTests/appTypingReport
-FabricSystemTests.CallSystemTests/endedOrExpiredCallsNeverRing | wall-clock-wait | e15803ce | pending S-CALLS
-FabricSystemTests.CallSystemTests/incomingCallRingsBeforeQueuedMessagesDespiteDelayedKey | wall-clock-wait | e15803ce | pending S-CALLS
-FabricSystemTests.CallSystemTests/lateKeyRingReplacesTheInvitePlaceholderAndEndsFromReceipt | wall-clock-wait | e15803ce | pending S-CALLS
-FabricSystemTests.CallSystemTests/ringStopsWhenAnsweredElsewhereCancelledOrExpired | wall-clock-wait | e15803ce | pending S-CALLS
+FabricSystemTests.CallSystemTests/endedOrExpiredCallsNeverRing | wall-clock-wait | e15803ce | replaced-by FabricIntegrationTests.RingMatrixTests/endedOrExpiredInvitesAddNoRing, FabricSystemTests.CallSystemTests/invitesThatEndedOrExpiredWithNoOwnerRunningAddNoRing
+FabricSystemTests.CallSystemTests/incomingCallRingsBeforeQueuedMessagesDespiteDelayedKey | wall-clock-wait | e15803ce | replaced-by FabricNotifyTests.RingLedgerTests/keyInsideTheGraceRingsBeforeTheBatchsMessages, FabricIntegrationTests.ReconcilerOrderTests/pendingRingIsAddedBeforeEarlierPendingMessages
+FabricSystemTests.CallSystemTests/lateKeyRingReplacesTheInvitePlaceholderAndEndsFromReceipt | wall-clock-wait | e15803ce | replaced-by FabricNotifyTests.RingLedgerTests/keyAfterTheGraceRingsForTheLifetimeLeftSinceTheInvitesReceipt
+FabricSystemTests.CallSystemTests/ringStopsWhenAnsweredElsewhereCancelledOrExpired | wall-clock-wait | e15803ce | replaced-by FabricIntegrationTests.RingMatrixTests/ringEndsExactlyOnAnswerCancelOrLifetime, FabricSystemTests.CallSystemTests/ringEndsAtOnceOnAnAnswerElsewhereOrAHangup, FabricSystemTests.CallSystemTests/skewedLiveRingEndsAtItsLifetimeLessItsBoundedAge
 FabricSystemTests.CatchUpSystemTests/acquisitionAfterUnobservedNightClassifiesByAge | wall-clock-wait | e15803ce | pending S-CATCHUP
 FabricSystemTests.CatchUpSystemTests/agentOnlyDeepGapMentionIsNotified | wall-clock-wait | 1fb1abcb | pending S-CATCHUP
 FabricSystemTests.CatchUpSystemTests/agentOnlyOvernightGapMentionIsNotifiedWithoutTheApp | wall-clock-wait | 1fb1abcb | pending S-CATCHUP
