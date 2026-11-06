@@ -22,7 +22,8 @@ struct SegmentedJoinHandoverSystemTests {
     /// state part, and however the account changes hands there, the successor owns at exactly the next generation and
     /// holds every joined member of the room (the crowd, Bob and Alice) from the join's batch alone: Alice's device
     /// never read the room outside `/sync` (a part lost at the cut would leave a gap that a repair fills from the
-    /// room's `/state`), and never had two `/sync`s in flight.
+    /// room's `/state`), and never had two `/sync`s in flight. The join is applied before its batch arrives
+    /// (`join(_:through:of:)`), so no read of the room is one the scheduler chose.
     @Test(arguments: HandoverKind.allCases)
     func handoverAfterAStatePartOfAJoinLeavesTheSuccessorHoldingEveryMember(kind: HandoverKind) async throws {
         try await HostPair.with(named: "state-part-\(kind.rawValue)") { pair in
@@ -34,21 +35,35 @@ struct SegmentedJoinHandoverSystemTests {
 
             // Act
             let cut = try await pair.cut(owner, at: Self.statePart, by: kind) {
-                try await joinOwner.command(
-                    "submit", ["account": .string(pair.alice.key.rawValue), "membership": ["room": .string(room.rawValue), "action": "join"]])
+                try await Self.join(room, through: joinOwner, of: pair)
             }
             let reading = try await cut.successor.host.probe("room", account: pair.alice.key, room: room)
             let joined = try reading.decode(Int64.self, at: "joined")
-            let roomReads = pair.rig.server.count(
-                matching: RequestPattern(.get, pathPrefix: "/_matrix/client/v3/rooms/\(RigPath.segment(room.rawValue))/", caller: pair.aliceCaller))
+            let roomReads = pair.rig.server.exchanges(
+                matching: RequestPattern(.get, pathPrefix: "/_matrix/client/v3/rooms/\(RigPath.segment(room.rawValue))/", caller: pair.aliceCaller)
+            ).map(\.request.path)
 
             // Assert
             #expect(cut.boundary.point.name == Self.statePart)
             #expect(cut.successor.generation == owner.generation + 1)
             #expect(joined == Int64(Self.crowd + 2))
-            #expect(roomReads == 0)
+            #expect(roomReads.isEmpty)
             #expect(pair.peakSyncsInFlight == 1)
         }
+    }
+
+    /// Submits Alice's join of `room` to `owner` and has it applied locally before her `/sync` carries it: her
+    /// `/sync`s are held while the command's `/join` is answered and its local apply commits (the rig settled, the
+    /// parked long poll being a wait only the server ends), then let go, so the join's batch, cut at its first state
+    /// part, arrives at a room already stored as joined. Unordered, a batch that won the race would find the room still
+    /// stored as `invite` with no own member event in its room unit and read Alice's membership back first (DC 9.1,
+    /// `SyncEngine.readBackMemberships`), a read of the room that only the scheduler decided.
+    static func join(_ room: RoomId, through owner: RigHost, of pair: HostPair) async throws {
+        pair.rig.model.holdSyncs(of: pair.alice.user)
+        try await owner.command(
+            "submit", ["account": .string(pair.alice.key.rawValue), "membership": ["room": .string(room.rawValue), "action": "join"]])
+        try await pair.rig.time.settle()
+        pair.rig.model.releaseSyncs(of: pair.alice.user)
     }
 
     /// The crash point after a state part of a batch commits.
