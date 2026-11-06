@@ -90,8 +90,9 @@ struct FakeServerModelInteropTests {
     }
 
     /// A room created with `is_direct: true` writes the invitee's `m.room.member` invite with `is_direct: true`, which is
-    /// how the invited client learns the room is a direct chat (CS API `POST /createRoom`); a room created without it
-    /// writes the invite without the key. The inviter's state read and the invitee's stripped invite state agree.
+    /// how the invited client learns the room is a direct chat (CS API `POST /createRoom`); a room created without it, and
+    /// an invite sent later through `/invite` (as tuwunel's room upgrade leaves a successor's invites, EI T6), write the
+    /// invite without the key. The inviter's state read and the invitee's stripped invite state agree.
     @Test func aDirectChatsInviteCarriesIsDirectAndAnotherRoomsInviteDoesNot() async throws {
         // Arrange
         let tuwunel = try await TuwunelRuleServer.make(guests: false)
@@ -104,6 +105,7 @@ struct FakeServerModelInteropTests {
         let expected = [
             "direct: inviter reads invite with is_direct true, invitee's invite state is_direct true",
             "not direct: inviter reads invite with is_direct none, invitee's invite state is_direct none",
+            "invited later: inviter reads invite with is_direct none, invitee's invite state is_direct none",
         ]
         #expect(model == expected)
         #expect(real == expected)
@@ -869,17 +871,20 @@ struct FakeServerModelInteropTests {
         return facts
     }
 
-    /// Alice creates a room inviting Bob with `is_direct: true` and another without it; reads Bob's invite in each as
-    /// Alice reads the room's state and as Bob's `/sync` shows its stripped invite state.
+    /// Alice creates a room inviting Bob with `is_direct: true`, another inviting him without it, and a third she invites
+    /// him to afterwards through `/invite`; reads Bob's invite in each as Alice reads the room's state and as Bob's
+    /// `/sync` shows its stripped invite state.
     static func directInviteFacts(on server: some RuleServer) async throws -> [String] {
         let alice = try await server.user("alice")
         let bob = try await server.user("bob")
         let since = try await server.since(bob)
         let direct = try await server.createRoom(alice, ["is_direct": true, "invite": [.string(bob.userId)]])
         let plain = try await server.createRoom(alice, ["invite": [.string(bob.userId)]])
+        let later = try await server.createRoom(alice)
+        _ = try await server.call(.post, "rooms/\(RulePath.segment(later))/invite", body: ["user_id": .string(bob.userId)], as: alice)
         let invited = try await server.sync(bob, since: since)
         var facts: [String] = []
-        for (label, room) in [("direct", direct), ("not direct", plain)] {
+        for (label, room) in [("direct", direct), ("not direct", plain), ("invited later", later)] {
             let read = try await server.call(.get, "rooms/\(RulePath.segment(room))/state/m.room.member/\(RulePath.segment(bob.userId))", as: alice).json
             let stripped = invited.json.field("rooms")?.field("invite")?.field(room)?.field("invite_state")?.field("events")?.arrayElements ?? []
             let own = stripped.first { $0.field("type")?.textValue == "m.room.member" && $0.field("state_key")?.textValue == bob.userId }
