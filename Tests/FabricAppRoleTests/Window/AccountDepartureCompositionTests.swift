@@ -22,7 +22,8 @@ struct AccountDepartureCompositionTests {
     /// answered the only request), so the departure enters nothing and says the session ended elsewhere.
     ///
     /// The departure runs as a tracked task of the scene and its sheet parks at the sheet's wait, so a sheet never asked
-    /// fails the wait for it once the scene is at rest.
+    /// fails the wait for it once the scene is at rest. The user types the password only once the scene rests after the
+    /// removal, when the departure has read it and cancelled the run waiting on the sheet.
     @Test func deviceRemovedWhileDeactivationWaitsForThePasswordEntersNothing() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
@@ -42,6 +43,7 @@ struct AccountDepartureCompositionTests {
 
         // Act
         _ = try await scene.settled(throwing: { try await AccountRetirement(registry: parts.registry).retire(parts.account, reason: .deviceRevoked(.hardLogout)) })
+        let rested = await scene.rest()
         sheet.answer()
         let ended = await scene.result(of: deactivation)
         let stage = try await parts.stage()
@@ -49,6 +51,7 @@ struct AccountDepartureCompositionTests {
         await open.close()
 
         // Assert
+        #expect(rested == .resting)
         #expect(ended == .sessionEndedElsewhere(.retired(.deviceRevoked(.hardLogout))))
         #expect(stage == .retired(.deviceRevoked(.hardLogout)))
         #expect(deactivations == 1)
@@ -59,8 +62,9 @@ struct AccountDepartureCompositionTests {
     /// departure enters nothing and says the session ended elsewhere.
     ///
     /// Both operations run as tracked tasks of the scene and the head's sheet parks at the sheet's wait, so each wait
-    /// here ends when its condition holds or fails once the scene is at rest, whichever task the scheduler runs first;
-    /// the head's run ends once its sheet is answered.
+    /// here ends when its condition holds or fails once the scene is at rest, whichever task the scheduler runs first.
+    /// Once the departure ended, the head's run is cancelled and its sheet answered, so it ends as a run whose user left
+    /// it, reading the store, rather than writing an answer to an owner the retirement may already have stopped.
     @Test func deviceRemovedWhileSignOutEverywhereIsQueuedEntersNothing() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
@@ -90,6 +94,7 @@ struct AccountDepartureCompositionTests {
         // Act
         _ = try await scene.settled(throwing: { try await AccountRetirement(registry: parts.registry).retire(parts.account, reason: .deviceRevoked(.hardLogout)) })
         let ended = await scene.result(of: signOut)
+        headRun.cancel()
         head.answer()
         _ = await scene.result(of: headRun)
         let stage = try await parts.stage()
