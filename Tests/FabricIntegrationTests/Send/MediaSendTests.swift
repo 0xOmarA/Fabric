@@ -23,9 +23,10 @@ struct MediaSendTests {
     /// C33: a photo, then a text; the photo's upload is held by the proxy and the process killed while it is in
     /// flight; after the restart the photo lands exactly once, before the text, and the server serves its bytes.
     ///
-    /// The proxy runs on its virtual clock, so the upload's 5 s delay never elapses: the test waits for the proxy to
-    /// hold one more sleeper than it held before the submit (the first owner runs without sync, so no new long poll
-    /// sleeps there; the join sync's abandoned long poll may still), checks that it is the upload's 5 s, and kills.
+    /// The proxy swallows the first upload without forwarding it (a black hole, so its bytes never reach the server),
+    /// and the owner is killed once the proxy counts it swallowed: a count only that request moves, whatever the join
+    /// sync's abandoned long poll does. Both owners run without sync, so a wait for a phase fails at once when the work
+    /// goes idle first; the proxy runs on its virtual clock, so no long poll of the join sync ends on this Mac's time.
     @Test
     func throttledUploadKilledHalfwayLandsOnceBeforeFollowingText() async throws {
         try await EngineFixture.with(proxyClock: .virtual) { fixture in
@@ -40,19 +41,17 @@ struct MediaSendTests {
             let photoSend = try MediaCases.send(staged, msgtype: "m.image", name: "photo.png", in: room)
             let text = try SendRoomEventCommand.text("after the photo", in: room)
             _ = try await fixture.net.proxy.addRule(
-                ProxyMatch(method: .put, path: "^/_matrix/media/v3/upload/"), .delay(.seconds(5), at: .request), times: 1)
-
-            let sleepersBefore = try await fixture.net.proxy.pending().waitingMilliseconds
+                ProxyMatch(method: .put, path: "^/_matrix/media/v3/upload/"), .blackHole, times: 1)
 
             // Act
-            let delayed = try await first.running(sync: .off) { _ in
+            let swallowed = try await first.running(sync: .off) { _ in
                 try await first.submit(photoSend)
                 try await first.submit(text)
-                return try await fixture.net.proxy.awaitPending(.waiting, .atLeast(sleepersBefore.count + 1))
+                return try await fixture.net.proxy.awaitPending(.blackHoles, .atLeast(1))
             }
             await first.release()
             let second = try await SendOwner.acquire(fixture, setup: setup)
-            try await second.running { _ in
+            try await second.running(sync: .off) { _ in
                 try await second.waitForPhase(text.transaction, "the text is recorded") { isSent($0) || $0 == nil }
             }
             await second.release()
@@ -60,7 +59,7 @@ struct MediaSendTests {
             let served = try await fixture.download(try MxcUri(Self.string("url", of: history.first?.content) ?? ""))
 
             // Assert
-            #expect(delayed.waitingMilliseconds.sorted() == (sleepersBefore + [5_000]).sorted())
+            #expect(swallowed.blackHoles == 1)
             #expect(history.map(\.body) == ["photo.png", "after the photo"])
             #expect(history.map(\.transaction) == [photoSend.transaction.rawValue, text.transaction.rawValue])
             #expect(served == photo)
@@ -70,7 +69,8 @@ struct MediaSendTests {
     /// C91 (scaled: 2 MB, one dropped response, a kill during the upload): an encrypted video is killed while its
     /// upload's response is lost; the next owner repeats the upload to the same media ID (the server keeps the first
     /// copy) and sends the event exactly once; nio decrypts the event and the file. The proxy forwards the first upload
-    /// and holds its answer, and the owner is killed once the hold is there: the upload went up exactly twice.
+    /// and holds its answer, and the owner is killed once the hold is there: the upload went up exactly twice. The next
+    /// owner runs without sync, so its wait for the send fails at once when the work goes idle first.
     @Test
     func killDuringEncryptedVideoUploadSendsExactlyOnce() async throws {
         try await EngineFixture.with { fixture in
@@ -94,7 +94,7 @@ struct MediaSendTests {
             }
             await first.release()
             let second = try await SendOwner.acquire(fixture, setup: setup)
-            try await second.running { _ in
+            try await second.running(sync: .off) { _ in
                 try await second.waitForPhase(send.transaction, "the video is recorded") { isSent($0) || $0 == nil }
             }
             await second.release()

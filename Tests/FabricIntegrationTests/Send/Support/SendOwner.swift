@@ -57,12 +57,22 @@ struct SendOwner: Sendable {
     let staging: URL
 
     /// Acquires ownership as the app and builds the owner, writing the identity binding and Alice's Olm account
-    /// the first time.
+    /// the first time, and has its homeserver clock observe the server's time (`observeServerTime()`).
     static func acquire(_ fixture: EngineFixture, setup: SendSetup) async throws -> SendOwner {
         let lease = try await FileLeaseAcquirer(modules: fixture.modules).acquire(fixture.store, as: .app, wait: .immediate)
         let owner = try await make(fixture: fixture, lease: lease, setup: setup)
         try await owner.prepareIdentity()
+        try await owner.observeServerTime()
         return owner
+    }
+
+    /// Reads the server's versions through `sender`, so the owner's homeserver clock holds the answer's `Date` before
+    /// any engine runs, as the account runtime's sender has once its first answers came back. A fresh clock knows
+    /// nothing, and an encrypted send waits for the homeserver's time (`homeserverTimeUnknown`) until a commit or a
+    /// 1 s recheck on the fixture's clocks, which the tests never move; a restarted owner whose sync is off or brings
+    /// no news would wait for good.
+    func observeServerTime() async throws {
+        _ = try await sender.read(GetVersions(), scope: own.scope, options: ReadOptions(base: SendOptions(trace: TraceID.random())))
     }
 
     /// Builds the owner's parts over `lease`.

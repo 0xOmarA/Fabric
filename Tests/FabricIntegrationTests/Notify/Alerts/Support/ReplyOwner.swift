@@ -22,7 +22,8 @@ import Foundation
 /// `Date` headers (`ServerDateSender`), never from this Mac's clock.
 enum ReplyOwner {
     /// Acquires `fixture`'s store as the app and builds the owner; the first acquisition writes the identity binding
-    /// and Alice's Olm account.
+    /// and Alice's Olm account, and the owner's homeserver clock observes the server's time
+    /// (`SendOwner.observeServerTime()`).
     static func acquire(_ fixture: EngineFixture, setup: SendSetup) async throws -> SendOwner {
         let lease = try await FileLeaseAcquirer(modules: fixture.modules).acquire(fixture.store, as: .app, wait: .immediate)
         let owner = try await make(fixture: fixture, lease: lease, setup: setup)
@@ -35,6 +36,7 @@ enum ReplyOwner {
             try txn.execute(TestBinding.insert, NoBindings(), effect: .bookkeeping)
             _ = try KeyMaintenance(creator: creator).createAccount(for: own, in: &txn)
         }
+        try await owner.observeServerTime()
         return owner
     }
 
