@@ -40,6 +40,8 @@ extension ToolError {
             "No person by that ID was found."
         case .personBlocked:
             "The user ignores this person in Fabric, so Fabric won't contact them for this client."
+        case .encryptedConversationsExcluded:
+            "This app isn't allowed encrypted conversations, and the chat with this person would be one. Ask the user to allow encrypted conversations in Fabric > Settings > Agents."
         case .noPendingInvite:
             "The account has no pending invitation to this conversation."
         case .operationNotFound:
@@ -189,7 +191,7 @@ extension ToolError {
         case .accountUnavailable, .waitingForOwner, .serverUnreachable, .factsUnknown:
             .unavailable
         case .scopeInsufficient, .notSupported, .needsFullAccount, .notPermittedInConversation, .notInConversation, .serverRefused,
-            .personBlocked, .notCancellable, .confirmationRequired, .confirmationDeclined, .fileNotAllowed, .fileUnreadable, .fileNotPrepared:
+            .personBlocked, .encryptedConversationsExcluded, .notCancellable, .confirmationRequired, .confirmationDeclined, .fileNotAllowed, .fileUnreadable, .fileNotPrepared:
             .refused
         case .resultTooLarge, .tooLarge:
             .tooLarge
