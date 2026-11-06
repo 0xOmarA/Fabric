@@ -110,17 +110,14 @@ enum LargeCatchUpRooms {
     /// Mutes `room` for the account, as another client of the user does: an override rule matching the room with no
     /// actions, in `m.push_rules` written at the server (the spec's defaults fill every other rule).
     static func mute(_ room: RoomId, in catchUp: CatchUpRig) async throws {
+        try await mute([room], in: catchUp)
+    }
+
+    /// Writes the account's `m.push_rules` at the server with `overrides` as its only server rules, as another client
+    /// of the user does; Fabric fills the spec's predefined rules in and learns the write from its next `/sync`.
+    static func writeRules(_ overrides: [JSONValue], in catchUp: CatchUpRig) async throws {
         let user = catchUp.account.user
-        let rules: JSONValue = [
-            "global": [
-                "override": [
-                    [
-                        "rule_id": .string(room.rawValue), "default": false, "enabled": true, "actions": [],
-                        "conditions": [["kind": "event_match", "key": "room_id", "pattern": .string(room.rawValue)]],
-                    ]
-                ]
-            ]
-        ]
+        let rules: JSONValue = ["global": ["override": .array(overrides)]]
         let request = ServerRequest(
             .put, "/_matrix/client/v3/user/\(RigPath.segment(user.userId.rawValue))/account_data/m.push_rules", body: .bytes(rules.encoded()),
             caller: .bearer(user.accessToken))

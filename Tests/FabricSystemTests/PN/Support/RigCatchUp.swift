@@ -44,13 +44,30 @@ struct CatchUpRig: Sendable {
     /// `count` unencrypted group rooms bob made, which the account (through its other device) and carol joined;
     /// returns once the rig settled with the owner holding every join.
     func groupRooms(_ count: Int) async throws -> [RoomId] {
+        try await rooms(count, inviting: [account.user.userId, carol.userId]) { room in
+            try await carol.join(room)
+        }
+    }
+
+    /// `count` unencrypted rooms of bob and the account only (two members, which a catch-up ranks first), joined
+    /// through the account's other device; returns once the rig settled.
+    func pairRooms(_ count: Int) async throws -> [RoomId] {
+        try await rooms(count, inviting: [account.user.userId]) { _ in }
+    }
+
+    /// `count` unencrypted rooms bob made inviting `invitees`, which the account's other device joined and `complete`
+    /// finished; the account's `/sync`s are held meanwhile, so its owner receives every room in one response instead
+    /// of one per write. Returns once the rig settled.
+    private func rooms(_ count: Int, inviting invitees: [UserId], complete: (RoomId) async throws -> Void) async throws -> [RoomId] {
+        rig.model.holdSyncs(of: account.user)
         var rooms: [RoomId] = []
         for _ in 0..<count {
-            let room = try await bob.createRoom(inviting: [account.user.userId, carol.userId], encrypted: false)
+            let room = try await bob.createRoom(inviting: invitees, encrypted: false)
             try await otherDevice.join(room)
-            try await carol.join(room)
+            try await complete(room)
             rooms.append(room)
         }
+        rig.model.releaseSyncs(of: account.user)
         try await rig.time.settle()
         return rooms
     }
