@@ -18,16 +18,6 @@ Tests/FabricAppRoleTests/Window/SignInCompositionTests.swift:SignInCompositionTe
 Tests/FabricAppRoleTests/Window/SlashCommandsCompositionTests.swift:SlashCommandsCompositionTests  # U-APP-WINDOW: per-test time limit; the watchdog is the hang guard
 Tests/FabricAppRoleTests/Window/SupportContactsCompositionTests.swift:SupportContactsCompositionTests  # U-APP-WINDOW: per-test time limit; the watchdog is the hang guard
 Tests/FabricAppRoleTests/Window/ThreadListCompositionTests.swift:ThreadListCompositionTests  # U-APP-WINDOW: per-test time limit; the watchdog is the hang guard
-Tests/FabricIntegrationTests/Directory/AliasAndDirectoryTests.swift:directoryBehavesAgainstTuwunel  # I-QUIRKS: per-test time limit; the watchdog is the hang guard
-Tests/FabricIntegrationTests/Directory/AliasAndDirectoryTests.swift:listPublicRoomsBehavesAgainstTuwunel  # I-QUIRKS: per-test time limit; the watchdog is the hang guard
-Tests/FabricIntegrationTests/Directory/AliasJoinIntegrationTests.swift:aliasJoinNoDuplicateAndJoin504StillJoins  # I-QUIRKS: per-test time limit; the watchdog is the hang guard
-Tests/FabricIntegrationTests/Directory/DirectoryJoinRuleIntegrationTests.swift:DirectoryJoinRuleIntegrationTests  # I-QUIRKS: per-test time limit; the watchdog is the hang guard
-Tests/FabricIntegrationTests/Directory/SettingsIntegrationTests.swift:invitePermissionBehavesAgainstTuwunel  # I-QUIRKS: per-test time limit; the watchdog is the hang guard
-Tests/FabricIntegrationTests/Directory/SettingsIntegrationTests.swift:settingsRoundTripThroughTuwunelSyncAndReaders  # I-QUIRKS: per-test time limit; the watchdog is the hang guard
-Tests/FabricIntegrationTests/Directory/TypedEndpointIntegrationTests.swift:typedOnlyEndpointsAreRefusedAsTypedErrors  # I-QUIRKS: per-test time limit; the watchdog is the hang guard
-Tests/FabricIntegrationTests/Directory/UpgradeIntegrationTests.swift:roomUpgradesBehaveAgainstTuwunel  # I-QUIRKS: per-test time limit; the watchdog is the hang guard
-Tests/FabricIntegrationTests/Directory/UpgradeIntegrationTests.swift:tombstoneLoopKeepsSyncing  # I-QUIRKS: per-test time limit; the watchdog is the hang guard
-Tests/FabricIntegrationTests/Directory/UpgradeIntegrationTests.swift:upgradeShowsOneEntryCarriesTagsAndRules  # I-QUIRKS: per-test time limit; the watchdog is the hang guard
 Tests/FabricIntegrationTests/E2EECore/ChannelRepairIntegrationTests.swift:deletedOlmSessionTriggersDummyAndReshare  # I-QUIRKS: per-test time limit; the watchdog is the hang guard
 Tests/FabricIntegrationTests/E2EECore/DeviceTrackingIntegrationTests.swift:failingRemoteUserQueriedBoundedTimesWhenIdle  # I-QUIRKS: per-test time limit; the watchdog is the hang guard
 Tests/FabricIntegrationTests/E2EECore/DeviceTrackingIntegrationTests.swift:ownNewDeviceIsQueriedWithoutAnyEncryptedRoom  # I-QUIRKS: per-test time limit; the watchdog is the hang guard

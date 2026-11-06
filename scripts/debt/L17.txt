@@ -13,15 +13,6 @@ Tests/FabricDesignTests/Support/DesignScene.swift:clock-now#3  # U-UI-GALLERY: r
 Tests/FabricDesignTests/Support/DesignScene.swift:clock-now#4  # U-UI-GALLERY: real clock read
 Tests/FabricDesignTests/Support/DesignScene.swift:system-time#1  # U-UI-GALLERY: TimeSource.system
 Tests/FabricDesignTests/Support/DesignScene.swift:task-sleep#1  # U-UI-GALLERY: Task.sleep
-Tests/FabricIntegrationTests/Directory/Support/AdminOwner.swift:clock-now#1  # I-QUIRKS: real clock read
-Tests/FabricIntegrationTests/Directory/Support/AdminOwner.swift:system-time#1  # I-QUIRKS: TimeSource.system
-Tests/FabricIntegrationTests/Directory/Support/AdminOwner.swift:system-time#2  # I-QUIRKS: TimeSource.system
-Tests/FabricIntegrationTests/Directory/Support/AdminOwner.swift:system-time#3  # I-QUIRKS: TimeSource.system
-Tests/FabricIntegrationTests/Directory/Support/AdminOwner.swift:system-time#4  # I-QUIRKS: TimeSource.system
-Tests/FabricIntegrationTests/Directory/Support/AdminOwner.swift:system-time#5  # I-QUIRKS: TimeSource.system
-Tests/FabricIntegrationTests/Directory/Support/AdminOwner.swift:system-time#6  # I-QUIRKS: TimeSource.system
-Tests/FabricIntegrationTests/Directory/Support/AdminOwner.swift:system-time#7  # I-QUIRKS: TimeSource.system
-Tests/FabricIntegrationTests/Directory/Support/AppSurfaceScenario.swift:system-time#1  # I-QUIRKS: TimeSource.system
 Tests/FabricIntegrationTests/E2EECore/ServerTimeIntegrationTests.swift:date#1  # I-QUIRKS: Date()
 Tests/FabricIntegrationTests/Guests/Support/GuestScenario.swift:system-time#1  # I-GUEST: TimeSource.system
 Tests/FabricIntegrationTests/Guests/Support/GuestScenario.swift:system-time#2  # I-GUEST: TimeSource.system

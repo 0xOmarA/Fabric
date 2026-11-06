@@ -11,6 +11,7 @@ import FabricTestDoubles
 import FabricTestHarness
 import FabricTestScratch
 import FabricTestStore
+import FabricTestTime
 import FabricUI
 import Foundation
 
@@ -19,8 +20,12 @@ import Foundation
 /// signed in through the production sign-in composition, the process's runtime owning it, and the account's
 /// `AccountSurface` opened as the window opens it, its relay running. A test reaches a window backend through the
 /// surface (`surface.forms`, `surface.links`), never by building it, so a backend that is built but not wired fails.
-/// Setting up waits on signals only (the sign-in model's observed state, the coordinator's ownership changes), never on
-/// a clock; the suite's time limit bounds a setup that never completes.
+///
+/// The process runs on one `ManualTimeSource` (`time`) that only the test moves, with no sync or retry jitter, and the
+/// proxy listener runs on its virtual clock, so no timer of the app or of the proxy fires on its own (docs/TESTING.md 2):
+/// a `/sync` long poll with no news stays open, and a test whose retry must fire advances `time` by the retry timer's
+/// backoff. Setting up waits on signals only (the sign-in model's observed state, the coordinator's ownership changes),
+/// never on a clock; the runner's watchdog is the hang guard of a setup that never completes.
 @MainActor
 final class AppSurfaceScenario {
     /// The server.
@@ -33,6 +38,8 @@ final class AppSurfaceScenario {
     let surface: AccountSurface
     /// The signed-in user.
     let user: TestAccount
+    /// The clocks of the process, which only the test moves.
+    let time: ManualTimeSource
     /// The runtime's run.
     private let running: Task<Void, Never>
     /// The relay's run.
@@ -55,7 +62,7 @@ final class AppSurfaceScenario {
         let server = try await ScenarioServer.open(configuration, use: use)
         let proxy: FaultProxy
         do {
-            proxy = try await server.proxy(clock: .real)
+            proxy = try await server.proxy(clock: .virtual)
         } catch {
             await server.close(retaining: .keep)
             throw error
@@ -87,13 +94,14 @@ final class AppSurfaceScenario {
         -> AppSurfaceScenario
     {
         let user = try await server.registerUser(prefix: prefix)
+        let time = ManualTimeSource()
         let system = AppSystem(
             paths: FabricPaths(root: try TestScratch.newFolder(named: "app-surface")), namespace: .testRun("a35-\(UUID().uuidString.prefix(8))"),
             keychain: MemoryKeychain(), transport: try wire.transport(serverName: server.serverName, proxy: proxy.url),
             presenter: RecordingPresenter(center: SharedNotificationCenter(), build: BuildStamp(bytes: [9, 2]), label: "app"),
             platformSignals: CountingSignals(), systemEvents: NoSystemEvents(), inputIdle: ScenarioInput(), host: LogoutHost(),
-            build: BuildStamp(bytes: [9, 2]), probe: NoHolderProbe(), registration: .skipped, migrations: .current, time: .system,
-            syncJitter: .random)
+            build: BuildStamp(bytes: [9, 2]), probe: NoHolderProbe(), registration: .skipped, migrations: .current, time: time.timeSource,
+            syncJitter: .none)
         let process = try await AppProcess.open(system)
         let changes = process.runtime.coordinator.stateChanges()
         let running = Task { await process.runtime.run() }
@@ -107,7 +115,8 @@ final class AppSurfaceScenario {
             }
             let relay = surface.relay
             let relaying = Task { await relay.run() }
-            return AppSurfaceScenario(server: server, proxy: proxy, process: process, surface: surface, user: user, running: running, relaying: relaying)
+            return AppSurfaceScenario(
+                server: server, proxy: proxy, process: process, surface: surface, user: user, time: time, running: running, relaying: relaying)
         } catch {
             await process.runtime.quit(.terminating)
             await running.value
@@ -116,8 +125,8 @@ final class AppSurfaceScenario {
     }
 
     /// Returns once `process`'s runtime owns `account`: at once when it does, otherwise at the ownership change of
-    /// `changes` (subscribed before the runtime started, so none is missed) that says so. Cancellation, the suite's time
-    /// limit running out, ends the wait with `CancellationError`.
+    /// `changes` (subscribed before the runtime started, so none is missed) that says so. Cancellation ends the wait with
+    /// `CancellationError`; a change that never comes is the runner's watchdog's to report.
     private static func untilOwned(_ account: AccountKey, by process: AppProcess, changes: TrackedStream<OwnershipChange>) async throws {
         guard await process.runtime.coordinator.runtime(of: account) == nil else {
             return
@@ -165,14 +174,15 @@ final class AppSurfaceScenario {
 
     /// A scenario of its parts.
     private init(
-        server: ScenarioServer, proxy: FaultProxy, process: AppProcess, surface: AccountSurface, user: TestAccount, running: Task<Void, Never>,
-        relaying: Task<Void, Never>
+        server: ScenarioServer, proxy: FaultProxy, process: AppProcess, surface: AccountSurface, user: TestAccount, time: ManualTimeSource,
+        running: Task<Void, Never>, relaying: Task<Void, Never>
     ) {
         self.server = server
         self.proxy = proxy
         self.process = process
         self.surface = surface
         self.user = user
+        self.time = time
         self.running = running
         self.relaying = relaying
     }

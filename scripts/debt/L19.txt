@@ -13,16 +13,6 @@ Tests/FabricAppRoleTests/Window/SettingsCompositionTests.swift:yield-loop#1  # U
 Tests/FabricDesignTests/Support/DesignScene.swift:eventually#1  # U-UI-GALLERY: eventually poll
 Tests/FabricDesignTests/Support/DesignScene.swift:eventually#2  # U-UI-GALLERY: eventually poll
 Tests/FabricDesignTests/Support/DesignSceneDoubles.swift:yield-loop#1  # U-UI-GALLERY: Task.yield loop
-Tests/FabricIntegrationTests/Directory/AliasJoinIntegrationTests.swift:eventually#1  # I-QUIRKS: eventually poll
-Tests/FabricIntegrationTests/Directory/SettingsIntegrationTests.swift:eventually#1  # I-QUIRKS: eventually poll
-Tests/FabricIntegrationTests/Directory/SettingsIntegrationTests.swift:eventually#2  # I-QUIRKS: eventually poll
-Tests/FabricIntegrationTests/Directory/Support/AdminOwner.swift:eventually#1  # I-QUIRKS: eventually poll
-Tests/FabricIntegrationTests/Directory/Support/AdminOwner.swift:eventually#2  # I-QUIRKS: eventually poll
-Tests/FabricIntegrationTests/Directory/Support/AdminOwner.swift:eventually-finds#1  # I-QUIRKS: eventuallyFinds poll
-Tests/FabricIntegrationTests/Directory/UpgradeIntegrationTests.swift:eventually#1  # I-QUIRKS: eventually poll
-Tests/FabricIntegrationTests/Directory/UpgradeIntegrationTests.swift:eventually#2  # I-QUIRKS: eventually poll
-Tests/FabricIntegrationTests/Directory/UpgradeIntegrationTests.swift:eventually#3  # I-QUIRKS: eventually poll
-Tests/FabricIntegrationTests/Directory/UpgradeIntegrationTests.swift:eventually#4  # I-QUIRKS: eventually poll
 Tests/FabricIntegrationTests/Guests/GuestRemovalIntegrationTests.swift:eventually-finds#1  # I-GUEST: eventuallyFinds poll
 Tests/FabricIntegrationTests/Guests/GuestRemovalIntegrationTests.swift:eventually-finds#2  # I-GUEST: eventuallyFinds poll
 Tests/FabricIntegrationTests/Guests/GuestTombstoneIntegrationTests.swift:eventually-finds#1  # I-GUEST: eventuallyFinds poll
