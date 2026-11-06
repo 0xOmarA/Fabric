@@ -1,11 +1,6 @@
 # Migration debt of lint L21 (run markers, time limits and environment gates; docs/TESTING.md section 3), seeded by run-17 L-RULES-MEASURE
 # from the findings on develop. One `path:symbol  # OWNER: why` per line; the owning package converts or deletes
 # the code and deletes the entry. `scripts/lint.sh --gate` refuses an entry develop does not have.
-Tests/FabricIntegrationTests/AccountLifecycle/AccountDepartureIntegrationTests.swift:deactivationThroughUiaEntersTheLogoutJournal  # I-QUIRKS: per-test time limit; the watchdog is the hang guard
-Tests/FabricIntegrationTests/AccountLifecycle/AccountDepartureIntegrationTests.swift:signOutEverywhereRefusesEveryTokenAndEntersTheLogoutJournal  # I-QUIRKS: per-test time limit; the watchdog is the hang guard
-Tests/FabricIntegrationTests/AccountLifecycle/DeviceBootstrapIntegrationTests.swift:firstKeysUpload500ThenKilledStillUploads  # I-QUIRKS: per-test time limit; the watchdog is the hang guard
-Tests/FabricIntegrationTests/AccountLifecycle/LogoutJournalIntegrationTests.swift:killAtEachLogoutStepCompletesWipe  # I-QUIRKS: per-test time limit; the watchdog is the hang guard
-Tests/FabricIntegrationTests/AccountLifecycle/LogoutJournalIntegrationTests.swift:logoutWithoutNetworkWipesLocallyThenLogsOutServer  # I-QUIRKS: per-test time limit; the watchdog is the hang guard
 Tests/FabricIntegrationTests/E2EECore/ChannelRepairIntegrationTests.swift:deletedOlmSessionTriggersDummyAndReshare  # I-QUIRKS: per-test time limit; the watchdog is the hang guard
 Tests/FabricIntegrationTests/E2EECore/DeviceTrackingIntegrationTests.swift:failingRemoteUserQueriedBoundedTimesWhenIdle  # I-QUIRKS: per-test time limit; the watchdog is the hang guard
 Tests/FabricIntegrationTests/E2EECore/DeviceTrackingIntegrationTests.swift:ownNewDeviceIsQueriedWithoutAnyEncryptedRoom  # I-QUIRKS: per-test time limit; the watchdog is the hang guard
