@@ -20,7 +20,9 @@ struct RateLimitIntegrationTests {
     /// only them) for 20 s; after the pauses nothing is sent for 10 idle minutes (weaker scope: no sync engine
     /// runs here, so the idle check shows that pauses leave no retry loop behind; the long-poll part is DC's
     /// and W13.1's). The paused calls are tracked roots of the coordinator's activity, so `idle()` returns once each
-    /// was answered or parked on its pause, and each pause is found by its root's label at its exact deadline.
+    /// was answered or parked on its pause, and each pause is found by its root's label at its exact deadline. The
+    /// creation the pause held is answered by the proxy: tuwunel's bucket refills on its own real clock, which the test
+    /// does not move, so whether tuwunel would grant it after five test seconds is not the subject.
     @Test
     func rateLimitPausesOperationAndHonoursRetryAfter() async throws {
         try await NetFixture.with(configuration: ServerConfiguration(media: .createRateLimited)) { fixture in
@@ -63,8 +65,12 @@ struct RateLimitIntegrationTests {
             let parked = await Self.idle(fixture, "the paused create and profile read to park on their pauses")
             let pausesWhileParked = fixture.clocks.sleepers
             let duringPause = try await fixture.proxy.counters().requests
+            try await fixture.proxy.addRule(
+                ProxyMatch(path: "^/_matrix/media/v1/create$"),
+                .replace(ReplacementResponse(status: 200, body: .json(["content_uri": mediaUri.jsonValue()])), forward: .never), times: 1)
             await fixture.advance(by: .seconds(5), step: .milliseconds(100))
             let createAfterPause = await pausedCreate.value
+            let afterCreatePause = try await fixture.proxy.counters().requests
             await fixture.advance(by: .seconds(15), step: .milliseconds(500))
             let profileAfterPause = await pausedProfile.value
             let idleMark = try await fixture.proxy.logMark()
@@ -83,6 +89,7 @@ struct RateLimitIntegrationTests {
             #expect(Self.deadlines(of: "test.pausedProfile", in: pausesWhileParked) == [.seconds(20)])
             #expect(Self.count(duringPause, "POST /_matrix/media/v1/create") == 2)
             #expect(Self.count(duringPause, "GET /_matrix/client/v3/profile/") == 1)
+            #expect(Self.count(afterCreatePause, "POST /_matrix/media/v1/create") == 3)
             #expect(createAfterPause.networkFailure == nil)
             #expect(profileAfterPause.networkFailure == nil)
             #expect(idleAfterPauses == .reached)
