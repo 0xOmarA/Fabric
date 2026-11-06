@@ -9,7 +9,8 @@ internal import os
 /// learns it from the account's change wakeups and posts "Claude Code's request needs you in Fabric" once per operation
 /// and reason, whatever background delivery says. It follows the granted accounts, as `AccessDemand` does; an
 /// operation that leaves `needsUser` and enters it again for another reason posts again, the same reason never twice in
-/// one agent start.
+/// one agent start: each noticed operation and reason is kept while the operation lives (it is not final), also while
+/// it runs or waits for another reason, and dropped once the operation is final, which it never leaves.
 ///
 /// ```swift
 /// let attention = AttentionNotices(time: time, operations: source, names: GrantClientNames(grants: grants), notices: notices)
@@ -26,7 +27,8 @@ package actor AttentionNotices {
     private let notices: any AgentAccessNotices
     /// The watch of each followed account.
     private var watches: [AccountKey: Task<Void, Never>] = [:]
-    /// The operations and reasons already noticed, by account; only the ones still waiting are kept.
+    /// The operations and reasons already noticed, by account; kept while their operation lives, also when the account
+    /// stops being followed, so a grant given again within the agent start does not notice them twice.
     private var noticed: [AccountKey: Set<WaitingForUser>] = [:]
 
     /// Notices of the operations `operations` reads, naming clients by `names`, posted to `notices`.
@@ -42,7 +44,6 @@ package actor AttentionNotices {
         for (account, watch) in watches where !accounts.contains(account) {
             watch.cancel()
             watches[account] = nil
-            noticed[account] = nil
         }
         for account in accounts where watches[account] == nil {
             let changes = operations.changes(of: account)
@@ -65,23 +66,25 @@ package actor AttentionNotices {
         watches = [:]
     }
 
-    /// Posts the notice of every operation of `account` that waits for the user for a reason not noticed yet.
+    /// Posts the notice of every operation of `account` that waits for the user for a reason not noticed yet, and
+    /// forgets the noticed pairs of operations that are final now.
     private func read(_ account: AccountKey) async {
-        let waiting: [WaitingForUser]
+        let reading: NeedsUserReading
         do {
-            waiting = try await operations.needingUser(of: account)
+            reading = try await operations.needingUser(of: account)
         } catch {
             Log.agentAccess.error("the operations waiting for the user could not be read; no attention notice this time")
             return
         }
-        let earlier = noticed[account, default: []]
-        for operation in waiting where !earlier.contains(operation) {
+        var kept = noticed[account, default: []].filter { reading.live.contains($0.command) }
+        for operation in reading.waiting where !kept.contains(operation) {
+            kept.insert(operation)
             guard let name = await names.name(of: operation.client) else {
                 continue
             }
             await notices.post(.attention(AccessAttentionNotice(account: account, command: operation.command, reason: operation.reason, client: name)))
         }
-        noticed[account] = Set(waiting)
+        noticed[account] = kept
     }
 }
 
@@ -102,10 +105,25 @@ package struct WaitingForUser: Sendable, Hashable {
     }
 }
 
+/// What one read of an account's agent operations says to `AttentionNotices` (agent access 4.7): which operations live
+/// (are not final) and which of them wait for the user, and why.
+package struct NeedsUserReading: Sendable, Equatable {
+    /// The commands of every live agent-origin operation, the waiting ones included.
+    package let live: Set<CommandID>
+    /// The live operations in `needsUser`, each with its reason.
+    package let waiting: [WaitingForUser]
+
+    /// A reading of `waiting` among `live`; a waiting operation is live whether or not `live` names it.
+    package init(live: Set<CommandID>, waiting: [WaitingForUser]) {
+        self.live = live.union(waiting.map(\.command))
+        self.waiting = waiting
+    }
+}
+
 /// Where `AttentionNotices` reads (agent access 4.7): `ProcessOperationsSource` over each account's store.
 package protocol NeedsUserOperationsSource: Sendable {
-    /// The agent-origin operations of `account` in `needsUser`, with their reasons.
-    func needingUser(of account: AccountKey) async throws(StoreFailure) -> [WaitingForUser]
+    /// The live agent-origin operations of `account`, and the ones in `needsUser` with their reasons.
+    func needingUser(of account: AccountKey) async throws(StoreFailure) -> NeedsUserReading
     /// A wakeup now and at every commit of `account`'s store or inbox.
     func changes(of account: AccountKey) -> TrackedStream<Void>
 }
@@ -136,13 +154,15 @@ package struct GrantClientNames: ClientNames {
 }
 
 extension ProcessOperationsSource: NeedsUserOperationsSource {
-    /// The agent-origin operations of `account` in `needsUser`.
-    package func needingUser(of account: AccountKey) async throws(StoreFailure) -> [WaitingForUser] {
-        try await liveOperations(of: account).compactMap { operation in
+    /// The live agent-origin operations of `account`, and the ones in `needsUser`.
+    package func needingUser(of account: AccountKey) async throws(StoreFailure) -> NeedsUserReading {
+        let live = try await liveOperations(of: account)
+        let waiting = live.compactMap { operation -> WaitingForUser? in
             guard case .needsUser(let reason) = operation.status else {
                 return nil
             }
             return WaitingForUser(command: operation.command, client: operation.origin.client, reason: reason.wait.rawValue)
         }
+        return NeedsUserReading(live: Set(live.map(\.command)), waiting: waiting)
     }
 }

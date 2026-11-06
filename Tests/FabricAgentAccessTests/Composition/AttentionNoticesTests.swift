@@ -9,8 +9,8 @@ import Testing
 
 /// `fab1.a.attention` (agent access 2.7, 4.7): an agent operation of a granted account that enters `needsUser` is
 /// noticed once per operation and reason at the account's next change, naming the client's measured name; the same
-/// reason never twice, another reason again, an account no longer granted not at all, and an operation whose client no
-/// verified record names (revoked) not at all.
+/// reason never twice, also after the operation waited for another reason or ran in between, another reason again, an
+/// account no longer granted not at all, and an operation whose client no verified record names (revoked) not at all.
 struct AttentionNoticesTests {
     /// The account.
     private static let account = try! AccountKey("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
@@ -48,6 +48,73 @@ struct AttentionNoticesTests {
             ])
     }
 
+    /// An operation that waits for one reason, then another, then runs, then waits for the first reason again posts one
+    /// notice per reason: the first reason is remembered while the operation lives, not only while it waits for it.
+    @Test func operationWaitingAgainForAnEarlierReasonIsNotNoticedTwice() async throws {
+        // Arrange
+        let time = ManualTimeSource()
+        let operations = WaitingOperations()
+        let notices = RecordedNotices()
+        let attention = AttentionNotices(
+            time: time.timeSource, operations: operations, names: FixedNames(names: [Self.client: "Claude Code"]), notices: notices)
+        let first = WaitingForUser(command: Self.command, client: Self.client, reason: "for_you_in_fabric")
+        let second = WaitingForUser(command: Self.command, client: Self.client, reason: "for_your_other_device")
+        await attention.follow([Self.account])
+        await time.settle()
+
+        // Act
+        operations.set([first], on: Self.account)
+        await time.settle()
+        operations.set([second], on: Self.account)
+        await time.settle()
+        operations.set([], live: [Self.command], on: Self.account)
+        await time.settle()
+        operations.set([first], on: Self.account)
+        await time.settle()
+        operations.set([second], on: Self.account)
+        await time.settle()
+        await attention.stop()
+        await time.settle()
+
+        // Assert
+        #expect(
+            notices.posted == [
+                .attention(AccessAttentionNotice(account: Self.account, command: Self.command, reason: "for_you_in_fabric", client: "Claude Code")),
+                .attention(AccessAttentionNotice(account: Self.account, command: Self.command, reason: "for_your_other_device", client: "Claude Code")),
+            ])
+    }
+
+    /// A grant withdrawn and given again within the agent start does not notice an operation's reason a second time.
+    @Test func accountGrantedAgainDoesNotNoticeTheSameReasonTwice() async throws {
+        // Arrange
+        let time = ManualTimeSource()
+        let operations = WaitingOperations()
+        let notices = RecordedNotices()
+        let attention = AttentionNotices(
+            time: time.timeSource, operations: operations, names: FixedNames(names: [Self.client: "Claude Code"]), notices: notices)
+        let waiting = WaitingForUser(command: Self.command, client: Self.client, reason: "for_you_in_fabric")
+        await attention.follow([Self.account])
+        await time.settle()
+
+        // Act
+        operations.set([waiting], on: Self.account)
+        await time.settle()
+        await attention.follow([])
+        await time.settle()
+        await attention.follow([Self.account])
+        await time.settle()
+        operations.set([waiting], on: Self.account)
+        await time.settle()
+        await attention.stop()
+        await time.settle()
+
+        // Assert
+        #expect(
+            notices.posted == [
+                .attention(AccessAttentionNotice(account: Self.account, command: Self.command, reason: "for_you_in_fabric", client: "Claude Code"))
+            ])
+    }
+
     /// An account that is no longer granted and a client no verified record names post nothing.
     @Test func ungrantedAccountsAndUnnamedClientsAreNotNoticed() async throws {
         // Arrange
@@ -80,10 +147,11 @@ private final class WaitingOperations: NeedsUserOperationsSource {
     /// The state.
     private let state = Mutex(WaitingState())
 
-    /// Replaces the waiting operations of `account` and wakes its listeners.
-    func set(_ waiting: [WaitingForUser], on account: AccountKey) {
+    /// Replaces the waiting operations of `account`, among the live ones `live` names besides them, and wakes its
+    /// listeners.
+    func set(_ waiting: [WaitingForUser], live: Set<CommandID> = [], on account: AccountKey) {
         let listeners = state.withLock { state in
-            state.waiting[account] = waiting
+            state.waiting[account] = NeedsUserReading(live: live, waiting: waiting)
             return state.listeners[account, default: []]
         }
         for listener in listeners {
@@ -91,9 +159,9 @@ private final class WaitingOperations: NeedsUserOperationsSource {
         }
     }
 
-    /// The waiting operations of `account`.
-    func needingUser(of account: AccountKey) async throws(StoreFailure) -> [WaitingForUser] {
-        state.withLock { $0.waiting[account, default: []] }
+    /// The live and waiting operations of `account`.
+    func needingUser(of account: AccountKey) async throws(StoreFailure) -> NeedsUserReading {
+        state.withLock { $0.waiting[account, default: NeedsUserReading(live: [], waiting: [])] }
     }
 
     /// A stream woken at every `set` of `account`.
@@ -107,7 +175,7 @@ private final class WaitingOperations: NeedsUserOperationsSource {
 /// The waiting operations and the listeners by account.
 private struct WaitingState: Sendable {
     /// The operations.
-    var waiting: [AccountKey: [WaitingForUser]] = [:]
+    var waiting: [AccountKey: NeedsUserReading] = [:]
     /// The listeners.
     var listeners: [AccountKey: [TrackedStream<Void>.Continuation]] = [:]
 }
