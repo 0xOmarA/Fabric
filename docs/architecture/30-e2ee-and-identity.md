@@ -4358,6 +4358,7 @@ it the merge).
 `custodyMirrorWriteLatency` (one Keychain watermark write, p50 and p99) runs
 in the opt-in keychain suite, because only the real login keychain gives a
 meaningful number; its result is a report, never a gate.
+
 ---
 
 ## 5. Interfaces with other subsystems
