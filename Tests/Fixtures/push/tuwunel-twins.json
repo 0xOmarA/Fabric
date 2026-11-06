@@ -1,0 +1,3165 @@
+{
+ "recordedFrom": "tuwunel 1.9.3",
+ "observer": "@alice-a5813c4f:fabric.test",
+ "observerDisplayName": "Alicia",
+ "pushRules": {
+  "global": {
+   "content": [
+    {
+     "actions": [
+      "notify",
+      {
+       "set_tweak": "highlight"
+      }
+     ],
+     "default": false,
+     "enabled": true,
+     "rule_id": "lunch",
+     "pattern": "lunch"
+    },
+    {
+     "actions": [
+      "notify",
+      {
+       "set_tweak": "sound",
+       "value": "cakealarm"
+      }
+     ],
+     "default": false,
+     "enabled": true,
+     "rule_id": "cake",
+     "pattern": "cake*lie"
+    }
+   ],
+   "override": [
+    {
+     "actions": [],
+     "default": true,
+     "enabled": false,
+     "rule_id": ".m.rule.master",
+     "conditions": []
+    },
+    {
+     "actions": [],
+     "default": false,
+     "enabled": true,
+     "rule_id": "mute",
+     "conditions": [
+      {
+       "kind": "event_match",
+       "key": "room_id",
+       "pattern": "!1LevQ8ygfn3LRx6bYq3xaqT9y4-zUS343amOX-mQWow"
+      }
+     ]
+    },
+    {
+     "actions": [
+      "notify"
+     ],
+     "default": false,
+     "enabled": false,
+     "rule_id": "off",
+     "conditions": [
+      {
+       "kind": "event_match",
+       "key": "type",
+       "pattern": "org.fabric.quiet"
+      }
+     ]
+    },
+    {
+     "actions": [
+      "notify"
+     ],
+     "default": false,
+     "enabled": true,
+     "rule_id": "future",
+     "conditions": [
+      {
+       "kind": "org.fabric.future",
+       "x": 1
+      }
+     ]
+    },
+    {
+     "actions": [
+      "notify",
+      {
+       "set_tweak": "highlight"
+      }
+     ],
+     "default": false,
+     "enabled": true,
+     "rule_id": "name",
+     "conditions": [
+      {
+       "kind": "contains_display_name"
+      }
+     ]
+    },
+    {
+     "actions": [
+      "notify"
+     ],
+     "default": false,
+     "enabled": true,
+     "rule_id": "alert",
+     "conditions": [
+      {
+       "kind": "event_match",
+       "key": "type",
+       "pattern": "org.fabric.alert"
+      },
+      {
+       "kind": "sender_notification_permission",
+       "key": "room"
+      }
+     ]
+    },
+    {
+     "actions": [
+      "notify",
+      {
+       "set_tweak": "sound",
+       "value": "ring"
+      }
+     ],
+     "default": false,
+     "enabled": true,
+     "rule_id": "small",
+     "conditions": [
+      {
+       "kind": "event_match",
+       "key": "type",
+       "pattern": "org.fabric.ping"
+      },
+      {
+       "kind": "room_member_count",
+       "is": "<=2"
+      }
+     ]
+    },
+    {
+     "actions": [
+      "notify"
+     ],
+     "default": false,
+     "enabled": true,
+     "rule_id": "tags",
+     "conditions": [
+      {
+       "kind": "event_property_contains",
+       "key": "content.tags",
+       "value": "urgent"
+      }
+     ]
+    },
+    {
+     "actions": [
+      "notify",
+      {
+       "set_tweak": "highlight"
+      }
+     ],
+     "default": false,
+     "enabled": true,
+     "rule_id": "flag",
+     "conditions": [
+      {
+       "kind": "event_property_is",
+       "key": "content.org\\.fabric\\.flag",
+       "value": true
+      }
+     ]
+    },
+    {
+     "actions": [
+      "notify",
+      {
+       "set_tweak": "sound",
+       "value": "default"
+      }
+     ],
+     "default": false,
+     "enabled": true,
+     "rule_id": "topic",
+     "conditions": [
+      {
+       "kind": "event_match",
+       "key": "content.topic",
+       "pattern": "lunc?*"
+      }
+     ]
+    },
+    {
+     "actions": [],
+     "default": true,
+     "enabled": true,
+     "rule_id": ".m.rule.suppress_notices",
+     "conditions": [
+      {
+       "kind": "event_match",
+       "key": "content.msgtype",
+       "pattern": "m.notice"
+      }
+     ]
+    },
+    {
+     "actions": [
+      "notify",
+      {
+       "set_tweak": "sound",
+       "value": "default"
+      }
+     ],
+     "default": true,
+     "enabled": true,
+     "rule_id": ".m.rule.invite_for_me",
+     "conditions": [
+      {
+       "kind": "event_match",
+       "key": "type",
+       "pattern": "m.room.member"
+      },
+      {
+       "kind": "event_match",
+       "key": "content.membership",
+       "pattern": "invite"
+      },
+      {
+       "kind": "event_match",
+       "key": "state_key",
+       "pattern": "@alice-a5813c4f:fabric.test"
+      }
+     ]
+    },
+    {
+     "actions": [],
+     "default": true,
+     "enabled": true,
+     "rule_id": ".m.rule.member_event",
+     "conditions": [
+      {
+       "kind": "event_match",
+       "key": "type",
+       "pattern": "m.room.member"
+      }
+     ]
+    },
+    {
+     "actions": [
+      "notify",
+      {
+       "set_tweak": "highlight"
+      },
+      {
+       "set_tweak": "sound",
+       "value": "default"
+      }
+     ],
+     "default": true,
+     "enabled": true,
+     "rule_id": ".im.nheko.msc3664.reply",
+     "conditions": [
+      {
+       "kind": "im.nheko.msc3664.related_event_match",
+       "rel_type": "m.in_reply_to",
+       "key": "sender",
+       "pattern": "@alice-a5813c4f:fabric.test"
+      }
+     ]
+    },
+    {
+     "actions": [
+      "notify",
+      {
+       "set_tweak": "sound",
+       "value": "default"
+      },
+      {
+       "set_tweak": "highlight"
+      }
+     ],
+     "default": true,
+     "enabled": true,
+     "rule_id": ".m.rule.is_user_mention",
+     "conditions": [
+      {
+       "kind": "event_property_contains",
+       "key": "content.m\\.mentions.user_ids",
+       "value": "@alice-a5813c4f:fabric.test"
+      }
+     ]
+    },
+    {
+     "actions": [
+      "notify",
+      {
+       "set_tweak": "highlight"
+      }
+     ],
+     "default": true,
+     "enabled": true,
+     "rule_id": ".m.rule.is_room_mention",
+     "conditions": [
+      {
+       "kind": "event_property_is",
+       "key": "content.m\\.mentions.room",
+       "value": true
+      },
+      {
+       "kind": "sender_notification_permission",
+       "key": "room"
+      }
+     ]
+    },
+    {
+     "actions": [
+      "notify",
+      {
+       "set_tweak": "highlight"
+      }
+     ],
+     "default": true,
+     "enabled": true,
+     "rule_id": ".m.rule.tombstone",
+     "conditions": [
+      {
+       "kind": "event_match",
+       "key": "type",
+       "pattern": "m.room.tombstone"
+      },
+      {
+       "kind": "event_match",
+       "key": "state_key",
+       "pattern": ""
+      }
+     ]
+    },
+    {
+     "actions": [],
+     "default": true,
+     "enabled": true,
+     "rule_id": ".m.rule.reaction",
+     "conditions": [
+      {
+       "kind": "event_match",
+       "key": "type",
+       "pattern": "m.reaction"
+      }
+     ]
+    },
+    {
+     "actions": [],
+     "default": true,
+     "enabled": true,
+     "rule_id": ".m.rule.room.server_acl",
+     "conditions": [
+      {
+       "kind": "event_match",
+       "key": "type",
+       "pattern": "m.room.server_acl"
+      },
+      {
+       "kind": "event_match",
+       "key": "state_key",
+       "pattern": ""
+      }
+     ]
+    },
+    {
+     "actions": [],
+     "default": true,
+     "enabled": true,
+     "rule_id": ".m.rule.suppress_edits",
+     "conditions": [
+      {
+       "kind": "event_property_is",
+       "key": "content.m\\.relates_to.rel_type",
+       "value": "m.replace"
+      }
+     ]
+    },
+    {
+     "actions": [],
+     "default": true,
+     "enabled": true,
+     "rule_id": ".org.matrix.msc3930.rule.poll_response",
+     "conditions": [
+      {
+       "kind": "event_property_is",
+       "key": "type",
+       "value": "org.matrix.msc3381.poll.response"
+      }
+     ]
+    }
+   ],
+   "room": [
+    {
+     "actions": [
+      "notify",
+      {
+       "set_tweak": "sound",
+       "value": "room"
+      }
+     ],
+     "default": false,
+     "enabled": true,
+     "rule_id": "!4780QAc8hDpbdNdaxwP6_Spn2xoPjG77D5Kk6N2Yrn8"
+    }
+   ],
+   "sender": [
+    {
+     "actions": [],
+     "default": false,
+     "enabled": true,
+     "rule_id": "@dave-4f08e612:fabric.test"
+    }
+   ],
+   "underride": [
+    {
+     "actions": [
+      "notify"
+     ],
+     "default": false,
+     "enabled": true,
+     "rule_id": "custom",
+     "conditions": [
+      {
+       "kind": "event_match",
+       "key": "type",
+       "pattern": "org.fabric.custom"
+      }
+     ]
+    },
+    {
+     "actions": [
+      "notify",
+      {
+       "set_tweak": "sound",
+       "value": "ring"
+      }
+     ],
+     "default": true,
+     "enabled": true,
+     "rule_id": ".m.rule.call",
+     "conditions": [
+      {
+       "kind": "event_match",
+       "key": "type",
+       "pattern": "m.call.invite"
+      }
+     ]
+    },
+    {
+     "actions": [
+      "notify",
+      {
+       "set_tweak": "sound",
+       "value": "default"
+      }
+     ],
+     "default": true,
+     "enabled": true,
+     "rule_id": ".m.rule.encrypted_room_one_to_one",
+     "conditions": [
+      {
+       "kind": "room_member_count",
+       "is": "2"
+      },
+      {
+       "kind": "event_match",
+       "key": "type",
+       "pattern": "m.room.encrypted"
+      }
+     ]
+    },
+    {
+     "actions": [
+      "notify",
+      {
+       "set_tweak": "sound",
+       "value": "default"
+      }
+     ],
+     "default": true,
+     "enabled": true,
+     "rule_id": ".m.rule.room_one_to_one",
+     "conditions": [
+      {
+       "kind": "room_member_count",
+       "is": "2"
+      },
+      {
+       "kind": "event_match",
+       "key": "type",
+       "pattern": "m.room.message"
+      }
+     ]
+    },
+    {
+     "actions": [
+      "notify"
+     ],
+     "default": true,
+     "enabled": true,
+     "rule_id": ".m.rule.message",
+     "conditions": [
+      {
+       "kind": "event_match",
+       "key": "type",
+       "pattern": "m.room.message"
+      }
+     ]
+    },
+    {
+     "actions": [
+      "notify"
+     ],
+     "default": true,
+     "enabled": true,
+     "rule_id": ".m.rule.encrypted",
+     "conditions": [
+      {
+       "kind": "event_match",
+       "key": "type",
+       "pattern": "m.room.encrypted"
+      }
+     ]
+    },
+    {
+     "actions": [
+      "notify",
+      {
+       "set_tweak": "sound",
+       "value": "default"
+      }
+     ],
+     "default": true,
+     "enabled": true,
+     "rule_id": ".org.matrix.msc3930.rule.poll_start_one_to_one",
+     "conditions": [
+      {
+       "kind": "room_member_count",
+       "is": "2"
+      },
+      {
+       "kind": "event_property_is",
+       "key": "type",
+       "value": "org.matrix.msc3381.poll.start"
+      }
+     ]
+    },
+    {
+     "actions": [
+      "notify"
+     ],
+     "default": true,
+     "enabled": true,
+     "rule_id": ".org.matrix.msc3930.rule.poll_start",
+     "conditions": [
+      {
+       "kind": "event_property_is",
+       "key": "type",
+       "value": "org.matrix.msc3381.poll.start"
+      }
+     ]
+    },
+    {
+     "actions": [
+      "notify",
+      {
+       "set_tweak": "sound",
+       "value": "default"
+      }
+     ],
+     "default": true,
+     "enabled": true,
+     "rule_id": ".org.matrix.msc3930.rule.poll_end_one_to_one",
+     "conditions": [
+      {
+       "kind": "room_member_count",
+       "is": "2"
+      },
+      {
+       "kind": "event_property_is",
+       "key": "type",
+       "value": "org.matrix.msc3381.poll.end"
+      }
+     ]
+    },
+    {
+     "actions": [
+      "notify"
+     ],
+     "default": true,
+     "enabled": true,
+     "rule_id": ".org.matrix.msc3930.rule.poll_end",
+     "conditions": [
+      {
+       "kind": "event_property_is",
+       "key": "type",
+       "value": "org.matrix.msc3381.poll.end"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "subjects": [
+  {
+   "label": "group text",
+   "room": "!PlYKOxaAl71OkdBMrJGVMgZLsqdNVhTEp_nQ5sf1hM8",
+   "sender": "@bob-ba8a20e6:fabric.test",
+   "event": {
+    "content": {
+     "body": "hello all",
+     "msgtype": "m.text"
+    },
+    "event_id": "$_-h1TPIqsnvuJ3YHszhKrdqnOm4ndutyk707qOHsxbc",
+    "origin_server_ts": 1793733246515,
+    "room_id": "!PlYKOxaAl71OkdBMrJGVMgZLsqdNVhTEp_nQ5sf1hM8",
+    "sender": "@bob-ba8a20e6:fabric.test",
+    "type": "m.room.message",
+    "unsigned": {
+     "age": 37,
+     "transaction_id": "D050031A-E456-452E-A615-E79DC5E91BAD"
+    }
+   },
+   "joinedMembers": 4,
+   "create": {
+    "content": {
+     "room_version": "12"
+    },
+    "event_id": "$PlYKOxaAl71OkdBMrJGVMgZLsqdNVhTEp_nQ5sf1hM8",
+    "origin_server_ts": 1793733246493,
+    "room_id": "!PlYKOxaAl71OkdBMrJGVMgZLsqdNVhTEp_nQ5sf1hM8",
+    "sender": "@bob-ba8a20e6:fabric.test",
+    "state_key": "",
+    "type": "m.room.create",
+    "unsigned": {}
+   },
+   "powerLevels": {
+    "content": {
+     "ban": 50,
+     "events": {
+      "m.poll.response": 0,
+      "m.room.encryption": 100,
+      "m.room.history_visibility": 100,
+      "m.room.power_levels": 100,
+      "m.room.server_acl": 100,
+      "m.room.tombstone": 150,
+      "org.matrix.msc3381.poll.response": 0
+     },
+     "events_default": 0,
+     "invite": 0,
+     "kick": 50,
+     "notifications": {
+      "room": 50
+     },
+     "redact": 50,
+     "state_default": 50,
+     "users": {},
+     "users_default": 0
+    },
+    "event_id": "$IL1ttE830-REXwGpuw_1asXeCFr_OOF8_T_WAb1D2Qw",
+    "origin_server_ts": 1793733246494,
+    "room_id": "!PlYKOxaAl71OkdBMrJGVMgZLsqdNVhTEp_nQ5sf1hM8",
+    "sender": "@bob-ba8a20e6:fabric.test",
+    "state_key": "",
+    "type": "m.room.power_levels",
+    "unsigned": {}
+   },
+   "tuwunel": {
+    "notifies": true,
+    "highlights": false
+   }
+  },
+  {
+   "label": "notice",
+   "room": "!PlYKOxaAl71OkdBMrJGVMgZLsqdNVhTEp_nQ5sf1hM8",
+   "sender": "@carol-c0481d13:fabric.test",
+   "event": {
+    "content": {
+     "body": "bot says hi",
+     "msgtype": "m.notice"
+    },
+    "event_id": "$6kYAhCJgCJyeI3jH04uhIFwo8X1a2s6ALd-tVlaRDOE",
+    "origin_server_ts": 1793733246516,
+    "room_id": "!PlYKOxaAl71OkdBMrJGVMgZLsqdNVhTEp_nQ5sf1hM8",
+    "sender": "@carol-c0481d13:fabric.test",
+    "type": "m.room.message",
+    "unsigned": {
+     "age": 38,
+     "transaction_id": "728DF6A9-38D1-4594-BDCB-2AB822C0D5E6"
+    }
+   },
+   "joinedMembers": 4,
+   "create": {
+    "content": {
+     "room_version": "12"
+    },
+    "event_id": "$PlYKOxaAl71OkdBMrJGVMgZLsqdNVhTEp_nQ5sf1hM8",
+    "origin_server_ts": 1793733246493,
+    "room_id": "!PlYKOxaAl71OkdBMrJGVMgZLsqdNVhTEp_nQ5sf1hM8",
+    "sender": "@bob-ba8a20e6:fabric.test",
+    "state_key": "",
+    "type": "m.room.create",
+    "unsigned": {}
+   },
+   "powerLevels": {
+    "content": {
+     "ban": 50,
+     "events": {
+      "m.poll.response": 0,
+      "m.room.encryption": 100,
+      "m.room.history_visibility": 100,
+      "m.room.power_levels": 100,
+      "m.room.server_acl": 100,
+      "m.room.tombstone": 150,
+      "org.matrix.msc3381.poll.response": 0
+     },
+     "events_default": 0,
+     "invite": 0,
+     "kick": 50,
+     "notifications": {
+      "room": 50
+     },
+     "redact": 50,
+     "state_default": 50,
+     "users": {},
+     "users_default": 0
+    },
+    "event_id": "$IL1ttE830-REXwGpuw_1asXeCFr_OOF8_T_WAb1D2Qw",
+    "origin_server_ts": 1793733246494,
+    "room_id": "!PlYKOxaAl71OkdBMrJGVMgZLsqdNVhTEp_nQ5sf1hM8",
+    "sender": "@bob-ba8a20e6:fabric.test",
+    "state_key": "",
+    "type": "m.room.power_levels",
+    "unsigned": {}
+   },
+   "tuwunel": {
+    "notifies": false,
+    "highlights": false
+   }
+  },
+  {
+   "label": "user mention",
+   "room": "!PlYKOxaAl71OkdBMrJGVMgZLsqdNVhTEp_nQ5sf1hM8",
+   "sender": "@bob-ba8a20e6:fabric.test",
+   "event": {
+    "content": {
+     "body": "hi Alicia",
+     "m.mentions": {
+      "user_ids": [
+       "@alice-a5813c4f:fabric.test"
+      ]
+     },
+     "msgtype": "m.text"
+    },
+    "event_id": "$wGGyIxuMKbbOT3_Dc8C3ca-24T1pMk5tCVNT9MEwsHA",
+    "origin_server_ts": 1793733246517,
+    "room_id": "!PlYKOxaAl71OkdBMrJGVMgZLsqdNVhTEp_nQ5sf1hM8",
+    "sender": "@bob-ba8a20e6:fabric.test",
+    "type": "m.room.message",
+    "unsigned": {
+     "age": 38,
+     "transaction_id": "5CEF425B-8B92-4244-A4C7-E16E8E1912F2"
+    }
+   },
+   "joinedMembers": 4,
+   "create": {
+    "content": {
+     "room_version": "12"
+    },
+    "event_id": "$PlYKOxaAl71OkdBMrJGVMgZLsqdNVhTEp_nQ5sf1hM8",
+    "origin_server_ts": 1793733246493,
+    "room_id": "!PlYKOxaAl71OkdBMrJGVMgZLsqdNVhTEp_nQ5sf1hM8",
+    "sender": "@bob-ba8a20e6:fabric.test",
+    "state_key": "",
+    "type": "m.room.create",
+    "unsigned": {}
+   },
+   "powerLevels": {
+    "content": {
+     "ban": 50,
+     "events": {
+      "m.poll.response": 0,
+      "m.room.encryption": 100,
+      "m.room.history_visibility": 100,
+      "m.room.power_levels": 100,
+      "m.room.server_acl": 100,
+      "m.room.tombstone": 150,
+      "org.matrix.msc3381.poll.response": 0
+     },
+     "events_default": 0,
+     "invite": 0,
+     "kick": 50,
+     "notifications": {
+      "room": 50
+     },
+     "redact": 50,
+     "state_default": 50,
+     "users": {},
+     "users_default": 0
+    },
+    "event_id": "$IL1ttE830-REXwGpuw_1asXeCFr_OOF8_T_WAb1D2Qw",
+    "origin_server_ts": 1793733246494,
+    "room_id": "!PlYKOxaAl71OkdBMrJGVMgZLsqdNVhTEp_nQ5sf1hM8",
+    "sender": "@bob-ba8a20e6:fabric.test",
+    "state_key": "",
+    "type": "m.room.power_levels",
+    "unsigned": {}
+   },
+   "tuwunel": {
+    "notifies": true,
+    "highlights": true
+   }
+  },
+  {
+   "label": "room mention by a creator",
+   "room": "!PlYKOxaAl71OkdBMrJGVMgZLsqdNVhTEp_nQ5sf1hM8",
+   "sender": "@bob-ba8a20e6:fabric.test",
+   "event": {
+    "content": {
+     "body": "@room look",
+     "m.mentions": {
+      "room": true
+     },
+     "msgtype": "m.text"
+    },
+    "event_id": "$mKUQzfe9cZ4i-XGPzX3imkQscn4PyyS-uor1fP6gKug",
+    "origin_server_ts": 1793733246517,
+    "room_id": "!PlYKOxaAl71OkdBMrJGVMgZLsqdNVhTEp_nQ5sf1hM8",
+    "sender": "@bob-ba8a20e6:fabric.test",
+    "type": "m.room.message",
+    "unsigned": {
+     "age": 40,
+     "transaction_id": "96764C02-5FD6-4222-97F3-AF9897C826E1"
+    }
+   },
+   "joinedMembers": 4,
+   "create": {
+    "content": {
+     "room_version": "12"
+    },
+    "event_id": "$PlYKOxaAl71OkdBMrJGVMgZLsqdNVhTEp_nQ5sf1hM8",
+    "origin_server_ts": 1793733246493,
+    "room_id": "!PlYKOxaAl71OkdBMrJGVMgZLsqdNVhTEp_nQ5sf1hM8",
+    "sender": "@bob-ba8a20e6:fabric.test",
+    "state_key": "",
+    "type": "m.room.create",
+    "unsigned": {}
+   },
+   "powerLevels": {
+    "content": {
+     "ban": 50,
+     "events": {
+      "m.poll.response": 0,
+      "m.room.encryption": 100,
+      "m.room.history_visibility": 100,
+      "m.room.power_levels": 100,
+      "m.room.server_acl": 100,
+      "m.room.tombstone": 150,
+      "org.matrix.msc3381.poll.response": 0
+     },
+     "events_default": 0,
+     "invite": 0,
+     "kick": 50,
+     "notifications": {
+      "room": 50
+     },
+     "redact": 50,
+     "state_default": 50,
+     "users": {},
+     "users_default": 0
+    },
+    "event_id": "$IL1ttE830-REXwGpuw_1asXeCFr_OOF8_T_WAb1D2Qw",
+    "origin_server_ts": 1793733246494,
+    "room_id": "!PlYKOxaAl71OkdBMrJGVMgZLsqdNVhTEp_nQ5sf1hM8",
+    "sender": "@bob-ba8a20e6:fabric.test",
+    "state_key": "",
+    "type": "m.room.power_levels",
+    "unsigned": {}
+   },
+   "tuwunel": {
+    "notifies": true,
+    "highlights": true
+   }
+  },
+  {
+   "label": "room mention by a member",
+   "room": "!PlYKOxaAl71OkdBMrJGVMgZLsqdNVhTEp_nQ5sf1hM8",
+   "sender": "@carol-c0481d13:fabric.test",
+   "event": {
+    "content": {
+     "body": "@room look",
+     "m.mentions": {
+      "room": true
+     },
+     "msgtype": "m.text"
+    },
+    "event_id": "$MEgiIml7UQcIH9uAak6ErDiLV3V4cDz4O_VcsiSZZlE",
+    "origin_server_ts": 1793733246518,
+    "room_id": "!PlYKOxaAl71OkdBMrJGVMgZLsqdNVhTEp_nQ5sf1hM8",
+    "sender": "@carol-c0481d13:fabric.test",
+    "type": "m.room.message",
+    "unsigned": {
+     "age": 40,
+     "transaction_id": "3B2D6DC5-FD69-40FA-91BD-7F43D95BBA48"
+    }
+   },
+   "joinedMembers": 4,
+   "create": {
+    "content": {
+     "room_version": "12"
+    },
+    "event_id": "$PlYKOxaAl71OkdBMrJGVMgZLsqdNVhTEp_nQ5sf1hM8",
+    "origin_server_ts": 1793733246493,
+    "room_id": "!PlYKOxaAl71OkdBMrJGVMgZLsqdNVhTEp_nQ5sf1hM8",
+    "sender": "@bob-ba8a20e6:fabric.test",
+    "state_key": "",
+    "type": "m.room.create",
+    "unsigned": {}
+   },
+   "powerLevels": {
+    "content": {
+     "ban": 50,
+     "events": {
+      "m.poll.response": 0,
+      "m.room.encryption": 100,
+      "m.room.history_visibility": 100,
+      "m.room.power_levels": 100,
+      "m.room.server_acl": 100,
+      "m.room.tombstone": 150,
+      "org.matrix.msc3381.poll.response": 0
+     },
+     "events_default": 0,
+     "invite": 0,
+     "kick": 50,
+     "notifications": {
+      "room": 50
+     },
+     "redact": 50,
+     "state_default": 50,
+     "users": {},
+     "users_default": 0
+    },
+    "event_id": "$IL1ttE830-REXwGpuw_1asXeCFr_OOF8_T_WAb1D2Qw",
+    "origin_server_ts": 1793733246494,
+    "room_id": "!PlYKOxaAl71OkdBMrJGVMgZLsqdNVhTEp_nQ5sf1hM8",
+    "sender": "@bob-ba8a20e6:fabric.test",
+    "state_key": "",
+    "type": "m.room.power_levels",
+    "unsigned": {}
+   },
+   "tuwunel": {
+    "notifies": true,
+    "highlights": false
+   }
+  },
+  {
+   "label": "keyword glob",
+   "room": "!PlYKOxaAl71OkdBMrJGVMgZLsqdNVhTEp_nQ5sf1hM8",
+   "sender": "@carol-c0481d13:fabric.test",
+   "event": {
+    "content": {
+     "body": "the cake is a lie",
+     "msgtype": "m.text"
+    },
+    "event_id": "$WQ2aGoHdiKbK9xHGkkbAIDWzY4wavKpKYLMleyLT0xo",
+    "origin_server_ts": 1793733246519,
+    "room_id": "!PlYKOxaAl71OkdBMrJGVMgZLsqdNVhTEp_nQ5sf1hM8",
+    "sender": "@carol-c0481d13:fabric.test",
+    "type": "m.room.message",
+    "unsigned": {
+     "age": 41,
+     "transaction_id": "B8404E25-9C8B-4496-B533-2A3E4701A552"
+    }
+   },
+   "joinedMembers": 4,
+   "create": {
+    "content": {
+     "room_version": "12"
+    },
+    "event_id": "$PlYKOxaAl71OkdBMrJGVMgZLsqdNVhTEp_nQ5sf1hM8",
+    "origin_server_ts": 1793733246493,
+    "room_id": "!PlYKOxaAl71OkdBMrJGVMgZLsqdNVhTEp_nQ5sf1hM8",
+    "sender": "@bob-ba8a20e6:fabric.test",
+    "state_key": "",
+    "type": "m.room.create",
+    "unsigned": {}
+   },
+   "powerLevels": {
+    "content": {
+     "ban": 50,
+     "events": {
+      "m.poll.response": 0,
+      "m.room.encryption": 100,
+      "m.room.history_visibility": 100,
+      "m.room.power_levels": 100,
+      "m.room.server_acl": 100,
+      "m.room.tombstone": 150,
+      "org.matrix.msc3381.poll.response": 0
+     },
+     "events_default": 0,
+     "invite": 0,
+     "kick": 50,
+     "notifications": {
+      "room": 50
+     },
+     "redact": 50,
+     "state_default": 50,
+     "users": {},
+     "users_default": 0
+    },
+    "event_id": "$IL1ttE830-REXwGpuw_1asXeCFr_OOF8_T_WAb1D2Qw",
+    "origin_server_ts": 1793733246494,
+    "room_id": "!PlYKOxaAl71OkdBMrJGVMgZLsqdNVhTEp_nQ5sf1hM8",
+    "sender": "@bob-ba8a20e6:fabric.test",
+    "state_key": "",
+    "type": "m.room.power_levels",
+    "unsigned": {}
+   },
+   "tuwunel": {
+    "notifies": true,
+    "highlights": false,
+    "sound": "cakealarm"
+   }
+  },
+  {
+   "label": "keyword at a boundary",
+   "room": "!PlYKOxaAl71OkdBMrJGVMgZLsqdNVhTEp_nQ5sf1hM8",
+   "sender": "@carol-c0481d13:fabric.test",
+   "event": {
+    "content": {
+     "body": "Lunch?",
+     "msgtype": "m.text"
+    },
+    "event_id": "$e5YrzNBXvaeBywQ1S1N562ttTyblG5C-A3L3hh_630I",
+    "origin_server_ts": 1793733246520,
+    "room_id": "!PlYKOxaAl71OkdBMrJGVMgZLsqdNVhTEp_nQ5sf1hM8",
+    "sender": "@carol-c0481d13:fabric.test",
+    "type": "m.room.message",
+    "unsigned": {
+     "age": 42,
+     "transaction_id": "B1E86443-D2D1-4E74-9B12-B7773E2AFAEE"
+    }
+   },
+   "joinedMembers": 4,
+   "create": {
+    "content": {
+     "room_version": "12"
+    },
+    "event_id": "$PlYKOxaAl71OkdBMrJGVMgZLsqdNVhTEp_nQ5sf1hM8",
+    "origin_server_ts": 1793733246493,
+    "room_id": "!PlYKOxaAl71OkdBMrJGVMgZLsqdNVhTEp_nQ5sf1hM8",
+    "sender": "@bob-ba8a20e6:fabric.test",
+    "state_key": "",
+    "type": "m.room.create",
+    "unsigned": {}
+   },
+   "powerLevels": {
+    "content": {
+     "ban": 50,
+     "events": {
+      "m.poll.response": 0,
+      "m.room.encryption": 100,
+      "m.room.history_visibility": 100,
+      "m.room.power_levels": 100,
+      "m.room.server_acl": 100,
+      "m.room.tombstone": 150,
+      "org.matrix.msc3381.poll.response": 0
+     },
+     "events_default": 0,
+     "invite": 0,
+     "kick": 50,
+     "notifications": {
+      "room": 50
+     },
+     "redact": 50,
+     "state_default": 50,
+     "users": {},
+     "users_default": 0
+    },
+    "event_id": "$IL1ttE830-REXwGpuw_1asXeCFr_OOF8_T_WAb1D2Qw",
+    "origin_server_ts": 1793733246494,
+    "room_id": "!PlYKOxaAl71OkdBMrJGVMgZLsqdNVhTEp_nQ5sf1hM8",
+    "sender": "@bob-ba8a20e6:fabric.test",
+    "state_key": "",
+    "type": "m.room.power_levels",
+    "unsigned": {}
+   },
+   "tuwunel": {
+    "notifies": true,
+    "highlights": true
+   }
+  },
+  {
+   "label": "keyword inside a word",
+   "room": "!PlYKOxaAl71OkdBMrJGVMgZLsqdNVhTEp_nQ5sf1hM8",
+   "sender": "@carol-c0481d13:fabric.test",
+   "event": {
+    "content": {
+     "body": "launches and lunchbox",
+     "msgtype": "m.text"
+    },
+    "event_id": "$pPdR1uDXYT-KfuoH6DW3xJAGSE3B6yaNU90dqYw0p1o",
+    "origin_server_ts": 1793733246521,
+    "room_id": "!PlYKOxaAl71OkdBMrJGVMgZLsqdNVhTEp_nQ5sf1hM8",
+    "sender": "@carol-c0481d13:fabric.test",
+    "type": "m.room.message",
+    "unsigned": {
+     "age": 42,
+     "transaction_id": "46E83890-F236-4A49-9FD8-9880F4DA59AB"
+    }
+   },
+   "joinedMembers": 4,
+   "create": {
+    "content": {
+     "room_version": "12"
+    },
+    "event_id": "$PlYKOxaAl71OkdBMrJGVMgZLsqdNVhTEp_nQ5sf1hM8",
+    "origin_server_ts": 1793733246493,
+    "room_id": "!PlYKOxaAl71OkdBMrJGVMgZLsqdNVhTEp_nQ5sf1hM8",
+    "sender": "@bob-ba8a20e6:fabric.test",
+    "state_key": "",
+    "type": "m.room.create",
+    "unsigned": {}
+   },
+   "powerLevels": {
+    "content": {
+     "ban": 50,
+     "events": {
+      "m.poll.response": 0,
+      "m.room.encryption": 100,
+      "m.room.history_visibility": 100,
+      "m.room.power_levels": 100,
+      "m.room.server_acl": 100,
+      "m.room.tombstone": 150,
+      "org.matrix.msc3381.poll.response": 0
+     },
+     "events_default": 0,
+     "invite": 0,
+     "kick": 50,
+     "notifications": {
+      "room": 50
+     },
+     "redact": 50,
+     "state_default": 50,
+     "users": {},
+     "users_default": 0
+    },
+    "event_id": "$IL1ttE830-REXwGpuw_1asXeCFr_OOF8_T_WAb1D2Qw",
+    "origin_server_ts": 1793733246494,
+    "room_id": "!PlYKOxaAl71OkdBMrJGVMgZLsqdNVhTEp_nQ5sf1hM8",
+    "sender": "@bob-ba8a20e6:fabric.test",
+    "state_key": "",
+    "type": "m.room.power_levels",
+    "unsigned": {}
+   },
+   "tuwunel": {
+    "notifies": true,
+    "highlights": false
+   }
+  },
+  {
+   "label": "display name",
+   "room": "!PlYKOxaAl71OkdBMrJGVMgZLsqdNVhTEp_nQ5sf1hM8",
+   "sender": "@carol-c0481d13:fabric.test",
+   "event": {
+    "content": {
+     "body": "hey alicia!",
+     "msgtype": "m.text"
+    },
+    "event_id": "$uMW3f5eCfHUUGujYS8XXGF6ui76TArPZDpitFZcDowM",
+    "origin_server_ts": 1793733246521,
+    "room_id": "!PlYKOxaAl71OkdBMrJGVMgZLsqdNVhTEp_nQ5sf1hM8",
+    "sender": "@carol-c0481d13:fabric.test",
+    "type": "m.room.message",
+    "unsigned": {
+     "age": 44,
+     "transaction_id": "4BF75B49-4C75-4700-8927-8D1C51E3ECB9"
+    }
+   },
+   "joinedMembers": 4,
+   "create": {
+    "content": {
+     "room_version": "12"
+    },
+    "event_id": "$PlYKOxaAl71OkdBMrJGVMgZLsqdNVhTEp_nQ5sf1hM8",
+    "origin_server_ts": 1793733246493,
+    "room_id": "!PlYKOxaAl71OkdBMrJGVMgZLsqdNVhTEp_nQ5sf1hM8",
+    "sender": "@bob-ba8a20e6:fabric.test",
+    "state_key": "",
+    "type": "m.room.create",
+    "unsigned": {}
+   },
+   "powerLevels": {
+    "content": {
+     "ban": 50,
+     "events": {
+      "m.poll.response": 0,
+      "m.room.encryption": 100,
+      "m.room.history_visibility": 100,
+      "m.room.power_levels": 100,
+      "m.room.server_acl": 100,
+      "m.room.tombstone": 150,
+      "org.matrix.msc3381.poll.response": 0
+     },
+     "events_default": 0,
+     "invite": 0,
+     "kick": 50,
+     "notifications": {
+      "room": 50
+     },
+     "redact": 50,
+     "state_default": 50,
+     "users": {},
+     "users_default": 0
+    },
+    "event_id": "$IL1ttE830-REXwGpuw_1asXeCFr_OOF8_T_WAb1D2Qw",
+    "origin_server_ts": 1793733246494,
+    "room_id": "!PlYKOxaAl71OkdBMrJGVMgZLsqdNVhTEp_nQ5sf1hM8",
+    "sender": "@bob-ba8a20e6:fabric.test",
+    "state_key": "",
+    "type": "m.room.power_levels",
+    "unsigned": {}
+   },
+   "tuwunel": {
+    "notifies": true,
+    "highlights": true
+   }
+  },
+  {
+   "label": "display name inside a word",
+   "room": "!PlYKOxaAl71OkdBMrJGVMgZLsqdNVhTEp_nQ5sf1hM8",
+   "sender": "@carol-c0481d13:fabric.test",
+   "event": {
+    "content": {
+     "body": "Alicias",
+     "msgtype": "m.text"
+    },
+    "event_id": "$fqQ_jmkw74Cja0xpoio2ZlSZq0uwByXCdcXAJYRokek",
+    "origin_server_ts": 1793733246522,
+    "room_id": "!PlYKOxaAl71OkdBMrJGVMgZLsqdNVhTEp_nQ5sf1hM8",
+    "sender": "@carol-c0481d13:fabric.test",
+    "type": "m.room.message",
+    "unsigned": {
+     "age": 44,
+     "transaction_id": "0C362E72-4B13-4962-A018-DCDDA4361640"
+    }
+   },
+   "joinedMembers": 4,
+   "create": {
+    "content": {
+     "room_version": "12"
+    },
+    "event_id": "$PlYKOxaAl71OkdBMrJGVMgZLsqdNVhTEp_nQ5sf1hM8",
+    "origin_server_ts": 1793733246493,
+    "room_id": "!PlYKOxaAl71OkdBMrJGVMgZLsqdNVhTEp_nQ5sf1hM8",
+    "sender": "@bob-ba8a20e6:fabric.test",
+    "state_key": "",
+    "type": "m.room.create",
+    "unsigned": {}
+   },
+   "powerLevels": {
+    "content": {
+     "ban": 50,
+     "events": {
+      "m.poll.response": 0,
+      "m.room.encryption": 100,
+      "m.room.history_visibility": 100,
+      "m.room.power_levels": 100,
+      "m.room.server_acl": 100,
+      "m.room.tombstone": 150,
+      "org.matrix.msc3381.poll.response": 0
+     },
+     "events_default": 0,
+     "invite": 0,
+     "kick": 50,
+     "notifications": {
+      "room": 50
+     },
+     "redact": 50,
+     "state_default": 50,
+     "users": {},
+     "users_default": 0
+    },
+    "event_id": "$IL1ttE830-REXwGpuw_1asXeCFr_OOF8_T_WAb1D2Qw",
+    "origin_server_ts": 1793733246494,
+    "room_id": "!PlYKOxaAl71OkdBMrJGVMgZLsqdNVhTEp_nQ5sf1hM8",
+    "sender": "@bob-ba8a20e6:fabric.test",
+    "state_key": "",
+    "type": "m.room.power_levels",
+    "unsigned": {}
+   },
+   "tuwunel": {
+    "notifies": true,
+    "highlights": false
+   }
+  },
+  {
+   "label": "legacy body @room",
+   "room": "!PlYKOxaAl71OkdBMrJGVMgZLsqdNVhTEp_nQ5sf1hM8",
+   "sender": "@carol-c0481d13:fabric.test",
+   "event": {
+    "content": {
+     "body": "@room everyone",
+     "msgtype": "m.text"
+    },
+    "event_id": "$4_xEtffpAtKI4wSRgNt33-9gNgSp9Xtf6dIkIWC84Zs",
+    "origin_server_ts": 1793733246523,
+    "room_id": "!PlYKOxaAl71OkdBMrJGVMgZLsqdNVhTEp_nQ5sf1hM8",
+    "sender": "@carol-c0481d13:fabric.test",
+    "type": "m.room.message",
+    "unsigned": {
+     "age": 45,
+     "transaction_id": "F46EE321-84C7-4EC6-A8FC-1246D345B36E"
+    }
+   },
+   "joinedMembers": 4,
+   "create": {
+    "content": {
+     "room_version": "12"
+    },
+    "event_id": "$PlYKOxaAl71OkdBMrJGVMgZLsqdNVhTEp_nQ5sf1hM8",
+    "origin_server_ts": 1793733246493,
+    "room_id": "!PlYKOxaAl71OkdBMrJGVMgZLsqdNVhTEp_nQ5sf1hM8",
+    "sender": "@bob-ba8a20e6:fabric.test",
+    "state_key": "",
+    "type": "m.room.create",
+    "unsigned": {}
+   },
+   "powerLevels": {
+    "content": {
+     "ban": 50,
+     "events": {
+      "m.poll.response": 0,
+      "m.room.encryption": 100,
+      "m.room.history_visibility": 100,
+      "m.room.power_levels": 100,
+      "m.room.server_acl": 100,
+      "m.room.tombstone": 150,
+      "org.matrix.msc3381.poll.response": 0
+     },
+     "events_default": 0,
+     "invite": 0,
+     "kick": 50,
+     "notifications": {
+      "room": 50
+     },
+     "redact": 50,
+     "state_default": 50,
+     "users": {},
+     "users_default": 0
+    },
+    "event_id": "$IL1ttE830-REXwGpuw_1asXeCFr_OOF8_T_WAb1D2Qw",
+    "origin_server_ts": 1793733246494,
+    "room_id": "!PlYKOxaAl71OkdBMrJGVMgZLsqdNVhTEp_nQ5sf1hM8",
+    "sender": "@bob-ba8a20e6:fabric.test",
+    "state_key": "",
+    "type": "m.room.power_levels",
+    "unsigned": {}
+   },
+   "tuwunel": {
+    "notifies": true,
+    "highlights": false
+   }
+  },
+  {
+   "label": "edit",
+   "room": "!PlYKOxaAl71OkdBMrJGVMgZLsqdNVhTEp_nQ5sf1hM8",
+   "sender": "@bob-ba8a20e6:fabric.test",
+   "event": {
+    "content": {
+     "body": "* hello",
+     "m.new_content": {
+      "body": "hello",
+      "msgtype": "m.text"
+     },
+     "m.relates_to": {
+      "event_id": "$_-h1TPIqsnvuJ3YHszhKrdqnOm4ndutyk707qOHsxbc",
+      "rel_type": "m.replace"
+     },
+     "msgtype": "m.text"
+    },
+    "event_id": "$-j4vN79hlPjAAqACcYiqH-0HrmC5su5FEnpE7nBaPiI",
+    "origin_server_ts": 1793733246524,
+    "room_id": "!PlYKOxaAl71OkdBMrJGVMgZLsqdNVhTEp_nQ5sf1hM8",
+    "sender": "@bob-ba8a20e6:fabric.test",
+    "type": "m.room.message",
+    "unsigned": {
+     "age": 45,
+     "transaction_id": "895035BA-F78D-4291-9327-799BC6BF24FF"
+    }
+   },
+   "joinedMembers": 4,
+   "create": {
+    "content": {
+     "room_version": "12"
+    },
+    "event_id": "$PlYKOxaAl71OkdBMrJGVMgZLsqdNVhTEp_nQ5sf1hM8",
+    "origin_server_ts": 1793733246493,
+    "room_id": "!PlYKOxaAl71OkdBMrJGVMgZLsqdNVhTEp_nQ5sf1hM8",
+    "sender": "@bob-ba8a20e6:fabric.test",
+    "state_key": "",
+    "type": "m.room.create",
+    "unsigned": {}
+   },
+   "powerLevels": {
+    "content": {
+     "ban": 50,
+     "events": {
+      "m.poll.response": 0,
+      "m.room.encryption": 100,
+      "m.room.history_visibility": 100,
+      "m.room.power_levels": 100,
+      "m.room.server_acl": 100,
+      "m.room.tombstone": 150,
+      "org.matrix.msc3381.poll.response": 0
+     },
+     "events_default": 0,
+     "invite": 0,
+     "kick": 50,
+     "notifications": {
+      "room": 50
+     },
+     "redact": 50,
+     "state_default": 50,
+     "users": {},
+     "users_default": 0
+    },
+    "event_id": "$IL1ttE830-REXwGpuw_1asXeCFr_OOF8_T_WAb1D2Qw",
+    "origin_server_ts": 1793733246494,
+    "room_id": "!PlYKOxaAl71OkdBMrJGVMgZLsqdNVhTEp_nQ5sf1hM8",
+    "sender": "@bob-ba8a20e6:fabric.test",
+    "state_key": "",
+    "type": "m.room.power_levels",
+    "unsigned": {}
+   },
+   "tuwunel": {
+    "notifies": false,
+    "highlights": false
+   }
+  },
+  {
+   "label": "reaction",
+   "room": "!PlYKOxaAl71OkdBMrJGVMgZLsqdNVhTEp_nQ5sf1hM8",
+   "sender": "@carol-c0481d13:fabric.test",
+   "event": {
+    "content": {
+     "m.relates_to": {
+      "event_id": "$_-h1TPIqsnvuJ3YHszhKrdqnOm4ndutyk707qOHsxbc",
+      "key": "👍",
+      "rel_type": "m.annotation"
+     }
+    },
+    "event_id": "$ecC88vvb-YILp2-18z1TyB9ouMLDil_7JEMtYSMWuLs",
+    "origin_server_ts": 1793733246525,
+    "room_id": "!PlYKOxaAl71OkdBMrJGVMgZLsqdNVhTEp_nQ5sf1hM8",
+    "sender": "@carol-c0481d13:fabric.test",
+    "type": "m.reaction",
+    "unsigned": {
+     "age": 46,
+     "transaction_id": "57B81041-F943-427F-9CB2-92BD4CA3DF0C"
+    }
+   },
+   "joinedMembers": 4,
+   "create": {
+    "content": {
+     "room_version": "12"
+    },
+    "event_id": "$PlYKOxaAl71OkdBMrJGVMgZLsqdNVhTEp_nQ5sf1hM8",
+    "origin_server_ts": 1793733246493,
+    "room_id": "!PlYKOxaAl71OkdBMrJGVMgZLsqdNVhTEp_nQ5sf1hM8",
+    "sender": "@bob-ba8a20e6:fabric.test",
+    "state_key": "",
+    "type": "m.room.create",
+    "unsigned": {}
+   },
+   "powerLevels": {
+    "content": {
+     "ban": 50,
+     "events": {
+      "m.poll.response": 0,
+      "m.room.encryption": 100,
+      "m.room.history_visibility": 100,
+      "m.room.power_levels": 100,
+      "m.room.server_acl": 100,
+      "m.room.tombstone": 150,
+      "org.matrix.msc3381.poll.response": 0
+     },
+     "events_default": 0,
+     "invite": 0,
+     "kick": 50,
+     "notifications": {
+      "room": 50
+     },
+     "redact": 50,
+     "state_default": 50,
+     "users": {},
+     "users_default": 0
+    },
+    "event_id": "$IL1ttE830-REXwGpuw_1asXeCFr_OOF8_T_WAb1D2Qw",
+    "origin_server_ts": 1793733246494,
+    "room_id": "!PlYKOxaAl71OkdBMrJGVMgZLsqdNVhTEp_nQ5sf1hM8",
+    "sender": "@bob-ba8a20e6:fabric.test",
+    "state_key": "",
+    "type": "m.room.power_levels",
+    "unsigned": {}
+   },
+   "tuwunel": {
+    "notifies": false,
+    "highlights": false
+   }
+  },
+  {
+   "label": "topic glob",
+   "room": "!PlYKOxaAl71OkdBMrJGVMgZLsqdNVhTEp_nQ5sf1hM8",
+   "sender": "@bob-ba8a20e6:fabric.test",
+   "event": {
+    "content": {
+     "topic": "Lunch plans"
+    },
+    "event_id": "$MqneRZwLGS_Art7knrmDAvH3tkG02OhgwVVFZb52xdU",
+    "origin_server_ts": 1793733246526,
+    "room_id": "!PlYKOxaAl71OkdBMrJGVMgZLsqdNVhTEp_nQ5sf1hM8",
+    "sender": "@bob-ba8a20e6:fabric.test",
+    "state_key": "",
+    "type": "m.room.topic",
+    "unsigned": {
+     "age": 46
+    }
+   },
+   "joinedMembers": 4,
+   "create": {
+    "content": {
+     "room_version": "12"
+    },
+    "event_id": "$PlYKOxaAl71OkdBMrJGVMgZLsqdNVhTEp_nQ5sf1hM8",
+    "origin_server_ts": 1793733246493,
+    "room_id": "!PlYKOxaAl71OkdBMrJGVMgZLsqdNVhTEp_nQ5sf1hM8",
+    "sender": "@bob-ba8a20e6:fabric.test",
+    "state_key": "",
+    "type": "m.room.create",
+    "unsigned": {}
+   },
+   "powerLevels": {
+    "content": {
+     "ban": 50,
+     "events": {
+      "m.poll.response": 0,
+      "m.room.encryption": 100,
+      "m.room.history_visibility": 100,
+      "m.room.power_levels": 100,
+      "m.room.server_acl": 100,
+      "m.room.tombstone": 150,
+      "org.matrix.msc3381.poll.response": 0
+     },
+     "events_default": 0,
+     "invite": 0,
+     "kick": 50,
+     "notifications": {
+      "room": 50
+     },
+     "redact": 50,
+     "state_default": 50,
+     "users": {},
+     "users_default": 0
+    },
+    "event_id": "$IL1ttE830-REXwGpuw_1asXeCFr_OOF8_T_WAb1D2Qw",
+    "origin_server_ts": 1793733246494,
+    "room_id": "!PlYKOxaAl71OkdBMrJGVMgZLsqdNVhTEp_nQ5sf1hM8",
+    "sender": "@bob-ba8a20e6:fabric.test",
+    "state_key": "",
+    "type": "m.room.power_levels",
+    "unsigned": {}
+   },
+   "tuwunel": {
+    "notifies": true,
+    "highlights": false,
+    "sound": "default"
+   }
+  },
+  {
+   "label": "topic not matching",
+   "room": "!PlYKOxaAl71OkdBMrJGVMgZLsqdNVhTEp_nQ5sf1hM8",
+   "sender": "@bob-ba8a20e6:fabric.test",
+   "event": {
+    "content": {
+     "topic": " lunch"
+    },
+    "event_id": "$zH_O21j4DK-OdNnigLw-i1Nfh4K2EMUBh0NE-m_Y_0I",
+    "origin_server_ts": 1793733246527,
+    "room_id": "!PlYKOxaAl71OkdBMrJGVMgZLsqdNVhTEp_nQ5sf1hM8",
+    "sender": "@bob-ba8a20e6:fabric.test",
+    "state_key": "",
+    "type": "m.room.topic",
+    "unsigned": {
+     "age": 47,
+     "prev_content": {
+      "topic": "Lunch plans"
+     },
+     "prev_sender": "@bob-ba8a20e6:fabric.test",
+     "replaces_state": "$MqneRZwLGS_Art7knrmDAvH3tkG02OhgwVVFZb52xdU"
+    }
+   },
+   "joinedMembers": 4,
+   "create": {
+    "content": {
+     "room_version": "12"
+    },
+    "event_id": "$PlYKOxaAl71OkdBMrJGVMgZLsqdNVhTEp_nQ5sf1hM8",
+    "origin_server_ts": 1793733246493,
+    "room_id": "!PlYKOxaAl71OkdBMrJGVMgZLsqdNVhTEp_nQ5sf1hM8",
+    "sender": "@bob-ba8a20e6:fabric.test",
+    "state_key": "",
+    "type": "m.room.create",
+    "unsigned": {}
+   },
+   "powerLevels": {
+    "content": {
+     "ban": 50,
+     "events": {
+      "m.poll.response": 0,
+      "m.room.encryption": 100,
+      "m.room.history_visibility": 100,
+      "m.room.power_levels": 100,
+      "m.room.server_acl": 100,
+      "m.room.tombstone": 150,
+      "org.matrix.msc3381.poll.response": 0
+     },
+     "events_default": 0,
+     "invite": 0,
+     "kick": 50,
+     "notifications": {
+      "room": 50
+     },
+     "redact": 50,
+     "state_default": 50,
+     "users": {},
+     "users_default": 0
+    },
+    "event_id": "$IL1ttE830-REXwGpuw_1asXeCFr_OOF8_T_WAb1D2Qw",
+    "origin_server_ts": 1793733246494,
+    "room_id": "!PlYKOxaAl71OkdBMrJGVMgZLsqdNVhTEp_nQ5sf1hM8",
+    "sender": "@bob-ba8a20e6:fabric.test",
+    "state_key": "",
+    "type": "m.room.power_levels",
+    "unsigned": {}
+   },
+   "tuwunel": {
+    "notifies": false,
+    "highlights": false
+   }
+  },
+  {
+   "label": "property is true",
+   "room": "!PlYKOxaAl71OkdBMrJGVMgZLsqdNVhTEp_nQ5sf1hM8",
+   "sender": "@bob-ba8a20e6:fabric.test",
+   "event": {
+    "content": {
+     "org.fabric.flag": true
+    },
+    "event_id": "$hUwMkkMG6K8e81_MRaszumtY3egGRB2XcPvTmtBxcao",
+    "origin_server_ts": 1793733246527,
+    "room_id": "!PlYKOxaAl71OkdBMrJGVMgZLsqdNVhTEp_nQ5sf1hM8",
+    "sender": "@bob-ba8a20e6:fabric.test",
+    "type": "org.fabric.flag",
+    "unsigned": {
+     "age": 48,
+     "transaction_id": "FF63F3AA-D584-4CE5-ACF3-604BE45CB80E"
+    }
+   },
+   "joinedMembers": 4,
+   "create": {
+    "content": {
+     "room_version": "12"
+    },
+    "event_id": "$PlYKOxaAl71OkdBMrJGVMgZLsqdNVhTEp_nQ5sf1hM8",
+    "origin_server_ts": 1793733246493,
+    "room_id": "!PlYKOxaAl71OkdBMrJGVMgZLsqdNVhTEp_nQ5sf1hM8",
+    "sender": "@bob-ba8a20e6:fabric.test",
+    "state_key": "",
+    "type": "m.room.create",
+    "unsigned": {}
+   },
+   "powerLevels": {
+    "content": {
+     "ban": 50,
+     "events": {
+      "m.poll.response": 0,
+      "m.room.encryption": 100,
+      "m.room.history_visibility": 100,
+      "m.room.power_levels": 100,
+      "m.room.server_acl": 100,
+      "m.room.tombstone": 150,
+      "org.matrix.msc3381.poll.response": 0
+     },
+     "events_default": 0,
+     "invite": 0,
+     "kick": 50,
+     "notifications": {
+      "room": 50
+     },
+     "redact": 50,
+     "state_default": 50,
+     "users": {},
+     "users_default": 0
+    },
+    "event_id": "$IL1ttE830-REXwGpuw_1asXeCFr_OOF8_T_WAb1D2Qw",
+    "origin_server_ts": 1793733246494,
+    "room_id": "!PlYKOxaAl71OkdBMrJGVMgZLsqdNVhTEp_nQ5sf1hM8",
+    "sender": "@bob-ba8a20e6:fabric.test",
+    "state_key": "",
+    "type": "m.room.power_levels",
+    "unsigned": {}
+   },
+   "tuwunel": {
+    "notifies": true,
+    "highlights": true
+   }
+  },
+  {
+   "label": "property is string",
+   "room": "!PlYKOxaAl71OkdBMrJGVMgZLsqdNVhTEp_nQ5sf1hM8",
+   "sender": "@bob-ba8a20e6:fabric.test",
+   "event": {
+    "content": {
+     "org.fabric.flag": "true"
+    },
+    "event_id": "$14KowXYXYHbXhQ3GtaVxB-nRxibUkn--ssGoPPMGgW0",
+    "origin_server_ts": 1793733246528,
+    "room_id": "!PlYKOxaAl71OkdBMrJGVMgZLsqdNVhTEp_nQ5sf1hM8",
+    "sender": "@bob-ba8a20e6:fabric.test",
+    "type": "org.fabric.flag",
+    "unsigned": {
+     "age": 49,
+     "transaction_id": "C5D0ACBD-D8F2-49BD-A3B5-714FBE77F33D"
+    }
+   },
+   "joinedMembers": 4,
+   "create": {
+    "content": {
+     "room_version": "12"
+    },
+    "event_id": "$PlYKOxaAl71OkdBMrJGVMgZLsqdNVhTEp_nQ5sf1hM8",
+    "origin_server_ts": 1793733246493,
+    "room_id": "!PlYKOxaAl71OkdBMrJGVMgZLsqdNVhTEp_nQ5sf1hM8",
+    "sender": "@bob-ba8a20e6:fabric.test",
+    "state_key": "",
+    "type": "m.room.create",
+    "unsigned": {}
+   },
+   "powerLevels": {
+    "content": {
+     "ban": 50,
+     "events": {
+      "m.poll.response": 0,
+      "m.room.encryption": 100,
+      "m.room.history_visibility": 100,
+      "m.room.power_levels": 100,
+      "m.room.server_acl": 100,
+      "m.room.tombstone": 150,
+      "org.matrix.msc3381.poll.response": 0
+     },
+     "events_default": 0,
+     "invite": 0,
+     "kick": 50,
+     "notifications": {
+      "room": 50
+     },
+     "redact": 50,
+     "state_default": 50,
+     "users": {},
+     "users_default": 0
+    },
+    "event_id": "$IL1ttE830-REXwGpuw_1asXeCFr_OOF8_T_WAb1D2Qw",
+    "origin_server_ts": 1793733246494,
+    "room_id": "!PlYKOxaAl71OkdBMrJGVMgZLsqdNVhTEp_nQ5sf1hM8",
+    "sender": "@bob-ba8a20e6:fabric.test",
+    "state_key": "",
+    "type": "m.room.power_levels",
+    "unsigned": {}
+   },
+   "tuwunel": {
+    "notifies": false,
+    "highlights": false
+   }
+  },
+  {
+   "label": "property contains",
+   "room": "!PlYKOxaAl71OkdBMrJGVMgZLsqdNVhTEp_nQ5sf1hM8",
+   "sender": "@carol-c0481d13:fabric.test",
+   "event": {
+    "content": {
+     "tags": [
+      "low",
+      "urgent"
+     ]
+    },
+    "event_id": "$m_bhRokxr0J0HCDGTpO5d6xQ0T2OSgFZfvxpPGGvYcs",
+    "origin_server_ts": 1793733246529,
+    "room_id": "!PlYKOxaAl71OkdBMrJGVMgZLsqdNVhTEp_nQ5sf1hM8",
+    "sender": "@carol-c0481d13:fabric.test",
+    "type": "org.fabric.tagged",
+    "unsigned": {
+     "age": 49,
+     "transaction_id": "ED92C590-8457-4A90-8B16-47EE343299B1"
+    }
+   },
+   "joinedMembers": 4,
+   "create": {
+    "content": {
+     "room_version": "12"
+    },
+    "event_id": "$PlYKOxaAl71OkdBMrJGVMgZLsqdNVhTEp_nQ5sf1hM8",
+    "origin_server_ts": 1793733246493,
+    "room_id": "!PlYKOxaAl71OkdBMrJGVMgZLsqdNVhTEp_nQ5sf1hM8",
+    "sender": "@bob-ba8a20e6:fabric.test",
+    "state_key": "",
+    "type": "m.room.create",
+    "unsigned": {}
+   },
+   "powerLevels": {
+    "content": {
+     "ban": 50,
+     "events": {
+      "m.poll.response": 0,
+      "m.room.encryption": 100,
+      "m.room.history_visibility": 100,
+      "m.room.power_levels": 100,
+      "m.room.server_acl": 100,
+      "m.room.tombstone": 150,
+      "org.matrix.msc3381.poll.response": 0
+     },
+     "events_default": 0,
+     "invite": 0,
+     "kick": 50,
+     "notifications": {
+      "room": 50
+     },
+     "redact": 50,
+     "state_default": 50,
+     "users": {},
+     "users_default": 0
+    },
+    "event_id": "$IL1ttE830-REXwGpuw_1asXeCFr_OOF8_T_WAb1D2Qw",
+    "origin_server_ts": 1793733246494,
+    "room_id": "!PlYKOxaAl71OkdBMrJGVMgZLsqdNVhTEp_nQ5sf1hM8",
+    "sender": "@bob-ba8a20e6:fabric.test",
+    "state_key": "",
+    "type": "m.room.power_levels",
+    "unsigned": {}
+   },
+   "tuwunel": {
+    "notifies": true,
+    "highlights": false
+   }
+  },
+  {
+   "label": "permission denied",
+   "room": "!PlYKOxaAl71OkdBMrJGVMgZLsqdNVhTEp_nQ5sf1hM8",
+   "sender": "@carol-c0481d13:fabric.test",
+   "event": {
+    "content": {},
+    "event_id": "$ihWMLD514yAPtlT-TbVNPad_WF3WOBk6aLDGur5SjuM",
+    "origin_server_ts": 1793733246530,
+    "room_id": "!PlYKOxaAl71OkdBMrJGVMgZLsqdNVhTEp_nQ5sf1hM8",
+    "sender": "@carol-c0481d13:fabric.test",
+    "type": "org.fabric.alert",
+    "unsigned": {
+     "age": 50,
+     "transaction_id": "ADA657CF-56CF-439B-BD33-E5D68C696328"
+    }
+   },
+   "joinedMembers": 4,
+   "create": {
+    "content": {
+     "room_version": "12"
+    },
+    "event_id": "$PlYKOxaAl71OkdBMrJGVMgZLsqdNVhTEp_nQ5sf1hM8",
+    "origin_server_ts": 1793733246493,
+    "room_id": "!PlYKOxaAl71OkdBMrJGVMgZLsqdNVhTEp_nQ5sf1hM8",
+    "sender": "@bob-ba8a20e6:fabric.test",
+    "state_key": "",
+    "type": "m.room.create",
+    "unsigned": {}
+   },
+   "powerLevels": {
+    "content": {
+     "ban": 50,
+     "events": {
+      "m.poll.response": 0,
+      "m.room.encryption": 100,
+      "m.room.history_visibility": 100,
+      "m.room.power_levels": 100,
+      "m.room.server_acl": 100,
+      "m.room.tombstone": 150,
+      "org.matrix.msc3381.poll.response": 0
+     },
+     "events_default": 0,
+     "invite": 0,
+     "kick": 50,
+     "notifications": {
+      "room": 50
+     },
+     "redact": 50,
+     "state_default": 50,
+     "users": {},
+     "users_default": 0
+    },
+    "event_id": "$IL1ttE830-REXwGpuw_1asXeCFr_OOF8_T_WAb1D2Qw",
+    "origin_server_ts": 1793733246494,
+    "room_id": "!PlYKOxaAl71OkdBMrJGVMgZLsqdNVhTEp_nQ5sf1hM8",
+    "sender": "@bob-ba8a20e6:fabric.test",
+    "state_key": "",
+    "type": "m.room.power_levels",
+    "unsigned": {}
+   },
+   "tuwunel": {
+    "notifies": false,
+    "highlights": false
+   }
+  },
+  {
+   "label": "permission granted",
+   "room": "!PlYKOxaAl71OkdBMrJGVMgZLsqdNVhTEp_nQ5sf1hM8",
+   "sender": "@bob-ba8a20e6:fabric.test",
+   "event": {
+    "content": {},
+    "event_id": "$Nxtolf9AaA8QL2aKE3JSF-AX6dx6yzt10LC_N3fp4nU",
+    "origin_server_ts": 1793733246530,
+    "room_id": "!PlYKOxaAl71OkdBMrJGVMgZLsqdNVhTEp_nQ5sf1hM8",
+    "sender": "@bob-ba8a20e6:fabric.test",
+    "type": "org.fabric.alert",
+    "unsigned": {
+     "age": 51,
+     "transaction_id": "7ABC88DB-1255-421D-BD9A-02963F083A09"
+    }
+   },
+   "joinedMembers": 4,
+   "create": {
+    "content": {
+     "room_version": "12"
+    },
+    "event_id": "$PlYKOxaAl71OkdBMrJGVMgZLsqdNVhTEp_nQ5sf1hM8",
+    "origin_server_ts": 1793733246493,
+    "room_id": "!PlYKOxaAl71OkdBMrJGVMgZLsqdNVhTEp_nQ5sf1hM8",
+    "sender": "@bob-ba8a20e6:fabric.test",
+    "state_key": "",
+    "type": "m.room.create",
+    "unsigned": {}
+   },
+   "powerLevels": {
+    "content": {
+     "ban": 50,
+     "events": {
+      "m.poll.response": 0,
+      "m.room.encryption": 100,
+      "m.room.history_visibility": 100,
+      "m.room.power_levels": 100,
+      "m.room.server_acl": 100,
+      "m.room.tombstone": 150,
+      "org.matrix.msc3381.poll.response": 0
+     },
+     "events_default": 0,
+     "invite": 0,
+     "kick": 50,
+     "notifications": {
+      "room": 50
+     },
+     "redact": 50,
+     "state_default": 50,
+     "users": {},
+     "users_default": 0
+    },
+    "event_id": "$IL1ttE830-REXwGpuw_1asXeCFr_OOF8_T_WAb1D2Qw",
+    "origin_server_ts": 1793733246494,
+    "room_id": "!PlYKOxaAl71OkdBMrJGVMgZLsqdNVhTEp_nQ5sf1hM8",
+    "sender": "@bob-ba8a20e6:fabric.test",
+    "state_key": "",
+    "type": "m.room.power_levels",
+    "unsigned": {}
+   },
+   "tuwunel": {
+    "notifies": true,
+    "highlights": false
+   }
+  },
+  {
+   "label": "sender rule",
+   "room": "!PlYKOxaAl71OkdBMrJGVMgZLsqdNVhTEp_nQ5sf1hM8",
+   "sender": "@dave-4f08e612:fabric.test",
+   "event": {
+    "content": {
+     "body": "muted words",
+     "msgtype": "m.text"
+    },
+    "event_id": "$WskouZodQpoD--oeVKWYuYFcxtjSQ5NGUW1OfeFzb5w",
+    "origin_server_ts": 1793733246531,
+    "room_id": "!PlYKOxaAl71OkdBMrJGVMgZLsqdNVhTEp_nQ5sf1hM8",
+    "sender": "@dave-4f08e612:fabric.test",
+    "type": "m.room.message",
+    "unsigned": {
+     "age": 52,
+     "transaction_id": "24C497BB-836E-4D4A-A385-8C7B26C086A7"
+    }
+   },
+   "joinedMembers": 4,
+   "create": {
+    "content": {
+     "room_version": "12"
+    },
+    "event_id": "$PlYKOxaAl71OkdBMrJGVMgZLsqdNVhTEp_nQ5sf1hM8",
+    "origin_server_ts": 1793733246493,
+    "room_id": "!PlYKOxaAl71OkdBMrJGVMgZLsqdNVhTEp_nQ5sf1hM8",
+    "sender": "@bob-ba8a20e6:fabric.test",
+    "state_key": "",
+    "type": "m.room.create",
+    "unsigned": {}
+   },
+   "powerLevels": {
+    "content": {
+     "ban": 50,
+     "events": {
+      "m.poll.response": 0,
+      "m.room.encryption": 100,
+      "m.room.history_visibility": 100,
+      "m.room.power_levels": 100,
+      "m.room.server_acl": 100,
+      "m.room.tombstone": 150,
+      "org.matrix.msc3381.poll.response": 0
+     },
+     "events_default": 0,
+     "invite": 0,
+     "kick": 50,
+     "notifications": {
+      "room": 50
+     },
+     "redact": 50,
+     "state_default": 50,
+     "users": {},
+     "users_default": 0
+    },
+    "event_id": "$IL1ttE830-REXwGpuw_1asXeCFr_OOF8_T_WAb1D2Qw",
+    "origin_server_ts": 1793733246494,
+    "room_id": "!PlYKOxaAl71OkdBMrJGVMgZLsqdNVhTEp_nQ5sf1hM8",
+    "sender": "@bob-ba8a20e6:fabric.test",
+    "state_key": "",
+    "type": "m.room.power_levels",
+    "unsigned": {}
+   },
+   "tuwunel": {
+    "notifies": false,
+    "highlights": false
+   }
+  },
+  {
+   "label": "underride",
+   "room": "!PlYKOxaAl71OkdBMrJGVMgZLsqdNVhTEp_nQ5sf1hM8",
+   "sender": "@carol-c0481d13:fabric.test",
+   "event": {
+    "content": {},
+    "event_id": "$wU260AMD2eGd1bV3HzvZwEK69ct6qdnAVoH3YE10SjY",
+    "origin_server_ts": 1793733246532,
+    "room_id": "!PlYKOxaAl71OkdBMrJGVMgZLsqdNVhTEp_nQ5sf1hM8",
+    "sender": "@carol-c0481d13:fabric.test",
+    "type": "org.fabric.custom",
+    "unsigned": {
+     "age": 52,
+     "transaction_id": "723DE2F0-5619-4A38-89BB-2496C19CE080"
+    }
+   },
+   "joinedMembers": 4,
+   "create": {
+    "content": {
+     "room_version": "12"
+    },
+    "event_id": "$PlYKOxaAl71OkdBMrJGVMgZLsqdNVhTEp_nQ5sf1hM8",
+    "origin_server_ts": 1793733246493,
+    "room_id": "!PlYKOxaAl71OkdBMrJGVMgZLsqdNVhTEp_nQ5sf1hM8",
+    "sender": "@bob-ba8a20e6:fabric.test",
+    "state_key": "",
+    "type": "m.room.create",
+    "unsigned": {}
+   },
+   "powerLevels": {
+    "content": {
+     "ban": 50,
+     "events": {
+      "m.poll.response": 0,
+      "m.room.encryption": 100,
+      "m.room.history_visibility": 100,
+      "m.room.power_levels": 100,
+      "m.room.server_acl": 100,
+      "m.room.tombstone": 150,
+      "org.matrix.msc3381.poll.response": 0
+     },
+     "events_default": 0,
+     "invite": 0,
+     "kick": 50,
+     "notifications": {
+      "room": 50
+     },
+     "redact": 50,
+     "state_default": 50,
+     "users": {},
+     "users_default": 0
+    },
+    "event_id": "$IL1ttE830-REXwGpuw_1asXeCFr_OOF8_T_WAb1D2Qw",
+    "origin_server_ts": 1793733246494,
+    "room_id": "!PlYKOxaAl71OkdBMrJGVMgZLsqdNVhTEp_nQ5sf1hM8",
+    "sender": "@bob-ba8a20e6:fabric.test",
+    "state_key": "",
+    "type": "m.room.power_levels",
+    "unsigned": {}
+   },
+   "tuwunel": {
+    "notifies": true,
+    "highlights": false
+   }
+  },
+  {
+   "label": "disabled rule",
+   "room": "!PlYKOxaAl71OkdBMrJGVMgZLsqdNVhTEp_nQ5sf1hM8",
+   "sender": "@carol-c0481d13:fabric.test",
+   "event": {
+    "content": {},
+    "event_id": "$FrpHUdhZjrksbChziSzdaYhRjPOhlQEYmS2sj8l2F-Y",
+    "origin_server_ts": 1793733246532,
+    "room_id": "!PlYKOxaAl71OkdBMrJGVMgZLsqdNVhTEp_nQ5sf1hM8",
+    "sender": "@carol-c0481d13:fabric.test",
+    "type": "org.fabric.quiet",
+    "unsigned": {
+     "age": 54,
+     "transaction_id": "E669CDE9-A68B-4EC0-9439-0A3DAF29EBBB"
+    }
+   },
+   "joinedMembers": 4,
+   "create": {
+    "content": {
+     "room_version": "12"
+    },
+    "event_id": "$PlYKOxaAl71OkdBMrJGVMgZLsqdNVhTEp_nQ5sf1hM8",
+    "origin_server_ts": 1793733246493,
+    "room_id": "!PlYKOxaAl71OkdBMrJGVMgZLsqdNVhTEp_nQ5sf1hM8",
+    "sender": "@bob-ba8a20e6:fabric.test",
+    "state_key": "",
+    "type": "m.room.create",
+    "unsigned": {}
+   },
+   "powerLevels": {
+    "content": {
+     "ban": 50,
+     "events": {
+      "m.poll.response": 0,
+      "m.room.encryption": 100,
+      "m.room.history_visibility": 100,
+      "m.room.power_levels": 100,
+      "m.room.server_acl": 100,
+      "m.room.tombstone": 150,
+      "org.matrix.msc3381.poll.response": 0
+     },
+     "events_default": 0,
+     "invite": 0,
+     "kick": 50,
+     "notifications": {
+      "room": 50
+     },
+     "redact": 50,
+     "state_default": 50,
+     "users": {},
+     "users_default": 0
+    },
+    "event_id": "$IL1ttE830-REXwGpuw_1asXeCFr_OOF8_T_WAb1D2Qw",
+    "origin_server_ts": 1793733246494,
+    "room_id": "!PlYKOxaAl71OkdBMrJGVMgZLsqdNVhTEp_nQ5sf1hM8",
+    "sender": "@bob-ba8a20e6:fabric.test",
+    "state_key": "",
+    "type": "m.room.power_levels",
+    "unsigned": {}
+   },
+   "tuwunel": {
+    "notifies": false,
+    "highlights": false
+   }
+  },
+  {
+   "label": "encrypted in a group",
+   "room": "!PlYKOxaAl71OkdBMrJGVMgZLsqdNVhTEp_nQ5sf1hM8",
+   "sender": "@carol-c0481d13:fabric.test",
+   "event": {
+    "content": {
+     "algorithm": "m.megolm.v1.aes-sha2",
+     "ciphertext": "AAAA"
+    },
+    "event_id": "$dYHo0x4_6bpg7QIjDvJ7EO_lJCqoo0injHC-MlW9ipA",
+    "origin_server_ts": 1793733246533,
+    "room_id": "!PlYKOxaAl71OkdBMrJGVMgZLsqdNVhTEp_nQ5sf1hM8",
+    "sender": "@carol-c0481d13:fabric.test",
+    "type": "m.room.encrypted",
+    "unsigned": {
+     "age": 54,
+     "transaction_id": "BCEF1EFD-C269-4130-9F23-C39338D935A0"
+    }
+   },
+   "joinedMembers": 4,
+   "create": {
+    "content": {
+     "room_version": "12"
+    },
+    "event_id": "$PlYKOxaAl71OkdBMrJGVMgZLsqdNVhTEp_nQ5sf1hM8",
+    "origin_server_ts": 1793733246493,
+    "room_id": "!PlYKOxaAl71OkdBMrJGVMgZLsqdNVhTEp_nQ5sf1hM8",
+    "sender": "@bob-ba8a20e6:fabric.test",
+    "state_key": "",
+    "type": "m.room.create",
+    "unsigned": {}
+   },
+   "powerLevels": {
+    "content": {
+     "ban": 50,
+     "events": {
+      "m.poll.response": 0,
+      "m.room.encryption": 100,
+      "m.room.history_visibility": 100,
+      "m.room.power_levels": 100,
+      "m.room.server_acl": 100,
+      "m.room.tombstone": 150,
+      "org.matrix.msc3381.poll.response": 0
+     },
+     "events_default": 0,
+     "invite": 0,
+     "kick": 50,
+     "notifications": {
+      "room": 50
+     },
+     "redact": 50,
+     "state_default": 50,
+     "users": {},
+     "users_default": 0
+    },
+    "event_id": "$IL1ttE830-REXwGpuw_1asXeCFr_OOF8_T_WAb1D2Qw",
+    "origin_server_ts": 1793733246494,
+    "room_id": "!PlYKOxaAl71OkdBMrJGVMgZLsqdNVhTEp_nQ5sf1hM8",
+    "sender": "@bob-ba8a20e6:fabric.test",
+    "state_key": "",
+    "type": "m.room.power_levels",
+    "unsigned": {}
+   },
+   "tuwunel": {
+    "notifies": true,
+    "highlights": false
+   }
+  },
+  {
+   "label": "member count too high",
+   "room": "!PlYKOxaAl71OkdBMrJGVMgZLsqdNVhTEp_nQ5sf1hM8",
+   "sender": "@carol-c0481d13:fabric.test",
+   "event": {
+    "content": {},
+    "event_id": "$9pN76tmql7fQdEIhD8Udv3kLlha4mFOu1pwSEXTyxtw",
+    "origin_server_ts": 1793733246534,
+    "room_id": "!PlYKOxaAl71OkdBMrJGVMgZLsqdNVhTEp_nQ5sf1hM8",
+    "sender": "@carol-c0481d13:fabric.test",
+    "type": "org.fabric.ping",
+    "unsigned": {
+     "age": 54,
+     "transaction_id": "CBAFA5B3-B337-4540-8016-5551023B6CC3"
+    }
+   },
+   "joinedMembers": 4,
+   "create": {
+    "content": {
+     "room_version": "12"
+    },
+    "event_id": "$PlYKOxaAl71OkdBMrJGVMgZLsqdNVhTEp_nQ5sf1hM8",
+    "origin_server_ts": 1793733246493,
+    "room_id": "!PlYKOxaAl71OkdBMrJGVMgZLsqdNVhTEp_nQ5sf1hM8",
+    "sender": "@bob-ba8a20e6:fabric.test",
+    "state_key": "",
+    "type": "m.room.create",
+    "unsigned": {}
+   },
+   "powerLevels": {
+    "content": {
+     "ban": 50,
+     "events": {
+      "m.poll.response": 0,
+      "m.room.encryption": 100,
+      "m.room.history_visibility": 100,
+      "m.room.power_levels": 100,
+      "m.room.server_acl": 100,
+      "m.room.tombstone": 150,
+      "org.matrix.msc3381.poll.response": 0
+     },
+     "events_default": 0,
+     "invite": 0,
+     "kick": 50,
+     "notifications": {
+      "room": 50
+     },
+     "redact": 50,
+     "state_default": 50,
+     "users": {},
+     "users_default": 0
+    },
+    "event_id": "$IL1ttE830-REXwGpuw_1asXeCFr_OOF8_T_WAb1D2Qw",
+    "origin_server_ts": 1793733246494,
+    "room_id": "!PlYKOxaAl71OkdBMrJGVMgZLsqdNVhTEp_nQ5sf1hM8",
+    "sender": "@bob-ba8a20e6:fabric.test",
+    "state_key": "",
+    "type": "m.room.power_levels",
+    "unsigned": {}
+   },
+   "tuwunel": {
+    "notifies": false,
+    "highlights": false
+   }
+  },
+  {
+   "label": "call invite",
+   "room": "!PlYKOxaAl71OkdBMrJGVMgZLsqdNVhTEp_nQ5sf1hM8",
+   "sender": "@carol-c0481d13:fabric.test",
+   "event": {
+    "content": {
+     "call_id": "c1",
+     "lifetime": 60000,
+     "offer": {
+      "sdp": "v=0",
+      "type": "offer"
+     },
+     "version": "1"
+    },
+    "event_id": "$xXgGh1vTnpFC-GDf0Bd3fh4TKtWamRMvyLjFCq8jFvA",
+    "origin_server_ts": 1793733246534,
+    "room_id": "!PlYKOxaAl71OkdBMrJGVMgZLsqdNVhTEp_nQ5sf1hM8",
+    "sender": "@carol-c0481d13:fabric.test",
+    "type": "m.call.invite",
+    "unsigned": {
+     "age": 56,
+     "transaction_id": "0C977BC6-1461-45F5-93B2-725A2F13EC39"
+    }
+   },
+   "joinedMembers": 4,
+   "create": {
+    "content": {
+     "room_version": "12"
+    },
+    "event_id": "$PlYKOxaAl71OkdBMrJGVMgZLsqdNVhTEp_nQ5sf1hM8",
+    "origin_server_ts": 1793733246493,
+    "room_id": "!PlYKOxaAl71OkdBMrJGVMgZLsqdNVhTEp_nQ5sf1hM8",
+    "sender": "@bob-ba8a20e6:fabric.test",
+    "state_key": "",
+    "type": "m.room.create",
+    "unsigned": {}
+   },
+   "powerLevels": {
+    "content": {
+     "ban": 50,
+     "events": {
+      "m.poll.response": 0,
+      "m.room.encryption": 100,
+      "m.room.history_visibility": 100,
+      "m.room.power_levels": 100,
+      "m.room.server_acl": 100,
+      "m.room.tombstone": 150,
+      "org.matrix.msc3381.poll.response": 0
+     },
+     "events_default": 0,
+     "invite": 0,
+     "kick": 50,
+     "notifications": {
+      "room": 50
+     },
+     "redact": 50,
+     "state_default": 50,
+     "users": {},
+     "users_default": 0
+    },
+    "event_id": "$IL1ttE830-REXwGpuw_1asXeCFr_OOF8_T_WAb1D2Qw",
+    "origin_server_ts": 1793733246494,
+    "room_id": "!PlYKOxaAl71OkdBMrJGVMgZLsqdNVhTEp_nQ5sf1hM8",
+    "sender": "@bob-ba8a20e6:fabric.test",
+    "state_key": "",
+    "type": "m.room.power_levels",
+    "unsigned": {}
+   },
+   "tuwunel": {
+    "notifies": true,
+    "highlights": false,
+    "sound": "ring"
+   }
+  },
+  {
+   "label": "server acl",
+   "room": "!PlYKOxaAl71OkdBMrJGVMgZLsqdNVhTEp_nQ5sf1hM8",
+   "sender": "@bob-ba8a20e6:fabric.test",
+   "event": {
+    "content": {
+     "allow": [
+      "*"
+     ],
+     "deny": []
+    },
+    "event_id": "$q2vs7pgGLlMF-Yd4Wiuav1RMJ62RhYv73hrnYbJDVFM",
+    "origin_server_ts": 1793733246535,
+    "room_id": "!PlYKOxaAl71OkdBMrJGVMgZLsqdNVhTEp_nQ5sf1hM8",
+    "sender": "@bob-ba8a20e6:fabric.test",
+    "state_key": "",
+    "type": "m.room.server_acl",
+    "unsigned": {
+     "age": 56
+    }
+   },
+   "joinedMembers": 4,
+   "create": {
+    "content": {
+     "room_version": "12"
+    },
+    "event_id": "$PlYKOxaAl71OkdBMrJGVMgZLsqdNVhTEp_nQ5sf1hM8",
+    "origin_server_ts": 1793733246493,
+    "room_id": "!PlYKOxaAl71OkdBMrJGVMgZLsqdNVhTEp_nQ5sf1hM8",
+    "sender": "@bob-ba8a20e6:fabric.test",
+    "state_key": "",
+    "type": "m.room.create",
+    "unsigned": {}
+   },
+   "powerLevels": {
+    "content": {
+     "ban": 50,
+     "events": {
+      "m.poll.response": 0,
+      "m.room.encryption": 100,
+      "m.room.history_visibility": 100,
+      "m.room.power_levels": 100,
+      "m.room.server_acl": 100,
+      "m.room.tombstone": 150,
+      "org.matrix.msc3381.poll.response": 0
+     },
+     "events_default": 0,
+     "invite": 0,
+     "kick": 50,
+     "notifications": {
+      "room": 50
+     },
+     "redact": 50,
+     "state_default": 50,
+     "users": {},
+     "users_default": 0
+    },
+    "event_id": "$IL1ttE830-REXwGpuw_1asXeCFr_OOF8_T_WAb1D2Qw",
+    "origin_server_ts": 1793733246494,
+    "room_id": "!PlYKOxaAl71OkdBMrJGVMgZLsqdNVhTEp_nQ5sf1hM8",
+    "sender": "@bob-ba8a20e6:fabric.test",
+    "state_key": "",
+    "type": "m.room.power_levels",
+    "unsigned": {}
+   },
+   "tuwunel": {
+    "notifies": false,
+    "highlights": false
+   }
+  },
+  {
+   "label": "direct text",
+   "room": "!twBMS4V44QQiSmWl1U-Dxx7iORQehsJTS8pz_UZQhr8",
+   "sender": "@bob-ba8a20e6:fabric.test",
+   "event": {
+    "content": {
+     "body": "just us",
+     "msgtype": "m.text"
+    },
+    "event_id": "$GLTs5bNvmUxkEisHVjc3fNo1xED4USRMySdSE-UXlXE",
+    "origin_server_ts": 1793733246536,
+    "room_id": "!twBMS4V44QQiSmWl1U-Dxx7iORQehsJTS8pz_UZQhr8",
+    "sender": "@bob-ba8a20e6:fabric.test",
+    "type": "m.room.message",
+    "unsigned": {
+     "age": 57,
+     "transaction_id": "E5AF3F0E-6713-45C6-804E-4C53E9E4DBED"
+    }
+   },
+   "joinedMembers": 2,
+   "create": {
+    "content": {
+     "room_version": "12"
+    },
+    "event_id": "$twBMS4V44QQiSmWl1U-Dxx7iORQehsJTS8pz_UZQhr8",
+    "origin_server_ts": 1793733246499,
+    "room_id": "!twBMS4V44QQiSmWl1U-Dxx7iORQehsJTS8pz_UZQhr8",
+    "sender": "@bob-ba8a20e6:fabric.test",
+    "state_key": "",
+    "type": "m.room.create",
+    "unsigned": {}
+   },
+   "powerLevels": {
+    "content": {
+     "ban": 50,
+     "events": {
+      "m.poll.response": 0,
+      "m.room.encryption": 100,
+      "m.room.history_visibility": 100,
+      "m.room.power_levels": 100,
+      "m.room.server_acl": 100,
+      "m.room.tombstone": 150,
+      "org.matrix.msc3381.poll.response": 0
+     },
+     "events_default": 0,
+     "invite": 0,
+     "kick": 50,
+     "notifications": {
+      "room": 50
+     },
+     "redact": 50,
+     "state_default": 50,
+     "users": {},
+     "users_default": 0
+    },
+    "event_id": "$SVH8VpcplU4BWbc3QspPKrQMHGc2QnH1tEWaSOD0R_I",
+    "origin_server_ts": 1793733246500,
+    "room_id": "!twBMS4V44QQiSmWl1U-Dxx7iORQehsJTS8pz_UZQhr8",
+    "sender": "@bob-ba8a20e6:fabric.test",
+    "state_key": "",
+    "type": "m.room.power_levels",
+    "unsigned": {}
+   },
+   "tuwunel": {
+    "notifies": true,
+    "highlights": false,
+    "sound": "default"
+   }
+  },
+  {
+   "label": "encrypted in a direct room",
+   "room": "!twBMS4V44QQiSmWl1U-Dxx7iORQehsJTS8pz_UZQhr8",
+   "sender": "@bob-ba8a20e6:fabric.test",
+   "event": {
+    "content": {
+     "algorithm": "m.megolm.v1.aes-sha2",
+     "ciphertext": "AAAA"
+    },
+    "event_id": "$DmsPFi4GQ2X4EIOMwb4Tm_YYgd0m1WCWqnuyWQWI2z4",
+    "origin_server_ts": 1793733246536,
+    "room_id": "!twBMS4V44QQiSmWl1U-Dxx7iORQehsJTS8pz_UZQhr8",
+    "sender": "@bob-ba8a20e6:fabric.test",
+    "type": "m.room.encrypted",
+    "unsigned": {
+     "age": 58,
+     "transaction_id": "8DBE5FEB-86DD-4AB4-A08E-5E8702C905B6"
+    }
+   },
+   "joinedMembers": 2,
+   "create": {
+    "content": {
+     "room_version": "12"
+    },
+    "event_id": "$twBMS4V44QQiSmWl1U-Dxx7iORQehsJTS8pz_UZQhr8",
+    "origin_server_ts": 1793733246499,
+    "room_id": "!twBMS4V44QQiSmWl1U-Dxx7iORQehsJTS8pz_UZQhr8",
+    "sender": "@bob-ba8a20e6:fabric.test",
+    "state_key": "",
+    "type": "m.room.create",
+    "unsigned": {}
+   },
+   "powerLevels": {
+    "content": {
+     "ban": 50,
+     "events": {
+      "m.poll.response": 0,
+      "m.room.encryption": 100,
+      "m.room.history_visibility": 100,
+      "m.room.power_levels": 100,
+      "m.room.server_acl": 100,
+      "m.room.tombstone": 150,
+      "org.matrix.msc3381.poll.response": 0
+     },
+     "events_default": 0,
+     "invite": 0,
+     "kick": 50,
+     "notifications": {
+      "room": 50
+     },
+     "redact": 50,
+     "state_default": 50,
+     "users": {},
+     "users_default": 0
+    },
+    "event_id": "$SVH8VpcplU4BWbc3QspPKrQMHGc2QnH1tEWaSOD0R_I",
+    "origin_server_ts": 1793733246500,
+    "room_id": "!twBMS4V44QQiSmWl1U-Dxx7iORQehsJTS8pz_UZQhr8",
+    "sender": "@bob-ba8a20e6:fabric.test",
+    "state_key": "",
+    "type": "m.room.power_levels",
+    "unsigned": {}
+   },
+   "tuwunel": {
+    "notifies": true,
+    "highlights": false,
+    "sound": "default"
+   }
+  },
+  {
+   "label": "member count low",
+   "room": "!twBMS4V44QQiSmWl1U-Dxx7iORQehsJTS8pz_UZQhr8",
+   "sender": "@bob-ba8a20e6:fabric.test",
+   "event": {
+    "content": {},
+    "event_id": "$gQPgwtpGJrag9mjro_YL7RVSkG8d04UMlYjGjoCslIs",
+    "origin_server_ts": 1793733246537,
+    "room_id": "!twBMS4V44QQiSmWl1U-Dxx7iORQehsJTS8pz_UZQhr8",
+    "sender": "@bob-ba8a20e6:fabric.test",
+    "type": "org.fabric.ping",
+    "unsigned": {
+     "age": 58,
+     "transaction_id": "F6DFFE19-D673-4924-A9BB-D2F2E821C9A1"
+    }
+   },
+   "joinedMembers": 2,
+   "create": {
+    "content": {
+     "room_version": "12"
+    },
+    "event_id": "$twBMS4V44QQiSmWl1U-Dxx7iORQehsJTS8pz_UZQhr8",
+    "origin_server_ts": 1793733246499,
+    "room_id": "!twBMS4V44QQiSmWl1U-Dxx7iORQehsJTS8pz_UZQhr8",
+    "sender": "@bob-ba8a20e6:fabric.test",
+    "state_key": "",
+    "type": "m.room.create",
+    "unsigned": {}
+   },
+   "powerLevels": {
+    "content": {
+     "ban": 50,
+     "events": {
+      "m.poll.response": 0,
+      "m.room.encryption": 100,
+      "m.room.history_visibility": 100,
+      "m.room.power_levels": 100,
+      "m.room.server_acl": 100,
+      "m.room.tombstone": 150,
+      "org.matrix.msc3381.poll.response": 0
+     },
+     "events_default": 0,
+     "invite": 0,
+     "kick": 50,
+     "notifications": {
+      "room": 50
+     },
+     "redact": 50,
+     "state_default": 50,
+     "users": {},
+     "users_default": 0
+    },
+    "event_id": "$SVH8VpcplU4BWbc3QspPKrQMHGc2QnH1tEWaSOD0R_I",
+    "origin_server_ts": 1793733246500,
+    "room_id": "!twBMS4V44QQiSmWl1U-Dxx7iORQehsJTS8pz_UZQhr8",
+    "sender": "@bob-ba8a20e6:fabric.test",
+    "state_key": "",
+    "type": "m.room.power_levels",
+    "unsigned": {}
+   },
+   "tuwunel": {
+    "notifies": true,
+    "highlights": false,
+    "sound": "ring"
+   }
+  },
+  {
+   "label": "poll start",
+   "room": "!twBMS4V44QQiSmWl1U-Dxx7iORQehsJTS8pz_UZQhr8",
+   "sender": "@bob-ba8a20e6:fabric.test",
+   "event": {
+    "content": {
+     "org.matrix.msc3381.poll.start": {
+      "answers": [],
+      "question": {
+       "body": "?"
+      }
+     }
+    },
+    "event_id": "$pdUEcMLOVpFuzP0YLbxUlO-sgHMPG9d1eIhFvdw2LDQ",
+    "origin_server_ts": 1793733246538,
+    "room_id": "!twBMS4V44QQiSmWl1U-Dxx7iORQehsJTS8pz_UZQhr8",
+    "sender": "@bob-ba8a20e6:fabric.test",
+    "type": "org.matrix.msc3381.poll.start",
+    "unsigned": {
+     "age": 59,
+     "transaction_id": "1D6A2639-E3D5-422A-9530-DADA2F936D73"
+    }
+   },
+   "joinedMembers": 2,
+   "create": {
+    "content": {
+     "room_version": "12"
+    },
+    "event_id": "$twBMS4V44QQiSmWl1U-Dxx7iORQehsJTS8pz_UZQhr8",
+    "origin_server_ts": 1793733246499,
+    "room_id": "!twBMS4V44QQiSmWl1U-Dxx7iORQehsJTS8pz_UZQhr8",
+    "sender": "@bob-ba8a20e6:fabric.test",
+    "state_key": "",
+    "type": "m.room.create",
+    "unsigned": {}
+   },
+   "powerLevels": {
+    "content": {
+     "ban": 50,
+     "events": {
+      "m.poll.response": 0,
+      "m.room.encryption": 100,
+      "m.room.history_visibility": 100,
+      "m.room.power_levels": 100,
+      "m.room.server_acl": 100,
+      "m.room.tombstone": 150,
+      "org.matrix.msc3381.poll.response": 0
+     },
+     "events_default": 0,
+     "invite": 0,
+     "kick": 50,
+     "notifications": {
+      "room": 50
+     },
+     "redact": 50,
+     "state_default": 50,
+     "users": {},
+     "users_default": 0
+    },
+    "event_id": "$SVH8VpcplU4BWbc3QspPKrQMHGc2QnH1tEWaSOD0R_I",
+    "origin_server_ts": 1793733246500,
+    "room_id": "!twBMS4V44QQiSmWl1U-Dxx7iORQehsJTS8pz_UZQhr8",
+    "sender": "@bob-ba8a20e6:fabric.test",
+    "state_key": "",
+    "type": "m.room.power_levels",
+    "unsigned": {}
+   },
+   "tuwunel": {
+    "notifies": true,
+    "highlights": false,
+    "sound": "default"
+   }
+  },
+  {
+   "label": "muted room mention",
+   "room": "!1LevQ8ygfn3LRx6bYq3xaqT9y4-zUS343amOX-mQWow",
+   "sender": "@bob-ba8a20e6:fabric.test",
+   "event": {
+    "content": {
+     "body": "hi Alicia",
+     "m.mentions": {
+      "user_ids": [
+       "@alice-a5813c4f:fabric.test"
+      ]
+     },
+     "msgtype": "m.text"
+    },
+    "event_id": "$JkyFbp8CzTWIv2R9N2vBQYhqdCs-FljDE4WdSom1QVM",
+    "origin_server_ts": 1793733246538,
+    "room_id": "!1LevQ8ygfn3LRx6bYq3xaqT9y4-zUS343amOX-mQWow",
+    "sender": "@bob-ba8a20e6:fabric.test",
+    "type": "m.room.message",
+    "unsigned": {
+     "age": 60,
+     "transaction_id": "4EA7AE8A-EF2A-4244-A910-8BE2D4EDC092"
+    }
+   },
+   "joinedMembers": 3,
+   "create": {
+    "content": {
+     "room_version": "12"
+    },
+    "event_id": "$1LevQ8ygfn3LRx6bYq3xaqT9y4-zUS343amOX-mQWow",
+    "origin_server_ts": 1793733246502,
+    "room_id": "!1LevQ8ygfn3LRx6bYq3xaqT9y4-zUS343amOX-mQWow",
+    "sender": "@bob-ba8a20e6:fabric.test",
+    "state_key": "",
+    "type": "m.room.create",
+    "unsigned": {}
+   },
+   "powerLevels": {
+    "content": {
+     "ban": 50,
+     "events": {
+      "m.poll.response": 0,
+      "m.room.encryption": 100,
+      "m.room.history_visibility": 100,
+      "m.room.power_levels": 100,
+      "m.room.server_acl": 100,
+      "m.room.tombstone": 150,
+      "org.matrix.msc3381.poll.response": 0
+     },
+     "events_default": 0,
+     "invite": 0,
+     "kick": 50,
+     "notifications": {
+      "room": 50
+     },
+     "redact": 50,
+     "state_default": 50,
+     "users": {},
+     "users_default": 0
+    },
+    "event_id": "$QLvc534zb0UeiM6czuwQe1LQoJat-0hSMSIlP8THSY4",
+    "origin_server_ts": 1793733246502,
+    "room_id": "!1LevQ8ygfn3LRx6bYq3xaqT9y4-zUS343amOX-mQWow",
+    "sender": "@bob-ba8a20e6:fabric.test",
+    "state_key": "",
+    "type": "m.room.power_levels",
+    "unsigned": {}
+   },
+   "tuwunel": {
+    "notifies": false,
+    "highlights": false
+   }
+  },
+  {
+   "label": "room mention under notifications.room 0",
+   "room": "!4780QAc8hDpbdNdaxwP6_Spn2xoPjG77D5Kk6N2Yrn8",
+   "sender": "@carol-c0481d13:fabric.test",
+   "event": {
+    "content": {
+     "body": "@room look",
+     "m.mentions": {
+      "room": true
+     },
+     "msgtype": "m.text"
+    },
+    "event_id": "$K9aUAVN08EuHspfnxErw071W75OglMkQpNfH9AFXdVQ",
+    "origin_server_ts": 1793733246539,
+    "room_id": "!4780QAc8hDpbdNdaxwP6_Spn2xoPjG77D5Kk6N2Yrn8",
+    "sender": "@carol-c0481d13:fabric.test",
+    "type": "m.room.message",
+    "unsigned": {
+     "age": 60,
+     "transaction_id": "1D14D48E-D32B-4E3D-8B4D-1BAA7F1CD5FC"
+    }
+   },
+   "joinedMembers": 3,
+   "create": {
+    "content": {
+     "room_version": "12"
+    },
+    "event_id": "$4780QAc8hDpbdNdaxwP6_Spn2xoPjG77D5Kk6N2Yrn8",
+    "origin_server_ts": 1793733246506,
+    "room_id": "!4780QAc8hDpbdNdaxwP6_Spn2xoPjG77D5Kk6N2Yrn8",
+    "sender": "@bob-ba8a20e6:fabric.test",
+    "state_key": "",
+    "type": "m.room.create",
+    "unsigned": {}
+   },
+   "powerLevels": {
+    "content": {
+     "ban": 50,
+     "events": {
+      "m.poll.response": 0,
+      "m.room.encryption": 100,
+      "m.room.history_visibility": 100,
+      "m.room.power_levels": 100,
+      "m.room.server_acl": 100,
+      "m.room.tombstone": 150,
+      "org.matrix.msc3381.poll.response": 0
+     },
+     "events_default": 0,
+     "invite": 0,
+     "kick": 50,
+     "notifications": {
+      "room": 0
+     },
+     "redact": 50,
+     "state_default": 50,
+     "users": {},
+     "users_default": 0
+    },
+    "event_id": "$2i7Bh_0GEbRdo6uFyo3ifT0m3xS16J_UhmcnV1mFoj4",
+    "origin_server_ts": 1793733246506,
+    "room_id": "!4780QAc8hDpbdNdaxwP6_Spn2xoPjG77D5Kk6N2Yrn8",
+    "sender": "@bob-ba8a20e6:fabric.test",
+    "state_key": "",
+    "type": "m.room.power_levels",
+    "unsigned": {}
+   },
+   "tuwunel": {
+    "notifies": true,
+    "highlights": true
+   }
+  },
+  {
+   "label": "room rule",
+   "room": "!4780QAc8hDpbdNdaxwP6_Spn2xoPjG77D5Kk6N2Yrn8",
+   "sender": "@carol-c0481d13:fabric.test",
+   "event": {
+    "content": {
+     "body": "anything",
+     "msgtype": "m.text"
+    },
+    "event_id": "$bV6sFml8doKJJjpzFoaQW7l1odNV6FiRAatN0hPnq0M",
+    "origin_server_ts": 1793733246539,
+    "room_id": "!4780QAc8hDpbdNdaxwP6_Spn2xoPjG77D5Kk6N2Yrn8",
+    "sender": "@carol-c0481d13:fabric.test",
+    "type": "m.room.message",
+    "unsigned": {
+     "age": 62,
+     "transaction_id": "143B86A6-BA27-4CC5-8B2E-95B85F4A36FD"
+    }
+   },
+   "joinedMembers": 3,
+   "create": {
+    "content": {
+     "room_version": "12"
+    },
+    "event_id": "$4780QAc8hDpbdNdaxwP6_Spn2xoPjG77D5Kk6N2Yrn8",
+    "origin_server_ts": 1793733246506,
+    "room_id": "!4780QAc8hDpbdNdaxwP6_Spn2xoPjG77D5Kk6N2Yrn8",
+    "sender": "@bob-ba8a20e6:fabric.test",
+    "state_key": "",
+    "type": "m.room.create",
+    "unsigned": {}
+   },
+   "powerLevels": {
+    "content": {
+     "ban": 50,
+     "events": {
+      "m.poll.response": 0,
+      "m.room.encryption": 100,
+      "m.room.history_visibility": 100,
+      "m.room.power_levels": 100,
+      "m.room.server_acl": 100,
+      "m.room.tombstone": 150,
+      "org.matrix.msc3381.poll.response": 0
+     },
+     "events_default": 0,
+     "invite": 0,
+     "kick": 50,
+     "notifications": {
+      "room": 0
+     },
+     "redact": 50,
+     "state_default": 50,
+     "users": {},
+     "users_default": 0
+    },
+    "event_id": "$2i7Bh_0GEbRdo6uFyo3ifT0m3xS16J_UhmcnV1mFoj4",
+    "origin_server_ts": 1793733246506,
+    "room_id": "!4780QAc8hDpbdNdaxwP6_Spn2xoPjG77D5Kk6N2Yrn8",
+    "sender": "@bob-ba8a20e6:fabric.test",
+    "state_key": "",
+    "type": "m.room.power_levels",
+    "unsigned": {}
+   },
+   "tuwunel": {
+    "notifies": true,
+    "highlights": false,
+    "sound": "room"
+   }
+  },
+  {
+   "label": "room mention by a version 12 creator",
+   "room": "!aFHsNx7P8P8Hmx8io_93wG3a2jK0NenWoaLeW1mb_hs",
+   "sender": "@bob-ba8a20e6:fabric.test",
+   "event": {
+    "content": {
+     "body": "@room look",
+     "m.mentions": {
+      "room": true
+     },
+     "msgtype": "m.text"
+    },
+    "event_id": "$Ojk2yZ_2kcQ8fenSw_4KgH47fF16-ZcKtNRwcu_5D2Y",
+    "origin_server_ts": 1793733246540,
+    "room_id": "!aFHsNx7P8P8Hmx8io_93wG3a2jK0NenWoaLeW1mb_hs",
+    "sender": "@bob-ba8a20e6:fabric.test",
+    "type": "m.room.message",
+    "unsigned": {
+     "age": 62,
+     "transaction_id": "72BA00C8-1DEE-41B0-BBA6-DC33F84EB452"
+    }
+   },
+   "joinedMembers": 3,
+   "create": {
+    "content": {
+     "room_version": "12"
+    },
+    "event_id": "$aFHsNx7P8P8Hmx8io_93wG3a2jK0NenWoaLeW1mb_hs",
+    "origin_server_ts": 1793733246510,
+    "room_id": "!aFHsNx7P8P8Hmx8io_93wG3a2jK0NenWoaLeW1mb_hs",
+    "sender": "@bob-ba8a20e6:fabric.test",
+    "state_key": "",
+    "type": "m.room.create",
+    "unsigned": {}
+   },
+   "powerLevels": {
+    "content": {
+     "ban": 50,
+     "events": {
+      "m.poll.response": 0,
+      "m.room.encryption": 100,
+      "m.room.history_visibility": 100,
+      "m.room.power_levels": 100,
+      "m.room.server_acl": 100,
+      "m.room.tombstone": 150,
+      "org.matrix.msc3381.poll.response": 0
+     },
+     "events_default": 0,
+     "invite": 0,
+     "kick": 50,
+     "notifications": {
+      "room": 50
+     },
+     "redact": 50,
+     "state_default": 50,
+     "users": {},
+     "users_default": 0
+    },
+    "event_id": "$pKWBlvminH0S2ouPqtLQNJR_scXdngi1jvtG70CycD4",
+    "origin_server_ts": 1793733246510,
+    "room_id": "!aFHsNx7P8P8Hmx8io_93wG3a2jK0NenWoaLeW1mb_hs",
+    "sender": "@bob-ba8a20e6:fabric.test",
+    "state_key": "",
+    "type": "m.room.power_levels",
+    "unsigned": {}
+   },
+   "tuwunel": {
+    "notifies": true,
+    "highlights": true
+   }
+  },
+  {
+   "label": "invite for the observer",
+   "room": "!ULzinwh8IjxVDN818INokZL6Wjzt3Tk1BeHc2HY2LdU",
+   "sender": "@bob-ba8a20e6:fabric.test",
+   "event": {
+    "content": {
+     "displayname": "Alicia",
+     "membership": "invite"
+    },
+    "event_id": "$sX5deTuvLhFb9ijqyCjxvjsLaYYc4mhzny2JfsUQGhA",
+    "origin_server_ts": 1793733246542,
+    "room_id": "!ULzinwh8IjxVDN818INokZL6Wjzt3Tk1BeHc2HY2LdU",
+    "sender": "@bob-ba8a20e6:fabric.test",
+    "state_key": "@alice-a5813c4f:fabric.test",
+    "type": "m.room.member",
+    "unsigned": {
+     "age": 61
+    }
+   },
+   "joinedMembers": 1,
+   "create": {
+    "content": {
+     "room_version": "12"
+    },
+    "event_id": "$ULzinwh8IjxVDN818INokZL6Wjzt3Tk1BeHc2HY2LdU",
+    "origin_server_ts": 1793733246541,
+    "room_id": "!ULzinwh8IjxVDN818INokZL6Wjzt3Tk1BeHc2HY2LdU",
+    "sender": "@bob-ba8a20e6:fabric.test",
+    "state_key": "",
+    "type": "m.room.create",
+    "unsigned": {}
+   },
+   "powerLevels": {
+    "content": {
+     "ban": 50,
+     "events": {
+      "m.poll.response": 0,
+      "m.room.encryption": 100,
+      "m.room.history_visibility": 100,
+      "m.room.power_levels": 100,
+      "m.room.server_acl": 100,
+      "m.room.tombstone": 150,
+      "org.matrix.msc3381.poll.response": 0
+     },
+     "events_default": 0,
+     "invite": 0,
+     "kick": 50,
+     "notifications": {
+      "room": 50
+     },
+     "redact": 50,
+     "state_default": 50,
+     "users": {},
+     "users_default": 0
+    },
+    "event_id": "$CeCo0hehUObY1y4pYL_LCx9i06Z9Doeo7ZpWDoLDSJA",
+    "origin_server_ts": 1793733246541,
+    "room_id": "!ULzinwh8IjxVDN818INokZL6Wjzt3Tk1BeHc2HY2LdU",
+    "sender": "@bob-ba8a20e6:fabric.test",
+    "state_key": "",
+    "type": "m.room.power_levels",
+    "unsigned": {}
+   },
+   "tuwunel": {
+    "notifies": true,
+    "highlights": false,
+    "sound": "default"
+   }
+  },
+  {
+   "label": "tombstone",
+   "room": "!PlYKOxaAl71OkdBMrJGVMgZLsqdNVhTEp_nQ5sf1hM8",
+   "sender": "@bob-ba8a20e6:fabric.test",
+   "event": {
+    "content": {
+     "body": "moved",
+     "replacement_room": "!twBMS4V44QQiSmWl1U-Dxx7iORQehsJTS8pz_UZQhr8"
+    },
+    "event_id": "$ihsDOBRz8l_XT_0PPwP_O7mbdBEALJz16vn8z_JefkI",
+    "origin_server_ts": 1793733246543,
+    "room_id": "!PlYKOxaAl71OkdBMrJGVMgZLsqdNVhTEp_nQ5sf1hM8",
+    "sender": "@bob-ba8a20e6:fabric.test",
+    "state_key": "",
+    "type": "m.room.tombstone",
+    "unsigned": {
+     "age": 62
+    }
+   },
+   "joinedMembers": 4,
+   "create": {
+    "content": {
+     "room_version": "12"
+    },
+    "event_id": "$PlYKOxaAl71OkdBMrJGVMgZLsqdNVhTEp_nQ5sf1hM8",
+    "origin_server_ts": 1793733246493,
+    "room_id": "!PlYKOxaAl71OkdBMrJGVMgZLsqdNVhTEp_nQ5sf1hM8",
+    "sender": "@bob-ba8a20e6:fabric.test",
+    "state_key": "",
+    "type": "m.room.create",
+    "unsigned": {}
+   },
+   "powerLevels": {
+    "content": {
+     "ban": 50,
+     "events": {
+      "m.poll.response": 0,
+      "m.room.encryption": 100,
+      "m.room.history_visibility": 100,
+      "m.room.power_levels": 100,
+      "m.room.server_acl": 100,
+      "m.room.tombstone": 150,
+      "org.matrix.msc3381.poll.response": 0
+     },
+     "events_default": 0,
+     "invite": 0,
+     "kick": 50,
+     "notifications": {
+      "room": 50
+     },
+     "redact": 50,
+     "state_default": 50,
+     "users": {},
+     "users_default": 0
+    },
+    "event_id": "$IL1ttE830-REXwGpuw_1asXeCFr_OOF8_T_WAb1D2Qw",
+    "origin_server_ts": 1793733246494,
+    "room_id": "!PlYKOxaAl71OkdBMrJGVMgZLsqdNVhTEp_nQ5sf1hM8",
+    "sender": "@bob-ba8a20e6:fabric.test",
+    "state_key": "",
+    "type": "m.room.power_levels",
+    "unsigned": {}
+   },
+   "tuwunel": {
+    "notifies": true,
+    "highlights": true
+   }
+  }
+ ]
+}
