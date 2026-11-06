@@ -2188,7 +2188,7 @@ another build added, re-added under `codeIdentityBoundList` (1.8.5), comes
 after the pending rows' adds within the 64.
 
 A first present is stale when this reconciler instance first saw its row
-`pending` more than 120 s of awake time ago (`SuspendingClock`, held in
+`pending` 120 s or more of awake time ago (`SuspendingClock`, held in
 memory, 1.3.5), or when the row was already `pending` when the instance
 started (a previous owner or process instance decided it, so an add may have
 happened without a record). The instance reads those inherited rows, the
