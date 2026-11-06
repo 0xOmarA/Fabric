@@ -5333,7 +5333,19 @@ could never rest while it waits. A test's sheet that waits for the test's answer
 parks at the sheet's own external wait (`ui.uiaStage`) and answers what the test
 chose for the user (`ParkedSheet`), a cancel or a password, when the test answers
 it or the moment the operation asking it is cancelled (a password typed just as
-the device was removed, which the operation must not apply). A quit settles
+the device was removed, which the operation must not apply). A window's wiring
+test runs on a bench whose account another process keeps (`WindowBench`, the
+account's lease held by a foreign holder from before the launch): the window,
+its session and the account's inbox are the production ones, nothing imports
+what the window recorded, and the test reads the inbox's commands once the
+scene rests, so their number is exact (none after a cancelled question, one
+after a confirmed one); what the owner does with a command is the owner's
+tests' and one production-composition test per chain. Owner work a test drives
+waits for the acquisition first (`waitUntilOwned()`); behaviour before it runs
+behind a held acquisition, released by the test or ended by advancing exactly
+`OwnerAccess.ownerWait`. The standing bar's Accept and Decline run on a task
+root of their own (`AccountSession.standingActionsSettled()`), so a test waits
+for each answer to end however it ended (CR-W13-139). A quit settles
 until the run ends, passing the teardown's deadlines. The perf scenarios'
 readings are the scene's clock, so a scenario's counts and the figures its
 pauses decide are exact.
