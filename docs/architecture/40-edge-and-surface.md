@@ -4797,13 +4797,20 @@ fixtures with no event of its own is a pending wait with no deadline
 (`NamedWait.until`, `PendingWaits`).
 
 Footprint figures of in-process workloads, which only report suites record
-(docs/TESTING.md rule 3; `MediaTransferReportTests`), read the
-test process's own `phys_footprint` and lifetime maximum in-process
-(`ProcessFootprint`, `proc_pid_rusage` on its own pid, BB 1.6), never with a
-tool that inspects the process from outside. `ProcessFootprintTests` checks
-that the lifetime maximum keeps a peak the process gave back (anonymous pages
-mapped, written and unmapped by `TransientPages`), with the current footprint
-measurably below it (CR-W0-16).
+(docs/TESTING.md rule 3; `MediaTransferReportTests`,
+`ProcessFootprintReportTests`), read the test process's own `phys_footprint`
+and lifetime maximum in-process (`ProcessFootprint`, `proc_pid_rusage` on its
+own pid, BB 1.6), never with a tool that inspects the process from outside.
+`ProcessFootprint.read()` hands its kernel call to
+`ProcessFootprintHighWater.fold(kernel:)`, whose plausibility check and fold
+`ProcessFootprintHighWaterTests` checks on literal kernel figures in a fresh
+mark. The real reading around a peak the process gave back (anonymous pages
+mapped, written and unmapped by `TransientPages`) is a report:
+`ProcessFootprintReportTests` records the lifetime maximum before and after the
+release and the current footprint after it as figures, and fails only on what
+its exit-test child does functionally (every reading passes the plausibility
+check, the process's mark holds the maximum the last reading answered, the
+mapping was written), never on a figure (CR-W0-16, CR-W13-151).
 
 #### 1.13.2 Peers over JSON lines
 
