@@ -10,39 +10,46 @@ import FabricTestServer
 import Foundation
 import Testing
 
-/// Late keys, placeholders and decryption across owners (PN 1.7.6; PN-S37; C4) against tuwunel and nio. The
-/// withheld-key scenarios (PN-S8, PN-S9, PN-S53) are `DecryptionRigTests`, on the in-process rig, the grace crossed by
-/// advancing its clocks.
-@Suite(.serialized, .scratchDirectory)
+/// Decryption across owners (PN 1.7.6; PN-S37; C4) on the in-process `HostRig`: bob is an `InProcessPeer` that
+/// encrypts with Megolm and shares each session's key over Olm, and every read follows a settle.
+@Suite(.scratchDirectory)
 struct DecryptionNotificationSystemTests {
-
-    /// PN-S37: the agent decrypts nio's first DM (an Olm session from nio's device now exists in the store); an app
-    /// launches and owns; nio rotates its Megolm session, so the next DM's key comes over that Olm session, which the
-    /// app decrypts from the agent's committed state without restarting: the DM is posted with its text by the app.
-    @Test func newOwnerDecryptsAndNotifiesWithoutRestart() async throws {
-        try await SystemScenario.with { scenario in
+    /// PN-S37: the agent decrypts bob's first DM (an Olm session from bob's device now exists in the store); an app
+    /// launches and owns; bob rotates his Megolm session, so the next DM's key comes over that Olm session, which the
+    /// app decrypts from the agent's committed state without restarting: the DM is posted once with its text by the
+    /// app, as a message, and no new Olm session was made for it.
+    @Test func newOwnerMemberDecryptsOverTheAgentsOlmSessionAndNotifiesWithoutRestart() async throws {
+        try await HostRig.with(named: "s37-olm-owner") { rig in
             // Arrange
-            let agent = try await scenario.launch(.agent)
-            let account = try await scenario.signedIn("olmowner", through: agent)
-            let bob = try await scenario.peer("bob")
-            let room = try await scenario.sharedRoom(account, with: bob, encryption: .encrypted)
-            let center = CenterRecords(file: scenario.center)
-            try await bob.sendText("first-s37", to: room)
-            try await center.waitForEvents(["first-s37"])
-            let app = try await scenario.launch(.app)
-            try await app.waitForOwning(account.key)
+            let keys = try await RigKeys.make(in: rig, role: .agent)
+            let catchUp = keys.catchUp
+            try await catchUp.bob.send(text: "first-s37", in: keys.room)
+            try await catchUp.settlePresented()
+            let first = try rig.center.eventAdds(byText: ["first-s37"])
+            let olmSessions = await catchUp.bob.counts.olmSessionsCreated
+            let app = try await rig.launch(.app)
+            _ = try await app.waitForOwning(catchUp.account.key)
+            try await catchUp.settlePresented()
 
             // Act
-            _ = try await bob.peer.send("ext_ei_rotate", ["room": .string(room.rawValue)])
-            let next = try await bob.sendText("next-s37", to: room)
-            let posted = try await center.waitForEvents(["next-s37"])
-            let states = try await app.eventStates([next], account: account.key)
+            await catchUp.bob.rotate(keys.room)
+            let next = try await catchUp.bob.send(text: "next-s37", in: keys.room)
+            try await catchUp.settlePresented()
+            let posted = try rig.center.eventAdds(byText: ["next-s37"])
+            let states = try await app.eventStates([next], account: catchUp.account.key)
+            let counts = await catchUp.bob.counts
 
             // Assert
+            #expect(first["first-s37"]?.first?.presenter == "agent")
+            #expect(first["first-s37"]?.first?.text.contains("first-s37") == true)
+            #expect(posted["next-s37"]?.count == 1)
             #expect(posted["next-s37"]?.first?.presenter == "app")
             #expect(posted["next-s37"]?.first?.request.category == .message)
+            #expect(posted["next-s37"]?.first?.text.contains("next-s37") == true)
             #expect(states.first?.body == "next-s37")
-            #expect(!app.hasExited)
+            #expect(counts.olmSessionsCreated == olmSessions)
+            #expect(counts.megolmSessionsCreated == 2)
+            #expect(!app.hasRunEnded)
         }
     }
 }

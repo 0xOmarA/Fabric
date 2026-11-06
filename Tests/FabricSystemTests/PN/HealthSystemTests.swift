@@ -132,6 +132,116 @@ struct HealthSystemTests {
     }
 }
 
+/// PN-S59 on the in-process `HostRig`: the crash-loop guard of the agent role (PN 1.10.2, `CrashLoopTracking`).
+@Suite(.scratchDirectory)
+struct CrashLoopSystemTests {
+    /// PN-S59: only agents run; a catch-up of 12 rooms (more than one room segment) waits for the account, and every
+    /// agent that owns it fails at its first room segment (`sync.afterSegment`, index 0) and dies there, the next one
+    /// launched at once, as launchd would: after the third death at that position the fourth agent stays `observing`,
+    /// blocked by `catchUpKeepsFailing`, never reaches the crash point, shows one alerting `catchUpKeepsFailing` notice,
+    /// and the server saw exactly three `/sync`s from that position. An app then syncs past it and places every message;
+    /// once the agent's crash point is disarmed and the app quits, the agent owns again, and ten quick app launches and
+    /// quits with no new events each hand the account back to it without blocking it.
+    @Test func agentDyingOnOneCatchUpStopsAfterThreeOwnershipsAndAnAppSyncsPastIt() async throws {
+        try await HostRig.with(named: "s59-dying") { rig in
+            // Arrange
+            let catchUp = try await CatchUpRig.make(in: rig, role: .agent)
+            let key = catchUp.account.key
+            let rooms = try await catchUp.groupRooms(12)
+            _ = try await catchUp.owner.quit()
+            let position = try catchUp.store.values("SELECT token FROM sync_position").first
+            let mark = rig.server.exchanges.count
+            let sent = try await RigSends.send(perRoom: 10, rooms: rooms, prefix: "dying-s59", in: catchUp)
+            let doomed = CrashScopeRule(name: "sync.afterSegment", match: .index(0), action: .halt)
+
+            // Act
+            var deaths: [Bool] = []
+            for _ in 0..<3 {
+                let next = try await LargeCatchUpRooms.nextAgent(in: catchUp, halting: doomed)
+                deaths.append(Self.diedAtTheSegment(next.member))
+                try await next.member.abandon()
+            }
+            rig.model.holdSyncs(of: catchUp.account.user)
+            let blocked = try await rig.launch(.agent)
+            blocked.scope.arm(doomed)
+            rig.model.releaseSyncs(of: catchUp.account.user)
+            try await catchUp.settlePresented()
+            let block = try #require(RigCrashLoop.lastOwnership(of: key, from: blocked))
+            try #require(block.reason?.contains("catchUpKeepsFailing") == true)
+            let notices = try rig.center.healthNotices().filter { $0.problem == "catchUpKeepsFailing" }
+            let attempts = RigCrashLoop.syncs(of: catchUp, since: position, after: mark)
+            let blockedReached = blocked.scope.occurrences(of: "sync.afterSegment")
+            let app = try await rig.launch(.app)
+            _ = try await app.waitForOwning(key)
+            try await catchUp.settlePresented()
+            let placed = try await app.eventStates(sent.all, account: key)
+            blocked.scope.disarm(name: "sync.afterSegment")
+            _ = try await app.quit()
+            var generation = try await blocked.waitForOwning(key)
+            try await catchUp.settlePresented()
+            var regained = [true]
+            for _ in 0..<10 {
+                let quick = try await rig.launch(.app)
+                _ = try await quick.waitForOwning(key)
+                try await rig.time.settle()
+                _ = try await quick.quit()
+                let next = try await blocked.waitForOwning(key, after: generation)
+                regained.append(next > generation)
+                generation = next
+                try await rig.time.settle()
+            }
+
+            // Assert
+            #expect(deaths == [true, true, true])
+            #expect(block.state == "observing")
+            #expect(blockedReached == 0)
+            #expect(attempts == 3)
+            #expect(notices.count == 1)
+            #expect(notices.first?.add.presenter == "agent")
+            #expect(notices.first?.add.alerts == true)
+            #expect(placed.count == 120)
+            #expect(placed.allSatisfy { $0.placements == 1 })
+            #expect(regained == Array(repeating: true, count: 11))
+            #expect(!blocked.hasRunEnded)
+        }
+    }
+
+    /// Whether `member`'s crash world died at the room segment's crash point.
+    private static func diedAtTheSegment(_ member: RigHost) -> Bool {
+        guard case .halted(let boundary) = member.scope.life else {
+            return false
+        }
+        return boundary.point.name == "sync.afterSegment"
+    }
+}
+
+/// Readings of PN-S59.
+enum RigCrashLoop {
+    /// The last ownership event `host` reported for `account`, read after a settle.
+    static func lastOwnership(of account: AccountKey, from host: RigHost) -> OwnershipEvent? {
+        var last: OwnershipEvent?
+        for event in host.events(named: "ownership") {
+            if let ownership = OwnershipEvent(data: event.data), ownership.account == account {
+                last = ownership
+            }
+        }
+        return last
+    }
+
+    /// How many of the account's `/sync`s after the server's first `mark` exchanges asked from `position` (their
+    /// `since`).
+    static func syncs(of catchUp: CatchUpRig, since position: String?, after mark: Int) -> Int {
+        var count = 0
+        for exchange in catchUp.rig.server.exchanges.dropFirst(mark)
+        where exchange.request.caller == .bearer(catchUp.account.user.accessToken) && RequestPattern.sync.matches(exchange.request)
+            && exchange.request.queryValue("since") == position
+        {
+            count += 1
+        }
+        return count
+    }
+}
+
 /// The permission states of PN-S13.
 enum PermissionCase: String, Sendable, CaseIterable, CustomTestStringConvertible {
     /// The user denied it.
