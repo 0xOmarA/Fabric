@@ -194,6 +194,79 @@ package actor InProcessPeer {
         _ = try await call(.post, "keys/upload", body: .members(body))
     }
 
+    // MARK: Cross-signing
+
+    /// Publishes a new cross-signing identity of the peer's user, as a client's bootstrap does (spec
+    /// `client-server-api` "Cross-signing"): a master key, and a self-signing and a user-signing key each signed by it,
+    /// uploaded with the password stage of user-interactive auth (a user who already has an identity replaces it only
+    /// after that stage); then this device's keys signed by the new self-signing key. Returns the self-signing key's
+    /// public key, unpadded Base64. The device's keys must be uploaded first.
+    @discardableResult
+    package func publishCrossSigning() async throws(PeerError) -> String {
+        let master = try generateSigningKey()
+        let selfSigning = try generateSigningKey()
+        let userSigning = try generateSigningKey()
+        let masterId = "ed25519:" + master.publicKey.base64
+        let auth: JSONValue = .members([
+            ModelMember("type", "m.login.password"),
+            ModelMember("identifier", .members([ModelMember("type", "m.id.user"), ModelMember("user", .string(userId.rawValue))])),
+            ModelMember("password", "peer-password"),
+        ])
+        _ = try await call(
+            .post, "keys/device_signing/upload",
+            body: .members([
+                ModelMember("auth", auth), ModelMember("master_key", crossSigningKey("master", master)),
+                ModelMember("self_signing_key", try signed(crossSigningKey("self_signing", selfSigning), by: master, as: masterId)),
+                ModelMember("user_signing_key", try signed(crossSigningKey("user_signing", userSigning), by: master, as: masterId)),
+            ]))
+        let device = try signed(try signedDeviceKeys(), by: selfSigning, as: "ed25519:" + selfSigning.publicKey.base64)
+        _ = try await call(
+            .post, "keys/signatures/upload",
+            body: .members([ModelMember(userId.rawValue, .members([ModelMember(deviceId.rawValue, device)]))]))
+        return selfSigning.publicKey.base64
+    }
+
+    /// Sends `content` as an unencrypted to-device message of `type` to `user`'s `device` (verification requests and
+    /// cancellations, which the spec sends in the clear).
+    package func sendToDevice(type: String, content: JSONValue, to user: UserId, device: DeviceId) async throws(PeerError) {
+        let messages: JSONValue = .members([ModelMember(user.rawValue, .members([ModelMember(device.rawValue, content)]))])
+        _ = try await call(.put, "sendToDevice/\(Self.segment(type))/\(nextTransaction())", body: .members([ModelMember("messages", messages)]))
+    }
+
+    /// The unsigned cross-signing key object of `usage` for `key`.
+    private func crossSigningKey(_ usage: String, _ key: Ed25519PrivateKey) -> JSONValue {
+        let publicKey = key.publicKey.base64
+        return .members([
+            ModelMember("keys", .members([ModelMember("ed25519:" + publicKey, .string(publicKey))])),
+            ModelMember("usage", .array([.string(usage)])), ModelMember("user_id", .string(userId.rawValue)),
+        ])
+    }
+
+    /// `object` with a signature of the peer's user by `key` under the key ID `keyId` over its canonical JSON (without
+    /// `signatures` and `unsigned`) added to the ones it carries.
+    private func signed(_ object: JSONValue, by key: Ed25519PrivateKey, as keyId: String) throws(PeerError) -> JSONValue {
+        let signature: Ed25519Signature
+        do {
+            signature = try key.sign(try CanonicalJSON.encode(object.removing(["signatures", "unsigned"])))
+        } catch {
+            throw .crypto("signing: \(error)")
+        }
+        var own = object.field("signatures")?.field(userId.rawValue)?.objectMembers ?? []
+        own.append(JSONObject.Member(key: JSONKey(keyId), value: .string(signature.base64)))
+        var users = (object.field("signatures")?.objectMembers ?? []).filter { $0.key.rawValue != userId.rawValue }
+        users.append(JSONObject.Member(key: JSONKey(userId.rawValue), value: .object(JSONObject(members: own))))
+        return object.setting("signatures", to: .object(JSONObject(members: users)))
+    }
+
+    /// A new Ed25519 key.
+    private func generateSigningKey() throws(PeerError) -> Ed25519PrivateKey {
+        do {
+            return try Ed25519PrivateKey.generate()
+        } catch {
+            throw .crypto("ed25519: \(error)")
+        }
+    }
+
     // MARK: Rooms
 
     /// Creates a private room inviting `invitees`, encrypted with Megolm when `encrypted`.

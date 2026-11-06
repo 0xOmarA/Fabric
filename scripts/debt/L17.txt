@@ -31,4 +31,3 @@ Tests/FabricIntegrationTests/Send/Support/SendOwner.swift:system-time#5  # I-SEN
 Tests/FabricIntegrationTests/ViewModels/Support/CatchUpScenario.swift:clock-construction#1  # I-QUIRKS: real clock constructed
 Tests/FabricSystemTests/AppRole/Support/AppBundleRig.swift:clock-now#1  # I-QUIRKS: real clock read
 Tests/FabricSystemTests/AppRole/Support/AppBundleRig.swift:system-time#1  # I-QUIRKS: TimeSource.system
-Tests/FabricSystemTests/PN/AlertSystemTests.swift:date#1  # S-IDLE-RESIDUE: Date()

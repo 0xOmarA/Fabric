@@ -1,5 +1,6 @@
 import FabricAPI
 import FabricCore
+import FabricCrypto
 import FabricJSON
 import FabricTestServer
 import FabricTestTime
@@ -208,6 +209,35 @@ struct InProcessPeerTests {
         #expect(world.model.queuedToDevice(for: mallory) == 0)
     }
 
+    /// Alice publishes a cross-signing identity and then a second one: after each, Bob's `/keys/query` answers her
+    /// master key as the one she published and a self-signing key that the master signed, and her device keys carry
+    /// a valid signature by that self-signing key. The second upload replaces the first only because it carries the
+    /// password stage; the same upload without it is answered 401 and changes nothing.
+    @Test func peerPublishesACrossSigningIdentityAndReplacesItThroughThePasswordStage() async throws {
+        // Arrange
+        let world = try await PeerWorld.make()
+
+        // Act
+        let first = try await world.alice.publishCrossSigning()
+        let afterFirst = try await PeerIdentityReading.query(world)
+        let refusedStatus = await PeerIdentityReading.uploadWithoutAuth(world)
+        let afterRefused = try await PeerIdentityReading.query(world)
+        let second = try await world.alice.publishCrossSigning()
+        let afterSecond = try await PeerIdentityReading.query(world)
+
+        // Assert
+        #expect(afterFirst.selfSigning == first)
+        #expect(afterFirst.selfSigningSignedByMaster)
+        #expect(afterFirst.deviceSignedBySelfSigning)
+        #expect(refusedStatus == 401)
+        #expect(afterRefused == afterFirst)
+        #expect(second != first)
+        #expect(afterSecond.selfSigning == second)
+        #expect(afterSecond.master != afterFirst.master)
+        #expect(afterSecond.selfSigningSignedByMaster)
+        #expect(afterSecond.deviceSignedBySelfSigning)
+    }
+
     /// `PUT /sendToDevice/...`.
     static let toDevice = RequestPattern(.put, pathPrefix: "/_matrix/client/v3/sendToDevice/")
     /// `POST /keys/claim`.
@@ -291,4 +321,69 @@ struct DecryptedMessage: Equatable {
 enum PeerTestFailure: Error {
     /// A request had no JSON body.
     case noBody
+}
+
+/// Alice's cross-signing identity as Bob's `/keys/query` answers it, with its signatures checked.
+struct PeerIdentityReading: Equatable {
+    /// The master key's public key.
+    let master: String?
+    /// The self-signing key's public key.
+    let selfSigning: String?
+    /// Whether the self-signing key carries a valid signature by the master key.
+    let selfSigningSignedByMaster: Bool
+    /// Whether Alice's device keys carry a valid signature by the self-signing key.
+    let deviceSignedBySelfSigning: Bool
+
+    /// Bob's query of Alice's keys.
+    static func query(_ world: PeerWorld) async throws -> PeerIdentityReading {
+        let alice = world.aliceAccount
+        let body: JSONValue = ["device_keys": [JSONKey(alice.userId.rawValue): []]]
+        let reply = await world.server.exchange(
+            ServerRequest(.post, "/_matrix/client/v3/keys/query", body: .bytes(body.encoded()), caller: .bearer(world.bobAccount.accessToken)))
+        guard case .answered(let answer) = reply else {
+            throw PeerTestFailure.noBody
+        }
+        let root = try JSONDocument.parse(answer.body).root.value()
+        let user = alice.userId.rawValue
+        let master = root.field("master_keys")?.field(user)
+        let selfSigning = root.field("self_signing_keys")?.field(user)
+        let device = root.field("device_keys")?.field(user)?.field(alice.deviceId.rawValue)
+        let masterKey = master.flatMap(Self.publicKey(of:))
+        let selfSigningKey = selfSigning.flatMap(Self.publicKey(of:))
+        return PeerIdentityReading(
+            master: masterKey, selfSigning: selfSigningKey,
+            selfSigningSignedByMaster: Self.verifies(selfSigning, user: user, key: masterKey),
+            deviceSignedBySelfSigning: Self.verifies(device, user: user, key: selfSigningKey))
+    }
+
+    /// Uploads a fresh master key for Alice without `auth`; returns the answer's status.
+    static func uploadWithoutAuth(_ world: PeerWorld) async -> Int? {
+        let alice = world.aliceAccount
+        let key = String(repeating: "B", count: 43)
+        let body: JSONValue = [
+            "master_key": ["user_id": .string(alice.userId.rawValue), "usage": ["master"], "keys": [JSONKey("ed25519:\(key)"): .string(key)]]
+        ]
+        let reply = await world.server.exchange(
+            ServerRequest(.post, "/_matrix/client/v3/keys/device_signing/upload", body: .bytes(body.encoded()), caller: .bearer(alice.accessToken)))
+        guard case .answered(let answer) = reply else {
+            return nil
+        }
+        return answer.status
+    }
+
+    /// The one Ed25519 public key of a cross-signing key object.
+    private static func publicKey(of key: JSONValue) -> String? {
+        key.field("keys")?.objectMembers?.first?.value.textValue
+    }
+
+    /// Whether `object` carries a valid signature of `user` by the Ed25519 key `key` over its canonical JSON.
+    private static func verifies(_ object: JSONValue?, user: String, key: String?) -> Bool {
+        guard let object, let key, let text = object.field("signatures")?.field(user)?.field("ed25519:\(key)")?.textValue,
+            let signature = try? Ed25519Signature(base64: text), let publicKey = try? Ed25519PublicKey(base64: key),
+            let canonical = try? CanonicalJSON.encode(object.removing(["signatures", "unsigned"]))
+        else {
+            return false
+        }
+        return publicKey.verifies(signature, over: canonical) == .valid
+    }
 }
