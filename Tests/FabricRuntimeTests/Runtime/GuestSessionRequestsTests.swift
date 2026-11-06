@@ -4,19 +4,22 @@ import FabricE2EE
 import FabricJSON
 @testable import FabricRuntime
 import FabricStore
+import FabricSync
 import FabricTestScratchTesting
 import FabricTestServer
 import FabricTestTime
+import FabricWork
 import Testing
 
 /// What a guest's owner sends while another person talks to it (EI 1.36, PN 1.3.7, DC 9.10): the replacement of the
 /// system suite's guest request set, in process. A guest owned by the production runtime of the app or the agent
 /// (`GuestWorld`) shares a plain and an encrypted room with Bob, an `InProcessPeer`; Bob sends a message to each, a
-/// mention, an encrypted event no session opens and a key request addressed to the guest's device, then removes the
-/// guest from a third room. Every request of the guest's device is on the spec's list for v1.19 or needs no token
+/// mention, an encrypted event no session opens and a key request addressed to the guest's device; the guest marks one
+/// room read and the other unread and answers Bob; Bob then removes the guest from a third room. Every request of the guest's device is on the spec's list for v1.19 or needs no token
 /// (`GuestRequestJudge`); a guest answers no key request and asks for no key (no `m.room_key_request`,
-/// `m.forwarded_room_key` or `m.room_key.withheld` to-device send), reads no `/joined_rooms` or `/keys/changes`; and it
-/// still decrypts Bob's message and stores the removal as a leave. Every read follows a settle; no clock moves.
+/// `m.forwarded_room_key` or `m.room_key.withheld` to-device send), publishes no read marker (a guest holds its markers,
+/// DC 9.10), reads no `/joined_rooms` or `/keys/changes`; its answer reaches the room, it still decrypts Bob's message
+/// and it stores the removal as a leave. Every read follows a settle; no clock moves.
 @Suite(.scratchDirectory)
 struct GuestSessionRequestsTests {
     /// The session in the app and in the agent.
@@ -58,6 +61,12 @@ struct GuestSessionRequestsTests {
                 ],
             ], from: bobAccount.userId, to: world.guest)
         await world.time.settle()
+        try await launch.submit(
+            MarkRoomReadCommand(room: plain, receipt: .read, evidence: ReadEvidence(userAction: .markRoomRead)), lane: .independent)
+        try await launch.submit(SetMarkedUnreadCommand(room: encrypted, flag: .yes), lane: .independent)
+        let reply = SendRoomEventCommand(
+            room: plain, transaction: .generate(), eventType: try EventType("m.room.message"), content: ["msgtype": "m.text", "body": "hello Bob"])
+        try await launch.submit(reply, lane: reply.queue)
         await world.act(
             as: bobAccount, .post, "/_matrix/client/v3/rooms/\(GuestWorld.segment(removed))/kick",
             body: ["user_id": .string(world.guest.userId.rawValue), "reason": "bye"])
@@ -73,11 +82,15 @@ struct GuestSessionRequestsTests {
             ["/sendToDevice/m.room_key_request/", "/sendToDevice/m.forwarded_room_key/", "/sendToDevice/m.room_key.withheld/"].contains { request.path.contains($0) }
         }
         let unlistedReads = requests.filter { $0.path.hasSuffix("/joined_rooms") || $0.path.hasSuffix("/keys/changes") }
+        let markers = requests.filter { $0.path.contains("/receipt/") || $0.path.hasSuffix("/read_markers") || $0.path.contains("/account_data/") }
+        let answers = requests.filter { $0.method == .put && $0.path.contains("/rooms/\(GuestWorld.segment(plain))/send/m.room.message/") }
 
         // Assert
         #expect(unlisted == [])
         #expect(keySharing.map(\.path) == [])
         #expect(unlistedReads.map(\.path) == [])
+        #expect(markers.map(\.path) == [])
+        #expect(answers.count == 1)
         #expect(requests.contains { $0.path == "/_matrix/client/v3/sync" })
         #expect(decrypted == "secret message")
         #expect(removedMembership == OwnMembership.left.rawValue)
