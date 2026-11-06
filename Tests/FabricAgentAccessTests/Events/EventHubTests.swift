@@ -6,6 +6,7 @@ import FabricRuntime
 import FabricSync
 import FabricTestScratchTesting
 import FabricTestTime
+import Foundation
 import Testing
 
 /// The event hub (agent access 8.3 to 8.5): kinds claim each arrival once, refining kinds first; the ignore list and the
@@ -100,14 +101,15 @@ struct EventHubTests {
     }
 
     /// The ignore list and the grant view apply before any kind derives (8.4, 4.10): an arrival from an ignored sender
-    /// and one in a room the grant hides never reach a kind, and the cursor moves past them.
-    @Test func ignoredSendersAndHiddenRoomsNeverReachAKind() async throws {
+    /// and one in a room the grant hides never reach a kind, and the cursor moves past them. The account is new to each
+    /// run, so the process-wide derivation log holds only this run's derivations for it.
+    @Test func ignoredArrivalsAndHiddenRoomsNeverReachAKind() async throws {
         // Arrange
         let world = CommandWorld()
         let journal = MemoryJournal()
         let ignored = MemoryIgnored()
         let visibility = MemoryVisibility()
-        let account = try AccountKey("44444444444444444444444444444444")
+        let account = try AccountKey(UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased())
         let grant = AccessWorld.grant(AccessWorld.alice, key: account, scope: .read)
         let hidden = try RoomId("!hidden:example.org")
         let carol = try UserId("@carol:example.org")
