@@ -43,7 +43,7 @@ struct IndexReuseSystemTests {
             #expect(counts.replays == 0)
             #expect(counts.decryptionFailures == 0)
             #expect(positions.megolm.count >= 3)
-            #expect(positions.olm.count >= 1)
+            #expect(positions.olm.count >= 2)
             #expect(positions.unreadable == 0)
             #expect(positions.reusedMegolm.isEmpty)
             #expect(positions.reusedOlm.isEmpty)

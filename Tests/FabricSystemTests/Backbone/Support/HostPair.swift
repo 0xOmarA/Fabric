@@ -40,19 +40,28 @@ struct HostPair: Sendable {
     /// pass's bound (PN 1.8.3), well short of the 30 s long poll, so every decision is presented and no poll times out.
     static let presentationDelay = Duration.seconds(2)
 
-    /// Runs `body` on a fresh rig named `name` on which the agent owns Alice's account, she joined both rooms Bob made,
-    /// and one message of Bob's into each was delivered and presented: Alice's device then holds an inbound Olm session
-    /// from Bob's device, which every later room key of his and every key share of hers uses (EI S10).
+    /// How many messages Alice's Megolm sessions in the direct chat encrypt before she starts a new one (the room's
+    /// `rotation_period_msgs`, EI 1.19): two, so three sends use two indices of one session and the first of the next,
+    /// and two of her room keys go to Bob's device over one Olm session, so both a reused index and a reused chain step
+    /// would show on the wire.
+    static let rotationPeriodMessages: Int64 = 2
+
+    /// Runs `body` on a fresh rig named `name` on which the agent owns Alice's account, she joined both rooms Bob made
+    /// (the direct chat rotating its sessions every `rotationPeriodMessages`), and one message of Bob's into each was
+    /// delivered and presented: Alice's device then holds an inbound Olm session from Bob's device, which every later
+    /// room key of his and every key share of hers uses (EI S10).
     static func with<Result: Sendable>(named name: String, _ body: (HostPair) async throws -> Result) async throws -> Result {
         try await HostRig.with(named: name) { rig in
             let agent = try await rig.launch(.agent)
             let alice = try await rig.signIn("alice", through: agent)
             let first = try await agent.waitForOwning(alice.key)
             try await rig.time.settle()
-            let bob = try InProcessPeer(connection: rig.server, account: try rig.model.registerUser("bob"))
+            let bobAccount = try rig.model.registerUser("bob")
+            let bob = try InProcessPeer(connection: rig.server, account: bobAccount)
             try await bob.uploadKeys(oneTimeKeys: 5)
             let direct = try await bob.createRoom(inviting: [alice.user.userId])
             let plain = try await bob.createRoom(inviting: [alice.user.userId], encrypted: false)
+            try await rotateEveryTwoMessages(direct, as: bobAccount, on: rig.server)
             try await rig.time.settle()
             for room in [direct, plain] {
                 try await agent.command(
@@ -64,6 +73,17 @@ struct HostPair: Sendable {
             _ = try await pair.deliver("opening")
             try await pair.settle()
             return try await body(pair)
+        }
+    }
+
+    /// Bob sets `room`'s encryption to rotate every `rotationPeriodMessages`, before Alice joins.
+    private static func rotateEveryTwoMessages(_ room: RoomId, as bob: ModelAccount, on server: MemoryHomeserver) async throws {
+        let content: JSONValue = ["algorithm": "m.megolm.v1.aes-sha2", "rotation_period_msgs": .number(JSONNumber(rotationPeriodMessages))]
+        let request = ServerRequest(
+            .put, "/_matrix/client/v3/rooms/\(RigPath.segment(room.rawValue))/state/m.room.encryption/", body: .bytes(content.encoded()),
+            caller: .bearer(bob.accessToken))
+        guard case .answered(let answer) = await server.exchange(request), (200..<300).contains(answer.status) else {
+            throw SendRigFailure.refused("PUT m.room.encryption")
         }
     }
 

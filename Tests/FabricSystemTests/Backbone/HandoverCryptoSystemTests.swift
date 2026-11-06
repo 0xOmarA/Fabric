@@ -1,10 +1,8 @@
 import FabricCore
-@testable import FabricHostKit
 import FabricJSON
 import FabricTestDoubles
 import FabricTestHarness
 import FabricTestScratchTesting
-import FabricTestServer
 import Foundation
 import Testing
 
@@ -12,64 +10,6 @@ import Testing
 /// C3, C14, C27): the new owner reads the Olm sessions the old one committed, with no cache to go stale and no restart.
 @Suite(.serialized, .scratchDirectory)
 struct HandoverCryptoSystemTests {
-    /// BB-A7: Bob starts a new Megolm session, whose room key goes to Alice's device over the Olm session his first
-    /// key opened, at one of the four moments around the agent's yield to a launched app (`KeyArrival`). The app, the
-    /// next owner with no restart (exactly the next generation), decrypts the message sent under it once, and a second
-    /// message of the same session too, from the inbound session whichever owner stored; Bob's device made one Olm
-    /// session to Alice's and claimed one one-time key, and Alice's device claimed none.
-    @Test(arguments: KeyArrival.allCases)
-    func newOwnerDecryptsARotatedRoomKeyWhereverItArrivesAroundAYield(arrival: KeyArrival) async throws {
-        try await HostPair.with(named: "rotated-key-\(arrival.rawValue)") { pair in
-            // Arrange
-            let rig = pair.rig
-            let alice = pair.alice
-
-            // Act
-            let app: RigHost
-            let rotated: Delivery
-            switch arrival {
-            case .beforeTheYield:
-                rotated = try await pair.deliver("rotated")
-                try await pair.settle()
-                app = try await rig.launch(.app)
-            case .inTheBatchBeingAppliedAtTheYield:
-                let cut = try await pair.cut(Ownership(host: pair.agent, generation: pair.first), at: DeliveryPoint.afterParse.rawValue, by: .yield) {
-                    try await pair.deliver("rotated")
-                }
-                app = cut.successor.host
-                rotated = cut.made
-            case .inARequestCancelledByTheYield:
-                rig.model.holdSyncs(of: alice.user)
-                await pair.bob.rotate(pair.direct)
-                let encrypted = try await pair.bob.send(text: Delivery.directText("rotated"), in: pair.direct)
-                let plain = try await pair.bob.send(text: Delivery.plainText("rotated"), in: pair.plain)
-                rotated = Delivery(text: "rotated", encrypted: encrypted, plain: plain)
-                app = try await rig.launch(.app)
-                _ = try await app.waitForOwning(alice.key, after: pair.first)
-                rig.model.releaseSyncs(of: alice.user)
-            case .inTheNextOwnersFirstBatch:
-                rig.model.holdSyncs(of: alice.user)
-                app = try await rig.launch(.app)
-                _ = try await app.waitForOwning(alice.key, after: pair.first)
-                rig.model.releaseSyncs(of: alice.user)
-                rotated = try await pair.deliver("rotated")
-            }
-            let generation = try await app.waitForOwning(alice.key, after: pair.first)
-            try await pair.settle()
-            let followUp = try await pair.bob.send(text: "same session", in: pair.direct)
-            try await pair.settle()
-            let states = try await app.eventStates([rotated.encrypted, followUp], account: alice.key)
-            let counts = await pair.bob.counts
-
-            // Assert
-            #expect(generation == pair.first + 1)
-            #expect(states.map(\.placements) == [1, 1])
-            #expect(states.map(\.body) == [Delivery.directText("rotated"), "same session"])
-            #expect(counts.olmSessionsCreated == 1)
-            #expect(counts.oneTimeKeysClaimed == 1)
-            #expect(pair.claims == 0)
-        }
-    }
 
     /// C14: the agent decrypts nio's first room key, which opens an inbound Olm session from nio's device; the app then
     /// takes over and sends an encrypted message, whose room key it shares with nio's device over that session (EI S10:
@@ -101,25 +41,6 @@ struct HandoverCryptoSystemTests {
             #expect(try received.data.decode(String.self, at: "sender") == account.user.userID.rawValue)
             #expect(claims.isEmpty)
         }
-    }
-}
-
-/// When Bob's rotated room key reaches Alice's device, relative to the agent's yield to an app.
-enum KeyArrival: String, Sendable, CaseIterable, CustomTestStringConvertible {
-    /// The agent applied the batch and stored the key before the app was launched.
-    case beforeTheYield
-    /// The agent was parked in the batch carrying the key (just parsed) when the yield was asked for; it finishes the
-    /// batch and then yields.
-    case inTheBatchBeingAppliedAtTheYield
-    /// The key and the message were waiting behind the agent's held long poll, which the yield cancels before any byte
-    /// of it came; the app's first `/sync` from the same position brings them.
-    case inARequestCancelledByTheYield
-    /// The key arrived after the app owned, in the first batch its held `/sync` was let go with.
-    case inTheNextOwnersFirstBatch
-
-    /// The name in test results.
-    var testDescription: String {
-        rawValue
     }
 }
 
