@@ -31,12 +31,14 @@ package enum UnapprovedAnswer: Sendable, Hashable {
 /// The refusals of clients with no grant (unapproved, and denied, which take no bucket) are counted here too, in memory,
 /// and handed to the activity log at the client's first refusal and then at most once per 10 minutes, so a client
 /// nobody approved cannot make the agent write at its call rate (4.4 step 2, 11); a refusal of the unapproved bucket
-/// itself is neither counted nor written. Counts not yet written when the agent stops are lost, at most 10 minutes of
-/// one refused client's calls.
+/// itself is neither counted nor written. A client's counts since its last write are written only with its next
+/// refusal 10 or more minutes later, so the counts of a client that makes no later refusal (it stops calling or is
+/// approved), and of a client dropped past the bound, are not written while the agent runs, and every count not yet
+/// written is lost when the agent stops: each client loses at most the refusals of the 10 minutes after its last write.
 ///
 /// Memory is bounded like the rows it mirrors: at most `AccessLimits.unapprovedClients` clients with a request and as
-/// many with refusal counts, and `AccessLimits.unapprovedBuckets` connection buckets, the least recently seen dropped
-/// first.
+/// many with refusal counts, each map dropping the client whose request or counts were least recently written first,
+/// and `AccessLimits.unapprovedBuckets` connection buckets, dropping the bucket with the earliest refill instant first.
 package actor UnapprovedCalls {
     /// The per-connection bucket.
     static let perConnection = BucketLimit(burst: 5, refill: 30, per: .minute)
@@ -245,8 +247,9 @@ package actor AgentStoreRequests {
     private let accounts: @Sendable () async -> [AccessKeyring]
     /// What this process measured, by client.
     private var measured: [ClientKey: AccessRequestFields] = [:]
-    /// The clients of `measured`, least recently recorded first, so the one dropped past the bound is the one whose row
-    /// the store's own cap drops first.
+    /// The clients of `measured`, least recently recorded or refreshed first (the store's `seen_order`, which a record
+    /// and a refresh both move, and `UnapprovedCalls`' `writtenAt`), so the one dropped past the bound is the one whose
+    /// row the store's own cap drops first.
     private var recordedOrder: [ClientKey] = []
 
     /// Requests in `store`, signed under `accounts`' keys.
@@ -256,7 +259,7 @@ package actor AgentStoreRequests {
     }
 
     /// Writes `fields` with one MAC per registered account; a failure is logged and the call still answers. At most
-    /// `AccessLimits.accessRequests` clients' fields are kept, the least recently recorded dropped first.
+    /// `AccessLimits.accessRequests` clients' fields are kept, the least recently recorded or refreshed dropped first.
     package func record(_ fields: AccessRequestFields) async {
         let key = fields.identity.key
         recordedOrder.removeAll { $0 == key }
@@ -277,8 +280,14 @@ package actor AgentStoreRequests {
         measured.count
     }
 
-    /// Marks `client`'s row the most recently seen.
+    /// Marks `client`'s row the most recently seen, and its measured fields the most recently recorded, so the client
+    /// dropped past the bound is the one whose row the store drops. The order moves before the write, as `record`'s
+    /// does, so a record that runs while this write waits drops the same client the store's write order does.
     package func touch(_ client: ClientKey) async {
+        if measured[client] != nil {
+            recordedOrder.removeAll { $0 == client }
+            recordedOrder.append(client)
+        }
         do {
             _ = try await store.touchAccessRequest(client)
         } catch {

@@ -9,8 +9,8 @@ import Synchronization
 import Testing
 
 /// The production request sink over `agent.sqlite` (agent access 4.3, 4.4 step 2): a request row is MAC'd under every
-/// account registered now; the fields this process measured are kept for at most 64 clients, least recently recorded
-/// dropped first; and when an account is added, a row is signed anew for every account only when this process measured
+/// account registered now; the fields this process measured are kept for at most 64 clients, least recently recorded or
+/// refreshed dropped first, as the store drops rows; and when an account is added, a row is signed anew for every account only when this process measured
 /// it (rewritten from memory, never from the file) or it verifies under the earlier accounts, and every other row is
 /// deleted.
 @Suite(.scratchDirectory)
@@ -79,6 +79,34 @@ struct AgentStoreRequestsTests {
         #expect(measuredCount == AccessLimits.accessRequests)
         #expect(rows.count == AccessLimits.accessRequests)
         #expect(!rows.contains { $0.fields.identity.displayName == "client0" })
+        #expect(rows.allSatisfy { $0.verifiedAccounts(among: Self.keys([Self.alice])) == [Self.alice] })
+    }
+
+    /// A refresh moves a client's measured fields to the end as it moves the store's row: with 64 clients recorded and
+    /// the first refreshed, a 65th drops the second from memory as the store drops its row, so an account added with no
+    /// earlier account signs all 64 rows, the refreshed client's among them.
+    @Test func refreshedRequestKeepsItsMeasuredFieldsPastTheBound() async throws {
+        // Arrange
+        let world = try await Self.world("refreshed", accounts: [])
+        for index in 0..<AccessLimits.accessRequests {
+            await world.sink.record(Self.fields("client\(index)"))
+        }
+        await world.sink.touch(Self.fields("client0").identity.key)
+        await world.sink.record(Self.fields("client\(AccessLimits.accessRequests)"))
+        world.registered.set([Self.alice])
+
+        // Act
+        let measuredCount = await world.sink.measuredCount
+        try await world.sink.accountsChanged(previous: [])
+        let rows = try await world.store.accessRequests()
+
+        // Assert
+        let names = Set(rows.map(\.fields.identity.displayName))
+        #expect(measuredCount == AccessLimits.accessRequests)
+        #expect(names.contains("client0"))
+        #expect(names.contains("client\(AccessLimits.accessRequests)"))
+        #expect(!names.contains("client1"))
+        #expect(rows.count == AccessLimits.accessRequests)
         #expect(rows.allSatisfy { $0.verifiedAccounts(among: Self.keys([Self.alice])) == [Self.alice] })
     }
 
