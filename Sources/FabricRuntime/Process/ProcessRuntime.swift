@@ -66,9 +66,15 @@ package actor ProcessRuntime {
     /// Runs until `quit` was called and every account's lease ended. In the app role it first finishes or undoes every
     /// account creation an earlier process left `creating` (EI 1.9 `CreationRecovery`, PN 1.3.3), before the
     /// coordinator acquires anything.
+    ///
+    /// The process signals are subscribed first, before anything reads the registry (`SignalSubscriptions`): a change
+    /// of the account set that commits after the first read of it and whose `accountsChanged` comes before the helper
+    /// that follows the signals has started would otherwise be lost, and the account would get no ownership loop until
+    /// the next change or safety pass (BB 2.5).
     package func run() async {
+        let subscriptions = SignalSubscriptions(environment.signals)
         await recoverCreations()
-        let helpers = await helpers()
+        let helpers = await helpers(subscriptions)
         await prefixSweep()
         _ = await environment.authorization.read(.processStart)
         await withTrackedTaskGroup(in: environment.time.activity, of: ProcessChild.self) { group in
@@ -151,20 +157,22 @@ package actor ProcessRuntime {
 
     /// The process's helper loops. The agent's status rows follow the coordinator and the board from here, before
     /// `run()` starts any account (`AccountReports`), so nothing the runtime reports first is missed; so do the stored
-    /// account locks (`StoredLocks`, CR-W12-72).
-    private func helpers() async -> [ProcessHelper] {
+    /// account locks (`StoredLocks`, CR-W12-72). The signals and the platform's come from `subscriptions`, made when
+    /// `run()` started.
+    private func helpers(_ subscriptions: SignalSubscriptions) async -> [ProcessHelper] {
         let environment = environment
         let lateAnswers = environment.custodian.lateAnswers()
+        let incoming = subscriptions.incoming
         var helpers: [ProcessHelper] = [
             ProcessHelper("authorization") { await environment.authorization.run() },
             ProcessHelper("logoutJournal") { [journal] in await journal.run() },
             ProcessHelper("lateKeychainAnswers") { [coordinator] in await Self.retryOnLateAnswers(lateAnswers, coordinator: coordinator) },
-            ProcessHelper("signals") { [self] in await self.handleSignals() },
+            ProcessHelper("signals") { [self] in await self.handleSignals(incoming) },
             ProcessHelper("systemEvents") { [self] in await self.handleSystemEvents() },
             ProcessHelper("safetyPasses") { [self] in await self.safetyPasses() },
         ]
-        if let loopback = environment.signals as? LoopbackSignals {
-            helpers.append(ProcessHelper("platformSignals") { await loopback.forwardPlatform() })
+        if let platform = subscriptions.platform {
+            helpers.append(ProcessHelper("platformSignals") { await platform.loopback.forwardPlatform(platform.incoming) })
         }
         let restrictions = environment.restrictions.signals()
         let locks = StoredLocks(registry: environment.registry)
@@ -225,9 +233,9 @@ package actor ProcessRuntime {
         }
     }
 
-    /// Handles the cross-process signals (backbone 2.5, 3.3; PN 1.3.2).
-    private func handleSignals() async {
-        for await signal in environment.signals.incoming() {
+    /// Handles the cross-process signals (backbone 2.5, 3.3; PN 1.3.2), `incoming` as `run()` subscribed them.
+    private func handleSignals(_ incoming: TrackedStream<ProcessSignal>) async {
+        for await signal in incoming {
             defer { notices.poke() }
             switch signal {
             case .storeCommitted(let account), .ownershipReleased(let account):
@@ -427,6 +435,35 @@ private enum QuitState: Sendable {
     case running
     /// Quitting: no new acquisition; `run()` ends when every lease ended.
     case quitting
+}
+
+/// The process signals a runtime follows, subscribed when its `run()` starts, before it reads the registry (backbone
+/// 2.5): the process's own and the other processes' (`incoming`, which the `signals` helper handles) and, when the
+/// environment's signals are a `LoopbackSignals`, the platform's, which the `platformSignals` helper forwards to them.
+///
+/// A subscription receives only what is posted after it is made. Made inside the helpers' own tasks, which start once
+/// the account-set loop is already reading, they could come after a sign-in committed past that read and posted its
+/// `accountsChanged`: the loop would then wait for a change that had already happened. Made here, every post after the
+/// start is kept in the streams until the helpers read them.
+private struct SignalSubscriptions: Sendable {
+    /// Every later signal, posted in this process or forwarded from the platform.
+    let incoming: TrackedStream<ProcessSignal>
+    /// The loopback and its platform's later signals, absent when the signals are not a `LoopbackSignals`.
+    let platform: PlatformSubscription?
+
+    /// Subscribes to `signals` and, for a `LoopbackSignals`, to its platform, now.
+    init(_ signals: any ProcessSignals) {
+        incoming = signals.incoming()
+        platform = (signals as? LoopbackSignals).map { PlatformSubscription(loopback: $0, incoming: $0.platformIncoming()) }
+    }
+}
+
+/// A loopback and its platform's signals, subscribed before the forwarding helper runs.
+private struct PlatformSubscription: Sendable {
+    /// The loopback the signals are forwarded into.
+    let loopback: LoopbackSignals
+    /// The platform's later signals.
+    let incoming: TrackedStream<ProcessSignal>
 }
 
 /// One helper loop of the process runtime, named for its tracked task's label (`process.<label>`), which a hang report

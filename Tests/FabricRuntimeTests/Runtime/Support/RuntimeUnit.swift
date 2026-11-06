@@ -47,7 +47,8 @@ final class RuntimeUnit: Sendable {
     /// permission monitor run on `time` (awake time on its suspending clock, backoff and deadlines on its continuous
     /// one, tracked tasks in its activity; a fresh manual source nothing advances unless the test passes its own),
     /// holds `activity` around its batches and passes, tells `safetyPasses` of each safety pass, registers `migrations`,
-    /// reads its account set as `accountSet` says, and whose
+    /// reads its account set as `accountSet` says, posts and hears its process signals as `signals` says (its registry
+    /// posts through them too), and whose
     /// homeserver answers the server facts reads as `serverFacts` says and a guest's upgrade as `upgrade` says; requests
     /// go to `sender` instead when one is given. Its data root and Keychain are new unless `root` and `keychain` name the
     /// ones an earlier process of the same Mac left. The custodian's Keychain deadlines and the authorization monitor run
@@ -61,7 +62,8 @@ final class RuntimeUnit: Sendable {
         safetyPasses: any SafetyPassObserver = NoSafetyPassObserver(), migrations: DataMigrationSet = .current,
         accountSet: UnitAccountSet = .registry, serverFacts: SilentFacts = .silent, upgrade: SilentUpgrade = .silent,
         sender: (any RequestSender)? = nil, root: UnitRoot = .fresh, keychain sharedKeychain: UnitKeychain = .fresh,
-        syncJitter: SyncJitter = .random, creationRecoveries: any CreationRecoveryObserver = NoCreationRecoveryObserver()
+        syncJitter: SyncJitter = .random, creationRecoveries: any CreationRecoveryObserver = NoCreationRecoveryObserver(),
+        signals unitSignals: UnitSignals = .loopback
     ) async throws -> RuntimeUnit {
         let paths: FabricPaths =
             switch root {
@@ -80,7 +82,12 @@ final class RuntimeUnit: Sendable {
         }
         let custodian = KeyCustodian(backend: keychain, namespace: namespace, time: time)
         let platform = RecordedPlatform()
-        let signals = LoopbackSignals(platform: platform)
+        let signals: any ProcessSignals =
+            switch unitSignals {
+            case .loopback: LoopbackSignals(platform: platform)
+            case .loopbackOver(let other): LoopbackSignals(platform: other)
+            case .given(let given): given
+            }
         let registry = try await AccountRegistry.open(paths, writer: .app, profile: .host, signals: signals)
         let server = SilentHomeserver(role: role, facts: serverFacts, upgrade: upgrade, time: time)
         let presenter = CountingPresenter()
@@ -94,6 +101,7 @@ final class RuntimeUnit: Sendable {
             switch accountSet {
             case .registry: .fromRegistry
             case .faulted(let faults): .through(faults.source(over: registry))
+            case .firstRead(let firstRead): .through(firstRead.source(over: registry))
             }
         let attention = AttentionSource(idle: RecentInput(), time: time)
         let environment = RuntimeEnvironment(
@@ -188,9 +196,14 @@ final class RuntimeUnit: Sendable {
     }
 
     /// A signed-in account as login leaves it, with the registry row's `access` (a member's unless a test says otherwise)
-    /// and the refresh token `refresh` the login issued (none unless a test says otherwise).
-    func signIn(access: AccountAccess = .member, refresh: RefreshTokenGrant = .notIssued) async throws -> RegisteredAccount {
-        let account = try AccountKey(UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased())
+    /// and the refresh token `refresh` the login issued (none unless a test says otherwise), under the key `key` (a new
+    /// one unless a test names it), its row written through `registry` (the unit's own unless a test passes another
+    /// process's, whose `accountsChanged` posts go through that process's signals).
+    func signIn(
+        access: AccountAccess = .member, refresh: RefreshTokenGrant = .notIssued, key: AccountKey? = nil, through registry: AccountRegistry? = nil
+    ) async throws -> RegisteredAccount {
+        let registry = registry ?? self.registry
+        let account = try key ?? Self.newAccountKey()
         let user = try UserId("@alice:fabric.test")
         let device = try DeviceId("RUNTIMEDEV")
         let store = StoreLocation(root: paths, account: account)
@@ -232,6 +245,11 @@ final class RuntimeUnit: Sendable {
             throw RuntimeUnitError.registry
         }
         return active
+    }
+
+    /// A new account key, as a sign-in draws it.
+    static func newAccountKey() throws -> AccountKey {
+        try AccountKey(UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased())
     }
 
     /// Advances the store's custody watermark past what the sealing-key item records, as a key generation whose
@@ -356,6 +374,18 @@ enum UnitAccountSet: Sendable {
     case registry
     /// The registry behind these faults.
     case faulted(AccountSetFaults)
+    /// The registry, with this action run inside the first read.
+    case firstRead(AccountSetFirstRead)
+}
+
+/// The process signals of a unit's process.
+enum UnitSignals: Sendable {
+    /// A `LoopbackSignals` over the unit's `RecordedPlatform`, as every composition root wraps its platform.
+    case loopback
+    /// A `LoopbackSignals` over this platform, the other processes' side.
+    case loopbackOver(any ProcessSignals)
+    /// These signals in place of a loopback.
+    case given(any ProcessSignals)
 }
 
 /// Why a unit could not be set up.

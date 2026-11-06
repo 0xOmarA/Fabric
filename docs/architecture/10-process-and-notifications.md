@@ -476,7 +476,9 @@ package enum DormantReason: Sendable, Equatable {
   `wipingLocal`; it has no API that creates a sealing key (creation is
   `SealingKeyCreator`, constructible only by `LoginFlows` in the UI role, EI 1.6).
   It loads accounts whose `store_meta.lifecycle` is `initialized` (backbone 2.6)
-  and reacts to `accountsChanged`.
+  and reacts to `accountsChanged`, which its process runtime subscribes to
+  before it first reads the registry, so an account signed in while the agent
+  starts is acquired at once (backbone 2.5, CR-W13-146).
 - EI wakeups in the agent: besides the long poll and the safety pass, an owned
   account's lease-scoped `ProactiveRefreshTimer` sleeps once on
   `ContinuousClock` until the token's due instant and re-evaluates at wake and
