@@ -1517,9 +1517,12 @@ contradict owner decision 17's answer A. So:
    `K7Q-42F` and answers the tool error `client_not_approved` (10.2): "client_not_approved: Fabric hasn't approved
    this app yet. Ask the user to review request K7Q-42F in Fabric > Settings > Agents, then call this tool again." A
    resource read answers JSON-RPC `-31001` with the same text. Later calls refresh the row's last-seen time at most
-   once per 10 minutes and are otherwise answered from memory, with no write. Unapproved calls have their own rate
-   limit (12.1), and the request rows and account-less activity rows are capped (12.2), so copying a binary to make
-   many "clients" costs Fabric a bounded number of rows and writes.
+   once per 10 minutes and are otherwise answered from memory, with no write. Their refusals are counted in memory
+   too (per client, tool and code, as a denied client's are) and written to the activity log at the client's first
+   refusal and then at most once per 10 minutes, all of its counts in one write (11); a refusal of the unapproved
+   bucket itself is neither counted nor written. Unapproved calls have their own rate limit (12.1), and the request
+   rows and account-less activity rows are capped (12.2), so copying a binary to make many "clients" costs Fabric a
+   bounded number of rows and writes.
 3. The agent posts `fab1.a.request`: title "“Claude Code” wants to use Fabric", body "Review the request in Fabric. Code
    K7Q-42F." The name is the display name of 3.5 for `.signed` and `.platform` code (the sealed bundle name, the
    table's name, or the signing identifier), never `clientInfo`. For `.unstable` code, whose bundle name and icon
@@ -3709,7 +3712,10 @@ the filter sets `include_my_own`, so an agent that replies does not wake itself.
   `decryption: "unverified_device"` and no preview, as notifications and room-list previews treat it (owner decision
   16, answer 5).
 - `display_name_changed` is folded: arrivals of one person's change to one new name within one result become one event
-  with `conversations_affected` counting them, so a rename seen in 30 shared rooms is one event, not 30.
+  with `conversations_affected` counting them, so a rename seen in 30 shared rooms is one event, not 30. A kind declares
+  its fold (`AccessEventKind.folding`: `.never`, the default, or `.byKey` with the key and the payload rebuilt for a
+  count); the hub folds the events of one account and kind whose keys match, keeping the first one's common fields and
+  place, after the ignore list and the grant view, so the count covers visible rooms only (4.10).
 
 ### 8.4 The event hub
 
@@ -4110,9 +4116,12 @@ The owner's rule: every action an agent takes is recorded in a log the user can 
   sealed like the account's other sealed columns.
 - **Bounds.** At most 10,000 rows per account and 90 days, pruned in the writing transaction every 256 inserts; the
   rows of an account that left the registry are deleted at the next agent start. Rows with no account (refusals of
-  unapproved clients, approval events) have their own cap of 2,000 rows, oldest first, and an unapproved client's
-  refusals are counted like reads, one row per client, tool and outcome with a count (an account-less row has no
-  homeserver clock, so no hour, Law 14), so copying a binary to make new
+  unapproved clients, approval events) have their own cap of 2,000 rows, oldest first, and the refusals of a client
+  with no grant (unapproved or denied) are counted, one row per client, tool and outcome with a count (an account-less
+  row has no homeserver clock, so no hour, Law 14). Unlike reads, those counts are held in memory and written at the
+  client's first refusal and then at most once per 10 minutes, in one write (4.4 step 2), so a process nobody approved
+  cannot make the agent write at its call rate; counts not yet written when the agent stops are lost, at most 10
+  minutes of one client's refusals, and a refusal of the unapproved bucket is not counted. Copying a binary to make new
   "clients" cannot grow the file without bound. No timer.
 - **Clear.** The app cannot delete rows (it does not write `agent.sqlite`): Clear History… writes
   `clear_activity_before` in the registry's `agent_access` module and signals; the agent deletes the rows and the
@@ -4200,7 +4209,7 @@ All constants in `AccessLimits`, each with a unit test at its edge (AA-T12); non
 | Connections | 32 in total, 8 per client, 4 unapproved in total (`ConnectionBounds`: a connection counts with the standing it had at its hello until it ends) | `close(.tooManyConnections)`; unapproved processes cannot crowd out approved clients |
 | In-flight requests | 8 per connection and 64 per process, pending waits not counted | `busy` (retryable) |
 | Pending waits | 4 per connection, 8 per client, 32 per process | `too_many_waits` |
-| Outbound queue | 2 MiB per connection waiting behind the line being written, which is not counted and may be up to the outbound line bound | the connection closes (the client stopped reading); one large answer never closes a client that reads |
+| Outbound queue | 2 MiB per connection waiting behind the line being written, which is not counted and may be up to the outbound line bound (`MCPLimits.outboundQueueBytes`, enforced by the transport's queue of frames for its bridge, the first line in the queue being the one written) | the connection closes (the client stopped reading); one large answer never closes a client that reads |
 | Retained lines (3.3) | 40 lines, 256 KiB per connection | the request is refused instead of retained |
 | Unacknowledged lines kept by the bridge (3.3) | 256 KiB per bridge | a larger line is forwarded but not kept; if it is still unacknowledged at a drop, the bridge writes its drop answers and exits |
 | Subscriptions | 32 URIs per listen stream, counted in that request alone; 4 listen streams per connection; 32 legacy subscriptions per legacy session | a stream's URIs past its own 32nd are left out of its `notifications/subscriptions/acknowledged`, whose honoured subset is that request's first 32, a pure function of the request, whatever other streams the connection holds or released (3.3) (the stream's `toolsListChanged` and `resourcesListChanged` parts are still honoured); a fifth concurrent stream is refused with `-32602`; legacy `resources/subscribe` past the bound is `-32602` |
@@ -4208,7 +4217,7 @@ All constants in `AccessLimits`, each with a unit test at its edge (AA-T12); non
 | Used confirmation tokens | 1,024, 5-minute expiry, cleared by the agent start epoch (4.7) | only expired entries are evicted; with 1,024 unexpired a new confirmation answers `busy` |
 | Access requests | 64 rows; last-seen refreshed at most once per 10 minutes per client | oldest last-seen evicted first |
 | Account-less activity rows | 2,000 | oldest first (11) |
-| File transfer | one per connection and two per process, 100 MiB or the server's `m.upload.size` | `busy`; `too_large` |
+| File transfer | one per connection and two per process (`FileTransferSlots`), 100 MiB or the server's `m.upload.size` | `busy` before the bridge reads a byte, and, when the grant does not ask, before the file is charged; `too_large` |
 | Rate-limit entries | 64 clients | a full client's entry is dropped |
 | Journal read | 200 arrivals per read | the feed reads again |
 | Media read | 4 MiB, one at a time per process | `too_large`; the next read waits |
