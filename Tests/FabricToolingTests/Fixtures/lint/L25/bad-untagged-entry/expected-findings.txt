@@ -1,0 +1,1 @@
+L25 scripts/allow/L25.txt:2: allowlist entry Tests/FabricIntegrationTests/Harness/ControllerTests.swift:killEndsTheChild carries no tag of L25; start its reason with one of harness:, opt-in:, real-process:, store:<value>:, tooling: (docs/TESTING.md section 3)

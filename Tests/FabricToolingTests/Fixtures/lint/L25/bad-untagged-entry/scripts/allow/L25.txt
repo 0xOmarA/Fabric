@@ -1,0 +1,2 @@
+# Allowlist of the fixture.
+Tests/FabricIntegrationTests/Harness/ControllerTests.swift:killEndsTheChild  # ProcessController.kill's own self-test
