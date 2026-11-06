@@ -498,8 +498,8 @@ struct RunnerHistoryRecordingTests {
             ? nil : "RecorderBetaTests.SharedNameTests/same | flaky | \(named.prefix(8)) | pending flake-intake"))
     }
 
-    /// `report` reads the history and nothing else: it builds nothing, and asking it for anything but flaky, slow or
-    /// hang is refused.
+    /// `report` with flaky, slow or hang reads the history and nothing else: it builds nothing. Any other word after
+    /// `report` is refused as an argument of the release report's run, before anything is built.
     @Test func reportReadsTheHistoryWithoutBuilding() async throws {
         // Arrange
         let repository = try await RunnerStandIns.make()
@@ -513,7 +513,7 @@ struct RunnerHistoryRecordingTests {
         #expect(hang.status == 0, "\(hang.standardError)")
         #expect(hang.standardOutput.hasPrefix("no hang entries in "))
         #expect(unknown.status == 1)
-        #expect(unknown.standardError.contains("test.sh: report needs one of flaky, slow or hang"))
+        #expect(unknown.standardError.contains("test.sh: unknown argument budget"))
         #expect(try repository.lines(of: repository.swiftLog).isEmpty)
         #expect(!FileManager.default.fileExists(atPath: repository.history.path(percentEncoded: false)))
     }
