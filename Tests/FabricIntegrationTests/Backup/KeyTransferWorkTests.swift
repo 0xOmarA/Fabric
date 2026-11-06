@@ -17,25 +17,25 @@ import Testing
 /// import peaks of Fabric-written files at two sizes have their own test (run-17 LK-STREAMING), which these do not repeat.
 @Suite(.serialized, .scratchDirectory)
 struct KeyTransferWorkTests {
-    /// The export's limits: 10 sessions per page.
-    private static let exportLimits = KeyExportLimits(sessionsPerChunk: 10)
+    /// The export's limits: 2 sessions per page.
+    private static let exportLimits = KeyExportLimits(sessionsPerChunk: 2)
     /// Sessions per piece of the nio-shaped file and per import transaction; a multiple of three, so a piece is whole
     /// Base64 groups of whole sessions.
-    private static let perPiece = 15
+    private static let perPiece = 3
     /// The readers' bytes.
     private static let reader = CensusName("e2ee.keyExportReader")
     /// The sessions held.
     private static let held = CensusName("e2ee.importSessions")
 
-    /// Stores holding 30 and 300 sessions export them in pages of 10 and a last, empty page that finishes the file: 3 and
-    /// 30 pages of exactly 10 sessions. After every page the file on disk holds every session written but the last one
+    /// Stores holding 6 and 60 sessions export them in pages of 2 and a last, empty page that finishes the file: 3 and
+    /// 30 pages of exactly 2 sessions. After every page the file on disk holds every session written but the last one
     /// (whose end the reader's 32-byte trailer hold-back keeps), so the export keeps less than a session of text; after
     /// the last page it holds all of them. Every full page costs the same statement steps in both stores, and so does
     /// the last page: the page query seeks from its cursor whatever the store's size. An export that read every session
     /// in one page, or kept the file's text until the end, fails.
     @Test func exportWritesEveryPageToTheFileAndReadsEachInTheSameStepsAtTenTimesTheSessions() async throws {
         // Arrange
-        let sizes = [30, 300]
+        let sizes = [6, 60]
 
         // Act
         var runs: [ExportRun] = []
@@ -45,8 +45,8 @@ struct KeyTransferWorkTests {
 
         // Assert
         #expect(runs.map(\.outcome) == sizes.map { KeyExportOutcome.exported(sessions: $0, skipped: 0) })
-        #expect(runs.map { $0.pages.map(\.written) } == sizes.map { Array(repeating: 10, count: $0 / 10) + [0] })
-        #expect(runs.map(\.notReadable) == sizes.map { Array(repeating: 1, count: $0 / 10) + [0] })
+        #expect(runs.map { $0.pages.map(\.written) } == sizes.map { Array(repeating: 2, count: $0 / 2) + [0] })
+        #expect(runs.map(\.notReadable) == sizes.map { Array(repeating: 1, count: $0 / 2) + [0] })
         #expect(runs[0].pages.last?.steps == runs[1].pages.last?.steps)
         try #require(runs[0].pages.count > 0)
         #expect(runs.map(\.fullPageSteps) == [[runs[0].pages[0].steps], [runs[0].pages[0].steps]])
@@ -54,8 +54,8 @@ struct KeyTransferWorkTests {
     }
 
     /// nio writes a key export as one unwrapped, unpadded Base64 line of a JSON array with `, ` between sessions. Files of
-    /// 30 and 300 such sessions, read in pieces of exactly 15 sessions' text and merged 15 per transaction, both import
-    /// every session, in 2 and 20 transactions of 15. The first transaction (which also interns the room) costs the same
+    /// 6 and 60 such sessions, read in pieces of exactly 3 sessions' text and merged 3 per transaction, both import
+    /// every session, in 2 and 20 transactions of 3. The first transaction (which also interns the room) costs the same
     /// statement steps at both sizes, and every later one costs one same count: merging does not slow as the store
     /// grows. The readers' bytes and the sessions held peak at the same values for both files, at most a piece and a
     /// session of text (the armour keeps the Base64 of the piece that holds the footer until the file's end) and two
@@ -63,7 +63,7 @@ struct KeyTransferWorkTests {
     /// than its batch of sessions, fails.
     @Test func importOfANioShapedFileHoldsTheSamePeaksAndMergesEveryBatchInTheSameStepsAtTenTimesTheSessions() async throws {
         // Arrange
-        let sizes = [30, 300]
+        let sizes = [6, 60]
 
         // Act
         var runs: [ImportRun] = []

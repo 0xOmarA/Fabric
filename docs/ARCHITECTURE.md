@@ -206,7 +206,7 @@ or acceptance tests named in that document, written with the document's prefix (
 | C28 Monolithic cache blobs | Normalised schema, delta writes, row cap (DC 3) | DC `twoThousandRoomsColdStartAndIncrementalWriteVolume` |
 | C29 Store keys inaccessible | Key before store, key check, wait states, never wipe (EI 1.6, 1.7; DC 2.4) | EI `keychainUnavailable30sThenOpens`, DC `sealingKeyUnavailableRendersPlaceholdersAndWritesNothing` |
 | C30 Recovery wipes data | `DestructiveConsent`; retirement keeps the store byte-identical (BB 5.4; EI 1.7) | BB-A10, EI `definitiveAuthAndStorageFaultsLeaveStoreAndKeyByteIdentical` |
-| C31 Encryption prerequisites wedge sending | Stored bounded waits, per-device shares, gate once per boot on its own lane (EI 1.7, 1.17, 1.18) | EI `blackholedClaimDoesNotDelayOtherRecipients`, `relaunchDoesNotRotateOrGate` |
+| C31 Encryption prerequisites wedge sending | Stored bounded waits, per-device shares, gate once per boot on its own lane (EI 1.7, 1.17, 1.18) | EI `blackholedClaimLeavesOtherRecipientsAtTheTenSecondBound`, `relaunchDoesNotRotateOrGate` |
 | C32 Outgoing messages not durable | Power-safe inbox, text retained until its commit, import tombstone (BB 4.2) | BB-A11, BB-A25 |
 | C33 Media sends not queued | Upload steps inside the room-lane send intent, files staged as ciphertext (DC 12.5; ES 1.5.7) | DC `throttledUploadKilledHalfwayLandsOnceBeforeFollowingText` |
 | C34 Pending encrypted events coupled to crypto | Plaintext payload, encryption at transmit by the owner, ciphertext committed first (DC 12.4; EI 1.17) | BB-A12, EI `offlineSendFirstAttempt503KillRestartIdenticalCiphertext` |

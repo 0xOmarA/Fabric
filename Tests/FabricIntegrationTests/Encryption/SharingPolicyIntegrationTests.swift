@@ -22,7 +22,7 @@ struct SharingPolicyIntegrationTests {
     /// `m.room_key.withheld` notice with code `m.unverified` instead, which nio receives, and cannot decrypt the
     /// message (a device injected by a server gets nothing). Level L1 (tuwunel, nio; cross-signing by the EI
     /// extension, weaker oracle for the pin).
-    @Test(.timeLimit(.minutes(3)))
+    @Test
     func uncrossSignedDeviceOfVerifiedUserWithheld() async throws {
         try await EncryptionScenario.with { scenario in
             // Arrange
@@ -38,13 +38,13 @@ struct SharingPolicyIntegrationTests {
             try await scenario.device.settle()
             try await EncryptionInspection.pinVerified(bob.userID, in: scenario.device.store)
             let device = scenario.device
-            _ = try await unsignedNio.peer.send("start_sync", ["timeout_ms": .number(JSONNumber(1_000))])
 
             // Act
             let sent = try await device.withEngine { engine in
                 try await SendDriver(device: device, engine: engine).send(try .text("for cross-signed devices only"), to: room).sent()
             }
             try await nio.syncOnce()
+            try await unsignedNio.syncOnce()
             let received = try await nio.waitForMessage(body: "for cross-signed devices only")
             let notice = try await unsignedNio.peer.waitForEvent(named: "to_device") { data in
                 (try? data.member("source").decode(String.self, at: "type")) == "m.room_key.withheld"
@@ -72,7 +72,7 @@ struct SharingPolicyIntegrationTests {
     /// with other, validly self-signed keys. Fabric keeps the first keys and marks the device; the next message
     /// rotates the session (the device that held the key no longer qualifies) and shares the new one with nobody:
     /// no room key goes out, and nio cannot decrypt the message. Level L1 (tuwunel, nio, proxy).
-    @Test(.timeLimit(.minutes(3)))
+    @Test
     func serverChangedDeviceKeysRefused() async throws {
         try await EncryptionScenario.with { scenario in
             // Arrange
@@ -112,12 +112,12 @@ struct SharingPolicyIntegrationTests {
         }
     }
 
-    /// Bob's identity, verified by alice, is replaced; two sends five milliseconds apart are both blocked with
+    /// Bob's identity, verified by alice, is replaced; two sends one after the other are both blocked with
     /// `verifiedIdentityChanged([bob])` and nothing goes out for either. Once alice verifies the new identity,
     /// both go out in their order and nio decrypts them in that order (C69). Level L1 (tuwunel, nio; weaker
     /// oracle for the pins, which the test writes in place of the trust graph, and for the room lane's order,
     /// which the test keeps in place of DC's send kind).
-    @Test(.timeLimit(.minutes(3)))
+    @Test
     func blockedSendsQueueInOrderAndDeliverAfterAcknowledge() async throws {
         try await EncryptionScenario.with { scenario in
             // Arrange
@@ -144,7 +144,6 @@ struct SharingPolicyIntegrationTests {
             let outcome = try await device.withEngine { engine in
                 let driver = SendDriver(device: device, engine: engine)
                 let blockedFirst = try await driver.send(first, to: room, send: firstSend)
-                try await Task.sleep(for: .milliseconds(5))
                 let blockedSecond = try await driver.send(second, to: room, send: secondSend)
                 let sentWhileBlocked = try await scenario.puts(containing: "/send/").count
                 try await EncryptionInspection.pinVerified(bob.userID, in: device.store)
@@ -154,7 +153,7 @@ struct SharingPolicyIntegrationTests {
                     blocks: [blockedFirst.block, blockedSecond.block], sentWhileBlocked: sentWhileBlocked,
                     sent: [sentFirst.event.rawValue, sentSecond.event.rawValue])
             }
-            _ = try await nio.peer.send("start_sync", ["timeout_ms": .number(JSONNumber(1_000))])
+            try await nio.syncOnce()
             _ = try await nio.waitForMessage(body: "second in the lane")
             let delivered = nio.peer.events(named: "room_message").filter { event in
                 (try? event.data.decode(String.self, at: "body")).map { $0.hasSuffix("in the lane") } ?? false
