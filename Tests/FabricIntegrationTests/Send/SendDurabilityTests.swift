@@ -115,8 +115,9 @@ struct SendDurabilityTests {
     }
 
     /// C54: the first of five messages is refused by the server; it stays at the head with its reason and the four
-    /// behind it wait, none skipping it; after the user's retry all five land once, in order. Each wait reads a terminal
-    /// phase (the head failed, each item sent or gone); the order is the `#expect`s'.
+    /// behind it wait, none skipping it; after the user's retry all five land once, in order. The engine runs without
+    /// sync, so each wait reads a terminal phase (the first of the five rows to reach one, then each item sent) and
+    /// fails at once when the work goes idle first; the order is the `#expect`s'.
     @Test
     func firstOfFiveFailsThenSucceedsOrderPreserved() async throws {
         try await EngineFixture.with { fixture in
@@ -130,20 +131,27 @@ struct SendDurabilityTests {
             let sends = try (1...5).map { try SendRoomEventCommand.text("message \($0)", in: room) }
 
             // Act
-            let failedPhase = try await owner.running { _ in
+            let transactions = sends.map(\.transaction)
+            let failedPhase = try await owner.running(sync: .off) { _ in
                 for send in sends {
                     try await owner.submit(send)
                 }
-                try await owner.waitForPhase(sends[0].transaction, "the head fails") { phase in
-                    switch phase {
-                    case .none, .sent, .failed, .blocked: true
-                    case .queued, .waiting, .uploading, .sending: false
+                _ = try await owner.untilCommitted("one of the five reaches a terminal phase") { snapshot throws(StoreFailure) -> Bool? in
+                    for transaction in transactions {
+                        guard case .found(let record) = try OutgoingRows.record(of: transaction, in: snapshot) else {
+                            return true
+                        }
+                        switch record.phase {
+                        case .sent, .failed, .blocked: return true
+                        case .queued, .waiting, .uploading, .sending: continue
+                        }
                     }
+                    return nil
                 }
                 return try await owner.repository.items(in: room)
             }
             let beforeRetry = try await fixture.sent("m.room.message", in: room)
-            try await owner.running { _ in
+            try await owner.running(sync: .off) { _ in
                 try await owner.submit(RetryOutgoingCommand(room: room, item: sends[0].transaction), lane: .serial(.room(room)))
                 for send in sends {
                     try await owner.waitForPhase(send.transaction, "\(send.transaction) is recorded") { isSent($0) || $0 == nil }
