@@ -3,6 +3,7 @@ import FabricCore
 import FabricE2EE
 import FabricJSON
 import FabricProtocol
+import FabricSQLite
 import FabricStore
 import FabricSync
 import FabricTestScratch
@@ -63,14 +64,17 @@ struct SendHarness {
     let history: ShareHistoryKind
     /// The pipeline's dependencies, for a test that evaluates one of its steps' rules directly.
     let context: SendContext
+    /// The test-VFS world the harness's files belong to, when the test asked to observe their I/O.
+    let storage: HarnessWorld
 
     /// A harness whose room is joined, its writer maintaining `projections`, its pipeline composed for `profile`, reading
     /// the homeserver's time from `homeserverClock`, the server's upload limit from `uploadLimit` and its advertised
-    /// versions from `versions`, its store bound to `me` when `binding` says so, its send context counting in `census`.
+    /// versions from `versions`, its store bound to `me` when `binding` says so, its send context counting in `census`,
+    /// and its files (store and inbox) in a test-VFS world of their own when `storage` is `.observed`.
     static func make(
         projections: SendProjections = .relations, profile: DataCoreProfile = .member, homeserverClock: any HomeserverClock = FixedHomeserverClock(),
         uploadLimit: any UploadLimitSource = UnknownUploadLimit(), versions: any SupportedVersionsReading = AdvertisedVersions.unknown,
-        binding: HarnessBinding = .unbound, census: ResourceCensus = .standalone()
+        binding: HarnessBinding = .unbound, census: ResourceCensus = .standalone(), storage: HarnessStorage = .unobserved
     ) async throws -> SendHarness {
         let bindingModules: [any SchemaModule.Type] =
             switch binding {
@@ -79,7 +83,13 @@ struct SendHarness {
             case .gatePending: [GatedBindingFixtureModule.self]
             }
         let modules = try SchemaModuleSet.accountStore(AccountSchema.dataCoreModules + [E2EEModule.self] + bindingModules)
-        let schema = try SchemaFixture(rootURL: try TestScratch.newFolder(named: "send"), modules: modules, creation: .useExisting)
+        let root = try TestScratch.newFolder(named: "send")
+        let world: HarnessWorld =
+            switch storage {
+            case .unobserved: .unobserved
+            case .observed: .observed(try TestStorage.world(at: root))
+            }
+        let schema = try SchemaFixture(rootURL: root, modules: modules, creation: .useExisting)
         _ = try await StoreTemplates.createAccountStore(schema.store, modules: modules, creator: .app)
         let time = ManualTimeSource()
         let plaintexts = TestPlaintexts()
@@ -143,7 +153,7 @@ struct SendHarness {
         let harness = SendHarness(
             schema: schema, writer: writer, readers: readers, feed: feed, kinds: kinds, server: server, submitter: submitter,
             importer: CommandImporter(inbox: inbox, writer: writer, handlers: handlers, time: time.timeSource), inbox: inbox, submissions: OutgoingSubmissions(),
-            staging: staging, time: time, history: history, context: context)
+            staging: staging, time: time, history: history, context: context, storage: world)
         switch binding {
         case .unbound:
             break
@@ -372,6 +382,14 @@ struct SendHarness {
         try await read { snapshot throws(StoreFailure) in try snapshot.query(SendIntentsProbe.all, NoBindings()) }
     }
 
+    /// The world of the harness's files: a test that made the harness with `storage: .observed` reads its sync ledger.
+    func observedWorld() throws -> SQLiteTestWorld {
+        guard case .observed(let world) = storage else {
+            throw SendHarnessError.unobserved
+        }
+        return world
+    }
+
     /// The repository over this harness.
     var repository: OutgoingRepository {
         OutgoingRepository(readers: readers, submissions: submissions, inbox: .inbox(inbox))
@@ -441,6 +459,24 @@ enum SendHarnessError: Error {
     case timedOut(String)
     /// A test event did not decode.
     case malformed(String)
+    /// A test asked for the world of a harness made without one (`storage: .unobserved`).
+    case unobserved
+}
+
+/// Whether a harness's files join a test-VFS world of their own (docs/TESTING.md "Stores").
+enum HarnessStorage: Sendable {
+    /// They share the process's default VFS bookkeeping; nothing reads their I/O.
+    case unobserved
+    /// They join a world over the harness's folder, whose sync ledger the test reads.
+    case observed
+}
+
+/// The world a harness's files joined, if any.
+enum HarnessWorld: Sendable {
+    /// None: the harness was made with `storage: .unobserved`.
+    case unobserved
+    /// This world, over the harness's folder.
+    case observed(SQLiteTestWorld)
 }
 
 /// Every intent's kind and state code as `kind:state`, oldest first.
