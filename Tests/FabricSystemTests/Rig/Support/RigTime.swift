@@ -208,9 +208,19 @@ final class RigTime: Sendable {
         [RigParticipant(name: Self.serverName, source: server.time)] + directory.members.map { RigParticipant(name: $0.name, source: $0.time) }
     }
 
-    /// The server awake and every member as `motion` says.
+    /// The server awake and every member that can still act as `motion` says.
     private func moves(members motion: ClockMotion) -> [TimelineMove] {
-        [TimelineMove(server.time, .awake)] + directory.members.map { TimelineMove($0.time, motion) }
+        [TimelineMove(server.time, .awake)] + acting.map { TimelineMove($0.time, motion) }
+    }
+
+    /// The members that can still act: all but those whose run ended and that have no task left. Such a member's
+    /// controller refuses every line and nothing of it can wake, so moving its clocks and settling it costs a long run
+    /// (an hourly schedule launches and quits a member every 2 minutes) time for every past member at every wake and
+    /// finds nothing; the self-check still reads every member, so a retired member that ran would still be found.
+    private var acting: [RigHost] {
+        directory.members.filter { member in
+            !(member.hasRunEnded && member.time.activity.snapshot?.live == 0)
+        }
     }
 
     /// Starts a driving call: checks the last settle and fails when the self-check has found anything so far.
@@ -228,7 +238,7 @@ final class RigTime: Sendable {
     /// call holds one for the whole rig, so a wake costs no journal line. Throws `HarnessFailure.cancelled` when the
     /// calling task is cancelled first.
     private func settleEverything() async throws(HarnessFailure) {
-        let participants: [any RigSettleParticipant] = directory.members.map(RigMemberSettling.init) + [RigServerSettling(time: server.time)]
+        let participants: [any RigSettleParticipant] = acting.map(RigMemberSettling.init) + [RigServerSettling(time: server.time)]
         _ = try await RigSettle.fixpoint(participants, what: "the rig to settle")
         state.withLock { $0.settles += 1 }
     }

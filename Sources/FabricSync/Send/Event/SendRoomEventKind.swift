@@ -114,9 +114,11 @@ package struct SendRoomEventKind: IntentKind {
     /// `send_queue` and the "not sent" list say it failed; a phase a local step already wrote (`blocked`, or `failed`
     /// with its own reason such as `notJoined`) is kept. A verification item has neither an echo nor a preview to offer
     /// the user, so its failure goes to the flow's owner, EI, and leaves the lane (`VerificationLaneFailures`, CR-W7-9).
+    /// Either way the send's share watch ends (`ShareWaitWatches`, CR-W13-138): a failed send waits for no share.
     package func failing(_ payload: SendRoomEventPayload, because reason: TerminalReason, in txn: inout WriteTransaction)
         throws(StoreFailure) -> FailureHandling
     {
+        context.shareWatches.release(for: payload.transaction)
         switch payload.lane {
         case .room, .call:
             if case .found(let record) = try OutgoingRows.record(of: payload.transaction, in: txn) {
