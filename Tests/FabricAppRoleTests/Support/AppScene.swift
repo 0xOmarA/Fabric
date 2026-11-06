@@ -107,6 +107,10 @@ final class AppScene {
     private(set) var testEndedWaits: Set<String>
     /// The wire's request count when each milestone was recorded, in milestone order.
     let requestsAtMilestones = RequestsAtMilestones()
+    /// The SQLite statements the process ran since `launch(_:)` began, by SQL text with their runs and steps (the census's
+    /// `sqlite.runs` tally), when each milestone was recorded, so a test reads the statements a launch ran before its
+    /// first frame (ES-B1, CR-W13-145).
+    let statementRunsAtMilestones = StatementRunsAtMilestones()
     /// Whether `signIn()` already placed the account (a scene signs in one account).
     private var signedIn = false
 
@@ -161,6 +165,8 @@ final class AppScene {
             timeZone: macZone.parts)
         let counted = self.wire
         let requests = requestsAtMilestones
+        let statements = statementRunsAtMilestones
+        let runs = system.census.tally(CensusName("sqlite.runs"))
         milestones.observe { milestone in
             let count: Int =
                 switch counted {
@@ -168,6 +174,7 @@ final class AppScene {
                 case .homeserver(let server): HTTPMethod.allCases.reduce(0) { $0 + server.count(matching: RequestPattern($1, pathPrefix: "/")) }
                 }
             requests.record(milestone.kind, requests: count)
+            statements.record(milestone.kind, statements: runs.reading)
         }
         waiter.scene = self
     }
@@ -254,8 +261,10 @@ final class AppScene {
     }
 
     /// Prepares `composition`'s window as `applicationWillFinishLaunching` does and starts its run as a tracked task of
-    /// the scene's clock, so the scene sees the launch's work as the composition's.
+    /// the scene's clock, so the scene sees the launch's work as the composition's. The census's `sqlite.runs` tally
+    /// starts recording first, so each milestone reads the statements the launch ran before it.
     func launch(_ composition: AppComposition) -> Task<AppRunEnd, Never> {
+        system.census.tally(CensusName("sqlite.runs")).start()
         composition.prepareWindow()
         let system = system
         let run: @MainActor () async -> AppRunEnd = { await composition.run(system) }

@@ -23,11 +23,13 @@ enum MathsFormula {
             case .display: .display
             }
         let box = MathsTypesetter(baseSize: size, color: color, metrics: metrics).box(of: list, in: style)
+        LayoutMetering.record(.formulaTypesetting)
         guard box.width > availableWidth, box.width > 0 else {
             return TypesetFormula(box: box, color: color)
         }
         let scale = max(availableWidth / box.width, minimumScale)
         let shrunk = MathsTypesetter(baseSize: size * scale, color: color, metrics: metrics).box(of: list, in: style)
+        LayoutMetering.record(.formulaTypesetting)
         return TypesetFormula(box: shrunk, color: color)
     }
 

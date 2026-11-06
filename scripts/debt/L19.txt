@@ -21,16 +21,6 @@ Tests/FabricIntegrationTests/Credentials/CredentialRefreshIntegrationTests.swift
 Tests/FabricIntegrationTests/Credentials/CredentialRefreshIntegrationTests.swift:eventually#2  # I-QUIRKS: eventually poll
 Tests/FabricIntegrationTests/Credentials/CredentialRefreshIntegrationTests.swift:eventually#3  # I-QUIRKS: eventually poll
 Tests/FabricIntegrationTests/Credentials/CredentialRefreshIntegrationTests.swift:eventually#4  # I-QUIRKS: eventually poll
-Tests/FabricIntegrationTests/Directory/AliasJoinIntegrationTests.swift:eventually#1  # I-QUIRKS: eventually poll
-Tests/FabricIntegrationTests/Directory/SettingsIntegrationTests.swift:eventually#1  # I-QUIRKS: eventually poll
-Tests/FabricIntegrationTests/Directory/SettingsIntegrationTests.swift:eventually#2  # I-QUIRKS: eventually poll
-Tests/FabricIntegrationTests/Directory/Support/AdminOwner.swift:eventually#1  # I-QUIRKS: eventually poll
-Tests/FabricIntegrationTests/Directory/Support/AdminOwner.swift:eventually#2  # I-QUIRKS: eventually poll
-Tests/FabricIntegrationTests/Directory/Support/AdminOwner.swift:eventually-finds#1  # I-QUIRKS: eventuallyFinds poll
-Tests/FabricIntegrationTests/Directory/UpgradeIntegrationTests.swift:eventually#1  # I-QUIRKS: eventually poll
-Tests/FabricIntegrationTests/Directory/UpgradeIntegrationTests.swift:eventually#2  # I-QUIRKS: eventually poll
-Tests/FabricIntegrationTests/Directory/UpgradeIntegrationTests.swift:eventually#3  # I-QUIRKS: eventually poll
-Tests/FabricIntegrationTests/Directory/UpgradeIntegrationTests.swift:eventually#4  # I-QUIRKS: eventually poll
 Tests/FabricIntegrationTests/Guests/GuestRemovalIntegrationTests.swift:eventually-finds#1  # I-GUEST: eventuallyFinds poll
 Tests/FabricIntegrationTests/Guests/GuestRemovalIntegrationTests.swift:eventually-finds#2  # I-GUEST: eventuallyFinds poll
 Tests/FabricIntegrationTests/Guests/GuestTombstoneIntegrationTests.swift:eventually-finds#1  # I-GUEST: eventuallyFinds poll
@@ -87,14 +77,11 @@ Tests/FabricIntegrationTests/Send/QueueEditingTests.swift:eventually#1  # I-SEND
 Tests/FabricIntegrationTests/Send/SendDurabilityTests.swift:eventually#1  # I-SEND-DOCS: eventually poll
 Tests/FabricIntegrationTests/Send/SendDurabilityTests.swift:eventually#2  # I-SEND-DOCS: eventually poll
 Tests/FabricIntegrationTests/Send/SendDurabilityTests.swift:eventually-finds#1  # I-SEND-DOCS: eventuallyFinds poll
-Tests/FabricIntegrationTests/Send/SendEchoBudgetTests.swift:eventually#1  # P-LATENCY-UI: eventually poll
 Tests/FabricIntegrationTests/Send/Support/SendOwner.swift:eventually#1  # I-SEND-DOCS: eventually poll
 Tests/FabricIntegrationTests/Send/Support/SendScenario.swift:eventually#1  # I-SEND-DOCS: eventually poll
 Tests/FabricIntegrationTests/Send/Support/SendScenario.swift:eventually#2  # I-SEND-DOCS: eventually poll
 Tests/FabricIntegrationTests/Send/Support/SendScenario.swift:eventually-finds#1  # I-SEND-DOCS: eventuallyFinds poll
 Tests/FabricIntegrationTests/Send/TypingTests.swift:eventually#1  # I-SEND-DOCS: eventually poll
-Tests/FabricIntegrationTests/ViewModels/Support/CatchUpScenario.swift:eventually#1  # I-QUIRKS: eventually poll
-Tests/FabricIntegrationTests/ViewModels/Support/CatchUpScenario.swift:eventually#2  # I-QUIRKS: eventually poll
 Tests/FabricInteropTests/E2EECore/Support/CoreDevice.swift:within-deadline#1  # I-SEND-DOCS: withinDeadline
 Tests/FabricSystemTests/AppRole/AppRoleGuiTests.swift:eventually#1  # I-QUIRKS: eventually poll
 Tests/FabricSystemTests/AppRole/AppRoleGuiTests.swift:eventually-finds#1  # I-QUIRKS: eventuallyFinds poll
@@ -165,4 +152,3 @@ Tests/FabricSystemTests/PN/Support/HealthRecords.swift:eventually#2  # S-IDLE-RE
 Tests/FabricSystemTests/PN/Support/HealthRecords.swift:eventually-finds#1  # S-IDLE-RESIDUE: eventuallyFinds poll
 Tests/FabricSystemTests/PN/Support/Offline.swift:eventually#1  # S-IDLE-RESIDUE: eventually poll
 Tests/FabricSystemTests/PN/Support/StoreRows.swift:eventually#1  # S-IDLE-RESIDUE: eventually poll
-Tests/FabricUITests/Timeline/TimelineBudgetTests.swift:yield-loop#1  # P-LATENCY-UI: Task.yield loop

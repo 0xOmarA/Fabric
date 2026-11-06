@@ -1,3 +1,4 @@
+import AppKit
 import FabricAccount
 import FabricAppRole
 import FabricCore
@@ -63,6 +64,29 @@ struct LaunchPathTests {
         #expect(end == .quit)
     }
 
+    /// ES-B1: a launch on just over two pages of cached rooms (and, as a reference, on just over one page) draws its
+    /// first frame with exactly one page of rooms, zero requests at the wire and zero decryption results in the store,
+    /// and runs the account store's fixed list of statements before it, each as often at two pages as at one: the room
+    /// list's page and, per room on that page, its summary and latest message. Every statement takes the same steps at
+    /// both sizes except the spaces rail's read of the top-level spaces, which walks the room list until it has its page
+    /// of spaces (CR-W13-145).
+    @Test func firstFrameOnTwoPagesOfRoomsRunsTheStatementsOfOnePageAndNoRequest() async throws {
+        // Arrange
+        let small = RoomListModel.pageRows + 1
+        let large = 2 * small
+
+        // Act
+        let reference = try await LaunchWork.launch(onRooms: small)
+        let measured = try await LaunchWork.launch(onRooms: large)
+
+        // Assert
+        #expect(reference.roomsShown == RoomListModel.pageRows)
+        #expect(reference.runs == LaunchWork.statements)
+        #expect(measured == reference)
+        #expect(measured.requests == 0)
+        #expect(measured.decryptions == 0)
+    }
+
     /// A quit asked for while the app is still launching (Quit from the Dock before the window filled) ends the run once
     /// the first frame is drawn, without starting the runtime: no request leaves and no account is owned.
     @Test func quitDuringLaunchEndsTheRunWithoutStartingTheRuntime() async throws {
@@ -95,6 +119,106 @@ struct LaunchPathTests {
         }
         return true
     }
+}
+
+/// What one launch did by its first frame: the rooms its list showed, the requests that left, the decryption
+/// results in the store and the statements it ran on the account store's connections.
+struct LaunchWork: Equatable {
+    /// Rooms in the list at the first frame.
+    let roomsShown: Int
+    /// Requests at the wire by the first frame.
+    let requests: Int
+    /// Decryption results in the store at the first frame.
+    let decryptions: Int64
+    /// The runs of each statement from the launch to the first frame, by SQL text.
+    let runs: [String: Int64]
+    /// The SQLite steps of each statement but the spaces rail's (`spacesRail`), by SQL text.
+    let steps: [String: Int64]
+
+    /// Launches the app on an account of `count` cached rooms, each with a latest message, and counts its first frame.
+    @MainActor
+    static func launch(onRooms count: Int) async throws -> LaunchWork {
+        let scene = try AppScene(wire: .homeserver)
+        let account = try await scene.signIn()
+        let rooms = try (0..<count).map { SceneRoom(room: try RoomId("!work\($0):fabric.test"), name: "Room \($0)") }
+        try await scene.join(rooms, in: account.key)
+        try await scene.sync(
+            rooms.map { .text("$last-\($0.room.rawValue.dropFirst().prefix { $0 != ":" }):fabric.test", in: $0.room, body: "latest message", at: 1_700_000_100_000) },
+            in: account.key)
+        let composition = scene.composition()
+        let run = scene.launch(composition)
+        await scene.runUntilFirstFrame()
+        let statements = scene.statementRunsAtMilestones.statements(at: "firstFrame") ?? [:]
+        let work = LaunchWork(
+            roomsShown: composition.window?.session?.list.displayed.count ?? 0, requests: scene.requestsAtMilestones.requests(at: "firstFrame") ?? -1,
+            decryptions: try await scene.read(account.key) { snapshot throws(StoreFailure) in try snapshot.query(DecryptedEventCount.all, NoBindings()).first ?? -1 },
+            runs: statements.mapValues(\.runs), steps: statements.filter { $0.key != spacesRail }.mapValues(\.steps))
+        _ = await scene.quit(composition, run: run)
+        composition.window?.close()
+        return work
+    }
+
+    /// The spaces rail's read of the top-level spaces (`TopLevelSpacesQuery`): it reads the room list in order until it
+    /// has its page of spaces, so on an account with fewer spaces than a page its steps grow with the rooms.
+    static let spacesRail = """
+        SELECT r.room_id
+        FROM room_list_entry AS e
+        JOIN room_summary AS s ON s.room_nid = e.room_nid
+        JOIN room_ref AS r ON r.room_nid = e.room_nid
+        WHERE s.kind = 2
+          AND NOT EXISTS (SELECT 1 FROM space_closure AS c WHERE c.room_nid = e.room_nid AND c.space_nid <> e.room_nid)
+        ORDER BY e.sort_key
+        LIMIT ?1
+        """
+
+    /// The statements a launch runs on the account store before its first frame, with their runs: opening the
+    /// store's four readers (their pragmas), seven read transactions (each fenced by the ownership row), the server
+    /// facts, the migration jobs and the newest event; the room list's page and the spaces rail; and per room on the
+    /// page, eight point reads: its summary and its latest message's identity, sender and decryption state.
+    @MainActor static let statements: [String: Int64] = {
+        let page = Int64(RoomListModel.pageRows)
+        return [
+            "\nPRAGMA cache_size = -16384;": 4,
+            "\nPRAGMA mmap_size = 268435456;": 4,
+            "\nPRAGMA temp_store = MEMORY;": 4,
+            "PRAGMA foreign_keys = OFF;": 4,
+            "PRAGMA query_only = 1;": 4,
+            "BEGIN": 7,
+            "COMMIT": 7,
+            "SELECT o.generation, m.commit_seq FROM ownership AS o, store_meta AS m WHERE o.id = 1 AND m.id = 1": 7,
+            "SELECT document FROM server_facts WHERE singleton = 1": 2,
+            "SELECT job_id, cursor, processed, total FROM migration_job ORDER BY job_id": 1,
+            "SELECT event_nid FROM event ORDER BY event_nid DESC LIMIT 1": 1,
+            """
+            SELECT r.room_id, e.section, e.sort_key, s.display_name, s.send_queue, s.health,
+                   u.unread, u.notify, u.highlight, u.certainty, u.marked_unread, h.kind
+            FROM room_list_entry AS e
+            JOIN room_ref AS r ON r.room_nid = e.room_nid
+            JOIN room_summary AS s ON s.room_nid = e.room_nid
+            LEFT JOIN room_unread AS u ON u.room_nid = e.room_nid AND u.thread = 1 AND u.root_nid = -1
+            LEFT JOIN held_room AS h ON h.room_nid = e.room_nid
+            ORDER BY e.sort_key
+            LIMIT ?1
+            """: 1,
+            spacesRail: 1,
+            "SELECT room_nid FROM room_ref WHERE room_id = ?": page,
+            """
+            SELECT room_nid, display_name, name_source, avatar_mxc, kind, directness, encryption, latest_kind,
+                   latest_event_nid, latest_txn, preview_text, preview_state, bump_commit, bump_ts, send_queue, tags,
+                   predecessor_nid, successor_nid, health
+            FROM room_summary WHERE room_nid = ?
+            """: page,
+            "SELECT event_id FROM event_ref WHERE event_nid = ?": page,
+            "SELECT event_nid, room_nid FROM event_ref WHERE event_id = ?": page,
+            "SELECT sender_nid FROM event WHERE event_nid = ?1": page,
+            "SELECT user_id FROM user_ref WHERE user_nid = ?": page,
+            "SELECT reason, reason_detail FROM undecryptable WHERE event_nid = ?": page,
+            """
+            SELECT room_nid, session_id, message_index, payload, sender_evidence, decrypted_seq
+            FROM decrypted_event WHERE event_nid = ?
+            """: page,
+        ]
+    }()
 }
 
 /// The decryption results the store holds.
