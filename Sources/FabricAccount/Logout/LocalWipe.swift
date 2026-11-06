@@ -5,7 +5,8 @@ package import Foundation
 /// `accounts/<AccountKey>/` (store, inbox, staging) and the cache directory `<caches>/<AccountKey>/`.
 ///
 /// The account directory first leaves its place in one atomic rename, under the wipe lease, to
-/// `accounts/.wipe-<AccountKey>`; the recursive deletion of that tombstone and of the cache directory follows.
+/// `accounts/.wipe-<AccountKey>`; the recursive deletion of that tombstone follows, and the cache directory leaves its
+/// place the same way (to `<caches>/.wipe-<AccountKey>`) before its own deletion.
 /// A kill during the recursive deletion therefore never leaves a half-deleted store at the account's own path:
 /// the next run finds either the whole directory (and renames it under a new lease) or none (and finishes the
 /// tombstone's deletion, which needs no lease because no process can open a store that is not at its path).
@@ -50,13 +51,30 @@ package struct LocalWipe: Sendable {
         }
     }
 
-    /// Deletes the tombstone and the account's cache directory, whichever still exist.
+    /// Deletes the tombstone and the account's cache directory, whichever still exist. The cache directory first leaves its
+    /// place in one rename to `<caches>/.wipe-<AccountKey>`: the media cache makes its folders inside that directory one
+    /// level at a time and never the directory itself (backbone 3.1), so once the rename happened no cache write of a
+    /// process still showing the account can make the directory again, and the recursive deletion that follows is final.
+    /// A kill between the two leaves the cache tombstone, which the repeat deletes.
     package func removeRemains(of account: AccountKey, consent: DestructiveConsent) throws(LocalWipeFailure) {
         guard consent.subject == .account(account) else {
             throw .consentForAnotherSubject
         }
         try Self.remove(tombstone(of: account))
-        try Self.remove(paths.account(account).mediaCache.deletingLastPathComponent())
+        let cacheTombstone = paths.cacheTombstone(of: account)
+        let cacheDirectory = paths.account(account).cacheDirectory
+        if Self.exists(cacheDirectory) {
+            try Self.remove(cacheTombstone)
+            do {
+                try FileManager.default.moveItem(at: cacheDirectory, to: cacheTombstone)
+            } catch {
+                let code = Self.code(of: error)
+                guard code == NSFileNoSuchFileError else {
+                    throw .fileSystem(code)
+                }
+            }
+        }
+        try Self.remove(cacheTombstone)
     }
 
     /// `accounts/.wipe-<AccountKey>`.

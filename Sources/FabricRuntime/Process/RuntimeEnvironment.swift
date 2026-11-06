@@ -1,5 +1,6 @@
 package import FabricAccount
 package import FabricCore
+package import FabricE2EE
 package import FabricNotify
 package import FabricRichText
 package import FabricStore
@@ -77,6 +78,9 @@ package struct RuntimeEnvironment: Sendable {
     package let safetyPasses: any SafetyPassObserver
     /// The data migrations every account registers as jobs: `current` in every production composition root (DC 2.6).
     package let migrations: DataMigrationSet
+    /// Sessions per `e2ee.salvageRetired` transaction (EI 1.11): `standard` (500) in every composition root; a crash
+    /// test chooses fewer to kill a salvage at each of several chunk commits.
+    package let salvageChunk: SalvageChunkSize
     /// Whether an agent owner yields at its own boundaries while a UI role holds `app.lock`: `atBoundaries` in every
     /// composition root, `never` only in the test host that ignores yields (PN 4.4).
     package let boundaryYield: BoundaryYield
@@ -123,8 +127,9 @@ package struct RuntimeEnvironment: Sendable {
         safetyPasses: any SafetyPassObserver = NoSafetyPassObserver(), migrations: DataMigrationSet = .current,
         boundaryYield: BoundaryYield = .atBoundaries, accountSet: AccountSetReading = .fromRegistry,
         creationRecoveries: any CreationRecoveryObserver = NoCreationRecoveryObserver(), syncJitter: SyncJitter = .random,
-        machine: MachineStamping = .hostBootSession, process: ProcessIdentity = .current
+        machine: MachineStamping = .hostBootSession, process: ProcessIdentity = .current, salvageChunk: SalvageChunkSize = .standard
     ) {
+        self.salvageChunk = salvageChunk
         self.role = role
         self.paths = paths
         self.network = network

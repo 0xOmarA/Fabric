@@ -8,12 +8,14 @@ import FabricTestScratch
 import FabricTestScratchTesting
 import FabricTestTime
 import Foundation
+import Synchronization
 import Testing
 
 /// Account creation and its recovery through the app's production parts (EI 1.9; PLAN W12.5 build notes a and b):
 /// `AccountCreation` with the app's store step (`AppStoreCreation`) over a process environment, and the environment's
-/// `CreationRecovery`, the one `ProcessRuntime.run()` runs at the app's launch. The system variant with killed hosts is
-/// `aHalfCreatedAccountIsFinishedOrUndoneAtTheNextLaunch`. Injected failures are armed for the test's own tasks only
+/// `CreationRecovery`, the one `ProcessRuntime.run()` runs at the app's launch. The creation killed in process at each
+/// of its points and resolved by the next launch is FabricIntegrationTests'
+/// `AccountLifecycleCrashMatrixTests.halfCreatedAccountIsFinishedOrUndoneByTheNextLaunchAtEveryCreationPoint`. Injected failures are armed for the test's own tasks only
 /// (`CrashPoints.withRules` over the unit's data root), so creations of tests running beside it never meet them, and
 /// every Keychain deadline runs on a manual clock nothing moves.
 @Suite(.scratchDirectory)
@@ -42,6 +44,45 @@ struct CreationRecoveryTests {
         #expect(created == held.key)
         #expect(try await rig.stage(of: created) == .active)
         #expect(try await rig.credentials(of: created) == .written)
+    }
+
+    /// The launch's own recovery, run by `ProcessRuntime.run()`, shares the live-creation set with a sign-in that started
+    /// before the runtime (a sign-in through a held launch, EI 1.9): the creation is held in its custody check right after
+    /// its binding, the runtime starts and its recovery leaves the row (`left(.running)`), which stays `creating` with its
+    /// bound store; once the Keychain answers, the creation completes `active` and the runtime owns the account. A
+    /// launch recovery with a set of its own would undo the bound store under the running creation.
+    @Test
+    func theLaunchsRecoveryLeavesASignInThatStartedBeforeTheRuntime() async throws {
+        // Arrange
+        let time = ManualTimeSource()
+        let launch = LaunchRecoveries()
+        let rig = CreationRig(time: time, unit: try await RuntimeUnit.make(time: time.timeSource, creationRecoveries: launch))
+        rig.unit.keychain.holdReads()
+        let creating = try rig.startCreation()
+        await rig.unit.keychain.waitForHeldRead()
+        let held = try #require(try await rig.creatingRows().first)
+        let runtime = try rig.unit.processRuntime()
+        let recorder = OwnershipRecorder(runtime.coordinator, account: held.key)
+
+        // Act
+        let running = time.activity.root("test.runtime") { await runtime.run() }
+        await time.settle()
+        let resolutions = launch.heard
+        let stageDuringHold = try await rig.stage(of: held.key)
+        let storeDuringHold = FilePresence.of(rig.store(of: held.key).paths.store)
+        rig.unit.keychain.openReads()
+        let created = try await creating.value.get()
+        _ = await recorder.waitFor(\.isOwning)
+        let stage = try await rig.stage(of: created)
+        await runtime.quit(.terminating)
+        await running.value
+
+        // Assert
+        #expect(resolutions == [CreationResolution(account: held.key, outcome: .left(.running))])
+        #expect(stageDuringHold == .creating(.creatingStore))
+        #expect(storeDuringHold == .present)
+        #expect(created == held.key)
+        #expect(stage == .active)
     }
 
     /// A creation that fails after its creation transaction committed (before the registry's `active`) is finished at
@@ -149,6 +190,22 @@ struct CreationRecoveryTests {
         #expect(itemWhileBlocked != nil)
         #expect(storeAfterBlock == .present)
         #expect(readable == [CreationResolution(account: account, outcome: .undone)])
+    }
+}
+
+/// What the launch's creation recovery reported, as the runtime's observer hears it.
+private final class LaunchRecoveries: CreationRecoveryObserver {
+    /// The resolutions, once heard.
+    private let resolutions = Mutex<[CreationResolution]?>(nil)
+
+    /// Records the launch's resolutions.
+    func recovered(_ resolutions: [CreationResolution]) async {
+        self.resolutions.withLock { $0 = resolutions }
+    }
+
+    /// The launch's resolutions; `nil` before its recovery ran.
+    var heard: [CreationResolution]? {
+        resolutions.withLock { $0 }
     }
 }
 

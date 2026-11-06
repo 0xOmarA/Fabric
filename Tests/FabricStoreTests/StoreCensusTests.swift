@@ -3,6 +3,7 @@ import FabricStore
 import FabricTestScratch
 import FabricTestScratchTesting
 import FabricTestStore
+import Foundation
 import Testing
 
 /// FabricStore's census choke points (backbone 6.4, CR-W13-70): the writer's and readers' SQLite connections and
@@ -89,5 +90,33 @@ struct StoreCensusTests {
         #expect(difference.moves == [grown])
         #expect(difference.excluding(["probe_item": 3]).isEmpty)
         #expect(difference.excluding(["probe_item": 2]) == [grown])
+    }
+
+    /// A shared database counts its connections in the census it was opened with. With a checkpoint threshold of one
+    /// frame, the commits of its creation queue background passes, so `close()` lets them run on the checkpointer's own
+    /// connection and then closes that connection and the writer's while the database is still referenced, each once,
+    /// with every statement finalised, and a later write fails (CR-W13-112).
+    @Test func closingASharedDatabaseClosesItsWriterAndCheckpointConnectionsWhileItIsReferenced() async throws {
+        // Arrange
+        let census = ResourceCensus.standalone()
+        let url = try TestScratch.newFolder(named: "shared").appending(path: "registry.sqlite", directoryHint: .notDirectory)
+        let database = try await SharedDatabase.open(
+            url, kind: .registry, modules: try SchemaModuleSet([NoteModule.self]), profile: .host, census: census,
+            checkpoints: .passive(after: try CheckpointThreshold(frames: 1))
+        ).database
+        let opened = census.snapshot()[Self.connections]
+        try await database.write { txn throws(StoreFailure) in try txn.execute(NoteInsert.body, "before the close") }
+
+        // Act
+        await database.close()
+        let closed = census.snapshot()
+        let later: Void? = try? await database.write { txn throws(StoreFailure) in try txn.execute(NoteInsert.body, "after the close") }
+
+        // Assert
+        #expect(opened > 0)
+        #expect(closed[Self.connections] == 0)
+        #expect(closed[Self.statements] == 0)
+        #expect(closed[.liveImbalances(CensusName("sqlite.connections"))] == 0)
+        #expect(later == nil)
     }
 }

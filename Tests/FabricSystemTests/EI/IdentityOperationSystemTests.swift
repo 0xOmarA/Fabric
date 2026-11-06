@@ -33,38 +33,6 @@ struct IdentityOperationSystemTests {
         }
     }
 
-    /// C67: `resetIdentity` in an app host killed at a crash point; a fresh app host resumes the journal from the store,
-    /// and the checker judges the end with the key that should be the default. At `e2ee.afterIdentityStep(k)` of each
-    /// of the 13 steps (an account with recovery and a backup) the reset converges under its new key: published keys,
-    /// secrets under the new default key only, the backup key moved there and the backup signed by the new master.
-    /// Step 13's commit ends the journal, so no kill happens there. At `e2ee.afterCompensationStep(k)` of each of the
-    /// three compensation steps (another device resets while the answer of our step 9 is held, so step 10 finds its
-    /// master published) the reset ends `concurrentReset` and the other device's identity stands: its key is the
-    /// default and opens every cross-signing secret, and no secret keeps an entry under our key.
-    @Test(.timeLimit(.minutes(6)), arguments: ResetKillPoint.all)
-    func identityResetConvergesAfterKillAtEveryStep(point: ResetKillPoint) async throws {
-        try await SystemScenario.with { scenario in
-            // Arrange
-            let app = try await scenario.launch(.app)
-            let account = try await scenario.signedIn("reset", through: app)
-            try await point.prepare(account, through: app, in: scenario)
-            try await app.quit()
-            let doomed = try await scenario.launch(.app, crashPoints: [point.rule])
-            try await doomed.waitForOwning(account.key)
-
-            // Act
-            let run = try await point.run(doomed, account: account, in: scenario)
-
-            // Assert
-            #expect(run.killed == point.isReachable)
-            #expect(run.outcome == point.expectedOutcome)
-            #expect(run.verdict.problems.filter { !$0.contains("has copies under other keys") } == [])
-            #expect(run.verdict.keyIds == point.expectedKeyIds(defaultKey: run.verdict.defaultKey, oldKey: run.oldKey))
-            #expect(run.verdict.defaultKey != run.oldKey)
-            #expect((run.verdict.backupVersion != nil) == point.hasBackup)
-        }
-    }
-
     /// C73: two devices of the user (two accounts of one root) enable the backup at the same moment: the server ends with
     /// exactly one backup version, and both devices use it: each operation ends `succeeded` (the loser adopted the
     /// winner's version instead of failing after deleting its own) and each store holds that one version.

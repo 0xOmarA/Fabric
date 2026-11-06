@@ -60,6 +60,8 @@ package struct AccountContext: Sendable {
     package let registrations: RegistrationRelease
     /// The data migrations the owner registers as jobs (`current` outside suite bundles and tests).
     package let migrations: DataMigrationSet
+    /// Sessions per `e2ee.salvageRetired` transaction (EI 1.11): the environment's, production's unless a test chose.
+    package let salvageChunk: SalvageChunkSize
     /// How the owner posts the ledger's notices (agent access 2.4): the coordinator's plan at the acquisition.
     package private(set) var posting = PostingProfile.standard
     /// Agent access's arrival journal of the account (agent access 8.2): written by the ledger's pass, EI's to-device
@@ -94,6 +96,7 @@ package struct AccountContext: Sendable {
         receipts = OperationReceipts()
         registrations = environment.registrations
         migrations = environment.migrations
+        salvageChunk = environment.salvageChunk
     }
 
     /// The account's key.
