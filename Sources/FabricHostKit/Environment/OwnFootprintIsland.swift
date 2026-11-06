@@ -17,8 +17,15 @@ enum OwnFootprint {
     /// footprint an earlier reading saw.
     static let highWater = FootprintHighWater()
 
-    /// The footprint now and its maximum over the process's life, folded into `highWater`.
+    /// The footprint now and its maximum over the process's life, folded into `highWater`: the kernel call goes
+    /// through `FootprintHighWater.fold(kernel:)`, the seam whose fold a test drives with literal figures on a fresh
+    /// mark.
     static func read() throws(OwnFootprintFailure) -> OwnFootprintReading {
+        try highWater.fold(kernel: kernelFigures)
+    }
+
+    /// One `proc_pid_rusage` call on this process: the kernel's current footprint and lifetime maximum, unfolded.
+    private static func kernelFigures() throws(OwnFootprintFailure) -> FootprintHighWater.KernelFigures {
         var info = rusage_info_v4()
         let status = withUnsafeMutablePointer(to: &info) { pointer in
             unsafe pointer.withMemoryRebound(to: rusage_info_t?.self, capacity: 1) { rebound in
@@ -28,7 +35,7 @@ enum OwnFootprint {
         guard status == 0 else {
             throw .unreadable(errno: errno)
         }
-        return highWater.fold(current: info.ri_phys_footprint, kernelLifetimeMaximum: info.ri_lifetime_max_phys_footprint)
+        return FootprintHighWater.KernelFigures(current: info.ri_phys_footprint, lifetimeMaximum: info.ri_lifetime_max_phys_footprint)
     }
 }
 
@@ -44,8 +51,27 @@ final class FootprintHighWater: Sendable {
     /// The largest footprint folded in so far, in bytes.
     private let largest = Atomic<UInt64>(0)
 
+    /// The two figures one kernel reading answers, before any fold: a type rather than a tuple (PLAN section 0), so
+    /// the seam's kernel closure names what each figure is.
+    struct KernelFigures: Sendable, Equatable {
+        /// The footprint now, in bytes.
+        let current: UInt64
+        /// The kernel's own lifetime maximum, in bytes, which may lag `current` (see the type's comment).
+        let lifetimeMaximum: UInt64
+    }
+
     /// A mark that has seen nothing yet.
     init() {}
+
+    /// Takes one kernel reading from `kernel` and folds it into this mark.
+    ///
+    /// `OwnFootprint.read()` passes the `proc_pid_rusage` call and the process's mark, so the host's behaviour is
+    /// that of the fold below; a test passes literal figures and a fresh mark, so the process-wide mark the
+    /// `footprint` line answers never sees them (docs/TESTING.md rule 3).
+    func fold(kernel: () throws(OwnFootprintFailure) -> KernelFigures) throws(OwnFootprintFailure) -> OwnFootprintReading {
+        let figures = try kernel()
+        return fold(current: figures.current, kernelLifetimeMaximum: figures.lifetimeMaximum)
+    }
 
     /// Folds one kernel reading into the mark and returns it with the folded maximum.
     func fold(current: UInt64, kernelLifetimeMaximum: UInt64) -> OwnFootprintReading {

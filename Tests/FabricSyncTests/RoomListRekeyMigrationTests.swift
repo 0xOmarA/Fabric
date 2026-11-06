@@ -5,6 +5,7 @@ import FabricStore
 import FabricSync
 import FabricTestScratch
 import FabricTestScratchTesting
+import FabricTestTime
 import FabricWork
 import Foundation
 import Testing
@@ -42,7 +43,7 @@ struct RoomListRekeyMigrationTests {
         let afterStep = try await Self.listedRooms(target)
         var jobs = DeferredJobRegistry()
         try jobs.register(RoomListRekeyJob())
-        let drained = try await JobDrain(writer: writer, readers: try target.readers(), jobs: jobs, role: .app, time: .system).drainAvailable()
+        let drained = try await JobDrain(writer: writer, readers: try target.readers(), jobs: jobs, role: .app, time: ManualTimeSource().timeSource).drainAvailable()
         await writer.release()
         let rekeyed = try RoomListRekeyState.read(target.store)
         let afterJob = try await Self.listedRooms(target)

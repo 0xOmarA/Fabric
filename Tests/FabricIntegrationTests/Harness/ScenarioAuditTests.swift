@@ -51,7 +51,7 @@ struct ScenarioAuditTests {
     /// the owner runs no deferred jobs) differs from the rebuild only in that room's `UnreadCounts`, which the recount
     /// replaces with its rebuild; the end-of-scenario audit, which compares what production compares after the
     /// recount, reports nothing.
-    @Test(.timeLimit(.minutes(3)))
+    @Test
     func engineScenarioEndingWithAQueuedRecountLeavesThoseCountsToTheRecount() async throws {
         // Arrange
         let findings = ScenarioAuditFindings()

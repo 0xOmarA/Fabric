@@ -9,12 +9,15 @@ import FabricStore
 import FabricSync
 import FabricTestHarness
 import FabricTestScratch
+import FabricTestTime
 import FabricWork
 import Foundation
 
 /// One Fabric device's E2EE core over a temporary account store (DC's modules, `account` and `e2ee`), with
 /// this package's intent kinds sending through `sender`, `CryptoIngest`, and an intent engine run on demand.
-/// Its one-time and fallback keys are published locally, as an upload the server accepted leaves them.
+/// Its one-time and fallback keys are published locally, as an upload the server accepted leaves them. The engine
+/// and the commit stamps run on `time`, which nothing advances: every sender here answers without real time, so a
+/// backoff or a deadline left armed is a failure, never something to wait out.
 struct CoreDevice: Sendable {
     /// The device.
     let own: OwnDevice
@@ -30,6 +33,8 @@ struct CoreDevice: Sendable {
     let creator: IntentCreator
     /// The ingest.
     let ingest: CryptoIngest
+    /// The clocks of the engine and the commit stamps.
+    let time: ManualTimeSource
 
     /// A device of `@alice:fabric.test` with its Olm account and `oneTimeKeys` published one-time keys and a
     /// published fallback key.
@@ -55,7 +60,7 @@ struct CoreDevice: Sendable {
         let device = CoreDevice(
             own: own, writer: try FencedWriter(store: location, lease: lease, registry: .empty, sealing: keys, feed: feed),
             readers: try ReaderPool(store: location, connections: ReaderCount(2), profile: .host, sealing: keys), feed: feed,
-            kinds: kinds, creator: creator, ingest: CryptoIngest(device: own, creator: creator, sources: .detached))
+            kinds: kinds, creator: creator, ingest: CryptoIngest(device: own, creator: creator, sources: .detached), time: ManualTimeSource())
         try await device.write { txn throws(StoreFailure) in try txn.execute(CoreBinding.insert, NoBindings(), effect: .bookkeeping) }
         try await device.publishLocally(oneTimeKeys: oneTimeKeys)
         return device
@@ -64,7 +69,7 @@ struct CoreDevice: Sendable {
     /// Runs `body` in one fenced write and returns its value.
     @discardableResult
     func write<Value: Sendable>(_ body: @Sendable (inout WriteTransaction) throws(StoreFailure) -> Value) async throws -> Value {
-        let now = ContinuousClock.now
+        let now = time.timeSource.continuousNow
         return try await writer.write(
             .commandImport(TraceID.random()), context: CommitContext(attention: .none, now: now, receivedAt: now), body
         ).value
@@ -85,32 +90,42 @@ struct CoreDevice: Sendable {
         }
     }
 
-    /// Runs the intent engine until no E2EE intent is pending, then stops it.
-    func settle(timeout: Duration = .seconds(60)) async throws {
+    /// Runs the intent engine until the device is idle (no tracked task busy, none parked at an external wait), then
+    /// stops it. Throws when an E2EE intent is still live or a timer is still armed then, as
+    /// `CoreUnitStore.runEngine(until:)` does: nothing advances `time`, so either would never end on its own.
+    func settle() async throws {
         let engine = makeEngine()
-        let task = Task { try await engine.run() }
-        defer { task.cancel() }
-        while let next = try await read({ txn throws(StoreFailure) in try txn.query(CoreLiveIntents.live, NoBindings()) }).first {
-            let outcome = try await CoreDeadline.await(timeout, "intent \(next.kind) settles") { await engine.handle(for: next.id).outcome() }
-            if case .engineStopped = outcome {
-                throw CoreDeviceError.engineStopped(next.kind)
-            }
+        _ = try await engine.runUntilQuiescent()
+        let activity = time.activity
+        _ = await PendingWaits.shared.awaiting("the core device's engine is idle") { await activity.idle() }
+        let live: [CoreIntent]
+        do {
+            live = try await read { txn throws(StoreFailure) in try txn.query(CoreLiveIntents.live, NoBindings()) }
+        } catch {
+            await engine.stop()
+            throw error
         }
-        task.cancel()
-        _ = await task.result
+        let armed = time.sleepers
+        await engine.stop()
+        guard live.isEmpty else {
+            throw CoreDeviceError.unsettled(live.map(\.kind), armed: armed)
+        }
+        guard armed.isEmpty else {
+            throw CoreDeviceError.timerArmed(armed)
+        }
     }
 
-    /// Runs the engine until `signal` fires, then stops it the way a killed process stops.
-    func run(untilSignalled signal: AsyncStream<Void>, timeout: Duration = .seconds(60)) async throws {
+    /// Runs the engine until `signal` fires, then stops it the way a killed process stops. The loop starts as a
+    /// tracked task without waiting for quiescence: a held request keeps its step busy until the kill.
+    func run(untilSignalled signal: AsyncStream<Void>) async throws {
         let engine = makeEngine()
-        let task = Task { try await engine.run() }
-        defer { task.cancel() }
-        try await CoreDeadline.await(timeout, "the held request is issued") {
+        let loop = time.activity.root("work.intentEngine") { _ = try? await engine.run() }
+        await PendingWaits.shared.awaiting("the held request is issued") {
             var iterator = signal.makeAsyncIterator()
             _ = await iterator.next()
         }
-        task.cancel()
-        _ = await task.result
+        loop.cancel()
+        await PendingWaits.shared.awaiting("the killed engine ends") { await loop.value }
     }
 
     /// Generates the account and one batch, and publishes it as an accepted upload would.
@@ -135,7 +150,7 @@ struct CoreDevice: Sendable {
 
     /// An engine over this device's store and kinds.
     private func makeEngine() -> IntentEngine {
-        IntentEngine(writer: writer, readers: readers, feed: feed, kinds: kinds, conditions: CoreOnline(), time: .system, jitter: .none)
+        IntentEngine(writer: writer, readers: readers, feed: feed, kinds: kinds, conditions: CoreOnline(), time: time.timeSource, jitter: .none)
     }
 }
 
@@ -149,8 +164,10 @@ struct CoreKeys: Sendable, Equatable {
 
 /// Why the device helper stopped.
 enum CoreDeviceError: Error {
-    /// The engine stopped while an intent of this kind was live.
-    case engineStopped(String)
+    /// The engine was idle with intents of these kinds still live; the sleepers it left are listed.
+    case unsettled([String], armed: [SleeperInfo])
+    /// Every intent settled but the engine left a timer armed.
+    case timerArmed([SleeperInfo])
 }
 
 /// One fixed sealing key.
@@ -267,16 +284,4 @@ enum CoreIntentWipe: StoreStatement {
 
     /// `work`.
     var module: SchemaModuleID { WorkModule.id }
-}
-
-/// A wait bounded by a deadline: the deadline guards against a hang, it never synchronises.
-enum CoreDeadline {
-    /// The value of `body`, or `HarnessFailure.timedOut` naming `what` once `timeout` passes, whether or not `body`
-    /// has ended: `withinDeadline` never awaits the body, so an engine `outcome()` that ignores cancellation fails the
-    /// run at the deadline instead of hanging it.
-    static func await<Value: Sendable>(
-        _ timeout: Duration, _ what: String, _ body: @escaping @Sendable () async -> Value
-    ) async throws(HarnessFailure) -> Value {
-        try await withinDeadline(what, timeout: timeout, body)
-    }
 }

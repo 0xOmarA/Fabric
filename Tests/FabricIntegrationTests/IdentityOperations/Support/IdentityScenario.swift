@@ -6,12 +6,14 @@ import FabricJSON
 import FabricNet
 import FabricStore
 import FabricTestHarness
+import FabricTestTime
 import Foundation
 
 /// A tenant of the test process's shared tuwunel (`ScenarioServer`) with the scenario's proxy listener in front of
 /// it, one Fabric device of alice with the identity operations, and alice's second device as the identity driver;
 /// Fabric's requests go through the listener and an `InterleavingSender`, the driver and the checker talk to tuwunel
-/// directly.
+/// directly. The coordinator and the device share one manual clock (`time`): a backoff or a bounded wait passes only
+/// when the device's driver advances it.
 struct IdentityScenario: Sendable {
     /// The server.
     let server: ScenarioServer
@@ -26,6 +28,11 @@ struct IdentityScenario: Sendable {
     /// The independent checker.
     let checker: IdentityPeer
 
+    /// The clocks of the coordinator and the device, which only the device's driver moves.
+    var time: ManualTimeSource {
+        device.time
+    }
+
     /// Runs `body` against a tenant of the shared server, a proxy listener, a coordinator, a device, a driver and a
     /// checker, and tears everything down; the device awaits a concurrent backup winner's key with `winnerKeyWait`.
     static func with<Result: Sendable>(
@@ -36,13 +43,14 @@ struct IdentityScenario: Sendable {
             let other = try await Self.login(alice, on: server)
             let account = try AccountKey("0123456789abcdef0123456789abcdef")
             let homeserver = try HomeserverURL(validating: proxy.url.absoluteString)
+            let time = ManualTimeSource()
             let coordinator = RequestCoordinator(
                 configuration: CoordinatorConfiguration(
                     accounts: SingleAccount(account: account, homeserver: homeserver), credentials: StaticToken(token: AccessToken(alice.accessToken)),
-                    transport: URLSessionTransport(appVersion: "test"), time: .system, spill: .memoryOnly))
+                    transport: URLSessionTransport(appVersion: "test"), time: time.timeSource, spill: .memoryOnly))
             let sender = InterleavingSender(upstream: coordinator)
             let device = try await IdentityDevice.create(
-                user: alice.userID, device: alice.deviceID, account: account, sender: sender, winnerKeyWait: winnerKeyWait)
+                user: alice.userID, device: alice.deviceID, account: account, sender: sender, winnerKeyWait: winnerKeyWait, time: time)
             return try await IdentityPeer.with(.driver, account: other, baseURL: server.serverURL) { driver in
                 try await IdentityPeer.with(.checker, account: alice, baseURL: server.serverURL) { checker in
                     try await body(IdentityScenario(server: server, proxy: proxy, alice: alice, device: device, driver: driver, checker: checker))
