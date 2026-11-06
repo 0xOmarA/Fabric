@@ -247,14 +247,24 @@ private struct SaveWatcher {
 final class ListSuggestions: AutocompleteSource {
     /// The names offered.
     private let names: [String]
+    /// Where each request waits before it answers (open unless the test holds the answers).
+    private let gate: ClockFreeLatch
     /// Whether any request ran on the main thread.
     private let ranOnMain = Mutex(false)
     /// The number of requests.
     private let requests = Mutex(0)
 
-    /// Suggestions of `names`.
-    init(names: [String]) {
+    /// Suggestions of `names`, each request answered once `gate` is open (at once by default).
+    init(names: [String], answeringAt gate: ClockFreeLatch = ListSuggestions.openGate()) {
         self.names = names
+        self.gate = gate
+    }
+
+    /// A gate open from the start: requests answer at once.
+    static func openGate() -> ClockFreeLatch {
+        let gate = ClockFreeLatch()
+        gate.open()
+        return gate
     }
 
     /// Whether any request ran on the main thread.
@@ -272,11 +282,15 @@ final class ListSuggestions: AutocompleteSource {
         Thread.isMainThread
     }
 
-    /// The names starting with the query, as user pills, at most `limit`.
+    /// The names starting with the query, as user pills, at most `limit`, once the gate lets the request answer; a
+    /// request cancelled at the gate answers nothing.
     @concurrent func suggestions(for query: AutocompleteQuery, limit: Int) async -> [AutocompleteSuggestion] {
         let onMain = Self.isOnMainThread()
         ranOnMain.withLock { $0 = $0 || onMain }
         requests.withLock { $0 += 1 }
+        guard case .opened = await gate.pass() else {
+            return []
+        }
         let lowered = query.text.lowercased()
         return names.lazy.filter { $0.lowercased().hasPrefix(lowered) }.prefix(limit).compactMap { name in
             (try? UserId("@\(name.lowercased()):example.org")).map {

@@ -7,7 +7,8 @@ import Testing
 
 /// A connection's census counting (backbone 6.4, CR-W13-70): an open connection counts until `close()` or its deinit,
 /// and every statement, cached, uncached or run by a script, counts from its prepare until its finalisation, so both
-/// counts return to zero once the connection and its statements are gone.
+/// counts return to zero once the connection and its statements are gone; every run of a statement reaches the run log
+/// by its SQL, with the steps it took (CR-W13-145).
 @Suite(.scratchDirectory)
 struct ConnectionCountingTests {
     /// A fresh database file in its own folder of the test's scratch scope.
@@ -66,6 +67,36 @@ struct ConnectionCountingTests {
         #expect(connections.count == 0)
         #expect(connections.closes == 1)
         #expect(statements.count == 0)
+    }
+
+    /// Two script statements, a cached statement run twice and an uncached one each reach the run log by their SQL, once
+    /// per run, and the steps the log was told add up to the connection's virtual-machine steps.
+    @Test func everyRunReachesTheRunLogByItsSQLWithItsSteps() throws {
+        // Arrange
+        let runs = RecordedRuns()
+        let connection = try SQLiteConnection(
+            path: Self.databasePath(), mode: .createIfMissing, fileSystem: .processDefault,
+            counting: .counted(connections: CountingProbe(), statements: CountingProbe(), runs: .logged(runs)))
+
+        // Act
+        try connection.execute("CREATE TABLE probe (value INTEGER); INSERT INTO probe VALUES (1)")
+        for _ in 0..<2 {
+            let cached = try connection.prepared("SELECT value FROM probe")
+            while try cached.step() == .row {}
+        }
+        let uncached = try connection.prepareUncached("SELECT count(*) FROM probe")
+        while try uncached.step() == .row {}
+        let steps = connection.work.virtualMachineSteps
+        connection.close()
+
+        // Assert
+        #expect(
+            runs.started == [
+                "CREATE TABLE probe (value INTEGER);": 1, " INSERT INTO probe VALUES (1)": 1, "SELECT value FROM probe": 2,
+                "SELECT count(*) FROM probe": 1,
+            ])
+        #expect(runs.steps == steps)
+        #expect(steps > 0)
     }
 }
 
@@ -151,4 +182,36 @@ private struct ProbeState {
     var opens = 0
     /// Closes.
     var closes = 0
+}
+
+/// A run log that records the runs begun per SQL text and the steps of every run that ended, standing in for a census
+/// tally (FabricSQLite cannot import FabricCore).
+private final class RecordedRuns: SQLiteRunLog {
+    /// The runs and steps so far.
+    private let state = Mutex(RunsState())
+
+    /// Runs begun, by SQL text.
+    var started: [String: Int] { state.withLock { $0.started } }
+
+    /// Steps of the runs that ended.
+    var steps: Int64 { state.withLock { $0.steps } }
+
+    /// One run began.
+    func started(_ sql: () -> String) {
+        let text = sql()
+        state.withLock { $0.started[text, default: 0] += 1 }
+    }
+
+    /// One run ended.
+    func ended(steps: Int64, _ sql: () -> String) {
+        state.withLock { $0.steps += steps }
+    }
+}
+
+/// The runs and steps of a run log.
+private struct RunsState {
+    /// Runs begun, by SQL text.
+    var started: [String: Int] = [:]
+    /// Steps of the runs that ended.
+    var steps: Int64 = 0
 }
