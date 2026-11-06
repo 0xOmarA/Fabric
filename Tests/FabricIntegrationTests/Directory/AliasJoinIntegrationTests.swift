@@ -28,7 +28,8 @@ struct AliasJoinIntegrationTests {
     /// is), she ends joined once, the room list holds one entry for it, the server counts one membership, the server was
     /// asked to join exactly three times (the forwarded join the gateway answered 504, its retry, and the second click's
     /// effect-idempotent join on the room's lane), and joining by the alias again finds the room already joined and
-    /// queues nothing.
+    /// queues nothing. A click that does not succeed ends the reads of the settlements: its failed head holds the
+    /// room's lane (C54), so the next click never runs.
     @Test
     func aliasJoinNoDuplicateAndJoin504StillJoins() async throws {
         try await EngineFixture.with(proxyClock: .virtual) { fixture in
@@ -64,7 +65,6 @@ struct AliasJoinIntegrationTests {
                 for click in clicks {
                     let settlement = try await owner.settledOnCommits(click)
                     settlements.append(settlement)
-                    // A join that did not succeed holds the room's lane (C54): the next click never runs.
                     guard settlement == .gone else {
                         break
                     }
