@@ -19,7 +19,7 @@ struct ReportIntegrationTests {
     /// The three reports reach the server's administrators with their reasons and the reported event, read from the
     /// admin room as the server's operator (Alice is no administrator); an event the server has never seen is refused
     /// as unknown and the intent fails with that code.
-    @Test(.engineGate(.shared))
+    @Test
     func reportContentBehavesAgainstTuwunel() async throws {
         try await EngineFixture.with { fixture in
             // Arrange

@@ -6,6 +6,7 @@ import FabricStore
 import FabricSync
 import FabricTestHarness
 import FabricTestScratchTesting
+import FabricTestTime
 import Foundation
 import Testing
 
@@ -20,7 +21,7 @@ struct SyncEngineDecryptionPathTests {
     /// placeholder with neither a decrypted payload nor an undecryptable row, which late keys could never find again.
     /// The lease's own controller, which the app's timelines and the host's `paginate` line keep, is built by
     /// `AccountRuntime.paginationController`; `LeasePaginationDecryptionTests` checks that wiring's sources.
-    @Test(.engineGate(.shared), .timeLimit(.minutes(5)))
+    @Test
     func encryptedMessagesPagedIntoALimitedSyncGapDecrypt() async throws {
         try await EngineFixture.with { fixture in
             // Arrange
@@ -42,11 +43,11 @@ struct SyncEngineDecryptionPathTests {
             let settlement = FetchedEventSettlement(account: fixture.alice, payloads: DecryptionPayloads(decryption: owner.crypto.decryption))
             let exchange = PageExchange(
                 sender: fixture.net.coordinator, account: fixture.net.account, writer: owner.writer, settlement: settlement,
-                anomalies: RoomAnomalies(kinds: owner.kinds), time: .system)
+                anomalies: RoomAnomalies(kinds: owner.kinds), time: fixture.net.clocks.timeSource)
             let focus = ContextLoader(
-                sender: fixture.net.coordinator, account: fixture.net.account, readers: owner.readers, writer: owner.writer, settlement: settlement, time: .system)
+                sender: fixture.net.coordinator, account: fixture.net.account, readers: owner.readers, writer: owner.writer, settlement: settlement, time: fixture.net.clocks.timeSource)
             let threads = ThreadLoader(
-                sender: fixture.net.coordinator, account: fixture.net.account, readers: owner.readers, writer: owner.writer, settlement: settlement, time: .system)
+                sender: fixture.net.coordinator, account: fixture.net.account, readers: owner.readers, writer: owner.writer, settlement: settlement, time: fixture.net.clocks.timeSource)
             let controller = PaginationController(exchange: exchange, readers: owner.readers, focus: focus, threads: threads)
 
             // Act
@@ -80,7 +81,7 @@ struct SyncEngineDecryptionPathTests {
     /// timeline left out), and also carries a redaction of the message that the server served unredacted. The bundled
     /// reply decrypts in that response's transaction like a timeline event, and the redacted message is never
     /// decrypted: it has neither a decrypted payload nor an undecryptable row, so no plaintext of it was written.
-    @Test(.engineGate(.shared), .timeLimit(.minutes(5)))
+    @Test
     func syncDecryptsBundledReplyAndNeverARedactedMessage() async throws {
         try await EngineFixture.with { fixture in
             // Arrange

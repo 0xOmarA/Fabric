@@ -17,7 +17,7 @@ struct UserTagRuntimeTests {
     /// /user/{userId}/rooms/{roomId}/tags/u.work` once each, answered 200, and the commit of each echo (the room's
     /// summary tags naming `u.work`, then not) updates the index: the account's tags become "work" with the room under
     /// it, then none.
-    @Test(.engineGate(.shared))
+    @Test
     func userTagEditRoundTrips() async throws {
         try await RuntimeScenario.with { scenario in
             // Arrange
