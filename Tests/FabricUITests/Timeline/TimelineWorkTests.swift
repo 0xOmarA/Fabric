@@ -84,7 +84,7 @@ struct TimelineWorkTests {
     /// only that window, the same work for a room of 150 messages and one of 1,500: each of the window's 100 messages
     /// measured once off the main actor, the first screen's rows typeset once, no row measured on the main actor and no
     /// read on the main thread.
-    @Test func coldRoomSwitchReadsItsWindowOnceAndLaysOutTheSameRowsWhateverTheRoomsSize() async throws {
+    @Test func coldRoomSwitchMakesTheSameTwoReadsAndLayoutWorkWhateverTheRoomsSize() async throws {
         // Arrange
         let store = try await ListsStore.make()
         let small = try RoomId("!small:example.org")

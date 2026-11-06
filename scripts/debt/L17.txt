@@ -3,7 +3,6 @@
 # is the run-17 package that moves the test onto a ManualTimeSource it advances. `scripts/lint.sh --gate` refuses any
 # entry develop does not have, so the list only shrinks. Converting a site leaves the highest number of its class in
 # that file stale: delete that line.
-Tests/FabricAppRoleTests/Launch/AppLaunchBudgetTests.swift:clock-construction#1  # P-LATENCY-UI: real clock constructed
 Tests/FabricDesignTests/Support/DesignScene+Scenarios.swift:clock-now#1  # U-UI-GALLERY: real clock read
 Tests/FabricDesignTests/Support/DesignScene+Scenarios.swift:clock-now#2  # U-UI-GALLERY: real clock read
 Tests/FabricDesignTests/Support/DesignScene+Scenarios.swift:task-sleep#1  # U-UI-GALLERY: Task.sleep
@@ -65,8 +64,6 @@ Tests/FabricIntegrationTests/Notify/Support/LedgerHistoryFixture.swift:clock-now
 Tests/FabricIntegrationTests/Notify/Support/LedgerHistoryFixture.swift:system-time#1  # I-QUIRKS: TimeSource.system
 Tests/FabricIntegrationTests/Notify/Support/LedgerHistoryReads.swift:system-time#1  # I-QUIRKS: TimeSource.system
 Tests/FabricIntegrationTests/Search/LocalSearchStore.swift:clock-now#1  # I-QUIRKS: real clock read
-Tests/FabricIntegrationTests/Send/SendEchoBudgetTests.swift:clock-now#1  # P-LATENCY-UI: real clock read
-Tests/FabricIntegrationTests/Send/SendEchoBudgetTests.swift:clock-now#2  # P-LATENCY-UI: real clock read
 Tests/FabricIntegrationTests/Send/Support/SendDoubles.swift:date#1  # I-SEND-DOCS: Date()
 Tests/FabricIntegrationTests/Send/Support/SendOwner.swift:clock-now#1  # I-SEND-DOCS: real clock read
 Tests/FabricIntegrationTests/Send/Support/SendOwner.swift:system-time#1  # I-SEND-DOCS: TimeSource.system
@@ -77,7 +74,6 @@ Tests/FabricIntegrationTests/Send/Support/SendOwner.swift:system-time#5  # I-SEN
 Tests/FabricIntegrationTests/Spaces/HierarchyFixture.swift:clock-now#1  # I-QUIRKS: real clock read
 Tests/FabricIntegrationTests/Spaces/HierarchyFixture.swift:system-time#1  # I-QUIRKS: TimeSource.system
 Tests/FabricIntegrationTests/ViewModels/Support/CatchUpScenario.swift:clock-construction#1  # I-QUIRKS: real clock constructed
-Tests/FabricIntegrationTests/ViewModels/Support/CatchUpScenario.swift:clock-construction#2  # I-QUIRKS: real clock constructed
 Tests/FabricInteropTests/DataCore/Relations/RelationsInteropScenario.swift:task-sleep#1  # I-SEND-DOCS: Task.sleep
 Tests/FabricInteropTests/DataCore/Relations/RelationsInteropScenario.swift:task-sleep#2  # I-SEND-DOCS: Task.sleep
 Tests/FabricInteropTests/DataCore/Relations/RelationsInteropStore.swift:clock-now#1  # I-SEND-DOCS: real clock read
@@ -95,9 +91,4 @@ Tests/FabricSyncTests/RoomListRekeyMigrationTests.swift:system-time#1  # P-STORE
 Tests/FabricSyncTests/Support/SchemaFixture.swift:clock-now#1  # P-STORE-COUNTS: real clock read
 Tests/FabricSystemTests/AppRole/Support/AppBundleRig.swift:clock-now#1  # I-QUIRKS: real clock read
 Tests/FabricSystemTests/AppRole/Support/AppBundleRig.swift:system-time#1  # I-QUIRKS: TimeSource.system
-Tests/FabricSystemTests/Backbone/HandoverBudgetTests.swift:clock-now#1  # P-LATENCY-UI: real clock read
-Tests/FabricSystemTests/Backbone/HandoverBudgetTests.swift:clock-now#2  # P-LATENCY-UI: real clock read
 Tests/FabricSystemTests/PN/AlertSystemTests.swift:date#1  # S-IDLE-RESIDUE: Date()
-Tests/FabricUITests/Timeline/TimelineBudgetTests.swift:clock-construction#1  # P-LATENCY-UI: real clock constructed
-Tests/FabricUITests/Timeline/TimelineBudgetTests.swift:clock-construction#2  # P-LATENCY-UI: real clock constructed
-Tests/FabricUITests/Timeline/TimelineBudgetTests.swift:clock-construction#3  # P-LATENCY-UI: real clock constructed

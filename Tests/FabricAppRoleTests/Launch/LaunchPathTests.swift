@@ -1,3 +1,4 @@
+import AppKit
 import FabricAccount
 import FabricAppRole
 import FabricCore
@@ -63,6 +64,27 @@ struct LaunchPathTests {
         #expect(end == .quit)
     }
 
+    /// ES-B1: a launch on ten pages of cached rooms (and, as a reference, on just over one page) draws its first frame
+    /// with exactly one page of rooms, zero requests at the wire and zero decryption results in the store, and the
+    /// statements the process prepared and holds at that frame are the same at both sizes: the launch runs a fixed list
+    /// of statements, whatever the account holds.
+    @Test func firstFrameOnTenPagesOfRoomsShowsOnePageWithTheSameStatementsAndNoRequest() async throws {
+        // Arrange
+        let small = RoomListModel.pageRows + 10
+        let large = 10 * small
+
+        // Act
+        let reference = try await LaunchWork.launch(onRooms: small)
+        let measured = try await LaunchWork.launch(onRooms: large)
+
+        // Assert
+        #expect(reference.roomsShown == RoomListModel.pageRows)
+        #expect(reference.statements > 0)
+        #expect(measured == reference)
+        #expect(measured.requests == 0)
+        #expect(measured.decryptions == 0)
+    }
+
     /// A quit asked for while the app is still launching (Quit from the Dock before the window filled) ends the run once
     /// the first frame is drawn, without starting the runtime: no request leaves and no account is owned.
     @Test func quitDuringLaunchEndsTheRunWithoutStartingTheRuntime() async throws {
@@ -94,6 +116,41 @@ struct LaunchPathTests {
             return false
         }
         return true
+    }
+}
+
+/// What one launch did by its first frame: the rooms its list showed, the requests that left, the decryption
+/// results in the store and the SQLite statements the process held.
+struct LaunchWork: Equatable {
+    /// Rooms in the list at the first frame.
+    let roomsShown: Int
+    /// Requests at the wire by the first frame.
+    let requests: Int
+    /// Decryption results in the store at the first frame.
+    let decryptions: Int64
+    /// Statements live in the process's census at the first frame.
+    let statements: Int
+
+    /// Launches the app on an account of `count` cached rooms, each with a latest message, and counts its first frame.
+    @MainActor
+    static func launch(onRooms count: Int) async throws -> LaunchWork {
+        let scene = try AppScene(wire: .homeserver)
+        let account = try await scene.signIn()
+        let rooms = try (0..<count).map { SceneRoom(room: try RoomId("!work\($0):fabric.test"), name: "Room \($0)") }
+        try await scene.join(rooms, in: account.key)
+        try await scene.sync(
+            rooms.map { .text("$last-\($0.room.rawValue.dropFirst().prefix { $0 != ":" }):fabric.test", in: $0.room, body: "latest message", at: 1_700_000_100_000) },
+            in: account.key)
+        let composition = scene.composition()
+        let run = scene.launch(composition)
+        await scene.runUntilFirstFrame()
+        let work = LaunchWork(
+            roomsShown: composition.window?.session?.list.displayed.count ?? 0, requests: scene.requestsAtMilestones.requests(at: "firstFrame") ?? -1,
+            decryptions: try await scene.read(account.key) { snapshot throws(StoreFailure) in try snapshot.query(DecryptedEventCount.all, NoBindings()).first ?? -1 },
+            statements: scene.statementsAtMilestones.requests(at: "firstFrame") ?? -1)
+        _ = await scene.quit(composition, run: run)
+        composition.window?.close()
+        return work
     }
 }
 

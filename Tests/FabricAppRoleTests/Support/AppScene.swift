@@ -107,6 +107,10 @@ final class AppScene {
     private(set) var testEndedWaits: Set<String>
     /// The wire's request count when each milestone was recorded, in milestone order.
     let requestsAtMilestones = RequestsAtMilestones()
+    /// The SQLite statements live in the process's census (prepared and not finalised: the statement caches of every
+    /// connection) when each milestone was recorded, so a test reads the statements a launch prepared before its first
+    /// frame (ES-B1).
+    let statementsAtMilestones = RequestsAtMilestones()
     /// Whether `signIn()` already placed the account (a scene signs in one account).
     private var signedIn = false
 
@@ -161,6 +165,8 @@ final class AppScene {
             timeZone: macZone.parts)
         let counted = self.wire
         let requests = requestsAtMilestones
+        let statements = statementsAtMilestones
+        let liveStatements = system.census.counter(CensusName("sqlite.statements"))
         milestones.observe { milestone in
             let count: Int =
                 switch counted {
@@ -168,6 +174,7 @@ final class AppScene {
                 case .homeserver(let server): HTTPMethod.allCases.reduce(0) { $0 + server.count(matching: RequestPattern($1, pathPrefix: "/")) }
                 }
             requests.record(milestone.kind, requests: count)
+            statements.record(milestone.kind, requests: liveStatements.current)
         }
         waiter.scene = self
     }
