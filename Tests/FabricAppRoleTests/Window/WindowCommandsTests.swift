@@ -698,9 +698,12 @@ struct OpenWindow {
         await scene.settle { window.moderations.isIdle }
     }
 
-    /// Shows `room` and runs frames until its timeline shows rows.
+    /// Shows `room` and runs frames until its timeline shows rows. The room opens inside a scene operation: its
+    /// composer's task root keeps the activity of the task that built it (`ModelTasks`), so a send the test starts from
+    /// that composer runs as tracked work of the scene, and the scene rests only once the send has ended.
     func showRoomWithRows(_ room: RoomId) async throws {
-        session.open(room, origin: .keyboard)
+        let session = session
+        await scene.settled { session.open(room, origin: .keyboard) }
         await scene.settle { !window.timeline.displayed.isEmpty && Self.powerRulesRead(window.timeline.shownRoomCapabilities) }
     }
 
