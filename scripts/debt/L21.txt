@@ -180,7 +180,6 @@ Tests/FabricSystemTests/AgentRole/AgentAllocatorModeTests.swift:MallocSpaceEffic
 Tests/FabricSystemTests/AgentRole/AgentAllocatorModeTests.swift:freedMemoryLeavesTheFootprintOnlyInTheSpaceEfficientMode  # S-REAL-PROCESS: per-test time limit; the watchdog is the hang guard
 Tests/FabricSystemTests/Backbone/CommandKindsSystemTests.swift:unknownCommandKindWaitsInInboxAndRunsAfterUpdate  # S-PORT-REST: per-test time limit; the watchdog is the hang guard
 Tests/FabricSystemTests/Backbone/HandoverBudgetTests.swift:killedOwnerIsReplacedWithinOneSecond  # P-LATENCY-UI: per-test time limit; the watchdog is the hang guard
-Tests/FabricSystemTests/Backbone/HandoverCryptoSystemTests.swift:agentReceivedOlmSessionUsedByAppAfterHandover  # S-HANDOVER: per-test time limit; the watchdog is the hang guard
 Tests/FabricSystemTests/Backbone/HostControlLineSystemTests.swift:deviceDeliveryLineWritesOnlyTheLocalPreference  # S-PORT-REST: per-test time limit; the watchdog is the hang guard
 Tests/FabricSystemTests/Backbone/HostControlLineSystemTests.swift:identityLineSetsUpRecoveryAndAnswersTheNotedKeyAfterARestart  # S-PORT-REST: per-test time limit; the watchdog is the hang guard
 Tests/FabricSystemTests/Backbone/HostControlLineSystemTests.swift:logoutLineRunsTheJournalToTheWipe  # S-PORT-REST: per-test time limit; the watchdog is the hang guard
