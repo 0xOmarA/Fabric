@@ -58,6 +58,9 @@ final class DesignScene {
     let parts: InterfaceParts
     /// The composed app role.
     let composition: AppComposition
+    /// Noor's account on `example.org` as registration left it: the corpus writes her room profile with its device,
+    /// as a server copies a profile into the member event of each room she joins.
+    let noorAccount: ModelAccount
     /// The app role's run, once launched.
     private var appRun: Task<AppRunEnd, Never>?
     /// The external waits only the test ends: requests parked on a world, and the waits of the scripted doubles.
@@ -80,6 +83,7 @@ final class DesignScene {
     /// The scene's parts, composed but not launched, on a fresh clock whose worlds start at the corpus's first instant
     /// (`MemoryHomeserver.defaultEpoch`, Monday 2026-10-26 09:00 UTC), posting through `presenter`.
     private init(presenter: DesignScenePresenter) throws {
+        RenderProcess.prepare()
         let time = ManualTimeSource()
         self.time = time
         worlds = DesignWorlds(time: time)
@@ -105,10 +109,11 @@ final class DesignScene {
             locale: Locale(identifier: "en_US_POSIX"), webSessions: browser, prompts: prompts, preferences: MemoryWindowPreferences(),
             calls: ScriptedCallMedia(), systemSettings: RecordedSettingsPanes(), timeZone: SystemTimeZone(center: NotificationCenter(), current: { .gmt }))
         composition = AppComposition(parts: parts, interval: Signposts.begin(.launchFirstFrame), signIn: .none)
-        let registered = try? worlds.org.routes.register(Self.noor.localpart, password: Self.noor.password, displayName: Self.noor.displayName)
-        guard registered != nil else {
+        guard let registered = try? worlds.org.routes.register(Self.noor.localpart, password: Self.noor.password, displayName: Self.noor.displayName)
+        else {
             throw DesignSceneFailure.world("register \(Self.noor.userID)")
         }
+        noorAccount = registered
     }
 
     /// Composes a scene with `presenter`, runs `body`, then quits the app and shuts the worlds down whatever `body` did;

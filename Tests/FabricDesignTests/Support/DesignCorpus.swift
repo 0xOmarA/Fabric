@@ -47,6 +47,7 @@ final class DesignCorpus {
     init(scene: DesignScene, session: AccountSession) {
         self.scene = scene
         self.session = session
+        accounts[.noor] = scene.noorAccount
     }
 
     /// Seeds `rows` and settles until Fabric's store holds every expectation; the manifest. People are registered when
@@ -276,6 +277,7 @@ final class DesignCorpus {
         }
         try await session.actions.accept(room)
         try await scene.settle("Noor's join of \(room.rawValue)") { model.membership(of: noor, in: room) == "join" }
+        try await setDisplayName(of: .noor, in: room)
     }
 
     /// Noor sends `text` into `room` through her account's send path, as the composer submits it, and the corpus settles
