@@ -38,9 +38,6 @@ Tests/FabricIntegrationTests/Guests/GuestWordingIntegrationTests.swift:eventuall
 Tests/FabricIntegrationTests/Guests/GuestWordingIntegrationTests.swift:eventually-finds#5  # I-GUEST: eventuallyFinds poll
 Tests/FabricIntegrationTests/Guests/GuestWordingIntegrationTests.swift:eventually-finds#6  # I-GUEST: eventuallyFinds poll
 Tests/FabricIntegrationTests/Guests/Support/GuestRun.swift:eventually-finds#1  # I-GUEST: eventuallyFinds poll
-Tests/FabricIntegrationTests/Guests/Support/GuestScenario.swift:eventually-finds#1  # I-GUEST: eventuallyFinds poll
-Tests/FabricIntegrationTests/Guests/Support/GuestScenario.swift:within-deadline#1  # I-GUEST: withinDeadline
-Tests/FabricIntegrationTests/Guests/Support/GuestScenario.swift:within-deadline#2  # I-GUEST: withinDeadline
 Tests/FabricIntegrationTests/Guests/Support/GuestSteps.swift:eventually-finds#1  # I-GUEST: eventuallyFinds poll
 Tests/FabricIntegrationTests/Guests/Support/GuestSteps.swift:eventually-finds#2  # I-GUEST: eventuallyFinds poll
 Tests/FabricIntegrationTests/Guests/Support/GuestSteps.swift:eventually-finds#3  # I-GUEST: eventuallyFinds poll

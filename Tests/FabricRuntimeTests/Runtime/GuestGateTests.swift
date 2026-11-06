@@ -19,7 +19,8 @@ import Testing
 struct GuestGateTests {
     /// A guest that sent an encrypted message is relaunched after the Mac's boot session changed: its acquisition
     /// records the new boot session, marks every outbound session retiring, moves the key counter to the next epoch and
-    /// confirms the gate from local evidence, with no `account_data` read or write. After the in-place upgrade the
+    /// confirms the gate from local evidence, with no `account_data` read or write and every request on the spec's guest
+    /// list for v1.19. After the in-place upgrade the
     /// marker is written exactly once (200) and the gate is confirmed on `serverMarker`; a relaunch in the same boot
     /// session sends no `account_data` request.
     @Test func aGuestsGateConfirmsFromLocalEvidenceAcrossARebootAndTheMemberGateWritesTheMarkerOnce() async throws {
@@ -38,7 +39,8 @@ struct GuestGateTests {
         // Act
         let rebooted = try await world.launch()
         let afterReboot = try await GuestGateReading.read(rebooted)
-        let rebootRequests = GuestGateSteps.accountData(in: world.guestRequests(from: rebootStart))
+        let rebootLaunch = world.guestRequests(from: rebootStart)
+        let rebootRequests = GuestGateSteps.accountData(in: rebootLaunch)
         let upgradeStart = world.server.exchanges.count
         let outcome = await rebooted.upgrade(answering: .registrationToken("model-registration-token"))
         let afterUpgrade = try await GuestGateReading.read(rebooted)
@@ -49,6 +51,7 @@ struct GuestGateTests {
         let sameBoot = GuestGateSteps.accountData(in: world.guestRequests(from: sameBootStart))
         await relaunched.quit()
         world.server.shutDown()
+        let rebootUnlisted = try GuestRequestJudge.unlisted(rebootLaunch, advertising: SpecVersion(major: 1, minor: 19))
 
         // Assert
         #expect(before.gate == GuestGateReading.confirmed && before.basis == GuestUpgradeTests.localEvidence)
@@ -60,6 +63,7 @@ struct GuestGateTests {
         #expect(afterReboot.keyCounter == ((before.keyCounter >> 32) + 1) << 32)
         #expect(afterReboot.gate == GuestGateReading.confirmed && afterReboot.basis == GuestUpgradeTests.localEvidence)
         #expect(rebootRequests == [])
+        #expect(rebootUnlisted == [])
         #expect(outcome == .upgraded)
         #expect(afterUpgrade.gate == GuestGateReading.confirmed && afterUpgrade.basis == GuestUpgradeTests.serverMarker)
         #expect(upgradeWrites == [200], "\(upgradeWrites)")
