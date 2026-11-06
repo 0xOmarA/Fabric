@@ -16,8 +16,7 @@ Tests/FabricAPITests/Support/SpecFixtures.swift:run  # oracle: Python and Ruby r
 Tests/FabricAccountTests/CodeIdentity/ClientMeasurementTests.swift:systemTableMeasuresRealProcesses  # real-process: the system's code-identity table measures a real child (/bin/sleep)
 Tests/FabricAccountTests/HostIdentityTests.swift:output  # oracle: read-only system tools (ioreg, sysctl) vouch for the host identity Fabric reads
 Tests/FabricAccountTests/KeychainSuiteTests.swift:launch  # tooling: runs scripts/bundle.sh, whose signed bundle the keychain suite needs
-Tests/FabricCallMediaTests/Support/CallPeerProcess.swift:launch  # oracle: the aiortc call peer is the WebRTC counterpart
-Tests/FabricCallMediaTests/Support/NegotiationRig.swift:launch  # oracle: the aiortc negotiation peer is the WebRTC counterpart
+Tests/FabricCallMediaTests/Support/NegotiationRig.swift:launch  # oracle: the aiortc call peer (`LinePeer`, of the renegotiation and media rigs) is the WebRTC counterpart
 Tests/FabricCallMediaTests/Support/PowerAssertions.swift:held  # oracle: pmset, the system's own record of the power assertions the engine took
 Tests/FabricCoreTests/WrapperCompilerTests.swift:everyCoreWrapperFailsToCompileInALogger  # tooling: runs scripts/check-unloggable.sh against the real compiler
 Tests/FabricDesignTests/Support/DesignScene+Scenarios.swift:produces  # opt-in: the design suite composes the single sign-on scene against an upstream server of its own
