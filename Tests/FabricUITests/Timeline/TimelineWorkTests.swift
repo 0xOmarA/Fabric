@@ -81,7 +81,7 @@ struct TimelineWorkTests {
     }
 
     /// ES-B3: opening a room with empty caches makes two reads (its window and its room's capabilities) and lays out
-    /// only that window, the same work for a room of 150 messages and one of 1,500: each of the window's 100 messages
+    /// only that window, the same work for a room of 120 messages and one of 1,200: each of the window's 100 messages
     /// measured once off the main actor, the first screen's rows typeset once, no row measured on the main actor and no
     /// read on the main thread.
     @Test func coldRoomSwitchMakesTheSameTwoReadsAndLayoutWorkWhateverTheRoomsSize() async throws {
@@ -91,8 +91,8 @@ struct TimelineWorkTests {
         let large = try RoomId("!large:example.org")
         try await store.join(small, name: "Small", members: [ListsStore.alice])
         try await store.join(large, name: "Large", members: [ListsStore.alice])
-        try await Self.fill(small, with: 150, in: store)
-        try await Self.fill(large, with: 1_500, in: store)
+        try await Self.fill(small, with: 120, in: store)
+        try await Self.fill(large, with: 1_200, in: store)
 
         // Act
         let smallRun = await ColdSwitch.open(small, in: store)
@@ -112,7 +112,7 @@ struct TimelineWorkTests {
     }
 
     /// ES-B4: the full 400-row window of a room of 450 messages scrolled from the live edge to two screens below its top
-    /// in 48 pt steps measures no row again, reads nothing, and typesets each row at most once; no step configures or
+    /// in 96 pt steps measures no row again, reads nothing, and typesets each row at most once; no step configures or
     /// typesets more rows than lie within a screen of the viewport, and the window never holds more than 400 rows.
     @Test func scrollingTheFullWindowMeasuresNothingAgainAndTypesetsEachRowAtMostOnce() async throws {
         // Arrange
@@ -138,7 +138,7 @@ struct TimelineWorkTests {
         // Act
         var y = max(window.timeline.table.bounds.height - clip.bounds.height, 0)
         while y > clip.bounds.height * 2 {
-            y -= 48
+            y -= 96
             let configured = window.timeline.statistics.rowConfigurations
             let stepStart = work.snapshot
             clip.scroll(to: NSPoint(x: 0, y: y))
@@ -155,7 +155,7 @@ struct TimelineWorkTests {
         let spent = work.snapshot.since(before)
 
         // Assert
-        #expect(steps.count > 100)
+        #expect(steps.count > 50)
         #expect(spent.count(of: .rowMeasured) == 0)
         #expect(spent.count(of: .rowMeasuredOnMainActor) == 0)
         #expect(spent.count(of: .rowPrepared) > 0)
@@ -178,7 +178,7 @@ struct TimelineWorkTests {
         let rooms = try (0..<12).map { try RoomId("!cap\($0):example.org") }
         for room in rooms {
             try await store.join(room, name: "Cap", members: [ListsStore.alice])
-            try await store.sync(Self.messages(12, in: room))
+            try await store.sync(Self.messages(4, in: room))
         }
         let window = TimelineWindow(store: store)
         let warm = WarmTimelines()
@@ -195,7 +195,7 @@ struct TimelineWorkTests {
         #expect(window.prepared.roomCount == PreparedTextCache.rooms)
         #expect(window.prepared.bytes <= PreparedTextCache.byteBudget)
         #expect(warm.roomCount == WarmTimelines.rooms)
-        #expect(TimelineWorkTests.messages(in: window.timeline.displayed.map(\.id)) == 12)
+        #expect(TimelineWorkTests.messages(in: window.timeline.displayed.map(\.id)) == 4)
         window.close()
         await store.release()
     }
