@@ -91,18 +91,29 @@ extension ProcessRig {
     /// `event`'s state in `account`'s store once `host` placed it, read through `host`. Event-driven, with no deadline:
     /// each round settles the rig and reads the store; while the event is not placed, it waits for the long poll `host`
     /// has parked at its listener to finish, which on the listener's virtual clock only news from the server does (the
-    /// peer's to-device room key or its message). The peer sends the room key before the message, so once the message
-    /// is placed the key has come too and the body read in that round is final.
+    /// peer's to-device room key or its message). The server answers that poll in its own time, so the answer can come
+    /// between a round's settle and its reads: the host then has no poll parked while it applies the batch, and the next
+    /// round's settle waits for that batch. A round that finds no poll parked and no sync finished since the last such
+    /// round fails, since the host has stopped syncing. The peer sends the room key before the message, so once the
+    /// message is placed the key has come too and the body read in that round is final.
     fileprivate func applied(_ event: EventId, account: SystemAccount, through host: ProcessRigHost) async throws -> EventState {
+        var lastFinished: Int?
         while true {
             try await settle()
-            let parked = try await host.listener.log().filter { $0.path == SystemSync.path && $0.progress == .inFlight }
+            let syncs = try await host.listener.log().filter { $0.path == SystemSync.path }
             let state = try await host.eventStates([event], account: account.key).first
             if let state, state.placements >= 1 {
                 return state
             }
-            let poll = try #require(parked.first, "\(host.name) has no long poll parked at its listener")
-            _ = try await host.listener.finishedLog(since: poll.index) { $0.index == poll.index }
+            if let poll = syncs.first(where: { $0.progress == .inFlight }) {
+                _ = try await host.listener.finishedLog(since: poll.index) { $0.index == poll.index }
+                continue
+            }
+            let newest = syncs.last?.index
+            try #require(
+                newest != nil && newest != lastFinished,
+                "\(host.name) has no long poll parked at its listener and finished no sync since the last round")
+            lastFinished = newest
         }
     }
 }
