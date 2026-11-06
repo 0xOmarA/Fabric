@@ -21,14 +21,15 @@ enum HostAgentAccessServer {
     /// catalog that fails 5.8 returns at once after `accessFailed`, leaving the rest of the host running.
     static func run(
         port: HostAccessPort, rates: RateLimitMode, catalog: [AccessCatalogEntry], environment: HostEnvironment, access: ProcessAccess, demand: HostDemand,
-        output: HostOutput
+        serving: HostAccessServing, output: HostOutput
     ) async {
         guard
-            case .composed(let service, let listener) = await compose(
+            case .composed(let service, let listener, let kinds) = await compose(
                 port: port, rates: rates, catalog: catalog, environment: environment, access: access, demand: demand, output: output)
         else {
             return
         }
+        serving.attach(service, kinds: kinds)
         let bound: UInt16
         do {
             bound = try await listener.start()
@@ -56,7 +57,7 @@ enum HostAgentAccessServer {
             return .failed
         }
         do {
-            return .composed(try AgentAccess.compose(parts), listener)
+            return .composed(try AgentAccess.compose(parts), listener, parts.kinds)
         } catch {
             Log.agentAccess.fault("the agent-access catalog failed its checks; the server stays off")
             listener.stop()
@@ -104,8 +105,8 @@ enum HostAccessPartsFailure: Error, Sendable {
 
 /// What composing the host's server gave.
 enum HostAccessComposition {
-    /// The service and its listener, not started.
-    case composed(AgentAccessService, HostAccessListener)
+    /// The service and its listener, not started, with the command kinds it was composed with.
+    case composed(AgentAccessService, HostAccessListener, RegisteredKinds)
     /// Nothing serves; `accessFailed` was written.
     case failed
 }

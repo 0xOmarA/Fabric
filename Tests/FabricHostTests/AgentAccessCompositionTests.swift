@@ -14,6 +14,7 @@ import FabricTestScratchTesting
 import FabricTestServer
 import FabricTestTime
 import FabricWork
+import Synchronization
 import Testing
 
 /// Capability tests of agent access as it ships (agent access 2.1, 2.6, 4.3, 4.4, 11, 12.2, 17.3; CR-W12-108's "Left to
@@ -239,6 +240,118 @@ struct AgentAccessCompositionTests {
         #expect(after[member: "result"][member: "accounts"] == [.string(world.account.rawValue)])
     }
 
+    /// An approval the app writes while agent access is reading its grants at start (`AgentAccessService.run` takes the
+    /// signal stream before the start-up work): the grant anchor's first read approves the client's recorded request
+    /// through `approveAgentClient` and posts `agentAccessChanged` on signals that, like `DistributedProcessSignals`,
+    /// reach only streams registered when posted. The signal is handled once the start-up work is done, so the
+    /// approval is logged; a stream taken after the start-up work would never see it.
+    @Test func accessChangePostedDuringStartUpIsHandledAfterIt() async throws {
+        // Arrange
+        let world = try await CompositionWorld.start(named: "composition-start-race")
+        let requesting = try await world.serve()
+        let connection = requesting.listener.open(clientNamed: Self.client)
+        _ = await connection.initialize()
+        _ = await connection.call(2, "get_operation", #"{"operation":"op-unknown"}"#)
+        try await world.settle()
+        await world.stopServing(requesting)
+        let signals = RegisteredOnlySignals()
+        let approved = Mutex<JSONValue>(.null)
+
+        // Act
+        let serving = try await world.serve { parts in
+            parts.replacing(
+                grantAnchor: FirstReadHookAnchor(base: parts.grantAnchor) {
+                    let answer = await world.send("approveAgentClient", ["client": .string(Self.client), "scope": "read"])
+                    approved.withLock { $0 = answer }
+                    signals.post(.agentAccessChanged)
+                }, signals: signals)
+        }
+        let logged = Self.rows(await world.send("probe", ["probe": "agentActivity"])).filter { $0[member: "outcome"] == "approval:approved" }
+        await world.stop(serving)
+
+        // Assert
+        #expect(approved.withLock { $0 }[member: "ok"] == true)
+        #expect(logged.count == 1)
+        #expect(logged.first?[member: "account"] == .string(world.account.rawValue))
+    }
+
+    /// A pending wait on the event hub wakes from the account relay alone (`AccessServer.journalChanged`, fed by
+    /// `AccountChangeRelays` in `AgentAccessService.run`): a test-only tool waits for `test_message`, Alice's next
+    /// `/sync` commits a message in a joined room, and once the coalescing and gather windows pass on the injected
+    /// clock the call answers that one event. Nothing else signals the hub, so a relay that drops the change leaves the
+    /// call pending until its 15-second timeout. The call runs in a tracked task, so settling the host also waits until
+    /// the test's side has read whatever the server wrote.
+    @Test func pendingWaitWakesFromTheAccountRelayAlone() async throws {
+        // Arrange
+        let world = try await CompositionWorld.start(named: "composition-relay")
+        let serving = try await world.serve { $0.replacing(catalog: HostTestTools.entries) }
+        let connection = try await world.approvedConnection(on: serving, scope: "read").client
+        try await world.syncs.answerNext(with: CompositionWorld.joinedRoom(next: "s2"))
+        try await world.settle()
+        let answered = Mutex<JSONValue?>(nil)
+        let call = world.manual.activity.root("test.call") {
+            let answer = await connection.call(5, "test_wait_events", "{}")
+            answered.withLock { $0 = answer }
+        }
+        try await world.settle()
+        let beforeTheMessage = answered.withLock { $0 }
+
+        // Act
+        try await world.syncs.answerNext(with: CompositionWorld.message("$relay-1", next: "s3"))
+        try await world.settle()
+        await world.manual.advance(by: EventHub.coalescing + EventHub.gather)
+        try await world.settle()
+        let answer = answered.withLock { $0 }
+        await connection.connection.close(.clientExited)
+        await call.value
+        await world.stop(serving)
+
+        // Assert
+        #expect(beforeTheMessage == nil)
+        #expect(answer?[member: "result"][member: "structuredContent"][member: "events"] == 1)
+    }
+
+    /// The daily quota of the `send` class is charged on the day of the account's homeserver clock
+    /// (`AgentStoreQuotas` over the process's clock book), read back from `access_quota` in `agent.sqlite`: with
+    /// Alice's server a day ahead of the process's clocks (its long poll answered at its timeout carries the new
+    /// `Date`), the charge lands on the server's day and none on the day before; Bob's account, whose server has not
+    /// answered yet, refuses the charge with a one-second retry.
+    @Test func dailyQuotaIsChargedOnTheAccountsHomeserverDay() async throws {
+        // Arrange
+        let world = try await CompositionWorld.start(named: "composition-quota")
+        let day: Int64 = 86_400_000
+        await world.host.server.time.advance(by: .milliseconds(day))
+        try await world.settle()
+        try await world.syncs.answerNextParked(with: ["next_batch": "s2"])
+        try await world.settle()
+        let bob = try await world.provision("@bob:fabric.test", device: "BOBDEV")
+        try await world.settle()
+        let serving = try await world.serve { $0.replacing(catalog: HostTestTools.entries) }
+        let approved = try await world.approvedConnection(on: serving, scope: "readAndSend")
+        let connection = approved.client
+        let serverNow = try #require(world.knownNow(on: world.account))
+        let bobClock = world.knownNow(on: bob)
+
+        // Act
+        let charged = await connection.call(6, "test_quota_probe", #"{"account":"@alice:fabric.test","wait_seconds":0}"#)
+        let refused = await connection.call(7, "test_quota_probe", #"{"account":"@bob:fabric.test","wait_seconds":0}"#)
+        try await world.settle()
+        let client = approved.key
+        let onServerDay = try await world.host.environment.agentStore.accessQuotaUse(client: client, account: world.account, quota: .sends, at: serverNow)
+        let dayBefore = try await world.host.environment.agentStore.accessQuotaUse(
+            client: client, account: world.account, quota: .sends, at: ServerInstant(milliseconds: serverNow.milliseconds - day))
+        await world.stop(serving)
+
+        // Assert
+        #expect(serverNow.milliseconds >= MemoryHomeserver.defaultEpoch.milliseconds + day)
+        #expect(bobClock == nil)
+        #expect(charged[member: "result"][member: "isError"] != true)
+        #expect(onServerDay == 1)
+        #expect(dayBefore == 0)
+        #expect(String(decoding: refused.encoded(), as: UTF8.self).contains("rate_limited"))
+        #expect(refused[member: "result"][member: "_meta"][member: "app.fabric/error"][member: "retry_after_seconds"] == 1)
+    }
+
     /// The `rows` of an `agentActivity` probe's answer.
     private static func rows(_ answer: JSONValue) -> [JSONValue] {
         guard case .array(let rows) = answer[member: "result"][member: "rows"] else {
@@ -278,6 +391,12 @@ struct CompositionWorld {
     let demand: HostDemand
     /// The host's control lines.
     let controller: HostController
+    /// The runtimes' `/sync` requests, answered by ordinal.
+    let syncs: SyncAnswers
+    /// The handle the composed server is attached to, which the control lines' probes and answers read.
+    let serving: HostAccessServing
+    /// The client the tests play.
+    static let client = "claude-test"
 
     /// Starts the world on a scratch folder named `name`.
     static func start(named name: String) async throws -> CompositionWorld {
@@ -288,26 +407,36 @@ struct CompositionWorld {
         await access.switchTo(ProcessAccess.Episode(runtime: runtime))
         let account = try await Self.provision(host, user: "@alice:fabric.test", device: "ALICEDEV")
         let running = manual.activity.root("test.runtime") { await runtime.run() }
-        _ = await host.server.awaitRequest(.sync)
-        _ = host.server.answer(.sync, with: .ok(["next_batch": "s1"]))
+        let syncs = SyncAnswers(server: host.server)
+        try await syncs.answerNext(with: ["next_batch": "s1"])
         let demand = HostDemand()
+        let serving = HostAccessServing()
         let world = CompositionWorld(
             host: host, manual: manual, runtime: runtime, running: running, access: access, account: account, demand: demand,
-            controller: await host.controller(runtime: runtime, access: access, demand: demand))
+            controller: await host.controller(runtime: runtime, access: access, demand: demand, serving: serving), syncs: syncs, serving: serving)
         try await world.settle()
         return world
     }
 
-    /// Composes agent access over a fresh tracked listener and runs it as the agent's `agent.access` task runs it,
-    /// answering once its start-up work is done.
-    func serve() async throws -> AccessServing {
+    /// Composes agent access over a fresh tracked listener from the host's parts as `adjust` changes them (the host's own
+    /// by default), attaches it to the controller's handle as `HostAgentAccessServer.run` does, and runs it as the
+    /// agent's `agent.access` task runs it, answering once its start-up work is done.
+    func serve(adjusting adjust: (AgentAccessParts) -> AgentAccessParts = { $0 }) async throws -> AccessServing {
         let listener = TrackedAccessListener()
         let parts = try await HostAgentAccessServer.parts(
             listener: listener, rates: .standard, catalog: AccessCatalog.productionEntries, environment: host.environment, access: access, demand: demand)
-        let service = try AgentAccess.compose(parts)
+        let adjusted = adjust(parts)
+        let service = try AgentAccess.compose(adjusted)
+        serving.attach(service, kinds: adjusted.kinds)
         let task = manual.activity.root("test.access") { await service.run() }
         try await settle()
         return AccessServing(listener: listener, service: service, task: task)
+    }
+
+    /// Stops agent access only, keeping the runtime.
+    func stopServing(_ serving: AccessServing) async {
+        serving.task.cancel()
+        await serving.task.value
     }
 
     /// Signs another account in, as the `provision` line does.
@@ -366,17 +495,105 @@ struct EpisodeReading: Equatable {
 }
 
 extension CompositionWorld {
-    /// A new episode over the same root: a fresh runtime the process's accounts switch to, running, after its first
-    /// `/sync` is answered.
+    /// A new episode over the same root: a fresh runtime the process's accounts switch to, running, after its own first
+    /// parked `/sync` (counted from the one after every request its predecessors made) is answered.
     func nextEpisode() async throws -> Episode {
         let next = try ProcessRuntime(environment: host.environment.runtime, agentStatus: host.environment.agentStatus, logouts: host.environment.logouts)
         await access.switchTo(ProcessAccess.Episode(runtime: next))
+        let first = syncs.nextOrdinal()
         let running = manual.activity.root("test.runtime") { await next.run() }
-        _ = await host.server.awaitRequest(.sync)
-        _ = host.server.answer(.sync, with: .ok(["next_batch": "s2"]))
+        try await syncs.answerFirstParked(from: first, with: ["next_batch": "s2"])
         try await settle()
         return Episode(runtime: next, running: running)
     }
+}
+
+extension CompositionWorld {
+    /// A connection of the test client whose request was recorded and then approved through `approveAgentClient` at
+    /// `scope`, every verified account granted.
+    func approvedConnection(on serving: AccessServing, scope: JSONValue) async throws -> ApprovedConnection {
+        let connection = serving.listener.open(clientNamed: CompositionWorld.client)
+        _ = await connection.initialize()
+        _ = await connection.call(2, "get_operation", #"{"operation":"op-unknown"}"#)
+        try await settle()
+        let approved = await send("approveAgentClient", ["client": .string(CompositionWorld.client), "scope": scope])
+        try #require(approved[member: "ok"] == true)
+        let bytes = try #require(Self.hexBytes(approved[member: "result"][member: "client"]))
+        try await settle()
+        return ApprovedConnection(client: connection, key: try ClientKey(bytes: bytes))
+    }
+
+    /// The bytes of a hex string value, `nil` for anything else.
+    static func hexBytes(_ value: JSONValue) -> [UInt8]? {
+        guard case .string(let hex) = value else {
+            return nil
+        }
+        return GrantHex.bytes(of: hex)
+    }
+
+    /// The account's homeserver clock now, `nil` while unknown.
+    func knownNow(on account: AccountKey) -> ServerInstant? {
+        guard case .known(let now) = host.environment.runtime.serverClocks.now(on: account) else {
+            return nil
+        }
+        return now
+    }
+
+    /// A `/sync` joining `!room` (created by Bob, Alice joined) with no message yet.
+    static func joinedRoom(next: String) -> JSONValue {
+        [
+            "next_batch": .string(next),
+            "rooms": [
+                "join": [
+                    "!room:fabric.test": [
+                        "state": [
+                            "events": [
+                                [
+                                    "type": "m.room.create", "state_key": "", "sender": "@bob:fabric.test", "event_id": "$create-room",
+                                    "origin_server_ts": 1_793_005_200_000, "content": ["creator": "@bob:fabric.test", "room_version": "10"],
+                                ],
+                                [
+                                    "type": "m.room.member", "state_key": "@alice:fabric.test", "sender": "@alice:fabric.test", "event_id": "$alice-room",
+                                    "origin_server_ts": 1_793_005_200_000, "content": ["membership": "join"],
+                                ],
+                            ]
+                        ],
+                        "timeline": ["events": [], "limited": false],
+                    ]
+                ]
+            ],
+        ]
+    }
+
+    /// A `/sync` with one message of Bob's in `!room`.
+    static func message(_ id: String, next: String) -> JSONValue {
+        [
+            "next_batch": .string(next),
+            "rooms": [
+                "join": [
+                    "!room:fabric.test": [
+                        "timeline": [
+                            "events": [
+                                [
+                                    "type": "m.room.message", "sender": "@bob:fabric.test", "event_id": .string(id), "origin_server_ts": 1_793_005_260_000,
+                                    "content": ["msgtype": "m.text", "body": "hello"],
+                                ]
+                            ],
+                            "limited": false,
+                        ]
+                    ]
+                ]
+            ],
+        ]
+    }
+}
+
+/// A connection of an approved client and the client's key.
+struct ApprovedConnection {
+    /// The connection.
+    let client: InProcessClient
+    /// The client's key.
+    let key: ClientKey
 }
 
 /// Agent access serving in a `CompositionWorld`.

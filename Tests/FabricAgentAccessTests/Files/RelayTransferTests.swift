@@ -41,7 +41,8 @@ struct RelayTransferTests {
     }
 
     /// A file of three relay chunks is stat-ed, then read whole through the pump's file worker, and staged with all of
-    /// its bytes; the call is queued and the connection is delisted once the relay ends.
+    /// its bytes; the call is queued, the connection is delisted once the relay ends, and the directory notes the stat
+    /// and the read with their sizes and none of the bytes (17.3's `bridgeTransfers`).
     @Test func pathIsStatedAndReadThroughTheRelay() async throws {
         // Arrange
         let world = CommandWorld()
@@ -66,11 +67,16 @@ struct RelayTransferTests {
         #expect(try staged.first?.resourceValues(forKeys: [.fileSizeKey]).fileSize == 600_000)
         #expect(world.files.quota.charges == [600_000])
         #expect(directory.connectionCount == 0)
+        #expect(
+            directory.records == [
+                BridgeTransferRecord(connection: 1, path: Self.path, transfer: .stat(.bytes(600_000))),
+                BridgeTransferRecord(connection: 1, path: Self.path, transfer: .read(.bytes(600_000))),
+            ])
         await world.finish()
     }
 
     /// A path the bridge finds nothing at answers `file_unreadable` with the reason `notFound`, after the stat alone:
-    /// nothing is read, charged or submitted.
+    /// nothing is read, charged or submitted, and the directory notes the refused stat.
     @Test func pathTheBridgeRefusesIsUnreadable() async throws {
         // Arrange
         let world = CommandWorld()
@@ -90,6 +96,7 @@ struct RelayTransferTests {
         #expect(try error["code"]?.string() == "file_unreadable")
         #expect(try error["reason"]?.string() == "notFound")
         #expect(files.calls == ["stat \(Self.path)"])
+        #expect(directory.records == [BridgeTransferRecord(connection: 1, path: Self.path, transfer: .stat(.refused(.notFound)))])
         #expect(world.files.quota.charges.isEmpty)
         #expect(world.alice.submitted.isEmpty)
         await world.finish()

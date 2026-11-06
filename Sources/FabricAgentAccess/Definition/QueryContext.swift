@@ -35,14 +35,17 @@ package struct QueryContext: Sendable {
     /// Present only when an argument raised the scope and the resolved grant holds it; submits only payloads of the
     /// raising rule's class (4.2 rule 6).
     package let raised: RaisedCommands?
+    /// The event hub over the accounts the call covers, for `wait_for_events` (5.4, 8.5).
+    package let events: EventReads
     /// The source of the resolved account's keys, for `tokens()`.
     private let keys: any AccessKeySource
 
     /// A context; only the dispatcher builds one.
     init(
         client: ApprovedClient, device: DeviceReads, resolved: AccountReads?, accounts: [AccountReads], gatedRooms: [FieldName: GatedRoom],
-        budget: ResultBudget, progress: CallProgress, local: LocalCommands, raised: RaisedCommands?, keys: any AccessKeySource
+        budget: ResultBudget, progress: CallProgress, local: LocalCommands, raised: RaisedCommands?, events: EventReads, keys: any AccessKeySource
     ) {
+        self.events = events
         self.client = client
         self.device = device
         self.resolved = resolved
@@ -65,7 +68,7 @@ package struct QueryContext: Sendable {
     var withoutRaised: QueryContext {
         QueryContext(
             client: client, device: device, resolved: resolved, accounts: accounts, gatedRooms: gatedRooms, budget: budget, progress: progress, local: local,
-            raised: nil, keys: keys)
+            raised: nil, events: events, keys: keys)
     }
 
     /// The account the framework resolved from the input's account field, or the only granted account; a tool with no
@@ -296,5 +299,38 @@ package struct CallProgress: Sendable {
     /// Reports progress with Fabric's own message, when the client asked for progress.
     package func report(progress: Int64, total: Int64?, message: StaticString?) async {
         await reporter?.report(progress: progress, total: total, message: message?.description)
+    }
+}
+
+/// The event hub as a body reads it (agent access 5.4, 8.5): one wait over every granted account the call covers, for
+/// this client and the connection the call came on, so the hub's per-connection and per-client bounds and its narrowing
+/// apply to it. The tool resolves the kinds and the applied timeout; the hub reads the journals, derives and gathers.
+///
+/// ```swift
+/// let result = try await context.events.wait(kinds: ["message"], includeMyOwn: false, after: input.after, timeout: .seconds(30))
+/// ```
+package struct EventReads: Sendable {
+    /// The hub.
+    private let hub: EventHub
+    /// The client making the call.
+    private let client: ClientKey
+    /// The connection the call came on.
+    private let connection: Int
+    /// The grants of the accounts the call covers.
+    private let accounts: [AccessGrant]
+
+    /// Reads of `hub` for `client`'s call on `connection` covering `accounts`; only the dispatcher builds them.
+    init(hub: EventHub, client: ClientKey, connection: Int, accounts: [AccessGrant]) {
+        self.hub = hub
+        self.client = client
+        self.connection = connection
+        self.accounts = accounts
+    }
+
+    /// Waits for events of `kinds` after the cursor `after` (from now when `nil`) on every covered account, at most
+    /// `timeout` of the injected clock (8.5).
+    package func wait(kinds: Set<EventKindName>, includeMyOwn: Bool, after: String?, timeout: Duration) async throws(ToolError) -> EventWaitResult {
+        try await hub.wait(
+            EventWaitRequest(client: client, connection: connection, accounts: accounts, kinds: kinds, includeMyOwn: includeMyOwn, after: after, timeout: timeout))
     }
 }

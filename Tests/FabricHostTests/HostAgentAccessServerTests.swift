@@ -28,7 +28,7 @@ struct HostAgentAccessServerTests {
             output: HostOutput(sink: host.lines))
         let composed: Bool
         switch composition {
-        case .composed(_, let listener):
+        case .composed(_, let listener, _):
             listener.stop()
             composed = true
         case .failed:

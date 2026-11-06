@@ -637,6 +637,7 @@ so `compose` builds and checks the catalog and a 5.8 failure throws there; the r
 `AccessDemandSink` (the lifecycle's `demandChanged` event in the agent, `HostDemand` in the host), since `compose` builds
 `AccessDemand` itself over the production operations source; and the running build, the registered command kinds and
 the rate mode (`standard`, or `lifted` for `--rate-limits lifted`). `compose` returns `AgentAccessService`, whose `run()`
+subscribes the process signals first (so a change another process posts during the start-up work is handled after it),
 publishes the catalog summary, starts the activity log, applies pending control requests, serves the listener through
 `MCPServer` with `ConnectionBounds` chained into its admission, relays each account's change source to the event hub and
 the operation follow-ups, and on every `agentAccessChanged` re-reads the grants, records approval events, applies control

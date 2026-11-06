@@ -72,14 +72,14 @@ struct ComposedHost {
 
 extension ComposedHost {
     /// The host's control lines over `runtime` and `access`, with `demand` as the demand its agent-access server
-    /// publishes, as `HostMember` composes them.
-    func controller(runtime: ProcessRuntime, access: ProcessAccess, demand: HostDemand) async -> HostController {
+    /// publishes and `serving` the handle the server is attached to, as `HostMember` composes them.
+    func controller(runtime: ProcessRuntime, access: ProcessAccess, demand: HostDemand, serving: HostAccessServing = HostAccessServing()) async -> HostController {
         let surface = await HostSurface(
             routing: .ui(HostNavigation(output: HostOutput(sink: lines))), accounts: access, role: environment.options.role,
             idle: environment.idle, time: environment.time.source, output: HostOutput(sink: lines))
         return HostController(
             environment: environment, runtime: runtime, access: access, output: HostOutput(sink: lines), surface: surface,
-            quit: { await runtime.quit(.terminating) }, start: {}, demand: demand, standing: nil)
+            quit: { await runtime.quit(.terminating) }, start: {}, demand: demand, standing: nil, serving: serving)
     }
 }
 

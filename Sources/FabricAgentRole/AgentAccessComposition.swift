@@ -1,6 +1,7 @@
 internal import FabricAccount
 internal import FabricAgentAccess
 internal import FabricCore
+internal import FabricMCP
 internal import FabricNotify
 internal import FabricPlatform
 internal import FabricRuntime
@@ -25,31 +26,20 @@ internal import os
 /// A catalog that fails its invariants (5.8), or a registry module that cannot be opened, leaves the server off with a
 /// `fault` log; the agent keeps delivering notifications.
 enum AgentAccessComposition {
-    /// The composed service, or `nil` when it could not be composed (logged).
-    static func service(
-        process: AgentProcess, runtimes: AgentRuntimes, events: AgentEventFeed, options: AgentLaunchOptions
-    ) async -> AgentAccessService? {
-        let registry: AgentAccessRegistry
-        let kinds: RegisteredKinds
+    /// The composed service, or `nil` when it could not be composed (logged). Only the parts that reach the system are
+    /// chosen here: the XPC listener, the login Keychain and the listener's start.
+    static func service(process: AgentProcess, runtimes: AgentRuntimes, events: AgentEventFeed) async -> AgentAccessService? {
+        let service = XPCAccessListener.serviceName(bundleIdentifier: Bundle.main.bundleIdentifier ?? "app.fabric")
+        let listener = XPCAccessListener(service: service, requirement: XPCAccessListener.helperRequirement(service: service))
+        let parts: AgentAccessParts
         do {
-            registry = try await AgentAccessRegistry.open(process.paths, profile: .agent)
-            kinds = try AgentAccessKinds.table()
+            parts = try await Self.parts(
+                of: process.episodeParts, preferences: process.preferences, accounts: runtimes.accounts, events: events, listener: listener,
+                keychain: SystemKeychain(), presenter: process.presenter)
         } catch {
             Log.agentAccess.fault("agent access could not be composed: \(String(describing: error), privacy: .public)")
             return nil
         }
-        let accounts = runtimes.accounts
-        let service = XPCAccessListener.serviceName(bundleIdentifier: Bundle.main.bundleIdentifier ?? "app.fabric")
-        let listener = XPCAccessListener(service: service, requirement: XPCAccessListener.helperRequirement(service: service))
-        let notices = PresenterAgentAccessNotices(presenter: process.presenter, renderer: NotificationTextRenderer(resolver: .main)) { account in
-            await AccountPrivacy.level(of: account, in: accounts)
-        }
-        let parts = AgentAccessParts(
-            catalog: AccessCatalog.productionEntries, listener: listener, accounts: accounts, accessRegistry: registry,
-            devicePreferences: process.preferences, agentStore: process.agentStore,
-            grantAnchor: KeychainGrantAnchor(backend: SystemKeychain(), item: options.namespace.grantAnchorItem), notices: notices,
-            demand: LifecycleDemandSink(events: events), signals: process.signals, clock: options.time, activity: ProcessActivityAssertions(),
-            build: process.builds.running, kinds: kinds, rates: .standard)
         do {
             let composed = try AgentAccess.compose(parts)
             listener.start()
@@ -59,6 +49,45 @@ enum AgentAccessComposition {
             return nil
         }
     }
+
+    /// The agent's choice of agent access's parts (2.6) over `listener`, `keychain` and `presenter`: the production
+    /// catalog, the standard rate limits, the registry's `agent_access` module, the grant anchor at the launch's
+    /// namespace's anchor item, the lifecycle's event feed as the demand sink, the process's stores and signals, the
+    /// role's clocks and the running build. Everything here but the three given parts is the agent's own, so a test
+    /// checks the choices without an XPC listener or the login Keychain.
+    static func parts(
+        of process: AgentEpisodeParts, preferences: DevicePreferences, accounts: ProcessAccess, events: AgentEventFeed, listener: any MCPListener,
+        keychain: any KeychainBackend, presenter: any NotificationPresenter
+    ) async throws(AgentAccessPartsFailure) -> AgentAccessParts {
+        let registry: AgentAccessRegistry
+        do {
+            registry = try await AgentAccessRegistry.open(process.paths, profile: .agent)
+        } catch {
+            throw .registry(error)
+        }
+        let kinds: RegisteredKinds
+        do {
+            kinds = try AgentAccessKinds.table()
+        } catch {
+            throw .kinds(error)
+        }
+        let notices = PresenterAgentAccessNotices(presenter: presenter, renderer: NotificationTextRenderer(resolver: .main)) { account in
+            await AccountPrivacy.level(of: account, in: accounts)
+        }
+        return AgentAccessParts(
+            catalog: AccessCatalog.productionEntries, listener: listener, accounts: accounts, accessRegistry: registry, devicePreferences: preferences,
+            agentStore: process.agentStore, grantAnchor: KeychainGrantAnchor(backend: keychain, item: process.options.namespace.grantAnchorItem),
+            notices: notices, demand: LifecycleDemandSink(events: events), signals: process.signals, clock: process.options.time,
+            activity: ProcessActivityAssertions(), build: process.build, kinds: kinds, rates: .standard)
+    }
+}
+
+/// Why the agent's agent-access parts could not be had.
+enum AgentAccessPartsFailure: Error, Sendable {
+    /// The registry's `agent_access` module could not be opened.
+    case registry(StoreFailure)
+    /// Agent access's command kinds failed their registration.
+    case kinds(KindRegistrationError)
 }
 
 /// The demanded accounts go to the lifecycle's event feed (agent access 2.4), which hands them to `ServingStanding`.

@@ -34,6 +34,8 @@ package actor AccessServer: MCPHandler {
     private let records: AccessRecords
     /// The event hub: every route's one reader of the arrival journal (8.4).
     private let events: EventHub
+    /// Where each read of the catalog is counted (`accessWork`, 17.3).
+    private let work: AccessWork
     /// Calls in flight per connection.
     private var inFlight: [Int: Int] = [:]
     /// Calls in flight in the process.
@@ -43,14 +45,15 @@ package actor AccessServer: MCPHandler {
     /// `demand` learns the accounts each call is for (2.4) and `confirmations` holds this agent start's epoch and used
     /// set (4.7), `files` serves step 11 (7.7), and `records` holds step 2's unapproved bucket and request recording and
     /// step 16's activity recorder (4.4, 11), `events` the hub the waits and push routes read (8.4 to 8.6), and
-    /// `device` this Mac's preferences a body may read (5.4).
+    /// `device` this Mac's preferences a body may read (5.4); each read of the catalog is counted in `work`.
     package init(
         catalog: AccessCatalog, grants: any GrantDirectory, facts: any AccountFactsSource, limiter: AccessRateLimiter, info: ServerInfo,
         commands: CommandGateway, activity: any ActivityAssertions, demand: AccessDemand, confirmations: ConfirmationLedger, files: FileServices,
-        records: AccessRecords, events: EventHub, device: DeviceReads
+        records: AccessRecords, events: EventHub, device: DeviceReads, work: AccessWork = AccessWork()
     ) {
         self.records = records
         self.events = events
+        self.work = work
         self.catalog = catalog
         self.grants = grants
         self.facts = facts
@@ -58,7 +61,7 @@ package actor AccessServer: MCPHandler {
         self.info = info
         services = CallServices(
             gateway: commands, activity: activity, reporters: catalog.reporters, demand: demand, confirmations: confirmations, files: files,
-            device: device)
+            device: device, events: events)
     }
 
     /// Server info and the constant instructions.
@@ -73,6 +76,7 @@ package actor AccessServer: MCPHandler {
         guard page.cursor == nil else {
             throw MCPFault(code: .invalidParams, message: "Invalid cursor.")
         }
+        work.catalogRead()
         guard case .approved(let client) = await grants.standing(of: peer.principal) else {
             return ToolListing(tools: catalog.descriptors.map { $0.listed(narrowingAccountTo: nil) }, next: nil)
         }
@@ -96,6 +100,7 @@ package actor AccessServer: MCPHandler {
     /// Steps 1 to 16 of one call (5.9), the error it answered kept in `audit` for a resource read's mapping (10.1).
     private func dispatch(_ call: ToolCall, for peer: PeerContext, audit: CallAudit) async -> CallOutcome {
         // Step 1: the name.
+        work.catalogRead()
         guard let tool = catalog.tool(named: ToolName(wire: call.name)) else {
             return .fault(MCPFault(code: .invalidParams, message: "Unknown tool."))
         }
@@ -270,6 +275,7 @@ package actor AccessServer: MCPHandler {
         guard page.cursor == nil else {
             throw MCPFault(code: .invalidParams, message: "Invalid cursor.")
         }
+        work.catalogRead()
         guard case .approved(let client) = await grants.standing(of: peer.principal) else {
             return ResourceListing(resources: [], next: nil)
         }
@@ -298,6 +304,7 @@ package actor AccessServer: MCPHandler {
         guard page.cursor == nil else {
             throw MCPFault(code: .invalidParams, message: "Invalid cursor.")
         }
+        work.catalogRead()
         return ResourceTemplateListing(templates: catalog.resources.map(\.templateObject), next: nil)
     }
 
@@ -306,6 +313,7 @@ package actor AccessServer: MCPHandler {
     /// gates, scope, audit, rate class and result budget; a failure answers the fixed JSON-RPC code of its `ToolError`
     /// for the request's era. A URI of no template reads as unknown.
     package func readResource(_ read: ResourceReadRequest, for peer: PeerContext) async -> ReadOutcome {
+        work.catalogRead()
         guard let matched = Self.match(read.uri, in: catalog.resources) else {
             guard case .approved = await grants.standing(of: peer.principal) else {
                 return await refusedRead(read, for: peer)

@@ -88,7 +88,7 @@ enum AgentMain {
         await process.presenter.registerCategories(vocabulary: .base)
         await process.presenter.install(NotificationResponseDelegate(router: router))
         let lifecycle = AgentLifecycle(parts: process.lifecycleParts(runtimes: runtimes))
-        let access = await AgentAccessComposition.service(process: process, runtimes: runtimes, events: events, options: options)
+        let access = await AgentAccessComposition.service(process: process, runtimes: runtimes, events: events)
         var companions = [
             AgentCompanion("agent.relay") { await relay.run() },
             AgentCompanion("agent.activations") { await forwardActivations(activations, to: relay) },

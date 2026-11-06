@@ -214,6 +214,8 @@ struct CallServices: Sendable {
     let files: FileServices
     /// This Mac's device preferences, for `QueryContext.device` (5.4).
     let device: DeviceReads
+    /// The event hub, for `QueryContext.events` (5.4, 8.5).
+    let events: EventHub
 }
 
 /// The grants a tool is offered on (agent access 5.6).

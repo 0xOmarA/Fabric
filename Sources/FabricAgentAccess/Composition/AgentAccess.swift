@@ -94,7 +94,8 @@ package enum AgentAccess {
         let clocks = access.serverClocks
         let grants = AgentAccessGrants(
             registry: parts.accessRegistry, anchor: parts.grantAnchor, sealing: keys, rooms: ProcessGrantRoomVisibility(access: access))
-        let directory = RegistryGrantDirectory(grants: grants, users: RegistryGrantedUsers(registry: access.registry))
+        let work = AccessWork()
+        let directory = RegistryGrantDirectory(grants: grants, users: RegistryGrantedUsers(registry: access.registry), work: work)
         let relays = AccountChangeRelays()
         let operations = ProcessOperationsSource(access: access, kinds: parts.kinds, relays: relays)
         let limiter = AccessRateLimiter(time: time, lifted: parts.rates == .lifted)
@@ -127,7 +128,7 @@ package enum AgentAccess {
         let server = AccessServer(
             catalog: catalog, grants: directory, facts: sources, limiter: limiter, info: ServerInfo(name: "fabric", title: "Fabric", version: Self.version),
             commands: gateway, activity: parts.activity, demand: demand, confirmations: ConfirmationLedger(epoch: AgentStartEpoch(time: time), time: time),
-            files: files, records: records, events: events, device: DeviceReads(source: parts.devicePreferences))
+            files: files, records: records, events: events, device: DeviceReads(source: parts.devicePreferences), work: work)
         let approvals = ApprovalEventRecorder(
             store: parts.agentStore,
             serverTime: { account in
@@ -138,7 +139,7 @@ package enum AgentAccess {
             }, signal: signal)
         return AgentAccessService(
             parts: parts, catalog: catalog, server: server, grants: grants, bounds: ConnectionBounds(grants: directory), transfers: transfers, relays: relays,
-            demand: demand, attention: attention, sent: sent, requests: requests, approvals: approvals, signal: signal, keys: keys)
+            demand: demand, attention: attention, sent: sent, requests: requests, approvals: approvals, signal: signal, keys: keys, work: work)
     }
 
     /// The version `initialize` reports.
@@ -179,12 +180,15 @@ package actor AgentAccessService {
     package nonisolated let catalog: AccessCatalog
     /// The handler.
     package nonisolated let server: AccessServer
+    /// The reads of the catalog and of the grant set the server made (17.3's `accessWork`).
+    package nonisolated let work: AccessWork
     /// The verified grants.
     private let grants: AgentAccessGrants
     /// The per-client and unapproved connection bounds (12.2).
     private let bounds: ConnectionBounds
-    /// The bridges' file transfers by connection (7.7), shared by the protocol layer and step 11.
-    private let transfers: BridgeTransferDirectory
+    /// The bridges' file transfers by connection (7.7), shared by the protocol layer and step 11, and the stats and reads
+    /// they made (17.3's `bridgeTransfers`).
+    package nonisolated let transfers: BridgeTransferDirectory
     /// The approval events of the activity log (11).
     private let approvals: ApprovalEventRecorder
     /// The accounts' change relays.
@@ -207,8 +211,9 @@ package actor AgentAccessService {
         parts: AgentAccessParts, catalog: AccessCatalog, server: AccessServer, grants: AgentAccessGrants, bounds: ConnectionBounds,
         transfers: BridgeTransferDirectory, relays: AccountChangeRelays, demand: AccessDemand, attention: AttentionNotices, sent: SentNotices,
         requests: AgentStoreRequests,
-        approvals: ApprovalEventRecorder, signal: ActivitySignal, keys: ProcessAccessKeys
+        approvals: ApprovalEventRecorder, signal: ActivitySignal, keys: ProcessAccessKeys, work: AccessWork
     ) {
+        self.work = work
         self.parts = parts
         self.catalog = catalog
         self.transfers = transfers
@@ -225,8 +230,12 @@ package actor AgentAccessService {
         self.keys = keys
     }
 
-    /// Serves until the calling task is cancelled (the process ends without draining, 2.1).
+    /// Serves until the calling task is cancelled (the process ends without draining, 2.1). The signal stream is taken
+    /// before the start-up work, so an `agentAccessChanged` or `accountsChanged` another process posts while it runs is
+    /// buffered and handled after it; both handlers read everything again, so a signal the start already saw costs one
+    /// more pass and changes nothing.
     package func run() async {
+        let incoming = parts.signals.incoming()
         await start()
         let bounds = bounds
         let mcp = MCPServer(
@@ -235,7 +244,6 @@ package actor AgentAccessService {
         let access = parts.accounts
         let relays = relays
         let activity = parts.clock.activity
-        let incoming = parts.signals.incoming()
         await withTrackedTaskGroup(in: activity, of: Void.self) { group in
             group.addTask("access.mcpServer") { await mcp.run() }
             group.addTask("access.relays") {

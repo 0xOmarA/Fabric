@@ -40,12 +40,15 @@ package struct RegistryGrantDirectory: GrantDirectory {
     private let users: any GrantedAccountUsers
     /// Identities a test composition adds to the custom-scheme URL list (AA-P17); empty in production.
     private let extraURLIdentities: Set<String>
+    /// Where each read of the grant set is counted (`accessWork`, 17.3).
+    private let work: AccessWork
 
-    /// A directory over `grants` and `users`.
-    package init(grants: AgentAccessGrants, users: any GrantedAccountUsers, extraURLIdentities: Set<String> = []) {
+    /// A directory over `grants` and `users`, counting its grant-set reads in `work`.
+    package init(grants: AgentAccessGrants, users: any GrantedAccountUsers, extraURLIdentities: Set<String> = [], work: AccessWork = AccessWork()) {
         self.grants = grants
         self.users = users
         self.extraURLIdentities = extraURLIdentities
+        self.work = work
     }
 
     /// The standing of the client `principal` measures.
@@ -54,6 +57,7 @@ package struct RegistryGrantDirectory: GrantDirectory {
             return .unidentifiable
         }
         let key = client.key
+        work.grantSetRead()
         guard case .verified(let set) = await grants.current(), let record = set.clients[key] else {
             return .notApproved(key)
         }

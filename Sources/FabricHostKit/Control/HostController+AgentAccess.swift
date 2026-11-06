@@ -6,6 +6,7 @@ internal import FabricPlatform
 internal import FabricRuntime
 internal import FabricStore
 internal import FabricWork
+internal import Foundation
 
 /// The agent-access control lines of agent access 17.3 that W12.7e owns, the app's side of Settings > Agents (4.3, 4.4,
 /// 11): each calls the writer the sheets call (PN 4.4's rule), `AccessGrantWriter` over the app's registry module with
@@ -25,6 +26,7 @@ internal import FabricWork
 /// | `answerAgentStep` | `step` (hex), `account`, `allow` | Allow or Don't Allow on a step's sheet, recorded with its MAC through `AccessGrantWriter.record` |
 /// | `editAgentRequest` | `client`, `name` | rewrites a request row's display name in `agent.sqlite` and keeps its MACs, as a file-level change would (AA-S4) |
 /// | `deleteGrantAnchor` | | deletes the anchor item, as another process would |
+/// | `reviewAgentClient`, `answerParkedIntent`, `answerUIA`, `answerNeedsUser`, `writeAccountData`, `swapStepBodies` | see `HostController+AgentAccessAnswers` | |
 /// | `writeGrantAnchor` | `value` (hex) | replaces the anchor item's bytes, as another process would |
 ///
 /// `client` names a client by its key's hex or by its measured display name. `options` is
@@ -45,7 +47,7 @@ extension HostController {
         case "editAgentRequest": return try await editAgentRequest(arguments)
         case "deleteGrantAnchor": return try deleteGrantAnchor()
         case "writeGrantAnchor": return try writeGrantAnchor(arguments)
-        default: return nil
+        default: return try await agentAccessAnswerLine(command, arguments)
         }
     }
 
@@ -243,8 +245,8 @@ extension HostController {
         }
     }
 
-    /// The agent-access probes that need no account (17.3): `agentRequests`, `agentActivity` and `accessDemand`; `nil`
-    /// for any other probe.
+    /// The agent-access probes that need no account (17.3): `agentRequests`, `agentActivity`, `accessDemand`, `accessWork`
+    /// and `bridgeTransfers`; `nil` for any other probe.
     func agentAccessProbe(_ probe: HostProbe) async throws(ControlFailure) -> JSONValue? {
         switch probe {
         case .agentRequests:
@@ -257,11 +259,37 @@ extension HostController {
             }
         case .accessDemand:
             return ["accounts": .array(demand.current.map(\.rawValue).sorted().map { .string($0) })]
+        case .accessWork:
+            return try await accessWork()
+        case .bridgeTransfers:
+            guard let records = serving.transfers else {
+                throw .hostFailure("agent access is not serving in this host")
+            }
+            return HostProbes.bridgeTransfers(records)
         case .position, .ownership, .timeline, .intents, .outgoing, .imported, .megolmSessions, .keyShares, .room, .bootstrapPlan, .deviceBootstrap,
             .events, .retiredSalvage, .pins, .heldRefusals, .verificationFlows, .secretRequests, .ownSecrets, .devices, .guest, .storage, .agentOperations,
             .arrivalJournal, .parkedAgentWork, .servingPlan:
             return nil
         }
+    }
+
+    /// `accessWork`: each registered account store's statements and rows, and the server's catalog and grant-set reads,
+    /// since the probe's last read.
+    private func accessWork() async throws(ControlFailure) -> JSONValue {
+        let rows: [RegisteredAccount]
+        do throws(RegistryFailure) {
+            rows = try await environment.registry.accounts()
+        } catch {
+            throw .hostFailure("the registry could not be read: \(error)")
+        }
+        var stores: [AccountKey: URL] = [:]
+        for row in rows {
+            stores[row.key] = StoreLocation(root: environment.paths, account: row.key).paths.store
+        }
+        guard let work = serving.accessWork(stores: stores) else {
+            throw .hostFailure("agent access is not serving in this host")
+        }
+        return HostProbes.accessWork(work)
     }
 
     /// `agentRequests`: every request row as the app lists it under the registered accounts' keys.
@@ -279,7 +307,7 @@ extension HostController {
     // MARK: - The app's reads and writer
 
     /// The app's grant writer over this root's registry module and the test Keychain's anchor item.
-    private func grantWriter() async throws(ControlFailure) -> AccessGrantWriter {
+    func grantWriter() async throws(ControlFailure) -> AccessGrantWriter {
         guard case .app = environment.options.role else {
             throw .hostFailure("only the app writes agent access grants")
         }
@@ -289,7 +317,7 @@ extension HostController {
     }
 
     /// The registry's `agent_access` module.
-    private func accessRegistry() async throws(ControlFailure) -> AgentAccessRegistry {
+    func accessRegistry() async throws(ControlFailure) -> AgentAccessRegistry {
         do {
             return try await AgentAccessRegistry.open(environment.paths, profile: environment.runtime.role.connectionProfile)
         } catch {
@@ -316,7 +344,7 @@ extension HostController {
     }
 
     /// The client the registry holds under `name`.
-    private func clientRecord(named name: String) async throws(ControlFailure) -> AccessClientRecord {
+    func clientRecord(named name: String) async throws(ControlFailure) -> AccessClientRecord {
         let registry = try await accessRegistry()
         let snapshot: AccessRegistrySnapshot
         do throws(StoreFailure) {
@@ -331,7 +359,7 @@ extension HostController {
     }
 
     /// The client's verified grant bodies by account, as the sheets read them.
-    private func currentGrants(of client: ClientKey) async throws(ControlFailure) -> [AccountKey: GrantBody] {
+    func currentGrants(of client: ClientKey) async throws(ControlFailure) -> [AccountKey: GrantBody] {
         let grants = AgentAccessGrants(
             registry: try await accessRegistry(), anchor: KeychainGrantAnchor(backend: environment.keychain, item: environment.namespace.grantAnchorItem),
             sealing: CustodianSealing(custodian: environment.custodian), rooms: ProcessGrantRoomVisibility(access: access))
@@ -346,7 +374,7 @@ extension HostController {
     }
 
     /// Writes `grants` as `client`'s whole grant set.
-    private func write(_ grants: [AccountKey: GrantBody], of client: AccessClientRecord, line: String) async throws(ControlFailure) {
+    func write(_ grants: [AccountKey: GrantBody], of client: AccessClientRecord, line: String) async throws(ControlFailure) {
         let writer = try await grantWriter()
         do {
             try await writer.setGrants(of: client, grants: grants)
@@ -356,7 +384,7 @@ extension HostController {
     }
 
     /// The registered accounts, each with its sealing key published by a custody check.
-    private func registeredAccounts() async throws(ControlFailure) -> [AccountKey] {
+    func registeredAccounts() async throws(ControlFailure) -> [AccountKey] {
         let rows: [RegisteredAccount]
         do throws(RegistryFailure) {
             rows = try await environment.registry.accounts()
@@ -379,9 +407,12 @@ extension HostController {
 
     /// A grant body at `scope`: the consented classes are the ones `scope` admits (the sheet's sentence, 4.5).
     private static func body(scope: AccessScope, options: GrantOptions, grantedAt: ServerInstant?) -> GrantBody {
-        GrantBody(
-            scope: scope, options: options, consentedClasses: Set(ActionClass.allCases.filter { ScopeAdmission.admission(of: $0, at: scope) != .refused }),
-            grantedAt: grantedAt)
+        GrantBody(scope: scope, options: options, consentedClasses: admitted(by: scope), grantedAt: grantedAt)
+    }
+
+    /// The classes `scope` admits, with or without a Fabric-side step: what the sheet's sentence names (4.5).
+    static func admitted(by scope: AccessScope) -> Set<ActionClass> {
+        Set(ActionClass.allCases.filter { ScopeAdmission.admission(of: $0, at: scope) != .refused })
     }
 
     /// Whether `name` is `identity`'s key hex or display name.
