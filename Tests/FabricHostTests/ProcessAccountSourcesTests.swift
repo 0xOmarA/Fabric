@@ -18,8 +18,9 @@ import Testing
 /// The production facts and reads of agent access (agent access 4.10, 6.0; CR-W12-109) over a composed host's account
 /// store, filled by one scripted `/sync`: `ProcessAccountSources`' one resolver (aliases resolved by the account's
 /// homeserver through its request sender, a room the grant hides answering `conversation_not_found` exactly like an
-/// unknown one, room-scoped reads built from the `VisibleRoom` it returns), `ProcessGrantRoomVisibility` over the same
-/// reading, and `RegistryGrantDirectory.grant`'s mapping of a grant's options to the room filter.
+/// unknown one, room-scoped reads built from the `VisibleRoom` it returns, a media handle's event resolved again at
+/// every read), `ProcessGrantRoomVisibility` over the same reading, and `RegistryGrantDirectory.grant`'s mapping of a
+/// grant's options to the room filter.
 @Suite(.scratchDirectory)
 struct ProcessAccountSourcesTests {
     /// A joined room without encryption, room version 10.
@@ -160,6 +161,39 @@ struct ProcessAccountSourcesTests {
         #expect(grant.generation == 3)
     }
 
+    /// A media handle's event is resolved again at every read (4.6, 4.8, 4.10 "Mid-session"): an image in the plain room
+    /// reads its room, one in the encrypted room answers `event_not_found` under a grant without encrypted conversations
+    /// (as an event the store does not hold does) and its room under one with them; once the plain room turns
+    /// encryption on, the same event answers `event_not_found` under the first grant, with no new request.
+    @Test func mediaEventsRoomIsResolvedAgainAtEveryRead() async throws {
+        // Arrange
+        let world = try await SourcesWorld.start(named: "sources-media")
+        let unencrypted = try world.grant(rooms: .unencryptedOnly)
+        let every = try world.grant(rooms: .everyRoom)
+        let plainImage = try EventId("$image-plain")
+        let secretImage = try EventId("$image-secret")
+        let nowhere = try EventId("$nowhere")
+        try await world.sync(SourcesWorld.images)
+
+        // Act
+        let plainBefore = try await world.sources.visibleRoom(ofEvent: plainImage, under: unencrypted)
+        let secretHidden = await Self.failure { () async throws(ToolError) in _ = try await world.sources.visibleRoom(ofEvent: secretImage, under: unencrypted) }
+        let secretShown = try await world.sources.visibleRoom(ofEvent: secretImage, under: every)
+        let unknown = await Self.failure { () async throws(ToolError) in
+            _ = try await world.sources.visibleRoom(ofEvent: nowhere, under: every)
+        }
+        try await world.sync(SourcesWorld.plainTurnsEncryptionOn)
+        let plainAfter = await Self.failure { () async throws(ToolError) in _ = try await world.sources.visibleRoom(ofEvent: plainImage, under: unencrypted) }
+        await world.stop()
+
+        // Assert
+        #expect(plainBefore == VisibleRoom(resolvedByGrant: Self.plain))
+        #expect(secretHidden == .eventNotFound)
+        #expect(secretShown == VisibleRoom(resolvedByGrant: Self.secret))
+        #expect(unknown == .eventNotFound)
+        #expect(plainAfter == .eventNotFound)
+    }
+
     /// The tool error `body` throws, `nil` when it returns.
     private static func failure(_ body: () async throws(ToolError) -> Void) async -> ToolError? {
         do {
@@ -241,6 +275,51 @@ struct SourcesWorld {
         AccessGrant(
             client: Self.client, account: account, user: try UserId("@alice:fabric.test"), scope: .read, consentedClasses: [], generation: 1,
             rooms: rooms)
+    }
+
+    /// Answers the runtime's next `/sync` with `body` and waits until the host is quiescent again.
+    func sync(_ body: JSONValue) async throws {
+        let quiescence = try #require(host.environment.quiescence)
+        _ = await host.server.awaitRequest(.sync)
+        _ = host.server.answer(.sync, with: .ok(body))
+        try await quiescence.settle(untilExchanges: nil)
+    }
+
+    /// A `/sync` with an image of Bob's in each joined room: `$image-plain` and `$image-secret`.
+    static var images: JSONValue {
+        [
+            "next_batch": "s2",
+            "rooms": [
+                "join": [
+                    "!plain:fabric.test": ["timeline": ["events": [image("$image-plain")], "limited": false]],
+                    "!secret:fabric.test": ["timeline": ["events": [image("$image-secret")], "limited": false]],
+                ]
+            ],
+        ]
+    }
+
+    /// A `/sync` in which `!plain` turns encryption on (4.10 "Mid-session").
+    static var plainTurnsEncryptionOn: JSONValue {
+        [
+            "next_batch": "s3",
+            "rooms": [
+                "join": [
+                    "!plain:fabric.test": [
+                        "timeline": [
+                            "events": [state("m.room.encryption", "", ["algorithm": "m.megolm.v1.aes-sha2"], id: "$encryption-plain")], "limited": false,
+                        ]
+                    ]
+                ]
+            ],
+        ]
+    }
+
+    /// An image message of Bob's with the event ID `id`.
+    private static func image(_ id: String) -> JSONValue {
+        [
+            "type": "m.room.message", "sender": "@bob:fabric.test", "event_id": .string(id), "origin_server_ts": 1_793_005_260_000,
+            "content": ["msgtype": "m.image", "body": "photo.png", "url": "mxc://fabric.test/photo"],
+        ]
     }
 
     /// Quits the runtime and waits for its run and its tasks.

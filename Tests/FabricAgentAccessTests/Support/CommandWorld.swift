@@ -366,6 +366,11 @@ struct NoStoreReads: AccountReadSource {
     func visibleRoom(_ reference: ConversationRef, in memberships: Set<FabricAgentAccess.OwnMembership>, under grant: AccessGrant) async throws(ToolError) -> VisibleRoom {
         throw .conversationNotFound
     }
+
+    /// No event.
+    func visibleRoom(ofEvent event: EventId, under grant: AccessGrant) async throws(ToolError) -> VisibleRoom {
+        throw .eventNotFound
+    }
 }
 
 /// The demanded sets published, in order.

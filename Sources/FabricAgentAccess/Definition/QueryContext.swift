@@ -126,6 +126,14 @@ package struct AccountReads: Sendable, Hashable {
         try await source.visibleRoom(reference, in: memberships, under: grant)
     }
 
+    /// The media handle `handle` opened with `tokens`, and the room of its event resolved again under the grant now
+    /// (4.6, 4.8): a handle does not seal the room, so one issued before its room was hidden (encryption turned on,
+    /// "Include encrypted conversations" turned off) answers `event_not_found`, like an event the store does not hold.
+    package func media(_ handle: String, tokens: AccessTokens) async throws(ToolError) -> ResolvedMedia {
+        let reference = try MediaHandle.open(handle, tokens: tokens)
+        return ResolvedMedia(reference: reference, room: try await source.visibleRoom(ofEvent: reference.event, under: grant))
+    }
+
     /// Two reads are the same when their grants are.
     package static func == (lhs: AccountReads, rhs: AccountReads) -> Bool {
         lhs.grant == rhs.grant
@@ -144,6 +152,16 @@ package protocol AccountReadSource: Sendable {
     func scope(under grant: AccessGrant) async throws(ToolError) -> AccountReadScope
     /// The room `reference` names when `grant` shows it and the account's membership is one of `memberships`.
     func visibleRoom(_ reference: ConversationRef, in memberships: Set<OwnMembership>, under grant: AccessGrant) async throws(ToolError) -> VisibleRoom
+    /// The room of `event` when the store holds the event and `grant` shows its room; `event_not_found` otherwise.
+    func visibleRoom(ofEvent event: EventId, under grant: AccessGrant) async throws(ToolError) -> VisibleRoom
+}
+
+/// A media handle a read opened (agent access 4.8): what it seals and its event's room as the grant shows it now.
+package struct ResolvedMedia: Sendable, Hashable {
+    /// The event, file and encryption info the handle sealed.
+    package let reference: MediaReference
+    /// The event's room, resolved at this read.
+    package let room: VisibleRoom
 }
 
 /// This Mac's device preferences as a body reads them (agent access 5.4, 6.0): by typed key, and only for keys

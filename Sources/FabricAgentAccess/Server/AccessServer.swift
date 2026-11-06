@@ -208,8 +208,60 @@ package actor AccessServer: MCPHandler {
     /// is withdrawn, so a later Allow submits nothing, and each listening client whose listing changed is told (4.4
     /// step 6).
     package func accessChanged() async throws(ToolError) {
+        await events.accessChanged()
         await announceListingChanges()
+        await endHiddenSubscriptions()
         try await services.gateway.withdrawStepsAfterAccessChange()
+    }
+
+    /// The subscriptions a narrowing hid (4.6): each subscribed URI the client's grant showed at the last change and
+    /// now hides (its account no longer covered, its conversation hidden) gets one final `resources/updated` and then no
+    /// more; a read of it then answers like an unknown resource, since every read resolves its account and conversation
+    /// under the current grant. A URI the grant never showed (subscribed before approval, or another person's) keeps
+    /// waiting for a grant that covers it.
+    private func endHiddenSubscriptions() async {
+        let feeds = services.gateway.steps.elicitations.feeds
+        for feed in feeds.open {
+            guard case .only(let uris) = feed.interest.resources else {
+                continue
+            }
+            let standing = await grants.standing(of: feed.principal)
+            let shown = await shownURIs(uris, to: standing)
+            let earlier = feeds.replaceShown(shown, of: feed.id)
+            for uri in earlier.subtracting(shown) {
+                _ = feeds.endSubscription(uri, on: feed.id)
+            }
+        }
+    }
+
+    /// The URIs of `uris` that `standing` shows.
+    private func shownURIs(_ uris: [String], to standing: ClientStanding) async -> Set<String> {
+        var shown: Set<String> = []
+        for uri in uris where !(await hides(standing, uri: uri)) {
+            shown.insert(uri)
+        }
+        return shown
+    }
+
+    /// Whether `standing` hides resource `uri`: no approval, no grant on the account the URI names, or a conversation
+    /// the grant does not show. A URI of no template names nothing a grant could hide, and is left to answer unknown.
+    private func hides(_ standing: ClientStanding, uri: String) async -> Bool {
+        guard let matched = Self.match(uri, in: catalog.resources) else {
+            return false
+        }
+        guard case .approved(let client) = standing else {
+            return true
+        }
+        guard let user = matched.values["account"] else {
+            return false
+        }
+        guard let grant = client.grants.first(where: { $0.user.rawValue == user }) else {
+            return true
+        }
+        guard let conversation = matched.values["conversation"], let room = try? RoomId(conversation) else {
+            return false
+        }
+        return !(await events.visible(room, to: client.key, on: grant.account))
     }
 
     /// The resource listing (9): only account-level resources, once or per granted account, each named only by the
@@ -333,6 +385,9 @@ package actor AccessServer: MCPHandler {
         let opened = feeds.open(on: peer.connection, principal: peer.principal, interest: interest)
         let standing = await grants.standing(of: peer.principal)
         _ = feeds.setListing(Self.listingKey(of: standing), of: opened.id)
+        if case .only(let uris) = interest.resources {
+            _ = feeds.replaceShown(await shownURIs(uris, to: standing), of: opened.id)
+        }
         if case .approved(let client) = standing {
             await events.startPushing(client.grants.map(\.account))
         }

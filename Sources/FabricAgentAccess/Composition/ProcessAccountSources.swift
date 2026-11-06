@@ -85,6 +85,35 @@ package struct ProcessAccountSources: AccountFactsSource, AccountReadSource {
         return VisibleRoom(resolvedByGrant: room)
     }
 
+    /// The room of `event`, resolved through the grant's resolver at every call (4.6, 4.8: a media handle's read); an
+    /// event the store does not hold and an event of a room the grant hides both answer `event_not_found`.
+    package func visibleRoom(ofEvent event: EventId, under grant: AccessGrant) async throws(ToolError) -> VisibleRoom {
+        let readers = try await readers(of: grant.account)
+        let room: RoomId?
+        do {
+            room = try await readers.read { snapshot throws(StoreFailure) -> RoomId? in
+                guard case .interned(let reference) = try snapshot.lookup(event), case .interned(let room) = try snapshot.identifier(of: reference.container)
+                else {
+                    return nil
+                }
+                return room
+            }.value
+        } catch {
+            throw ToolError(store: error)
+        }
+        guard let room else {
+            throw .eventNotFound
+        }
+        do {
+            return try await visibleRoom(.room(room), in: Set(OwnMembership.allCases), under: grant)
+        } catch {
+            if case .conversationNotFound = error {
+                throw .eventNotFound
+            }
+            throw error
+        }
+    }
+
     /// The account's readers; a store that cannot be read now is `account_unavailable(storage)`.
     private func readers(of account: AccountKey) async throws(ToolError) -> ReaderPool {
         switch await access.readers(for: account) {

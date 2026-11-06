@@ -39,10 +39,21 @@ package protocol IgnoredSenders: Sendable {
 package protocol EventVisibility: Sendable {
     /// Whether `room` on `account` is visible to `client`'s current grant.
     func roomVisible(_ room: RoomId, to client: ClientKey, on account: AccountKey) async -> Bool
+    /// Whether `client`'s current grant covers `account` at all (4.6: a revoked or unticked account is dropped from a
+    /// pending wait).
+    func covers(_ account: AccountKey, for client: ClientKey) async -> Bool
 }
 
 /// The verified grants answer the grant view.
-extension AgentAccessGrants: EventVisibility {}
+extension AgentAccessGrants: EventVisibility {
+    /// Whether a verified grant of `client` names `account`; agent access off or an unverified anchor covers nothing.
+    package func covers(_ account: AccountKey, for client: ClientKey) async -> Bool {
+        guard case .verified(let set) = await current() else {
+            return false
+        }
+        return set.grant(of: client, on: account) != nil
+    }
+}
 
 /// One `wait_for_events` call as the mechanism takes it (agent access 8.5): the tool resolves the accounts, the kinds
 /// and the applied timeout (W12.8's body); the hub does the rest.
@@ -84,6 +95,26 @@ package struct EventWaitResult: Sendable, Hashable {
     package let cursor: String
     /// How many events were lost because the cursor was older than the journal's oldest row.
     package let skippedEvents: Int64
+    /// Why the wait ended: it answered, or a narrowing left the client's grant no account of the wait (4.6), which the
+    /// tool answers `client_not_approved` through the call's step 2, the only place that knows the connection's measured
+    /// client and records its request.
+    package let end: EventWaitEnd
+
+    /// A result from its parts.
+    package init(events: [AccessEvent], cursor: String, skippedEvents: Int64, end: EventWaitEnd = .answered) {
+        self.events = events
+        self.cursor = cursor
+        self.skippedEvents = skippedEvents
+        self.end = end
+    }
+}
+
+/// How a wait ended (agent access 4.6, 8.5).
+package enum EventWaitEnd: Sendable, Hashable {
+    /// It answered with what it found, or at its timeout.
+    case answered
+    /// The client's grant no longer covers any account of the wait: no event is returned.
+    case noGrantLeft
 }
 
 /// What one push pass found for an account (agent access 8.6): each event's touched resources and whether it changed
@@ -167,6 +198,13 @@ package actor EventHub {
         changed.notify()
     }
 
+    /// Agent access changed (4.6, `agentAccessChanged`): every pending wait applies its client's current grant at once,
+    /// dropping the accounts and conversations it no longer covers from its filter, cursor and gathered events, and ends
+    /// when no account is left.
+    package func accessChanged() {
+        changed.notify()
+    }
+
     /// Whether `room` on `account` is visible to `client`'s current grant (the push routes' grant view).
     package func visible(_ room: RoomId, to client: ClientKey, on account: AccountKey) async -> Bool {
         await visibility.roomVisible(room, to: client, on: account)
@@ -177,8 +215,11 @@ package actor EventHub {
         pending.count
     }
 
-    /// Runs one wait (8.5).
-    package func wait(_ request: EventWaitRequest) async throws(ToolError) -> EventWaitResult {
+    /// Runs one wait (8.5). Before each read and before it answers, the wait applies its client's current grant (4.6):
+    /// an account the grant no longer covers leaves the filter and the cursor, gathered events of it or of a conversation
+    /// the grant now hides are dropped, and a wait with no account left ends as `noGrantLeft` with no events.
+    package func wait(_ original: EventWaitRequest) async throws(ToolError) -> EventWaitResult {
+        var request = original
         let ticket = try register(request)
         defer {
             pending[ticket] = nil
@@ -214,18 +255,30 @@ package actor EventHub {
         var found: [CollectedEvent] = []
         while true {
             let generation = changed.generation
+            guard let narrowed = await narrow(request, positions: positions, found: found) else {
+                return try EventWaitResult(events: [], cursor: EventCursor.seal(positions, tokens: tokens), skippedEvents: skipped, end: .noGrantLeft)
+            }
+            request = narrowed.request
+            positions = narrowed.positions
+            found = narrowed.found
             let pass = try await collect(request, expanded: expanded, from: positions, room: Self.maximumEvents &- found.count)
             positions = pass.positions
             found += pass.events
             if !found.isEmpty || clock.now >= deadline {
-                return try EventWaitResult(events: Self.folded(found), cursor: EventCursor.seal(positions, tokens: tokens), skippedEvents: skipped)
+                return try await answer(request, positions: positions, found: found, tokens: tokens, skipped: skipped)
             }
             switch await clock.wait(until: deadline, or: changed, since: generation) {
             case .cancelled:
-                return try EventWaitResult(events: Self.folded(found), cursor: EventCursor.seal(positions, tokens: tokens), skippedEvents: skipped)
+                return try await answer(request, positions: positions, found: found, tokens: tokens, skipped: skipped)
             case .deadline:
                 continue
             case .signalled:
+                guard let signalled = await narrow(request, positions: positions, found: found) else {
+                    return try EventWaitResult(events: [], cursor: EventCursor.seal(positions, tokens: tokens), skippedEvents: skipped, end: .noGrantLeft)
+                }
+                request = signalled.request
+                positions = signalled.positions
+                found = signalled.found
                 try? await clock.sleep(until: min(clock.now.advanced(by: Self.coalescing), deadline))
                 let next = try await collect(request, expanded: expanded, from: positions, room: Self.maximumEvents)
                 positions = next.positions
@@ -285,6 +338,39 @@ package actor EventHub {
     }
 
     // MARK: - Private
+
+    /// The answer of a wait: `found` folded under the client's current grant, or `noGrantLeft` when the grant covers
+    /// none of its accounts any more.
+    private func answer(
+        _ request: EventWaitRequest, positions: [AccountKey: EventPosition], found: [CollectedEvent], tokens: [AccountKey: AccessTokens], skipped: Int64
+    ) async throws(ToolError) -> EventWaitResult {
+        guard let narrowed = await narrow(request, positions: positions, found: found) else {
+            return try EventWaitResult(events: [], cursor: EventCursor.seal(positions, tokens: tokens), skippedEvents: skipped, end: .noGrantLeft)
+        }
+        return try EventWaitResult(
+            events: Self.folded(narrowed.found), cursor: EventCursor.seal(narrowed.positions, tokens: tokens), skippedEvents: skipped)
+    }
+
+    /// `request` under its client's current grant (4.6): the accounts the grant still covers, their positions, and the
+    /// gathered events of those accounts whose conversation the grant still shows; `nil` when no account is left.
+    private func narrow(_ request: EventWaitRequest, positions: [AccountKey: EventPosition], found: [CollectedEvent]) async -> NarrowedWait? {
+        var covered: [AccessGrant] = []
+        for grant in request.accounts where await visibility.covers(grant.account, for: request.client) {
+            covered.append(grant)
+        }
+        guard !covered.isEmpty else {
+            return nil
+        }
+        let accounts = Set(covered.map(\.account))
+        var kept: [CollectedEvent] = []
+        for item in found where accounts.contains(item.event.accountKey) {
+            if let room = item.event.conversation, !(await visibility.roomVisible(room, to: request.client, on: item.event.accountKey)) {
+                continue
+            }
+            kept.append(item)
+        }
+        return NarrowedWait(request: request.covering(covered), positions: positions.filter { accounts.contains($0.key) }, found: kept)
+    }
 
     /// Registers a wait within its bounds, or answers `too_many_waits`.
     private func register(_ request: EventWaitRequest) throws(ToolError) -> Int {
@@ -408,6 +494,24 @@ package actor EventHub {
         }
         derived[arrival.account] = table
         return result
+    }
+}
+
+/// A wait under its client's current grant.
+private struct NarrowedWait: Sendable {
+    /// The request with only the covered accounts.
+    let request: EventWaitRequest
+    /// Their positions.
+    let positions: [AccountKey: EventPosition]
+    /// The gathered events still shown.
+    let found: [CollectedEvent]
+}
+
+extension EventWaitRequest {
+    /// This request over `accounts` only.
+    fileprivate func covering(_ accounts: [AccessGrant]) -> EventWaitRequest {
+        EventWaitRequest(
+            client: client, connection: connection, accounts: accounts, kinds: kinds, includeMyOwn: includeMyOwn, after: after, timeout: timeout)
     }
 }
 
