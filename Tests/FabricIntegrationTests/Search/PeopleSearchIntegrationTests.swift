@@ -21,7 +21,7 @@ struct PeopleSearchIntegrationTests {
     /// server failure, after exactly one `POST /user_directory/search` the server answered. The directory is the shared
     /// server's, so both display names start with the tenant's own name for "Pat" and the query asks for it: no other
     /// test's user can match.
-    @Test(.timeLimit(.minutes(3)))
+    @Test
     func localMemberAndDirectoryOnlyUserAreMergedAndLabelled() async throws {
         try await RuntimeScenario.with { scenario in
             // Arrange
@@ -43,8 +43,8 @@ struct PeopleSearchIntegrationTests {
             let searches = AccountSearches(
                 account: key, user: device.user.userID, readers: owner.readers, sender: scenario.environment.network.sender,
                 damage: AccountSearchDamage(account: key, coordinator: runtime.coordinator))
-            try await eventually("Bob is in the local people directory", timeout: .seconds(60), interval: .milliseconds(100)) {
-                try await searches.directory.people(matching: UserText("lindqvist"), limit: 5).contains { $0.user == bob.userID }
+            _ = try await scenario.untilCommitted("Bob to be in the local people directory", in: owner) { () async throws(StoreFailure) -> Bool? in
+                try await searches.directory.people(matching: UserText("lindqvist"), limit: 5).contains { $0.user == bob.userID } ? true : nil
             }
             let mark = try await scenario.proxy.log().count
 

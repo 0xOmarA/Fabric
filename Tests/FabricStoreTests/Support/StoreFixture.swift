@@ -2,6 +2,7 @@ import CryptoKit
 import FabricCore
 import FabricStore
 import FabricTestScratch
+import FabricTestTime
 import Foundation
 import Synchronization
 
@@ -62,10 +63,14 @@ struct StoreFixture {
             .value
     }
 
+    /// The instant every commit of `context` is stamped with: one never-advanced manual clock's continuous reading,
+    /// never the system clock (docs/TESTING.md rule 2), as `CommitInstants` stamps the notify fixtures' commits. A test
+    /// that orders commits by instant names later ones with `commitInstant.advanced(by:)`.
+    static let commitInstant = ManualTimeSource().continuous.continuousInstant
+
     /// A commit context for tests (no app attention).
     static var context: CommitContext {
-        let now = ContinuousClock.now
-        return CommitContext(attention: .none, now: now, receivedAt: now)
+        CommitContext(attention: .none, now: commitInstant, receivedAt: commitInstant)
     }
 
     /// A trace for tests.
