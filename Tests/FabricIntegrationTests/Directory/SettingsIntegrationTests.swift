@@ -28,10 +28,12 @@ struct SettingsIntegrationTests {
     /// Image packs, recent emoji, the invite setting, guest access and a server ACL written through tuwunel read
     /// back through Fabric's readers after sync: the pack a user enabled globally comes before the room's own pack,
     /// recent emoji are ordered by recency and by count, a blocked-invites setting reads as blocking, a room opened
-    /// to guests reads as `can_join`, and the ACL reads as its lists with the literal flag.
-    @Test(.timeLimit(.minutes(6)))
+    /// to guests reads as `can_join`, and the ACL reads as its lists with the literal flag. The guest-access command and
+    /// every edit succeed first; the store is then read at its commits until every setting has arrived, and the values
+    /// and orders are the test's to check.
+    @Test
     func settingsRoundTripThroughTuwunelSyncAndReaders() async throws {
-        try await EngineFixture.with { fixture in
+        try await EngineFixture.with(proxyClock: .virtual) { fixture in
             // Arrange
             let owner = try await AdminOwner.acquire(fixture, setup: SendSetup(fixture, temporary: try TestScratch.newFolder(named: "plain")))
             let home = try await fixture.createRoom(name: "Home")
@@ -46,12 +48,10 @@ struct SettingsIntegrationTests {
 
             // Act
             let outcome = try await owner.running { _ in
-                try await eventually("the store holds both rooms", timeout: .seconds(60)) {
-                    try await owner.read { snapshot throws(StoreFailure) in
-                        let one = try EngineProbes.ownMembership(of: home, snapshot)
-                        let two = try EngineProbes.ownMembership(of: party, snapshot)
-                        return one == 1 && two == 1
-                    }
+                _ = try await owner.untilCommitted("the store holds both rooms") { snapshot throws(StoreFailure) -> Bool? in
+                    let homeJoined = try EngineProbes.ownMembership(of: home, snapshot) == 1
+                    let partyJoined = try EngineProbes.ownMembership(of: party, snapshot) == 1
+                    return homeJoined && partyJoined ? true : nil
                 }
                 let creator = IntentCreator(kinds: owner.kinds)
                 try await owner.write { txn throws(StoreFailure) in
@@ -59,28 +59,35 @@ struct SettingsIntegrationTests {
                         _ = try RefreshRoomStateKind.enqueue(room, creator: creator, trace: TraceID.random(), in: &txn)
                     }
                 }
-                _ = try await owner.settled(try await owner.submit(try RoomGuestAccess.canJoin.command(in: home), lane: .serial(.room(home))), "guest access", timeout: .seconds(60))
+                var settlements = [try await owner.settledOnCommits(try await owner.submit(try RoomGuestAccess.canJoin.command(in: home), lane: .serial(.room(home))))]
+                var edits: [IntentID] = []
                 for edit in [enable, block] + used {
-                    _ = try await owner.submit(EditSharedDocumentCommand(edit), lane: edit.lane)
+                    edits.append(try await owner.submit(EditSharedDocumentCommand(edit), lane: edit.lane))
                 }
-                try await eventually("every setting reads back from the synced store", timeout: .seconds(120)) {
-                    let settings = try await Self.read(owner, home)
-                    return settings.packs.packs.count == 2 && settings.guests == .known(.canJoin) && settings.invites == .blockAll
-                        && settings.emoji.recent == ["👍", "🎉"]
+                for edit in edits {
+                    settlements.append(try await owner.settledOnCommits(edit))
                 }
-                return try await Self.read(owner, home)
+                let settings = try await owner.untilCommitted("every setting has arrived in the synced store") { snapshot throws(StoreFailure) -> SettingsOutcome? in
+                    let settings = try Self.read(home, in: snapshot)
+                    let guestsKnown = if case .known = settings.guests { true } else { false }
+                    let invitesStored = try !snapshot.query(GlobalDocumentProbe.ofType, "m.invite_permission_config").isEmpty
+                    let arrived = settings.packs.packs.count == 2 && guestsKnown && invitesStored && settings.emoji.recent.count == 2
+                    return arrived ? settings : nil
+                }
+                return SettingsRoundTrip(settlements: settlements, settings: settings)
             }
             await owner.release()
 
             // Assert
-            #expect(outcome.packs.packs.map { [$0.id.room.rawValue, $0.id.stateKey] } == [[party.rawValue, "party"], [home.rawValue, "cats"]])
-            #expect(outcome.packs.packs.map(\.source) == [.enabledGlobally, .thisRoom])
-            #expect(outcome.packs.incompleteRooms.isEmpty)
-            #expect(outcome.guests == .known(.canJoin))
-            #expect(outcome.acl == .known(ServerACLDisplay(allow: ["*"], deny: ["bad.example.org"], allowsIPLiterals: false)))
-            #expect(outcome.invites == .blockAll)
-            #expect(outcome.emoji.recent == ["👍", "🎉"])
-            #expect(outcome.emoji.frequent == ["🎉", "👍"])
+            #expect(outcome.settlements == Array(repeating: .gone, count: 6))
+            #expect(outcome.settings.packs.packs.map { [$0.id.room.rawValue, $0.id.stateKey] } == [[party.rawValue, "party"], [home.rawValue, "cats"]])
+            #expect(outcome.settings.packs.packs.map(\.source) == [.enabledGlobally, .thisRoom])
+            #expect(outcome.settings.packs.incompleteRooms.isEmpty)
+            #expect(outcome.settings.guests == .known(.canJoin))
+            #expect(outcome.settings.acl == .known(ServerACLDisplay(allow: ["*"], deny: ["bad.example.org"], allowsIPLiterals: false)))
+            #expect(outcome.settings.invites == .blockAll)
+            #expect(outcome.settings.emoji.recent == ["👍", "🎉"])
+            #expect(outcome.settings.emoji.frequent == ["🎉", "👍"])
         }
     }
 
@@ -92,7 +99,7 @@ struct SettingsIntegrationTests {
     /// (`FailedIntentDismissal`) and that user lifts the block, the same command invites them. (FabricIntegrationTests cannot link
     /// FabricAppRole; `RoomFormsCompositionTests.inviteBlockedIsReportedNotInvited` drives the app's inviter over the
     /// failed intent this test shows tuwunel producing.)
-    @Test(.timeLimit(.minutes(4)))
+    @Test
     func invitePermissionBehavesAgainstTuwunel() async throws {
         try await EngineFixture.with { fixture in
             // Arrange
@@ -115,28 +122,26 @@ struct SettingsIntegrationTests {
 
             // Act
             let outcome = try await owner.running { _ in
-                let blocking = try await owner.settled(try await owner.submit(EditSharedDocumentCommand(block), lane: block.lane), "block invitations", timeout: .seconds(60))
+                let blocking = try await owner.settledOnCommits(try await owner.submit(EditSharedDocumentCommand(block), lane: block.lane))
                 let refused = await DirectoryScenario.failure { () async throws(NetworkFailure) in
                     _ = try await bobSender.send(
                         InviteUser(roomId: bobsRoom, request: InviteUserRequest(userId: alice)), scope: .account(key), options: SendOptions(trace: .random()))
                 }
-                let allowing = try await owner.settled(try await owner.submit(EditSharedDocumentCommand(allow), lane: allow.lane), "allow invitations", timeout: .seconds(60))
+                let allowing = try await owner.settledOnCommits(try await owner.submit(EditSharedDocumentCommand(allow), lane: allow.lane))
                 let accepted = await DirectoryScenario.failure { () async throws(NetworkFailure) in
                     _ = try await bobSender.send(
                         InviteUser(roomId: bobsRoom, request: InviteUserRequest(userId: alice)), scope: .account(key), options: SendOptions(trace: .random()))
                 }
                 _ = try await executor.expect(bobBlocks, as: bob)
                 let blockedIntent = try await owner.submit(invitingBob, lane: .serial(.room(alicesRoom)))
-                let blocked = try await owner.settled(blockedIntent, "Fabric's invitation of Bob while he blocks invitations", timeout: .seconds(60))
+                let blocked = try await owner.settledOnCommits(blockedIntent)
                 let blockedReason = try await owner.terminalReason(of: blockedIntent)
                 let control = IntentControl(kinds: owner.kinds)
                 try await owner.write { txn throws(StoreFailure) in
                     _ = try control.cancel(blockedIntent, in: &txn)
                 }
                 _ = try await executor.expect(bobAllows, as: bob)
-                let invited = try await owner.settled(
-                    try await owner.submit(invitingBob, lane: .serial(.room(alicesRoom))), "Fabric's invitation of Bob once he allows invitations",
-                    timeout: .seconds(90))
+                let invited = try await owner.settledOnCommits(try await owner.submit(invitingBob, lane: .serial(.room(alicesRoom))))
                 return InviteOutcome(
                     blocking: blocking, refused: refused, allowing: allowing, accepted: accepted, fabricBlocked: blocked, fabricBlockedReason: blockedReason,
                     fabricInvited: invited)
@@ -161,14 +166,21 @@ struct SettingsIntegrationTests {
     }
 
     /// Reads every setting from Alice's store.
-    private static func read(_ owner: AdminOwner, _ home: RoomId) async throws -> SettingsOutcome {
-        try await owner.read { snapshot throws(StoreFailure) in
-            SettingsOutcome(
-                packs: try ImagePacks.available(in: home, in: snapshot), guests: try RoomGuestAccess.read(of: home, in: snapshot),
-                acl: try ServerACLDisplay.read(of: home, in: snapshot), invites: try InvitePermissionSetting.read(in: snapshot),
-                emoji: try RecentEmojiOrder.read(in: snapshot))
-        }
+    private static func read(_ home: RoomId, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> SettingsOutcome {
+        SettingsOutcome(
+            packs: try ImagePacks.available(in: home, in: snapshot), guests: try RoomGuestAccess.read(of: home, in: snapshot),
+            acl: try ServerACLDisplay.read(of: home, in: snapshot), invites: try InvitePermissionSetting.read(in: snapshot),
+            emoji: try RecentEmojiOrder.read(in: snapshot))
     }
+}
+
+/// What the settings round trip saw.
+private struct SettingsRoundTrip: Sendable {
+    /// How the guest-access command and each shared-document edit settled, in submission order: a succeeded state
+    /// write or edit deletes its row in the transaction that records the success, so success reads as `gone`.
+    let settlements: [IntentSettlement]
+    /// What the readers showed once every setting had arrived.
+    let settings: SettingsOutcome
 }
 
 /// What the settings readers showed.
