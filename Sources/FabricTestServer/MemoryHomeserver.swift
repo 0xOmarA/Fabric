@@ -289,6 +289,15 @@ package final class MemoryHomeserver: Sendable {
         effects.perform()
     }
 
+    /// Closes every parked request of the crash world `scope`, as a server sees the connections of a process that died
+    /// close: each leaves the in-flight count at once (`peakInFlight(matching:)`), its long-poll timer ends, and its
+    /// reply is refused as the dead caller's. A `HostRig` calls it at the instant a member dies (`RigHost.sever()`), so a
+    /// dead member never holds a request open beside its successor's, as no killed process does (BB-A6).
+    package func closeConnections(of scope: CrashScope) {
+        let effects = state.withLock { $0.closeConnections(of: scope) }
+        effects.perform()
+    }
+
     // MARK: Internal
 
     /// Tells the stimulus observer, if any, that a stimulus is about to act.
@@ -726,6 +735,19 @@ private struct HomeserverState {
         close(entry.exchange, as: .withdrawn)
         var effects = ArrivalEffects(delivery: Delivery(reply: entry.reply, value: .refused(.cancelled)))
         effects.timers = entry.timer.map { [$0] } ?? []
+        return effects
+    }
+
+    /// Closes every parked request whose caller is `scope`.
+    mutating func closeConnections(of scope: CrashScope) -> ArrivalEffects {
+        var effects = ArrivalEffects()
+        let closing = parked.filter { $0.caller === scope }
+        parked.removeAll { $0.caller === scope }
+        for entry in closing {
+            close(entry.exchange, as: .callerDied)
+            effects.deliveries.append(Delivery(reply: entry.reply, value: .refused(.callerDead)))
+            effects.timers += entry.timer.map { [$0] } ?? []
+        }
         return effects
     }
 
