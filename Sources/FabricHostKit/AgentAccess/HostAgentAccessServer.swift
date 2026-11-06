@@ -1,0 +1,66 @@
+internal import FabricAccount
+internal import FabricAgentAccess
+internal import FabricCore
+internal import FabricJSON
+internal import FabricNotify
+internal import FabricPlatform
+internal import FabricRuntime
+internal import FabricStore
+internal import FabricWork
+internal import Foundation
+internal import os
+
+/// An agent-access host's server (agent access 17.3, W12.7e's part): `AgentAccess.compose` over the host's parts, as
+/// the agent composes it, with `HostAccessListener` on the loopback port in place of the XPC listener, the host's
+/// recording presenter for the notices, the test Keychain's grant anchor, and the demand going to the host's
+/// `ServingStanding` the way the agent's lifecycle feeds it. It writes `accessListening` once the port is bound, or
+/// `accessFailed` with the reason (a catalog failing 5.8 among them) while the rest of the host keeps running.
+enum HostAgentAccessServer {
+    /// Composes and serves until the calling task is cancelled.
+    static func run(port: UInt16, rates: RateLimitMode, environment: HostEnvironment, access: ProcessAccess, demand: HostDemand, output: HostOutput) async {
+        let listener: HostAccessListener
+        let parts: AgentAccessParts
+        do {
+            listener = try HostAccessListener(port: port)
+            let registry = try await AgentAccessRegistry.open(environment.paths, profile: environment.runtime.role.connectionProfile)
+            parts = AgentAccessParts(
+                catalog: AccessCatalog.productionEntries, listener: listener, accounts: access, accessRegistry: registry, agentStore: environment.agentStore,
+                grantAnchor: KeychainGrantAnchor(backend: environment.keychain, item: environment.namespace.grantAnchorItem),
+                notices: PresenterAgentAccessNotices(presenter: environment.runtime.presenter, renderer: environment.runtime.renderer) { account in
+                    await AccountPrivacy.level(of: account, in: access)
+                }, demand: HostDemandSink(demand: demand), signals: environment.signals, clock: environment.time.source,
+                activity: environment.runtime.activity, build: environment.options.build, kinds: try AgentAccessKinds.table(), rates: rates)
+        } catch {
+            output.event("accessFailed", ["reason": .string(String(describing: error))])
+            return
+        }
+        let service: AgentAccessService
+        do {
+            service = try AgentAccess.compose(parts)
+        } catch {
+            Log.agentAccess.fault("the agent-access catalog failed its checks; the server stays off")
+            output.event("accessFailed", ["reason": .string("catalog: \(error)")])
+            return
+        }
+        do {
+            try await listener.start()
+        } catch {
+            output.event("accessFailed", ["reason": "cannot listen on the access port"])
+            return
+        }
+        output.event("accessListening", ["port": .number(JSONNumber(Int64(port)))])
+        await service.run()
+    }
+}
+
+/// The demanded accounts go to the host's standing (agent access 2.4), as the agent's lifecycle hands them to
+/// `ServingStanding`.
+struct HostDemandSink: AccessDemandSink {
+    /// The host's demand.
+    let demand: HostDemand
+
+    /// Replaces the demanded set.
+    func publish(_ demanded: Set<AccountKey>) async {
+        demand.set(demanded)
+    }
+}

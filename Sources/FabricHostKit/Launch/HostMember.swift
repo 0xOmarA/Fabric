@@ -70,6 +70,8 @@ final class HostMember: Sendable {
     private let running = WakeSignal()
     /// An agent host was asked to stop, which starts its stop bound.
     private let stopRequested: WakeSignal
+    /// The demanded accounts its standing reads (`setAccessDemand`, or agent access's `AccessDemand`).
+    private let demand: HostDemand
 
     /// Composes the host of `options` on `platform`, its requests going out through the transport `wire` makes (the
     /// system's URL loading in a process, an in-process homeserver's transport in a test), takes the role's lock and
@@ -123,6 +125,7 @@ final class HostMember: Sendable {
         self.quitRequested = quitRequested
         self.stopRequested = stopRequested
         let demand = HostDemand()
+        self.demand = demand
         let standing = Self.standing(of: options, environment: environment, demand: demand, output: output)
         self.standing = standing
         let quit = Self.quitting(runtime: runtime, quitRequested: quitRequested, started: started)
@@ -256,6 +259,15 @@ final class HostMember: Sendable {
             if let relay {
                 group.addTask("host.activationRelay") {
                     await relay.run()
+                    return .helper
+                }
+            }
+            if case .on(let port, let rates) = options.agentAccess {
+                let environment = environment
+                let demand = demand
+                let output = output
+                group.addTask("host.agentAccess") {
+                    await HostAgentAccessServer.run(port: port, rates: rates, environment: environment, access: access, demand: demand, output: output)
                     return .helper
                 }
             }
