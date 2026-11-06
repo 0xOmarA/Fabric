@@ -1,34 +1,7 @@
 # Migration debt of lint L20 (measurement in gating tests; docs/TESTING.md section 3), seeded by run-17 L-RULES-MEASURE
 # from the findings on develop. One `path:symbol  # OWNER: why` per line; the owning package converts or deletes
 # the code and deletes the entry. `scripts/lint.sh --gate` refuses an entry develop does not have.
-Sources/FabricTestHarness/Process/OwnFootprintIsland.swift:ProcessFootprint  # P-BENCH-REPORT: footprint, heap or rusage reading
-Sources/FabricTestHarness/Process/OwnFootprintIsland.swift:ProcessFootprintFailure  # P-BENCH-REPORT: footprint, heap or rusage reading
-Sources/FabricTestHarness/Process/OwnFootprintIsland.swift:ProcessFootprintHighWater  # P-BENCH-REPORT: footprint, heap or rusage reading
-Sources/FabricTestHarness/Process/OwnFootprintIsland.swift:ProcessFootprintReading  # P-BENCH-REPORT: footprint, heap or rusage reading
-Sources/FabricTestHarness/Process/OwnFootprintIsland.swift:RUSAGE_INFO_V4  # P-BENCH-REPORT: footprint, heap or rusage reading
-Sources/FabricTestHarness/Process/OwnFootprintIsland.swift:proc_pid_rusage  # P-BENCH-REPORT: footprint, heap or rusage reading
-Sources/FabricTestHarness/Process/OwnFootprintIsland.swift:ri_lifetime_max_phys_footprint  # P-BENCH-REPORT: footprint, heap or rusage reading
-Sources/FabricTestHarness/Process/OwnFootprintIsland.swift:ri_phys_footprint  # P-BENCH-REPORT: footprint, heap or rusage reading
-Sources/FabricTestHarness/Process/OwnFootprintIsland.swift:rusage_info_t  # P-BENCH-REPORT: footprint, heap or rusage reading
-Sources/FabricTestHarness/Process/OwnFootprintIsland.swift:rusage_info_v4  # P-BENCH-REPORT: footprint, heap or rusage reading
 Tests/FabricAppRoleTests/Launch/AppLaunchBudgetTests.swift:AppLaunchBudgetTests  # P-LATENCY-UI: measurement suite name
-Tests/FabricHostTests/FootprintHighWaterTests.swift:FootprintHighWater  # P-BENCH-REPORT: footprint, heap or rusage reading
-Tests/FabricHostTests/FootprintHighWaterTests.swift:FootprintHighWaterTests  # P-STORE-COUNTS: measurement suite name
-Tests/FabricHostTests/FootprintHighWaterTests.swift:OwnFootprint  # P-BENCH-REPORT: footprint, heap or rusage reading
-Tests/FabricHostTests/FootprintHighWaterTests.swift:aKernelMaximumAPageBelowTheCurrentFootprintIsRaisedToIt  # P-BENCH-REPORT: footprint, heap or rusage reading
-Tests/FabricHostTests/FootprintHighWaterTests.swift:aKernelMaximumAboveTheCurrentFootprintIsAnsweredAsItIs  # P-BENCH-REPORT: footprint, heap or rusage reading
-Tests/FabricHostTests/FootprintHighWaterTests.swift:aLaterReadingKeepsAFootprintAnEarlierReadingSaw  # P-BENCH-REPORT: footprint, heap or rusage reading
-Tests/FabricHostTests/FootprintHighWaterTests.swift:readingTheProcessFootprintFoldsItIntoTheProcessMark  # P-BENCH-REPORT: footprint, heap or rusage reading
-Tests/FabricIntegrationTests/Harness/ProcessFootprintHighWaterTests.swift:ProcessFootprint  # I-HARNESS: footprint, heap or rusage reading
-Tests/FabricIntegrationTests/Harness/ProcessFootprintHighWaterTests.swift:ProcessFootprintHighWater  # I-HARNESS: footprint, heap or rusage reading
-Tests/FabricIntegrationTests/Harness/ProcessFootprintHighWaterTests.swift:ProcessFootprintHighWaterTests  # I-HARNESS: measurement suite name
-Tests/FabricIntegrationTests/Harness/ProcessFootprintHighWaterTests.swift:aKernelMaximumAPageBelowTheCurrentFootprintIsRaisedToIt  # I-HARNESS: footprint, heap or rusage reading
-Tests/FabricIntegrationTests/Harness/ProcessFootprintHighWaterTests.swift:aKernelMaximumAboveTheCurrentFootprintIsAnsweredAsItIs  # I-HARNESS: footprint, heap or rusage reading
-Tests/FabricIntegrationTests/Harness/ProcessFootprintHighWaterTests.swift:aLaterReadingKeepsAFootprintAnEarlierReadingSaw  # I-HARNESS: footprint, heap or rusage reading
-Tests/FabricIntegrationTests/Harness/ProcessFootprintHighWaterTests.swift:readingTheProcessFootprintFoldsItIntoTheProcessMark  # I-HARNESS: footprint, heap or rusage reading
-Tests/FabricIntegrationTests/Harness/ProcessFootprintTests.swift:FootprintPeakReport  # I-HARNESS: footprint, heap or rusage reading
-Tests/FabricIntegrationTests/Harness/ProcessFootprintTests.swift:ProcessFootprint  # I-HARNESS: footprint, heap or rusage reading
-Tests/FabricIntegrationTests/Harness/ProcessFootprintTests.swift:ProcessFootprintTests  # I-HARNESS: measurement suite name
 Tests/FabricIntegrationTests/Send/SendEchoBudgetTests.swift:SendEchoBudgetTests  # P-LATENCY-UI: measurement suite name
 Tests/FabricIntegrationTests/ViewModels/CatchUpPresentationBudgetTests.swift:CatchUpPresentationBudgetTests  # I-QUIRKS: measurement suite name
 Tests/FabricSystemTests/Backbone/HandoverBudgetTests.swift:HandoverBudgetTests  # P-LATENCY-UI: measurement suite name
@@ -38,5 +11,3 @@ Tests/FabricUITests/Timeline/TimelineBudgetTests.swift:TimelineBudgetTests  # P-
 Tests/Platform/AgentAccess/Probes/AccessProbePrograms.swift:Footprint  # P-BENCH-REPORT: footprint, heap or rusage reading
 Tests/Platform/AgentAccess/Probes/AccessProbePrograms.swift:peakFootprint  # P-BENCH-REPORT: footprint, heap or rusage reading
 Tests/Platform/AgentAccess/Probes/AgentAccessBridgeBudget.swift:peakFootprint  # P-BENCH-REPORT: footprint, heap or rusage reading
-Tests/Platform/FootprintChecks.swift:Footprint  # P-BENCH-REPORT: footprint, heap or rusage reading
-Tests/Platform/Support/Skeleton.swift:/usr/bin/footprint  # P-BENCH-REPORT: footprint, heap or rusage reading
