@@ -108,7 +108,7 @@ struct SendSteps {
         case .waiting(let wait, let recheck):
             try showPhase(.waiting(Self.prerequisite(of: wait)), of: record, in: &txn)
             let since = try PendingCommit.read(in: txn)
-            context.shareWatches.open(for: payload.transaction, on: context.feed)
+            try context.shareWatches.open(for: payload.transaction, intent: record.intent, since: since, on: context.feed, in: txn)
             return .next(.prepareShares, payload.at(.sharing(since: since, recheck: recheck)))
         case .blocked:
             try OutgoingRows.setPhase(.blocked(.trustPolicy), of: record, in: &txn)
