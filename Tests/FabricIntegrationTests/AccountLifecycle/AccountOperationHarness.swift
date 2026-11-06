@@ -5,13 +5,19 @@ import FabricJSON
 import FabricNet
 import FabricProtocol
 import FabricStore
+import FabricTestDoubles
 import FabricTestHarness
+import FabricTestStore
+import FabricTestTime
 import FabricWork
 import Foundation
 
 /// tuwunel behind the fault proxy and one Fabric owner of alice's account with the account-management kinds and
 /// commands registered (EI 1.34, ES 3.x): commands go through the inbox and the importer, intents through the
 /// engine, and every request through the coordinator, wrapped in a `HoldingSender` that records the bodies.
+///
+/// One test clock (`time`) drives both coordinators, the engine, the importer and the store's commit instants, so no
+/// deadline or backoff passes unless a test moves it, and the engine's run is tracked work whose idleness ends a wait.
 struct AccountOperationHarness: Sendable {
     /// The server.
     let server: ScenarioServer
@@ -32,6 +38,8 @@ struct AccountOperationHarness: Sendable {
     let submitter: InboxCommandSubmitter
     /// Imports them as the owner does.
     let importer: CommandImporter
+    /// The clocks of the coordinators, the engine, the importer and the store.
+    let time: TestTimeSource
 
     /// Runs `body` against a server and an owner signed in as `owner`: a tenant of the shared server for a registered
     /// user, a server of the harness's own for the operator, whose one device every tenant of a shared server would
@@ -74,29 +82,33 @@ struct AccountOperationHarness: Sendable {
         return IntentID(receipt.id)
     }
 
-    /// Runs a fresh engine (a new owner) until `intent` is parked or gone, then stops it as a kill would. The store is
-    /// read now and again after each commit of the engine's writer, never on a clock or against a deadline
-    /// (docs/TESTING.md), so the commit that parks or ends the intent is the one that ends the wait.
+    /// Runs a fresh engine (a new owner) as tracked work of `time` until `intent` is parked or gone, then stops it as a
+    /// kill would. The store is read now and again after each commit of the engine's writer, never on a clock or against
+    /// a deadline (docs/TESTING.md), so the commit that parks or ends the intent is the one that ends the wait; the wait
+    /// fails at once (`CommitWaitFailure.idle`) when the engine's work went idle with the intent still running.
     @discardableResult
     func run(until intent: IntentID, settles: IntentSettling) async throws -> IntentStanding {
-        let engine = IntentEngine(writer: store.writer, readers: store.readers, feed: store.feed, kinds: kinds, conditions: AlwaysOnline(), time: .system, jitter: .none)
-        let task = Task { try await engine.run() }
-        defer { task.cancel() }
-        let standing = await CommitWait.until(feed: store.feed) { () async -> IntentStanding? in
-            guard let now = try? await self.standing(of: intent) else {
-                return nil
-            }
-            switch (settles, now) {
-            case (.parked, .parked), (.gone, .gone), (_, .failed): return now
-            case (.parked, .running), (.parked, .gone), (.gone, .running), (.gone, .parked): return nil
-            }
+        let engine = IntentEngine(
+            writer: store.writer, readers: store.readers, feed: store.feed, kinds: kinds, conditions: AlwaysOnline(), time: time.timeSource,
+            jitter: .none)
+        let standing: Result<IntentStanding, any Error>
+        do {
+            _ = try await engine.runUntilQuiescent()
+            standing = .success(
+                try await PendingWaits.shared.awaiting("the intent \(settles)") { () async throws(CommitWaitFailure<any Error>) -> IntentStanding in
+                    try await CommitWait.until(feed: store.feed, idle: time.activity) { () async throws -> IntentStanding? in
+                        let now = try await self.standing(of: intent)
+                        switch (settles, now) {
+                        case (.parked, .parked), (.gone, .gone), (_, .failed): return now
+                        case (.parked, .running), (.parked, .gone), (.gone, .running), (.gone, .parked): return nil
+                        }
+                    }
+                })
+        } catch {
+            standing = .failure(error)
         }
-        task.cancel()
-        _ = await task.result
-        guard let standing else {
-            throw HarnessFailure.malformed(what: "the intent \(settles)", reason: "the wait was cancelled or the feed ended first")
-        }
-        return standing
+        await engine.stop()
+        return try standing.get()
     }
 
     /// Where `intent` stands in the store.
@@ -129,13 +141,14 @@ struct AccountOperationHarness: Sendable {
     }
 
     /// The operations' context of another user signed in on tuwunel, through a coordinator of its own behind the
-    /// same proxy, whose stored server facts are `facts` (by default none, so they are read from tuwunel).
+    /// same proxy on the harness's clocks, whose stored server facts are `facts` (by default none, so they are read from
+    /// tuwunel).
     func context(of account: TestAccount, key: AccountKey, facts: any StoredServerFactsSource = UnrecordedServerFacts()) throws -> OperationContext {
         let homeserver = try HomeserverURL(validating: proxy.url.absoluteString)
         let coordinator = RequestCoordinator(
             configuration: CoordinatorConfiguration(
                 accounts: SingleAccount(account: key, homeserver: homeserver), credentials: StaticToken(token: AccessToken(account.accessToken)),
-                transport: URLSessionTransport(appVersion: "test"), time: .system, spill: .memoryOnly))
+                transport: URLSessionTransport(appVersion: "test"), time: time.timeSource, spill: .memoryOnly))
         return OperationContext(sender: coordinator, account: key, user: account.userID, homeserver: homeserver, facts: facts)
     }
 
@@ -176,12 +189,13 @@ struct AccountOperationHarness: Sendable {
     private static func make(server: ScenarioServer, proxy: FaultProxy, alice: TestAccount) async throws -> AccountOperationHarness {
         let account = try AccountKey("00aa11bb22cc33dd44ee55ff66778899")
         let homeserver = try HomeserverURL(validating: proxy.url.absoluteString)
+        let time = TestTimeSource()
         let coordinator = RequestCoordinator(
             configuration: CoordinatorConfiguration(
                 accounts: SingleAccount(account: account, homeserver: homeserver), credentials: StaticToken(token: AccessToken(alice.accessToken)),
-                transport: URLSessionTransport(appVersion: "test"), time: .system, spill: .memoryOnly))
+                transport: URLSessionTransport(appVersion: "test"), time: time.timeSource, spill: .memoryOnly))
         let sender = HoldingSender(upstream: coordinator)
-        let store = try await E2EEStore.create(account: account)
+        let store = try await E2EEStore.create(account: account, time: time.timeSource)
         let context = OperationContext(
             sender: sender, account: account, user: alice.userID, homeserver: homeserver, facts: UnrecordedServerFacts(),
             identity: .session(try FixedIdentityAccess(server: "https://example.org", token: "abc123_OpaqueString")))
@@ -203,7 +217,7 @@ struct AccountOperationHarness: Sendable {
         return AccountOperationHarness(
             server: server, proxy: proxy, alice: alice, sender: sender, store: store, kinds: kinds, context: context,
             submitter: InboxCommandSubmitter(inbox: inbox, account: account, role: .app, signals: CountingSignals(), localImports: ImportTrigger()),
-            importer: CommandImporter(inbox: inbox, writer: store.writer, handlers: handlers, time: .system))
+            importer: CommandImporter(inbox: inbox, writer: store.writer, handlers: handlers, time: time.timeSource), time: time)
     }
 }
 

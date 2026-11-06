@@ -197,6 +197,7 @@ extension ComposerTextView {
 
     /// The caret's rectangle in the view's coordinates, from TextKit 2's selection segments; `nil` before layout.
     package func caretRect() -> NSRect? {
+        statistics.layoutPasses &+= 1
         guard let layout = textLayoutManager, let content = textContentStorage,
             let location = content.location(content.documentRange.location, offsetBy: selectedRange().location),
             let range = NSTextRange(location: location, end: location)

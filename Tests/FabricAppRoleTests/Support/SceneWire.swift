@@ -201,3 +201,28 @@ final class RequestsAtMilestones: Sendable {
         counts.withLock { $0[kind] }
     }
 }
+
+/// The SQLite statements each milestone found run since the scene's launch began, by SQL text with their runs and
+/// steps, recorded as the milestone is (ES-B1, CR-W13-145): the statements a launch runs before its first frame are the
+/// census's `sqlite.runs` tally when `firstFrame` was recorded, whatever ran between that and the test's next look.
+final class StatementRunsAtMilestones: Sendable {
+    /// The runs by milestone kind, the first recording of each kind kept.
+    private let runs = Mutex<[String: [String: RunCount]]>([:])
+
+    /// Nothing recorded.
+    init() {}
+
+    /// Records `statements` for `kind` unless that kind was recorded already.
+    func record(_ kind: String, statements: [String: RunCount]) {
+        runs.withLock { runs in
+            if runs[kind] == nil {
+                runs[kind] = statements
+            }
+        }
+    }
+
+    /// The statements run when the first milestone of `kind` was recorded; absent before it.
+    func statements(at kind: String) -> [String: RunCount]? {
+        runs.withLock { $0[kind] }
+    }
+}
