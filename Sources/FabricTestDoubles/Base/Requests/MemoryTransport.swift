@@ -12,9 +12,12 @@ import Foundation
 /// Each request goes to the server of its URL's host, as the `ServerRequest` the server's other callers send: the
 /// percent-encoded path, the query, the body bytes and the bearer token. What the server gives back is reported to the
 /// coordinator's observer as a real exchange reports it, on the thread that answered (the test's, a route's, the
-/// server clock's timer): the head, the body bytes, one completion. A 2xx body of a download goes to the file its plan
-/// names, from its first byte; every other body stays in memory, so spill thresholds are FabricNet's own tests'
-/// subject. Cancelling the handle withdraws a parked request. A host with no server fails as a name that does not
+/// server clock's timer): the head, the body bytes, one completion. Built with `.direct` collection, a 2xx body of a
+/// download goes to the file its plan names, from its first byte, and every other body stays in memory. Built with
+/// `.urlLoading`, every answer goes through FabricNet's own response collection (`AnswerCollection`), in deliveries of
+/// at most 64 KiB, so a `/sync` body above the spill threshold spills to its account's file and the census meters of
+/// the composition the transport serves move as they move for URL loading (CR-W13-133); `HostRig` builds each member's
+/// transport so. Cancelling the handle withdraws a parked request. A host with no server fails as a name that does not
 /// resolve.
 ///
 /// ```swift
@@ -26,10 +29,13 @@ import Foundation
 package final class MemoryTransport: HTTPTransport {
     /// The servers by host name.
     private let servers: [String: MemoryHomeserver]
+    /// How answers reach the observer.
+    private let collection: MemoryCollection
 
-    /// A wire to `servers`, keyed by the host of the URLs that reach each.
-    package init(servers: [String: MemoryHomeserver]) {
+    /// A wire to `servers`, keyed by the host of the URLs that reach each, reporting answers as `collection` says.
+    package init(servers: [String: MemoryHomeserver], collection: MemoryCollection = .direct) {
         self.servers = servers
+        self.collection = collection
     }
 
     /// Hands the request to its host's server and reports the reply to `observer`; the handle withdraws it.
@@ -40,7 +46,14 @@ package final class MemoryTransport: HTTPTransport {
         }
         let ticket = server.issueTicket()
         let destination = request.destination
+        let collection = collection
+        let url = request.url
         server.receive(Self.serverRequest(request), ticket: ticket) { reply in
+            if case .answered(let response) = reply, case .urlLoading(let loading) = collection {
+                loading.report(
+                    status: response.status, headers: response.headers, body: response.body, url: url, destination: destination, to: observer)
+                return
+            }
             Self.report(reply, destination: destination, to: observer)
         }
         return MemoryExchangeHandle(withdraw: { server.withdraw(ticket) })
@@ -118,4 +131,13 @@ private struct MemoryExchangeHandle: TransportHandle {
     func cancel() {
         withdraw()
     }
+}
+
+/// How a `MemoryTransport` reports an answer to its observer.
+package enum MemoryCollection: Sendable {
+    /// Whole, from memory: the head, one delivery of the body and the completion; a 2xx download body is written to its
+    /// plan's file at once.
+    case direct
+    /// As URL loading collects it (`AnswerCollection`): bodies spill above the threshold and the census meters move.
+    case urlLoading(AnswerCollection)
 }
