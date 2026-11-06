@@ -68,6 +68,9 @@ package struct ApprovedClient: Sendable, Hashable {
     package let key: ClientKey
     /// Its grants, one per account, never empty.
     package let grants: [AccessGrant]
+    /// Its measured display name, escaped and capped (`SheetText.name`), as the notices of its steps and operations
+    /// name it (4.7); never the name it declares.
+    package let name: String
     /// Whether the measured client renders the elicitation it declares (`InteractionQuirks`, 7.4), which picks the
     /// interaction route and grants nothing.
     package let elicitation: ElicitationRendering
@@ -79,7 +82,7 @@ package struct ApprovedClient: Sendable, Hashable {
     /// directory reads `elicitation` from `InteractionQuirks.rendersElicitation(_:)` and `stepURLs` from
     /// `InteractionQuirks.opensCustomSchemeURL(_:adding:)` over the measured client; a client not so recorded gets no URL.
     package init?(
-        key: ClientKey, grants: [AccessGrant], elicitation: ElicitationRendering = .rendersWhatItDeclares,
+        key: ClientKey, grants: [AccessGrant], name: String, elicitation: ElicitationRendering = .rendersWhatItDeclares,
         stepURLs: StepURLRendering = .refusesCustomSchemes
     ) {
         guard !grants.isEmpty, grants.allSatisfy({ $0.client == key }) else {
@@ -87,6 +90,7 @@ package struct ApprovedClient: Sendable, Hashable {
         }
         self.key = key
         self.grants = grants
+        self.name = name
         self.elicitation = elicitation
         self.stepURLs = stepURLs
     }

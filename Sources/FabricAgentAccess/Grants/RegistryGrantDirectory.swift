@@ -70,7 +70,7 @@ package struct RegistryGrantDirectory: GrantDirectory {
             }
             guard
                 let approved = ApprovedClient(
-                    key: key, grants: held,
+                    key: key, grants: held, name: SheetText.name(record.identity.displayName),
                     elicitation: InteractionQuirks.rendersElicitation(client.code) ? .rendersWhatItDeclares : .ignoresElicitation,
                     stepURLs: InteractionQuirks.opensCustomSchemeURL(client.code, adding: extraURLIdentities) ? .opensCustomSchemes : .refusesCustomSchemes)
             else {

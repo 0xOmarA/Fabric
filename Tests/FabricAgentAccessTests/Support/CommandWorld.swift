@@ -453,6 +453,8 @@ struct CommandWorld {
     let requests = RecordingRequests()
     /// The activity rows step 16 records.
     let calls = RecordingCallActivity()
+    /// The step notices the gateway posted.
+    let notices = RecordedNotices()
     /// Step 2's unapproved half.
     let unapproved: UnapprovedCalls
 
@@ -476,7 +478,7 @@ struct CommandWorld {
         CommandGateway(
             operations: MemoryOperationsSource(accounts: [AccessWorld.aliceKey: alice, AccessWorld.aliceWorkKey: aliceWork, AccessWorld.bobKey: bob]),
             index: index, keys: FixedKeys(), limiter: limiter, time: time.timeSource, cancels: .production, steps: steps.services, quotas: quotas,
-            reads: NoStoreReads())
+            reads: NoStoreReads(), notices: notices)
     }
 
     /// A server over `catalog` with `standings` by principal name, the given facts (traced), and the world's services.

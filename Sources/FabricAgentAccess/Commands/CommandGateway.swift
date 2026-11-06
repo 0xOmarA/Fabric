@@ -1,6 +1,6 @@
 package import FabricCore
 internal import FabricJSON
-internal import FabricRuntime
+package import FabricRuntime
 internal import FabricStore
 package import FabricWork
 internal import os
@@ -45,12 +45,15 @@ package struct CommandGateway: Sendable {
     let quotas: any DailyQuotaLedger
     /// The accounts' reads, for the outcomes it rebuilds (5.3).
     let reads: any AccountReadSource
+    /// Where a newly stored step's `fab1.a.step` notice goes (2.7, 4.7), whatever background delivery says.
+    let notices: any AgentAccessNotices
 
     /// A gateway.
     package init(
         operations: any OperationsSource, index: any OperationIndex, keys: any AccessKeySource, limiter: AccessRateLimiter, time: TimeSource,
-        cancels: CancelValues, steps: StepServices, quotas: any DailyQuotaLedger, reads: any AccountReadSource
+        cancels: CancelValues, steps: StepServices, quotas: any DailyQuotaLedger, reads: any AccountReadSource, notices: any AgentAccessNotices
     ) {
+        self.notices = notices
         self.reads = reads
         self.quotas = quotas
         self.operations = operations
@@ -394,6 +397,8 @@ package struct CommandGateway: Sendable {
 struct CommandCall: Sendable {
     /// The calling client.
     let client: ClientKey
+    /// Its measured display name, which a step notice names (4.7).
+    let clientName: String
     /// The resolved account's grant.
     let grant: AccessGrant
     /// The tool.

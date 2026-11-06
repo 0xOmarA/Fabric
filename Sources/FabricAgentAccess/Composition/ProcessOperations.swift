@@ -57,11 +57,10 @@ package final class ProcessOperationsSource: OperationsSource, DemandOperationsS
     /// command queued behind a held lane, with delivery off and its call's window over, so keeps its account demanded
     /// until an episode imports it.
     package func statuses(of account: AccountKey) async throws(StoreFailure) -> [KindStatus] {
-        guard case .readers(let readers) = await access.readers(for: account) else {
+        guard case .readers = await access.readers(for: account) else {
             return []
         }
-        let kinds = kinds
-        let live = try await readers.read { snapshot throws(StoreFailure) in try kinds.agentOperations(in: snapshot) }.value
+        let live = try await liveOperations(of: account)
         let imported = Set(live.map(\.command))
         var queued: [KindStatus] = []
         try await Self.walk(try await inbox(of: account)) { row, envelope in
@@ -71,6 +70,16 @@ package final class ProcessOperationsSource: OperationsSource, DemandOperationsS
             return .next
         }
         return queued + live.map(\.status)
+    }
+
+    /// The live intents of `account`'s agent-origin operations with their registered statuses; none when the store
+    /// cannot be opened now.
+    func liveOperations(of account: AccountKey) async throws(StoreFailure) -> [AgentOperation] {
+        guard case .readers(let readers) = await access.readers(for: account) else {
+            return []
+        }
+        let kinds = kinds
+        return try await readers.read { snapshot throws(StoreFailure) in try kinds.agentOperations(in: snapshot) }.value
     }
 
     /// A wakeup at every commit of `account`'s store or inbox, from now on.

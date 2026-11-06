@@ -118,7 +118,7 @@ enum CallPipeline {
                 let identity: CallIdentity =
                     fileStep.map { CallIdentity.step($0.command) } ?? call.framework.clientRequestID.map(CallIdentity.request) ?? invocation.line
                 let commandCall = CommandCall(
-                    client: invocation.client.key, grant: grant, tool: Tool.name, classes: classes, rate: Tool.rate, digest: digest, identity: identity,
+                    client: invocation.client.key, clientName: invocation.client.name, grant: grant, tool: Tool.name, classes: classes, rate: Tool.rate, digest: digest, identity: identity,
                     followUp: FollowUp(wait: wait, progress: CallProgress(reporter: invocation.progress)))
                 switch plan {
                 case .alreadyDone(let outcome):
@@ -190,7 +190,8 @@ enum CallPipeline {
             return .taken(StagedFiles.none(), step: nil)
         }
         let intake = FileIntakeCall(
-            client: invocation.client.key, grant: grant, tool: Tool.name, actionClass: Tool.actionClass, room: call.context.gatedRoom,
+            client: invocation.client.key, clientName: invocation.client.name, grant: grant, tool: Tool.name, actionClass: Tool.actionClass,
+            room: call.context.gatedRoom,
             connection: invocation.connection, wait: wait)
         return try await FileIntakeStep.run(fields, call: intake, gateway: invocation.services.gateway, services: invocation.services.files)
     }

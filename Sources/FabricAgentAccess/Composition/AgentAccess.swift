@@ -28,7 +28,9 @@ package struct AgentAccessParts: Sendable {
     package let agentStore: AgentStatusStore
     /// The Keychain anchor of the current grant set (4.3), read only.
     package let grantAnchor: any GrantAnchorReading
-    /// Posts approval requests, Fabric-side steps, attention and send notices.
+    /// Posts the approval requests' notices (`AccessRecords`), each new Fabric-side step's (`CommandGateway`) and the
+    /// attention notice of each operation that waits for the user (`AttentionNotices`); the send notice is not built
+    /// yet (CR-W12-109).
     package let notices: any AgentAccessNotices
     /// Where the demanded accounts go: the serving lifecycle's `ServingStanding.apply(.demand(_:))` (2.4).
     package let demand: any AccessDemandSink
@@ -102,8 +104,9 @@ package enum AgentAccess {
             store: parts.agentStore, answers: grants, grants: grants, serverClock: clocks, elicitations: StepElicitations(feeds: feeds))
         let gateway = CommandGateway(
             operations: operations, index: parts.agentStore, keys: keys, limiter: limiter, time: time, cancels: .production, steps: steps,
-            quotas: quotas, reads: sources)
+            quotas: quotas, reads: sources, notices: parts.notices)
         let demand = AccessDemand(time: time, operations: operations, sink: parts.demand)
+        let attention = AttentionNotices(time: time, operations: operations, names: GrantClientNames(grants: grants), notices: parts.notices)
         let signal = ActivitySignal(signals: parts.signals, time: time)
         let requests = AgentStoreRequests(store: parts.agentStore) { await Self.keyrings(of: access, keys: keys) }
         let records = AccessRecords(
@@ -134,7 +137,7 @@ package enum AgentAccess {
             }, signal: signal)
         return AgentAccessService(
             parts: parts, catalog: catalog, server: server, grants: grants, bounds: ConnectionBounds(grants: directory), transfers: transfers, relays: relays,
-            demand: demand, requests: requests, approvals: approvals, signal: signal, keys: keys)
+            demand: demand, attention: attention, requests: requests, approvals: approvals, signal: signal, keys: keys)
     }
 
     /// The version `initialize` reports.
@@ -160,7 +163,8 @@ package enum AgentAccess {
 /// log is started for the registered accounts (11) and the pending control requests are applied; then the listener's
 /// connections are served, each account's change source relayed to the event hub and the operation follow-ups, and
 /// every `agentAccessChanged` re-reads the grants, records approval events, applies control requests, withdraws steps
-/// the new grants refuse, refollows the granted accounts' demand and tells listening clients their listing changed. An
+/// the new grants refuse, refollows the granted accounts' demand and attention notices and tells listening clients
+/// their listing changed. An
 /// `accountsChanged` re-signs the request rows for the accounts registered now.
 ///
 /// ```swift
@@ -186,6 +190,8 @@ package actor AgentAccessService {
     private let relays: AccountChangeRelays
     /// The demanded accounts.
     private let demand: AccessDemand
+    /// The attention notices of operations that wait for the user.
+    private let attention: AttentionNotices
     /// The request rows.
     private let requests: AgentStoreRequests
     /// The coalescer of the activity pane's `agentStatusChanged`.
@@ -196,7 +202,7 @@ package actor AgentAccessService {
     /// A service of its parts; only `AgentAccess.compose` builds one.
     fileprivate init(
         parts: AgentAccessParts, catalog: AccessCatalog, server: AccessServer, grants: AgentAccessGrants, bounds: ConnectionBounds,
-        transfers: BridgeTransferDirectory, relays: AccountChangeRelays, demand: AccessDemand, requests: AgentStoreRequests,
+        transfers: BridgeTransferDirectory, relays: AccountChangeRelays, demand: AccessDemand, attention: AttentionNotices, requests: AgentStoreRequests,
         approvals: ApprovalEventRecorder, signal: ActivitySignal, keys: ProcessAccessKeys
     ) {
         self.parts = parts
@@ -208,6 +214,7 @@ package actor AgentAccessService {
         self.bounds = bounds
         self.relays = relays
         self.demand = demand
+        self.attention = attention
         self.requests = requests
         self.signal = signal
         self.keys = keys
@@ -234,6 +241,7 @@ package actor AgentAccessService {
             group.cancelAll()
         }
         await demand.stop()
+        await attention.stop()
         await signal.stop()
     }
 
@@ -288,11 +296,14 @@ package actor AgentAccessService {
         } catch {
             Log.agentAccess.error("the steps could not be withdrawn after a change of access: \(String(describing: error), privacy: .public)")
         }
+        let granted: Set<AccountKey>
         if case .verified(let set) = reading {
-            await demand.follow(Set(set.grants.values.flatMap { $0.map(\.account) }))
+            granted = Set(set.grants.values.flatMap { $0.map(\.account) })
         } else {
-            await demand.follow([])
+            granted = []
         }
+        await demand.follow(granted)
+        await attention.follow(granted)
     }
 
     /// An account was added or removed (4.3, 11).
