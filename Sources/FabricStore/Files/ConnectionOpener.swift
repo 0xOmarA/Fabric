@@ -68,19 +68,23 @@ struct ConnectionOpener: Sendable {
     /// Where the connections it opens and their statements are counted (`sqlite.connections`, `sqlite.statements`;
     /// backbone 6.4).
     let census: ResourceCensus
+    /// What the statement caches of the connections it opens hold between them (`sqlite.statements.cached`,
+    /// `sqlite.statementTexts`; CR-W13-133): one count per opener, so a pool's readers count a text once.
+    let texts: CensusStatementTexts
 
     /// An opener of files of `kind` with `profile`'s sizes, counting in `census`.
     init(kind: StoreFileKind, profile: ConnectionProfile, census: ResourceCensus = .standalone()) {
         self.kind = kind
         self.profile = profile
         self.census = census
+        texts = CensusStatementTexts(census: census)
     }
 
     /// Opens `url` for `purpose`.
     func open(_ url: URL, as purpose: ConnectionPurpose, mode: SQLiteOpenMode) throws(StoreFailure) -> SQLiteConnection {
         let connection: SQLiteConnection
         do {
-            connection = try SQLiteConnection(path: url.path(percentEncoded: false), mode: mode, counting: census.sqliteCounting)
+            connection = try SQLiteConnection(path: url.path(percentEncoded: false), mode: mode, counting: census.sqliteCounting(texts: texts))
             _ = try connection.configure(.doubleQuotedStringsInDML, .off)
             _ = try connection.configure(.doubleQuotedStringsInDDL, .off)
             _ = try connection.configure(.defensive, .on)

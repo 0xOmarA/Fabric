@@ -43,6 +43,55 @@ enum HarnessBinding: Sendable {
     case unbound
     /// The binding row names the harness's user.
     case bound
+    /// The binding row names the harness's user and holds EI's crypto columns with the identity gate pending
+    /// (`GatedBindingFixtureModule`), so EI's `prepareShares` reads the row and waits for the gate.
+    case gatePending
+}
+
+/// FabricAccount's `identity_binding` row with the columns EI's `IdentityBindingStore` reads and writes besides the
+/// identity (`watermark`, `watermark_commit`, `boot_session`, `gate`, `gate_basis`), for a harness whose sends reach
+/// EI's share preparation (`SendHarness.make(binding: .gatePending)`). The row starts with the gate pending, as after
+/// a boot-session change, so `prepareShares` answers `waiting(.gateUnconfirmed)` until a test confirms it.
+enum GatedBindingFixtureModule: SchemaModule {
+    /// `account`, the owner of `identity_binding`.
+    static let id = SchemaModuleID("account")
+    /// Version 1.
+    static let currentVersion = SchemaVersion.first
+    /// Every build reads it.
+    static let minReaderBuild = BuildFloor.anyBuild
+    /// Every build writes it.
+    static let minWriterBuild = BuildFloor.anyBuild
+    /// The binding row's identity and crypto columns.
+    static let creation: [StaticString] = [
+        """
+        CREATE TABLE identity_binding (
+          id INTEGER PRIMARY KEY CHECK (id = 1), user_nid INTEGER NOT NULL, device_id TEXT NOT NULL,
+          watermark INTEGER NOT NULL, watermark_commit INTEGER, boot_session BLOB NOT NULL, gate INTEGER NOT NULL,
+          gate_basis INTEGER NOT NULL,
+          CHECK ((watermark = 0) = (watermark_commit IS NULL))
+        ) STRICT
+        """
+    ]
+    /// No steps.
+    static let steps: [MigrationStep] = []
+}
+
+/// Writes the gated fixture's binding row: the user, the harness's device, no watermark, a zero boot session, the gate
+/// pending (1) on the server-marker basis (1).
+enum GatedBindingFixtureStatement: StoreStatement {
+    /// The one row.
+    case insert
+
+    /// The user's integer.
+    typealias Bindings = UserNid
+
+    /// The SQL.
+    var sql: StaticString {
+        "INSERT INTO identity_binding (id, user_nid, device_id, watermark, watermark_commit, boot_session, gate, gate_basis) VALUES (1, ?, 'SENDDEVICE', 0, NULL, zeroblob(16), 1, 1)"
+    }
+
+    /// `account`.
+    var module: SchemaModuleID { GatedBindingFixtureModule.id }
 }
 
 /// Breaks the fixture's binding row as a damaged store would, for the reads that must call it corrupt.

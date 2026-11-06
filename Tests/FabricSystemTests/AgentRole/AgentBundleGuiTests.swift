@@ -11,18 +11,20 @@ import Testing
 
 /// The bundled agent role on the single production bundle, started by launchd (ES-S6 of ES 4.3; PN-P7, BB-A28, PN-S35,
 /// PN-S36, DC `agentRunsDataJobInChunksToItsEnd`): the shared executable's headless role owns no window and runs with policy
-/// `.prohibited`, creates no app-only state, refuses malformed role arguments, is replaced before a newer copy migrates,
-/// restarts on an update installed in place and runs a data job in chunks to its end. Every check is an exact fact; the
-/// figures of the same rows (footprint, dirty memory, restart time) are `AgentBundleGuiReportTests`' (docs/TESTING.md
-/// rules 3 and 4).
+/// `.prohibited`, holds no app-only state idle, after a catch-up and under traffic, refuses malformed role arguments, is
+/// replaced before a newer copy migrates, restarts on an update installed in place and runs a data job in chunks to its
+/// end. Every check is an exact fact (the class and thread censuses of `AppOnlyState` among them); the figures of the same
+/// rows (footprint, dirty memory, restart time) are `AgentBundleGuiReportTests`' (docs/TESTING.md rules 3 and 4; BB
+/// CR-W13-94, CR-W13-136).
 ///
 /// The `gui` suite runs them (`scripts/test.sh gui --opt-in`, the owner at the Mac); everywhere else they are skipped. The
 /// bundled agent runs on the system clocks, so the waits are `BundledAgentScenario`'s, on the process launchd started.
 @Suite(.scratchDirectory, .serialized, .enabled(if: GuiSuite.isOptedIn))
 struct AgentBundleGuiTests {
-    /// ES-S6 and PN-P7's exact half (it replaces `headlessRoleFootprintStaysSmall`, whose footprint figures are
-    /// `AgentBundleGuiReportTests/headlessRoleFootprintReport`'s): owning the account and caught up, the bundled agent
-    /// owns no window and its activation policy is `.prohibited`.
+    /// ES-S6 and PN-P7's window and policy facts (it replaces `headlessRoleFootprintStaysSmall`, whose footprint figures
+    /// are `AgentBundleGuiReportTests/headlessRoleFootprintReport`'s): owning the account and caught up, the bundled agent
+    /// owns no window and its activation policy is `.prohibited`. PN-P7's censuses are
+    /// `headlessRoleHoldsNoAppOnlyStateIdleAndAfterACatchUp`.
     @Test func headlessRoleOwnsNoWindowAndRunsProhibited() async throws {
         // Arrange
         let expectedPolicy = NSApplication.ActivationPolicy.prohibited
@@ -37,6 +39,39 @@ struct AgentBundleGuiTests {
         // Assert
         #expect(observed.policy == expectedPolicy)
         #expect(observed.windows == 0)
+    }
+
+    /// PN-P7's censuses, with ES-S6's additions: idle, and again after a 10,000-event catch-up, the headless role's heap
+    /// holds no WebRTC, AVFoundation, AVKit, QuickLookUI, SwiftUI hosting, window or view object and no thread carries a
+    /// WebRTC, media or Core Animation render name (BB-A28's class and thread censuses, BB CR-W13-94). The bundle is
+    /// signed `--debuggable` so `heap` reads the agent's writable memory (CR-W12-88). Its footprint and the dirty memory
+    /// of the frameworks it maps but never uses are `AgentBundleGuiReportTests/headlessRoleFootprintReport`'s figures.
+    @Test func headlessRoleHoldsNoAppOnlyStateIdleAndAfterACatchUp() async throws {
+        // Arrange
+        let rooms = 10
+        let perRoom = 1_000
+
+        // Act
+        let observed = try await BundledAgentScenario.with(signing: .debuggable) { context in
+            try await context.waitUntilCaughtUp()
+            let idlePid = try await context.root.waitForPhase(.running, build: context.bundle.build)
+            let idle = AppOnlyCensus(objects: try AppOnlyState.heapObjects(of: idlePid), threads: try AppOnlyState.threadNames(of: idlePid))
+            context.job.stop()
+            let creator = try await context.scenario.instance.registerUser(prefix: "catchup")
+            let catchUp = try await CatchUpRooms.create(rooms, scenario: context.scenario, creator: creator, user: context.account.user)
+            try await CatchUpRooms.send(perRoom, to: catchUp, scenario: context.scenario, creator: creator)
+            try context.job.start()
+            let caughtUpPid = try await context.root.waitForPhase(.running, build: context.bundle.build)
+            try await context.waitUntilOwning()
+            try await context.waitUntilCaughtUp()
+            let afterCatchUp = AppOnlyCensus(
+                objects: try AppOnlyState.heapObjects(of: caughtUpPid), threads: try AppOnlyState.threadNames(of: caughtUpPid))
+            return HeadlessCensuses(idle: idle, afterCatchUp: afterCatchUp)
+        }
+
+        // Assert
+        #expect(observed.idle == AppOnlyCensus(objects: [], threads: []))
+        #expect(observed.afterCatchUp == AppOnlyCensus(objects: [], threads: []))
     }
 
     /// BB-A28 `agentRoleOfTheSharedBinaryCreatesNoAppOnlyState`, bundle variant: owning the account while a nio peer sends
@@ -224,6 +259,22 @@ struct HeadlessFacts: Sendable {
     let policy: NSApplication.ActivationPolicy?
     /// Windows the agent owns.
     let windows: Int
+}
+
+/// The app-only state found in an agent: heap objects and threads of UI, media and WebRTC (BB-A28's censuses).
+struct AppOnlyCensus: Sendable, Equatable {
+    /// App-only objects on the agent's heap, by class name.
+    let objects: [String]
+    /// App-only thread lines.
+    let threads: [String]
+}
+
+/// What PN-P7's census test observed.
+struct HeadlessCensuses: Sendable {
+    /// The censuses idle, owning the account.
+    let idle: AppOnlyCensus
+    /// The censuses after the 10,000-event catch-up.
+    let afterCatchUp: AppOnlyCensus
 }
 
 /// What BB-A28 observed.

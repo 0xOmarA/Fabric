@@ -15,7 +15,8 @@ import Testing
 
 /// `HostRig`'s own checks (docs/TESTING.md 2 "Processes"; BB CR-W13-97): its members exclude each other on their role
 /// locks as processes do, hand an account over with the next generation, release every lock at the instant they are
-/// abandoned and send every request to the in-process homeserver; its probe answers as the process table would.
+/// abandoned and send every request to the in-process homeserver; its probe answers as the process table would; on their
+/// manual clocks a backoff is the policy's exact delay.
 @Suite(.scratchDirectory)
 struct HostRigTests {
     /// While one member of a role runs, a second member of that role on the same root is refused its role lock
@@ -106,7 +107,9 @@ struct HostRigTests {
     /// with the point's injected failure and the dead member, left to run in its dead world until it settles, only ever
     /// says it observes, blocked by that refusal (its dropped lines; had the point proceeded, it would have held the
     /// lease and been blocked later, building its owner). The point fired once, in that member's world only, and once
-    /// its run is brought to its end the next member owns the account with the generation after the dead one's bump.
+    /// its run is brought to its end the next member owns the account with the generation after the dead one's bump. The
+    /// member is severed only once its `acquiring` line is written: the host's reporter writes ownership lines from its
+    /// own task, apart from the acquisition that reaches the point, so nothing else orders that line before the severance.
     @Test func memberAbandonedWhileParkedAtAPointNeverOwnsAndTheNextOneDoes() async throws {
         try await HostRig.with(named: "rig-paused-abandon") { rig in
             // Arrange
@@ -119,6 +122,7 @@ struct HostRigTests {
             parked.scope.arm(CrashScopeRule(name: "lease.afterBump", match: .every, action: .pause(pause)))
             try await parked.command("start")
             let boundary = await pause.arrival()
+            try await parked.waitForState("acquiring", of: account.key)
             let injected = ConstraintName(kind: .storeInvariant, detail: "injected failure at lease.afterBump")
             let refused = ObservingReason.blocked(.acquisition(.store(.constraint(injected))))
 
@@ -160,6 +164,41 @@ struct HostRigTests {
             #expect(counts.routed > 0)
             #expect(counts.routed == logged)
             #expect(counts.unrouted == 0)
+        }
+    }
+
+    /// A member backs a failed sync off by exactly the backoff policy's first delay, never a random share of it
+    /// (backbone 4.6; CR-W13-144): an agent whose apply of the response to its parked long poll fails after parsing (an
+    /// armed `sync.afterParse` `fail`, the halt a catch-up test injects) sends no `/sync` while the rig moves 1 ms short
+    /// of 2 s, and exactly one, from the failed request's `since`, as it moves the last millisecond. With a random factor
+    /// in (0, 1] the retry would go out at a random point of the 2 s, and a test stepping 50 ms past a halt would see the
+    /// response applied twice one time in forty.
+    @Test func memberRetriesAFailedSyncAfterExactlyThePolicysFirstDelay() async throws {
+        try await HostRig.with(named: "rig-sync-backoff") { rig in
+            // Arrange
+            IdleServer.answer(rig.server)
+            let agent = try await rig.launch(.agent)
+            let account = try await rig.signIn("alice", through: agent)
+            _ = try await agent.waitForOwning(account.key)
+            let bob = try InProcessPeer(connection: rig.server, account: try rig.model.registerUser("bob"))
+            try await rig.time.settle()
+            let parked = rig.server.exchanges(matching: .sync)
+            let parses = agent.scope.occurrences(of: "sync.afterParse")
+            agent.scope.arm(CrashScopeRule(name: "sync.afterParse", match: .every, action: .fail))
+            _ = try await bob.createRoom(inviting: [account.user.userId], encrypted: false)
+            try await rig.time.settle()
+            let failedApplies = agent.scope.occurrences(of: "sync.afterParse") - parses
+
+            // Act
+            try await rig.time.advance(by: .seconds(2) - .milliseconds(1))
+            let shortOfTheDelay = rig.server.exchanges(matching: .sync).dropFirst(parked.count)
+            try await rig.time.advance(by: .milliseconds(1))
+            let atTheDelay = rig.server.exchanges(matching: .sync).dropFirst(parked.count)
+
+            // Assert
+            #expect(failedApplies == 1)
+            #expect(shortOfTheDelay.isEmpty)
+            #expect(atTheDelay.map { $0.request.queryValue("since") } == [parked.last?.request.queryValue("since")])
         }
     }
 

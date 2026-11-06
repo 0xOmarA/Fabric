@@ -16,7 +16,7 @@ package import Foundation
 /// |-------------------|--------|
 /// | `FABRIC_DATA_ROOT=<folder>` | the data root and cache root of the run, so a suite never touches the owner's channel root |
 /// | `FABRIC_KEYCHAIN_RUN=<id>` | the Keychain namespace `app.fabric.test.<id>` (EI 4.2), so a suite's items never mix with the channel's |
-/// | `FABRIC_DATA_JOB=footprint` | every account registers the fixture data migration `SuiteFootprintMigration` (DC `agentRunsDataJobWithinFootprint`) |
+/// | `FABRIC_DATA_JOB=footprint` | every account registers the fixture data migration `SuiteFootprintMigration` (DC's gate `AgentBundleGuiTests/agentRunsDataJobInChunksToItsEnd` and its report figure `AgentBundleGuiReportTests/dataJobFootprintReport`) |
 ///
 /// None is role-like, so `LaunchRole.parse` never sees them as a role.
 ///
