@@ -14,6 +14,10 @@ internal import Synchronization
 /// People sign in with the password the corpus registered them with (`register(_:password:displayName:)`): `/login`
 /// adds a device to the model's account, as tuwunel's password login does, and answers its token.
 ///
+/// The room directory (rows 14 and 18) and link previews (row 6) are the corpus's own lists: `publish(_:)` lists a room
+/// in the directory and `preview(_:as:)` gives a URL its OpenGraph answer; a search or a URL the corpus did not list
+/// is answered as tuwunel answers it.
+///
 /// The routes keep their own state behind a lock taken after the server's (they run inside its critical section) and
 /// never call the server.
 package final class DesignRoutes: Sendable {
@@ -23,6 +27,13 @@ package final class DesignRoutes: Sendable {
     private let model: ServerModel
     /// The registered people.
     private let people = Mutex<[String: DesignPerson]>([:])
+    /// The user each issued token signs in as, by token text: the first devices `register` made and the devices logins
+    /// added, so a signed-in read the routes answer per account (the push rules) knows whose it is.
+    private let tokens = Mutex<[String: String]>([:])
+    /// The rooms listed in the directory, in listing order.
+    private let directory = Mutex<[DirectoryEntry]>([])
+    /// The OpenGraph answers, by URL.
+    private let previews = Mutex<[String: JSONValue]>([:])
 
     /// The routes for `serverName`, added to `server` before the model's own (so they answer first where both would).
     package init(server: MemoryHomeserver, model: ServerModel, serverName: String) {
@@ -38,7 +49,18 @@ package final class DesignRoutes: Sendable {
     package func register(_ localpart: String, password: String, displayName: String) throws(ServerModelError) -> ModelAccount {
         let account = try model.registerUser(localpart)
         people.withLock { $0[localpart] = DesignPerson(account: account, password: password, displayName: displayName) }
+        tokens.withLock { $0[account.accessToken.revealForAuthorizationHeader()] = account.userId.rawValue }
         return account
+    }
+
+    /// Lists `entry` in the room directory.
+    package func publish(_ entry: DirectoryEntry) {
+        directory.withLock { $0.append(entry) }
+    }
+
+    /// Answers a preview of `url` with `openGraph` (an object of `og:` members, as a server reads them from the page).
+    package func preview(_ url: String, as openGraph: JSONValue) {
+        previews.withLock { $0[url] = openGraph }
     }
 
     /// The display name `user` was registered with.
@@ -46,38 +68,83 @@ package final class DesignRoutes: Sendable {
         people.withLock { people in people.values.first { $0.account.userId == user }?.displayName }
     }
 
-    /// The `/versions` answer: the spec versions tuwunel lists and no unstable feature the corpus relies on.
+    /// The `/versions` answer: the spec versions tuwunel lists, up to v1.19, and none of the unstable features Fabric
+    /// reads (MSC3266's room summary is served at v1.15).
     package static let versions: JSONValue = [
         "versions": [
             "r0.0.1", "r0.1.0", "r0.2.0", "r0.3.0", "r0.4.0", "r0.5.0", "r0.6.0", "r0.6.1", "v1.1", "v1.2", "v1.3", "v1.4", "v1.5",
-            "v1.6", "v1.7", "v1.8", "v1.9", "v1.10", "v1.11", "v1.12",
+            "v1.6", "v1.7", "v1.8", "v1.9", "v1.10", "v1.11", "v1.12", "v1.13", "v1.14", "v1.15", "v1.16", "v1.17", "v1.18", "v1.19",
         ],
         "unstable_features": [:],
     ]
 
-    /// The login flows: the password and the token a guest upgrade or single sign-on hands back.
+    /// The login flows tuwunel lists: the password, the token (which a signed-out client may ask a signed-in session
+    /// for, `get_login_token`) and the application service login.
     package static let loginFlows: JSONValue = [
-        "flows": [["type": "m.login.password"], ["type": "m.login.token", "get_login_token": false]]
+        "flows": [["type": "m.login.password"], ["type": "m.login.token", "get_login_token": true], ["type": "m.login.application_service"]]
     ]
 
-    /// The capabilities: password changes and the room versions tuwunel offers, 10 by default.
+    /// The capabilities tuwunel answers: password and profile changes, login tokens, room versions 6 to 12 stable (3 to
+    /// 5 unstable) with 12 by default, and its two vendor flags, both off.
     package static let capabilities: JSONValue = [
         "capabilities": [
             "m.change_password": ["enabled": true],
             "m.set_displayname": ["enabled": true],
             "m.set_avatar_url": ["enabled": true],
             "m.3pid_changes": ["enabled": false],
+            "m.get_login_token": ["enabled": true],
+            "m.profile_fields": ["enabled": true],
+            "io.element.msc4452.preview_url": ["enabled": false],
+            "org.matrix.msc4267.forget_forced_upon_leave": ["enabled": false],
             "m.room_versions": [
-                "default": "10",
+                "default": "12",
                 "available": [
-                    "6": "stable", "7": "stable", "8": "stable", "9": "stable", "10": "stable", "11": "stable",
+                    "3": "unstable", "4": "unstable", "5": "unstable", "6": "stable", "7": "stable", "8": "stable", "9": "stable", "10": "stable",
+                    "11": "stable", "12": "stable",
                 ],
             ],
         ]
     ]
 
-    /// The media configuration: the upload limit.
-    package static let mediaConfig: JSONValue = ["m.upload.size": 20_971_520]
+    /// The media configuration: tuwunel's upload limit, 24 MiB.
+    package static let mediaConfig: JSONValue = ["m.upload.size": 25_165_824]
+
+    /// The server-default push rules tuwunel gives a new account (the spec's predefined rules with MSC3930's poll rules
+    /// and MSC3664's reply rule), with `{user}` where the rules name the account.
+    static let pushRuleTemplate = #"""
+        {"global": {
+          "override": [
+            {"actions": [], "default": true, "enabled": false, "rule_id": ".m.rule.master", "conditions": []},
+            {"actions": [], "default": true, "enabled": true, "rule_id": ".m.rule.suppress_notices", "conditions": [{"kind": "event_match", "key": "content.msgtype", "pattern": "m.notice"}]},
+            {"actions": ["notify", {"set_tweak": "sound", "value": "default"}], "default": true, "enabled": true, "rule_id": ".m.rule.invite_for_me", "conditions": [{"kind": "event_match", "key": "type", "pattern": "m.room.member"}, {"kind": "event_match", "key": "content.membership", "pattern": "invite"}, {"kind": "event_match", "key": "state_key", "pattern": "{user}"}]},
+            {"actions": [], "default": true, "enabled": true, "rule_id": ".m.rule.member_event", "conditions": [{"kind": "event_match", "key": "type", "pattern": "m.room.member"}]},
+            {"actions": ["notify", {"set_tweak": "highlight"}, {"set_tweak": "sound", "value": "default"}], "default": true, "enabled": true, "rule_id": ".im.nheko.msc3664.reply", "conditions": [{"kind": "im.nheko.msc3664.related_event_match", "rel_type": "m.in_reply_to", "key": "sender", "pattern": "{user}"}]},
+            {"actions": ["notify", {"set_tweak": "sound", "value": "default"}, {"set_tweak": "highlight"}], "default": true, "enabled": true, "rule_id": ".m.rule.is_user_mention", "conditions": [{"kind": "event_property_contains", "key": "content.m\\.mentions.user_ids", "value": "{user}"}]},
+            {"actions": ["notify", {"set_tweak": "highlight"}], "default": true, "enabled": true, "rule_id": ".m.rule.is_room_mention", "conditions": [{"kind": "event_property_is", "key": "content.m\\.mentions.room", "value": true}, {"kind": "sender_notification_permission", "key": "room"}]},
+            {"actions": ["notify", {"set_tweak": "highlight"}], "default": true, "enabled": true, "rule_id": ".m.rule.tombstone", "conditions": [{"kind": "event_match", "key": "type", "pattern": "m.room.tombstone"}, {"kind": "event_match", "key": "state_key", "pattern": ""}]},
+            {"actions": [], "default": true, "enabled": true, "rule_id": ".m.rule.reaction", "conditions": [{"kind": "event_match", "key": "type", "pattern": "m.reaction"}]},
+            {"actions": [], "default": true, "enabled": true, "rule_id": ".m.rule.room.server_acl", "conditions": [{"kind": "event_match", "key": "type", "pattern": "m.room.server_acl"}, {"kind": "event_match", "key": "state_key", "pattern": ""}]},
+            {"actions": [], "default": true, "enabled": true, "rule_id": ".m.rule.suppress_edits", "conditions": [{"kind": "event_property_is", "key": "content.m\\.relates_to.rel_type", "value": "m.replace"}]},
+            {"actions": [], "default": true, "enabled": true, "rule_id": ".org.matrix.msc3930.rule.poll_response", "conditions": [{"kind": "event_property_is", "key": "type", "value": "org.matrix.msc3381.poll.response"}]}
+          ],
+          "underride": [
+            {"actions": ["notify", {"set_tweak": "sound", "value": "ring"}], "default": true, "enabled": true, "rule_id": ".m.rule.call", "conditions": [{"kind": "event_match", "key": "type", "pattern": "m.call.invite"}]},
+            {"actions": ["notify", {"set_tweak": "sound", "value": "default"}], "default": true, "enabled": true, "rule_id": ".m.rule.encrypted_room_one_to_one", "conditions": [{"kind": "room_member_count", "is": "2"}, {"kind": "event_match", "key": "type", "pattern": "m.room.encrypted"}]},
+            {"actions": ["notify", {"set_tweak": "sound", "value": "default"}], "default": true, "enabled": true, "rule_id": ".m.rule.room_one_to_one", "conditions": [{"kind": "room_member_count", "is": "2"}, {"kind": "event_match", "key": "type", "pattern": "m.room.message"}]},
+            {"actions": ["notify"], "default": true, "enabled": true, "rule_id": ".m.rule.message", "conditions": [{"kind": "event_match", "key": "type", "pattern": "m.room.message"}]},
+            {"actions": ["notify"], "default": true, "enabled": true, "rule_id": ".m.rule.encrypted", "conditions": [{"kind": "event_match", "key": "type", "pattern": "m.room.encrypted"}]},
+            {"actions": ["notify", {"set_tweak": "sound", "value": "default"}], "default": true, "enabled": true, "rule_id": ".org.matrix.msc3930.rule.poll_start_one_to_one", "conditions": [{"kind": "room_member_count", "is": "2"}, {"kind": "event_property_is", "key": "type", "value": "org.matrix.msc3381.poll.start"}]},
+            {"actions": ["notify"], "default": true, "enabled": true, "rule_id": ".org.matrix.msc3930.rule.poll_start", "conditions": [{"kind": "event_property_is", "key": "type", "value": "org.matrix.msc3381.poll.start"}]},
+            {"actions": ["notify", {"set_tweak": "sound", "value": "default"}], "default": true, "enabled": true, "rule_id": ".org.matrix.msc3930.rule.poll_end_one_to_one", "conditions": [{"kind": "room_member_count", "is": "2"}, {"kind": "event_property_is", "key": "type", "value": "org.matrix.msc3381.poll.end"}]},
+            {"actions": ["notify"], "default": true, "enabled": true, "rule_id": ".org.matrix.msc3930.rule.poll_end", "conditions": [{"kind": "event_property_is", "key": "type", "value": "org.matrix.msc3381.poll.end"}]}
+          ]
+        }}
+        """#
+
+    /// The server-default push rules of `user`.
+    static func pushRules(of user: String) -> JSONValue {
+        (try? JSONDocument.parse(Array(pushRuleTemplate.replacing("{user}", with: user).utf8)).root.value()) ?? .null
+    }
 
     /// The routes, in the order the server asks them.
     private func routes() -> [MemoryRoute] {
@@ -128,14 +195,26 @@ package final class DesignRoutes: Sendable {
             MemoryRoute("design.filter", serving: RequestPattern(.post, pathPrefix: client + "v3/user/")) { request, _ in
                 request.path.hasSuffix("/filter") ? .answer(.response(.ok(["filter_id": "0"]))) : .pass
             },
-            MemoryRoute("design.pushRules", serving: RequestPattern(.get, pathPrefix: client + "v3/pushrules")) { _, _ in
-                .answer(.response(.ok(["global": ["override": [], "content": [], "room": [], "sender": [], "underride": []]])))
+            MemoryRoute("design.pushRules", serving: RequestPattern(.get, pathPrefix: client + "v3/pushrules")) { [self] request, _ in
+                guard case .bearer(let token) = request.caller, let user = tokens.withLock({ $0[token.revealForAuthorizationHeader()] }) else {
+                    return .answer(.response(.matrixError(status: 401, errcode: "M_UNKNOWN_TOKEN", message: "Unknown access token.")))
+                }
+                return .answer(.response(.ok(Self.pushRules(of: user))))
             },
             MemoryRoute("design.presence", serving: RequestPattern(.put, pathPrefix: client + "v3/presence/")) { _, _ in
                 .answer(.response(.ok([:])))
             },
             MemoryRoute("design.profile", serving: RequestPattern(.get, pathPrefix: client + "v3/profile/")) { [self] request, _ in
                 .answer(.response(profile(request)))
+            },
+            MemoryRoute("design.directory", serving: RequestPattern(.post, client + "v3/publicRooms")) { [self] request, _ in
+                .answer(.response(publicRooms(request)))
+            },
+            MemoryRoute("design.directoryRead", serving: RequestPattern(.get, client + "v3/publicRooms")) { [self] request, _ in
+                .answer(.response(publicRooms(request)))
+            },
+            MemoryRoute("design.preview", serving: RequestPattern(.get, client + "v1/media/preview_url")) { [self] request, _ in
+                .answer(.response(preview(request)))
             },
         ]
     }
@@ -158,6 +237,7 @@ package final class DesignRoutes: Sendable {
         } catch {
             return forbidden
         }
+        tokens.withLock { $0[device.accessToken.revealForAuthorizationHeader()] = device.userId.rawValue }
         return .ok([
             "user_id": .string(device.userId.rawValue), "access_token": .string(device.accessToken.revealForAuthorizationHeader()),
             "home_server": .string(serverName), "device_id": .string(device.deviceId.rawValue),
@@ -180,6 +260,84 @@ package final class DesignRoutes: Sendable {
         case 3 where segments[2] == "displayname": return .ok(["displayname": .string(name)])
         default: return .matrixError(status: 404, errcode: "M_NOT_FOUND", message: "Profile was not found.")
         }
+    }
+}
+
+extension DesignRoutes {
+    /// The directory's answer: the listed rooms whose name, topic or alias holds the search term (all of them without
+    /// one), in one page, with the estimate tuwunel gives.
+    fileprivate func publicRooms(_ request: ServerRequest) -> ServerResponse {
+        let parsed = ModelRequest(request)
+        let term: String? =
+            if case .value(let body) = parsed?.json { body["filter"]?["generic_search_term"]?.string?.lowercased() } else { nil }
+        let listed = directory.withLock { $0 }.filter { entry in
+            guard let term, !term.isEmpty else {
+                return true
+            }
+            return [entry.name, entry.topic, entry.alias].compactMap(\.self).contains { $0.lowercased().contains(term) }
+        }
+        return .ok(["chunk": .array(listed.map(\.json)), "total_room_count_estimate": .number(JSONNumber(listed.count))])
+    }
+
+    /// The preview's answer: the corpus's OpenGraph answer for the URL, or tuwunel's refusal of a URL it cannot fetch.
+    fileprivate func preview(_ request: ServerRequest) -> ServerResponse {
+        guard let url = request.queryValue("url"), let answer = previews.withLock({ $0[url] }) else {
+            return .matrixError(status: 403, errcode: "M_FORBIDDEN", message: "URL is not allowed to be previewed")
+        }
+        return .ok(answer)
+    }
+}
+
+/// A room the corpus lists in a world's directory (`publicRooms`), with the members a directory chunk carries.
+package struct DirectoryEntry: Sendable, Equatable {
+    /// The room.
+    package let room: RoomId
+    /// Its name.
+    package let name: String?
+    /// Its topic.
+    package let topic: String?
+    /// Its canonical alias.
+    package let alias: String?
+    /// Its joined members.
+    package let joinedMembers: Int
+    /// Its join rule (`public`, `knock`).
+    package let joinRule: String
+    /// Whether anyone may read it without joining.
+    package let worldReadable: Bool
+    /// Whether guests may join.
+    package let guestCanJoin: Bool
+
+    /// An entry from its parts.
+    package init(
+        room: RoomId, name: String?, topic: String?, alias: String?, joinedMembers: Int, joinRule: String, worldReadable: Bool, guestCanJoin: Bool
+    ) {
+        self.room = room
+        self.name = name
+        self.topic = topic
+        self.alias = alias
+        self.joinedMembers = joinedMembers
+        self.joinRule = joinRule
+        self.worldReadable = worldReadable
+        self.guestCanJoin = guestCanJoin
+    }
+
+    /// The chunk entry, as the spec's `PublishedRoomsChunk` has it.
+    var json: JSONValue {
+        var members: [JSONObject.Member] = [
+            .init(key: "room_id", value: .string(room.rawValue)), .init(key: "num_joined_members", value: .number(JSONNumber(joinedMembers))),
+            .init(key: "world_readable", value: .bool(worldReadable)), .init(key: "guest_can_join", value: .bool(guestCanJoin)),
+            .init(key: "join_rule", value: .string(joinRule)),
+        ]
+        if let name {
+            members.append(.init(key: "name", value: .string(name)))
+        }
+        if let topic {
+            members.append(.init(key: "topic", value: .string(topic)))
+        }
+        if let alias {
+            members.append(.init(key: "canonical_alias", value: .string(alias)))
+        }
+        return .object(JSONObject(members: members))
     }
 }
 

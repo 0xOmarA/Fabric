@@ -9,10 +9,15 @@ import Testing
 
 /// The design corpus's scripted routes (`DesignRoutes`, DESIGN.md 5.2, W14.17), checked once against tuwunel: each
 /// request a signing-in and signed-in Fabric sends that the corpus scripts beyond `ServerModel` goes to a ServerFarm
-/// tenant and to a design world, and both must answer with the same shape (status, error code and the answer's member
-/// names, a server's own reverse-domain members aside), so a scripted answer that drifts from the server's fails here
-/// and nowhere else. Each request is the one Fabric sends (the reset probe carries a placeholder new password). Facts
-/// never hold IDs, tokens or values, only shapes.
+/// tenant and to a design world, and both must answer with the same shape, so a scripted answer that drifts from the
+/// server's fails here and nowhere else. Each request is the one Fabric sends (the reset probe carries a placeholder
+/// new password; the directory and the preview ask for what the corpus lists and previews nothing of on the tenant).
+///
+/// A shape is the status, the error code and every member name at every depth (a server's own reverse-domain members
+/// aside), with the values Fabric's gates read (owner decision 15): the spec versions `/versions` lists and the
+/// unstable features Fabric reads there, the login flows' types, every capability's values (the room versions
+/// included) and the upload limit. Shapes never hold IDs, tokens or other values. The registration flows are the
+/// model's `POST /register`, which `FakeServerModelInteropTests` checks.
 struct DesignCorpusScriptInteropTests {
     /// Discovery, the login flows, a password login, the signed-out reset probe and the background reads of a
     /// signed-in client answer with tuwunel's shapes.
@@ -24,14 +29,14 @@ struct DesignCorpusScriptInteropTests {
         let scripted = try world.register("design", password: "design-password")
 
         // Act
-        let fromTuwunel = try await Self.shapes(user: real.userId, password: real.password) { method, path, body, signedIn in
+        let fromTuwunel = try await Self.shapes(user: real.userId, password: real.password) { request in
             let answer = try await tuwunel.tenant.request(
-                RawAdminRequest(method: TuwunelRuleServer.harnessMethod(method), path: path, query: [:], body: body),
-                as: signedIn ? try TuwunelRuleServer.testAccount(real) : nil)
+                RawAdminRequest(method: TuwunelRuleServer.harnessMethod(request.method), path: request.path, query: request.query, body: request.body),
+                as: request.signedIn ? try TuwunelRuleServer.testAccount(real) : nil)
             return RuleAnswer(status: answer.status, json: (try? JSONDocument.parse(answer.body).root.value()) ?? .null)
         }
-        let fromWorld = try await Self.shapes(user: scripted.userId.rawValue, password: "design-password") { method, path, body, signedIn in
-            await world.call(method, path, body: body, as: signedIn ? scripted : nil)
+        let fromWorld = try await Self.shapes(user: scripted.userId.rawValue, password: "design-password") { request in
+            await world.call(request, as: request.signedIn ? scripted : nil)
         }
 
         // Assert
@@ -40,45 +45,85 @@ struct DesignCorpusScriptInteropTests {
     }
 
     /// The number of requests `shapes` sends.
-    static let requestCount = 14
+    static let requestCount = 16
+
+    /// The members whose scalar values are part of the shape: what Fabric's gates read to decide what to offer.
+    static let gatedValues: Set<String> = ["capabilities", "flows", "m.upload.size", "unstable_features"]
+    /// The members whose lists of strings are part of the shape: the spec versions.
+    static let gatedLists: Set<String> = ["versions"]
+    /// The unstable features Fabric reads from `/versions` (MSC3266's room summary).
+    static let readFeatures: Set<String> = [RoomSummaryRoute.unstableFeature.rawValue]
 
     /// The shape of each answer to the corpus's scripted requests, sent through `send` as `user` (signed in with
     /// `password`) where a request needs an account.
-    static func shapes(
-        user: String, password: String, _ send: (FabricAPI.HTTPMethod, String, JSONValue?, Bool) async throws -> RuleAnswer
-    ) async throws -> [String] {
+    static func shapes(user: String, password: String, _ send: (ScriptedRequest) async throws -> RuleAnswer) async throws -> [String] {
         let client = "/_matrix/client/"
         let me = RulePath.segment(user)
-        let requests: [(String, FabricAPI.HTTPMethod, String, JSONValue?, Bool)] = [
-            ("well-known", .get, "/.well-known/matrix/client", nil, false),
-            ("versions", .get, client + "versions", nil, false),
-            ("auth metadata", .get, client + "v1/auth_metadata", nil, false),
-            ("login flows", .get, client + "v3/login", nil, false),
-            (
+        let requests = [
+            ScriptedRequest("well-known", .get, "/.well-known/matrix/client"),
+            ScriptedRequest("versions", .get, client + "versions"),
+            ScriptedRequest("auth metadata", .get, client + "v1/auth_metadata"),
+            ScriptedRequest("login flows", .get, client + "v3/login"),
+            ScriptedRequest(
                 "password login", .post, client + "v3/login",
-                ["type": "m.login.password", "identifier": ["type": "m.id.user", "user": .string(user)], "password": .string(password)], false
-            ),
-            ("reset probe", .post, client + "v3/account/password", ["new_password": "probe-placeholder"], false),
-            ("capabilities", .get, client + "v3/capabilities", nil, true),
-            ("media config", .get, client + "v1/media/config", nil, true),
-            ("key backup", .get, client + "v3/room_keys/version", nil, true),
-            ("turn", .get, client + "v3/voip/turnServer", nil, true),
-            ("filter", .post, client + "v3/user/\(me)/filter", ["room": ["timeline": ["limit": 10]]], true),
-            ("push rules", .get, client + "v3/pushrules/", nil, true),
-            ("presence", .put, client + "v3/presence/\(me)/status", ["presence": "online"], true),
-            ("profile", .get, client + "v3/profile/\(me)", nil, true),
+                body: ["type": "m.login.password", "identifier": ["type": "m.id.user", "user": .string(user)], "password": .string(password)]),
+            ScriptedRequest("reset probe", .post, client + "v3/account/password", body: ["new_password": "probe-placeholder"]),
+            ScriptedRequest("capabilities", .get, client + "v3/capabilities", signedIn: true),
+            ScriptedRequest("media config", .get, client + "v1/media/config", signedIn: true),
+            ScriptedRequest("key backup", .get, client + "v3/room_keys/version", signedIn: true),
+            ScriptedRequest("turn", .get, client + "v3/voip/turnServer", signedIn: true),
+            ScriptedRequest("filter", .post, client + "v3/user/\(me)/filter", body: ["room": ["timeline": ["limit": 10]]], signedIn: true),
+            ScriptedRequest("push rules", .get, client + "v3/pushrules/", signedIn: true),
+            ScriptedRequest("presence", .put, client + "v3/presence/\(me)/status", body: ["presence": "online"], signedIn: true),
+            ScriptedRequest("profile", .get, client + "v3/profile/\(me)", signedIn: true),
+            ScriptedRequest(
+                "directory", .post, client + "v3/publicRooms", body: ["limit": 20, "filter": ["generic_search_term": "no-such-room-anywhere"]],
+                signedIn: true),
+            ScriptedRequest(
+                "link preview", .get, client + "v1/media/preview_url", query: ["url": "https://example.invalid/nothing"], signedIn: true),
         ]
         var shapes: [String] = []
-        for (name, method, path, body, signedIn) in requests {
-            let answer = try await send(method, path, body, signedIn)
-            let members = answer.json.objectMembers?.map(\.key.rawValue).filter { !Self.isVendorMember($0) }.sorted().joined(separator: ",") ?? "-"
-            shapes.append("\(name): \(answer.outcome) {\(members)}")
+        for request in requests {
+            let answer = try await send(request)
+            shapes.append("\(request.name): \(answer.outcome) \(Self.shape(of: answer.json, gated: false, top: true))")
         }
         return shapes
     }
 }
 
 extension DesignCorpusScriptInteropTests {
+    /// The shape of `value`: an object's member names, sorted, each with its value's shape; a list of objects as the
+    /// sorted set of its elements' shapes; a gated list of strings with its sorted values; a scalar under a gated
+    /// member with its value, and otherwise nothing. `top` drops a server's own members from the answer's object, and
+    /// under `unstable_features` only the features Fabric reads count.
+    static func shape(of value: JSONValue, gated: Bool, top: Bool = false, member: String = "") -> String {
+        switch value {
+        case .object(let object):
+            let members = object.members.filter { entry in
+                let name = entry.key.rawValue
+                if member == "unstable_features" {
+                    return readFeatures.contains(name)
+                }
+                return !(top && isVendorMember(name))
+            }
+            let parts = members.map { entry in
+                let name = entry.key.rawValue
+                let inner = shape(of: entry.value, gated: gated || gatedValues.contains(name), member: name)
+                return inner.isEmpty ? name : "\(name)\(inner)"
+            }
+            return "{" + parts.sorted().joined(separator: ",") + "}"
+        case .array(let elements):
+            if gatedLists.contains(member) {
+                return "[" + elements.compactMap(\.textValue).sorted().joined(separator: ",") + "]"
+            }
+            return "[" + Set(elements.map { shape(of: $0, gated: gated) }).sorted().joined(separator: "|") + "]"
+        case .string(let text): return gated ? "=\(text)" : ""
+        case .bool(let flag): return gated ? "=\(flag)" : ""
+        case .number(let number): return gated ? "=\(number.text)" : ""
+        case .null: return gated ? "=null" : ""
+        }
+    }
+
     /// Whether a member name is a server's own (a reverse-domain name outside the spec's `m.` namespace, such as
     /// tuwunel's server-information member of `/versions`): no client reads it, so it is not part of an answer's shape.
     static func isVendorMember(_ name: String) -> Bool {
@@ -107,12 +152,39 @@ final class DesignScriptWorld: Sendable {
     }
 
     /// Sends one request, as `account` when given.
-    func call(_ method: FabricAPI.HTTPMethod, _ path: String, body: JSONValue?, as account: ModelAccount?) async -> RuleAnswer {
+    func call(_ scripted: ScriptedRequest, as account: ModelAccount?) async -> RuleAnswer {
         let request = ServerRequest(
-            method, path, body: body.map { .bytes($0.encoded()) } ?? .empty, caller: account.map { .bearer($0.accessToken) } ?? .anonymous)
+            scripted.method, scripted.path, query: scripted.query.sorted { $0.key < $1.key }.map { QueryItem(name: $0.key, value: $0.value) },
+            body: scripted.body.map { .bytes($0.encoded()) } ?? .empty, caller: account.map { .bearer($0.accessToken) } ?? .anonymous)
         guard case .answered(let answer) = await server.exchange(request) else {
             return RuleAnswer(status: 0, json: .null)
         }
         return RuleAnswer(status: answer.status, json: (try? JSONDocument.parse(answer.body).root.value()) ?? .null)
+    }
+}
+
+/// One request of the comparison: what it is called in the shapes, what it sends, and whether it needs an account.
+struct ScriptedRequest: Sendable {
+    /// The name in the shapes.
+    let name: String
+    /// The method.
+    let method: FabricAPI.HTTPMethod
+    /// The path.
+    let path: String
+    /// The query.
+    let query: [String: String]
+    /// The JSON body.
+    let body: JSONValue?
+    /// Whether the request is sent signed in.
+    let signedIn: Bool
+
+    /// A request from its parts.
+    init(_ name: String, _ method: FabricAPI.HTTPMethod, _ path: String, query: [String: String] = [:], body: JSONValue? = nil, signedIn: Bool = false) {
+        self.name = name
+        self.method = method
+        self.path = path
+        self.query = query
+        self.body = body
+        self.signedIn = signedIn
     }
 }
