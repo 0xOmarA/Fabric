@@ -5284,7 +5284,14 @@ the scene's own tests check a wait that fails at rest without a recorded known
 issue, which would end a `--repeat-until fail` run after its first repetition.
 Every wait a test makes goes through the scene: `settled(_:)` for an awaited
 composition call, `committed(feed:_:)` for a store value, `waitForSleeper(ahead:)`
-before an advance, and the wire's and milestones' own waits. A quit settles
+before an advance, `begin(_:_:)` and `result(of:)` for a composition call the
+test lets run while it acts (a plain `Task` is untracked, so the scene could rest
+and fail before it ran), and the wire's and milestones' own waits. A double that
+holds the writer's queue (a migration chunk held in its transaction) starts only
+after `rest()`, which settles to rest and returns how it ended: a task that awaits
+the writer behind the held chunk is neither parked nor running, so the scene
+could never rest while it waits. A test's sheet that waits for the test's answer
+parks at the sheet's own external wait (`ui.uiaStage`). A quit settles
 until the run ends, passing the teardown's deadlines. The perf scenarios'
 readings are the scene's clock, so a scenario's counts and the figures its
 pauses decide are exact.
