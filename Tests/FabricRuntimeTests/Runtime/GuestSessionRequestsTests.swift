@@ -154,9 +154,13 @@ struct GuestChat: Sendable {
     /// The rooms, in the order asked for.
     let rooms: [RoomId]
 
-    /// A guest of a runtime of `role` joined to rooms of `kinds` Bob made, Bob's keys up and Bob synced.
-    static func start(role: RuntimeRole, rooms kinds: [RoomKind]) async throws -> GuestChat {
+    /// A guest of a runtime of `role` joined to rooms of `kinds` Bob made, Bob's keys up and Bob synced; `prepare` runs
+    /// on the world before the runtime first acquires the guest.
+    static func start(
+        role: RuntimeRole, rooms kinds: [RoomKind], prepare: @Sendable (GuestWorld) async throws -> Void = { _ in }
+    ) async throws -> GuestChat {
         let world = try await GuestWorld.make(role: role, versions: ["v1.1", "v1.2", "v1.19"])
+        try await prepare(world)
         let launch = try await world.launch()
         let bobAccount = try world.model.registerUser("bob")
         let bob = try InProcessPeer(connection: world.server, account: bobAccount)
