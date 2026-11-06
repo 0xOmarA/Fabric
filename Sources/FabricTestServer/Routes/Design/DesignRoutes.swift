@@ -4,7 +4,8 @@ package import FabricJSON
 internal import Synchronization
 
 /// The routes the design corpus scripts beyond `ServerModel` (DESIGN.md 5.2, W14.17): what a client reads to find and
-/// sign in to a server (`.well-known`, `/versions`, the login flows, `/login` with a password), the server facts a
+/// sign in to a server (`.well-known`, which a tenant leaves unconfigured, `/versions`, the login flows, `/login` with a
+/// password), the server facts a
 /// signed-in client reads in the background (capabilities, the media configuration, filters, push rules, profiles, the
 /// key backup's absence, TURN), each answered as tuwunel answers the same request. `designCorpusScriptsMatchTuwunel`
 /// (FabricInteropTests) sends each request to a ServerFarm tenant and to these routes and compares the answers' shapes,
@@ -82,8 +83,8 @@ package final class DesignRoutes: Sendable {
     private func routes() -> [MemoryRoute] {
         let client = "/_matrix/client/"
         return [
-            MemoryRoute("design.wellKnown", serving: RequestPattern(.get, "/.well-known/matrix/client")) { [serverName] _, _ in
-                .answer(.response(.ok(["m.homeserver": ["base_url": .string("https://\(serverName)")]])))
+            MemoryRoute("design.wellKnown", serving: RequestPattern(.get, "/.well-known/matrix/client")) { _, _ in
+                .answer(.response(.matrixError(status: 404, errcode: "M_NOT_FOUND", message: "Not found.")))
             },
             MemoryRoute("design.versions", serving: RequestPattern(.get, client + "versions")) { _, _ in
                 .answer(.response(.ok(Self.versions)))
