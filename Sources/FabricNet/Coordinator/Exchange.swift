@@ -245,7 +245,11 @@ final class Exchange: TransportObserver, Sendable {
         guard let settlement else {
             return
         }
-        board.recordReceived(settlement.receivedBytes, trace: facts.trace, publication: .final)
+        // A request that ended without a body byte publishes no final total: a 0 would reach the sync engine as received
+        // bytes, which the watchdog counts as progress (backbone 6.4), so a silent long poll restarted by it never stalled.
+        if settlement.receivedBytes > 0 {
+            board.recordReceived(settlement.receivedBytes, trace: facts.trace, publication: .final)
+        }
         board.endReceived(trace: facts.trace.id)
         let resumptions = settlement.waiters.map { $0.resumer.claim(returning: $0.outcome) }
         settled(self)
