@@ -689,3 +689,19 @@ FabricIntegrationTests.PaginationIntegrationTests/permalinkColdCacheCentresAndMe
 FabricIntegrationTests.RepairIntegrationTests/failedRepairDoesNotBlockNextRepairOfTheRoom | moved-lower | a81b7640 | replaced-by FabricSyncTests.RoomRepairTests/refusedSnapshotFailsTheRepairAndTheNextReportQueuesOneThatRestoresTheState
 FabricIntegrationTests.RepairIntegrationTests/succeededRepairLeavesNoSpillFile | merged | a81b7640 | replaced-by FabricSyncTests.RoomRepairTests/missingSpillFileRefetchesSnapshotAndSucceededRepairLeavesNoSpillFile, FabricIntegrationTests.RepairIntegrationTests/failingRoomIsQuarantinedAndRepaired
 FabricIntegrationTests.ThreadListIntegrationTests/threadsListBehavesAgainstTuwunel | seeded-history | a81b7640 | replaced-by FabricIntegrationTests.PaginationContractTests/threadListPagesTuwunelsFiftyRootsThenTheLastStoringEachUnplacedWithItsSummary
+FabricDesignTests.DesignSceneTests/contrastSamplerFlagsTheDarkModeTextBugInTodaysTranscript | wall-clock-wait | d3b7f70c | pending W14.17
+FabricDesignTests.DesignSceneTests/deniedPresenterSceneShowsTheNotificationsBanner | wall-clock-wait | d3b7f70c | pending W14.17
+FabricDesignTests.DesignSceneTests/diskImageSceneShowsTheStorageBannerOnceItsDiskFills | wall-clock-wait | d3b7f70c | replaced-by FabricAppRoleTests.HealthCompositionTests/fullDiskWhileSyncingSelectsTheStorageBannerUntilASegmentCommits
+FabricDesignTests.DesignSceneTests/diskImageSceneSignsInAfterAnEarlierDiskImageSceneOfTheProcess | dead-support | d3b7f70c | retired
+FabricDesignTests.DesignSceneTests/standardSceneShowsNeitherHealthTierOfRowNineteen | wall-clock-wait | d3b7f70c | pending W14.17
+FabricDesignTests.DesignSceneTests/renderRunStopsEveryProcessItStarted | dead-support | d3b7f70c | retired
+FabricDesignTests.DesignSceneTests/renderRunStopsEveryProcessItStartedWhenTheBodyFails | dead-support | d3b7f70c | retired
+FabricDesignTests.DesignDiskImagesTests/imageWithAnOpenFileStaysAttachedUntilALaterReleaseFindsItClosed | dead-support | d3b7f70c | retired
+FabricDesignTests.DesignDiskImagesTests/imageWithNoOpenFileIsDetachedAtOnce | dead-support | d3b7f70c | retired
+FabricDesignTests.DiskRemainderTests/remainderReservedBeforeExhaustingFillsAVolumeAnotherWriterAlreadyFilled | dead-support | d3b7f70c | retired
+FabricDesignTests.DiskRemainderTests/remainderTakesWhatExhaustingLeftSoTheNextWriteFails | dead-support | d3b7f70c | retired
+FabricDesignTests.OpenVolumeFilesTests/fileHeldOpenOnTheVolumeIsListed | dead-support | d3b7f70c | retired
+FabricDesignTests.OpenVolumeFilesTests/closedFileIsNoLongerListed | dead-support | d3b7f70c | retired
+FabricDesignTests.CorpusKeySharingTests/seedingChoosesTheKeySharingPolicyOfPeersThatNeverCrossSign | dead-support | d3b7f70c | retired
+FabricDesignTests.TodaysWindowRenders/todaysWindowRendersTheCorpusConversationsWithAuditsAndPacket | wall-clock-wait | d3b7f70c | pending W14.17
+FabricDesignTests.CriticPacketTests/criticPacketNeverIncludesOwnerCapturesInTheRepository | reversed-behaviour | d3b7f70c | pending W14.17

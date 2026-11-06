@@ -4,15 +4,6 @@
 # entry develop does not have, so the list only shrinks. Converting a site leaves the highest number of its class in
 # that file stale: delete that line.
 Tests/FabricAppRoleTests/Launch/AppLaunchBudgetTests.swift:clock-construction#1  # P-LATENCY-UI: real clock constructed
-Tests/FabricDesignTests/Support/DesignScene+Scenarios.swift:clock-now#1  # U-UI-GALLERY: real clock read
-Tests/FabricDesignTests/Support/DesignScene+Scenarios.swift:clock-now#2  # U-UI-GALLERY: real clock read
-Tests/FabricDesignTests/Support/DesignScene+Scenarios.swift:task-sleep#1  # U-UI-GALLERY: Task.sleep
-Tests/FabricDesignTests/Support/DesignScene.swift:clock-now#1  # U-UI-GALLERY: real clock read
-Tests/FabricDesignTests/Support/DesignScene.swift:clock-now#2  # U-UI-GALLERY: real clock read
-Tests/FabricDesignTests/Support/DesignScene.swift:clock-now#3  # U-UI-GALLERY: real clock read
-Tests/FabricDesignTests/Support/DesignScene.swift:clock-now#4  # U-UI-GALLERY: real clock read
-Tests/FabricDesignTests/Support/DesignScene.swift:system-time#1  # U-UI-GALLERY: TimeSource.system
-Tests/FabricDesignTests/Support/DesignScene.swift:task-sleep#1  # U-UI-GALLERY: Task.sleep
 Tests/FabricIntegrationTests/AccountLifecycle/AccountDepartureIntegrationTests.swift:system-time#1  # I-QUIRKS: TimeSource.system
 Tests/FabricIntegrationTests/AccountLifecycle/AccountOperationHarness.swift:system-time#1  # I-QUIRKS: TimeSource.system
 Tests/FabricIntegrationTests/AccountLifecycle/AccountOperationHarness.swift:system-time#2  # I-QUIRKS: TimeSource.system

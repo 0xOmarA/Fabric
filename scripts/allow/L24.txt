@@ -19,9 +19,6 @@ Tests/FabricAccountTests/KeychainSuiteTests.swift:launch  # tooling: runs script
 Tests/FabricCallMediaTests/Support/NegotiationRig.swift:launch  # oracle: the aiortc call peer (`LinePeer`, of the renegotiation and media rigs) is the WebRTC counterpart
 Tests/FabricCallMediaTests/Support/PowerAssertions.swift:held  # oracle: pmset, the system's own record of the power assertions the engine took
 Tests/FabricCoreTests/WrapperCompilerTests.swift:everyCoreWrapperFailsToCompileInALogger  # tooling: runs scripts/check-unloggable.sh against the real compiler
-Tests/FabricDesignTests/Support/DesignScene+Scenarios.swift:produces  # opt-in: the design suite composes the single sign-on scene against an upstream server of its own
-Tests/FabricDesignTests/Support/DesignScene+Scenarios.swift:variantOffersSignIn  # opt-in: the design suite shows sign-in options of server configurations the farm does not share
-Tests/FabricDesignTests/Support/DesignScene.swift:compose  # opt-in: the design suite composes each scene against a server of its own
 Tests/FabricE2EETests/CryptoStateLintTests.swift:runL3  # tooling: runs lint's L3 against fixtures
 Tests/FabricIntegrationTests/Crash/Support/ParityChild.swift:start  # real-process: the child a real-kill parity test kills with SIGKILL (store: entries of L25)
 Tests/FabricIntegrationTests/Harness/InstanceVariantTests.swift:status  # harness: instance self-tests start each variant to read its status

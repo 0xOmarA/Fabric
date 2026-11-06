@@ -117,15 +117,17 @@ struct RecentInput: InputIdleSource {
     }
 }
 
-/// The milestones of one launch, in order.
+/// The milestones of one launch, in order, waking the scene's wake at each one so `settle` sees them.
 final class RecordedMilestones: LaunchRecording {
     /// The milestones.
     private let recorded = Mutex<[LaunchMilestone]>([])
-    /// Woken by each milestone.
-    private let added = WakeSignal()
+    /// Woken by each milestone: the scene's wake.
+    private let added: WakeSignal
 
-    /// Nothing recorded.
-    init() {}
+    /// Nothing recorded, waking `wake` at each milestone.
+    init(wake: WakeSignal = WakeSignal()) {
+        added = wake
+    }
 
     /// The milestones so far.
     var milestones: [LaunchMilestone] {
@@ -141,17 +143,6 @@ final class RecordedMilestones: LaunchRecording {
     /// The index of the first milestone of `kind`, if any.
     func index(of kind: String) -> Int? {
         milestones.firstIndex { $0.kind == kind }
-    }
-
-    /// Returns once a milestone of `kind` was recorded, or when the calling task is cancelled.
-    func waitFor(_ kind: String) async {
-        while index(of: kind) == nil, !Task.isCancelled {
-            let generation = added.generation
-            if index(of: kind) != nil {
-                return
-            }
-            await added.wait(since: generation)
-        }
     }
 }
 
@@ -216,23 +207,28 @@ struct ChosenFile: FileChoosing {
 final class HandFrames: FrameSourceMaking {
     /// The sources made, in order.
     private(set) var sources: [HandFrameSource] = []
+    /// Woken whenever a source is asked for refreshes: the scene's wake.
+    private let wake: WakeSignal
 
-    /// None yet.
-    init() {}
+    /// None yet; a source asked for refreshes wakes `wake`.
+    init(wake: WakeSignal = WakeSignal()) {
+        self.wake = wake
+    }
 
     /// A hand-driven source for `view`'s window.
     func makeSource(for view: NSView) -> any FrameSource {
-        let source = HandFrameSource()
+        let source = HandFrameSource(wake: wake)
         sources.append(source)
         return source
     }
 
-    /// Runs refreshes of the newest window's source until `done` holds.
-    func run(until done: () -> Bool) async {
+    /// Runs a refresh of the newest window's source each time the scheduler asks for one until `done` holds after one;
+    /// it waits on the scheduler's resume signal between frames, so it ends on events only.
+    func refreshAsRequested(until done: () -> Bool) async {
         guard let source = sources.last else {
             return
         }
-        await source.run(until: done)
+        await source.refreshAsRequested(until: done)
     }
 }
 
@@ -248,9 +244,13 @@ final class HandFrameSource: FrameSource {
     private var waiters: [CheckedContinuation<Void, Never>] = []
     /// Refreshes run.
     private(set) var refreshes = 0
+    /// Woken when the scheduler asks for refreshes.
+    private let wake: WakeSignal
 
-    /// A paused source.
-    init() {}
+    /// A paused source that wakes `wake` when the scheduler resumes it.
+    init(wake: WakeSignal = WakeSignal()) {
+        self.wake = wake
+    }
 
     /// Keeps the scheduler's handler.
     func connect(_ handler: @escaping @MainActor () -> Void) {
@@ -260,6 +260,7 @@ final class HandFrameSource: FrameSource {
     /// The scheduler wants refreshes: wakes waiting tests.
     func resume() {
         running = true
+        wake.notify()
         let waiting = waiters
         waiters.removeAll()
         waiting.forEach { $0.resume() }
@@ -276,16 +277,17 @@ final class HandFrameSource: FrameSource {
         handler?()
     }
 
-    /// Runs refreshes as the scheduler asks for them until `done` holds, or the test is cancelled.
-    func run(until done: () -> Bool) async {
+    /// Runs one refresh each time the scheduler asks for one until `done` holds, or the test is cancelled. Between
+    /// frames it suspends on the scheduler's resume signal (a real request) and never yields in a loop, so the wait ends
+    /// on the frames the window's clients asked for, not on how often other work got to run.
+    func refreshAsRequested(until done: () -> Bool) async {
         while !done(), !Task.isCancelled {
             await untilRunning()
             refresh()
-            await Task.yield()
         }
     }
 
-    /// Suspends until the scheduler wants a refresh (at once when it does) or the test's time limit cancels it.
+    /// Suspends until the scheduler wants a refresh (at once when it does) or the test is cancelled.
     private func untilRunning() async {
         guard !running, !Task.isCancelled else {
             return

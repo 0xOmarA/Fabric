@@ -2,7 +2,6 @@ import AppKit
 import FabricAccount
 import FabricAppRole
 import FabricCore
-import FabricE2EE
 import FabricNet
 import FabricNotify
 import FabricPresentation
@@ -11,39 +10,44 @@ import FabricStore
 import FabricSync
 import FabricTestHarness
 import FabricTestScratch
+import FabricTestServer
+import FabricTestTime
 import FabricUI
 import Foundation
 
-/// The production app role over a real server (DESIGN.md 5.2): the app's `AppComposition`, `AppProcess`, runtime,
-/// stores, launch path and window, composed as ES's `AppScene` composes them (`InterfaceParts(presentation:
-/// .offscreen, ...)`, a Keychain in memory, a quiet presenter, hand-driven frames), with one difference: the wire is
-/// FabricNet's real transport to a local tuwunel behind the fault proxy. The account signs in through the sign-in
-/// form's `SignInModel` with a password, so every message a render shows came through Fabric's sign-in, sync,
-/// decryption and send paths. Row 19's health tiers vary two parts (`DesignScenePresenter`, `DesignSceneStorage`): a
-/// presenter whose permission is denied, and a data root on a small disk image the scene can fill.
+/// The production app role over the corpus's in-process worlds (DESIGN.md 5.2, 5.4; W14.17): the app's
+/// `AppComposition`, `AppProcess`, runtime, stores, launch path and window, composed as U-APP-SCENE's deterministic
+/// `AppScene` composes them: one `ManualTimeSource` for `AppSystem`, the custodian, `InterfaceParts` and the worlds;
+/// FabricNet's real request code over `DesignWire` to the `MemoryHomeserver` worlds of `example.org` and
+/// `example.net`; the scene's wake, so `settle(_:until:)` awaits frames, observation, milestones, arrivals and answers
+/// and fails at quiescence; `InterfaceParts(presentation: .offscreen, ...)`; a Keychain in memory; the quiet presenter
+/// or row 19's denied one. The scene starts no process and opens no socket.
 ///
-/// A scene is used through `DesignScene.run(_:_:)`, which stops tuwunel, the proxy, the peers and the app whatever
-/// the body does, and returns every process the scene started so a test can check none outlived it.
+/// Noor Haddad signs in through the window's sign-in form with her password (`signIn()`), so every message a render
+/// shows came through Fabric's sign-in, sync, decryption and send paths. A scene is used through
+/// `DesignScene.run(presenter:_:)`, which quits the app and shuts the worlds down whatever the body does and returns how
+/// the scene ended (`DesignSceneEnd`), which `designSceneEndsQuiescent` reads.
 @MainActor
 final class DesignScene {
-    /// The server.
-    let instance: TuwunelInstance
-    /// The proxy Fabric's requests go through.
-    let proxy: FaultProxy
-    /// The account Fabric signs in as.
-    let me: TestAccount
+    /// Fabric's account.
+    nonisolated static let noor = CorpusPerson.noor
+
+    /// The scene's one clock.
+    let time: ManualTimeSource
+    /// What wakes `settle`: frames asked for, milestones, requests arriving and answered, observed changes.
+    let wake = WakeSignal()
+    /// The worlds.
+    let worlds: DesignWorlds
     /// The data root.
     let paths: FabricPaths
-    /// The disk image the data root lives on, for a scene composed with `DesignSceneStorage.diskImage`.
-    let disk: DiskImage?
     /// The Keychain.
     let keychain = MemoryKeychain()
     /// The Keychain namespace of the scene.
     let namespace: KeychainNamespace
     /// The launch milestones.
-    let milestones = RecordedMilestones()
+    let milestones: RecordedMilestones
     /// The window's frames.
-    let frames = HandFrames()
+    let frames: HandFrames
     /// The browser sheets the sign-in opens.
     let browser = ScriptedBrowser()
     /// The answers to the window's questions.
@@ -54,168 +58,104 @@ final class DesignScene {
     let parts: InterfaceParts
     /// The composed app role.
     let composition: AppComposition
-    /// The processes the scene started, in order.
-    private(set) var processes: [StartedProcess]
     /// The app role's run, once launched.
     private var appRun: Task<AppRunEnd, Never>?
-    /// The design corpus, once seeded.
-    private var corpus: DesignCorpus?
-    /// Sign-in surfaces of further accounts, kept while they work.
-    private var extraSignIns: [SignInSurface] = []
-    /// The render-time states `canProduce(_:)` has shown this scene can produce: one that held once still holds, so a
-    /// corpus wait that polls again does not start the servers and disk images of those checks again.
-    var produced: Set<CorpusScenario> = []
+    /// The external waits only the test ends: requests parked on a world, and the waits of the scripted doubles.
+    private let testEndedWaits: Set<String> = [
+        DesignWire.parkedExchange, "app.quitDecision", "ui.uiaStage", "ui.webAuthentication", "settings.systemTimeZone",
+    ]
 
-    /// The scene's parts, composed but not launched, with `presenter`'s notification permission and the data root on
-    /// `storage`.
-    private init(instance: TuwunelInstance, proxy: FaultProxy, me: TestAccount, presenter: DesignScenePresenter, storage: DesignSceneStorage) throws {
-        self.instance = instance
-        self.proxy = proxy
-        self.me = me
-        processes = [
-            StartedProcess(name: "tuwunel", processIdentifier: instance.process.processIdentifier),
-            StartedProcess(name: "fault proxy", processIdentifier: proxy.host.processIdentifier),
-        ]
-        let exportFile = try TestScratch.newFolder(named: "design-export").appending(path: "fabric-logs.txt")
-        let root: URL
-        switch storage {
-        case .scratch:
-            disk = nil
-            root = try TestScratch.newFolder(named: "design-app-root")
-        case .diskImage:
-            let image = try DesignDiskImages.create()
-            disk = image
-            root = image.mountPoint.appending(path: "app-root", directoryHint: .isDirectory)
-            do {
-                try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-            } catch {
-                image.detach()
-                throw error
-            }
-        }
+    /// The most clock time one wait lets pass at rest: the composition's trailing-edge windows and short polls, never a
+    /// backoff or a deadline a render is about (AppScene's rest patience).
+    nonisolated static let restPatience = Duration.seconds(1)
+    /// The most deadlines one wait passes at rest before it fails.
+    nonisolated static let restDeadlines = 1_000
+    /// The most frames one wait runs in a row while the composition is otherwise at rest.
+    nonisolated static let restFrames = 1_000
+
+    /// The scene's parts, composed but not launched, on a fresh clock whose worlds start at the corpus's first instant
+    /// (`MemoryHomeserver.defaultEpoch`, Monday 2026-10-26 09:00 UTC), posting through `presenter`.
+    private init(presenter: DesignScenePresenter) throws {
+        let time = ManualTimeSource()
+        self.time = time
+        worlds = DesignWorlds(time: time)
+        milestones = RecordedMilestones(wake: wake)
+        frames = HandFrames(wake: wake)
+        let root = try TestScratch.newFolder(named: "design-app-root")
         paths = FabricPaths(root: root, cachesRoot: root.appending(path: "Caches", directoryHint: .isDirectory))
-        namespace = KeychainNamespace.testRun("w142-\(UUID().uuidString.prefix(8))")
+        namespace = KeychainNamespace.testRun("w1417-\(UUID().uuidString.prefix(8))")
+        let exportFile = try TestScratch.newFolder(named: "design-export").appending(path: "fabric-logs.txt")
         let notifications: any NotificationPresenter =
             switch presenter {
             case .quiet: QuietPresenter()
             case .denied: DeniedPresenter()
             }
-        let time = TimeSource.system
         system = AppSystem(
-            paths: paths, namespace: namespace, keychain: keychain, transport: systemTransport(appVersion: "design"), presenter: notifications,
+            paths: paths, namespace: namespace, keychain: keychain, transport: DesignWire(worlds: worlds, wake: wake), presenter: notifications,
             platformSignals: LocalOnlySignals(), systemEvents: NoSystemEvents(), inputIdle: RecentInput(), host: FixedHost(),
-            build: BuildStamp(bytes: [1, 4, 2]), probe: NoHolderProbe(), registration: .skipped, migrations: .current, time: time,
-            syncJitter: .random)
+            build: BuildStamp(bytes: [1, 4, 17]), probe: NoHolderProbe(), registration: .skipped, migrations: .current, time: time.timeSource,
+            syncJitter: .none)
         parts = InterfaceParts(
-            frames: frames, presentation: .offscreen(SurfaceRecorder()), exporter: RecordedExports(), chooser: ChosenFile(url: exportFile), activator: RecordedActivations(),
-            recording: milestones, time: time, clock: TimeSourceInstantClock(time), locale: Locale(identifier: "en_US_POSIX"), webSessions: browser, prompts: prompts,
-            preferences: MemoryWindowPreferences(), calls: ScriptedCallMedia(), systemSettings: RecordedSettingsPanes(),
-            timeZone: SystemTimeZone(center: NotificationCenter(), current: { .gmt }))
+            frames: frames, presentation: .offscreen(SurfaceRecorder()), exporter: RecordedExports(), chooser: ChosenFile(url: exportFile),
+            activator: RecordedActivations(), recording: milestones, time: time.timeSource, clock: TimeSourceInstantClock(time.timeSource),
+            locale: Locale(identifier: "en_US_POSIX"), webSessions: browser, prompts: prompts, preferences: MemoryWindowPreferences(),
+            calls: ScriptedCallMedia(), systemSettings: RecordedSettingsPanes(), timeZone: SystemTimeZone(center: NotificationCenter(), current: { .gmt }))
         composition = AppComposition(parts: parts, interval: Signposts.begin(.launchFirstFrame), signIn: .none)
+        let registered = try? worlds.org.routes.register(Self.noor.localpart, password: Self.noor.password, displayName: Self.noor.displayName)
+        guard registered != nil else {
+            throw DesignSceneFailure.world("register \(Self.noor.userID)")
+        }
     }
 
-    /// Starts tuwunel of `variant` and the proxy, registers the account Fabric signs in as, runs `body` with the scene
-    /// composed with `presenter` and `storage`, and stops everything (the app, the peers the body registered, the proxy,
-    /// the server and the disk image) whatever `body` does. The result carries every process the scene started.
-    ///
-    /// A disk image is handed to `DesignDiskImages.release` once the scene is gone, which detaches it only when the
-    /// app it composed holds no file on it any more: a store still open on a detached image makes the next disk-image
-    /// scene of the process fail to create its own.
-    static func run<Value>(
-        _ variant: InstanceVariant = DesignScene.variant, account: DesignSceneAccount = .registered, presenter: DesignScenePresenter = .quiet,
-        storage: DesignSceneStorage = .scratch, _ body: (DesignScene) async throws -> Value
-    ) async throws -> DesignRun<Value> {
-        let ended: SceneEnd<Value>
-        do {
-            /* The scene's scope ends with this block, so nothing of this function keeps the app alive past it. */
-            let scene = try await compose(variant, account: account, presenter: presenter, storage: storage)
-            ended = await scene.finish(body)
-        }
-        if let disk = ended.disk {
-            do {
-                try DesignDiskImages.release(disk)
-            } catch {
-                /* The body's own failure is the one the caller needs; a failed lsof comes second. */
-                _ = try ended.outcome.get()
-                throw error
-            }
-        }
-        return DesignRun(value: try ended.outcome.get(), processes: ended.processes)
-    }
-
-    /// Starts tuwunel of `variant` and the proxy, registers the account and composes the scene, stopping what it
-    /// started when a later step fails.
-    private static func compose(
-        _ variant: InstanceVariant, account: DesignSceneAccount, presenter: DesignScenePresenter, storage: DesignSceneStorage
-    ) async throws -> DesignScene {
-        let instance = try await TuwunelInstance.start(variant)
-        let proxy: FaultProxy
-        do {
-            proxy = try await FaultProxy.start(upstream: instance.baseURL, hosting: .own)
-        } catch {
-            await instance.stop(retaining: .keep)
-            throw error
-        }
-        let scene: DesignScene
-        do {
-            let me: TestAccount
-            switch account {
-            case .registered:
-                _ = try await instance.admin()
-                me = try await CorpusRegistration.register(localpart: "me-\(UUID().uuidString.prefix(6).lowercased())", on: instance)
-            case .existing(let existing):
-                me = existing
-            }
-            scene = try DesignScene(instance: instance, proxy: proxy, me: me, presenter: presenter, storage: storage)
-        } catch {
-            await proxy.stop()
-            await instance.stop(retaining: .keep)
-            throw error
-        }
-        return scene
-    }
-
-    /// Runs `body` with the scene and stops the app, the peers, the proxy and the server whatever it does; the disk
-    /// image stays attached for `run` to release once the scene is gone.
-    private func finish<Value>(_ body: (DesignScene) async throws -> Value) async -> SceneEnd<Value> {
+    /// Composes a scene with `presenter`, runs `body`, then quits the app and shuts the worlds down whatever `body` did;
+    /// the body's value and how the scene ended.
+    static func run<Value>(presenter: DesignScenePresenter = .quiet, _ body: (DesignScene) async throws -> Value) async throws -> DesignRun<Value> {
         let outcome: Result<Value, any Error>
+        let ending: DesignSceneEnding
         do {
-            outcome = .success(try await body(self))
-        } catch {
-            outcome = .failure(error)
+            /* The scene's scope ends with this block, so nothing of this function keeps its app alive past it. */
+            let scene = try DesignScene(presenter: presenter)
+            do {
+                outcome = .success(try await body(scene))
+            } catch {
+                outcome = .failure(error)
+            }
+            ending = await scene.finish()
         }
-        await stop(keepingServer: outcome.isFailure)
-        return SceneEnd(outcome: outcome, processes: processes, disk: disk)
+        await ending.time.settle()
+        return DesignRun(value: try outcome.get(), end: ending.end())
     }
 
-    /// The server every scene runs: link previews served from local fixtures (corpus row 6).
-    nonisolated static let variant = InstanceVariant(suite: "design", previews: .localFixtures)
-
-    /// Launches the app role and signs in through the sign-in form with the account's password, then waits until the
-    /// window shows the account and the server holds its device's keys, so peers encrypt for it.
-    func signIn() async throws -> AccountSession {
+    /// Launches the app role as `applicationWillFinishLaunching` does, its run a tracked task of the scene's clock.
+    private func launch() {
         composition.prepareWindow()
         let composition = composition
         let system = system
-        appRun = Task { await composition.run(system) }
-        try await settle("the first frame", timeout: .seconds(60)) { [milestones] in milestones.index(of: "firstFrame") != nil && composition.signIn != nil }
+        let run: @MainActor () async -> AppRunEnd = { await composition.run(system) }
+        appRun = time.activity.root("scene.run", operation: run)
+    }
+
+    /// Launches the app role and signs Noor in through the window's sign-in form with her password, then settles until
+    /// the window shows her account and `example.org` holds her device's keys, so peers encrypt for it.
+    func signIn() async throws -> AccountSession {
+        launch()
+        let composition = composition
+        try await settle("the sign-in form") { [milestones] in milestones.index(of: "firstFrame") != nil && composition.signIn != nil }
         guard let form = composition.signIn else {
             throw DesignSceneFailure.noSignInForm
         }
-        form.model.submitServer(proxy.url.absoluteString)
-        try await settle("the server's sign-in methods", timeout: .seconds(60)) {
+        form.model.submitServer(worlds.org.baseURL)
+        try await settle("the server's sign-in methods") {
             if case .choosing = form.model.state { true } else { false }
         }
-        form.model.signIn(user: me.userID.rawValue, password: me.password)
-        try await settle("the signed-in account", timeout: .seconds(120)) { composition.window?.session != nil }
+        form.model.signIn(user: Self.noor.userID, password: Self.noor.password)
+        try await settle("the signed-in account") { composition.window?.session != nil }
         guard let session = composition.window?.session else {
             throw DesignSceneFailure.notSignedIn
         }
-        let device = session.surface.account.deviceId
-        try await eventually("Fabric's device keys on the server", timeout: .seconds(120), interval: .milliseconds(100)) { [self] in
-            try await runFrames()
-            return try await CorpusRegistration.hasDeviceKeys(of: me.userID, device: device, asking: me, on: instance)
-        }
+        let user = try UserId(Self.noor.userID)
+        let model = worlds.org.model
+        try await settle("Noor's device keys on example.org") { model.devices(of: user).contains { $0.hasKeys } }
         return session
     }
 
@@ -224,178 +164,163 @@ final class DesignScene {
         composition.window?.window
     }
 
-    /// The account Fabric shows.
-    var account: AccountKey? {
-        composition.window?.session?.surface.account.key
-    }
-
     /// The shown account's session.
     func shownSession() -> AccountSession? {
         composition.window?.session
     }
 
-    /// Seeds `rows` of the design corpus (DESIGN.md 5.2) with Fabric acting through the shown account, and returns
-    /// the manifest; the corpus's peers are stopped with the scene. Before the first row the account chooses to share
-    /// room keys with people who do not cross-sign, as the corpus's nio peers never do
-    /// (`SceneFabric.shareKeysWithPeopleWithoutCrossSigning`).
-    func seedCorpus(_ rows: [CorpusRow]) async throws -> CorpusManifest {
-        guard let session = shownSession() else {
-            throw DesignSceneFailure.notSignedIn
+    /// Settles until `done` holds: waits for the next event (a frame asked for, a milestone, a request arriving or
+    /// answered, a change of a model `done` read) after each look, running one of the window's frames whenever its
+    /// scheduler wants one. At rest the composition's own short timers run (the clock moves to its next deadline while
+    /// that lies within `restPatience` of what this wait already passed). At rest with `done` false and no deadline that
+    /// near, nothing more happens without the test, so the wait fails there with the clock's report: a render never
+    /// waits on real time and never passes on a state that cannot come.
+    func settle(_ what: String, until done: () -> Bool) async throws {
+        var passed = Duration.zero
+        for _ in 0...Self.restDeadlines {
+            switch await waitForEvents(done) {
+            case .held:
+                return
+            case .cancelled:
+                throw CancellationError()
+            case .framingAtRest(let frames):
+                throw DesignSceneFailure.framingAtRest(what, frames: frames)
+            case .resting:
+                break
+            }
+            guard let next = time.nextDeadline, passed + next.after <= Self.restPatience else {
+                throw DesignSceneFailure.rested(what, report: restReport)
+            }
+            passed += next.after
+            await time.advance(by: next.after)
         }
-        let corpus: DesignCorpus
-        if let existing = self.corpus {
-            corpus = existing
-        } else {
-            let fabric = SceneFabric(scene: self, device: session.surface.account.deviceId)
-            try await fabric.shareKeysWithPeopleWithoutCrossSigning()
-            corpus = DesignCorpus(instance: instance, proxy: proxy, me: me, fabric: fabric)
-        }
-        self.corpus = corpus
-        let manifest: CorpusManifest
-        do {
-            manifest = try await corpus.seed(rows)
-        } catch {
-            processes += await corpus.processes.filter { !processes.contains($0) }
-            throw error
-        }
-        processes += await corpus.processes.filter { !processes.contains($0) }
-        return manifest
+        throw DesignSceneFailure.rested(what, report: "more than \(Self.restDeadlines) deadlines: \(restReport)")
     }
 
-    /// Polls Fabric's store until it meets every expectation of `rows` in `manifest` that `relevant` keeps, or until
-    /// `timeout`; returns what is still unmet (empty when everything arrived).
-    @discardableResult
-    func waitForCorpus(
-        _ manifest: CorpusManifest, rows: [CorpusRow], timeout: Duration = .seconds(600), where relevant: @escaping (CorpusExpectation) -> Bool = { _ in true }
-    ) async throws -> [CorpusRow: [CorpusExpectation]] {
-        var subset = CorpusManifest()
-        for row in rows {
-            for expectation in (manifest.expectations[row] ?? []).filter(relevant) {
-                subset.expect(expectation, for: row)
+    /// What the scene waits for at rest: the clock's report and the requests each world holds parked.
+    var restReport: String {
+        let parked = worlds.all.flatMap { world in world.server.parked.map { "\(world.name) \($0.request.method) \($0.request.path)" } }
+        return "\(time.report)\n   parked requests: \(parked)"
+    }
+
+    /// Settles until the composition is at rest with no deadline within the patience; never fails.
+    func rest() async {
+        try? await settle("rest") { false }
+    }
+
+    /// Moves the scene's clock by `duration` (the corpus's time between two events), then lets the composition come to
+    /// rest: every timer that came due ran, and nothing was answered empty, since the worlds' long polls wait for a
+    /// stimulus.
+    func advance(by duration: Duration) async {
+        await time.advance(by: duration)
+        await rest()
+    }
+
+    /// The loop of `settle`: one look of `done` per event, a frame when the scheduler wants one, and the rest check.
+    private func waitForEvents(_ done: () -> Bool) async -> DesignWaitEnd {
+        var framed = false
+        var framesAtRest = 0
+        while !Task.isCancelled {
+            let generation = wake.generation
+            if observing(done) {
+                return .held
+            }
+            if !framed, let source = frames.sources.last, source.running {
+                await refresh(source)
+                framed = true
+                continue
+            }
+            let event = await nextEvent(since: generation)
+            framed = false
+            switch event {
+            case .woken:
+                continue
+            case .cancelled:
+                return .cancelled
+            case .resting:
+                if frames.sources.last?.running == true {
+                    framesAtRest += 1
+                    guard framesAtRest <= Self.restFrames else {
+                        return .framingAtRest(frames: Self.restFrames)
+                    }
+                    continue
+                }
+                if done() {
+                    return .held
+                }
+                if wake.generation != generation {
+                    continue
+                }
+                guard await mainActorWorkEnded(since: generation) else {
+                    continue
+                }
+                return done() ? .held : .resting
             }
         }
-        let deadline = ContinuousClock.now.advanced(by: timeout)
-        while true {
-            try await runFrames()
-            let unmet = try await CorpusPresence.unmet(subset, in: self)
-            guard !unmet.isEmpty, ContinuousClock.now < deadline else {
-                return unmet
-            }
-            try await Task.sleep(for: .milliseconds(500))
-        }
+        return .cancelled
     }
 
-    /// Waits until `condition` holds in a snapshot of the shown account's store, reading it now and again after each
-    /// of its commits (`CommitWait`): an event, never a time. Fails when a read fails or the account's feed ends first.
-    func waitForStore(_ what: String, _ condition: @escaping @Sendable (borrowing ReadTransaction) throws(StoreFailure) -> Bool) async throws {
-        guard let session = shownSession() else {
-            throw DesignSceneFailure.notSignedIn
-        }
-        let readers = session.surface.readers
-        let outcome = await CommitWait.until(feed: session.surface.feed) { () async -> Result<Void, StoreFailure>? in
-            do throws(StoreFailure) {
-                return try await readers.read(condition).value ? .success(()) : nil
-            } catch {
-                return .failure(error)
+    /// Runs one refresh of `source` as a tracked task of the scene's clock, as a display link's callback runs inside the
+    /// app, so what a frame starts belongs to the composition's activity.
+    private func refresh(_ source: HandFrameSource) async {
+        let frame: @MainActor () async -> Void = { source.refresh() }
+        await time.activity.root("scene.frame", operation: frame).value
+    }
+
+    /// Whether the work already queued on the main actor when the composition came to rest ran without moving anything
+    /// (AppScene's drain): one hop to the end of the main queue, after which no tracked task is busy, the activity did
+    /// not pass through another quiescence and nothing woke the scene.
+    private func mainActorWorkEnded(since generation: Int) async -> Bool {
+        let before = time.activity.snapshot
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            DispatchQueue.main.async {
+                continuation.resume()
             }
         }
-        guard let outcome else {
-            throw DesignSceneFailure.feedEnded(what)
-        }
-        try outcome.get()
+        let after = time.activity.snapshot
+        return wake.generation == generation && after?.busy == 0 && after?.quiescences == before?.quiescences
     }
 
-    /// Signs `account` in as a further account of this Mac through a production sign-in surface over the scene's
-    /// process and its `SignInModel` with the password, as the form does, and waits until the account was created.
-    func signInAnother(_ account: TestAccount, on server: String) async throws(CorpusFailure) {
-        guard let process = composition.process, let window = composition.window else {
-            throw .fabric("the app has no process or window to sign in another account")
-        }
-        let created = CreatedAccountsBox()
-        let surface = SignInSurface(process: process, sessions: browser, scheduler: window.scheduler, locale: parts.locale) { key in
-            created.keys.append(key)
-        }
-        extraSignIns.append(surface)
-        surface.model.submitServer(server)
-        do {
-            try await settle("the second account's sign-in methods", timeout: .seconds(60)) {
-                if case .choosing = surface.model.state { true } else { false }
+    /// Reads `done` while recording what it observed, so a change of any observed model property wakes `settle`.
+    private func observing(_ done: () -> Bool) -> Bool {
+        let wake = wake
+        return withObservationTracking(done) { wake.notify() }
+    }
+
+    /// The first of the next wake after `generation` and the composition's rest.
+    private func nextEvent(since generation: Int) async -> DesignSceneEvent {
+        let wake = wake
+        let activity = time.activity
+        let quiet = testEndedWaits
+        return await withTaskGroup(of: DesignSceneEvent.self) { group in
+            group.addTask {
+                await wake.wait(since: generation)
+                return .woken
             }
-            surface.model.signIn(user: account.userID.rawValue, password: account.password)
-            try await settle("the second account", timeout: .seconds(120)) { !created.keys.isEmpty }
-        } catch {
-            throw .fabric("second account: \(error)")
+            group.addTask {
+                switch await activity.quiescent(waitingOnlyOn: quiet) {
+                case .reached: .resting
+                case .cancelled: .cancelled
+                }
+            }
+            let first = await group.next() ?? .cancelled
+            group.cancelAll()
+            return first
         }
     }
 
-    /// The sheet the window shows for `flow` once the flow is in a phase `ready` accepts.
-    func waitForSheet(of flow: FlowID, in verifications: AccountVerifications, ready: @escaping (VerificationPhase) -> Bool) async throws
-        -> VerificationSheetModel
-    {
-        try await settle("the sheet of verification \(flow.rawValue)", timeout: .seconds(120)) {
-            verifications.shown?.flowID == flow && (verifications.flows[flow].map { ready($0.phase) } ?? false)
-        }
-        guard let sheet = verifications.shown else {
-            throw DesignSceneFailure.noWindow
-        }
-        return sheet
-    }
-
-    /// Records a process the scene's body started (a peer), so the run checks it ended.
-    func started(_ process: StartedProcess) {
-        processes.append(process)
-    }
-
-    /// Runs the window's frames and the app's main-actor work, polling `condition` until it holds, failing after
-    /// `timeout`: every wait is for a real signal (ES 1.13.6), never a fixed time.
-    func settle(_ what: String, timeout: Duration, until condition: @escaping () -> Bool) async throws {
-        try await eventually(what, timeout: timeout, interval: .milliseconds(16)) { [self] in
-            try await runFrames()
-            return condition()
-        }
-    }
-
-    /// Runs one refresh of the window when its scheduler wants one, and lets other main-actor work run.
-    func runFrames() async throws {
-        if let source = frames.sources.last, source.running {
-            source.refresh()
-        }
-        await Task.yield()
-    }
-
-    /// Waits until the window's scheduler has asked for no frame for 30 polls in a row, so the views are what the
-    /// models last said and no model is about to say more.
-    func settleFrames() async throws {
-        var quiet = 0
-        try await settle("the window's frames to settle", timeout: .seconds(60)) { [frames] in
-            quiet = (frames.sources.last?.running ?? false) ? 0 : quiet + 1
-            return quiet >= 30
-        }
-    }
-
-    /// Waits for the real signals a render needs (DESIGN.md 5.4 step 3): the shown account's list reports its stream
-    /// live, the shown room's timeline holds its rows, and the frames settled.
-    ///
-    /// Today's composition never forwards the sync engine's freshness to the window's `FreshnessBoard` (the runtime's
-    /// observer drops it), so a list that has reported nothing for 10 s (`neverLoaded`) is taken as no reporter rather
-    /// than as a stream that is not live; a list that reports `catchingUp` or `offline` is waited for.
+    /// Settles until the window shows what its models hold (DESIGN.md 5.4 step 3): the shown account's list is live,
+    /// the shown room's timeline holds rows, and the composition is at rest with no frame wanted.
     func waitForRenderable() async throws {
         if let session = shownSession() {
-            let grace = ContinuousClock.now.advanced(by: .seconds(10))
-            try await settle("the shown account's stream to be live", timeout: .seconds(120)) {
-                switch session.listModel.freshness {
-                case .live: true
-                case .neverLoaded: ContinuousClock.now >= grace
-                case .catchingUp, .offline: false
-                }
+            try await settle("the shown account's list to be live") {
+                if case .live = session.listModel.freshness { true } else { false }
             }
             if session.shownRoom != nil, let timeline = composition.window?.timeline {
-                try await settle("the shown room's rows", timeout: .seconds(120)) {
-                    timeline.table.numberOfRows > 0
-                }
+                try await settle("the shown room's rows") { timeline.table.numberOfRows > 0 }
             }
         }
-        try await settleFrames()
+        await rest()
     }
 
     /// Renders the main window as `request` says into `run`, once it shows what its models hold.
@@ -407,22 +332,88 @@ final class DesignScene {
         return try WindowRenderer.render(window, request, into: run)
     }
 
-    /// Stops the corpus's peers, quits the app and stops the proxy and the server; the server's folder is kept when the
-    /// run failed, for its log. The disk image is left to `run`, which releases it once the scene is gone.
-    private func stop(keepingServer: Bool) async {
-        if let corpus {
-            await corpus.stop()
-            processes += await corpus.processes.filter { !processes.contains($0) }
-            /* The corpus's Fabric side holds the scene, so keeping the corpus would keep the scene and its app. */
-            self.corpus = nil
-        }
+    /// Quits the app (its quit a tracked task, the clock moved to each next deadline of the teardown), shuts the worlds
+    /// down and reads how the scene ended.
+    private func finish() async -> DesignSceneEnding {
+        var ran = false
         if let appRun {
-            _ = await composition.quit()
+            ran = true
+            let composition = composition
+            let quitting: @MainActor () async -> QuitProgress = { await composition.quit() }
+            let asked = time.activity.root("scene.quit", operation: quitting)
+            for _ in 0...Self.restDeadlines {
+                await rest()
+                if composition.phase == .ended || composition.phase == .failed {
+                    break
+                }
+                guard let next = time.nextDeadline else {
+                    break
+                }
+                await time.advance(by: next.after)
+            }
+            _ = await asked.value
             _ = await appRun.value
         }
-        await proxy.stop()
-        await instance.stop(retaining: keepingServer ? .keep : .discard)
+        worlds.shutDown()
+        return DesignSceneEnding(launched: ran, phase: "\(composition.phase)", time: time, census: system.census)
     }
+
+}
+
+/// What outlives a scene for its end to be read once the scene and its app are gone: the clock and the census.
+struct DesignSceneEnding {
+    /// Whether the app was launched.
+    let launched: Bool
+    /// The composition's phase after the quit.
+    let phase: String
+    /// The scene's clock.
+    let time: ManualTimeSource
+    /// The app's census.
+    let census: ResourceCensus
+
+    /// How the scene ended, read now.
+    func end() -> DesignSceneEnd {
+        DesignSceneEnd(
+            launched: launched, phase: phase, sleepers: time.sleepers.map { "\($0.label ?? "?") on \($0.clock)" },
+            busyTasks: time.activity.snapshot?.busy ?? 0, liveTasks: time.activity.snapshot?.live ?? 0,
+            openFiles: Self.openFiles(in: census.snapshot()), report: "\(time.report)")
+    }
+
+    /// The census's open files and database connections, by name, where any is still open: what the app opened and
+    /// never closed, counted where it opens them (FabricStore's connections, FabricNet's and FabricSync's files).
+    private static func openFiles(in snapshot: CensusSnapshot) -> [String] {
+        [CensusName("sqlite.connections"), CensusName("files.open")].compactMap { name in
+            let count = snapshot.counts[.live(name)] ?? 0
+            return count == 0 ? nil : "\(name): \(count)"
+        }
+    }
+}
+
+/// How a scene ended (DESIGN.md 5.2, `designSceneEndsQuiescent`): its app quit, no sleeper left on its clock, no tracked
+/// task alive, and no file or database connection of the app still open.
+struct DesignSceneEnd: Sendable, Equatable {
+    /// Whether the app was launched.
+    let launched: Bool
+    /// The composition's phase at the end.
+    let phase: String
+    /// The sleepers still parked on the scene's clock, as `label on clock`.
+    let sleepers: [String]
+    /// Tracked tasks still busy.
+    let busyTasks: Int
+    /// Tracked tasks still alive.
+    let liveTasks: Int
+    /// The open files and database connections the app's census still counts, as `name: count`.
+    let openFiles: [String]
+    /// The clock's report at the end, for a failure's message.
+    let report: String
+}
+
+/// A finished scene: the body's value and how the scene ended.
+struct DesignRun<Value> {
+    /// What the body returned.
+    let value: Value
+    /// How the scene ended.
+    let end: DesignSceneEnd
 }
 
 /// The notification permission a scene's presenter reports (DESIGN.md 5.2 row 19).
@@ -433,30 +424,6 @@ enum DesignScenePresenter {
     case denied
 }
 
-/// Where a scene's data root lives (DESIGN.md 5.2 row 19).
-enum DesignSceneStorage {
-    /// A scratch folder on the Mac's own disk.
-    case scratch
-    /// A 64 MB APFS disk image (BB-A10's storage fault, ES 1.13.5), which the scene fills to make the disk-full tier.
-    case diskImage
-}
-
-/// The account a scene signs in as.
-enum DesignSceneAccount {
-    /// A new account the scene registers on the server.
-    case registered
-    /// An account the server already holds (the large account's).
-    case existing(TestAccount)
-}
-
-/// A finished scene run: the body's value and every process the scene started.
-struct DesignRun<Value> {
-    /// What the body returned.
-    let value: Value
-    /// The processes, in the order they started.
-    let processes: [StartedProcess]
-}
-
 /// Why a scene could not reach a state.
 enum DesignSceneFailure: Error, Equatable {
     /// The window showed no sign-in form although no account exists.
@@ -465,33 +432,57 @@ enum DesignSceneFailure: Error, Equatable {
     case notSignedIn
     /// The composition has no window.
     case noWindow
-    /// The scene was composed on the Mac's own disk, so it cannot fill its disk.
-    case noDiskImage
-    /// The shown account's change feed ended before the named wait was met: the account's store closed.
-    case feedEnded(String)
+    /// A world refused a step of the scene's own setup.
+    case world(String)
+    /// The named wait came to rest with its condition false: the clock's report.
+    case rested(String, report: String)
+    /// The named wait ran `frames` frames in a row at rest without its condition holding.
+    case framingAtRest(String, frames: Int)
 }
 
-/// What a scene's run left for `DesignScene.run` once the scene was stopped: the body's outcome, the processes the
-/// scene started and the disk image still to release.
-private struct SceneEnd<Value> {
-    /// What the body returned or threw.
-    let outcome: Result<Value, any Error>
-    /// The processes the scene started, in order.
-    let processes: [StartedProcess]
-    /// The data root's disk image, for a scene composed with `DesignSceneStorage.diskImage`.
-    let disk: DiskImage?
+/// Why `waitForEvents` stopped.
+private enum DesignWaitEnd {
+    /// The condition held.
+    case held
+    /// The composition came to rest with the condition false.
+    case resting
+    /// A frame source kept asking for frames at rest.
+    case framingAtRest(frames: Int)
+    /// The test was cancelled.
+    case cancelled
 }
 
-extension Result {
-    /// Whether the result is a failure.
-    var isFailure: Bool {
-        if case .failure = self { true } else { false }
+/// What ended one wait for the next event.
+private enum DesignSceneEvent: Sendable {
+    /// Something woke the scene.
+    case woken
+    /// The composition came to rest.
+    case resting
+    /// The test was cancelled.
+    case cancelled
+}
+
+/// A presenter whose permission was denied: the health tier "notifications not authorized" (row 19) renders over a
+/// scene composed with it (`DesignScene.run(presenter: .denied)`).
+actor DeniedPresenter: NotificationPresenter {
+    /// Denied.
+    func authorization() async -> PresenterAuthorization {
+        .denied
     }
-}
 
-/// The keys of the accounts a further sign-in created.
-@MainActor
-final class CreatedAccountsBox {
-    /// The keys, in order.
-    var keys: [AccountKey] = []
+    /// Already answered; never shows a prompt.
+    func requestAuthorization() async -> AuthorizationRequestOutcome {
+        .notGranted
+    }
+
+    /// Nothing delivered.
+    func delivered() async throws(PresenterFailure) -> [DeliveredNotification] {
+        []
+    }
+
+    /// Refused.
+    func add(_ request: PresenterRequest) async throws(PresenterFailure) {}
+
+    /// Nothing to remove.
+    func remove(_ identifiers: [NotificationIdentifier]) async {}
 }
