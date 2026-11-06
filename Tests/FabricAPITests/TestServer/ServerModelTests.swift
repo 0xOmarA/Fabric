@@ -231,6 +231,27 @@ struct ServerModelTests {
         #expect(left.leftWindow(other) == "b1,b2,-; limited true; state m.room.topic")
     }
 
+    /// A room created with `is_direct: true` invites Bob by a member event carrying `is_direct: true`, which Bob's next
+    /// `/sync` shows in the room's invite state; a room created without it invites him by one without the field.
+    @Test func aDirectChatsInviteCarriesIsDirectAndAnotherRoomsInviteDoesNot() async throws {
+        // Arrange
+        let world = try await ModelWorld.make(time: ManualTimeSource())
+        let since = try await world.bob.since()
+        let bob = JSONValue.string(world.bobAccount.userId.rawValue)
+
+        // Act
+        let direct = await world.alice.call(.post, "createRoom", body: ["invite": [bob], "is_direct": true, "preset": "trusted_private_chat"])
+        let plain = await world.alice.call(.post, "createRoom", body: ["invite": [bob]])
+        let invited = await world.bob.call(.get, "sync", query: ["since": since, "timeout": "0"])
+        let directRoom = try #require(direct.json?.field("room_id")?.textValue)
+        let plainRoom = try #require(plain.json?.field("room_id")?.textValue)
+
+        // Assert
+        #expect(invited.inviteMemberContent(directRoom, of: world.bobAccount.userId.rawValue)?.field("is_direct") == .bool(true))
+        #expect(invited.inviteMemberContent(plainRoom, of: world.bobAccount.userId.rawValue)?.field("membership")?.textValue == "invite")
+        #expect(invited.inviteMemberContent(plainRoom, of: world.bobAccount.userId.rawValue)?.field("is_direct") == nil)
+    }
+
     /// Under the strict gate a guest's `POST /createRoom` is refused 403 `M_GUEST_ACCESS_FORBIDDEN` and counted, its
     /// `GET /sync` (listed) is served, and a full user's `POST /createRoom` is served.
     @Test func strictGuestGateRefusesAnUnlistedOperationOfAGuestOnly() async throws {
@@ -500,6 +521,12 @@ extension ModelAnswer {
     /// The `/sync` answer's `next_batch`, empty when absent.
     var nextBatch: String {
         json?.field("next_batch")?.textValue ?? ""
+    }
+
+    /// The content of `user`'s member event in the invite state of `room` in a `/sync` answer.
+    func inviteMemberContent(_ room: String, of user: String) -> JSONValue? {
+        let events = json?.field("rooms")?.field("invite")?.field(room)?.field("invite_state")?.field("events")?.arrayElements ?? []
+        return events.first { $0.field("type")?.textValue == "m.room.member" && $0.field("state_key")?.textValue == user }?.field("content")
     }
 
     /// The `/sync` answer's section for joined room `room`.
