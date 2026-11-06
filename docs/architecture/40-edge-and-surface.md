@@ -4291,7 +4291,7 @@ where a test below says so.
 
 | Tool | Use | Command (owner `scripts/test.sh profile`, which dispatches to `scripts/profile.sh`, and `scripts/test.sh gui-automation`, which dispatches to `scripts/gui-automation.sh`) | What it strengthens |
 |------|-----|--------------------------------------------------------------|---------------------|
-| `xctrace` (Instruments) | Records a trace of any `app.*` scenario or of the agent role under load with the Time Profiler, Allocations, Leaks, VM Tracker and `os_signpost` instruments; `xctrace export` turns the signpost intervals into JSON that `scripts/bench.sh --compare --from-trace` checks against the same budgets | `scripts/test.sh profile <scenario> [--template <name>]`, traces under `.tools/traces/<run>/` | Budgets measured by Apple's tooling instead of self-reported timestamps; a regression found by `bench.sh` comes with a trace that shows where the time went; agent growth over a soak (backbone 9.1, PN-S28) is attributed per allocation site |
+| `xctrace` (Instruments) | Records a trace of any `app.*` scenario or of the agent role under load with the Time Profiler, Allocations, Leaks, VM Tracker and `os_signpost` instruments; `xctrace export` writes the trace's signpost intervals as JSON beside the scenario's FabricBench report, for the owner to read; nothing checks them against a budget | `scripts/test.sh profile <scenario> [--template <name>]`, traces under `.tools/traces/<run>/` | Figures attributed by Apple's tooling instead of self-reported timestamps; a figure the report-only `scripts/bench.sh --report` marks as a work item (1.10, CR-W13-26) can be traced to show where the time went, while the gate stays the row's counted test; agent growth over a soak (backbone 9.1, PN-S28) is attributed per allocation site |
 | XCTest UI testing (`XCUIApplication`) | A small checked-in `Tests/XCUI/FabricXCUI.xcodeproj` with one UI-test bundle that launches the already assembled `build/Fabric.app` by URL, drives it through the accessibility layer out of process, and runs `performAccessibilityAudit()` | `scripts/test.sh gui-automation` (runs `xcodebuild test`; needs Accessibility permission for the runner once) | SwiftUI forms, whose accessibility tree is empty in process (E8), get a real audit instead of lint ES4 alone; end-to-end GUI flows run against the real bundle: room list ordering after a mouse selection (R2-PERFORMANCE-14), sign-in sheet, verification sheet, health banners |
 | `xcodebuild -scheme Fabric-Package test` | Builds and runs the SwiftPM test targets with Xcode's toolchain, where Swift Testing needs no plugin flag | used by `scripts/test.sh` when `xcode-select -p` points into Xcode | Same tests, same results under either toolchain; the CLT path keeps the plugin flag (F16) |
 
@@ -5606,8 +5606,10 @@ dependence:
   attached displays (`GalleryRenderer`), and write files only when
   `FABRIC_DESIGN_RENDERS` is set.
 - Each test meets docs/TESTING.md rule 6's target for its class, measured
-  only by `scripts/test.sh cost`. Lint L26 (owed by run-17
-  L-RULES-BOUNDARIES) refuses window-server calls in UI and app-role tests.
+  only by `scripts/test.sh cost`. Lint L26 (backbone 1.7, CR-W13-119) refuses
+  window-server calls in all test code outside the opt-in suites
+  (`Tests/Platform/`, `Tests/XCUI/` and the GUI driver
+  `Sources/FabricTestDriver/`), not only in UI and app-role tests.
 
 ---
 
