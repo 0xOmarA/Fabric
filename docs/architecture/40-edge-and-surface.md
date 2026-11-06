@@ -5295,9 +5295,10 @@ holds the writer's queue (a migration chunk held in its transaction) starts only
 after `rest()`, which settles to rest and returns how it ended: a task that awaits
 the writer behind the held chunk is neither parked nor running, so the scene
 could never rest while it waits. A test's sheet that waits for the test's answer
-parks at the sheet's own external wait (`ui.uiaStage`) and then answers what the
-test chose for the user (`ParkedSheet`): a cancel, or a password typed only then,
-which an operation cancelled meanwhile must not apply. A quit settles
+parks at the sheet's own external wait (`ui.uiaStage`) and answers what the test
+chose for the user (`ParkedSheet`), a cancel or a password, when the test answers
+it or the moment the operation asking it is cancelled (a password typed just as
+the device was removed, which the operation must not apply). A quit settles
 until the run ends, passing the teardown's deadlines. The perf scenarios'
 readings are the scene's clock, so a scenario's counts and the figures its
 pauses decide are exact.
