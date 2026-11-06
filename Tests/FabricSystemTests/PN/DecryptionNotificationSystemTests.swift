@@ -171,7 +171,11 @@ struct RigKeys: Sendable {
     /// An owner in `role` of a fresh account and an encrypted room bob made inviting it, which its other device joined;
     /// bob has published his keys and knows the account's devices; returns once the rig settled.
     static func make(in rig: HostRig, role: HostRole) async throws -> RigKeys {
-        let catchUp = try await CatchUpRig.make(in: rig, role: role)
+        try await encryptedRoom(of: try await CatchUpRig.make(in: rig, role: role))
+    }
+
+    /// `make(in:role:)`'s room for an account already owned (`catchUp`), with bob's keys published.
+    static func encryptedRoom(of catchUp: CatchUpRig) async throws -> RigKeys {
         try await catchUp.bob.uploadKeys()
         let room = try await catchUp.bob.createRoom(inviting: [catchUp.account.user.userId], encrypted: true)
         try await catchUp.otherDevice.join(room)

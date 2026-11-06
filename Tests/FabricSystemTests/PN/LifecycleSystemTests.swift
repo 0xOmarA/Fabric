@@ -55,6 +55,47 @@ struct LifecycleSystemTests {
         }
     }
 
+    /// PN-S33's keys, on the in-process rig with an agent standing by and the app owning: bob sends 100 messages in the
+    /// account's encrypted DM, each in a Megolm session of its own, so 100 room keys reach the app over to-device in
+    /// one response; the app decrypts every message once (each placed once, with its text), stores bob's 100
+    /// sessions, and kept one long poll of the account at a time, the agent none.
+    @Test func hundredRoomKeysOverToDeviceOpenEachMegolmSessionsMessageOnceOnTheRig() async throws {
+        try await HostRig.with(named: "s33-keys", timelineLimit: 250) { rig in
+            // Arrange
+            IdleServer.answer(rig.server)
+            let agent = try await rig.launch(.agent)
+            let app = try await rig.launch(.app)
+            let catchUp = try await CatchUpRig.make(in: rig, signingInThrough: app)
+            let keys = try await RigKeys.encryptedRoom(of: catchUp)
+            let texts = RigTexts.burst("copies-s33", count: 100)
+            let syncs = RequestPattern(.get, "/_matrix/client/v3/sync", caller: .only(.bearer(catchUp.account.user.accessToken)))
+            let sessionsBefore = try await app.probe("megolmSessions", account: catchUp.account.key).member("sessions").elements().count
+
+            // Act
+            rig.model.holdSyncs(of: catchUp.account.user)
+            var events: [EventId] = []
+            for text in texts {
+                await catchUp.bob.rotate(keys.room)
+                events.append(try await catchUp.bob.send(text: text, in: keys.room))
+            }
+            rig.model.releaseSyncs(of: catchUp.account.user)
+            try await catchUp.settlePresented()
+            let states = try await app.eventStates(events, account: catchUp.account.key)
+            let sessions = try await app.probe("megolmSessions", account: catchUp.account.key).member("sessions").elements().count
+            let sent = await catchUp.bob.counts
+
+            // Assert
+            #expect(sent.megolmSessionsCreated == 100)
+            #expect(sent.roomKeysSent == 100)
+            #expect(states.map(\.body) == texts)
+            #expect(states.allSatisfy { $0.placements == 1 })
+            #expect(sessions - sessionsBefore == 100)
+            #expect(rig.server.peakInFlight(matching: syncs) == 1)
+            #expect(!agent.everOwned(catchUp.account.key))
+            #expect(!app.hasRunEnded)
+        }
+    }
+
     /// PN-S41, on the in-process rig with the agent owning and bob's three messages posted. `wipe`: a notification
     /// posted by the app too; logout (the `logout` line) while the account has no network: the wipe completes offline,
     /// and once the network is back and the journal ends (the registry lists the account no more) none of the
