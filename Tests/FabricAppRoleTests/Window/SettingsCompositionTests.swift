@@ -4,13 +4,16 @@ import FabricAccount
 import FabricAppRole
 import FabricCallMedia
 import FabricCore
+import FabricCrypto
 import FabricE2EE
+import FabricJSON
 import FabricNotify
 import FabricPresentation
 import FabricRuntime
 import FabricStore
 import FabricTestScratch
 import FabricTestScratchTesting
+import FabricTestTime
 import FabricTextLayout
 import FabricUI
 import FabricVoIP
@@ -283,6 +286,258 @@ struct SettingsCompositionTests {
         #expect(deletes == 0)
     }
 
+    /// A security action started while another process holds the account's lease waits for the owner (OwnerAccess)
+    /// instead of failing at once: until exactly `OwnerAccess.ownerWait` of the scene's clock passed it is still running
+    /// with nothing sent, and at that instant it ends failed because the account is not owned here, still with nothing
+    /// sent.
+    @Test func securityActionWaitsBehindAHeldAcquisitionAndFailsAfterExactlyOwnerWait() async throws {
+        // Arrange
+        let held = try await HeldAcquisition.launch()
+        let actions = held.actions
+        await held.scene.settled { actions.begin(.bootstrapCrossSigning) }
+        let lead = try #require(await held.scene.waitForSleeper(labelled: "ownerAccess.bound"))
+        await held.scene.time.advance(by: lead - .milliseconds(1))
+        let stateJustBefore = actions.state
+        let uploadsJustBefore = held.uploads
+
+        // Act
+        await held.scene.time.advance(by: .milliseconds(1))
+        await held.scene.settle { Self.hasFinished(actions.state) }
+        let state = actions.state
+        let uploads = held.uploads
+        let owned = await held.owned
+        await held.close()
+
+        // Assert
+        #expect(lead == OwnerAccess.ownerWait)
+        #expect(stateJustBefore == .running(.bootstrapCrossSigning))
+        #expect(uploadsJustBefore == 0)
+        #expect(state == .finished(.bootstrapCrossSigning, .failed(.storage(.ownershipLost))))
+        #expect(uploads == 0)
+        #expect(owned == false)
+    }
+
+    /// A security action started while another process holds the account's lease is held behind the acquisition: at
+    /// rest it is still running, nothing reached the server and the account is not owned here; once the holder lets
+    /// go, the app owns the account and the identity operation reaches the server, whose password challenge opens the
+    /// window's stage sheet, after exactly one upload.
+    @Test func securityActionHeldBehindTheAcquisitionReachesItsSheetOnceTheHolderLetsGo() async throws {
+        // Arrange
+        let held = try await HeldAcquisition.launch()
+        let actions = held.actions
+        let stages = held.stages
+        await held.scene.settled { actions.begin(.bootstrapCrossSigning) }
+        let rest = await held.scene.rest()
+        let stateWhileHeld = actions.state
+        let uploadsWhileHeld = held.uploads
+        let ownedWhileHeld = await held.owned
+
+        // Act
+        held.releaseHolder()
+        await held.scene.settle { Self.showsStageSheet(held.window.form, of: stages) || Self.hasFinished(actions.state) }
+        let sheet = held.window.form
+        let uploads = held.uploads
+        let owned = await held.owned
+        stages.cancel()
+        await held.scene.settle { Self.hasFinished(actions.state) }
+        await held.close()
+
+        // Assert
+        #expect(rest == .resting)
+        #expect(stateWhileHeld == .running(.bootstrapCrossSigning))
+        #expect(uploadsWhileHeld == 0)
+        #expect(ownedWhileHeld == false)
+        #expect(Self.showsStageSheet(sheet, of: stages))
+        #expect(uploads == 1)
+        #expect(owned)
+    }
+
+    /// Security › creating the identity runs EI's identity operation in the owner: the server's password challenge to the
+    /// identity upload opens the window's stage sheet once, and cancelling it ends the action as cancelled by the user
+    /// after exactly that one upload, with the composition at rest.
+    @Test func creatingTheIdentityShowsTheStageSheetOnceAndItsCancelEndsItAfterOneUpload() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        await open.waitUntilOwned()
+        open.scene.transport.answer(.post, ParkedAuthenticationCompositionTests.uploadPath, status: 401, body: Self.passwordChallenge)
+        open.window.openSettings(.security)
+        let actions = open.session.settings.securityActions
+        let stages = open.session.settings.stages
+        await open.scene.settled { actions.begin(.bootstrapCrossSigning) }
+        await open.scene.settle { Self.showsStageSheet(open.window.form, of: stages) || Self.hasFinished(actions.state) }
+        let sheet = open.window.form
+
+        // Act
+        stages.cancel()
+        await open.scene.settle { Self.hasFinished(actions.state) }
+        let rest = await open.scene.rest()
+        let state = actions.state
+        let uploads = open.scene.transport.count(.post, ParkedAuthenticationCompositionTests.uploadPath)
+        let sheets = open.window.statistics.authenticationSheets
+        await open.close()
+
+        // Assert
+        #expect(Self.showsStageSheet(sheet, of: stages))
+        #expect(rest == .resting)
+        #expect(state == .finished(.bootstrapCrossSigning, .cancelledByUser))
+        #expect(uploads == 1)
+        #expect(sheets == 1)
+    }
+
+    /// Security › Export Keys runs `e2ee.exportKeys` in the owner and writes the key file the user chose: the action
+    /// completes with no session exported (the account has none), and the file is a key export the import's verifier
+    /// accepts with the passphrase the user gave.
+    @Test func exportingKeysThroughTheOwnersJobWritesAFileTheImportVerifies() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        await open.waitUntilOwned()
+        let destination = try TestScratch.newFolder(named: "keys").appending(path: "fabric-keys.txt")
+        let passphrase = Passphrase("an export passphrase")
+        open.window.openSettings(.security)
+        let actions = open.session.settings.securityActions
+
+        // Act
+        await open.scene.settled { actions.begin(.exportKeys(destination: destination, passphrase: passphrase)) }
+        await open.scene.settle { Self.hasFinished(actions.state) }
+        let state = actions.state
+        let written = try Array(Data(contentsOf: destination))
+        await open.close()
+
+        // Assert
+        #expect(state == .finished(.exportKeys(destination: destination, passphrase: passphrase), .completed(.exported(sessions: 0))))
+        #expect(written.starts(with: Array("-----BEGIN MEGOLM SESSION DATA-----".utf8)))
+        var verifier = KeyExportVerifier(passphrase: passphrase)
+        #expect(throws: Never.self) {
+            try verifier.consume(written)
+            _ = try verifier.finish()
+        }
+    }
+
+    /// Notifications › "Notifications on this Mac" off is written to the account's ledger by its owner, and the pane
+    /// shows the setting it reads back, with notifications on this Mac off for that reason.
+    @Test func deviceDeliveryOffIsWrittenToTheLedgerByTheOwnerAndShownByThePane() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        await open.waitUntilOwned()
+        open.window.openSettings(.notifications)
+        let settings = open.session.settings
+        await open.scene.settle { Self.notificationsRead(settings.notifications) }
+        guard case .ready(let model) = settings.notifications else {
+            Issue.record("the notification pane did not load: \(settings.notifications)")
+            await open.close()
+            return
+        }
+
+        // Act
+        model.apply(.deviceDelivery(.off))
+        await open.scene.settled { await model.settled() }
+        let rest = await open.scene.rest()
+        let stored = try await open.scene.read(open.account.key) { snapshot throws(StoreFailure) in try LedgerPreferences.read(in: snapshot) }
+        let snapshot = model.state.snapshot
+        await open.close()
+
+        // Assert
+        #expect(rest == .resting)
+        #expect(stored.delivery == .off)
+        #expect(snapshot.deviceDelivery == .off)
+        #expect(snapshot.effective == .off(.deviceDeliveryOff))
+    }
+
+    /// An account operation the server refuses for good is shown as failed and leaves `.serial(.accountSecurity)`: the
+    /// user's next operation (another rename) goes out and succeeds instead of waiting behind the failed head (C54), with
+    /// exactly the two renames sent.
+    @Test func aRenameRefusedForGoodIsShownFailedAndTheNextRenameGoesOutAndSucceeds() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        await open.waitUntilOwned()
+        let transport = open.scene.transport
+        let path = "/_matrix/client/v3/devices/OLDLAPTOP"
+        transport.answer(.get, Self.authMetadataPath, status: 404, body: Self.noOAuth)
+        transport.answer(.get, "/_matrix/client/v3/devices", status: 200, body: Self.devices(["OLDLAPTOP", "APPROLEDEV"]))
+        transport.answer(.put, path, status: 200, body: "{}")
+        transport.answer(.get, path, status: 200, body: #"{"device_id":"OLDLAPTOP","display_name":"Old laptop"}"#)
+        transport.answerOnce(.put, path, status: 403, body: #"{"errcode":"M_FORBIDDEN","error":"not yours"}"#)
+        open.window.openSettings(.accounts)
+        let sessions = open.session.settings.sessions
+        await open.scene.settle { sessions.state.listing != .loading }
+        sessions.rename(try DeviceId("OLDLAPTOP"), to: "Old laptop")
+        await open.scene.settled { await sessions.settled() }
+        let refused = sessions.state.notice
+
+        // Act
+        sessions.rename(try DeviceId("OLDLAPTOP"), to: "Old laptop")
+        await open.scene.settled { await sessions.settled() }
+        let rest = await open.scene.rest()
+        let renamed = sessions.state.notice
+        let puts = transport.count(.put, path)
+        await open.close()
+
+        // Assert
+        guard case .failed = refused else {
+            Issue.record("the refused rename was not shown as failed: \(String(describing: refused))")
+            return
+        }
+        #expect(rest == .resting)
+        #expect(renamed == .renamed)
+        #expect(puts == 2)
+    }
+
+    /// Signing another session out runs `account.deleteDevices` in the owner: the server's password challenge opens the
+    /// window's stage sheet once, the password the user enters is sent, and the session is gone, after exactly two
+    /// sign-out requests.
+    @Test func signingASessionOutShowsTheStageSheetOnceAndSendsTheEnteredPassword() async throws {
+        // Arrange
+        let open = try await ParkedAuthenticationCompositionTests.launch()
+        let transport = open.scene.transport
+        let deletes = ParkedAuthenticationCompositionTests.deleteDevicesPath
+        transport.answer(.post, deletes, status: 200, body: "{}")
+        transport.answerOnce(.post, deletes, status: 401, body: Self.passwordChallenge)
+        let sessions = try await ParkedAuthenticationCompositionTests.sessions(of: open)
+        let stages = open.session.settings.stages
+        sessions.requestSignOut(of: [ParkedAuthenticationCompositionTests.oldDevice])
+        sessions.confirmSignOut()
+        await open.scene.settle { Self.showsStageSheet(open.window.form, of: stages) || sessions.state.notice != nil }
+        let sheet = open.window.form
+
+        // Act
+        stages.submitPassword("correct horse")
+        await open.scene.settle { sessions.state.notice != nil }
+        let rest = await open.scene.rest()
+        let notice = sessions.state.notice
+        let bodies = transport.requests(.post, deletes)
+        let sheets = open.window.statistics.authenticationSheets
+        await open.close()
+
+        // Assert
+        #expect(Self.showsStageSheet(sheet, of: stages))
+        #expect(rest == .resting)
+        #expect(sheets == 1)
+        #expect(notice == .signedOut(count: 1))
+        #expect(bodies.count == 2)
+        guard case .object(let auth)? = ParkedAuthenticationCompositionTests.auth(of: bodies.last) else {
+            Issue.record("the second sign-out carried no auth object")
+            return
+        }
+        #expect(auth["type"] == "m.login.password")
+        #expect(auth["password"] == "correct horse")
+    }
+
+    /// Whether `form` is the window's stage sheet of `stages`.
+    static func showsStageSheet(_ form: PresentedForm?, of stages: UIAStageModel) -> Bool {
+        guard case .authentication(let shown)? = form?.kind else {
+            return false
+        }
+        return shown === stages
+    }
+
+    /// Whether a security action finished.
+    static func hasFinished(_ state: SecurityActionState) -> Bool {
+        if case .finished = state {
+            return true
+        }
+        return false
+    }
+
     /// Launches the window over an account whose user has a retired account of device `OLDLAPTOP` on this Mac (its store
     /// gone), and waits until the owner's checklist offers it (`retiredSessionsOffered` pending).
     static func launchWithAnOldSession() async throws -> OpenWindow {
@@ -387,5 +642,102 @@ extension SessionsListing {
             return []
         }
         return sessions.filter { if case .oldSessionOfThisMac = $0.origin { true } else { false } }.map(\.id.rawValue)
+    }
+}
+
+/// A launched app whose account another process holds the lease of from before the launch, so the app's acquisition
+/// waits for that holder (`observing(.waitingForYield)`, a wait only the test ends) until the test lets it go; its
+/// window's Settings › Security is open. The server challenges the identity upload for a password.
+@MainActor
+private struct HeldAcquisition {
+    /// The scene.
+    let scene: AppScene
+    /// The composition.
+    let composition: AppComposition
+    /// Its run.
+    let run: Task<AppRunEnd, Never>
+    /// The account.
+    let account: AccountKey
+    /// The account's ownership coordinator.
+    let coordinator: OwnershipCoordinator
+    /// The foreign holder of the account's lease, until released.
+    private let holder: HeldHolderBox
+
+    /// The window.
+    let window: MainWindowController
+
+    /// The security pane's actions.
+    var actions: SecurityActionModel {
+        window.session!.settings.securityActions
+    }
+
+    /// The window's stage sheet model.
+    var stages: UIAStageModel {
+        window.session!.settings.stages
+    }
+
+    /// The identity uploads the server saw.
+    var uploads: Int {
+        scene.transport.count(.post, ParkedAuthenticationCompositionTests.uploadPath)
+    }
+
+    /// Whether this process owns the account now.
+    var owned: Bool {
+        get async { await coordinator.runtime(of: account) != nil }
+    }
+
+    /// Signs in, holds the account's lease as a foreign process, launches, waits until the app waits for that holder,
+    /// and opens Settings › Security.
+    static func launch() async throws -> HeldAcquisition {
+        let scene = try AppScene()
+        let registered = try await scene.signIn()
+        try await scene.join([SceneRoom(room: try RoomId("!early:fabric.test"), name: "Early")], in: registered.key)
+        scene.transport.answer(.post, ParkedAuthenticationCompositionTests.uploadPath, status: 401, body: SettingsCompositionTests.passwordChallenge)
+        let holder = try await scene.holdLeaseAsForeignProcess(of: registered.key)
+        let composition = scene.composition()
+        let run = scene.launch(composition)
+        await scene.runUntilFirstFrame()
+        await scene.milestones.waitFor("runtimeStarted")
+        let coordinator = try #require(composition.process?.runtime.coordinator)
+        let account = registered.key
+        await scene.settle(untilAsync: { await coordinator.state(of: account) == .observing(.waitingForYield) })
+        let window = try #require(composition.window)
+        _ = try #require(window.session)
+        window.openSettings(.security)
+        return HeldAcquisition(
+            scene: scene, composition: composition, run: run, account: account, coordinator: coordinator, holder: HeldHolderBox(holder), window: window)
+    }
+
+    /// Lets the foreign holder go: the app's acquisition goes on by itself from now on.
+    func releaseHolder() {
+        guard let held = holder.take() else {
+            return
+        }
+        scene.release(held)
+    }
+
+    /// Lets the holder go if it still holds, then quits the app (its acquisition waits on the holder's lock, which only
+    /// the release ends).
+    func close() async {
+        releaseHolder()
+        _ = await scene.quit(composition, run: run)
+    }
+}
+
+/// The foreign holder of a held acquisition, taken once when released.
+@MainActor
+private final class HeldHolderBox {
+    /// The holder, until taken.
+    private var holder: ForeignLeaseHolder?
+
+    /// A box holding `holder`.
+    init(_ holder: ForeignLeaseHolder) {
+        self.holder = holder
+    }
+
+    /// The holder, the first time only.
+    func take() -> ForeignLeaseHolder? {
+        defer { holder = nil }
+        return holder
     }
 }
