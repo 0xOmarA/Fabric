@@ -17,8 +17,10 @@ struct LargeCatchUpNotificationSystemTests {
     /// PN-S48: while the agent's machine sleeps 60 rooms receive 11 messages each, one more than the server's
     /// timeline, so each becomes limited and the response's 600 timeline events take six room segments; 30 of the
     /// rooms are muted by override rules, 10 are two-member rooms and 20 group rooms. The agent's notification gap fill
-    /// pages back in exactly the 30 unmuted rooms and in none of the muted ones, leaves no gap work, and each unmuted mention behind a gap is notified once
-    /// (its one candidate shown individually or counted in its room's summary); no muted room's message is
+    /// pages back in exactly the 30 unmuted rooms and in none of the muted ones, each page held a second of the server
+    /// clock: exactly 2 pages in flight at the peak and never more, the 10 two-member rooms first (theirs are the
+    /// first 10 rooms paged), no gap work left, and each unmuted mention behind a gap notified once (its one
+    /// candidate shown individually or counted in its room's summary); no muted room's message is
     /// presented, the night's messages show at most 20 individual notifications, and at most one of them or the
     /// summaries sounds.
     @Test func nightOverSixtyLimitedRoomsFillsTheGapsOfTheUnmutedRoomsOnly() async throws {
@@ -35,9 +37,11 @@ struct LargeCatchUpNotificationSystemTests {
             let mentions = [2: 0, 7: 0, 12: 0, 20: 0, 29: 0]
             let sent = try await RigSends.send(perRoom: 11, rooms: rooms, mentions: mentions, prefix: "s48", in: catchUp)
             let pagesBefore = rig.server.exchanges.count
+            rig.server.pace(LargeCatchUpRooms.pages, try BodyPacing(firstByte: .seconds(1), bytesPerSecond: 1_000_000), times: 1_000)
 
             // Act
             try await night.end(rest: .asleep)
+            try await rig.time.advance(by: .seconds(120))
             let filled = Set(rig.server.exchanges.dropFirst(pagesBefore).compactMap { LargeCatchUpRooms.pagedRoom(of: $0.request) })
             let store = catchUp.store
             let adds = try catchUp.center().adds
@@ -48,6 +52,14 @@ struct LargeCatchUpNotificationSystemTests {
                 return (states == [CandidateCode.shown] && byText[sent.texts[room][index]]?.identifiers.count == 1)
                     || (states == [CandidateCode.summarised] && !summaries.isEmpty)
             }
+            let pageRooms = rig.server.pacedBodies.compactMap { body in
+                rig.server.exchanges.first { $0.id == body.exchange }.flatMap { LargeCatchUpRooms.pagedRoom(of: $0.request) }
+            }
+            let firstPages = pageRooms.reduce(into: [String]()) { order, room in
+                if !order.contains(room) {
+                    order.append(room)
+                }
+            }
             let mutedTexts = sent.texts.suffix(30).flatMap { $0 }
             let nightIndividual = byText.values.flatMap { $0 }
 
@@ -55,6 +67,8 @@ struct LargeCatchUpNotificationSystemTests {
             // Assert
             #expect(filled == Set((pairs + groups).map(\.rawValue)))
             #expect(try store.gapWorkCount() == 0)
+            #expect(rig.server.pacedBodies.peakFlowing == 2)
+            #expect(Set(firstPages.prefix(10)) == Set(pairs.map(\.rawValue)))
             #expect(mentionOutcomes == [Bool](repeating: true, count: mentions.count))
             #expect(mutedTexts.allSatisfy { byText[$0] == nil })
             #expect(nightIndividual.identifiers.count <= 20)
@@ -114,6 +128,10 @@ extension LargeCatchUpRooms {
                 ]
             }, in: catchUp)
     }
+
+    /// Every `GET` under `/rooms/`: a test paces them to hold each gap-fill page in flight for a second of the server
+    /// clock (the account's other room reads answer as fast as before, and none is made during a catch-up).
+    static let pages = RequestPattern(.get, pathPrefix: "/_matrix/client/v3/rooms/")
 
     /// The room whose `/messages` `request` pages through; absent for any other request.
     static func pagedRoom(of request: ServerRequest) -> String? {

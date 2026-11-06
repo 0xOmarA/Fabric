@@ -394,7 +394,8 @@ package final class MemoryHomeserver: Sendable {
             } else {
                 withdrawn = false
             }
-            state.paced.append(PacedRecord(exchange: exchange, size: size, flow: withdrawn ? .cut : .flowing))
+            let began = time.continuous.now.offset
+            state.paced.append(PacedRecord(exchange: exchange, size: size, flow: withdrawn ? .cut : .flowing, began: began, ended: withdrawn ? began : nil))
             if withdrawn {
                 state.pacers[ticket] = nil
                 return nil
@@ -422,15 +423,19 @@ package final class MemoryHomeserver: Sendable {
                     second += 1
                 }
             } catch {
+                let ended = clock.now.offset
                 self.state.withLock { state in
                     state.paced[record].flow = .cut
+                    state.paced[record].ended = ended
                     state.pacers[ticket] = nil
                 }
                 reply(.refused(.cancelled))
                 return
             }
+            let ended = clock.now.offset
             self.state.withLock { state in
                 state.paced[record].flow = .completed
+                state.paced[record].ended = ended
                 state.pacers[ticket] = nil
             }
             reply(.answered(answer))

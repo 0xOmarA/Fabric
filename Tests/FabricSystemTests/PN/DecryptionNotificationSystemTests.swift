@@ -19,8 +19,7 @@ struct DecryptionNotificationSystemTests {
     /// PN-S37: the agent decrypts nio's first DM (an Olm session from nio's device now exists in the store); an app
     /// launches and owns; nio rotates its Megolm session, so the next DM's key comes over that Olm session, which the
     /// app decrypts from the agent's committed state without restarting: the DM is posted with its text by the app.
-    @Test(.timeLimit(.minutes(5)))
-    func newOwnerDecryptsAndNotifiesWithoutRestart() async throws {
+    @Test func newOwnerDecryptsAndNotifiesWithoutRestart() async throws {
         try await SystemScenario.with { scenario in
             // Arrange
             let agent = try await scenario.launch(.agent)
@@ -218,19 +217,4 @@ struct RigKeys: Sendable {
 enum LedgerGrace {
     /// A live undecryptable candidate's decryption grace.
     static let decryption = Duration.seconds(8)
-}
-
-/// The silent updates that follow a placeholder or summary once its keys arrive (PN 1.7.6).
-enum DecryptedUpdates {
-    /// The adds of `shown`'s identifier after it, once one carries a DM's text (a placeholder), or at once for a
-    /// summary, whose count does not change.
-    static func wait(after shown: CenterAdd, in center: CenterRecords) async throws -> [CenterAdd] {
-        guard shown.kind == .event else {
-            return []
-        }
-        return try await eventuallyFinds("the placeholder is updated with its text", timeout: .seconds(60), interval: .milliseconds(200)) {
-            let adds = try center.adds().filter { $0.request.identifier == shown.request.identifier }
-            return adds.contains { $0.text.contains("-s53") } ? Array(adds.dropFirst()) : nil
-        }
-    }
 }

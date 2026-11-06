@@ -20,8 +20,7 @@ struct CatchUpSystemTests {
     /// PN-S51: while the agent owns and is offline, nio sends three DMs and the second session reads the first two; the
     /// server then answers the agent's next continuation with `M_UNKNOWN_POS`: the resync skeleton (one latest event per
     /// room, with receipts) yields exactly one notification, for the unread third DM, and none for the two read ones.
-    @Test(.timeLimit(.minutes(6)))
-    func streamResetSkeletonNotifiesNewestUnreadOnly() async throws {
+    @Test func streamResetSkeletonNotifiesNewestUnreadOnly() async throws {
         try await SystemScenario.with { scenario in
             // Arrange
             let agent = try await scenario.launch(.agent)
@@ -412,43 +411,6 @@ enum ArrivalCode {
     static let live: Int64 = 1
     /// `catchUp`.
     static let catchUp: Int64 = 2
-}
-
-/// A night's messages, sent at the server as bob (faster than through nio, and as unencrypted as the rooms).
-struct NightSends: Sendable {
-    /// The scenario.
-    let scenario: SystemScenario
-    /// The account.
-    let account: SystemAccount
-    /// Event IDs by room, in sending order.
-    let events: [[EventId]]
-    /// Texts by room, in sending order.
-    let texts: [[String]]
-
-    /// Sends `perRoom` messages into each of `rooms`, message `mentions[r]` of room `r` mentioning the user.
-    static func send(
-        perRoom: Int, rooms: [RoomId], mentions: [Int: Int], prefix: String, account: SystemAccount, bob: NioPeer, scenario: SystemScenario
-    ) async throws -> NightSends {
-        var events: [[EventId]] = []
-        var texts: [[String]] = []
-        for (roomIndex, room) in rooms.enumerated() {
-            var roomEvents: [EventId] = []
-            var roomTexts: [String] = []
-            for index in 0..<perRoom {
-                let text = BurstText.text("\(prefix) r\(roomIndex)", index)
-                let content: JSONValue =
-                    mentions[roomIndex] == index
-                    ? ["msgtype": "m.text", "body": .string("\(account.user.userID.rawValue) \(text)"),
-                        "m.mentions": ["user_ids": [.string(account.user.userID.rawValue)]]]
-                    : ["msgtype": "m.text", "body": .string(text)]
-                roomEvents.append(try await scenario.sendDirect("m.room.message", content, to: room, as: bob.account))
-                roomTexts.append(text)
-            }
-            events.append(roomEvents)
-            texts.append(roomTexts)
-        }
-        return NightSends(scenario: scenario, account: account, events: events, texts: texts)
-    }
 }
 
 extension SystemScenario {

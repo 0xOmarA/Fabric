@@ -404,6 +404,9 @@ struct MemoryHomeserverTests {
         #expect(server.pacedBodies.map(\.flow) == [.completed, .cut])
         #expect(server.pacedBodies.map(\.delivered) == [10_000, 4_096])
         #expect(server.pacedBodies.map(\.size) == [10_000, 10_000])
+        #expect(server.pacedBodies.map(\.began) == [.zero, .seconds(100)])
+        #expect(server.pacedBodies.map(\.ended) == [.seconds(93), .seconds(101)])
+        #expect(server.pacedBodies.peakFlowing == 1)
         #expect(time.activity.snapshot?.running.isEmpty != false)
     }
 

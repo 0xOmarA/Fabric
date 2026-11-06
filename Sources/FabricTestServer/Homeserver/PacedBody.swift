@@ -49,6 +49,32 @@ package struct PacedBody: Sendable, Equatable {
     package let delivered: Int
     /// Where it stands.
     package let flow: PacedFlow
+    /// The server clock when its answer was decided and its body began to flow.
+    package let began: Duration
+    /// The server clock when it completed or was cut; absent while it flows.
+    package let ended: Duration?
+}
+
+extension [PacedBody] {
+    /// The most bodies that flowed at one instant of the server clock: a body counts from `began` until `ended`, and
+    /// one that ends at the instant another begins does not overlap it.
+    package var peakFlowing: Int {
+        var changes: [(at: Duration, delta: Int)] = []
+        for body in self {
+            changes.append((body.began, 1))
+            if let ended = body.ended {
+                changes.append((ended, -1))
+            }
+        }
+        changes.sort { $0.at == $1.at ? $0.delta < $1.delta : $0.at < $1.at }
+        var current = 0
+        var peak = 0
+        for change in changes {
+            current += change.delta
+            peak = Swift.max(peak, current)
+        }
+        return peak
+    }
 }
 
 /// Where a paced answer stands.
@@ -91,9 +117,13 @@ struct PacedRecord: Sendable {
     var delivered = 0
     /// Where it stands.
     var flow = PacedFlow.flowing
+    /// The server clock when it began.
+    let began: Duration
+    /// The server clock when it ended.
+    var ended: Duration?
 
     /// The record as tests read it.
     var body: PacedBody {
-        PacedBody(exchange: exchange, size: size, delivered: delivered, flow: flow)
+        PacedBody(exchange: exchange, size: size, delivered: delivered, flow: flow, began: began, ended: ended)
     }
 }
