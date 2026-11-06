@@ -293,14 +293,29 @@ package enum CrashScopeAction: Sendable {
 /// let boundary = await pause.arrival()
 /// pause.release()
 /// ```
+///
+/// A parked reach keeps its task busy, so its activity is never quiescent while it is parked. A pause made with
+/// `init(listedAs:)` instead lists the reaching task as parked at an external wait of that name until the release (the
+/// release counts it busy again before the thread runs), so a test can wait, event-driven, for everything else of the
+/// paused process to settle (`Activity.quiescent(waitingOnlyOn:)` with the name among the sources) before it acts.
 package final class CrashPause: Sendable {
     /// Arrival, release and the tasks waiting for the arrival.
     private let state = Mutex(CrashPauseState())
     /// Parks reaching threads until the release.
     private let gate = NSCondition()
+    /// The external wait a parked reach's task is listed under, absent when it stays busy.
+    private let external: String?
 
-    /// A pause that has not been reached.
-    package init() {}
+    /// A pause that has not been reached; a reach parked at it keeps its task busy.
+    package init() {
+        external = nil
+    }
+
+    /// A pause that has not been reached; a reach parked at it lists its tracked task as parked at the external wait
+    /// `source` until the release.
+    package init(listedAs source: String) {
+        external = source
+    }
 
     /// The first boundary that parked here; suspends until one does. The wait is a tracked wait (backbone 3.7): a
     /// tracked caller is idle until the reaching thread hands it the boundary.
@@ -319,9 +334,16 @@ package final class CrashPause: Sendable {
         }
     }
 
-    /// Lets every parked reach continue, and every later reach pass without parking.
+    /// Lets every parked reach continue, and every later reach pass without parking. A listed reach's task is counted
+    /// busy again here, before its thread can run.
     package func release() {
-        state.withLock { $0.released = true }
+        state.withLock { pause in
+            pause.released = true
+            for token in pause.listed {
+                token.unpark()
+            }
+            pause.listed = []
+        }
         gate.lock()
         gate.broadcast()
         gate.unlock()
@@ -332,9 +354,16 @@ package final class CrashPause: Sendable {
         state.withLock { $0.released }
     }
 
-    /// Parks the calling thread at `boundary` until the release; the first arrival wakes `arrival()`.
+    /// Parks the calling thread at `boundary` until the release; the first arrival wakes `arrival()`. A pause made with
+    /// `init(listedAs:)` lists the calling tracked task as parked at its external wait first, so the arrival's waiters
+    /// already find it parked.
     func park(at boundary: CrashBoundary) {
+        let token = external == nil ? nil : ParkToken.current
         let waiters: [TrackedResumer<CrashBoundary, Never>] = state.withLock { pause in
+            if let token, let external, !pause.released {
+                token.park(external: external)
+                pause.listed.append(token)
+            }
             guard pause.arrived == nil else {
                 return []
             }
@@ -361,6 +390,8 @@ private struct CrashPauseState {
     var released = false
     /// Tasks waiting in `arrival()`.
     var waiters: [TrackedResumer<CrashBoundary, Never>] = []
+    /// The tasks of parked reaches listed at the pause's external wait, which the release counts busy again.
+    var listed: [ParkToken] = []
 }
 
 /// The mutable part of a scope.

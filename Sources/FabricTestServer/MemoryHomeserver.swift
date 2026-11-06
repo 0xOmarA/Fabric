@@ -289,13 +289,15 @@ package final class MemoryHomeserver: Sendable {
         effects.perform()
     }
 
-    /// Closes every parked request of the crash world `scope`, as a server sees the connections of a process that died
-    /// close: each leaves the in-flight count at once (`peakInFlight(matching:)`), its long-poll timer ends, and its
-    /// reply is refused as the dead caller's. A `HostRig` calls it at the instant a member dies (`RigHost.sever()`), so a
-    /// dead member never holds a request open beside its successor's, as no killed process does (BB-A6).
+    /// Records the end of every parked request of the crash world `scope`, as a server sees the connections of a process
+    /// that died close: each leaves the in-flight count at once (`peakInFlight(matching:)`) and the request log records
+    /// it `callerDied`. Nothing is delivered and the entry stays parked, so the dead caller's task stays where it was,
+    /// parked at an outside wait, as a dead process's thread would (an answer or a refusal would wake it to run on in its
+    /// dead world); whatever ends the entry later (an answer, which goes undelivered, a withdrawal, the shutdown) leaves
+    /// the log as it is. A `HostRig` calls it at the instant a member dies (`RigHost.sever()`), so a dead member never
+    /// holds a request open beside its successor's, as no killed process does (BB-A6).
     package func closeConnections(of scope: CrashScope) {
-        let effects = state.withLock { $0.closeConnections(of: scope) }
-        effects.perform()
+        state.withLock { $0.closeConnections(of: scope) }
     }
 
     // MARK: Internal
@@ -492,6 +494,9 @@ private struct ParkedEntry {
     let reply: @Sendable (ServerReply) -> Void
     /// The timer of a long poll.
     let timer: LongPollTimer?
+    /// Whether its caller's crash world died while it was parked (`closeConnections(of:)`): the log already records
+    /// its end, so whatever later ends the entry (an answer, a withdrawal, the shutdown) leaves the log as it is.
+    var connectionClosed = false
 }
 
 /// One logged request.
@@ -721,7 +726,9 @@ private struct HomeserverState {
                 disposition = .failed(fault, by: source)
             }
         }
-        close(entry.exchange, as: disposition)
+        if !entry.connectionClosed {
+            close(entry.exchange, as: disposition)
+        }
         effects.deliveries = [Delivery(reply: entry.reply, value: value)]
         return effects
     }
@@ -732,23 +739,20 @@ private struct HomeserverState {
             return ArrivalEffects()
         }
         let entry = parked.remove(at: index)
-        close(entry.exchange, as: .withdrawn)
+        if !entry.connectionClosed {
+            close(entry.exchange, as: .withdrawn)
+        }
         var effects = ArrivalEffects(delivery: Delivery(reply: entry.reply, value: .refused(.cancelled)))
         effects.timers = entry.timer.map { [$0] } ?? []
         return effects
     }
 
-    /// Closes every parked request whose caller is `scope`.
-    mutating func closeConnections(of scope: CrashScope) -> ArrivalEffects {
-        var effects = ArrivalEffects()
-        let closing = parked.filter { $0.caller === scope }
-        parked.removeAll { $0.caller === scope }
-        for entry in closing {
-            close(entry.exchange, as: .callerDied)
-            effects.deliveries.append(Delivery(reply: entry.reply, value: .refused(.callerDead)))
-            effects.timers += entry.timer.map { [$0] } ?? []
+    /// Records the end of every parked request whose caller is `scope`; the entries stay parked, unanswered.
+    mutating func closeConnections(of scope: CrashScope) {
+        for index in parked.indices where parked[index].caller === scope && !parked[index].connectionClosed {
+            close(parked[index].exchange, as: .callerDied)
+            parked[index].connectionClosed = true
         }
-        return effects
     }
 
     /// Records how the exchange `id` ended.

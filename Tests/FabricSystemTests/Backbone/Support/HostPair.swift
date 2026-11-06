@@ -3,6 +3,7 @@ import FabricCore
 @testable import FabricHostKit
 import FabricJSON
 import FabricTestDoubles
+import FabricTestHarness
 import FabricTestServer
 import FabricTestTime
 import Testing
@@ -125,8 +126,8 @@ struct HostPair: Sendable {
     /// the owner's own clock), and what it made comes back in the cut. Returns once the successor owns the account and
     /// the rig settled (`settle()`).
     ///
-    /// - `yield`: an app is launched, whose launch asks the agent to yield; once the agent wrote `yielding`, the point is
-    ///   let go, the agent finishes what it is in and yields, and the app owns.
+    /// - `yield`: once the agent settled around the cut, an app is launched, whose launch asks the agent to yield; once
+    ///   the agent wrote `yielding`, the point is let go, the agent finishes what it is in and yields, and the app owns.
     /// - `quit`: the owner gets `SIGTERM`; once it wrote `yielding`, the point is let go and the owner quits; the agent
     ///   standing by owns.
     /// - `failAndAbandon`: the owner dies at the point (`RigHost.sever()`): the point fails in its dead world, so nothing
@@ -140,14 +141,18 @@ struct HostPair: Sendable {
         _ owner: Ownership, at point: String, by kind: HandoverKind, while stimulus: @escaping @Sendable () async throws -> Made
     ) async throws -> HandoverCut<Made> {
         let host = owner.host
-        let pause = CrashPause()
+        let pause = CrashPause(listedAs: Self.cutWait)
         host.scope.arm(CrashScopeRule(name: point, match: .occurrence(host.scope.occurrences(of: point) + 1), action: .pause(pause)))
         let transitions = host.ownership(of: alice.key).count
         let driving = Task { try await stimulus() }
         let boundary = await pause.arrival()
+        // The parked task is listed at the cut, so what the stimulus still does around it (the rest of a delivery, the
+        // rest of the owner's clock motion) ends before the handover starts.
+        let made = try await driving.value
         let successor: RigHost
         switch kind {
         case .yield:
+            try await settleAroundTheCut(host)
             successor = try await rig.launch(.app)
             try await host.waitForState("yielding", of: alice.key, skipping: transitions)
         case .quit:
@@ -163,7 +168,6 @@ struct HostPair: Sendable {
         }
         rig.time.stimulus()
         pause.release()
-        let made = try await driving.value
         if case .quit = kind {
             _ = await host.runEnd()
         }
@@ -172,8 +176,26 @@ struct HostPair: Sendable {
         return HandoverCut(boundary: boundary, successor: Ownership(host: successor, generation: generation), made: made)
     }
 
+    /// The external wait a cut owner's parked task is listed under (`CrashPause(listedAs:)`).
+    static let cutWait = "handover.cut"
+
+    /// Returns once `host`, parked at a cut, has settled around it: no other task of it is busy and every wait it is
+    /// parked at is the cut or one only something outside it ends. An app launched before that could find the agent
+    /// probing `app.lock` with `LOCK_SH` (after a commit, in a health pass) and, trying the lock once on its manual
+    /// clock, be refused, where a process on the system clock retries for half a second (`RoleLock.acquireApp`).
+    private func settleAroundTheCut(_ host: RigHost) async throws {
+        let activity = host.time.activity
+        let end = await PendingWaits.shared.awaiting("\(host.name) to settle around the cut") {
+            await activity.quiescent(waitingOnlyOn: HostQuiescence.outsideWaits.union([Self.cutWait]))
+        }
+        guard case .reached = end else {
+            throw HarnessFailure.cancelled(what: "\(host.name) to settle around the cut")
+        }
+    }
+
     /// Runs `host`'s presentation pass on its own clock: once `host` applied what it was given, its clocks alone move by
-    /// `presentationDelay`, waking its reconciler's coalescing delay; no settle of the whole rig runs (`cut`).
+    /// `presentationDelay`, waking its reconciler's coalescing delay; no settle of the whole rig runs (`cut`). A pass
+    /// parked at a cut is listed there, so the clocks move on to the end of the delay.
     func present(on host: RigHost) async throws {
         try await host.settle()
         await host.time.advance(by: Self.presentationDelay)
