@@ -117,6 +117,12 @@ package final class MemoryHomeserver: Sendable {
         state.withLock { $0.shapings.append(ShapingRule(match: match, shaping: shaping)) }
     }
 
+    /// Ends every shaping rule added for `match`: answers given from now on, the parked requests' included, are no
+    /// longer shaped by them (a fault the test lifts, such as a room made defective in the sync).
+    package func stopShaping(_ match: RequestPattern) {
+        state.withLock { $0.shapings.removeAll { $0.match == match } }
+    }
+
     /// Paces the answers to the next `times` requests `match` names (`BodyPacing`): their caller gets the head after
     /// `pacing.firstByte` of the server clock and then the body a chunk per second, and the answer completes once the
     /// body is whole. Only a caller that takes progress (`MemoryTransport`, through `receive(_:ticket:progress:reply:)`)

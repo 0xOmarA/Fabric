@@ -562,6 +562,29 @@ struct MemoryHomeserverTests {
                 + #"{"type":"m.room.name","state_key":""}]},"timeline":{"events":[{"type":"m.room.message","sender":"@a"}]}}}}}"#)
     }
 
+    /// `stopShaping` ends the shaping rules of its match only: the answer after it is whole, while a rule of another
+    /// match still shapes its answers.
+    @Test func stopShapingEndsOnlyTheRulesOfItsMatch() async throws {
+        // Arrange
+        let server = MemoryHomeserver(time: ManualTimeSource())
+        let other = RequestPattern(.get, "/_matrix/client/v3/other")
+        server.answerAlways(.sync, with: .response(.ok(["next_batch": "s2", "extra": 1])))
+        server.answerAlways(other, with: .response(.ok(["extra": 1, "kept": 2])))
+        server.shape(.sync, .removing(JSONPath(.key("extra"))))
+        server.shape(other, .removing(JSONPath(.key("extra"))))
+        let shaped = await server.exchange(Self.longPoll(since: "s1", timeoutMilliseconds: 0))
+
+        // Act
+        server.stopShaping(.sync)
+        let whole = await server.exchange(Self.longPoll(since: "s1", timeoutMilliseconds: 0))
+        let stillShaped = await server.exchange(ServerRequest(.get, "/_matrix/client/v3/other"))
+
+        // Assert
+        #expect(Self.text(of: shaped) == #"{"next_batch":"s2"}"#)
+        #expect(Self.text(of: whole) == #"{"next_batch":"s2","extra":1}"#)
+        #expect(Self.text(of: stillShaped) == #"{"kept":2}"#)
+    }
+
     /// Answers carry the server clock's `Date`, as header text and as the server instant, unless shaped without one.
     @Test func answersCarryTheServerClocksDateUnlessShapedWithout() async throws {
         // Arrange
