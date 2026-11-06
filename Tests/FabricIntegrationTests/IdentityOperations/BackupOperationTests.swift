@@ -27,7 +27,7 @@ extension IdentityOperationTests {
             let device = scenario.device
 
             // Act
-            async let ended = device.drive(id)
+            async let ended = device.drive(id, stimulus: .testCommits)
             var restores = device.jobs.restores.makeAsyncIterator()
             let restored = await restores.next()
             try await device.write { txn throws(StoreFailure) in try BackupRows.finishRestore(of: old, in: &txn) }
@@ -63,7 +63,7 @@ extension IdentityOperationTests {
             let restores = device.jobs.restores
 
             // Act
-            async let ended = device.drive(id)
+            async let ended = device.drive(id, stimulus: .testCommits)
             let restored = await NamedWait.until("the reset asks for a restore") { await restores.first { _ in true } }
             try await device.write { txn throws(StoreFailure) in try BackupRows.finishRestore(of: old, in: &txn) }
             let outcome = try await ended
@@ -100,7 +100,7 @@ extension IdentityOperationTests {
             let before = try await scenario.driver.send("get_backup_version").member("version").decode(Int64.self, at: "count")
 
             // Act
-            async let ended = device.drive(id)
+            async let ended = device.drive(id, stimulus: .testCommits)
             let restored = await NamedWait.until("the reset asks for a restore") { await restores.first { _ in true } }
             try await device.write { txn throws(StoreFailure) in try BackupRows.finishRestore(of: old, in: &txn) }
             let move = await NamedWait.until("the reset adopts a new version or ends") {
@@ -139,7 +139,7 @@ extension IdentityOperationTests {
             let callsBefore = device.jobs.recorded.count
 
             // Act
-            async let ended = device.drive(id)
+            async let ended = device.drive(id, stimulus: .testCommits)
             _ = await NamedWait.until("the reset asks for a restore") { await restores.first { _ in true } }
             try await device.write { txn throws(StoreFailure) in try BackupRows.finishRestore(of: old, in: &txn) }
             _ = try await ended
@@ -212,6 +212,7 @@ extension IdentityOperationTests {
                     ["name": "m.megolm_backup.v1", "key_id": .string(keyId), "key": .string(identity.keyBase64), "secret": .string(created.privateKey)])
             }
             let unlocked = try await scenario.unlock(identity.recoveryKey)
+            let advanced = device.advances.count
 
             // Act
             let run = try await device.perform(try PreparedIdentityOperation.enableBackup(defaultKey: unlocked))
@@ -229,6 +230,7 @@ extension IdentityOperationTests {
             #expect(held[.backupDecryption] == created.publicKey)
             #expect(device.sender.requests.filter { $0.operation == .postRoomKeysVersion }.count == 1)
             #expect(device.sender.requests.filter { $0.operation == .deleteRoomKeysVersion }.count == 1)
+            #expect(device.advances.since(advanced) == [ClockAdvance(label: OutcomeDriver.backupRowsBound, after: WinnerKeyWait.standard.pause)])
             #expect(device.sender.hookFailures == [])
         }
     }
@@ -255,6 +257,7 @@ extension IdentityOperationTests {
                     ["name": "m.megolm_backup.v1", "key_id": .string(keyId), "key": .string(identity.keyBase64), "secret": .string(created.privateKey)])
             }
             let unlocked = try await scenario.unlock(identity.recoveryKey)
+            let advanced = device.advances.count
 
             // Act
             let run = try await device.perform(try PreparedIdentityOperation.enableBackup(defaultKey: unlocked))
@@ -271,6 +274,7 @@ extension IdentityOperationTests {
             #expect(device.jobs.recorded.last == .adopted(try BackupVersionID(created.version)))
             #expect(held[.backupDecryption] == created.publicKey)
             #expect(device.sender.requests.filter { $0.operation == .postRoomKeysVersion || $0.operation == .deleteRoomKeysVersion } == [])
+            #expect(device.advances.since(advanced) == [ClockAdvance(label: OutcomeDriver.backupRowsBound, after: WinnerKeyWait.standard.pause)])
             #expect(device.sender.hookFailures == [])
         }
     }
@@ -296,6 +300,7 @@ extension IdentityOperationTests {
                 try await Self.storeKey(of: try WinnerBackup.recorded(in: later), keyId: keyId, identity: identity, in: scenario)
             }
             let unlocked = try await scenario.unlock(identity.recoveryKey)
+            let advanced = device.advances.count
 
             // Act
             let run = try await device.perform(try PreparedIdentityOperation.enableBackup(defaultKey: unlocked))
@@ -311,6 +316,7 @@ extension IdentityOperationTests {
             #expect(held[.backupDecryption] == winner.publicKey)
             #expect(device.sender.requests.filter { $0.operation == .deleteRoomKeysVersion }.count == 1)
             #expect(device.sender.requests.filter { $0.operation == .setAccountData && $0.target.contains("m.megolm_backup.v1") } == [])
+            #expect(device.advances.since(advanced) == [ClockAdvance(label: OutcomeDriver.backupRowsBound, after: WinnerKeyWait.standard.pause)])
             #expect(device.sender.hookFailures == [])
         }
     }
@@ -339,6 +345,7 @@ extension IdentityOperationTests {
                 try await Self.storeKey(of: try WinnerBackup.recorded(in: later), keyId: keyId, identity: identity, in: scenario)
             }
             let unlocked = try await scenario.unlock(identity.recoveryKey)
+            let advanced = device.advances.count
 
             // Act
             let run = try await device.perform(try PreparedIdentityOperation.enableBackup(defaultKey: unlocked))
@@ -357,6 +364,7 @@ extension IdentityOperationTests {
             #expect(device.sender.requests.filter { $0.operation == .deleteRoomKeysVersion }.count == 1)
             #expect(report.problems.filter { !$0.contains("not signed by the published master key") } == [], "\(report.problems)")
             #expect(report.backup?.version == current)
+            #expect(device.advances.since(advanced) == [ClockAdvance(label: OutcomeDriver.backupRowsBound, after: WinnerKeyWait.standard.pause)])
             #expect(device.sender.hookFailures == [])
         }
     }
@@ -422,6 +430,7 @@ extension IdentityOperationTests {
             let unlocked = try await scenario.unlock(identity.recoveryKey)
             let callsBefore = device.jobs.recorded.count
             let mark = device.sender.requests.count
+            let advanced = device.advances.count
 
             // Act
             let run = try await device.perform(try PreparedIdentityOperation.enableBackup(defaultKey: unlocked))
@@ -435,6 +444,7 @@ extension IdentityOperationTests {
             #expect(reads.count == 3)
             #expect(current == created.version)
             #expect(device.jobs.recorded.count == callsBefore)
+            #expect(device.advances.since(advanced) == Array(repeating: ClockAdvance(label: OutcomeDriver.backupRowsBound, after: .milliseconds(200)), count: 2))
             #expect(device.sender.hookFailures == [])
         }
     }

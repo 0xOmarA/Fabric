@@ -141,6 +141,7 @@ extension IdentityOperationTests {
             scenario.device.sender.afterLosingResponse(RequestMatch(.setAccountData, targetContains: "m.secret_storage.default_key")) {
                 other.record(try DriverReset(try await scenario.driver.send("full_reset", ["mode": "merge"])))
             }
+            let advanced = scenario.device.advances.count
             let mark = scenario.device.sender.requests.count
 
             // Act
@@ -158,6 +159,7 @@ extension IdentityOperationTests {
             #expect(report.master == reset.master)
             #expect(report.keyIds.values.allSatisfy { Set($0) == [reset.keyId, old] })
             #expect(report.problems.allSatisfy { $0.contains("copies under other keys ['\(old)']") })
+            #expect(scenario.device.advances.since(advanced) == [ClockAdvance(label: OutcomeDriver.retryTimer, after: .seconds(1))])
             #expect(scenario.device.sender.hookFailures == [])
         }
     }
@@ -176,6 +178,7 @@ extension IdentityOperationTests {
             scenario.device.sender.afterLosingResponse(RequestMatch(.setAccountData, targetContains: "m.secret_storage.default_key")) {
                 other.record(try await scenario.driver.send("bootstrap_identity").member("public").decode(String.self, at: "master"))
             }
+            let advanced = scenario.device.advances.count
             let mark = scenario.device.sender.requests.count
 
             // Act
@@ -195,6 +198,7 @@ extension IdentityOperationTests {
             #expect(report.keyIds.count == 3)
             #expect(report.keyIds.values.allSatisfy { $0 == [old] })
             #expect(try await scenario.accountData("m.secret_storage.key.\(newKey)")?.members.isEmpty ?? true)
+            #expect(scenario.device.advances.since(advanced) == [ClockAdvance(label: OutcomeDriver.retryTimer, after: .seconds(1))])
             #expect(scenario.device.sender.hookFailures == [])
         }
     }
@@ -213,6 +217,7 @@ extension IdentityOperationTests {
             scenario.device.sender.afterLosingResponse(RequestMatch(.setAccountData, targetContains: "m.cross_signing.self_signing")) {
                 other.record(try await scenario.driver.send("bootstrap_identity").member("public").decode(String.self, at: "master"))
             }
+            let advanced = scenario.device.advances.count
             let mark = scenario.device.sender.requests.count
 
             // Act
@@ -232,6 +237,7 @@ extension IdentityOperationTests {
             #expect(report.keyIds.count == 3)
             #expect(report.keyIds.values.allSatisfy { $0 == [old] })
             #expect(try await scenario.accountData("m.secret_storage.key.\(newKey)")?.members.isEmpty ?? true)
+            #expect(scenario.device.advances.since(advanced) == [ClockAdvance(label: OutcomeDriver.retryTimer, after: .seconds(1))])
             #expect(scenario.device.sender.hookFailures == [])
         }
     }

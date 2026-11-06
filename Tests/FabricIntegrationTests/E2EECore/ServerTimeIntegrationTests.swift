@@ -12,18 +12,17 @@ import Testing
 @Suite(.scratchDirectory)
 struct ServerTimeIntegrationTests {
     /// With the proxy's `skewed-age` profile shifting every `origin_server_ts` ten years ahead and every
-    /// `unsigned.age` by two hours while leaving `Date` alone, the three instants this package persists (a
-    /// device list's validation, a fallback key's supersession and a channel repair) all lie within the wall
-    /// clock window of the test (tuwunel shares the machine's clock), never near the shifted event times the
-    /// same responses carried. Level L1 (tuwunel through the fault proxy).
-    @Test(
-        .timeLimit(.minutes(3)))
+    /// `unsigned.age` by two hours, and the proxy serving its own virtual clock's `Date` (which nothing moves, so every
+    /// answer carries the same one), the three instants this package persists (a device list's validation, a fallback
+    /// key's supersession and a channel repair) each equal exactly the `Date` of the sync that carried the shifted event
+    /// times, which all lie more than a year after it. Level L1 (tuwunel through the fault proxy).
+    @Test
     func serverInstantNeverDerivesFromEventTimestamps() async throws {
-        try await E2EEScenario.with { scenario in
+        try await E2EEScenario.with(proxyClock: .virtual) { scenario in
             // Arrange
             let tenYears = Duration.seconds(10 * 365 * 86_400)
+            try await scenario.proxy.setServerTime(age: .asServed, date: .fromVirtualClock)
             try await scenario.proxy.setProfiles([.skewedAge(age: .seconds(7_200), timestamp: tenYears, date: nil)])
-            let before = ServerTimeIntegrationTests.wallClock().advanced(by: .seconds(-2))
             try await scenario.device.settle()
             let bob = try await scenario.register("bob")
             let room = try await ServerTimeIntegrationTests.roomWithMessage(scenario, from: bob)
@@ -39,26 +38,23 @@ struct ServerTimeIntegrationTests {
                 _ = try tracker.track([scenario.alice.userID], in: &txn)
             }
             try await scenario.device.settle()
-            let after = ServerTimeIntegrationTests.wallClock().advanced(by: .seconds(2))
 
             // Assert
-            let window = before...after
+            guard case .known(let served) = application.serverTime else {
+                Issue.record("the sync carried no Date: \(application.serverTime)")
+                return
+            }
             let shifted = try ServerTimeIntegrationTests.eventTimestamps(in: application.body, room: room)
-            #expect(!shifted.isEmpty)
-            #expect(shifted.allSatisfy { $0 > after.advanced(by: .seconds(365 * 86_400)) })
             let instants = try await scenario.device.store.read { txn throws(StoreFailure) in
                 try PersistedInstants(scenario: scenario.alice.userID, sender: undecryptable, in: txn)
             }
-            #expect(instants.validation.map(window.contains) == true)
-            #expect(instants.supersession.map(window.contains) == true)
-            #expect(instants.repair.map(window.contains) == true)
+            #expect(!shifted.isEmpty)
+            #expect(shifted.allSatisfy { $0 > served.advanced(by: .seconds(365 * 86_400)) })
+            #expect(instants.validation == served)
+            #expect(instants.supersession == served)
+            #expect(instants.repair == served)
             #expect(application.summary.undecryptable == 1)
         }
-    }
-
-    /// The wall clock now, in homeserver milliseconds.
-    private static func wallClock() -> ServerInstant {
-        ServerInstant(milliseconds: Int64(Date().timeIntervalSince1970 * 1_000))
     }
 
     /// Creates a room with alice in it and one message from `bob`, so the next sync carries event timestamps.
