@@ -10,15 +10,16 @@ import Testing
 
 /// The teardown's wait for a token refresh (EI 1.10, backbone 3.3, PN 1.3.2) through the production process runtime of
 /// the agent on a manual time source: a quit waits at most `AccountRuntime.refreshSettleBound` for a refresh that runs,
-/// and not at all for a stored `refresh_state = inFlight` no refresh of this lease is running (a predecessor killed
-/// between its send and its commit, a refresh that failed transiently or ended the session). Each test reads whether the
+/// the owner's replay of a stored `refresh_state = inFlight` (a predecessor killed between its send and its commit)
+/// included, and a quit during that replay starts no loop. Each test reads whether the
 /// process's run ended once the runtime settled after the quit, so a teardown parked on the bound's deadline shows as
 /// not ended, since nothing advances the clock.
 @Suite(.scratchDirectory)
 struct TeardownRefreshSettleTests {
-    /// The store holds `refresh_state = inFlight` from an earlier owner and no refresh runs in this lease: the quit's
-    /// teardown ends at once, without the clock passing the 5 s bound.
-    @Test func quitWithAStoredInFlightMarkerButNoRunningRefreshEndsWithoutWaitingOutTheBound() async throws {
+    /// The store holds `refresh_state = inFlight` from an earlier owner: the lease replays that refresh as its first
+    /// request (EI 1.10 step 4), which the silent server never answers, so a quit meanwhile waits for it until the clock
+    /// passes the 5 s bound and then aborts it; the run ends then and not before.
+    @Test func quitWhileTheOwnersReplayOfAStoredInFlightMarkerRunsWaitsForItUntilTheBound() async throws {
         // Arrange
         let time = ManualTimeSource()
         let unit = try await RuntimeUnit.make(role: .agent, time: time.timeSource)
@@ -32,11 +33,47 @@ struct TeardownRefreshSettleTests {
         // Act
         await run.agent.quit(.terminating)
         await time.settle()
-        let endedWithoutTheBound = run.ended.isSet
-        await run.finish(after: AccountRuntime.refreshSettleBound)
+        let endedBeforeTheBound = run.ended.isSet
+        await time.advance(by: AccountRuntime.refreshSettleBound)
+        let endedAtTheBound = run.ended.isSet
+        await run.finish(after: .zero)
 
         // Assert
-        #expect(endedWithoutTheBound)
+        #expect(!endedBeforeTheBound)
+        #expect(endedAtTheBound)
+    }
+
+    /// A quit during the owner's replay of a stored `inFlight` refresh (CR-W13-103 (3)): the run starts no loop after the
+    /// teardown settled the refresh, so the replayed `POST /refresh` stays the only request the server ever saw (no
+    /// `/sync`, no intent's request, no job's read of the server), and the aborted refresh leaves `refresh_state =
+    /// inFlight` for the next owner to replay. A run that started its loops once the teardown came first would send at
+    /// least the first `/sync` and the key upload the sign-in queued, and would wait for them past the bound.
+    @Test func quitDuringTheOwnersReplayStartsNoLoopAndLeavesTheMarkerForTheNextOwner() async throws {
+        // Arrange
+        let time = ManualTimeSource()
+        let unit = try await RuntimeUnit.make(role: .agent, time: time.timeSource)
+        let account = try await unit.signIn(refresh: .issued(RefreshToken("unit-refresh")))
+        try await unit.writeAsOwner(of: account.key) { txn throws(StoreFailure) in
+            try txn.setLifecycle(.initialized)
+            try CredentialsRecord.markInFlight(in: &txn)
+        }
+        let run = try await SettlingRun.start(unit, account: account.key, time: time)
+        let requestsAtTheQuit = unit.server.started
+
+        // Act
+        await run.agent.quit(.terminating)
+        await time.settle()
+        await time.advance(by: AccountRuntime.refreshSettleBound)
+        let endedAtTheBound = run.ended.isSet
+        await run.finish(after: .zero)
+        let marker = try await RefreshMarker.read(of: account.key, in: unit)
+
+        // Assert
+        #expect(requestsAtTheQuit == 1)
+        #expect(endedAtTheBound)
+        #expect(unit.server.started == 1)
+        #expect(unit.server.syncTraffic.isEmpty)
+        #expect(marker == .inFlight)
     }
 
     /// A refresh whose `POST /refresh` the server holds runs when the agent quits: the teardown waits for it until the
@@ -137,6 +174,23 @@ private enum RunEnding: Sendable, Equatable {
     case running
     /// Its `run()` returned.
     case ended
+}
+
+/// The store's `refresh_state`, read as an owner once the run ended.
+private final class RefreshMarker: Sendable {
+    /// The state read.
+    private let state = Mutex<RefreshState?>(nil)
+
+    /// `account`'s stored `refresh_state`; `nil` when the store holds no credentials.
+    static func read(of account: AccountKey, in unit: RuntimeUnit) async throws -> RefreshState? {
+        let marker = RefreshMarker()
+        try await unit.writeAsOwner(of: account) { txn throws(StoreFailure) in
+            if case .found(let credentials) = try CredentialsRecord.read(in: txn) {
+                marker.state.withLock { $0 = credentials.refreshState }
+            }
+        }
+        return marker.state.withLock { $0 }
+    }
 }
 
 /// Why a run's part could not be read.

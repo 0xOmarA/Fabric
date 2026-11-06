@@ -144,11 +144,10 @@ extension MediaRepository {
             return nil
         }
         let cache = dependencies.cache
-        let temporary = cache.directory.appending(path: "tmp", directoryHint: .isDirectory)
-            .appending(path: RandomName.make(), directoryHint: .notDirectory)
+        let temporary = cache.importFolder.url.appending(path: RandomName.make(), directoryHint: .notDirectory)
         let imported: CachedFile
         do {
-            try FileManager.default.createDirectory(at: temporary.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try cache.importFolder.create(.standard)
             switch key.source {
             case .encrypted(let file):
                 guard file.encryption.ciphertextSHA256 == staged.encryption.ciphertextSHA256 else {

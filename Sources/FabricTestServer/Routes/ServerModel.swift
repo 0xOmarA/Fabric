@@ -72,6 +72,25 @@ package final class ServerModel: Sendable {
         }
     }
 
+    /// A password login of `account`'s user on the same device (the login's `device_id`): the device keeps its keys and
+    /// gets a new token, and its old token is revoked, as a server answers a re-login of a device it lists. A test scripts
+    /// the `/login` answer with the result, since the model serves no `/login`.
+    package func signInAgain(_ account: ModelAccount) throws(ServerModelError) -> ModelAccount {
+        try makeAccount { state throws(ModelRefusal) in
+            state.addDevice(user: account.userId.rawValue, deviceId: account.deviceId.rawValue)
+        }
+    }
+
+    /// The devices the server lists for `user` (`GET /devices`), in creation order, each with whether it uploaded device
+    /// keys: a new device an interrupted upgrade created stays listed without keys (EI 1.36).
+    package func devices(of user: UserId) -> [ModelDevice] {
+        state.withLock { state in
+            state.devices.filter { $0.user == user.rawValue }.compactMap { record in
+                (try? DeviceId(record.device)).map { ModelDevice(id: $0, hasKeys: record.deviceKeys != nil) }
+            }
+        }
+    }
+
     /// Makes the `RequestSender` caller `key` act as `account`'s device.
     package func bind(_ key: AccountKey, to account: ModelAccount) {
         state.withLock {
@@ -99,8 +118,8 @@ package final class ServerModel: Sendable {
         state.withLock { $0.upgrade = upgrade }
     }
 
-    /// Delivers the upgrade answer `OldGuestToken.revokedBeforeAnswer` held back; `false` when none is held or its
-    /// request is no longer parked.
+    /// Delivers the upgrade answer `OldGuestToken.revokedBeforeAnswer` or `.keptAnswerHeld` held back; `false` when none
+    /// is held or its request is no longer parked.
     @discardableResult
     package func releaseHeldUpgrade() -> Bool {
         var released = false
@@ -519,4 +538,12 @@ extension ModelState {
             context.answer(parked.exchange, with: .response(answer))
         }
     }
+}
+
+/// One device the model lists for a user.
+package struct ModelDevice: Sendable, Equatable {
+    /// Its ID.
+    package let id: DeviceId
+    /// Whether it uploaded device keys.
+    package let hasKeys: Bool
 }

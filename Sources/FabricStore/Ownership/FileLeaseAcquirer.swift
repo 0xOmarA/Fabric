@@ -98,6 +98,7 @@ package struct FileLeaseAcquirer: LeaseAcquirer {
         do {
             let generation = try checkAndBump(store, as: role)
             emptySpill(store.paths)
+            prepareCacheDirectory(store.paths)
             return .acquired(lock, generation)
         } catch {
             lock.release()
@@ -184,6 +185,20 @@ package struct FileLeaseAcquirer: LeaseAcquirer {
             return try OwnershipGeneration(raw)
         } catch {
             throw .corruptRow(RowLocation(module: .core, column: "generation", defect: .outOfRange))
+        }
+    }
+
+    /// Makes the account's cache directory `<caches>/<AccountKey>/` when it is missing: the first acquisition after the
+    /// store's creation, or one after the user or the system emptied the caches (backbone 3.1). This is the one place that
+    /// makes it, and it runs under the lease: the logout wipe takes the lease before it retires the account directory and
+    /// deletes the cache directory after that, and no acquisition succeeds once the account directory is gone, so the
+    /// wipe's deletion is final. The media cache makes only the folders inside it. A failure is logged and leaves the
+    /// media cache failing its writes cleanly until the next acquisition; the store itself does not need the directory.
+    private func prepareCacheDirectory(_ paths: AccountPaths) {
+        do {
+            try FileManager.default.createDirectory(at: paths.cacheDirectory, withIntermediateDirectories: true)
+        } catch {
+            Log.ownership.error("could not make the account's cache directory: \(error.localizedDescription, privacy: .private)")
         }
     }
 

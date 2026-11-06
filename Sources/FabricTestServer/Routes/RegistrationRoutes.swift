@@ -26,12 +26,34 @@ package enum GuestUpgrade: Sendable, Equatable {
 package enum OldGuestToken: Sendable, Hashable {
     /// It keeps working and the answer carries it (tuwunel keeps old tokens, EI T8).
     case kept
+    /// As `kept`, but the answer is held until the test calls `ServerModel.releaseHeldUpgrade()` or answers the parked
+    /// request itself: the server performed the upgrade and the client has not heard, so a test can lose the answer of
+    /// an upgrade whose old token goes on working.
+    case keptAnswerHeld
     /// The answer carries a new token for the device and the old one is answered 401 `M_UNKNOWN_TOKEN` from then on.
     case revokedAtAnswer
     /// As `revokedAtAnswer`, but the old token is refused from the moment the stage answer arrives and the answer is
     /// held until the test calls `ServerModel.releaseHeldUpgrade()`, so the client's own requests meet the rejection
     /// first.
     case revokedBeforeAnswer
+}
+
+extension OldGuestToken {
+    /// Whether the old token stops working at the upgrade.
+    var revokes: Bool {
+        switch self {
+        case .kept, .keptAnswerHeld: false
+        case .revokedAtAnswer, .revokedBeforeAnswer: true
+        }
+    }
+
+    /// Whether the upgrade's answer is held until the test delivers or loses it.
+    var holdsAnswer: Bool {
+        switch self {
+        case .kept, .revokedAtAnswer: false
+        case .keptAnswerHeld, .revokedBeforeAnswer: true
+        }
+    }
 }
 
 /// What the model decided for one registration request.
@@ -123,7 +145,7 @@ extension ModelState {
         switch upgrade {
         case .anotherDevice:
             answered = addDevice(user: guest.user, deviceId: nil)
-            if old != .kept {
+            if old.revokes {
                 revokedTokens.insert(guestToken)
                 if let index = deviceIndex(device) {
                     devices[index].token = newTokenText()
@@ -131,12 +153,12 @@ extension ModelState {
             }
         case .inPlace, .asTuwunel, .anotherUser, .stillGuest, .refused:
             answered = device
-            if old != .kept {
+            if old.revokes {
                 _ = rotateToken(of: device)
             }
         }
         let answer = registrationAnswer(answered)
-        guard old == .revokedBeforeAnswer else {
+        guard old.holdsAnswer else {
             return .answer(answer)
         }
         heldUpgrade = HeldAnswer(request: request.request, response: answer)

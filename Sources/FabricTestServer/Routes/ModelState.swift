@@ -375,7 +375,7 @@ struct ModelState {
     var guestForbidden = 0
     /// How a guest upgrade is answered.
     var upgrade = GuestUpgrade.asTuwunel
-    /// An upgrade answer held back (`OldGuestToken.revokedBeforeAnswer`).
+    /// An upgrade answer held back (`OldGuestToken.revokedBeforeAnswer`, `.keptAnswerHeld`).
     var heldUpgrade: HeldAnswer?
     /// Devices whose `/sync`s the test holds back (`ServerModel.holdSyncs(of:)`): each parks unanswered until released.
     var heldSyncs: Set<DeviceRef> = []

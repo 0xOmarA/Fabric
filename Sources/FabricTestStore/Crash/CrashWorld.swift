@@ -441,9 +441,19 @@ final class IncarnationLife: Sendable {
 
     /// Ends the incarnation: no new task starts, every task is cancelled and awaited, then the end actions run in
     /// `scope`, last added first.
+    ///
+    /// The life lets go of its body, its tasks and its end actions as it takes them (CR-W13-112). A task the incarnation
+    /// left parked for good (a stream nobody finishes, a request a server never answers) still carries the scope, whose
+    /// halt handler holds this life; were the life to keep its end actions, everything they captured (a simulated
+    /// process's runtime, registry and stores) would stay reachable through that task long after the run returned.
     func end(in scope: CrashScope) async {
         let (tasks, actions) = state.withLock { state -> ([CrashWorldTask], [@Sendable () async -> Void]) in
             state.stage = .ended
+            defer {
+                state.body = nil
+                state.tasks = []
+                state.endActions = []
+            }
             return (state.tasks, state.endActions)
         }
         tasks.forEach { $0.cancel() }

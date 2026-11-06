@@ -10,7 +10,7 @@ import FabricWork
 import Foundation
 import Testing
 
-/// The chunk sizes of the E2EE jobs (EI 1.20, 1.27, 1.30, 1.31, 1.33; backbone 2.3): each is an injected limit whose
+/// The chunk sizes of the E2EE jobs (EI 1.11, 1.20, 1.27, 1.30, 1.31, 1.33; backbone 2.3): each is an injected limit whose
 /// default is the production value, so tests lower it while the production composition, which passes nothing, keeps
 /// the documented numbers. Every expectation is an exact count.
 @Suite(.scratchDirectory)
@@ -100,6 +100,33 @@ struct BatchLimitTests {
         #expect(lowered == [Array(repeating: 1, count: 7), Array(repeating: 1, count: 7)])
     }
 
+    /// The salvage of retired stores built without a chunk merges 500 sessions per transaction (EI 1.11), the size every
+    /// composition root's `RuntimeEnvironment.salvageChunk` passes on.
+    @Test func retiredSalvageDefaultsToFiveHundredSessionsPerTransaction() {
+        // Arrange
+        let parts = Self.parts()
+
+        // Act
+        let job = SalvageRetiredJob(own: parts.device, sources: NoRetiredSources(), decryption: parts.decryption, creator: parts.creator)
+
+        // Assert
+        #expect(job.chunk == SalvageChunkSize(sessions: 500))
+        #expect(SalvageChunkSize.standard == job.chunk)
+    }
+
+    /// A salvage chunk below one session is raised to one, so every chunk moves the source's cursor; one and more are
+    /// kept as given.
+    @Test func retiredSalvageChunkBelowOneSessionIsRaisedToOne() {
+        // Arrange
+        let counts = [0, -3, 1, 2]
+
+        // Act
+        let chunks = counts.map { SalvageChunkSize(sessions: $0).sessions }
+
+        // Assert
+        #expect(chunks == [1, 1, 1, 2])
+    }
+
     /// The device, intent creator and decryption service the jobs are built over.
     private static func parts() -> JobParts {
         let device = OwnDevice(
@@ -167,5 +194,21 @@ private struct NoSealingKey: SealingKeyProvider {
     /// Locked.
     func currentSealingKey() -> SealingKeyRead {
         .unavailable(.locked)
+    }
+}
+
+/// No retired store: the salvage job is only built, never drained.
+private struct NoRetiredSources: RetiredSalvageSources {
+    /// None.
+    var sources: [SalvageSource] { [] }
+
+    /// Never asked: there is no source.
+    func open(_ source: SalvageSource) async -> SalvageSourceOpening {
+        .unreadable
+    }
+
+    /// Never asked: there is no source.
+    func previousOwnerMayCommit(_ source: SalvageSource) async -> Bool {
+        false
     }
 }

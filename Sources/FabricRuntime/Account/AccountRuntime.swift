@@ -286,11 +286,18 @@ package actor AccountRuntime {
         let supervisor = LoopSupervisor(account: account, board: environment.board, time: environment.time, jitter: SupervisorJitter { jitter.next() })
         let fence = FenceFlag()
         let activity = environment.time.activity
+        let preparation = await prepareRequests(until: teardownSignal)
         return await withTrackedTaskGroup(in: activity, of: LoopEnd.self) { group in
             group.addTask("owner.teardownRequest") {
                 await teardownSignal.wait(since: 0)
                 return .teardownRequested
             }
+            var syncEnded = false
+            var reconcilerEnded = false
+            if case .teardownRequested = preparation {
+                syncEnded = true
+                reconcilerEnded = true
+            } else {
             group.addTask("owner.sync") {
                 do {
                     try await supervisor.supervise(restarts: owner.watchdog) { liveness in owner.syncLoop(liveness) }
@@ -328,8 +335,7 @@ package actor AccountRuntime {
                     }
                 }
             }
-            var syncEnded = false
-            var reconcilerEnded = false
+            }
             while let end = await group.next() {
                 switch end {
                 case .teardownRequested:

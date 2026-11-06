@@ -99,4 +99,70 @@ struct LintAccountFolderRuleTests {
 
                 """)
     }
+
+    /// A type whose allowlisted `makeDirectory` (with a closure inside its body) is followed by folder creations in code
+    /// that is no function: a stored property's closure initialiser, a `lazy var`, a property observer, a `deinit` and a
+    /// `subscript`, and a protocol requirement without a body before a function that creates one.
+    static let afterAllowed = """
+        import Foundation
+
+        /// A cache.
+        final class Cache {
+            /// The allowlisted creation, also inside a closure of its body.
+            static func makeDirectory(_ url: URL) throws {
+                let make = { try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true) }
+                try make()
+            }
+
+            /// After the allowlisted function, in a stored property's initialiser.
+            static let staging: Void = {
+                try? FileManager.default.createDirectory(at: URL(filePath: "/a"), withIntermediateDirectories: true)
+            }()
+
+            /// In a lazy property's initialiser.
+            lazy var spill: Void = { _ = mkdir("/b", 0o700) }()
+
+            /// In an observer of a stored property.
+            var folder: URL = URL(filePath: "/c") { didSet { _ = mkdir(folder.path, 0o700) } }
+
+            /// In the deinitialiser.
+            deinit { _ = mkdir("/d", 0o700) }
+
+            /// In a subscript.
+            subscript(name: String) -> Int { _ = mkdir(name, 0o700); return 0 }
+        }
+
+        /// A requirement without a body.
+        protocol Folders { func makeDirectory(_ url: URL) throws }
+
+        /// A function after the requirement.
+        func prepare(_ url: URL) { _ = mkdir(url.path, 0o700) }
+
+        """
+
+    /// An allowlist entry lifts only creations inside its function's body: creations placed after that function in a
+    /// stored property's initialiser, a `lazy var` or an observer belong to no function (`-`), a `deinit` and a
+    /// `subscript` are named as such, and a requirement without a body is never credited with the next function's code.
+    @Test func aCreationAfterAnAllowlistedFunctionIsNeverCreditedToIt() async throws {
+        // Arrange
+        let root = try LintRoot.make()
+        try root.write("Sources/FabricMedia/Cache.swift", Self.afterAllowed)
+        try root.write("scripts/allow/L30.txt", "Sources/FabricMedia/Cache.swift:makeDirectory  # the cache folder\n")
+
+        // Act
+        let result = try await root.lint(["--rules", "L30"])
+
+        // Assert
+        #expect(result.status == 1)
+        #expect(
+            result.standardOutput == """
+                L30 Sources/FabricMedia/Cache.swift:13: folder created in -: \(Self.message)
+                L30 Sources/FabricMedia/Cache.swift:17: folder created in -: \(Self.message)
+                L30 Sources/FabricMedia/Cache.swift:20: folder created in -: \(Self.message)
+                L30 Sources/FabricMedia/Cache.swift:23: folder created in deinit: \(Self.message)
+                L30 Sources/FabricMedia/Cache.swift:26: folder created in subscript: \(Self.message)
+                L30 Sources/FabricMedia/Cache.swift:33: folder created in prepare: \(Self.message)
+
+                """)
+    }
 }

@@ -293,7 +293,8 @@ package struct OwnerAssembly: Sendable {
             case .member:
                 try jobs.register(BackupUploadJob(device: context.own, sender: context.sender, creator: creator))
                 try jobs.register(BackupRestoreJob(device: context.own, sender: context.sender, decryption: services.decryption, creator: creator))
-                try jobs.register(SalvageRetiredJob(own: context.own, sources: lease.salvage, decryption: services.decryption, creator: creator))
+                try jobs.register(
+                    SalvageRetiredJob(own: context.own, sources: lease.salvage, decryption: services.decryption, creator: creator, chunk: context.salvageChunk))
                 try jobs.register(CarryHeldJob(account: context.user, kinds: kinds, sources: lease.held))
                 try jobs.register(AnswerSecretRequestsJob(device: context.own, creator: creator))
             case .guest:
