@@ -13,10 +13,14 @@ internal import os
 /// account has "Notify me when it sends" on and agent access is on.
 ///
 /// A send is registered before its command is submitted (`SendNoticingOperations`), so the commit that finishes it,
-/// however soon it comes, is read with the send pending. Each granted account's change wakeups re-read its pending sends:
-/// a send that succeeded posts (or is coalesced into the conversation's notice of the last 10 minutes), one that ended
-/// otherwise is dropped, and one still running stays. A send registered before an agent restart and finished after it
-/// posts nothing: the notice is about what an approved app did just now, and a late one would be stale.
+/// however soon it comes, is read with the send pending, and marked submitted once its submission returned. Each granted
+/// account's change wakeups re-read its pending sends: a send that succeeded posts (or is coalesced into the
+/// conversation's notice of the last 10 minutes), one that ended otherwise is dropped, and one still running stays. A
+/// send nothing names yet stays while its submission runs: a wakeup can come between the registration and the inbox
+/// append, and the send is not over then. Once the submission returned, a send nothing names is gone and is dropped. A
+/// read decides with the phase the send had before the read began, so a reading taken before the append never counts as
+/// one taken after it. A send registered before an agent restart and finished after it posts nothing: the notice is
+/// about what an approved app did just now, and a late one would be stale.
 ///
 /// ```swift
 /// let sent = SentNotices(time: time, sends: source, choices: GrantSendNoticeChoices(grants: grants), notices: notices)
@@ -55,7 +59,16 @@ package actor SentNotices {
 
     /// Registers a send about to be submitted: `command` of `client` on `account`, in `room`.
     package func registered(_ command: CommandID, client: ClientKey, room: RoomId, on account: AccountKey) {
-        pending[account, default: [:]][command] = PendingSend(client: client, room: room)
+        pending[account, default: [:]][command] = PendingSend(client: client, room: room, phase: .submitting)
+    }
+
+    /// Marks a registered send whose submission returned: the inbox or the store names it from now on, so a later read
+    /// that finds it nowhere means it is gone.
+    package func submitted(_ command: CommandID, on account: AccountKey) {
+        guard let send = pending[account]?[command] else {
+            return
+        }
+        pending[account]?[command] = PendingSend(client: send.client, room: send.room, phase: .submitted)
     }
 
     /// Forgets a send whose submission failed.
@@ -110,12 +123,12 @@ package actor SentNotices {
                 Log.agentAccess.error("a sent message's status could not be read; its notice waits for the next change")
                 continue
             }
-            switch reading {
-            case .pending:
+            switch (reading, send.phase) {
+            case (.pending, _), (.unknown, .submitting):
                 continue
-            case .ended:
+            case (.unknown, .submitted), (.ended, _):
                 pending[account]?[command] = nil
-            case .sent(let room):
+            case (.sent(let room), _):
                 pending[account]?[command] = nil
                 await post(send, room: room, on: account)
             }
@@ -145,6 +158,16 @@ private struct PendingSend: Sendable {
     let client: ClientKey
     /// The conversation.
     let room: RoomId
+    /// Whether its submission returned.
+    let phase: SubmissionPhase
+}
+
+/// Where a registered send's submission is: what a reading that finds the command nowhere means.
+private enum SubmissionPhase: Sendable {
+    /// Registered, its submission not returned yet: the inbox may not hold it, so nothing naming it says nothing.
+    case submitting
+    /// Its submission returned: the inbox or the store names it, so nothing naming it means it is gone.
+    case submitted
 }
 
 /// One client's sends in one conversation of one account: the unit the notices coalesce over.
@@ -163,8 +186,10 @@ package enum SendReading: Sendable, Equatable {
     case pending
     /// The server accepted it: the conversation as the notice names it.
     case sent(SentRoom)
-    /// It failed, was cancelled or names nothing any more: no notice.
+    /// It failed or was cancelled, or its success names a room the store does not hold: no notice.
     case ended
+    /// Neither the inbox nor the store names it: its submission has not reached the inbox yet, or it is gone.
+    case unknown
 }
 
 /// The conversation of a sent message as its notice names it: the store's nid (no Matrix identifier reaches the
@@ -259,18 +284,22 @@ private struct SendNoticingAccount: AccountOperations {
     /// The message event types whose sends are noticed.
     private static let messageTypes: Set<String> = ["m.room.message", "m.sticker"]
 
-    /// Registers `command` when it is an agent's message send, then submits it; a failed submission withdraws it.
+    /// Registers `command` when it is an agent's message send, then submits it and marks it submitted; a failed
+    /// submission withdraws it.
     func submit(_ command: Command) async throws(CommandSubmitFailure) -> CommandReceipt {
         guard let send = Self.messageSend(command) else {
             return try await base.submit(command)
         }
         await sends.registered(command.id, client: send.client, room: send.room, on: account)
+        let receipt: CommandReceipt
         do {
-            return try await base.submit(command)
+            receipt = try await base.submit(command)
         } catch {
             await sends.withdrawn(command.id, on: account)
             throw error
         }
+        await sends.submitted(command.id, on: account)
+        return receipt
     }
 
     /// What committed data says about `id`.
@@ -313,7 +342,7 @@ extension ProcessOperationsSource: SendStatusSource {
     package func send(_ command: CommandID, on account: AccountKey) async throws(StoreFailure) -> SendReading {
         let record: OperationRecord
         switch try await operation(command, on: account) {
-        case .unknown: return .ended
+        case .unknown: return .unknown
         case .found(let found): record = found
         }
         switch record.status {

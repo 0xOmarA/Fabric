@@ -12,8 +12,9 @@ import Testing
 /// `fab1.a.sent` (agent access 2.7, 4.2 "Notify me when it sends"): a message an approved client sent posts "Claude
 /// Code sent a message in Design" once it reaches the server, at most once per client and conversation per 10 minutes
 /// on the injected clock; a send still running waits for the next change, a failed one and a silent grant post nothing,
-/// and an account no longer granted drops its pending sends. `SendNoticingOperations` registers an agent's message
-/// sends before submitting them, and nothing else.
+/// and an account no longer granted drops its pending sends. A send nothing names stays while its submission runs and is
+/// dropped once it returned. `SendNoticingOperations` registers an agent's message sends before submitting them and
+/// marks them submitted after, and nothing else.
 struct SentNoticesTests {
     /// The account.
     private static let account = try! AccountKey("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
@@ -107,6 +108,44 @@ struct SentNoticesTests {
         #expect(pendingAfter == 0)
     }
 
+    /// A send the watch reads before its inbox row exists (nothing names it) stays pending, and posts once it was
+    /// submitted and the server accepted it; a send nothing names after its submission returned is dropped.
+    @Test func sendNamedNowhereStaysWhileItIsSubmittedAndIsDroppedOnceItWas() async throws {
+        // Arrange
+        let time = ManualTimeSource()
+        let sends = SendStatuses()
+        let notices = RecordedNotices()
+        let sent = SentNotices(time: time.timeSource, sends: sends, choices: FixedChoices(choice: .notify("Claude Code")), notices: notices)
+        let early = CommandID.random()
+        let gone = CommandID.random()
+        await sent.follow([Self.account])
+        await time.settle()
+
+        // Act
+        await sent.registered(early, client: Self.client, room: Self.design, on: Self.account)
+        sends.set(early, .unknown, on: Self.account)
+        await time.settle()
+        let pendingBeforeTheInbox = await sent.pendingCount(on: Self.account)
+        await sent.submitted(early, on: Self.account)
+        sends.set(early, .sent(Self.designRoom), on: Self.account)
+        await time.settle()
+        await sent.registered(gone, client: Self.client, room: Self.ops, on: Self.account)
+        await sent.submitted(gone, on: Self.account)
+        sends.set(gone, .unknown, on: Self.account)
+        await time.settle()
+        let pendingAfterGone = await sent.pendingCount(on: Self.account)
+        await sent.stop()
+        await time.settle()
+
+        // Assert
+        #expect(pendingBeforeTheInbox == 1)
+        #expect(
+            notices.posted == [
+                .sent(AccessSentNotice(account: Self.account, client: Self.client, clientName: "Claude Code", room: try RoomNid(4), roomName: UserText("Design")))
+            ])
+        #expect(pendingAfterGone == 0)
+    }
+
     /// A grant with "Notify me when it sends" off posts nothing for a send that succeeded, and an account that is no
     /// longer granted drops its pending sends.
     @Test func silentGrantsAndUngrantedAccountsPostNothing() async throws {
@@ -169,6 +208,34 @@ struct SentNoticesTests {
         #expect(registered == 1)
         #expect(memory.submitted.map(\.id) == [message.id, reaction.id, users.id, membership.id])
         #expect(registeredOnFailure == 0)
+    }
+
+    /// The gateway's command side marks a message send submitted once its submission returned: a later reading that
+    /// finds it nowhere drops it.
+    @Test func noticingOperationsMarkASendSubmittedOnceItsSubmissionReturned() async throws {
+        // Arrange
+        let time = ManualTimeSource()
+        let sends = SendStatuses()
+        let sent = SentNotices(time: time.timeSource, sends: sends, choices: FixedChoices(choice: .notify("Claude Code")), notices: RecordedNotices())
+        let source = SendNoticingOperations(base: MemoryOperationsSource(accounts: [Self.account: MemoryOperations(trace: StepTrace())]), sends: sent)
+        let origin = CommandOrigin.agentAccess(
+            AgentAccessOrigin(client: Self.client, tool: try CommandTag("send_message"), arguments: try ArgumentDigest(bytes: Array(repeating: 1, count: 32))))
+        let message = try Self.send("m.room.message", origin: origin)
+        await sent.follow([Self.account])
+        await time.settle()
+
+        // Act
+        _ = try await source.operations(for: Self.account).submit(message)
+        let registered = await sent.pendingCount(on: Self.account)
+        sends.set(message.id, .unknown, on: Self.account)
+        await time.settle()
+        let afterGone = await sent.pendingCount(on: Self.account)
+        await sent.stop()
+        await time.settle()
+
+        // Assert
+        #expect(registered == 1)
+        #expect(afterGone == 0)
     }
 
     /// A `sync.sendRoomEvent` command of `eventType` in Design from `origin`.

@@ -14,7 +14,8 @@ internal import Synchronization
 /// A command's kind, origin and payload come from its inbox row while it waits there, then from what the importer kept:
 /// the intent's envelope while the intent lives, and `AgentCommands`' payload and origin always, so a command whose
 /// intent the engine deleted, or that was withdrawn before import, still answers its own client after an agent
-/// restart (CR-W12-109).
+/// restart (CR-W12-109). The inbox is read before the store (`CommandNaming`), so an import that runs between the two
+/// reads never hides a command from both.
 ///
 /// ```swift
 /// let source = ProcessOperationsSource(access: access, kinds: try AgentAccessKinds.table(), relays: relays)
@@ -102,36 +103,28 @@ package final class ProcessOperationsSource: OperationsSource, DemandOperationsS
         }
         let inbox = try await inbox(of: account)
         let kinds = kinds
-        let stored = try await readers.read { snapshot throws(StoreFailure) in try StoredOperation.read(id, kinds: kinds, in: snapshot) }.value
-        let queued = try await Self.queued(id, in: inbox)
-        let kind: CommandKindID
-        let origin: CommandOrigin
-        let payload: JSONValue?
-        if let queued {
-            kind = queued.kind
-            origin = queued.origin
-            payload = queued.payload
-        } else if let found = stored.kind, let named = stored.origin {
-            kind = found
-            origin = named
-            payload = stored.payload
-        } else {
+        let named = try await CommandNaming.named(
+            inbox: { () async throws(StoreFailure) -> NamedCommand? in try await Self.queued(id, in: inbox) },
+            store: { () async throws(StoreFailure) -> NamedCommand? in
+                try await readers.read { snapshot throws(StoreFailure) in try StoredOperation.read(id, kinds: kinds, in: snapshot) }.value.named
+            })
+        guard let named else {
             return .unknown
         }
-        switch try await OperationStatusReader(kinds: kinds).status(of: id, kind: kind, readers: readers, inbox: inbox) {
-        case .found(let status): return .found(OperationRecord(command: id, kind: kind, origin: origin, payload: payload, status: status))
+        switch try await OperationStatusReader(kinds: kinds).status(of: id, kind: named.kind, readers: readers, inbox: inbox) {
+        case .found(let status): return .found(OperationRecord(command: id, kind: named.kind, origin: named.origin, payload: named.payload, status: status))
         case .unknown: return .unknown
         }
     }
 
     /// The inbox row of `id`, decoded, when the inbox still holds it.
-    private static func queued(_ id: CommandID, in inbox: InboxWriter) async throws(StoreFailure) -> QueuedCommand? {
-        var found: QueuedCommand?
+    private static func queued(_ id: CommandID, in inbox: InboxWriter) async throws(StoreFailure) -> NamedCommand? {
+        var found: NamedCommand?
         try await walk(inbox) { row, envelope in
             guard row.id == id else {
                 return .next
             }
-            found = QueuedCommand(kind: CommandKindID(row.kind.rawValue), origin: envelope.origin, payload: try? envelope.payload.value())
+            found = NamedCommand(kind: CommandKindID(row.kind.rawValue), origin: envelope.origin, payload: try? envelope.payload.value())
             return .stop
         }
         return found
@@ -227,14 +220,31 @@ private enum InboxWalk {
     case stop
 }
 
-/// A command as its inbox row shows it.
-private struct QueuedCommand: Sendable {
+/// A command's kind, origin and payload as its inbox row or the account store shows them.
+struct NamedCommand: Sendable, Equatable {
     /// The kind.
     let kind: CommandKindID
-    /// The origin from the sealed envelope.
+    /// The origin: the sealed envelope's, the intent's envelope's or the kept command's.
     let origin: CommandOrigin
-    /// The payload, when it parses.
+    /// The payload, when it parses and is kept.
     let payload: JSONValue?
+}
+
+/// Where a command's kind, origin and payload are read (agent access 6.3): its inbox row while the inbox holds it, else
+/// what the account store kept. The inbox is read first: the importer commits a page's intents and kept payloads before
+/// it deletes the page's inbox rows (`CommandImporter`), so a command the inbox read misses was imported before that
+/// read and the store read after it finds it. Read the other way round, an import that ran between the two reads would
+/// hide the command from both, and a pending send would read as gone.
+enum CommandNaming {
+    /// The inbox's naming of the command, else the store's; absent when neither names it.
+    static func named(
+        inbox: () async throws(StoreFailure) -> NamedCommand?, store: () async throws(StoreFailure) -> NamedCommand?
+    ) async throws(StoreFailure) -> NamedCommand? {
+        if let queued = try await inbox() {
+            return queued
+        }
+        return try await store()
+    }
 }
 
 /// What the account store shows of a command once imported: its kind, its origin (the intent's envelope, else what
@@ -246,6 +256,14 @@ private struct StoredOperation: Sendable {
     let origin: CommandOrigin?
     /// The kept payload.
     let payload: JSONValue?
+
+    /// The command as the store names it: absent unless both its kind and its origin are shown.
+    var named: NamedCommand? {
+        guard let kind, let origin else {
+            return nil
+        }
+        return NamedCommand(kind: kind, origin: origin, payload: payload)
+    }
 
     /// Reads `id` in `snapshot`.
     static func read(_ id: CommandID, kinds: RegisteredKinds, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> StoredOperation {
