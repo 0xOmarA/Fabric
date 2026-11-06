@@ -72,10 +72,16 @@ package struct DesignSize: Sendable, Hashable {
     /// The window of a set R pair whose Slack capture shows a whole window (DESIGN.md 5.3), until each pair takes its
     /// capture's own size.
     package static let capture = DesignSize(width: 1440, height: 900)
-    /// The small window of set B.
+    /// The small window of set B: the minimum window (3.3.7's `minimumWindowIs760By480`).
     package static let small = DesignSize(width: 760, height: 480)
     /// The large window of set B.
     package static let large = DesignSize(width: 1680, height: 1050)
+    /// Set B's windows (DESIGN.md 5.3): the minimum, either side of the 980 pt gutter threshold (2.9.12), either side of
+    /// the 1100 pt list collapse with the right card open (3.3), the standard window and the large one.
+    package static let setB: [DesignSize] = [
+        .small, DesignSize(width: 979, height: 720), DesignSize(width: 980, height: 720), DesignSize(width: 1099, height: 800),
+        DesignSize(width: 1100, height: 800), .standard, .large,
+    ]
 }
 
 /// The JSON forms of the harness's numbers: sidecars and packets hold decimals (points, alpha, ratios), which

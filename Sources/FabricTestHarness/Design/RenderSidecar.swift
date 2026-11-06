@@ -25,11 +25,20 @@ package struct RenderSidecar: Sendable, Equatable {
     /// The view the window makes first responder when it opens (`initialFirstResponder`), where the key-view loop
     /// starts, or `nil` when the window names none.
     package let initialKeyView: Int?
+    /// Whether the window was rendered as the key window.
+    package let keyState: DesignKeyState
+    /// The live scroll edge styles of the window's accessories, read before the render forced them hard.
+    package let scrollEdges: [SidecarScrollEdge]
+    /// The field and list wash as drawn, for a main window; `nil` for a window without the field.
+    package let field: SidecarField?
+    /// The toolbar items drawn with the `.prominent` style.
+    package let toolbarTints: [SidecarToolbarTint]
 
     /// A sidecar from its parts.
     package init(
         render: RenderKey, set: RenderSet, scale: Int, displayOptions: DesignDisplayOptions, transcriptTextSize: Double, media: MediaReadiness,
-        views: [SidecarView], menus: [SidecarMenu], initialKeyView: Int? = nil
+        views: [SidecarView], menus: [SidecarMenu], initialKeyView: Int? = nil, keyState: DesignKeyState = .key, scrollEdges: [SidecarScrollEdge] = [],
+        field: SidecarField? = nil, toolbarTints: [SidecarToolbarTint] = []
     ) {
         self.render = render
         self.set = set
@@ -40,6 +49,22 @@ package struct RenderSidecar: Sendable, Equatable {
         self.views = views
         self.menus = menus
         self.initialKeyView = initialKeyView
+        self.keyState = keyState
+        self.scrollEdges = scrollEdges
+        self.field = field
+        self.toolbarTints = toolbarTints
+    }
+
+    /// The sidecar with its views replaced, every other fact kept (a test plants a mistake in one view this way).
+    package func replacing(views: [SidecarView]) -> RenderSidecar {
+        RenderSidecar(
+            render: render, set: set, scale: scale, displayOptions: displayOptions, transcriptTextSize: transcriptTextSize, media: media, views: views,
+            menus: menus, initialKeyView: initialKeyView, keyState: keyState, scrollEdges: scrollEdges, field: field, toolbarTints: toolbarTints)
+    }
+
+    /// The nearest region named by `view` or its ancestors, and the view naming it, or `nil` when none names one.
+    package func nearestRegion(of view: SidecarView) -> SidecarView? {
+        ([view] + ancestors(of: view)).first { $0.region != nil }
     }
 
     /// The view with `id`, or `nil` when no view has it.
@@ -104,12 +129,17 @@ package struct SidecarView: Sendable, Equatable {
     package let control: ControlState
     /// Bubble facts, for views that draw a message bubble.
     package let bubble: SidecarBubble?
+    /// The glass element's facts, for glass views, containers and bezels (revision 3).
+    package let glassFacts: SidecarGlassFacts?
+    /// The layer's shadows, borders and filters, the view's vibrancy and whether it is a material.
+    package let layer: SidecarLayerFacts
 
     /// A view record from its parts.
     package init(
         id: Int, parent: Int?, className: String, origin: ViewOrigin, identifier: String?, region: DesignRegion?, frame: DesignRect,
         visibility: ViewVisibility, alpha: Double, glass: GlassKind, colours: [SidecarColour], textRuns: [SidecarTextRun],
-        symbols: [SidecarSymbol], accessibility: SidecarAccessibility?, nextKeyView: Int?, control: ControlState = .notAControl, bubble: SidecarBubble?
+        symbols: [SidecarSymbol], accessibility: SidecarAccessibility?, nextKeyView: Int?, control: ControlState = .notAControl, bubble: SidecarBubble?,
+        glassFacts: SidecarGlassFacts? = nil, layer: SidecarLayerFacts = .plain
     ) {
         self.id = id
         self.parent = parent
@@ -128,6 +158,24 @@ package struct SidecarView: Sendable, Equatable {
         self.nextKeyView = nextKeyView
         self.control = control
         self.bubble = bubble
+        self.glassFacts = glassFacts
+        self.layer = layer
+    }
+
+    /// The record with its text runs replaced, every other fact kept (a test plants a mistake in one fact this way).
+    package func replacing(textRuns: [SidecarTextRun]) -> SidecarView {
+        SidecarView(
+            id: id, parent: parent, className: className, origin: origin, identifier: identifier, region: region, frame: frame, visibility: visibility,
+            alpha: alpha, glass: glass, colours: colours, textRuns: textRuns, symbols: symbols, accessibility: accessibility, nextKeyView: nextKeyView,
+            control: control, bubble: bubble, glassFacts: glassFacts, layer: layer)
+    }
+
+    /// The record with its colours replaced, every other fact kept.
+    package func replacing(colours: [SidecarColour]) -> SidecarView {
+        SidecarView(
+            id: id, parent: parent, className: className, origin: origin, identifier: identifier, region: region, frame: frame, visibility: visibility,
+            alpha: alpha, glass: glass, colours: colours, textRuns: textRuns, symbols: symbols, accessibility: accessibility, nextKeyView: nextKeyView,
+            control: control, bubble: bubble, glassFacts: glassFacts, layer: layer)
     }
 }
 
@@ -171,55 +219,94 @@ package enum GlassKind: Sendable, Equatable {
     case bezel
 }
 
-/// The regions DESIGN.md 5.5's `GlassAudit` knows: the hosts glass may sit in, and the content glass must never
-/// descend from. A view names its region through its identifier (`fabric.design.<raw value>`); the system's
-/// toolbar and table rows are recognised by class.
+/// The design regions of DESIGN.md 5.5 (revision 3): the hosts glass may sit in, the content glass must never sit in,
+/// and the regions retired with the Messages look. A view names its region through its identifier
+/// (`fabric.design.<raw value>`); the system's toolbar and table rows are recognised by class. `GlassAudit` reads
+/// regions, not class names, so a component that moves into the wrong container is caught wherever it moves.
 package enum DesignRegion: String, Sendable, Equatable, CaseIterable {
-    /// The window's toolbar and titlebar (title chip, toolbar circles).
+    /// The window's toolbar and titlebar (host).
     case toolbar
-    /// The composer's glass container.
-    case composerContainer = "composer-container"
-    /// The edit-in-place field group.
-    case editFieldGroup = "edit-field-group"
-    /// The host of the floating jump buttons.
-    case floatingButtonHost = "floating-button-host"
-    /// The details panel's top bar.
-    case detailsTopBar = "details-top-bar"
-    /// The details panel's tabs.
-    case detailsTabs = "details-tabs"
-    /// The Photos tab's bottom bar.
-    case photosBottomBar = "photos-bottom-bar"
-    /// The tapback picker's panel.
-    case tapbackPickerPanel = "tapback-picker-panel"
-    /// The photo grid's controls.
-    case photoGridControls = "photo-grid-controls"
-    /// The call window's controls.
+    /// The conversation header's capsules: facepile, actions and the call split button (host).
+    case headerCapsules = "header-capsules"
+    /// The side card's header capsule (host).
+    case sideCardHeader = "side-card-header"
+    /// A card's view for the hover bar, the jump pills, the floating date pill and toasts (host).
+    case floatingControls = "floating-controls"
+    /// A card's bottom accessory: the composer and the bars that replace it (host).
+    case bottomAccessory = "bottom-accessory"
+    /// The editor on the row being edited in place (host).
+    case editedRowEditor = "edited-row-editor"
+    /// The list pane's host of the "Unread mentions" capsule (host).
+    case listCapsuleHost = "list-capsule-host"
+    /// The call capsule over the conversation card (host).
+    case callCapsule = "call-capsule"
+    /// The call window's controls (host).
     case callControls = "call-controls"
-    /// The invite and preview action bar.
-    case inviteBar = "invite-bar"
-    /// The New Message "To:" capsule.
-    case newMessageCapsule = "new-message-capsule"
-    /// The transcript's document view (content: never glass).
-    case transcriptDocument = "transcript-document"
-    /// A table row (content: never glass).
-    case tableRow = "table-row"
-    /// A content card (content: never glass).
+    /// The audio call window's controls (host, 2.9.2).
+    case callAudioControls = "call-audio-controls"
+    /// The ended call window's actions (host, 2.9.2).
+    case callEndedActions = "call-ended-actions"
+    /// The ring mirror (host, 2.9.2).
+    case ringMirror = "ring-mirror"
+    /// The photo grid's controls (host).
+    case photoGridControls = "photo-grid-controls"
+    /// The field (content).
+    case field
+    /// The rail (content).
+    case rail
+    /// The list pane (content).
+    case listPane = "list-pane"
+    /// A card (content).
     case card
-    /// The conversation header (content: never glass).
+    /// A card's scrolling document view (content).
+    case cardDocument = "card-document"
+    /// A table row (content).
+    case tableRow = "table-row"
+    /// The conversation header's title row and tab row (content).
     case conversationHeader = "conversation-header"
+    /// A sheet's content (content).
+    case sheetContent = "sheet-content"
+    /// The Settings window (content).
+    case settingsWindow = "settings-window"
+    /// Retired with the Messages look: the composer's container.
+    case composerContainer = "composer-container"
+    /// Retired: the edit-in-place field group.
+    case editFieldGroup = "edit-field-group"
+    /// Retired: the floating button host.
+    case floatingButtonHost = "floating-button-host"
+    /// Retired: the details panel's top bar.
+    case detailsTopBar = "details-top-bar"
+    /// Retired: the details panel's tabs.
+    case detailsTabs = "details-tabs"
+    /// Retired: the Photos tab's bottom bar.
+    case photosBottomBar = "photos-bottom-bar"
+    /// Retired: the tapback picker's panel.
+    case tapbackPickerPanel = "tapback-picker-panel"
+    /// Retired: the invite bar.
+    case inviteBar = "invite-bar"
+    /// Retired: the New Message capsule.
+    case newMessageCapsule = "new-message-capsule"
+    /// Retired: the transcript's document view.
+    case transcriptDocument = "transcript-document"
 
     /// The identifier prefix through which a view names its region.
     package static let identifierPrefix = "fabric.design."
 
-    /// Whether the region is content, which no glass may descend from, rather than a host glass may sit in.
-    package var isContent: Bool {
+    /// Which of 5.5's three kinds the region is.
+    package var kind: DesignRegionKind {
         switch self {
-        case .transcriptDocument, .tableRow, .card, .conversationHeader: true
-        case .toolbar, .composerContainer, .editFieldGroup, .floatingButtonHost, .detailsTopBar, .detailsTabs, .photosBottomBar,
-            .tapbackPickerPanel, .photoGridControls, .callControls, .inviteBar, .newMessageCapsule:
-            false
+        case .toolbar, .headerCapsules, .sideCardHeader, .floatingControls, .bottomAccessory, .editedRowEditor, .listCapsuleHost, .callCapsule,
+            .callControls, .callAudioControls, .callEndedActions, .ringMirror, .photoGridControls:
+            .host
+        case .field, .rail, .listPane, .card, .cardDocument, .tableRow, .conversationHeader, .sheetContent, .settingsWindow: .content
+        case .composerContainer, .editFieldGroup, .floatingButtonHost, .detailsTopBar, .detailsTabs, .photosBottomBar, .tapbackPickerPanel,
+            .inviteBar, .newMessageCapsule, .transcriptDocument:
+            .retired
         }
     }
+
+    /// Whether the region is content, which no glass may sit in.
+    package var isContent: Bool { kind == .content }
 
     /// The identifier a view sets to name this region.
     package var identifier: String { Self.identifierPrefix + rawValue }
@@ -231,6 +318,16 @@ package enum DesignRegion: String, Sendable, Equatable, CaseIterable {
         }
         self.init(rawValue: String(identifier.dropFirst(Self.identifierPrefix.utf8.count)))
     }
+}
+
+/// The three kinds of DESIGN.md 5.5's region table.
+package enum DesignRegionKind: String, Sendable, Equatable {
+    /// Glass may sit here.
+    case host
+    /// Never glass.
+    case content
+    /// Retired with the Messages look: no view may name it.
+    case retired
 }
 
 /// One colour a view resolved.

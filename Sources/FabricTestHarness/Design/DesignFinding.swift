@@ -46,6 +46,16 @@ package enum DesignAuditName: String, Sendable, Equatable, CaseIterable {
     case keyViewLoop = "KeyViewLoopAudit"
     /// ES's `AccessibilityAudit`, run over the rendered window.
     case accessibility = "AccessibilityAudit"
+    /// `GlassTintAudit` (revision 3).
+    case glassTint = "GlassTintAudit"
+    /// `MaterialAudit` (revision 3).
+    case material = "MaterialAudit"
+    /// `ScrollEdgeAudit` (revision 3).
+    case scrollEdge = "ScrollEdgeAudit"
+    /// `cardsCarryTheirSeparation` (revision 3).
+    case cardSeparation = "cardsCarryTheirSeparation"
+    /// `ThemeDriftCheck` (revision 3).
+    case themeDrift = "ThemeDriftCheck"
 }
 
 /// What an audit found wrong.
@@ -54,6 +64,40 @@ package enum AuditProblem: Sendable, Equatable, CustomStringConvertible {
     case glassInContent(className: String, region: DesignRegion)
     /// A glass view sits in no allowed host.
     case glassOutsideHost(className: String)
+    /// A glass view or bezel descends from another glass view (2.9.7 rule 1).
+    case glassOnGlass(className: String)
+    /// Glass shapes of one host do not share one container (2.9.7 rule 2).
+    case glassNotInOneContainer(className: String, host: DesignRegion)
+    /// A glass view holds subviews beside its `contentView` (2.9.7 rule 3).
+    case glassHoldsStraySubviews(className: String, count: Int)
+    /// A glass shape holds no enabled control (2.9.7 rule 10).
+    case glassWithoutControl(className: String)
+    /// A view names a region retired with the Messages look.
+    case retiredRegion(className: String, region: DesignRegion)
+    /// `NSGlassEffectView.tintColor` is set (2.9.7 rule 5).
+    case glassTintColour(className: String)
+    /// A tinted glass control outside 2.9.2's tint column.
+    case tintOutsideTintColumn(className: String, region: DesignRegion?)
+    /// A second tinted glass control in one area (2.9.7 rule 6).
+    case secondTintInArea(className: String, region: DesignRegion)
+    /// Send, Save or a bar's forward action tinted while the window is not key (2.9.9).
+    case tintWhileNotKey(className: String)
+    /// An `NSVisualEffectView` that is Fabric's subclass, not AppKit's own (2.9.5).
+    case fabricMaterial(className: String)
+    /// AppKit's `NSVisualEffectView` that the list wash does not cover (2.9.5).
+    case uncoveredMaterial(className: String)
+    /// A view under the list pane answers `allowsVibrancy = true` (2.9.5).
+    case vibrancyUnderListPane(className: String)
+    /// A shadow, border or filter on glass or between it and its container (2.9.7 rule 5).
+    case effectOnGlass(className: String, effect: LayerEffect)
+    /// A translucent layer over a whole card or window that is not `mediaDim` (2.9.7 rule 12).
+    case translucentFullAreaLayer(className: String)
+    /// An accessory's live scroll edge style differs from 2.9.8's table.
+    case scrollEdgeStyle(accessory: String, region: DesignRegion?, found: ScrollEdgeStyle, expected: ScrollEdgeStyle?)
+    /// A card lacks the separation 2.9.6 gives it in the render's appearance.
+    case cardWithoutSeparation(className: String, missing: String)
+    /// A sampled pixel of a theme region lies outside 2.6.13's drift limits.
+    case themeDrift(region: String, colour: SRGBColour, reasons: [String])
     /// A view's class is neither the system's nor listed in DESIGN.md 2.1 or a package's registered list.
     case unlistedView(className: String)
     /// A resolved colour maps to no role of DESIGN.md 2.6 for its appearance within ΔE 1.
@@ -96,6 +140,24 @@ package enum AuditProblem: Sendable, Equatable, CustomStringConvertible {
         switch self {
         case .glassInContent(let className, let region): "\(className) is glass inside \(region.rawValue)"
         case .glassOutsideHost(let className): "\(className) is glass outside every allowed host"
+        case .glassOnGlass(let className): "\(className) is glass on glass"
+        case .glassNotInOneContainer(let className, let host): "\(className) does not share the container of the other glass in \(host.rawValue)"
+        case .glassHoldsStraySubviews(let className, let count): "\(className) holds \(count) subviews beside its content view"
+        case .glassWithoutControl(let className): "\(className) is glass holding no enabled control"
+        case .retiredRegion(let className, let region): "\(className) names the retired region \(region.rawValue)"
+        case .glassTintColour(let className): "\(className) sets tintColor on glass"
+        case .tintOutsideTintColumn(let className, let region): "\(className) is tinted glass in \(region?.rawValue ?? "no region"), outside the tint column"
+        case .secondTintInArea(let className, let region): "\(className) is a second tinted glass control in \(region.rawValue)"
+        case .tintWhileNotKey(let className): "\(className) is tinted while the window is not key"
+        case .fabricMaterial(let className): "\(className) is Fabric's own NSVisualEffectView"
+        case .uncoveredMaterial(let className): "\(className) is a material the list wash does not cover"
+        case .vibrancyUnderListPane(let className): "\(className) allows vibrancy under the list pane"
+        case .effectOnGlass(let className, let effect): "\(className) carries \(effect.rawValue) on or around glass"
+        case .translucentFullAreaLayer(let className): "\(className) is a translucent full-area layer other than mediaDim"
+        case .scrollEdgeStyle(let accessory, let region, let found, let expected):
+            "\(accessory) in \(region?.rawValue ?? "no region") has the \(found.rawValue) edge, expected \(expected?.rawValue ?? "an accessory 2.9.8 lists")"
+        case .cardWithoutSeparation(let className, let missing): "\(className) lacks \(missing)"
+        case .themeDrift(let region, let colour, let reasons): "\(region) pixel \(colour.hex) drifts by \(reasons.joined(separator: ", "))"
         case .unlistedView(let className): "\(className) is not a system view and not listed"
         case .colourWithoutRole(let colour, let nearest, let deltaE):
             "\(colour.hex) maps to no role (nearest \(nearest ?? "none"), ΔE \(Self.rounded(deltaE)))"

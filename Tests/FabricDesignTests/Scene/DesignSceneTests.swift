@@ -40,7 +40,8 @@ struct DesignSceneTests {
     }
 
     /// The main window showing the DM with Alice, which her peer and Noor's own sends made over two days, renders as a
-    /// real picture: dozens of colours (a blank or one-colour render has one or two), less than 95 percent of it one flat
+    /// real picture in the file it writes (the critic pass): dozens of colours (a blank or one-colour render has one or
+    /// two), less than 95 percent of it one flat
     /// fill, the transcript's own area drawn with its messages, and Alice's name among the text drawn.
     @Test
     func renderOfTodaysWindowIsNotBlank() async throws {
@@ -57,9 +58,9 @@ struct DesignSceneTests {
         }
 
         // Assert
-        let picture = PixelSummary(run.value.pixels)
+        let picture = PixelSummary(run.value.criticPixels)
         let transcript = try #require(run.value.sidecar.views.first { $0.className == "FabricUI.TimelineTableView" })
-        let messages = PixelSummary(run.value.pixels, in: transcript.frame)
+        let messages = PixelSummary(run.value.criticPixels, in: transcript.frame)
         #expect(picture.distinctColours > 64, "\(picture)")
         #expect(picture.shareOfMostCommonColour < 0.95, "\(picture)")
         #expect(messages.distinctColours > 16, "\(messages)")
@@ -182,23 +183,17 @@ enum DarkInk {
     static func plant(_ ink: SRGBColour, onRunsContaining text: String, in sidecar: RenderSidecar) -> (sidecar: RenderSidecar, changed: Int) {
         var changed = 0
         let views = sidecar.views.map { view in
-            SidecarView(
-                id: view.id, parent: view.parent, className: view.className, origin: view.origin, identifier: view.identifier, region: view.region,
-                frame: view.frame, visibility: view.visibility, alpha: view.alpha, glass: view.glass, colours: view.colours,
+            view.replacing(
                 textRuns: view.textRuns.map { run in
                     guard run.text.contains(text) else {
                         return run
                     }
                     changed += 1
                     return SidecarTextRun(
-                        text: run.text, font: run.font, size: run.size, weight: run.weight, ink: .declared(ink), colourRole: run.colourRole,
-                        frame: run.frame)
-                }, symbols: view.symbols, accessibility: view.accessibility, nextKeyView: view.nextKeyView, control: view.control, bubble: view.bubble)
+                        text: run.text, font: run.font, size: run.size, weight: run.weight, ink: .declared(ink), colourRole: run.colourRole, frame: run.frame)
+                })
         }
-        let planted = RenderSidecar(
-            render: sidecar.render, set: sidecar.set, scale: sidecar.scale, displayOptions: sidecar.displayOptions,
-            transcriptTextSize: sidecar.transcriptTextSize, media: sidecar.media, views: views, menus: sidecar.menus,
-            initialKeyView: sidecar.initialKeyView)
+        let planted = sidecar.replacing(views: views)
         return (planted, changed)
     }
 }

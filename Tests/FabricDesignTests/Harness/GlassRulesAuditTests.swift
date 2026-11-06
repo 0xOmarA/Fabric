@@ -1,0 +1,245 @@
+import AppKit
+import FabricTestHarness
+import FabricTestScratch
+import FabricTestScratchTesting
+import FabricUI
+import Foundation
+import Testing
+
+/// Revision 3's audits of DESIGN.md 5.5 over real AppKit windows, each planting the mistake it exists to catch beside
+/// the correct form (5.1 "Proven"): `GlassTintAudit`, `MaterialAudit`, `ScrollEdgeAudit`, `cardsCarryTheirSeparation`
+/// and `ThemeDriftCheck`.
+@MainActor
+@Suite(.scratchDirectory)
+struct GlassRulesAuditTests {
+    /// Send tinted green in the composer's bottom accessory passes; a second tinted bezel there, a tinted bezel in the
+    /// header's capsules and a glass view with `tintColor` set are flagged, and Send still tinted in a render of the window
+    /// not key is flagged too.
+    @Test func glassTintAuditFlagsTintsOutsideTheTintColumn() throws {
+        // Arrange
+        let window = FixtureWindows.make()
+        let content = try #require(window.contentView)
+        let accessory = GlassFixtures.region(.bottomAccessory, frame: NSRect(x: 0, y: 0, width: 700, height: 60))
+        let composer = NSGlassEffectContainerView(frame: accessory.bounds)
+        let holder = NSView(frame: composer.bounds)
+        holder.addSubview(GlassFixtures.capsule(frame: NSRect(x: 50, y: 11, width: 560, height: 36), control: true))
+        holder.addSubview(GlassFixtures.bezel(frame: NSRect(x: 620, y: 11, width: 36, height: 36), prominence: .primary, bezelColor: .systemGreen))
+        holder.addSubview(GlassFixtures.bezel(frame: NSRect(x: 660, y: 11, width: 36, height: 36), prominence: .primary, bezelColor: .systemGreen))
+        composer.contentView = holder
+        accessory.addSubview(composer)
+        let header = GlassFixtures.region(.headerCapsules, frame: NSRect(x: 800, y: 500, width: 200, height: 40))
+        header.addSubview(GlassFixtures.bezel(frame: NSRect(x: 0, y: 0, width: 36, height: 28), prominence: .secondary, bezelColor: .systemRed))
+        let pills = GlassFixtures.region(.floatingControls, frame: NSRect(x: 800, y: 400, width: 200, height: 40))
+        let tinted = GlassFixtures.capsule(frame: NSRect(x: 0, y: 0, width: 120, height: 28), control: true)
+        tinted.tintColor = .systemPurple
+        pills.addSubview(tinted)
+        for view in [accessory, header, pills] {
+            content.addSubview(view)
+        }
+        let key = try RenderKey(surface: "fixture", state: "tints", appearance: .light)
+
+        // Act
+        let sidecar = StructureAuditTests.sidecar(of: window, key: key)
+        let keyFindings = GlassTintAudit.findings(in: sidecar)
+        let notKeyFindings = GlassTintAudit.findings(in: Self.notKey(sidecar))
+
+        // Assert
+        #expect(
+            keyFindings.map(\.problem) == [
+                .secondTintInArea(className: "NSButton", region: .bottomAccessory), .tintOutsideTintColumn(className: "NSButton", region: .headerCapsules),
+                .glassTintColour(className: "NSGlassEffectView"),
+            ], "\(keyFindings)")
+        #expect(notKeyFindings.map(\.problem).filter { $0 == .tintWhileNotKey(className: "NSButton") }.count == 2, "\(notKeyFindings)")
+    }
+
+    /// Fabric's own `NSVisualEffectView` subclass, AppKit's material with no wash over it, a view asking for vibrancy
+    /// under the list pane, a shadow on a glass capsule, a border on the view between a capsule and its container and a
+    /// translucent layer over the whole window are each flagged; a plain glass capsule in its container is not.
+    @Test func materialAuditFlagsMaterialsVibrancyAndEffectsOnGlass() throws {
+        // Arrange
+        let window = FixtureWindows.make()
+        let content = try #require(window.contentView)
+        content.addSubview(FabricMaterialFixture(frame: NSRect(x: 20, y: 20, width: 100, height: 100)))
+        content.addSubview(NSVisualEffectView(frame: NSRect(x: 140, y: 20, width: 100, height: 100)))
+        let list = GlassFixtures.region(.listPane, frame: NSRect(x: 260, y: 20, width: 200, height: 300))
+        list.addSubview(VibrantFixtureView(frame: NSRect(x: 0, y: 0, width: 200, height: 28)))
+        content.addSubview(list)
+        let accessory = GlassFixtures.region(.bottomAccessory, frame: NSRect(x: 500, y: 20, width: 600, height: 60))
+        let container = NSGlassEffectContainerView(frame: accessory.bounds)
+        let wrapper = NSView(frame: container.bounds)
+        wrapper.wantsLayer = true
+        wrapper.layer?.borderWidth = 1
+        let shadowed = GlassFixtures.capsule(frame: NSRect(x: 10, y: 10, width: 300, height: 36), control: true)
+        shadowed.wantsLayer = true
+        shadowed.layer?.shadowOpacity = 0.3
+        shadowed.layer?.shadowColor = NSColor.black.cgColor
+        wrapper.addSubview(shadowed)
+        container.contentView = wrapper
+        accessory.addSubview(container)
+        content.addSubview(accessory)
+        let veil = NSView(frame: content.bounds)
+        veil.wantsLayer = true
+        veil.layer?.backgroundColor = NSColor.black.withAlphaComponent(0.4).cgColor
+        content.addSubview(veil)
+        let key = try RenderKey(surface: "fixture", state: "materials", appearance: .dark)
+
+        // Act
+        let findings = MaterialAudit.findings(in: StructureAuditTests.sidecar(of: window, key: key))
+
+        // Assert
+        #expect(
+            findings.map(\.problem) == [
+                .fabricMaterial(className: "FabricDesignTests.FabricMaterialFixture"), .uncoveredMaterial(className: "NSVisualEffectView"),
+                .vibrancyUnderListPane(className: "FabricDesignTests.VibrantFixtureView"), .effectOnGlass(className: "NSGlassEffectView", effect: .shadow),
+                .effectOnGlass(className: "NSView", effect: .border), .translucentFullAreaLayer(className: "NSView"),
+            ], "\(findings)")
+    }
+
+    /// The conversation header's accessory left at the soft style is flagged as needing 2.9.8's hard edge, the
+    /// composer's accessory at the automatic style passes, and the render forces the edges hard only while it draws:
+    /// the header's accessory is soft again afterwards. `preferredScrollEdgeEffectStyle` is macOS 26.1 API (2.9.8).
+    @available(macOS 26.1, *)
+    @Test func scrollEdgeAuditFlagsEdgesOffTheTable() throws {
+        // Arrange
+        let window = FixtureWindows.make()
+        let split = NSSplitViewController()
+        let pane = NSViewController()
+        pane.view = NSView(frame: NSRect(x: 0, y: 0, width: 1440, height: 900))
+        let item = NSSplitViewItem(viewController: pane)
+        split.addSplitViewItem(item)
+        let header = NSSplitViewItemAccessoryViewController()
+        header.view = GlassFixtures.region(.conversationHeader, frame: NSRect(x: 0, y: 0, width: 1440, height: 78))
+        header.preferredScrollEdgeEffectStyle = .soft
+        let composer = NSSplitViewItemAccessoryViewController()
+        composer.view = GlassFixtures.region(.bottomAccessory, frame: NSRect(x: 0, y: 0, width: 1440, height: 60))
+        composer.preferredScrollEdgeEffectStyle = .automatic
+        item.addTopAlignedAccessoryViewController(header)
+        item.addBottomAlignedAccessoryViewController(composer)
+        window.contentViewController = split
+        window.setFrame(NSRect(x: 0, y: 0, width: 1440, height: 900), display: false)
+        let run = RenderRunFolder(url: try TestScratch.newFolder(named: "renders"))
+        let output = try WindowRenderer.render(window, RenderRequest(key: try RenderKey(surface: "fixture", state: "edges", appearance: .light)), into: run)
+
+        // Act
+        let findings = ScrollEdgeAudit.findings(in: output.sidecar)
+
+        // Assert
+        #expect(output.sidecar.scrollEdges.map(\.style) == [.soft, .automatic], "\(output.sidecar.scrollEdges)")
+        #expect(
+            findings.map(\.problem) == [
+                .scrollEdgeStyle(accessory: "NSSplitViewItemAccessoryViewController", region: .conversationHeader, found: .soft, expected: .hard)
+            ], "\(findings)")
+        #expect(header.preferredScrollEdgeEffectStyle == .soft)
+    }
+
+    /// C30's card carries its separation in light (the shadow), dark (rim and highlight) and Increase Contrast (the
+    /// edge), so it passes in each; a view naming the `card` region with none of them is flagged in each appearance
+    /// for exactly the roles that appearance needs.
+    @Test func cardSeparationCheckFlagsCardsWithoutTheirSeparation() throws {
+        // Arrange
+        let run = RenderRunFolder(url: try TestScratch.newFolder(named: "renders"))
+        let cases: [(RenderKey, ContrastSetting)] = [
+            (try RenderKey(surface: "fixture", state: "cards", appearance: .light), .standard),
+            (try RenderKey(surface: "fixture", state: "cards", appearance: .dark), .standard),
+            (try RenderKey(surface: "fixture", state: "cards", appearance: .dark, contrast: .high), .increased),
+        ]
+        var outputs: [RenderOutput] = []
+        for (key, contrast) in cases {
+            let window = FixtureWindows.make()
+            let content = try #require(window.contentView)
+            let card = FloatingCardView(options: .fixed(DisplayOptions(contrast: contrast)), frame: NSRect(x: 100, y: 100, width: 600, height: 500))
+            content.addSubview(card)
+            content.addSubview(GlassFixtures.region(.card, frame: NSRect(x: 800, y: 100, width: 400, height: 500)))
+            outputs.append(try WindowRenderer.render(window, RenderRequest(key: key, set: contrast == .increased ? .c : .a), into: run))
+        }
+
+        // Act
+        let findings = outputs.map { CardSeparationAudit.findings(in: $0.sidecar, roles: CardRoles.values) }
+
+        // Assert
+        #expect(
+            findings.map { $0.map(\.problem) } == [
+                [.cardWithoutSeparation(className: "NSView", missing: "cardShadow")],
+                [.cardWithoutSeparation(className: "NSView", missing: "cardRim, cardHighlight")],
+                [.cardWithoutSeparation(className: "NSView", missing: "cardEdge")],
+            ], "\(findings)")
+    }
+
+    /// The Aubergine field rendered in light and dark lies inside 2.6.13's limits; the same renders with a block of the
+    /// first renders' orchid glow (#E880D6) planted in the band are flagged, in dark by hue (2.6.13 rejects the orchid by
+    /// its hue there) and in light by the ceilings its hue escapes.
+    @Test func themeDriftCheckFlagsPinkPixels() throws {
+        // Arrange
+        let run = RenderRunFolder(url: try TestScratch.newFolder(named: "renders"))
+        var outputs: [RenderOutput] = []
+        for appearance in [FabricTestHarness.DesignAppearance.light, .dark] {
+            let window = FixtureWindows.make()
+            let state = FieldState(options: .fixed(.standard))
+            let field = FieldView(state: state, frame: try #require(window.contentView).bounds)
+            window.contentView = field
+            outputs.append(try WindowRenderer.render(window, RenderRequest(key: try RenderKey(surface: "fixture", state: "field", appearance: appearance)), into: run))
+        }
+        let orchid = try #require(SRGBColour(hex: "#E880D6"))
+
+        // Act
+        let clean = outputs.map { ThemeDriftCheck.findings(in: $0.sidecar, pixels: $0.pixels) }
+        let planted = outputs.map { output in
+            ThemeDriftCheck.findings(in: output.sidecar, pixels: Self.paint(orchid, in: DesignRect(x: 300, y: 4, width: 40, height: 30), over: output.pixels))
+        }
+
+        // Assert
+        let cleanCount = clean.map(\.count).reduce(0, +)
+        #expect(cleanCount == 0, "\(clean)")
+        #expect(outputs.allSatisfy { $0.sidecar.field?.theme == FabricTheme.aubergine.name }, "\(outputs.map(\.sidecar.field))")
+        let reasons = planted.map { findings in
+            findings.compactMap { finding -> [String]? in
+                if case .themeDrift("field", _, let reasons) = finding.problem { reasons } else { nil }
+            }
+        }
+        #expect(reasons.map(\.count) == [1, 1], "\(planted)")
+        #expect(reasons.last?.first?.contains("hue") == true, "\(planted)")
+    }
+
+    /// `sidecar` as a render of the window not key.
+    static func notKey(_ sidecar: RenderSidecar) -> RenderSidecar {
+        RenderSidecar(
+            render: sidecar.render, set: .i, scale: sidecar.scale, displayOptions: sidecar.displayOptions, transcriptTextSize: sidecar.transcriptTextSize,
+            media: sidecar.media, views: sidecar.views, menus: sidecar.menus, initialKeyView: sidecar.initialKeyView, keyState: .notKey,
+            scrollEdges: sidecar.scrollEdges, field: sidecar.field, toolbarTints: sidecar.toolbarTints)
+    }
+
+    /// `pixels` with `rect` (in points) painted `colour`.
+    static func paint(_ colour: SRGBColour, in rect: DesignRect, over pixels: RenderPixels) -> RenderPixels {
+        var bytes = pixels.bytes
+        let scale = Double(pixels.scale)
+        for y in Int(rect.y * scale)..<min(pixels.height, Int(rect.maxY * scale)) {
+            for x in Int(rect.x * scale)..<min(pixels.width, Int(rect.maxX * scale)) {
+                let index = (y * pixels.width + x) * 4
+                bytes[index] = UInt8((colour.red * 255).rounded())
+                bytes[index + 1] = UInt8((colour.green * 255).rounded())
+                bytes[index + 2] = UInt8((colour.blue * 255).rounded())
+                bytes[index + 3] = 255
+            }
+        }
+        return RenderPixels(width: pixels.width, height: pixels.height, scale: pixels.scale, bytes: bytes) ?? pixels
+    }
+}
+
+/// The values of 2.9.6's separation roles from FabricUI's `FabricColor`, the only owner of the tokens.
+@MainActor
+enum CardRoles {
+    /// `cardRim`, `cardHighlight` and `cardEdge` in the four appearances.
+    static var values: CardSeparationRoles {
+        let variants: [(AppearanceVariant, FabricUI.DesignAppearance)] = [
+            (AppearanceVariant(appearance: .light, contrast: .standard), .light), (AppearanceVariant(appearance: .dark, contrast: .standard), .dark),
+            (AppearanceVariant(appearance: .light, contrast: .high), .highContrastLight), (AppearanceVariant(appearance: .dark, contrast: .high), .highContrastDark),
+        ]
+        func table(_ role: FabricUI.ColourRole) -> [AppearanceVariant: SRGBColour] {
+            Dictionary(uniqueKeysWithValues: variants.map { variant, appearance in
+                let value = FabricColor.resolved(role, in: appearance)
+                return (variant, SRGBColour(red: Double(value.red), green: Double(value.green), blue: Double(value.blue), alpha: Double(value.alpha)))
+            })
+        }
+        return CardSeparationRoles(rim: table(.cardRim), highlight: table(.cardHighlight), edge: table(.cardEdge))
+    }
+}

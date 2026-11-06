@@ -10,23 +10,37 @@ import Testing
 @MainActor
 @Suite(.scratchDirectory)
 struct StructureAuditTests {
-    /// Glass inside the transcript's document view is glass in the content layer (a blocker); glass inside the
-    /// composer's container is allowed; glass sitting in no host is flagged as outside every host.
+    /// Revision 3's glass rules (DESIGN.md 2.9.7, 2.9.13): glass in a card's document view is glass in content; glass
+    /// in no region is outside every host; glass inside another glass view's content is glass on glass; a glass shape
+    /// holding no enabled control, and a second shape of the bottom accessory outside its container, are each flagged;
+    /// a view naming a region retired with the Messages look is flagged. The composer's glass, in the bottom accessory
+    /// with Send beside it in one container and a control inside, passes.
     @Test func glassAuditFlagsGlassInContent() throws {
         // Arrange
         let window = FixtureWindows.make()
         let content = try #require(window.contentView)
-        let transcript = NSView(frame: NSRect(x: 0, y: 100, width: 700, height: 520))
-        transcript.identifier = NSUserInterfaceItemIdentifier(DesignRegion.transcriptDocument.identifier)
-        transcript.addSubview(NSGlassEffectView(frame: NSRect(x: 40, y: 40, width: 120, height: 36)))
-        let composer = NSGlassEffectContainerView(frame: NSRect(x: 0, y: 0, width: 700, height: 60))
-        composer.identifier = NSUserInterfaceItemIdentifier(DesignRegion.composerContainer.identifier)
-        let field = NSGlassEffectView(frame: NSRect(x: 50, y: 11, width: 600, height: 32))
-        let fieldHolder = NSView(frame: composer.bounds)
-        fieldHolder.addSubview(field)
-        composer.contentView = fieldHolder
-        let stray = NSGlassEffectView(frame: NSRect(x: 800, y: 300, width: 36, height: 36))
-        for view in [transcript, composer, stray] {
+        let document = GlassFixtures.region(.cardDocument, frame: NSRect(x: 0, y: 100, width: 700, height: 520))
+        document.addSubview(GlassFixtures.capsule(frame: NSRect(x: 40, y: 40, width: 120, height: 36), control: true))
+        let accessory = GlassFixtures.region(.bottomAccessory, frame: NSRect(x: 0, y: 0, width: 700, height: 60))
+        let composer = NSGlassEffectContainerView(frame: accessory.bounds)
+        let field = GlassFixtures.capsule(frame: NSRect(x: 50, y: 11, width: 560, height: 36), control: true)
+        let holder = NSView(frame: composer.bounds)
+        holder.addSubview(field)
+        holder.addSubview(GlassFixtures.bezel(frame: NSRect(x: 620, y: 11, width: 36, height: 36)))
+        composer.contentView = holder
+        accessory.addSubview(composer)
+        accessory.addSubview(GlassFixtures.capsule(frame: NSRect(x: 660, y: 11, width: 36, height: 36), control: true))
+        let stray = GlassFixtures.capsule(frame: NSRect(x: 800, y: 300, width: 36, height: 36), control: true)
+        let pills = GlassFixtures.region(.floatingControls, frame: NSRect(x: 800, y: 400, width: 200, height: 40))
+        pills.addSubview(GlassFixtures.capsule(frame: NSRect(x: 0, y: 0, width: 120, height: 28), control: false))
+        let header = GlassFixtures.region(.headerCapsules, frame: NSRect(x: 800, y: 500, width: 200, height: 40))
+        let capsules = NSGlassEffectContainerView(frame: header.bounds)
+        let outer = GlassFixtures.capsule(frame: NSRect(x: 0, y: 0, width: 200, height: 36), control: true)
+        outer.contentView?.addSubview(GlassFixtures.capsule(frame: NSRect(x: 40, y: 4, width: 28, height: 28), control: true))
+        capsules.contentView = outer
+        header.addSubview(capsules)
+        let retired = GlassFixtures.region(.composerContainer, frame: NSRect(x: 800, y: 600, width: 100, height: 40))
+        for view in [document, accessory, stray, pills, header, retired] {
             content.addSubview(view)
         }
         let key = try RenderKey(surface: "fixture", state: "glass", appearance: .dark)
@@ -37,8 +51,11 @@ struct StructureAuditTests {
         // Assert
         #expect(
             findings.map(\.problem) == [
-                .glassInContent(className: "NSGlassEffectView", region: .transcriptDocument), .glassOutsideHost(className: "NSGlassEffectView"),
-            ])
+                .glassInContent(className: "NSGlassEffectView", region: .cardDocument), .glassOutsideHost(className: "NSGlassEffectView"),
+                .glassWithoutControl(className: "NSGlassEffectView"), .glassOnGlass(className: "NSGlassEffectView"),
+                .retiredRegion(className: "NSView", region: .composerContainer),
+                .glassNotInOneContainer(className: "NSGlassEffectView", host: .bottomAccessory),
+            ], "\(findings)")
     }
 
     /// A view subclass that neither DESIGN.md 2.1 nor a package's registered list names is flagged; a registered

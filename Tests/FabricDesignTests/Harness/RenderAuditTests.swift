@@ -3,6 +3,7 @@ import FabricJSON
 import FabricTestHarness
 import FabricTestScratch
 import FabricTestScratchTesting
+import FabricUI
 import Foundation
 import Testing
 
@@ -66,11 +67,26 @@ struct RenderAuditTests {
 
     /// A render's sidecar, read back from its file, records the window, each view's frame in window points from the
     /// top-left, resolved colours in sRGB with their roles, text runs with font, size and colour role, accessibility
-    /// role, label and actions, and the next key view.
+    /// role, label and actions, and the next key view; for each glass element its class, style, frame, radius,
+    /// container, interactivity, tint prominence and bezel role (revision 3); and the field's theme, glow count and veil.
     @Test func sidecarRecordsFramesColoursAndLabels() throws {
         // Arrange
         let window = FixtureWindows.make()
         let content = try #require(window.contentView)
+        let fieldState = FieldState(options: .fixed(.standard), keyState: .notKey)
+        let fieldView = FieldView(state: fieldState, frame: content.bounds)
+        content.addSubview(fieldView)
+        let accessory = GlassFixtures.region(.bottomAccessory, frame: NSRect(x: 400, y: 20, width: 600, height: 60))
+        let composer = NSGlassEffectContainerView(frame: accessory.bounds)
+        let holder = NSView(frame: composer.bounds)
+        let field = GlassFixtures.capsule(frame: NSRect(x: 10, y: 10, width: 500, height: 44), control: true)
+        field.cornerRadius = 14
+        field.style = .clear
+        holder.addSubview(field)
+        holder.addSubview(GlassFixtures.bezel(frame: NSRect(x: 520, y: 14, width: 36, height: 36), prominence: .primary, bezelColor: .systemGreen))
+        composer.contentView = holder
+        accessory.addSubview(composer)
+        content.addSubview(accessory)
         let box = NSBox(frame: NSRect(x: 100, y: 500, width: 200, height: 60))
         box.boxType = .custom
         box.fillColor = .systemBlue
@@ -111,6 +127,19 @@ struct RenderAuditTests {
         #expect(replyRecord.frame == DesignRect(x: 100, y: 568, width: 90, height: 32))
         let searchRecord = try #require(sidecar.views.first { $0.className == "NSSearchField" })
         #expect(searchRecord.nextKeyView == replyRecord.id)
+        let container = try #require(sidecar.views.first { $0.glass == .container })
+        let glass = try #require(sidecar.views.first { if case .effectView = $0.glass { true } else { false } })
+        #expect(glass.className == "NSGlassEffectView")
+        #expect(glass.glass == .effectView(style: "clear"))
+        #expect(glass.frame == DesignRect(x: 410, y: 826, width: 500, height: 44))
+        #expect(glass.glassFacts?.cornerRadius == 14)
+        #expect(glass.glassFacts?.container == container.id)
+        #expect(glass.glassFacts?.tintColour == nil)
+        let send = try #require(sidecar.views.first { $0.glass == .bezel })
+        #expect(send.glassFacts?.tintProminence == .primary)
+        #expect(send.glassFacts?.bezelRole == "systemGreenColor")
+        #expect(send.glassFacts?.container == container.id)
+        #expect(sidecar.field == SidecarField(theme: FabricTheme.aubergine.name, glows: fieldView.painter.lifts.count, veil: .on))
     }
 
     /// With Reduce Motion on, the recorder sees a following bubble gain only an opacity animation and following typing

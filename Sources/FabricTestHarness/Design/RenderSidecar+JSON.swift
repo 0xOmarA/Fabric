@@ -13,6 +13,10 @@ extension RenderSidecar: JSONCodable {
         views = try DesignJSON.array(SidecarView.self, at: "views", of: json)
         menus = try DesignJSON.array(SidecarMenu.self, at: "menus", of: json)
         initialKeyView = try json.decodeIfPresent(Int.self, at: "initialKeyView")
+        keyState = try DesignJSON.enumeration(DesignKeyState.self, at: "keyState", of: json)
+        scrollEdges = try DesignJSON.array(SidecarScrollEdge.self, at: "scrollEdges", of: json)
+        field = try json.decodeIfPresent(SidecarField.self, at: "field")
+        toolbarTints = try DesignJSON.array(SidecarToolbarTint.self, at: "toolbarTints", of: json)
     }
 
     /// Writes the sidecar.
@@ -23,6 +27,8 @@ extension RenderSidecar: JSONCodable {
             DesignJSON.member("transcriptTextSize", DesignJSON.decimal(transcriptTextSize)), DesignJSON.member("media", .string(media.rawValue)),
             DesignJSON.member("views", DesignJSON.array(views)), DesignJSON.member("menus", DesignJSON.array(menus)),
             DesignJSON.member("initialKeyView", ifPresent: initialKeyView.map { .number(JSONNumber($0)) }),
+            DesignJSON.member("keyState", .string(keyState.rawValue)), DesignJSON.member("scrollEdges", DesignJSON.array(scrollEdges)),
+            DesignJSON.member("field", ifPresent: field?.jsonValue()), DesignJSON.member("toolbarTints", DesignJSON.array(toolbarTints)),
         ])
     }
 }
@@ -48,6 +54,8 @@ extension SidecarView: JSONCodable {
         nextKeyView = try json.decodeIfPresent(Int.self, at: "nextKeyView")
         control = try DesignJSON.enumeration(ControlState.self, at: "control", of: json)
         bubble = try json.decodeIfPresent(SidecarBubble.self, at: "bubble")
+        glassFacts = try json.decodeIfPresent(SidecarGlassFacts.self, at: "glassFacts")
+        layer = try json.decode(SidecarLayerFacts.self, at: "layer")
     }
 
     /// Writes the view record.
@@ -63,6 +71,7 @@ extension SidecarView: JSONCodable {
             DesignJSON.member("accessibility", ifPresent: accessibility?.jsonValue()),
             DesignJSON.member("nextKeyView", ifPresent: nextKeyView.map { .number(JSONNumber($0)) }),
             DesignJSON.member("control", .string(control.rawValue)), DesignJSON.member("bubble", ifPresent: bubble?.jsonValue()),
+            DesignJSON.member("glassFacts", ifPresent: glassFacts?.jsonValue()), DesignJSON.member("layer", layer.jsonValue()),
         ])
     }
 }

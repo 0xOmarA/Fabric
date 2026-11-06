@@ -43,7 +43,7 @@ struct CorpusRowRenders {
         // Assert
         #expect(run.value.count == 1)
         for output in run.value {
-            let picture = PixelSummary(output.pixels)
+            let picture = PixelSummary(output.criticPixels)
             #expect(PNGPixels.isSRGB(output.png))
             #expect(picture.distinctColours > 64, "\(output.sidecar.render): \(picture)")
             #expect(picture.shareOfMostCommonColour < 0.95, "\(output.sidecar.render): \(picture)")
