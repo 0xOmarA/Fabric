@@ -11,7 +11,7 @@ internal import Synchronization
 /// interpolated at all (7.3).
 ///
 /// A channel takes a `LogMessage`, Fabric's own interpolation type with `os.Logger`'s spelling, rather than an
-/// `OSLogMessage`, which only the compiler can read and no code can render (BB 7.6, CR-W13-124): every emission is
+/// `OSLogMessage`, which only the compiler can read and no code can render (BB 7.6, CR-W13-134): every emission is
 /// rendered once, written to the unified log with each value's privacy, and in debug builds handed to every listening
 /// `LogTap` with its values in full.
 ///

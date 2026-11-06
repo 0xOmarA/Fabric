@@ -12,7 +12,7 @@ import Testing
 /// read, the entries that hold the password, the access token or a message body (target 0) and the canaries found. The
 /// store keeps what `logd` persisted on its own schedule, and `debug` entries and private values only with a bundle's
 /// `OSLogPreferences`, so a figure here never gates: the gating checks are the compile-time wrapper check
-/// (`scripts/check-unloggable.sh`) and the planned in-process log tap (BB-A17, CR-W13-120). The run fails only when
+/// (`scripts/check-unloggable.sh`) and the in-process `LogTap` of `SecretsAuditSystemTests` (BB-A17, CR-W13-134). The run fails only when
 /// `log show` does not run. Only `scripts/test.sh report` runs it.
 @Suite(.scratchDirectory, .reportRun)
 struct SecretsLogShowReportTests {
