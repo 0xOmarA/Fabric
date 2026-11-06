@@ -108,6 +108,99 @@ struct ServerModelTests {
         #expect(fromPrevBatch.window(world.room) == "a4,a5,a6; limited false; state none")
     }
 
+    /// With a timeline limit of three, Alice sends six messages after Bob's `since`: his capped window holds the last
+    /// three, and paging back from its `prev_batch` two at a time gives the third and second, then the first and Bob's
+    /// join, each page newest first with an `end` the next page begins from, the page that reaches the room's
+    /// creation too, and only the empty page past it has none; a page forwards from Bob's `since` gives the first two,
+    /// oldest first.
+    @Test func messagesPageBackFromAPrevBatchNewestFirstUntilTheRoomsStart() async throws {
+        // Arrange
+        let world = try await ModelWorld.make(time: ManualTimeSource(), timelineLimit: 3)
+        let since = try await world.bob.since()
+        for number in 1...6 {
+            _ = await world.alice.call(.put, "rooms/\(world.roomPath)/send/m.room.message/a\(number)", body: ["body": .string("a\(number)")])
+        }
+        let capped = await world.bob.call(.get, "sync", query: ["since": since, "timeout": "0"])
+        let prevBatch = capped.section(world.room)?.field("timeline")?.field("prev_batch")?.textValue ?? ""
+
+        // Act
+        let first = await world.bob.call(.get, "rooms/\(world.roomPath)/messages", query: ["from": prevBatch, "dir": "b", "limit": "2"])
+        let second = await world.bob.call(
+            .get, "rooms/\(world.roomPath)/messages", query: ["from": first.json?.field("end")?.textValue ?? "", "dir": "b", "limit": "2"])
+        let whole = await world.bob.call(.get, "rooms/\(world.roomPath)/messages", query: ["from": prevBatch, "dir": "b", "limit": "100"])
+        let past = await world.bob.call(
+            .get, "rooms/\(world.roomPath)/messages", query: ["from": whole.json?.field("end")?.textValue ?? "", "dir": "b", "limit": "100"])
+        let forwards = await world.bob.call(.get, "rooms/\(world.roomPath)/messages", query: ["from": since, "dir": "f", "limit": "2"])
+
+        // Assert
+        #expect(first.bodies == ["a3", "a2"])
+        #expect(first.json?.field("start")?.textValue == prevBatch)
+        #expect(first.json?.field("end") != nil)
+        #expect(second.bodies == ["a1", "-"])
+        #expect(whole.bodies.prefix(3) == ["a3", "a2", "a1"])
+        #expect(whole.json?.field("chunk")?.arrayElements?.last?.field("type")?.textValue == "m.room.create")
+        #expect(whole.json?.field("end") != nil)
+        #expect(past.bodies.isEmpty)
+        #expect(past.json?.field("end") == nil)
+        #expect(forwards.bodies == ["a1", "a2"])
+    }
+
+    /// Bob's other device reads Alice's second message: the next incremental `/sync` of Alice and of Bob from before it
+    /// gives the room's `m.receipt` with Bob's `m.read` at that event and an empty timeline; a later read of the
+    /// third message replaces it, so a `/sync` from before both gives only the newer one; a private receipt reaches
+    /// Bob's own `/sync` only; a receipt of an event the room does not hold is answered, as tuwunel answers it.
+    @Test func readReceiptReachesTheNextSyncOfEveryMemberAndAPrivateOneItsOwnUserOnly() async throws {
+        // Arrange
+        let world = try await ModelWorld.make(time: ManualTimeSource())
+        var events: [String] = []
+        for number in 1...3 {
+            let sent = await world.alice.call(.put, "rooms/\(world.roomPath)/send/m.room.message/r\(number)", body: ["body": .string("r\(number)")])
+            events.append(sent.json?.field("event_id")?.textValue ?? "")
+        }
+        let aliceSince = try await world.alice.since()
+        let bobSince = try await world.bob.since()
+        let elsewhere = ModelClient(server: world.server, account: try world.model.addDevice(for: world.bobAccount))
+        let bob = world.bobAccount.userId.rawValue
+
+        // Act
+        let read = await elsewhere.call(.post, "rooms/\(world.roomPath)/receipt/m.read/\(events[1])", body: [:])
+        let aliceSees = await world.alice.call(.get, "sync", query: ["since": aliceSince, "timeout": "0"])
+        _ = await elsewhere.call(.post, "rooms/\(world.roomPath)/receipt/m.read/\(events[2])", body: [:])
+        let bobSees = await world.bob.call(.get, "sync", query: ["since": bobSince, "timeout": "0"])
+        let privateSince = bobSees.nextBatch
+        _ = await elsewhere.call(.post, "rooms/\(world.roomPath)/receipt/m.read.private/\(events[2])", body: [:])
+        let bobPrivate = await world.bob.call(.get, "sync", query: ["since": privateSince, "timeout": "0"])
+        let alicePrivate = await world.alice.call(.get, "sync", query: ["since": aliceSees.nextBatch, "timeout": "0"])
+        let unknown = await elsewhere.call(.post, "rooms/\(world.roomPath)/receipt/m.read/%24nope", body: [:])
+
+        // Assert
+        #expect(read.status == 200)
+        #expect(aliceSees.receipts(world.room) == ["\(events[1]) m.read \(bob)"])
+        #expect(aliceSees.window(world.room) == "; limited false; state none")
+        #expect(bobSees.receipts(world.room) == ["\(events[2]) m.read \(bob)"])
+        #expect(bobPrivate.receipts(world.room) == ["\(events[2]) m.read.private \(bob)"])
+        #expect(alicePrivate.receipts(world.room) == ["\(events[2]) m.read \(bob)"])
+        #expect(unknown.status == 200)
+    }
+
+    /// An initial `/sync` of Bob with an inline filter listing one of his two rooms gives that room alone; without
+    /// one, both.
+    @Test func inlineRoomFilterGivesOnlyTheListedRooms() async throws {
+        // Arrange
+        let world = try await ModelWorld.make(time: ManualTimeSource())
+        let created = await world.bob.call(.post, "createRoom", body: [:])
+        let other = try #require(created.json?.field("room_id")?.textValue)
+        let filter = String(decoding: JSONValue.object(JSONObject(members: [JSONObject.Member(key: "room", value: ["rooms": [.string(other)]])])).encoded(), as: UTF8.self)
+
+        // Act
+        let whole = await world.bob.call(.get, "sync", query: ["timeout": "0"])
+        let filtered = await world.bob.call(.get, "sync", query: ["timeout": "0", "filter": filter])
+
+        // Assert
+        #expect(Set(whole.json?.field("rooms")?.field("join")?.objectMembers?.map(\.key.rawValue) ?? []) == [world.room, other])
+        #expect(filtered.json?.field("rooms")?.field("join")?.objectMembers?.map(\.key.rawValue) == [other])
+    }
+
     /// With a timeline limit of three, Bob leaves two rooms after his `since`: one where Alice sent two messages, whose
     /// leave section gives both and the leave, not `limited` and without state, and one where she changed the topic and
     /// sent two messages, whose section gives only the last three events up to the leave, `limited`, with the topic the
@@ -418,6 +511,23 @@ extension ModelAnswer {
     /// without one), whether it is `limited`, and the types of its state events sorted, or `none`.
     func window(_ room: String) -> String {
         Self.describe(section(room))
+    }
+
+    /// The message bodies of a `/messages` page's `chunk` in its order (`-` for an event without one).
+    var bodies: [String] {
+        json?.field("chunk")?.arrayElements?.map { $0.field("content")?.field("body")?.textValue ?? "-" } ?? []
+    }
+
+    /// The receipts of joined room `room`'s `m.receipt` ephemeral events, each `<event> <type> <user>`, in order.
+    func receipts(_ room: String) -> [String] {
+        let events = section(room)?.field("ephemeral")?.field("events")?.arrayElements ?? []
+        return events.filter { $0.field("type")?.textValue == "m.receipt" }.flatMap { event -> [String] in
+            (event.field("content")?.objectMembers ?? []).flatMap { marked in
+                (marked.value.objectMembers ?? []).flatMap { type in
+                    (type.value.objectMembers ?? []).map { "\(marked.key.rawValue) \(type.key.rawValue) \($0.key.rawValue)" }
+                }
+            }
+        }
     }
 
     /// A `/sync` answer's window of left room `room` written out as `window(_:)` writes a joined room's.

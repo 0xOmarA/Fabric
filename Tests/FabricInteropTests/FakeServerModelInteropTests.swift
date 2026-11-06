@@ -376,6 +376,64 @@ struct FakeServerModelInteropTests {
         #expect(real == expected)
     }
 
+    /// `/messages` pages back from the `prev_batch` of a capped window: newest first, the message before the window
+    /// first, each page that holds an event with an `end` the next begins from (the one that reaches the room's
+    /// creation too), and the page past the creation empty and without one; forwards from a `since`, oldest first; a
+    /// user who never joined is refused.
+    @Test func messagesPageBackFromAPrevBatchToTheRoomsCreation() async throws {
+        // Arrange
+        let tuwunel = try await TuwunelRuleServer.make(guests: false)
+
+        // Act
+        let model = try await Self.historyFacts(on: ModelRuleServer())
+        let real = try await Self.historyFacts(on: tuwunel)
+
+        // Assert
+        let expected = [
+            "window: 10 events, limited true", "page back: h5,h4,h3, end true", "next page: h2,h1,a membership, end true",
+            "to the start: last m.room.create, end true",
+            "past the start: 0 events, end false", "forwards: h1,h2", "stranger: 403 M_FORBIDDEN",
+        ]
+        #expect(model == expected)
+        #expect(real == expected)
+    }
+
+    /// A read receipt from the user's other device reaches the next `/sync` of every member as the room's `m.receipt`,
+    /// a newer one of the same type replacing it, and a private one reaches the user's own devices only; a receipt of
+    /// an event the server does not hold is answered too, and so is one from a user who is not joined.
+    @Test func readReceiptsReachEveryMembersNextSyncAndPrivateOnesTheUsersOwn() async throws {
+        // Arrange
+        let tuwunel = try await TuwunelRuleServer.make(guests: false)
+
+        // Act
+        let model = try await Self.receiptFacts(on: ModelRuleServer())
+        let real = try await Self.receiptFacts(on: tuwunel)
+
+        // Assert
+        let expected = [
+            "read: 200", "alice sees: r2 m.read bob", "read again: 200", "bob sees: r3 m.read bob", "private: 200",
+            "bob sees private: r3 m.read.private bob", "alice sees private: none", "unknown event: 200",
+            "not joined: 200",
+        ]
+        #expect(model == expected)
+        #expect(real == expected)
+    }
+
+    /// An inline filter's `room.rooms` limits a `/sync`'s joined rooms to the listed ones, as a bootstrap chunk asks.
+    @Test func inlineRoomFilterLimitsTheSyncToItsRooms() async throws {
+        // Arrange
+        let tuwunel = try await TuwunelRuleServer.make(guests: false)
+
+        // Act
+        let model = try await Self.roomFilterFacts(on: ModelRuleServer())
+        let real = try await Self.roomFilterFacts(on: tuwunel)
+
+        // Assert
+        let expected = ["unfiltered: first,second", "filtered: second"]
+        #expect(model == expected)
+        #expect(real == expected)
+    }
+
     /// Registration: a challenge with one `m.login.registration_token` stage and a session; a wrong token for that
     /// session is asked again with `M_FORBIDDEN`; a session the server never opened is refused 403; a taken username is
     /// refused 400 `M_USER_IN_USE` before any stage; tokens unknown or missing are 401 with their codes.
@@ -1053,6 +1111,115 @@ struct FakeServerModelInteropTests {
                 + (try await server.call(.put, "\(mine)/rooms/\(RulePath.segment(elsewhere))/account_data/m.z", body: ["z": 1], as: bob))
                 .outcome)
         return facts
+    }
+
+    /// Pages of `/messages` back from a capped window's `prev_batch` and forwards from a `since`.
+    static func historyFacts(on server: some RuleServer) async throws -> [String] {
+        let alice = try await server.user("alice")
+        let bob = try await server.user("bob")
+        let stranger = try await server.user("stranger")
+        let room = try await server.createRoom(alice, ["invite": [.string(bob.userId)]])
+        let roomPath = "rooms/\(RulePath.segment(room))"
+        _ = try await server.call(.post, "\(roomPath)/join", body: [:], as: bob)
+        let since = try await server.since(bob)
+        for number in 1...15 {
+            _ = try await server.call(.put, "\(roomPath)/send/m.room.message/h\(number)", body: ["body": .string("h\(number)")], as: alice)
+        }
+        let capped = try await server.sync(bob, since: since)
+        let timeline = capped.json.field("rooms")?.field("join")?.field(room)?.field("timeline")
+        let prevBatch = timeline?.field("prev_batch")?.textValue ?? ""
+        func page(_ query: [String: String], as account: RuleAccount) async throws -> RuleAnswer {
+            try await server.call(.get, "\(roomPath)/messages", query: query, body: nil, as: account)
+        }
+        func bodies(_ answer: RuleAnswer) -> String {
+            (answer.json.field("chunk")?.arrayElements ?? []).map { event in
+                event.field("content")?.field("body")?.textValue ?? (event.field("type")?.textValue == "m.room.member" ? "a membership" : "other")
+            }.joined(separator: ",")
+        }
+        let back = try await page(["from": prevBatch, "dir": "b", "limit": "3"], as: bob)
+        let next = try await page(["from": back.json.field("end")?.textValue ?? "", "dir": "b", "limit": "3"], as: bob)
+        let whole = try await page(["from": prevBatch, "dir": "b", "limit": "100"], as: bob)
+        let past = try await page(["from": whole.json.field("end")?.textValue ?? "", "dir": "b", "limit": "100"], as: bob)
+        let forwards = try await page(["from": since, "dir": "f", "limit": "2"], as: bob)
+        let refused = try await page(["dir": "b", "limit": "3"], as: stranger)
+        return [
+            "window: \(timeline?.field("events")?.arrayElements?.count ?? 0) events, limited \(timeline?.field("limited") == true)",
+            "page back: \(bodies(back)), end \(back.json.field("end") != nil)",
+            "next page: \(bodies(next)), end \(next.json.field("end") != nil)",
+            "to the start: last \(whole.json.field("chunk")?.arrayElements?.last?.field("type")?.textValue ?? "none"), end \(whole.json.field("end") != nil)",
+            "past the start: \(past.json.field("chunk")?.arrayElements?.count ?? -1) events, end \(past.json.field("end") != nil)",
+            "forwards: \(bodies(forwards))", "stranger: \(refused.outcome)",
+        ]
+    }
+
+    /// Read receipts of the user's other device as the next `/sync`s of the room's members give them.
+    static func receiptFacts(on server: some RuleServer) async throws -> [String] {
+        let alice = try await server.user("alice")
+        let bob = try await server.user("bob")
+        let room = try await server.createRoom(alice, ["invite": [.string(bob.userId)]])
+        let roomPath = "rooms/\(RulePath.segment(room))"
+        _ = try await server.call(.post, "\(roomPath)/join", body: [:], as: bob)
+        var events: [String: String] = [:]
+        for number in 1...3 {
+            let sent = try await server.call(.put, "\(roomPath)/send/m.room.message/r\(number)", body: ["body": .string("r\(number)")], as: alice)
+            events[sent.json.field("event_id")?.textValue ?? ""] = "r\(number)"
+        }
+        let elsewhere = try await server.login(bob)
+        let aliceSince = try await server.since(alice)
+        let bobSince = try await server.since(bob)
+        func receipts(_ sync: RuleAnswer) -> String {
+            let ephemeral = sync.json.field("rooms")?.field("join")?.field(room)?.field("ephemeral")?.field("events")?.arrayElements ?? []
+            let found = ephemeral.filter { $0.field("type")?.textValue == "m.receipt" }.flatMap { event -> [String] in
+                (event.field("content")?.objectMembers ?? []).flatMap { marked in
+                    (marked.value.objectMembers ?? []).flatMap { type in
+                        (type.value.objectMembers ?? []).map { user in
+                            "\(events[marked.key.rawValue] ?? "?") \(type.key.rawValue) \(user.key.rawValue == bob.userId ? "bob" : "someone")"
+                        }
+                    }
+                }
+            }
+            return found.isEmpty ? "none" : found.joined(separator: ",")
+        }
+        func read(_ text: String, type: String) async throws -> String {
+            let event = events.first { $0.value == text }?.key ?? ""
+            return try await server.call(.post, "\(roomPath)/receipt/\(type)/\(RulePath.segment(event))", body: [:], as: elsewhere).outcome
+        }
+        var facts = ["read: " + (try await read("r2", type: "m.read"))]
+        let aliceSees = try await server.sync(alice, since: aliceSince)
+        facts.append("alice sees: " + receipts(aliceSees))
+        facts.append("read again: " + (try await read("r3", type: "m.read")))
+        let bobSees = try await server.sync(bob, since: bobSince)
+        facts.append("bob sees: " + receipts(bobSees))
+        let aliceBeforePrivate = try await server.sync(alice, since: aliceSees.json.field("next_batch")?.textValue)
+        facts.append("private: " + (try await read("r3", type: "m.read.private")))
+        let bobPrivate = try await server.sync(bob, since: bobSees.json.field("next_batch")?.textValue)
+        facts.append("bob sees private: " + receipts(bobPrivate))
+        try await server.wake(alice, step: "after private")
+        let alicePrivate = try await server.sync(alice, since: aliceBeforePrivate.json.field("next_batch")?.textValue)
+        facts.append("alice sees private: " + receipts(alicePrivate))
+        let unknown = try await server.call(.post, "\(roomPath)/receipt/m.read/\(RulePath.segment("$unknown"))", body: [:], as: elsewhere)
+        facts.append("unknown event: " + unknown.outcome)
+        let stranger = try await server.user("stranger")
+        let event = events.first { $0.value == "r1" }?.key ?? ""
+        let outsider = try await server.call(.post, "\(roomPath)/receipt/m.read/\(RulePath.segment(event))", body: [:], as: stranger)
+        facts.append("not joined: " + outsider.outcome)
+        return facts
+    }
+
+    /// The joined rooms of a `/sync` with and without an inline room filter.
+    static func roomFilterFacts(on server: some RuleServer) async throws -> [String] {
+        let alice = try await server.user("alice")
+        let first = try await server.createRoom(alice)
+        let second = try await server.createRoom(alice)
+        func joined(_ answer: RuleAnswer) -> String {
+            let ids = (answer.json.field("rooms")?.field("join")?.objectMembers ?? []).map(\.key.rawValue)
+            return [first, second].filter { ids.contains($0) }.map { $0 == first ? "first" : "second" }.joined(separator: ",")
+        }
+        let unfiltered = try await server.call(.get, "sync", query: ["timeout": "0"], body: nil, as: alice)
+        let filter: JSONValue = ["room": ["rooms": [.string(second)]]]
+        let filtered = try await server.call(
+            .get, "sync", query: ["timeout": "0", "filter": String(decoding: filter.encoded(), as: UTF8.self)], body: nil, as: alice)
+        return ["unfiltered: " + joined(unfiltered), "filtered: " + joined(filtered)]
     }
 
     /// The registration stages, and token refusals of `whoami`.
