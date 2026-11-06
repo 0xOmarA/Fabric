@@ -25,15 +25,6 @@ Tests/FabricIntegrationTests/AccountLifecycle/LogoutScenario.swift:clock-now#1  
 Tests/FabricIntegrationTests/AccountLifecycle/LogoutScenario.swift:system-time#1  # I-QUIRKS: TimeSource.system
 Tests/FabricIntegrationTests/AccountLifecycle/LogoutScenario.swift:system-time#2  # I-QUIRKS: TimeSource.system
 Tests/FabricIntegrationTests/AccountLifecycle/LogoutScenario.swift:system-time#3  # I-QUIRKS: TimeSource.system
-Tests/FabricIntegrationTests/Directory/Support/AdminOwner.swift:clock-now#1  # I-QUIRKS: real clock read
-Tests/FabricIntegrationTests/Directory/Support/AdminOwner.swift:system-time#1  # I-QUIRKS: TimeSource.system
-Tests/FabricIntegrationTests/Directory/Support/AdminOwner.swift:system-time#2  # I-QUIRKS: TimeSource.system
-Tests/FabricIntegrationTests/Directory/Support/AdminOwner.swift:system-time#3  # I-QUIRKS: TimeSource.system
-Tests/FabricIntegrationTests/Directory/Support/AdminOwner.swift:system-time#4  # I-QUIRKS: TimeSource.system
-Tests/FabricIntegrationTests/Directory/Support/AdminOwner.swift:system-time#5  # I-QUIRKS: TimeSource.system
-Tests/FabricIntegrationTests/Directory/Support/AdminOwner.swift:system-time#6  # I-QUIRKS: TimeSource.system
-Tests/FabricIntegrationTests/Directory/Support/AdminOwner.swift:system-time#7  # I-QUIRKS: TimeSource.system
-Tests/FabricIntegrationTests/Directory/Support/AppSurfaceScenario.swift:system-time#1  # I-QUIRKS: TimeSource.system
 Tests/FabricIntegrationTests/Guests/Support/GuestScenario.swift:system-time#1  # I-GUEST: TimeSource.system
 Tests/FabricIntegrationTests/Guests/Support/GuestScenario.swift:system-time#2  # I-GUEST: TimeSource.system
 Tests/FabricIntegrationTests/Guests/Support/GuestScenario.swift:system-time#3  # I-GUEST: TimeSource.system

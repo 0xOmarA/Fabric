@@ -3,8 +3,8 @@ import Synchronization
 
 /// Returns what `read` gives once it gives something, woken by the observed model's own change callbacks instead of
 /// polling against a clock (the 2026-10-27 test rules): a test of a main-actor model over a real server waits for the
-/// model to move, however long the server takes, and the suite's time limit is the only bound. Cancellation (that limit
-/// running out) ends the wait with `CancellationError`.
+/// model to move, however long the server takes, and the runner's watchdog is the only bound. Cancellation ends the
+/// wait with `CancellationError`.
 ///
 /// The read and the registration of its observation happen on the main actor with no suspension between them, so a
 /// change cannot slip in unobserved.
