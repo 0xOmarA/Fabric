@@ -30,7 +30,7 @@ struct RoomActionsEndpointTests {
     /// `m.favourite` with that order; Move to Low Priority on the pinned room deletes `m.favourite` and puts
     /// `m.lowpriority`; Pin on that Low Priority room deletes `m.lowpriority` again; Remove from Low Priority and Unpin
     /// delete their tags; a removal of a tag the room does not hold sends no request.
-    @Test(.engineGate(.shared))
+    @Test
     func roomActionsReachTheTagAndMarkerEndpoints() async throws {
         try await RuntimeScenario.with { scenario in
             // Arrange

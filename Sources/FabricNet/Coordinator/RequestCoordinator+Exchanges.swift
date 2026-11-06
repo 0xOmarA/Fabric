@@ -123,8 +123,8 @@ extension RequestCoordinator {
         switch (request.destination, configuration.spill, request.scope) {
         case (.file(let plan), _, _):
             return .file(plan)
-        case (.spillSync, .accounts(let paths), .account(let account)):
-            return .spill(SpillPlan(threshold: SpillLocation.threshold, folder: paths.account(account).spillFolder, name: .sync))
+        case (.spillSync, .accounts(let paths, let threshold), .account(let account)):
+            return .spill(SpillPlan(threshold: threshold.bytes, folder: paths.account(account).spillFolder, name: .sync))
         case (.spillSync, _, _), (.memory, _, _):
             return .memory
         }

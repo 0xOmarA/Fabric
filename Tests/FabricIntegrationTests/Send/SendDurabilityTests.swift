@@ -19,7 +19,7 @@ struct SendDurabilityTests {
     /// same transaction ID and the same bytes, and the server holds exactly one event. The first owner runs without
     /// sync and every response it gets is dropped, so neither the remote echo nor a retry can record the send before
     /// the restart: only the second owner's `PUT` can learn the outcome.
-    @Test(.engineGate(.shared), .timeLimit(.minutes(4)))
+    @Test(.timeLimit(.minutes(4)))
     func sendResumesWithSameTransactionId() async throws {
         try await EngineFixture.with { fixture in
             // Arrange
@@ -60,7 +60,7 @@ struct SendDurabilityTests {
 
     /// C32: three messages typed offline, the room left for another (the target room is in each command) and the
     /// process killed; after a restart online the three land exactly once, in the order they were typed.
-    @Test(.engineGate(.shared), .timeLimit(.minutes(4)))
+    @Test(.timeLimit(.minutes(4)))
     func offlineThreeSendsSurviveNavigationAndKill() async throws {
         try await EngineFixture.with { fixture in
             // Arrange
@@ -105,7 +105,7 @@ struct SendDurabilityTests {
 
     /// C54: the first of five messages is refused by the server; it stays at the head with its reason and the four
     /// behind it wait, none skipping it; after the user's retry all five land once, in order.
-    @Test(.engineGate(.shared), .timeLimit(.minutes(4)))
+    @Test(.timeLimit(.minutes(4)))
     func firstOfFiveFailsThenSucceedsOrderPreserved() async throws {
         try await EngineFixture.with { fixture in
             // Arrange

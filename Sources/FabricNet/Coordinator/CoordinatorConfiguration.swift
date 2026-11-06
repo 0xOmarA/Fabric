@@ -100,13 +100,12 @@ package enum HomeserverLookup: Sendable, Equatable {
     case notRegistered
 }
 
-/// Where response bodies above 4 MiB go (backbone 2.1, DC 6.3 step 3).
+/// Where `/sync` bodies above the spill threshold go (backbone 2.1, DC 6.3 step 3).
 package enum SpillLocation: Sendable, Equatable {
     /// Every body stays in memory (tests, and processes without an account root).
     case memoryOnly
-    /// The `/sync` bodies of each account spill to `staging/spill/sync.json` under these paths.
-    case accounts(FabricPaths)
-
-    /// The size above which a body spills.
-    static let threshold = 4 * 1_024 * 1_024
+    /// The `/sync` bodies of each account larger than `above` spill to `staging/spill/sync.json` under these paths.
+    /// Every composition root spills above `SpillThreshold.standard`; a test lowers the threshold so that a body of a
+    /// few kilobytes takes the spill path (CR-W13-111).
+    case accounts(FabricPaths, above: SpillThreshold = .standard)
 }

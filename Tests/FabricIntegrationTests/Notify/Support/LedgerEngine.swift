@@ -19,10 +19,8 @@ import Foundation
 /// `NotificationLedger` reading EI's decrypted payloads, so the ledger decides on the clear events the engine
 /// decrypts (PN 1.6, C4).
 enum LedgerEngine {
-    /// Runs `body` against a fresh server and a store with the ledger's modules; like `EngineFixture.with`, the test
-    /// must hold the engine gate (its `engineGate` trait) or the scenario fails at once with `EngineGateFailure`.
+    /// Runs `body` against a fresh server and a store with the ledger's modules.
     static func with(body: @Sendable (EngineFixture) async throws -> Void) async throws {
-        try EngineTestGate.require(.shared)
         try await NetFixture.with(proxyClock: .real, spill: try SpillHandling.memoryOnly.location()) { net in
             let store = StoreLocation(root: FabricPaths(root: try SpillHandling.memoryOnly.root()), account: net.account)
             let modules = try SchemaModuleSet.accountStore(

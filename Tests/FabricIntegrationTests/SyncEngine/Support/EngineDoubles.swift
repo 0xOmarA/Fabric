@@ -4,13 +4,22 @@ import FabricE2EE
 import FabricNet
 import FabricStore
 import FabricSync
+import FabricTestTime
 import Foundation
 import Synchronization
 
-/// Records what the sync engine reports, so tests read activity, progress, health and freshness as data.
+/// Records what the sync engine reports, so tests read activity, progress, health and freshness as data, and wait for
+/// the engine to have reported a number of backoffs or byte counts (`untilBackoffs`, `untilByteReports`), resumed by
+/// the report itself, never by a poll.
 final class RecordingSyncObserver: SyncObserver {
     /// Everything reported, in order.
     private let reports = Mutex<[SyncReport]>([])
+    /// The backoffs reported (`SyncActivity.backingOff`), for the waits on them.
+    private let backoffs = CountWaiters()
+    /// The byte counts reported (`SyncProgress.responseBytes`), for the waits on them.
+    private let bytes = CountWaiters()
+    /// The units committed (`SyncProgress.segmentCommitted`), for the waits on them.
+    private let units = CountWaiters()
 
     /// An empty recorder.
     init() {}
@@ -18,11 +27,40 @@ final class RecordingSyncObserver: SyncObserver {
     /// Records the activity.
     func activity(_ activity: SyncActivity) {
         reports.withLock { $0.append(.activity(activity)) }
+        if case .backingOff = activity {
+            backoffs.increment()
+        }
     }
 
     /// Records the progress.
     func progressed(_ progress: SyncProgress) {
         reports.withLock { $0.append(.progress(progress)) }
+        switch progress {
+        case .responseBytes: bytes.increment()
+        case .segmentCommitted: units.increment()
+        case .requestCompleted: break
+        }
+    }
+
+    /// The units committed so far.
+    var unitCount: Int {
+        units.count
+    }
+
+    /// Returns once the engine or job has committed at least `target` units; each is reported right after its commit.
+    func untilUnits(atLeast target: Int) async {
+        await units.wait(atLeast: target)
+    }
+
+    /// Returns once the engine has reported at least `target` backoffs; the engine reports one just before it
+    /// waits out its delay.
+    func untilBackoffs(atLeast target: Int) async {
+        await backoffs.wait(atLeast: target)
+    }
+
+    /// Returns once the engine has reported at least `target` counts of response bytes received.
+    func untilByteReports(atLeast target: Int) async {
+        await bytes.wait(atLeast: target)
     }
 
     /// Records the health.
@@ -67,6 +105,26 @@ final class RecordingSyncObserver: SyncObserver {
                 return nil
             }
             return freshness
+        }
+    }
+
+    /// The byte counts reported so far.
+    var byteReports: [Int] {
+        all.compactMap { report in
+            guard case .progress(.responseBytes(let count)) = report else {
+                return nil
+            }
+            return count
+        }
+    }
+
+    /// The causes of the backoffs the engine reported, in order.
+    var backoffCauses: [BackoffCause] {
+        activities.compactMap { activity in
+            guard case .backingOff(let cause) = activity else {
+                return nil
+            }
+            return cause
         }
     }
 

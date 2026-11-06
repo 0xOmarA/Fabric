@@ -81,14 +81,22 @@ package struct UnreadCounts: Projection {
     /// one) is set against the rebuilt row without its oldest gap, since its counts and flags are what decide, and this
     /// build counts such a row again on its next append. A stored oldest gap is always compared.
     package func digest(_ scope: DirtyScope, from snapshot: borrowing ReadTransaction) throws(StoreFailure) -> ProjectionDigest {
+        Self.digest(of: try auditRows(scope, from: snapshot).rebuilt)
+    }
+
+    /// The rows stored for the scope's room and the rows `digest` sets against them, in stored order: what a finding of
+    /// the audit names, since the digests only say that the two differ (the integration scenarios' end-of-scenario
+    /// audit, BB-A9). Both are empty for a scope outside a room and for a room the store never interned.
+    package func auditRows(_ scope: DirtyScope, from snapshot: borrowing ReadTransaction) throws(StoreFailure) -> UnreadAuditRows {
         guard case .inside(let room) = scope.room, case .interned(let nid) = try snapshot.lookup(room) else {
-            return Self.digest(of: [])
+            return UnreadAuditRows(stored: [], rebuilt: [])
         }
         let facts = try AccountCountingFacts.read(account: account, in: snapshot)
         let stored = try snapshot.query(UnreadRowsQuery.ofRoom, nid).map(\.row)
         let unkept = Set(stored.filter { $0.flags.contains(.gap) && $0.firstGap == nil }.map(\.scope))
         let rows = try computedRows(room: room, nid: nid, facts: facts, in: snapshot)
-        return Self.digest(of: rows.map { unkept.contains($0.scope) ? $0.withoutKeptGap() : $0 })
+        return UnreadAuditRows(
+            stored: Self.ordered(stored), rebuilt: Self.ordered(rows.map { unkept.contains($0.scope) ? $0.withoutKeptGap() : $0 }))
     }
 
     /// The digest of the rows stored for the scope's room.
@@ -158,11 +166,25 @@ package struct UnreadCounts: Projection {
     /// The digest of a room's rows, in stored order.
     private static func digest(of rows: [UnreadRow]) -> ProjectionDigest {
         var digester = ProjectionDigester()
-        for row in rows.sorted(by: { ($0.scope.code.rawValue, $0.scope.rootValue) < ($1.scope.code.rawValue, $1.scope.rootValue) }) {
+        for row in ordered(rows) {
             row.digest(into: &digester)
         }
         return digester.finish()
     }
+
+    /// A room's rows in stored order: by scope code, then by thread root.
+    private static func ordered(_ rows: [UnreadRow]) -> [UnreadRow] {
+        rows.sorted(by: { ($0.scope.code.rawValue, $0.scope.rootValue) < ($1.scope.code.rawValue, $1.scope.rootValue) })
+    }
+}
+
+/// One room's stored count rows and the rows a rebuild sets against them (`UnreadCounts.auditRows`), each in stored
+/// order, so a mismatch the audit reports names the columns that differ.
+package struct UnreadAuditRows: Sendable, Hashable {
+    /// The rows `room_unread` holds.
+    package let stored: [UnreadRow]
+    /// The rows a rebuild from primary data writes, as the audit's digest compares them.
+    package let rebuilt: [UnreadRow]
 }
 
 /// Writes the rows of one room, marking `unreadCounts` at the room for each write.

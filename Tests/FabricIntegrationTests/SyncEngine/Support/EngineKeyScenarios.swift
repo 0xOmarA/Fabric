@@ -10,23 +10,20 @@ import Foundation
 
 /// The steps of the forwarded-key test that drive several parts at once.
 enum ForwardedKeyScenario {
-    /// The messages Bob sends per round, all in one Megolm session: fewer than half the live filter's timeline limit,
-    /// so no response is limited and every event is placed (a limited response would leave older events behind a
-    /// gap, never stored or waiting).
-    static let round = 8
-
-    /// Has `bob` send `count` withheld messages into `room`, a round (one session of `round` messages) at a time while
-    /// Alice's engine is stopped; every fourth message (indexes 3, 7, ...) is marked in `relevance` as a notification
-    /// candidate before Alice's engine syncs the round, so EI records its priority when it first stores it
-    /// undecryptable. Returns the messages in order.
+    /// Has `bob` send `count` withheld messages into `room`, a round of `perSession` messages (one Megolm session) at a
+    /// time while Alice's engine is stopped; every fourth message (indexes 3, 7, ...) is marked in `relevance` as a
+    /// notification candidate before Alice's engine syncs the round, so EI records its priority when it first stores
+    /// it undecryptable. A round stays under half the live filter's timeline limit, so no response is limited and
+    /// every event is placed (a limited response would leave older events behind a gap, never stored or waiting).
+    /// Returns the messages in order.
     static func sendWithheld(
-        _ count: Int, from bob: NioPeer, to room: RoomId, owner: EngineOwner, relevance: MarkedRelevance, withholdingFrom device: DeviceId,
-        of user: UserId
+        _ count: Int, perSession: Int, from bob: NioPeer, to room: RoomId, owner: EngineOwner, relevance: MarkedRelevance,
+        withholdingFrom device: DeviceId, of user: UserId
     ) async throws -> [WithheldMessage] {
         var sent: [WithheldMessage] = []
         while sent.count < count {
-            let indexes = sent.count..<min(sent.count + round, count)
-            let batch = try await bob.sendWithheld(indexes.map { "forwarded \($0)" }, perSession: round, to: room, withholdingFrom: device, of: user)
+            let indexes = sent.count..<min(sent.count + perSession, count)
+            let batch = try await bob.sendWithheld(indexes.map { "forwarded \($0)" }, perSession: perSession, to: room, withholdingFrom: device, of: user)
             relevance.mark(zip(indexes, batch).filter { isCandidate($0.0) }.map(\.1.event))
             sent += batch
             guard let last = batch.last?.event else {
@@ -37,14 +34,30 @@ enum ForwardedKeyScenario {
         return sent
     }
 
+    /// Syncs and runs EI's key queries until Alice's store knows `device` of `user` as cross-signed: each round waits
+    /// for the stream to bring a device-list change (a query it queues) and then for the queries to settle, so the
+    /// loop advances only on the server's own events (the second device's keys and their signatures may arrive in
+    /// separate changes), never on a timer.
+    static func learnCrossSigned(_ device: DeviceId, of user: UserId, owner: EngineOwner) async throws {
+        while try await !owner.read({ snapshot throws(StoreFailure) in try EngineProbes.crossSignedDeviceKnown(device, of: user, snapshot) }) {
+            try await owner.syncOnce { snapshot throws(StoreFailure) in
+                let known = try EngineProbes.crossSignedDeviceKnown(device, of: user, snapshot)
+                let queued = try !snapshot.query(LiveIntentsOfKind.live, "e2ee.queryKeys%").isEmpty
+                return known || queued
+            }
+            try await owner.settleIntents(prefix: "e2ee.queryKeys")
+        }
+    }
+
     /// Whether the message at `index` is a notification candidate.
     static func isCandidate(_ index: Int) -> Bool {
         index % 4 == 3
     }
 
-    /// Runs `e2ee.redecrypt` chunk by chunk until it reports no work; returns the events each chunk processed.
-    static func drainRedecryption(_ owner: EngineOwner) async throws -> [Int] {
-        let job = RedecryptJob(decryption: owner.crypto.decryption)
+    /// Runs `e2ee.redecrypt` chunk by chunk with `limits` until it reports no work; returns the events each chunk
+    /// processed.
+    static func drainRedecryption(_ owner: EngineOwner, limits: RedecryptLimits) async throws -> [Int] {
+        let job = RedecryptJob(decryption: owner.crypto.decryption, limits: limits)
         var processed: [Int] = []
         while case .chunk(let plan) = try await owner.read({ snapshot throws(StoreFailure) in try job.prepareChunk(snapshot) }) {
             let output = try await job.compute(plan)

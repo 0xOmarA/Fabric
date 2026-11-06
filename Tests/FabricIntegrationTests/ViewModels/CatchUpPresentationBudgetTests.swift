@@ -11,7 +11,7 @@ import Testing
 struct CatchUpPresentationBudgetTests {
     /// While the catch-up of 300 rooms commits and the room list applies it at 60 Hz, the main actor never stays
     /// unavailable for more than 50 ms, and the list ends showing every room's missed message.
-    @Test(.engineGate(.shared), .timeLimit(.minutes(10)))
+    @Test(.timeLimit(.minutes(10)))
     func catchUpKeepsEveryMainActorIntervalUnderFiftyMilliseconds() async throws {
         try await RuntimeScenario.with { scenario in
             // Arrange
