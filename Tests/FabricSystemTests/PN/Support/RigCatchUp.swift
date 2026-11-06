@@ -22,6 +22,8 @@ struct CatchUpRig: Sendable {
     let account: RigAccount
     /// The sender.
     let bob: InProcessPeer
+    /// The sender's user, device and token at the server, for the calls `InProcessPeer` has no step for.
+    let bobAccount: ModelAccount
     /// The third member of every group room.
     let carol: InProcessPeer
     /// The account's other device: it joins rooms for the account and reads them elsewhere.
@@ -43,12 +45,15 @@ struct CatchUpRig: Sendable {
     static func make(in rig: HostRig, signingInThrough owner: RigHost) async throws -> CatchUpRig {
         let account = try await rig.signIn("alice", through: owner)
         _ = try await owner.waitForOwning(account.key)
-        let bob = try InProcessPeer(connection: rig.server, account: try rig.model.registerUser("bob"))
+        let bobAccount = try rig.model.registerUser("bob")
+        let bob = try InProcessPeer(connection: rig.server, account: bobAccount)
         let carol = try InProcessPeer(connection: rig.server, account: try rig.model.registerUser("carol"))
         let otherAccount = try rig.model.addDevice(for: account.user)
         let otherDevice = try InProcessPeer(connection: rig.server, account: otherAccount)
         try await rig.time.settle()
-        return CatchUpRig(rig: rig, owner: owner, account: account, bob: bob, carol: carol, otherDevice: otherDevice, otherAccount: otherAccount)
+        return CatchUpRig(
+            rig: rig, owner: owner, account: account, bob: bob, bobAccount: bobAccount, carol: carol, otherDevice: otherDevice,
+            otherAccount: otherAccount)
     }
 
     /// `count` unencrypted group rooms bob made, which the account (through its other device) and carol joined;
