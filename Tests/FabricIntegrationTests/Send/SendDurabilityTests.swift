@@ -132,27 +132,28 @@ struct SendDurabilityTests {
 
             // Act
             let transactions = sends.map(\.transaction)
-            let failedPhase = try await owner.running(sync: .off) { _ in
+            let refused = try await owner.running(sync: .off) { _ in
                 for send in sends {
                     try await owner.submit(send)
                 }
-                _ = try await owner.untilCommitted("one of the five reaches a terminal phase") { snapshot throws(StoreFailure) -> Bool? in
+                let first = try await owner.untilCommitted("one of the five reaches a terminal phase") { snapshot throws(StoreFailure) -> TransactionId? in
                     for transaction in transactions {
                         guard case .found(let record) = try OutgoingRows.record(of: transaction, in: snapshot) else {
-                            return true
+                            return transaction
                         }
                         switch record.phase {
-                        case .sent, .failed, .blocked: return true
+                        case .sent, .failed, .blocked: return transaction
                         case .queued, .waiting, .uploading, .sending: continue
                         }
                     }
                     return nil
                 }
-                return try await owner.repository.items(in: room)
+                return RefusedHead(transaction: first, items: try await owner.repository.items(in: room))
             }
+            let failedPhase = refused.items
             let beforeRetry = try await fixture.sent("m.room.message", in: room)
             try await owner.running(sync: .off) { _ in
-                try await owner.submit(RetryOutgoingCommand(room: room, item: sends[0].transaction), lane: .serial(.room(room)))
+                try await owner.submit(RetryOutgoingCommand(room: room, item: refused.transaction), lane: .serial(.room(room)))
                 for send in sends {
                     try await owner.waitForPhase(send.transaction, "\(send.transaction) is recorded") { isSent($0) || $0 == nil }
                 }
@@ -161,6 +162,7 @@ struct SendDurabilityTests {
             await owner.release()
 
             // Assert
+            #expect(refused.transaction == sends[0].transaction)
             #expect(failedPhase.first?.queue == .failed(.rejected(try ErrorCode("M_FORBIDDEN"))))
             #expect(failedPhase.dropFirst().allSatisfy { $0.phase == .queued })
             #expect(beforeRetry.isEmpty)
@@ -168,4 +170,12 @@ struct SendDurabilityTests {
             #expect(events.map(\.transaction) == sends.map(\.transaction.rawValue))
         }
     }
+}
+
+/// The first of the order test's five rows to reach a terminal phase, and the room's items then.
+private struct RefusedHead: Sendable {
+    /// Its transaction, which the user's retry names.
+    let transaction: TransactionId
+    /// The room's outgoing items, in queue order.
+    let items: [OutgoingItem]
 }
