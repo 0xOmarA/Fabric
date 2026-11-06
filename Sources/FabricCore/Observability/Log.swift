@@ -1,4 +1,6 @@
-package import Foundation
+#if DEBUG
+    package import Foundation
+#endif
 internal import os
 internal import Synchronization
 
