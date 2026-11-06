@@ -1,0 +1,2 @@
+# Allowlist of the fixture.
+Tests/FabricSearchTests/Support/Oracle.swift:run  # oracle: the Python tokenizer is the search counterpart

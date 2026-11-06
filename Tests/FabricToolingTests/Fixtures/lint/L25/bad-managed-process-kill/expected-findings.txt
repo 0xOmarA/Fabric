@@ -1,0 +1,2 @@
+L25 Tests/FabricIntegrationTests/Harness/PeerEndTests.swift:12: send(.kill) in peerExitIsReported: kills a process with SIGKILL; halt a crash world in process instead (docs/TESTING.md rule 5)
+L25 Tests/FabricIntegrationTests/Harness/PeerEndTests.swift:13: send(.kill) in peerExitIsReported: kills a process with SIGKILL; halt a crash world in process instead (docs/TESTING.md rule 5)

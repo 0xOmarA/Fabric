@@ -1,0 +1,1 @@
+L25 scripts/allow/L25.txt:2: allowlist entry Tests/FabricIntegrationTests/Crash/MediaKillTests.swift:mediaCacheSurvivesAKill names store kind `mediaCache`, which is no case of StoreFileKind (accountStore, inbox, registry, agentStatus, uiState)
