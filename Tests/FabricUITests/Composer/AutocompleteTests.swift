@@ -1,6 +1,7 @@
 import AppKit
 import FabricCore
 import FabricRichText
+import FabricTestTime
 import FabricUI
 import Testing
 
@@ -113,13 +114,13 @@ struct AutocompleteTests {
     /// (CR-W13-152).
     @Test func cancelledWaitForTheCompletionsEndsWhileARequestIsUnanswered() async {
         // Arrange
-        let gate = ComposerGate()
-        let source = ListSuggestions(names: ["Alice"], gate: gate)
+        let gate = ClockFreeLatch()
+        let source = ListSuggestions(names: ["Alice"], answeringAt: gate)
         let fixture = ComposerControllerFixture(suggestions: source)
         let controller = fixture.controller
         let waiters = Activity.tracked()
         fixture.type("@al")
-        await gate.untilWaiting(1)
+        await gate.untilHeld(atLeast: 1)
         let waiting: @MainActor () async -> Void = { await controller.autocompleteSettled() }
         let waiter = waiters.root("test.autocompleteSettled", operation: waiting)
         await waiters.quiescent()

@@ -48,13 +48,17 @@ final class TimelineWindow {
     let window: NSWindow
     /// The timeline controller.
     let timeline: TimelineViewController
+    /// The measured heights the timeline's text layout caches.
+    let heights = HeightCache()
+    /// The typeset lines it caches.
+    let prepared = PreparedTextCache()
 
     /// A window over `store` whose publisher publishes into `sink`, timed by `time`, with media interest registered
     /// through `media` and inline images asked for through `inlineImages` when given, whose models read through
-    /// `reader` when given and the store's readers otherwise.
+    /// `reader` when given and the store's readers otherwise, and whose text layout counts its work on `meter`.
     init(
         store: ListsStore, time: ManualTimeSource = ManualTimeSource(), sink: (any AttentionSink)? = nil, media: TimelineMediaInterest? = nil,
-        inlineImages: TimelineInlineImages? = nil, reader: (any SnapshotReading)? = nil
+        inlineImages: TimelineInlineImages? = nil, reader: (any SnapshotReading)? = nil, meter: any LayoutWorkMeter = UnmeteredLayout()
     ) {
         _ = NSApplication.shared
         self.store = store
@@ -67,7 +71,7 @@ final class TimelineWindow {
         scheduler = FrameScheduler(source: frames)
         publisher = AttentionPublisher(scheduler: scheduler, clock: clock, sink: recorder)
         announcer = NewMessageAnnouncer(clock: clock, screenReader: RunningScreenReader(), poster: poster)
-        let layout = TimelineTextLayout(heights: HeightCache(), prepared: PreparedTextCache(), names: NoMentionNames(), style: .standard)
+        let layout = TimelineTextLayout(heights: heights, prepared: prepared, names: NoMentionNames(), style: .standard, meter: meter)
         let environment = TimelineEnvironment(
             scheduler: scheduler, textLayout: layout, publisher: publisher, clock: clock, announcer: announcer, poster: poster,
             actions: actions, media: media, inlineImages: inlineImages, locale: Locale(identifier: "en_US_POSIX"), typing: { _ in .notHandled })

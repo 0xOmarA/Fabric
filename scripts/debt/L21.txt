@@ -1,7 +1,6 @@
 # Migration debt of lint L21 (run markers, time limits and environment gates; docs/TESTING.md section 3), seeded by run-17 L-RULES-MEASURE
 # from the findings on develop. One `path:symbol  # OWNER: why` per line; the owning package converts or deletes
 # the code and deletes the entry. `scripts/lint.sh --gate` refuses an entry develop does not have.
-Tests/FabricAppRoleTests/Launch/AppLaunchBudgetTests.swift:AppLaunchBudgetTests  # P-LATENCY-UI: per-test time limit; the watchdog is the hang guard
 Tests/FabricIntegrationTests/AccountLifecycle/AccountDepartureIntegrationTests.swift:deactivationThroughUiaEntersTheLogoutJournal  # I-QUIRKS: per-test time limit; the watchdog is the hang guard
 Tests/FabricIntegrationTests/AccountLifecycle/AccountDepartureIntegrationTests.swift:signOutEverywhereRefusesEveryTokenAndEntersTheLogoutJournal  # I-QUIRKS: per-test time limit; the watchdog is the hang guard
 Tests/FabricIntegrationTests/AccountLifecycle/DeviceBootstrapIntegrationTests.swift:firstKeysUpload500ThenKilledStillUploads  # I-QUIRKS: per-test time limit; the watchdog is the hang guard
@@ -94,11 +93,9 @@ Tests/FabricIntegrationTests/Send/QueueEditingTests.swift:redactionOfSentMessage
 Tests/FabricIntegrationTests/Send/SendDurabilityTests.swift:firstOfFiveFailsThenSucceedsOrderPreserved  # I-SEND-DOCS: per-test time limit; the watchdog is the hang guard
 Tests/FabricIntegrationTests/Send/SendDurabilityTests.swift:offlineThreeSendsSurviveNavigationAndKill  # I-SEND-DOCS: per-test time limit; the watchdog is the hang guard
 Tests/FabricIntegrationTests/Send/SendDurabilityTests.swift:sendResumesWithSameTransactionId  # I-SEND-DOCS: per-test time limit; the watchdog is the hang guard
-Tests/FabricIntegrationTests/Send/SendEchoBudgetTests.swift:echoWithin100msDuring300RoomCatchUp  # P-LATENCY-UI: per-test time limit; the watchdog is the hang guard
 Tests/FabricIntegrationTests/Send/TypingTests.swift:typingBehavesAgainstTuwunel  # I-SEND-DOCS: per-test time limit; the watchdog is the hang guard
 Tests/FabricIntegrationTests/Spaces/SpaceHierarchyIntegrationTests.swift:SpaceHierarchyIntegrationTests  # I-QUIRKS: per-test time limit; the watchdog is the hang guard
 Tests/FabricIntegrationTests/TimelineUI/TimelineCatchUpUITests.swift:catchUpOf500MessagesShowsLatestWithGapThenFillsInOrder  # I-QUIRKS: per-test time limit; the watchdog is the hang guard
-Tests/FabricIntegrationTests/ViewModels/CatchUpPresentationBudgetTests.swift:catchUpKeepsEveryMainActorIntervalUnderFiftyMilliseconds  # I-QUIRKS: per-test time limit; the watchdog is the hang guard
 Tests/FabricIntegrationTests/ViewModels/PacedFramesTests.swift:PacedFramesTests  # I-QUIRKS: per-test time limit; the watchdog is the hang guard
 Tests/FabricInteropTests/Encryption/EncryptionServiceInteropTests.swift:deferredRecipientIsSharedFromItsIndexWhenItsListArrives  # I-SEND-DOCS: per-test time limit; the watchdog is the hang guard
 Tests/FabricInteropTests/Encryption/EncryptionServiceInteropTests.swift:encryptNeverRotates  # I-SEND-DOCS: per-test time limit; the watchdog is the hang guard
@@ -107,7 +104,6 @@ Tests/FabricInteropTests/Encryption/EncryptionServiceInteropTests.swift:everyCon
 Tests/FabricInteropTests/Encryption/EncryptionServiceInteropTests.swift:retiringMarkRefusesPreparedSessionWhateverTheTrigger  # I-SEND-DOCS: per-test time limit; the watchdog is the hang guard
 Tests/FabricInteropTests/IdentityGate/BootChangeContainmentInteropTests.swift:bootChangeRetiresSessionOfSendPreparedBeforeSnapshot  # I-SEND-DOCS: per-test time limit; the watchdog is the hang guard
 Tests/FabricSystemTests/Backbone/CommandKindsSystemTests.swift:unknownCommandKindWaitsInInboxAndRunsAfterUpdate  # S-PORT-REST: per-test time limit; the watchdog is the hang guard
-Tests/FabricSystemTests/Backbone/HandoverBudgetTests.swift:killedOwnerIsReplacedWithinOneSecond  # P-LATENCY-UI: per-test time limit; the watchdog is the hang guard
 Tests/FabricSystemTests/Backbone/HandoverCryptoSystemTests.swift:agentReceivedOlmSessionUsedByAppAfterHandover  # S-HANDOVER: per-test time limit; the watchdog is the hang guard
 Tests/FabricSystemTests/Backbone/HostControlLineSystemTests.swift:deviceDeliveryLineWritesOnlyTheLocalPreference  # S-PORT-REST: per-test time limit; the watchdog is the hang guard
 Tests/FabricSystemTests/Backbone/HostControlLineSystemTests.swift:identityLineSetsUpRecoveryAndAnswersTheNotedKeyAfterARestart  # S-PORT-REST: per-test time limit; the watchdog is the hang guard
@@ -150,5 +146,4 @@ Tests/FabricSystemTests/PN/ReadElsewhereSystemTests.swift:receiptBeforeEventAndO
 Tests/FabricSystemTests/PN/ReadElsewhereSystemTests.swift:redactionWithdrawsAndEditUpdatesInPlace  # S-IDLE-RESIDUE: per-test time limit; the watchdog is the hang guard
 Tests/FabricSystemTests/PN/ReadElsewhereSystemTests.swift:threadReplyGroupedAndQuickReplyCarriesThread  # S-IDLE-RESIDUE: per-test time limit; the watchdog is the hang guard
 Tests/FabricSystemTests/PN/StoreDamageSystemTests.swift:corruptAccountStoreBecomesHealthAndLosesNothing  # S-IDLE-RESIDUE: per-test time limit; the watchdog is the hang guard
-Tests/FabricUITests/Timeline/TimelineBudgetTests.swift:TimelineBudgetTests  # P-LATENCY-UI: per-test time limit; the watchdog is the hang guard
 scripts/test.sh:bench  # P-BENCH-REPORT: serial Budget run of bench
