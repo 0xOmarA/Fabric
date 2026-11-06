@@ -22,8 +22,8 @@ struct AccountDepartureCompositionTests {
     /// answered the only request), so the departure enters nothing and says the session ended elsewhere.
     ///
     /// The departure runs as a tracked task of the scene and its sheet parks at the sheet's wait, so a sheet never asked
-    /// fails the wait for it once the scene is at rest. The user types the password only once the scene rests after the
-    /// removal, when the departure has read it and cancelled the run waiting on the sheet.
+    /// fails the wait for it once the scene is at rest. The sheet gets the password the moment the departure, having
+    /// read the removal, cancels the run waiting on it, whether or not the owner has stopped yet.
     @Test func deviceRemovedWhileDeactivationWaitsForThePasswordEntersNothing() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
@@ -33,7 +33,7 @@ struct AccountDepartureCompositionTests {
         let path = "/_matrix/client/v3/account/deactivate"
         scene.transport.answer(.post, path, status: 401, body: SettingsCompositionTests.passwordChallenge)
         scene.transport.answer(.get, SettingsCompositionTests.authMetadataPath, status: 404, body: SettingsCompositionTests.noOAuth)
-        let sheet = ParkedSheet(answering: .password(Passphrase("correct horse")))
+        let sheet = ParkedSheet(answering: .password(Passphrase("correct horse")), at: .runCancelled)
         let departure = parts.departure
         let consent = DestructiveConsent(confirming: .account(parts.account))
         let deactivation = scene.begin("test.deactivate") {
@@ -43,15 +43,12 @@ struct AccountDepartureCompositionTests {
 
         // Act
         _ = try await scene.settled(throwing: { try await AccountRetirement(registry: parts.registry).retire(parts.account, reason: .deviceRevoked(.hardLogout)) })
-        let rested = await scene.rest()
-        sheet.answer()
         let ended = await scene.result(of: deactivation)
         let stage = try await parts.stage()
         let deactivations = scene.transport.count(.post, path)
         await open.close()
 
         // Assert
-        #expect(rested == .resting)
         #expect(ended == .sessionEndedElsewhere(.retired(.deviceRevoked(.hardLogout))))
         #expect(stage == .retired(.deviceRevoked(.hardLogout)))
         #expect(deactivations == 1)

@@ -424,23 +424,25 @@ extension SessionsListing {
     }
 }
 
-/// A sheet that waits until the test answers it, then gives the answer the test chose for the user (a cancel unless the
-/// test says otherwise), parked meanwhile at the window's authentication-sheet wait (`stageWait`), which a scene counts
-/// as one only the test ends: the operation asking it holds its lane while the scene rests, so a scene wait for what
-/// comes next fails at rest instead of spinning on a task that never parks.
+/// A sheet that waits for the user's answer, then gives the answer the test chose for the user (a cancel unless the test
+/// says otherwise), parked meanwhile at the window's authentication-sheet wait (`stageWait`), which a scene counts as one
+/// only the test ends: the operation asking it holds its lane while the scene rests, so a scene wait for what comes next
+/// fails at rest instead of spinning on a task that never parks.
 final class ParkedSheet: UIAResponder {
     /// The external wait the window's sheet parks its operation at (`UIAStageModel`); `AppScene` counts it as one only
     /// the test ends.
     static let stageWait = "ui.uiaStage"
-    /// What the user answers once the test answered the sheet: `.cancel`, or a password typed only then (a late answer
-    /// the operation must not apply once its run was cancelled).
+    /// What the user answers: `.cancel`, or a password.
     private let reply: UIAAnswer
+    /// When the user answers.
+    private let moment: SheetAnswerMoment
     /// Where the sheet stands.
     private let turn = Mutex(SheetTurn.unasked)
 
-    /// A sheet not yet asked that answers `reply` once the test answered it.
-    init(answering reply: UIAAnswer = .cancel) {
+    /// A sheet not yet asked that answers `reply` at `moment`.
+    init(answering reply: UIAAnswer = .cancel, at moment: SheetAnswerMoment = .testAnswers) {
         self.reply = reply
+        self.moment = moment
     }
 
     /// Whether the sheet was asked, read without awaiting, so a scene's wait reads it at rest.
@@ -455,15 +457,31 @@ final class ParkedSheet: UIAResponder {
         _ = waiting?.resume(returning: ())
     }
 
-    /// Parks at `stageWait` until the test's answer, then answers the sheet's reply.
+    /// Parks at `stageWait` until the user's answer (the test's, or the asking task's cancellation for a sheet answered
+    /// as its run is cancelled), then answers the sheet's reply.
     func respond(to request: UIAStageRequest) async -> UIAAnswer {
-        await ExternalWait.wait(on: Self.stageWait) { (resumer: TrackedResumer<Void, Never>) in
-            if self.turn.withLock({ $0.asked(by: resumer) }) {
-                _ = resumer.resume(returning: ())
+        await withTaskCancellationHandler {
+            await ExternalWait.wait(on: Self.stageWait) { (resumer: TrackedResumer<Void, Never>) in
+                if self.turn.withLock({ $0.asked(by: resumer) }) {
+                    _ = resumer.resume(returning: ())
+                }
+            }
+        } onCancel: {
+            if case .runCancelled = self.moment {
+                self.answer()
             }
         }
         return reply
     }
+}
+
+/// When the user answers a `ParkedSheet`.
+enum SheetAnswerMoment {
+    /// When the test calls `answer()`.
+    case testAnswers
+    /// The moment the operation asking it is cancelled, as a password the user typed just as this device was removed: an
+    /// answer that arrives only after the cancellation, which the operation must not apply.
+    case runCancelled
 }
 
 /// Where a `ParkedSheet` stands.
