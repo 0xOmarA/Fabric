@@ -66,6 +66,12 @@ package enum AuditProblem: Sendable, Equatable, CustomStringConvertible {
     case symbolNotInTable(name: String)
     /// A symbol does not exist on this Mac.
     case symbolMissing(name: String)
+    /// A retired padlock (`lock.fill`, `lock.open`, `lock.shield`, `lock.slash`, `lock.circle.dotted`) is drawn.
+    case retiredPadlock(name: String)
+    /// The join rule's padlock stands beside an encryption string.
+    case padlockOnEncryption(name: String)
+    /// An encryption or trust shield stands at a join-rule position.
+    case shieldOnJoinRule(name: String)
     /// Something drawn or offered belongs to the exclusion list of DESIGN.md 1.4.
     case excludedFeature(entry: String, found: String, place: FeaturePlace)
     /// A menu item maps to no trace row of DESIGN.md 1.5.
@@ -97,6 +103,9 @@ package enum AuditProblem: Sendable, Equatable, CustomStringConvertible {
         case .redOutsideFailure(let className): "systemRed in \(className), which is neither failure nor destructive"
         case .symbolNotInTable(let name): "symbol \(name) is not in DESIGN.md 2.8"
         case .symbolMissing(let name): "symbol \(name) does not exist on this Mac"
+        case .retiredPadlock(let name): "symbol \(name) is a padlock DESIGN.md 2.8 retires"
+        case .padlockOnEncryption(let name): "symbol \(name) marks encryption; the padlock is for join rules only"
+        case .shieldOnJoinRule(let name): "symbol \(name) marks a join rule; shields are for encryption and trust only"
         case .excludedFeature(let entry, let found, let place): "\(place.rawValue) \"\(found)\" is the excluded \(entry)"
         case .menuItemWithoutTrace(let menu, let title): "menu \(menu) item \(title) has no trace row"
         case .lowContrast(let text, let ratio, let required, let foreground, let background):

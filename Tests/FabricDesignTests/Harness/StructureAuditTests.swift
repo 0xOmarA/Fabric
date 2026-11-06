@@ -230,13 +230,11 @@ struct StructureAuditTests {
 
     /// `SymbolAudit`'s table is DESIGN.md 2.8's Symbol column, no more and no less: a symbol the design adds and the
     /// audit lacks would flag a package's correct glyph, and one the audit keeps after the design drops it would pass
-    /// a glyph nobody chose. Every renamed name stands for a symbol of the table.
-    /// It reads revision 2's 2.8, which `SymbolAudit` was built to, until W14.17 moves the audit to revision 3
-    /// (CR-W14-38).
+    /// a glyph nobody chose. Every renamed name stands for a symbol of the table. It reads revision 3's 2.8 (W14.17),
+    /// the four custom symbols included.
     @Test func symbolTableMatchesDesignSectionTwoEight() throws {
         // Arrange
-        let design = try String(
-            contentsOf: DesignRepository.root.appending(path: "docs/archive/design-r2/DESIGN.md"), encoding: .utf8)
+        let design = try String(contentsOf: DesignRepository.root.appending(path: "docs/design/DESIGN.md"), encoding: .utf8)
 
         // Act
         let listed = try Self.sectionTwoEightSymbols(of: design)
@@ -245,6 +243,38 @@ struct StructureAuditTests {
         #expect(listed.subtracting(SymbolAudit.documented).sorted() == [], "in DESIGN.md 2.8, missing from SymbolAudit")
         #expect(SymbolAudit.documented.subtracting(listed).sorted() == [], "in SymbolAudit, not in DESIGN.md 2.8")
         #expect(Set(SymbolAudit.sdkNames.keys).subtracting(listed).sorted() == [])
+    }
+
+    /// `encryptionNeverUsesThePadlock` (DESIGN.md 2.8, 3.14.1): beside an "Encrypted" label the padlock is flagged and
+    /// the shield is not; beside a "Private" join-rule label the shield is flagged and the padlock is not; and a retired
+    /// padlock (`lock.fill`) is flagged wherever it stands, here beside nothing.
+    @Test func encryptionNeverUsesThePadlock() throws {
+        // Arrange
+        let window = FixtureWindows.make()
+        let content = try #require(window.contentView)
+        let cases: [(symbol: String, label: String)] = [
+            ("lock", "Encrypted"), ("checkmark.shield", "Encrypted"), ("checkmark.shield", "Private"), ("lock", "Private"), ("lock.fill", ""),
+        ]
+        for (index, place) in cases.enumerated() {
+            let group = NSView(frame: NSRect(x: 20, y: 20 + CGFloat(index) * 40, width: 300, height: 32))
+            let symbol = NSImageView(frame: NSRect(x: 0, y: 4, width: 24, height: 24))
+            symbol.image = NSImage(systemSymbolName: place.symbol, accessibilityDescription: nil)
+            group.addSubview(symbol)
+            if !place.label.isEmpty {
+                group.addSubview(NSTextField(labelWithString: place.label))
+                group.subviews.last?.frame = NSRect(x: 30, y: 4, width: 200, height: 24)
+            }
+            content.addSubview(group)
+        }
+        let sidecar = Self.sidecar(of: window, key: try RenderKey(surface: "fixture", state: "padlocks", appearance: .dark))
+
+        // Act
+        let findings = SymbolAudit.padlockFindings(in: sidecar)
+
+        // Assert
+        #expect(
+            findings.map(\.problem) == [.padlockOnEncryption(name: "lock"), .shieldOnJoinRule(name: "checkmark.shield"), .retiredPadlock(name: "lock.fill")],
+            "\(findings)")
     }
 
     /// The symbol names in the Symbol column of DESIGN.md 2.8's table. A backticked suffix such as `.fill` names that
