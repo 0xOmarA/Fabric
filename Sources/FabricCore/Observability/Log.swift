@@ -272,9 +272,9 @@ enum LogMask: Sendable, Equatable {
 ///
 /// Only `String`, `CustomStringConvertible` and metatype values interpolate. The wrapper types of 7.3 conform to none
 /// of them, so passing one fails to compile with the missing `CustomStringConvertible` conformance, as with
-/// `os.Logger`, and `scripts/check-unloggable.sh`'s proof that no wrapper conforms covers this type as well; an
-/// overload added here must keep that true. A value without a privacy is `.auto`: numbers and Booleans in clear,
-/// everything else redacted.
+/// `os.Logger`. `scripts/check-unloggable.sh` type-checks every wrapper through `Log` (`Log.platform.debug("\(value)")`)
+/// as well as through `os.Logger`, so an overload added here that accepts a wrapper (an unconstrained generic one, say)
+/// fails that check. A value without a privacy is `.auto`: numbers and Booleans in clear, everything else redacted.
 package struct LogMessage: ExpressibleByStringInterpolation {
     /// The message's parts in order.
     let segments: [LogSegment]
