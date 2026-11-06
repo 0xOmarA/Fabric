@@ -2848,8 +2848,9 @@ package enum CallMediaFailure: Error, Sendable, Equatable {
   wrappers forward work to WebRTC's own signalling and worker threads, and
   capture, encode, decode and network I/O never run on the main thread.
   Delegate callbacks arrive through `DelegateBridge` (E2) as `Sendable` events
-  on an `AsyncStream`. Each engine call is a few dispatches; the main-thread
-  stall detector (1.10) covers them; the factory is created when the first
+  on an `AsyncStream`. Each engine call is only a few WebRTC API dispatches;
+  a main-thread interval is a signpost and report figure, never a test
+  failure (backbone 6.2); the factory is created when the first
   call is prepared or a ring arrives, never at launch.
 - Track wrappers: the engine stores every `RTCVideoTrack` it renders and
   releases it only when the session ends (E6).
@@ -4228,11 +4229,14 @@ Harness:
   format 3) (CR-W13-26). `app.*` scenarios need the logged-in GUI session and
   run in `AppGuiReportTests` (`gui --opt-in`).
 - Always-on guards: the fault proxy's and `MemoryHomeserver`'s request
-  counters in system tests and SQLite step counters in store tests. The
-  backbone's main run-loop observer emits a `ui.mainThreadStall` signpost
-  event over 16 ms; its failing a test over 100 ms is a wall-clock check that
-  run-17 P-LATENCY-UI replaces with per-frame counts (owed), after which a
-  stall is a signpost only, never a test assertion.
+  counters in system tests and SQLite step counters in store tests. The main
+  thread is protected by counts, not timing (backbone 6.2): the main-actor
+  call counts fail a test when a store, crypto, network, decode or Keychain
+  call runs on the main actor, and the per-frame counts of the hand-driven
+  frame source fail it when catch-up reaches the interface as more than one
+  application per frame; run-17 P-LATENCY-UI builds the probe and the frame
+  counts (owed). A main-thread interval over 16 ms or 100 ms is a signpost and
+  release-report figure only (backbone 6.2, 7.5, 9.1) and fails no test.
 
 The bundle's `app.*` scenarios (W12.1, CR-W12-6) run on roots the `gui`
 suite seeds through DC's writers (`SeedPlan`: rooms in list order, their
@@ -4246,8 +4250,9 @@ bundle and a fixed period apart for hand-driven test frames, so a run of
 counts a keystroke's insertion plus the refreshes until the next key, with the
 "50 events/s elsewhere" load made of 50 sends a second recorded in the second
 room (store commits, echo and list updates the window applies; an offline
-bench root receives no sync traffic), and its signpost clause stays with the
-in-process stall detector (a report; P-LATENCY-UI's per-keystroke counts gate); ES-B11 reads the kernel's process
+bench root receives no sync traffic), and its signpost clause is a report
+only (backbone 6.2: a main-thread interval fails no test); P-LATENCY-UI's
+per-keystroke counts gate (owed); ES-B11 reads the kernel's process
 CPU clock per phase (frontmost and static, covered by an opaque window,
 minimised), cross-checked against `ps -o time=` around the run, without the
 receipt and typing stream (no sync traffic offline) and without the Core
@@ -4291,7 +4296,7 @@ where a test below says so.
 
 | Tool | Use | Command (owner `scripts/test.sh profile`, which dispatches to `scripts/profile.sh`, and `scripts/test.sh gui-automation`, which dispatches to `scripts/gui-automation.sh`) | What it strengthens |
 |------|-----|--------------------------------------------------------------|---------------------|
-| `xctrace` (Instruments) | Records a trace of any `app.*` scenario or of the agent role under load with the Time Profiler, Allocations, Leaks, VM Tracker and `os_signpost` instruments; `xctrace export` writes the trace's signpost intervals as JSON beside the scenario's FabricBench report, for the owner to read; nothing checks them against a budget | `scripts/test.sh profile <scenario> [--template <name>]`, traces under `.tools/traces/<run>/` | Figures attributed by Apple's tooling instead of self-reported timestamps; a figure the report-only `scripts/bench.sh --report` marks as a work item (1.10, CR-W13-26) can be traced to show where the time went, while the gate stays the row's counted test; agent growth over a soak (backbone 9.1, PN-S28) is attributed per allocation site |
+| `xctrace` (Instruments) | Records a trace of any `app.*` scenario or of the agent role under load with the Time Profiler, Allocations, Leaks, VM Tracker and `os_signpost` instruments; `xctrace export` writes the trace's signpost intervals as XML (`<scenario>-signposts.xml`, the `os-signpost` table) beside the scenario's FabricBench JSON report, for the owner to read; nothing checks them against a budget | `scripts/test.sh profile <scenario> [--template <name>]`, traces under `.tools/traces/<run>/` | Figures attributed by Apple's tooling instead of self-reported timestamps; a figure the report-only `scripts/bench.sh --report` marks as a work item (1.10, CR-W13-26) can be traced to show where the time went, while the gate stays the row's counted test; agent growth over a soak (backbone 9.1, PN-S28) is attributed per allocation site |
 | XCTest UI testing (`XCUIApplication`) | A small checked-in `Tests/XCUI/FabricXCUI.xcodeproj` with one UI-test bundle that launches the already assembled `build/Fabric.app` by URL, drives it through the accessibility layer out of process, and runs `performAccessibilityAudit()` | `scripts/test.sh gui-automation` (runs `xcodebuild test`; needs Accessibility permission for the runner once) | SwiftUI forms, whose accessibility tree is empty in process (E8), get a real audit instead of lint ES4 alone; end-to-end GUI flows run against the real bundle: room list ordering after a mouse selection (R2-PERFORMANCE-14), sign-in sheet, verification sheet, health banners |
 | `xcodebuild -scheme Fabric-Package test` | Builds and runs the SwiftPM test targets with Xcode's toolchain, where Swift Testing needs no plugin flag | used by `scripts/test.sh` when `xcode-select -p` points into Xcode | Same tests, same results under either toolchain; the CLT path keeps the plugin flag (F16) |
 
@@ -5634,7 +5639,7 @@ in section 4.
 | C59 | Destructive auto-recovery | `SessionPresentation` has no state that deletes; removal and "Clear Media Cache" are separate confirmed actions, the only constructors of `DestructiveConsent` in ES (lint L5); dismissing a sheet constructs nothing. | Element wiped by default because it had no per-component repair. Here deletion cannot be reached without the type. | S BB-A10; U `dismissingTheRevokedDeviceSheetOnManualCustodyDeletesNothing` (store and secret bytes identical) |
 | C74 | Decryption storms on the wrong thread | ES never decrypts: view models read decrypted rows persisted by the owner (backbone 3.4); pages are one query per view update; the first frame performs no decryption; bulk re-decryption reaches the UI as coalesced change records. EI owns decryption order and the session index. | Element decrypted in UI-adjacent code at launch to build previews. Here decryption APIs take `inout WriteTransaction`, which no UI type can obtain (backbone 3.4), and previews are persisted summaries. | I `firstFrameMakesZeroDecryptCalls` (decrypt counter in the host); ES-B5 with 5,000 encrypted messages from nio |
 | C75 | Request storms and feedback loops | Single flight, negative cache, breakers, per-operation rate-limit pauses and the connectivity gate are admission steps every request passes; observable models publish only on change; offline pagination waits at the gate; media retries are budgeted per resource. | Element fixed each storm locally (no-op emits, server-side restoration of `failures`). Here the defenses are properties of the only request path. | S `idleProcessesMakeOnlyLongPolls` (ES-B12); I `offlineScrollIssuesNoPaginationRequests`; I thumbnail and key-query tests of C51 |
-| C76 | Stop-the-world snapshot saves | The main actor never persists; ES's only writes are drafts and scroll anchors (small rows, debounced, off-main, `ui.sqlite`); DC persists each batch in one transaction. | Element serialised whole-account blobs on the main thread. Here no ES type can reach SQLite from the main actor (G5, actor APIs). | ES-B4, ES-B5 with the stall detector; BB-A8 |
+| C76 | Stop-the-world snapshot saves | The main actor never persists; ES's only writes are drafts and scroll anchors (small rows, debounced, off-main, `ui.sqlite`); DC persists each batch in one transaction. | Element serialised whole-account blobs on the main thread. Here no ES type can reach SQLite from the main actor (G5, actor APIs). | ES-B4, ES-B5; backbone 6.2's main-actor call counts (run-17 P-LATENCY-UI, owed); BB-A8 |
 | C77 | Memory proportional to the account | View models hold pages (room summaries of about 1 KB each, timeline windows of at most 400 items); caches are byte-capped LRUs; no per-room model objects exist. | Element kept a replica of the account in memory; lazy loading never bounded the working set. Here the database is the model (BB ES-B1) and every in-memory structure has a cap. | ES-B13; U `closingTwelveTimelinesReleasesEveryModelAndKeepsEachCacheAtItsRoomBound`, `idleListAndTimelineHoldOnePageEachForAnAccountThreeTimesLarger` (CR-W13-85) |
 | C78 | Timeline and media work proportional to history | Rows are O(visible) with cell reuse; media interest is released beyond 4 screens; images decode at display size; waveforms come only from event data. | Element decoded every voice tile and kept loaded timelines. Here a row that is not near the viewport has no media interest at all. | ES-B14 `app.mediaScroll` (2,000 voice messages and 2,000 photos from nio) |
 | C79 | Disk full fatal, silent or destructive | ES side: an inbox write failure keeps composer text; media-cache write failures are `MediaFailure.storage` placeholders isolated from the store; the storage banner renders `StorageHealth`. | Element's write failures were swallowed or wiped data. Here the cache is separate from the store and its failures are typed. | S BB-A10; I `mediaCacheOnFullDiskShowsPlaceholderAndLeavesStoreIntact` (64 MB image) |
@@ -5665,7 +5670,7 @@ in section 4.
 | 8 Explicit uncertainty, never destructive | `Knowledge` in `ServerFacts`; `Declared*` media metadata; `MediaEndpointGeneration.unknown`; connectivity `unknown` until an answer; `CallRecord.ageAtReceipt` as `Knowledge` (a missing age is never zero); `SessionPresentation` without destructive states | U `failedFactsRefreshNeverOverwritesKnownValues`; C59 tests |
 | 9 Lenient, isolated parsing | Spec-optional response fields; error bodies parsed only when JSON; total rich-text pipeline; unsupported rows | U classification table tests; C97 tests |
 | 11 Cost scales with the visible | O(visible) rows, bounded windows, page queries, display-size decoding, per-frame application | ES-B4, ES-B13, ES-B14 |
-| 12 Main thread only draws | Builders, decoding, layout, parsing and network are `@concurrent` or actor-isolated; WebRTC work runs on its own threads; the stall detector fails tests | stall detector in every test; ES-B4, ES-B5 |
+| 12 Main thread only draws | Builders, decoding, layout, parsing and network are `@concurrent` or actor-isolated; WebRTC work runs on its own threads; the structural fences of backbone 6.2 (actor and `@concurrent` APIs, G5, lint L7); the main-actor call counts and per-frame counts of backbone 6.2 fail tests (run-17 P-LATENCY-UI, owed) | backbone 6.2's main-actor call counts and the per-frame counts of the hand-driven frame source (run-17 P-LATENCY-UI, owed); G5, lint L7; ES-B4, ES-B5 |
 | 13 One request coordinator | `URLSession` only in FabricNet (G5); all requests through `RequestSender` | lint L1, L4; C51 and C75 tests |
 | 14 Monotonic time, server freshness | Breakers, pauses, deadlines, media retries on `ContinuousClock`; `Retry-After` dates against the response's `Date`; `Received.serverDate` is the source of `ServerInstant`; call records carry clamped age as evidence only; no `Date()` outside Presentation and UI (L4) | S `skewedAgeLiveInviteRingsWithinBounds` (with PN); I `retryAfterHttpDateUsesServerDate` |
 | 15 Surface every failure | `SessionPresentation`, health banners, typed media failures, call end reasons, `UIANextStep.unsupported` | U banner tests per health case |
@@ -5702,7 +5707,7 @@ in section 4.
 | PERF-07 N+1 queries | One reader hop per view-model update; DC's plan checks | U `viewModelUpdateUsesOneReaderTransaction` |
 | PERF-08 hidden-event floods | Collapsed runs as single items; pagination targets visible items (DC) | I `roomWith5000HiddenEventsOpensWithinColdBudget` |
 | PERF-09 crypto head-of-line | EI; ES sends never wait on other rooms (lanes) | EI's tests |
-| PERF-10 blocking platform calls | No file, database, network, Keychain or UserNotifications call on the main actor | stall detector |
+| PERF-10 blocking platform calls | No file, database, network, Keychain or UserNotifications call on the main actor | backbone 6.2's main-actor call counts (run-17 P-LATENCY-UI, owed) |
 | PERF-11 logging cost | Lazy `Logger` interpolation; one line per request; transitions only | U `retryLoopLogsTransitionsNotAttempts` |
 | PERF-12 slow servers as frozen UI | Long operations are intents or jobs with progress; UI never awaits a request | I `slowJoinShowsProgressAndUiStaysResponsive` |
 | PERF-13 unmeasured regressions | 1.10 | the counted test of each ES-B row; release report `scripts/bench.sh --report` |
@@ -5717,7 +5722,7 @@ in section 4.
 | STARTUP-03 critical path contended | First frame before runtime start; prefetch after | ES-B1 |
 | STARTUP-05 unexpected full resyncs | DC; ES never asks for one | DC's tests |
 | STARTUP-06 stale data shown as current | `ViewFreshness` rendered per list and timeline | U `catchingUpStateIsRendered` |
-| STARTUP-07 new-device history work blocks | UI interactive throughout; backup and decryption progress in Settings (EI) | EI's tests; stall detector |
+| STARTUP-07 new-device history work blocks | UI interactive throughout; backup and decryption progress in Settings (EI) | EI's tests; backbone 6.2's main-actor call counts (run-17 P-LATENCY-UI, owed) |
 | STARTUP-09 partial data read as absent | Presentation consumes DC's `Completeness` and `Knowledge`; partial member lists label as such | U `partialMemberListIsLabelledPartial` |
 | STARTUP-10 offline launch | 1.9 | S `offlineLaunchShowsCachedRoomsTimelineAndSearch` |
 | MEDIA-03 fetch without state machine | 1.5.2 | I `imageLoadsAfterWakeWithoutReopeningRoom`; I `scrolledAwayDownloadIsCancelled`; I `corruptedAttachmentShowsHashMismatch` |
