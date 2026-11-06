@@ -85,8 +85,8 @@ struct GuestUpgradeTests {
     /// In place with the old token kept (tuwunel's behaviour when an operator gives a guest a password, T8, the model's
     /// emulation): the outcome is `upgraded`; the registry holds the one row, same key and device, now a member's and
     /// active; the owner yielded for the access change (never as `requested`) and owns again; the member owner's first
-    /// lease deleted the journal, holds member credentials, wrote the rollback marker exactly once and confirmed its
-    /// gate with it.
+    /// lease deleted the journal, holds member credentials, sent exactly one account-data write, the rollback marker, and
+    /// confirmed its gate with it.
     @Test func anInPlaceUpgradeRecomposesTheOwnerAsAMemberThatConfirmsItsGateWithTheMarker() async throws {
         // Arrange
         let world = try await GuestWorld.make(role: .app, versions: ["v1.1", "v1.2", "v1.19"], upgrade: .inPlace(.kept))
@@ -99,7 +99,7 @@ struct GuestUpgradeTests {
         let reading = try await launch.upgradeReading()
         let rows = try await world.unit.registry.accounts()
         let states = Array(launch.recorder.history.dropFirst(statesBefore))
-        let markerWrites = world.guestRequests(from: start).filter { $0.method == .put && $0.path.contains("/account_data/app.fabric.rollback_marker.") }.count
+        let accountDataWrites = world.guestRequests(from: start).filter { $0.method == .put && $0.path.contains("/account_data/") }.map(\.path)
         await launch.quit()
         world.server.shutDown()
 
@@ -113,7 +113,8 @@ struct GuestUpgradeTests {
         #expect(!states.contains(.yielding(.requested)))
         #expect(states.last?.isOwning == true)
         #expect(reading == GuestUpgradeReading(journal: .none, credentialsAccess: GuestUpgradeTests.memberCode, gateBasis: GuestUpgradeTests.serverMarker))
-        #expect(markerWrites == 1)
+        #expect(accountDataWrites.count == 1)
+        #expect(accountDataWrites.allSatisfy { $0.contains("/account_data/app.fabric.rollback_marker.") })
     }
 
     /// `POST /register`.
