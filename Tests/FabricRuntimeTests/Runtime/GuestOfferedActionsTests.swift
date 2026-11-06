@@ -27,7 +27,8 @@ struct GuestOfferedActionsTests {
     /// The offered actions whose production entry is a window or app component the runtime does not compose, so this
     /// test does not perform them: local search and the local notification settings (no request), the device list
     /// (FabricUI's `DeviceSessions`, `GET /devices`), the key file export and import (the app's local file jobs) and
-    /// verifying another device (the window's verification sheet).
+    /// verifying another device (the window's verification sheet). `GuestOfferedActionsCompositionTests`
+    /// (FabricAppRoleTests) performs them through the app's composition root.
     static let performedInTheWindow: Set<AccountAction> = [.localSearch, .localNotificationSettings, .listDevices, .exportKeys, .importKeys, .verifyOtherDevice]
 
     /// The actions a guest's capabilities offer on a server advertising v1.19, but those performed in the window.
