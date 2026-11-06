@@ -8,7 +8,7 @@ package import FabricStore
 /// oldest gap after the read position above that (`StoredCertainty`). Readers that need the gaps themselves resolve
 /// them from the timeline (`UnreadRead`); the projection keeps the oldest one so a later transaction can tell, by one
 /// seek of that gap, that the row still has a gap without finding the read position again (DC 11.4).
-package struct UnreadRow: Sendable, Equatable {
+package struct UnreadRow: Sendable, Hashable, CustomStringConvertible {
     /// The scope the row covers.
     package let scope: UnreadScope
     /// The counts.
@@ -70,6 +70,15 @@ package struct UnreadRow: Sendable, Equatable {
             lowerBound ? .atLeast(value, UnreadUncertainty(causes: causes)) : .exact(value)
         }
         return ScopeCounts(unread: count(tally.unread), notify: count(tally.notify), highlight: count(tally.highlight))
+    }
+
+    /// Every column the row stores, for an audit finding that names how stored rows differ from their rebuild
+    /// (`UnreadAuditRows`): a digest says only that they differ.
+    package var description: String {
+        let names = CertaintyFlag.allCases.filter { flags.contains($0) }.map { String(describing: $0) }.joined(separator: ",")
+        let gap = firstGap.map { String($0.value) } ?? "none"
+        return "\(scope.auditName): unread \(tally.unread), notify \(tally.notify), highlight \(tally.highlight), "
+            + "undecryptable \(tally.undecryptable), flags [\(names)], firstGap \(gap), marked \(markedUnread)"
     }
 
     /// What the projection audit compares. Over the cap, notify, highlight and the undecryptable count are
@@ -164,6 +173,15 @@ extension UnreadScope {
         case .roomTotal: .roomTotal
         case .timeline(.main): .main
         case .timeline(.thread): .thread
+        }
+    }
+
+    /// How an audit finding names the scope: `total`, `main` or `thread <root integer>`.
+    var auditName: String {
+        switch self {
+        case .roomTotal: "total"
+        case .timeline(.main): "main"
+        case .timeline(.thread(let root)): "thread \(root.value)"
         }
     }
 

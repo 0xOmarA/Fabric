@@ -12,18 +12,6 @@ Tests/FabricAppRoleTests/Support/AppScene.swift:yield-loop#1  # U-APP-SCENE: Tas
 Tests/FabricAppRoleTests/Support/AppSceneDoubles.swift:yield-loop#1  # U-APP-SCENE: Task.yield loop
 Tests/FabricAppRoleTests/Window/MediaEndpointCompositionTests.swift:yield-loop#1  # U-APP-WINDOW: Task.yield loop
 Tests/FabricAppRoleTests/Window/SettingsCompositionTests.swift:yield-loop#1  # U-APP-WINDOW: Task.yield loop
-Tests/FabricCallMediaTests/AiortcMediaCallsTests.swift:eventually#1  # S-CALLS: eventually poll
-Tests/FabricCallMediaTests/AiortcMediaCallsTests.swift:eventually#2  # S-CALLS: eventually poll
-Tests/FabricCallMediaTests/AiortcMediaCallsTests.swift:eventually#3  # S-CALLS: eventually poll
-Tests/FabricCallMediaTests/AiortcMediaCallsTests.swift:eventually#4  # S-CALLS: eventually poll
-Tests/FabricCallMediaTests/Support/CallPeerProcess.swift:eventually#1  # S-CALLS: eventually poll
-Tests/FabricCallMediaTests/Support/CallPeerProcess.swift:eventually#2  # S-CALLS: eventually poll
-Tests/FabricCallMediaTests/Support/CallPeerProcess.swift:eventually#3  # S-CALLS: eventually poll
-Tests/FabricCallMediaTests/Support/CallRig.swift:eventually#1  # S-CALLS: eventually poll
-Tests/FabricCallMediaTests/Support/CallRig.swift:eventually#2  # S-CALLS: eventually poll
-Tests/FabricCallMediaTests/Support/CallRig.swift:eventually#3  # S-CALLS: eventually poll
-Tests/FabricCallMediaTests/Support/CallRig.swift:eventually#4  # S-CALLS: eventually poll
-Tests/FabricCallMediaTests/Support/Eventually.swift:eventually#1  # S-CALLS: eventually poll
 Tests/FabricDesignTests/Support/DesignScene.swift:eventually#1  # U-UI-GALLERY: eventually poll
 Tests/FabricDesignTests/Support/DesignScene.swift:eventually#2  # U-UI-GALLERY: eventually poll
 Tests/FabricDesignTests/Support/DesignSceneDoubles.swift:yield-loop#1  # U-UI-GALLERY: Task.yield loop
@@ -75,16 +63,9 @@ Tests/FabricIntegrationTests/Harness/HarnessSupportTests.swift:eventually-finds#
 Tests/FabricIntegrationTests/Harness/HarnessSupportTests.swift:within-deadline#1  # I-HARNESS: withinDeadline
 Tests/FabricIntegrationTests/Harness/HarnessSupportTests.swift:within-deadline#2  # I-HARNESS: withinDeadline
 Tests/FabricIntegrationTests/Harness/HarnessSupportTests.swift:within-deadline#3  # I-HARNESS: withinDeadline
-Tests/FabricIntegrationTests/Harness/TimeLimitScopeTests.swift:eventually#1  # I-HARNESS: eventually poll
-Tests/FabricIntegrationTests/Harness/TimeLimitScopeTests.swift:eventually#2  # I-HARNESS: eventually poll
 Tests/FabricIntegrationTests/Harness/TuwunelInstanceTests.swift:eventually#1  # I-HARNESS: eventually poll
 Tests/FabricIntegrationTests/Login/SignInIntegrationTests.swift:eventually#1  # I-QUIRKS: eventually poll
 Tests/FabricIntegrationTests/Media/MediaFixture.swift:eventually-finds#1  # I-QUIRKS: eventuallyFinds poll
-Tests/FabricIntegrationTests/Net/EpochIntegrationTests.swift:eventually#1  # I-SYNC-ENGINE: eventually poll
-Tests/FabricIntegrationTests/Net/EpochIntegrationTests.swift:eventually#2  # I-SYNC-ENGINE: eventually poll
-Tests/FabricIntegrationTests/Net/EpochIntegrationTests.swift:eventually#3  # I-SYNC-ENGINE: eventually poll
-Tests/FabricIntegrationTests/Net/EpochIntegrationTests.swift:eventually#4  # I-SYNC-ENGINE: eventually poll
-Tests/FabricIntegrationTests/Net/EpochIntegrationTests.swift:eventually#5  # I-SYNC-ENGINE: eventually poll
 Tests/FabricIntegrationTests/Notify/Alerts/ReplyAlertIntegrationTests.swift:eventually#1  # I-QUIRKS: eventually poll
 Tests/FabricIntegrationTests/Notify/Alerts/ReplyAlertIntegrationTests.swift:eventually-finds#1  # I-QUIRKS: eventuallyFinds poll
 Tests/FabricIntegrationTests/Notify/LedgerQuarantineIntegrationTests.swift:eventually#1  # I-QUIRKS: eventually poll
@@ -116,25 +97,6 @@ Tests/FabricIntegrationTests/Send/Support/SendScenario.swift:eventually#1  # I-S
 Tests/FabricIntegrationTests/Send/Support/SendScenario.swift:eventually#2  # I-SEND-DOCS: eventually poll
 Tests/FabricIntegrationTests/Send/Support/SendScenario.swift:eventually-finds#1  # I-SEND-DOCS: eventuallyFinds poll
 Tests/FabricIntegrationTests/Send/TypingTests.swift:eventually#1  # I-SEND-DOCS: eventually poll
-Tests/FabricIntegrationTests/SyncEngine/Support/BootstrapInterruption.swift:eventually#1  # I-SYNC-ENGINE: eventually poll
-Tests/FabricIntegrationTests/SyncEngine/Support/EngineOwner.swift:eventually#1  # I-SYNC-ENGINE: eventually poll
-Tests/FabricIntegrationTests/SyncEngine/Support/EngineOwner.swift:eventually#2  # I-SYNC-ENGINE: eventually poll
-Tests/FabricIntegrationTests/SyncEngine/SyncEngineBootstrapResumeTests.swift:eventually#1  # I-SYNC-ENGINE: eventually poll
-Tests/FabricIntegrationTests/SyncEngine/SyncEngineBootstrapResumeTests.swift:eventually#2  # I-SYNC-ENGINE: eventually poll
-Tests/FabricIntegrationTests/SyncEngine/SyncEngineDeadlineTests.swift:eventually#1  # I-SYNC-ENGINE: eventually poll
-Tests/FabricIntegrationTests/SyncEngine/SyncEngineDeadlineTests.swift:eventually#2  # I-SYNC-ENGINE: eventually poll
-Tests/FabricIntegrationTests/SyncEngine/SyncEngineDeadlineTests.swift:eventually#3  # I-SYNC-ENGINE: eventually poll
-Tests/FabricIntegrationTests/SyncEngine/SyncEngineDeadlineTests.swift:eventually#4  # I-SYNC-ENGINE: eventually poll
-Tests/FabricIntegrationTests/SyncEngine/SyncEngineDeadlineTests.swift:eventually#5  # I-SYNC-ENGINE: eventually poll
-Tests/FabricIntegrationTests/SyncEngine/SyncEngineDeadlineTests.swift:eventually#6  # I-SYNC-ENGINE: eventually poll
-Tests/FabricIntegrationTests/SyncEngine/SyncEngineDeadlineTests.swift:eventually#7  # I-SYNC-ENGINE: eventually poll
-Tests/FabricIntegrationTests/SyncEngine/SyncEngineIslandTests.swift:eventually#1  # I-SYNC-ENGINE: eventually poll
-Tests/FabricIntegrationTests/SyncEngine/SyncEngineIslandTests.swift:eventually#2  # I-SYNC-ENGINE: eventually poll
-Tests/FabricIntegrationTests/SyncEngine/SyncEngineKeyDeliveryTests.swift:eventually#1  # I-SYNC-ENGINE: eventually poll
-Tests/FabricIntegrationTests/SyncEngine/SyncEngineYieldTests.swift:eventually#1  # I-SYNC-ENGINE: eventually poll
-Tests/FabricIntegrationTests/SyncEngine/SyncEngineYieldTests.swift:eventually#2  # I-SYNC-ENGINE: eventually poll
-Tests/FabricIntegrationTests/SyncEngine/SyncEngineYieldTests.swift:eventually#3  # I-SYNC-ENGINE: eventually poll
-Tests/FabricIntegrationTests/SyncEngine/SyncEngineYieldTests.swift:eventually#4  # I-SYNC-ENGINE: eventually poll
 Tests/FabricIntegrationTests/ViewModels/Support/CatchUpScenario.swift:eventually#1  # I-QUIRKS: eventually poll
 Tests/FabricIntegrationTests/ViewModels/Support/CatchUpScenario.swift:eventually#2  # I-QUIRKS: eventually poll
 Tests/FabricInteropTests/E2EECore/Support/CoreDevice.swift:within-deadline#1  # I-SEND-DOCS: withinDeadline
@@ -194,9 +156,7 @@ Tests/FabricSystemTests/PN/AlertSystemTests.swift:eventually#2  # S-IDLE-RESIDUE
 Tests/FabricSystemTests/PN/AlertSystemTests.swift:eventually#3  # S-IDLE-RESIDUE: eventually poll
 Tests/FabricSystemTests/PN/AlertSystemTests.swift:eventually#4  # S-IDLE-RESIDUE: eventually poll
 Tests/FabricSystemTests/PN/AlertSystemTests.swift:eventually#5  # S-IDLE-RESIDUE: eventually poll
-Tests/FabricSystemTests/PN/CallSystemTests.swift:eventually#1  # S-CALLS: eventually poll
-Tests/FabricSystemTests/PN/CallSystemTests.swift:eventually#2  # S-CALLS: eventually poll
-Tests/FabricSystemTests/PN/CallSystemTests.swift:eventually-finds#1  # S-CALLS: eventuallyFinds poll
+Tests/FabricSystemTests/PN/CallSystemTests.swift:eventually-finds#1  # S-REAL-PROCESS: eventuallyFinds poll (SystemScenario.waitForCallEvent, used only by LifecycleSystemTests)
 Tests/FabricSystemTests/PN/CatchUpSystemTests.swift:eventually#1  # S-CATCHUP: eventually poll
 Tests/FabricSystemTests/PN/DecryptionNotificationSystemTests.swift:eventually-finds#1  # S-CATCHUP: eventuallyFinds poll
 Tests/FabricSystemTests/PN/FocusReceiptSystemTests.swift:eventually#1  # S-IDLE-RESIDUE: eventually poll

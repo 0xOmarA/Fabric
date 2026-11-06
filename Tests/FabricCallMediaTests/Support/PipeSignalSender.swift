@@ -3,24 +3,27 @@ import FabricJSON
 import FabricVoIP
 import Synchronization
 
-/// Fabric's signalling path in the call tests: each `m.call.*` event the session machine submits is recorded
+/// Fabric's signalling path in the media call tests: each `m.call.*` event the session machine submits is recorded
 /// and delivered to the aiortc call peer's `deliver` command, as a homeserver would deliver it to the other
 /// member of the room.
 ///
 /// Progress is reported like the room-send path does: `transmitAttempted` when the delivery starts and
 /// `delivered` when the peer took the event. While the gate is held, submissions queue (and count as
 /// submitted, which is what makes Fabric's own invite "out" for the glare rule); `release()` delivers the queue
-/// in order and opens the gate.
+/// in order and opens the gate. A test waits for a submission with `submitted(_:count:)`, woken by the submission
+/// itself (a tracked wait), never by polling.
 final class PipeSignalSender: CallSignalSender {
     /// The peer the events go to.
-    private let peer: CallPeerProcess
+    private let peer: LinePeer
     /// The sending user, as the peer sees it.
     private let ownUser: String
     /// Recorded events, the gate and the queue.
     private let state = Mutex(SenderState())
+    /// Woken at every submission.
+    private let submissions = WakeSignal()
 
     /// A sender delivering to `peer` as `ownUser`.
-    init(peer: CallPeerProcess, ownUser: String) {
+    init(peer: LinePeer, ownUser: String) {
         self.peer = peer
         self.ownUser = ownUser
     }
@@ -30,9 +33,16 @@ final class PipeSignalSender: CallSignalSender {
         state.withLock { $0.sent }
     }
 
-    /// The event types submitted so far, in order.
-    var types: [String] {
-        sent.map(\.type)
+    /// Returns once `count` events of `type` were submitted, at once when they already were; cancellation throws.
+    func submitted(_ type: String, count: Int) async throws {
+        while true {
+            let generation = submissions.generation
+            if state.withLock({ state in state.sent.count(where: { $0.type == type }) }) >= count {
+                return
+            }
+            await submissions.wait(since: generation)
+            try Task.checkCancellation()
+        }
     }
 
     /// Queues later submissions instead of delivering them.
@@ -57,8 +67,7 @@ final class PipeSignalSender: CallSignalSender {
     func submit(_ signal: OutgoingCallSignal, reporter: CallSignalReporter) async throws(CallSignalFailure) {
         let draft = signal.revealForSending()
         let queued = QueuedSignal(
-            room: signal.call.room.rawValue, signal: SentSignal(type: draft.type, content: draft.content, at: .now),
-            reporter: reporter)
+            room: signal.call.room.rawValue, signal: SentSignal(type: draft.type, content: draft.content), reporter: reporter)
         let gate = state.withLock { state -> SenderGate in
             state.sent.append(queued.signal)
             if case .held = state.gate {
@@ -66,6 +75,7 @@ final class PipeSignalSender: CallSignalSender {
             }
             return state.gate
         }
+        submissions.notify()
         guard case .open = gate else {
             return
         }
@@ -95,7 +105,7 @@ final class PipeSignalSender: CallSignalSender {
             return state.delivered
         }
         guard let event = try? EventId("$fabric\(number):fabric.test") else {
-            throw RigFailure.malformed("event id")
+            throw CallRigFailure.malformed("event id")
         }
         await queued.reporter.report(.delivered(event))
     }
@@ -107,8 +117,6 @@ struct SentSignal: Sendable {
     let type: String
     /// The content.
     let content: JSONValue
-    /// When it was submitted.
-    let at: ContinuousClock.Instant
 }
 
 /// A submission waiting behind the gate.

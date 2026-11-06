@@ -23,7 +23,7 @@ struct SyncEngineIntegrityTests {
     /// and reads the store each time the next one is held and nothing else is open, so a key that nio's to-device send
     /// brings one response later costs one more release, not a wait on the machine's clock. The writer connection
     /// reports `fullfsync` (store probe: weaker oracle for "the commit is power-safe").
-    @Test(.engineGate(.shared))
+    @Test
     func toDeviceAcknowledgedOnlyAfterPowerSafeCommit() async throws {
         try await EngineFixture.with(proxyClock: .virtual) { fixture in
             // Arrange
@@ -35,7 +35,7 @@ struct SyncEngineIntegrityTests {
             let event = try await bob.sendText("acknowledged after commit", to: room)
             try await fixture.net.proxy.addRule(ProxyMatch(path: "^/_matrix/client/v3/sync$", since: .present), .delay(.seconds(3_600), at: .request))
             let stop = SyncStopSwitch()
-            let task = owner.start(owner.parts(), stop: stop)
+            let task = owner.startTracked(owner.parts(), stop: stop)
             try await fixture.net.proxy.awaitPending(.waiting, .exactly(1))
             let heldFirst = try await owner.read { snapshot throws(StoreFailure) in try EngineProbes.decryptedBody(event, snapshot) }
 
@@ -50,7 +50,7 @@ struct SyncEngineIntegrityTests {
             }
             let durability = try await owner.writer.durabilityReport()
             stop.request(.terminating)
-            _ = try await task.value
+            _ = try await task.value.get()
             await bob.stop()
 
             // Assert
@@ -66,9 +66,9 @@ struct SyncEngineIntegrityTests {
     /// `users: "nope"` and an unknown join rule: every other event commits, the room's summary exists, and the position
     /// advances to the response's `next_batch` (a token tuwunel issued, so the stream continues). The proxy holds the
     /// continuation from that token, so no later answer moves the position on before the test reads it.
-    @Test(.engineGate(.shared), .timeLimit(.minutes(3)))
+    @Test
     func poisonItemsDoNotBlockBatchOrRoom() async throws {
-        try await EngineFixture.with { fixture in
+        try await EngineFixture.with(proxyClock: .virtual) { fixture in
             // Arrange
             let room = try await fixture.createRoom(name: "Poison")
             let owner = try await fixture.acquire()
@@ -111,7 +111,7 @@ struct SyncEngineIntegrityTests {
     /// `use_state_after` dropped from requests, so state arrives as legacy `state` plus timeline) and its
     /// lazy-everywhere profile (member events of non-senders stripped): the store's order equals tuwunel's and a
     /// state change made in the timeline reaches the state map.
-    @Test(.engineGate(.shared), .timeLimit(.minutes(4)), arguments: [ProxyProfile.specMinimum, .lazyEverywhere])
+    @Test(arguments: [ProxyProfile.specMinimum, .lazyEverywhere])
     func profileRunsKeepStreamCorrect(_ profile: ProxyProfile) async throws {
         try await EngineFixture.with { fixture in
             // Arrange

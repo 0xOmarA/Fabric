@@ -27,7 +27,7 @@ struct QuarantinedSendIntegrationTests {
     ///
     /// Every wait is on the owner's change feed (`CommitWait`): a read of the store after each commit until it finds
     /// what the step waits for, never a poll against a deadline.
-    @Test(.engineGate(.shared))
+    @Test
     func faultInOneRoomQuarantinesItAndBlocksPlaintextUntilRepair() async throws {
         try await EngineFixture.with { fixture in
             // Arrange

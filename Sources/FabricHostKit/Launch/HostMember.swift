@@ -331,8 +331,7 @@ final class HostMember: Sendable {
             return nil
         }
         return ActivationRelay(
-            store: environment.agentStore, signals: environment.signals, launcher: HostLauncher(output: output),
-            awake: environment.time.source.suspending)
+            store: environment.agentStore, signals: environment.signals, launcher: HostLauncher(output: output), time: environment.time.source)
     }
 
     /// The router's routing: navigation in process, or the relay.

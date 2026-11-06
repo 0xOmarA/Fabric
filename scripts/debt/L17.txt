@@ -17,25 +17,6 @@ Tests/FabricAppRoleTests/Support/AppScene.swift:system-time#1  # U-APP-SCENE: Ti
 Tests/FabricAppRoleTests/Support/SceneClock.swift:clock-now#1  # U-APP-SCENE: real clock read
 Tests/FabricAppRoleTests/Window/SendQueueCompositionTests.swift:default-clock#1  # U-APP-WINDOW: real clock as a default
 Tests/FabricAppRoleTests/Window/WindowCommandsTests.swift:default-clock#1  # U-APP-WINDOW: real clock as a default
-Tests/FabricCallMediaTests/RemoteStreamRoutingEngineTests.swift:system-time#1  # S-CALLS: TimeSource.system
-Tests/FabricCallMediaTests/RemoteStreamRoutingEngineTests.swift:system-time#2  # S-CALLS: TimeSource.system
-Tests/FabricCallMediaTests/RemoteStreamRoutingEngineTests.swift:system-time#3  # S-CALLS: TimeSource.system
-Tests/FabricCallMediaTests/RemoteStreamRoutingEngineTests.swift:system-time#4  # S-CALLS: TimeSource.system
-Tests/FabricCallMediaTests/ScreenShareEngineTests.swift:system-time#1  # S-CALLS: TimeSource.system
-Tests/FabricCallMediaTests/ScreenShareEngineTests.swift:system-time#2  # S-CALLS: TimeSource.system
-Tests/FabricCallMediaTests/ScreenShareEngineTests.swift:system-time#3  # S-CALLS: TimeSource.system
-Tests/FabricCallMediaTests/Support/CallRig.swift:system-time#1  # S-CALLS: TimeSource.system
-Tests/FabricCallMediaTests/Support/CallRig.swift:system-time#2  # S-CALLS: TimeSource.system
-Tests/FabricCallMediaTests/Support/CallRig.swift:task-sleep#1  # S-CALLS: Task.sleep
-Tests/FabricCallMediaTests/Support/CallRig.swift:task-sleep#2  # S-CALLS: Task.sleep
-Tests/FabricCallMediaTests/Support/CallRig.swift:task-sleep#3  # S-CALLS: Task.sleep
-Tests/FabricCallMediaTests/Support/Eventually.swift:clock-construction#1  # S-CALLS: real clock constructed
-Tests/FabricCallMediaTests/Support/Eventually.swift:task-sleep#1  # S-CALLS: Task.sleep
-Tests/FabricCallMediaTests/WebRTCCallEngineTests.swift:system-time#1  # S-CALLS: TimeSource.system
-Tests/FabricCallMediaTests/WebRTCCallEngineTests.swift:system-time#2  # S-CALLS: TimeSource.system
-Tests/FabricCallMediaTests/WebRTCCallEngineTests.swift:system-time#3  # S-CALLS: TimeSource.system
-Tests/FabricCallMediaTests/WebRTCCallEngineTests.swift:system-time#4  # S-CALLS: TimeSource.system
-Tests/FabricCallMediaTests/WebRTCCallEngineTests.swift:system-time#5  # S-CALLS: TimeSource.system
 Tests/FabricDesignTests/Support/DesignScene+Scenarios.swift:clock-now#1  # U-UI-GALLERY: real clock read
 Tests/FabricDesignTests/Support/DesignScene+Scenarios.swift:clock-now#2  # U-UI-GALLERY: real clock read
 Tests/FabricDesignTests/Support/DesignScene+Scenarios.swift:task-sleep#1  # U-UI-GALLERY: Task.sleep
@@ -108,17 +89,6 @@ Tests/FabricIntegrationTests/Send/Support/SendOwner.swift:system-time#4  # I-SEN
 Tests/FabricIntegrationTests/Send/Support/SendOwner.swift:system-time#5  # I-SEND-DOCS: TimeSource.system
 Tests/FabricIntegrationTests/Spaces/HierarchyFixture.swift:clock-now#1  # I-QUIRKS: real clock read
 Tests/FabricIntegrationTests/Spaces/HierarchyFixture.swift:system-time#1  # I-QUIRKS: TimeSource.system
-Tests/FabricIntegrationTests/SyncEngine/Support/EngineOwner.swift:clock-now#1  # I-SYNC-ENGINE: real clock read
-Tests/FabricIntegrationTests/SyncEngine/Support/EngineOwner.swift:system-time#1  # I-SYNC-ENGINE: TimeSource.system
-Tests/FabricIntegrationTests/SyncEngine/Support/EngineOwner.swift:system-time#2  # I-SYNC-ENGINE: TimeSource.system
-Tests/FabricIntegrationTests/SyncEngine/SyncEngineDeadlineTests.swift:clock-now#1  # I-SYNC-ENGINE: real clock read
-Tests/FabricIntegrationTests/SyncEngine/SyncEngineDeadlineTests.swift:clock-now#2  # I-SYNC-ENGINE: real clock read
-Tests/FabricIntegrationTests/SyncEngine/SyncEngineDecryptionPathTests.swift:system-time#1  # I-SYNC-ENGINE: TimeSource.system
-Tests/FabricIntegrationTests/SyncEngine/SyncEngineDecryptionPathTests.swift:system-time#2  # I-SYNC-ENGINE: TimeSource.system
-Tests/FabricIntegrationTests/SyncEngine/SyncEngineDecryptionPathTests.swift:system-time#3  # I-SYNC-ENGINE: TimeSource.system
-Tests/FabricIntegrationTests/SyncEngine/SyncEngineIslandTests.swift:system-time#1  # I-SYNC-ENGINE: TimeSource.system
-Tests/FabricIntegrationTests/SyncEngine/SyncEngineYieldTests.swift:clock-now#1  # I-SYNC-ENGINE: real clock read
-Tests/FabricIntegrationTests/SyncEngine/SyncEngineYieldTests.swift:clock-now#2  # I-SYNC-ENGINE: real clock read
 Tests/FabricIntegrationTests/ViewModels/Support/CatchUpScenario.swift:clock-construction#1  # I-QUIRKS: real clock constructed
 Tests/FabricIntegrationTests/ViewModels/Support/CatchUpScenario.swift:clock-construction#2  # I-QUIRKS: real clock constructed
 Tests/FabricInteropTests/DataCore/Relations/RelationsInteropScenario.swift:task-sleep#1  # I-SEND-DOCS: Task.sleep
