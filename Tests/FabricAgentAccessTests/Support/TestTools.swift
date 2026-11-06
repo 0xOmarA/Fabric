@@ -240,3 +240,22 @@ enum HeldCall: QueryTool {
         return Output(accounts: Int64(context.accounts.count))
     }
 }
+
+/// A waiting tool (its effect is `.waits`) whose body holds on `CallLatches` under its `key`, standing in for a pending
+/// `wait_for_events` so a test can hold waits while other calls run.
+enum HeldWait: QueryTool {
+    /// Arguments.
+    typealias Input = HeldCall.Input
+    typealias Output = NoArguments.Output
+    static let name: ToolName = "held_wait"
+    static let title: StaticString = "Held Wait"
+    static let description: ToolDescription = "Waits until the test releases it, as a pending wait."
+    static let scope = ScopeRule<Input>.read
+    static let effect = ToolEffect.waits
+
+    /// Waits for the release.
+    static func run(_ input: Input, _ context: QueryContext) async throws(ToolError) -> Output {
+        await CallLatches.shared.arrive(input.key)
+        return Output(accounts: Int64(context.accounts.count))
+    }
+}

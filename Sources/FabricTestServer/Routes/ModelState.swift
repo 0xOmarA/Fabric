@@ -361,6 +361,8 @@ struct ModelState {
     var toDeviceTransactions: Set<EventTransaction> = []
     /// Account data in write order.
     var accountData: [AccountDataEntry] = []
+    /// Each user's latest receipt of each type in each room, in write order.
+    var receipts: [ReceiptRecord] = []
     /// Device-list changes in order.
     var deviceListChanges: [DeviceListChange] = []
     /// Each user's published cross-signing keys, by user ID text.

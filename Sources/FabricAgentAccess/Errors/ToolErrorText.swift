@@ -38,6 +38,8 @@ extension ToolError {
             "No event by that ID is available in this conversation."
         case .personNotFound:
             "No person by that ID was found."
+        case .personBlocked:
+            "The user ignores this person in Fabric, so Fabric won't contact them for this client."
         case .noPendingInvite:
             "The account has no pending invitation to this conversation."
         case .operationNotFound:
@@ -52,8 +54,8 @@ extension ToolError {
             "The account is not permitted to do this in the conversation (\(fact)). Check available_actions with get_conversation."
         case .scopeInsufficient(let scope):
             "This client's access does not cover this (\(scope.rawValue) needed). The user can change it in Fabric's Settings > Agents."
-        case .clientNotApproved:
-            "The user has not approved this client yet. Fabric has asked them; call again after they approve."
+        case .clientNotApproved(let request):
+            "Fabric hasn't approved this app yet. Ask the user to review request \(request.text) in Fabric > Settings > Agents, then call this tool again."
         case .clientDenied:
             "The user denied this client access to Fabric."
         case .clientUnidentifiable:
@@ -135,6 +137,9 @@ extension ToolError {
         if case .fileNotAllowed(let rule) = self {
             object["rule"] = .string(rule.rawValue)
         }
+        if case .clientNotApproved(let request) = self {
+            object["request_code"] = .string(request.text)
+        }
         if case .fileUnreadable(let reason) = self {
             object["reason"] = .string(reason.rawValue)
         }
@@ -184,13 +189,13 @@ extension ToolError {
         case .accountUnavailable, .waitingForOwner, .serverUnreachable, .factsUnknown:
             .unavailable
         case .scopeInsufficient, .notSupported, .needsFullAccount, .notPermittedInConversation, .notInConversation, .serverRefused,
-            .notCancellable, .noPendingInvite, .confirmationRequired, .confirmationDeclined, .fileNotAllowed, .fileUnreadable, .fileNotPrepared:
+            .personBlocked, .notCancellable, .confirmationRequired, .confirmationDeclined, .fileNotAllowed, .fileUnreadable, .fileNotPrepared:
             .refused
         case .resultTooLarge, .tooLarge:
             .tooLarge
         case .cursorExpired:
             .cursorExpired
-        case .accountNotFound, .conversationNotFound, .eventNotFound, .personNotFound, .operationNotFound:
+        case .accountNotFound, .conversationNotFound, .eventNotFound, .personNotFound, .operationNotFound, .noPendingInvite:
             Self.notFound(era: era)
         case .invalidArgument, .accountRequired, .cursorInvalid, .requestIdConflict:
             .invalidParams

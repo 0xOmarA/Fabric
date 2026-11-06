@@ -35,4 +35,7 @@ package enum ProcessSignal: Sendable, Hashable {
     case sealingAccessRequested(AccountKey)
     /// The app asks the agent to write its log entries for an export (PN 1.14).
     case logExportRequested
+    /// The app wrote agent access's registry module: a grant, a client, a step answer or a control request (agent
+    /// access 4.3, 4.4; CR-W12-50, appended by W12.7d), so the agent re-reads its grants at once.
+    case agentAccessChanged
 }

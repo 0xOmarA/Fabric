@@ -447,7 +447,8 @@ package final class AppComposition {
                         await self.accountsChanged(process)
                     case .agentStatusChanged:
                         await registrar?.reconcileLogging()
-                    case .storeCommitted, .ownershipReleased, .commandsSubmitted, .yieldRequested, .sealingAccessRequested, .logExportRequested:
+                    case .storeCommitted, .ownershipReleased, .commandsSubmitted, .yieldRequested, .sealingAccessRequested, .logExportRequested,
+                        .agentAccessChanged:
                         break
                     }
                 }

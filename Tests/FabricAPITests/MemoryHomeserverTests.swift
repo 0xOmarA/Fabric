@@ -361,6 +361,64 @@ struct MemoryHomeserverTests {
         #expect(time.sleeperCount == 0)
     }
 
+    /// A paced answer of 10,000 bytes at 4,096 per second, its head after 90 s of the server clock, reaches a caller
+    /// that takes progress as the head at 90 s, chunks of 4,096, 4,096 and 1,808 bytes at 91, 92 and 93 s, then the
+    /// answer, and is recorded as completed; the next answer of the same pattern is whole at once (`times: 1`); a
+    /// paced answer withdrawn after its first chunk ends `cancelled` and is recorded as cut after 4,096 bytes.
+    @Test func pacedBodyFlowsAChunkPerServerSecondAfterItsFirstByteAndAWithdrawalCutsIt() async throws {
+        // Arrange
+        let time = ManualTimeSource()
+        let server = MemoryHomeserver(time: time)
+        let match = RequestPattern(.get, "/_matrix/client/v3/paced")
+        let body: [UInt8] = Array(repeating: 0x61, count: 10_000)
+        server.answerAlways(match, with: .response(ServerResponse(status: 200, body: .bytes(body, contentType: "text/plain"))))
+        server.pace(match, try BodyPacing(firstByte: .seconds(90), bytesPerSecond: 4_096), times: 1)
+        server.pace(RequestPattern(.get, "/_matrix/client/v3/cut"), try BodyPacing(firstByte: .zero, bytesPerSecond: 4_096), times: 1)
+        server.answerAlways(RequestPattern(.get, "/_matrix/client/v3/cut"), with: .response(ServerResponse(status: 200, body: .bytes(body, contentType: "text/plain"))))
+        let parts = PacedParts()
+
+        // Act
+        server.receive(
+            ServerRequest(.get, "/_matrix/client/v3/paced"), ticket: server.issueTicket(),
+            progress: { parts.record("\($0) at \(time.continuous.now.offset)") }, reply: { parts.record(Self.reply($0, at: time)) })
+        await time.settle()
+        await time.advance(by: .seconds(100))
+        server.receive(
+            ServerRequest(.get, "/_matrix/client/v3/paced"), ticket: server.issueTicket(),
+            progress: { parts.record("again \($0)") }, reply: { parts.record("again " + Self.reply($0, at: time)) })
+        let cutTicket = server.issueTicket()
+        server.receive(
+            ServerRequest(.get, "/_matrix/client/v3/cut"), ticket: cutTicket, progress: { parts.record("cut \($0)") },
+            reply: { parts.record("cut " + Self.reply($0, at: time)) })
+        await time.advance(by: .seconds(1))
+        server.withdraw(cutTicket)
+        await time.settle()
+        await time.advance(by: .seconds(10))
+
+        // Assert
+        #expect(
+            parts.lines == [
+                "head at 90.0 seconds", "bytes(4096) at 91.0 seconds", "bytes(4096) at 92.0 seconds", "bytes(1808) at 93.0 seconds",
+                "answered 10000 at 93.0 seconds", "again answered 10000 at 100.0 seconds", "cut head", "cut bytes(4096)", "cut cancelled",
+            ])
+        #expect(server.pacedBodies.map(\.flow) == [.completed, .cut])
+        #expect(server.pacedBodies.map(\.delivered) == [10_000, 4_096])
+        #expect(server.pacedBodies.map(\.size) == [10_000, 10_000])
+        #expect(server.pacedBodies.map(\.began) == [.zero, .seconds(100)])
+        #expect(server.pacedBodies.map(\.ended) == [.seconds(93), .seconds(101)])
+        #expect(server.pacedBodies.peakFlowing == 1)
+        #expect(time.activity.snapshot?.running.isEmpty != false)
+    }
+
+    /// A reply as a line: the body size and the server clock of an answer, or how it ended.
+    private static func reply(_ reply: ServerReply, at time: ManualTimeSource) -> String {
+        switch reply {
+        case .answered(let answer): "answered \(answer.body.count) at \(time.continuous.now.offset)"
+        case .failed(let fault): "failed \(fault)"
+        case .refused(let refusal): "\(refusal)"
+        }
+    }
+
     /// Waiting for the n-th matching request resumes on that arrival with its exchange, and at once when it already
     /// arrived.
     @Test func awaitRequestResumesOnTheNthMatchingArrival() async throws {
@@ -757,5 +815,21 @@ private final class StimulusJournal: Sendable {
     /// The parked counts heard so far.
     var parkedCounts: [Int] {
         counts.withLock { $0 }
+    }
+}
+
+/// The lines a paced exchange's callbacks wrote, in order.
+private final class PacedParts: Sendable {
+    /// The lines.
+    private let state = Mutex<[String]>([])
+
+    /// Appends `line`.
+    func record(_ line: String) {
+        state.withLock { $0.append(line) }
+    }
+
+    /// The lines so far.
+    var lines: [String] {
+        state.withLock { $0 }
     }
 }

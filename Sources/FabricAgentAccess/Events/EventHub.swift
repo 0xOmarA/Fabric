@@ -1,0 +1,454 @@
+package import FabricCore
+package import FabricRuntime
+package import FabricSync
+
+/// Where the hub reads one account's arrival journal (agent access 8.2, 8.4). The agent's composition backs it with the
+/// account store's `ArrivalJournalRead` and the facts the discriminators need (W12.7e); the tests back it in memory.
+package protocol ArrivalJournalSource: Sendable {
+    /// The journal's epoch and the oldest sequence it keeps, or that it is not written.
+    func state(of account: AccountKey) async throws(ToolError) -> ArrivalJournalState
+    /// The rows after `seq`, oldest first, at most `limit`, never past the settled watermark (8.2), with the watermark.
+    func arrivals(of account: AccountKey, after seq: Int64, limit: Int) async throws(ToolError) -> ArrivalPage
+    /// The settled watermark now: where a wait without a cursor starts.
+    func watermark(of account: AccountKey) async throws(ToolError) -> Int64
+}
+
+/// One read of a journal (agent access 8.2).
+package struct ArrivalPage: Sendable, Hashable {
+    /// The rows, oldest first.
+    package let arrivals: [JournalArrival]
+    /// The newest sequence a reader may read now (the settled watermark).
+    package let watermark: Int64
+
+    /// A page.
+    package init(arrivals: [JournalArrival], watermark: Int64) {
+        self.arrivals = arrivals
+        self.watermark = watermark
+    }
+}
+
+/// The senders an account ignores (agent access 4.10, `m.ignored_user_list`): their arrivals are dropped before any kind
+/// derives a payload, so an ignored person never wakes a model or reaches a route.
+package protocol IgnoredSenders: Sendable {
+    /// The users `account` ignores now.
+    func ignored(on account: AccountKey) async -> Set<UserId>
+}
+
+/// Whether a room is visible to a client's current grant (agent access 4.10): the grant view each consumer's arrivals
+/// pass before derivation. `AgentAccessGrants` answers it from the verified grants and the room facts.
+package protocol EventVisibility: Sendable {
+    /// Whether `room` on `account` is visible to `client`'s current grant.
+    func roomVisible(_ room: RoomId, to client: ClientKey, on account: AccountKey) async -> Bool
+}
+
+/// The verified grants answer the grant view.
+extension AgentAccessGrants: EventVisibility {}
+
+/// One `wait_for_events` call as the mechanism takes it (agent access 8.5): the tool resolves the accounts, the kinds
+/// and the applied timeout (W12.8's body); the hub does the rest.
+package struct EventWaitRequest: Sendable {
+    /// The client.
+    package let client: ClientKey
+    /// The connection, for the per-connection bound.
+    package let connection: Int
+    /// The accounts the filter covers, each with its user ID.
+    package let accounts: [AccessGrant]
+    /// The kinds the filter names (refining kinds and `messages_missing` are added).
+    package let kinds: Set<EventKindName>
+    /// Whether the user's own events are included.
+    package let includeMyOwn: Bool
+    /// The cursor the call passed, or `nil` to start from now.
+    package let after: String?
+    /// The applied timeout; zero answers at once.
+    package let timeout: Duration
+
+    /// A request.
+    package init(
+        client: ClientKey, connection: Int, accounts: [AccessGrant], kinds: Set<EventKindName>, includeMyOwn: Bool, after: String?, timeout: Duration
+    ) {
+        self.client = client
+        self.connection = connection
+        self.accounts = accounts
+        self.kinds = kinds
+        self.includeMyOwn = includeMyOwn
+        self.after = after
+        self.timeout = timeout
+    }
+}
+
+/// What a wait answers (agent access 8.5, 15.5).
+package struct EventWaitResult: Sendable, Hashable {
+    /// The events, oldest first per account.
+    package let events: [AccessEvent]
+    /// The cursor to pass as `after` next.
+    package let cursor: String
+    /// How many events were lost because the cursor was older than the journal's oldest row.
+    package let skippedEvents: Int64
+}
+
+/// What one push pass found for an account (agent access 8.6): each event's touched resources and whether it changed
+/// the conversation list, with the room it happened in for the grant view.
+package struct PushedChange: Sendable, Hashable {
+    /// The account.
+    package let account: AccountKey
+    /// The room, when the event has one.
+    package let room: RoomId?
+    /// The resources it changed.
+    package let touches: [ResourceURI]
+    /// Whether it changed the conversation list.
+    package let changesConversationList: Bool
+}
+
+/// The event hub (agent access 8.4, 8.5): every route reads the arrival journal through it, so a later kind reaches
+/// every route with no route code.
+///
+/// A wait reads each account's journal after its cursor (at most 200 rows a read, never past the settled watermark),
+/// drops arrivals whose sender the account ignores and those the client's grant cannot see, then derives each remaining
+/// arrival once (the most refined kind first; the first payload claims it) and keeps the events its filter matches.
+/// It answers at once when it found any; otherwise it waits on the injected clock for the next journal change, reads
+/// again after the 50 ms coalescing window (so a flood of signals costs one read), and once it finds events waits the
+/// 150 ms gather window so a burst comes back together, or answers at its timeout with none. Arrivals that do not match
+/// advance the cursor without waking the caller.
+///
+/// At most 4 pending waits per connection, 8 per client and 32 per process; one more is `too_many_waits`. A pending
+/// wait holds no activity assertion and no execution slot.
+package actor EventHub {
+    /// The window that folds a burst of journal changes into one read (BB 6.6).
+    package static let coalescing = Duration.milliseconds(50)
+    /// The window after the first matching events, so a burst comes back together (8.5).
+    package static let gather = Duration.milliseconds(150)
+    /// The most events one answer carries; the cursor stops at the last one returned.
+    package static let maximumEvents = 100
+
+    /// The kinds, in the order they are tried.
+    private let kinds: [AnyEventKind]
+    /// The catalog, for the filters' expansion.
+    private let catalog: AccessCatalog
+    /// The journals.
+    private let journal: any ArrivalJournalSource
+    /// The ignore lists.
+    private let ignored: any IgnoredSenders
+    /// The grant view.
+    private let visibility: any EventVisibility
+    /// The store reads a derivation makes, per account.
+    private let reads: @Sendable (AccountKey) -> any DerivationReads
+    /// The accounts' token keys, for cursors.
+    private let keys: any AccessKeySource
+    /// The clock the windows and timeouts run on.
+    private let clock: OpenedClock
+    /// Moved by every journal change.
+    private let changed = WakeSignal()
+    /// The pending waits.
+    private var pending: [Int: PendingWait] = [:]
+    /// The next wait's number.
+    private var nextWait = 0
+    /// Each account's derived arrivals by sequence, so a burst read by several waiters is derived once.
+    private var derived: [AccountKey: [Int64: DerivedArrival]] = [:]
+    /// Each account's push position, for the accounts some feed covers.
+    private var pushPositions: [AccountKey: EventPosition] = [:]
+
+    /// A hub over `catalog`'s kinds reading `journal`.
+    package init(
+        catalog: AccessCatalog, journal: any ArrivalJournalSource, ignored: any IgnoredSenders, visibility: any EventVisibility,
+        reads: @escaping @Sendable (AccountKey) -> any DerivationReads, keys: any AccessKeySource, time: TimeSource
+    ) {
+        self.catalog = catalog
+        kinds = catalog.eventKinds
+        self.journal = journal
+        self.ignored = ignored
+        self.visibility = visibility
+        self.reads = reads
+        self.keys = keys
+        clock = OpenedClock.continuous(of: time)
+    }
+
+    /// An account's journal changed (its change source, or the runtime's safety pass): every pending wait reads again.
+    package func journalChanged(_ account: AccountKey) {
+        changed.notify()
+    }
+
+    /// Whether `room` on `account` is visible to `client`'s current grant (the push routes' grant view).
+    package func visible(_ room: RoomId, to client: ClientKey, on account: AccountKey) async -> Bool {
+        await visibility.roomVisible(room, to: client, on: account)
+    }
+
+    /// How many waits are pending.
+    package var pendingCount: Int {
+        pending.count
+    }
+
+    /// Runs one wait (8.5).
+    package func wait(_ request: EventWaitRequest) async throws(ToolError) -> EventWaitResult {
+        let ticket = try register(request)
+        defer {
+            pending[ticket] = nil
+        }
+        let tokens = try await tokens(for: request)
+        let expanded = catalog.expandedKinds(request.kinds)
+        var positions: [AccountKey: EventPosition] = [:]
+        var skipped: Int64 = 0
+        var opened: [AccountKey: EventPosition] = [:]
+        if let after = request.after {
+            opened = try EventCursor.open(after, tokens: tokens)
+        }
+        for grant in request.accounts {
+            let state = try await journal.state(of: grant.account)
+            let epoch: ArrivalEpoch?
+            switch state {
+            case .open(let current, _): epoch = current
+            case .notWritten: epoch = nil
+            }
+            guard let position = opened[grant.account] else {
+                positions[grant.account] = EventPosition(epoch: epoch, seq: try await journal.watermark(of: grant.account))
+                continue
+            }
+            switch try EventCursor.start(from: position, in: state) {
+            case .after(let seq):
+                positions[grant.account] = EventPosition(epoch: epoch, seq: seq)
+            case .skipped(let seq, let lost):
+                positions[grant.account] = EventPosition(epoch: epoch, seq: seq)
+                skipped &+= lost
+            }
+        }
+        let deadline = clock.now.advanced(by: request.timeout)
+        var found: [CollectedEvent] = []
+        while true {
+            let generation = changed.generation
+            let pass = try await collect(request, expanded: expanded, from: positions, room: Self.maximumEvents &- found.count)
+            positions = pass.positions
+            found += pass.events
+            if !found.isEmpty || clock.now >= deadline {
+                return try EventWaitResult(events: Self.folded(found), cursor: EventCursor.seal(positions, tokens: tokens), skippedEvents: skipped)
+            }
+            switch await clock.wait(until: deadline, or: changed, since: generation) {
+            case .cancelled:
+                return try EventWaitResult(events: Self.folded(found), cursor: EventCursor.seal(positions, tokens: tokens), skippedEvents: skipped)
+            case .deadline:
+                continue
+            case .signalled:
+                try? await clock.sleep(until: min(clock.now.advanced(by: Self.coalescing), deadline))
+                let next = try await collect(request, expanded: expanded, from: positions, room: Self.maximumEvents)
+                positions = next.positions
+                found += next.events
+                if !found.isEmpty, found.count < Self.maximumEvents {
+                    try? await clock.sleep(until: min(clock.now.advanced(by: Self.gather), deadline))
+                    let gathered = try await collect(request, expanded: expanded, from: positions, room: Self.maximumEvents &- found.count)
+                    positions = gathered.positions
+                    found += gathered.events
+                }
+            }
+        }
+    }
+
+    /// Starts push passes for `accounts` from their current watermark (a feed now covers them, 8.6).
+    package func startPushing(_ accounts: [AccountKey]) async {
+        for account in accounts where pushPositions[account] == nil {
+            guard let state = try? await journal.state(of: account), let watermark = try? await journal.watermark(of: account) else {
+                continue
+            }
+            switch state {
+            case .open(let epoch, _): pushPositions[account] = EventPosition(epoch: epoch, seq: watermark)
+            case .notWritten: pushPositions[account] = EventPosition(epoch: nil, seq: watermark)
+            }
+        }
+    }
+
+    /// One push pass over `account` (8.6): the events since the last pass, derived once, as the resources they touched;
+    /// the ignore list applies, the grant view is the router's (per feed). An account no feed covers answers nothing.
+    package func pushPass(_ account: AccountKey, user: UserId) async -> [PushedChange] {
+        guard var position = pushPositions[account] else {
+            return []
+        }
+        var changes: [PushedChange] = []
+        let ignoredSenders = await ignored.ignored(on: account)
+        while true {
+            guard let page = try? await journal.arrivals(of: account, after: position.seq, limit: AccessLimits.journalRead) else {
+                break
+            }
+            for arrival in page.arrivals {
+                position = EventPosition(epoch: position.epoch, seq: arrival.seq)
+                if let sender = arrival.sender, ignoredSenders.contains(sender) {
+                    continue
+                }
+                guard let event = try? await derive(arrival, user: user), let payload = event.payload else {
+                    continue
+                }
+                changes.append(
+                    PushedChange(account: account, room: arrival.room, touches: payload.touches, changesConversationList: payload.changesConversationList))
+            }
+            if page.arrivals.count < AccessLimits.journalRead {
+                break
+            }
+        }
+        pushPositions[account] = position
+        return changes
+    }
+
+    // MARK: - Private
+
+    /// Registers a wait within its bounds, or answers `too_many_waits`.
+    private func register(_ request: EventWaitRequest) throws(ToolError) -> Int {
+        let onConnection = pending.values.count { $0.connection == request.connection }
+        let ofClient = pending.values.count { $0.client == request.client }
+        guard onConnection < AccessLimits.waitsPerConnection, ofClient < AccessLimits.waitsPerClient, pending.count < AccessLimits.waitsPerProcess else {
+            throw .tooManyWaits
+        }
+        nextWait &+= 1
+        pending[nextWait] = PendingWait(client: request.client, connection: request.connection)
+        return nextWait
+    }
+
+    /// The token sealers of the request's accounts.
+    private func tokens(for request: EventWaitRequest) async throws(ToolError) -> [AccountKey: AccessTokens] {
+        var tokens: [AccountKey: AccessTokens] = [:]
+        for grant in request.accounts {
+            tokens[grant.account] = AccessTokens(client: request.client, account: grant.account, keys: try await keys.keys(for: grant.account))
+        }
+        return tokens
+    }
+
+    /// One pass over the request's accounts after `positions`: at most `room` events, the cursor stopping at the last
+    /// event returned when the answer is full.
+    private func collect(
+        _ request: EventWaitRequest, expanded: Set<EventKindName>, from positions: [AccountKey: EventPosition], room: Int
+    ) async throws(ToolError) -> CollectedPass {
+        var positions = positions
+        var events: [CollectedEvent] = []
+        for grant in request.accounts.sorted(by: { $0.account.rawValue < $1.account.rawValue }) {
+            guard var position = positions[grant.account] else {
+                continue
+            }
+            let ignoredSenders = await ignored.ignored(on: grant.account)
+            reading: while events.count < room {
+                let page = try await journal.arrivals(of: grant.account, after: position.seq, limit: AccessLimits.journalRead)
+                for arrival in page.arrivals {
+                    guard events.count < room else {
+                        break reading
+                    }
+                    position = EventPosition(epoch: position.epoch, seq: arrival.seq)
+                    if let event = try await event(of: arrival, for: request, grant: grant, expanded: expanded, ignored: ignoredSenders) {
+                        events.append(event)
+                    }
+                }
+                if page.arrivals.count < AccessLimits.journalRead {
+                    break
+                }
+            }
+            positions[grant.account] = position
+        }
+        return CollectedPass(events: events, positions: positions)
+    }
+
+    /// The event `arrival` gives this request, if any, with its fold: an ignored sender and a room the grant cannot see
+    /// are dropped before any kind derives; the user's own events need `include_my_own`.
+    private func event(
+        of arrival: JournalArrival, for request: EventWaitRequest, grant: AccessGrant, expanded: Set<EventKindName>, ignored: Set<UserId>
+    ) async throws(ToolError) -> CollectedEvent? {
+        if let sender = arrival.sender, ignored.contains(sender) {
+            return nil
+        }
+        if let room = arrival.room, !(await visibility.roomVisible(room, to: request.client, on: grant.account)) {
+            return nil
+        }
+        if arrival.flags.contains(.fromMe), !request.includeMyOwn {
+            return nil
+        }
+        let claimed = try await derive(arrival, user: grant.user)
+        guard let kind = claimed.kind, let payload = claimed.payload, expanded.contains(kind) else {
+            return nil
+        }
+        let event = AccessEvent(
+            kind: kind, account: grant.user, accountKey: grant.account, conversation: arrival.room, sender: arrival.sender, at: arrival.at,
+            eventID: arrival.event, revision: arrival.source == .settle ? .decrypted : .placed, payload: payload.payload, seq: arrival.seq)
+        return CollectedEvent(event: event, fold: payload.fold)
+    }
+
+    /// One result's events with the folding kinds' events folded (8.3): events of one account and kind whose folds give
+    /// the same key become the first of them, in its place, its payload counting them. Only events this result carries
+    /// fold, and they passed the ignore list and the grant view, so a count never includes a room the client cannot see.
+    static func folded(_ collected: [CollectedEvent]) -> [AccessEvent] {
+        var counts: [FoldIdentity: Int] = [:]
+        for item in collected {
+            if let fold = item.fold {
+                counts[FoldIdentity(account: item.event.accountKey, kind: item.event.kind, key: fold.key), default: 0] &+= 1
+            }
+        }
+        var placed: Set<FoldIdentity> = []
+        var events: [AccessEvent] = []
+        for item in collected {
+            guard let fold = item.fold else {
+                events.append(item.event)
+                continue
+            }
+            let identity = FoldIdentity(account: item.event.accountKey, kind: item.event.kind, key: fold.key)
+            guard placed.insert(identity).inserted else {
+                continue
+            }
+            events.append(item.event.withPayload(fold.counted(counts[identity] ?? 1)))
+        }
+        return events
+    }
+
+    /// The kind that claims `arrival` and its payload, derived once per account and sequence.
+    private func derive(_ arrival: JournalArrival, user: UserId) async throws(ToolError) -> DerivedArrival {
+        if let known = derived[arrival.account]?[arrival.seq] {
+            return known
+        }
+        var result = DerivedArrival(kind: nil, payload: nil)
+        for kind in kinds {
+            if let payload = try await kind.derive(arrival, reads: reads(arrival.account), account: user) {
+                result = DerivedArrival(kind: kind.name, payload: payload)
+                break
+            }
+        }
+        var table = derived[arrival.account] ?? [:]
+        table[arrival.seq] = result
+        if table.count > AccessLimits.journalRead &* 2, let oldest = table.keys.min() {
+            table[oldest] = nil
+        }
+        derived[arrival.account] = table
+        return result
+    }
+}
+
+/// A pending wait's owner, for the bounds.
+private struct PendingWait: Sendable {
+    /// The client.
+    let client: ClientKey
+    /// The connection.
+    let connection: Int
+}
+
+/// One event a pass found, with how it folds.
+struct CollectedEvent: Sendable {
+    /// The event as derived.
+    let event: AccessEvent
+    /// Its fold, or `nil` when its kind never folds.
+    let fold: PayloadFold?
+}
+
+/// What folded events share: the account, the kind and the kind's key.
+private struct FoldIdentity: Sendable, Hashable {
+    /// The account.
+    let account: AccountKey
+    /// The kind.
+    let kind: EventKindName
+    /// The kind's key.
+    let key: EventFoldKey
+}
+
+/// What one arrival derived to.
+private struct DerivedArrival: Sendable {
+    /// The kind that claimed it, `nil` for none.
+    let kind: EventKindName?
+    /// Its payload.
+    let payload: DerivedPayload?
+}
+
+/// One pass's events and the positions after it.
+private struct CollectedPass: Sendable {
+    /// The events, before folding.
+    let events: [CollectedEvent]
+    /// The positions.
+    let positions: [AccountKey: EventPosition]
+}

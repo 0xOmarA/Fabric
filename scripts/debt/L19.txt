@@ -35,7 +35,6 @@ Tests/FabricIntegrationTests/Directory/UpgradeIntegrationTests.swift:eventually#
 Tests/FabricIntegrationTests/Directory/UpgradeIntegrationTests.swift:eventually#4  # I-QUIRKS: eventually poll
 Tests/FabricIntegrationTests/Guests/GuestRemovalIntegrationTests.swift:eventually-finds#1  # I-GUEST: eventuallyFinds poll
 Tests/FabricIntegrationTests/Guests/GuestRemovalIntegrationTests.swift:eventually-finds#2  # I-GUEST: eventuallyFinds poll
-Tests/FabricIntegrationTests/Guests/GuestSignInIntegrationTests.swift:eventually-finds#1  # I-GUEST: eventuallyFinds poll
 Tests/FabricIntegrationTests/Guests/GuestTombstoneIntegrationTests.swift:eventually-finds#1  # I-GUEST: eventuallyFinds poll
 Tests/FabricIntegrationTests/Guests/GuestTombstoneIntegrationTests.swift:eventually-finds#2  # I-GUEST: eventuallyFinds poll
 Tests/FabricIntegrationTests/Guests/GuestUpgradeElsewhereIntegrationTests.swift:eventually-finds#1  # I-GUEST: eventuallyFinds poll
@@ -44,7 +43,6 @@ Tests/FabricIntegrationTests/Guests/GuestUpgradeElsewhereIntegrationTests.swift:
 Tests/FabricIntegrationTests/Guests/GuestUpgradeElsewhereIntegrationTests.swift:eventually-finds#4  # I-GUEST: eventuallyFinds poll
 Tests/FabricIntegrationTests/Guests/GuestUpgradeElsewhereIntegrationTests.swift:eventually-finds#5  # I-GUEST: eventuallyFinds poll
 Tests/FabricIntegrationTests/Guests/GuestUpgradeElsewhereIntegrationTests.swift:eventually-finds#6  # I-GUEST: eventuallyFinds poll
-Tests/FabricIntegrationTests/Guests/GuestUpgradeIntegrationTests.swift:eventually-finds#1  # I-GUEST: eventuallyFinds poll
 Tests/FabricIntegrationTests/Guests/GuestWordingIntegrationTests.swift:eventually-finds#1  # I-GUEST: eventuallyFinds poll
 Tests/FabricIntegrationTests/Guests/GuestWordingIntegrationTests.swift:eventually-finds#2  # I-GUEST: eventuallyFinds poll
 Tests/FabricIntegrationTests/Guests/GuestWordingIntegrationTests.swift:eventually-finds#3  # I-GUEST: eventuallyFinds poll
@@ -158,7 +156,6 @@ Tests/FabricSystemTests/PN/AlertSystemTests.swift:eventually#4  # S-IDLE-RESIDUE
 Tests/FabricSystemTests/PN/AlertSystemTests.swift:eventually#5  # S-IDLE-RESIDUE: eventually poll
 Tests/FabricSystemTests/PN/CallSystemTests.swift:eventually-finds#1  # S-REAL-PROCESS: eventuallyFinds poll (SystemScenario.waitForCallEvent, used only by LifecycleSystemTests)
 Tests/FabricSystemTests/PN/CatchUpSystemTests.swift:eventually#1  # S-CATCHUP: eventually poll
-Tests/FabricSystemTests/PN/DecryptionNotificationSystemTests.swift:eventually-finds#1  # S-CATCHUP: eventuallyFinds poll
 Tests/FabricSystemTests/PN/FocusReceiptSystemTests.swift:eventually#1  # S-IDLE-RESIDUE: eventually poll
 Tests/FabricSystemTests/PN/LifecycleSystemTests.swift:eventually#1  # S-REAL-PROCESS: eventually poll
 Tests/FabricSystemTests/PN/LifecycleSystemTests.swift:eventually#2  # S-REAL-PROCESS: eventually poll

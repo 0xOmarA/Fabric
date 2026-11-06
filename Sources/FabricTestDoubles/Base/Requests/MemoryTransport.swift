@@ -4,6 +4,7 @@ import FabricJSON
 package import FabricNet
 package import FabricTestServer
 import Foundation
+internal import Synchronization
 
 /// The wire to in-process homeservers: FabricNet's real coordinator, request building, deadlines and classification
 /// over `MemoryHomeserver`s, so runtime and app compositions run against a server on a manual clock with no socket
@@ -12,13 +13,15 @@ import Foundation
 /// Each request goes to the server of its URL's host, as the `ServerRequest` the server's other callers send: the
 /// percent-encoded path, the query, the body bytes and the bearer token. What the server gives back is reported to the
 /// coordinator's observer as a real exchange reports it, on the thread that answered (the test's, a route's, the
-/// server clock's timer): the head, the body bytes, one completion. Built with `.direct` collection, a 2xx body of a
-/// download goes to the file its plan names, from its first byte, and every other body stays in memory. Built with
-/// `.urlLoading`, every answer goes through FabricNet's own response collection (`AnswerCollection`), in deliveries of
-/// at most 64 KiB, so a `/sync` body above the spill threshold spills to its account's file and the census meters of
-/// the composition the transport serves move as they move for URL loading (CR-W13-133); `HostRig` builds each member's
-/// transport so. Cancelling the handle withdraws a parked request. A host with no server fails as a name that does not
-/// resolve.
+/// server clock's timer): the head, the body bytes, one completion; a paced answer (`MemoryHomeserver.pace`) reports
+/// its head and each chunk as the server clock brings them, so the coordinator's byte-aware deadlines see a slow but
+/// flowing body as they see one on a real connection. Built with `.direct` collection, a 2xx body of a download goes
+/// to the file its plan names, from its first byte, and every other body stays in memory. Built with `.urlLoading`,
+/// every answer goes through FabricNet's own response collection (`AnswerCollection`), in deliveries of at most 64 KiB,
+/// so a `/sync` body above the spill threshold spills to its account's file and the census meters of the composition
+/// the transport serves move as they move for URL loading (CR-W13-133); the head and bytes a paced answer already
+/// reported are not reported twice. `HostRig` builds each member's transport so. Cancelling the handle withdraws a
+/// parked request. A host with no server fails as a name that does not resolve.
 ///
 /// ```swift
 /// let server = MemoryHomeserver(time: serverTime)
@@ -48,14 +51,28 @@ package final class MemoryTransport: HTTPTransport {
         let destination = request.destination
         let collection = collection
         let url = request.url
-        server.receive(Self.serverRequest(request), ticket: ticket) { reply in
-            if case .answered(let response) = reply, case .urlLoading(let loading) = collection {
-                loading.report(
-                    status: response.status, headers: response.headers, body: response.body, url: url, destination: destination, to: observer)
-                return
-            }
-            Self.report(reply, destination: destination, to: observer)
-        }
+        let streamed = StreamedParts()
+        server.receive(
+            Self.serverRequest(request), ticket: ticket,
+            progress: { part in
+                switch part {
+                case .head:
+                    streamed.headArrived()
+                    observer.transportReceivedHead()
+                case .bytes(let count):
+                    streamed.add(count)
+                    observer.transportReceived(byteCount: count)
+                }
+            },
+            reply: { reply in
+                if case .answered(let response) = reply, case .urlLoading(let loading) = collection {
+                    loading.report(
+                        status: response.status, headers: response.headers, body: response.body, url: url, destination: destination,
+                        to: UnstreamedRemainder(observer: observer, streamed: streamed.reading))
+                    return
+                }
+                Self.report(reply, destination: destination, streamed: streamed, to: observer)
+            })
         return MemoryExchangeHandle(withdraw: { server.withdraw(ticket) })
     }
 
@@ -81,13 +98,17 @@ package final class MemoryTransport: HTTPTransport {
             query: items.map { QueryItem(name: $0.name, value: $0.value ?? "") }, body: body, caller: caller)
     }
 
-    /// Reports `reply` to `observer` as a URL-loading exchange ends.
-    private static func report(_ reply: ServerReply, destination: BodyDestination, to observer: any TransportObserver) {
+    /// Reports `reply` to `observer` as a URL-loading exchange ends: the head and the body bytes a paced answer did not
+    /// report as they flowed (`streamed`), then the completion.
+    private static func report(_ reply: ServerReply, destination: BodyDestination, streamed: StreamedParts, to observer: any TransportObserver) {
         switch reply {
         case .answered(let response):
-            observer.transportReceivedHead()
-            if !response.body.isEmpty {
-                observer.transportReceived(byteCount: response.body.count)
+            let already = streamed.reading
+            if !already.head {
+                observer.transportReceivedHead()
+            }
+            if response.body.count > already.bytes {
+                observer.transportReceived(byteCount: response.body.count - already.bytes)
             }
             observer.transportFinished(completion(of: response, destination: destination))
         case .failed(.notConnected):
@@ -119,6 +140,85 @@ package final class MemoryTransport: HTTPTransport {
         } catch {
             return .failed(.destinationUnwritable, .started)
         }
+    }
+}
+
+/// What a paced answer reported before it completed: whether its head came, and how many body bytes.
+private final class StreamedParts: Sendable {
+    /// The head flag and the byte count.
+    private let state = Mutex(StreamedReading(head: false, bytes: 0))
+
+    /// The head came.
+    func headArrived() {
+        state.withLock { $0.head = true }
+    }
+
+    /// `count` more body bytes came.
+    func add(_ count: Int) {
+        state.withLock { $0.bytes += count }
+    }
+
+    /// What came so far.
+    var reading: StreamedReading {
+        state.withLock { $0 }
+    }
+}
+
+/// The parts of an answer reported so far.
+private struct StreamedReading: Sendable {
+    /// Whether the head was reported.
+    var head: Bool
+    /// Body bytes reported.
+    var bytes: Int
+}
+
+/// The observer of a collected answer (`MemoryCollection.urlLoading`) that passes on only what a paced answer did not
+/// already report as it flowed: the head once, and the body bytes past those `streamed` counted, so the coordinator
+/// sees each part of the answer exactly once.
+private final class UnstreamedRemainder: TransportObserver {
+    /// The exchange's own observer.
+    private let observer: any TransportObserver
+    /// Whether the head is still to be passed on, and how many collected bytes are still to be skipped.
+    private let pending: Mutex<StreamedReading>
+
+    /// A filter in front of `observer` for an answer of which `streamed` was already reported.
+    init(observer: any TransportObserver, streamed: StreamedReading) {
+        self.observer = observer
+        pending = Mutex(streamed)
+    }
+
+    /// Passes the head on unless the paced answer reported it.
+    func transportReceivedHead() {
+        let reported = pending.withLock { reading in
+            let reported = reading.head
+            reading.head = true
+            return reported
+        }
+        if !reported {
+            observer.transportReceivedHead()
+        }
+    }
+
+    /// Passes on the bytes of this delivery that the paced answer did not report.
+    func transportReceived(byteCount: Int) {
+        let fresh = pending.withLock { reading in
+            let skipped = min(reading.bytes, byteCount)
+            reading.bytes = reading.bytes &- skipped
+            return byteCount &- skipped
+        }
+        if fresh > 0 {
+            observer.transportReceived(byteCount: fresh)
+        }
+    }
+
+    /// Passes the upload progress on.
+    func transportSent(totalBytes: Int64) {
+        observer.transportSent(totalBytes: totalBytes)
+    }
+
+    /// Passes the completion on.
+    func transportFinished(_ completion: TransportCompletion) {
+        observer.transportFinished(completion)
     }
 }
 

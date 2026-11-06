@@ -271,6 +271,11 @@ package final class ServerModel: Sendable {
                     .answer(.response(try state.invite(request.segments[1], request, by: try device(), now: now)))
                 case (3, "kick"):
                     .answer(.response(try state.kick(request.segments[1], request, by: try device(), now: now)))
+                case (5, _) where request.matches(["rooms", nil, "receipt", nil, nil]):
+                    .answer(
+                        .response(
+                            state.receipt(
+                                request.segments[1], type: request.segments[3], eventId: request.segments[4], by: try device(), now: now)))
                 default: .pass
                 }
             },
@@ -300,6 +305,9 @@ package final class ServerModel: Sendable {
                 if request.matches(["rooms", nil, "members"]) {
                     return .answer(.response(try state.members(segments[1], by: try device())))
                 }
+                if request.matches(["rooms", nil, "messages"]) {
+                    return .answer(.response(try state.messages(segments[1], request, by: try device())))
+                }
                 if request.matches(["rooms", nil, "state", nil]) || request.matches(["rooms", nil, "state", nil, nil]) {
                     return .answer(
                         .response(
@@ -324,7 +332,7 @@ package final class ServerModel: Sendable {
                 guard !state.heldSyncs.contains(caller) else {
                     return .park
                 }
-                guard let answer = state.sync(for: caller, since: position) else {
+                guard let answer = state.sync(for: caller, since: position, rooms: ModelState.roomFilter(of: request.request)) else {
                     return .pass
                 }
                 return .answer(.response(answer))
@@ -531,7 +539,8 @@ extension ModelState {
                 context.answer(parked.exchange, with: .response(ModelRefusal.unknownToken.response))
                 continue
             }
-            guard let device = try? device(of: parked.request.caller), !heldSyncs.contains(device), let answer = sync(for: device, since: since)
+            guard let device = try? device(of: parked.request.caller), !heldSyncs.contains(device),
+                let answer = sync(for: device, since: since, rooms: ModelState.roomFilter(of: parked.request))
             else {
                 continue
             }
