@@ -5282,6 +5282,70 @@ or, in that interop suite, through tuwunel; a fork of it (`fork(over:)`, its
 state copied, its counts at zero) talks to another connection, so a crash
 matrix judges every case with the peer its seed made (CR-W13-80).
 
+The app role's scene (`AppScene`, FabricAppRoleTests' support, CR-W13-91)
+composes the production app in process over a scratch root cloned from a
+per-process signed-in template, a Keychain in memory, hand-driven frames and
+off-screen windows. One `ManualTimeSource` drives `AppSystem`, the custodian,
+`InterfaceParts` and the scene's own commits, and the composition's run is a
+tracked root, so its tasks and model tasks are the activity the scene watches; a
+pane the composition builds lazily (sessions, login token, security actions,
+notification settings, shared conversations, the account security backend) and
+the timeline's layout jobs count their tasks in the account's or the window's
+census, so their work is the composition's wherever the pane was first asked for.
+The wire holds every request until the test answers it: the held wire
+(`HeldTransport`) answers what the test scripts per method and path (an answer
+scripted later answering the held requests it applies to) and fails nothing by itself. A standing `/sync`
+answer that carries data is served once per position: a poll from the `next_batch` it leads to is held, as a
+server holds a long poll with nothing new, so a script never keeps sync applying one batch in a loop that never
+parks and keeps the scene from resting (an answer that names the poll's own position and nothing else still
+answers, spaced by sync's non-advancing guard). Its server keeps the owner's
+rollback marker as account data, as a server with nothing stored for the device
+does: absent until the identity gate writes it, then a read answers what the
+last write stored, so the gate's read-back shows its write and the gate confirms
+(EI 1.7). It takes the key upload that the confirmed gate lets out and
+answers `503` to the other background requests a test is not about. A
+`MemoryHomeserver` (`AppScene(wire: .homeserver)`) parks every request likewise.
+`settle(until:)` wakes on frames asked for, launch milestones, requests leaving
+and answered, observed model changes and the composition coming to rest (the
+activity idle but for waits only the test ends: held requests, a lock a foreign
+holder keeps, a task a test double parks). At rest it lets the composition's
+short timers run (deadlines within a second of the wait on the scene's own clock,
+half a second on a clock the test passes in, such as the commit signal's 100 ms
+window) and otherwise fails there with the clock's report and
+the held requests; a backoff, a timeout or a schedule is the test's to advance.
+A client that asks for a frame at every frame while the rest of the composition
+rests fails a wait after 1,000 such frames (a perf run's `run(until:)` after
+100,000), never running frames until the runner's watchdog.
+`settleEnding(until:)` is the same wait recording nothing: it returns how the
+wait ended (`SceneSettleEnd`: held, cancelled, at rest, framing at rest, past
+its deadlines), and `failure(of:)` the issue `settle` records for that end, so
+the scene's own tests check a wait that fails at rest without a recorded known
+issue, which would end a `--repeat-until fail` run after its first repetition.
+Every wait a test makes goes through the scene: `settled(_:)` for an awaited
+composition call, `committed(feed:_:)` for a store value, `waitForSleeper(ahead:)`
+before an advance (or `waitForSleeper(labelled:)`, which returns the lead of a
+deadline the code set from an instant the test does not see, such as a loop's
+next probe, so the test advances to it rather than by a delay from where the
+clock stands after the short timers its waits let run), `begin(_:_:)` and `result(of:)` for a composition call the
+test lets run while it acts (a plain `Task` is untracked, so the scene could rest
+and fail before it ran), which the test may cancel (`SceneOperation.cancel()`) as
+a user leaving the call's wait, and the wire's and milestones' own waits. A form
+sheet's model counts its tasks in the activity of the task that built it, so a
+test presses the button that opens a form inside `settled(_:)`: a form opened
+from the test's own task does its work untracked, and the scene could rest before
+an invitation or a report it sent was even queued. A double that
+holds the writer's queue (a migration chunk held in its transaction) starts only
+after `rest()`, which settles to rest and returns how it ended: a task that awaits
+the writer behind the held chunk is neither parked nor running, so the scene
+could never rest while it waits. A test's sheet that waits for the test's answer
+parks at the sheet's own external wait (`ui.uiaStage`) and answers what the test
+chose for the user (`ParkedSheet`), a cancel or a password, when the test answers
+it or the moment the operation asking it is cancelled (a password typed just as
+the device was removed, which the operation must not apply). A quit settles
+until the run ends, passing the teardown's deadlines. The perf scenarios'
+readings are the scene's clock, so a scenario's counts and the figures its
+pauses decide are exact.
+
 #### 1.13.6 The runner
 
 `scripts/test.sh <suite> [--coverage] [-- extra swift test arguments]`, suites

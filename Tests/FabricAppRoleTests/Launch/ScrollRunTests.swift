@@ -1,5 +1,6 @@
 import AppKit
 import FabricAppRole
+import FabricCore
 import FabricPresentation
 import FabricUI
 import Testing
@@ -7,8 +8,11 @@ import Testing
 /// `app.scroll10k`'s scroll (ES 1.10, ES-B4) moves with the dates the frame meter gives each refresh, never with the
 /// time the machine took to run them: hand-driven frames dated a fixed period apart scroll for a fixed number of
 /// refreshes and a fixed distance, however busy the machine is.
+///
+/// The tests run the refreshes themselves, one after another while the scheduler asks for one and at most
+/// `refreshLimit` of them, and the run as a tracked task of an activity of their own, so a run that keeps asking for
+/// refreshes, asks for none or never ends fails at once instead of waiting for the runner's watchdog.
 @MainActor
-@Suite(.timeLimit(.minutes(1)))
 struct ScrollRunTests {
     /// A 50 ms run over refreshes dated 10 ms apart lasts six refreshes (the first dates its start, each later one
     /// moves the clip view by 10 ms of travel) and moves the clip view 50 points towards older rows at 1,000 pt/s.
@@ -20,13 +24,22 @@ struct ScrollRunTests {
         let scheduler = FrameScheduler(source: meter.makeSource(for: scrollView))
         let run = ScrollRun(scheduler: scheduler, meter: meter, scrollView: scrollView, speed: 1_000, duration: .milliseconds(50))
         let source = try #require(frames.sources.last)
+        let activity = Activity.tracked()
+        let ended = RunEnd()
+        let scrolling: @MainActor () async -> Void = {
+            await run.run()
+            ended.reached = true
+        }
 
         // Act
-        let scrolling = Task { await run.run() }
-        await frames.run { source.refreshes > 0 && !source.running }
-        await scrolling.value
+        activity.root("test.scrollRun", operation: scrolling)
+        await activity.quiescent()
+        Self.refreshWhileAsked(source)
+        await activity.quiescent()
 
         // Assert
+        #expect(ended.reached)
+        #expect(!source.running)
         #expect(source.refreshes == 6)
         #expect(scrollView.contentView.bounds.origin.y == 4_950)
     }
@@ -43,14 +56,16 @@ struct ScrollRunTests {
 
         // Act
         dates.start()
-        await frames.run { source.refreshes > 0 && !source.running }
+        Self.refreshWhileAsked(source)
 
         // Assert
+        #expect(!source.running)
+        #expect(source.refreshes == 3)
         #expect(zip(dates.seen.dropFirst(), dates.seen).map { $0.nanoseconds &- $1.nanoseconds } == [16_000_000, 16_000_000])
     }
 
     /// A refresh period of no time is refused: its dates would never advance and a run would never end.
-    @Test func aPeriodOfNoTimeIsRefused() {
+    @Test nonisolated func aPeriodOfNoTimeIsRefused() {
         // Arrange
         let milliseconds: UInt16 = 0
 
@@ -59,6 +74,19 @@ struct ScrollRunTests {
 
         // Assert
         #expect(throws: RefreshPeriodError.zero) { try made.get() }
+    }
+
+    /// The most refreshes a test runs: far more than any run here needs, so a client that asks for a refresh at every
+    /// refresh ends the loop with the source still running, which the test then fails on.
+    static let refreshLimit = 1_000
+
+    /// Runs one refresh of `source` after another while its scheduler asks for one, at most `refreshLimit`.
+    static func refreshWhileAsked(_ source: HandFrameSource) {
+        var refreshes = 0
+        while source.running, refreshes < refreshLimit {
+            source.refresh()
+            refreshes += 1
+        }
     }
 
     /// A scroll view over a document 10,000 points tall, its clip view at `offset`.
@@ -105,4 +133,14 @@ private final class RefreshDates: FrameClient {
         }
         scheduler.requestFrame(for: self)
     }
+}
+
+/// Whether a scroll run returned.
+@MainActor
+private final class RunEnd {
+    /// Set when the run returned.
+    var reached = false
+
+    /// Not returned yet.
+    init() {}
 }

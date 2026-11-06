@@ -5,6 +5,7 @@ import FabricPresentation
 import FabricSync
 import FabricTestScratchTesting
 import Foundation
+import FabricTestTime
 import Testing
 
 /// The account session counts its own tasks in the system's census (backbone 6.4, CR-W13-70): it is built over the
@@ -22,8 +23,8 @@ struct AccountSessionCensusTests {
     /// call peer's read. A session whose root counted elsewhere would add only the models' tasks.
     @Test func showingARoomCountsTheSessionsOwnTasksInTheSystemCensus() async throws {
         // Arrange
-        let clock = SceneClock()
-        let open = try await OpenWindow.launch(rooms: 1, time: clock.timeSource, syncJitter: .none)
+        let clock = ManualTimeSource()
+        let open = try await OpenWindow.launch(rooms: 1, time: clock, syncJitter: .none)
         let session = open.session
         let surface = session.surface
         let room = open.rooms[0]

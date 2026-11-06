@@ -164,4 +164,57 @@ struct ModelTasksTests {
         #expect(parked == 0)
         #expect(tasks.count == 0)
     }
+
+    /// A root counting in a census over a manual clock's activity spawns its tasks as tracked tasks of that activity:
+    /// the task is counted from its spawn, parks at the tracked wait it reaches, and leaves the activity when it returns,
+    /// so a composed window's model work is part of what the clock's `settle()` waits for (backbone 3.7).
+    @Test func spawnOnACensusOverAManualClockIsATrackedTaskOfItsActivity() async {
+        // Arrange
+        let time = ManualTimeSource()
+        let tasks = ModelTasks(census: ResourceCensus(activity: time.timeSource.activity))
+        let release = EventLatch()
+
+        // Act
+        tasks.spawn { await release.wait() }
+        await time.settle()
+        let whileWaiting = time.timeSource.activity.snapshot
+        release.open()
+        await tasks.settled()
+        await time.settle()
+        let afterReturn = time.timeSource.activity.snapshot
+
+        // Assert
+        #expect(whileWaiting?.live == 1)
+        #expect(whileWaiting?.parked == ["model"])
+        #expect(whileWaiting?.busy == 0)
+        #expect(afterReturn?.live == 0)
+    }
+
+    /// A root with no tracked activity (a window shell's model, built before the composition's clock exists) spawns a
+    /// plain task even when a tracked task spawns it, and the task does not carry the spawner's tracked mark: its wait at
+    /// a gate never parks the spawner's slot, so the spawner, running again once the task is held, reads itself busy
+    /// (backbone 3.7). A task that inherited the mark would have parked the spawner's slot while the spawner ran.
+    @Test func plainTaskOfAnUntrackedRootNeverParksTheTrackedTaskThatSpawnedIt() async {
+        // Arrange
+        let time = ManualTimeSource()
+        let activity = time.timeSource.activity
+        let tasks = ModelTasks()
+        let gate = ClockFreeLatch()
+        let spawner: @MainActor () async -> ActivitySnapshot? = {
+            tasks.spawn { await gate.pass() }
+            await gate.untilHeld(atLeast: 1)
+            return activity.snapshot
+        }
+
+        // Act
+        let seen = await activity.root("spawner", operation: spawner).value
+        gate.open()
+        await tasks.settled()
+
+        // Assert
+        #expect(seen?.running == ["spawner"])
+        #expect(seen?.busy == 1)
+        #expect(seen?.parked == [])
+        #expect(tasks.count == 0)
+    }
 }

@@ -12,6 +12,7 @@ import FabricTestScratchTesting
 import FabricUI
 import FabricWork
 import Foundation
+import FabricTestTime
 import Testing
 
 /// A locked or suspended account as the production app shows it and as its Settings operations end (client-server API
@@ -31,30 +32,32 @@ struct RestrictionSurfaceCompositionTests {
     /// The path of a device sign-out.
     static let deleteDevicesPath = "/_matrix/client/v3/delete_devices"
 
-    /// `/sync` answered `401 M_USER_LOCKED` with `soft_logout: true`: the shown account's banner is the restricted
-    /// session with no action (no Sign In Again), its session reads the lock with the server's reason, and the registry
-    /// stores the lock. A later `200` to `/sync` clears all three.
+    /// `/sync` answered `401 M_USER_LOCKED` with `soft_logout: true` once the owner started (its first poll held until
+    /// then, so the lock is the first answer it reads): the shown account's banner is the restricted session with no
+    /// action (no Sign In Again), its session reads the lock with the server's reason, and the registry stores the
+    /// lock. A later `200` to `/sync` clears all three.
     @Test func lockedAnswerShowsRestrictedAndOffersNoSignIn() async throws {
         // Arrange
-        let clock = SceneClock()
-        let open = try await OpenWindow.launch(rooms: 1, time: clock.timeSource, syncJitter: .none) { scene, _ in
-            scene.transport.answer(.get, AccountRestrictionCompositionTests.syncPath, status: 401, body: AccountRestrictionCompositionTests.lockedBody)
-        }
+        let clock = ManualTimeSource()
+        let open = try await OpenWindow.launch(rooms: 1, time: clock, syncJitter: .none)
         await open.waitUntilOwned()
+        open.scene.transport.answer(.get, AccountRestrictionCompositionTests.syncPath, status: 401, body: AccountRestrictionCompositionTests.lockedBody)
+        AccountRestrictionCompositionTests.refuseTheOwnersStartAsLocked(on: open.scene.transport)
         let process = try #require(open.composition.process)
         let health = open.session.health
         let key = open.account.key
         await open.scene.settle { health.selection == .banner(.session(.restricted(.locked))) }
         let banner = health.selection
         let restriction = process.restrictions.restriction(of: key)
-        let stored = await Self.storedLock(of: key, in: process) { $0 != .unlocked }
-        await clock.waitForSleeper(ahead: AccountRestrictionCompositionTests.lockedBackoff)
+        let stored = await Self.storedLock(of: key, in: open) { $0 != .unlocked }
+        await open.scene.waitForSleeper(ahead: AccountRestrictionCompositionTests.lockedBackoff)
 
         // Act
         open.scene.transport.answer(.get, AccountRestrictionCompositionTests.syncPath, status: 200, body: #"{"next_batch":"lifted"}"#)
-        clock.advance(by: AccountRestrictionCompositionTests.lockedBackoff)
+        AccountRestrictionCompositionTests.acceptTheOwnersStart(on: open.scene.transport)
+        await clock.advance(by: AccountRestrictionCompositionTests.lockedBackoff)
         await open.scene.settle { health.selection == .none }
-        let cleared = await Self.storedLock(of: key, in: process) { $0 == .unlocked }
+        let cleared = await Self.storedLock(of: key, in: open) { $0 == .unlocked }
         let afterwards = process.restrictions.restriction(of: key)
         await open.close()
 
@@ -100,11 +103,12 @@ struct RestrictionSurfaceCompositionTests {
     /// board and the stored lock.
     @Test func lockTheAgentStoredShowsLockedFromLaunchUntilSyncSucceeds() async throws {
         // Arrange
-        let clock = SceneClock()
-        let open = try await OpenWindow.launch(rooms: 1, time: clock.timeSource, syncJitter: .none) { scene, account in
+        let clock = ManualTimeSource()
+        let open = try await OpenWindow.launch(rooms: 1, time: clock, syncJitter: .none) { scene, account in
             let agent = try await AccountRegistry.open(scene.paths, writer: .agent, profile: .host, signals: NoProcessSignals())
             try await agent.storeLock(AccountLock(reason: UserText("Locked while you were away")), for: account.key)
             scene.transport.answer(.get, AccountRestrictionCompositionTests.syncPath, status: 401, body: Self.lockedBody(reason: "Locked while you were away"))
+            AccountRestrictionCompositionTests.refuseTheOwnersStartAsLocked(on: scene.transport, body: Self.lockedBody(reason: "Locked while you were away"))
         }
         let process = try #require(open.composition.process)
         let key = open.account.key
@@ -114,13 +118,14 @@ struct RestrictionSurfaceCompositionTests {
         let watched = runtime.restrictions.current
         let health = open.session.health
         await open.scene.settle { health.selection == .banner(.session(.restricted(.locked))) }
-        await clock.waitForSleeper(ahead: AccountRestrictionCompositionTests.lockedBackoff)
+        await open.scene.waitForSleeper(ahead: AccountRestrictionCompositionTests.lockedBackoff)
 
         // Act
         open.scene.transport.answer(.get, AccountRestrictionCompositionTests.syncPath, status: 200, body: #"{"next_batch":"lifted"}"#)
-        clock.advance(by: AccountRestrictionCompositionTests.lockedBackoff)
+        AccountRestrictionCompositionTests.acceptTheOwnersStart(on: open.scene.transport)
+        await clock.advance(by: AccountRestrictionCompositionTests.lockedBackoff)
         await open.scene.settle { health.selection == .none }
-        let cleared = await Self.storedLock(of: key, in: process) { $0 == .unlocked }
+        let cleared = await Self.storedLock(of: key, in: open) { $0 == .unlocked }
         await open.close()
 
         // Assert
@@ -136,23 +141,25 @@ struct RestrictionSurfaceCompositionTests {
     /// `503`, so nothing is answered before the clock moves.
     @Test func lockLiftedWhileClosedClearsAtTheFirstAnsweredSync() async throws {
         // Arrange
-        let clock = SceneClock()
-        let open = try await OpenWindow.launch(rooms: 1, time: clock.timeSource, syncJitter: .none) { scene, account in
+        let clock = ManualTimeSource()
+        let open = try await OpenWindow.launch(rooms: 1, time: clock, syncJitter: .none) { scene, account in
             let agent = try await AccountRegistry.open(scene.paths, writer: .agent, profile: .host, signals: NoProcessSignals())
             try await agent.storeLock(AccountLock(reason: nil), for: account.key)
             scene.transport.answer(.get, AccountRestrictionCompositionTests.syncPath, status: 503, body: "{}")
+            AccountRestrictionCompositionTests.refuseTheOwnersStart(on: scene.transport, status: 503, body: SceneAnswer.unavailableBody)
         }
         let process = try #require(open.composition.process)
         let key = open.account.key
         let atLaunch = process.restrictions.restriction(of: key)
         await open.waitUntilOwned()
         let backoff = RetryPolicy.backoff(profile: .userVisible, attempt: .first, jitter: .none)
-        await clock.waitForSleeper(ahead: backoff)
+        await open.scene.waitForSleeper(ahead: backoff)
 
         // Act
         open.scene.transport.answer(.get, AccountRestrictionCompositionTests.syncPath, status: 200, body: #"{"next_batch":"after"}"#)
-        clock.advance(by: backoff)
-        let cleared = await Self.storedLock(of: key, in: process) { $0 == .unlocked }
+        AccountRestrictionCompositionTests.acceptTheOwnersStart(on: open.scene.transport)
+        await clock.advance(by: backoff)
+        let cleared = await Self.storedLock(of: key, in: open) { $0 == .unlocked }
         await open.scene.settle { process.restrictions.restriction(of: key) == .unrestricted }
         await open.close()
 
@@ -173,7 +180,7 @@ struct RestrictionSurfaceCompositionTests {
         let sessions = try Self.deviceSessions(open)
 
         // Act
-        let outcome = await sessions.signOut([Self.oldDevice], responder: LateSheet())
+        let outcome = await open.scene.settled { await sessions.signOut([Self.oldDevice], responder: LateSheet()) }
         await open.close()
 
         // Assert
@@ -192,11 +199,11 @@ struct RestrictionSurfaceCompositionTests {
         transport.answer(.get, SettingsCompositionTests.authMetadataPath, status: 404, body: SettingsCompositionTests.noOAuth)
         transport.answer(.put, "/_matrix/client/v3/devices/\(Self.oldDevice.rawValue)", status: 200, body: "{}")
         let sessions = try Self.deviceSessions(open)
-        let refused = await sessions.signOut([Self.oldDevice], responder: LateSheet())
+        let refused = await open.scene.settled { await sessions.signOut([Self.oldDevice], responder: LateSheet()) }
 
         // Act
         let left = try await open.scene.intentStates("account.deleteDevices", of: open.account.key)
-        let renamed = await sessions.rename(Self.oldDevice, to: "Old laptop")
+        let renamed = await open.scene.settled { await sessions.rename(Self.oldDevice, to: "Old laptop") }
         await open.close()
 
         // Assert
@@ -210,9 +217,10 @@ struct RestrictionSurfaceCompositionTests {
     /// operation stays parked for its journal to resume when the lock lifts.
     @Test func securityOperationRefusedForLockReportsRestriction() async throws {
         // Arrange
-        let clock = SceneClock()
-        let open = try await OpenWindow.launch(rooms: 1, time: clock.timeSource, syncJitter: .none) { scene, _ in
+        let clock = ManualTimeSource()
+        let open = try await OpenWindow.launch(rooms: 1, time: clock, syncJitter: .none) { scene, _ in
             scene.transport.answer(.get, AccountRestrictionCompositionTests.syncPath, status: 401, body: AccountRestrictionCompositionTests.lockedBody)
+            AccountRestrictionCompositionTests.refuseTheOwnersStartAsLocked(on: scene.transport)
         }
         await open.waitUntilOwned()
         open.scene.transport.answer(
@@ -227,7 +235,7 @@ struct RestrictionSurfaceCompositionTests {
             verify: { _ in .stoppedWaiting })
 
         // Act
-        let result = await gateway.perform(.bootstrapCrossSigning, consent: nil, responder: LateSheet())
+        let result = await open.scene.settled { await gateway.perform(.bootstrapCrossSigning, consent: nil, responder: LateSheet()) }
         let uploads = open.scene.transport.count(.post, "/_matrix/client/v3/keys/device_signing/upload")
         await open.close()
 
@@ -261,19 +269,17 @@ struct RestrictionSurfaceCompositionTests {
         #"{"errcode":"M_USER_LOCKED","error":"\#(reason)","soft_logout":true}"#
     }
 
-    /// The registry's lock of `account` once `accept` takes it, read now and at every `accountsChanged` the process's
-    /// signals carry (a lock's store and removal post one); the runner's no-progress watchdog bounds the wait.
-    static func storedLock(of account: AccountKey, in process: AppProcess, until accept: (StoredLock) -> Bool) async -> StoredLock? {
-        let signals = process.signals.incoming()
-        if let lock = try? await process.registry.lock(of: account), accept(lock) {
-            return lock
-        }
-        for await signal in signals where signal == .accountsChanged {
-            if let lock = try? await process.registry.lock(of: account), accept(lock) {
-                return lock
-            }
-        }
-        return nil
+    /// The registry's lock of `account` once `accept` takes it, read as `open`'s scene settles (a lock's store and
+    /// removal are the composition's own commits); the last lock read, with the issue recorded, when the scene comes to
+    /// rest first.
+    static func storedLock(of account: AccountKey, in open: OpenWindow, until accept: (StoredLock) -> Bool) async -> StoredLock? {
+        let registry = open.composition.process?.registry
+        var lock: StoredLock?
+        await open.scene.settle(untilAsync: {
+            lock = try? await registry?.lock(of: account)
+            return lock.map(accept) ?? false
+        })
+        return lock
     }
 }
 

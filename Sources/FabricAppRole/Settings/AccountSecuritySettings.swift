@@ -44,8 +44,8 @@ package final class AccountSecuritySettings {
     private let parts: AccountSecurityParts
     /// The account's one departure, so a Cancel reaches the run it started.
     private let departing: AccountDeparture
-    /// The background work (the departure's progress reader).
-    private let tasks = ModelTasks()
+    /// The background work (the departure's progress reader), counted in the census the backend was given.
+    private let tasks: ModelTasks
     /// What the account is offered, as last read.
     package private(set) var actions = AccountSecurityActions.unknown
     /// Whether a departure runs.
@@ -57,15 +57,17 @@ package final class AccountSecuritySettings {
         departureRuns ? .running(departing.progress) : .idle
     }
 
-    /// The backend over `parts`.
-    package init(parts: AccountSecurityParts) {
+    /// The backend over `parts`, its background work counted in `census` (the account's composition's when the composition
+    /// builds it, so the work counts in its activity however the form was first asked for).
+    package init(parts: AccountSecurityParts, census: ResourceCensus = .standalone()) {
+        tasks = ModelTasks(census: census)
         self.parts = parts
         departing = AccountDeparture(account: parts.account, runner: parts.operations, journal: parts.journal, session: parts.session)
     }
 
     /// The backend of one account: its owner's operations, which open a browser step's page through `opener`, the
     /// registry's session watch and the process's logout journal, the panes' authentication sheet `stages`, and `open`,
-    /// which opens the account page in the default browser.
+    /// which opens the account page in the default browser; its background work counts in `feed`'s census.
     package static func composed(
         owner: OwnerAccess, readers: ReaderPool, feed: ChangeFeed, sender: any RequestSender, account: AccountKey, access: AccountAccess, user: UserId,
         homeserver: HomeserverURL, registry: AccountRegistry, signals: any ProcessSignals, journal: any LogoutJournalEntry, identity: AccountIdentity,
@@ -78,7 +80,8 @@ package final class AccountSecuritySettings {
                 operations: OwnerOperations(
                     owner: owner, readers: readers, feed: feed, context: UIAContext(homeserver: homeserver, user: .user(user.rawValue)), opener: opener),
                 permissions: ServerAccountPermissions(stored: facts, sender: sender, scope: .account(account)), journal: journal,
-                session: RegistrySessionWatch(registry: registry, signals: signals), identity: identity, stages: stages, open: open))
+                session: RegistrySessionWatch(registry: registry, signals: signals), identity: identity, stages: stages, open: open),
+            census: feed.census)
     }
 
     /// Reads what the server allows again.
