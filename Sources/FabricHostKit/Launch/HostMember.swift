@@ -131,7 +131,7 @@ final class HostMember: Sendable {
         self.standing = standing
         let quit = Self.quitting(runtime: runtime, quitRequested: quitRequested, started: started)
         controller = HostController(
-            environment: environment, runtime: runtime, output: output, surface: surface, quit: quit, start: { started.notify() }, demand: demand,
+            environment: environment, runtime: runtime, access: access, output: output, surface: surface, quit: quit, start: { started.notify() }, demand: demand,
             standing: standing)
         controlLoop = ControlLoop(census: environment.runtime.resources)
         reporter = await HostReporter.open(coordinator: runtime.coordinator, board: environment.runtime.board, output: output)

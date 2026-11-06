@@ -56,6 +56,14 @@ enum HostProbe: Sendable {
     /// The agent host's serving plan, the one `ServingStanding` reported last (agent access 17.3, 2.3); answered by the
     /// controller, needing no account.
     case servingPlan
+    /// The access requests in `agent.sqlite` as the app lists them (agent access 17.3, 4.3); answered by the controller,
+    /// needing no account.
+    case agentRequests
+    /// The activity log in `agent.sqlite` (agent access 17.3, 11); answered by the controller, needing no account.
+    case agentActivity
+    /// The accounts agent work demands now, as `AccessDemand` published them to the host's standing (agent access 17.3,
+    /// 2.4); answered by the controller, needing no account.
+    case accessDemand
 
     /// The probe of a `probe` line's arguments: `{"probe": name, "room": id}`.
     init(arguments: JSONView) throws(ControlFailure) {
@@ -90,6 +98,9 @@ enum HostProbe: Sendable {
         case "arrivalJournal": self = .arrivalJournal
         case "parkedAgentWork": self = .parkedAgentWork
         case "servingPlan": self = .servingPlan
+        case "agentRequests": self = .agentRequests
+        case "agentActivity": self = .agentActivity
+        case "accessDemand": self = .accessDemand
         case "events":
             do {
                 self = .events(try arguments.decode([EventId].self, at: "events"))

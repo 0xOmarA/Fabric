@@ -96,6 +96,41 @@ extension HostProbes {
         }
     }
 
+    /// `agentRequests`: each request row, verified with its client, name, code and the accounts its MAC verifies on,
+    /// or damaged with its client only (4.3).
+    static func agentRequests(_ listing: [AccessRequestListing]) -> JSONValue {
+        [
+            "requests": .array(
+                listing.map { entry in
+                    switch entry {
+                    case .verified(let request):
+                        [
+                            "client": .string(request.identity.key.hex), "name": .string(request.identity.displayName), "code": .string(request.code.text),
+                            "accounts": .array(request.verifiedAccounts.map(\.rawValue).sorted().map { .string($0) }), "damaged": false,
+                        ]
+                    case .damaged(let client):
+                        ["client": .string(client.hex), "damaged": true]
+                    }
+                })
+        ]
+    }
+
+    /// `agentActivity`: every activity row, oldest first, with its time on the homeserver's clock (`null` when the
+    /// agent had no reading of it) and without its sealed detail.
+    static func agentActivity(_ rows: [StoredActivity]) -> JSONValue {
+        [
+            "rows": .array(
+                rows.map { row in
+                    [
+                        "seq": .number(JSONNumber(row.seq)), "at": row.at.map { .number(JSONNumber($0.milliseconds)) } ?? .null,
+                        "client": row.client.map { .string($0.hex) } ?? .null, "account": row.account.map { .string($0.rawValue) } ?? .null,
+                        "tool": row.tool.map { .string($0) } ?? .null, "outcome": row.outcome.map { .string($0.text) } ?? .null,
+                        "count": .number(JSONNumber(row.count)),
+                    ]
+                })
+        ]
+    }
+
     /// One journal row as JSON.
     private static func arrivalRow(_ row: ArrivalRecord) -> JSONValue {
         let source: JSONValue = row.source.map { .string(String(describing: $0)) } ?? .null

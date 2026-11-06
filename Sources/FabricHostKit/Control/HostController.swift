@@ -37,6 +37,7 @@ internal import Foundation
 /// | `logout` | `account` | the user confirms "Sign out": the account enters the logout journal |
 /// | `notificationSettings` | `account` and `deviceDelivery`, or `backgroundDelivery`, or `agentAccess` | "Notifications on this Mac" (owner), or background delivery or agent access (app) |
 /// | `setAccessDemand` | `accounts` | test-only: the accounts agent work demands, which an agent host serving on demand owns (agent access 2.4, 17.3) |
+/// | `approveAgentClient`, `denyAgentClient`, `setAgentClientScope`, `setAgentGrantOptions`, `revokeAgentClient`, `clearAgentActivity`, `setAgentAccess`, `deleteGrantAnchor`, `writeGrantAnchor` | see `HostController+AgentAccess` | Settings > Agents through `AccessGrantWriter` (app), and the anchor item as another process changes it (agent access 17.3) |
 /// | `presenterFailure` | `adds` | this host's notification center fails every later add (`unavailable`, `refused`) or none |
 /// | `identity` | `account`, `operation`, `password` | an identity operation of EI 1.28, answered when it ended (owner) |
 /// | `repair` | `account`, `room` | the user's "Repair room" (DC's `sync.repairRoom` command) |
@@ -51,6 +52,8 @@ struct HostController: Sendable {
     let environment: HostEnvironment
     /// The runtime.
     let runtime: ProcessRuntime
+    /// The process's accounts, whoever owns them: what the agent-access lines read grants and rooms through.
+    let access: ProcessAccess
     /// Where answers and events go.
     let output: HostOutput
     /// The role's main-actor parts: the response router and, in the app, the receipt gate.
@@ -149,7 +152,11 @@ struct HostController: Sendable {
         case "importKeys": return try await importKeys(arguments)
         case "logCanary": return try logCanary(arguments)
         case "setAccessDemand": return try setAccessDemand(arguments)
-        default: throw .unknownCommand(request.command)
+        default:
+            guard let answer = try await agentAccessLine(request.command, arguments) else {
+                throw .unknownCommand(request.command)
+            }
+            return answer
         }
     }
 

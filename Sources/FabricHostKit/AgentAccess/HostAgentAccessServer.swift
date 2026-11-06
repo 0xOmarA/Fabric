@@ -2,6 +2,7 @@ internal import FabricAccount
 internal import FabricAgentAccess
 internal import FabricCore
 internal import FabricJSON
+internal import FabricMCP
 internal import FabricNotify
 internal import FabricPlatform
 internal import FabricRuntime
@@ -49,15 +50,7 @@ enum HostAgentAccessServer {
         let parts: AgentAccessParts
         do {
             listener = try HostAccessListener(port: port)
-            let registry = try await AgentAccessRegistry.open(environment.paths, profile: environment.runtime.role.connectionProfile)
-            parts = AgentAccessParts(
-                catalog: catalog, listener: listener, accounts: access, accessRegistry: registry,
-                devicePreferences: environment.preferences, agentStore: environment.agentStore,
-                grantAnchor: KeychainGrantAnchor(backend: environment.keychain, item: environment.namespace.grantAnchorItem),
-                notices: PresenterAgentAccessNotices(presenter: environment.runtime.presenter, renderer: environment.runtime.renderer) { account in
-                    await AccountPrivacy.level(of: account, in: access)
-                }, demand: HostDemandSink(demand: demand), signals: environment.signals, clock: environment.time.source,
-                activity: environment.runtime.activity, build: environment.options.build, kinds: try AgentAccessKinds.table(), rates: rates)
+            parts = try await Self.parts(listener: listener, rates: rates, catalog: catalog, environment: environment, access: access, demand: demand)
         } catch {
             output.event("accessFailed", ["reason": .string(String(describing: error))])
             return .failed
@@ -71,6 +64,42 @@ enum HostAgentAccessServer {
             return .failed
         }
     }
+
+    /// The parts the host composes agent access from, over `listener`: the host's stores, signals, clocks and recording
+    /// presenter, the test Keychain's grant anchor and the host's demand. `compose` passes the loopback listener; a test
+    /// that drives connections in process passes its own, so it composes exactly what the host serves.
+    static func parts(
+        listener: any MCPListener, rates: RateLimitMode, catalog: [AccessCatalogEntry], environment: HostEnvironment, access: ProcessAccess,
+        demand: HostDemand
+    ) async throws(HostAccessPartsFailure) -> AgentAccessParts {
+        let registry: AgentAccessRegistry
+        do {
+            registry = try await AgentAccessRegistry.open(environment.paths, profile: environment.runtime.role.connectionProfile)
+        } catch {
+            throw .registry(error)
+        }
+        let kinds: RegisteredKinds
+        do {
+            kinds = try AgentAccessKinds.table()
+        } catch {
+            throw .kinds(error)
+        }
+        return AgentAccessParts(
+            catalog: catalog, listener: listener, accounts: access, accessRegistry: registry, devicePreferences: environment.preferences,
+            agentStore: environment.agentStore, grantAnchor: KeychainGrantAnchor(backend: environment.keychain, item: environment.namespace.grantAnchorItem),
+            notices: PresenterAgentAccessNotices(presenter: environment.runtime.presenter, renderer: environment.runtime.renderer) { account in
+                await AccountPrivacy.level(of: account, in: access)
+            }, demand: HostDemandSink(demand: demand), signals: environment.signals, clock: environment.time.source,
+            activity: environment.runtime.activity, build: environment.options.build, kinds: kinds, rates: rates)
+    }
+}
+
+/// Why the host's agent-access parts could not be had.
+enum HostAccessPartsFailure: Error, Sendable {
+    /// The registry's `agent_access` module could not be opened.
+    case registry(StoreFailure)
+    /// Agent access's command kinds failed their registration.
+    case kinds(KindRegistrationError)
 }
 
 /// What composing the host's server gave.
