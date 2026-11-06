@@ -7,46 +7,80 @@ package protocol SQLiteLiveCount: Sendable {
     func closed()
 }
 
+/// What a connection's statement cache reports (backbone 6.4, CR-W13-133): each SQL text it caches a statement for, and
+/// each it lets go when it closes. A pool's readers cache by text on their own, so which reader holds a statement for a
+/// text depends on which reader served the first read of it; the texts the pool's readers cache between them do not,
+/// which is what a growth check of a pooled store compares (FabricStore's `sqlite.statements.cached` and
+/// `sqlite.statementTexts`).
+package protocol SQLiteStatementCacheCount: Sendable {
+    /// The connection cached a statement for `sql`, which it held none for.
+    func cached(_ sql: String)
+    /// The connection finalised its cached statement for `sql`.
+    func released(_ sql: String)
+}
+
+/// Whether a connection's statement cache reports to a `SQLiteStatementCacheCount`.
+package enum SQLiteCacheCounting: Sendable {
+    /// It reports nowhere: its statements still count in `SQLiteCounting`'s `statements`.
+    case uncounted
+    /// It reports each text it caches and lets go to `count`.
+    case counted(any SQLiteStatementCacheCount)
+}
+
 /// Where a connection counts itself and its statements (backbone 6.4): a leak of one statement or one connection per
 /// operation shows as an exact delta in the composition's census instead of hiding in a footprint reading.
 ///
 /// ```swift
 /// let connection = try SQLiteConnection(
 ///     path: url.path, mode: .existingOnly, fileSystem: .processDefault,
-///     counting: .counted(connections: census.connections, statements: census.statements))
+///     counting: .counted(connections: census.connections, statements: census.statements, cache: .counted(texts)))
 /// ```
 package enum SQLiteCounting: Sendable {
     /// Nowhere: a connection outside every census (FabricSQLite's own tests, tools).
     case uncounted
-    /// Open connections in `connections` (from a successful open to `close()` or deinit), and statements prepared and
-    /// not yet finalised, cached or not, in `statements`.
-    case counted(connections: any SQLiteLiveCount, statements: any SQLiteLiveCount)
+    /// Open connections in `connections` (from a successful open to `close()` or deinit), statements prepared and
+    /// not yet finalised, cached or not, in `statements`, and the texts its statement cache holds in `cache`.
+    case counted(connections: any SQLiteLiveCount, statements: any SQLiteLiveCount, cache: SQLiteCacheCounting = .uncounted)
 
     /// A connection opened.
     func connectionOpened() {
-        if case .counted(let connections, _) = self {
+        if case .counted(let connections, _, _) = self {
             connections.opened()
         }
     }
 
     /// A connection closed.
     func connectionClosed() {
-        if case .counted(let connections, _) = self {
+        if case .counted(let connections, _, _) = self {
             connections.closed()
         }
     }
 
     /// A statement was prepared.
     func statementPrepared() {
-        if case .counted(_, let statements) = self {
+        if case .counted(_, let statements, _) = self {
             statements.opened()
         }
     }
 
     /// A statement was finalised.
     func statementFinalized() {
-        if case .counted(_, let statements) = self {
+        if case .counted(_, let statements, _) = self {
             statements.closed()
+        }
+    }
+
+    /// The connection's cache took a statement for `sql`.
+    func statementCached(_ sql: String) {
+        if case .counted(_, _, .counted(let cache)) = self {
+            cache.cached(sql)
+        }
+    }
+
+    /// The connection's cache let its statement for `sql` go.
+    func cachedStatementReleased(_ sql: String) {
+        if case .counted(_, _, .counted(let cache)) = self {
+            cache.released(sql)
         }
     }
 }

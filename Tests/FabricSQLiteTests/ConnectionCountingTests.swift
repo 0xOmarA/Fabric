@@ -69,6 +69,52 @@ struct ConnectionCountingTests {
     }
 }
 
+/// A connection's statement cache reports (CR-W13-133).
+@Suite(.scratchDirectory)
+struct StatementCacheCountingTests {
+    /// A connection whose cache reports to a probe prepares one text twice and another once, and an uncached
+    /// statement: the cache reports each of the two texts once, when it first caches it, the uncached statement never,
+    /// and its close releases both texts, each once.
+    @Test func aCacheReportsEachTextItCachesOnceAndReleasesItAtClose() throws {
+        // Arrange
+        let cache = CacheProbe()
+        let connection = try SQLiteConnection(
+            path: try TestScratch.newFolder(named: "cache").appending(path: "probe.sqlite").path(percentEncoded: false), mode: .createIfMissing,
+            fileSystem: .processDefault, counting: .counted(connections: CountingProbe(), statements: CountingProbe(), cache: .counted(cache)))
+        _ = try connection.prepared("SELECT 1").step()
+        _ = try connection.prepared("SELECT 1").step()
+        _ = try connection.prepared("SELECT 2").step()
+        _ = try connection.prepareUncached("SELECT 3").step()
+        let open = cache.events
+
+        // Act
+        connection.close()
+
+        // Assert
+        #expect(open == ["cached SELECT 1", "cached SELECT 2"])
+        #expect(cache.events.dropFirst(2).sorted() == ["released SELECT 1", "released SELECT 2"])
+    }
+}
+
+/// A statement cache's reports in order, standing in for FabricStore's census of cached texts.
+private final class CacheProbe: SQLiteStatementCacheCount {
+    /// The reports so far.
+    private let log = Mutex([String]())
+
+    /// The reports so far, as `cached <sql>` and `released <sql>`.
+    var events: [String] { log.withLock { $0 } }
+
+    /// Records a cached text.
+    func cached(_ sql: String) {
+        log.withLock { $0.append("cached \(sql)") }
+    }
+
+    /// Records a released text.
+    func released(_ sql: String) {
+        log.withLock { $0.append("released \(sql)") }
+    }
+}
+
 /// The counts read while a connection was alive.
 private struct AliveCounts: Equatable {
     /// Open connections.

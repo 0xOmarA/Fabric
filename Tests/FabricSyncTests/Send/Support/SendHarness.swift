@@ -76,6 +76,7 @@ struct SendHarness {
             switch binding {
             case .unbound: []
             case .bound: [BindingFixtureModule.self]
+            case .gatePending: [GatedBindingFixtureModule.self]
             }
         let modules = try SchemaModuleSet.accountStore(AccountSchema.dataCoreModules + [E2EEModule.self] + bindingModules)
         let schema = try SchemaFixture(rootURL: try TestScratch.newFolder(named: "send"), modules: modules, creation: .useExisting)
@@ -143,9 +144,16 @@ struct SendHarness {
             schema: schema, writer: writer, readers: readers, feed: feed, kinds: kinds, server: server, submitter: submitter,
             importer: CommandImporter(inbox: inbox, writer: writer, handlers: handlers, time: time.timeSource), inbox: inbox, submissions: OutgoingSubmissions(),
             staging: staging, time: time, history: history, context: context)
-        if case .bound = binding {
+        switch binding {
+        case .unbound:
+            break
+        case .bound:
             try await harness.write { txn throws(StoreFailure) in
                 try txn.execute(BindingFixtureStatement.insert, try txn.intern(me), effect: .bookkeeping)
+            }
+        case .gatePending:
+            try await harness.write { txn throws(StoreFailure) in
+                try txn.execute(GatedBindingFixtureStatement.insert, try txn.intern(me), effect: .bookkeeping)
             }
         }
         try await harness.join(room)
