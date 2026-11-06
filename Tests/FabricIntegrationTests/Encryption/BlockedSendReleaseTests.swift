@@ -43,12 +43,12 @@ struct BlockedSendReleaseTests {
         board.set(Self.other, joined: [Self.alice, Self.bob])
         var kinds = IntentKindRegistry()
         try kinds.register(GatedSendKind())
-        let context = EncryptionContext(device: own, facts: board, policy: FixedSharingPolicy(.crossSignedOrIdentityless), homeserverClock: ObservedHomeserverClock(continuous: TestClock()), time: .system)
+        let context = EncryptionContext(device: own, facts: board, policy: FixedSharingPolicy(.crossSignedOrIdentityless), homeserverClock: ObservedHomeserverClock(continuous: TestClock()), time: ManualTimeSource().timeSource)
         var handlers = CommandHandlerRegistry()
         try handlers.register(PinCommandHandler(release: BlockedSendRelease(context: context, kinds: kinds)))
         let inbox = try await InboxWriter.open(store.location.paths, profile: ConnectionProfile(.app), sealing: TestSealingKey(), modules: .inbox)
         let submitter = InboxCommandSubmitter(inbox: inbox, account: account, role: .app, signals: SendQuietSignals(), localImports: ImportTrigger())
-        let importer = CommandImporter(inbox: inbox, writer: store.writer, handlers: handlers, time: .system)
+        let importer = CommandImporter(inbox: inbox, writer: store.writer, handlers: handlers, time: ManualTimeSource().timeSource)
         let first = [try TestIdentity(user: Self.bob), try TestIdentity(user: Self.carol)]
         let second = [try TestIdentity(user: Self.bob), try TestIdentity(user: Self.carol)]
         try await KeysResponse.apply(try KeysResponse.result(devices: [:], identities: first, own: Self.alice), to: [Self.bob, Self.carol], in: store)
@@ -88,7 +88,7 @@ struct BlockedSendReleaseTests {
         var kinds = IntentKindRegistry()
         try kinds.register(GatedSendKind())
         let release = BlockedSendRelease(
-            context: EncryptionContext(device: own, facts: RoomRecipientsBoard(), policy: FixedSharingPolicy(.crossSignedOrIdentityless), homeserverClock: ObservedHomeserverClock(continuous: TestClock()), time: .system),
+            context: EncryptionContext(device: own, facts: RoomRecipientsBoard(), policy: FixedSharingPolicy(.crossSignedOrIdentityless), homeserverClock: ObservedHomeserverClock(continuous: TestClock()), time: ManualTimeSource().timeSource),
             kinds: kinds)
         let identities = [try TestIdentity(user: Self.carol), try TestIdentity(user: Self.carol)]
         for identity in identities {

@@ -4,11 +4,17 @@ import FabricE2EE
 import FabricJSON
 import FabricNet
 import FabricTestHarness
+import FabricTestTime
 import Foundation
 
 /// A tenant of the test process's shared tuwunel (`ScenarioServer`) with the scenario's proxy listener in front of
 /// it, and one Fabric device of alice with the encryption service, DC's room state and the E2EE core; alice's requests
 /// go through the listener and a `GatedSender`, peers (nio, other users' raw requests) talk to tuwunel directly.
+///
+/// Every deadline, backoff and bounded wait of Fabric's runs on the scenario's manual clocks (`time`): the coordinator,
+/// the intent engine, the share waits and the homeserver clock. The listener's delays and long polls run on its
+/// virtual clock (docs/TESTING.md 2, Servers). Nothing moves either but the test, so a retry, a bound or a proxy
+/// delay happens exactly when the test advances to it, however fast the machine runs.
 struct EncryptionScenario: Sendable {
     /// The server.
     let server: ScenarioServer
@@ -16,10 +22,14 @@ struct EncryptionScenario: Sendable {
     let proxy: FaultProxy
     /// Fabric's user.
     let alice: TestAccount
+    /// The coordinator every Fabric request goes through, whose exchanges on the wire `settle()` compares with the proxy.
+    let coordinator: RequestCoordinator
     /// The sender of every Fabric request.
     let sender: GatedSender
     /// Fabric's device.
     let device: EncryptionDevice
+    /// The clocks of every Fabric component of the scenario.
+    var time: ManualTimeSource { device.time }
 
     /// Runs `body` against a tenant of the shared server, a proxy listener, a coordinator and a device, and tears
     /// everything down; the device's keys are published before `body` or left to the engine `body` runs, as `keys`
@@ -28,22 +38,42 @@ struct EncryptionScenario: Sendable {
         policy: any SharingPolicySource = FixedSharingPolicy(.crossSignedOrIdentityless), keys: KeyPublication = .beforeTest,
         _ body: @Sendable (EncryptionScenario) async throws -> Result
     ) async throws -> Result {
-        try await ScenarioServer.with(.standard) { server, proxy in
+        try await ScenarioServer.with(.standard, proxyClock: .virtual) { server, proxy in
             let alice = try await server.registerUser(prefix: "alice")
             let account = try AccountKey("0123456789abcdef0123456789abcdef")
             let homeserver = try HomeserverURL(validating: proxy.url.absoluteString)
+            let time = ManualTimeSource()
             let coordinator = RequestCoordinator(
                 configuration: CoordinatorConfiguration(
                     accounts: SingleAccount(account: account, homeserver: homeserver),
                     credentials: StaticToken(token: AccessToken(alice.accessToken)),
-                    transport: URLSessionTransport(appVersion: "test"), time: .system, spill: .memoryOnly))
+                    transport: URLSessionTransport(appVersion: "test"), time: time.timeSource, spill: .memoryOnly))
             let sender = GatedSender(upstream: coordinator)
             let device = try await EncryptionDevice.create(
-                user: alice.userID, device: alice.deviceID, account: account, sender: sender, policy: policy)
+                user: alice.userID, device: alice.deviceID, account: account, sender: sender, policy: policy, time: time)
             if case .beforeTest = keys {
                 try await device.settle()
             }
-            return try await body(EncryptionScenario(server: server, proxy: proxy, alice: alice, sender: sender, device: device))
+            return try await body(
+                EncryptionScenario(server: server, proxy: proxy, alice: alice, coordinator: coordinator, sender: sender, device: device))
+        }
+    }
+
+    /// Returns once Fabric and its server are still together (docs/TESTING.md 2, Processes): every task on the
+    /// scenario's clocks has reached a wait or finished, and the exchanges the coordinator has on the wire are exactly
+    /// the requests the proxy holds parked (a hold, a black hole) for a client still connected, with the proxy's reading
+    /// unchanged across the round. A request on its way to the proxy counts at the coordinator only, an answer on its
+    /// way back counts there still; either ends without any clock moving, so the next round reads both sides again.
+    /// Nothing then happens until the test acts or advances `time`.
+    func settle() async throws {
+        while true {
+            let before = try await proxy.awaitParked(.everyOpenRequest)
+            await time.settle()
+            let exchanges = coordinator.exchangesInFlight
+            let after = try await proxy.pending()
+            if after == before, after.parked == after.inFlight, exchanges == after.inFlight - after.abandoned {
+                return
+            }
         }
     }
 
