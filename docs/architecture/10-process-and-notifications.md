@@ -414,7 +414,11 @@ package enum DormantReason: Sendable, Equatable {
   `agentStatusChanged`, the agent reads `BackgroundDeliveryPreference`,
   `AgentAccessPreference`, the account set and the registration stamp from
   `registry.sqlite` and hands them to FabricRuntime's `ServingStanding`
-  (agent access 2.3, CR-W12-59), which the agent host runs too. With the stamp
+  (agent access 2.3, CR-W12-59), which the agent host runs too. The role
+  subscribes both signals, from this process and from the platform
+  (`StandingSignals`), right after composition, before `AgentTasks.run` starts
+  the lifecycle, so a change committed after the lifecycle's first read is
+  still heard (backbone 2.5, CR-W13-146 item 4). With the stamp
   naming this bundle and agent access on, an agent that background delivery
   does not want serves instead of going dormant: `serving(.noAccounts)` with no
   initialised account, and `serving(.onDemand)` with delivery off, when an
@@ -476,9 +480,11 @@ package enum DormantReason: Sendable, Equatable {
   `wipingLocal`; it has no API that creates a sealing key (creation is
   `SealingKeyCreator`, constructible only by `LoginFlows` in the UI role, EI 1.6).
   It loads accounts whose `store_meta.lifecycle` is `initialized` (backbone 2.6)
-  and reacts to `accountsChanged`, which its process runtime subscribes to
-  before it first reads the registry, so an account signed in while the agent
-  starts is acquired at once (backbone 2.5, CR-W13-146).
+  and reacts to `accountsChanged`. The lifecycle's standing signals are
+  subscribed before the lifecycle first reads the standing, and each episode's
+  process runtime subscribes its own before it first reads the registry, so an
+  account signed in while the agent starts is acquired at once, whether the
+  agent was running or serving with no account (backbone 2.5, CR-W13-146).
 - EI wakeups in the agent: besides the long poll and the safety pass, an owned
   account's lease-scoped `ProactiveRefreshTimer` sleeps once on
   `ContinuousClock` until the token's due instant and re-evaluates at wake and
