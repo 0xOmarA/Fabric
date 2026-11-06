@@ -29,17 +29,19 @@ struct HostAgentAccessAnswerTests {
     /// The server's challenge: the password stage, session `S1`.
     private static let challenge = ServerResponse.json(status: 401, ["flows": [["stages": ["m.login.password"]]], "params": [:], "session": "S1"])
 
-    /// Review on "New abilities to review" (4.2): a grant approved when its scope offered fewer classes consents to every
-    /// class its scope admits now, and nothing else of it changes.
+    /// Review on "New abilities to review" (4.2): a Read and send grant approved when its scope offered only reading and
+    /// conversing consents, once reviewed, to every class Read and send admits now, which is every action class of 4.2's
+    /// table (three of them with a Fabric-side step), and nothing else of it changes.
     @Test func reviewExtendsConsentedClassesToEveryClassTheScopeAdmits() async throws {
         // Arrange
         let world = try await CompositionWorld.start(named: "answers-review")
         let serving = try await world.serve()
-        _ = try await world.approvedConnection(on: serving, scope: "read")
+        _ = try await world.approvedConnection(on: serving, scope: "readAndSend")
         let record = try await world.controller.clientRecord(named: CompositionWorld.client)
         var grants = try await world.controller.currentGrants(of: record.identity.key)
         let approved = try #require(grants[world.account])
-        grants[world.account] = GrantBody(scope: approved.scope, options: approved.options, consentedClasses: [.read], grantedAt: approved.grantedAt)
+        grants[world.account] = GrantBody(
+            scope: approved.scope, options: approved.options, consentedClasses: [.read, .converse], grantedAt: approved.grantedAt)
         try await world.controller.write(grants, of: record, line: "an older release's approval")
         let before = try await world.controller.currentGrants(of: record.identity.key)[world.account]
 
@@ -50,9 +52,9 @@ struct HostAgentAccessAnswerTests {
 
         // Assert
         #expect(reviewed[member: "ok"] == true)
-        #expect(before?.consentedClasses == [.read])
-        #expect(after?.consentedClasses == HostController.admitted(by: .read))
-        #expect(after?.scope == approved.scope)
+        #expect(before?.consentedClasses == [.read, .converse])
+        #expect(after?.consentedClasses == Set(ActionClass.allCases))
+        #expect(after?.scope == .readAndSend)
         #expect(after?.options == approved.options)
     }
 
