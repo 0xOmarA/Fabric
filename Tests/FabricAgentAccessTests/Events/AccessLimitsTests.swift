@@ -6,6 +6,8 @@ import FabricRuntime
 import FabricSync
 import FabricTestScratchTesting
 import FabricTestTime
+import Foundation
+import Synchronization
 import Testing
 
 /// AA-T12 (agent access 12.2): every bound is a constant in `AccessLimits` with the documented value, the same value its
@@ -192,6 +194,143 @@ struct AccessLimitsTests {
 
         // Assert
         #expect(remembered == RememberedCounts(clients: AccessLimits.unapprovedClients, connections: AccessLimits.unapprovedBuckets))
+    }
+}
+
+extension AccessLimitsTests {
+    /// The second approved client.
+    private static let otherClient = ClientKey(sha256Digest: Array(repeating: 9, count: 32))
+
+    /// Standings: `approved` and `other` approved, `stranger0` to `stranger5` not approved, `denied` denied; any other
+    /// name is unidentifiable.
+    private static func standings() throws -> FixedGrants {
+        let other = AccessGrant(
+            client: otherClient, account: AccessWorld.aliceKey, user: AccessWorld.alice, scope: .read, consentedClasses: [], generation: 1)
+        var standings: [String: ClientStanding] = [
+            "approved": AccessWorld.approved([AccessWorld.grant(AccessWorld.alice, key: AccessWorld.aliceKey, scope: .read)]),
+            "other": .approved(try #require(ApprovedClient(key: otherClient, grants: [other]))),
+            "denied": .denied(ClientKey(sha256Digest: Array(repeating: 40, count: 32))),
+        ]
+        for index in 0..<6 {
+            standings["stranger\(index)"] = .notApproved(ClientKey(sha256Digest: Array(repeating: UInt8(20 + index), count: 32)))
+        }
+        return FixedGrants(standings: standings)
+    }
+
+    /// What an admission answered, as text a test compares.
+    private static func text(_ admission: ConnectionAdmission) -> String {
+        switch admission {
+        case .serve: "serve"
+        case .close(let reason): "close \(reason)"
+        }
+    }
+
+    /// AA-T12 for the connection bounds `ConnectionBounds` counts (12.2: 8 per client, 4 not approved in total): a
+    /// client's ninth connection and the fifth unapproved one are closed with `tooManyConnections`, while another
+    /// approved client is still served; a closed connection gives its slot back, and nothing is held once all ended.
+    @Test func connectionsPastTheirBoundsAreClosed() async throws {
+        // Arrange
+        let bounds = ConnectionBounds(grants: try Self.standings())
+        var connection = 0
+        let peer = { (name: String) -> PeerContext in
+            connection += 1
+            return AccessWorld.peer(name, connection: connection)
+        }
+        var served: [PeerContext] = []
+
+        // Act
+        var firstEight: [String] = []
+        for _ in 0..<8 {
+            let next = peer("approved")
+            firstEight.append(Self.text(await bounds.admit(next)))
+            served.append(next)
+        }
+        let ninthOfClient = Self.text(await bounds.admit(peer("approved")))
+        var unapprovedFour: [String] = []
+        for name in ["stranger0", "stranger1", "denied", "unknown"] {
+            let next = peer(name)
+            unapprovedFour.append(Self.text(await bounds.admit(next)))
+            served.append(next)
+        }
+        let fifthUnapproved = Self.text(await bounds.admit(peer("stranger2")))
+        let otherApproved = peer("other")
+        let otherServed = Self.text(await bounds.admit(otherApproved))
+        served.append(otherApproved)
+        await bounds.release(served[9])
+        let afterOneClosed = Self.text(await bounds.admit(peer("stranger3")))
+        let atTheBounds = await bounds.counted
+        for context in served {
+            await bounds.release(context)
+        }
+        await bounds.release(AccessWorld.peer("stranger4", connection: 999))
+        let leftOver = await bounds.counted
+
+        // Assert
+        #expect(firstEight == Array(repeating: "serve", count: AccessLimits.connectionsPerClient))
+        #expect(ninthOfClient == "close tooManyConnections")
+        #expect(unapprovedFour == Array(repeating: "serve", count: AccessLimits.unapprovedConnections))
+        #expect(fifthUnapproved == "close tooManyConnections")
+        #expect(otherServed == "serve")
+        #expect(afterOneClosed == "serve")
+        #expect(atTheBounds == ConnectionCounts(served: 13, unapproved: 4, clients: 5))
+        #expect(leftOver == ConnectionCounts(served: 1, unapproved: 1, clients: 1))
+    }
+
+    /// The transport gives a served connection's slot back once it ended, and never one it refused: a connection
+    /// server whose admission serves releases its peer once after the peer went away; one whose admission closes it
+    /// releases nothing.
+    @Test func endedConnectionReleasesItsSlotOnce() async throws {
+        // Arrange
+        let released = Mutex<[Int]>([])
+        let release: @Sendable (PeerContext) async -> Void = { peer in released.withLock { $0.append(peer.connection) } }
+        let handler = AccessWorld.server(try Self.catalog(), standing: AccessWorld.aliceAndBob, facts: FixedFacts(accounts: [:], rooms: [:]))
+        let servedConnection = HelloThenGone()
+        let refusedConnection = HelloThenGone()
+
+        // Act
+        await ConnectionServer(connection: servedConnection, handler: handler, limits: .standard, number: 7, admit: { _ in .serve }, release: release).run()
+        await ConnectionServer(
+            connection: refusedConnection, handler: handler, limits: .standard, number: 8, admit: { _ in .overConnectionBound }, release: release
+        ).run()
+
+        // Assert
+        #expect(released.withLock { $0 } == [7])
+        #expect(refusedConnection.closedWith == [.tooManyConnections])
+        #expect(servedConnection.closedWith == [])
+    }
+}
+
+/// A connection whose bridge sends its hello and goes away, recording how the server closed it.
+private final class HelloThenGone: MCPConnection {
+    /// The hello, then the end.
+    let frames: AsyncStream<BridgeFrame>
+    /// The reasons the server closed it with.
+    private let closes = Mutex<[CloseReason]>([])
+
+    /// A connection that has already sent its hello and finished.
+    init() {
+        let (frames, input) = AsyncStream.makeStream(of: BridgeFrame.self)
+        input.yield(.hello(BridgeHello(mode: .standard, parent: 1234, relay: RelayIdentity.random(), resumed: false)))
+        input.finish()
+        self.frames = frames
+    }
+
+    /// The approved test client.
+    func peer(for hello: BridgeHello) async -> PeerMeasurement {
+        PeerMeasurement(principal: TestPrincipal(name: "approved"))
+    }
+
+    /// Nothing reads what the server sends.
+    func send(_ frame: AgentFrame) async throws(ConnectionClosed) {}
+
+    /// Records the reason.
+    func close(_ reason: CloseReason) async {
+        closes.withLock { $0.append(reason) }
+    }
+
+    /// The reasons, in order.
+    var closedWith: [CloseReason] {
+        closes.withLock { $0 }
     }
 }
 
