@@ -15,10 +15,13 @@ internal import Synchronization
 /// coordinator's observer as a real exchange reports it, on the thread that answered (the test's, a route's, the
 /// server clock's timer): the head, the body bytes, one completion; a paced answer (`MemoryHomeserver.pace`) reports
 /// its head and each chunk as the server clock brings them, so the coordinator's byte-aware deadlines see a slow but
-/// flowing body as they see one on a real connection. A 2xx body of a download goes to the file its plan
-/// names, from its first byte; every other body stays in memory, so spill thresholds are FabricNet's own tests'
-/// subject. Cancelling the handle withdraws a parked request. A host with no server fails as a name that does not
-/// resolve.
+/// flowing body as they see one on a real connection. Built with `.direct` collection, a 2xx body of a download goes
+/// to the file its plan names, from its first byte, and every other body stays in memory. Built with `.urlLoading`,
+/// every answer goes through FabricNet's own response collection (`AnswerCollection`), in deliveries of at most 64 KiB,
+/// so a `/sync` body above the spill threshold spills to its account's file and the census meters of the composition
+/// the transport serves move as they move for URL loading (CR-W13-133); the head and bytes a paced answer already
+/// reported are not reported twice. `HostRig` builds each member's transport so. Cancelling the handle withdraws a
+/// parked request. A host with no server fails as a name that does not resolve.
 ///
 /// ```swift
 /// let server = MemoryHomeserver(time: serverTime)
@@ -29,10 +32,13 @@ internal import Synchronization
 package final class MemoryTransport: HTTPTransport {
     /// The servers by host name.
     private let servers: [String: MemoryHomeserver]
+    /// How answers reach the observer.
+    private let collection: MemoryCollection
 
-    /// A wire to `servers`, keyed by the host of the URLs that reach each.
-    package init(servers: [String: MemoryHomeserver]) {
+    /// A wire to `servers`, keyed by the host of the URLs that reach each, reporting answers as `collection` says.
+    package init(servers: [String: MemoryHomeserver], collection: MemoryCollection = .direct) {
         self.servers = servers
+        self.collection = collection
     }
 
     /// Hands the request to its host's server and reports the reply to `observer`; the handle withdraws it.
@@ -43,6 +49,8 @@ package final class MemoryTransport: HTTPTransport {
         }
         let ticket = server.issueTicket()
         let destination = request.destination
+        let collection = collection
+        let url = request.url
         let streamed = StreamedParts()
         server.receive(
             Self.serverRequest(request), ticket: ticket,
@@ -57,6 +65,12 @@ package final class MemoryTransport: HTTPTransport {
                 }
             },
             reply: { reply in
+                if case .answered(let response) = reply, case .urlLoading(let loading) = collection {
+                    loading.report(
+                        status: response.status, headers: response.headers, body: response.body, url: url, destination: destination,
+                        to: UnstreamedRemainder(observer: observer, streamed: streamed.reading))
+                    return
+                }
                 Self.report(reply, destination: destination, streamed: streamed, to: observer)
             })
         return MemoryExchangeHandle(withdraw: { server.withdraw(ticket) })
@@ -158,6 +172,56 @@ private struct StreamedReading: Sendable {
     var bytes: Int
 }
 
+/// The observer of a collected answer (`MemoryCollection.urlLoading`) that passes on only what a paced answer did not
+/// already report as it flowed: the head once, and the body bytes past those `streamed` counted, so the coordinator
+/// sees each part of the answer exactly once.
+private final class UnstreamedRemainder: TransportObserver {
+    /// The exchange's own observer.
+    private let observer: any TransportObserver
+    /// Whether the head is still to be passed on, and how many collected bytes are still to be skipped.
+    private let pending: Mutex<StreamedReading>
+
+    /// A filter in front of `observer` for an answer of which `streamed` was already reported.
+    init(observer: any TransportObserver, streamed: StreamedReading) {
+        self.observer = observer
+        pending = Mutex(streamed)
+    }
+
+    /// Passes the head on unless the paced answer reported it.
+    func transportReceivedHead() {
+        let reported = pending.withLock { reading in
+            let reported = reading.head
+            reading.head = true
+            return reported
+        }
+        if !reported {
+            observer.transportReceivedHead()
+        }
+    }
+
+    /// Passes on the bytes of this delivery that the paced answer did not report.
+    func transportReceived(byteCount: Int) {
+        let fresh = pending.withLock { reading in
+            let skipped = min(reading.bytes, byteCount)
+            reading.bytes = reading.bytes &- skipped
+            return byteCount &- skipped
+        }
+        if fresh > 0 {
+            observer.transportReceived(byteCount: fresh)
+        }
+    }
+
+    /// Passes the upload progress on.
+    func transportSent(totalBytes: Int64) {
+        observer.transportSent(totalBytes: totalBytes)
+    }
+
+    /// Passes the completion on.
+    func transportFinished(_ completion: TransportCompletion) {
+        observer.transportFinished(completion)
+    }
+}
+
 /// Withdraws one exchange's request from its server; harmless once the request was answered.
 private struct MemoryExchangeHandle: TransportHandle {
     /// Withdraws the request.
@@ -167,4 +231,13 @@ private struct MemoryExchangeHandle: TransportHandle {
     func cancel() {
         withdraw()
     }
+}
+
+/// How a `MemoryTransport` reports an answer to its observer.
+package enum MemoryCollection: Sendable {
+    /// Whole, from memory: the head, one delivery of the body and the completion; a 2xx download body is written to its
+    /// plan's file at once.
+    case direct
+    /// As URL loading collects it (`AnswerCollection`): bodies spill above the threshold and the census meters move.
+    case urlLoading(AnswerCollection)
 }

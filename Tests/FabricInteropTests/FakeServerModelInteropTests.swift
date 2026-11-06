@@ -1,3 +1,4 @@
+import CryptoKit
 import FabricAPI
 import FabricCore
 import FabricJSON
@@ -330,6 +331,30 @@ struct FakeServerModelInteropTests {
             "claim: signed_curve25519:K2, 0 left, unused fallback signed_curve25519",
             "claim: signed_curve25519:F1 fallback, 0 left, unused fallback none",
             "claim: signed_curve25519:F1 fallback, 0 left, unused fallback none", "unknown device: nothing",
+        ]
+        #expect(model == expected)
+        #expect(real == expected)
+    }
+
+    /// Cross-signing: a user's first upload of master, self-signing and user-signing keys needs no user-interactive
+    /// authentication and is a device-list change of the user; a query answers the master and self-signing keys as
+    /// uploaded to anyone, the user-signing key to the user only; the same keys again need none either, another master
+    /// key asks for the password stage; a self-signing signature of a device is answered with no failures, is a
+    /// device-list change, and the device's keys then carry it.
+    @Test func crossSigningKeysArePublishedOnceAndSignaturesReachTheDeviceKeys() async throws {
+        // Arrange
+        let tuwunel = try await TuwunelRuleServer.make(guests: false)
+
+        // Act
+        let model = try await Self.crossSigningFacts(on: ModelRuleServer())
+        let real = try await Self.crossSigningFacts(on: tuwunel)
+
+        // Assert
+        let expected = [
+            "first upload: 200", "upload changes bob's device list: true",
+            "alice's query: master true, self-signing true, user-signing absent", "bob's query: master true, self-signing true, user-signing true",
+            "same keys again: 200", "another master: 401 m.login.password session true", "signature upload: 200, failures none",
+            "signature changes bob's device list: true", "device keys carry: self-signing true, own true",
         ]
         #expect(model == expected)
         #expect(real == expected)
@@ -1046,6 +1071,97 @@ struct FakeServerModelInteropTests {
         let nothing = none.json.field("one_time_keys")?.field(bob.userId)?.field("NODEVICE") == nil
         facts.append("unknown device: \(nothing ? "nothing" : "a key")")
         return facts
+    }
+
+    /// Bob uploads signed device keys and his cross-signing keys, Alice and Bob query them, Bob uploads keys again
+    /// (the same, then another master) and signs his device with the self-signing key; each step's answer is a fact.
+    static func crossSigningFacts(on server: some RuleServer) async throws -> [String] {
+        let alice = try await server.user("alice")
+        let bob = try await server.user("bob")
+        let device = Curve25519.Signing.PrivateKey()
+        let master = Curve25519.Signing.PrivateKey()
+        let selfSigning = Curve25519.Signing.PrivateKey()
+        let userSigning = Curve25519.Signing.PrivateKey()
+        let otherMaster = Curve25519.Signing.PrivateKey()
+        let unsignedDevice: JSONValue = [
+            "algorithms": ["m.olm.v1.curve25519-aes-sha2", "m.megolm.v1.aes-sha2"], "device_id": .string(bob.deviceId),
+            "keys": .object(
+                JSONObject(members: [
+                    .init(key: JSONKey("curve25519:\(bob.deviceId)"), value: "curve"),
+                    .init(key: JSONKey("ed25519:\(bob.deviceId)"), value: .string(Self.publicKey(device))),
+                ])),
+            "user_id": .string(bob.userId),
+        ]
+        let deviceKeys = try Self.signed(unsignedDevice, by: device, keyId: bob.deviceId, user: bob.userId)
+        let masterKey = try Self.crossSigningKey(master, usage: "master", user: bob.userId, signer: nil)
+        let selfSigningKey = try Self.crossSigningKey(selfSigning, usage: "self_signing", user: bob.userId, signer: master)
+        let userSigningKey = try Self.crossSigningKey(userSigning, usage: "user_signing", user: bob.userId, signer: master)
+        _ = try await server.call(.post, "keys/upload", body: ["device_keys": deviceKeys], as: bob)
+        let before = try await server.sync(bob, since: nil).json.field("next_batch")?.textValue
+        let upload: JSONValue = ["master_key": masterKey, "self_signing_key": selfSigningKey, "user_signing_key": userSigningKey]
+        let first = try await server.call(.post, "keys/device_signing/upload", body: upload, as: bob)
+        var facts = ["first upload: \(first.outcome)"]
+        let changed = try await server.sync(bob, since: before).json.field("device_lists")?.field("changed")?.arrayElements ?? []
+        facts.append("upload changes bob's device list: \(changed.contains(.string(bob.userId)))")
+        let query: JSONValue = ["device_keys": .object(JSONObject(members: [.init(key: JSONKey(bob.userId), value: [])]))]
+        for (name, caller) in [("alice", alice), ("bob", bob)] {
+            let answer = try await server.call(.post, "keys/query", body: query, as: caller).json
+            let masterAnswered = answer.field("master_keys")?.field(bob.userId)
+            let selfAnswered = answer.field("self_signing_keys")?.field(bob.userId)
+            let userAnswered = answer.field("user_signing_keys")?.field(bob.userId)
+            facts.append(
+                "\(name)'s query: master \(Self.canonical(masterAnswered) == Self.canonical(masterKey)), "
+                    + "self-signing \(Self.canonical(selfAnswered) == Self.canonical(selfSigningKey)), "
+                    + "user-signing \(userAnswered == nil ? "absent" : String(Self.canonical(userAnswered) == Self.canonical(userSigningKey)))")
+        }
+        let again = try await server.call(.post, "keys/device_signing/upload", body: upload, as: bob)
+        facts.append("same keys again: \(again.outcome)")
+        let replacement: JSONValue = ["master_key": try Self.crossSigningKey(otherMaster, usage: "master", user: bob.userId, signer: nil)]
+        let replaced = try await server.call(.post, "keys/device_signing/upload", body: replacement, as: bob)
+        facts.append("another master: \(replaced.outcome) \(Self.stages(replaced)) session \(replaced.json.field("session")?.textValue != nil)")
+        let beforeSignature = try await server.sync(bob, since: nil).json.field("next_batch")?.textValue
+        let signature = try Self.signed(unsignedDevice, by: selfSigning, keyId: Self.publicKey(selfSigning), user: bob.userId)
+        let signatures: JSONValue = .object(
+            JSONObject(members: [.init(key: JSONKey(bob.userId), value: .object(JSONObject(members: [.init(key: JSONKey(bob.deviceId), value: signature)])))]))
+        let signed = try await server.call(.post, "keys/signatures/upload", body: signatures, as: bob)
+        facts.append("signature upload: \(signed.outcome), failures \(Self.keys(signed.json.field("failures") ?? [:]).isEmpty ? "none" : "some")")
+        let signedChange = try await server.sync(bob, since: beforeSignature).json.field("device_lists")?.field("changed")?.arrayElements ?? []
+        facts.append("signature changes bob's device list: \(signedChange.contains(.string(bob.userId)))")
+        let answered = try await server.call(.post, "keys/query", body: query, as: alice).json.field("device_keys")?.field(bob.userId)?.field(bob.deviceId)
+        let carried = answered?.field("signatures")?.field(bob.userId)?.field("ed25519:\(Self.publicKey(selfSigning))")
+        let own = answered?.field("signatures")?.field(bob.userId)?.field("ed25519:\(bob.deviceId)")
+        facts.append("device keys carry: self-signing \(carried != nil), own \(own != nil)")
+        return facts
+    }
+
+    /// The unpadded base64 public key of `key`, as Matrix writes Ed25519 keys.
+    static func publicKey(_ key: Curve25519.Signing.PrivateKey) -> String {
+        key.publicKey.rawRepresentation.base64EncodedString().replacingOccurrences(of: "=", with: "")
+    }
+
+    /// `object` signed by `key` as `ed25519:<keyId>` of `user`: the canonical JSON of the object without `signatures`
+    /// and `unsigned`, signed, the signature added under `signatures`.
+    static func signed(_ object: JSONValue, by key: Curve25519.Signing.PrivateKey, keyId: String, user: String) throws -> JSONValue {
+        let bytes = try CanonicalJSON.encode(object.removing(["signatures", "unsigned"]))
+        let signature = try key.signature(for: Data(bytes)).base64EncodedString().replacingOccurrences(of: "=", with: "")
+        let existing = object.field("signatures") ?? [:]
+        let mine = (existing.field(user) ?? [:]).setting("ed25519:\(keyId)", to: .string(signature))
+        return object.setting("signatures", to: existing.setting(user, to: mine))
+    }
+
+    /// A cross-signing key of `user` with `usage`, signed by `signer` (the master key) when there is one.
+    static func crossSigningKey(_ key: Curve25519.Signing.PrivateKey, usage: String, user: String, signer: Curve25519.Signing.PrivateKey?)
+        throws -> JSONValue
+    {
+        let identifier = Self.publicKey(key)
+        let unsigned: JSONValue = [
+            "keys": .object(JSONObject(members: [.init(key: JSONKey("ed25519:\(identifier)"), value: .string(identifier))])), "usage": [.string(usage)],
+            "user_id": .string(user),
+        ]
+        guard let signer else {
+            return unsigned
+        }
+        return try Self.signed(unsigned, by: signer, keyId: Self.publicKey(signer), user: user)
     }
 
     /// Bob shares a room with Alice, Carol is in no room; all three upload device keys, then Alice's and Carol's next

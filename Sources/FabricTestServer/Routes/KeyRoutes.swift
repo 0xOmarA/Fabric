@@ -7,7 +7,14 @@ import FabricJSON
 /// - `POST /keys/upload` stores the device keys as uploaded (a device-list change of the user), adds one-time keys
 ///   whose IDs are new (an ID uploaded again is ignored) and replaces the fallback key; it answers the remaining
 ///   one-time keys per algorithm, `signed_curve25519` always listed.
-/// - `POST /keys/query` answers the stored device keys of the named users' devices (every device for an empty list).
+/// - `POST /keys/query` answers the stored device keys of the named users' devices (every device for an empty list),
+///   and the cross-signing keys of the named users that published some: `master_keys` and `self_signing_keys`, and
+///   `user_signing_keys` for the caller's own user only.
+/// - `POST /keys/device_signing/upload` publishes the user's cross-signing keys while the user has none, or again with
+///   the same master key, without user-interactive authentication (a device-list change of the user); replacing a
+///   published master key asks for the password stage (401 with a session), which the model never completes.
+/// - `POST /keys/signatures/upload` adds each signature to the device keys or cross-signing key it names (a device ID,
+///   or the key's public key) and is a device-list change of the signed user; it answers no failures.
 /// - `POST /keys/claim` hands out the first one-time key of the algorithm in key-ID order and deletes it; with none
 ///   left it hands out the fallback key (`"fallback": true`) and keeps it, marking it used; a device with neither, or
 ///   one that does not exist, gets nothing.
@@ -40,18 +47,112 @@ extension ModelState {
         return .ok(.members([ModelMember("one_time_key_counts", devices[index].oneTimeKeyCounts)]))
     }
 
-    /// `POST /keys/query`.
-    func queryKeys(_ request: ModelRequest) throws(ModelRefusal) -> ServerResponse {
+    /// `POST /keys/query` by `caller`.
+    func queryKeys(_ request: ModelRequest, by caller: DeviceRef) throws(ModelRefusal) -> ServerResponse {
         let body = try request.requireJSON()
         var users: [ModelMember] = []
+        var masters: [ModelMember] = []
+        var selfSigning: [ModelMember] = []
+        var userSigning: [ModelMember] = []
         for member in body.field("device_keys")?.objectMembers ?? [] {
             let user = member.key.rawValue
             let wanted = member.value.arrayElements?.compactMap(\.textValue) ?? []
             let keys = devices.filter { $0.user == user && (wanted.isEmpty || wanted.contains($0.device)) }
                 .compactMap { device in device.deviceKeys.map { ModelMember(device.device, $0) } }
             users.append(ModelMember(user, .members(keys)))
+            let published = crossSigning[user]
+            if let master = published?.master {
+                masters.append(ModelMember(user, master))
+            }
+            if let key = published?.selfSigning {
+                selfSigning.append(ModelMember(user, key))
+            }
+            if user == caller.user, let key = published?.userSigning {
+                userSigning.append(ModelMember(user, key))
+            }
         }
-        return .ok(.members([ModelMember("device_keys", .members(users)), ModelMember("failures", .members([]))]))
+        var answer = [ModelMember("device_keys", .members(users)), ModelMember("failures", .members([]))]
+        if !masters.isEmpty {
+            answer.append(ModelMember("master_keys", .members(masters)))
+        }
+        if !selfSigning.isEmpty {
+            answer.append(ModelMember("self_signing_keys", .members(selfSigning)))
+        }
+        if !userSigning.isEmpty {
+            answer.append(ModelMember("user_signing_keys", .members(userSigning)))
+        }
+        return .ok(.members(answer))
+    }
+
+    /// `POST /keys/device_signing/upload` by `device`.
+    mutating func uploadSigningKeys(_ request: ModelRequest, by device: DeviceRef) throws(ModelRefusal) -> ServerResponse {
+        let body = try request.requireJSON()
+        var record = crossSigning[device.user] ?? CrossSigningRecord()
+        if let published = record.master, let uploaded = body.field("master_key"),
+            Self.publicKey(of: uploaded) != Self.publicKey(of: published)
+        {
+            let flows: JSONValue = .array([.members([ModelMember("stages", .array([.string("m.login.password")]))])])
+            return .json(
+                status: 401,
+                .members([ModelMember("flows", flows), ModelMember("params", .members([])), ModelMember("session", .string(newSession()))]))
+        }
+        record.master = body.field("master_key") ?? record.master
+        record.selfSigning = body.field("self_signing_key") ?? record.selfSigning
+        record.userSigning = body.field("user_signing_key") ?? record.userSigning
+        crossSigning[device.user] = record
+        deviceListChanges.append(DeviceListChange(user: device.user, position: nextPosition()))
+        return .ok(.members([]))
+    }
+
+    /// `POST /keys/signatures/upload` by `device`.
+    mutating func uploadSignatures(_ request: ModelRequest, by device: DeviceRef) throws(ModelRefusal) -> ServerResponse {
+        let body = try request.requireJSON()
+        for user in body.field("signatures")?.objectMembers ?? body.objectMembers ?? [] {
+            let userId = user.key.rawValue
+            for signed in user.value.objectMembers ?? [] {
+                let keyId = signed.key.rawValue
+                let added = signed.value.field("signatures") ?? .members([])
+                if let index = devices.firstIndex(where: { $0.user == userId && $0.device == keyId }), let keys = devices[index].deviceKeys {
+                    devices[index].deviceKeys = Self.adding(added, to: keys)
+                } else if var record = crossSigning[userId] {
+                    if let master = record.master, Self.publicKey(of: master) == keyId {
+                        record.master = Self.adding(added, to: master)
+                    } else if let key = record.selfSigning, Self.publicKey(of: key) == keyId {
+                        record.selfSigning = Self.adding(added, to: key)
+                    } else if let key = record.userSigning, Self.publicKey(of: key) == keyId {
+                        record.userSigning = Self.adding(added, to: key)
+                    } else {
+                        continue
+                    }
+                    crossSigning[userId] = record
+                } else {
+                    continue
+                }
+                deviceListChanges.append(DeviceListChange(user: userId, position: nextPosition()))
+            }
+        }
+        return .ok(.members([ModelMember("failures", .members([]))]))
+    }
+
+    /// The public key of a cross-signing key: the one `ed25519:` key ID's suffix, which signature uploads name it by.
+    private static func publicKey(of key: JSONValue) -> String? {
+        key.field("keys")?.objectMembers?.first.map { member in
+            let id = member.key.rawValue
+            return id.hasPrefix("ed25519:") ? String(id.dropFirst("ed25519:".count)) : id
+        }
+    }
+
+    /// `target` with every signature of `added` (`{signer: {keyId: signature}}`) merged into its `signatures`.
+    private static func adding(_ added: JSONValue, to target: JSONValue) -> JSONValue {
+        var signatures = target.field("signatures") ?? .members([])
+        for signer in added.objectMembers ?? [] {
+            var existing = signatures.field(signer.key.rawValue) ?? .members([])
+            for signature in signer.value.objectMembers ?? [] {
+                existing = existing.setting(signature.key.rawValue, to: signature.value)
+            }
+            signatures = signatures.setting(signer.key.rawValue, to: existing)
+        }
+        return target.setting("signatures", to: signatures)
     }
 
     /// `POST /keys/claim`.

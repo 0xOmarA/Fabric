@@ -24,6 +24,7 @@ internal import Foundation
 /// | Lock holder probe | the platform's: `HostHolderProbe` (app), from the process table, in a process | `RunningProcessProbe` |
 /// | Process identity | the platform's: `ProcessIdentity.current` in a process, a member's own in a rig | `ProcessIdentity.current` |
 /// | Activity assertions | `HostActivity`: each sync batch and reconciler pass reported as `activity` events | `ProcessActivityAssertions` (agent), none (app) |
+/// | Backoff jitter of sync, intents and loop restarts | `HostTime.syncJitter`: the full delay on a manual clock, random on the system clocks | random |
 ///
 /// Every part takes its time from `HostTime.source`: the coordinator's deadlines, the custodian, the idle source, the
 /// receipts and the runtime. On a manual clock a request's deadline therefore fires only when a test advances the host,
@@ -167,7 +168,8 @@ struct HostEnvironment: Sendable {
             deliveredList: options.deliveredList, probe: platform.probe,
             resources: census,
             registrations: options.registrations, activity: HostActivity(output: output), boundaryYield: options.yieldRequests.boundaryYield,
-            creationRecoveries: HostCreationRecoveries(output: output), machine: time.stamping(host: machine), process: platform.process)
+            creationRecoveries: HostCreationRecoveries(output: output), syncJitter: time.syncJitter, machine: time.stamping(host: machine),
+            process: platform.process)
         return HostEnvironment(
             options: options, platform: platform, paths: paths, keychain: keychain, namespace: namespace, custodian: custodian, signals: signals,
             platformSignals: platformSignals, preferences: preferences, registry: registry, logouts: logouts, coordinator: coordinator,
