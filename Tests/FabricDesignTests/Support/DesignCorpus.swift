@@ -49,12 +49,15 @@ final class DesignCorpus {
         self.session = session
     }
 
-    /// Seeds `rows` (row 1 first, since every row's people come from it) and settles until Fabric's store holds every
-    /// expectation; the manifest. Each row first makes its room on Monday morning; then every row's events are replayed
+    /// Seeds `rows` and settles until Fabric's store holds every expectation; the manifest. People are registered when
+    /// a row first needs them, and row 1 registers the whole cast. Each row first makes its room on Monday morning; then every row's events are replayed
     /// in one time order, so the worlds' clock only moves forward and each event carries its own instant.
     func seed(_ rows: [CorpusRow] = DesignCorpus.builtRows) async throws -> CorpusManifest {
         try await shareKeysWithPeopleWithoutCrossSigning()
-        try await seedCast()
+        manifest.people[.noor] = try UserId(CorpusPerson.noor.userID)
+        if rows.contains(.cast) {
+            try await seedCast()
+        }
         var steps: [CorpusStep] = []
         for row in Self.builtRows where rows.contains(row) {
             switch row {
@@ -67,7 +70,9 @@ final class DesignCorpus {
         for step in steps.sorted(by: { $0.line.at < $1.line.at }) {
             try await replay(step)
         }
-        try expectCastNames()
+        if rows.contains(.cast) {
+            try expectCastNames()
+        }
         try await at(CorpusTime.now)
         let session = session
         let manifest = manifest
@@ -102,7 +107,6 @@ final class DesignCorpus {
 
     /// Row 1: the cast on both worlds, each with a peer whose device keys and one-time keys are on its server.
     private func seedCast() async throws {
-        manifest.people[.noor] = try UserId(CorpusPerson.noor.userID)
         for person in CorpusPerson.homePeople + [.elodie, .avaNet] {
             _ = try await peer(person)
         }
@@ -320,10 +324,19 @@ final class DesignCorpus {
         guard instant >= now else {
             throw CorpusFailure.world("the corpus moved back in time to \(instant) from \(now)")
         }
-        if instant > now {
-            await scene.advance(by: instant - now)
+        let gap = instant - now
+        if gap > Self.awakeGap {
+            await scene.sleepMachine(for: gap - Self.awakeGap)
+            await scene.advance(by: Self.awakeGap)
+        } else if gap > .zero {
+            await scene.advance(by: gap)
         }
     }
+
+    /// The longest gap between two corpus events the Mac spends awake: a longer one (a lunch break, a night) is spent
+    /// asleep but for its last minutes, as a laptop between conversations is, so the awake-time timers of two days
+    /// (the store's five-minute safety passes) do not all run between two messages.
+    static let awakeGap = Duration.seconds(600)
 }
 
 /// The corpus's instants, as distances from the worlds' epoch, Monday 2026-10-26 09:00 UTC (DESIGN.md 5.2).

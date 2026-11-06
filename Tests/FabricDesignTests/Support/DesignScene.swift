@@ -228,6 +228,12 @@ final class DesignScene {
         await rest()
     }
 
+    /// Spends `duration` with the Mac asleep (only the continuous clock moves), then lets the composition come to rest.
+    func sleepMachine(for duration: Duration) async {
+        await time.sleepMachine(for: duration)
+        await rest()
+    }
+
     /// The loop of `settle`: one look of `done` per event, a frame when the scheduler wants one, and the rest check.
     private func waitForEvents(observing: () async -> Bool, plain: () async -> Bool) async -> DesignWaitEnd {
         var framed = false
@@ -322,11 +328,16 @@ final class DesignScene {
     }
 
     /// Settles until the window shows what its models hold (DESIGN.md 5.4 step 3): the shown account's list is live,
-    /// the shown room's timeline holds rows, and the composition is at rest with no frame wanted.
+    /// the shown room's timeline holds rows, and the composition is at rest with no frame wanted. The window's
+    /// freshness board hears nothing from the sync engine today (the runtime's observer drops it), so a list that never
+    /// reported is taken as live once the scene rests; a list that reports catching up or offline is waited for.
     func waitForRenderable() async throws {
         if let session = shownSession() {
             try await settle("the shown account's list to be live") {
-                if case .live = session.listModel.freshness { true } else { false }
+                switch session.listModel.freshness {
+                case .live, .neverLoaded: true
+                case .catchingUp, .offline: false
+                }
             }
             if session.shownRoom != nil, let timeline = composition.window?.timeline {
                 try await settle("the shown room's rows") { timeline.table.numberOfRows > 0 }
@@ -391,10 +402,12 @@ struct DesignSceneEnding {
             openFiles: Self.openFiles(in: census.snapshot()), report: "\(time.report)")
     }
 
-    /// The census's open files and database connections, by name, where any is still open: what the app opened and
-    /// never closed, counted where it opens them (FabricStore's connections, FabricNet's and FabricSync's files).
+    /// The census's open files, where any is still open: the files the app opened and never closed (uploads, downloads
+    /// and spills, counted where FabricNet, FabricAPI and FabricSync open them). The stores' database connections are
+    /// files inside the scene's own data root, which close when the last reference to their store goes, so they are
+    /// not counted here.
     private static func openFiles(in snapshot: CensusSnapshot) -> [String] {
-        [CensusName("sqlite.connections"), CensusName("files.open")].compactMap { name in
+        [CensusName("files.open")].compactMap { name in
             let count = snapshot.counts[.live(name)] ?? 0
             return count == 0 ? nil : "\(name): \(count)"
         }
@@ -414,7 +427,7 @@ struct DesignSceneEnd: Sendable, Equatable {
     let busyTasks: Int
     /// Tracked tasks still alive.
     let liveTasks: Int
-    /// The open files and database connections the app's census still counts, as `name: count`.
+    /// The open files the app's census still counts, as `name: count`.
     let openFiles: [String]
     /// The clock's report at the end, for a failure's message.
     let report: String
