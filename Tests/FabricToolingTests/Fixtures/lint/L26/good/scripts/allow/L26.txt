@@ -1,0 +1,2 @@
+# Allowlist of the fixture.
+Tests/FabricSystemTests/AgentRole/Support/Probes.swift:count  # witness: a headless role owned no window

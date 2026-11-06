@@ -1,0 +1,3 @@
+# Allowlist of the fixture.
+Sources/FabricSQLite/TestVFS.swift  # shim: the test VFS, registered below SQLite's VFS boundary
+Sources/FabricSQLite/Connection.swift:SQLiteTestVFS  # test-process: a debug build installs the test VFS in a test process

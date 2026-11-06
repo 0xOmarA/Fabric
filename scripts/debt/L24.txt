@@ -1,0 +1,5 @@
+# Migration debt of lint L24 (spawns and servers in test code): fixtures that still start a tuwunel of their own. One
+# entry per line, `path:function  # OWNER: what`; the owning package moves the fixture onto a tenant or a rig and
+# deletes the entry. Debt only shrinks (`scripts/lint.sh --gate`).
+Tests/FabricIntegrationTests/Guests/Support/GuestScenario.swift:with  # I-GUEST: the guest scenario starts a server per scenario; guest behaviour moves to MemoryHomeserver
+Tests/FabricSystemTests/Backbone/Support/SystemScenario.swift:with  # S-PORT-REST: SystemScenario starts a server per scenario; the suites move to ProcessRig
