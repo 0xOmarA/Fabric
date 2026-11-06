@@ -17,9 +17,10 @@ import Testing
 /// side is `ServerSearchSession` over the app's `LeaseServerSearch`, the runtime's `AccountServerSearch` and FabricNet's
 /// classification. Each test scripts `POST /search` on the wire and reads what the pane's model lists.
 ///
-/// No wait has a clock or a time limit: a test waits for the account's ownership (`waitUntilOwned`) and then settles the
-/// scene until the pane model shows what it waits for (`untilResults`), so every count it reads is final, and a model
-/// that never shows it fails the wait once the scene comes to rest.
+/// No wait has a clock or a time limit: a test waits for the account's ownership (`waitUntilOwned`), opens the pane inside
+/// the scene (`searchPane(of:for:)`), so its model's query and server-search tasks are tracked work of the scene, and then
+/// settles the scene until the pane model shows what it waits for (`untilResults`), so every count it reads is final,
+/// and a model that never shows it fails the wait once the scene comes to rest.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct ServerSearchListingCompositionTests {
@@ -40,7 +41,7 @@ struct ServerSearchListingCompositionTests {
             scene.transport.answer(.post, Self.searchPath, status: 200, body: Self.answer(results: [Self.planning], highlights: ["planning"]))
         }
         await open.waitUntilOwned()
-        let model = try Self.searchPane(of: open, for: "plans")
+        let model = try await Self.searchPane(of: open, for: "plans")
         await Self.untilResults(of: model, in: open) { $0.server == .offered }
         let localOnly = Self.events(of: model)
 
@@ -75,7 +76,7 @@ struct ServerSearchListingCompositionTests {
             scene.transport.answer(.post, Self.searchPath, status: 200, body: Self.answer(results: [Self.nameChange, Self.topicChange], highlights: ["budget"]))
         }
         await open.waitUntilOwned()
-        let model = try Self.searchPane(of: open, for: "budget")
+        let model = try await Self.searchPane(of: open, for: "budget")
         await Self.untilResults(of: model, in: open) { $0.server == .offered }
 
         // Act
@@ -103,7 +104,7 @@ struct ServerSearchListingCompositionTests {
             scene.transport.answer(.post, Self.searchPath, status: 200, body: Self.answer(results: [], highlights: []))
         }
         await open.waitUntilOwned()
-        let model = try Self.searchPane(of: open, for: "budget")
+        let model = try await Self.searchPane(of: open, for: "budget")
         await Self.untilResults(of: model, in: open) { _ in true }
 
         // Act
@@ -137,7 +138,7 @@ struct ServerSearchListingCompositionTests {
             scene.transport.answer(.post, Self.searchPath, status: 200, body: Self.answer(results: [], highlights: []))
         }
         await open.waitUntilOwned()
-        let model = try Self.searchPane(of: open, for: "budget")
+        let model = try await Self.searchPane(of: open, for: "budget")
         await Self.untilResults(of: model, in: open) { _ in true }
         let offer = Self.results(of: model)?.server
 
@@ -166,7 +167,7 @@ struct ServerSearchListingCompositionTests {
             scene.transport.answer(.post, Self.searchPath, status: 404, body: #"{"errcode":"M_UNRECOGNIZED","error":"Unrecognized request"}"#)
         }
         await open.waitUntilOwned()
-        let model = try Self.searchPane(of: open, for: "budget")
+        let model = try await Self.searchPane(of: open, for: "budget")
         await Self.untilResults(of: model, in: open) { $0.server == .offered }
 
         // Act
@@ -180,8 +181,13 @@ struct ServerSearchListingCompositionTests {
     }
 
     /// The pane Edit › Search All Rooms shows, its search started for `text`; its model is the one the window composed.
-    static func searchPane(of open: OpenWindow, for text: String) throws -> SearchModel {
-        open.window.perform(.searchAllRooms)
+    ///
+    /// The command runs inside a scene operation (`settled(_:)`): the window builds the pane's model there, and the model's
+    /// task root takes the scene's activity from the task that built it (`ModelTasks`, backbone 3.7), so its query and
+    /// server-search tasks keep the scene busy until they hand their answer back. Built from the test's own task, they
+    /// would run untracked, and the scene could come to rest before the server's page was applied.
+    static func searchPane(of open: OpenWindow, for text: String) async throws -> SearchModel {
+        await open.scene.settled { open.window.perform(.searchAllRooms) }
         let pane = try #require(open.window.inspector.shown as? SearchPaneController)
         pane.search(for: text)
         return pane.model

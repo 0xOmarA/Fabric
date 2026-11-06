@@ -218,14 +218,15 @@ struct GuestWindowCompositionTests {
 
     /// A guest's directory: search terms ask nothing and say they need a full account; the list itself goes without a
     /// token, and the server's 401 `M_MISSING_TOKEN` shows "fabric.test doesn't show its room directory to guests." while
-    /// the account stays active. A member's search terms reach the server.
+    /// the account stays active. A member's search terms reach the server. File › Join Room runs inside the scene, so
+    /// the form's searches count in the scene's activity and the wait for the list's end rests only once it was applied.
     @Test func aGuestsDirectoryListsWithoutTermsAndWordsARefusedList() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1, access: .guest)
         open.scene.transport.answer(
             .get, "/_matrix/client/v3/publicRooms", status: 401, body: #"{"errcode":"M_MISSING_TOKEN","error":"Missing access token"}"#)
         await open.waitUntilOwned()
-        open.window.perform(.joinRoom)
+        await open.scene.settled { open.window.perform(.joinRoom) }
         guard case .directory(let model) = open.window.form?.kind else {
             Issue.record("the directory is not shown")
             return

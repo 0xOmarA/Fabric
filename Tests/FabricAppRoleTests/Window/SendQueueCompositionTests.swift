@@ -361,10 +361,10 @@ struct SendQueueCompositionTests {
         let open = try await Self.launch(extra: [reply], systemEvents: events) { transport in
             transport.answer(.get, "/_matrix/client/v1/rooms/!room0:fabric.test/threads", status: 404, body: #"{"errcode":"M_UNRECOGNIZED","error":"No"}"#)
         }
-        open.session.open(Self.room, origin: .keyboard)
-        open.window.perform(.threads)
+        await open.openRoom(Self.room)
+        await open.scene.settled { open.window.perform(.threads) }
         let threads = try #require(open.window.inspector.shown as? ThreadListViewController)
-        await open.scene.frames.refreshAsRequested { threads.displayed.count == 1 }
+        await open.scene.settle { threads.displayed.count == 1 }
         let listed = threads.displayed.map(\.id)
         let commits = open.session.surface.feed.subscribeToEveryCommit()
         open.scene.transport.answer(.get, Self.syncPath, status: 200, body: ignoring)
@@ -372,7 +372,7 @@ struct SendQueueCompositionTests {
         // Act
         events.goOnline()
         let ignore = try #require(await Self.ignoreCommit(of: open, among: commits))
-        await open.scene.frames.refreshAsRequested { Self.shows(threads, readAtOrAfter: ignore) }
+        await open.scene.settle { Self.shows(threads, readAtOrAfter: ignore) }
         let afterwards = threads.displayed.map(\.id)
         await open.close()
 

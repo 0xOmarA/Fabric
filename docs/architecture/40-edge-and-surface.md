@@ -5382,7 +5382,12 @@ too. A form
 sheet's model counts its tasks in the activity of the task that built it, so a
 test presses the button that opens a form inside `settled(_:)`: a form opened
 from the test's own task does its work untracked, and the scene could rest before
-an invitation or a report it sent was even queued. A double that
+an invitation or a report it sent was even queued. The search pane's model is
+built the same way, so Edit › Search All Rooms runs inside `settled(_:)` too, and
+its query and server-search tasks keep the scene busy until their answer is
+applied. The hand frame source has no wait of its own: a panel whose rows need
+frames is awaited through `settle(until:)`, which runs the window's frames while
+the scheduler asks for them and fails at rest. A double that
 holds the writer's queue (a migration chunk held in its transaction) starts only
 after `rest()`, which settles to rest and returns how it ended: a task that awaits
 the writer behind the held chunk is neither parked nor running, so the scene
