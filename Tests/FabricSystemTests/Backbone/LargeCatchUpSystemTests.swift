@@ -20,14 +20,15 @@ import Testing
 struct LargeCatchUpSystemTests {
     /// BB-A22 at its thresholds plus one. While the agent's machine sleeps, 25 group rooms receive 10 messages each
     /// (250 timeline events, more than two room segments of 100 hold), one of them muted by a push rule, and the
-    /// account joins a room of 501 other members (more than a state part's 500). The response is then exactly seven
+    /// account joins a room of 501 other members (more than a state part's 500), and bob sends three messages
+    /// into an encrypted room under a new Megolm session whose key comes in the same response. The response is then exactly seven
     /// units: three room segments, three state parts of the join and the final segment. The first agent halts after
     /// room segment 2 and the second after the last state part, the unit before the final one; after each halt the
     /// stored position is the one from before the catch-up, since it advances only with the final unit. The third
     /// agent applies everything. Across the three, each unit that reached its point is exactly one store transaction
     /// (a halted one committed before its point too), a room segment adds at
     /// most 100 timeline rows and a state part at most 500 member rows; no event is placed twice, the joined room holds
-    /// its 503 members, the muted room's messages are never presented while other rooms' are, and no message is
+    /// its 503 members, the encrypted messages decrypt with the response's own key, the muted room's messages are never presented while other rooms' are, and no message is
     /// presented twice: no two alerting adds carry the same identifier and text.
     @Test func largeCatchUpAtThresholdsPlusOneResumesAfterAHalt() async throws {
         try await HostRig.with(named: "large-catch-up") { rig in
@@ -35,11 +36,19 @@ struct LargeCatchUpSystemTests {
             let catchUp = try await CatchUpRig.make(in: rig, role: .agent)
             let rooms = try await catchUp.groupRooms(25)
             let crowd = try await LargeCatchUpRooms.crowdedRoom(members: 501, in: catchUp)
+            try await catchUp.bob.uploadKeys()
+            let encrypted = try await catchUp.bob.createRoom(inviting: [catchUp.account.user.userId], encrypted: true)
+            try await catchUp.otherDevice.join(encrypted)
+            try await catchUp.bob.sync()
             try await LargeCatchUpRooms.mute(rooms[0], in: catchUp)
             try await rig.time.settle()
             let night = try await RigNight.begin(catchUp, flush: rooms[1], rest: .asleep)
             let before = try catchUp.store.values("SELECT token FROM sync_position")
             let sent = try await RigSends.send(perRoom: 10, rooms: rooms, prefix: "large", in: catchUp)
+            var secrets: [EventId] = []
+            for index in 0..<3 {
+                secrets.append(try await catchUp.bob.send(text: BurstText.text("large secret", index), in: encrypted))
+            }
             try await catchUp.bob.invite(catchUp.account.user.userId, to: crowd)
             try await catchUp.otherDevice.join(crowd)
             let first = UnitTally(store: catchUp.store, scope: catchUp.owner.scope)
@@ -60,6 +69,7 @@ struct LargeCatchUpSystemTests {
             let placed = try catchUp.store.placedCount(of: sent.all)
             let doubled = try catchUp.store.integer(
                 "SELECT COUNT(*) FROM (SELECT event_nid FROM timeline_item WHERE event_nid IS NOT NULL GROUP BY event_nid HAVING COUNT(*) > 1)")
+            let secretBodies = try await third.member.eventStates(secrets, account: catchUp.account.key).map(\.body)
             let joined = try await third.member.probe("room", account: catchUp.account.key, room: crowd).decode(Int64.self, at: "joined")
             let messageAdds = try catchUp.center().adds.filter { $0.kind == .event && $0.text.contains("large r") }
             let mutedAdds = messageAdds.filter { $0.text.contains("large r0 ") }
@@ -79,9 +89,56 @@ struct LargeCatchUpSystemTests {
             #expect(placed == 250)
             #expect(doubled == 0)
             #expect(joined == 503)
+            #expect(secretBodies == (0..<3).map { BurstText.text("large secret", $0) })
             #expect(mutedAdds.isEmpty)
             #expect(messageAdds.count > mutedAdds.count)
             #expect(Set(alerting).count == alerting.count)
+        }
+    }
+
+    /// BB-A22's bootstrap at its chunk size plus one: an agent signs a new device of a user in 26 rooms in (the
+    /// skeleton leaves each room's snapshot to the bootstrap plan, which the agent role never runs, DC 6.5) and quits;
+    /// an app then owns and runs the plan in exactly two chunks of the 25-room bound (two `since`-less `/sync`s), and
+    /// every plan row ends `done` with each room holding its two members.
+    @Test func appAfterTheAgentBootstrapsTheSkeletonsRoomsInChunksOfTwentyFive() async throws {
+        try await HostRig.with(named: "bootstrap-chunks") { rig in
+            // Arrange
+            IdleServer.answer(rig.server)
+            let user = try rig.model.registerUser("alice")
+            let bob = try InProcessPeer(connection: rig.server, account: try rig.model.registerUser("bob"))
+            let firstDevice = try InProcessPeer(connection: rig.server, account: user)
+            var rooms: [RoomId] = []
+            for _ in 0..<26 {
+                let room = try await bob.createRoom(inviting: [user.userId], encrypted: false)
+                try await firstDevice.join(room)
+                rooms.append(room)
+            }
+            let agent = try await rig.launch(.agent)
+            let device = try rig.model.addDevice(for: user)
+            let account = try await FlowingState.provision(device, through: agent)
+            _ = try await agent.waitForOwning(account)
+            try await rig.time.settle()
+            let pendingAtTheAgent = try await agent.probe("bootstrapPlan", account: account).decode([Int64].self, at: "states")
+            _ = try await agent.quit()
+            let syncsBefore = rig.server.exchanges(matching: .sync).count
+
+            // Act
+            let app = try await rig.launch(.app)
+            _ = try await app.waitForOwning(account)
+            try await rig.time.settle()
+            let plan = try await app.probe("bootstrapPlan", account: account).decode([Int64].self, at: "states")
+            let chunks = rig.server.exchanges(matching: .sync).dropFirst(syncsBefore).filter { !$0.request.query.contains { $0.name == "since" } }
+            var joined: [Int64] = []
+            for room in rooms {
+                joined.append(try await app.probe("room", account: account, room: room).decode(Int64.self, at: "joined"))
+            }
+
+            // Assert
+            #expect(pendingAtTheAgent.count == 26)
+            #expect(!pendingAtTheAgent.contains(LargeCatchUpRooms.planDone))
+            #expect(plan == [Int64](repeating: LargeCatchUpRooms.planDone, count: 26))
+            #expect(chunks.count == 2)
+            #expect(joined == [Int64](repeating: 2, count: 26))
         }
     }
 }
@@ -96,6 +153,9 @@ struct TalliedAgent: Sendable {
 
 /// The rooms of the large catch-up.
 enum LargeCatchUpRooms {
+    /// `bootstrap_plan.state` of a room whose snapshot is applied.
+    static let planDone: Int64 = 3
+
     /// A room bob made with `members` other users joined, which the account is not in yet.
     static func crowdedRoom(members: Int, in catchUp: CatchUpRig) async throws -> RoomId {
         let room = try await catchUp.bob.createRoom(encrypted: false)

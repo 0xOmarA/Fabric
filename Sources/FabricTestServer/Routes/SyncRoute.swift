@@ -36,12 +36,15 @@ import FabricJSON
 ///   its earlier answers, are not modelled);
 /// - `device_one_time_keys_count` and `device_unused_fallback_key_types`, always.
 ///
+/// An inline `filter` with a `room.rooms` list limits the room sections to those rooms, as tuwunel does (a bootstrap
+/// chunk's `/sync`, DC 6.5); the rest of a filter is not modelled.
+///
 /// An incremental answer with no rooms, account data, to-device messages or device-list changes is not given: the
 /// request is left to the server's long-poll rule, and any later write that concerns the device answers it.
 extension ModelState {
     /// The `/sync` answer for `device` from `since` (absent for an initial sync), or `nil` when an incremental answer
     /// would be empty.
-    mutating func sync(for device: DeviceRef, since: Int?) -> ServerResponse? {
+    mutating func sync(for device: DeviceRef, since: Int?, rooms filter: Set<String>? = nil) -> ServerResponse? {
         guard let index = deviceIndex(device) else {
             return nil
         }
@@ -50,7 +53,7 @@ extension ModelState {
         }
         let user = device.user
         let from = since ?? 0
-        let rooms = roomSections(for: user, since: since)
+        let rooms = roomSections(for: user, since: since, only: filter)
         let accountData = latestAccountData(of: user, room: nil, after: from)
         let toDevice = devices[index].toDevice.filter { $0.position > from }
         let changed = Set(deviceListChanges.filter { $0.position > from && sharesRoom(user, with: $0.user) }.map(\.user))
@@ -85,11 +88,11 @@ extension ModelState {
     }
 
     /// The `join`, `invite` and `leave` sections that have something for `user` after `since`.
-    private func roomSections(for user: String, since: Int?) -> [ModelMember] {
+    private func roomSections(for user: String, since: Int?, only filter: Set<String>?) -> [ModelMember] {
         var joined: [ModelMember] = []
         var invited: [ModelMember] = []
         var left: [ModelMember] = []
-        for id in roomOrder {
+        for id in roomOrder where filter.map({ $0.contains(id) }) ?? true {
             guard let room = rooms[id] else {
                 continue
             }
@@ -310,6 +313,17 @@ extension ModelState {
         return order.compactMap { latest[$0] }.map { entry in
             .members([ModelMember("content", entry.content), ModelMember("type", .string(entry.type))])
         }
+    }
+
+    /// The rooms an inline `filter` of `request` limits its room sections to (`room.rooms`), as tuwunel honours it;
+    /// `nil` when it names no room list (no filter, a filter ID, or one without `room.rooms`).
+    static func roomFilter(of request: ServerRequest) -> Set<String>? {
+        guard let text = request.queryValue("filter"), text.hasPrefix("{"), case .parsed(let document) = ServerRequestBody.bytes(Array(text.utf8)).json,
+            let rooms = (try? document.root.value())?.field("room")?.field("rooms")?.arrayElements
+        else {
+            return nil
+        }
+        return Set(rooms.compactMap(\.textValue))
     }
 
     /// The stream position a `since` token names: `m<position>`, or `nil` for a token the model did not issue.

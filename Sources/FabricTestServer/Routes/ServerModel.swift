@@ -313,7 +313,7 @@ package final class ServerModel: Sendable {
                 guard !state.heldSyncs.contains(caller) else {
                     return .park
                 }
-                guard let answer = state.sync(for: caller, since: position) else {
+                guard let answer = state.sync(for: caller, since: position, rooms: ModelState.roomFilter(of: request.request)) else {
                     return .pass
                 }
                 return .answer(.response(answer))
@@ -515,7 +515,8 @@ extension ModelState {
                 context.answer(parked.exchange, with: .response(ModelRefusal.unknownToken.response))
                 continue
             }
-            guard let device = try? device(of: parked.request.caller), !heldSyncs.contains(device), let answer = sync(for: device, since: since)
+            guard let device = try? device(of: parked.request.caller), !heldSyncs.contains(device),
+                let answer = sync(for: device, since: since, rooms: ModelState.roomFilter(of: parked.request))
             else {
                 continue
             }

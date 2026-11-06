@@ -183,6 +183,24 @@ struct ServerModelTests {
         #expect(unknown.status == 200)
     }
 
+    /// An initial `/sync` of Bob with an inline filter listing one of his two rooms gives that room alone; without
+    /// one, both.
+    @Test func inlineRoomFilterGivesOnlyTheListedRooms() async throws {
+        // Arrange
+        let world = try await ModelWorld.make(time: ManualTimeSource())
+        let created = await world.bob.call(.post, "createRoom", body: [:])
+        let other = try #require(created.json?.field("room_id")?.textValue)
+        let filter = String(decoding: JSONValue.object(JSONObject(members: [JSONObject.Member(key: "room", value: ["rooms": [.string(other)]])])).encoded(), as: UTF8.self)
+
+        // Act
+        let whole = await world.bob.call(.get, "sync", query: ["timeout": "0"])
+        let filtered = await world.bob.call(.get, "sync", query: ["timeout": "0", "filter": filter])
+
+        // Assert
+        #expect(Set(whole.json?.field("rooms")?.field("join")?.objectMembers?.map(\.key.rawValue) ?? []) == [world.room, other])
+        #expect(filtered.json?.field("rooms")?.field("join")?.objectMembers?.map(\.key.rawValue) == [other])
+    }
+
     /// With a timeline limit of three, Bob leaves two rooms after his `since`: one where Alice sent two messages, whose
     /// leave section gives both and the leave, not `limited` and without state, and one where she changed the topic and
     /// sent two messages, whose section gives only the last three events up to the leave, `limited`, with the topic the

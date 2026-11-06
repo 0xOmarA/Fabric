@@ -419,6 +419,21 @@ struct FakeServerModelInteropTests {
         #expect(real == expected)
     }
 
+    /// An inline filter's `room.rooms` limits a `/sync`'s joined rooms to the listed ones, as a bootstrap chunk asks.
+    @Test func inlineRoomFilterLimitsTheSyncToItsRooms() async throws {
+        // Arrange
+        let tuwunel = try await TuwunelRuleServer.make(guests: false)
+
+        // Act
+        let model = try await Self.roomFilterFacts(on: ModelRuleServer())
+        let real = try await Self.roomFilterFacts(on: tuwunel)
+
+        // Assert
+        let expected = ["unfiltered: first,second", "filtered: second"]
+        #expect(model == expected)
+        #expect(real == expected)
+    }
+
     /// Registration: a challenge with one `m.login.registration_token` stage and a session; a wrong token for that
     /// session is asked again with `M_FORBIDDEN`; a session the server never opened is refused 403; a taken username is
     /// refused 400 `M_USER_IN_USE` before any stage; tokens unknown or missing are 401 with their codes.
@@ -1189,6 +1204,22 @@ struct FakeServerModelInteropTests {
         let outsider = try await server.call(.post, "\(roomPath)/receipt/m.read/\(RulePath.segment(event))", body: [:], as: stranger)
         facts.append("not joined: " + outsider.outcome)
         return facts
+    }
+
+    /// The joined rooms of a `/sync` with and without an inline room filter.
+    static func roomFilterFacts(on server: some RuleServer) async throws -> [String] {
+        let alice = try await server.user("alice")
+        let first = try await server.createRoom(alice)
+        let second = try await server.createRoom(alice)
+        func joined(_ answer: RuleAnswer) -> String {
+            let ids = (answer.json.field("rooms")?.field("join")?.objectMembers ?? []).map(\.key.rawValue)
+            return [first, second].filter { ids.contains($0) }.map { $0 == first ? "first" : "second" }.joined(separator: ",")
+        }
+        let unfiltered = try await server.call(.get, "sync", query: ["timeout": "0"], body: nil, as: alice)
+        let filter: JSONValue = ["room": ["rooms": [.string(second)]]]
+        let filtered = try await server.call(
+            .get, "sync", query: ["timeout": "0", "filter": String(decoding: filter.encoded(), as: UTF8.self)], body: nil, as: alice)
+        return ["unfiltered: " + joined(unfiltered), "filtered: " + joined(filtered)]
     }
 
     /// The registration stages, and token refusals of `whoami`.
