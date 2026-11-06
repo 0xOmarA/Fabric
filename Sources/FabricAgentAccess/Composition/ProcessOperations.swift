@@ -290,7 +290,7 @@ package final class AccountChangeRelays: Sendable {
     /// Starts every relay asked for, until the calling task is cancelled; `changed` hears each commit. The relays'
     /// tasks are tracked in `activity`.
     package func run(access: ProcessAccess, activity: Activity, changed: @escaping @Sendable (AccountKey) async -> Void) async {
-        await withTrackedTaskGroup(in: activity, of: Void.self) { group in
+        await withTrackedDiscardingTaskGroup(in: activity) { group in
             for await account in wanted.stream {
                 group.addTask("access.accountRelay") { await self.relay(account, access: access, activity: activity, changed: changed) }
             }
