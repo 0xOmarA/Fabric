@@ -5189,7 +5189,14 @@ It tells an observer (`observeStimuli`) of every stimulus the test gives it, an
 answer, a failure, a standing answer, an update, the shutdown or the request of
 an in-process peer, before the stimulus acts; a request through `MemoryTransport`
 and what the server does on its own are not stimuli. A `HostRig`'s self-check is
-that observer (CR-W13-107).
+that observer (CR-W13-107). A test paces chosen answers (`pace(_:_:times:)`,
+`BodyPacing`): the caller gets the head after a first-byte delay of the server
+clock and then the body a chunk per second of it, the answer completing once the
+body is whole, so a slow but flowing response (BB-A24) or a gap-fill page held
+in flight (PN-S48) runs on the rig's timeline; `MemoryTransport` reports the
+head and each chunk to FabricNet as they come, and `pacedBodies` records each
+body's size, delivered bytes, server-clock start and end and whether it
+completed or its caller cut it (CR-W13-131).
 
 Its stateful routes are the server model (`ServerModel`, CR-W13-59): accounts,
 guests and the guest upgrade, rooms and membership, sends idempotent per
@@ -5221,7 +5228,12 @@ ignored as T7 says, a kick by a joined user of a joined or invited one and a
 repeated kick 403 `M_FORBIDDEN`, `/joined_rooms`, `/members` with the current
 member events and state reads with `format=event`, each event with its
 `room_id`, and a joined room's `summary` counts whenever they changed since
-`since`, CR-W13-113). Three differences from tuwunel are deliberate and no
+`since`, CR-W13-113; `/messages` backwards and forwards from a stream-position
+token with an `end` on every page that holds an event, the one that reaches
+the room's creation included, read receipts of every type answered whoever
+sends them and whatever event they name and given to every member's next
+`/sync` as the room's `m.receipt` (a private one to its own user only), and an
+inline filter's `room.rooms` limiting a `/sync`'s rooms, CR-W13-131). Three differences from tuwunel are deliberate and no
 fact compares them: a device's creation is no device-list change in the
 model; its room-mate test for `device_lists.changed` uses the rooms the users
 share at the `/sync`, not those the uploader was in at the upload; and a left
