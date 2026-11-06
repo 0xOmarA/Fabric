@@ -48,7 +48,6 @@ Tests/FabricIntegrationTests/Notify/Support/LedgerHistoryReads.swift:eventually#
 Tests/FabricIntegrationTests/Runtime/RecentEmojiRuntimeTests.swift:eventually#1  # I-QUIRKS: eventually poll
 Tests/FabricIntegrationTests/Runtime/RecentEmojiRuntimeTests.swift:eventually-finds#1  # I-QUIRKS: eventuallyFinds poll
 Tests/FabricIntegrationTests/Search/PeopleSearchIntegrationTests.swift:eventually#1  # I-QUIRKS: eventually poll
-Tests/FabricInteropTests/E2EECore/Support/CoreDevice.swift:within-deadline#1  # I-SEND-DOCS: withinDeadline
 Tests/FabricSystemTests/AppRole/AppRoleGuiTests.swift:eventually#1  # I-QUIRKS: eventually poll
 Tests/FabricSystemTests/AppRole/AppRoleGuiTests.swift:eventually-finds#1  # I-QUIRKS: eventuallyFinds poll
 Tests/FabricSystemTests/AppRole/Support/AppBundleRig.swift:eventually#1  # I-QUIRKS: eventually poll
