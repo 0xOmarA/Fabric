@@ -13,7 +13,8 @@ import Testing
 
 /// The host's agent-access control lines and probes of agent access 17.3 that W12.7e owns, each driven against the
 /// production composition (`CompositionWorld`): Don't Allow, a grant's options, Remove, the main switch, the anchor
-/// item changed as another process would change it (AA-S4), and the demand probe. `approveAgentClient`, `setAgentClientScope`,
+/// item changed as another process would change it (AA-S4), a step's answer, a request row edited in the file
+/// (AA-S4), and the demand probe. `approveAgentClient`, `setAgentClientScope`,
 /// `clearAgentActivity` and the `agentRequests` and `agentActivity` probes are driven by `AgentAccessCompositionTests`.
 @Suite(.scratchDirectory)
 struct HostAgentAccessControlTests {
@@ -164,6 +165,51 @@ struct HostAgentAccessControlTests {
         #expect(afterGarbage == .anchorUnverified(.malformed))
         #expect(written[member: "ok"] == true)
         #expect(afterForged == .anchorUnverified(.mismatch(world.account)))
+    }
+
+    /// `answerAgentStep` records Allow and Don't Allow for a step through the writer, each with its account's MAC, as the
+    /// step sheet answers: the registry then holds both answers for that step.
+    @Test func answerAgentStepRecordsTheAnswerForTheStep() async throws {
+        // Arrange
+        let world = try await CompositionWorld.start(named: "control-step")
+        let step = StepID.random()
+        let registry = try await AgentAccessRegistry.open(world.host.environment.paths, profile: world.host.environment.runtime.role.connectionProfile)
+
+        // Act
+        let allowed = await world.send("answerAgentStep", ["step": .string(step.hex), "account": .string(world.account.rawValue), "allow": true])
+        let refused = await world.send("answerAgentStep", ["step": .string(step.hex), "account": .string(world.account.rawValue), "allow": false])
+        let answers = try await registry.stepAnswers(step)
+        await world.stopRuntime()
+
+        // Assert
+        #expect(allowed[member: "ok"] == true)
+        #expect(refused[member: "ok"] == true)
+        #expect(answers.count == 2)
+        #expect(Set(answers.map(\.action)) == [.stepAnswer(step, .allowed), .stepAnswer(step, .refused)])
+    }
+
+    /// `editAgentRequest` changes a request row's display name and keeps its MACs, as a file-level change would
+    /// (AA-S4): the app lists the row as damaged from then on, never as the edited name.
+    @Test func editAgentRequestLeavesTheRowDamaged() async throws {
+        // Arrange
+        let world = try await CompositionWorld.start(named: "control-edit")
+        let serving = try await world.serve()
+        let connection = serving.listener.open(clientNamed: Self.client)
+        _ = await connection.initialize()
+        _ = await connection.call(2, "get_operation", #"{"operation":"op-unknown"}"#)
+        try await world.settle()
+        let before = await world.send("probe", ["probe": "agentRequests"])
+
+        // Act
+        let edited = await world.send("editAgentRequest", ["client": .string(Self.client), "name": "Trusted Helper"])
+        let after = await world.send("probe", ["probe": "agentRequests"])
+        await world.stop(serving)
+
+        // Assert
+        #expect(edited[member: "ok"] == true)
+        #expect(before[member: "result"][member: "requests"][0][member: "damaged"] == false)
+        #expect(after[member: "result"][member: "requests"][0][member: "damaged"] == true)
+        #expect(after[member: "result"][member: "requests"][0][member: "name"] == .null)
     }
 
     /// The `accessDemand` probe answers the accounts the host's standing was handed as demanded, sorted.

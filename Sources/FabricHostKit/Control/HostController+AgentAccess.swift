@@ -22,6 +22,8 @@ internal import FabricWork
 /// | `revokeAgentClient` | `client` | Remove: the client and every grant of it |
 /// | `clearAgentActivity` | | Clear Activity: every activity row of the registered accounts up to the newest one now |
 /// | `setAgentAccess` | `value` (`on`, `off`) | Settings > Agents' main switch |
+/// | `answerAgentStep` | `step` (hex), `account`, `allow` | Allow or Don't Allow on a step's sheet, recorded with its MAC through `AccessGrantWriter.record` |
+/// | `editAgentRequest` | `client`, `name` | rewrites a request row's display name in `agent.sqlite` and keeps its MACs, as a file-level change would (AA-S4) |
 /// | `deleteGrantAnchor` | | deletes the anchor item, as another process would |
 /// | `writeGrantAnchor` | `value` (hex) | replaces the anchor item's bytes, as another process would |
 ///
@@ -39,6 +41,8 @@ extension HostController {
         case "revokeAgentClient": return try await revokeAgentClient(arguments)
         case "clearAgentActivity": return try await clearAgentActivity()
         case "setAgentAccess": return try await setAgentAccess(arguments)
+        case "answerAgentStep": return try await answerAgentStep(arguments)
+        case "editAgentRequest": return try await editAgentRequest(arguments)
         case "deleteGrantAnchor": return try deleteGrantAnchor()
         case "writeGrantAnchor": return try writeGrantAnchor(arguments)
         default: return nil
@@ -155,6 +159,57 @@ extension HostController {
             try await environment.preferences.setAgentAccess(preference)
         } catch {
             throw .hostFailure("the agent access preference could not be written: \(error)")
+        }
+        return [:]
+    }
+
+    /// Allow or Don't Allow on step `step` of `account` (4.7) through `AccessGrantWriter.record`, as the step sheet
+    /// answers it.
+    private func answerAgentStep(_ arguments: JSONView) async throws(ControlFailure) -> JSONValue {
+        let text = try arguments.required(String.self, "step", of: "answerAgentStep")
+        guard let bytes = GrantHex.bytes(of: text), let step = try? StepID(bytes: bytes) else {
+            throw .badRequest("answerAgentStep step is 16 bytes of hex")
+        }
+        let account = try arguments.required(AccountKey.self, "account", of: "answerAgentStep")
+        let allow = try arguments.required(Bool.self, "allow", of: "answerAgentStep")
+        await ensureSealingKey(of: account)
+        let writer = try await grantWriter()
+        do throws(StoreFailure) {
+            try await writer.record(allow ? .allowed : .refused, to: step, on: account)
+        } catch {
+            throw .hostFailure("answerAgentStep could not record the answer: \(error)")
+        }
+        return [:]
+    }
+
+    /// Rewrites the display name of the request row of the client `client` names in `agent.sqlite`, keeping its MACs,
+    /// as a change to the file by another process would (AA-S4): the app then lists the row as damaged.
+    private func editAgentRequest(_ arguments: JSONView) async throws(ControlFailure) -> JSONValue {
+        let name = try arguments.required(String.self, "client", of: "editAgentRequest")
+        let replacement = try arguments.required(String.self, "name", of: "editAgentRequest")
+        let rows: [StoredAccessRequest]
+        do throws(StoreFailure) {
+            rows = try await environment.agentStore.accessRequests()
+        } catch {
+            throw .hostFailure("the access requests could not be read: \(error)")
+        }
+        guard rows.contains(where: { Self.names($0.fields.identity, name) }) else {
+            throw .hostFailure("no request row of \(name)")
+        }
+        let edited = rows.map { row -> StoredAccessRequest in
+            guard Self.names(row.fields.identity, name) else {
+                return row
+            }
+            let identity = row.fields.identity
+            let fields = AccessRequestFields(
+                identity: ClientIdentity(code: identity.code, kind: identity.kind, displayName: replacement, iconPath: identity.iconPath),
+                teamName: row.fields.teamName, declaredName: row.fields.declaredName, code: row.fields.code, activationHash: row.fields.activationHash)
+            return StoredAccessRequest(fields: fields, macs: row.macs)
+        }
+        do throws(StoreFailure) {
+            try await environment.agentStore.replaceAccessRequests(with: edited)
+        } catch {
+            throw .hostFailure("the access requests could not be written: \(error)")
         }
         return [:]
     }
