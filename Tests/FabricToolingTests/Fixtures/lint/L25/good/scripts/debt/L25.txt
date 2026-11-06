@@ -1,0 +1,2 @@
+# Debt of the fixture.
+Tests/FabricSystemTests/PN/Support/Lifecycle.swift:run  # S-REAL-PROCESS: kills its hosts; Lifecycle keeps only its signal subset

@@ -1,0 +1,2 @@
+# Debt of the fixture.
+Tests/FabricSystemTests/Support/Scenario.swift:with  # C-NET: a server per scenario

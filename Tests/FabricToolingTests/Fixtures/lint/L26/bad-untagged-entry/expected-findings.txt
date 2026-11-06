@@ -1,0 +1,1 @@
+L26 scripts/allow/L26.txt:2: allowlist entry Tests/FabricSystemTests/AgentRole/Support/Probes.swift:count carries no tag of L26; start its reason with one of opt-in:, witness: (docs/TESTING.md section 3)

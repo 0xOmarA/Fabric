@@ -1,0 +1,4 @@
+L27 Sources/FabricSync/Engine/Pauses.swift:6: CrashPause: a test-only API of the test VFS, the store templates or a crash scope's test actions in a production target; production code never reaches test-only machinery (docs/TESTING.md 2)
+L27 Sources/FabricSync/Engine/Pauses.swift:7: CrashScopeRule: a test-only API of the test VFS, the store templates or a crash scope's test actions in a production target; production code never reaches test-only machinery (docs/TESTING.md 2)
+L27 Sources/FabricSync/Engine/Pauses.swift:7: CrashScopeAction: a test-only API of the test VFS, the store templates or a crash scope's test actions in a production target; production code never reaches test-only machinery (docs/TESTING.md 2)
+L27 Sources/FabricSync/Engine/Pauses.swift:8: CrashPoints.withRules: arms a crash scope's test actions (fail, halt, observe, pause) from a production target; production code never reaches test-only machinery (docs/TESTING.md 2)

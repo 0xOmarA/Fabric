@@ -1,0 +1,1 @@
+L24 Tests/FabricIntegrationTests/Rooms/RoomTests.swift:9: TuwunelInstance.start in createsARoom: starts a tuwunel of its own; take a tenant of ServerFarm.shared.tenant(_:) (docs/TESTING.md 2 "Servers"), or allowlist a test that owns its server in scripts/allow/L24.txt
