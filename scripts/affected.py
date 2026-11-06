@@ -905,6 +905,9 @@ def admission_suites(target, selector, tests, file_stem):
         return None, 'refused', 'a Budget suite or test is wall-clock (lint L20); `unit` and the target suites skip it'
     if selector.endswith('LongTests'):
         return None, 'refused', 'the long suite no longer exists (docs/TESTING.md rule 7)'
+    if any(name.endswith('ReportTests') for name in (selector, file_stem)):
+        return None, 'notRun', ('report suite: runs only under scripts/test.sh report (FABRIC_REPORT=1), whose figures '
+                                'never gate (docs/TESTING.md rule 4)')
     own = SUITES.get(target, 'unit')
     if own == 'unit' and any(OPT_IN_NAME.search(name) for name in names):
         return None, 'notRun', 'opt-in: `unit` leaves it to the keychain or gui suite, which needs the owner'

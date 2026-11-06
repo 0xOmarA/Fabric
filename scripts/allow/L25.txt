@@ -9,7 +9,6 @@ Tests/FabricIntegrationTests/Crash/RealKillParityTests.swift:inboxRealKillMatche
 Tests/FabricIntegrationTests/Crash/RealKillParityTests.swift:registryRealKillMatchesTheInProcessHalt  # store:registry: the registry's one SIGKILL, the parity check of its in-process halts (CR-W13-46)
 Tests/FabricIntegrationTests/Crash/RealKillParityTests.swift:agentStatusRealKillMatchesTheInProcessHalt  # store:agentStatus: agent.sqlite's one SIGKILL, the parity check of its in-process halts (CR-W13-46)
 Sources/FabricTestDoubles/Base/Crash/CrashPointDriver.swift:terminating  # harness: the crash-point driver's constructors of terminating rules, for the hosts it spawns
-Tests/FabricCallMediaTests/Support/CallPeerProcess.swift:stop  # harness: the call peer's teardown escalates to SIGKILL when the peer does not end on its own
 Tests/FabricCoreTests/CoreValueTests.swift:armedFailRuleMakesOnlyItsOccurrenceFail  # harness: the crash points' own self-test of process-wide arming and rule parsing
 Tests/FabricCoreTests/CoreValueTests.swift:malformedEnvironmentRulesRefuseEveryPointInsteadOfArmingNothing  # harness: the crash points' own self-test of a malformed environment value
 Tests/FabricCoreTests/CrashScopeTests.swift:environmentFormatRefusesTheInProcessActions  # harness: the environment format refuses halt and pause, the crash scope's self-test

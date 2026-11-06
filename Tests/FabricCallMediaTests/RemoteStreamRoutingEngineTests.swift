@@ -1,6 +1,7 @@
 @testable import FabricCallMedia
 import FabricCore
 import FabricProtocol
+import FabricTestTime
 import FabricVoIP
 import Foundation
 import Testing
@@ -23,7 +24,7 @@ import WebRTC
     /// `video_muted` on the screen takes its track off the screen's view while its audio stays enabled.
     @Test func appliedOfferFeedsEachViewOnlyItsOwnStream() async throws {
         // Arrange
-        let engine = WebRTCCallEngine(configuration: .automated, time: .system)
+        let engine = WebRTCCallEngine(configuration: .automated, time: ManualTimeSource().timeSource)
         let peer = try OfferingPeer(factory: engine.ensureFactory(), streams: [("cam", .audio), ("cam", .video), ("screen", .audio), ("screen", .video), ("extra", .audio), ("extra", .video)])
         let offer = try await peer.offer()
         let session = try await engine.prepare(MediaSessionRequest(iceServers: [], capture: Self.listenOnly))
@@ -60,7 +61,7 @@ import WebRTC
     /// describes as `m.usermedia` takes the camera's view: a shared screen never draws in the camera's view.
     @Test func streamRedescribedAsTheScreenLeavesTheCameraView() async throws {
         // Arrange
-        let engine = WebRTCCallEngine(configuration: .automated, time: .system)
+        let engine = WebRTCCallEngine(configuration: .automated, time: ManualTimeSource().timeSource)
         let peer = try OfferingPeer(factory: engine.ensureFactory(), streams: [("first", .audio), ("first", .video), ("second", .audio), ("second", .video)])
         let offer = try await peer.offer()
         let session = try await engine.prepare(MediaSessionRequest(iceServers: [], capture: Self.listenOnly))
@@ -90,7 +91,7 @@ import WebRTC
     /// stream feeds no view and its audio is disabled.
     @Test func peerWithoutMetadataHasItsFirstStreamDrawnAsTheCamera() async throws {
         // Arrange
-        let engine = WebRTCCallEngine(configuration: .automated, time: .system)
+        let engine = WebRTCCallEngine(configuration: .automated, time: ManualTimeSource().timeSource)
         let peer = try OfferingPeer(factory: engine.ensureFactory(), streams: [("first", .audio), ("first", .video), ("second", .audio), ("second", .video)])
         let offer = try await peer.offer()
         let session = try await engine.prepare(MediaSessionRequest(iceServers: [], capture: Self.listenOnly))
@@ -112,7 +113,7 @@ import WebRTC
     /// A Fabric offer labels its tracks with the stream the capture plan describes.
     @Test func offerLabelsItsTracksWithThePlansStream() async throws {
         // Arrange
-        let engine = WebRTCCallEngine(configuration: .automated, time: .system)
+        let engine = WebRTCCallEngine(configuration: .automated, time: ManualTimeSource().timeSource)
         let session = try await engine.prepare(MediaSessionRequest(iceServers: [], capture: CapturePlan(audio: .receiveOnly, video: .synthetic(.frameCounter))))
 
         // Act
