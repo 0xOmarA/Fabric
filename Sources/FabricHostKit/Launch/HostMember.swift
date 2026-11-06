@@ -1,3 +1,4 @@
+internal import FabricAgentAccess
 internal import FabricCore
 internal import FabricJSON
 internal import FabricNet
@@ -267,7 +268,9 @@ final class HostMember: Sendable {
                 let demand = demand
                 let output = output
                 group.addTask("host.agentAccess") {
-                    await HostAgentAccessServer.run(port: port, rates: rates, environment: environment, access: access, demand: demand, output: output)
+                    await HostAgentAccessServer.run(
+                        port: port, rates: rates, catalog: AccessCatalog.productionEntries, environment: environment, access: access, demand: demand,
+                        output: output)
                     return .helper
                 }
             }

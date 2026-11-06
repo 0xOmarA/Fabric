@@ -16,15 +16,19 @@ internal import os
 /// `ServingStanding` the way the agent's lifecycle feeds it. It writes `accessListening` with the bound port once it is bound, or
 /// `accessFailed` with the reason (a catalog failing 5.8 among them) while the rest of the host keeps running.
 enum HostAgentAccessServer {
-    /// Composes and serves until the calling task is cancelled.
-    static func run(port: HostAccessPort, rates: RateLimitMode, environment: HostEnvironment, access: ProcessAccess, demand: HostDemand, output: HostOutput) async {
+    /// Composes `catalog` (production's in every host process) and serves until the calling task is cancelled; a
+    /// catalog that fails 5.8 returns at once after `accessFailed`, leaving the rest of the host running.
+    static func run(
+        port: HostAccessPort, rates: RateLimitMode, catalog: [AccessCatalogEntry], environment: HostEnvironment, access: ProcessAccess, demand: HostDemand,
+        output: HostOutput
+    ) async {
         let listener: HostAccessListener
         let parts: AgentAccessParts
         do {
             listener = try HostAccessListener(port: port)
             let registry = try await AgentAccessRegistry.open(environment.paths, profile: environment.runtime.role.connectionProfile)
             parts = AgentAccessParts(
-                catalog: AccessCatalog.productionEntries, listener: listener, accounts: access, accessRegistry: registry,
+                catalog: catalog, listener: listener, accounts: access, accessRegistry: registry,
                 devicePreferences: environment.preferences, agentStore: environment.agentStore,
                 grantAnchor: KeychainGrantAnchor(backend: environment.keychain, item: environment.namespace.grantAnchorItem),
                 notices: PresenterAgentAccessNotices(presenter: environment.runtime.presenter, renderer: environment.runtime.renderer) { account in
@@ -40,6 +44,7 @@ enum HostAgentAccessServer {
             service = try AgentAccess.compose(parts)
         } catch {
             Log.agentAccess.fault("the agent-access catalog failed its checks; the server stays off")
+            listener.stop()
             output.event("accessFailed", ["reason": .string("catalog: \(error)")])
             return
         }
