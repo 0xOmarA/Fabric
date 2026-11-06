@@ -9,7 +9,7 @@ internal import FabricWork
 /// | Step | Waits for |
 /// |------|-----------|
 /// | `awaitPrerequisites` after it found one unmet | a commit after which the prerequisites read differently on a snapshot, the custody mirror writable again, or 30 s |
-/// | `prepareShares` after EI answered `waiting` | a commit that changed more than outgoing rows, or EI's recheck time (at most 10 s) |
+/// | `prepareShares` after EI answered `waiting` | a commit after the step's own that changed more than outgoing rows (seen from the step's commit on, `ShareWaitWatches`), or EI's recheck time (at most 10 s) |
 /// | `encrypt` | the custody mirror writable and the identity gate confirmed (EI 1.7), then the key-share intents settled, each at most 60 s |
 /// | `transmit` of ciphertext | `CustodyMirror.ensure(atLeast:)` with the committed watermark (DC 12.2) |
 ///
@@ -27,13 +27,15 @@ struct SendReadiness {
     /// The longest custody or key-share wait before `encrypt`.
     static let encryptBound = Duration.seconds(60)
 
-    /// Waits until `step` of `payload` can make progress.
+    /// Waits until `step` of `payload` can make progress. Takes the send's share watch first, whatever the step, so a
+    /// watch the send no longer needs leaves the feed.
     func await(_ step: SendRoomEventStep, _ payload: SendRoomEventPayload) async {
+        let watch = context.shareWatches.take(for: payload.transaction)
         switch (step, payload.stage) {
         case (.awaitPrerequisites, .waiting):
             await prerequisites(payload)
-        case (.prepareShares, .sharing(_, let recheck)):
-            await relevantCommit(within: Self.bound(recheck))
+        case (.prepareShares, .sharing(let since, let recheck)):
+            await relevantCommit(after: since, on: watch, within: Self.bound(recheck))
         case (.encrypt, .prepared(let shares)):
             await custodyWritable()
             await settled(shares.dependencies)
@@ -74,14 +76,25 @@ struct SendReadiness {
         await SendRace.first(within: Self.prerequisiteBound, time: context.time, changed, or: { await custody.awaitOutboundAllowed() })
     }
 
-    /// Waits for a commit that changed more than outgoing rows of rooms, or `bound`.
-    private func relevantCommit(within bound: Duration) async {
-        let subscription = context.feed.subscribeToEveryCommit()
+    /// Waits for a commit later than `since` that changed more than outgoing rows of rooms, or `bound`, on the watch
+    /// `prepareShares` opened before its commit `since` (`ShareWaitWatches`), so a relevant commit that came before this
+    /// wait began ends it at once. Without a watch (the step ran in another process, or this process's watch was taken
+    /// by an earlier wait) nothing tells what happened since `since`, so the step runs again at once and opens one.
+    private func relevantCommit(after since: CommitSeq, on watch: ChangeSubscription?, within bound: Duration) async {
+        guard let watch, !Self.relevant(watch.drain(), after: since) else {
+            return
+        }
         await SendRace.first(within: bound, time: context.time) {
-            for await _ in subscription.wakeups where Self.relevant(subscription.drain()) {
+            for await _ in watch.wakeups where Self.relevant(watch.drain(), after: since) {
                 return
             }
         }
+    }
+
+    /// Whether any of `records` later than `since` is relevant (`relevant(_:)`); the step's own commit and earlier
+    /// ones were read by the step.
+    private static func relevant(_ records: [CommitRecord], after since: CommitSeq) -> Bool {
+        relevant(records.filter { $0.commitSeq > since })
     }
 
     /// Waits for the custody mirror and the identity gate, or the bound.

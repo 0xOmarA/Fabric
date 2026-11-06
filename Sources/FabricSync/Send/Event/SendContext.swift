@@ -59,6 +59,8 @@ package struct SendContext: Sendable {
     /// The census of the account's composition (backbone 6.4), where decrypt-for-upload counts its open file and the
     /// chunks it holds.
     package let census: ResourceCensus
+    /// The change-feed watches `prepareShares` opens for its readiness wait, shared by the copies of this context.
+    let shareWatches: ShareWaitWatches
 
     /// A context from its parts; a composition passes its own `census`, the default is a census nobody reads.
     package init(
@@ -84,6 +86,7 @@ package struct SendContext: Sendable {
         self.homeserverClock = homeserverClock
         self.time = time
         self.identity = identity
+        shareWatches = ShareWaitWatches()
     }
 
     /// The account's own user.
