@@ -123,7 +123,8 @@ package enum CorpusPerson: Sendable, Hashable, CaseIterable {
     case chloe
     /// Release Bot.
     case releaseBot
-    /// Élodie Laurent, on `example.net`.
+    /// Élodie Laurent, on `example.net`, as `@elodie:example.net`: registration takes only the historical localpart
+    /// characters (`a-z`, `0-9`, `._=-/`), so the accent is in her display name only (CR of W14.17).
     case elodie
     /// The second Ava Chen, on `example.net`, for the duplicate-name suffix.
     case avaNet
@@ -163,7 +164,7 @@ package enum CorpusPerson: Sendable, Hashable, CaseIterable {
         case .bob: "bob"
         case .chloe: "chloe"
         case .releaseBot: "release-bot"
-        case .elodie: "élodie"
+        case .elodie: "elodie"
         }
     }
 

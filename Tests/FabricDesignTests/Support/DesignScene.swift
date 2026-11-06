@@ -176,9 +176,21 @@ final class DesignScene {
     /// near, nothing more happens without the test, so the wait fails there with the clock's report: a render never
     /// waits on real time and never passes on a state that cannot come.
     func settle(_ what: String, until done: () -> Bool) async throws {
+        try await settle(what, observing: { observing(done) }, plain: { done() })
+    }
+
+    /// `settle(_:until:)` for a condition that reads actor state (a store snapshot, a world's model, a peer): the same
+    /// events wake it, except observed changes, and it rests and fails the same way.
+    func settle(_ what: String, untilAsync done: () async -> Bool) async throws {
+        try await settle(what, observing: done, plain: done)
+    }
+
+    /// The loop of both waits: `observing` reads the condition while recording what wakes it, `plain` reads it again at
+    /// rest; each rest short of the condition passes the next deadline within the patience or ends the wait failed.
+    private func settle(_ what: String, observing: () async -> Bool, plain: () async -> Bool) async throws {
         var passed = Duration.zero
         for _ in 0...Self.restDeadlines {
-            switch await waitForEvents(done) {
+            switch await waitForEvents(observing: observing, plain: plain) {
             case .held:
                 return
             case .cancelled:
@@ -217,12 +229,12 @@ final class DesignScene {
     }
 
     /// The loop of `settle`: one look of `done` per event, a frame when the scheduler wants one, and the rest check.
-    private func waitForEvents(_ done: () -> Bool) async -> DesignWaitEnd {
+    private func waitForEvents(observing: () async -> Bool, plain: () async -> Bool) async -> DesignWaitEnd {
         var framed = false
         var framesAtRest = 0
         while !Task.isCancelled {
             let generation = wake.generation
-            if observing(done) {
+            if await observing() {
                 return .held
             }
             if !framed, let source = frames.sources.last, source.running {
@@ -245,7 +257,7 @@ final class DesignScene {
                     }
                     continue
                 }
-                if done() {
+                if await plain() {
                     return .held
                 }
                 if wake.generation != generation {
@@ -254,7 +266,7 @@ final class DesignScene {
                 guard await mainActorWorkEnded(since: generation) else {
                     continue
                 }
-                return done() ? .held : .resting
+                return await plain() ? .held : .resting
             }
         }
         return .cancelled

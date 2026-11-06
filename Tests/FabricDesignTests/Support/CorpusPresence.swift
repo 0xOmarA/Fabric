@@ -1,0 +1,83 @@
+import FabricAccount
+import FabricAppRole
+import FabricCore
+import FabricE2EE
+import FabricStore
+import FabricSync
+import FabricTestHarness
+import Foundation
+
+/// Checks a corpus manifest against Fabric's store after sync (DESIGN.md 5.2: `designCorpusSeedsEveryListedState`
+/// fails if any row is missing from Fabric's store, so a render can never pass on absent data). Every expectation is
+/// read through the production read paths the surfaces use: room summaries, room facts and the decrypted payload
+/// reader.
+@MainActor
+enum CorpusPresence {
+    /// The expectations of each row that Fabric's store does not meet, empty when every row is present.
+    static func unmet(_ manifest: CorpusManifest, in session: AccountSession) async throws -> [CorpusRow: [CorpusExpectation]] {
+        let surface = session.surface
+        let user = surface.account.userId
+        var unmet: [CorpusRow: [CorpusExpectation]] = [:]
+        for row in manifest.rows {
+            for expectation in manifest.expectations[row] ?? [] {
+                let holds = try await surface.readers.read { snapshot throws(StoreFailure) -> Bool in
+                    try Self.holds(expectation, account: user, in: snapshot)
+                }.value
+                if !holds {
+                    unmet[row, default: []].append(expectation)
+                }
+            }
+        }
+        return unmet
+    }
+
+    /// Whether a store expectation holds in `snapshot` of `account`'s store.
+    nonisolated static func holds(_ expectation: CorpusExpectation, account: UserId, in snapshot: borrowing ReadTransaction) throws(StoreFailure)
+        -> Bool
+    {
+        let facts = RoomFacts(account: account)
+        switch expectation {
+        case .room(let room, let name):
+            guard case .summarised(let summary) = try RoomSummaryRead.summary(of: room, in: snapshot) else {
+                return false
+            }
+            return Self.text(of: summary.displayName).contains(name)
+        case .direct(let room):
+            guard case .summarised(let summary) = try RoomSummaryRead.summary(of: room, in: snapshot) else {
+                return false
+            }
+            return summary.directness == .direct
+        case .encrypted(let room):
+            if case .encrypted = try facts.encryption(of: room, in: snapshot) { return true }
+            return false
+        case .unencrypted(let room):
+            if case .unencrypted = try facts.encryption(of: room, in: snapshot) { return true }
+            return false
+        case .event(let event, _):
+            if case .interned = try snapshot.lookup(event) { return true }
+            return false
+        case .decrypted(let event, _):
+            guard case .interned(let reference) = try snapshot.lookup(event) else {
+                return false
+            }
+            if case .decrypted = try DecryptedPayloadReader().read(reference.nid, in: snapshot) { return true }
+            return false
+        case .member(let user, let name, let room):
+            guard case .named(let text) = try RoomSummaryRead.memberName(of: user, in: room, snapshot: snapshot) else {
+                return false
+            }
+            return text.revealForDisplay().contains(name)
+        }
+    }
+
+    /// A room display name as the list shows its text.
+    nonisolated static func text(of name: RoomDisplayName) -> String {
+        switch name {
+        case .named(let text), .invitedBy(let text): text.revealForDisplay()
+        case .alias(let alias): alias.rawValue
+        case .heroes(let heroes, _): heroes.map { $0.revealForDisplay() }.joined(separator: ", ")
+        case .empty(let former): former.map { $0.revealForDisplay() }.joined(separator: ", ")
+        case .roomId(let room): room.rawValue
+        }
+    }
+}

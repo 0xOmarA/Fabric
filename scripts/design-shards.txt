@@ -7,4 +7,4 @@
 # them to its surface's shard, or a shard of their own when the surface's renders would make a shard pass the 10 s
 # per-test class or the cost report's per-shard figure.
 harness CriticPacketTests,RenderAuditTests,StructureAuditTests
-scene DesignSceneTests
+scene DesignSceneTests,DesignCorpusTests
