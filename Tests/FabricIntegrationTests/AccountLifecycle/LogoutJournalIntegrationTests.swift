@@ -44,11 +44,8 @@ struct LogoutJournalIntegrationTests {
             let progress = await finished.value
 
             // Assert
-            guard case .found(let row) = stageOffline else {
-                Issue.record("the account row was gone while offline")
-                return
-            }
-            #expect(row.stage == .loggingOut(.serverLogout))
+            #expect(requestsOffline == 0)
+            #expect(try stageOffline.stage == .loggingOut(.serverLogout))
             #expect(
                 offline
                     == LocalRemains(
@@ -56,7 +53,6 @@ struct LogoutJournalIntegrationTests {
                         pendingRow: true))
             #expect(scenario.removals.accounts == [device.account])
             #expect(acceptedOffline)
-            #expect(requestsOffline == 0)
             #expect(progress == .completed(.sessionEnded))
             #expect(try await scenario.tokenAccepted(device) == false)
             #expect(try await scenario.remains(of: device) == .nothing)
