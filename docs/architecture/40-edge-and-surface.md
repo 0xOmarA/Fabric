@@ -5359,7 +5359,8 @@ pauses decide are exact.
 #### 1.13.6 The runner
 
 `scripts/test.sh <suite> [--coverage] [-- extra swift test arguments]`, suites
-`unit`, `integration`, `interop`, `calls`, `system`, `ui` (FabricUITests and
+`unit` (each unit test bundle its own test process, at most `FABRIC_UNIT_BUNDLE_WIDTH`, default 4, at once; step 4;
+CR-W13-153), `integration`, `interop`, `calls`, `system`, `ui` (FabricUITests and
 FabricAppRoleTests, which `unit` skips; CR-W13-23), `locale`,
 `keychain` (opt-in, deletes what it creates; its writes run in the signed
 bundle launched through LaunchServices, EI 4.2), `platform` (opt-in,
@@ -5372,13 +5373,18 @@ dispatches to `scripts/profile.sh`),
 `gui-automation` (optional, needs Xcode: the XCUITest bundle of BB 1.5; 1.10.1;
 dispatches to `scripts/gui-automation.sh`, which PN's `gui-notify` subcommand also runs),
 `lint` (`scripts/lint.sh` alone; the runner builds nothing, lint's L6 runs the incremental debug build it reads the
-symbol graphs of; CR-W13-77), `bench` (dispatch only, never part of `all`;
-the daily health run calls it), `design` (wave 14's verification
+symbol graphs of; CR-W13-77), `report [--opt-in]` (the release report, never part of `all` and never failing on a
+number, docs/TESTING.md rule 4: the `*ReportTests` suites that carry `.reportRun`, found in their files, from a
+release build with testing enabled in the build folder's `report-release` subfolder, serially, with
+`FABRIC_REPORT=1` and `FABRIC_REPORT_DIR=<run>/report-figures`, then `scripts/bench.sh --report --include` that
+folder with the extra arguments that are no `--filter`; `--opt-in` adds the `gui` suite's report suites; it runs
+outside the hang guard of step 4c, records no outcomes and fails only on a report suite's functional check or a
+FabricBench scenario that failed; CR-W13-153), `design` (wave 14's verification
 harness and renders, `FabricDesignTests`, against tuwunel and the nio venv:
 offscreen windows only, no screen capture, no permission and no session
-beyond the one every AppKit test uses; its Budget suites go to `bench`;
+beyond the one every AppKit test uses;
 DESIGN.md 4.4 and 5; CR-W14-14), `all` (everything except `keychain`,
-`platform`, `gui`, `profile`, `gui-automation`, `bench`, `design`, whose renders
+`platform`, `gui`, `profile`, `gui-automation`, `report`, `design`, whose renders
 take minutes), `affected [--base REF]` (the suites holding the test targets the change
 affects, from the merge base of HEAD and REF, default `develop`, plus uncommitted and
 untracked files: `scripts/affected.py` maps each path through `Package.swift`'s target
@@ -5401,15 +5407,18 @@ one exit status, stopping at the first failed step; CR-W13-47),
 `report flaky|slow|hang [--json]` (reads the outcome history of step
 4b and never writes it: no build, no run folder; CR-W13-33), `tree` (prints the
 tree hash a run of this work tree records its outcomes under; CR-W13-33). There is
-no `long` suite (CR-W13-23). A run whose environment sets
+no `long` suite (CR-W13-23) and no `bench` suite (CR-W13-153): no suite selects or skips a test by the word
+`Budget`, since no test is named for a wall-clock budget (lint L20) and each budget's counted test runs in its
+target's suite. A run whose environment sets
 `FABRIC_PROXY_PROFILE` is refused before anything starts: no whole suite runs under
 one fault-proxy profile.
 
 1. Preflight: `.tools/bin/tuwunel` runs; the venv imports `nio`, `vodozemac`,
    `aiortc`, `av`, `aiohttp`, `jsonschema`; WebRTC fetched; for `all` and
    `lint` only, and for `affected` when its selection asks for lint (CR-W13-45),
-   `scripts/lint.sh` passes (`gate` runs `scripts/lint.sh --gate`; CR-W13-47) (a suite run, a one-test `--filter` run above all,
-   does not lint; CR-W13-23). A run that lints and builds lints every rule but L6 here (`--skip-rules L6`) and L6
+   `scripts/lint.sh` passes (`all` with `--changed`, so its per-file rules read only the files that differ from
+   develop's merge base, CR-W13-153; `gate` runs `scripts/lint.sh --gate` on the whole tree; CR-W13-47) (a suite
+   run, a one-test `--filter` run above all, does not lint; CR-W13-23). A run that lints and builds lints every rule but L6 here (`--skip-rules L6`) and L6
    right after the build of step 3, on the symbol graphs it wrote (`--rules L6 --symbol-graphs`; BB 1.7, CR-W13-77). A missing tool fails the run with its
    name; suites are never skipped silently.
 2. Exports `FABRIC_REPO_ROOT`, `FABRIC_TUWUNEL`, `FABRIC_PYTHON`,
@@ -5429,8 +5438,25 @@ one fault-proxy profile.
    caller's out of the extra arguments and ANDs each with each of the suite's
    own patterns into one lookahead pattern `^(?=.*(?:SUITE))(?=.*(?:PATTERN))`
    matched against a test's ID, which holds its suites' IDs; a suite selected
-   by skips alone (`unit`) takes them as they are, and `bench` narrows its
-   Budget run and hands its other extra arguments to `bench.sh` (CR-W0-13).
+   by skips alone (`unit`) takes them as they are, and `report` narrows its
+   report suites and hands its other extra arguments to `bench.sh` (CR-W13-153).
+   `unit` runs each unit test bundle (every `*.xctest` of the build but those of
+   the targets another suite runs whole, and the opt-in platform checks) as its
+   own test process, launched as `swift test` launches it: SwiftPM's
+   `swiftpm-testing-helper --test-bundle-path <bundle executable> <arguments>
+   <bundle executable> --testing-library swift-testing`, with the platform's
+   testing frameworks and the build's products on the loader's paths. At most
+   `FABRIC_UNIT_BUNDLE_WIDTH` (4) run at once, the run-17 baseline's longest
+   bundles first: parallel `swift test` calls would wait on the build folder's
+   lock, and one call runs its bundles one after another, so `unit` took the sum
+   of their times (698 s in the baseline, 84% of it in six bundles). Each
+   bundle's call gets the suite's one selection, its own log, stream and xUnit
+   report (label `unit-<Bundle>`) and its own watchdog (4c); the logs are merged
+   into `swift-test-unit.log`. A bundle whose selection matched none of its
+   tests exits 69 (Swift Testing's `EXIT_NO_TESTS_FOUND`, which `swift test`
+   does not pass on) and passes when its stream started no test. `cost`,
+   admission's passes, `--coverage` and `FABRIC_UNIT_BUNDLE_WIDTH=1` keep one
+   `swift test` call for `unit` (CR-W13-153).
    The dispatch-only subcommands (`profile`, `gui-automation`, `gui-notify`)
    run no `swift test` of the runner's, so they refuse a `--filter` instead of
    dropping it and running everything (CR-W0-15). Every `swift test` call also
@@ -5483,9 +5509,9 @@ one fault-proxy profile.
    line into `scripts/test-verdicts.txt` in the change that deletes the test.
 4c. Hang guard (CR-W13-62, docs/TESTING.md section 2): no new test carries a
    `.timeLimit` (lint L21; the ones left are debt their packages remove). Every
-   `swift test` call runs under a no-progress watchdog, a perl parent of
-   `swift test`, except the bench suite's Budget call: it measures wall-clock
-   time, runs outside `all` and is judged by `scripts/bench.sh` alone. Once a
+   `swift test` call, and each unit bundle's test process, runs under a no-progress watchdog, a perl parent of
+   the call, except the `report` suite's call: a report suite idles for minutes inside one test, it runs outside
+   `all` and records no outcomes (CR-W13-153). Once a
    second the watchdog reads what the test processes appended to their own
    streams (SwiftPM's `swiftpm-test-output-*/event-stream-<n>-<bundle>.jsonl`
    in TMPDIR; the call's own stream is written only when every test process
