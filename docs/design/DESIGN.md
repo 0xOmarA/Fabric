@@ -18894,6 +18894,17 @@ to be replaced by measurement:
 | Building the corpus template (5.2), once per test process | target under 30 s |
 | Critic passes | per surface, at most five per package; W14.15 one pass per surface plus fixes |
 
+Measured by W14.17 on 2026-11-06 (`scripts/test.sh cost design --shard corpus`, debug build, this Mac under the
+machine queue at a load of 7 to 10 from other agents): one scene (sign-in through the form plus one corpus row) costs
+about 5 s; one 1440 x 900 render with its sidecar, both passes and every audit of 5.5 about 0.65 s; the `corpus` shard
+(12 renders in 7 scenes) 44 s of test time. The corpus is still built per scene (the template below is owed), so at
+about 8 renders per test the full matrix is about 550 scenes: about 46 minutes of scene setup plus 48 minutes of
+rendering, about 12 minutes of wall time in 8 shards on an idle Mac and about 20 minutes on this one while the other
+agents run. That is over the 15 minutes, so the proposal is `DesignCorpusTemplate` (5.2) before W14.3's matrix grows:
+a clone, launch and settle in about 1 s instead of a 5 s build brings the matrix to about 58 minutes of main-thread
+time, about 7 minutes in 8 shards. The template needs `MemoryHomeserver` worlds that fork, which FabricTestServer's
+owner adds. The matrix is not narrowed.
+
 AppKit renders on the main thread of the test process, so tests in one process do not render in parallel; shards
 are processes. Each design test renders a slice of one surface's states, as many as keep it under the 10 s target in
 the cost run (about eight renders at the target above; `docs/TESTING.md` 1.6). Before W14.3 starts, the harness row of 4.3 measures one shard with

@@ -17,8 +17,9 @@ import Testing
 struct MainWindowRenders {
     /// The corpus conversations built so far, each with the state name of its render.
     nonisolated static let conversations: [MainWindowConversation] = [
-        MainWindowConversation(room: .aliceDirect, state: "alice-direct"), MainWindowConversation(room: .designReview, state: "design-review"),
-        MainWindowConversation(room: .glassExperiments, state: "glass-experiments"),
+        MainWindowConversation(row: .aliceDirect, room: .aliceDirect, state: "alice-direct"),
+        MainWindowConversation(row: .designReview, room: .designReview, state: "design-review"),
+        MainWindowConversation(row: .glassExperiments, room: .glassExperiments, state: "glass-experiments"),
     ]
 
     /// Each corpus conversation renders in light and dark at 1440 x 900 (set A) through `DesignScene`, each PNG beside its
@@ -34,7 +35,7 @@ struct MainWindowRenders {
         // Act
         let run = try await DesignScene.run { scene in
             let session = try await scene.signIn()
-            let manifest = try await DesignCorpus(scene: scene, session: session).seed()
+            let manifest = try await DesignCorpus(scene: scene, session: session).seed(Self.conversations.map(\.row))
             var outputs: [RenderOutput] = []
             for conversation in Self.conversations {
                 let room = try #require(manifest.rooms[conversation.room])
@@ -66,6 +67,8 @@ struct MainWindowRenders {
 
 /// One conversation of the main window's run.
 struct MainWindowConversation: Sendable {
+    /// The corpus row that makes it.
+    let row: CorpusRow
     /// The corpus room.
     let room: CorpusRoom
     /// The render's state name.
