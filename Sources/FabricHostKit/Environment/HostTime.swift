@@ -59,6 +59,18 @@ enum HostTime: Sendable {
         }
     }
 
+    /// The backoff jitter of the owners' sync engines, intent engines and loop supervisors (backbone 4.6, 6.4;
+    /// `RuntimeEnvironment.syncJitter`). On a manual clock a factor of 1, the policy's full delay, so a test that advances
+    /// past a failure knows whether the retry went out: with a random factor a halted catch-up's first retry (2 s × a
+    /// factor in (0, 1]) falls inside a 50 ms step one time in forty and applies the response a second time
+    /// (CR-W13-144). On the system clocks random, as every role composes it.
+    var syncJitter: SyncJitter {
+        switch self {
+        case .manual: .none
+        case .system: .random
+        }
+    }
+
     /// How the runtime stamps its receipts: from the epoch on a manual clock (in the boot session `host` reports, none
     /// when it cannot be read), from the machine's clock otherwise.
     func stamping(host: any HostIdentitySource) -> MachineStamping {

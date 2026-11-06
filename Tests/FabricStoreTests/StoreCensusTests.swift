@@ -50,6 +50,46 @@ struct StoreCensusTests {
         #expect(try census.snapshot().difference(from: before).isEmpty)
     }
 
+    /// The statements the readers' caches hold.
+    private static let cached = CensusMeasure.live(CensusName("sqlite.statements.cached"))
+    /// The texts the readers' caches hold between them.
+    private static let texts = CensusMeasure.live(CensusName("sqlite.statementTexts"))
+
+    /// Opens a pool of two readers counted in `census` and reads the labels twice, so each reader serves one read (the
+    /// pool hands reads out in turn), then the totals once; returns the census as it stood while the pool was alive.
+    private static func readThroughTwoReaders(_ fixture: StoreFixture, census: ResourceCensus) async throws -> CensusSnapshot {
+        let readers = try ReaderPool(
+            store: fixture.store, connections: ReaderCount(2), profile: .host, sealing: fixture.keys, census: census)
+        for _ in 0..<2 {
+            _ = try await readers.read { snapshot throws(StoreFailure) in try snapshot.query(ProbeLabels.all, NoBindings()) }
+        }
+        _ = try await readers.read { snapshot throws(StoreFailure) in try snapshot.query(ProbeTotals.stored, "!probe:example.org") }
+        return census.snapshot()
+    }
+
+    /// Two readers of one pool that each cache a statement for the snapshot's version query and the labels query, and
+    /// one of them for the totals query, hold five cached statements and three texts (CR-W13-133): a text counts once
+    /// however many of the pool's readers cache it, so the count does not depend on which reader served a read. Once
+    /// the pool is gone both counts are back at zero, with no text released twice.
+    @Test func aPoolCountsEachCachedTextOnceHoweverManyOfItsReadersCacheIt() async throws {
+        // Arrange
+        let fixture = try StoreFixture.fresh()
+        _ = try await fixture.writer()
+        let census = ResourceCensus.standalone()
+
+        // Act
+        let alive = try await Self.readThroughTwoReaders(fixture, census: census)
+
+        // Assert
+        let after = census.snapshot()
+        #expect(alive[Self.cached] == 5)
+        #expect(alive[Self.texts] == 3)
+        #expect(alive[Self.statements] == 5)
+        #expect(after[Self.cached] == 0)
+        #expect(after[Self.texts] == 0)
+        #expect(after[.liveImbalances(CensusName("sqlite.statementTexts"))] == 0)
+    }
+
     /// Each live subscription counts once and its deinit takes it out, so dropping every subscriber returns the feed's
     /// count to where it was.
     @Test func feedSubscriptionsCountUntilTheyAreReleased() throws {

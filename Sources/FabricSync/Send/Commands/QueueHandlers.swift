@@ -14,6 +14,8 @@ struct QueueEditing {
     let creator: IntentCreator
     /// Cancels and reopens intents.
     let control: IntentControl
+    /// The share watches of the pipeline's sends, which an edit or a cancel ends (`ShareWaitWatches`, CR-W13-138).
+    let shareWatches: ShareWaitWatches
 
     /// Whether an item's request bytes are frozen: from a send's `transmit` or a redaction's `redact` step on, read
     /// from the intent row inside this transaction.
@@ -43,8 +45,10 @@ struct QueueEditing {
         }
     }
 
-    /// Edits `item`: in place while editable, otherwise an `m.replace` that waits for the original.
+    /// Edits `item`: in place while editable, otherwise an `m.replace` that waits for the original. The item's share
+    /// watch ends first, whichever way, so a send that waits for its shares prepares them again for the new content.
     func edit(_ edit: EditOutgoingCommand, context: ImportedCommandContext, in txn: inout WriteTransaction) throws(StoreFailure) {
+        shareWatches.release(for: edit.item)
         guard case .found(let record) = try OutgoingRows.record(of: edit.item, in: txn) else {
             if case .event(let event) = try TargetResolution.resolve(edit.item, in: txn) {
                 try replace(.event(event), with: edit, dependencies: [], context: context, in: &txn)
@@ -66,8 +70,10 @@ struct QueueEditing {
     }
 
     /// Cancels `item` while it is editable, and dismisses it once it failed for good (a definitive rejection
-    /// delivered nothing); a frozen item that may have been delivered is left for "delete" (a redaction).
+    /// delivered nothing); a frozen item that may have been delivered is left for "delete" (a redaction). The item's
+    /// share watch ends first, and a share wait on it with it: a frozen item has none.
     func cancel(_ item: TransactionId, in txn: inout WriteTransaction) throws(StoreFailure) {
+        shareWatches.release(for: item)
         guard case .found(let record) = try OutgoingRows.record(of: item, in: txn) else {
             return
         }

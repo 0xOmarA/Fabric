@@ -43,18 +43,37 @@ package final class ChangeFeed: Sendable {
 
     /// Registers a subscriber; it owns the returned subscription and cancels it in deinit.
     package func subscribe(_ interest: Set<InputKind>) -> ChangeSubscription {
-        register(Mailbox(interest: .kinds(interest)))
+        subscription(over: Mailbox(interest: .kinds(interest)))
     }
 
     /// Registers a subscriber to every commit, including commits that changed no input (bookkeeping only),
     /// for consumers that care that the store moved rather than what changed (`CommitSignalPoster`).
     package func subscribeToEveryCommit() -> ChangeSubscription {
-        register(Mailbox(interest: .everyCommit))
+        subscription(over: Mailbox(interest: .everyCommit))
+    }
+
+    /// Registers a latch over the commits published from now on (CR-W13-138): it keeps one fact, whether `sets` accepted
+    /// one of them, and never a record, so a watch held across any number of commits before anyone looks keeps a constant
+    /// amount (a send's share wait, DC 12.4). A subscription its holder does not drain keeps every record it wants until
+    /// it is drained. `sets` runs on the publishing task outside the feed's lock, until the latch is set; a set latch
+    /// stays set. Its owner leaves the feed in deinit or earlier with `cancel()`, and it counts in `feed.subscribers`
+    /// meanwhile, as a subscription does.
+    package func latch(setBy sets: @escaping @Sendable (CommitRecord) -> Bool) -> CommitLatch {
+        let box = LatchBox(sets: sets)
+        return CommitLatch(feed: self, number: register(box), box: box)
     }
 
     /// The number of live subscriptions (tests and diagnostics).
     package var subscriberCount: Int {
         mailboxes.withLock { $0.byNumber.count }
+    }
+
+    /// The records the live subscriptions hold undrained, summed (tests and diagnostics, CR-W13-138): a subscription whose
+    /// holder does not drain it keeps one more per commit it wants, a latch none, so a test counts what a held watch
+    /// keeps after N commits instead of reading memory.
+    package var heldRecordCount: Int {
+        let sinks = mailboxes.withLock { Array($0.byNumber.values) }
+        return sinks.reduce(0) { $0 + $1.heldRecords }
     }
 
     /// Returns `.reached` once at least `count` subscriptions are live (at once when they already are), resumed by the
@@ -90,19 +109,24 @@ package final class ChangeFeed: Sendable {
         }
     }
 
-    /// Adds a mailbox and returns its subscription; wakes the count waiters the new count satisfies.
-    private func register(_ mailbox: Mailbox) -> ChangeSubscription {
+    /// Registers `mailbox` and returns its subscription.
+    private func subscription(over mailbox: Mailbox) -> ChangeSubscription {
+        ChangeSubscription(feed: self, number: register(mailbox), mailbox: mailbox)
+    }
+
+    /// Adds a sink and returns its number; wakes the count waiters the new count satisfies.
+    private func register(_ sink: any FeedSink) -> Int {
         let (number, satisfied) = mailboxes.withLock { state in
             state.next += 1
-            state.byNumber[state.next] = mailbox
+            state.byNumber[state.next] = sink
             subscribers.opened()
             return (state.next, state.takeSatisfiedWaiters())
         }
         satisfied.forEach { $0.resume(returning: .reached) }
-        return ChangeSubscription(feed: self, number: number, mailbox: mailbox)
+        return number
     }
 
-    /// Removes a subscription's mailbox.
+    /// Removes a subscription's mailbox or a latch; a second call for the same number does nothing.
     fileprivate func unsubscribe(_ number: Int) {
         mailboxes.withLock { state in
             if state.byNumber.removeValue(forKey: number) != nil {
@@ -143,12 +167,66 @@ package final class ChangeSubscription: Sendable {
     }
 }
 
-/// The feed's registry of mailboxes.
+/// A subscriber that only keeps whether a commit it waits for came (`ChangeFeed.latch(setBy:)`, CR-W13-138): a send's
+/// share wait holds one from its step's transaction until the wait ends, across any number of commits nobody drains.
+///
+/// ```swift
+/// let latch = feed.latch { record in record.commitSeq > since }
+/// for await _ in latch.wakeups where latch.isSet { break }
+/// ```
+package final class CommitLatch: Sendable {
+    /// One wakeup once it is set; waiting for it is a tracked wait (backbone 3.7). The stream ends when the latch leaves
+    /// the feed, so a wait on a cancelled latch ends too.
+    package let wakeups: TrackedStream<Void>
+    /// The feed it is registered with.
+    private let feed: ChangeFeed
+    /// Its number in the feed.
+    private let number: Int
+    /// Its state.
+    private let box: LatchBox
+
+    /// A latch over a registered box.
+    fileprivate init(feed: ChangeFeed, number: Int, box: LatchBox) {
+        self.feed = feed
+        self.number = number
+        self.box = box
+        wakeups = box.wakeups
+    }
+
+    /// Whether a record its test accepted was published since it was registered.
+    package var isSet: Bool {
+        box.isSet
+    }
+
+    /// Leaves the feed now and ends the wakeups, as its release does: a holder that must stop watching while a wait still
+    /// holds the latch calls this, and the wait ends.
+    package func cancel() {
+        feed.unsubscribe(number)
+        box.finish()
+    }
+
+    /// Leaves the feed.
+    deinit {
+        cancel()
+    }
+}
+
+/// What the feed hands commit records to: a subscription's mailbox or a latch.
+private protocol FeedSink: AnyObject, Sendable {
+    /// Whether it wants the record.
+    func wants(_ record: CommitRecord) -> Bool
+    /// Takes the record, outside the feed's lock.
+    func deliver(_ record: CommitRecord)
+    /// The records it holds undrained (`ChangeFeed.heldRecordCount`).
+    var heldRecords: Int { get }
+}
+
+/// The feed's registry of mailboxes and latches.
 private struct FeedMailboxes: Sendable {
     /// The last number handed out.
     var next = 0
-    /// Live mailboxes.
-    var byNumber: [Int: Mailbox] = [:]
+    /// Live mailboxes and latches.
+    var byNumber: [Int: any FeedSink] = [:]
     /// Tasks waiting in `subscribed(atLeast:)`, by ticket.
     var countWaiters: [Int: SubscriberCountWaiter] = [:]
     /// The last waiter ticket handed out.
@@ -171,7 +249,7 @@ private struct SubscriberCountWaiter: Sendable {
 }
 
 /// Pending records and the wakeup stream of one subscription.
-private final class Mailbox: Sendable {
+private final class Mailbox: FeedSink {
     /// What the subscriber cares about.
     private let interest: MailboxInterest
     /// Records not drained yet.
@@ -211,10 +289,77 @@ private final class Mailbox: Sendable {
         }
     }
 
+    /// The records not drained yet.
+    var heldRecords: Int {
+        pending.withLock { $0.count }
+    }
+
     /// Ends the wakeup stream.
     func finish() {
         continuation.finish()
     }
+}
+
+/// The one fact a latch keeps, and its wakeup stream.
+private final class LatchBox: FeedSink {
+    /// Which records set it.
+    private let sets: @Sendable (CommitRecord) -> Bool
+    /// Whether one did.
+    private let state = Mutex(LatchState.open)
+    /// The wakeup stream handed to the holder.
+    let wakeups: TrackedStream<Void>
+    /// Its continuation, buffering at most one wakeup.
+    private let continuation: TrackedStream<Void>.Continuation
+
+    /// An open latch set by the first record `sets` accepts.
+    init(sets: @escaping @Sendable (CommitRecord) -> Bool) {
+        self.sets = sets
+        let pair = TrackedStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
+        wakeups = pair.stream
+        continuation = pair.continuation
+    }
+
+    /// Every record: `deliver` tests it outside the feed's lock.
+    func wants(_ record: CommitRecord) -> Bool {
+        true
+    }
+
+    /// Sets the latch and wakes the holder once, when the record is the first `sets` accepts.
+    func deliver(_ record: CommitRecord) {
+        guard !isSet, sets(record) else {
+            return
+        }
+        let opened = state.withLock { state -> Bool in
+            defer { state = .set }
+            return state == .open
+        }
+        if opened {
+            continuation.yield(())
+        }
+    }
+
+    /// None: a latch keeps no record.
+    var heldRecords: Int {
+        0
+    }
+
+    /// Whether a record set it.
+    var isSet: Bool {
+        state.withLock { $0 == .set }
+    }
+
+    /// Ends the wakeup stream.
+    func finish() {
+        continuation.finish()
+    }
+}
+
+/// Whether a latch was set.
+private enum LatchState: Sendable {
+    /// No accepted record yet.
+    case open
+    /// A record its test accepted came.
+    case set
 }
 
 /// What a mailbox collects.

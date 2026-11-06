@@ -11,7 +11,8 @@ import Foundation
 /// EI 1.17): Alice's account signed in and owned by an app member, its commands submitted through the host's control
 /// lines as the window submits them, and the room's other members `InProcessPeer`s or an `InteropDevice` on the rig's
 /// `MemoryHomeserver`. Every request is a tracked wait of the member that sent it and the member's clocks are manual,
-/// so `settle()` returns once Alice's host has done everything the last stimulus asked for, with no wall-clock wait.
+/// so `settle()` returns once the whole rig, the server's routes included, has done everything the last stimulus asked
+/// for, with no wall-clock wait, and the rig's self-check finds any work after it.
 struct SendRig: Sendable {
     /// The rig.
     let rig: HostRig
@@ -26,7 +27,7 @@ struct SendRig: Sendable {
             let app = try await rig.launch(.app)
             let alice = try await rig.signIn("alice", through: app)
             _ = try await app.waitForOwning(alice.key)
-            try await app.settle()
+            try await rig.time.settle()
             return try await body(SendRig(rig: rig, app: app, alice: alice))
         }
     }
@@ -37,9 +38,12 @@ struct SendRig: Sendable {
     /// The server.
     var server: MemoryHomeserver { rig.server }
 
-    /// Returns once Alice's host settled after the last stimulus.
+    /// Returns once the rig settled after the last stimulus (`RigTime.settle()`): Alice's host and the server at one
+    /// moment, as a fixpoint. Settling Alice's host alone returns while a request of hers is still on the wire (a wait
+    /// only the server ends), so a membership change she submitted could reach the server after the test's next call
+    /// to it (a peer's join before her invite).
     func settle() async throws {
-        try await app.settle()
+        try await rig.time.settle()
     }
 
     /// Submits a `submit` line's form (`send`, `membership`, `createRoom`) for Alice's account and returns its answer.
