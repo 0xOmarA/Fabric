@@ -69,6 +69,55 @@ struct PostingSystemTests {
     }
 }
 
+/// The causal chains behind PN 4.3's latency rows (event to `presenter.add`, receipt from another device to
+/// `presenter.remove`; BB 11) on the in-process `HostRig`: each happens in the reconciler pass after the commit that
+/// applied it, with exactly one sync response between the peer's request and the change and no timer but the
+/// reconciler's coalescing.
+@Suite(.scratchDirectory)
+struct PresentationChainSystemTests {
+    /// The reconciler's coalescing of ledger commits as PN 1.8 states it, 50 ms (`PresentationReconciler.coalescing`).
+    static let coalescing = Duration.milliseconds(50)
+
+    /// An app owns the account and its direct room with bob, its long poll parked: bob's message reaches it in one
+    /// `/sync` response, and once the clocks move by the reconciler's coalescing (and nothing more) it is added; before
+    /// that it is not. Then the account's other device reads it: one `/sync` response carries the receipt, and after the
+    /// coalescing again the notification is removed, by the app.
+    @Test func messageIsAddedAndItsReceiptRemovesItEachInThePassAfterOneSyncResponse() async throws {
+        try await HostRig.with(named: "latency-chain") { rig in
+            // Arrange
+            let catchUp = try await CatchUpRig.make(in: rig, role: .app)
+            let room = try await catchUp.pairRooms(1)[0]
+            try await catchUp.settlePresented()
+            let syncs = RigSyncStall(catchUp: catchUp)
+            let answeredBefore = syncs.syncs.filter(\.finished).count
+
+            // Act
+            let event = try await catchUp.bob.send(text: "chain-add", in: room)
+            try await rig.time.settle()
+            let addedBeforeTheCoalescing = try rig.center.eventAdds(containing: "chain-add").count
+            try await rig.time.advance(by: PresentationChainSystemTests.coalescing)
+            let added = try rig.center.eventAdds(containing: "chain-add")
+            let answeredForTheAdd = syncs.syncs.filter(\.finished).count - answeredBefore
+            try await catchUp.readElsewhere(event, in: room)
+            try await rig.time.settle()
+            let deliveredBeforeTheCoalescing = try rig.center.isDelivered(containing: "chain-add")
+            try await rig.time.advance(by: PresentationChainSystemTests.coalescing)
+            let delivered = try rig.center.isDelivered(containing: "chain-add")
+            let answeredForTheRemoval = syncs.syncs.filter(\.finished).count - answeredBefore - answeredForTheAdd
+            let identifier = try #require(added.first?.request.identifier)
+
+            // Assert
+            #expect(addedBeforeTheCoalescing == 0)
+            #expect(added.count == 1)
+            #expect(answeredForTheAdd == 1)
+            #expect(deliveredBeforeTheCoalescing)
+            #expect(!delivered)
+            #expect(answeredForTheRemoval == 1)
+            #expect(try rig.center.removers(of: [identifier]) == ["app"])
+        }
+    }
+}
+
 /// What PN-S2's agent run observed.
 private struct AgentMixRun: Sendable {
     /// The shapes of the mix's notifications.
