@@ -355,6 +355,19 @@ struct TracingFacts: AccountFactsSource {
     }
 }
 
+/// The framework tests' tools read no store: a body or outcome that asks for a read model is a broken fixture.
+struct NoStoreReads: AccountReadSource {
+    /// No scope.
+    func scope(under grant: AccessGrant) async throws(ToolError) -> AccountReadScope {
+        throw .internalFault(FaultReference.logged("a framework test's tool read a store"))
+    }
+
+    /// No room.
+    func visibleRoom(_ reference: ConversationRef, in memberships: Set<FabricAgentAccess.OwnMembership>, under grant: AccessGrant) async throws(ToolError) -> VisibleRoom {
+        throw .conversationNotFound
+    }
+}
+
 /// The demanded sets published, in order.
 final class RecordingDemandSink: AccessDemandSink {
     /// The sets.
@@ -462,7 +475,8 @@ struct CommandWorld {
     var gateway: CommandGateway {
         CommandGateway(
             operations: MemoryOperationsSource(accounts: [AccessWorld.aliceKey: alice, AccessWorld.aliceWorkKey: aliceWork, AccessWorld.bobKey: bob]),
-            index: index, keys: FixedKeys(), limiter: limiter, time: time.timeSource, cancels: .production, steps: steps.services, quotas: quotas)
+            index: index, keys: FixedKeys(), limiter: limiter, time: time.timeSource, cancels: .production, steps: steps.services, quotas: quotas,
+            reads: NoStoreReads())
     }
 
     /// A server over `catalog` with `standings` by principal name, the given facts (traced), and the world's services.

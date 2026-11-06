@@ -1,0 +1,348 @@
+internal import FabricAccount
+package import FabricCore
+internal import FabricJSON
+package import FabricRuntime
+package import FabricStore
+package import FabricWork
+internal import os
+internal import Synchronization
+
+/// The production command side of agent access (agent access 6.1, 6.3; CR-W12-106): each account's inbox submitter
+/// through `ProcessAccess.submitter(for:)`, what committed data says about a command (`OperationStatusReader` over the
+/// account's readers and inbox), and the account's change wakeups from `AccountChangeRelays`, whoever owns the account.
+///
+/// A command's kind, origin and payload come from its inbox row while it waits there, then from its intent (the origin
+/// the importer kept in the intent's envelope) and the payload `AgentCommands` kept. A command whose intent the engine
+/// already deleted keeps its payload and end but no origin; this process remembers the origin of every command it
+/// submitted (the newest `AgentCommands.retained`), so such a command still answers its own client until the agent
+/// restarts, and reads `unknown` after (CR-W12-109).
+///
+/// ```swift
+/// let source = ProcessOperationsSource(access: access, kinds: try AgentAccessKinds.table(), relays: relays)
+/// let account = try await source.operations(for: key)
+/// let receipt = try await account.submit(command)
+/// ```
+package final class ProcessOperationsSource: OperationsSource, DemandOperationsSource {
+    /// The process's accounts.
+    private let access: ProcessAccess
+    /// The registered kinds.
+    private let kinds: RegisteredKinds
+    /// The accounts' change wakeups.
+    private let relays: AccountChangeRelays
+    /// The origins this process submitted, by command, newest last.
+    private let submitted = Mutex(SubmittedOrigins())
+    /// The inboxes this process opened for reading, by account.
+    private let inboxes = Mutex<[AccountKey: InboxWriter]>([:])
+
+    /// The command side over `access`, reading statuses with `kinds`, woken by `relays`.
+    package init(access: ProcessAccess, kinds: RegisteredKinds, relays: AccountChangeRelays) {
+        self.access = access
+        self.kinds = kinds
+        self.relays = relays
+    }
+
+    /// The command side of `account`; an account the registry does not hold is `account_not_found`.
+    package func operations(for account: AccountKey) async throws(ToolError) -> any AccountOperations {
+        let registered: Bool
+        do throws(RegistryFailure) {
+            registered = try await access.registry.accounts().contains { $0.key == account }
+        } catch {
+            throw .accountUnavailable(.storage)
+        }
+        guard registered else {
+            throw .accountNotFound
+        }
+        return ProcessAccountOperations(account: account, source: self)
+    }
+
+    /// The statuses of `account`'s agent-origin operations that are not final (2.4's operation rule).
+    package func statuses(of account: AccountKey) async throws(StoreFailure) -> [KindStatus] {
+        guard case .readers(let readers) = await access.readers(for: account) else {
+            return []
+        }
+        let kinds = kinds
+        return try await readers.read { snapshot throws(StoreFailure) in try kinds.agentOperations(in: snapshot).map(\.status) }.value
+    }
+
+    /// A wakeup at every commit of `account`'s store or inbox, from now on.
+    package func changes(of account: AccountKey) -> TrackedStream<Void> {
+        relays.wakeups(of: account)
+    }
+
+    /// Submits `command` to `account`'s inbox and remembers its origin.
+    fileprivate func submit(_ command: Command, to account: AccountKey) async throws(CommandSubmitFailure) -> CommandReceipt {
+        guard case .submitter(let submitter) = await access.submitter(for: account) else {
+            throw .sealingKeyUnavailable(.locked)
+        }
+        if case .agentAccess = command.origin {
+            submitted.withLock { $0.remember(command.id, origin: command.origin) }
+        }
+        return try await submitter.submit(command)
+    }
+
+    /// What committed data says about `id` on `account`.
+    fileprivate func operation(_ id: CommandID, on account: AccountKey) async throws(StoreFailure) -> OperationLookupResult {
+        guard case .readers(let readers) = await access.readers(for: account) else {
+            throw .sealingKeyUnavailable(.locked)
+        }
+        let inbox = try await inbox(of: account)
+        let kinds = kinds
+        let stored = try await readers.read { snapshot throws(StoreFailure) in try StoredOperation.read(id, kinds: kinds, in: snapshot) }.value
+        let queued = try await Self.queued(id, in: inbox)
+        let kind: CommandKindID
+        let origin: CommandOrigin
+        let payload: JSONValue?
+        if let queued {
+            kind = queued.kind
+            origin = queued.origin
+            payload = queued.payload
+        } else if let found = stored.kind, let named = stored.origin ?? submitted.withLock({ $0.origin(of: id) }) {
+            kind = found
+            origin = named
+            payload = stored.payload
+        } else {
+            return .unknown
+        }
+        switch try await OperationStatusReader(kinds: kinds).status(of: id, kind: kind, readers: readers, inbox: inbox) {
+        case .found(let status): return .found(OperationRecord(command: id, kind: kind, origin: origin, payload: payload, status: status))
+        case .unknown: return .unknown
+        }
+    }
+
+    /// The inbox row of `id`, decoded, when the inbox still holds it.
+    private static func queued(_ id: CommandID, in inbox: InboxWriter) async throws(StoreFailure) -> QueuedCommand? {
+        var position = InboxPosition.oldest
+        while true {
+            let entries = try await inbox.entries(from: position, limit: 256)
+            for entry in entries {
+                guard case .readable(let row) = entry, row.id == id else {
+                    continue
+                }
+                guard let envelope = try? CommandEnvelope.decode(row.envelope) else {
+                    return nil
+                }
+                return QueuedCommand(kind: CommandKindID(row.kind.rawValue), origin: envelope.origin, payload: try? envelope.payload.value())
+            }
+            guard entries.count == 256, let last = entries.last else {
+                return nil
+            }
+            switch last {
+            case .readable(let row): position = .after(row.sequence)
+            case .unreadable(let sequence, _, _): position = .after(sequence)
+            }
+        }
+    }
+
+    /// The inbox of `account` opened for reading by this process.
+    private func inbox(of account: AccountKey) async throws(StoreFailure) -> InboxWriter {
+        if let open = inboxes.withLock({ $0[account] }) {
+            return open
+        }
+        let modules: SchemaModuleSet
+        do {
+            modules = try SchemaModuleSet.inbox
+        } catch {
+            throw .constraint(ConstraintName(kind: .storeInvariant, detail: "inbox module set: \(error)"))
+        }
+        let store = StoreLocation(root: access.paths, account: account)
+        let opened = try await InboxWriter.open(store.paths, profile: access.connectionProfile, sealing: access.sealing(for: account), modules: modules)
+        return inboxes.withLock { open in
+            if let earlier = open[account] {
+                return earlier
+            }
+            open[account] = opened
+            return opened
+        }
+    }
+
+    /// A coalesced wakeup per commit of `account`.
+    fileprivate func wakeups(of account: AccountKey) -> TrackedStream<Void> {
+        relays.wakeups(of: account)
+    }
+}
+
+/// One account's command side (agent access 6.3).
+private struct ProcessAccountOperations: AccountOperations {
+    /// The account.
+    let account: AccountKey
+    /// The process's command side.
+    let source: ProcessOperationsSource
+
+    /// Durably records `command`.
+    func submit(_ command: Command) async throws(CommandSubmitFailure) -> CommandReceipt {
+        try await source.submit(command, to: account)
+    }
+
+    /// What committed data says about `id`.
+    func operation(_ id: CommandID) async throws(StoreFailure) -> OperationLookupResult {
+        try await source.operation(id, on: account)
+    }
+
+    /// The store does not hold events for this one read yet: a sender-dependent class resolves to its `others` class
+    /// (4.2), which is the stricter one.
+    func sender(of event: EventId, in room: RoomId) async throws(StoreFailure) -> EventSender {
+        .unknown
+    }
+
+    /// A wakeup at every commit.
+    func changes() -> TrackedStream<Void> {
+        source.wakeups(of: account)
+    }
+}
+
+/// A command as its inbox row shows it.
+private struct QueuedCommand: Sendable {
+    /// The kind.
+    let kind: CommandKindID
+    /// The origin from the sealed envelope.
+    let origin: CommandOrigin
+    /// The payload, when it parses.
+    let payload: JSONValue?
+}
+
+/// What the account store shows of a command once imported: its kind, the origin its intent kept and the payload
+/// `AgentCommands` kept, each absent when the store no longer shows it.
+private struct StoredOperation: Sendable {
+    /// The command kind.
+    let kind: CommandKindID?
+    /// The origin from the intent's envelope.
+    let origin: CommandOrigin?
+    /// The kept payload.
+    let payload: JSONValue?
+
+    /// Reads `id` in `snapshot`.
+    static func read(_ id: CommandID, kinds: RegisteredKinds, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> StoredOperation {
+        var kind: CommandKindID?
+        var payload: JSONValue?
+        if case .found(let kept) = try AgentCommands.payload(of: id, in: snapshot) {
+            kind = kept.kind
+            payload = try? kept.payload.root.value()
+        }
+        var origin: CommandOrigin?
+        let intent = IntentID(id)
+        if case .found(let header) = try IntentRecords.header(of: intent, in: snapshot) {
+            kind = kind ?? kinds.commandKind(ofIntentKind: header.kind)
+            if case .found(.command(let named)) = try IntentRecords.source(of: intent, in: snapshot) {
+                origin = named
+            }
+        }
+        return StoredOperation(kind: kind, origin: origin, payload: payload)
+    }
+}
+
+/// The origins this process submitted, the newest `AgentCommands.retained` kept.
+private struct SubmittedOrigins: Sendable {
+    /// The origins by command.
+    private var origins: [CommandID: CommandOrigin] = [:]
+    /// The commands, oldest first.
+    private var order: [CommandID] = []
+
+    /// Remembers `origin` of `command`.
+    mutating func remember(_ command: CommandID, origin: CommandOrigin) {
+        if origins.updateValue(origin, forKey: command) == nil {
+            order.append(command)
+        }
+        while order.count > AgentCommands.retained, let oldest = order.first {
+            order.removeFirst()
+            origins[oldest] = nil
+        }
+    }
+
+    /// The origin of `command`, when this process submitted it.
+    func origin(of command: CommandID) -> CommandOrigin? {
+        origins[command]
+    }
+}
+
+/// Every account's change wakeups in agent access (agent access 2.1, 6.3, 8.4): one relay per account somebody listens
+/// to, over `ProcessAccess.changes(of:)`, which carries every commit whoever owns the account. The relays run as children
+/// of the server's task (`run(access:changed:)`), started when the first listener of an account asks; each listener
+/// gets one coalesced wakeup at its relay's start (so a commit made before the relay read its starting position is
+/// read again) and one per commit after. `changed` hears every commit too: the event hub's `journalChanged`.
+///
+/// ```swift
+/// let relays = AccountChangeRelays()
+/// group.addTask { await relays.run(access: access, activity: time.activity) { account in await server.journalChanged(account) } }
+/// for await _ in relays.wakeups(of: key) { await reread() }
+/// ```
+package final class AccountChangeRelays: Sendable {
+    /// The listeners and relays.
+    private let state = Mutex(RelayState())
+    /// The accounts whose relay should start.
+    private let wanted: TrackedStreamPair<AccountKey>
+
+    /// Relays that start nothing until `run` runs.
+    package init() {
+        wanted = TrackedStream.makeStream(of: AccountKey.self)
+    }
+
+    /// A stream with one wakeup now and one per commit of `account` from now on.
+    package func wakeups(of account: AccountKey) -> TrackedStream<Void> {
+        let pair = TrackedStream.makeStream(of: Void.self, bufferingPolicy: .bufferingNewest(1))
+        let start = state.withLock { state in state.listen(account, pair.continuation) }
+        _ = pair.continuation.yield(())
+        if start {
+            _ = wanted.continuation.yield(account)
+        }
+        return pair.stream
+    }
+
+    /// Starts every relay asked for, until the calling task is cancelled; `changed` hears each commit. The relays'
+    /// tasks are tracked in `activity`.
+    package func run(access: ProcessAccess, activity: Activity, changed: @escaping @Sendable (AccountKey) async -> Void) async {
+        await withTrackedTaskGroup(in: activity, of: Void.self) { group in
+            for await account in wanted.stream {
+                group.addTask("access.accountRelay") { await self.relay(account, access: access, activity: activity, changed: changed) }
+            }
+            group.cancelAll()
+        }
+    }
+
+    /// Wakes every listener of `account`, dropping the ones that went away.
+    private func wake(_ account: AccountKey) {
+        state.withLock { $0.wake(account) }
+    }
+
+    /// Runs `account`'s relay: its change source and the fan-out of its commits.
+    private func relay(_ account: AccountKey, access: ProcessAccess, activity: Activity, changed: @escaping @Sendable (AccountKey) async -> Void) async {
+        let source = await access.changes(of: account)
+        let subscription = source.feed.subscribeToEveryCommit()
+        wake(account)
+        await withTrackedTaskGroup(in: activity, of: Void.self) { group in
+            group.addTask("access.accountRelay.source") { await source.run() }
+            group.addTask("access.accountRelay.fanOut") {
+                for await _ in subscription.wakeups {
+                    _ = subscription.drain()
+                    self.wake(account)
+                    await changed(account)
+                }
+            }
+            _ = await group.next()
+            group.cancelAll()
+        }
+    }
+}
+
+/// The listeners of each account and which relays were asked for.
+private struct RelayState: Sendable {
+    /// The listeners by account.
+    private var listeners: [AccountKey: [TrackedStream<Void>.Continuation]] = [:]
+    /// The accounts whose relay was asked for.
+    private var started: Set<AccountKey> = []
+
+    /// Adds a listener of `account`; whether its relay must start.
+    mutating func listen(_ account: AccountKey, _ continuation: TrackedStream<Void>.Continuation) -> Bool {
+        listeners[account, default: []].append(continuation)
+        return started.insert(account).inserted
+    }
+
+    /// Wakes `account`'s listeners and drops the ones whose stream ended.
+    mutating func wake(_ account: AccountKey) {
+        listeners[account] = listeners[account, default: []].filter { continuation in
+            if case .terminated = continuation.yield(()) {
+                return false
+            }
+            return true
+        }
+    }
+}

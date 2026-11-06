@@ -1,6 +1,7 @@
 package import FabricCore
 package import FabricMCP
 package import FabricRuntime
+package import FabricStore
 package import FabricWork
 
 /// One grant as the server reads it (agent access 4.2, 4.3): a client on one account, with the scope, the classes the
@@ -22,12 +23,16 @@ package struct AccessGrant: Sendable, Hashable {
     /// Whether a file from this Mac needs the user's Allow first ("Ask before sending files from this Mac", on by
     /// default, 4.2, 7.7). The refused locations hold either way.
     package let files: FileStepPolicy
+    /// Which rooms the grant shows: "Include encrypted conversations" (on by default, 4.2, 4.10).
+    package let rooms: GrantRoomFilter
 
-    /// A grant; files ask first unless the user turned that off.
+    /// A grant; files ask first unless the user turned that off, and every room shows unless the user left out encrypted
+    /// conversations.
     package init(
         client: ClientKey, account: AccountKey, user: UserId, scope: AccessScope, consentedClasses: Set<ActionClass>, generation: Int64,
-        files: FileStepPolicy = .askEachTime
+        files: FileStepPolicy = .askEachTime, rooms: GrantRoomFilter = .everyRoom
     ) {
+        self.rooms = rooms
         self.client = client
         self.account = account
         self.user = user

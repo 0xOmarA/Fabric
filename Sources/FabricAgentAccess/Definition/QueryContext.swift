@@ -82,19 +82,62 @@ package struct QueryContext: Sendable {
     }
 }
 
-/// One granted account as a body reads it (agent access 6.0). The engine's read models join here as the seam is
-/// built; a body never sees a `DatabaseReader` or SQL.
+/// One granted account as a body reads it (agent access 6.0, 4.10): any engine read model by type, built over the
+/// account's readers with the grant's room filter, and the grant's one room resolver, whose `VisibleRoom` is the only key
+/// a room-scoped model is built from. A body never sees a `DatabaseReader` or SQL.
+///
+/// The models are built on demand and `async`, since the account's readers are opened through `ProcessAccess` whoever
+/// owns the account (6.1), and a store that cannot be read answers `account_unavailable` (CR-W12-109).
 package struct AccountReads: Sendable, Hashable {
     /// The grant the reads go through.
     package let grant: AccessGrant
+    /// Where the readers and the resolver come from.
+    private let source: any AccountReadSource
 
-    /// Reads under `grant`.
-    package init(grant: AccessGrant) {
+    /// Reads under `grant` from `source`.
+    init(grant: AccessGrant, source: any AccountReadSource) {
         self.grant = grant
+        self.source = source
     }
 
     /// The account's own user ID.
     package var user: UserId { grant.user }
+
+    /// Any account-wide engine read model by type (`ConversationListing`): the grant's predicate is applied inside its
+    /// query (4.10).
+    package func read<Model: AgentReadable>(_ type: Model.Type) async throws(ToolError) -> Model {
+        Model(scope: try await source.scope(under: grant))
+    }
+
+    /// Any room-scoped engine read model by type, for a room the resolver returned.
+    package func room<Model: AgentRoomReadable>(_ type: Model.Type, in room: VisibleRoom) async throws(ToolError) -> Model {
+        Model(scope: try await source.scope(under: grant), room: room)
+    }
+
+    /// The grant's one room resolver (4.10): a room the grant hides, or one in none of `memberships`, answers
+    /// `conversation_not_found` exactly like an unknown one.
+    package func visibleRoom(_ reference: ConversationRef, in memberships: Set<OwnMembership>) async throws(ToolError) -> VisibleRoom {
+        try await source.visibleRoom(reference, in: memberships, under: grant)
+    }
+
+    /// Two reads are the same when their grants are.
+    package static func == (lhs: AccountReads, rhs: AccountReads) -> Bool {
+        lhs.grant == rhs.grant
+    }
+
+    /// Hashes the grant.
+    package func hash(into hasher: inout Hasher) {
+        hasher.combine(grant)
+    }
+}
+
+/// Where `AccountReads` reads (agent access 6.0, 6.1, 4.10): the agent's composition backs it with
+/// `ProcessAccountSources` over `ProcessAccess`; the framework tests with doubles.
+package protocol AccountReadSource: Sendable {
+    /// The scope of `grant`'s account: its readers, the build's migrations and the grant's room filter.
+    func scope(under grant: AccessGrant) async throws(ToolError) -> AccountReadScope
+    /// The room `reference` names when `grant` shows it and the account's membership is one of `memberships`.
+    func visibleRoom(_ reference: ConversationRef, in memberships: Set<OwnMembership>, under grant: AccessGrant) async throws(ToolError) -> VisibleRoom
 }
 
 /// A conversation a room gate resolved through the grant's resolver (4.10) and checked, with the capabilities read

@@ -1,4 +1,5 @@
 internal import AppKit
+internal import FabricAgentAccess
 internal import FabricCore
 internal import FabricNotify
 internal import FabricPlatform
@@ -82,6 +83,7 @@ enum AgentMain {
         await process.presenter.registerCategories(vocabulary: .base)
         await process.presenter.install(NotificationResponseDelegate(router: router))
         let lifecycle = AgentLifecycle(parts: process.lifecycleParts(runtimes: runtimes))
+        let access = await AgentAccessComposition.service(process: process, runtimes: runtimes, events: events, options: options)
         await withTrackedTaskGroup(in: options.time.activity, of: AgentExit?.self) { group in
             group.addTask("agent.relay") { await relay.run(); return nil }
             group.addTask("agent.activations") { await forwardActivations(activations, to: relay); return nil }
@@ -89,6 +91,9 @@ enum AgentMain {
             group.addTask("agent.signals") { await forwardSignals(process.signals.incoming(), to: events); return nil }
             group.addTask("agent.diskWatch") { await forwardDiskChanges(process.builds.changes(), to: events); return nil }
             group.addTask("agent.lifecycle") { await lifecycle.run(events.events) }
+            if let access {
+                group.addTask("agent.access") { await access.run(); return nil }
+            }
             while let finished = await group.next() {
                 if let exit = finished {
                     Log.launch.notice("the headless role ends: \(String(describing: exit), privacy: .public)")

@@ -43,12 +43,15 @@ package struct CommandGateway: Sendable {
     let steps: StepServices
     /// The daily quotas, persisted (12.1).
     let quotas: any DailyQuotaLedger
+    /// The accounts' reads, for the outcomes it rebuilds (5.3).
+    let reads: any AccountReadSource
 
     /// A gateway.
     package init(
         operations: any OperationsSource, index: any OperationIndex, keys: any AccessKeySource, limiter: AccessRateLimiter, time: TimeSource,
-        cancels: CancelValues, steps: StepServices, quotas: any DailyQuotaLedger
+        cancels: CancelValues, steps: StepServices, quotas: any DailyQuotaLedger, reads: any AccountReadSource
     ) {
+        self.reads = reads
         self.quotas = quotas
         self.operations = operations
         self.index = index

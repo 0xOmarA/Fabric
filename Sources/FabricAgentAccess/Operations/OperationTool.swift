@@ -110,7 +110,7 @@ package struct OperationDesk: Sendable {
         guard case .agentAccess(let origin) = record.origin, let reporter = reporters[ToolName(wire: origin.tool.rawValue)] else {
             throw .operationNotFound
         }
-        return try await reporter.report(record, grant, gateway.keys)
+        return try await reporter.report(record, grant, gateway)
     }
 }
 
@@ -125,5 +125,5 @@ private struct FoundOperation {
 /// One command tool's report builder, erased when the catalog is built.
 struct OperationReporter: Sendable {
     /// Builds the report of an operation the tool started, its outcome encoded by the tool's shape.
-    let report: @Sendable (OperationRecord, AccessGrant, any AccessKeySource) async throws(ToolError) -> OperationReport<CatalogOutcome>
+    let report: @Sendable (OperationRecord, AccessGrant, CommandGateway) async throws(ToolError) -> OperationReport<CatalogOutcome>
 }

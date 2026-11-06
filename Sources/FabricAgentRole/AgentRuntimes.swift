@@ -93,7 +93,7 @@ package struct AgentRuntimes: AgentRuntimeFactory {
             renderer: NotificationTextRenderer(resolver: .main), vocabulary: Self.vocabulary, temporary: .current,
             deliveredList: .shared, probe: NoHolderProbe(), resources: census,
             activity: ProcessActivityAssertions(),
-            safetyPasses: safetyPasses, migrations: try migrations(for: parts.options.dataJob))
+            safetyPasses: safetyPasses, migrations: try migrations(for: parts.options.dataJob), serverClocks: parts.serverClocks)
     }
 
     /// A new runtime over fresh per-episode parts.

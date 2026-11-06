@@ -21,6 +21,10 @@ package enum DerivedKeyPurpose: Sendable, Hashable {
     /// Agent access's activity key (agent access 11): the keyed digest of the conversation in a counted activity row's
     /// aggregation key, so the unsealed column never names whom the user talks to.
     case agentAccessActivity
+    /// Agent access's server keys (agent access 4.8, CR-W12-109): the agent's composition reads one 32-byte code under
+    /// this key per account store and derives the token, command and step keys from it, so the sealing key's bytes
+    /// never leave FabricStore.
+    case agentAccessServer
 
     /// The HKDF `info` label; versioned, so a later derivation can coexist with this one. Agent access's labels are
     /// the ones AA 4.8 names, so both roles derive the same keys.
@@ -31,6 +35,7 @@ package enum DerivedKeyPurpose: Sendable, Hashable {
         case .agentAccessControl: "fabric.agentAccess.control.v1"
         case .agentAccessRequest: "fabric.agentAccess.request.v1"
         case .agentAccessActivity: "fabric.agentAccess.activity.v1"
+        case .agentAccessServer: "fabric.agentAccess.server.v1"
         }
     }
 }

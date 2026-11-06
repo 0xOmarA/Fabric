@@ -48,8 +48,8 @@ package struct AnyAccessTool: Sendable {
         declarationFailure = declared.failure
         listingGate = declared.listingGate
         invoke = { invocation in await CallPipeline.command(Tool.self, invocation) }
-        reporter = OperationReporter { record, grant, keys async throws(ToolError) -> OperationReport<CatalogOutcome> in
-            let report = try await CallPipeline.reportOf(Tool.self, record, grant: grant, keys: keys)
+        reporter = OperationReporter { record, grant, gateway async throws(ToolError) -> OperationReport<CatalogOutcome> in
+            let report = try await CallPipeline.reportOf(Tool.self, record, grant: grant, gateway: gateway)
             return OperationReport(
                 operation: report.operation, tool: report.tool, state: report.state, alreadyDone: report.alreadyDone,
                 outcome: report.outcome.map { CatalogOutcome(Tool.Outcome.shape.encode($0)) }, failure: report.failure, waiting: report.waiting,

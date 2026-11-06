@@ -2,6 +2,7 @@ internal import FabricAccount
 package import FabricCore
 package import FabricMCP
 package import FabricRuntime
+internal import FabricStore
 
 /// The user ID of each account a grant names (agent access 4.3): the registry's rows. The agent's composition backs it
 /// with FabricAccount's registry (W12.7e); an account the registry no longer holds has none, and its grant is not in
@@ -83,6 +84,7 @@ package struct RegistryGrantDirectory: GrantDirectory {
     static func grant(_ grant: VerifiedGrant, user: UserId) -> AccessGrant {
         AccessGrant(
             client: grant.client, account: grant.account, user: user, scope: grant.body.scope, consentedClasses: grant.body.consentedClasses,
-            generation: grant.generation, files: grant.body.options.files == .ask ? .askEachTime : .sendWithoutAsking)
+            generation: grant.generation, files: grant.body.options.files == .ask ? .askEachTime : .sendWithoutAsking,
+            rooms: grant.body.options.encrypted == .included ? .everyRoom : .unencryptedOnly)
     }
 }
