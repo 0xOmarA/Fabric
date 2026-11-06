@@ -6,10 +6,13 @@ import FabricJSON
 import FabricNet
 import FabricStore
 import FabricTestHarness
+import FabricTestTime
 import Foundation
 
 /// tuwunel with the fault proxy in front of it, and one Fabric device of alice whose requests go through the
-/// proxy and a `ChunkHoldingSender`; other clients (raw requests, nio) talk to tuwunel directly.
+/// proxy and a `ChunkHoldingSender`; other clients (raw requests, nio) talk to tuwunel directly. The coordinator and
+/// the device run on one manual time source and the proxy on its virtual clock, so no deadline, backoff or proxy
+/// timer passes on real time.
 struct BackupScenario: Sendable {
     /// The server.
     let server: ScenarioServer
@@ -22,14 +25,16 @@ struct BackupScenario: Sendable {
     /// Fabric's device.
     let device: BackupDevice
 
-    /// Runs `body` against a fresh server, proxy, coordinator and device, with the device's keys published, and
-    /// tears everything down.
-    static func with<Result: Sendable>(_ body: @Sendable (BackupScenario) async throws -> Result) async throws -> Result {
+    /// Runs `body` against a fresh server, proxy, coordinator and device whose backup upload sends
+    /// `uploadLimits.sessionsPerChunk` sessions per chunk, with the device's keys published, and tears everything down.
+    static func with<Result: Sendable>(
+        uploadLimits: BackupUploadLimits = .standard, _ body: @Sendable (BackupScenario) async throws -> Result
+    ) async throws -> Result {
         let server = try await ScenarioServer.open(.standard)
         let proxy: FaultProxy
         let alice: TestAccount
         do {
-            proxy = try await server.proxy(clock: .real)
+            proxy = try await server.proxy(clock: .virtual)
             alice = try await server.registerUser(prefix: "alice")
         } catch {
             await server.close(retaining: .keep)
@@ -37,18 +42,20 @@ struct BackupScenario: Sendable {
         }
         let account = try AccountKey("0123456789abcdef0123456789abcdef")
         let homeserver = try HomeserverURL(validating: proxy.url.absoluteString)
+        let time = ManualTimeSource()
         let coordinator = RequestCoordinator(
             configuration: CoordinatorConfiguration(
                 accounts: SingleAccount(account: account, homeserver: homeserver),
                 credentials: StaticToken(token: AccessToken(alice.accessToken)),
-                transport: URLSessionTransport(appVersion: "test"), time: .system, spill: .memoryOnly))
+                transport: URLSessionTransport(appVersion: "test"), time: time.timeSource, spill: .memoryOnly))
         let (observations, network) = AsyncStream.makeStream(of: NetworkObservation.self)
         let result: Swift.Result<Result, any Error> = await withTaskGroup(of: Void.self) { group in
             group.addTask { await coordinator.follow(observations) }
             let result: Swift.Result<Result, any Error>
             do {
                 let sender = ChunkHoldingSender(upstream: coordinator)
-                let device = try await BackupDevice.create(user: alice.userID, device: alice.deviceID, account: account, sender: sender)
+                let device = try await BackupDevice.create(
+                    user: alice.userID, device: alice.deviceID, account: account, sender: sender, time: time, uploadLimits: uploadLimits)
                 try await device.settle()
                 result = .success(try await body(BackupScenario(server: server, proxy: proxy, alice: alice, sender: sender, device: device)))
             } catch {

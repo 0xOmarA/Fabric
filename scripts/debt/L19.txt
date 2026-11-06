@@ -31,7 +31,6 @@ Tests/FabricIntegrationTests/AccountLifecycle/DeviceBootstrapIntegrationTests.sw
 Tests/FabricIntegrationTests/AccountLifecycle/EngineOperationRunner.swift:eventually-finds#1  # I-QUIRKS: eventuallyFinds poll
 Tests/FabricIntegrationTests/AccountLifecycle/LogoutJournalIntegrationTests.swift:eventually#1  # I-QUIRKS: eventually poll
 Tests/FabricIntegrationTests/AccountLifecycle/LogoutScenario.swift:eventually#1  # I-QUIRKS: eventually poll
-Tests/FabricIntegrationTests/Backup/BackupSendIntegrationTests.swift:eventually#1  # I-E2EE: eventually poll
 Tests/FabricIntegrationTests/Credentials/CredentialRefreshIntegrationTests.swift:eventually#1  # I-QUIRKS: eventually poll
 Tests/FabricIntegrationTests/Credentials/CredentialRefreshIntegrationTests.swift:eventually#2  # I-QUIRKS: eventually poll
 Tests/FabricIntegrationTests/Credentials/CredentialRefreshIntegrationTests.swift:eventually#3  # I-QUIRKS: eventually poll
