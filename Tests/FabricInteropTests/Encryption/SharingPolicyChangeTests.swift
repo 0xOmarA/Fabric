@@ -4,6 +4,7 @@ import FabricProtocol
 import FabricRuntime
 import FabricStore
 import FabricTestScratchTesting
+import FabricTestTime
 import FabricWork
 import Testing
 
@@ -143,7 +144,7 @@ private struct PolicyInbox {
         let inbox = try await InboxWriter.open(unit.core.writer.store.paths, profile: ConnectionProfile(.app), sealing: CoreSealingKey(), modules: .inbox)
         let submitter = InboxCommandSubmitter(
             inbox: inbox, account: unit.core.writer.store.account, role: .app, signals: SilentSignals(), localImports: ImportTrigger())
-        return PolicyInbox(submitter: submitter, importer: CommandImporter(inbox: inbox, writer: unit.core.writer, handlers: handlers, time: .system))
+        return PolicyInbox(submitter: submitter, importer: CommandImporter(inbox: inbox, writer: unit.core.writer, handlers: handlers, time: ManualTimeSource().timeSource))
     }
 
     /// Submits `setSharingPolicy` with `change` and imports it.

@@ -3,23 +3,45 @@ import FabricCore
 import FabricE2EE
 import FabricJSON
 import FabricStore
+import FabricTestTime
 import FabricWork
 import Foundation
+import Synchronization
 
 /// The steps of DC's room send (W7.1, DC 12.4) that surround the encryption service, played by the test while
 /// the intent engine runs the E2EE intents: the decision, `prepareShares` again on every intent commit or when
 /// its bound expires, a wait for every dependency it returned, `encrypt` (back to `prepareShares` on
 /// `sessionReplaced`), and the room-event `PUT` with the committed ciphertext through the device's sender.
+///
+/// A send runs as a tracked task of the device's clocks, as DC's send kind runs in the engine, so the scenario's
+/// `settle()` returns only once it reached a wait; the bound of a waiting preparation is a sleep on the device's manual
+/// continuous clock, which only the test moves.
 struct SendDriver: Sendable {
     /// The device.
     let device: EncryptionDevice
     /// The running engine.
     let engine: IntentEngine
+    /// Every wait `prepareShares` answered, oldest first.
+    let waits = ShareWaitLog()
 
     /// Sends `content` to `room` as one send intent `send`, and returns what went out or why nothing did.
     func send(
         _ content: OutgoingContent, to room: RoomId, purpose: SendPurpose = .roomEvent, send: IntentID = IntentID.random()
     ) async throws -> SendResult {
+        try await start(content, to: room, purpose: purpose, send: send).value
+    }
+
+    /// Starts the send of `content` as a tracked task of the device's clocks and returns the task.
+    func start(
+        _ content: OutgoingContent, to room: RoomId, purpose: SendPurpose = .roomEvent, send: IntentID = IntentID.random()
+    ) -> Task<SendResult, any Error> {
+        device.time.activity.throwingRoot("test.sendDriver") { [self] in
+            try await run(content, to: room, purpose: purpose, send: send)
+        }
+    }
+
+    /// The send itself: the decision, the preparation and the transmit.
+    private func run(_ content: OutgoingContent, to room: RoomId, purpose: SendPurpose, send: IntentID) async throws -> SendResult {
         let service = device.service
         let decision = try await device.store.read { txn throws(StoreFailure) in
             try service.decide(room: room, eventType: content.eventType, in: txn)
@@ -65,8 +87,9 @@ struct SendDriver: Sendable {
                     }
                 }
                 return .ready(session: session, outcome: outcome)
-            case .waiting(_, let recheck):
-                await Self.nextIntentCommit(subscription, recheck: recheck)
+            case .waiting(let wait, let recheck):
+                waits.record(ShareWaitEntry(wait: wait, recheck: recheck))
+                await nextIntentCommit(subscription, recheck: recheck)
             case .blocked(let block):
                 return .blocked(block)
             case .notEncrypted(let decision):
@@ -115,15 +138,12 @@ struct SendDriver: Sendable {
         return try EventId(id)
     }
 
-    /// Returns after the next commit an intent made, or once `recheck`'s time has passed.
-    private static func nextIntentCommit(_ subscription: ChangeSubscription, recheck: ShareRecheck) async {
-        let limit: Duration =
-            switch recheck {
-            case .onStoreChange: .seconds(30)
-            case .onStoreChangeOrAfter(let duration): duration
-            }
-        await withTaskGroup(of: Void.self) { group in
-            group.addTask {
+    /// Returns after the next commit an intent made, or, for a bounded wait, once `recheck`'s time has passed on the
+    /// device's continuous clock; both waits are tracked children of the caller.
+    private func nextIntentCommit(_ subscription: ChangeSubscription, recheck: ShareRecheck) async {
+        let time = device.time.timeSource
+        await withTrackedTaskGroup(in: time.activity, of: Void.self) { group in
+            group.addTask("test.sendDriver.commits") {
                 for await _ in subscription.wakeups {
                     let records = subscription.drain()
                     if records.contains(where: { if case .intent = $0.origin { true } else { false } }) {
@@ -131,13 +151,42 @@ struct SendDriver: Sendable {
                     }
                 }
             }
-            group.addTask {
-                try? await Task.sleep(for: limit)
+            if case .onStoreChangeOrAfter(let limit) = recheck {
+                group.addTask("test.sendDriver.recheck") {
+                    try? await OpenedClock.continuous(of: time).sleep(for: limit)
+                }
             }
             _ = await group.next()
             group.cancelAll()
         }
     }
+}
+
+/// The waits a driver's preparations answered, in order.
+final class ShareWaitLog: Sendable {
+    /// The entries.
+    private let entries = Mutex<[ShareWaitEntry]>([])
+
+    /// An empty log.
+    init() {}
+
+    /// Every wait so far, oldest first.
+    var all: [ShareWaitEntry] {
+        entries.withLock { $0 }
+    }
+
+    /// Appends `entry`.
+    func record(_ entry: ShareWaitEntry) {
+        entries.withLock { $0.append(entry) }
+    }
+}
+
+/// One `.waiting` answer of `prepareShares`.
+struct ShareWaitEntry: Sendable, Equatable {
+    /// What the shares waited for.
+    let wait: ShareWait
+    /// When the driver prepared again.
+    let recheck: ShareRecheck
 }
 
 /// What a driven send did.

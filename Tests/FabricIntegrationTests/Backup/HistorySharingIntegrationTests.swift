@@ -21,7 +21,7 @@ struct HistorySharingIntegrationTests {
     /// reported, then imports exactly the three shareable sessions with provenance `historyBundle(alice)`.
     /// Level L1 (tuwunel media and to-device, nio's Olm and attachment cipher) and L3 (the bundle parsed from the
     /// spec text by the nio extension).
-    @Test(.timeLimit(.minutes(4)))
+    @Test
     func inviteeGetsSharedHistoryOnly() async throws {
         try await HistoryScenario.with { scenario in
             // Arrange
@@ -39,7 +39,7 @@ struct HistorySharingIntegrationTests {
             let sharing = HistorySharing(creator: sender.creator)
             try await sender.store.write { txn throws(StoreFailure) in _ = try sharing.share(room, with: bob.userID, in: &txn) }
             try await sender.settle()
-            let first = try await nio.peer.send("ext_ei_bundle_await", ["timeout_s": 60])
+            let first = try await nio.peer.send("ext_ei_bundle_await", [:])
             try await receiver.sync()
             let beforeSigning = try await PendingBundles.state(room: room, inviter: alice.userID, on: receiver)
 

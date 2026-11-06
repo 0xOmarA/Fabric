@@ -6,6 +6,7 @@ import FabricJSON
 import FabricProtocol
 import FabricStore
 import FabricTestScratchTesting
+import FabricTestTime
 import FabricWork
 import Foundation
 import Testing
@@ -38,7 +39,7 @@ struct BackupImportInteropTests {
         try kinds.register(ReadBackupVersionKind(device: core.own, sender: server))
         var jobs = DeferredJobRegistry()
         try jobs.register(BackupRestoreJob(device: core.own, sender: server, decryption: core.ingest.decryption, creator: IntentCreator(kinds: kinds)))
-        let drain = JobDrain(writer: core.writer, readers: core.readers, jobs: jobs, role: .app, time: .system, jitter: .none)
+        let drain = JobDrain(writer: core.writer, readers: core.readers, jobs: jobs, role: .app, time: ManualTimeSource().timeSource, jitter: .none)
 
         // Act
         _ = try await drain.drainAvailable()
