@@ -5,6 +5,8 @@ import FabricJSON
 import FabricNet
 @testable import FabricRuntime
 import FabricStore
+import FabricSync
+import FabricWork
 import FabricTestServer
 import FabricTestTime
 import Foundation
@@ -60,6 +62,21 @@ struct GuestWorld: Sendable {
             try await unit.writeAsOwner(of: key) { txn throws(StoreFailure) in try txn.setLifecycle(.initialized) }
         }
         return GuestWorld(time: time, server: server, model: model, guest: guest, unit: unit, key: key)
+    }
+
+    /// Sends `method` `path` with `body` to the server as `account`'s device would, outside the guest's process (another
+    /// person, or the server's operator acting in a user's name), and returns once the guest's runtime settled on
+    /// whatever it caused.
+    @discardableResult
+    func act(as account: ModelAccount, _ method: HTTPMethod, _ path: String, body: JSONValue = [:]) async -> ServerReply {
+        let reply = await server.exchange(ServerRequest(method, path, body: .bytes(body.encoded()), caller: .bearer(account.accessToken)))
+        await time.settle()
+        return reply
+    }
+
+    /// The path segment of `room`, percent-encoded as on the wire.
+    static func segment(_ room: RoomId) -> String {
+        room.rawValue.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? room.rawValue
     }
 
     /// Makes `GET /login` answer `flows` from now on.
@@ -127,6 +144,21 @@ struct GuestLaunch: Sendable {
         let capabilities = AccountCapabilities(access: row.access, versions: stored.values.versions, policy: AccountManagementPolicy(stored))
         return GuestFactsReading(
             versions: stored.values.versions, generation: MediaEndpointGeneration(versions: stored.values.versions, access: row.access.tokenAccess), capabilities: capabilities)
+    }
+
+    /// Submits `payload` on `lane` as the window does, imports it into the owner's store and returns once the runtime
+    /// settled.
+    func submit<Payload: CommandPayload>(_ payload: Payload, lane: Lane) async throws {
+        let owner = try await owner()
+        let command = try Command(payload, lane: lane, origin: .ui)
+        _ = try await owner.submitter.submit(command)
+        _ = try await owner.owner.importer.importPending()
+        await world.time.settle()
+    }
+
+    /// Joins `room` as the window's Join does.
+    func join(_ room: RoomId) async throws {
+        try await submit(MembershipCommand(room: room, action: .join(via: [])), lane: .serial(.room(room)))
     }
 
     /// One upgrade attempt of the guest through the runtime with the password "chosen-pw", answering every UIA stage
