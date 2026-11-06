@@ -84,13 +84,17 @@ struct DispatchTests {
         let call = try AccessWorld.call("no_arguments", "{}")
 
         // Act
-        let unapproved = await server.callTool(call, for: AccessWorld.peer())
+        let unapproved = await server.callTool(call, for: AccessWorld.measuredPeer())
         let stranger = await server.callTool(call, for: AccessWorld.peer("stranger"))
 
         // Assert
         #expect(unapproved.errorCode == "client_not_approved")
         #expect(unapproved.errorMember("retryable") == .bool(true))
-        #expect(unapproved.body?.content.first == .text(ToolError.clientNotApproved.message))
+        guard case .string(let code)? = unapproved.errorMember("request_code"), let request = RequestCode(code) else {
+            Issue.record("no request code")
+            return
+        }
+        #expect(unapproved.body?.content.first == .text(ToolError.clientNotApproved(request).message))
         #expect(unapproved.body?.structured == nil)
         #expect(stranger.errorCode == "client_unidentifiable")
     }
@@ -295,6 +299,42 @@ struct DispatchTests {
         #expect(elsewhere.body?.status == .success)
         #expect(finished.allSatisfy { $0.body?.status == .success })
         #expect(after.body?.status == .success)
+    }
+
+    /// A pending wait holds no execution slot (8.5, 12.2: waits not counted): with eight waits pending on each of eight
+    /// connections, as many as both in-flight bounds hold, another call on one of those connections and one on a ninth
+    /// connection both run, and the waits still answer once released.
+    @Test func pendingWaitsTakeNoExecutionSlot() async throws {
+        // Arrange
+        let key: Int64 = 9_003
+        let server = AccessWorld.server(
+            try AccessCatalog {
+                HeldWait.self
+                NoArguments.self
+            },
+            standing: AccessWorld.approved([AccessWorld.grant(AccessWorld.alice, key: AccessWorld.aliceKey, scope: .read)]),
+            facts: FixedFacts(accounts: [:], rooms: [:]))
+        let wait = try AccessWorld.call("held_wait", #"{"key":9003}"#)
+        let quick = try AccessWorld.call("no_arguments", "{}")
+        let connections = AccessServer.maximumInFlight / AccessServer.maximumInFlightPerConnection
+        let waits = (0..<AccessServer.maximumInFlight).map { index in
+            Task { await server.callTool(wait, for: AccessWorld.peer(connection: index % connections + 1)) }
+        }
+        await CallLatches.shared.held(AccessServer.maximumInFlight, under: key)
+
+        // Act
+        let sameConnection = await server.callTool(quick, for: AccessWorld.peer(connection: 1))
+        let otherConnection = await server.callTool(quick, for: AccessWorld.peer(connection: connections + 1))
+        await CallLatches.shared.release(key)
+        var answered: [CallOutcome] = []
+        for wait in waits {
+            answered.append(await wait.value)
+        }
+
+        // Assert
+        #expect(sameConnection.body?.status == .success)
+        #expect(otherConnection.body?.status == .success)
+        #expect(answered.allSatisfy { $0.body?.status == .success })
     }
 
     /// Sixty-four calls in flight from eight clients, eight on each one's connection, fill the process's bound (each

@@ -90,6 +90,11 @@ package struct MCPLimits: Sendable, Hashable {
     /// Items per listing page.
     package let pageSize: Int
 
+    /// Bytes of frames a connection queues for a bridge that stopped receiving, behind the line being written (which is
+    /// not counted and may be up to `outboundLineBytes`), before the transport ends the connection (12.2): one large
+    /// answer never closes a client that reads. The transport (`XPCAccessConnection`) enforces it.
+    package static let outboundQueueBytes = 2 * 1024 * 1024
+
     /// The shipped bounds.
     package static let standard = MCPLimits(
         inboundLineBytes: 5 * 1024 * 1024, outboundLineBytes: 6 * 1024 * 1024, nesting: 64, chunkBytes: 256 * 1024,

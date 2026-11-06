@@ -10,6 +10,10 @@ package import FabricWork
 package struct AccessCatalog: Sendable {
     /// The tools in listing order.
     package let tools: [AnyAccessTool]
+    /// The event kinds in the order the hub tries them: every kind before the kinds it refines (8.3).
+    package let eventKinds: [AnyEventKind]
+    /// The resources in registration order, their templates parsed.
+    package let resources: [CatalogResource]
     /// The tools by wire name: the one place a string selects code.
     private let byName: [ToolName: AnyAccessTool]
     /// The command tools' report builders by name, for `get_operation` and `cancel_operation`.
@@ -19,9 +23,15 @@ package struct AccessCatalog: Sendable {
     package init(entries: [AccessCatalogEntry]) throws(CatalogFailure) {
         var byName: [ToolName: AnyAccessTool] = [:]
         var tools: [AnyAccessTool] = []
+        var kinds: [AnyEventKind] = []
+        var resources: [AnyAccessResource] = []
         var domainCodes: [String: ObjectIdentifier] = [:]
         for entry in entries {
             switch entry {
+            case .eventKind(let kind):
+                kinds.append(kind)
+            case .resource(let resource):
+                resources.append(resource)
             case .tool(let tool):
                 if let failure = tool.declarationFailure {
                     throw failure
@@ -58,6 +68,55 @@ package struct AccessCatalog: Sendable {
         self.tools = listed
         self.byName = Dictionary(uniqueKeysWithValues: listed.map { ($0.descriptor.name, $0) })
         reporters = Dictionary(uniqueKeysWithValues: listed.compactMap { tool in tool.reporter.map { (tool.descriptor.name, $0) } })
+        eventKinds = try EventKindOrder.checked(kinds)
+        var checked: [CatalogResource] = []
+        for resource in resources {
+            checked.append(try CatalogResource(resource))
+        }
+        try Self.check(checked, tools: self.byName, kinds: Set(kinds.map(\.name)))
+        self.resources = checked
+    }
+
+    /// The resources' checks (9, 5.8): one resource per template, each mirroring a tool of this catalog that reads,
+    /// and changed only by kinds the catalog registers.
+    private static func check(_ resources: [CatalogResource], tools: [ToolName: AnyAccessTool], kinds: Set<EventKindName>) throws(CatalogFailure) {
+        var templates: Set<String> = []
+        for entry in resources {
+            guard templates.insert(entry.template.text).inserted else {
+                throw .duplicateResource(entry.template.text)
+            }
+            guard let tool = tools[entry.resource.read.tool] else {
+                throw .resourceReadsNoTool(entry.template.text)
+            }
+            switch tool.descriptor.kind {
+            case .query, .paged: break
+            case .command, .operation: throw .resourceReadsNoTool(entry.template.text)
+            }
+            for kind in entry.resource.changedBy where !kinds.contains(kind) {
+                throw .unknownEventKind(kind)
+            }
+        }
+    }
+
+    /// The kinds a filter naming `requested` reads (8.3): each named kind, every kind that refines one of them, and
+    /// `messages_missing` whenever one of them is built from room events. A name the catalog does not register is
+    /// `invalid_argument` at the tool's schema, so it never reaches here.
+    package func expandedKinds(_ requested: Set<EventKindName>) -> Set<EventKindName> {
+        var expanded = requested
+        var grew = true
+        while grew {
+            grew = false
+            for kind in eventKinds where !expanded.contains(kind.name) {
+                if let refined = kind.refines, expanded.contains(refined) {
+                    expanded.insert(kind.name)
+                    grew = true
+                }
+            }
+        }
+        if eventKinds.contains(where: { expanded.contains($0.name) && $0.arrivals.readsRoomEvents }) {
+            expanded.insert(MessagesMissingEvent.name)
+        }
+        return expanded
     }
 
     /// An operation tool's output schema with `outcome` listed as any of the command tools' outcomes.
@@ -79,7 +138,10 @@ package struct AccessCatalog: Sendable {
 
     /// This catalog followed by `other`'s entries (production plus fixtures, in the test host).
     package func adding(_ other: AccessCatalog) throws(CatalogFailure) -> AccessCatalog {
-        try AccessCatalog(entries: (tools + other.tools).map { .tool($0) })
+        let entries: [AccessCatalogEntry] =
+            (tools + other.tools).map { .tool($0) } + (eventKinds + other.eventKinds).map { .eventKind($0) }
+            + (resources + other.resources).map { .resource($0.resource) }
+        return try AccessCatalog(entries: entries)
     }
 
     /// Pure metadata for the generic tests and the catalog summary.
@@ -199,10 +261,24 @@ extension AccessCatalog {
     }
 }
 
-/// One entry of a catalog.
+/// One entry of a catalog: a tool, an event kind or a resource (agent access 5.8, 8.3, 9).
 package enum AccessCatalogEntry: Sendable {
     /// A tool, erased once at build.
     case tool(AnyAccessTool)
+    /// An event kind, erased once at build.
+    case eventKind(AnyEventKind)
+    /// A resource, erased once at build.
+    case resource(AnyAccessResource)
+
+    /// An event kind's entry.
+    package static func eventKind<Kind: AccessEventKind>(_ kind: Kind.Type) -> AccessCatalogEntry {
+        .eventKind(AnyEventKind(kind))
+    }
+
+    /// A resource's entry; a template that does not parse is refused when the catalog is built.
+    package static func resource<Resource: AccessResource>(_ resource: Resource.Type) -> AccessCatalogEntry {
+        .resource(AnyAccessResource(resource))
+    }
 
     /// A query tool's entry.
     package static func tool<Tool: QueryTool>(_ tool: Tool.Type) -> AccessCatalogEntry {
@@ -246,6 +322,16 @@ package enum AccessCatalogBuilder {
     /// One framework operation tool.
     package static func buildExpression<Tool: OperationTool>(_ tool: Tool.Type) -> [AccessCatalogEntry] {
         [.tool(tool)]
+    }
+
+    /// One event kind.
+    package static func buildExpression<Kind: AccessEventKind>(_ kind: Kind.Type) -> [AccessCatalogEntry] {
+        [.eventKind(kind)]
+    }
+
+    /// One resource.
+    package static func buildExpression<Resource: AccessResource>(_ resource: Resource.Type) -> [AccessCatalogEntry] {
+        [.resource(resource)]
     }
 
     /// Entries already built.
@@ -313,6 +399,22 @@ package enum CatalogFailure: Error, Sendable, Hashable {
     case fileInputWithoutFiles(ToolName)
     /// An operation tool does more than read or withdraw the caller's own operations.
     case operationToolEffect(ToolName)
+    /// An event kind's name breaks the grammar.
+    case invalidEventKindName(EventKindName)
+    /// Two event kinds share a name.
+    case duplicateEventKind(EventKindName)
+    /// A kind refines, or a resource names, a kind the catalog does not register.
+    case unknownEventKind(EventKindName)
+    /// Refinements form a cycle through this kind.
+    case refinementCycle(EventKindName)
+    /// Two kinds' arrival filters overlap and neither refines the other (8.3).
+    case eventKindsOverlap(EventKindName, EventKindName)
+    /// A resource's template does not parse.
+    case resourceTemplate(String)
+    /// Two resources share a template.
+    case duplicateResource(String)
+    /// A resource mirrors no query or paged tool of the catalog.
+    case resourceReadsNoTool(String)
 }
 
 extension ToolError {
@@ -324,6 +426,6 @@ extension ToolError {
         "client_denied", "client_unidentifiable", "rate_limited", "busy", "too_many_waits", "cursor_invalid", "cursor_expired",
         "waiting_for_owner", "server_unreachable", "result_too_large", "fabric_restarted", "internal_fault", "no_pending_invite",
         "server_refused", "request_id_conflict", "not_cancellable", "confirmation_required", "confirmation_declined", "too_large",
-        "file_not_allowed", "file_unreadable", "file_not_prepared",
+        "file_not_allowed", "file_unreadable", "file_not_prepared", "person_blocked",
     ]
 }

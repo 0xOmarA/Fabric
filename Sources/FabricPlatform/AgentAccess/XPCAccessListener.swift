@@ -112,9 +112,6 @@ package final class XPCAccessConnection: NSObject, MCPConnection, AgentAccessAge
     private let outbound = Mutex(OutboundQueue())
     /// The parent watch, kept alive with the connection.
     private let watch = ParentWatch()
-    /// The most bytes queued for a bridge that stopped receiving before the connection is ended (12.2: 2 MiB behind a
-    /// line of at most the 6 MiB outbound bound).
-    static let queueBound = 8 * 1024 * 1024
 
     /// A connection from `pid`, measured from `table` and `bundles`.
     package init(pid: Int32, table: any ProcessTable = SystemProcessTable(), bundles: any BundleReader = FileBundleReader()) {
@@ -147,7 +144,10 @@ package final class XPCAccessConnection: NSObject, MCPConnection, AgentAccessAge
                 queue.waiting = reply
                 return nil
             }
-            defer { queue.pending = Data() }
+            defer {
+                queue.pending = Data()
+                queue.headBytes = 0
+            }
             return queue.pending
         }
         if let ready {
@@ -185,7 +185,7 @@ package final class XPCAccessConnection: NSObject, MCPConnection, AgentAccessAge
         guard let bytes = try? FrameCodec.encode(frame) else {
             throw ConnectionClosed()
         }
-        switch enqueue(bytes) {
+        switch enqueue(bytes, part: QueuedPart.of(frame)) {
         case .now(let reply): reply(bytes)
         case .queued: break
         case .closed:
@@ -197,14 +197,17 @@ package final class XPCAccessConnection: NSObject, MCPConnection, AgentAccessAge
     /// The measured client exited (3.5): the bridge is told why, so it writes its fixed line and exits even if it
     /// would stay, and the frames end, which ends everything the connection started.
     private func clientExited() {
-        if let bytes = try? FrameCodec.encode(AgentFrame.close(.clientExited)), case .now(let reply) = enqueue(bytes) {
+        let frame = AgentFrame.close(.clientExited)
+        if let bytes = try? FrameCodec.encode(frame), case .now(let reply) = enqueue(bytes, part: QueuedPart.of(frame)) {
             reply(bytes)
         }
         inbound.finish()
     }
 
-    /// Hands encoded frame bytes to the outstanding receive, or queues them within the bound.
-    private func enqueue(_ bytes: Data) -> Delivery {
+    /// Hands encoded frame bytes to the outstanding receive, or queues them within the bound (12.2): the frames of the
+    /// first line in the queue, the one the bridge writes next, are not counted; every other frame may come to
+    /// `MCPLimits.outboundQueueBytes`, and a frame past that ends the connection.
+    private func enqueue(_ bytes: Data, part: QueuedPart) -> Delivery {
         outbound.withLock { queue in
             guard !queue.closed else {
                 return .closed
@@ -213,9 +216,22 @@ package final class XPCAccessConnection: NSObject, MCPConnection, AgentAccessAge
                 queue.waiting = nil
                 return .now(waiting)
             }
-            guard queue.pending.count + bytes.count <= Self.queueBound else {
-                queue.closed = true
-                return .closed
+            if queue.pending.isEmpty {
+                queue.head = .awaitingLine
+                queue.headBytes = 0
+            }
+            switch (queue.head, part) {
+            case (.awaitingLine, .line), (.awaitingLine, .lineEnd), (.open, .lineEnd):
+                queue.head = .closed
+                queue.headBytes &+= bytes.count
+            case (.awaitingLine, .lineChunk), (.open, .lineChunk):
+                queue.head = .open
+                queue.headBytes &+= bytes.count
+            case (.awaitingLine, .other), (.open, .line), (.open, .other), (.closed, _):
+                guard queue.pending.count &- queue.headBytes &+ bytes.count <= MCPLimits.outboundQueueBytes else {
+                    queue.closed = true
+                    return .closed
+                }
             }
             queue.pending.append(bytes)
             return .queued
@@ -233,10 +249,46 @@ package final class XPCAccessConnection: NSObject, MCPConnection, AgentAccessAge
 private struct OutboundQueue {
     /// Length-prefixed frames not yet received.
     var pending = Data()
+    /// The first line in `pending`, whose frames are not counted against the bound.
+    var head = QueueHead.awaitingLine
+    /// The bytes of the head line's frames in `pending`.
+    var headBytes = 0
     /// The bridge's outstanding receive.
     var waiting: (@Sendable (Data) -> Void)?
     /// Whether the connection ended.
     var closed = false
+}
+
+/// The first line in a connection's queue (agent access 12.2): the line being written, whose frames are not counted.
+private enum QueueHead {
+    /// No line's frame is queued yet.
+    case awaitingLine
+    /// A chunked line whose end is not queued yet: its later chunks join it.
+    case open
+    /// The first line is whole: every later frame is counted.
+    case closed
+}
+
+/// What a queued frame is to the bound (agent access 12.2).
+private enum QueuedPart: Equatable {
+    /// A whole line.
+    case line
+    /// Part of a chunked line.
+    case lineChunk
+    /// The end of a chunked line.
+    case lineEnd
+    /// Any other frame.
+    case other
+
+    /// The part `frame` is.
+    static func of(_ frame: AgentFrame) -> QueuedPart {
+        switch frame {
+        case .line: .line
+        case .lineChunk: .lineChunk
+        case .lineEnd: .lineEnd
+        case .received, .retain, .release, .onDrop, .onGiveUp, .settled, .statFile, .readFile, .close: .other
+        }
+    }
 }
 
 /// Where a sent frame goes.

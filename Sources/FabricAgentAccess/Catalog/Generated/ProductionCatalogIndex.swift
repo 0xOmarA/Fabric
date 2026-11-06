@@ -8,5 +8,6 @@ enum ProductionCatalogIndex {
     static let entries: [AccessCatalogEntry] = [
         .tool(CancelOperation.self),
         .tool(GetOperation.self),
+        .eventKind(MessagesMissingEvent.self),
     ]
 }

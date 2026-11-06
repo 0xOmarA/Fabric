@@ -18,18 +18,24 @@ package struct MCPServer: Sendable {
     private let transfers: BridgeTransferDirectory
     /// Decides per measured peer whether it is served.
     private let admit: @Sendable (PeerContext) async -> ConnectionAdmission
+    /// Hears once that a connection `admit` served has ended.
+    private let release: @Sendable (PeerContext) async -> Void
 
-    /// A server over a listener and a handler, listing each served connection's file transfers in `transfers`.
+    /// A server over a listener and a handler, listing each served connection's file transfers in `transfers`;
+    /// `admit` decides per measured peer (agent access's `ConnectionBounds` counts its per-client and unapproved
+    /// bounds there) and `release` gives a served connection's slot back when it ends.
     package init(
         listener: any MCPListener, handler: any MCPHandler, limits: MCPLimits = .standard, connections: Int = 32,
         transfers: BridgeTransferDirectory = BridgeTransferDirectory(),
-        admit: @escaping @Sendable (PeerContext) async -> ConnectionAdmission = { _ in .serve }
+        admit: @escaping @Sendable (PeerContext) async -> ConnectionAdmission = { _ in .serve },
+        release: @escaping @Sendable (PeerContext) async -> Void = { _ in }
     ) {
         self.listener = listener
         self.handler = handler
         self.limits = limits
         self.connections = connections
         self.transfers = transfers
+        self.release = release
         self.admit = admit
     }
 
@@ -45,7 +51,7 @@ package struct MCPServer: Sendable {
                 }
                 number += 1
                 let server = ConnectionServer(
-                    connection: connection, handler: handler, limits: limits, number: number, transfers: transfers, admit: admit)
+                    connection: connection, handler: handler, limits: limits, number: number, transfers: transfers, admit: admit, release: release)
                 group.addTask("mcp.connection") {
                     await server.run()
                     await count.closed()

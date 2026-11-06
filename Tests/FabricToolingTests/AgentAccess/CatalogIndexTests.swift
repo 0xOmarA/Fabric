@@ -13,7 +13,7 @@ struct CatalogIndexTests {
 
     /// A new tool file in `Tools/` appears in the regenerated index with no other edit, sorted by type name among the
     /// framework's own `cancel_operation` and `get_operation`, while a type in that folder that conforms to no tool
-    /// protocol does not.
+    /// protocol does not. The tool group ends where the event-kind group (`Events/Kinds/`) begins.
     @Test func catalogIndexFollowsTheToolFiles() async throws {
         // Arrange
         let source = try Self.sourceCopy()
@@ -31,7 +31,7 @@ struct CatalogIndexTests {
         #expect(generated.status == 0)
         #expect(
             index.contains(
-                "        .tool(AlphaProbe.self),\n        .tool(CancelOperation.self),\n        .tool(GetOperation.self),\n        .tool(ZetaProbe.self),\n    ]"
+                "        .tool(AlphaProbe.self),\n        .tool(CancelOperation.self),\n        .tool(GetOperation.self),\n        .tool(ZetaProbe.self),\n        .eventKind("
             ))
         #expect(!index.contains("Helper"))
     }

@@ -14,9 +14,9 @@ struct ToolErrorTests {
     /// One value of every case.
     private static let samples: [ToolError] = [
         .invalidArgument(.missing(JSONPointer.root)), .accountRequired([]), .accountNotFound, .accountUnavailable(.locked),
-        .conversationNotFound, .notInConversation(.joined), .eventNotFound, .personNotFound, .operationNotFound,
+        .conversationNotFound, .notInConversation(.joined), .eventNotFound, .personNotFound, .personBlocked, .operationNotFound,
         .notSupported(GateFact(text: "spec:v1.16")), .needsFullAccount(.guestAccount), .factsUnknown(GateFact(text: "power:unknown")),
-        .notPermittedInConversation(GateFact(text: "power:kick:50/0")), .scopeInsufficient(.readAndSend), .clientNotApproved,
+        .notPermittedInConversation(GateFact(text: "power:kick:50/0")), .scopeInsufficient(.readAndSend), .clientNotApproved(RequestCode("K7Q-42F")!),
         .clientDenied, .clientUnidentifiable, .rateLimited(retryAfter: .seconds(2)), .busy(retryAfter: .milliseconds(1)), .tooManyWaits,
         .cursorInvalid, .cursorExpired, .waitingForOwner, .serverUnreachable(try! ServerName("example.org")), .resultTooLarge,
         .fabricRestarted, .internalFault(FaultReference(random: 0xDEAD_BEEF)), .noPendingInvite, .serverRefused(.forbidden),
