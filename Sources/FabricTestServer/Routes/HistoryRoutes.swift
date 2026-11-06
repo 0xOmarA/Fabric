@@ -16,8 +16,10 @@ import FabricJSON
 ///   event, as a `shared` room (the model's default) shows a former or later member its whole history; anyone else gets
 ///   403 `M_FORBIDDEN`. `state` (the lazy-loaded members tuwunel adds) is not given; a client reads members from the room's
 ///   state it already holds.
-/// - `POST /rooms/{roomId}/receipt/{receiptType}/{eventId}` records the user's receipt of that type, unthreaded, at
-///   the server's clock, replacing the user's earlier one of the type, at a new stream position, so the next
+/// - `POST /rooms/{roomId}/receipt/{receiptType}/{eventId}` records the user's receipt of that type and thread (the
+///   body's `thread_id`, absent for an unthreaded one) at the server's clock, replacing the user's earlier one of the
+///   type and thread (spec: a threaded receipt is kept apart from the unthreaded one and from other threads'), at a
+///   new stream position, so the next
 ///   incremental `/sync` of every member gives the room's `m.receipt` ephemeral event with the receipts written after
 ///   its `since` (an initial `/sync` every current one), as tuwunel does. tuwunel answers 200 whoever sends it and
 ///   whatever event it names (it checks neither the sender's membership nor that the room holds the event), and so
@@ -59,14 +61,19 @@ extension ModelState {
         return .ok(.members(members))
     }
 
-    /// `POST /rooms/{roomId}/receipt/{receiptType}/{eventId}`.
-    mutating func receipt(_ room: String, type: String, eventId: String, by device: DeviceRef, now: ServerInstant) -> ServerResponse {
+    /// `POST /rooms/{roomId}/receipt/{receiptType}/{eventId}`, of the thread `thread` (the body's `thread_id`, absent
+    /// for an unthreaded receipt).
+    mutating func receipt(_ room: String, type: String, eventId: String, thread: String?, by device: DeviceRef, now: ServerInstant)
+        -> ServerResponse
+    {
         guard rooms[room] != nil else {
             return .ok(.members([]))
         }
-        receipts.removeAll { $0.room == room && $0.user == device.user && $0.type == type }
+        receipts.removeAll { $0.room == room && $0.user == device.user && $0.type == type && $0.thread == thread }
         receipts.append(
-            ReceiptRecord(room: room, user: device.user, type: type, eventId: eventId, timestamp: now.milliseconds, position: nextPosition()))
+            ReceiptRecord(
+                room: room, user: device.user, type: type, thread: thread, eventId: eventId, timestamp: now.milliseconds,
+                position: nextPosition()))
         return .ok(.members([]))
     }
 
@@ -101,7 +108,7 @@ extension ModelState {
                             type,
                             .members(
                                 receipts.filter { $0.type == type }.map { receipt in
-                                    ModelMember(receipt.user, .members([ModelMember("ts", .number(JSONNumber(receipt.timestamp)))]))
+                                    ModelMember(receipt.user, .members(receipt.wireMembers))
                                 }))
                     }))
         }
@@ -118,10 +125,21 @@ struct ReceiptRecord {
     let user: String
     /// `m.read` or `m.read.private`.
     let type: String
+    /// The thread's root event ID text (`thread_id`; `main` for the main timeline), absent for an unthreaded receipt.
+    let thread: String?
     /// The event it marks.
     let eventId: String
     /// The server's wall clock when it was written, in milliseconds.
     let timestamp: Int64
     /// The stream position it was written at.
     let position: Int
+
+    /// Its members in the `m.receipt` content under its user: `ts`, and `thread_id` for a threaded one.
+    var wireMembers: [ModelMember] {
+        var members = [ModelMember("ts", .number(JSONNumber(timestamp)))]
+        if let thread {
+            members.append(ModelMember("thread_id", .string(thread)))
+        }
+        return members
+    }
 }

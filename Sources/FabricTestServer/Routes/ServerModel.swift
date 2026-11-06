@@ -275,7 +275,8 @@ package final class ServerModel: Sendable {
                     .answer(
                         .response(
                             state.receipt(
-                                request.segments[1], type: request.segments[3], eventId: request.segments[4], by: try device(), now: now)))
+                                request.segments[1], type: request.segments[3], eventId: request.segments[4],
+                                thread: (try? request.requireJSON())?.field("thread_id")?.textValue, by: try device(), now: now)))
                 default: .pass
                 }
             },

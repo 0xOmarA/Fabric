@@ -57,6 +57,30 @@ struct InProcessPeerTests {
         #expect(world.server.count(matching: Self.toDevice) == 4)
     }
 
+    /// Alice's edit in the encrypted room reaches the server as an `m.room.encrypted` event whose cleartext content
+    /// carries the edit's `m.relates_to`, as the spec has relations sent so a server can aggregate them; a message
+    /// without a relation carries none.
+    @Test func relationOfAnEncryptedEventTravelsInTheClear() async throws {
+        // Arrange
+        let world = try await PeerWorld.make()
+        let original = try await world.alice.send(text: "original", in: world.room)
+
+        // Act
+        let edit = try await world.alice.send(
+            ["msgtype": "m.text", "body": "* new", "m.relates_to": ["rel_type": "m.replace", "event_id": .string(original.rawValue)]],
+            type: "m.room.message", in: world.room)
+        let events = world.model.timeline(of: world.room)
+        let sentEdit = events.first { $0.eventId == edit.rawValue }
+        let sentOriginal = events.first { $0.eventId == original.rawValue }
+
+        // Assert
+        #expect(sentEdit?.type == "m.room.encrypted")
+        #expect(sentEdit?.content.field("m.relates_to")?.field("rel_type")?.textValue == "m.replace")
+        #expect(sentEdit?.content.field("m.relates_to")?.field("event_id")?.textValue == original.rawValue)
+        #expect(sentOriginal?.type == "m.room.encrypted")
+        #expect(sentOriginal?.content.field("m.relates_to") == nil)
+    }
+
     /// Two forks of Bob made after Alice's message and before Bob syncs start from his keys and sessions with their
     /// counts at zero: each opens the inbound Olm session on the one-time key Alice claimed (the same private key, which
     /// the other fork's use did not consume), takes the room key and decrypts the message once; the first then tops the

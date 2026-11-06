@@ -254,7 +254,7 @@ package actor InProcessPeer {
     }
 
     /// Sends an event of `type` with `content` to `room`: Megolm-encrypted in an encrypted room, after sharing the
-    /// session's key with every joined device that lacks it.
+    /// session's key with every joined device that lacks it, with the content's `m.relates_to` copied into the clear.
     @discardableResult
     package func send(_ content: JSONValue, type: String, in room: RoomId) async throws(PeerError) -> EventId {
         guard let record = rooms[room.rawValue] else {
@@ -277,11 +277,17 @@ package actor InProcessPeer {
             rooms[room.rawValue]?.outbound?.session = encryption.successor
             counts.messagesEncrypted &+= 1
             eventType = "m.room.encrypted"
-            wire = .members([
+            var members = [
                 ModelMember("algorithm", "m.megolm.v1.aes-sha2"), ModelMember("ciphertext", .string(encryption.message.base64)),
                 ModelMember("device_id", .string(deviceId.rawValue)), ModelMember("sender_key", .string(identityKey)),
                 ModelMember("session_id", .string(session.sessionId.value)),
-            ])
+            ]
+            // The relation travels in the clear as well, so the server can aggregate it (spec, "Mixing relationships
+            // and end-to-end encryption"), which is where a receiving client reads it.
+            if let relation = content.field("m.relates_to") {
+                members.append(ModelMember("m.relates_to", relation))
+            }
+            wire = .members(members)
         }
         let answer = try await call(
             .put, "rooms/\(Self.segment(room.rawValue))/send/\(Self.segment(eventType))/\(nextTransaction())", body: wire)

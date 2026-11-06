@@ -26,19 +26,29 @@ struct CatchUpRig: Sendable {
     let carol: InProcessPeer
     /// The account's other device: it joins rooms for the account and reads them elsewhere.
     let otherDevice: InProcessPeer
+    /// The other device's user, device and token at the server.
+    let otherAccount: ModelAccount
 
     /// Launches a member in `role` that signs in and owns a fresh account, with bob, carol and the account's other
     /// device registered; returns once the rig settled.
     static func make(in rig: HostRig, role: HostRole) async throws -> CatchUpRig {
         IdleServer.answer(rig.server)
         let owner = try await rig.launch(role)
+        return try await make(in: rig, signingInThrough: owner)
+    }
+
+    /// Signs a fresh account in through `owner` (launched by the caller, after any member that stands by) and waits
+    /// for `owner` to own it, with bob, carol and the account's other device registered; returns once the rig
+    /// settled. The caller has given the server `IdleServer`'s answers before launching anything.
+    static func make(in rig: HostRig, signingInThrough owner: RigHost) async throws -> CatchUpRig {
         let account = try await rig.signIn("alice", through: owner)
         _ = try await owner.waitForOwning(account.key)
         let bob = try InProcessPeer(connection: rig.server, account: try rig.model.registerUser("bob"))
         let carol = try InProcessPeer(connection: rig.server, account: try rig.model.registerUser("carol"))
-        let otherDevice = try InProcessPeer(connection: rig.server, account: try rig.model.addDevice(for: account.user))
+        let otherAccount = try rig.model.addDevice(for: account.user)
+        let otherDevice = try InProcessPeer(connection: rig.server, account: otherAccount)
         try await rig.time.settle()
-        return CatchUpRig(rig: rig, owner: owner, account: account, bob: bob, carol: carol, otherDevice: otherDevice)
+        return CatchUpRig(rig: rig, owner: owner, account: account, bob: bob, carol: carol, otherDevice: otherDevice, otherAccount: otherAccount)
     }
 
     /// `count` unencrypted group rooms bob made, which the account (through its other device) and carol joined;
@@ -97,11 +107,7 @@ struct CatchUpRig: Sendable {
 
     /// The account's other device reads `room` up to `event`: its `m.read` receipt at the server.
     func readElsewhere(_ event: EventId, in room: RoomId) async throws {
-        let path = "rooms/\(RigPath.segment(room.rawValue))/receipt/m.read/\(RigPath.segment(event.rawValue))"
-        let request = ServerRequest(.post, "/_matrix/client/v3/" + path, body: .bytes(JSONValue.object(JSONObject()).encoded()), caller: .bearer(account.user.accessToken))
-        guard case .answered(let answer) = await rig.server.exchange(request), answer.status == 200 else {
-            throw RigCatchUpFailure.refused(path)
-        }
+        try await elsewhere.receipt(event, in: room)
     }
 
     /// Settles the rig, then moves its clocks past the reconciler's coalescing, so every decided row is presented.

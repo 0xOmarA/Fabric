@@ -183,6 +183,34 @@ struct ServerModelTests {
         #expect(unknown.status == 200)
     }
 
+    /// Bob's other device reads Alice's first message in the main timeline and her second in the thread of the first
+    /// (a body with `thread_id`): the next `/sync` of Alice gives both, the threaded one with its `thread_id`; a later
+    /// threaded read of the third message replaces only the threaded one, so the unthreaded receipt stays where it was.
+    @Test func threadedReceiptIsKeptApartFromTheUnthreadedOneAndCarriesItsThread() async throws {
+        // Arrange
+        let world = try await ModelWorld.make(time: ManualTimeSource())
+        var events: [String] = []
+        for number in 1...3 {
+            let sent = await world.alice.call(.put, "rooms/\(world.roomPath)/send/m.room.message/t\(number)", body: ["body": .string("t\(number)")])
+            events.append(sent.json?.field("event_id")?.textValue ?? "")
+        }
+        let aliceSince = try await world.alice.since()
+        let elsewhere = ModelClient(server: world.server, account: try world.model.addDevice(for: world.bobAccount))
+        let bob = world.bobAccount.userId.rawValue
+        let thread: JSONValue = ["thread_id": .string(events[0])]
+
+        // Act
+        _ = await elsewhere.call(.post, "rooms/\(world.roomPath)/receipt/m.read/\(events[0])", body: [:])
+        _ = await elsewhere.call(.post, "rooms/\(world.roomPath)/receipt/m.read/\(events[1])", body: thread)
+        let both = await world.alice.call(.get, "sync", query: ["since": aliceSince, "timeout": "0"])
+        _ = await elsewhere.call(.post, "rooms/\(world.roomPath)/receipt/m.read/\(events[2])", body: thread)
+        let replaced = await world.alice.call(.get, "sync", query: ["since": aliceSince, "timeout": "0"])
+
+        // Assert
+        #expect(both.threadedReceipts(world.room) == ["\(events[0]) m.read \(bob) -", "\(events[1]) m.read \(bob) \(events[0])"])
+        #expect(replaced.threadedReceipts(world.room) == ["\(events[0]) m.read \(bob) -", "\(events[2]) m.read \(bob) \(events[0])"])
+    }
+
     /// An initial `/sync` of Bob with an inline filter listing one of his two rooms gives that room alone; without
     /// one, both.
     @Test func inlineRoomFilterGivesOnlyTheListedRooms() async throws {
@@ -525,6 +553,22 @@ extension ModelAnswer {
             (event.field("content")?.objectMembers ?? []).flatMap { marked in
                 (marked.value.objectMembers ?? []).flatMap { type in
                     (type.value.objectMembers ?? []).map { "\(marked.key.rawValue) \(type.key.rawValue) \($0.key.rawValue)" }
+                }
+            }
+        }
+    }
+
+    /// The receipts of joined room `room`'s `m.receipt` ephemeral events, each `<event> <type> <user> <thread>` (`-` for
+    /// an unthreaded one), in order.
+    func threadedReceipts(_ room: String) -> [String] {
+        let events = section(room)?.field("ephemeral")?.field("events")?.arrayElements ?? []
+        return events.filter { $0.field("type")?.textValue == "m.receipt" }.flatMap { event -> [String] in
+            (event.field("content")?.objectMembers ?? []).flatMap { marked in
+                (marked.value.objectMembers ?? []).flatMap { type in
+                    (type.value.objectMembers ?? []).map { user in
+                        let thread = user.value.field("thread_id")?.textValue ?? "-"
+                        return "\(marked.key.rawValue) \(type.key.rawValue) \(user.key.rawValue) \(thread)"
+                    }
                 }
             }
         }

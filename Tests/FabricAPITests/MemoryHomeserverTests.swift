@@ -740,6 +740,32 @@ struct MemoryHomeserverTests {
         #expect(Self.text(of: reply) == #"{"map":{},"list":[],"kept":"k"}"#)
     }
 
+    /// Setting a path adds its last key to every joined room that lacks it and replaces it in a room that has it, and
+    /// leaves a body the path does not reach as it was.
+    @Test func settingAPathAddsOrReplacesWhatItReachesInEveryRoom() async {
+        // Arrange
+        let server = MemoryHomeserver(time: ManualTimeSource())
+        let counts: JSONValue = ["notification_count": 99, "highlight_count": 42]
+        let body: JSONValue = [
+            "next_batch": "s2",
+            "rooms": ["join": ["!a": ["unread_notifications": ["notification_count": 1]], "!b": ["timeline": ["events": []]]]],
+        ]
+        server.shape(.sync, .setting(JSONPath(.key("rooms"), .key("join"), .each, .key("unread_notifications")), counts))
+        server.enqueue(.response(.ok(body)), for: .sync)
+        server.enqueue(.response(.ok(["next_batch": "s3"])), for: .sync)
+
+        // Act
+        let rooms = await server.exchange(Self.longPoll(since: "s1", timeoutMilliseconds: 0))
+        let none = await server.exchange(Self.longPoll(since: "s2", timeoutMilliseconds: 0))
+
+        // Assert
+        #expect(
+            Self.text(of: rooms)
+                == #"{"next_batch":"s2","rooms":{"join":{"!a":{"unread_notifications":{"notification_count":99,"highlight_count":42}},"#
+                + #""!b":{"timeline":{"events":[]},"unread_notifications":{"notification_count":99,"highlight_count":42}}}}}"#)
+        #expect(Self.text(of: none) == #"{"next_batch":"s3"}"#)
+    }
+
     /// The sender stamps `receivedAt` on the caller's clock, not the server's: a component on its own source finds its
     /// receipt exactly where its clock stands, while the server clock dates the answer.
     @Test func senderStampsReceiptsOnTheCallersClock() async throws {
