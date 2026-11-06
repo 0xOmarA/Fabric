@@ -30,11 +30,13 @@ struct CoordinatorFixture: Sendable {
     let census: ResourceCensus
 
     /// A fixture reading tokens from `credentials` whose transport answers through `responder` and completes
-    /// cancellations as `cancellation` says; coordinator retries wait their full backoff unless `jitter` says otherwise.
+    /// cancellations as `cancellation` says; coordinator retries wait their full backoff unless `jitter` says otherwise,
+    /// and `/sync` bodies stay in memory unless `spill` names an account location.
     init(
         credentials: ScriptedCredentials = ScriptedCredentials(),
         cancellation: CancellationTiming = .atOnce,
         jitter: JitterSource = .none,
+        spill: SpillLocation = .memoryOnly,
         responder: @escaping @Sendable (TransportRequest) -> ScriptedReply? = { _ in nil }
     ) throws {
         time = ManualTimeSource()
@@ -48,7 +50,7 @@ struct CoordinatorFixture: Sendable {
             configuration: CoordinatorConfiguration(
                 accounts: FixedAccounts(homeservers: [account: homeserver]), credentials: credentials,
                 transport: transport, time: source, receipts: source, jitter: jitter, backstops: .following(source),
-                spill: .memoryOnly, census: census))
+                spill: spill, census: census))
     }
 
     /// The account scope.

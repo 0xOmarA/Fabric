@@ -76,17 +76,6 @@ Tests/FabricIntegrationTests/Send/Support/SendOwner.swift:system-time#4  # I-SEN
 Tests/FabricIntegrationTests/Send/Support/SendOwner.swift:system-time#5  # I-SEND-DOCS: TimeSource.system
 Tests/FabricIntegrationTests/Spaces/HierarchyFixture.swift:clock-now#1  # I-QUIRKS: real clock read
 Tests/FabricIntegrationTests/Spaces/HierarchyFixture.swift:system-time#1  # I-QUIRKS: TimeSource.system
-Tests/FabricIntegrationTests/SyncEngine/Support/EngineOwner.swift:clock-now#1  # I-SYNC-ENGINE: real clock read
-Tests/FabricIntegrationTests/SyncEngine/Support/EngineOwner.swift:system-time#1  # I-SYNC-ENGINE: TimeSource.system
-Tests/FabricIntegrationTests/SyncEngine/Support/EngineOwner.swift:system-time#2  # I-SYNC-ENGINE: TimeSource.system
-Tests/FabricIntegrationTests/SyncEngine/SyncEngineDeadlineTests.swift:clock-now#1  # I-SYNC-ENGINE: real clock read
-Tests/FabricIntegrationTests/SyncEngine/SyncEngineDeadlineTests.swift:clock-now#2  # I-SYNC-ENGINE: real clock read
-Tests/FabricIntegrationTests/SyncEngine/SyncEngineDecryptionPathTests.swift:system-time#1  # I-SYNC-ENGINE: TimeSource.system
-Tests/FabricIntegrationTests/SyncEngine/SyncEngineDecryptionPathTests.swift:system-time#2  # I-SYNC-ENGINE: TimeSource.system
-Tests/FabricIntegrationTests/SyncEngine/SyncEngineDecryptionPathTests.swift:system-time#3  # I-SYNC-ENGINE: TimeSource.system
-Tests/FabricIntegrationTests/SyncEngine/SyncEngineIslandTests.swift:system-time#1  # I-SYNC-ENGINE: TimeSource.system
-Tests/FabricIntegrationTests/SyncEngine/SyncEngineYieldTests.swift:clock-now#1  # I-SYNC-ENGINE: real clock read
-Tests/FabricIntegrationTests/SyncEngine/SyncEngineYieldTests.swift:clock-now#2  # I-SYNC-ENGINE: real clock read
 Tests/FabricIntegrationTests/ViewModels/Support/CatchUpScenario.swift:clock-construction#1  # I-QUIRKS: real clock constructed
 Tests/FabricIntegrationTests/ViewModels/Support/CatchUpScenario.swift:clock-construction#2  # I-QUIRKS: real clock constructed
 Tests/FabricInteropTests/DataCore/Relations/RelationsInteropScenario.swift:task-sleep#1  # I-SEND-DOCS: Task.sleep

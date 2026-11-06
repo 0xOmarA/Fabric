@@ -19,7 +19,7 @@ struct HeldRoomRuntimeTests {
     /// conversation is open: both stay listed as held rooms with their kind, Bob as sender and the reason, after a
     /// relaunch, and after a continuity reset whose skeleton (with `include_leave`) delivers them again; the third room
     /// stays a member's row throughout.
-    @Test(.engineGate(.shared))
+    @Test
     func removalAndBanStayHeldAcrossRelaunchAndContinuityReset() async throws {
         try await RuntimeScenario.with { scenario in
             // Arrange
@@ -89,7 +89,7 @@ struct HeldRoomRuntimeTests {
 
     /// A new device's store learns the held rooms from its first sync, a skeleton that includes left rooms: the
     /// removal (reason "spam") and the ban are held, while a room the user left themselves never enters the store.
-    @Test(.engineGate(.shared))
+    @Test
     func newStoreLearnsHeldRoomsThroughIncludeLeave() async throws {
         try await RuntimeScenario.with { scenario in
             // Arrange
@@ -129,7 +129,7 @@ struct HeldRoomRuntimeTests {
 
     /// The user's own leave through Fabric drops the room, and so does a leave from nio's session of the same user;
     /// neither is held.
-    @Test(.engineGate(.shared))
+    @Test
     func ownLeaveAndLeaveFromAnotherDeviceDropTheRoom() async throws {
         try await RuntimeScenario.with { scenario in
             // Arrange
@@ -169,7 +169,7 @@ struct HeldRoomRuntimeTests {
     }
 
     /// An unban turns a held ban into a held removal, and a new invite turns a held removal into an invite row.
-    @Test(.engineGate(.shared))
+    @Test
     func unbanMakesItRemovedAndAnInviteMakesItAnInvite() async throws {
         try await RuntimeScenario.with { scenario in
             // Arrange
@@ -223,7 +223,7 @@ struct HeldRoomRuntimeTests {
     /// Remove from List drops a held room without sending anything about it (no write names the room: no forget, no
     /// leave), and the room stays out of the list after a relaunch. The command is followed by a room-opening command,
     /// whose recorded opening shows that the importer, which imports in arrival order, has imported the removal.
-    @Test(.engineGate(.shared))
+    @Test
     func removeFromListSendsNothingAndTheRoomStaysGoneAfterRelaunch() async throws {
         try await RuntimeScenario.with { scenario in
             // Arrange
@@ -274,7 +274,7 @@ struct HeldRoomRuntimeTests {
     /// On a server whose `m.forget_forced_upon_leave` is enabled (the proxy rewrites `/capabilities` and, as such a
     /// server forgets the room, takes the left rooms out of every skeleton), a held removal still survives a continuity
     /// reset from the store alone, while a new device of the user learns no held room.
-    @Test(.engineGate(.shared))
+    @Test
     func forcedForgetServerKeepsHeldRoomsOnlyInTheStore() async throws {
         try await RuntimeScenario.with { scenario in
             // Arrange

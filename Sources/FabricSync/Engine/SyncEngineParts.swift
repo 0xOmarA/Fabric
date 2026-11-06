@@ -54,6 +54,9 @@ package struct SyncEngineParts: Sendable {
     package let directAcceptance: DirectAcceptance
     /// The bounds of one transaction of a response or a bootstrap chunk (backbone 2.1); `standard` in production.
     package let budget: SegmentBudget
+    /// The size above which a bootstrap chunk's body goes to `staging/spill/bootstrap.json` before its units read it
+    /// (backbone 2.1, DC 6.5); `standard` in production.
+    package let bootstrapSpill: SpillThreshold
     /// The long poll's server timeout (DC 6.3 step 2); `standard` in production.
     package let timing: SyncTiming
     /// Where the engine's per-unit log lines go (backbone 7.1); the unified log in production.
@@ -63,16 +66,16 @@ package struct SyncEngineParts: Sendable {
 
     /// Parts from their values; `activity` holds nothing unless the role's composition root asks for assertions, and
     /// `machine` stamps nothing unless it passes the machine's clock (every receipt of another engine instance then
-    /// starts an `unobserved` window). `budget`, `timing` and `log` are the production values unless a test lowers a
-    /// bound to exercise it with a handful of events or records the log lines.
+    /// starts an `unobserved` window). `budget`, `bootstrapSpill`, `timing` and `log` are the production values unless a
+    /// test lowers a bound to exercise it with a handful of events or kilobytes, or records the log lines.
     package init(
         store: StoreLocation, writer: FencedWriter, readers: ReaderPool, sender: any RequestSender, bytes: any ResponseByteSource,
         crypto: CryptoIngest, verification: VerificationService, kinds: IntentKindRegistry, user: UserId, role: SyncRole, time: TimeSource, observer: any SyncObserver,
         contexts: CommitContextSource = .withoutAttention, ephemeral: EphemeralState = EphemeralState(), jitter: SyncJitter = .random,
         activity: any ActivityAssertions = NoActivityAssertions(), machine: MachineClock = .unavailable,
         absentRooms: AbsentRoomReconciliation = .joinedRoomsList, directAcceptance: DirectAcceptance = .listedInAccountData,
-        budget: SegmentBudget = .standard, timing: SyncTiming = .standard, log: SyncLogSink = .unified,
-        census: ResourceCensus = .standalone()
+        budget: SegmentBudget = .standard, bootstrapSpill: SpillThreshold = .standard, timing: SyncTiming = .standard,
+        log: SyncLogSink = .unified, census: ResourceCensus = .standalone()
     ) {
         self.census = census
         self.store = store
@@ -95,6 +98,7 @@ package struct SyncEngineParts: Sendable {
         self.absentRooms = absentRooms
         self.directAcceptance = directAcceptance
         self.budget = budget
+        self.bootstrapSpill = bootstrapSpill
         self.timing = timing
         self.log = log
     }
