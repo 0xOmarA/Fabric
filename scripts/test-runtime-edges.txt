@@ -47,6 +47,7 @@ Tests/Fixtures/push/ -> FabricIntegrationTests/Push  # PushEvaluatorGoldenTests 
 Tests/Fixtures/unicode/ -> FabricSyncTests  # ReactionKeyTests reads emoji-variation-sequences.txt
 Tests/FabricStoreTests/Fixtures/ -> FabricRuntimeTests FabricSyncTests  # schema fixtures shared with the runtime and sync tests
 Tests/FabricDesignTests/Fixtures/ -> FabricUITests/Design  # ReferenceMeasurementTests reads ReferenceMeasurements.json
+Tests/FabricDesignTests/ -> FabricToolingTests  # everyDesignSuiteIsInExactlyOneShard reads every suite the design target declares
 Localization/ -> FabricStringsTests FabricUITests/Design  # the strings tests check en.strings against the generated catalogue; ThemeTests reads en.strings to prove no theme choice exists
 Packaging/ -> FabricToolingTests FabricSystemTests/Backbone FabricPlatformChecks  # bundle templates, icons and the agent plist
 Packaging/Sounds/ -> FabricUITests/Media FabricAppRoleTests  # MediaPlaybackCheckTests and SelfTestTests decode the bundled ring sound (CR-W12-88)

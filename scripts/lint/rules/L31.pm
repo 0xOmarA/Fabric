@@ -9,32 +9,60 @@
 #
 # The references are the folder FABRIC_DESIGN_REFS names (lint's own tests), else `.build/design-refs/` of the checked
 # root, else that of the main working tree of the root's repository (a worktree's own `.build` holds none). A Mac
-# without the folder has no captures to leak, and only the path rule applies. Tracked files come from one
-# `git ls-files -s`, the references' hashes from one `git hash-object --stdin-paths`, so the rule starts the same three
-# tools whatever the number of files.
+# without the folder has no captures to leak, and only the path rule applies. A checked folder that is no repository's
+# top level (lint's fixtures) keeps its references in `design-refs/` and counts every other file of it as tracked.
+# One `git rev-parse` decides which, tracked files come from one `git ls-files -s` and the hashes from one
+# `git hash-object --stdin-paths`, so the rule starts the same tools whatever the number of files.
 package Lint::Rule::L31;
 
 use strict;
 use warnings;
 use JSON::PP ();
 use File::Find ();
+use Cwd ();
 
 # The references folder, relative to a repository root.
 my $REFERENCES = '.build/design-refs';
+# The references folder of a checked folder that is no repository's top level (lint's fixtures), relative to it.
+my $FIXTURE_REFERENCES = 'design-refs';
 
-# references_folder($tools, $root): the references folder this run reads, or undef when there is none.
-sub references_folder {
+# realpath($path): the path with its symbolic links resolved, or the path itself when it cannot be resolved.
+sub realpath {
+    my ($path) = @_;
+    my $real = Cwd::realpath($path);
+    return defined $real ? $real : $path;
+}
+
+# repository_kind($tools, $root): `repository` with its git common folder when the root is a repository's top level,
+# else `folder` (lint's fixtures and robustness roots, which lie inside another repository or in none).
+sub repository_kind {
     my ($tools, $root) = @_;
+    my $asked = $tools->run(['git', '-C', $root, 'rev-parse', '--path-format=absolute', '--show-toplevel', '--git-common-dir'], okmax => 128);
+    return ('folder') unless $asked->{ok} && $asked->{status} == 0;
+    my @lines = split /\n/, (Lint::slurp($asked->{out}) // '');
+    return ('folder') unless @lines >= 2 && realpath($lines[0]) eq realpath($root);
+    return ('repository', $lines[1]);
+}
+
+# references_folder($root, $kind, $common): the references folder this run reads, or undef when there is none.
+sub references_folder {
+    my ($root, $kind, $common) = @_;
     if (defined $ENV{FABRIC_DESIGN_REFS} && $ENV{FABRIC_DESIGN_REFS} ne '') {
         return -d $ENV{FABRIC_DESIGN_REFS} ? $ENV{FABRIC_DESIGN_REFS} : undef;
     }
+    return "$root/$FIXTURE_REFERENCES" if $kind eq 'folder' && -d "$root/$FIXTURE_REFERENCES";
+    return undef if $kind eq 'folder';
     return "$root/$REFERENCES" if -d "$root/$REFERENCES";
-    my $common = $tools->run(['git', '-C', $root, 'rev-parse', '--path-format=absolute', '--git-common-dir']);
-    return undef unless $common->{ok};
-    my $git = Lint::slurp($common->{out}) // '';
-    chomp $git;
-    return undef unless $git =~ m{\A(.+)/\.git\z};
+    return undef unless defined $common && $common =~ m{\A(.+)/\.git\z};
     return -d "$1/$REFERENCES" ? "$1/$REFERENCES" : undef;
+}
+
+# files_under($folder): every regular file under the folder, sorted.
+sub files_under {
+    my ($folder) = @_;
+    my @files;
+    File::Find::find({ no_chdir => 1, wanted => sub { push @files, $File::Find::name if -f $File::Find::name } }, $folder);
+    return sort @files;
 }
 
 return {
@@ -47,19 +75,25 @@ return {
             name => 'references',
             run => sub {
                 my ($tools) = @_;
-                my $listed = $tools->run(['git', '-C', $root, 'ls-files', '-z', '-s']);
-                return { stage => 'ls-files' } unless $listed->{ok};
-                my @tracked;
-                for my $record (grep { $_ ne '' } split /\0/, (Lint::slurp($listed->{out}) // '')) {
-                    next unless $record =~ /\A[0-7]+ ([0-9a-f]+) [0-9]+\t(.+)\z/s;
-                    push @tracked, { hash => $1, path => $2 };
+                my ($kind, $common) = repository_kind($tools, $root);
+                my $folder = references_folder($root, $kind, $common);
+                my @references = defined $folder ? files_under($folder) : ();
+                my (@tracked, @unhashed);
+                if ($kind eq 'repository') {
+                    my $listed = $tools->run(['git', '-C', $root, 'ls-files', '-z', '-s']);
+                    return { stage => 'ls-files' } unless $listed->{ok};
+                    for my $record (grep { $_ ne '' } split /\0/, (Lint::slurp($listed->{out}) // '')) {
+                        next unless $record =~ /\A[0-7]+ ([0-9a-f]+) [0-9]+\t(.+)\z/s;
+                        push @tracked, { hash => $1, path => $2 };
+                    }
+                } elsif (@references) {
+                    # A folder that is no repository's top level: every file outside its references counts as tracked.
+                    my $prefix = "$root/$FIXTURE_REFERENCES/";
+                    @unhashed = grep { index($_, $prefix) != 0 } files_under($root);
                 }
-                my $folder = references_folder($tools, $root);
-                return { stage => 'done', tracked => \@tracked, hashes => {}, names => {} } unless defined $folder;
-                my (@files, %names);
-                File::Find::find({ no_chdir => 1, wanted => sub { push @files, $File::Find::name if -f $File::Find::name } }, $folder);
-                @files = sort @files;
-                for my $index (grep { m{(?:\A|/)index\.json\z} } @files) {
+                return { stage => 'done', tracked => \@tracked, hashes => {}, names => {} } unless @references;
+                my %names;
+                for my $index (grep { m{(?:\A|/)index\.json\z} } @references) {
                     my $entries = eval { JSON::PP->new->decode(Lint::slurp($index) // '') };
                     next unless ref $entries eq 'ARRAY';
                     for my $entry (grep { ref $_ eq 'HASH' && defined $_->{file} && !ref $_->{file} } @$entries) {
@@ -67,17 +101,19 @@ return {
                         $names{$name} = 1 if $name ne '';
                     }
                 }
+                my @paths = (@references, @unhashed);
+                my $list = "$tools->{work}/L31.paths.txt";
+                open(my $fh, '>', $list) or return { stage => 'list' };
+                print $fh "$_\n" for @paths;
+                close $fh;
+                my $hashed = $tools->run(['git', 'hash-object', '--no-filters', '--stdin-paths'], stdin => $list);
+                return { stage => 'hash-object' } unless $hashed->{ok};
+                my @values = split /\n/, (Lint::slurp($hashed->{out}) // '');
+                return { stage => 'hash-count' } unless @values == @paths;
                 my %hashes;
-                if (@files) {
-                    my $list = "$tools->{work}/L31.references.txt";
-                    open(my $fh, '>', $list) or return { stage => 'list' };
-                    print $fh "$_\n" for @files;
-                    close $fh;
-                    my $hashed = $tools->run(['git', 'hash-object', '--no-filters', '--stdin-paths'], stdin => $list);
-                    return { stage => 'hash-object' } unless $hashed->{ok};
-                    my @values = split /\n/, (Lint::slurp($hashed->{out}) // '');
-                    return { stage => 'hash-count' } unless @values == @files;
-                    $hashes{ $values[$_] } = 1 for 0 .. $#values;
+                $hashes{ $values[$_] } = 1 for 0 .. $#references;
+                for my $index (0 .. $#unhashed) {
+                    push @tracked, { hash => $values[@references + $index], path => substr($unhashed[$index], length($root) + 1) };
                 }
                 return { stage => 'done', tracked => \@tracked, hashes => \%hashes, names => \%names };
             },
