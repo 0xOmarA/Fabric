@@ -421,10 +421,10 @@ FabricSyncTests.VerificationSendTests/requestIntoALeftChatFailsVisiblyAndTheNext
 FabricSyncTests.VerificationSendTests/requestWhoseDirectChatCannotBeCreatedFailsVisibly | wall-clock-wait | e15803ce | replaced-by FabricSyncTests.VerificationSendTests/requestWhoseChatCreationIsRefusedIsAFailedFlowWithNothingSent
 FabricSyncTests.VerificationSendTests/sentInRoomRequestBecomesTheFlowOfItsEventId | wall-clock-wait | e15803ce | replaced-by FabricSyncTests.VerificationSendTests/sentRequestIsRecordedAsTheFlowNamedByItsEventId
 FabricSyncTests.VerificationSendTests/verificationEventGoesOutWhileARoomMessageAheadIsInFlight | wall-clock-wait | e15803ce | replaced-by FabricSyncTests.VerificationSendTests/readyGoesOutOnTheVerificationLaneWhileARoomMessageIsHeld
-FabricSystemTests.AgentSoakBudgetTests/agentStaysWithinFootprintAndIdleCpuOverTenThousandEvents | footprint-reading | e15803ce | pending S-IDLE-RESIDUE
+FabricSystemTests.AgentSoakBudgetTests/agentStaysWithinFootprintAndIdleCpuOverTenThousandEvents | footprint-reading | e15803ce | reported-by FabricSystemTests.AgentSoakReportTests/agentFootprintAndIdleCpuOverTenThousandEventsReport
 FabricSystemTests.AgentSoakGuiTests/agentIdleSoakHasNoTimeDrivenGrowth | footprint-reading | 13644937 | reported-by FabricSystemTests.AgentSoakGuiReportTests/bundledAgentIdleFootprintOverTwoHoursReport
 FabricSystemTests.AgentSoakGuiTests/agentStaysWithinBudgetsOverAMillionEventsAndTwoHundredHandovers | footprint-reading | 13644937 | reported-by FabricSystemTests.AgentSoakGuiReportTests/bundledAgentFootprintAndIdleCpuOverAMillionEventsReport
-FabricSystemTests.AgentSoakSystemTests/agentLeavesNoPreviousLeaseAndOnlyLongPollsOverTenThousandEventsAndTwentyHandovers | wall-clock-wait | e15803ce | pending S-IDLE-RESIDUE
+FabricSystemTests.AgentSoakSystemTests/agentLeavesNoPreviousLeaseAndOnlyLongPollsOverTenThousandEventsAndTwentyHandovers | wall-clock-wait | e15803ce | replaced-by FabricSystemTests.HandoverResidueSystemTests/handoversLeaveNoResidue, FabricSystemTests.IdleRequestsSystemTests/idleRequestsAreExactlyOneLongPollPerPeriod
 FabricSystemTests.AppGuiBudgetTests/appColdLaunchOnTheBenchBundleIsWithinBudget | stopwatch-budget | 04c01a07 | reported-by FabricSystemTests.AppGuiReportTests/appColdLaunchOnTheBenchBundleReport
 FabricSystemTests.AppGuiBudgetTests/appIdleCPUIsWithinBudget | stopwatch-budget | 04c01a07 | reported-by FabricSystemTests.AppGuiReportTests/appIdleCPUReport
 FabricSystemTests.AppGuiBudgetTests/appMediaScrollIsWithinBudget | footprint-reading | 04c01a07 | reported-by FabricSystemTests.AppGuiReportTests/appMediaScrollReport
@@ -486,16 +486,16 @@ FabricSystemTests.HostControlLineSystemTests/paginateLineLeavesNothingOfItsLease
 FabricSystemTests.HostControlLineSystemTests/presenterFailureFailsEveryAddUntilCleared | wall-clock-wait | 1fb1abcb | pending S-PORT-REST
 FabricSystemTests.HostControlLineSystemTests/reconcilerLineIsWorkingWhileAPassRetriesAndSettledOnceItPosted | wall-clock-wait | 1fb1abcb | pending S-PORT-REST
 FabricSystemTests.HostControlLoopSystemTests/answeredControlLinesLeaveNoHeapBehind | footprint-reading | e15803ce | replaced-by FabricHostTests.ControlLoopTests/answeredControlLinesLeaveNoLiveLineTask
-FabricSystemTests.HostFootprintSystemTests/agentHostReportsItsOwnFootprintWithinItsLifetimeMaximumAcrossASignIn | footprint-reading | e15803ce | pending S-IDLE-RESIDUE
-FabricSystemTests.HostSoakLongTests/hostIdleSoakHasNoTimeDrivenGrowth | footprint-reading | e15803ce | pending S-IDLE-RESIDUE
-FabricSystemTests.HostSoakOracleTests/fallingFloorIsNegativeGrowth | dead-support | e15803ce | pending S-IDLE-RESIDUE
-FabricSystemTests.HostSoakOracleTests/peakKeptOverTheLastTwoMinutesIsNoGrowth | dead-support | e15803ce | pending S-IDLE-RESIDUE
-FabricSystemTests.HostSoakOracleTests/releasedPeakBetweenTheWindowsIsNoGrowth | dead-support | e15803ce | pending S-IDLE-RESIDUE
-FabricSystemTests.HostSoakOracleTests/steadyGrowthUnderRecurringPeaksIsGrowth | dead-support | e15803ce | pending S-IDLE-RESIDUE
-FabricSystemTests.HostSoakOracleTests/tooFewSamplesForTwoWindowsHaveNoGrowth | dead-support | e15803ce | pending S-IDLE-RESIDUE
-FabricSystemTests.HostSoakSystemTests/hostIdleSoakHasNoTimeDrivenGrowth | footprint-reading | e15803ce | pending S-IDLE-RESIDUE
+FabricSystemTests.HostFootprintSystemTests/agentHostReportsItsOwnFootprintWithinItsLifetimeMaximumAcrossASignIn | footprint-reading | e15803ce | replaced-by FabricHostTests.FootprintHighWaterTests/aKernelMaximumAPageBelowTheCurrentFootprintIsRaisedToIt, FabricHostTests.FootprintHighWaterTests/aLaterReadingKeepsAFootprintAnEarlierReadingSaw, FabricHostTests.FootprintHighWaterTests/readingTheProcessFootprintFoldsItIntoTheProcessMark
+FabricSystemTests.HostSoakLongTests/hostIdleSoakHasNoTimeDrivenGrowth | footprint-reading | e15803ce | replaced-by FabricSystemTests.IdleResidueSystemTests/idleHoursLeaveNoResidue
+FabricSystemTests.HostSoakOracleTests/fallingFloorIsNegativeGrowth | dead-support | e15803ce | retired
+FabricSystemTests.HostSoakOracleTests/peakKeptOverTheLastTwoMinutesIsNoGrowth | dead-support | e15803ce | retired
+FabricSystemTests.HostSoakOracleTests/releasedPeakBetweenTheWindowsIsNoGrowth | dead-support | e15803ce | retired
+FabricSystemTests.HostSoakOracleTests/steadyGrowthUnderRecurringPeaksIsGrowth | dead-support | e15803ce | retired
+FabricSystemTests.HostSoakOracleTests/tooFewSamplesForTwoWindowsHaveNoGrowth | dead-support | e15803ce | retired
+FabricSystemTests.HostSoakSystemTests/hostIdleSoakHasNoTimeDrivenGrowth | footprint-reading | e15803ce | replaced-by FabricSystemTests.IdleResidueSystemTests/idleHoursLeaveNoResidue
 FabricSystemTests.IdentityOperationSystemTests/resetBackupKeepsOldKeyInSecretStorageUntilNewVersionHoldsEveryKey | wall-clock-wait | e15803ce | pending S-PORT-REST
-FabricSystemTests.IdleRequestsSystemTests/idleProcessesMakeOnlyLongPolls | stopwatch-budget | e15803ce | pending S-IDLE-RESIDUE
+FabricSystemTests.IdleRequestsSystemTests/idleProcessesMakeOnlyLongPolls | stopwatch-budget | e15803ce | replaced-by FabricSystemTests.IdleRequestsSystemTests/idleRequestsAreExactlyOneLongPollPerPeriod
 FabricSystemTests.InRoomVerificationSystemTests/startingVerificationWithAUserSendsTheRequestIntoTheirNewChat | wall-clock-wait | e15803ce | pending S-PORT-REST
 FabricSystemTests.IndexReuseSystemTests/concurrentSendsDuringHandoversNeverReuseIndex | wall-clock-wait | e15803ce | pending S-HANDOVER
 FabricSystemTests.IndexReuseSystemTests/twoProcessesSendingNeverReuseMegolmIndexOrOlmChain | wall-clock-wait | e15803ce | pending S-HANDOVER

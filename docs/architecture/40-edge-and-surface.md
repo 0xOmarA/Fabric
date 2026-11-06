@@ -4180,7 +4180,7 @@ trigger (attack R3-PERFORMANCE-05).
 | ES-B9 | 4000 × 3000 JPEG decoded to 400 px | under 15 ms | `media.decode` |
 | ES-B10 | Coordinator overhead per request (admission, classification; fake transport) | p99 under 50 µs | `net.coordinator` |
 | ES-B11 | App idle CPU with 1,000 rooms, receipts and typing streaming into another room: window frontmost and static / occluded / minimised | under 2% / 0.5% / 0.5%; no Core Animation animation on a layer outside the visible bounds | `app.idleCPU` |
-| ES-B12 | Requests in 10 idle minutes (counting proxy) | owner: long polls (at most 21 with 30 s polls) and scheduled token refreshes (one per half token lifetime: none in the scenario, whose tokens outlive the window; 4 per 10 minutes with 5-minute OAuth tokens), nothing else; non-owner: none | `idleProcessesMakeOnlyLongPolls` (2.1) |
+| ES-B12 | Requests in 10 idle minutes (`MemoryHomeserver`'s exchanges and each member's request log, in a `HostRig`) | owner: exactly one long poll per 30 s period (20 in the window, the last still held), none in flight beside another, and the scheduled token refreshes (one per half token lifetime: 4 per 10 minutes with the scenario's 5-minute tokens), nothing else; under tuwunel's presence re-send after a timed-out poll, exactly one immediate repoll per held poll; non-owner: none | `idleRequestsAreExactlyOneLongPollPerPeriod` (2.1; BB CR-W13-129) |
 | ES-B13 | App memory, 1,000 rooms, 100,000 cached events, one room open, idle | physical footprint under 200 MB, decoded images extra within their cap | `app.memory` |
 | ES-B14 | Scrolling 2,000 voice messages and 2,000 12 MP photos top to bottom and back | peak footprint under 400 MB; downloads only within visible ± 2 screens; footprint back within 10% of the start | `app.mediaScroll` |
 | ES-B15 | Upload and download of an encrypted file of any size | what the transfer pipeline holds does not follow the file's size (MEM-05), as counts (CR-W13-85): the cipher's held bytes (`crypto.attachmentChunks`) peak at two 1 MiB chunks when a 4 MiB and a 64 MiB file are staged and opened; every read is the next chunk and every chunk is on disk before the next is read; the upload body is the staged file and a download goes to its file as it arrives, holding one delivery; the keystream at offsets past 2^31 and 2^32 is the counter block of that offset, and sparse files of 4,000,000,001 and 2^32 + 17 bytes are planned and read at their offsets; decrypted file equals the source | `TransferStreamingTests` (FabricMediaTests), `AttachmentStreamingAccountingTests`, `AttachmentKeystreamLargeOffsetTests` (FabricCryptoTests), `ResponseCollectorHoldingTests` (FabricNetTests); the footprint and time of a 4 GB transfer are report figures (`MediaTransferReportTests`) |
@@ -5194,7 +5194,9 @@ that observer (CR-W13-107).
 Its stateful routes are the server model (`ServerModel`, CR-W13-59): accounts,
 guests and the guest upgrade, rooms and membership, sends idempotent per
 device, to-device queues acknowledged by a later `since`, keys with one-time
-and fallback keys claimed in key-ID order, account data and a `/sync` built
+and fallback keys claimed in key-ID order, cross-signing keys and signatures
+published as tuwunel publishes them (`/keys/device_signing/upload`,
+`/keys/signatures/upload`, both answered in `/keys/query`; CR-W13-129), account data and a `/sync` built
 from one stream, answered on arrival so a write answers the parked `/sync` it
 concerns. Where tuwunel and the spec differ the model follows tuwunel (room
 version 12, `transaction_id` to every device of the sender, a room joined
