@@ -70,14 +70,10 @@ Tests/FabricSystemTests/AppRole/AppRoleGuiTests.swift:eventually#1  # I-QUIRKS: 
 Tests/FabricSystemTests/AppRole/AppRoleGuiTests.swift:eventually-finds#1  # I-QUIRKS: eventuallyFinds poll
 Tests/FabricSystemTests/AppRole/Support/AppBundleRig.swift:eventually#1  # I-QUIRKS: eventually poll
 Tests/FabricSystemTests/AppRole/Support/AppBundleRig.swift:eventually-finds#1  # I-QUIRKS: eventuallyFinds poll
-Tests/FabricSystemTests/Backbone/CommandKindsSystemTests.swift:eventually#1  # S-PORT-REST: eventually poll
-Tests/FabricSystemTests/Backbone/CommandKindsSystemTests.swift:eventually#2  # S-PORT-REST: eventually poll
-Tests/FabricSystemTests/Backbone/CommandKindsSystemTests.swift:eventually-finds#1  # S-PORT-REST: eventuallyFinds poll
 Tests/FabricSystemTests/Backbone/IdentityCustodySystemTests.swift:eventually#1  # S-PORT-REST: eventually poll
 Tests/FabricSystemTests/Backbone/IdentityCustodySystemTests.swift:eventually#2  # S-PORT-REST: eventually poll
 Tests/FabricSystemTests/Backbone/IdentityCustodySystemTests.swift:eventually-finds#1  # S-PORT-REST: eventuallyFinds poll
 Tests/FabricSystemTests/Backbone/IdentityCustodySystemTests.swift:eventually-finds#2  # S-PORT-REST: eventuallyFinds poll
-Tests/FabricSystemTests/Backbone/KeyDeliverySystemTests.swift:eventually#1  # CR-CRYPTO: eventually poll
 Tests/FabricSystemTests/Backbone/ResumableWorkSystemTests.swift:eventually#1  # S-PORT-REST: eventually poll
 Tests/FabricSystemTests/Backbone/ResumableWorkSystemTests.swift:eventually#2  # S-PORT-REST: eventually poll
 Tests/FabricSystemTests/Backbone/ResumableWorkSystemTests.swift:eventually#3  # S-PORT-REST: eventually poll

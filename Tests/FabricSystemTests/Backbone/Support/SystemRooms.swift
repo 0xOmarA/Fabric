@@ -38,3 +38,18 @@ extension SystemScenario {
         return events
     }
 }
+
+extension SystemScenario {
+    /// The bodies of the `m.room.message` events `account`'s user sent to `room`, oldest first, as the server shows them
+    /// to `viewer`.
+    func sentBodies(in room: RoomId, by account: SystemAccount, viewer: TestAccount) async throws -> [String] {
+        try await serverMessages(in: room, as: viewer).compactMap { event in
+            guard (try? event.decode(String.self, at: "sender")) == account.user.userID.rawValue,
+                (try? event.decode(String.self, at: "type")) == "m.room.message"
+            else {
+                return nil
+            }
+            return try? event.member("content").decode(String.self, at: "body")
+        }
+    }
+}
