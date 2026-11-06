@@ -12,21 +12,24 @@ import Synchronization
 import Testing
 
 /// Idle requests of the processes of a root (backbone 9.1 "Agent idle wakeups" and "Agent idle work"; PN 1.15; EI
-/// 1.10; R2-PERFORMANCE-06): while the app owns the account and the agent stands by, ten idle simulated minutes cost
-/// exactly one long poll per poll period from the owner, the access-token refresh at half its lifetime, and nothing
-/// from the agent; nothing either process holds grows over them. A production app and agent are composed in the test
-/// process on one root (`HostRig`) against `MemoryHomeserver`, whose long polls are answered empty when its clock
-/// passes their timeout. The window follows ten warm-up minutes, so every periodic path (two refreshes, the safety
-/// passes, the agent's lease audit of the lease it handed over) ran once before the first reading.
+/// 1.10; R2-PERFORMANCE-06): while the app owns an encrypted account that has caught up with a room and a peer, and the
+/// agent stands by, ten idle simulated minutes cost exactly one long poll per poll period from the owner, the
+/// access-token refresh at half its lifetime, and nothing from the agent: no member list, key query, receipt, to-device
+/// or room-key request follows an empty long-poll answer. Nothing either process holds grows over them. A production
+/// app and agent are composed in the test process on one root (`HostRig`) against `MemoryHomeserver`, whose long polls
+/// are answered empty when its clock passes their timeout, with Bob as an `InProcessPeer` in an encrypted room with
+/// Alice whose message the owner decrypted before the window. The window follows ten warm-up minutes, so every periodic
+/// path (two refreshes, the safety passes, the agent's lease audit of the lease it handed over) ran once before the
+/// first reading.
 @Suite(.scratchDirectory)
 struct IdleRequestsSystemTests {
     /// The idle window's requests, server face by server face: with long polls answered empty at their 30 s timeout,
     /// the owner sends exactly 20 `/sync` (every one `timeout=30000` from a `since`, the 20th still held at the end)
     /// and 4 refreshes of its 5-minute token, one every 150 s, and nothing else; with tuwunel's quirk of answering the
     /// poll after a timed-out one at once with presence only, each held poll costs exactly one immediate repoll and no
-    /// other request. Never more than one `/sync` is in flight, the standing-by agent sends nothing, both members'
-    /// censuses and the agent's armed timers are the same after the window as before it, and the owner's armed timers
-    /// are exactly its idle wakeups.
+    /// other request. The server receives nothing else from either member or from Bob. Never more than one of the
+    /// owner's `/sync` is in flight, the standing-by agent sends nothing, both members' censuses and the agent's armed
+    /// timers are the same after the window as before it, and the owner's armed timers are exactly its idle wakeups.
     @Test(arguments: IdleFace.allCases)
     func idleRequestsAreExactlyOneLongPollPerPeriod(_ face: IdleFace) async throws {
         try await HostRig.with(named: "idle-requests-\(face.rawValue)") { rig in
@@ -42,6 +45,8 @@ struct IdleRequestsSystemTests {
             _ = try await app.waitForOwning(account.key, after: first)
             _ = try await agent.waitForLeaseEnd(account.key, generation: first)
             try await rig.time.settle()
+            let room = try await IdleRoom.join(account, with: app, rig: rig)
+            let caughtUp = try await app.timeline(of: room, account: account.key).compactMap(\.body)
             let quirk = face.apply(to: rig.server)
             try await rig.time.advance(by: .seconds(600))
             let before = IdleReading(app: app, agent: agent)
@@ -55,9 +60,12 @@ struct IdleRequestsSystemTests {
 
             // Assert
             let after = IdleReading(app: app, agent: agent)
-            let polls = rig.server.exchanges.dropFirst(serverMark).filter { RequestPattern.sync.matches($0.request) }
+            let ownSync = RequestPattern(.get, "/_matrix/client/v3/sync", caller: .only(.bearer(account.user.accessToken)))
+            let polls = rig.server.exchanges.dropFirst(serverMark).filter { ownSync.matches($0.request) }
             let held = polls.filter { $0.disposition == .answered(status: 200, by: .longPollTimeout) || $0.disposition == .parked }
             let early = polls.filter { $0.disposition == .answered(status: 200, by: .route(IdleFace.quirkRoute)) }
+            #expect(caughtUp == [IdleRoom.message])
+            #expect(rig.server.exchanges.dropFirst(serverMark).filter { !ownSync.matches($0.request) }.map(\.request.path) == face.otherPaths)
             #expect(IdleTokens.tally(requests.sent(by: app.name).dropFirst(appMark)) == face.ownerRequests)
             #expect(requests.sent(by: agent.name).dropFirst(agentMark).isEmpty)
             #expect(polls.allSatisfy { $0.request.queryValue("timeout") == "30000" && $0.request.queryValue("since") != nil })
@@ -66,7 +74,7 @@ struct IdleRequestsSystemTests {
             #expect(quirk.earlyAnswers - quirkMark == face.earlyPolls)
             #expect(IdleFace.alternates(polls.map(\.disposition)) == face.alternates)
             #expect(polls.last?.disposition == .parked)
-            #expect(rig.server.peakInFlight(matching: .sync) == 1)
+            #expect(rig.server.peakInFlight(matching: ownSync) == 1)
             #expect(after.appCensus == before.appCensus)
             #expect(after.agentCensus == before.agentCensus)
             #expect(after.agentSleepers == before.agentSleepers)
@@ -96,13 +104,15 @@ enum IdleFace: String, CaseIterable, Sendable, CustomTestStringConvertible {
     /// due at one instant wake in registration order, which the window does not fix): backbone 9.1's idle wakeups of
     /// an owner and nothing else. The owner loop's pause after the poll answered at the window's end, the held poll's
     /// 30 s timeout and the coordinator's first-byte deadline 15 s behind it, the token refresh at half its 5-minute
-    /// lifetime, the process's safety pass and the importer's and the reconciler's 5-minute safety nets, the hourly
-    /// restriction probe and the app's 6-hourly server facts refresh, each at its point in its own period.
+    /// lifetime, the process's safety pass and the importer's 5-minute safety net, the hourly restriction probe and the
+    /// app's 6-hourly server facts refresh, each at its point in its own period; and the reconciler's pass 50 ms after
+    /// the commit of that poll's answer, since Bob's message is a pending candidate (backbone 9.1 "Agent idle work": a
+    /// response that changes nothing costs work bounded by the pending candidates), in place of its safety net.
     static let ownerWakeups = [
         "ownerLoop on continuous in 0.1 seconds", "ownerLoop.deadline on suspending in 30.0 seconds",
         "net.exchange.deadlines on continuous in 45.0 seconds", "refreshTimer.loop.deadline on continuous in 150.0 seconds",
         "process.safetyPasses on suspending in 300.0 seconds", "work.import.safetyNet on continuous in 300.0 seconds",
-        "notify.reconcile.loop.deadline on suspending in 300.0 seconds", "loop.restrictionRelease.deadline on continuous in 2400.0 seconds",
+        "notify.reconcile.loop.deadline on suspending in 0.05 seconds", "loop.restrictionRelease.deadline on continuous in 2400.0 seconds",
         "serverFacts.timer on suspending in 20400.0 seconds",
     ]
 
@@ -126,6 +136,13 @@ enum IdleFace: String, CaseIterable, Sendable, CustomTestStringConvertible {
         case .answersAtTimeout: false
         case .presenceAfterTimeout: true
         }
+    }
+
+    /// The paths of the window's requests at the server that are not the owner's polls: its token's refreshes and
+    /// nothing else (no member list, key query or claim, receipt, to-device or room-key request of either member, and
+    /// nothing of Bob, who idles too).
+    var otherPaths: [String] {
+        Array(repeating: "/_matrix/client/v3/refresh", count: 4)
     }
 
     /// The owner's requests in the window: its polls and its token's refreshes, one per half lifetime.
@@ -242,11 +259,33 @@ enum IdleTokens {
     }
 }
 
+/// The room the idle owner has caught up with before the window: Bob, an `InProcessPeer` with keys, creates an
+/// encrypted room and invites Alice, her owner joins it, and Bob's message reaches the owner, which decrypts it.
+enum IdleRoom {
+    /// Bob's message.
+    static let message = "before the window"
+
+    /// Builds the room with `owner` owning `account`; returns it once the rig settled after the owner received the message.
+    static func join(_ account: RigAccount, with owner: RigHost, rig: HostRig) async throws -> RoomId {
+        let bob = try InProcessPeer(connection: rig.server, account: try rig.model.registerUser("bob"))
+        try await bob.uploadKeys()
+        let room = try await bob.createRoom(inviting: [account.user.userId], encrypted: true)
+        try await rig.time.settle()
+        try await owner.command(
+            "submit", ["account": .string(account.key.rawValue), "membership": ["room": .string(room.rawValue), "action": "join"]])
+        try await rig.time.settle()
+        _ = try await bob.sync()
+        _ = try await bob.send(text: message, in: room)
+        try await rig.time.settle()
+        return room
+    }
+}
+
 /// The census and armed timers of the app and the agent at one settled moment.
 struct IdleReading: Equatable {
-    /// The app's census, by measure.
+    /// The app's census, by measure, its cached statements read as `MemberResidue.census(of:)` reads them.
     let appCensus: [String: Int]
-    /// The agent's census, by measure.
+    /// The agent's census, by measure, read the same way.
     let agentCensus: [String: Int]
     /// The app's sleepers, as `MemberResidue.sleepers(of:)` writes them.
     let appSleepers: [String]
@@ -255,14 +294,9 @@ struct IdleReading: Equatable {
 
     /// The reading of `app` and `agent` now.
     init(app: RigHost, agent: RigHost) {
-        appCensus = Self.census(of: app)
-        agentCensus = Self.census(of: agent)
+        appCensus = MemberResidue.census(of: app)
+        agentCensus = MemberResidue.census(of: agent)
         appSleepers = MemberResidue.sleepers(of: app.time)
         agentSleepers = MemberResidue.sleepers(of: agent.time)
-    }
-
-    /// `member`'s census by measure name.
-    private static func census(of member: RigHost) -> [String: Int] {
-        Dictionary(uniqueKeysWithValues: member.member.environment.runtime.resources.snapshot().counts.map { ($0.key.description, $0.value) })
     }
 }

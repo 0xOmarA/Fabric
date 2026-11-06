@@ -186,6 +186,7 @@ internal import SQLite3
         }
         let statement = try prepareUncached(sql)
         cache[sql] = statement
+        counting.statementCached(sql)
         return statement
     }
 
@@ -287,7 +288,10 @@ internal import SQLite3
         guard case .open(let handle) = unsafe lifecycle else {
             return
         }
-        cache.values.forEach { $0.finalize() }
+        for (sql, statement) in cache {
+            statement.finalize()
+            counting.cachedStatementReleased(sql)
+        }
         cache.removeAll()
         unsafe lifecycle = .closed(finalPageRequests: unsafe SQLiteConnection.pageRequests(of: handle))
         unsafe sqlite3_close_v2(handle)
