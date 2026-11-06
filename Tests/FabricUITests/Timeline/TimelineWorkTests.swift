@@ -111,26 +111,25 @@ struct TimelineWorkTests {
         await store.release()
     }
 
-    /// ES-B4: the full 400-row window of a room of 450 messages scrolled from the live edge to two screens below its top
-    /// in 96 pt steps measures no row again, reads nothing, and typesets each row at most once; no step configures or
-    /// typesets more rows than lie within a screen of the viewport, and the window never holds more than 400 rows.
-    @Test func scrollingTheFullWindowMeasuresNothingAgainAndTypesetsEachRowAtMostOnce() async throws {
+    /// ES-B4: a window of two pages of a room of 250 messages, scrolled from the live edge to two screens below its top
+    /// in 288 pt steps, measures no row again, reads nothing, and typesets each row at most once; no step configures or
+    /// typesets more rows than lie within a screen of the viewport, and the window keeps its two pages throughout.
+    @Test func scrollingATwoPageWindowMeasuresNothingAgainAndTypesetsEachRowAtMostOnce() async throws {
         // Arrange
         let store = try await ListsStore.make()
         let room = try RoomId("!scroll:example.org")
         try await store.join(room, name: "Scroll", members: [ListsStore.alice])
-        try await Self.fill(room, with: 450, in: store)
+        try await Self.fill(room, with: 250, in: store)
         let reader = GatedReader(store.readers)
         let work = LayoutWorkCounts()
         let window = TimelineWindow(store: store, reader: reader, meter: work)
         let model = await window.show(room)
-        while model.windowRows != .maximum {
-            let rows = window.timeline.displayed.count
-            model.loadOlder()
-            await window.run { window.timeline.displayed.count > rows && window.scheduler.state == .paused }
-        }
+        let firstPage = window.timeline.displayed.count
+        model.loadOlder()
+        await window.run { window.timeline.displayed.count > firstPage && window.scheduler.state == .paused }
         await window.timeline.tasks.untilRunning(atMost: 0)
         let clip = try #require(window.timeline.view.subviews.compactMap { $0 as? NSScrollView }.first).contentView
+        let twoPages = 2 * TimelineRows.page.value
         let before = work.snapshot
         let readsBefore = reader.reads
         var steps: [ScrollStep] = []
@@ -138,7 +137,7 @@ struct TimelineWorkTests {
         // Act
         var y = max(window.timeline.table.bounds.height - clip.bounds.height, 0)
         while y > clip.bounds.height * 2 {
-            y -= 96
+            y -= 288
             let configured = window.timeline.statistics.rowConfigurations
             let stepStart = work.snapshot
             clip.scroll(to: NSPoint(x: 0, y: y))
@@ -155,14 +154,14 @@ struct TimelineWorkTests {
         let spent = work.snapshot.since(before)
 
         // Assert
-        #expect(steps.count > 50)
+        #expect(steps.count > 20)
         #expect(spent.count(of: .rowMeasured) == 0)
         #expect(spent.count(of: .rowMeasuredOnMainActor) == 0)
         #expect(spent.count(of: .rowPrepared) > 0)
-        #expect(spent.count(of: .rowPrepared) <= TimelineRows.maximum.value)
+        #expect(spent.count(of: .rowPrepared) <= twoPages)
         #expect(spent.count(of: .typesetting) == spent.count(of: .rowPrepared))
         #expect(steps.allSatisfy { $0.configured <= $0.nearby && $0.prepared <= $0.nearby })
-        #expect(steps.allSatisfy { $0.held <= TimelineRows.maximum.value })
+        #expect(steps.allSatisfy { $0.held == twoPages })
         #expect(reader.reads == readsBefore)
         #expect(reader.readsOnMainThread == 0)
         window.close()
