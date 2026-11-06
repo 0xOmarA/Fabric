@@ -106,7 +106,9 @@ struct HostRigTests {
     /// with the point's injected failure and the dead member, left to run in its dead world until it settles, only ever
     /// says it observes, blocked by that refusal (its dropped lines; had the point proceeded, it would have held the
     /// lease and been blocked later, building its owner). The point fired once, in that member's world only, and once
-    /// its run is brought to its end the next member owns the account with the generation after the dead one's bump.
+    /// its run is brought to its end the next member owns the account with the generation after the dead one's bump. The
+    /// member is severed only once its `acquiring` line is written: the host's reporter writes ownership lines from its
+    /// own task, apart from the acquisition that reaches the point, so nothing else orders that line before the severance.
     @Test func memberAbandonedWhileParkedAtAPointNeverOwnsAndTheNextOneDoes() async throws {
         try await HostRig.with(named: "rig-paused-abandon") { rig in
             // Arrange
@@ -119,6 +121,7 @@ struct HostRigTests {
             parked.scope.arm(CrashScopeRule(name: "lease.afterBump", match: .every, action: .pause(pause)))
             try await parked.command("start")
             let boundary = await pause.arrival()
+            try await parked.waitForState("acquiring", of: account.key)
             let injected = ConstraintName(kind: .storeInvariant, detail: "injected failure at lease.afterBump")
             let refused = ObservingReason.blocked(.acquisition(.store(.constraint(injected))))
 
