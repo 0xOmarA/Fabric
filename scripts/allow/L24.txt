@@ -29,7 +29,7 @@ Tests/FabricIntegrationTests/Harness/InstanceVariantTests.swift:uploadLimitBelow
 Tests/FabricIntegrationTests/Harness/LifelineSupport.swift:lines  # harness: the lifeline self-test's child process
 Tests/FabricIntegrationTests/Harness/LifelineTests.swift:crashedTestLeavesNoServerOrPeer  # harness: the lifeline's one real kill runs in an exit-test child
 Tests/FabricIntegrationTests/Harness/LifelineTests.swift:startCancelledAtEachPhaseLeavesNoServer  # harness: an instance start cancelled at each phase leaves no server
-Tests/FabricIntegrationTests/Harness/ProcessFootprintTests.swift:lifetimeMaximumKeepsAPeakThatWasFreedAgain  # real-process: the lifetime maximum footprint of a fresh process, read in an exit-test child
+Tests/FabricIntegrationTests/Harness/ProcessFootprintReportTests.swift:lifetimeMaximumReportOfAFreedPeak  # real-process: the lifetime maximum footprint of a fresh process, read in an exit-test child
 Tests/FabricIntegrationTests/Harness/ProxyListenerTests.swift:listenerWhoseCountersAreRefusedStillAnswersItsStrayCount  # harness: the listener's refusal of sync counts while its long polls are real
 Tests/FabricIntegrationTests/Harness/ProxyTimerTests.swift:realLongPollTenantListenerRefusesItsSyncCounts  # harness: a tenant listener with real long polls refuses its sync counts
 Tests/FabricIntegrationTests/Support/ScenarioServer.swift:open  # own-server: the exclusive instance of an unshareable configuration or a ServerUse.own(reason:)

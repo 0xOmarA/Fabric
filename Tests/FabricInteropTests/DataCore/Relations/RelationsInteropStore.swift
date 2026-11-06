@@ -5,6 +5,7 @@ import FabricStore
 import FabricSync
 import FabricTestDoubles
 import FabricTestScratch
+import FabricTestTime
 import Foundation
 
 /// An account store with `RelationsIndex` registered that ingests events exactly as tuwunel served them.
@@ -20,6 +21,8 @@ struct RelationsInteropStore {
     let readers: ReaderPool
     /// The registry, for the audit.
     let registry: ProjectionRegistry
+    /// The clocks that stamp the store's commits; nothing advances them.
+    let time: ManualTimeSource
 
     /// A fresh store whose own user is `ownUser`.
     static func make(ownUser: UserId) async throws -> RelationsInteropStore {
@@ -34,13 +37,14 @@ struct RelationsInteropStore {
         let lease = try await FileLeaseAcquirer(modules: modules, build: BuildIdentity.buildNumber).acquire(store, as: .app, wait: .immediate)
         let writer = try FencedWriter(store: store, lease: lease, registry: registry, sealing: keys, feed: ChangeFeed())
         let readers = try ReaderPool(store: store, connections: ReaderCount(2), profile: .host, sealing: keys)
-        return RelationsInteropStore(writer: writer, readers: readers, registry: registry)
+        return RelationsInteropStore(writer: writer, readers: readers, registry: registry, time: ManualTimeSource())
     }
 
     /// Stores served events of `room`, in order, in one commit numbered `commit`.
     func ingest(_ served: [JSONView], room: RoomId, rules: RoomVersionRules, commit: Int64) async throws {
         let events = try served.map { view in StoredServedEvent(event: try TimelineEvent(json: view, room: .container(room)), raw: view.raw) }
-        let context = CommitContext(attention: .none, now: ContinuousClock.now, receivedAt: ContinuousClock.now)
+        let now = time.timeSource.continuousNow
+        let context = CommitContext(attention: .none, now: now, receivedAt: now)
         _ = try await writer.write(.commandImport(TraceID.random()), context: context) { txn throws(StoreFailure) in
             let roomNid = try txn.intern(room)
             for served in events {

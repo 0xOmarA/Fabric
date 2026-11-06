@@ -6,12 +6,14 @@ import FabricJSON
 import FabricProtocol
 import FabricStore
 import FabricSync
+import FabricTestTime
 import FabricWork
 import Foundation
 import Synchronization
 
 /// The owner's traffic: a test-side `/sync` applied as DC's batch applier will, and encrypted sends played as
-/// DC's room-send kind does (decision, `prepareShares` until ready, `encrypt`, the mirror, the `PUT`).
+/// DC's room-send kind does (decision, `prepareShares` until ready, `encrypt`, the mirror, the `PUT`). A send runs as
+/// a tracked task of the device's clocks, as DC's send kind runs in the engine, and the driver judges it at idle.
 extension GateOwner {
     /// Syncs once with `timeout=0` and applies to-device events, key metadata and each joined room's state with
     /// its membership changes in one transaction.
@@ -73,7 +75,7 @@ extension GateOwner {
                 }
                 return session
             case .waiting(_, let recheck):
-                await Self.nextIntentCommit(subscription, recheck: recheck)
+                await nextIntentCommit(subscription, recheck: recheck)
             case .blocked(let block):
                 throw GateDeviceError.notSent("blocked: \(block)")
             case .notEncrypted(let decision):
@@ -112,33 +114,59 @@ extension GateOwner {
         return try EventId(id)
     }
 
-    /// Sends `text` to `room` encrypted, re-preparing whenever the prepared session was replaced.
+    /// Sends `text` to `room` encrypted, re-preparing whenever the prepared session was replaced. The send runs as a
+    /// tracked task of the device's clocks while an engine runs its dependencies; the driver advances past a
+    /// retry, a backup-row bound or the send's own bounded recheck, and fails at once on anything else that leaves the
+    /// device idle before the send ended.
     @discardableResult
     func send(_ text: String, to room: RoomId, sender: any RequestSender) async throws -> GateSent {
         let content = try OutgoingContent.text(text)
         let send = IntentID.random()
+        let ended = SendEnd()
         return try await withEngine { engine in
-            while true {
-                let session = try await self.prepare(room, send: send, engine: engine)
-                guard let encrypted = try await self.encrypt(content, in: room, with: session) else {
-                    continue
+            let task = self.time.activity.root("test.gateOwner.send") {
+                do {
+                    ended.record(.success(try await self.transmitWhenPrepared(content, to: room, send: send, engine: engine, sender: sender)))
+                } catch {
+                    ended.record(.failure(error))
                 }
-                let event = try await self.transmit(encrypted, to: room, sender: sender)
-                return GateSent(event: event, session: encrypted.session.sessionId.rawValue, index: encrypted.index)
             }
+            let passable = OutcomeDriver.standardPassable.union([Self.recheckLabel])
+            let result: Result<GateSent, any Error>
+            do {
+                result = try await self.driver.drive("the send to \(room.rawValue) ends", mode: .strict(passable)) { ended.result }
+            } catch {
+                task.cancel()
+                throw error
+            }
+            await NamedWait.until("the send's task ends after it recorded its end") { await task.value }
+            return try result.get()
         }
     }
 
-    /// Returns after the next commit an intent made, or once `recheck`'s time has passed (a bound on the
-    /// recheck, as DC's send kind has, not a synchronisation).
-    private static func nextIntentCommit(_ subscription: ChangeSubscription, recheck: ShareRecheck) async {
-        let limit: Duration =
-            switch recheck {
-            case .onStoreChange: .seconds(30)
-            case .onStoreChangeOrAfter(let duration): duration
+    /// The send's body: prepare, encrypt (again from the preparation when the session was replaced), transmit.
+    private func transmitWhenPrepared(
+        _ content: OutgoingContent, to room: RoomId, send: IntentID, engine: IntentEngine, sender: any RequestSender
+    ) async throws -> GateSent {
+        while true {
+            let session = try await prepare(room, send: send, engine: engine)
+            guard let encrypted = try await encrypt(content, in: room, with: session) else {
+                continue
             }
-        await withTaskGroup(of: Void.self) { group in
-            group.addTask {
+            let event = try await transmit(encrypted, to: room, sender: sender)
+            return GateSent(event: event, session: encrypted.session.sessionId.rawValue, index: encrypted.index)
+        }
+    }
+
+    /// The label of a bounded recheck's sleep, which a send's drive advances past.
+    static let recheckLabel = "test.gateOwner.recheck"
+
+    /// Returns after the next commit an intent made, or, for a bounded wait, once `recheck`'s time has passed on the
+    /// device's continuous clock; both waits are tracked children of the caller, as `SendDriver.nextIntentCommit`'s.
+    private func nextIntentCommit(_ subscription: ChangeSubscription, recheck: ShareRecheck) async {
+        let time = self.time.timeSource
+        await withTrackedTaskGroup(in: time.activity, of: Void.self) { group in
+            group.addTask("test.gateOwner.commits") {
                 for await _ in subscription.wakeups {
                     let records = subscription.drain()
                     if records.contains(where: { if case .intent = $0.origin { true } else { false } }) {
@@ -146,12 +174,33 @@ extension GateOwner {
                     }
                 }
             }
-            group.addTask {
-                try? await Task.sleep(for: limit)
+            if case .onStoreChangeOrAfter(let limit) = recheck {
+                group.addTask(Self.recheckLabel) {
+                    try? await OpenedClock.continuous(of: time).sleep(for: limit)
+                }
             }
             _ = await group.next()
             group.cancelAll()
         }
+    }
+}
+
+/// How a driven send ended, recorded by its task before it returns so the driver can read it at idle.
+final class SendEnd: Sendable {
+    /// The end, once recorded.
+    private let state = Mutex<Result<GateSent, any Error>?>(nil)
+
+    /// Nothing recorded yet.
+    init() {}
+
+    /// The end, `nil` while the send runs.
+    var result: Result<GateSent, any Error>? {
+        state.withLock { $0 }
+    }
+
+    /// Records `end`.
+    func record(_ end: Result<GateSent, any Error>) {
+        state.withLock { $0 = end }
     }
 }
 

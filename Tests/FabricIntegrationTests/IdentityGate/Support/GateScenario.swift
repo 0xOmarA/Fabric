@@ -6,12 +6,14 @@ import FabricJSON
 import FabricNet
 import FabricStore
 import FabricTestHarness
+import FabricTestTime
 import FabricWork
 import Foundation
 
 /// tuwunel with the fault proxy in front of it and one `GateDevice` of alice, signed in and first acquired: its
 /// gate confirmed against the server marker and its keys published. Alice's requests go through the proxy
-/// and a `HoldingSender`; peers (nio, other users' raw requests) talk to tuwunel directly.
+/// and a `HoldingSender`; peers (nio, other users' raw requests) talk to tuwunel directly. The coordinator and the
+/// device share one manual clock (`time`), which only the device's driver moves.
 struct GateScenario: Sendable {
     /// The server.
     let server: ScenarioServer
@@ -23,6 +25,11 @@ struct GateScenario: Sendable {
     let sender: HoldingSender
     /// Fabric's device.
     let device: GateDevice
+
+    /// The clocks of the coordinator and the device.
+    var time: ManualTimeSource {
+        device.time
+    }
 
     /// Runs `body` against a fresh server, proxy, coordinator and device, and tears everything down.
     static func with<Result: Sendable>(_ body: @Sendable (GateScenario) async throws -> Result) async throws -> Result {
@@ -38,11 +45,12 @@ struct GateScenario: Sendable {
         }
         let account = try AccountKey("7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a")
         let homeserver = try HomeserverURL(validating: proxy.url.absoluteString)
+        let time = ManualTimeSource()
         let coordinator = RequestCoordinator(
             configuration: CoordinatorConfiguration(
                 accounts: SingleAccount(account: account, homeserver: homeserver),
                 credentials: StaticToken(token: AccessToken(alice.accessToken)),
-                transport: URLSessionTransport(appVersion: "test"), time: .system, spill: .memoryOnly))
+                transport: URLSessionTransport(appVersion: "test"), time: time.timeSource, spill: .memoryOnly))
         let (observations, network) = AsyncStream.makeStream(of: NetworkObservation.self)
         let result: Swift.Result<Result, any Error> = await withTaskGroup(of: Void.self) { group in
             group.addTask { await coordinator.follow(observations) }
@@ -51,7 +59,7 @@ struct GateScenario: Sendable {
             do {
                 let sender = HoldingSender(upstream: coordinator)
                 let device = try await GateDevice.create(
-                    own: OwnDevice(user: alice.userID, device: alice.deviceID, account: account), homeserver: homeserver, sender: sender)
+                    own: OwnDevice(user: alice.userID, device: alice.deviceID, account: account), homeserver: homeserver, sender: sender, time: time)
                 created = device
                 let scenario = GateScenario(server: server, proxy: proxy, alice: alice, sender: sender, device: device)
                 try await scenario.bringUp()
@@ -184,7 +192,7 @@ struct GateScenario: Sendable {
                     trace: TraceID.random()),
                 in: &txn)
         }
-        guard case .parked(.interactiveAuthRequired) = try await owner.run(until: id) else {
+        guard case .parked(.interactiveAuthRequired) = try await owner.outcome(of: id) else {
             throw GateDeviceError.notSent("the deletion did not park on interactive authentication")
         }
         return id
