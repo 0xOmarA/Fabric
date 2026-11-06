@@ -123,7 +123,8 @@ struct HostControlLineSystemTests {
 
             // Act
             let agent = try await rig.launch(.agent)
-            _ = try await agent.next(event: "dormant") { _ in true }
+            try await rig.time.settle()
+            let dormant = agent.events(named: "dormant").count
             let again = try await rig.launch(.app)
             _ = try await again.waitForOwning(account.key)
             try await rig.time.settle()
@@ -133,6 +134,7 @@ struct HostControlLineSystemTests {
             _ = try await agent.waitForOwning(account.key)
 
             // Assert
+            #expect(dormant == 1)
             #expect(!ownedWhileOff)
             #expect(agent.ending == nil)
         }
@@ -142,8 +144,8 @@ struct HostControlLineSystemTests {
     /// preference reaches the running agent through the root's files and signals alone, the agent reports `dormant`
     /// once and stops, as the agent whose job the app unregisters ends (F-PN4): its run ends as a quit once the app it
     /// stood by for has gone, and it never takes the account back. A process exits while it stands by on `app.lock`; a
-    /// rig member's run returns only once that wait ends, so the app quits before the end is read, and an agent that
-    /// ignored the preference would own the account then.
+    /// rig member's run returns only once that wait ends, so the app quits before the end is read (after a settle, so a
+    /// run that did not end shows as none), and an agent that ignored the preference would own the account then.
     @Test func backgroundDeliveryOffEndsARunningAgentHost() async throws {
         try await HostRig.with(named: "end-line") { rig in
             // Arrange
@@ -159,16 +161,17 @@ struct HostControlLineSystemTests {
 
             // Act
             try await app.command("notificationSettings", ["backgroundDelivery": "off"])
-            _ = try await agent.next(event: "dormant") { _ in true }
             try await rig.time.settle()
+            let dormant = agent.events(named: "dormant").count
             try await app.quit()
-            let end = await agent.runEnd()
+            try await rig.time.settle()
+            let end = agent.ending
             let ownedAgain = agent.ownership(of: account.key).filter { $0.state == "owning" && ($0.generation ?? 0) > appGeneration }
 
             // Assert
             #expect(dormantBefore == 0)
+            #expect(dormant == 1)
             #expect(end == .quit)
-            #expect(agent.events(named: "dormant").count == 1)
             #expect(ownedAgain.isEmpty)
         }
     }
