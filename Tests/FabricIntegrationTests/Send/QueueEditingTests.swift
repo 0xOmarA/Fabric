@@ -38,7 +38,7 @@ struct QueueEditingTests {
             // Act
             let dropped = try await first.running(sync: .off) { _ in
                 try await first.submit(frozen)
-                _ = await setup.sender.untilPuts(atLeast: 1)
+                try await first.untilPuts(atLeast: 1, sending: frozen.transaction, "the frozen send's PUT comes back")
                 return try await fixture.net.proxy.finishedLog { $0.method == "PUT" && $0.path.contains("/send/m.room.message/") }
             }
             let reachedServer = try await fixture.sent("m.room.message", in: room)
@@ -49,7 +49,7 @@ struct QueueEditingTests {
             let originalAtEdit = try await Self.intentHeader(of: frozen.transaction, owner: second)
             try await fixture.net.proxy.removeRule(lostResponses)
             try await second.running { _ in
-                try await second.waitForPhase(replacement, "the replacement is recorded") { isSent($0) || $0 == nil }
+                try await second.waitForSent(replacement, "the replacement is recorded")
             }
             setup.conditions.set(.unsatisfied)
             let unchanged = TransactionId.generate()
@@ -59,7 +59,7 @@ struct QueueEditingTests {
             }
             setup.conditions.set(.satisfied)
             try await second.running { _ in
-                try await second.waitForPhase(offline.transaction, "the offline message is recorded") { isSent($0) || $0 == nil }
+                try await second.waitForSent(offline.transaction, "the offline message is recorded")
             }
             await second.release()
             let history = try await fixture.sent("m.room.message", in: room)
@@ -102,10 +102,10 @@ struct QueueEditingTests {
             // Act
             try await owner.running { _ in
                 try await owner.submit(send)
-                try await owner.waitForPhase(send.transaction, "the message is recorded") { isSent($0) || $0 == nil }
+                try await owner.waitForSent(send.transaction, "the message is recorded")
                 try await owner.submit(
                     RedactCommand(room: room, target: .pending(send.transaction), reason: .stated("typo"), transaction: redaction), lane: .serial(.room(room)))
-                try await owner.waitForPhase(redaction, "the redaction is reconciled") { $0 == nil }
+                try await owner.waitForArrival(redaction, "the redaction is reconciled") { $0 == nil }
             }
             await owner.release()
             let history = try await fixture.history(of: room)

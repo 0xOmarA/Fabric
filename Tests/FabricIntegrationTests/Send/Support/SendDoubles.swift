@@ -244,13 +244,20 @@ final class SendRecorder: RequestSender {
         log.withLock { $0.puts }
     }
 
+    /// How many room-event `PUT`s came back from the coordinator so far, answered or failed.
+    var cameBackCount: Int {
+        log.withLock { $0.cameBack.count }
+    }
+
     /// The `GET /members` reads issued.
     var memberReads: Int {
         log.withLock { $0.memberReads }
     }
 
     /// Returns `.reached` once at least `count` room-event `PUT`s came back from the coordinator, whatever their
-    /// transactions (at once when they already did), `.cancelled` when the waiting task is cancelled first.
+    /// transactions (at once when they already did), `.cancelled` when the waiting task is cancelled first. It never
+    /// ends when no further `PUT` comes, so a test waits through `SendOwner.untilPuts(atLeast:sending:_:)`, which also
+    /// ends when the send needs the user or the work went idle.
     func untilPuts(atLeast count: Int) async -> CountWait {
         let cameBack = self.cameBack
         return await PendingWaits.shared.awaiting("\(count) room-event PUTs come back") { await cameBack.wait(atLeast: count) }

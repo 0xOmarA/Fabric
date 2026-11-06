@@ -46,26 +46,27 @@ struct EncryptedSendTests {
             let refused = try await first.running { _ in
                 try await first.submit(send)
                 setup.conditions.set(.satisfied)
-                _ = await setup.sender.untilPuts(atLeast: 1)
+                try await first.untilPuts(atLeast: 1, sending: send.transaction, "the refused PUT comes back")
                 let answered = try await fixture.net.proxy.finishedLog { $0.method == "PUT" && $0.path.contains("/send/m.room.encrypted/") }
-                _ = try await first.untilCommitted("the refused attempt is committed") { snapshot throws(StoreFailure) -> Bool? in
-                    guard case .found(let record) = try OutgoingRows.record(of: send.transaction, in: snapshot),
-                        case .found(let header) = try IntentRecords.header(of: record.intent, in: snapshot)
-                    else {
-                        return nil
+                let attempt = try await first.untilCommitted("the refused attempt is committed") { snapshot throws(StoreFailure) -> AttemptReading? in
+                    guard case .found(let record) = try OutgoingRows.record(of: send.transaction, in: snapshot) else {
+                        return .gone
                     }
-                    return header.attempts >= 1 ? true : nil
+                    guard case .found(let header) = try IntentRecords.header(of: record.intent, in: snapshot) else {
+                        return .gone
+                    }
+                    return header.attempts >= 1 || header.state != .pending ? .intent(header.state, attempts: header.attempts) : nil
                 }
                 await clocks.settle()
-                return RefusedAttempt(statuses: answered.map(\.status), retryDelay: first.retryDelay())
+                return RefusedAttempt(statuses: answered.map(\.status), attempt: attempt, retryDelay: first.retryDelay())
             }
             let putsBeforeKill = setup.sender.puts.count
             await first.release()
             let clockAtRestart = clocks.continuous.now
             let second = try await SendOwner.acquire(fixture, setup: setup)
             let resent = try await second.running { _ in
-                let resent = await setup.sender.untilPuts(atLeast: 2)
-                try await second.waitForPhase(send.transaction, "the send is recorded") { isSent($0) || $0 == nil }
+                let resent = try await second.untilPuts(atLeast: 2, sending: send.transaction, "the resent PUT comes back")
+                try await second.waitForSent(send.transaction, "the send is recorded")
                 return resent
             }
             let clockAtResend = clocks.continuous.now
@@ -78,6 +79,7 @@ struct EncryptedSendTests {
 
             // Assert
             #expect(refused.statuses == [503])
+            #expect(refused.attempt == .intent(.pending, attempts: 1))
             #expect(refused.retryDelay == RetryPolicy.backoff(profile: SendRoomEventKind.profile, attempt: .first, jitter: .none))
             #expect(putsBeforeKill == 1)
             #expect(resent == .reached)
@@ -119,7 +121,7 @@ struct EncryptedSendTests {
             await first.release()
             let second = try await SendOwner.acquire(fixture, setup: setup)
             try await second.running { _ in
-                try await second.waitForPhase(send.transaction, "the send is recorded") { isSent($0) || $0 == nil }
+                try await second.waitForSent(send.transaction, "the send is recorded")
             }
             let messages = try await second.read { snapshot throws(StoreFailure) -> Int64? in
                 guard case .interned(let nid) = try snapshot.lookup(room), case .found(let session) = try OutboundMegolmStore.session(for: nid, in: snapshot)
@@ -168,14 +170,14 @@ struct EncryptedSendTests {
             let send = try SendRoomEventCommand.text("after the mirror", in: room)
             try await owner.running { _ in
                 try await owner.submit(warmUp)
-                try await owner.waitForPhase(warmUp.transaction, "the session is shared") { isSent($0) || $0 == nil }
+                try await owner.waitForSent(warmUp.transaction, "the session is shared")
             }
 
             // Act
             let waiting = try await owner.running { _ in
                 setup.custody.hold()
                 try await owner.submit(send)
-                try await owner.waitForPhase(send.transaction, "the send reaches transmit") { $0 == .sending || isSent($0) || $0 == nil }
+                try await owner.waitForArrival(send.transaction, "the send reaches transmit") { $0 == .sending || isSent($0) || $0 == nil }
                 let race = await Self.race(setup, send.transaction)
                 let racePuts = setup.sender.puts.filter { $0.transaction == send.transaction }.count
                 setup.custody.lock()
@@ -183,7 +185,7 @@ struct EncryptedSendTests {
                 let heldPuts = setup.sender.puts.filter { $0.transaction == send.transaction }.count
                 let frozen = try await owner.payload(of: send.transaction)?.stage
                 setup.custody.unlock()
-                try await owner.waitForPhase(send.transaction, "the send is recorded") { isSent($0) || $0 == nil }
+                try await owner.waitForSent(send.transaction, "the send is recorded")
                 return MirrorWait(race: race, racePuts: racePuts, heldPuts: heldPuts, frozen: frozen)
             }
             await owner.release()
@@ -228,14 +230,14 @@ struct EncryptedSendTests {
             let locked = try await owner.running { _ in
                 try await owner.submit(kept)
                 try await owner.submit(cancelled)
-                try await owner.waitForPhase(kept.transaction, "the send waits for the keychain") { $0 == .waiting(.custodyMirrorWritable) }
+                try await owner.waitForArrival(kept.transaction, "the send waits for the keychain") { $0 == .waiting(.custodyMirrorWritable) }
                 try await owner.submit(
                     EditOutgoingCommand(room: room, item: kept.transaction, content: edited, replacement: .generate()), lane: .serial(.room(room)))
                 try await owner.submit(CancelOutgoingCommand(room: room, item: cancelled.transaction), lane: .serial(.room(room)))
                 let stage = try await owner.payload(of: kept.transaction)?.stage
                 let content = try await owner.repository.items(in: room).map(\.content)
                 setup.custody.unlock()
-                try await owner.waitForPhase(kept.transaction, "the send is recorded") { isSent($0) || $0 == nil }
+                try await owner.waitForSent(kept.transaction, "the send is recorded")
                 return LockedQueue(stage: stage, contents: content)
             }
             await owner.release()
@@ -314,8 +316,19 @@ enum MirrorRace: Sendable, Equatable {
 struct RefusedAttempt: Sendable {
     /// The statuses the proxy answered the send's `PUT`s with.
     let statuses: [Int?]
+    /// The send's intent once the refused attempt committed.
+    let attempt: AttemptReading
     /// The first engine's retry timer, once the refused attempt committed and the clocks settled.
     let retryDelay: Duration?
+}
+
+/// The send's intent as the 503 test's first owner left it: a terminal outcome ends the wait as well as a recorded
+/// attempt, since sync runs and the wait cannot fail at idle.
+enum AttemptReading: Sendable, Equatable {
+    /// The intent is in `state` after `attempts` attempts.
+    case intent(IntentState, attempts: Int64)
+    /// The outgoing row or its intent is gone.
+    case gone
 }
 
 /// What a queue typed while the keychain was locked showed after the edit and the cancel.

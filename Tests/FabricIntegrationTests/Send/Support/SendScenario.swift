@@ -4,6 +4,8 @@ import FabricJSON
 import FabricStore
 import FabricSync
 import FabricTestHarness
+import FabricTestStore
+import FabricTestTime
 import FabricWork
 import Foundation
 
@@ -109,7 +111,8 @@ extension SendRoomEventCommand {
 ///
 /// Every wait reads the store now and after each commit of the owner's writer (`SendOwner.untilCommitted`), never on
 /// a timer and never against a deadline: a wait reads for an arrival or a terminal fact, and the test's `#expect`
-/// checks what it found.
+/// checks what it found. An arrival wait also ends at a phase that needs the user, so a send that failed fails the test
+/// at once even while sync's long poll keeps the work from going idle.
 extension SendOwner {
     /// Runs both engines until the store shows Alice joined to every room of `rooms`.
     func awaitJoin(_ rooms: RoomId...) async throws {
@@ -132,8 +135,8 @@ extension SendOwner {
     }
 
     /// The first phase of `transaction`'s row that satisfies `condition` (a missing row passes `nil`), read at the
-    /// owner's commits; the caller's condition reads a terminal phase or an arrival (`isSent($0) || $0 == nil`,
-    /// `.waiting(.custodyMirrorWritable)`).
+    /// owner's commits. It ends only when `condition` holds or, with sync off, when the work goes idle first: a wait for
+    /// an arrival goes through `waitForArrival` or `waitForSent`, which also end at a phase that needs the user.
     @discardableResult
     func waitForPhase(_ transaction: TransactionId, _ what: String, _ condition: @escaping @Sendable (OutgoingPhase?) -> Bool) async throws -> OutgoingPhase? {
         try await untilCommitted(what) { snapshot throws(StoreFailure) -> PhaseReading? in
@@ -144,6 +147,168 @@ extension SendOwner {
                 }
             return condition(phase) ? PhaseReading(phase: phase) : nil
         }.phase
+    }
+
+    /// The first phase of `transaction`'s row that `arrival` accepts (a missing row passes `nil`), read at the owner's
+    /// commits. It also ends, at once, when the send can no longer get there without the test acting, which a commit
+    /// wait cannot tell while sync's long poll keeps the work from going idle (without these stops a send that failed
+    /// would hold the test until the runner's watchdog):
+    /// - the row or another item of its room needs the user (`SendPhaseWaitFailure.needsUser`, `.parked`): nothing moves
+    ///   it on without a new command, and a row behind it in the room's serial lane never starts;
+    /// - an intent of the owner's engine sleeps a retry timer (`SendPhaseWaitFailure.retrying`): only the test moves the
+    ///   fixture's clocks, so the attempt that failed is never made again.
+    @discardableResult
+    func waitForArrival(_ transaction: TransactionId, _ what: String, _ arrival: @escaping @Sendable (OutgoingPhase?) -> Bool) async throws -> OutgoingPhase? {
+        let readers = self.readers
+        let repository = self.repository
+        let end = try await endingAtRetry(what) {
+            try await self.untilCommittedReading(what) { () async throws(StoreFailure) -> ArrivalEnd? in
+                let row = try await readers.read { snapshot throws(StoreFailure) in try OutgoingRows.record(of: transaction, in: snapshot) }.value
+                switch row {
+                case .noRow:
+                    return arrival(nil) ? .arrived(nil) : nil
+                case .found(let record) where arrival(record.phase):
+                    return .arrived(record.phase)
+                case .found(let record):
+                    return try await Self.stuck(in: record.room, repository).map { .stuck($0) }
+                }
+            }
+        }
+        switch end {
+        case .arrived(let phase):
+            return phase
+        case .stuck(let item):
+            throw item.failure(what)
+        }
+    }
+
+    /// Waits until `transaction`'s row is `sent` or gone (placed by sync), read at the owner's commits; it ends at once
+    /// with a `SendPhaseWaitFailure` when the send needs the user or backs off first (`waitForArrival`), sync on or off.
+    @discardableResult
+    func waitForSent(_ transaction: TransactionId, _ what: String) async throws -> OutgoingPhase? {
+        try await waitForArrival(transaction, what) { isSent($0) || $0 == nil }
+    }
+
+    /// Waits until at least `count` room-event `PUT`s came back to the recorder (`SendRecorder.untilPuts(atLeast:)`)
+    /// while reading `transaction`'s room at the owner's commits. A `PUT` that never comes would hold the recorder's
+    /// wait until the runner's watchdog, sync on or off, so the wait also ends without it: at once with a
+    /// `SendPhaseWaitFailure` when the row or another item of its room needs the user or an intent backs off (the stops
+    /// of `waitForArrival`), and, with sync off, with `EngineCommitWaitFailure.idle` when the work went idle first. A
+    /// count the recorder reached by then still wins: a `PUT` comes back before the commit that records its answer, so
+    /// a test that waits for a refused `PUT` gets it.
+    @discardableResult
+    func untilPuts(atLeast count: Int, sending transaction: TransactionId, _ what: String) async throws -> CountWait {
+        let recorder = setup.sender
+        let readers = self.readers
+        let repository = self.repository
+        let ended: PutWaitEnd
+        do {
+            ended = try await endingAtRetry(what) {
+                await withTaskGroup(of: PutWaitEnd.self, returning: PutWaitEnd.self) { group in
+                    group.addTask {
+                        .cameBack(await recorder.untilPuts(atLeast: count))
+                    }
+                    group.addTask {
+                        do {
+                            return .stuck(
+                                try await self.untilCommittedReading(what) { () async throws(StoreFailure) -> StuckItem? in
+                                    let row = try await readers.read { snapshot throws(StoreFailure) in try OutgoingRows.record(of: transaction, in: snapshot) }.value
+                                    guard case .found(let record) = row else {
+                                        return nil
+                                    }
+                                    return try await Self.stuck(in: record.room, repository)
+                                })
+                        } catch {
+                            return .stopped(error)
+                        }
+                    }
+                    let first = await group.next() ?? .cameBack(.cancelled)
+                    group.cancelAll()
+                    return first
+                }
+            }
+        } catch SendPhaseWaitFailure.retrying where recorder.cameBackCount >= count {
+            return .reached
+        }
+        switch ended {
+        case .cameBack(let wait):
+            return wait
+        case .stuck where recorder.cameBackCount >= count, .stopped where recorder.cameBackCount >= count:
+            return .reached
+        case .stuck(let item):
+            throw item.failure(what)
+        case .stopped(let failure):
+            throw failure
+        }
+    }
+
+    /// Runs `wait` against a watch of the owner's engine: when, at a commit of the owner's writer once the work has
+    /// reached its next waits (`Activity.quiescent()`, which returns while requests are on the wire), an intent sleeps
+    /// its retry timer (`work.intent.retryTimer`, `retryDelay()`), the call ends at once with
+    /// `SendPhaseWaitFailure.retrying`. The send waits never expect a retry the test does not drive, and with sync on
+    /// nothing else would end the wait. A watch that ends at idle (sync off) or cancelled leaves `wait` to decide.
+    private func endingAtRetry<Value: Sendable>(_ what: String, _ wait: @escaping @Sendable () async throws -> Value) async throws -> Value {
+        let clocks = fixture.net.clocks
+        let feed = self.feed
+        let owner = self
+        let ended = await withTaskGroup(of: RetryRace<Value>.self, returning: RetryRace<Value>.self) { group in
+            group.addTask {
+                do {
+                    return .ended(.success(try await wait()))
+                } catch {
+                    return .ended(.failure(error))
+                }
+            }
+            group.addTask {
+                do throws(CommitWaitFailure<Never>) {
+                    return .retrying(
+                        try await CommitWait.until(feed: feed, idle: clocks.activity) { () async throws(Never) -> Duration? in
+                            await clocks.activity.quiescent()
+                            return owner.retryDelay()
+                        })
+                } catch {
+                    return .quiet
+                }
+            }
+            while let next = await group.next() {
+                switch next {
+                case .quiet:
+                    continue
+                case .ended, .retrying:
+                    group.cancelAll()
+                    return next
+                }
+            }
+            return .quiet
+        }
+        switch ended {
+        case .ended(.success(let value)):
+            return value
+        case .ended(.failure(let failure)):
+            throw failure
+        case .retrying(let delay):
+            throw SendPhaseWaitFailure.retrying(what, after: delay)
+        case .quiet:
+            throw EngineCommitWaitFailure.stoppedWaiting(what)
+        }
+    }
+
+    /// The first item of `room` that needs the user as an unsent message, in display order: a `failed` or `blocked`
+    /// phase, or an intent that parked (signed out, store unavailable, account restricted, a dependency failed) with
+    /// its phase unchanged. Redactions are left out, as the repository's `failedItems()` leaves them out: a refused one
+    /// leaves the room's lane at once.
+    private static func stuck(in room: RoomId, _ repository: OutgoingRepository) async throws(StoreFailure) -> StuckItem? {
+        for item in try await repository.items(in: room) where item.kind != .redaction {
+            switch (item.phase, item.queue) {
+            case (.failed, _), (.blocked, _):
+                return StuckItem(transaction: item.transaction, stop: .phase(item.phase))
+            case (_, .parked(let reason)):
+                return StuckItem(transaction: item.transaction, stop: .parked(reason))
+            case (.queued, _), (.waiting, _), (.uploading, _), (.sending, _), (.sent, _):
+                continue
+            }
+        }
+        return nil
     }
 
     /// The first terminal phase of `transaction`'s row, read at the owner's commits: `blocked`, `sent` or `failed`, or
@@ -204,6 +369,71 @@ struct NioMessage: Sendable, Equatable {
 struct PhaseReading: Sendable {
     /// The phase.
     let phase: OutgoingPhase?
+}
+
+/// Why a wait for an outgoing row's arrival ended without it.
+enum SendPhaseWaitFailure: Error, Equatable {
+    /// Before what the wait named (the `String`) arrived, `item`'s row (the waited row or another of its room) reached
+    /// `phase`, which needs the user (`failed` or `blocked`).
+    case needsUser(String, item: TransactionId, phase: OutgoingPhase)
+    /// Before what the wait named arrived, `item`'s intent (the waited row's or another of its room) parked for
+    /// `reason` with its phase unchanged.
+    case parked(String, item: TransactionId, reason: ParkReason)
+    /// Before what the wait named arrived, an intent of the owner's engine slept its retry timer, due `after` this
+    /// much more of the fixture's clocks, which the waiting test does not move.
+    case retrying(String, after: Duration)
+}
+
+/// How `SendOwner.waitForArrival(_:_:_:)` ended.
+private enum ArrivalEnd: Sendable {
+    /// The row reached a phase the wait accepts (`nil`: it is gone).
+    case arrived(OutgoingPhase?)
+    /// An item of the row's room needs the user first.
+    case stuck(StuckItem)
+}
+
+/// An outgoing item that needs the user.
+private struct StuckItem: Sendable {
+    /// Its transaction.
+    let transaction: TransactionId
+    /// Why it waits for the user.
+    let stop: SendStop
+
+    /// The failure that ends the wait named `what` at this item.
+    func failure(_ what: String) -> SendPhaseWaitFailure {
+        switch stop {
+        case .phase(let phase): .needsUser(what, item: transaction, phase: phase)
+        case .parked(let reason): .parked(what, item: transaction, reason: reason)
+        }
+    }
+}
+
+/// Why an outgoing item waits for the user.
+private enum SendStop: Sendable {
+    /// Its phase says so (`failed` or `blocked`).
+    case phase(OutgoingPhase)
+    /// Its intent parked for this reason.
+    case parked(ParkReason)
+}
+
+/// How the first side of `SendOwner.untilPuts(atLeast:sending:_:)` ended.
+private enum PutWaitEnd: Sendable {
+    /// The recorder's wait ended so.
+    case cameBack(CountWait)
+    /// An item of the row's room needs the user.
+    case stuck(StuckItem)
+    /// The read at the owner's commits failed so (idle with sync off, or a store failure).
+    case stopped(any Error)
+}
+
+/// How one side of `SendOwner.endingAtRetry(_:_:)` ended.
+private enum RetryRace<Value: Sendable>: Sendable {
+    /// The wait ended so.
+    case ended(Result<Value, any Error>)
+    /// An intent sleeps its retry timer, due after this much more of the fixture's clocks.
+    case retrying(Duration)
+    /// The watch ended without finding one (idle with sync off, or cancelled): the wait decides.
+    case quiet
 }
 
 /// How an intent ended, as the store shows it.

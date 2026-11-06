@@ -295,13 +295,21 @@ struct SendOwner: Sendable {
         _ what: String, _ read: @escaping @Sendable (borrowing ReadTransaction) throws(StoreFailure) -> Value?
     ) async throws -> Value {
         let readers = self.readers
+        return try await untilCommittedReading(what) { () async throws(StoreFailure) -> Value? in
+            try await readers.read(read).value
+        }
+    }
+
+    /// `untilCommitted(_:_:)` over a read that takes more than one snapshot (the repository's room items beside a
+    /// row), called now and after each commit of the owner's writer; it fails at idle the same way.
+    func untilCommittedReading<Value: Sendable>(
+        _ what: String, _ read: @escaping @Sendable () async throws(StoreFailure) -> Value?
+    ) async throws -> Value {
         let clocks = fixture.net.clocks
         let feed = self.feed
         do {
             return try await PendingWaits.shared.awaiting(what) { () async throws(CommitWaitFailure<StoreFailure>) -> Value in
-                try await CommitWait.until(feed: feed, idle: clocks.activity) { () async throws(StoreFailure) -> Value? in
-                    try await readers.read(read).value
-                }
+                try await CommitWait.until(feed: feed, idle: clocks.activity, read)
             }
         } catch .idle {
             throw EngineCommitWaitFailure.idle(what, clocks: clocks.report.description)

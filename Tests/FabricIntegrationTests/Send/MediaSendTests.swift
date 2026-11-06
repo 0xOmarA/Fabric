@@ -52,7 +52,7 @@ struct MediaSendTests {
             await first.release()
             let second = try await SendOwner.acquire(fixture, setup: setup)
             try await second.running(sync: .off) { _ in
-                try await second.waitForPhase(text.transaction, "the text is recorded") { isSent($0) || $0 == nil }
+                try await second.waitForSent(text.transaction, "the text is recorded")
             }
             await second.release()
             let history = try await fixture.sent("m.room.message", in: room)
@@ -95,7 +95,7 @@ struct MediaSendTests {
             await first.release()
             let second = try await SendOwner.acquire(fixture, setup: setup)
             try await second.running(sync: .off) { _ in
-                try await second.waitForPhase(send.transaction, "the video is recorded") { isSent($0) || $0 == nil }
+                try await second.waitForSent(send.transaction, "the video is recorded")
             }
             await second.release()
             let events = try await fixture.sent("m.room.encrypted", in: room)
@@ -178,7 +178,7 @@ struct MediaSendTests {
                     return true
                 }
                 setup.conditions.set(.satisfied)
-                try await owner.waitForPhase(send.transaction, "the image is recorded") { isSent($0) || $0 == nil }
+                try await owner.waitForSent(send.transaction, "the image is recorded")
             }
             await owner.release()
             let puts = try await fixture.net.proxy.log().filter { $0.method == "PUT" && $0.path.contains("/send/") }.map(\.path)
@@ -232,7 +232,7 @@ struct MediaSendTests {
                 try await owner.submit(secretSend)
                 sightings.look()
                 for send in [plainSend, secretSend] {
-                    try await owner.waitForPhase(send.transaction, "\(send.transaction) is recorded") { phase in
+                    try await owner.waitForArrival(send.transaction, "\(send.transaction) is recorded") { phase in
                         sightings.look()
                         return isSent(phase) || phase == nil
                     }
