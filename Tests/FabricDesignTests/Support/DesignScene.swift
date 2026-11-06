@@ -61,7 +61,11 @@ final class DesignScene {
     /// The app role's run, once launched.
     private var appRun: Task<AppRunEnd, Never>?
     /// The external waits only the test ends: requests parked on a world, and the waits of the scripted doubles.
-    private let testEndedWaits: Set<String> = [
+    private let testEndedWaits: Set<String> = DesignScene.endWaits
+
+    /// The external waits a scene's end may still find a task in: the ones only the test ends. A task left in one after
+    /// the quit is a leak `designSceneEndsQuiescent` reports (a live task), never a wait that hangs the run.
+    nonisolated static let endWaits: Set<String> = [
         DesignWire.parkedExchange, "app.quitDecision", "ui.uiaStage", "ui.webAuthentication", "settings.systemTimeZone",
     ]
 
@@ -122,7 +126,7 @@ final class DesignScene {
             }
             ending = await scene.finish()
         }
-        await ending.time.settle()
+        _ = await ending.time.activity.quiescent(waitingOnlyOn: Self.endWaits)
         return DesignRun(value: try outcome.get(), end: ending.end())
     }
 
@@ -356,7 +360,8 @@ final class DesignScene {
     }
 
     /// Quits the app (its quit a tracked task, the clock moved to each next deadline of the teardown), shuts the worlds
-    /// down and reads how the scene ended.
+    /// down and reads how the scene ended. A quit that comes to rest without ending is cancelled, never awaited, so it
+    /// shows as the end's phase and live tasks instead of hanging the test.
     private func finish() async -> DesignSceneEnding {
         var ran = false
         if let appRun {
@@ -374,8 +379,15 @@ final class DesignScene {
                 }
                 await time.advance(by: next.after)
             }
-            _ = await asked.value
-            _ = await appRun.value
+            if composition.phase == .ended || composition.phase == .failed {
+                _ = await asked.value
+                _ = await appRun.value
+            } else {
+                /* A quit that cannot end (a decision nobody answers) is the end's finding, read from its phase and its
+                   live tasks; awaiting the run would hang the test instead. */
+                asked.cancel()
+                appRun.cancel()
+            }
         }
         worlds.shutDown()
         return DesignSceneEnding(launched: ran, phase: "\(composition.phase)", time: time, census: system.census)

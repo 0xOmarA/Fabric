@@ -83,6 +83,15 @@ package final class DesignRoutes: Sendable {
     private func routes() -> [MemoryRoute] {
         let client = "/_matrix/client/"
         return [
+            MemoryRoute("design.syncWithoutTimeout", serving: RequestPattern(.get, client + "v3/sync")) { request, _ in
+                /* A peer's `/sync` with `timeout=0` that the model has nothing for is answered empty at once, as tuwunel
+                   answers it; the worlds park only the long polls that wait (`parkUntilAnswered`), so a peer's look for
+                   news never waits for a stimulus that may not come. */
+                guard let since = request.queryValue("since"), request.queryValue("timeout") == "0" else {
+                    return .pass
+                }
+                return .answer(LongPolls.empty(since: since))
+            },
             MemoryRoute("design.wellKnown", serving: RequestPattern(.get, "/.well-known/matrix/client")) { _, _ in
                 .answer(.response(.matrixError(status: 404, errcode: "M_NOT_FOUND", message: "Not found.")))
             },
