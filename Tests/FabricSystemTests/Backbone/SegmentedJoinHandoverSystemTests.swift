@@ -1,3 +1,4 @@
+import FabricAPI
 import FabricCore
 import FabricJSON
 import FabricTestDoubles
@@ -19,8 +20,9 @@ struct SegmentedJoinHandoverSystemTests {
 
     /// The handover clause of the deleted `LargeCatchUpBudgetTests`: wherever a segmented join is cut after its first
     /// state part, and however the account changes hands there, the successor owns at exactly the next generation and
-    /// holds every joined member of the room (the crowd, Bob and Alice), with never two `/sync`s of Alice's device in
-    /// flight.
+    /// holds every joined member of the room (the crowd, Bob and Alice) from the join's batch alone: Alice's device
+    /// never read the room outside `/sync` (a part lost at the cut would leave a gap that a repair fills from the
+    /// room's `/state`), and never had two `/sync`s in flight.
     @Test(arguments: HandoverKind.allCases)
     func handoverAfterAStatePartOfAJoinLeavesTheSuccessorHoldingEveryMember(kind: HandoverKind) async throws {
         try await HostPair.with(named: "state-part-\(kind.rawValue)") { pair in
@@ -37,11 +39,14 @@ struct SegmentedJoinHandoverSystemTests {
             }
             let reading = try await cut.successor.host.probe("room", account: pair.alice.key, room: room)
             let joined = try reading.decode(Int64.self, at: "joined")
+            let roomReads = pair.rig.server.count(
+                matching: RequestPattern(.get, pathPrefix: "/_matrix/client/v3/rooms/\(RigPath.segment(room.rawValue))/", caller: pair.aliceCaller))
 
             // Assert
             #expect(cut.boundary.point.name == Self.statePart)
             #expect(cut.successor.generation == owner.generation + 1)
             #expect(joined == Int64(Self.crowd + 2))
+            #expect(roomReads == 0)
             #expect(pair.peakSyncsInFlight == 1)
         }
     }

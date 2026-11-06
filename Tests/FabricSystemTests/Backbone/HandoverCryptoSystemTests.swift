@@ -14,7 +14,8 @@ struct HandoverCryptoSystemTests {
     /// C14: the agent decrypts nio's first room key, which opens an inbound Olm session from nio's device; the app then
     /// takes over and sends an encrypted message, whose room key it shares with nio's device over that session (EI S10:
     /// the session that most recently decrypted), read from the store the agent wrote: the app claims no one-time key
-    /// of nio's device in its whole life, and nio decrypts the message. nio's next room key, over the same Olm session, reaches the app,
+    /// of nio's device in its whole life, and nio, syncing once after the rig settled, decrypts the message (read from
+    /// what that sync gave it, so a message that never came fails at once instead of waiting). nio's next room key, over the same Olm session, reaches the app,
     /// which decrypts the message under it (BB-A7 across processes).
     @Test func agentReceivedOlmSessionUsedByAppAfterHandover() async throws {
         try await ProcessRig.with { rig in
@@ -35,7 +36,7 @@ struct HandoverCryptoSystemTests {
                 try await app.submitText("from the app", to: room, account: account.key)
                 try await rig.settle()
                 try await bob.syncOnce()
-                let received = try await bob.waitForMessage(body: "from the app")
+                let received = bob.peer.events(named: "room_message").filter { (try? $0.data.decode(String.self, at: "body")) == "from the app" }
                 let claims = try await app.listener.log().filter { $0.path == HandoverCryptoPeer.claimPath }
                 _ = try await bob.peer.send("ext_ei_rotate", ["room": .string(room.rawValue)])
                 let rotated = try await bob.sendText("under a new room key", to: room)
@@ -44,8 +45,8 @@ struct HandoverCryptoSystemTests {
                 // Assert
                 #expect(openedByTheAgent.body == "from bob")
                 #expect(next == first + 1)
-                #expect(try received.data.decode(Bool.self, at: "decrypted"))
-                #expect(try received.data.decode(String.self, at: "sender") == account.user.userID.rawValue)
+                #expect(received.map { try? $0.data.decode(Bool.self, at: "decrypted") } == [true])
+                #expect(received.map { try? $0.data.decode(String.self, at: "sender") } == [account.user.userID.rawValue])
                 #expect(claims.isEmpty)
                 #expect(openedByTheApp.body == "under a new room key")
             }

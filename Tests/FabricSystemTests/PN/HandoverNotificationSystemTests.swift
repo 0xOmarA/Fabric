@@ -58,9 +58,9 @@ struct HandoverNotificationSystemTests {
     /// PN-S3, C3 and PN 1.8.4: the owner dies in its last reconciler pass, after the pass added the first notification
     /// of a batch it applied and before it recorded that add (the agent while it yields to a launched app, the app
     /// after `SIGTERM`). The member standing by finds the add in the delivered list and records it without a second
-    /// alerting add: each of Bob's messages before, in and after the cut batch is placed once and decrypted, with
-    /// exactly one notification identifier and at most one alerting add; no one-time key was claimed and never two
-    /// `/sync`s were in flight.
+    /// add: each of Bob's messages before, in and after the cut batch is placed once and decrypted and was added to the
+    /// center exactly once (not even a quiet second add), under one notification identifier and alerting at most once;
+    /// no one-time key was claimed and never two `/sync`s were in flight.
     @Test(arguments: LastPassHandover.allCases)
     func ownerDyingInItsLastPassLeavesOneNotificationPerMessage(handover: LastPassHandover) async throws {
         try await HostPair.with(named: "last-pass-\(handover.rawValue)") { pair in
@@ -83,6 +83,7 @@ struct HandoverNotificationSystemTests {
             #expect(cut.successor.generation == owner.generation + 1)
             #expect(states.map(\.placements) == Array(repeating: 1, count: 6))
             #expect(states.map(\.body) == deliveries.flatMap(\.decryptedBodies))
+            #expect(adds.map(\.count) == Array(repeating: 1, count: 6))
             #expect(adds.map { Set($0.map(\.request.identifier)).count } == Array(repeating: 1, count: 6))
             #expect(adds.allSatisfy { $0.alerting.count <= 1 })
             #expect(pair.claims == 0)
