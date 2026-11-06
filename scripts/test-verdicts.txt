@@ -57,6 +57,7 @@
 #   moved-module       a test whose subject a change record moved into another module, deleted for one under a new
 #                      name in that module's test target that checks the moved code's behaviour, or what the record
 #                      put in place of a step it removed
+FabricAPITests.MemoryHomeserverTests/pacedBodyFlowsAChunkPerServerSecondAfterItsFirstByteAndAWithdrawalCutsIt | flaky | e3912c2a | replaced-by FabricAPITests.MemoryHomeserverTests/pacedAnswerFlowsAChunkPerServerSecondFromItsHeadAndAWithdrawalAfterItsFirstChunkCutsIt
 FabricAPITests.PhoneValidationTests/submitURLDecidesWhereTheCodeGoes | reversed-behaviour | 510a6510 | replaced-by FabricAccountTests.SignInFlowsTests/registrationPhoneCodeIsNeverSentOutsideTheServersHosts, FabricAccountTests.SignInFlowsTests/registrationPhoneCodeGoesToAnAdmittedHostExactlyAsTyped, FabricAccountTests.SignInFlowsTests/registrationPhoneCodeOverPlainHttpGoesOnlyToTheLocalHomeserverItself, FabricAPITests.PhoneValidationTests/phoneCodeIsReadFromTheSessionsSubmitURL
 FabricAccountTests.AccountDepartureRaceTests/departureAfterTheSessionEndedSendsNothing | wall-clock-wait | e15803ce | replaced-by FabricAccountTests.AccountDepartureHandOffTests/aDepartureForAnAccountWhoseDeviceWasAlreadyRevokedRunsNothingAndNamesTheEnd
 FabricAccountTests.AccountDepartureRaceTests/deviceRemovedWhileNothingCouldTakeEffectEntersNothing | wall-clock-wait | e15803ce | replaced-by FabricAccountTests.AccountDepartureHandOffTests/aDeviceRemovedWhileTheIntentCouldNotHaveTakenEffectEndsElsewhereWithoutTheJournal
