@@ -192,6 +192,7 @@ enum SignalCode {
         case .activationRequested: "activationRequested"
         case .sealingAccessRequested: "sealingAccessRequested"
         case .logExportRequested: "logExportRequested"
+        case .agentAccessChanged: "agentAccessChanged"
         }
     }
 
@@ -201,7 +202,7 @@ enum SignalCode {
         case .storeCommitted(let account), .commandsSubmitted(let account), .yieldRequested(let account), .ownershipReleased(let account),
             .sealingAccessRequested(let account):
             account
-        case .accountsChanged, .agentStatusChanged, .activationRequested, .logExportRequested:
+        case .accountsChanged, .agentStatusChanged, .activationRequested, .logExportRequested, .agentAccessChanged:
             nil
         }
     }
@@ -219,6 +220,7 @@ enum SignalCode {
         case "activationRequested": return .activationRequested
         case "sealingAccessRequested": return account.map(ProcessSignal.sealingAccessRequested)
         case "logExportRequested": return .logExportRequested
+        case "agentAccessChanged": return .agentAccessChanged
         default: return nil
         }
     }

@@ -34,6 +34,12 @@ package struct KeychainItemName: Sendable, Hashable {
         self.service = service
         self.account = account.rawValue
     }
+
+    /// An item that belongs to no one account (agent access's grant anchor, which holds an entry per account).
+    init(service: String, label: String) {
+        self.service = service
+        self.account = label
+    }
 }
 
 /// The prefix of every Keychain service Fabric writes, so two channels, and every opt-in test run, use items of
@@ -60,6 +66,12 @@ package struct KeychainNamespace: Sendable, Hashable {
     /// The pending-logout item of `account`: service `<prefix>.logout` (EI 1.11).
     package func pendingLogoutItem(_ account: AccountKey) -> KeychainItemName {
         KeychainItemName(service: prefix + ".logout", account: account)
+    }
+
+    /// Agent access's grant anchor (agent access 4.3, CR-W12-51): service `<prefix>.agent-access`, account
+    /// `agent-access.grant-anchor`, one item for every account's entry.
+    package var grantAnchorItem: KeychainItemName {
+        KeychainItemName(service: prefix + ".agent-access", label: "agent-access.grant-anchor")
     }
 
     /// A namespace with `prefix`.

@@ -62,6 +62,52 @@ struct AccessConnectionMeasurementTests {
     }
 }
 
+/// AA-T12's outbound-queue edge (agent access 12.2): what `XPCAccessConnection` queues for a bridge that stopped
+/// receiving.
+struct AccessConnectionQueueTests {
+    /// With the bridge not receiving, a 6 MiB answer queued as chunks is the line being written and is not counted;
+    /// behind it, as many frames as fit in 2 MiB queue, the next one ends the connection, and nothing is queued after.
+    @Test func outboundQueueEndsTheConnectionPastTwoMebibytesBehindTheLineBeingWritten() async throws {
+        // Arrange
+        let connection = XPCAccessConnection(pid: 11, table: TwoProcessTable(bridge: 11, client: 10), bundles: NoBundles())
+        let chunk = AgentFrame.lineChunk(bytes: Data(repeating: 0x61, count: 256 * 1_024))
+        let behind = AgentFrame.line(bytes: Data(repeating: 0x62, count: 64 * 1_024), settles: nil)
+        let fitting = MCPLimits.outboundQueueBytes / (try FrameCodec.encode(behind).count)
+        for _ in 0..<(MCPLimits.standard.outboundLineBytes / (256 * 1_024)) {
+            try await connection.send(chunk)
+        }
+        try await connection.send(.lineEnd(settles: nil))
+
+        // Act
+        var accepted = 0
+        var ended = false
+        while !ended, accepted <= fitting {
+            do {
+                try await connection.send(behind)
+                accepted += 1
+            } catch {
+                ended = true
+            }
+        }
+        let afterwards = await Self.sends(.received(seq: LineSequence(1)), on: connection)
+
+        // Assert
+        #expect(accepted == fitting)
+        #expect(ended)
+        #expect(!afterwards)
+    }
+
+    /// Whether `frame` was queued on `connection`.
+    private static func sends(_ frame: AgentFrame, on connection: XPCAccessConnection) async -> Bool {
+        do {
+            try await connection.send(frame)
+            return true
+        } catch {
+            return false
+        }
+    }
+}
+
 /// The listener's side of the requirement and the admission (agent access 3.4, 3.5; AA-P2, AA-P11).
 struct AccessListenerRequirementTests {
     /// The requirement on connecting code names the helper's identifier, Apple's anchor and the listening process's

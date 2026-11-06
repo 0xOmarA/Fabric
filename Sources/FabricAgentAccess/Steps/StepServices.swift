@@ -6,7 +6,6 @@ package import FabricRuntime
 package import FabricStore
 package import FabricWork
 internal import Foundation
-internal import Synchronization
 
 /// What the framework needs for Fabric-side steps (agent access 4.7): the `access_step` rows, the user's verified
 /// answers, the grants the allow check reads, the homeserver's clock the 24-hour expiry runs on, and the legacy URL
@@ -186,11 +185,14 @@ package actor StepElicitations {
 
     /// The sent elicitations by id.
     private var sent: [String: Sent] = [:]
-    /// The change feeds open now, each held only until its stream ends.
-    private let feeds = ChangeFeeds()
+    /// The change feeds open now, each held only until its stream ends: the server opens them here, and the push
+    /// routes yield into them too (8.6).
+    package nonisolated let feeds: AccessChangeFeeds
 
-    /// An empty registry.
-    package init() {}
+    /// An empty registry yielding into `feeds`.
+    package init(feeds: AccessChangeFeeds) {
+        self.feeds = feeds
+    }
 
     /// A fresh `elicitationId` (16 random bytes, base64url) for `step`, sent on `connection`.
     func issue(for step: StepID, on connection: Int) -> String {
@@ -208,21 +210,12 @@ package actor StepElicitations {
         return entry.step
     }
 
-    /// The change feed of `connection`: `elicitationCompleted` for each id it received once that id's step is answered.
-    /// Every listen stream and legacy feed of the connection takes one; it is held until that stream ends (its consumer
-    /// is cancelled or releases it, or the connection closes), so a long-lived agent holds only the feeds open now.
-    func feed(for connection: Int) -> TrackedStream<ServerChange> {
-        feeds.open(on: connection)
-    }
-
     /// `step` was answered or closed: each id sent for it completes on the connection that received it, once.
     func completed(_ step: StepID) {
         let done = sent.filter { $0.value.step == step }
         for (id, entry) in done {
             sent[id] = nil
-            for feed in feeds.open(of: entry.connection) {
-                _ = feed.yield(.elicitationCompleted(elicitationId: id))
-            }
+            feeds.yield(.elicitationCompleted(elicitationId: id), toConnection: entry.connection)
         }
     }
 
@@ -235,52 +228,4 @@ package actor StepElicitations {
     package nonisolated var heldFeedCount: Int {
         feeds.count
     }
-}
-
-/// The change feeds of `StepElicitations`, by connection. A feed leaves the table in its stream's termination handler,
-/// which runs synchronously when the consumer is cancelled or releases the stream, so the count is exact the moment
-/// a stream ends, with no task between.
-private final class ChangeFeeds: Sendable {
-    /// The open feeds by connection, each by its number.
-    private let table = Mutex(FeedTable())
-
-    /// A new feed on `connection`, held until its stream ends.
-    func open(on connection: Int) -> TrackedStream<ServerChange> {
-        let pair = TrackedStream<ServerChange>.makeStream()
-        let number = table.withLock { table -> UInt64 in
-            table.last &+= 1
-            table.feeds[connection, default: [:]][table.last] = pair.continuation
-            return table.last
-        }
-        pair.continuation.onTermination = { [weak self] _ in self?.close(number, on: connection) }
-        return pair.stream
-    }
-
-    /// The open feeds of `connection`.
-    func open(of connection: Int) -> [TrackedStream<ServerChange>.Continuation] {
-        table.withLock { Array(($0.feeds[connection] ?? [:]).values) }
-    }
-
-    /// How many feeds are open.
-    var count: Int {
-        table.withLock { $0.feeds.values.flatMap(\.values).count }
-    }
-
-    /// Feed `number` of `connection` ended; a connection with no feed left leaves the table.
-    private func close(_ number: UInt64, on connection: Int) {
-        table.withLock { table in
-            table.feeds[connection]?[number] = nil
-            if table.feeds[connection]?.isEmpty == true {
-                table.feeds[connection] = nil
-            }
-        }
-    }
-}
-
-/// The open change feeds and the last feed number given.
-private struct FeedTable: Sendable {
-    /// The open feeds by connection, each by its number.
-    var feeds: [Int: [UInt64: TrackedStream<ServerChange>.Continuation]] = [:]
-    /// The last feed number given.
-    var last: UInt64 = 0
 }

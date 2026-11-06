@@ -84,6 +84,7 @@ enum AdapterNames {
         case .activationRequested: "activationRequested"
         case .sealingAccessRequested: "sealingAccessRequested"
         case .logExportRequested: "logExportRequested"
+        case .agentAccessChanged: "agentAccessChanged"
         }
     }
 }

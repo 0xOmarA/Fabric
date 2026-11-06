@@ -1435,7 +1435,7 @@ contradict owner decision 17's answer A. So:
 |--------|-------|--------|---------|
 | `access_client` | `registry.sqlite`, new module `agent_access` | app only, compare-and-set (as `device_preference`) | `client_key` (computed by the app from the `ClientCode`), the `ClientCode` fields, display name and icon path copied from the request row whose MAC verified, `state` (`approved`, `denied`), `decided_at`, `generation` |
 | `access_grant` | same module | app only | `client_key`, `account_key`, `generation`, `body`: sealed `{scope, options, consented_classes, granted_at}` with associated data `agent_access|access_grant|body|<client_key><account_key><generation>` (the sealing codec of BB 3.1) |
-| `access_control` | same module | app only | the module's generation; `clear_activity_before` and `forget_all` requests, each with one MAC per account it covers; step answers the app received (`step_id`, answer, MAC). The agent acts on no row whose MAC does not verify (11). |
+| `access_control` | same module | app only | the module's generation; `clear_activity_before` and `forget_all` requests, each with one MAC per account it covers; step answers the app received (`step_id`, answer, MAC; an answer does not move the generation, since it changes no grant, CR-W12-108). The agent acts on no row whose MAC does not verify (11). |
 | `access_request` | `agent.sqlite` | agent | the measured `ClientCode`, host kind, display name, the signer's team name and icon path, declared name, request code, first and last seen, prompt counters, and one MAC per registered account (below); at most 64 rows, oldest last-seen evicted first (12.2) |
 | `access_step` | `agent.sqlite` | agent | Fabric-side steps (4.7): `step_id`, client, account, step kind, the tool and the call's argument digest (so a repeated call joins a pending step), the `CommandID` derived from the step id (so `get_operation` finds a step before its command exists), state (`pending`, `allowed`, `refused`, `withdrawn`, `done`, `expired`, moved only by compare-and-set), the sealed `{step, action, activation token hash}` with associated data `agent|access_step|body|<step_id><client_key><account_key><step kind>`, and the expiry as a `ServerInstant` on the account's homeserver clock (BB Law 14); closed rows past the newest 1,024 are trimmed (CR-W12-107) |
 | `access_catalog` | `agent.sqlite` | agent | the catalog summary the running agent publishes at start, in one transaction: the catalog's digest and build, and per tool its name, title, action classes, whether it takes files and whether it is a command tool; the app reads it for the sheet's sentence, `consentedClasses`, the file option, "New abilities to review" and the activity pane's titles |
@@ -1517,9 +1517,15 @@ contradict owner decision 17's answer A. So:
    `K7Q-42F` and answers the tool error `client_not_approved` (10.2): "client_not_approved: Fabric hasn't approved
    this app yet. Ask the user to review request K7Q-42F in Fabric > Settings > Agents, then call this tool again." A
    resource read answers JSON-RPC `-31001` with the same text. Later calls refresh the row's last-seen time at most
-   once per 10 minutes and are otherwise answered from memory, with no write. Unapproved calls have their own rate
-   limit (12.1), and the request rows and account-less activity rows are capped (12.2), so copying a binary to make
-   many "clients" costs Fabric a bounded number of rows and writes.
+   once per 10 minutes and are otherwise answered from memory, with no write. Their refusals are counted in memory
+   too (per client, tool and code, as a denied client's are) and written to the activity log at the client's first
+   refusal and then at most once per 10 minutes, all of its counts in one write (11); a refusal of the unapproved
+   bucket itself is neither counted nor written. Counts since a client's last write wait for its next refusal 10 or
+   more minutes later, so a client that stops calling, is approved or is dropped past the in-memory bound leaves them
+   unwritten, and the agent's stop loses them: at most the refusals of the 10 minutes after each client's last write
+   (11, CR-W12-108). Unapproved calls have their own rate limit (12.1), and the request
+   rows and account-less activity rows are capped (12.2), so copying a binary to make many "clients" costs Fabric a
+   bounded number of rows and writes.
 3. The agent posts `fab1.a.request`: title "“Claude Code” wants to use Fabric", body "Review the request in Fabric. Code
    K7Q-42F." The name is the display name of 3.5 for `.signed` and `.platform` code (the sealed bundle name, the
    table's name, or the signing identifier), never `clientInfo`. For `.unstable` code, whose bundle name and icon
@@ -1939,7 +1945,8 @@ restarts. The other agent-access keys are derived the same way, each with its ow
 purposes: `fabric.agentAccess.command.v1` (request ids, 6.3), `fabric.agentAccess.grantAnchor.v1` (4.3),
 `fabric.agentAccess.control.v1` (step answers and control rows, 4.7, 11), `fabric.agentAccess.request.v1` (request
 rows, 4.3), `fabric.agentAccess.step.v1` (step bodies, step ids from request ids and step activation tokens, 4.7,
-CR-W12-107). Associated data binds the client key, account
+CR-W12-107), `fabric.agentAccess.activity.v1` (the conversation digest of a counted activity row's aggregation key and
+the sealed activity details, 11, CR-W12-108). Associated data binds the client key, account
 key, token kind or tool name, and store identity. Possession is never authorisation: every use re-checks the grant, and
 an operation handle is answered only for the client its command's origin names, which lives in the power-safe inbox and
 the intent, so it survives a recreated `agent.sqlite` (11). A token of another client, account, tool or store, or a
@@ -2662,7 +2669,7 @@ tool gets all of them.
 | 2 | Connection measured; client approved; grant generation current and the grant set anchored (4.3); an unapproved call takes the unapproved rate bucket first (12.1) and touches the store at most once per 10 minutes (4.4) | `client_unidentifiable`, `client_not_approved` (request recorded, notice posted, 4.4), `client_denied`, `rate_limited` |
 | 3 | Base scope and consented action class | `scope_insufficient` |
 | 4 | In-flight bound for the connection and the process (12.2) | `busy` (retryable) |
-| 5 | Rate bucket of the tool's class; daily quota | `rate_limited` with `retry_after_seconds` |
+| 5 | Rate bucket of the tool's class; its daily quota is charged with the resolved account at step 14 (12.1) | `rate_limited` with `retry_after_seconds` |
 | 6 | Strip framework arguments; decode `Input` from its shape | `invalid_argument` with the JSON Pointer path and the rule |
 | 7 | Raising scope rules: the raised scope held, and the rule's class admitted without a step and consented to | `scope_insufficient` |
 | 8 | Resolve the account: a named account among the grants step 3 passed; an omitted one among the accounts the listing offers the tool on (5.6), or every grant step 3 passed when it is offered on none; a tool with no account field acts under every such choice, so it may carry no room gate or raising rule (5.8); a raising rule of step 7 is checked again under the one resolved grant | `account_required` with the choices, `account_not_found`, `scope_insufficient` |
@@ -3708,7 +3715,10 @@ the filter sets `include_my_own`, so an agent that replies does not wake itself.
   `decryption: "unverified_device"` and no preview, as notifications and room-list previews treat it (owner decision
   16, answer 5).
 - `display_name_changed` is folded: arrivals of one person's change to one new name within one result become one event
-  with `conversations_affected` counting them, so a rename seen in 30 shared rooms is one event, not 30.
+  with `conversations_affected` counting them, so a rename seen in 30 shared rooms is one event, not 30. A kind declares
+  its fold (`AccessEventKind.folding`: `.never`, the default, or `.byKey` with the key and the payload rebuilt for a
+  count); the hub folds the events of one account and kind whose keys match, keeping the first one's common fields and
+  place, after the ignore list and the grant view, so the count covers visible rooms only (4.10).
 
 ### 8.4 The event hub
 
@@ -4078,8 +4088,10 @@ typed error code, `request_id_conflict` and `not_cancellable`; `no_pending_invit
 
 The owner's rule: every action an agent takes is recorded in a log the user can see.
 
-- **What is recorded.** One row per call that changed or tried to change something (written before the command is
-  submitted and updated with the outcome), per refused call (approval, scope, gate, rate, encrypted conversations
+- **What is recorded.** One row per call that changed or tried to change something (written once at step 16 with
+  the call's outcome, its follow-up wait included, in the call's one write; an agent killed before step 16 leaves no
+  row for that call, and the pane still shows its command from the inbox and the intent, see Durability below,
+  CR-W12-108), per refused call (approval, scope, gate, rate, encrypted conversations
   excluded, file location), and per approval event the agent observes (approved, scope widened or narrowed, accounts
   changed, revoked, denied). Reads and channel pushes are counted, not listed: one row per (client, account, tool or
   `push`, conversation, hour) with a count, upserted in the call's or the push's own write in `agent.sqlite`, never
@@ -4092,7 +4104,7 @@ The owner's rule: every action an agent takes is recorded in a log the user can 
 | Column | Content |
 |--------|---------|
 | `seq` | integer key |
-| `at`, `hour_bucket` | wall time and its hour, for aggregation |
+| `at`, `hour_bucket` | the account's homeserver time (no local instant is persisted, Law 14) and its hour, for aggregation; none for an account-less row |
 | `client_key` | the measured client (4.1) |
 | `account_key` | the account, or none for an approval event of several accounts |
 | `tool` | the catalog's tool name, never echoed from a request |
@@ -4107,23 +4119,30 @@ The owner's rule: every action an agent takes is recorded in a log the user can 
   sealed like the account's other sealed columns.
 - **Bounds.** At most 10,000 rows per account and 90 days, pruned in the writing transaction every 256 inserts; the
   rows of an account that left the registry are deleted at the next agent start. Rows with no account (refusals of
-  unapproved clients, approval events) have their own cap of 2,000 rows, oldest first, and an unapproved client's
-  refusals are aggregated like reads (one row per client and hour with a count), so copying a binary to make new
-  "clients" cannot grow the file without bound. No timer.
+  unapproved clients, approval events) have their own cap of 2,000 rows, oldest first, and the refusals of a client
+  with no grant (unapproved or denied) are counted, one row per client, tool and outcome with a count (an account-less
+  row has no homeserver clock, so no hour, Law 14). Unlike reads, those counts are held in memory and written at the
+  client's first refusal and then at most once per 10 minutes, in one write (4.4 step 2), so a process nobody approved
+  cannot make the agent write at its call rate; a refusal of the unapproved bucket is not counted. A client's counts
+  since its last write are written only with its next refusal 10 or more minutes later, so the counts of a client that
+  makes no later refusal (it stops calling or is approved), and of a client dropped past the 64-client bound in memory
+  (least recently written first, `AccessLimits.unapprovedClients`), are not written while the agent runs; every
+  unwritten count is lost when the agent stops. Each client loses at most the refusals of the 10 minutes after its last
+  write. Copying a binary to make new "clients" cannot grow the file without bound. No timer.
 - **Clear.** The app cannot delete rows (it does not write `agent.sqlite`): Clear History… writes
   `clear_activity_before` in the registry's `agent_access` module and signals; the agent deletes the rows and the
   pane hides them at once. The log-export request row is the precedent (PN 1.5). A process that edits
   `registry.sqlite` (an in-scope adversary, 0.5) must not be able to make the agent erase the log or reset its quotas,
   so `clear_activity_before` and `forget_all` carry MACs as step answers do: one HMAC per account the request covers,
-  under that account's control key (4.8), over (request kind, request id, time, module generation). The agent acts on a
+  under that account's control key (4.8), over (request kind, request id, the `agent.sqlite` file id the request names and, for a clear, the activity seq below which rows go, module generation; no time, Law 14, CR-W12-108). The agent acts on a
   request only when the MAC of every account it covers verifies, its module generation equals the module's current
   generation, and its request id is not in `access_control_applied` (`agent.sqlite`), where the agent records each id
   in the same transaction that applies it; it treats any other as damaged or spent (a `fault` for a bad MAC, the
   request ignored, "Approvals need review" in Settings for a bad MAC only). The app bumps the module generation with
   every write to the module, approvals included, so a valid `forget_all` saved earlier and written back after the user
   approves apps again names an old generation and erases nothing; and a request applied once is never applied again,
-  also after an agent restart or with `agent.sqlite` recreated, because a recreate starts with the `history_reset` row
-  and the agent then applies only requests whose time is after the recreate. Account-less rows (refusals of unapproved clients, approval events)
+  also after an agent restart or with `agent.sqlite` recreated, because a recreate starts with the `history_reset` row and a new file id,
+  and the agent then applies only requests that name the current file. Account-less rows (refusals of unapproved clients, approval events)
   are cleared only together with a request that verifies for at least one account; with no account registered there
   is nothing sealed to protect and `forget_all` needs no MAC.
 - **Never in the unified log.** `os_log` gets only counts and `.public` codes (13).
@@ -4138,11 +4157,13 @@ The owner's rule: every action an agent takes is recorded in a log the user can 
   those for the last 7 days (DC's intent retention), so a write never disappears from view; operation ownership and
   `get_operation` come from that origin, not from `agent.sqlite` (4.8). What is lost: older history, read counts,
   refusals, approval events, quotas (reset once per recreate, which only a torn file causes) and pending steps, whose
-  operations then answer `operation_not_found` and whose retry makes a new step. After a recreate the agent writes one
-  `history_reset` row, and the pane shows "Activity before <time> was lost when Fabric's agent data was reset."
+  operations then answer `operation_not_found` and whose retry makes a new step. A file that succeeds a damaged one
+  (recreated now, or with a damaged `agent.sqlite.corrupt-<n>` renamed aside beside it) gets one `history_reset` row
+  in the transaction that writes its file id, before any other activity row, so a kill between the recreation and the
+  row cannot lose it, and the pane shows "Activity before <time> was lost when Fabric's agent data was reset."
   Making the file power-safe would put a full sync on every call's row and is not worth it given the above; the
-  activity row written before submitting is likewise less durable than the inbox command it records, which is why the
-  pane reads the command too.
+  activity row of a command call, written at step 16, is likewise less durable than the inbox command it records (and
+  missing when the agent died before step 16), which is why the pane reads the command too.
 
 `AuditNote.target(_:)` is how a body names its target; the dispatcher fills client, account, tool, outcome and
 operation, and a body that names nothing gets the account as its target.
@@ -4155,7 +4176,9 @@ operation, and a body that names nothing gets the account as its target.
 
 Token buckets per client, held by `AccessRateLimiter` (actor), refilled lazily from the time of the last take (no
 timer), at most 64 entries (a full client's buckets are dropped when the table is full). Daily quotas live in
-`access_quota` (`agent.sqlite`), so a restart does not reset them.
+`access_quota` (`agent.sqlite`), so a restart does not reset them: per client and account, on the day of the account's
+homeserver clock, charged with the resolved account when a command is submitted or its step stored (the tool's class
+and every extra charge), since step 5 knows no account yet (CR-W12-108).
 
 | Class | Limit per client | Tools |
 |-------|------------------|-------|
@@ -4189,10 +4212,10 @@ All constants in `AccessLimits`, each with a unit test at its edge (AA-T12); non
 | Inbound line (client to Fabric) | 5 MiB: the largest request, a 3 MiB base64 file with 1 MiB of other members, fits (3.7, 7.7) | the bridge sends `lineAbandoned` and discards the rest; the agent answers `-32600` with no `id` member, or on a 2025-06-18 session closes it (3.7) |
 | Outbound line (Fabric to client) | 6 MiB: the largest answer, a 4 MiB blob as base64 with its envelope, fits (9) | an answer that would pass it is a typed error (`result_too_large`, or `too_large` for media), never a cut line |
 | JSON nesting | 64 levels | `-32700` |
-| Connections | 32 in total, 8 per client, 4 unapproved in total | `close(.tooManyConnections)`; unapproved processes cannot crowd out approved clients |
+| Connections | 32 in total, 8 per client, 4 unapproved in total (`ConnectionBounds`: a connection counts with the standing it had at its hello until it ends) | `close(.tooManyConnections)`; unapproved processes cannot crowd out approved clients |
 | In-flight requests | 8 per connection and 64 per process, pending waits not counted | `busy` (retryable) |
 | Pending waits | 4 per connection, 8 per client, 32 per process | `too_many_waits` |
-| Outbound queue | 2 MiB per connection waiting behind the line being written, which is not counted and may be up to the outbound line bound | the connection closes (the client stopped reading); one large answer never closes a client that reads |
+| Outbound queue | 2 MiB per connection waiting behind the line being written, which is not counted and may be up to the outbound line bound (`MCPLimits.outboundQueueBytes`, enforced by the transport's queue of frames for its bridge, the first line in the queue being the one written) | the connection closes (the client stopped reading); one large answer never closes a client that reads |
 | Retained lines (3.3) | 40 lines, 256 KiB per connection | the request is refused instead of retained |
 | Unacknowledged lines kept by the bridge (3.3) | 256 KiB per bridge | a larger line is forwarded but not kept; if it is still unacknowledged at a drop, the bridge writes its drop answers and exits |
 | Subscriptions | 32 URIs per listen stream, counted in that request alone; 4 listen streams per connection; 32 legacy subscriptions per legacy session | a stream's URIs past its own 32nd are left out of its `notifications/subscriptions/acknowledged`, whose honoured subset is that request's first 32, a pure function of the request, whatever other streams the connection holds or released (3.3) (the stream's `toolsListChanged` and `resourcesListChanged` parts are still honoured); a fifth concurrent stream is refused with `-32602`; legacy `resources/subscribe` past the bound is `-32602` |
@@ -4200,7 +4223,7 @@ All constants in `AccessLimits`, each with a unit test at its edge (AA-T12); non
 | Used confirmation tokens | 1,024, 5-minute expiry, cleared by the agent start epoch (4.7) | only expired entries are evicted; with 1,024 unexpired a new confirmation answers `busy` |
 | Access requests | 64 rows; last-seen refreshed at most once per 10 minutes per client | oldest last-seen evicted first |
 | Account-less activity rows | 2,000 | oldest first (11) |
-| File transfer | one per connection and two per process, 100 MiB or the server's `m.upload.size` | `busy`; `too_large` |
+| File transfer | one per connection and two per process (`FileTransferSlots`), 100 MiB or the server's `m.upload.size` | `busy` before the bridge reads a byte, and, when the grant does not ask, before the file is charged; `too_large` |
 | Rate-limit entries | 64 clients | a full client's entry is dropped |
 | Journal read | 200 arrivals per read | the feed reads again |
 | Media read | 4 MiB, one at a time per process | `too_large`; the next read waits |
@@ -5440,7 +5463,7 @@ run compares both checked-in indexes, as `ProductionCatalogIndex.swift`'s header
 | AA-L3 Tool text | Tool titles and descriptions are `StaticString` literals with no interpolation; descriptions are at most 1,200 characters. |
 | AA-L4 Descriptors only | `Tests/FabricSystemTests/AgentAccess/` uses from `FabricAgentAccess` only the descriptor types (`ToolDescriptor`, `EventKindDescriptor`, `ResourceDescriptor`, `GateFact`), so the generic tests never build the server. |
 | AA-L5 One composition | Only `AgentAccess.compose` constructs `AccessServer`; `AgentRole.swift` and the test host's `HostMember.swift` (FabricHostKit, BB CR-W13-102) reach it only through that call. |
-| AA-L6 Consent and grants | No file of `FabricAgentAccess`, `FabricAgentRole` or `FabricPlatform/AgentAccess` names `AccessGrantWriter` or `StepConsentSubmitter`, or writes the grant anchor; the only agent-access file on `scripts/consent-allowlist.txt` is `Sources/FabricRuntime/AgentAccess/AppSide/StepConsentSubmitter.swift`, constructible only from the app role's `AccessGrantWriter` (4.7). |
+| AA-L6 Consent and grants | No file of `FabricAgentAccess`, `FabricAgentRole` or `FabricPlatform/AgentAccess` names `AccessGrantWriter` or `StepConsentSubmitter`, and none of them but `Sources/FabricPlatform/AgentAccess/KeychainGrantAnchorWriter.swift`, the app's writer of the grant anchor (4.3), names `KeychainGrantAnchorWriter` or `GrantAnchorWriting`, so the agent reads the anchor only through `KeychainGrantAnchor` (`GrantAnchorReading`) and no agent-process code writes it (CR-W12-108); the only agent-access file on `scripts/consent-allowlist.txt` is `Sources/FabricRuntime/AgentAccess/AppSide/StepConsentSubmitter.swift`, constructible only from the app role's `AccessGrantWriter` (4.7). |
 | AA-L7 Engine seam | `Sources/FabricAgentAccess/Tools/` and `Events/Kinds/` name no `DatabaseReader`, SQL string or store row type, and construct no `VisibleRoom`; they reach the engine only through `AccountReads`, `DirectoryReads`, `DeviceReads` and `CommandDrafts` (6.0). |
 | AA-L8 Generated indexes | `Sources/FabricAgentAccess/Catalog/Generated/ProductionCatalogIndex.swift` equals what `scripts/generate-catalog-index.sh` writes from `Tools/`, `Events/Kinds/` and `Resources/Production/` (5.8), and `Tests/FabricSystemTests/AgentAccess/Support/Generated/ToolCaseIndex.swift` equals what `scripts/generate-tool-case-index.sh` writes from the scenario files' `ToolCase` and `LeakProbeProvider` declarations (17.5). |
 
