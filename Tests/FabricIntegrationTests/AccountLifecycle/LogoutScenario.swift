@@ -9,6 +9,7 @@ import FabricTestDoubles
 import FabricTestHarness
 import FabricTestScratch
 import FabricTestStore
+import FabricTestTime
 import Foundation
 import Synchronization
 
@@ -19,6 +20,11 @@ import Synchronization
 /// Each account is a device tuwunel registered with a password; its legacy access token is the store's sealed
 /// credential. The wipe lease comes from `FileLeaseAcquirer` the way PN's `OwnershipCoordinator` takes it when
 /// no owner exists in its process, and notification removal is recorded.
+///
+/// One test clock (`time`) drives the coordinator, the journal and the instants of the scenario's commits, so no
+/// deadline, backoff or debounce passes unless the test moves it; the custodian runs on clocks of its own that nothing
+/// moves, so a custody deadline never parks a sleeper on `time`. The coordinator follows the network as tracked work of
+/// `time` over a `NetworkFeed`, so `observe(_:)` returns once the coordinator applied the observation.
 final class LogoutScenario: Sendable {
     /// The server.
     let server: ScenarioServer
@@ -44,8 +50,10 @@ final class LogoutScenario: Sendable {
     let signals: CountingSignals
     /// The accounts whose notifications were removed, in order.
     let removals: NotificationRemovals
+    /// The clocks of the coordinator, the journal and the scenario's commits.
+    let time: TestTimeSource
     /// Network observations for the coordinator.
-    private let network: AsyncStream<NetworkObservation>.Continuation
+    private let network: NetworkFeed
 
     /// The store modules of a signed-in account.
     static var modules: SchemaModuleSet {
@@ -62,20 +70,22 @@ final class LogoutScenario: Sendable {
             await server.close(retaining: .keep)
             throw error
         }
-        let (observations, network) = AsyncStream.makeStream(of: NetworkObservation.self)
-        let result: Swift.Result<Result, any Error> = await withTaskGroup(of: Void.self) { group in
-            let outcome: Swift.Result<Result, any Error>
-            do {
-                let scenario = try await LogoutScenario.make(server: server, proxy: proxy, network: network)
-                group.addTask { await scenario.coordinator.follow(observations) }
-                outcome = .success(try await body(scenario))
-            } catch {
-                outcome = .failure(error)
-            }
-            network.finish()
-            await group.waitForAll()
-            return outcome
+        let network = NetworkFeed()
+        let scenario: LogoutScenario
+        do {
+            scenario = try await LogoutScenario.make(server: server, proxy: proxy, network: network)
+        } catch {
+            return try await server.close(proxy, after: Swift.Result<Result, any Error>.failure(error))
         }
+        let follow = scenario.time.activity.root("net.follow") { await scenario.coordinator.follow(network.observations) }
+        let result: Swift.Result<Result, any Error>
+        do {
+            result = .success(try await body(scenario))
+        } catch {
+            result = .failure(error)
+        }
+        network.finish()
+        await follow.value
         return try await server.close(proxy, after: result)
     }
 
@@ -96,7 +106,7 @@ final class LogoutScenario: Sendable {
         let binding = NewIdentityBinding(
             storeID: storeID, userId: user.userID, deviceId: user.deviceID, hostUUID: try host.hostUUID(), keyCheck: try KeyCheck(bytes: check),
             bootSession: try host.bootSession(), build: BuildIdentity.buildNumber)
-        _ = try await writer.write(.commandImport(TraceID.random()), context: Self.context) { txn throws(StoreFailure) in
+        _ = try await writer.write(.commandImport(TraceID.random()), context: context) { txn throws(StoreFailure) in
             try IdentityBindingRecord.create(binding, in: &txn)
         }
         guard case .usable = await custody.check(account, deadline: .launch) else {
@@ -105,7 +115,7 @@ final class LogoutScenario: Sendable {
         }
         let tokens = IssuedTokens(
             access: AccessToken(user.accessToken), refresh: .notIssued, lifetime: .unstated, issuedAt: .unknown(.notReportedByServer))
-        _ = try await writer.write(.commandImport(TraceID.random()), context: Self.context) { txn throws(StoreFailure) in
+        _ = try await writer.write(.commandImport(TraceID.random()), context: context) { txn throws(StoreFailure) in
             try CredentialsRecord.create(NewCredentials(api: .legacy, tokens: tokens), in: &txn)
         }
         await writer.release()
@@ -133,7 +143,7 @@ final class LogoutScenario: Sendable {
                 registry: registry, logouts: logouts, custodian: custodian,
                 planner: StoreServerLogoutPlanner(custody: custody, custodian: custodian, paths: paths, profile: .host),
                 leases: FileWipeLeases(paths: paths), notifications: removals, sender: coordinator, signals: signals, paths: paths,
-                time: .system, jitter: .none))
+                time: time.timeSource, jitter: .none))
     }
 
     /// The confirmation dialog's consent for `device`.
@@ -168,49 +178,44 @@ final class LogoutScenario: Sendable {
         try await proxy.log().filter { $0.method == "POST" && $0.path == "/_matrix/client/v3/logout" }.count
     }
 
-    /// Sends `observation` to the coordinator and waits until it applied it.
-    func observe(_ observation: NetworkObservation) async throws {
-        let before = await coordinator.networkFollowProgress.observationsApplied
-        network.yield(observation)
-        try await eventually("the coordinator applies \(observation)") {
-            await coordinator.networkFollowProgress.observationsApplied > before
-        }
+    /// Sends `observation` to the coordinator and returns once it applied it (`NetworkFeed.apply(_:)`).
+    func observe(_ observation: NetworkObservation) async {
+        await network.apply(observation)
     }
 
-    /// The commit context of the scenario's writes.
-    static var context: CommitContext {
-        let now = ContinuousClock.now
+    /// The commit context of the scenario's writes, stamped with the instant of the scenario's clocks.
+    var context: CommitContext {
+        let now = time.timeSource.continuousNow
         return CommitContext(attention: .none, now: now, receivedAt: now)
     }
 
     /// Builds the scenario's parts.
-    private static func make(
-        server: ScenarioServer, proxy: FaultProxy, network: AsyncStream<NetworkObservation>.Continuation
-    ) async throws -> LogoutScenario {
+    private static func make(server: ScenarioServer, proxy: FaultProxy, network: NetworkFeed) async throws -> LogoutScenario {
         let folder = try TestScratch.newFolder(named: "logout")
         let paths = FabricPaths(root: folder)
         let homeserver = try HomeserverURL(validating: proxy.url.absoluteString)
         let keychain = MemoryKeychain()
         let namespace = KeychainNamespace.testRun("w53-\(UUID().uuidString.prefix(8))")
         let signals = CountingSignals()
+        let time = TestTimeSource()
         let coordinator = RequestCoordinator(
             configuration: CoordinatorConfiguration(
                 accounts: AnyAccountAt(homeserver: homeserver), credentials: NoStoredCredentials(),
-                transport: URLSessionTransport(appVersion: "test"), time: .system, spill: .memoryOnly))
+                transport: URLSessionTransport(appVersion: "test"), time: time.timeSource, spill: .memoryOnly))
         return LogoutScenario(
             server: server, proxy: proxy, coordinator: coordinator, homeserver: homeserver, paths: paths, keychain: keychain,
-            namespace: namespace, custodian: KeyCustodian(backend: keychain, namespace: namespace, time: .system),
+            namespace: namespace, custodian: KeyCustodian(backend: keychain, namespace: namespace, time: TestTimeSource().timeSource),
             registry: try await AccountRegistry.open(paths, writer: .app, profile: .host, signals: signals),
             logouts: try await PendingServerLogouts.open(paths, profile: .host), signals: signals, removals: NotificationRemovals(),
-            network: network)
+            time: time, network: network)
     }
 
     /// A scenario of its parts.
     private init(
         server: ScenarioServer, proxy: FaultProxy, coordinator: RequestCoordinator, homeserver: HomeserverURL, paths: FabricPaths,
         keychain: MemoryKeychain, namespace: KeychainNamespace, custodian: KeyCustodian, registry: AccountRegistry,
-        logouts: PendingServerLogouts, signals: CountingSignals, removals: NotificationRemovals,
-        network: AsyncStream<NetworkObservation>.Continuation
+        logouts: PendingServerLogouts, signals: CountingSignals, removals: NotificationRemovals, time: TestTimeSource,
+        network: NetworkFeed
     ) {
         self.server = server
         self.proxy = proxy
@@ -224,6 +229,7 @@ final class LogoutScenario: Sendable {
         self.logouts = logouts
         self.signals = signals
         self.removals = removals
+        self.time = time
         self.network = network
     }
 }

@@ -6,6 +6,7 @@ import FabricProtocol
 import FabricStore
 import FabricSync
 import FabricTestHarness
+import FabricTestTime
 import FabricWork
 import Foundation
 
@@ -24,38 +25,49 @@ final class IdentityDevice: Sendable {
     let jobs: BackupJobDouble
     /// The sender every kind uses.
     let sender: InterleavingSender
+    /// The clocks of the device and the scenario's coordinator, which only `driver` moves.
+    let time: ManualTimeSource
+    /// Runs every engine of the device to its outcome and logs each advance of `time`.
+    let driver: OutcomeDriver
 
     /// A device from its parts.
-    private init(own: OwnDevice, store: E2EEStore, kinds: IntentKindRegistry, jobs: BackupJobDouble, sender: InterleavingSender) {
+    private init(own: OwnDevice, store: E2EEStore, kinds: IntentKindRegistry, jobs: BackupJobDouble, sender: InterleavingSender, time: ManualTimeSource) {
         self.own = own
         self.store = store
         self.kinds = kinds
         self.jobs = jobs
         self.sender = sender
+        self.time = time
+        driver = OutcomeDriver(time: time)
     }
 
-    /// A device of `account` sending through `sender`, with its keys uploaded and its own device list fetched;
-    /// `enableBackup` awaits a concurrent winner's key with `winnerKeyWait`.
+    /// A device of `account` sending through `sender` on `time`, with its keys uploaded and its own device list
+    /// fetched; `enableBackup` awaits a concurrent winner's key with `winnerKeyWait`.
     static func create(
-        user: UserId, device: DeviceId, account: AccountKey, sender: InterleavingSender, winnerKeyWait: WinnerKeyWait
+        user: UserId, device: DeviceId, account: AccountKey, sender: InterleavingSender, winnerKeyWait: WinnerKeyWait, time: ManualTimeSource
     ) async throws -> IdentityDevice {
         let own = OwnDevice(user: user, device: device, account: account)
-        let store = try await E2EEStore.create(account: account)
+        let store = try await E2EEStore.create(account: account, time: time.timeSource)
         var kinds = IntentKindRegistry()
         try kinds.register(UploadKeysKind(device: own, sender: sender, custody: ImmediateCustody()))
         try kinds.register(QueryKeysKind(device: own, sender: sender))
         let jobs = BackupJobDouble()
         let context = IdentityOperationContext(
             device: own, sender: sender, editing: SharedDocumentSecretEditor(editor: SharedDocumentEditor(account: user, accountKey: account, sender: sender)),
-            backupJobs: jobs, progress: BackupRowWaiter(readers: store.readers, feed: store.feed, time: .system), creator: IntentCreator(kinds: kinds),
-            winnerKeyWait: winnerKeyWait)
+            backupJobs: jobs, progress: BackupRowWaiter(readers: store.readers, feed: store.feed, time: time.timeSource),
+            creator: IntentCreator(kinds: kinds), winnerKeyWait: winnerKeyWait)
         try kinds.register(IdentityOperationsKind(context: context))
-        let created = IdentityDevice(own: own, store: store, kinds: kinds, jobs: jobs, sender: sender)
+        let created = IdentityDevice(own: own, store: store, kinds: kinds, jobs: jobs, sender: sender, time: time)
         let keys = KeyMaintenance(creator: IntentCreator(kinds: kinds))
         _ = try await store.write { txn throws(StoreFailure) in try keys.createAccount(for: own, in: &txn) }
         try await created.settle()
         try await created.refreshOwnKeys()
         return created
+    }
+
+    /// Every advance the device's drives made so far, oldest first.
+    var advances: AdvanceLog {
+        driver.advances
     }
 
     /// Starts `prepared` and runs it until it settles, parks, or the engine stops at a crash point.
@@ -70,26 +82,32 @@ final class IdentityDevice: Sendable {
         return try await store.write { txn throws(StoreFailure) in try operations.start(prepared, in: &txn) }
     }
 
-    /// Runs the engine until `id` settles, parks or the engine stops, then lets the other live intents (the own
-    /// device-list query an identity change asks for) settle.
-    func drive(_ id: IntentID) async throws -> IntentOutcome {
+    /// Runs an engine until `id` settles, parks or the engine stops, and until the other live intents (the own
+    /// device-list query an identity change asks for) settled too, through the driver: a retry timer or a backup-row
+    /// bound is advanced past, anything else that leaves the device idle with the outcome open fails at once, or,
+    /// with `stimulus` `.testCommits`, waits for the test's next write (a test that plays the backup jobs while this
+    /// runs).
+    func drive(_ id: IntentID, stimulus: DriveStimulus = .none) async throws -> IntentOutcome {
         let engine = makeEngine()
-        let task = Task { try await engine.run() }
-        defer { task.cancel() }
-        let outcome = await NamedWait.until("identity operation settles") { await engine.handle(for: id).outcome() }
-        if case .engineStopped = outcome {
-            task.cancel()
-            _ = await task.result
-            return outcome
+        let watch = await engine.watch(id)
+        let mode: DriveMode =
+            switch stimulus {
+            case .none: .strict(OutcomeDriver.standardPassable)
+            case .testCommits: .testCommits(store.feed.subscribeToEveryCommit())
+            }
+        let store = self.store
+        return try await run(engine) {
+            try await driver.drive("identity operation \(id) settles", mode: mode) { () async throws -> IntentOutcome? in
+                guard let outcome = watch.settled else {
+                    return nil
+                }
+                if case .engineStopped = outcome {
+                    return outcome
+                }
+                let live = try await store.read { txn throws(StoreFailure) in try txn.query(LiveIntentProbe.live, NoBindings()) }
+                return live.allSatisfy { $0.id == id } ? outcome : nil
+            }
         }
-        while let next = try await store.read({ txn throws(StoreFailure) in try txn.query(LiveIntentProbe.live, NoBindings()) }).first,
-            next.id != id
-        {
-            _ = await NamedWait.until("intent \(next.kind) settles") { await engine.handle(for: next.id).outcome() }
-        }
-        task.cancel()
-        _ = await task.result
-        return outcome
     }
 
     /// The UIA challenge parked operation `id` waits on.
@@ -116,22 +134,14 @@ final class IdentityDevice: Sendable {
         return try await drive(id)
     }
 
-    /// Runs the engine until no E2EE intent is live.
+    /// Runs an engine through the driver until no E2EE intent is live.
     func settle() async throws {
-        let engine = makeEngine()
-        let task = Task { try await engine.run() }
-        defer { task.cancel() }
-        while let next = try await store.read({ txn throws(StoreFailure) in try txn.query(LiveIntentProbe.live, NoBindings()) }).first {
-            let outcome = await NamedWait.until("intent \(next.kind) settles") { await engine.handle(for: next.id).outcome() }
-            if case .engineStopped = outcome {
-                throw E2EEDeviceError.engineStopped(next.kind)
-            }
-            if case .parked = outcome {
-                break
+        let store = self.store
+        _ = try await run(makeEngine()) {
+            try await driver.drive("every live intent settles", mode: .strict(OutcomeDriver.standardPassable)) { () async throws -> Bool? in
+                try await store.read { txn throws(StoreFailure) in try txn.query(LiveIntentProbe.live, NoBindings()) }.isEmpty ? true : nil
             }
         }
-        task.cancel()
-        _ = await task.result
     }
 
     /// Asks for the own device list again and applies the answer (what `device_lists.changed` would trigger).
@@ -254,10 +264,34 @@ final class IdentityDevice: Sendable {
         return try response.requiring(status: 200..<300, path: "account_data").document().root.decode(JSONObject.self)
     }
 
-    /// An engine over this device's store and kinds.
+    /// An engine over this device's store and kinds on the device's clocks.
     private func makeEngine() -> IntentEngine {
-        IntentEngine(writer: store.writer, readers: store.readers, feed: store.feed, kinds: kinds, conditions: AlwaysOnline(), time: .system, jitter: .none)
+        IntentEngine(
+            writer: store.writer, readers: store.readers, feed: store.feed, kinds: kinds, conditions: AlwaysOnline(), time: time.timeSource,
+            jitter: .none)
     }
+
+    /// Starts `engine`'s loop as a tracked task of the device's clocks, runs `body`, and stops the engine whatever
+    /// `body` did.
+    private func run<Value: Sendable>(_ engine: IntentEngine, _ body: () async throws -> Value) async throws -> Value {
+        _ = try await engine.runUntilQuiescent()
+        let result: Result<Value, any Error>
+        do {
+            result = .success(try await body())
+        } catch {
+            result = .failure(error)
+        }
+        await engine.stop()
+        return try result.get()
+    }
+}
+
+/// What a drive waits for when the device is idle with the outcome open and nothing to advance past.
+enum DriveStimulus: Sendable {
+    /// Nothing: the drive fails as stuck.
+    case none
+    /// The test's next write to the store (a backup job the test plays while the drive runs).
+    case testCommits
 }
 
 /// One operation's run: its ID and how the engine left it.

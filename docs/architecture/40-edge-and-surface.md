@@ -4599,7 +4599,7 @@ outcome depends on how long a run took. `media_rc_create_*` is per user and stay
 | `guests: .allowedWithOperator` | `allow_guest_registration = true`, `create_admin_room = true`, `grant_admin_to_first_user = true`; the operator is the account every template registers first (it is the server's administrator, `admin()`, `TestTenant.operatorAccount()`), and its token goes to the fault proxy | the in-place upgrade through the proxy's `upgrade_emulation` (1.13.3, 4.2); the room that stops allowing guests, whose compliant leave the operator writes with tuwunel's admin command `users force-leave-room` (EI T6) |
 | `tokenlessReads: .allowed` | `allow_public_room_directory_without_auth = true` (tuwunel refuses a token-less `GET /publicRooms` by default, EI T6) | the guest suites that join from the directory list (`everyActionAGuestIsOfferedWorksBehindGuestStrict`) |
 | `tokenlessReads: .profilesNeedAToken` | `require_auth_for_profile_requests = true` | the token-less profile refusal of `guestTokenlessReadsRefusedByTheServerAreWorded`, a real refusal; its directory case runs on the default (`tokenlessReads: .serverDefaults`), which refuses the directory |
-| `appservice: .registered(registration)` | `appservice_dir = "<instance>/appservices"`; the launcher writes the registration YAML there (`id`, `url` of a `FixtureHTTP` started before the instance, `as_token`, `hs_token`, `sender_localpart`, `protocols`, empty namespaces), which tuwunel loads at startup as an operator-installed bridge | `third_party_lookup.yaml` (`thirdPartyLookupBehavesAgainstTuwunel`) |
+| `appservice: .registered(registration)` | `appservice_dir = "<instance>/appservices"`; the launcher writes the registration YAML there (`id`, `url` of a `FixtureHTTP` started before the instance, `as_token`, `hs_token`, `sender_localpart`, `protocols`, empty alias and room namespaces, and a user namespace that is empty unless the registration shares one: `users: .shared(regex:)` writes one non-exclusive entry), which tuwunel loads at startup as an operator-installed bridge | `third_party_lookup.yaml` (`thirdPartyLookupBehavesAgainstTuwunel`); the relations interop variant's service acts as the room's users with `user_id` and `ts` (`RelationsInteropTests`, `AppserviceRegistrationTests`) |
 | `seeded(.largeAccount)` | none; the template database is built once per machine by `Tests/Peers/seed/seed_large_account.py` (raw client API with the server's registration token: 300 users, 3,000 rooms, 200 encrypted rooms of 300 members, 2,780 small rooms of the account and two others, 20 direct rooms of the account and the counterpart (private chats marked direct, so a call there rings; the other rooms are public so members join without invites), a recent message per room; its manifest lists users, tokens and rooms) and cached as `.tools/templates/large-account-<seed script SHA-256>/` (`db/`, `manifest.json`), then cloned per run like every template (`LargeAccount.prepare`, `Sources/FabricTestHarness/Seeded/`); ES-B19's 48 h backlog is sent by the scenario: nio's encrypted share (100 encrypted rooms, 1,400 messages through `ext_soak_send`) and the small rooms' members over the raw API (1,400 rooms, 18,600 messages), BB CR-W13-3 | ES-B18, ES-B19 (1.10) |
 | `seeded(.paginationHistory)` (`PaginationHistory`) | none; the database is built once per machine by `Tests/Peers/seed/seed_pagination_history.py` (raw client API with the server's registration token: Alice, Bob and Carol; four rooms Alice creates one after another, each with its name in its creation content so no two creations share a room version 12 ID: Bob's 80 messages, the C23 room of 100 rounds of superseded state (400 state events) and its live end, Bob's 51 threads under one later message, and Bob's 10 messages with his 10 replies), cached by `SeedCache` as `.tools/templates/pagination-history-<SHA-256 of the script>/` with the manifest of every user's token and every event ID. One server per test process starts from a clone on first use (single flight, no `HarnessPool` slot, ended by its lifeline at process exit) and every contract test shares it as the same Alice, which is sound because they only read; each test keeps its own store and proxy listener (`ScenarioServer.seeded`, `NetFixture.with(seeded:as:)`), CR-W13-114 | `PaginationContractTests`: C23 back-pagination to the room's start, `/context` centring and folding, the `/threads` page of 50 and its `next_batch`, `/event` for known and unknown IDs |
 
@@ -4788,25 +4788,38 @@ carried another tenant's token. Users and global names come from the tenant
 (`registerUser` localparts, `ScenarioServer.name(_:)`): the alias,
 public-room-directory, user-directory and admin-room tests search for and
 assert on their tenant's own names only. The coordinators, custodians and
-runtime environments of `NetFixture`, `RuntimeScenario`, `SessionFixture` and
-`E2EEScenario`, and the E2EE core's intent engine, run on a `TestTimeSource`
-the test advances (the encryption, identity, gate, backup, history and send
+runtime environments of `NetFixture`, `RuntimeScenario`, `SessionFixture`,
+`E2EEScenario`, `LogoutScenario` (its journal too), `AccountOperationHarness`
+and `EngineOperationRunner` (their intent engines, importer and stores too) and
+`LoginEnvironment` (its sign-in executor and estimate too), and the E2EE core's
+intent engine, run on a `TestTimeSource` the test advances (the encryption, identity, gate, backup, history and send
 fixtures keep the clocks their own packages convert); the coordinator follows
 network observations through a `NetworkFeed`, whose `apply` returns once the
 follow loop asked for its next observation (the loop asks only after applying
 the last). A token's expiry is the listener's (`SessionFixture.expire`,
-`FaultProxy.expireAccessToken`), never a lifetime waited for. A wait of these
+`FaultProxy.expireAccessToken`), never a lifetime waited for, and its rejection
+reaching the coordinator is an event (`SessionFixture.rejections` counts each
+`tokenRejected` the coordinator reports, CR-W13-150). An intent those harnesses
+drive is followed with `CommitWait.until(feed:idle:)`, which fails at once when
+the work on the test clocks went idle without it. A wait of these
 fixtures with no event of its own is a pending wait with no deadline
 (`NamedWait.until`, `PendingWaits`).
 
 Footprint figures of in-process workloads, which only report suites record
-(docs/TESTING.md rule 3; `MediaTransferReportTests`), read the
-test process's own `phys_footprint` and lifetime maximum in-process
-(`ProcessFootprint`, `proc_pid_rusage` on its own pid, BB 1.6), never with a
-tool that inspects the process from outside. `ProcessFootprintTests` checks
-that the lifetime maximum keeps a peak the process gave back (anonymous pages
-mapped, written and unmapped by `TransientPages`), with the current footprint
-measurably below it (CR-W0-16).
+(docs/TESTING.md rule 3; `MediaTransferReportTests`,
+`ProcessFootprintReportTests`), read the test process's own `phys_footprint`
+and lifetime maximum in-process (`ProcessFootprint`, `proc_pid_rusage` on its
+own pid, BB 1.6), never with a tool that inspects the process from outside.
+`ProcessFootprint.read()` hands its kernel call to
+`ProcessFootprintHighWater.fold(kernel:)`, whose plausibility check and fold
+`ProcessFootprintHighWaterTests` checks on literal kernel figures in a fresh
+mark. The real reading around a peak the process gave back (anonymous pages
+mapped, written and unmapped by `TransientPages`) is a report:
+`ProcessFootprintReportTests` records the lifetime maximum before and after the
+release and the current footprint after it as figures, and fails only on what
+its exit-test child does functionally (every reading passes the plausibility
+check, the process's mark holds the maximum the last reading answered, the
+mapping was written), never on a figure (CR-W0-16, CR-W13-151).
 
 #### 1.13.2 Peers over JSON lines
 
@@ -5091,7 +5104,11 @@ itself, posts a form to the origin of the page showing it, follows an `http`
 Continue link to the broker's callback and captures its redirect to
 `app.fabric.mac:/sso/callback`. Its jar matches host and path, never port, and
 sends `Secure` cookies over loopback HTTP as browsers do for a potentially
-trustworthy origin (tuwunel's grant cookie is `Secure`). The fault proxy passes
+trustworthy origin (tuwunel's grant cookie is `Secure`). It judges a cookie's
+lifetime from the raw `Set-Cookie` attributes against the answer's own `Date`,
+never a clock of the machine: `Max-Age` wins over `Expires`, a `Max-Age` of zero
+or less drops the cookie, an `Expires` not after the `Date` drops it, and one it
+cannot judge is kept (`HeadlessBrowserCookieTests`, CR-W13-150). The fault proxy passes
 every answer through unfollowed, redirects and `Set-Cookie` included. The production
 `SystemWebAuthenticator` is exercised by bundle acceptance test ES-S1 (4.3).
 
