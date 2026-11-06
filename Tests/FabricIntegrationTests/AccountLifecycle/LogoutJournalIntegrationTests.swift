@@ -5,6 +5,7 @@ import FabricNet
 import FabricTestDoubles
 import FabricTestHarness
 import FabricTestScratchTesting
+import FabricTestTime
 import Foundation
 import Testing
 
@@ -18,25 +19,20 @@ struct LogoutJournalIntegrationTests {
     /// With the network path down, the journal wipes everything local (store directory, caches, sealing key,
     /// notifications) and waits at `serverLogout` with the pending-logout item; nothing reaches the server and
     /// the token still works. Once the path is back the server logout goes out, tuwunel rejects the token, and the
-    /// item and both registry rows are gone. The offline state is read once the row has reached `serverLogout`: the
-    /// wipe deletes the sealing key before its compare-and-set moves the stage on.
-    @Test(.timeLimit(.minutes(2)))
+    /// item and both registry rows are gone. The journal runs as tracked work of the scenario's clocks, and the offline
+    /// state is read once that work is idle: the journal parked at the coordinator's path gate. A logout request that
+    /// went out regardless would be an exchange on the wire, which idleness waits for, so the proxy log shows it.
+    @Test
     func logoutWithoutNetworkWipesLocallyThenLogsOutServer() async throws {
         try await LogoutScenario.with { scenario in
             // Arrange
             let device = try await scenario.signIn("offline")
-            try await scenario.observe(.pathUnsatisfied)
+            await scenario.observe(.pathUnsatisfied)
             let journal = scenario.journal()
             _ = try await journal.beginLogout(device.account, consent: scenario.consent(device))
-            async let finished = journal.resume(device.account)
-            try await eventually("the local wipe finishes while offline and the journal waits at the server logout", timeout: .seconds(30)) {
-                let remains = try await scenario.remains(of: device)
-                guard remains.registryRow, !remains.directory, !remains.sealingKey,
-                    case .found(let row) = try await scenario.registry.account(device.account)
-                else {
-                    return false
-                }
-                return row.stage == .loggingOut(.serverLogout)
+            let finished = scenario.time.activity.root("journal.resume") { await journal.resume(device.account) }
+            _ = await PendingWaits.shared.awaiting("the journal's offline work goes idle at the server logout") {
+                await scenario.time.activity.idle()
             }
             let offline = try await scenario.remains(of: device)
             let stageOffline = try await scenario.registry.account(device.account)
@@ -44,8 +40,8 @@ struct LogoutJournalIntegrationTests {
             let requestsOffline = try await scenario.logoutRequests()
 
             // Act
-            try await scenario.observe(.pathSatisfied(PrimaryInterface(name: "en0")))
-            let progress = await finished
+            await scenario.observe(.pathSatisfied(PrimaryInterface(name: "en0")))
+            let progress = await finished.value
 
             // Assert
             guard case .found(let row) = stageOffline else {
@@ -73,7 +69,7 @@ struct LogoutJournalIntegrationTests {
     /// account's notifications were removed. Single-process variant: the system variant that kills the host
     /// process is W11.6's (EI 4.3). Each point is armed for the killed journal's tasks only, and no store boundary
     /// under the scenario's data root is reached by a task that lost the scope.
-    @Test(.timeLimit(.minutes(5)))
+    @Test
     func killAtEachLogoutStepCompletesWipe() async throws {
         try await LogoutScenario.with { scenario in
             // Arrange

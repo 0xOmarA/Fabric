@@ -13,18 +13,6 @@ Tests/FabricDesignTests/Support/DesignScene.swift:clock-now#3  # U-UI-GALLERY: r
 Tests/FabricDesignTests/Support/DesignScene.swift:clock-now#4  # U-UI-GALLERY: real clock read
 Tests/FabricDesignTests/Support/DesignScene.swift:system-time#1  # U-UI-GALLERY: TimeSource.system
 Tests/FabricDesignTests/Support/DesignScene.swift:task-sleep#1  # U-UI-GALLERY: Task.sleep
-Tests/FabricIntegrationTests/AccountLifecycle/AccountDepartureIntegrationTests.swift:system-time#1  # I-QUIRKS: TimeSource.system
-Tests/FabricIntegrationTests/AccountLifecycle/AccountOperationHarness.swift:system-time#1  # I-QUIRKS: TimeSource.system
-Tests/FabricIntegrationTests/AccountLifecycle/AccountOperationHarness.swift:system-time#2  # I-QUIRKS: TimeSource.system
-Tests/FabricIntegrationTests/AccountLifecycle/AccountOperationHarness.swift:system-time#3  # I-QUIRKS: TimeSource.system
-Tests/FabricIntegrationTests/AccountLifecycle/AccountOperationHarness.swift:system-time#4  # I-QUIRKS: TimeSource.system
-Tests/FabricIntegrationTests/AccountLifecycle/DestructionFreeRecoveryTests.swift:system-time#1  # I-QUIRKS: TimeSource.system
-Tests/FabricIntegrationTests/AccountLifecycle/DeviceBootstrapIntegrationTests.swift:system-time#1  # I-QUIRKS: TimeSource.system
-Tests/FabricIntegrationTests/AccountLifecycle/EngineOperationRunner.swift:system-time#1  # I-QUIRKS: TimeSource.system
-Tests/FabricIntegrationTests/AccountLifecycle/LogoutScenario.swift:clock-now#1  # I-QUIRKS: real clock read
-Tests/FabricIntegrationTests/AccountLifecycle/LogoutScenario.swift:system-time#1  # I-QUIRKS: TimeSource.system
-Tests/FabricIntegrationTests/AccountLifecycle/LogoutScenario.swift:system-time#2  # I-QUIRKS: TimeSource.system
-Tests/FabricIntegrationTests/AccountLifecycle/LogoutScenario.swift:system-time#3  # I-QUIRKS: TimeSource.system
 Tests/FabricIntegrationTests/Directory/Support/AdminOwner.swift:clock-now#1  # I-QUIRKS: real clock read
 Tests/FabricIntegrationTests/Directory/Support/AdminOwner.swift:system-time#1  # I-QUIRKS: TimeSource.system
 Tests/FabricIntegrationTests/Directory/Support/AdminOwner.swift:system-time#2  # I-QUIRKS: TimeSource.system
@@ -52,9 +40,6 @@ Tests/FabricIntegrationTests/IdentityGate/Support/GateScenario.swift:system-time
 Tests/FabricIntegrationTests/IdentityOperations/Support/IdentityDevice.swift:system-time#1  # I-QUIRKS: TimeSource.system
 Tests/FabricIntegrationTests/IdentityOperations/Support/IdentityDevice.swift:system-time#2  # I-QUIRKS: TimeSource.system
 Tests/FabricIntegrationTests/IdentityOperations/Support/IdentityScenario.swift:system-time#1  # I-QUIRKS: TimeSource.system
-Tests/FabricIntegrationTests/Login/HeadlessBrowser.swift:date#1  # I-QUIRKS: Date()
-Tests/FabricIntegrationTests/Login/SignInIntegrationTests.swift:date#1  # I-QUIRKS: Date()
-Tests/FabricIntegrationTests/Login/SignInIntegrationTests.swift:system-time#1  # I-QUIRKS: TimeSource.system
 Tests/FabricIntegrationTests/Net/RateLimitIntegrationTests.swift:task-sleep#1  # I-QUIRKS: Task.sleep
 Tests/FabricIntegrationTests/Net/RateLimitIntegrationTests.swift:task-sleep#2  # I-QUIRKS: Task.sleep
 Tests/FabricIntegrationTests/Net/RateLimitIntegrationTests.swift:task-sleep#3  # I-QUIRKS: Task.sleep
