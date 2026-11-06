@@ -33,7 +33,8 @@ struct DirectInviteTests {
             // Act
             let found = try await owner.running { _ in
                 let join = try await owner.submit(MembershipCommand(room: room, action: .join(via: [])), lane: .serial(.room(room)))
-                _ = try await owner.settled(join, "the join settles")
+                let joined = try await owner.settled(join, "the join settles")
+                try #require(joined == .gone)
                 return try await owner.awaitListedDirect(room, with: bob.account.userID)
             }
             let directness = try await owner.read { snapshot throws(StoreFailure) in try DirectProbes.directness(of: room, snapshot) }

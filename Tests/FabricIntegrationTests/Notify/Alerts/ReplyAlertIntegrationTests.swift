@@ -64,6 +64,7 @@ struct ReplyAlertIntegrationTests {
             _ = try await owner.submitter.submit(try Command(PinCommand(.acknowledgeChange, user: bobAccount.userID), lane: .independent, origin: .ui))
             _ = try await owner.importer.importPending()
             let sent = try await owner.running { _ in try await owner.settled(parked.intent, "the reply is sent") }
+            try #require(sent == .gone)
             let afterSend = try await owner.read { snapshot throws(StoreFailure) in try StoredAlert.read(.intent(parked.intent), in: snapshot) }
             await owner.release()
             try await bob.nio.syncOnce()

@@ -95,10 +95,12 @@ struct MembershipActionTests {
             let outcomes = try await owner.running { _ in
                 let ban = try await owner.submit(MembershipCommand(room: room, action: .ban(bob.account.userID), reason: .stated("spam")), lane: lane)
                 let banned = try await owner.settled(ban, "the ban settles")
+                try #require(banned == .gone)
                 let storedAfterBan = try await owner.storedMembership(of: bob.account.userID, in: room, becomes: .ban)
                 let serverAfterBan = try await fixture.membership(of: bob.account.userID, in: room, as: fixture.net.alice)
                 let unban = try await owner.submit(MembershipCommand(room: room, action: .unban(bob.account.userID)), lane: lane)
                 let unbanned = try await owner.settled(unban, "the unban settles")
+                try #require(unbanned == .gone)
                 let storedAfterUnban = try await owner.storedMembership(of: bob.account.userID, in: room, becomes: .leave)
                 return BanOutcomes(
                     banned: banned, storedAfterBan: storedAfterBan, serverAfterBan: serverAfterBan, unbanned: unbanned, storedAfterUnban: storedAfterUnban)

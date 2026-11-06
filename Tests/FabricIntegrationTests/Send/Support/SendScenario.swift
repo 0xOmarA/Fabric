@@ -153,8 +153,9 @@ extension SendOwner {
     /// commits. It also ends, at once, when the send can no longer get there without the test acting, which a commit
     /// wait cannot tell while sync's long poll keeps the work from going idle (without these stops a send that failed
     /// would hold the test until the runner's watchdog):
-    /// - the row or another item of its room needs the user (`SendPhaseWaitFailure.needsUser`, `.parked`): nothing moves
-    ///   it on without a new command, and a row behind it in the room's serial lane never starts;
+    /// - the row (of any kind, a redaction too) or another item of its room needs the user
+    ///   (`SendPhaseWaitFailure.needsUser`, `.parked`): nothing moves it on without a new command, and a row behind it
+    ///   in the room's serial lane never starts;
     /// - an intent of the owner's engine sleeps a retry timer (`SendPhaseWaitFailure.retrying`): only the test moves the
     ///   fixture's clocks, so the attempt that failed is never made again.
     @discardableResult
@@ -170,7 +171,7 @@ extension SendOwner {
                 case .found(let record) where arrival(record.phase):
                     return .arrived(record.phase)
                 case .found(let record):
-                    return try await Self.stuck(in: record.room, repository).map { .stuck($0) }
+                    return try await Self.stuck(in: record.room, waiting: transaction, repository).map { .stuck($0) }
                 }
             }
         }
@@ -216,7 +217,7 @@ extension SendOwner {
                                     guard case .found(let record) = row else {
                                         return nil
                                     }
-                                    return try await Self.stuck(in: record.room, repository)
+                                    return try await Self.stuck(in: record.room, waiting: transaction, repository)
                                 })
                         } catch {
                             return .stopped(error)
@@ -295,10 +296,11 @@ extension SendOwner {
 
     /// The first item of `room` that needs the user as an unsent message, in display order: a `failed` or `blocked`
     /// phase, or an intent that parked (signed out, store unavailable, account restricted, a dependency failed) with
-    /// its phase unchanged. Redactions are left out, as the repository's `failedItems()` leaves them out: a refused one
-    /// leaves the room's lane at once.
-    private static func stuck(in room: RoomId, _ repository: OutgoingRepository) async throws(StoreFailure) -> StuckItem? {
-        for item in try await repository.items(in: room) where item.kind != .redaction {
+    /// its phase unchanged. Other redactions are left out, as the repository's `failedItems()` leaves them out: a
+    /// refused one leaves the room's lane at once. The waited row `waited` is always read, whatever its kind: a refused
+    /// redaction keeps its row `failed` and never reaches the arrival its wait names.
+    private static func stuck(in room: RoomId, waiting waited: TransactionId, _ repository: OutgoingRepository) async throws(StoreFailure) -> StuckItem? {
+        for item in try await repository.items(in: room) where item.kind != .redaction || item.transaction == waited {
             switch (item.phase, item.queue) {
             case (.failed, _), (.blocked, _):
                 return StuckItem(transaction: item.transaction, stop: .phase(item.phase))
@@ -323,7 +325,8 @@ extension SendOwner {
     }
 
     /// How `intent` settled, read now and again after each commit of the owner's writer: the settlement the engine
-    /// commits, whether or not sync runs, so a `.failed` one fails the caller's `#expect` at once.
+    /// commits, whether or not sync runs. It returns `.failed` without throwing, so a caller that goes on to a wait only
+    /// the expected settlement ends (a peer's or sync's arrival) first `#require`s that settlement.
     func settled(_ intent: IntentID, _ what: String) async throws -> IntentSettlement {
         try await untilCommitted(what) { snapshot throws(StoreFailure) -> IntentSettlement? in
             switch try IntentRecords.header(of: intent, in: snapshot) {

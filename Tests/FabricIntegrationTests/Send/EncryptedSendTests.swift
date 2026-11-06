@@ -230,7 +230,8 @@ struct EncryptedSendTests {
             let locked = try await owner.running { _ in
                 try await owner.submit(kept)
                 try await owner.submit(cancelled)
-                try await owner.waitForArrival(kept.transaction, "the send waits for the keychain") { $0 == .waiting(.custodyMirrorWritable) }
+                let gated = try await owner.waitForArrival(kept.transaction, "the send waits for the keychain", Self.atOrPastCustodyGate)
+                try #require(gated == .waiting(.custodyMirrorWritable))
                 try await owner.submit(
                     EditOutgoingCommand(room: room, item: kept.transaction, content: edited, replacement: .generate()), lane: .serial(.room(room)))
                 try await owner.submit(CancelOutgoingCommand(room: room, item: cancelled.transaction), lane: .serial(.room(room)))
@@ -254,6 +255,20 @@ struct EncryptedSendTests {
             #expect(history.filter { $0.type == "m.room.redaction" }.isEmpty)
             #expect(try received.data.decode(Bool.self, at: "decrypted"))
             #expect(try received.data.decode(String.self, at: "body") == "edited while locked")
+        }
+    }
+
+    /// Whether a send's row shows the custody gate's wait or a phase only a send past that gate shows: the key shares'
+    /// wait (`prepareShares` and `encrypt` come after the gate's custody check), `sending`, `sent`, or the row gone. A
+    /// send that wrongly goes past the locked keychain therefore ends the wait at once, and the caller's `#require`
+    /// fails, instead of holding the run until the watchdog while its shares wait for the same keychain.
+    @Sendable
+    private static func atOrPastCustodyGate(_ phase: OutgoingPhase?) -> Bool {
+        switch phase {
+        case .waiting(.custodyMirrorWritable), .waiting(.keyShares), .sending, .sent, .none: true
+        case .waiting(.ownJoinObserved), .waiting(.encryptionKnown), .waiting(.completeMembership), .waiting(.targetSent), .queued, .uploading,
+            .blocked, .failed:
+            false
         }
     }
 
