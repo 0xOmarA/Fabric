@@ -1,0 +1,243 @@
+package import FabricCore
+package import FabricStore
+internal import os
+
+/// Why the app's grant writer stopped (agent access 4.3). Nothing it reports leaves a grant row that the anchor does
+/// not accept: it stages the anchor before the rows and stops before the rows when staging fails.
+package enum GrantWriteFailure: Error, Sendable, Hashable {
+    /// The registry could not be read or written.
+    case storage
+    /// The anchor item could not be read or written.
+    case anchor(GrantAnchorFailure)
+    /// An account's sealing key cannot be read now, so its grant cannot be sealed or anchored.
+    case keyUnavailable(AccountKey)
+    /// Another writer kept moving the module generation; nothing was written.
+    case contended
+    /// No account of the approval verified on the request row (4.3: Allow only where the row's MAC verifies).
+    case nothingToApprove
+}
+
+/// The app's only writer of agent access's registry module (agent access 4.3, 4.4, 4.6, 11; CR-W12-51): it approves,
+/// denies and removes clients, records step answers and control requests with their MACs, and anchors every account's
+/// grant set in the Keychain item `agent-access.grant-anchor`.
+///
+/// Built only by the app role's composition from its registry writer: lint AA-L6 refuses any reference to it from
+/// `FabricAgentAccess`, `FabricAgentRole` and `FabricPlatform`, so the agent never writes a grant. It is also the only
+/// builder of W12.7c's `StepConsentSubmitter`.
+///
+/// Every grant write runs the anchor's order: for each account whose set changes it stages the MAC of the new set as
+/// `next`, then writes the rows in one transaction that moves the module generation by compare-and-set from the one
+/// the new set was computed at, then promotes `next` to `current` (an account whose set became empty loses its
+/// entry). A crash between the steps leaves the rows equal to `next` or `current`, both accepted. Every write posts
+/// `agentAccessChanged`.
+///
+/// ```swift
+/// let writer = AccessGrantWriter(registry: registry, anchor: anchor, sealing: custodian, signals: signals)
+/// try await writer.approve(request, grants: [account: body])
+/// ```
+package actor AccessGrantWriter: StepAnswerRecording {
+    /// How many times a write retries after another writer moved the generation.
+    static let attempts = 3
+
+    /// The module.
+    private let registry: AgentAccessRegistry
+    /// The anchor.
+    private let anchor: any GrantAnchorWriting
+    /// The accounts' keys.
+    private let sealing: any AccountSealingSource
+    /// Where `agentAccessChanged` is posted.
+    private let signals: any ProcessSignals
+
+    /// The writer, built by the app role's composition only.
+    package init(registry: AgentAccessRegistry, anchor: any GrantAnchorWriting, sealing: any AccountSealingSource, signals: any ProcessSignals) {
+        self.registry = registry
+        self.anchor = anchor
+        self.sealing = sealing
+        self.signals = signals
+    }
+
+    /// Allow (4.4 step 5): writes `approved` and the grants of the accounts whose request MAC verified (`grants` names
+    /// the ticked accounts; any other is left out), re-anchors and signals.
+    package func approve(_ request: VerifiedAccessRequest, grants: [AccountKey: GrantBody]) async throws(GrantWriteFailure) {
+        let allowed = grants.filter { request.verifiedAccounts.contains($0.key) }
+        guard !allowed.isEmpty else {
+            throw .nothingToApprove
+        }
+        try await writeClient(request.identity, decision: .approved, grants: allowed)
+    }
+
+    /// Changes an approved client's grants (Settings > Agents: scope, options, accounts), keeping its identity.
+    package func setGrants(of client: AccessClientRecord, grants: [AccountKey: GrantBody]) async throws(GrantWriteFailure) {
+        try await writeClient(client.identity, decision: .approved, grants: grants)
+    }
+
+    /// Don't Allow (4.4 step 5): writes `denied`, with no grants, re-anchors and signals.
+    package func deny(_ request: VerifiedAccessRequest) async throws(GrantWriteFailure) {
+        try await writeClient(request.identity, decision: .denied, grants: [:])
+    }
+
+    /// Remove… (4.6): deletes the client's row and grants, re-anchors and signals.
+    package func remove(_ client: ClientKey) async throws(GrantWriteFailure) {
+        try await rewrite(dropping: client, replacing: [:]) { expected throws(StoreFailure) in
+            try await self.registry.deleteClient(client, expecting: expected)
+        }
+    }
+
+    /// Records `answer` to `step` on `account` with its MAC under the account's control key (4.7) and signals.
+    package func record(_ answer: StepAnswer, to step: StepID, on account: AccountKey) async throws(StoreFailure) {
+        let id = ControlRequestID.random()
+        let request = ControlRequest(id: id, action: .stepAnswer(step, answer), generation: 0, macs: [:])
+        let mac = try AccessKeyring(account: account, source: sealing).mac(.control, over: request.message)
+        try await registry.writeStepAnswer(id, step: step, answer: answer, mac: mac, account: account)
+        signals.post(.agentAccessChanged)
+    }
+
+    /// Clear History… (11): asks the agent to delete the activity rows of `file` below `beforeSeq`, with one MAC per
+    /// account in `accounts`, and signals.
+    package func clearActivity(of file: AgentFileID, before beforeSeq: Int64, accounts: [AccountKey]) async throws(GrantWriteFailure) {
+        try await writeControl(.clearActivity(file: file, beforeSeq: beforeSeq), accounts: accounts)
+    }
+
+    /// Forget All Apps… (4.6, 11): stages every account's empty set, then in one transaction deletes every client and
+    /// grant row and writes the `forget_all` request for `file` (one MAC per account in `accounts`) at the generation
+    /// that transaction moves to, then deletes the anchor and signals. The request names the module's generation as it
+    /// stands after the deletion, so the agent applies it; any later write to the module (an approval) makes it stale.
+    package func forgetAll(of file: AgentFileID, accounts: [AccountKey]) async throws(GrantWriteFailure) {
+        let keys = accounts.map { AccessKeyring(account: $0, source: sealing) }
+        let id = ControlRequestID.random()
+        for _ in 0..<Self.attempts {
+            let snapshot = try await snapshot()
+            for account in Set(snapshot.grants.map(\.account)) {
+                try await stage([], for: account)
+            }
+            let write = try await storage({ () async throws(StoreFailure) in
+                try await self.registry.forgetEveryClient(id, file: file, expecting: snapshot.generation) { request throws(StoreFailure) in
+                    try Self.macs(of: request, under: keys)
+                }
+            })
+            switch write {
+            case .generationMoved:
+                continue
+            case .written:
+                do {
+                    try await anchor.deleteAll()
+                } catch {
+                    throw .anchor(error)
+                }
+                signals.post(.agentAccessChanged)
+                return
+            }
+        }
+        throw .contended
+    }
+
+    /// The step-consent submitter over this writer's answers (4.7): the only way to build one.
+    package func stepConsentSubmitter(
+        steps: any AppStepReading, grants: any StepGrantReading, consents: any StepConsentRule, inbox: any ConsentedSubmission
+    ) -> StepConsentSubmitter {
+        StepConsentSubmitter(answers: self, steps: steps, grants: grants, consents: consents, inbox: inbox)
+    }
+
+    // MARK: - Private
+
+    /// Writes `identity` with `decision` and exactly `grants`.
+    private func writeClient(_ identity: ClientIdentity, decision: ClientDecision, grants: [AccountKey: GrantBody]) async throws(GrantWriteFailure) {
+        let key = identity.key
+        try await rewrite(dropping: key, replacing: grants) { expected throws(StoreFailure) in
+            var sealed: [AccountKey: [UInt8]] = [:]
+            for (account, body) in grants {
+                let rowKey = StoredGrantRowKey(client: key, account: account, generation: expected + 1)
+                sealed[account] = try GrantVerifier.seal(body, for: rowKey, keys: AccessKeyring(account: account, source: self.sealing))
+            }
+            return try await self.registry.writeClient(identity, decision: decision, grants: sealed, expecting: expected)
+        }
+    }
+
+    /// One anchored rewrite of `client`'s grants to `replacing` (empty to delete them): stage, write, promote.
+    private func rewrite(
+        dropping client: ClientKey, replacing grants: [AccountKey: GrantBody],
+        write: @Sendable (Int64) async throws(StoreFailure) -> ModuleWrite
+    ) async throws(GrantWriteFailure) {
+        for _ in 0..<Self.attempts {
+            let snapshot = try await snapshot()
+            let next = snapshot.generation + 1
+            let kept = snapshot.grants.filter { $0.client != client }
+            let replaced = grants.keys.map { StoredGrantRow(client: client, account: $0, generation: next, body: []) }
+            let affected = Set(snapshot.grants.filter { $0.client == client }.map(\.account)).union(grants.keys)
+            var sets: [AccountKey: [StoredGrantRow]] = [:]
+            for account in affected {
+                sets[account] = (kept + replaced).filter { $0.account == account }
+                try await stage(sets[account] ?? [], for: account)
+            }
+            switch try await storage({ () async throws(StoreFailure) in try await write(snapshot.generation) }) {
+            case .generationMoved:
+                continue
+            case .written:
+                for (account, rows) in sets {
+                    do {
+                        if rows.isEmpty {
+                            try await anchor.remove(account)
+                        } else {
+                            try await anchor.promote(account)
+                        }
+                    } catch {
+                        throw .anchor(error)
+                    }
+                }
+                signals.post(.agentAccessChanged)
+                return
+            }
+        }
+        throw .contended
+    }
+
+    /// Stages the MAC of `rows` as `account`'s next anchor entry.
+    private func stage(_ rows: [StoredGrantRow], for account: AccountKey) async throws(GrantWriteFailure) {
+        let mac: AccessMAC
+        do {
+            mac = try GrantSetDigest.mac(of: rows, keys: AccessKeyring(account: account, source: sealing))
+        } catch {
+            throw .keyUnavailable(account)
+        }
+        do {
+            try await anchor.stage(mac, for: account)
+        } catch {
+            throw .anchor(error)
+        }
+    }
+
+    /// Writes a clear request with one MAC per account.
+    private func writeControl(_ action: ControlAction, accounts: [AccountKey]) async throws(GrantWriteFailure) {
+        let keys = accounts.map { AccessKeyring(account: $0, source: sealing) }
+        _ = try await storage({ () async throws(StoreFailure) in
+            try await self.registry.writeControl(ControlRequestID.random(), action: action) { request throws(StoreFailure) in
+                try Self.macs(of: request, under: keys)
+            }
+        })
+        signals.post(.agentAccessChanged)
+    }
+
+    /// One MAC per account of `keys` over `request` under its control key (11).
+    private static func macs(of request: ControlRequest, under keys: [AccessKeyring]) throws(StoreFailure) -> [AccountKey: AccessMAC] {
+        var macs: [AccountKey: AccessMAC] = [:]
+        for keyring in keys {
+            macs[keyring.account] = try keyring.mac(.control, over: request.message)
+        }
+        return macs
+    }
+
+    /// The module's snapshot.
+    private func snapshot() async throws(GrantWriteFailure) -> AccessRegistrySnapshot {
+        try await storage({ () async throws(StoreFailure) in try await self.registry.snapshot() })
+    }
+
+    /// Runs a registry call, mapping its failure.
+    private func storage<Value: Sendable>(_ call: () async throws(StoreFailure) -> Value) async throws(GrantWriteFailure) -> Value {
+        do {
+            return try await call()
+        } catch {
+            Log.agentAccess.error("the agent-access registry module could not be written: \(String(describing: error), privacy: .public)")
+            throw .storage
+        }
+    }
+}

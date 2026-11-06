@@ -194,6 +194,8 @@ package struct ToolInvocation: Sendable {
     let connection: Int
     /// The framework services.
     let services: CallServices
+    /// What the steps resolve for step 16's activity row (11).
+    let audit: CallAudit
 }
 
 /// The framework services a call's steps use.

@@ -304,6 +304,17 @@ package struct ToolCall: Sendable {
     }
 }
 
+extension ToolCall {
+    /// The call a resource read makes of the query tool it mirrors (agent access 9): the read's era, declared client,
+    /// answers and state, `arguments` built from the URI's parameters, line 0 (a query names no command, so the line
+    /// identifies nothing) and no progress.
+    package init(mirroring read: ResourceReadRequest, tool: String, arguments: JSONView) {
+        self.init(
+            name: tool, arguments: arguments, peer: read.peer, line: LineSequence(0), inputResponses: read.inputResponses,
+            requestState: read.requestState, progress: nil)
+    }
+}
+
 /// Sends `notifications/progress` for one request.
 package struct ProgressReporter: Sendable {
     /// The request's progress token.

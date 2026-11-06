@@ -117,6 +117,19 @@ package final class MemoryHomeserver: Sendable {
         state.withLock { $0.shapings.append(ShapingRule(match: match, shaping: shaping)) }
     }
 
+    /// Paces the answers to the next `times` requests `match` names (`BodyPacing`): their caller gets the head after
+    /// `pacing.firstByte` of the server clock and then the body a chunk per second, and the answer completes once the
+    /// body is whole. Only a caller that takes progress (`MemoryTransport`, through `receive(_:ticket:progress:reply:)`)
+    /// is paced; any other gets the answer whole. `pacedBodies` records how each paced body flowed.
+    package func pace(_ match: RequestPattern, _ pacing: BodyPacing, times: Int = 1) {
+        state.withLock { $0.pacings.append(PacingRule(match: match, pacing: pacing, remaining: max(times, 0))) }
+    }
+
+    /// Every paced answer so far, in the order its body began to flow, and how it flowed.
+    package var pacedBodies: [PacedBody] {
+        state.withLock { $0.paced.map(\.body) }
+    }
+
     /// Sets what happens to a `/sync` with `since` that nothing scripted answers.
     package func setLongPolls(_ mode: LongPollMode) {
         state.withLock { $0.longPolls = mode }
@@ -143,6 +156,9 @@ package final class MemoryHomeserver: Sendable {
         let effects = state.withLock { state -> ArrivalEffects in
             state.phase = .shutDown
             var effects = ArrivalEffects()
+            for case .flowing(let task, _) in state.pacers.values {
+                effects.timers.append(LongPollTimer(cancel: { task.cancel() }))
+            }
             for parked in state.parked {
                 effects.merge(state.finish(parked.ticket, with: .fault(.connectionLost), by: .shutDown, server: self))
             }
@@ -263,6 +279,16 @@ package final class MemoryHomeserver: Sendable {
     package func receive(
         _ request: ServerRequest, ticket: ServerTicket, reply: @escaping @Sendable (ServerReply) -> Void
     ) {
+        receive(request, ticket: ticket, progress: nil, reply: reply)
+    }
+
+    /// `receive(_:ticket:reply:)` for a caller that takes the parts of a paced answer before the answer itself
+    /// (`pace(_:_:times:)`): `progress` gets the head and each chunk of the body, outside the server's critical
+    /// section, then `reply` the answer once its body is whole.
+    package func receive(
+        _ request: ServerRequest, ticket: ServerTicket, progress: (@Sendable (ServerProgress) -> Void)?,
+        reply: @escaping @Sendable (ServerReply) -> Void
+    ) {
         let caller = CrashPoints.scope
         let effects = state.withLock { state -> ArrivalEffects in
             if let caller, caller.life != .alive {
@@ -276,7 +302,7 @@ package final class MemoryHomeserver: Sendable {
                 return ArrivalEffects(delivery: Delivery(reply: reply, value: .failed(.notConnected)))
             }
             return state.arrive(
-                Arrival(request: request, ticket: ticket, caller: caller, reply: reply), now: time.continuous.now,
+                Arrival(request: request, ticket: ticket, caller: caller, progress: progress, reply: reply), now: time.continuous.now,
                 server: self)
         }
         effects.perform()
@@ -346,6 +372,84 @@ package final class MemoryHomeserver: Sendable {
         return DeliveredAnswer(
             status: response.status, headers: ResponseHeaders(fields: fields + response.headers), body: body,
             serverDate: dated ? .known(serverNow) : .unknown(.notReportedByServer))
+    }
+
+    /// Hands `value`, the reply to the paced request of `ticket` (exchange `exchange`), to `reply`: a failure or
+    /// refusal at once; an answer by flowing its body on the server clock as `pacing` says, in a task of the server's
+    /// activity that `withdraw` cancels, which cuts it. Called outside the critical section.
+    fileprivate func flow(
+        _ value: ServerReply, ticket: ServerTicket, exchange: ServerExchangeID, pacing: BodyPacing,
+        progress: @escaping @Sendable (ServerProgress) -> Void, reply: @escaping @Sendable (ServerReply) -> Void
+    ) {
+        guard case .answered(let answer) = value else {
+            state.withLock { _ = $0.pacers.removeValue(forKey: ticket) }
+            reply(value)
+            return
+        }
+        let size = answer.body.count
+        let record = state.withLock { state -> Int? in
+            let withdrawn: Bool
+            if case .withdrawnBeforeFlow? = state.pacers[ticket] {
+                withdrawn = true
+            } else {
+                withdrawn = false
+            }
+            let began = time.continuous.now.offset
+            state.paced.append(PacedRecord(exchange: exchange, size: size, flow: withdrawn ? .cut : .flowing, began: began, ended: withdrawn ? began : nil))
+            if withdrawn {
+                state.pacers[ticket] = nil
+                return nil
+            }
+            return state.paced.count - 1
+        }
+        guard let record else {
+            reply(.refused(.cancelled))
+            return
+        }
+        let clock = time.continuous
+        let start = clock.now
+        let task = time.activity.root("memoryHomeserver.pacedBody") {
+            do {
+                try await clock.sleep(until: start.advanced(by: pacing.firstByte), tolerance: nil)
+                progress(.head)
+                var sent = 0
+                var second: Int64 = 1
+                while sent < size {
+                    try await clock.sleep(until: start.advanced(by: pacing.firstByte + .seconds(second)), tolerance: nil)
+                    let chunk = min(pacing.bytesPerSecond, size - sent)
+                    sent += chunk
+                    self.state.withLock { $0.paced[record].delivered = sent }
+                    progress(.bytes(chunk))
+                    second += 1
+                }
+            } catch {
+                let ended = clock.now.offset
+                self.state.withLock { state in
+                    state.paced[record].flow = .cut
+                    state.paced[record].ended = ended
+                    state.pacers[ticket] = nil
+                }
+                reply(.refused(.cancelled))
+                return
+            }
+            let ended = clock.now.offset
+            self.state.withLock { state in
+                state.paced[record].flow = .completed
+                state.paced[record].ended = ended
+                state.pacers[ticket] = nil
+            }
+            reply(.answered(answer))
+        }
+        let cutAlready = state.withLock { state -> Bool in
+            guard case .awaitingAnswer? = state.pacers[ticket] else {
+                return true
+            }
+            state.pacers[ticket] = .flowing(task, record: record)
+            return false
+        }
+        if cutAlready {
+            task.cancel()
+        }
     }
 
     /// Starts the timer that answers the long poll of `ticket` empty once the server clock reaches `deadline`.
@@ -465,6 +569,8 @@ private struct Arrival {
     let ticket: ServerTicket
     /// The caller's crash scope, when it runs in one.
     let caller: CrashScope?
+    /// Where the parts of a paced answer go; absent for a caller that takes answers whole.
+    let progress: (@Sendable (ServerProgress) -> Void)?
     /// Where its reply goes.
     let reply: @Sendable (ServerReply) -> Void
 }
@@ -574,6 +680,12 @@ private struct HomeserverState {
     var routes: [MemoryRoute] = []
     /// Shaping rules, in the order they were added.
     var shapings: [ShapingRule] = []
+    /// Pacing rules, in the order they were added.
+    var pacings: [PacingRule] = []
+    /// The pacing of each paced request still under way, by ticket.
+    var pacers: [ServerTicket: PacerState] = [:]
+    /// Every paced body, in the order it began to flow.
+    var paced: [PacedRecord] = []
     /// What happens to an unanswered long poll.
     var longPolls = LongPollMode.answerEmptyAtTimeout
     /// `awaitRequest` waiters by ticket.
@@ -623,10 +735,25 @@ private struct HomeserverState {
         events += 1
         log.append(
             ExchangeRecord(request: arrival.request, arrivedAt: now, disposition: .parked, opened: events, closed: nil))
+        var reply = arrival.reply
+        if let progress = arrival.progress, let index = pacings.firstIndex(where: { $0.remaining > 0 && $0.match.matches(arrival.request) }) {
+            pacings[index].remaining -= 1
+            let pacing = pacings[index].pacing
+            let ticket = arrival.ticket
+            let original = arrival.reply
+            pacers[ticket] = .awaitingAnswer
+            reply = { [weak server] value in
+                guard let server else {
+                    original(value)
+                    return
+                }
+                server.flow(value, ticket: ticket, exchange: id, pacing: pacing, progress: progress, reply: original)
+            }
+        }
         let entry = { (timer: LongPollTimer?) in
             ParkedEntry(
                 ticket: arrival.ticket, exchange: id, request: arrival.request, caller: arrival.caller,
-                reply: arrival.reply, timer: timer)
+                reply: reply, timer: timer)
         }
         var effects = ArrivalEffects()
         switch decide(arrival.request, server: server, effects: &effects) {
@@ -720,7 +847,13 @@ private struct HomeserverState {
     /// Withdraws the parked request of `ticket`.
     mutating func withdraw(_ ticket: ServerTicket) -> ArrivalEffects {
         guard let index = parked.firstIndex(where: { $0.ticket == ticket }) else {
-            return ArrivalEffects()
+            var effects = ArrivalEffects()
+            switch pacers[ticket] {
+            case .awaitingAnswer?: pacers[ticket] = .withdrawnBeforeFlow
+            case .flowing(let task, _)?: effects.timers.append(LongPollTimer(cancel: { task.cancel() }))
+            case .withdrawnBeforeFlow?, nil: break
+            }
+            return effects
         }
         let entry = parked.remove(at: index)
         close(entry.exchange, as: .withdrawn)

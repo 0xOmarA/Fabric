@@ -170,7 +170,7 @@ struct HostStanding: Sendable {
         switch signal {
         case .agentStatusChanged, .accountsChanged: true
         case .storeCommitted, .commandsSubmitted, .yieldRequested, .ownershipReleased, .activationRequested, .sealingAccessRequested,
-            .logExportRequested:
+            .logExportRequested, .agentAccessChanged:
             false
         }
     }
