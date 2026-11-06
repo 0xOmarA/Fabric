@@ -25,6 +25,8 @@ import FabricJSON
 ///   leave) has no `state` here, the spec's answer, as `state` runs up to the start of the timeline; tuwunel finds no
 ///   state before `m.room.create` and adds the room's whole state at the leave, which only repeats the timeline;
 /// - `account_data` and each joined room's `account_data`: the latest write of each type;
+/// - each joined room's `ephemeral`: its `m.receipt` event with the receipts written after `since`
+///   (`ModelState.ephemeral(of:after:for:)`), every current one in an initial `/sync`;
 /// - `to_device`: the device's queued messages (`content`, `sender`, `type`); a `/sync` from a position acknowledges and
 ///   drops the messages up to it, so repeating a `since` delivers its messages again, as tuwunel does;
 /// - `device_lists.changed`: the user and the users who share a joined room with the user, whose keys changed after
@@ -143,7 +145,7 @@ extension ModelState {
             accountData = latestAccountData(of: user, room: room.id, after: since)
             if let events = eventsSince(since, upTo: room.events.count, of: room, for: user) {
                 members = events
-            } else if !accountData.isEmpty {
+            } else if !accountData.isEmpty || ephemeral(of: room.id, after: since, for: user) != nil {
                 members = [
                     ModelMember(
                         "timeline",
@@ -169,6 +171,9 @@ extension ModelState {
         }
         if let summary = summary(of: room, window: window) {
             members.append(ModelMember("summary", summary))
+        }
+        if let ephemeral = ephemeral(of: room.id, after: window.since, for: user) {
+            members.append(ephemeral)
         }
         if !accountData.isEmpty {
             members.append(ModelMember("account_data", .members([ModelMember("events", .array(accountData))])))
@@ -325,4 +330,12 @@ private enum TimelineWindow {
     case joinedAt(Int)
     /// An incremental `/sync` from a position before the user joined: the events after it, ending in the join.
     case joinedSince(Int)
+
+    /// The `since` of an incremental `/sync`; `nil` for an initial one.
+    var since: Int? {
+        switch self {
+        case .initial: nil
+        case .joinedAt(let since), .joinedSince(let since): since
+        }
+    }
 }

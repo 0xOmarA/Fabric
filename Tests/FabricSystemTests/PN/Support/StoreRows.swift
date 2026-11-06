@@ -16,6 +16,11 @@ struct StoreRows: Sendable {
         file = scenario.root.appending(path: "accounts/\(account.key.rawValue)/store.sqlite", directoryHint: .notDirectory)
     }
 
+    /// The store at `file`: an account's `store.sqlite` in a rig's root.
+    init(file: URL) {
+        self.file = file
+    }
+
     /// The one-column rows of `query`, as text.
     func values(_ query: String) throws -> [String] {
         try DatabaseWriteLock.values(of: query, in: file)

@@ -252,6 +252,11 @@ package final class ServerModel: Sendable {
                     .answer(.response(try state.invite(request.segments[1], request, by: try device(), now: now)))
                 case (3, "kick"):
                     .answer(.response(try state.kick(request.segments[1], request, by: try device(), now: now)))
+                case (5, _) where request.matches(["rooms", nil, "receipt", nil, nil]):
+                    .answer(
+                        .response(
+                            try state.receipt(
+                                request.segments[1], type: request.segments[3], eventId: request.segments[4], by: try device(), now: now)))
                 default: .pass
                 }
             },
@@ -280,6 +285,9 @@ package final class ServerModel: Sendable {
                 }
                 if request.matches(["rooms", nil, "members"]) {
                     return .answer(.response(try state.members(segments[1], by: try device())))
+                }
+                if request.matches(["rooms", nil, "messages"]) {
+                    return .answer(.response(try state.messages(segments[1], request, by: try device())))
                 }
                 if request.matches(["rooms", nil, "state", nil]) || request.matches(["rooms", nil, "state", nil, nil]) {
                     return .answer(
