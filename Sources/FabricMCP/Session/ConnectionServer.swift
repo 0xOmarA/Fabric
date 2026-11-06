@@ -23,6 +23,8 @@ package actor ConnectionServer {
     let number: Int
     /// Decides whether a measured peer is served.
     let admit: @Sendable (PeerContext) async -> ConnectionAdmission
+    /// Told once when a served connection has ended, so the admission's per-client counts give its slot back (12.2).
+    let release: @Sendable (PeerContext) async -> Void
     /// Server info, read once.
     var info = ServerInfo(name: "fabric", title: "Fabric", version: "0")
     /// The writer's queue.
@@ -54,17 +56,20 @@ package actor ConnectionServer {
     /// Where the connection's transfers are listed while it is served.
     private let directory: BridgeTransferDirectory
 
-    /// A server for one connection, whose file transfers are listed in `directory` while it is served.
+    /// A server for one connection, whose file transfers are listed in `directory` while it is served; `release` hears
+    /// once that a connection `admit` served has ended.
     package init(
         connection: any MCPConnection, handler: any MCPHandler, limits: MCPLimits, number: Int,
         transfers directory: BridgeTransferDirectory = BridgeTransferDirectory(),
-        admit: @escaping @Sendable (PeerContext) async -> ConnectionAdmission
+        admit: @escaping @Sendable (PeerContext) async -> ConnectionAdmission,
+        release: @escaping @Sendable (PeerContext) async -> Void = { _ in }
     ) {
         self.connection = connection
         self.handler = handler
         self.limits = limits
         self.number = number
         self.admit = admit
+        self.release = release
         /// The writer's queue, both ends.
         let outboundPair = TrackedStream<Outbound>.makeStream()
         (outboundItems, outbound) = (outboundPair.stream, outboundPair.continuation)
@@ -79,7 +84,8 @@ package actor ConnectionServer {
 
     /// Serves until the peer goes away; every task of the connection ends with it. The writer, the intake and each
     /// piece of work are children of a tracked discarding group in the caller's activity, and the queues between them
-    /// are tracked streams (backbone 3.7), so a tracked caller sees each line's work reach its next wait.
+    /// are tracked streams (backbone 3.7), so a tracked caller sees each line's work reach its next wait. A served
+    /// connection's `release` runs once after all of them ended.
     package func run() async {
         await withTrackedDiscardingTaskGroup(in: Activity.current) { group in
             group.addTask("mcp.write") { await self.write() }
@@ -88,6 +94,9 @@ package actor ConnectionServer {
                 group.addTask("mcp.work") { await self.perform(item) }
             }
             group.cancelAll()
+        }
+        if let context {
+            await release(context)
         }
     }
 
@@ -279,6 +288,9 @@ package enum ConnectionAdmission: Sendable {
     case serve
     /// Close it with this reason.
     case close(CloseReason)
+
+    /// A connection past a connection bound (12.2), for handlers that do not link the bridge's frames.
+    package static let overConnectionBound = ConnectionAdmission.close(.tooManyConnections)
 }
 
 /// Whether a line is live or a replay of a retained line after a reconnect.

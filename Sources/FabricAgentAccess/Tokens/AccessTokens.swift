@@ -97,12 +97,18 @@ package enum TokenUse: Sendable, Hashable {
     case confirmationState(ToolName)
     /// The MRTR `requestState` of a Fabric-side step (4.7).
     case stepState(ToolName)
+    /// One account's part of an event cursor (4.8, 8.5).
+    case eventCursor
+    /// A media handle (4.8, 9).
+    case mediaHandle
 
     /// The prefix the client sees.
     var prefix: TokenPrefix {
         switch self {
         case .pageCursor, .toolPosition: .pageCursor
         case .confirmationToken, .confirmationState, .stepState: .state
+        case .eventCursor: .eventCursor
+        case .mediaHandle: .media
         }
     }
 
@@ -114,6 +120,8 @@ package enum TokenUse: Sendable, Hashable {
         case .confirmationToken(let tool): "confirmation|\(tool.rawValue)"
         case .confirmationState(let tool): "confirmationState|\(tool.rawValue)"
         case .stepState(let tool): "stepState|\(tool.rawValue)"
+        case .eventCursor: "events"
+        case .mediaHandle: "media"
         }
     }
 

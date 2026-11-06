@@ -24,6 +24,7 @@ struct SignalWireFormatTests {
             "app.fabric.mac.signal.storeCommitted", "app.fabric.mac.signal.commandsSubmitted", "app.fabric.mac.signal.yieldRequested",
             "app.fabric.mac.signal.ownershipReleased", "app.fabric.mac.signal.accountsChanged", "app.fabric.mac.signal.agentStatusChanged",
             "app.fabric.mac.signal.activationRequested", "app.fabric.mac.signal.sealingAccessRequested", "app.fabric.mac.signal.logExportRequested",
+            "app.fabric.mac.signal.agentAccessChanged",
         ])
         #expect(wires[0].object == "0123456789abcdef|" + SignalSamples.keyText)
         #expect(wires[4].object == "0123456789abcdef")
@@ -53,7 +54,7 @@ struct SignalWireFormatTests {
         #expect(readings == [.notASignal, .notASignal, .malformed, .malformed, .malformed, .malformed])
     }
 
-    /// The names a process observes are exactly the encodings of the nine cases, so a newer build's case is never
+    /// The names a process observes are exactly the encodings of the ten cases, so a newer build's case is never
     /// observed by an older process.
     @Test func observedNamesAreExactlyTheKnownCases() throws {
         // Arrange
@@ -66,7 +67,7 @@ struct SignalWireFormatTests {
 
         // Assert
         #expect(observed == encoded)
-        #expect(Set(observed).count == 9)
+        #expect(Set(observed).count == 10)
     }
 }
 
@@ -80,7 +81,7 @@ enum SignalSamples {
         let key = try AccountKey(keyText)
         return [
             .storeCommitted(key), .commandsSubmitted(key), .yieldRequested(key), .ownershipReleased(key), .accountsChanged, .agentStatusChanged,
-            .activationRequested, .sealingAccessRequested(key), .logExportRequested,
+            .activationRequested, .sealingAccessRequested(key), .logExportRequested, .agentAccessChanged,
         ]
     }
 }

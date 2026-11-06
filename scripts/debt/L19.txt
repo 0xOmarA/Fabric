@@ -155,7 +155,6 @@ Tests/FabricSystemTests/PN/AlertSystemTests.swift:eventually#4  # S-IDLE-RESIDUE
 Tests/FabricSystemTests/PN/AlertSystemTests.swift:eventually#5  # S-IDLE-RESIDUE: eventually poll
 Tests/FabricSystemTests/PN/CallSystemTests.swift:eventually-finds#1  # S-REAL-PROCESS: eventuallyFinds poll (SystemScenario.waitForCallEvent, used only by LifecycleSystemTests)
 Tests/FabricSystemTests/PN/CatchUpSystemTests.swift:eventually#1  # S-CATCHUP: eventually poll
-Tests/FabricSystemTests/PN/DecryptionNotificationSystemTests.swift:eventually-finds#1  # S-CATCHUP: eventuallyFinds poll
 Tests/FabricSystemTests/PN/FocusReceiptSystemTests.swift:eventually#1  # S-IDLE-RESIDUE: eventually poll
 Tests/FabricSystemTests/PN/LifecycleSystemTests.swift:eventually#1  # S-REAL-PROCESS: eventually poll
 Tests/FabricSystemTests/PN/LifecycleSystemTests.swift:eventually#2  # S-REAL-PROCESS: eventually poll
