@@ -55,6 +55,7 @@ package struct PacedBody: Sendable, Equatable {
     package let ended: Duration?
 }
 
+/// The paced bodies of a server read together: how many flowed at once.
 extension [PacedBody] {
     /// The most bodies that flowed at one instant of the server clock: a body counts from `began` until `ended`, and
     /// one that ends at the instant another begins does not overlap it.
