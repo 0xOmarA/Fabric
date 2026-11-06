@@ -1,5 +1,6 @@
 import FabricAccount
-import FabricAgentRole
+import FabricAgentAccess
+@testable import FabricAgentRole
 import FabricCore
 import FabricNotify
 import FabricRuntime
@@ -67,6 +68,41 @@ struct AgentRuntimesTests {
         // Assert
         #expect(beforeInterval.isEmpty)
         #expect(atInterval == [.safetyPassRan])
+    }
+
+    /// Handover rounds still complete with agent access composed beside the lifecycle (2.1; the S-IDLE-RESIDUE lease
+    /// of `Sources/FabricAgentRole/`): with agent access's account relays running over the runtimes' `ProcessAccess`
+    /// as the process-long `agent.access` task does, five episodes in a row each start, run and stop, `ProcessAccess`
+    /// follows each and reads idle after it, and every episode reads the process's one homeserver clock book, so no
+    /// episode leaves a book or an estimate behind for agent access to read.
+    @Test func episodesStartAndStopWithAgentAccessRelaysRunningAndShareOneClockBook() async throws {
+        // Arrange
+        let time = ManualTimeSource()
+        let parts = try await AgentEpisodeFixture.parts(named: "handover", time: time.timeSource)
+        let runtimes = try AgentRuntimes(parts: parts, safetyPasses: AgentEventFeed())
+        let relays = AccountChangeRelays()
+        let relaying = time.activity.root("test.access.relays") { await relays.run(access: runtimes.accounts, activity: time.activity) { _ in } }
+        await time.settle()
+
+        // Act
+        var rounds: [EpisodeRound] = []
+        for _ in 0..<5 {
+            let handle = try await runtimes.start()
+            let running = time.activity.root("test.episode") { await handle.run() }
+            await time.settle()
+            let runningDuring = await runtimes.accounts.episodeRunning
+            let sharedBook = runtimes.accounts.serverClocks === parts.serverClocks
+            await handle.stop()
+            await running.value
+            await time.settle()
+            let runningAfter = await runtimes.accounts.episodeRunning
+            rounds.append(EpisodeRound(running: runningDuring && !runningAfter, sharedBook: sharedBook))
+        }
+        relaying.cancel()
+        await relaying.value
+
+        // Assert
+        #expect(rounds == Array(repeating: EpisodeRound(running: true, sharedBook: true), count: 5))
     }
 
     /// Each activity begins with `.userInitiatedAllowingIdleSystemSleep` and the work's reason, and ends exactly once
@@ -210,4 +246,12 @@ struct RecordedActivity: Equatable {
     let options: ProcessInfo.ActivityOptions
     /// Its reason.
     let reason: String
+}
+
+/// What one handover round showed: the episode ran and then ended, and it read the process's clock book.
+private struct EpisodeRound: Equatable {
+    /// `ProcessAccess` read the episode running while it ran and idle after it stopped.
+    let running: Bool
+    /// The episode's environment read the parts' book.
+    let sharedBook: Bool
 }
