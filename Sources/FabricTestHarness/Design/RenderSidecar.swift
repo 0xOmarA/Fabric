@@ -133,13 +133,16 @@ package struct SidecarView: Sendable, Equatable {
     package let glassFacts: SidecarGlassFacts?
     /// The layer's shadows, borders and filters, the view's vibrancy and whether it is a material.
     package let layer: SidecarLayerFacts
+    /// Whether the view is a table row, and whether it is selected: `ThemeDriftCheck` samples the selected row's fill
+    /// (2.6.13), which a row draws itself or through a fill view of its own.
+    package let row: RowSelection
 
     /// A view record from its parts.
     package init(
         id: Int, parent: Int?, className: String, origin: ViewOrigin, identifier: String?, region: DesignRegion?, frame: DesignRect,
         visibility: ViewVisibility, alpha: Double, glass: GlassKind, colours: [SidecarColour], textRuns: [SidecarTextRun],
         symbols: [SidecarSymbol], accessibility: SidecarAccessibility?, nextKeyView: Int?, control: ControlState = .notAControl, bubble: SidecarBubble?,
-        glassFacts: SidecarGlassFacts? = nil, layer: SidecarLayerFacts = .plain
+        glassFacts: SidecarGlassFacts? = nil, layer: SidecarLayerFacts = .plain, row: RowSelection = .notARow
     ) {
         self.id = id
         self.parent = parent
@@ -160,6 +163,7 @@ package struct SidecarView: Sendable, Equatable {
         self.bubble = bubble
         self.glassFacts = glassFacts
         self.layer = layer
+        self.row = row
     }
 
     /// The record with its text runs replaced, every other fact kept (a test plants a mistake in one fact this way).
@@ -167,7 +171,7 @@ package struct SidecarView: Sendable, Equatable {
         SidecarView(
             id: id, parent: parent, className: className, origin: origin, identifier: identifier, region: region, frame: frame, visibility: visibility,
             alpha: alpha, glass: glass, colours: colours, textRuns: textRuns, symbols: symbols, accessibility: accessibility, nextKeyView: nextKeyView,
-            control: control, bubble: bubble, glassFacts: glassFacts, layer: layer)
+            control: control, bubble: bubble, glassFacts: glassFacts, layer: layer, row: row)
     }
 
     /// The record with its colours replaced, every other fact kept.
@@ -175,8 +179,18 @@ package struct SidecarView: Sendable, Equatable {
         SidecarView(
             id: id, parent: parent, className: className, origin: origin, identifier: identifier, region: region, frame: frame, visibility: visibility,
             alpha: alpha, glass: glass, colours: colours, textRuns: textRuns, symbols: symbols, accessibility: accessibility, nextKeyView: nextKeyView,
-            control: control, bubble: bubble, glassFacts: glassFacts, layer: layer)
+            control: control, bubble: bubble, glassFacts: glassFacts, layer: layer, row: row)
     }
+}
+
+/// Whether a view is a table row (`NSTableRowView`) and whether the table selected it.
+package enum RowSelection: String, Sendable, Equatable {
+    /// Not a table row.
+    case notARow = "none"
+    /// A row the table has not selected.
+    case unselected
+    /// The selected row.
+    case selected
 }
 
 /// Whether a view is a control a key-view loop must reach.

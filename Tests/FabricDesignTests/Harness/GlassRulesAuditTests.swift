@@ -8,7 +8,7 @@ import Testing
 
 /// Revision 3's audits of DESIGN.md 5.5 over real AppKit windows, each planting the mistake it exists to catch beside
 /// the correct form (5.1 "Proven"): `GlassTintAudit`, `MaterialAudit`, `ScrollEdgeAudit`, `cardsCarryTheirSeparation`
-/// and `ThemeDriftCheck`.
+/// and `ThemeDriftCheck` (the field, the list pane and the selected row).
 @MainActor
 @Suite(.scratchDirectory)
 struct GlassRulesAuditTests {
@@ -198,6 +198,50 @@ struct GlassRulesAuditTests {
         }
         #expect(reasons.map(\.count) == [1, 1], "\(planted)")
         #expect(reasons.last?.first?.contains("hue") == true, "\(planted)")
+    }
+
+    /// A selected list row whose pill is a fill view of its own, drawn on top of the row: in dark with Slack's selection
+    /// (#7D3886, the theme's `listSelected`) it lies inside 2.6.13's limits; with the first renders' #8A3F96 it is flagged
+    /// for the selected row by the ceilings it passes, not by its hue, which sits inside the band (principle 14).
+    @Test func themeDriftCheckJudgesTheSelectedRowDrawnAsItsOwnView() throws {
+        // Arrange
+        let run = RenderRunFolder(url: try TestScratch.newFolder(named: "renders"))
+        let slack = FabricColor.resolved(.listSelected, in: FabricUI.DesignAppearance.dark)
+        let fills = [NSColor(srgbRed: CGFloat(slack.red), green: CGFloat(slack.green), blue: CGFloat(slack.blue), alpha: 1), Self.nsColour(hex: 0x8A3F96)]
+        var outputs: [RenderOutput] = []
+        for (index, fill) in fills.enumerated() {
+            let window = FixtureWindows.make()
+            let content = try #require(window.contentView)
+            let wash = FabricColor.resolved(.listWashOpaque, in: FabricUI.DesignAppearance.dark)
+            let pane = FixtureWindows.swatch(
+                frame: NSRect(x: 72, y: 0, width: 260, height: content.bounds.height),
+                colour: NSColor(srgbRed: CGFloat(wash.red), green: CGFloat(wash.green), blue: CGFloat(wash.blue), alpha: 1))
+            pane.identifier = NSUserInterfaceItemIdentifier(DesignRegion.listPane.identifier)
+            let row = NSTableRowView(frame: NSRect(x: 8, y: 600, width: 244, height: 28))
+            row.selectionHighlightStyle = .none
+            row.isSelected = true
+            row.addSubview(FixtureWindows.swatch(frame: row.bounds, colour: fill))
+            pane.addSubview(row)
+            content.addSubview(pane)
+            outputs.append(try WindowRenderer.render(window, RenderRequest(key: try RenderKey(surface: "fixture", state: "selection-\(index)", appearance: .dark)), into: run))
+        }
+
+        // Act
+        let findings = outputs.map { ThemeDriftCheck.findings(in: $0.sidecar, pixels: $0.pixels) }
+
+        // Assert
+        #expect(outputs.allSatisfy { $0.sidecar.views.contains { $0.row == .selected } })
+        #expect(findings[0].isEmpty, "\(findings[0])")
+        let planted = findings[1].compactMap { finding -> [String]? in
+            if case .themeDrift("selectedRow", _, let reasons) = finding.problem { reasons } else { nil }
+        }
+        #expect(planted.count == findings[1].count && !planted.isEmpty, "\(findings[1])")
+        #expect(planted.allSatisfy { !$0.contains("hue") && !$0.isEmpty }, "\(planted)")
+    }
+
+    /// An opaque sRGB colour from its hex value.
+    static func nsColour(hex: Int) -> NSColor {
+        NSColor(srgbRed: CGFloat((hex >> 16) & 0xFF) / 255, green: CGFloat((hex >> 8) & 0xFF) / 255, blue: CGFloat(hex & 0xFF) / 255, alpha: 1)
     }
 
     /// `sidecar` as a render of the window not key.

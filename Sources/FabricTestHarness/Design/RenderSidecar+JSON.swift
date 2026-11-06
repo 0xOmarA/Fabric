@@ -56,6 +56,7 @@ extension SidecarView: JSONCodable {
         bubble = try json.decodeIfPresent(SidecarBubble.self, at: "bubble")
         glassFacts = try json.decodeIfPresent(SidecarGlassFacts.self, at: "glassFacts")
         layer = try json.decode(SidecarLayerFacts.self, at: "layer")
+        row = json["row"] == nil ? .notARow : try DesignJSON.enumeration(RowSelection.self, at: "row", of: json)
     }
 
     /// Writes the view record.
@@ -72,6 +73,7 @@ extension SidecarView: JSONCodable {
             DesignJSON.member("nextKeyView", ifPresent: nextKeyView.map { .number(JSONNumber($0)) }),
             DesignJSON.member("control", .string(control.rawValue)), DesignJSON.member("bubble", ifPresent: bubble?.jsonValue()),
             DesignJSON.member("glassFacts", ifPresent: glassFacts?.jsonValue()), DesignJSON.member("layer", layer.jsonValue()),
+            DesignJSON.member("row", ifPresent: row == .notARow ? nil : .string(row.rawValue)),
         ])
     }
 }

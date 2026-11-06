@@ -184,48 +184,6 @@ struct StructureAuditTests {
         #expect(openFindings.map(\.problem).contains(.keyViewLoopOpen(lastClassName: "NSView")), "\(openFindings)")
     }
 
-    /// A colour no role of the palette resolves to is flagged with its nearest role; `systemRed` on a plain view is
-    /// flagged and the same red on a destructive button is not; in light mode a role whose light value Fabric made
-    /// up is flagged once.
-    @Test func colourAuditFlagsColoursWithoutARoleAndRedOutsideFailure() throws {
-        // Arrange
-        let window = FixtureWindows.make()
-        let content = try #require(window.contentView)
-        let red = try #require(RenderAuditTests.srgb(.systemRed, in: .aqua))
-        let blue = try #require(RenderAuditTests.srgb(.systemBlue, in: .aqua))
-        let invented = try #require(SRGBColour(hex: "#7A3FB2"))
-        content.addSubview(FixtureWindows.swatch(frame: NSRect(x: 20, y: 20, width: 60, height: 60), colour: .systemRed))
-        content.addSubview(FixtureWindows.swatch(frame: NSRect(x: 100, y: 20, width: 60, height: 60), colour: .systemBlue))
-        content.addSubview(FixtureWindows.swatch(frame: NSRect(x: 180, y: 20, width: 60, height: 60), colour: NSColor(srgbHex: "#13579B") ?? .black))
-        let delete = NSButton(title: "Delete", target: nil, action: nil)
-        delete.frame = NSRect(x: 260, y: 20, width: 90, height: 32)
-        delete.hasDestructiveAction = true
-        delete.bezelColor = .systemRed
-        content.addSubview(delete)
-        content.addSubview(FixtureWindows.swatch(frame: NSRect(x: 360, y: 20, width: 60, height: 60), colour: NSColor(srgbHex: "#7A3FB2") ?? .black))
-        let light = AppearanceVariant(appearance: .light, contrast: .standard)
-        let palette = ColourRolePalette(
-            roles: [
-                ColourRole(name: "systemRed", values: [light: [red]], light: .system, usage: .red),
-                ColourRole(name: "systemBlue", values: [light: [blue]], light: .system, usage: .general),
-                ColourRole(name: "madeUp", values: [light: [invented]], light: .fabricOwn, usage: .general),
-            ], redAllowedRoles: ["failure", "destructive"])
-        let run = RenderRunFolder(url: try TestScratch.newFolder(named: "renders"))
-        let sidecar = try WindowRenderer.render(window, RenderRequest(key: try RenderKey(surface: "fixture", state: "colours", appearance: .light)), into: run).sidecar
-        let views = sidecar.views.filter { $0.className == "FabricDesignTests.SwatchView" || $0.className == "NSButton" }
-
-        // Act
-        let findings = ColourAudit.findings(in: RenderSidecar(
-            render: sidecar.render, set: .a, scale: 2, displayOptions: .standard, transcriptTextSize: 13, media: .ready, views: views, menus: []), palette: palette)
-
-        // Assert
-        let problems = findings.map(\.problem)
-        #expect(problems.contains(.redOutsideFailure(className: "FabricDesignTests.SwatchView")), "\(findings)")
-        #expect(!problems.contains(.redOutsideFailure(className: "NSButton")), "\(findings)")
-        #expect(problems.contains { if case .colourWithoutRole(let colour, _, _) = $0 { colour.hex == "#13579B" } else { false } }, "\(findings)")
-        #expect(problems.filter { $0 == .lightRoleNotSystem(role: "madeUp") }.count == 1, "\(findings)")
-    }
-
     /// A symbol outside DESIGN.md 2.8's table is flagged; one in the table is not.
     @Test func symbolAuditFlagsSymbolsOutsideTheTable() throws {
         // Arrange

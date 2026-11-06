@@ -179,8 +179,8 @@ struct DesignSceneTests {
 /// Plants the dark-text mistake in a render's sidecar: every text run containing a message declares black ink, as a
 /// message view that never set its colour draws it in the context's black.
 enum DarkInk {
-    /// `sidecar` with every run containing `text` declaring `ink`; how many runs it changed.
-    static func plant(_ ink: SRGBColour, onRunsContaining text: String, in sidecar: RenderSidecar) -> (sidecar: RenderSidecar, changed: Int) {
+    /// `sidecar` with every run containing `text` declaring `ink`, and how many runs it changed.
+    static func plant(_ ink: SRGBColour, onRunsContaining text: String, in sidecar: RenderSidecar) -> PlantedInk {
         var changed = 0
         let views = sidecar.views.map { view in
             view.replacing(
@@ -193,7 +193,15 @@ enum DarkInk {
                         text: run.text, font: run.font, size: run.size, weight: run.weight, ink: .declared(ink), colourRole: run.colourRole, frame: run.frame)
                 })
         }
-        let planted = sidecar.replacing(views: views)
-        return (planted, changed)
+        return PlantedInk(sidecar: sidecar.replacing(views: views), changed: changed)
     }
+}
+
+/// A sidecar with the dark-text mistake planted, and how many text runs the plant changed, so a test can tell a plant
+/// that found no run (and so proves nothing) from one that did.
+struct PlantedInk {
+    /// The sidecar with the planted ink.
+    let sidecar: RenderSidecar
+    /// The text runs the plant changed.
+    let changed: Int
 }

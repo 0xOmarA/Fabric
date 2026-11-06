@@ -3,15 +3,17 @@ import FabricTestHarness
 import FabricUI
 import Foundation
 
-/// Runs every audit of DESIGN.md 5.5 that reads a render's sidecar and plain pass over a surface's renders and writes
-/// the findings to `<run>/findings/<surface>.json` (5.4 step 7), where the critic packet and the surface packages read
-/// them. `ColourAudit` waits for revision 3's role palette as data (W14.3 wires the shell's roles through
-/// `shellRendersRoleValues`), so it is not run here.
+/// Runs every audit of DESIGN.md 5.5 that reads a render over a surface's renders and writes the findings to
+/// `<run>/findings/<surface>.json` (5.4 step 7), where the critic packet and the surface packages read them: the
+/// sidecar audits, the pixel audits over the plain pass, `ColourAudit` over FabricUI's palette (`ColourPalettes`),
+/// `GeometryAudit` over FabricMetric's values (`GeometrySpecs`) and the accessibility audit the renderer ran over the
+/// live window (`RenderOutput.accessibility`).
 @MainActor
 enum DesignAudits {
     /// The findings of every render in `outputs`, written for `surface`.
     static func write(_ outputs: [RenderOutput], surface: String, context: FeatureContext, into run: RenderRunFolder) throws -> [DesignFinding] {
         let roles = CardRoles.values
+        let palette = ColourPalettes.fabric
         var findings: [DesignFinding] = []
         for output in outputs {
             let sidecar = output.sidecar
@@ -27,6 +29,9 @@ enum DesignAudits {
             findings += SymbolAudit.padlockFindings(in: sidecar)
             findings += KeyViewLoopAudit.findings(in: sidecar)
             findings += ContrastSampler.findings(in: sidecar, pixels: output.pixels)
+            findings += ColourAudit.findings(in: sidecar, palette: palette)
+            findings += GeometryAudit.findings(in: sidecar, spec: GeometrySpecs.fabric(for: sidecar))
+            findings += output.accessibility
         }
         let folder = run.url.appending(path: "findings", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)

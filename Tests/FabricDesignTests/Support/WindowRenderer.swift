@@ -50,6 +50,7 @@ enum WindowRenderer {
             throw .conversion
         }
         let snapshot = ViewSnapshotter.snapshot(of: window)
+        let accessibility = RenderAccessibility.findings(of: window, render: key)
         let edges = liveEdges.map { edge in
             let index = snapshot.index(of: edge.view)
             let region = edge.view.identifier.flatMap { DesignRegion(identifier: $0.rawValue) }
@@ -79,7 +80,7 @@ enum WindowRenderer {
         else {
             throw .unreadable(png.path)
         }
-        return RenderOutput(png: png, sidecarURL: sidecarURL, sidecar: sidecar, pixels: pixels, criticPixels: critic)
+        return RenderOutput(png: png, sidecarURL: sidecarURL, sidecar: sidecar, pixels: pixels, criticPixels: critic, accessibility: accessibility)
     }
 
     /// The window corner the critic pass clips to: the compact toolbar's 20 pt (DESIGN.md 2.12 SM52, 5.4's artefacts).
@@ -171,6 +172,9 @@ struct RenderOutput {
     let pixels: RenderPixels
     /// The critic pass's pixels, what the PNG holds: glass emulated, the window drawn active, the corners clipped.
     let criticPixels: RenderPixels
+    /// What the accessibility audit found in the live window at the render (`RenderAccessibility`), which a sidecar
+    /// cannot hold: the tree AppKit builds, tooltips and whether the field is exposed.
+    let accessibility: [DesignFinding]
 }
 
 /// Why a render failed.

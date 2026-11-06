@@ -68,7 +68,10 @@ struct RenderAuditTests {
     /// A render's sidecar, read back from its file, records the window, each view's frame in window points from the
     /// top-left, resolved colours in sRGB with their roles, text runs with font, size and colour role, accessibility
     /// role, label and actions, and the next key view; for each glass element its class, style, frame, radius,
-    /// container, interactivity, tint prominence and bezel role (revision 3); and the field's theme, glow count and veil.
+    /// container, interactivity (one interactive capsule and one still one, so a snapshot that records either value for
+    /// every glass view fails), tint prominence and bezel role (revision 3); and the field's theme, glow count and veil.
+    /// `effectIsInteractive` is macOS 27's, the system every design run uses.
+    @available(macOS 27.0, *)
     @Test func sidecarRecordsFramesColoursAndLabels() throws {
         // Arrange
         let window = FixtureWindows.make()
@@ -82,7 +85,11 @@ struct RenderAuditTests {
         let field = GlassFixtures.capsule(frame: NSRect(x: 10, y: 10, width: 500, height: 44), control: true)
         field.cornerRadius = 14
         field.style = .clear
+        field.effectIsInteractive = true
         holder.addSubview(field)
+        let still = GlassFixtures.capsule(frame: NSRect(x: 562, y: 14, width: 32, height: 32), control: true)
+        still.effectIsInteractive = false
+        holder.addSubview(still)
         holder.addSubview(GlassFixtures.bezel(frame: NSRect(x: 520, y: 14, width: 36, height: 36), prominence: .primary, bezelColor: .systemGreen))
         composer.contentView = holder
         accessory.addSubview(composer)
@@ -135,6 +142,10 @@ struct RenderAuditTests {
         #expect(glass.glassFacts?.cornerRadius == 14)
         #expect(glass.glassFacts?.container == container.id)
         #expect(glass.glassFacts?.tintColour == nil)
+        #expect(glass.glassFacts?.interactivity == .interactive)
+        let stillRecord = try #require(sidecar.views.first { $0.frame == DesignRect(x: 962, y: 834, width: 32, height: 32) })
+        #expect(stillRecord.glass == .effectView(style: "regular"))
+        #expect(stillRecord.glassFacts?.interactivity == .passive)
         let send = try #require(sidecar.views.first { $0.glass == .bezel })
         #expect(send.glassFacts?.tintProminence == .primary)
         #expect(send.glassFacts?.bezelRole == "systemGreenColor")

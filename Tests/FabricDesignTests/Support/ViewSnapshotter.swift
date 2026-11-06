@@ -121,7 +121,7 @@ private struct TreeWalk {
                 id: record.id, parent: record.parent, className: record.className, origin: record.origin, identifier: record.identifier,
                 region: record.region, frame: record.frame, visibility: record.visibility, alpha: record.alpha, glass: record.glass,
                 colours: record.colours, textRuns: record.textRuns, symbols: record.symbols, accessibility: record.accessibility,
-                nextKeyView: next, control: record.control, bubble: record.bubble, glassFacts: record.glassFacts, layer: record.layer)
+                nextKeyView: next, control: record.control, bubble: record.bubble, glassFacts: record.glassFacts, layer: record.layer, row: record.row)
         }
     }
 
@@ -135,7 +135,16 @@ private struct TreeWalk {
             frame: windowRect(of: view.bounds, in: view), visibility: view.isHidden ? .hidden : view.isHiddenOrHasHiddenAncestor ? .hiddenByAncestor : .shown,
             alpha: Double(view.alphaValue), glass: Self.glass(of: view), colours: colours(of: view), textRuns: textRuns(of: view),
             symbols: symbols(of: view), accessibility: Self.accessibility(of: view), nextKeyView: nil,
-            control: Self.control(of: view), bubble: nil, glassFacts: Self.glassFacts(of: view, container: container), layer: Self.layerFacts(of: view))
+            control: Self.control(of: view), bubble: nil, glassFacts: Self.glassFacts(of: view, container: container), layer: Self.layerFacts(of: view),
+            row: Self.row(of: view))
+    }
+
+    /// Whether `view` is a table row and whether its table selected it.
+    private static func row(of view: NSView) -> RowSelection {
+        guard let row = view as? NSTableRowView else {
+            return .notARow
+        }
+        return row.isSelected ? .selected : .unselected
     }
 
     /// The glass facts of `view` (DESIGN.md 5.4 step 6) when it is a glass view, container or bezel.

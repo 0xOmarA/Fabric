@@ -56,6 +56,8 @@ package enum DesignAuditName: String, Sendable, Equatable, CaseIterable {
     case cardSeparation = "cardsCarryTheirSeparation"
     /// `ThemeDriftCheck` (revision 3).
     case themeDrift = "ThemeDriftCheck"
+    /// The geometry check (`GeometryAudit`).
+    case geometry = "GeometryAudit"
 }
 
 /// What an audit found wrong.
@@ -102,8 +104,14 @@ package enum AuditProblem: Sendable, Equatable, CustomStringConvertible {
     case unlistedView(className: String)
     /// A resolved colour maps to no role of DESIGN.md 2.6 for its appearance within ΔE 1.
     case colourWithoutRole(colour: SRGBColour, nearestRole: String?, deltaE: Double)
-    /// A role's light-mode value is not a system definition.
-    case lightRoleNotSystem(role: String)
+    /// `newLine` colours a view that is not the New line (principle 5).
+    case newLineOutsideTheNewLine(className: String)
+    /// A theme role colours a card or a view inside one, other than the tab underline and the jump flash (principle 13).
+    case themeRoleInCard(role: String, className: String)
+    /// A colour other than a label role, a status tint or an image inside a glass subtree (2.9.7 rule 7).
+    case colourOnGlass(role: String, className: String)
+    /// In dark, a card's fill resolves to a role that is not neutral (`noticeSurfacesAreNeutralInDark`).
+    case notNeutralInDark(role: String, className: String)
     /// `systemRed` is used for something other than `failure` or a destructive button.
     case redOutsideFailure(className: String)
     /// A symbol is not in DESIGN.md 2.8's table.
@@ -134,6 +142,8 @@ package enum AuditProblem: Sendable, Equatable, CustomStringConvertible {
     case keyViewLoopOpen(lastClassName: String)
     /// ES's accessibility audit reported this.
     case accessibility(String)
+    /// A measured frame value is off its token by more than the tolerance (`GeometryAudit`).
+    case geometry(element: String, measured: Double, expected: Double)
 
     /// The problem as text.
     package var description: String {
@@ -161,7 +171,10 @@ package enum AuditProblem: Sendable, Equatable, CustomStringConvertible {
         case .unlistedView(let className): "\(className) is not a system view and not listed"
         case .colourWithoutRole(let colour, let nearest, let deltaE):
             "\(colour.hex) maps to no role (nearest \(nearest ?? "none"), ΔE \(Self.rounded(deltaE)))"
-        case .lightRoleNotSystem(let role): "\(role)'s light value is not a system definition"
+        case .newLineOutsideTheNewLine(let className): "newLine colours \(className), which is not the New line"
+        case .themeRoleInCard(let role, let className): "theme role \(role) colours \(className) inside a card"
+        case .colourOnGlass(let role, let className): "\(role) colours \(className) on glass, where only label roles and status tints go"
+        case .notNeutralInDark(let role, let className): "\(role) fills \(className) in a dark card, where fills are neutral"
         case .redOutsideFailure(let className): "systemRed in \(className), which is neither failure nor destructive"
         case .symbolNotInTable(let name): "symbol \(name) is not in DESIGN.md 2.8"
         case .symbolMissing(let name): "symbol \(name) does not exist on this Mac"
@@ -177,6 +190,7 @@ package enum AuditProblem: Sendable, Equatable, CustomStringConvertible {
         case .unreachableByKeyboard(let className): "\(className) is never reached by the key-view loop"
         case .keyViewLoopOpen(let className): "the key-view loop ends at \(className) instead of returning"
         case .accessibility(let text): text
+        case .geometry(let element, let measured, let expected): "\(element) is \(measured) pt where FabricMetric gives \(expected) pt"
         }
     }
 
