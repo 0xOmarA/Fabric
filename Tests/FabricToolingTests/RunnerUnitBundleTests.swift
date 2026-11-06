@@ -1,3 +1,4 @@
+import CryptoKit
 import FabricTestScratchTesting
 import Foundation
 import Testing
@@ -9,9 +10,9 @@ import Testing
 @Suite(.scratchDirectory)
 struct RunnerUnitBundleTests {
     /// Every unit bundle of the build, and none of the targets another suite runs whole, gets one helper call with the
-    /// suite's one selection (the printed `unit` call's, a caller's filter ANDed in), its own stream and xUnit report,
-    /// the long bundles first; no `swift test` call runs, and the
-    /// bundles' logs are merged into the suite's log.
+    /// suite's one selection (the printed `unit` call's, a caller's filter ANDed in) and its own stream and xUnit
+    /// report; no `swift test` call runs, and the bundles' logs are merged into the suite's log in launch order: the
+    /// long bundles first in the runner's order (Search before Runtime), then the others by name.
     @Test func unitLaunchesEveryUnitBundleAsItsOwnTestProcessWithTheSuiteSelection() async throws {
         // Arrange
         let repository = try await RunnerStandIns.make()
@@ -29,7 +30,7 @@ struct RunnerUnitBundleTests {
         // Assert
         #expect(result.status == 0, "\(result.standardError)")
         #expect(launches.map(\.[0]).sorted() == UnitBundles.unit.sorted())
-        #expect(result.standardError.contains("test.sh: unit: 3 bundles, at most 4 at a time"))
+        #expect(result.standardError.contains("test.sh: unit: 5 bundles, at most 4 at a time"))
         #expect(try repository.lines(of: repository.swiftLog).filter { $0.hasPrefix("test ") }.isEmpty)
         for launch in launches {
             let executable = "\(bin)/\(launch[0]).xctest/Contents/MacOS/\(launch[0])"
@@ -42,7 +43,133 @@ struct RunnerUnitBundleTests {
         }
         let merged = try String(contentsOfFile: "\(run)/swift-test-unit.log", encoding: .utf8)
         #expect(merged.components(separatedBy: "\n").filter { $0.hasPrefix("== ") }
-            == ["== unit-FabricSyncTests", "== unit-RecorderAlphaTests", "== unit-RecorderBetaTests"])
+            == UnitBundles.launchOrder.map { "== unit-\($0)" })
+    }
+
+    /// The testing helper ignores an argument it does not know, so a bundle given `swift test`'s
+    /// `--maximum-repetitions` repeated its tests without end: each bundle gets `--repeat-until` and `--skip` as they
+    /// are and `--maximum-repetitions` as the helper's `--repetitions`, in either form, and never the `swift test`
+    /// spelling.
+    @Test(arguments: [
+        HelperSpelling(extra: ["--repeat-until", "fail", "--maximum-repetitions", "20"], helper: ["--repeat-until", "fail", "--repetitions", "20"]),
+        HelperSpelling(extra: ["--repeat-until=fail", "--maximum-repetitions=3"], helper: ["--repeat-until=fail", "--repetitions", "3"]),
+        HelperSpelling(extra: ["--skip", "Slow"], helper: ["--skip", "Slow"]),
+    ])
+    func eachBundleGetsTheExtraArgumentsInTheHelpersSpelling(spelling: HelperSpelling) async throws {
+        // Arrange
+        let repository = try await RunnerStandIns.make()
+        defer { try? FileManager.default.removeItem(at: repository.scratch) }
+        let bin = try UnitBundles.make(in: repository, named: ["RecorderAlphaTests", "RecorderBetaTests"])
+        let environment = UnitBundles.environment(of: repository, bin: bin, width: 2)
+
+        // Act
+        let result = try await Tooling.run(repository.runner, arguments: ["unit", "--"] + spelling.extra, environment: environment)
+        let launches = try repository.lines(of: repository.helperLog).map { $0.components(separatedBy: "\t") }
+
+        // Assert
+        #expect(result.status == 0, "\(result.standardError)")
+        #expect(launches.count == 2)
+        for launch in launches {
+            let words = launch[1].components(separatedBy: " ")
+            let given = Array(words.prefix { $0 != "--event-stream-output-path" }.suffix(spelling.helper.count))
+            #expect(given == spelling.helper)
+            #expect(!words.contains { $0.hasPrefix("--maximum-repetitions") })
+        }
+    }
+
+    /// An extra argument the runner knows no helper spelling for keeps `unit` one `swift test` call, which checks it,
+    /// instead of bundles that would ignore it.
+    @Test func anExtraArgumentWithoutAHelperSpellingKeepsUnitOneSwiftTestCall() async throws {
+        // Arrange
+        let repository = try await RunnerStandIns.make()
+        defer { try? FileManager.default.removeItem(at: repository.scratch) }
+        let bin = try UnitBundles.make(in: repository, named: ["RecorderAlphaTests", "RecorderBetaTests"])
+        let environment = UnitBundles.environment(of: repository, bin: bin, width: 2)
+
+        // Act
+        let result = try await Tooling.run(
+            repository.runner, arguments: ["unit", "--", "--repeat-until", "fail", "--experimental-maximum-parallelization-width", "2"],
+            environment: environment)
+        let calls = try repository.lines(of: repository.swiftLog).filter { $0.hasPrefix("test ") }
+
+        // Assert
+        #expect(result.status == 0, "\(result.standardError)")
+        #expect(try repository.lines(of: repository.helperLog).isEmpty)
+        #expect(calls.count == 1 && calls.allSatisfy { $0.hasSuffix("--repeat-until fail --experimental-maximum-parallelization-width 2") })
+    }
+
+    /// A bundle that the build folder holds for no test target of Package.swift (a removed or renamed target, or a
+    /// build of another branch) is never launched, and the run names it; the current targets' bundles still run.
+    @Test func unitLeavesOutABundleOfNoCurrentTestTargetAndNamesIt() async throws {
+        // Arrange
+        let repository = try await RunnerStandIns.make()
+        defer { try? FileManager.default.removeItem(at: repository.scratch) }
+        let bin = try UnitBundles.make(
+            in: repository, named: ["RecorderAlphaTests", "RecorderGoneTests", "FabricIntegrationTests"],
+            targets: ["RecorderAlphaTests", "FabricIntegrationTests"])
+        let environment = UnitBundles.environment(of: repository, bin: bin, width: 2)
+
+        // Act
+        let result = try await Tooling.run(repository.runner, arguments: ["unit"], environment: environment)
+        let launched = try repository.lines(of: repository.helperLog).compactMap { $0.components(separatedBy: "\t").first }
+
+        // Assert
+        #expect(result.status == 0, "\(result.standardError)")
+        #expect(launched == ["RecorderAlphaTests"])
+        #expect(result.standardError.contains(
+            "test.sh: NOTICE unit leaves out bundles of no test target of Package.swift: RecorderGoneTests\n"))
+    }
+
+    /// A unit test target of Package.swift without a bundle in the build folder fails the run before any bundle starts,
+    /// naming it, since its tests would otherwise not run; so does a package whose test targets cannot be read.
+    @Test(arguments: [MissingTargets.bundleMissing, .manifestMissing])
+    func unitFailsWhenAUnitTargetHasNoBundleOrTheTargetsCannotBeRead(run: MissingTargets) async throws {
+        // Arrange
+        let repository = try await RunnerStandIns.make()
+        defer { try? FileManager.default.removeItem(at: repository.scratch) }
+        let bin = try UnitBundles.make(
+            in: repository, named: ["RecorderAlphaTests"], targets: ["RecorderAlphaTests", "RecorderBetaTests"])
+        if run == .manifestMissing {
+            try FileManager.default.removeItem(at: repository.repositoryRoot.appending(path: "Package.swift"))
+        }
+        let environment = UnitBundles.environment(of: repository, bin: bin, width: 2)
+
+        // Act
+        let result = try await Tooling.run(repository.runner, arguments: ["unit"], environment: environment)
+
+        // Assert
+        #expect(result.status == 1)
+        #expect(result.standardError.contains(run.message(bin: bin)))
+        #expect(try repository.lines(of: repository.helperLog).isEmpty)
+    }
+
+    /// A per-bundle unit run records its outcomes under the `unit` variant of the history, as a serial `cost unit` run
+    /// does: a test that passed in its bundle's call and failed in the cost run on the same tree is FLAKY.
+    @Test func aFlipBetweenABundleRunAndACostRunOfUnitIsFlaky() async throws {
+        // Arrange
+        let repository = try await RunnerStandIns.make()
+        defer { try? FileManager.default.removeItem(at: repository.scratch) }
+        try repository.classify("RecorderBetaTests", as: "unit")
+        let bin = try UnitBundles.make(in: repository, named: ["RecorderBetaTests"])
+        let passing = repository.scratch.appending(path: "passing.jsonl")
+        let failing = repository.scratch.appending(path: "failing.jsonl")
+        let beta = try EventStream.recorded("recorded-parallel").onlyBundle(of: "RecorderBetaTests")
+        try beta.write(to: passing)
+        try beta.recordingFailure(of: "RecorderBetaTests.SharedNameTests/same()").write(to: failing)
+        let environment = UnitBundles.environment(of: repository, bin: bin, width: 2).merging([
+            "FAKE_HELPER_EVENTS_RecorderBetaTests": passing.path(percentEncoded: false),
+            "FAKE_SWIFT_EVENTS": failing.path(percentEncoded: false), "FAKE_SWIFT_TEST_STATUS": "1",
+        ]) { _, new in new }
+
+        // Act
+        let bundled = try await Tooling.run(repository.runner, arguments: ["unit"], environment: environment)
+        let cost = try await Tooling.run(repository.runner, arguments: ["cost", "unit"], environment: environment)
+
+        // Assert
+        #expect(bundled.status == 0, "\(bundled.standardError)")
+        #expect(try repository.lines(of: repository.helperLog).count == 1)
+        #expect(cost.status == 1)
+        #expect(cost.standardError.contains("FLAKY RecorderBetaTests.SharedNameTests/same() (unit: passed 1 and failed 1 times)"))
     }
 
     /// Two bundles run at once when the width allows it: the stand-in helpers of the first two bundles meet on a FIFO
@@ -180,6 +307,36 @@ enum NoMatchCase: Sendable, CustomTestStringConvertible {
     var testDescription: String { self == .nothingStarted ? "no test started" : "tests started" }
 }
 
+/// Extra arguments of a unit run and how each bundle's helper call must spell them.
+struct HelperSpelling: Sendable, CustomTestStringConvertible {
+    /// The runner's extra arguments, as `swift test` takes them.
+    let extra: [String]
+    /// The words the helper call must end its arguments with, before the stream and report options.
+    let helper: [String]
+
+    /// The extra arguments.
+    var testDescription: String { extra.joined(separator: " ") }
+}
+
+/// How the package's unit test targets fail to match the build folder.
+enum MissingTargets: Sendable, CustomTestStringConvertible {
+    /// A unit target of the manifest has no bundle in the build folder.
+    case bundleMissing
+    /// The repository has no Package.swift, so scripts/affected.py cannot read its test targets.
+    case manifestMissing
+
+    /// What the runner says with the build folder `bin`.
+    func message(bin: String) -> String {
+        switch self {
+        case .bundleMissing: "test.sh: unit test targets without a bundle in \(bin): RecorderBetaTests\n"
+        case .manifestMissing: "test.sh: cannot read the package's test targets (scripts/affected.py --test-targets)\n"
+        }
+    }
+
+    /// The case's name.
+    var testDescription: String { self == .bundleMissing ? "a target without a bundle" : "no manifest" }
+}
+
 /// A unit run that must stay one `swift test` call.
 struct SerialUnitRun: Sendable, CustomTestStringConvertible {
     /// The runner's arguments.
@@ -191,23 +348,47 @@ struct SerialUnitRun: Sendable, CustomTestStringConvertible {
     var testDescription: String { "\(arguments.joined(separator: " ")) at width \(width)" }
 }
 
-/// A stand-in build folder of test bundles for the runner's unit suite.
+/// A stand-in build folder of test bundles for the runner's unit suite, and the package whose test targets they are.
 enum UnitBundles {
-    /// Unit bundles, one of them among the runner's long bundles (launched first).
-    static let unit = ["RecorderAlphaTests", "RecorderBetaTests", "FabricSyncTests"]
+    /// Unit bundles: two of the runner's long bundles (launched first, in the order the runner lists them, Search before
+    /// Runtime, which their names do not give) and three others, one of them sorting before both long ones.
+    static let unit = ["RecorderAlphaTests", "RecorderBetaTests", "FabricRuntimeTests", "FabricSearchTests", "AardvarkTests"]
+    /// `unit` in the order the runner launches them.
+    static let launchOrder = ["FabricSearchTests", "FabricRuntimeTests", "AardvarkTests", "RecorderAlphaTests", "RecorderBetaTests"]
     /// Bundles of targets other suites run whole.
     static let others = ["FabricIntegrationTests", "FabricAppRoleTests", "FabricPlatformChecks"]
 
-    /// Makes a build folder holding an empty `<name>.xctest` bundle for each of `names` and returns its path.
-    static func make(in repository: RunnerStandIns, named names: [String]) throws -> String {
+    /// Makes a build folder holding an empty `<name>.xctest` bundle for each of `names` and returns its path, and gives
+    /// the throwaway repository scripts/affected.py and a Package.swift whose test targets are `targets` (default:
+    /// `names`), through the cached dump scripts/affected.py reads for it.
+    static func make(in repository: RunnerStandIns, named names: [String], targets: [String]? = nil) throws -> String {
         let bin = repository.scratch.appending(path: "bin-products", directoryHint: .isDirectory)
         for name in names {
             try FileManager.default.createDirectory(
                 at: bin.appending(path: "\(name).xctest/Contents/MacOS", directoryHint: .isDirectory), withIntermediateDirectories: true)
         }
+        try package(targets ?? names, in: repository)
         var path = bin.path(percentEncoded: false)
         if path.hasSuffix("/") { path.removeLast() }
         return path
+    }
+
+    /// Writes the throwaway repository's Package.swift, the cached `swift package dump-package` of it that lists
+    /// `targets` as its test targets (beside one library), and scripts/affected.py, which reads that dump.
+    static func package(_ targets: [String], in repository: RunnerStandIns) throws {
+        let root = repository.repositoryRoot
+        let manifest = Data("// The unit bundle fixture's manifest; scripts/affected.py reads its cached dump.\n".utf8)
+        try manifest.write(to: root.appending(path: "Package.swift"))
+        let entries = [#"{"name": "FabricCore", "type": "regular", "dependencies": [], "path": null}"#]
+            + targets.map { #"{"name": "\#($0)", "type": "test", "dependencies": [], "path": null}"# }
+        let digest = SHA256.hash(data: manifest).map { ($0 < 16 ? "0" : "") + String($0, radix: 16) }.joined()
+        let cache = root.appending(path: ".build/affected", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: cache, withIntermediateDirectories: true)
+        try Data(#"{"targets": [\#(entries.joined(separator: ", "))]}"#.utf8).write(to: cache.appending(path: "dump-\(digest).json"))
+        let script = root.appending(path: "scripts/affected.py")
+        if !FileManager.default.fileExists(atPath: script.path(percentEncoded: false)) {
+            try FileManager.default.copyItem(at: Tooling.script("affected.py"), to: script)
+        }
     }
 
     /// The stand-ins' environment with the build folder `bin` and the unit bundle width `width`.

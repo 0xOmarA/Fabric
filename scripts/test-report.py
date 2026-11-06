@@ -40,7 +40,7 @@ case of a parameterized test whose stream carries case IDs) is recorded as passe
 keyed by the tree hash of the code under test (--tree, which scripts/test.sh computes). Unfinished tests are recorded
 apart as hang items and the slow work items of a `cost` run as slow items: neither is an outcome. A test that this run
 recorded and whose history on this tree now holds both a passed and a failed outcome of one case and suite variant
-(the label without `cost-`, so each locale is its own) is FLAKY: the run fails, and a verdict row is written with its
+(the label without `cost-`, a unit bundle's `unit-<Bundle>` as `unit`, so each locale is its own) is FLAKY: the run fails, and a verdict row is written with its
 attribution, `develop` when the tree is the tree of a first-parent develop commit (--develop-commit names it) or the
 history of the merge base's tree (--base-tree) already holds the same flip, `branch` otherwise. Nothing here writes a tracked file:
 the flake intake copies develop verdicts into scripts/test-verdicts.txt in the change that deletes the test.
@@ -853,12 +853,17 @@ ATTRIBUTION_MEANING = {
 }
 
 
+# The label prefix of one unit bundle's call when scripts/test.sh runs the unit suite as a test process per bundle
+# (`unit-FabricSyncTests`): the same suite as one `unit` call that runs the bundles one after another.
+UNIT_BUNDLE_PREFIX = "unit-"
+
+
 def variant_of(label: str) -> str:
-    """The conditions a call ran its tests under: its label without `cost-` or an admission pass's prefix, so a serial,
-    a contended and a parallel run of one suite compare, while each locale of the locale suite stays its own."""
-    if label.startswith("cost-"):
-        return label[len("cost-"):]
-    return pass_of(label)[1]
+    """The conditions a call ran its tests under: its label without `cost-` or an admission pass's prefix, and a unit
+    bundle's call as `unit`, so a serial, a contended, a parallel and a per-bundle run of one suite compare, while each
+    locale of the locale suite stays its own."""
+    suite = label[len("cost-"):] if label.startswith("cost-") else pass_of(label)[1]
+    return "unit" if suite.startswith(UNIT_BUNDLE_PREFIX) else suite
 
 
 def flip_text(flip: dict) -> str:

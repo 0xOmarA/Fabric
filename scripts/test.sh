@@ -31,18 +31,23 @@
 #
 # Suites that run under `swift test` (a test target or name filter each, see `run_suite`):
 #   unit         every library's tests but the app role's (`ui` runs those) plus the tooling tests. Each unit test
-#                bundle (every *.xctest of the build but the targets another suite runs whole, NON_UNIT_BUNDLES) is
-#                its own test process, launched directly through SwiftPM's swiftpm-testing-helper as `swift test`
-#                launches it, at most FABRIC_UNIT_BUNDLE_WIDTH (4) at a time, the bundles of UNIT_LONG_BUNDLES first:
-#                parallel `swift test` calls would wait on the build folder's lock, and one call runs its bundles one
-#                after another, so the suite took the sum of their times. Every bundle's call gets the suite's one
-#                selection (UNIT_SKIPS ANDed with the caller's --filter, as `narrow` builds it) and the extra
-#                arguments, runs under the hang guard below, and writes its own log, event stream and xUnit report,
-#                labelled unit-<Bundle>; the runner merges the logs into swift-test-unit.log and prints it when every
-#                bundle ended, and the run fails when any bundle failed. With FABRIC_UNIT_BUNDLE_WIDTH=1, with
-#                --coverage (SwiftPM merges the profiles), in `cost` and in admission's passes, `unit` is one `swift
-#                test` call that runs the bundles one after another
-#                (cost and admission measure or repeat a test serially; the selection is the same)
+#                bundle (the bundle of every test target of Package.swift, scripts/affected.py --test-targets, but the
+#                targets another suite runs whole, NON_UNIT_BUNDLES; a bundle of the build folder that no current target
+#                has is left out and named, and a target without a bundle fails the run) is its own test process,
+#                launched directly through SwiftPM's swiftpm-testing-helper as `swift test` launches it, at most
+#                FABRIC_UNIT_BUNDLE_WIDTH (4) at a time, the bundles of UNIT_LONG_BUNDLES first: parallel `swift test`
+#                calls would wait on the build folder's lock, and one call runs its bundles one after another, so the
+#                suite took the sum of their times. Every bundle's call gets the suite's one selection (UNIT_SKIPS ANDed
+#                with the caller's --filter, as `narrow` builds it) and the extra arguments in the helper's spelling
+#                (`helper_arguments`: --repeat-until, --skip, and --maximum-repetitions as --repetitions, since the
+#                helper ignores what it does not know; any other extra argument keeps `unit` one `swift test` call),
+#                runs under the hang guard
+#                below, and writes its own log, event stream and xUnit report, labelled unit-<Bundle> (the history
+#                records them under the `unit` variant); the runner merges the logs into swift-test-unit.log and prints
+#                it when every bundle ended, and the run fails when any bundle failed. With FABRIC_UNIT_BUNDLE_WIDTH=1,
+#                with --coverage (SwiftPM merges the profiles), in `cost` and in admission's passes, `unit` is one
+#                `swift test` call that runs the bundles one after another (cost and admission measure or repeat a test
+#                serially; the selection is the same)
 #   integration  one runtime against tuwunel (FabricIntegrationTests)
 #   interop      Fabric against nio, vodozemac, aiortc (FabricInteropTests, calls suites excluded)
 #   calls        the media call tests against aiortc: the suites whose type name ends in CallsTests (CALLS_SUITES,
@@ -446,26 +451,73 @@ run_call() {
 }
 
 # unit_bundles_apply: whether this `unit` call runs one test process per bundle (see `unit` in the header): not at
-# width 1, not with --coverage, not in `cost` or an admission pass.
+# width 1, not with --coverage, not in `cost` or an admission pass, and only when `helper_arguments` can spell every
+# extra argument for the testing helper.
 unit_bundles_apply() {
-    [[ "$UNIT_BUNDLE_WIDTH" -gt 1 && $COVERAGE -eq 0 && $COST -eq 0 && -z "$ADMIT_PASS" ]]
+    [[ "$UNIT_BUNDLE_WIDTH" -gt 1 && $COVERAGE -eq 0 && $COST -eq 0 && -z "$ADMIT_PASS" ]] && helper_arguments
 }
 
-# unit_bundles: prints the unit bundles of the build (BIN_PATH), one name each, in launch order: those of
-# UNIT_LONG_BUNDLES first, in its order, then the others by name; never one of NON_UNIT_BUNDLES.
+# helper_arguments: sets HELPER_ARGUMENTS to the extra arguments (EXTRA, the caller's filters taken out) as
+# swiftpm-testing-helper takes them, or returns 1 when one of them has no spelling here. `swift test` checks its own
+# options and translates some for the helper, while the helper ignores an argument it does not know: given `swift
+# test`'s `--maximum-repetitions 20`, a bundle repeated its tests until one failed, without end (its spelling is
+# `--repetitions`, a prototype on Swift 6.4 showed). So a bundle gets only `--repeat-until` and `--skip` as they are
+# and `--maximum-repetitions` as `--repetitions` (each also in its `--option=value` form); any other extra argument
+# keeps `unit` one `swift test` call, which checks it.
+helper_arguments() {
+    local arguments=(${EXTRA[@]+"${EXTRA[@]}"}) index=0 option
+    HELPER_ARGUMENTS=()
+    while [[ $index -lt ${#arguments[@]} ]]; do
+        option="${arguments[$index]}"
+        case "$option" in
+            --repeat-until | --skip | --maximum-repetitions)
+                [[ $((index + 1)) -lt ${#arguments[@]} ]] || return 1
+                [[ "$option" == --maximum-repetitions ]] && option=--repetitions
+                HELPER_ARGUMENTS+=("$option" "${arguments[$((index + 1))]}")
+                index=$((index + 2)) ;;
+            --repeat-until=* | --skip=*)
+                HELPER_ARGUMENTS+=("$option"); index=$((index + 1)) ;;
+            --maximum-repetitions=*)
+                HELPER_ARGUMENTS+=(--repetitions "${option#--maximum-repetitions=}"); index=$((index + 1)) ;;
+            *) return 1 ;;
+        esac
+    done
+}
+
+# unit_bundles: sets UNIT_BUNDLES to the unit bundles in launch order: those of UNIT_LONG_BUNDLES first, in its
+# order, then the others by name. A unit bundle is a test target of Package.swift (scripts/affected.py --test-targets,
+# from its cached dump of the manifest) that is not one of NON_UNIT_BUNDLES, as `swift test` runs only the package's
+# current test products: a bundle that the build folder (BIN_PATH) still holds for a removed or renamed target, or
+# from a build of another branch, is left out and named, since it would run old tests against this tree and record
+# them under its tree in the history. Fails, saying why, when the manifest's test targets cannot be read or a unit
+# target has no bundle in the build folder (its tests would silently not run).
 unit_bundles() {
-    local path name all=() long
+    local path name listing targets=() all=() long stale=() missing=()
+    UNIT_BUNDLES=()
+    listing="$("$FABRIC_PYTHON" -I "$SCRIPT_DIR/affected.py" --repo "$REPO_ROOT" --test-targets)" \
+        || { echo "test.sh: cannot read the package's test targets (scripts/affected.py --test-targets)" >&2; return 1; }
+    while IFS= read -r name; do
+        [[ -n "$name" ]] && targets+=("$name")
+    done <<< "$listing"
+    [[ ${#targets[@]} -gt 0 ]] || { echo "test.sh: Package.swift names no test target" >&2; return 1; }
     for path in "$BIN_PATH"/*.xctest; do
         [[ -d "$path" ]] || continue
         name="${path##*/}"; name="${name%.xctest}"
-        case " ${NON_UNIT_BUNDLES[*]} " in *" $name "*) continue ;; esac
-        all+=("$name")
+        case " ${targets[*]} " in *" $name "*) ;; *) stale+=("$name") ;; esac
     done
+    [[ ${#stale[@]} -eq 0 ]] \
+        || echo "test.sh: NOTICE unit leaves out bundles of no test target of Package.swift: ${stale[*]}" >&2
+    for name in "${targets[@]}"; do
+        case " ${NON_UNIT_BUNDLES[*]} " in *" $name "*) continue ;; esac
+        if [[ -d "$BIN_PATH/$name.xctest" ]]; then all+=("$name"); else missing+=("$name"); fi
+    done
+    [[ ${#missing[@]} -eq 0 ]] \
+        || { echo "test.sh: unit test targets without a bundle in $BIN_PATH: ${missing[*]}" >&2; return 1; }
     for long in "${UNIT_LONG_BUNDLES[@]}"; do
-        case " ${all[*]-} " in *" $long "*) echo "$long" ;; esac
+        case " ${all[*]-} " in *" $long "*) UNIT_BUNDLES+=("$long") ;; esac
     done
     for name in ${all[@]+"${all[@]}"}; do
-        case " ${UNIT_LONG_BUNDLES[*]} " in *" $name "*) ;; *) echo "$name" ;; esac
+        case " ${UNIT_LONG_BUNDLES[*]} " in *" $name "*) ;; *) UNIT_BUNDLES+=("$name") ;; esac
     done
 }
 
@@ -495,11 +547,12 @@ testing_helper_setup() {
 # UNIT_BUNDLE_WIDTH at once: a FIFO holds one token per free place, a bundle starts once it took one and gives it back
 # when it ended, so the runner waits on the bundles themselves and never on a clock. Each bundle's call is
 # `run_call LABEL-<Bundle>` of the helper with the suite's selection (NARROWED, set by `swift_test`) and the extra
-# arguments, listed in a manifest of its own that joins STREAMS in launch order once all ended. Then merges the bundles' logs, in launch order, into <run>/swift-test-LABEL.log, prints it and names each
+# arguments in the helper's spelling (HELPER_ARGUMENTS, set by `unit_bundles_apply`), listed in a manifest of its own that joins STREAMS in launch order once all ended. Then merges the bundles' logs, in launch order, into <run>/swift-test-LABEL.log, prints it and names each
 # failed bundle; fails when a bundle failed or none was found.
 unit_bundles_run() {
     local label="$1" bundles=() bundle executable pids=() index status=0 failed=() slots="$RUN_TMP/unit-slots" place
-    while IFS= read -r bundle; do bundles+=("$bundle"); done < <(unit_bundles)
+    unit_bundles || return 1
+    bundles=(${UNIT_BUNDLES[@]+"${UNIT_BUNDLES[@]}"})
     [[ ${#bundles[@]} -gt 0 ]] || { echo "test.sh: $label: no unit test bundle in $BIN_PATH" >&2; return 1; }
     testing_helper_setup || return 1
     rm -f "$slots"
@@ -514,8 +567,8 @@ unit_bundles_run() {
         (
             STREAMS="$FABRIC_RUN_DIR/streams-$label-$bundle.tsv"
             run_call "$label-$bundle" "$WATCHDOG_SECONDS" bundle /usr/bin/env "${HELPER_ENVIRONMENT[@]}" "$TESTING_HELPER" \
-                --test-bundle-path "$executable" ${NARROWED[@]+"${NARROWED[@]}"} ${PASS_ARGS[@]+"${PASS_ARGS[@]}"} \
-                ${EXTRA[@]+"${EXTRA[@]}"} --event-stream-output-path "$FABRIC_RUN_DIR/events-$label-$bundle.jsonl" \
+                --test-bundle-path "$executable" ${NARROWED[@]+"${NARROWED[@]}"} \
+                ${HELPER_ARGUMENTS[@]+"${HELPER_ARGUMENTS[@]}"} --event-stream-output-path "$FABRIC_RUN_DIR/events-$label-$bundle.jsonl" \
                 --xunit-output "$FABRIC_RUN_DIR/xunit-$label-$bundle.xml" "$executable" --testing-library swift-testing 7>&-
             ended=$?
             echo "test.sh: $label: $bundle exited $ended" >&2

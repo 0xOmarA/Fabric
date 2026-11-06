@@ -57,6 +57,10 @@ files changed, and one run of the self-tests of a changed test-support module, n
 Per suite, `repeat` is the pattern of the repetition pass and `judged` that of the contention and serial passes (null
 when the suite holds self-tests only). --json-output also writes the JSON plan to a file while --format shell prints
 the `admit-*` lines scripts/test.sh reads.
+
+--test-targets prints only the package's test targets, one name per line, from the same (cached) dump: the unit
+bundles `scripts/test.sh unit` may launch, so a bundle left in the build folder by a removed or renamed target, or by a
+build of another branch, never runs against this tree.
 """
 
 import argparse
@@ -1064,6 +1068,17 @@ def print_admission(repo, args, base_commit, paths, graph):
     return 0
 
 
+def print_test_targets(repo, args):
+    """--test-targets: the package's test targets, one per line by name; 2 when the manifest cannot be evaluated."""
+    try:
+        graph = Graph(load_graph(repo, args.graph, args.cache or os.path.join(repo, '.build', 'affected')))
+    except (AffectedError, OSError, ValueError) as error:
+        sys.stderr.write('affected.py: %s\n' % error)
+        return 2
+    sys.stdout.write(''.join(name + '\n' for name in graph.tests()))
+    return 0
+
+
 def main(argv):
     """Parses the arguments, maps the paths and prints the result; 2 when the inputs cannot be read."""
     parser = argparse.ArgumentParser(description=__doc__.split('\n')[0])
@@ -1081,8 +1096,12 @@ def main(argv):
                         help='print the admission plan of the change instead (scripts/test.sh admit)')
     parser.add_argument('--self-tests', help='test-support self-tests (default: <repo>/scripts/support-self-tests.txt)')
     parser.add_argument('--json-output', help='with --admit, also write the JSON plan to this file')
+    parser.add_argument('--test-targets', action='store_true',
+                        help='print the package\'s test targets, one per line, and nothing else (scripts/test.sh unit)')
     args = parser.parse_args(argv)
     repo = os.path.abspath(args.repo)
+    if args.test_targets:
+        return print_test_targets(repo, args)
     try:
         if args.paths is not None:
             base_commit, paths = None, sorted(set(args.paths))

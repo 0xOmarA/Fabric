@@ -5468,9 +5468,13 @@ one fault-proxy profile.
    matched against a test's ID, which holds its suites' IDs; a suite selected
    by skips alone (`unit`) takes them as they are, and `report` narrows its
    report suites and hands its other extra arguments to `bench.sh` (CR-W13-153).
-   `unit` runs each unit test bundle (every `*.xctest` of the build but those of
+   `unit` runs each unit test bundle (the bundle of every test target of
+   Package.swift, read from `scripts/affected.py --test-targets`, but those of
    the targets another suite runs whole, and the opt-in platform checks) as its
-   own test process, launched as `swift test` launches it: SwiftPM's
+   own test process; a bundle the build folder still holds for a removed or
+   renamed target, or from another branch's build, is left out and named, and a
+   unit target without a bundle fails the run. Each is launched as `swift test`
+   launches it: SwiftPM's
    `swiftpm-testing-helper --test-bundle-path <bundle executable> <arguments>
    <bundle executable> --testing-library swift-testing`, with the platform's
    testing frameworks and the build's products on the loader's paths. At most
@@ -5478,8 +5482,14 @@ one fault-proxy profile.
    bundles first: parallel `swift test` calls would wait on the build folder's
    lock, and one call runs its bundles one after another, so `unit` took the sum
    of their times (698 s in the baseline, 84% of it in six bundles). Each
-   bundle's call gets the suite's one selection, its own log, stream and xUnit
-   report (label `unit-<Bundle>`) and its own watchdog (4c); the logs are merged
+   bundle's call gets the suite's one selection and the extra arguments in the
+   helper's spelling (`--repeat-until` and `--skip` as they are,
+   `--maximum-repetitions` as `--repetitions`: the helper ignores an argument
+   it does not know, so `--maximum-repetitions 20` repeated a bundle without
+   end; any other extra argument keeps `unit` one `swift test` call, which
+   checks it), its own log, stream and xUnit
+   report (label `unit-<Bundle>`, recorded in the history under the `unit`
+   variant) and its own watchdog (4c); the logs are merged
    into `swift-test-unit.log`. A bundle whose selection matched none of its
    tests exits 69 (Swift Testing's `EXIT_NO_TESTS_FOUND`, which `swift test`
    does not pass on) and passes when its stream started no test. `cost`,
@@ -5527,7 +5537,8 @@ one fault-proxy profile.
    `.tools/test-history/history.sqlite` (WAL, shared by every worktree), and
    unfinished tests and a cost run's slow tests apart as hang and slow items. A
    test this run recorded whose history on the tree holds both outcomes of one
-   case and suite variant (the label without `cost-`) prints `FLAKY`, fails the
+   case and suite variant (the label without `cost-`, a unit bundle's
+   `unit-<Bundle>` call as `unit`) prints `FLAKY`, fails the
    run, becomes a `flaky` work item and gets a verdict row attributed to
    `develop` (the tree is a develop commit's, or the merge base's tree shows the
    same test's flip) or to `branch`. A history that cannot be written (its

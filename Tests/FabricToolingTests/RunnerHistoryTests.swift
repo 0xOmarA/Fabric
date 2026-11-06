@@ -187,6 +187,24 @@ struct RunnerHistoryTests {
         #expect(cost.flaky.first?.evidence.map(\.variant) == ["unit"])
     }
 
+    /// A unit bundle's call of a per-bundle unit run (`unit-RecorderBetaTests`) runs the unit suite like one `unit`
+    /// call: a test that passed there and failed in a serial `cost` run on one tree is a flip of the `unit` variant.
+    @Test func flipBetweenAUnitBundleCallAndACostRunIsAVerdictOfTheUnitVariant() async throws {
+        // Arrange
+        let history = try ScratchHistory.make()
+        let passing = try EventStream.recorded("recorded-parallel").onlyBundle(of: "RecorderBetaTests")
+
+        // Act
+        try await history.judge([.init(label: "unit-RecorderBetaTests", status: 0, stream: passing)], on: .branch)
+        let cost = try await history.judge(
+            [.init(label: "cost-unit", status: 1, stream: passing.recordingFailure(of: Self.beta))], on: .branch, mode: .cost)
+
+        // Assert
+        #expect(cost.status == 1)
+        #expect(cost.flaky.map(\.testID) == [Self.beta])
+        #expect(cost.flaky.first?.evidence.map(\.variant) == ["unit"])
+    }
+
     /// A repeated run (`--repeat-until fail`, as admission runs) whose second iteration of a test failed records each
     /// iteration's outcome, so the one run is already a flip.
     @Test func failureInOneIterationOfARepeatedRunIsAVerdict() async throws {

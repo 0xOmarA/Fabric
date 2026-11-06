@@ -50,8 +50,8 @@ import Foundation
 ///
 /// The unit suite runs as one `swift test` call (`FABRIC_UNIT_BUNDLE_WIDTH` is 1), the shape every runner test but the
 /// unit bundle tests reads. Those set a width above 1 and `FAKE_SWIFT_BIN_PATH`, the folder `swift build --show-bin-path`
-/// prints (default `/nonexistent/bin`, which holds no bundle), with `*.xctest` folders in it: the runner then launches
-/// each unit bundle through the stand-in `swiftpm-testing-helper` (`FABRIC_TESTING_HELPER`), which records one line per
+/// prints (default `/nonexistent/bin`, which holds no bundle), with `*.xctest` folders in it and a Package.swift whose
+/// cached dump names the test targets (`UnitBundles`): the runner then launches each unit bundle through the stand-in `swiftpm-testing-helper` (`FABRIC_TESTING_HELPER`), which records one line per
 /// call in `helperLog` (`<bundle><TAB><arguments>`, one write each, as the bundles run at once), writes the event stream it is asked
 /// for (the file `FAKE_HELPER_EVENTS_<bundle>` names, otherwise a run without tests) and exits with
 /// `FAKE_HELPER_STATUS_<bundle>` (default 0). For a meeting of two bundles, the one whose `FAKE_HELPER_SIGNALS_<bundle>`
