@@ -20,12 +20,17 @@ import Testing
 /// server did and suggests people through DC 14.6's people search, a profile names the user by the profile lookup,
 /// Report queues `sync.roomAdmin` reports and answers once the server did, and the space explorer lists a space's
 /// children from `/hierarchy` (read back from the store and from the requests the wire saw).
+///
+/// Each form opens from its button inside a scene operation (`form(in:pressing:)`), as the click runs inside the app: a
+/// form's model counts its tasks in the activity of the task that built it, so a form opened from the test's own task
+/// would run its work untracked and the scene could rest before that work ran.
 @MainActor
 @Suite(.serialized, .scratchDirectory, .timeLimit(.minutes(2)))
 struct RoomFormsCompositionTests {
     /// Room Info's Invite People opens the invite form; inviting someone queues their invitation on the room's lane and
     /// reads "invited" once the server took it, and someone already joined is answered as a member at once. The kind
-    /// deletes its succeeded row, so the one request the server got is what shows the invitation was sent.
+    /// deletes its succeeded row, so the one request the server got is what shows the invitation was sent. The launch
+    /// rests before the invitation, so the invitation runs alone from a defined state.
     @Test func inviteFormQueuesTheInvitationAndKnowsMembers() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
@@ -34,8 +39,9 @@ struct RoomFormsCompositionTests {
         open.session.open(open.rooms[0], origin: .keyboard)
         open.window.perform(.roomInfo)
         await open.commandsSettled()
-        (open.window.inspector.shown as? RoomInfoController)?.invite(nil)
-        guard case .invite(let model) = open.window.form?.kind else {
+        let form = await Self.form(in: open) { ($0.inspector.shown as? RoomInfoController)?.invite(nil) }
+        let rested = await open.scene.rest()
+        guard case .invite(let model) = form else {
             Issue.record("the invite form is not shown")
             return
         }
@@ -48,6 +54,7 @@ struct RoomFormsCompositionTests {
         await open.close()
 
         // Assert
+        #expect(rested == .resting)
         guard case .finished(let results) = state else {
             Issue.record("the invitations did not finish")
             return
@@ -59,7 +66,8 @@ struct RoomFormsCompositionTests {
 
     /// Inviting someone who blocks invitations (`invite_permission.md`): the server answers 403 `M_INVITE_BLOCKED`, the
     /// member event read back shows no invitation, and the form ends with that person refused by the code, worded as
-    /// such, instead of "invited"; the refused invitation no longer holds the room's lane.
+    /// such, instead of "invited"; the refused invitation no longer holds the room's lane. The launch rests before the
+    /// invitation, so the invitation runs alone from a defined state.
     @Test func inviteBlockedIsReportedNotInvited() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
@@ -72,8 +80,9 @@ struct RoomFormsCompositionTests {
         open.session.open(open.rooms[0], origin: .keyboard)
         open.window.perform(.roomInfo)
         await open.commandsSettled()
-        (open.window.inspector.shown as? RoomInfoController)?.invite(nil)
-        guard case .invite(let model) = open.window.form?.kind else {
+        let form = await Self.form(in: open) { ($0.inspector.shown as? RoomInfoController)?.invite(nil) }
+        let rested = await open.scene.rest()
+        guard case .invite(let model) = form else {
             Issue.record("the invite form is not shown")
             return
         }
@@ -87,6 +96,7 @@ struct RoomFormsCompositionTests {
         await open.close()
 
         // Assert
+        #expect(rested == .resting)
         guard case .finished(let results) = state else {
             Issue.record("the invitation did not finish")
             return
@@ -147,8 +157,8 @@ struct RoomFormsCompositionTests {
         open.session.open(open.rooms[0], origin: .keyboard)
         open.window.perform(.roomInfo)
         await open.commandsSettled()
-        (open.window.inspector.shown as? RoomInfoController)?.report(nil)
-        guard case .report(let model) = open.window.form?.kind else {
+        let form = await Self.form(in: open) { ($0.inspector.shown as? RoomInfoController)?.report(nil) }
+        guard case .report(let model) = form else {
             Issue.record("the report form is not shown")
             return
         }
@@ -171,22 +181,18 @@ struct RoomFormsCompositionTests {
     static let deadlinesBeforeTheRetry = 10
 
     /// A report made while the server cannot be reached stays queued across a relaunch (a `userVisible` intent, DC 12.1):
-    /// the next launch sends it once the server answers, and its intent ends succeeded.
+    /// the next launch sends it once the server answers, and its intent ends succeeded. The first launch's report runs
+    /// as a scene operation, so the scene rests at its held request; the user then leaves the report's wait.
     @Test func aReportMadeOfflineIsSentAfterRelaunch() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         let transport = open.scene.transport
         let path = "/_matrix/client/v3/users/@alice:fabric.test/report"
         let reporter = open.session.surface.admin.reporter
-        let reported = TaskReturned()
-        let offline = Task {
-            let end = await reporter.report(.user(AppScene.alice), reason: "Spam")
-            reported.mark()
-            return end
-        }
-        await open.scene.settle { transport.count(.post, path) >= 1 || reported.reached }
+        let offline = open.scene.begin("test.offlineReport") { await reporter.report(.user(AppScene.alice), reason: "Spam") }
+        await open.scene.settle { transport.count(.post, path) >= 1 }
         offline.cancel()
-        let waited = await offline.value
+        let waited = await open.scene.result(of: offline)
         await open.close()
         open.composition.window?.close()
         transport.answer(.post, path, status: 200, body: "{}")
@@ -222,8 +228,8 @@ struct RoomFormsCompositionTests {
         open.session.open(open.rooms[0], origin: .keyboard)
         open.window.perform(.roomInfo)
         await open.commandsSettled()
-        (open.window.inspector.shown as? RoomInfoController)?.invite(nil)
-        guard case .invite(let model) = open.window.form?.kind else {
+        let form = await Self.form(in: open) { ($0.inspector.shown as? RoomInfoController)?.invite(nil) }
+        guard case .invite(let model) = form else {
             Issue.record("the invite form is not shown")
             return
         }
@@ -268,8 +274,8 @@ struct RoomFormsCompositionTests {
         open.scene.transport.answer(.post, "/_matrix/client/v3/users/@alice:fabric.test/report", status: 200, body: "{}")
         open.window.navigate(to: .user(open.account.key, AppScene.alice))
         await open.commandsSettled()
-        (open.window.inspector.shown as? UserProfileController)?.report(nil)
-        guard case .report(let model) = open.window.form?.kind else {
+        let form = await Self.form(in: open) { ($0.inspector.shown as? UserProfileController)?.report(nil) }
+        guard case .report(let model) = form else {
             Issue.record("the report form is not shown")
             return
         }
@@ -323,6 +329,16 @@ struct RoomFormsCompositionTests {
         #expect(commands.map(\.room) == [guestRoom])
         #expect(commands.map(\.eventType.rawValue) == ["m.room.guest_access"])
         #expect(commands.map(\.content) == [JSONObject(members: [JSONObject.Member(key: "guest_access", value: "forbidden")])])
+    }
+
+    /// The form `press` (a Room Info or profile button's action on the window) shows, the button pressed inside a scene
+    /// operation: a form's model counts its tasks in the activity of the task that built it (`ModelTasks`), so a form
+    /// built there does its work as tracked tasks of the scene, and a wait for that work rests only where it waits on the
+    /// test.
+    static func form(in open: OpenWindow, pressing press: @escaping @MainActor (MainWindowController) -> Void) async -> PresentedFormKind? {
+        let window = open.window
+        await open.scene.settled { press(window) }
+        return window.form?.kind
     }
 }
 

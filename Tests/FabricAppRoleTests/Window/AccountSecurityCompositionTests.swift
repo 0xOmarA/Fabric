@@ -424,38 +424,45 @@ extension SessionsListing {
     }
 }
 
-/// A sheet that waits until the test answers it, then cancels, parked meanwhile at the window's authentication-sheet
-/// wait (`stageWait`), which a scene counts as one only the test ends: the operation asking it holds its lane while the
-/// scene rests, so a scene wait for what comes next fails at rest instead of spinning on a task that never parks.
+/// A sheet that waits until the test answers it, then gives the answer the test chose for the user (a cancel unless the
+/// test says otherwise), parked meanwhile at the window's authentication-sheet wait (`stageWait`), which a scene counts
+/// as one only the test ends: the operation asking it holds its lane while the scene rests, so a scene wait for what
+/// comes next fails at rest instead of spinning on a task that never parks.
 final class ParkedSheet: UIAResponder {
     /// The external wait the window's sheet parks its operation at (`UIAStageModel`); `AppScene` counts it as one only
     /// the test ends.
     static let stageWait = "ui.uiaStage"
+    /// What the user answers once the test answered the sheet: `.cancel`, or a password typed only then (a late answer
+    /// the operation must not apply once its run was cancelled).
+    private let reply: UIAAnswer
     /// Where the sheet stands.
     private let turn = Mutex(SheetTurn.unasked)
 
-    /// A sheet not yet asked.
-    init() {}
+    /// A sheet not yet asked that answers `reply` once the test answered it.
+    init(answering reply: UIAAnswer = .cancel) {
+        self.reply = reply
+    }
 
     /// Whether the sheet was asked, read without awaiting, so a scene's wait reads it at rest.
     var wasAsked: Bool {
         turn.withLock { $0.asked }
     }
 
-    /// The user cancels the sheet: the operation waiting on it goes on, or the next ask ends at once.
+    /// The user answers the sheet with the sheet's reply: the operation waiting on it goes on, or the next ask ends at
+    /// once.
     func answer() {
         let waiting = turn.withLock { $0.answered() }
         _ = waiting?.resume(returning: ())
     }
 
-    /// Parks at `stageWait` until the test's answer, then cancels.
+    /// Parks at `stageWait` until the test's answer, then answers the sheet's reply.
     func respond(to request: UIAStageRequest) async -> UIAAnswer {
         await ExternalWait.wait(on: Self.stageWait) { (resumer: TrackedResumer<Void, Never>) in
             if self.turn.withLock({ $0.asked(by: resumer) }) {
                 _ = resumer.resume(returning: ())
             }
         }
-        return .cancel
+        return reply
     }
 }
 
@@ -502,18 +509,5 @@ private enum SheetTurn {
         case .answeredEarly, .answered:
             return nil
         }
-    }
-}
-
-/// Whether a task the test started has returned, read without awaiting it, so a wait for what the task does first also
-/// ends when the task returns without doing it.
-@MainActor
-final class TaskReturned {
-    /// Whether it returned.
-    private(set) var reached = false
-
-    /// Marks it returned.
-    func mark() {
-        reached = true
     }
 }

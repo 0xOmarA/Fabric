@@ -97,4 +97,10 @@ final class SceneOperation<Value: Sendable> {
 
     /// Not started yet.
     fileprivate init() {}
+
+    /// Cancels the operation's task, as the user leaving a wait the operation makes (a form closed while its request is
+    /// held): the operation answers as its cancellation makes it, and `AppScene.result(of:)` reads that answer.
+    func cancel() {
+        task?.cancel()
+    }
 }
