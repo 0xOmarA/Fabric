@@ -41,7 +41,7 @@ struct PresenceRuntimeTests {
             // Act
             let choice = try Command(SetPresenceCommand(presence: .unavailable), lane: .independent, origin: .ui)
             _ = try await owner.submitter.submit(choice)
-            let settled = try await scenario.presenceIntentSettled(IntentID(choice.id), owner)
+            let settled = try await scenario.presenceIntentSettled(IntentID(choice.id), choosing: .unavailable, owner)
             let answered = try await scenario.finishedPresencePuts(by: device)
             let puts = try await scenario.presencePuts(by: device)
             let server = try await scenario.presence(of: device)
@@ -99,22 +99,23 @@ extension RuntimeScenario {
         }
     }
 
-    /// Waits until the intent of the presence command `intent` settled (its row settled, or gone once its command was
-    /// imported) and `owner` has no live `sync.presence` intent left, read at the owner's commits; returns how it
-    /// settled.
-    func presenceIntentSettled(_ intent: IntentID, _ owner: AccountRuntime) async throws -> IntentSettlement {
+    /// Waits until the store holds `choice` as the user's chosen presence (the import of its command writes it with the
+    /// command's `sync.presence` intent) and `owner` has no live `sync.presence` intent left, read at the owner's commits;
+    /// returns how the command's intent `intent` settled (`.gone` once its row is deleted).
+    func presenceIntentSettled(_ intent: IntentID, choosing choice: OwnPresence, _ owner: AccountRuntime) async throws -> IntentSettlement {
         let readers = owner.readers
         let feed = owner.feed
         let settled = await PendingWaits.shared.awaiting("the presence intent settles") {
             await CommitWait.until(feed: feed) { () async -> Result<IntentSettlement, StoreFailure>? in
                 do throws(StoreFailure) {
                     return try await readers.read { snapshot throws(StoreFailure) -> IntentSettlement? in
-                        guard try snapshot.query(LiveIntentsOfKind.live, PublishPresenceKind.id.rawValue).isEmpty else {
+                        guard try PresenceOutbox.chosen(in: snapshot) == choice, try snapshot.query(LiveIntentsOfKind.live, PublishPresenceKind.id.rawValue).isEmpty
+                        else {
                             return nil
                         }
                         switch try IntentRecords.header(of: intent, in: snapshot) {
                         case .found(let header): return IntentSettlement(header.state)
-                        case .noRow: return try IntentRecords.wasImported(intent, in: snapshot) ? .gone : nil
+                        case .noRow: return .gone
                         }
                     }.value.map { .success($0) }
                 } catch {
