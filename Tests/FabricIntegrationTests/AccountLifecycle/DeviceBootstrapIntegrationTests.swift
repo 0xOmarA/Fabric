@@ -5,8 +5,11 @@ import FabricCrypto
 import FabricE2EE
 import FabricJSON
 import FabricStore
+import FabricTestDoubles
 import FabricTestHarness
 import FabricTestScratchTesting
+import FabricTestStore
+import FabricTestTime
 import FabricWork
 import Foundation
 import Testing
@@ -15,11 +18,13 @@ import Testing
 /// resumes at the next launch. L1: tuwunel stores the device keys and lists them in `/keys/query`.
 @Suite(.scratchDirectory)
 struct DeviceBootstrapIntegrationTests {
-    /// The first key upload of a new device meets a 500 and the process is killed before the retry; at the next
+    /// The first key upload of a new device meets a 500 and the process is killed before the retry: the failed attempt
+    /// is committed exactly once and the engine's one retry timer waits the kind's backoff for attempt 1. At the next
     /// launch the checklist, evaluated again, finds the same upload intent still driving `deviceKeysPublished`
-    /// (no second upload is queued), the new owner's engine sends the same bytes, tuwunel lists the device with
-    /// identical keys, and the next evaluation marks the item done.
-    @Test(.timeLimit(.minutes(2)))
+    /// (no second upload is queued), the new owner's engine sends the same bytes at once, with the clocks unmoved (a
+    /// retry delay lives only in the killed engine's memory, and a new engine's acquisition makes the intent due),
+    /// tuwunel lists the device with identical keys, and the next evaluation marks the item done.
+    @Test
     func firstKeysUpload500ThenKilledStillUploads() async throws {
         try await E2EEScenario.with { scenario in
             // Arrange
@@ -35,7 +40,8 @@ struct DeviceBootstrapIntegrationTests {
                 Issue.record("the checklist started no upload: \(atLogin[.deviceKeysPublished])")
                 return
             }
-            try await scenario.device.runUntilAttempted(upload)
+            let attempted = try await scenario.device.runUntilAttempted(upload, on: scenario.clocks)
+            let killedAt = scenario.clocks.continuous.now
 
             // Act
             let atRelaunch = try await scenario.device.store.write { txn throws(StoreFailure) in
@@ -50,6 +56,9 @@ struct DeviceBootstrapIntegrationTests {
             let bodies = scenario.sender.requests(.uploadKeys).map(\.body)
             let keys = try await scenario.device.keys()
             let listed = try await scenario.listedEd25519(of: scenario.alice)
+            #expect(attempted.attempts == 1)
+            #expect(attempted.retryDelays == [RetryPolicy.backoff(profile: UploadKeysKind.profile, attempt: .first, jitter: .none)])
+            #expect(scenario.clocks.continuous.now == killedAt)
             #expect(atRelaunch[.deviceKeysPublished] == .inProgress(upload))
             #expect(afterUpload[.deviceKeysPublished] == .done)
             #expect(bodies.count == 2)
@@ -106,19 +115,44 @@ extension E2EEScenario {
 
 /// Bootstrap helpers of the E2EE device.
 extension E2EEDevice {
-    /// Runs an engine until `intent` has failed one attempt, then stops it as a kill would.
-    func runUntilAttempted(_ intent: IntentID) async throws {
-        let engine = IntentEngine(writer: store.writer, readers: store.readers, feed: store.feed, kinds: kinds, conditions: AlwaysOnline(), time: .system, jitter: .none)
-        let task = Task { try await engine.run() }
-        defer { task.cancel() }
-        try await eventually("the upload failed once", timeout: .seconds(30)) {
-            let header = try await store.read { txn throws(StoreFailure) in try IntentRecords.header(of: intent, in: txn) }
-            guard case .found(let row) = header else {
-                return false
+    /// Runs an engine on the store's clocks (`clocks`, whose time source the store holds) as their tracked work until
+    /// `intent` has a failed attempt committed, waits until that work is idle (the retry timer parked), reads the
+    /// attempts and the delays of the engine's retry timers, then stops the engine as a kill would.
+    func runUntilAttempted(_ intent: IntentID, on clocks: TestTimeSource) async throws -> AttemptedIntent {
+        let engine = IntentEngine(
+            writer: store.writer, readers: store.readers, feed: store.feed, kinds: kinds, conditions: AlwaysOnline(), time: store.time,
+            jitter: .none)
+        let attempted: Result<AttemptedIntent, any Error>
+        do {
+            _ = try await engine.runUntilQuiescent()
+            let store = store
+            let attempts = try await PendingWaits.shared.awaiting("the upload failed once") {
+                () async throws(CommitWaitFailure<any Error>) -> Int64 in
+                try await CommitWait.until(feed: store.feed, idle: clocks.activity) { () async throws -> Int64? in
+                    let header = try await store.read { txn throws(StoreFailure) in try IntentRecords.header(of: intent, in: txn) }
+                    guard case .found(let row) = header, row.attempts >= 1 else {
+                        return nil
+                    }
+                    return row.attempts
+                }
             }
-            return row.attempts >= 1
+            _ = await PendingWaits.shared.awaiting("the engine's work goes idle after the failed attempt") { await clocks.activity.idle() }
+            let retries = clocks.sleepers.filter { $0.label == "work.intent.retryTimer" }.map { sleeper in
+                sleeper.deadline - clocks.clock(of: sleeper.clock).now.offset
+            }
+            attempted = .success(AttemptedIntent(attempts: attempts, retryDelays: retries))
+        } catch {
+            attempted = .failure(error)
         }
-        task.cancel()
-        _ = await task.result
+        await engine.stop()
+        return try attempted.get()
     }
+}
+
+/// What the killed engine left: the attempts its failed attempt committed and the delays its retry timers waited.
+struct AttemptedIntent: Sendable, Equatable {
+    /// `intents.attempts` once the failure was committed.
+    let attempts: Int64
+    /// How far each parked `work.intent.retryTimer` was from its deadline when the engine was stopped.
+    let retryDelays: [Duration]
 }

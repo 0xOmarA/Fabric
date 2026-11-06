@@ -17,11 +17,6 @@ Tests/FabricAppRoleTests/Window/SignInCompositionTests.swift:SignInCompositionTe
 Tests/FabricAppRoleTests/Window/SlashCommandsCompositionTests.swift:SlashCommandsCompositionTests  # U-APP-WINDOW: per-test time limit; the watchdog is the hang guard
 Tests/FabricAppRoleTests/Window/SupportContactsCompositionTests.swift:SupportContactsCompositionTests  # U-APP-WINDOW: per-test time limit; the watchdog is the hang guard
 Tests/FabricAppRoleTests/Window/ThreadListCompositionTests.swift:ThreadListCompositionTests  # U-APP-WINDOW: per-test time limit; the watchdog is the hang guard
-Tests/FabricIntegrationTests/AccountLifecycle/AccountDepartureIntegrationTests.swift:deactivationThroughUiaEntersTheLogoutJournal  # I-QUIRKS: per-test time limit; the watchdog is the hang guard
-Tests/FabricIntegrationTests/AccountLifecycle/AccountDepartureIntegrationTests.swift:signOutEverywhereRefusesEveryTokenAndEntersTheLogoutJournal  # I-QUIRKS: per-test time limit; the watchdog is the hang guard
-Tests/FabricIntegrationTests/AccountLifecycle/DeviceBootstrapIntegrationTests.swift:firstKeysUpload500ThenKilledStillUploads  # I-QUIRKS: per-test time limit; the watchdog is the hang guard
-Tests/FabricIntegrationTests/AccountLifecycle/LogoutJournalIntegrationTests.swift:killAtEachLogoutStepCompletesWipe  # I-QUIRKS: per-test time limit; the watchdog is the hang guard
-Tests/FabricIntegrationTests/AccountLifecycle/LogoutJournalIntegrationTests.swift:logoutWithoutNetworkWipesLocallyThenLogsOutServer  # I-QUIRKS: per-test time limit; the watchdog is the hang guard
 Tests/FabricIntegrationTests/E2EECore/ChannelRepairIntegrationTests.swift:deletedOlmSessionTriggersDummyAndReshare  # I-QUIRKS: per-test time limit; the watchdog is the hang guard
 Tests/FabricIntegrationTests/E2EECore/DeviceTrackingIntegrationTests.swift:failingRemoteUserQueriedBoundedTimesWhenIdle  # I-QUIRKS: per-test time limit; the watchdog is the hang guard
 Tests/FabricIntegrationTests/E2EECore/DeviceTrackingIntegrationTests.swift:ownNewDeviceIsQueriedWithoutAnyEncryptedRoom  # I-QUIRKS: per-test time limit; the watchdog is the hang guard

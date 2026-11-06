@@ -3,7 +3,10 @@ import FabricAccount
 import FabricCore
 import FabricNet
 import FabricStore
+import FabricTestDoubles
 import FabricTestHarness
+import FabricTestStore
+import FabricTestTime
 import FabricWork
 import Foundation
 import Testing
@@ -12,6 +15,10 @@ import Testing
 /// inserted by the store's writer, the engine drives it, and each time it parks for user-interactive
 /// authentication the sheet (`responder`) is asked and its answer amends the parked payload and reopens the intent,
 /// as `account.provideInteractiveAuth` does. A fresh engine runs for each operation and stops at its end.
+///
+/// The engine, the store's commit instants and the sender's coordinator run on the test's clocks (`time`), so the run
+/// is tracked work and a wait for the intent's next standing fails at once when that work went idle without it,
+/// instead of polling the store until a deadline.
 struct EngineOperationRunner: DepartureRunner {
     /// The account's store.
     let store: E2EEStore
@@ -19,14 +26,19 @@ struct EngineOperationRunner: DepartureRunner {
     let kinds: IntentKindRegistry
     /// The operations' context.
     let context: OperationContext
+    /// The clocks the engine and the store run on: those of the sender's coordinator.
+    let time: TestTimeSource
 
-    /// A runner over a fresh store for `account`, sending through `sender` as `user` of `homeserver`.
-    static func make(account: AccountKey, user: UserId, homeserver: HomeserverURL, sender: any RequestSender) async throws -> EngineOperationRunner {
-        let store = try await E2EEStore.create(account: account)
+    /// A runner over a fresh store for `account`, sending through `sender` as `user` of `homeserver`, on `time`, the
+    /// clocks of `sender`'s coordinator.
+    static func make(
+        account: AccountKey, user: UserId, homeserver: HomeserverURL, sender: any RequestSender, time: TestTimeSource
+    ) async throws -> EngineOperationRunner {
+        let store = try await E2EEStore.create(account: account, time: time.timeSource)
         let context = OperationContext(sender: sender, account: account, user: user, homeserver: homeserver, facts: UnrecordedServerFacts())
         var kinds = IntentKindRegistry()
         try AccountManagement.register(into: &kinds, context: context)
-        return EngineOperationRunner(store: store, kinds: kinds, context: context)
+        return EngineOperationRunner(store: store, kinds: kinds, context: context, time: time)
     }
 
     /// Inserts the operation's intent and follows it to its end.
@@ -34,17 +46,28 @@ struct EngineOperationRunner: DepartureRunner {
         await run(operation, ticket: OperationTicket.random(), responder: responder, progress: { _ in }).end
     }
 
-    /// Inserts the operation's intent under `ticket` and follows it to its end, with the receipt its answer left.
+    /// Inserts the intent of `operation` under `ticket` and follows it to its end, with the receipt its answer left. The
+    /// engine runs as tracked work of `time` (`IntentEngine.runUntilQuiescent()`) and is stopped at the end, as a kill
+    /// would stop it.
     func run<Operation: AccountOperation>(
         _ operation: Operation, ticket: OperationTicket, responder: any UIAResponder, progress: @escaping @Sendable (OperationProgress) -> Void
     ) async -> TicketedRun {
-        let engine = IntentEngine(writer: store.writer, readers: store.readers, feed: store.feed, kinds: kinds, conditions: AlwaysOnline(), time: .system, jitter: .none)
-        let task = Task { try await engine.run() }
-        defer { task.cancel() }
+        let engine = IntentEngine(
+            writer: store.writer, readers: store.readers, feed: store.feed, kinds: kinds, conditions: AlwaysOnline(), time: time.timeSource,
+            jitter: .none)
+        let followed: Result<OwnerOperationEnd, any Error>
         do {
-            let end = try await follow(try await insert(operation, ticket: ticket), as: Operation.self, responder: responder)
-            return TicketedRun(end: end, receipt: end == .ended(.succeeded) ? context.receipts.take(for: ticket.trace) : nil)
+            let id = try await insert(operation, ticket: ticket)
+            _ = try await engine.runUntilQuiescent()
+            followed = .success(try await follow(id, as: Operation.self, responder: responder))
         } catch {
+            followed = .failure(error)
+        }
+        await engine.stop()
+        switch followed {
+        case .success(let end):
+            return TicketedRun(end: end, receipt: end == .ended(.succeeded) ? context.receipts.take(for: ticket.trace) : nil)
+        case .failure(let error):
             Issue.record("the operation could not be followed: \(error)")
             return TicketedRun(end: .ended(.failed(.localFault)), receipt: nil)
         }
@@ -74,19 +97,26 @@ struct EngineOperationRunner: DepartureRunner {
         return ticket.id
     }
 
-    /// Follows intent `id` until it ends, answering each authentication it parks for.
+    /// Follows intent `id` until it ends, answering each authentication it parks for. Each standing is read now and
+    /// after every commit of the store (`CommitWait.until(feed:idle:_:)`), skipping the challenge already answered; the
+    /// wait fails once the engine's work is idle without a new standing (no sync engine runs here, so idle comes), and
+    /// it is listed in the runner's pending waits meanwhile.
     private func follow<Operation: AccountOperation>(_ id: IntentID, as operation: Operation.Type, responder: any UIAResponder) async throws
         -> OwnerOperationEnd
     {
         var answered: UIAChallenge?
         while true {
             let skipped = answered
-            let reading = try await eventuallyFinds("\(Operation.kindID) settles", timeout: .seconds(60)) { () async throws -> RunnerReading? in
-                let now = try await read(id, as: operation)
-                if case .waitingForUser(let challenge) = now, challenge == skipped {
-                    return nil
+            let runner = self
+            let reading = try await PendingWaits.shared.awaiting("\(Operation.kindID) settles") {
+                () async throws(CommitWaitFailure<any Error>) -> RunnerReading in
+                try await CommitWait.until(feed: runner.store.feed, idle: runner.time.activity) { () async throws -> RunnerReading? in
+                    let now = try await runner.read(id, as: operation)
+                    if case .waitingForUser(let challenge) = now, challenge == skipped {
+                        return nil
+                    }
+                    return now
                 }
-                return now
             }
             switch reading {
             case .ended(let end):

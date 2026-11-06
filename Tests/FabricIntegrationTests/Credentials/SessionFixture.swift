@@ -29,6 +29,9 @@ import Synchronization
 /// the Mac "sleep" for the owner without timing out requests, and the other way round. The custodian's custody deadlines
 /// run on clocks of their own that nothing moves, so a custody check never times out and never parks a sleeper on the
 /// owner's clocks, where a test counts the refresher's.
+///
+/// The coordinator reads its tokens through a forwarding source (`RejectionCountingCredentials`) that counts each token
+/// rejection it reports (`rejections`), so a test waits for the server's 401 to reach the coordinator as an event.
 final class SessionFixture: Sendable {
     /// The server.
     let server: ScenarioServer
@@ -66,6 +69,8 @@ final class SessionFixture: Sendable {
     let registry: AccountRegistry
     /// The credential store the coordinator reads tokens from.
     let credentials: CredentialStore
+    /// The token rejections the coordinator has reported to `credentials`: one per 401 that names the account's token.
+    let rejections: CountWaiters
     /// Network observations for the coordinator.
     private let network: NetworkFeed
     /// The current owner.
@@ -196,6 +201,12 @@ final class SessionFixture: Sendable {
         await network.apply(observation)
     }
 
+    /// Returns once the coordinator has reported at least `count` token rejections (`rejections`), a pending wait of the
+    /// test with no deadline.
+    func untilRejected(atLeast count: Int) async {
+        _ = await PendingWaits.shared.awaiting("the coordinator reports \(count) token rejection(s)") { await rejections.wait(atLeast: count) }
+    }
+
     /// Moves the coordinator's clocks forward by `duration` in steps of `step`, each returning once what its timers
     /// woke has settled (`ManualTimeSource.advance`), so a debounce that comes due advances the epoch before the next.
     func advanceCoordinator(by duration: Duration, step: Duration) async {
@@ -244,11 +255,13 @@ final class SessionFixture: Sendable {
         let homeserver = try HomeserverURL(validating: proxy.url.absoluteString)
         let registry = try await AccountRegistry.open(paths, writer: .app, profile: .host, signals: QuietSignals())
         let credentials = CredentialStore(registry: registry)
+        let rejections = CountWaiters()
         let clocks = TestTimeSource()
         let ownerClocks = TestTimeSource()
         let coordinator = RequestCoordinator(
             configuration: CoordinatorConfiguration(
-                accounts: SingleAccount(account: account, homeserver: homeserver), credentials: credentials,
+                accounts: SingleAccount(account: account, homeserver: homeserver),
+                credentials: RejectionCountingCredentials(base: credentials, rejections: rejections),
                 transport: RoutingTransport(routes: [server.serverURL: proxy.url]), time: clocks.timeSource, spill: .memoryOnly))
         let localpart = String(alice.userID.rawValue.dropFirst().prefix { $0 != ":" })
         let browser = await TestBrowser(username: localpart, password: alice.password)
@@ -282,7 +295,7 @@ final class SessionFixture: Sendable {
             homeserver: homeserver, metadata: metadata, browser: browser, flows: flows, session: session, account: account,
             store: store, modules: modules, custodian: custodian,
             readers: try ReaderPool(store: store, connections: ReaderCount(2), profile: .host, sealing: custodian.sealingKey(for: account)),
-            registry: registry, credentials: credentials, network: network)
+            registry: registry, credentials: credentials, rejections: rejections, network: network)
         try await fixture.changeOwner()
         return fixture
     }
@@ -341,7 +354,7 @@ final class SessionFixture: Sendable {
         server: ScenarioServer, proxy: FaultProxy, alice: TestAccount, clocks: TestTimeSource, ownerClocks: TestTimeSource,
         coordinator: RequestCoordinator, homeserver: HomeserverURL, metadata: AuthServerMetadata, browser: TestBrowser,
         flows: SignInFlows, session: SignedInSession, account: AccountKey, store: StoreLocation, modules: SchemaModuleSet,
-        custodian: KeyCustodian, readers: ReaderPool, registry: AccountRegistry, credentials: CredentialStore,
+        custodian: KeyCustodian, readers: ReaderPool, registry: AccountRegistry, credentials: CredentialStore, rejections: CountWaiters,
         network: NetworkFeed
     ) {
         self.server = server
@@ -362,6 +375,7 @@ final class SessionFixture: Sendable {
         self.readers = readers
         self.registry = registry
         self.credentials = credentials
+        self.rejections = rejections
         self.network = network
         current = Mutex(nil)
     }
@@ -380,6 +394,32 @@ enum SessionServerTime: Sendable, Equatable {
         case .asServed: .real
         case .virtual: .virtual
         }
+    }
+}
+
+/// The coordinator's credential source in a session fixture: forwards every call to the credential store and counts
+/// each token rejection before forwarding it, so a test waits for the rejection (`SessionFixture.rejections`) instead of
+/// polling the proxy log for the 401.
+struct RejectionCountingCredentials: CredentialSource {
+    /// The store every call goes to.
+    let base: CredentialStore
+    /// Where rejections are counted.
+    let rejections: CountWaiters
+
+    /// The store's credentials.
+    func current(for account: AccountKey) async -> CredentialRead {
+        await base.current(for: account)
+    }
+
+    /// Counts the rejection, then lets the store answer it.
+    func tokenRejected(_ rejection: TokenRejection) async -> CredentialRecovery {
+        rejections.increment()
+        return await base.tokenRejected(rejection)
+    }
+
+    /// The store's generation changes.
+    func generationChanges(_ account: AccountKey) -> TrackedStream<CredentialGeneration> {
+        base.generationChanges(account)
     }
 }
 
