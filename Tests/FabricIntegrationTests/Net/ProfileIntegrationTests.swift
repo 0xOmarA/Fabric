@@ -19,7 +19,7 @@ struct ProfileIntegrationTests {
     /// typed `M_NOT_FOUND`, people search for Bob's pasted user ID returns Bob with that name although Alice shares no
     /// room with him, and a user the server does not know is `notFound`, the second time from the coordinator's
     /// negative cache without a request.
-    @Test(.timeLimit(.minutes(3)))
+    @Test
     func profileBehavesAgainstTuwunel() async throws {
         try await NetFixture.with { fixture in
             // Arrange

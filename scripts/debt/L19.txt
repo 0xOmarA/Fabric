@@ -41,15 +41,8 @@ Tests/FabricIntegrationTests/Harness/HarnessSupportTests.swift:eventually-finds#
 Tests/FabricIntegrationTests/Harness/HarnessSupportTests.swift:within-deadline#1  # I-HARNESS: withinDeadline
 Tests/FabricIntegrationTests/Harness/HarnessSupportTests.swift:within-deadline#2  # I-HARNESS: withinDeadline
 Tests/FabricIntegrationTests/Harness/HarnessSupportTests.swift:within-deadline#3  # I-HARNESS: withinDeadline
-Tests/FabricIntegrationTests/Harness/TuwunelInstanceTests.swift:eventually#1  # I-HARNESS: eventually poll
-Tests/FabricIntegrationTests/Media/MediaFixture.swift:eventually-finds#1  # I-QUIRKS: eventuallyFinds poll
 Tests/FabricIntegrationTests/Notify/Alerts/ReplyAlertIntegrationTests.swift:eventually#1  # I-QUIRKS: eventually poll
 Tests/FabricIntegrationTests/Notify/Alerts/ReplyAlertIntegrationTests.swift:eventually-finds#1  # I-QUIRKS: eventuallyFinds poll
-Tests/FabricIntegrationTests/Notify/LedgerQuarantineIntegrationTests.swift:eventually#1  # I-QUIRKS: eventually poll
-Tests/FabricIntegrationTests/Notify/Support/LedgerHistoryReads.swift:eventually#1  # I-QUIRKS: eventually poll
-Tests/FabricIntegrationTests/Runtime/RecentEmojiRuntimeTests.swift:eventually#1  # I-QUIRKS: eventually poll
-Tests/FabricIntegrationTests/Runtime/RecentEmojiRuntimeTests.swift:eventually-finds#1  # I-QUIRKS: eventuallyFinds poll
-Tests/FabricIntegrationTests/Search/PeopleSearchIntegrationTests.swift:eventually#1  # I-QUIRKS: eventually poll
 Tests/FabricIntegrationTests/Send/DirectInviteTests.swift:eventually#1  # I-SEND-DOCS: eventually poll
 Tests/FabricIntegrationTests/Send/DirectInviteTests.swift:eventually#2  # I-SEND-DOCS: eventually poll
 Tests/FabricIntegrationTests/Send/EncryptedSendTests.swift:eventually#1  # I-SEND-DOCS: eventually poll
