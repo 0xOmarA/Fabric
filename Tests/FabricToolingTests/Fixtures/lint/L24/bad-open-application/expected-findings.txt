@@ -1,0 +1,2 @@
+L24 Tests/FabricSystemTests/AppRole/Support/AppOpener.swift:7: openApplication in open: launches an application from test code; run the subject in process (docs/TESTING.md 2 "Processes"), or allowlist the launch in scripts/allow/L24.txt with its tag and reason
+L24 Tests/FabricSystemTests/AppRole/Support/AppOpener.swift:12: openApplication in open: launches an application from test code; run the subject in process (docs/TESTING.md 2 "Processes"), or allowlist the launch in scripts/allow/L24.txt with its tag and reason

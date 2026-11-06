@@ -1,0 +1,1 @@
+L24 Tests/FabricIntegrationTests/Sync/CountTests.swift:12: .realLongPoll in countsSyncs: turns a proxy listener's virtual long poll off, so its counts depend on other tenants; keep virtualLongPoll (docs/TESTING.md 2 "Servers"), or allowlist the listener in scripts/allow/L24.txt
