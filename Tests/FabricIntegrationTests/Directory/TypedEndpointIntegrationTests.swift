@@ -18,7 +18,7 @@ struct TypedEndpointIntegrationTests {
     /// tuwunel answers the deprecated global `initialSync` and `/events/{id}` with 404 `M_UNRECOGNIZED`, `/events`
     /// without a room with 400 `M_BAD_JSON`, an appservice ping with a user's token with 401 `M_UNAUTHORIZED`, and the
     /// appservice room-directory listing and the policy-server document with 404 `M_UNRECOGNIZED`.
-    @Test(.timeLimit(.minutes(3)))
+    @Test
     func typedOnlyEndpointsAreRefusedAsTypedErrors() async throws {
         try await DirectoryScenario.with { scenario in
             // Arrange

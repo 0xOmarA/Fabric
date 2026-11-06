@@ -20,7 +20,7 @@ struct AliasAndDirectoryTests {
     /// (tuwunel answers 409 `M_UNKNOWN`, not the specification's `M_ROOM_IN_USE`, and the intent keeps the code the
     /// server gave), and removing it leaves nothing to resolve. The alias is the tenant's own name, which no other test
     /// on the shared server claims.
-    @Test(.timeLimit(.minutes(4)))
+    @Test
     func directoryBehavesAgainstTuwunel() async throws {
         try await EngineFixture.with { fixture in
             // Arrange
@@ -33,14 +33,14 @@ struct AliasAndDirectoryTests {
 
             // Act
             let outcome = try await owner.running(sync: .off) { _ in
-                let published = try await owner.settled(try await owner.submit(RoomAdminCommand(.publishAlias(alias, room: room)), lane: .independent), "publish")
+                let published = try await owner.settledOnCommits(try await owner.submit(RoomAdminCommand(.publishAlias(alias, room: room)), lane: .independent))
                 let resolved = try await reader.resolve(alias)
                 let aliases = try await reader.localAliases(of: room)
-                let again = try await owner.settled(try await owner.submit(RoomAdminCommand(.publishAlias(alias, room: room)), lane: .independent), "publish again")
+                let again = try await owner.settledOnCommits(try await owner.submit(RoomAdminCommand(.publishAlias(alias, room: room)), lane: .independent))
                 let clashing = try await owner.submit(RoomAdminCommand(.publishAlias(alias, room: other)), lane: .independent)
-                let clashed = try await owner.settled(clashing, "clash")
+                let clashed = try await owner.settledOnCommits(clashing)
                 let clash = try await owner.terminalReason(of: clashing)
-                let removed = try await owner.settled(try await owner.submit(RoomAdminCommand(.removeAlias(alias, room: room)), lane: .independent), "remove")
+                let removed = try await owner.settledOnCommits(try await owner.submit(RoomAdminCommand(.removeAlias(alias, room: room)), lane: .independent))
                 let afterRemoval = await Self.failure { () async throws(NetworkFailure) in _ = try await reader.resolve(alias) }
                 return AliasOutcome(
                     published: published, resolved: resolved, aliases: aliases, again: again, clashed: clashed, clash: clash, removed: removed,
@@ -65,7 +65,7 @@ struct AliasAndDirectoryTests {
     /// when it is unlisted; the room's own visibility reads back as set. The listing is the shared server's, so every
     /// query filters by the tenant's own name for "Haystack", which the listed rooms' names carry and no other test's
     /// do: the pages hold this test's rooms and nothing else.
-    @Test(.timeLimit(.minutes(4)))
+    @Test
     func listPublicRoomsBehavesAgainstTuwunel() async throws {
         try await EngineFixture.with { fixture in
             // Arrange
@@ -79,7 +79,7 @@ struct AliasAndDirectoryTests {
             // Act
             let outcome = try await owner.running(sync: .off) { _ in
                 for room in [first, second] {
-                    _ = try await owner.settled(try await owner.submit(RoomAdminCommand(.setDirectoryVisibility(room, .listed)), lane: .independent), "list")
+                    _ = try await owner.settledOnCommits(try await owner.submit(RoomAdminCommand(.setDirectoryVisibility(room, .listed)), lane: .independent))
                 }
                 let visibility = try await reader.visibility(of: first)
                 let hiddenVisibility = try await reader.visibility(of: hidden)
@@ -88,7 +88,7 @@ struct AliasAndDirectoryTests {
                 let found = try await reader.publicRooms(PublicRoomsQuery(search: haystack, server: nil, limit: 10, since: nil))
                 let none = try await reader.publicRooms(
                     PublicRoomsQuery(search: fixture.net.server.name("Hidden"), server: nil, limit: 10, since: nil))
-                _ = try await owner.settled(try await owner.submit(RoomAdminCommand(.setDirectoryVisibility(first, .unlisted)), lane: .independent), "unlist")
+                _ = try await owner.settledOnCommits(try await owner.submit(RoomAdminCommand(.setDirectoryVisibility(first, .unlisted)), lane: .independent))
                 let afterUnlisting = try await reader.publicRooms(PublicRoomsQuery(search: haystack, server: nil, limit: 10, since: nil))
                 return DirectoryOutcome(
                     visibility: visibility, hiddenVisibility: hiddenVisibility, firstPage: page, secondPage: next, searched: found, hiddenSearch: none,

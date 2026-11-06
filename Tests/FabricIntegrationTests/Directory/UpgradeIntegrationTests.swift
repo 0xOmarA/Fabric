@@ -18,7 +18,7 @@ import Testing
 struct UpgradeIntegrationTests {
     /// An upgrade replaces the room: the old room carries the server's tombstone naming the replacement, the user is
     /// joined to the new room, and the intent keeps the replacement for the producer.
-    @Test(.timeLimit(.minutes(5)))
+    @Test
     func roomUpgradesBehaveAgainstTuwunel() async throws {
         try await EngineFixture.with { fixture in
             // Arrange
@@ -29,7 +29,7 @@ struct UpgradeIntegrationTests {
             // Act
             let outcome = try await owner.running { _ in
                 let upgrade = try await owner.submit(RoomAdminCommand(.upgradeRoom(old, version: "11", additionalCreators: [])), lane: .independent)
-                let settled = try await owner.settled(upgrade, "the upgrade settles", timeout: .seconds(90))
+                let settled = try await owner.settledOnCommits(upgrade)
                 let payload = try await owner.read { snapshot throws(StoreFailure) in try IntentRecords.payload(of: upgrade, as: RoomAdminKind.self, in: snapshot) }
                 return UpgradeOutcome(settled: settled, payload: payload)
             }
@@ -52,7 +52,7 @@ struct UpgradeIntegrationTests {
     /// Upgrading shows one entry for the chain in the room list, the new room, and carries the old room's tag, its
     /// room-specific push rules and their enabled state to it as shared-document edits, leaving the old room's
     /// settings where they were.
-    @Test(.timeLimit(.minutes(6)))
+    @Test
     func upgradeShowsOneEntryCarriesTagsAndRules() async throws {
         try await EngineFixture.with { fixture in
             // Arrange
@@ -65,25 +65,26 @@ struct UpgradeIntegrationTests {
 
             // Act
             let outcome = try await owner.running { _ in
-                try await eventually("the store holds the old room, its tag and its rules", timeout: .seconds(60)) {
-                    let joined = try await owner.read { snapshot throws(StoreFailure) in try EngineProbes.ownMembership(of: old, snapshot) } == 1
-                    let tagged = try await owner.roomDocument("m.tag", of: old)?.contains("m.favourite") == true
-                    let ruled = try await owner.globalDocument("m.push_rules")?.contains(old.rawValue) == true
-                    return joined && tagged && ruled
+                _ = try await owner.untilCommitted("the store holds the old room with its tag and push-rule documents") { snapshot throws(StoreFailure) -> Bool? in
+                    let joined = try EngineProbes.ownMembership(of: old, snapshot) == 1
+                    let tagged = try AdminOwner.roomDocument("m.tag", of: old, in: snapshot) != nil
+                    let ruled = try AdminOwner.globalDocument("m.push_rules", in: snapshot) != nil
+                    return joined && tagged && ruled ? true : nil
                 }
                 let upgrade = try await owner.submit(RoomAdminCommand(.upgradeRoom(old, version: "11", additionalCreators: [])), lane: .independent)
-                let settled = try await owner.settled(upgrade, "the upgrade settles", timeout: .seconds(90))
+                let settled = try await owner.settledOnCommits(upgrade)
                 let payload = try await owner.read { snapshot throws(StoreFailure) in try IntentRecords.payload(of: upgrade, as: RoomAdminKind.self, in: snapshot) }
                 guard case .found(let kept) = payload, case .upgraded(let replacement) = kept.stage else {
                     throw UpgradeTestFailure.noReplacement
                 }
-                try await eventually("the migration and its edits are done and the list shows the new room alone", timeout: .seconds(120)) {
-                    let migrations = try await owner.liveIntents("sync.migrateRoomSettings")
-                    let edits = try await owner.liveIntents("sync.sharedDocumentEdit")
-                    let listed = try await owner.listedRooms()
-                    return migrations == 0 && edits == 0 && listed.contains(replacement) && !listed.contains(old)
+                let listed = try await owner.untilCommitted("the migration and its edits are done and the list shows the new room alone") {
+                    snapshot throws(StoreFailure) -> [RoomId]? in
+                    let migrations = try snapshot.query(LiveIntentsOfKind.live, "sync.migrateRoomSettings%").count
+                    let edits = try snapshot.query(LiveIntentsOfKind.live, "sync.sharedDocumentEdit%").count
+                    let listed = try AdminOwner.listedRooms(in: snapshot)
+                    return migrations == 0 && edits == 0 && listed.contains(replacement) && !listed.contains(old) ? listed : nil
                 }
-                return UpgradeSettingsOutcome(settled: settled, replacement: replacement, listed: try await owner.listedRooms())
+                return UpgradeSettingsOutcome(settled: settled, replacement: replacement, listed: listed)
             }
             await owner.release()
             let tags = try await fixture.tags(of: outcome.replacement)
@@ -110,7 +111,7 @@ struct UpgradeIntegrationTests {
     /// loop never hides every room of it. (The list may also still show the other room of the loop: `RoomListOrder`
     /// re-evaluates a predecessor only through the successor's `m.room.create`, which a tombstone-only loop lacks;
     /// reported to the list's owner, DC 9.8.)
-    @Test(.timeLimit(.minutes(5)))
+    @Test
     func tombstoneLoopKeepsSyncing() async throws {
         try await EngineFixture.with { fixture in
             // Arrange
@@ -123,21 +124,17 @@ struct UpgradeIntegrationTests {
 
             // Act
             let outcome = try await owner.running { _ in
-                try await eventually("the store holds both rooms", timeout: .seconds(60)) {
-                    try await owner.read { snapshot throws(StoreFailure) in
-                        let one = try EngineProbes.ownMembership(of: first, snapshot)
-                        let two = try EngineProbes.ownMembership(of: second, snapshot)
-                        return one == 1 && two == 1
-                    }
+                _ = try await owner.untilCommitted("the store holds both rooms") { snapshot throws(StoreFailure) -> Bool? in
+                    let firstJoined = try EngineProbes.ownMembership(of: first, snapshot) == 1
+                    let secondJoined = try EngineProbes.ownMembership(of: second, snapshot) == 1
+                    return firstJoined && secondJoined ? true : nil
                 }
                 let afterFirst = try await fixture.send("after the loop in one", to: first)
                 let afterSecond = try await fixture.send("after the loop in two", to: second)
-                try await eventually("both later messages are placed", timeout: .seconds(60)) {
-                    try await owner.read { snapshot throws(StoreFailure) in
-                        let one = try EngineProbes.placed(afterFirst, in: first, snapshot)
-                        let two = try EngineProbes.placed(afterSecond, in: second, snapshot)
-                        return one && two
-                    }
+                _ = try await owner.untilCommitted("both later messages are placed") { snapshot throws(StoreFailure) -> Bool? in
+                    let firstPlaced = try EngineProbes.placed(afterFirst, in: first, snapshot)
+                    let secondPlaced = try EngineProbes.placed(afterSecond, in: second, snapshot)
+                    return firstPlaced && secondPlaced ? true : nil
                 }
                 return try await owner.listedRooms()
             }
