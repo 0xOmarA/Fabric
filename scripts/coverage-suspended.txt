@@ -23,7 +23,7 @@
 #   everyFixtureMigratesAndReadsBack in `unit`. The tests whose names held `Budget` but asserted no time were
 #   renamed and run in `unit` (CR-W13-16).
 # - X-DEBTS requires this file to hold no line except comments.
-FabricSystemTests.HandoverBudgetTests/yieldCancelsRequestWithoutBytesAndFinishesFlowingResponse (deleteNow) | apps launched against a black-holed long poll and a first-byte-delayed request both own; a 5 MB response flowing to the yielding agent is delivered in full once (one entry of at least 4 MB, status 200) | Sources/FabricRuntime/Ownership/, Sources/FabricSync/Engine/, Sources/FabricNet/ | pending S-HANDOVER, P-LATENCY-UI
+FabricSystemTests.HandoverBudgetTests/yieldCancelsRequestWithoutBytesAndFinishesFlowingResponse (deleteNow) | apps launched against a black-holed long poll and a first-byte-delayed request both own | Sources/FabricRuntime/Ownership/, Sources/FabricSync/Engine/, Sources/FabricNet/ | pending S-HANDOVER
 FabricSystemTests.LargeCatchUpBudgetTests (deleteNow) | an app launched during the 40,000-member join owns and holds at least 40,000 joined members | Sources/FabricRuntime/Ownership/ | pending S-HANDOVER
 FabricSystemTests.AgentSoakBudgetTests (deleteNow) | the 10,000-event soak completes every planned handover round | Sources/FabricAgentRole/, Sources/FabricRuntime/Ownership/ | pending S-IDLE-RESIDUE
 FabricSystemTests.AgentSoakGuiReportTests/bundledAgentFootprintAndIdleCpuOverAMillionEventsReport | opt-in gui only, never gated: every handover round is sampled; no owner component outlives its lease; the idle window makes no request but long polls, within the held and early poll bounds | Sources/FabricAgentRole/, Sources/FabricRuntime/Ownership/ | pending S-IDLE-RESIDUE
