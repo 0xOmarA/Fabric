@@ -364,8 +364,12 @@ struct MemoryHomeserverTests {
     /// A paced answer of 10,000 bytes at 4,096 per second, its head after 90 s of the server clock, reaches a caller
     /// that takes progress as the head at 90 s, chunks of 4,096, 4,096 and 1,808 bytes at 91, 92 and 93 s, then the
     /// answer, and is recorded as completed; the next answer of the same pattern is whole at once (`times: 1`); a
-    /// paced answer withdrawn after its first chunk ends `cancelled` and is recorded as cut after 4,096 bytes.
-    @Test func pacedBodyFlowsAChunkPerServerSecondAfterItsFirstByteAndAWithdrawalCutsIt() async throws {
+    /// paced answer withdrawn after its first chunk ends `cancelled` and is recorded as cut after 4,096 bytes. Each paced
+    /// arrival settles before the clock moves: `ManualTimeSource.advance` looks for due sleepers before it moves the
+    /// clocks, so a pacer that parked during the move was never woken and the cut came before its first chunk. This
+    /// replaces `pacedBodyFlowsAChunkPerServerSecondAfterItsFirstByteAndAWithdrawalCutsIt`, which advanced before the
+    /// cut's arrival settled and was deleted under TESTING.md rule 1 (scripts/test-verdicts.txt).
+    @Test func pacedAnswerFlowsAChunkPerServerSecondFromItsHeadAndAWithdrawalAfterItsFirstChunkCutsIt() async throws {
         // Arrange
         let time = ManualTimeSource()
         let server = MemoryHomeserver(time: time)
@@ -390,6 +394,7 @@ struct MemoryHomeserverTests {
         server.receive(
             ServerRequest(.get, "/_matrix/client/v3/cut"), ticket: cutTicket, progress: { parts.record("cut \($0)") },
             reply: { parts.record("cut " + Self.reply($0, at: time)) })
+        await time.settle()
         await time.advance(by: .seconds(1))
         server.withdraw(cutTicket)
         await time.settle()
