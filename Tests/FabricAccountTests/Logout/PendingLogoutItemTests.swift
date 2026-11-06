@@ -36,6 +36,35 @@ struct PendingLogoutItemTests {
         #expect(!FileManager.default.fileExists(atPath: wipe.tombstone(of: fixture.account).path(percentEncoded: false)))
         #expect(!FileManager.default.fileExists(atPath: caches.deletingLastPathComponent().path(percentEncoded: false)))
     }
+
+    /// A wipe killed after the account's cache directory left its place for its tombstone, and before the tombstone's
+    /// deletion, is finished by the repeat: the tombstone goes, and a cache directory the owner made again before the
+    /// wipe started is moved away and deleted the same way, so neither the directory nor a tombstone stays behind.
+    @Test func theRepeatOfAWipeKilledAfterTheCacheDirectoryLeftItsPlaceDeletesItsTombstone() async throws {
+        // Arrange
+        let fixture = try await CustodyFixture.make()
+        let wipe = LocalWipe(paths: fixture.paths)
+        let consent = DestructiveConsent(confirming: .account(fixture.account))
+        let cacheDirectory = fixture.paths.account(fixture.account).cacheDirectory
+        let cacheTombstone = fixture.paths.cacheTombstone(of: fixture.account)
+        try FileManager.default.createDirectory(at: cacheTombstone.appending(path: "media"), withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: cacheDirectory.appending(path: "media"), withIntermediateDirectories: true)
+        try wipe.retireDirectory(of: fixture.account, consent: consent)
+        let presentFirst = FileManager.default.fileExists(atPath: cacheDirectory.path(percentEncoded: false))
+
+        // Act
+        try wipe.removeRemains(of: fixture.account, consent: consent)
+        let afterFirst = [cacheDirectory, cacheTombstone].map { FileManager.default.fileExists(atPath: $0.path(percentEncoded: false)) }
+        try FileManager.default.createDirectory(at: cacheTombstone, withIntermediateDirectories: false)
+        try wipe.removeRemains(of: fixture.account, consent: consent)
+        let afterRepeat = [cacheDirectory, cacheTombstone].map { FileManager.default.fileExists(atPath: $0.path(percentEncoded: false)) }
+
+        // Assert
+        #expect(presentFirst)
+        #expect(afterFirst == [false, false])
+        #expect(afterRepeat == [false, false])
+        #expect(cacheTombstone.deletingLastPathComponent() == cacheDirectory.deletingLastPathComponent())
+    }
 }
 
 /// The pending-logout item's layout and refusals (EI 1.6, 1.11) through the custodian's maintainer, over a
