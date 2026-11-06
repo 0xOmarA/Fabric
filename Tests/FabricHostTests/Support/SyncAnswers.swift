@@ -3,41 +3,40 @@ import FabricTestServer
 import Synchronization
 import Testing
 
-/// The `/sync` requests of a world's runtimes, answered one at a time by ordinal: each answer waits for the request
-/// after the ones already answered, requires that it arrived and that the answer reached exactly that request, so a
-/// test never answers an older parked `/sync`, a request of an earlier runtime, or nothing at all.
+/// The `/sync` stream of a world's runtimes, answered one request at a time: each answer goes to the stream's next
+/// request that waits for one, found by arrival order, and is required to land on exactly that exchange, so a test never
+/// answers an older parked `/sync`, a request of an earlier runtime, a bootstrap chunk, or nothing at all.
+///
+/// Two kinds of request share the `/sync` path (DC 6.3, 6.5): the stream's own, and the bootstrap chunks the runtime
+/// sends beside it after an initial sync with rooms (no `since`, an inline filter naming the chunk's rooms). They run
+/// concurrently, so their arrival order is not fixed: an ordinal over every `/sync`, or "the oldest parked `/sync`",
+/// would sometimes pick a chunk. The answers skip chunks, which stay parked, and name the exchange they answer.
 final class SyncAnswers: Sendable {
     /// The world's homeserver.
     private let server: MemoryHomeserver
-    /// How many `/sync` requests the server had received when the world last answered one: the next answer waits for
-    /// the one after.
-    private let answered = Mutex(0)
+    /// How many `/sync` requests of any kind the answers have looked at: the next answer looks from the one after.
+    private let seen = Mutex(0)
 
-    /// Answers for `server`, none answered yet.
+    /// Answers for `server`, none looked at yet.
     init(server: MemoryHomeserver) {
         self.server = server
     }
 
-    /// Waits for the `/sync` after the ones answered, answers it with `body` and requires that the answer reached it.
+    /// Answers the stream's next `/sync` that waits for an answer with `body`: the first parked stream request after
+    /// the ones already looked at, so a catch-up the server's long-poll rule answered on arrival (`timeout=0`, or a long
+    /// poll whose timeout the server clock passed) is passed over.
     func answerNext(with body: JSONValue) async throws {
-        try await answer(ordinal: answered.withLock { $0 } + 1, with: body)
+        try await answerFirstParked(from: seen.withLock { $0 } + 1, with: body)
     }
 
-    /// The ordinal of the next `/sync` the server receives, read before a new runtime starts, so the answer goes to that
-    /// runtime's own first request and never to one its predecessor made.
+    /// The position the server's next `/sync` will have, read before a new runtime starts, so the answer goes to that
+    /// runtime's own first waiting request and never to one its predecessor made.
     func nextOrdinal() -> Int {
         server.count(matching: .sync) + 1
     }
 
-    /// Answers the first `/sync` after the ones answered that the server left parked, as `answerFirstParked(from:with:)`
-    /// does: the server answers a long poll itself once its clock passes the poll's timeout.
-    func answerNextParked(with body: JSONValue) async throws {
-        try await answerFirstParked(from: answered.withLock { $0 } + 1, with: body)
-    }
-
-    /// Answers the first `/sync` from number `ordinal` on that the server left parked with `body`, requiring that the
-    /// answer reached it: a new runtime's first request catches up with `timeout=0`, which the server's long-poll rule
-    /// answers on arrival, so the request it answers is that runtime's first parked one, never its predecessor's.
+    /// Answers the first parked stream `/sync` from position `ordinal` on with `body`, waiting for each arrival in turn
+    /// (event-driven, `awaitRequest`), and requires that the answer landed on that exchange.
     func answerFirstParked(from ordinal: Int, with body: JSONValue) async throws {
         var next = ordinal
         while true {
@@ -46,26 +45,33 @@ final class SyncAnswers: Sendable {
                 Issue.record("/sync number \(next) never arrived: \(wait)")
                 throw SyncAnswerFailure.notArrived
             }
-            if case .parked = arrived.disposition {
-                let landed = try #require(server.answer(.sync, with: .ok(body)))
-                try #require(landed.id == arrived.id)
-                answered.withLock { $0 = next }
+            seen.withLock { $0 = next }
+            if case .parked = arrived.disposition, !Self.isBootstrapChunk(arrived.request) {
+                try answer(arrived, with: body)
                 return
             }
             next += 1
         }
     }
 
-    /// Waits for `/sync` number `ordinal`, answers it with `body` and requires that the answered exchange is that one.
-    func answer(ordinal: Int, with body: JSONValue) async throws {
-        let wait = await server.awaitRequest(.sync, count: ordinal)
-        guard case .arrived(let awaited) = wait else {
-            Issue.record("/sync number \(ordinal) never arrived: \(wait)")
-            throw SyncAnswerFailure.notArrived
+    /// Answers the parked exchange `exchange` with `body` and requires that it now reads answered by that answer.
+    private func answer(_ exchange: ServerExchange, with body: JSONValue) throws {
+        server.update { context in
+            context.answer(exchange.id, with: .response(.ok(body)))
         }
-        let landed = try #require(server.answer(.sync, with: .ok(body)))
-        try #require(landed.id == awaited.id)
-        answered.withLock { $0 = ordinal }
+        let landed = server.exchanges.first { $0.id == exchange.id }
+        try #require(landed?.disposition == .answered(status: 200, by: .stimulus), "the answer did not land on /sync \(exchange.id)")
+    }
+
+    /// Whether `request` is a bootstrap chunk's `/sync` (DC 6.5): an inline filter whose `room.rooms` names the chunk's
+    /// rooms, which the stream's own requests never carry.
+    static func isBootstrapChunk(_ request: ServerRequest) -> Bool {
+        guard let text = request.queryValue("filter"), text.hasPrefix("{"), let filter = try? JSONDocument.parse(Array(text.utf8)).root.value(),
+            case .array = filter[member: "room"][member: "rooms"]
+        else {
+            return false
+        }
+        return true
     }
 }
 

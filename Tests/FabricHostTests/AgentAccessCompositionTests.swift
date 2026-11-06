@@ -322,7 +322,7 @@ struct AgentAccessCompositionTests {
         let day: Int64 = 86_400_000
         await world.host.server.time.advance(by: .milliseconds(day))
         try await world.settle()
-        try await world.syncs.answerNextParked(with: ["next_batch": "s2"])
+        try await world.syncs.answerNext(with: ["next_batch": "s2"])
         try await world.settle()
         let bob = try await world.provision("@bob:fabric.test", device: "BOBDEV")
         try await world.settle()
