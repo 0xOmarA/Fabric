@@ -97,27 +97,28 @@ struct CredentialRefreshIntegrationTests {
         }
     }
 
-    /// A yield while the refresh answer is delayed waits 5 s, abandons it with `inFlight` committed, and the next
-    /// owner replays the same refresh token first, inside the grace window, on the same device (R1-P12).
+    /// A yield while the refresh answer is held at the listener (tuwunel already rotated the pair) waits 5 s on the
+    /// owner's clock, abandons it with `inFlight` committed, and the next owner replays the same refresh token first,
+    /// inside the grace window, on the same device (R1-P12).
     @Test func yieldDuringRefreshReplaysWithinGrace() async throws {
         try await SessionFixture.with(tokens: .shortLived(access: .seconds(3_600), refresh: .seconds(3_600), grace: .seconds(86_400), expiredRefresh: .softLogout)) {
             fixture in
             // Arrange
             let before = try await fixture.proxy.counters().requests["POST /_tuwunel/oidc/token"] ?? 0
-            _ = try await fixture.proxy.addRule(.exactPath("/_tuwunel/oidc/token", method: .post), .delay(.seconds(10), at: .firstByte), times: 1)
+            _ = try await fixture.proxy.addRule(.exactPath("/_tuwunel/oidc/token", method: .post), .hold(name: "refresh", until: .release), times: 1)
             let refresher = try fixture.owner.refresher
 
             // Act
-            let finish = await withTaskGroup(of: InFlightFinish?.self) { group -> InFlightFinish? in
+            let finish = try await withThrowingTaskGroup(of: InFlightFinish?.self) { group -> InFlightFinish? in
                 group.addTask {
                     _ = await refresher.refresh(after: .initial)
                     return nil
                 }
-                _ = try? await eventually("the proxy delays the refresh answer") { try await fixture.proxy.pending().inFlight == 1 }
+                try await fixture.proxy.awaitPending(.holdsNamed("refresh"), .exactly(1))
                 group.addTask { await refresher.finishInFlight(within: .seconds(5)) }
                 await fixture.ownerClocks.continuous.sleepers(atLeast: 1)
                 await fixture.ownerClocks.advance(by: .seconds(5))
-                return await group.reduce(into: [InFlightFinish]()) { found, next in next.map { found.append($0) } }.first
+                return try await group.reduce(into: [InFlightFinish]()) { found, next in next.map { found.append($0) } }.first
             }
             let afterYield = try await fixture.row()
             let next = try await fixture.changeOwner()
@@ -135,7 +136,9 @@ struct CredentialRefreshIntegrationTests {
     }
 
     /// After a wake whose path flaps, the refresh of an expired token waits until the path has been satisfied
-    /// for 5 s on the coordinator's clock, then goes out once, and the rejected request completes (R1-B11).
+    /// for 5 s on the coordinator's clock, then goes out once, and the rejected request completes (R1-B11). Once the
+    /// rejection reached the coordinator, the test waits for the refresh's next step on the coordinator's clock: its
+    /// wait at the stable-path gate, or the deadline watch of its exchange had it gone out at once.
     @Test func wakeWithExpiredTokenWaitsForStablePath() async throws {
         try await SessionFixture.with(tokens: .shortLived(access: .seconds(3_600), refresh: .seconds(3_600), grace: .seconds(86_400), expiredRefresh: .softLogout)) {
             fixture in
@@ -149,25 +152,21 @@ struct CredentialRefreshIntegrationTests {
             await fixture.observe(.pathSatisfied(PrimaryInterface(name: "en0")))
 
             // Act
-            let observed = try await withThrowingTaskGroup(of: WakeRun?.self) { group -> WakeRun? in
-                group.addTask {
-                    let owner = await fixture.whoami()
-                    return WakeRun(owner: owner, refreshesBeforeHold: 0)
-                }
-                try await eventually("the expired token is rejected") {
-                    try await fixture.proxy.log(since: mark).contains { $0.status == 401 }
-                }
+            let observed = try await withThrowingTaskGroup(of: Result<GetTokenOwnerResponse, NetworkFailure>?.self) { group -> WakeRun in
+                group.addTask { await fixture.whoami() }
+                await fixture.untilRejected(atLeast: 1)
+                let step = await Self.refreshStep(on: fixture.clocks)
                 await fixture.advanceCoordinator(by: .milliseconds(4_800), step: .milliseconds(200))
                 let before = try await fixture.refreshes(since: mark).count
                 await fixture.advanceCoordinator(by: .milliseconds(400), step: .milliseconds(200))
-                let run = try await group.next() ?? nil
-                return run.map { WakeRun(owner: $0.owner, refreshesBeforeHold: before) }
+                return WakeRun(step: step, refreshesBeforeHold: before, owner: try await group.next() ?? nil)
             }
             let refreshes = try await fixture.refreshes(since: mark)
 
             // Assert
-            #expect(observed?.refreshesBeforeHold == 0)
-            #expect(try observed?.owner.get().deviceId == fixture.session.deviceId)
+            #expect(observed.step == .heldForStablePath)
+            #expect(observed.refreshesBeforeHold == 0)
+            #expect(try observed.owner?.get().deviceId == fixture.session.deviceId)
             #expect(refreshes.map(\.status) == [200])
             #expect(try await fixture.stage() == .active)
         }
@@ -304,9 +303,7 @@ struct CredentialRefreshIntegrationTests {
                 await fixture.advanceCoordinator(by: .seconds(10), step: .seconds(1))
                 let sentOffline = try await fixture.proxy.log(since: mark).count
                 await fixture.observe(.pathSatisfied(PrimaryInterface(name: "en0")))
-                try await eventually("the expired token is rejected") {
-                    try await fixture.proxy.log(since: mark).contains { $0.status == 401 }
-                }
+                await fixture.untilRejected(atLeast: 1)
                 await fixture.advanceCoordinator(by: .seconds(6), step: .milliseconds(200))
                 return OfflineRun(sentOffline: sentOffline, owner: try await group.next() ?? nil)
             }
@@ -399,6 +396,27 @@ struct CredentialRefreshIntegrationTests {
         }
     }
 
+    /// The refresh's first step after a rejection, as the coordinator's clock shows it: the refresh task's wait at the
+    /// stable-path gate (`refresh.run.deadline`), or the deadline watch of an exchange (`net.exchange.deadlines`) when
+    /// the refresh went out without waiting. Read now and again whenever a sleeper registers on the clock, so nothing
+    /// polls; no sleeper of the clock ends meanwhile, because the clock does not move and the rejected request's own
+    /// deadline watch ended with its answer.
+    private static func refreshStep(on clocks: TestTimeSource) async -> RefreshStep {
+        while true {
+            let count = clocks.continuous.sleeperCount
+            let labels = clocks.continuous.sleepers.compactMap(\.label)
+            if labels.contains("refresh.run.deadline") {
+                return .heldForStablePath
+            }
+            if labels.contains("net.exchange.deadlines") {
+                return .sent
+            }
+            _ = await PendingWaits.shared.awaiting("the refresh waits at the stable-path gate or goes out") {
+                await clocks.continuous.sleepers(atLeast: count + 1)
+            }
+        }
+    }
+
     /// The `device_keys` object of the session's device with `keys`.
     private static func deviceKeys(_ session: SignedInSession, _ keys: DeviceIdentityKeys) throws -> DeviceKeysObject {
         let device = session.deviceId.rawValue
@@ -442,17 +460,18 @@ struct CredentialRefreshIntegrationTests {
         ).requiring(status: 200..<300, path: "send").document().root.decode(String.self, at: "event_id")
     }
 
-    /// Polls from `since` until `expected` new timeline events of `room` arrived, returning them and the
-    /// position after them.
+    /// Long-polls from `since` until `expected` new timeline events of `room` arrived, returning them and the position
+    /// after them. Each request asks the server to wait 30 s; the listener's virtual long poll answers it as soon as the
+    /// server has news, so the loop goes round once per answer and never on a timer.
     private static func poll(_ fixture: SessionFixture, since: String, until expected: Int, in room: RoomId) async throws -> PollRun {
         var position = since
         var events: [String] = []
-        try await eventually("the sent message arrives") {
+        while events.count < expected {
             let received = try await fixture.coordinator.send(
-                Sync(since: try SyncToken(position), serverTimeout: .zero, profile: .longPoll(serverTimeout: .zero, attempt: 0)),
+                Sync(since: try SyncToken(position), serverTimeout: Self.longPoll, profile: .longPoll(serverTimeout: Self.longPoll, attempt: 0)),
                 scope: fixture.scope, options: SendOptions(trace: .random()))
             guard case .memory(let bytes) = received.value.body else {
-                return false
+                throw PollError.spilled
             }
             let root = try JSONDocument.parse(bytes).root
             position = try root.decode(String.self, at: "next_batch")
@@ -463,18 +482,36 @@ struct CredentialRefreshIntegrationTests {
                 }
                 return id
             }
-            return events.count >= expected
         }
         return PollRun(events: events, since: position)
     }
+
+    /// How long each poll asks the server to wait.
+    private static let longPoll: Duration = .seconds(30)
+}
+
+/// Why the sync stand-in could not read an answer.
+private enum PollError: Error {
+    /// The answer went to a file instead of memory.
+    case spilled
 }
 
 /// What the wake test saw.
 private struct WakeRun: Sendable {
-    /// The rejected request's final outcome.
-    let owner: Result<GetTokenOwnerResponse, NetworkFailure>
-    /// Refresh requests before 5 s of stable path.
+    /// The refresh's first step after the rejection.
+    let step: RefreshStep
+    /// Refresh requests the proxy logged before 5 s of stable path.
     let refreshesBeforeHold: Int
+    /// The rejected request's final outcome.
+    let owner: Result<GetTokenOwnerResponse, NetworkFailure>?
+}
+
+/// Where a refresh went first after a rejection.
+private enum RefreshStep: Sendable, Equatable {
+    /// It waits at the coordinator's stable-path gate.
+    case heldForStablePath
+    /// It went out on the wire.
+    case sent
 }
 
 /// What the known-expiry test saw.
