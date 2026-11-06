@@ -26,8 +26,9 @@ package actor PendingServerLogouts {
         self.database = database
     }
 
-    /// Opens (creating if missing) `registry.sqlite` under `paths` with the registry's modules.
-    package static func open(_ paths: FabricPaths, profile: ConnectionProfile) async throws(RegistryFailure)
+    /// Opens (creating if missing) `registry.sqlite` under `paths` with the registry's modules; its connections count in
+    /// `census` (`SharedDatabase.open`: standalone in every composition, CR-W13-112).
+    package static func open(_ paths: FabricPaths, profile: ConnectionProfile, census: ResourceCensus = .standalone()) async throws(RegistryFailure)
         -> PendingServerLogouts
     {
         let modules: SchemaModuleSet
@@ -37,11 +38,18 @@ package actor PendingServerLogouts {
             throw .store(.constraint(ConstraintName(kind: .storeInvariant, detail: "registry module set: \(error)")))
         }
         do throws(StoreFailure) {
-            let opening = try await SharedDatabase.open(paths.registry, kind: .registry, modules: modules, profile: profile)
+            let opening = try await SharedDatabase.open(paths.registry, kind: .registry, modules: modules, profile: profile, census: census)
             return PendingServerLogouts(database: opening.database)
         } catch {
             throw .store(error)
         }
+    }
+
+    /// Closes this instance's connections to `registry.sqlite` (`SharedDatabase.close()`), as the end of the process
+    /// that opened them does: a crash world's end action, so a simulated process gives its descriptors back (CR-W13-112).
+    /// No composition root calls it. Every later read or write throws; closing again does nothing more.
+    package func close() async {
+        await database.close()
     }
 
     /// The account's row.
