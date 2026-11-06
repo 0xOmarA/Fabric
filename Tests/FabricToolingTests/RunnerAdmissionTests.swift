@@ -261,7 +261,7 @@ struct RunnerAdmissionTests {
     /// A test whose function name holds `Budget` in an ordinary suite (a counted test that stays within a budget's
     /// rows) is admitted like any other: its suite runs it, since no suite selects or skips by the word, so only a
     /// suite named for a budget is refused.
-    @Test func testNamedForABudgetInAnOrdinarySuiteIsPlannedNotRefused() async throws {
+    @Test func ordinarySuiteTestNamedForABudgetIsPlannedNotRefused() async throws {
         // Arrange
         let fixture = try await AdmissionFixture.make(changing: [
             "Tests/RecorderBetaTests/CountTests.swift": "struct CountTests {\n    @Test func stepsStayWithinTheBudgetRows() {}\n}\n",
