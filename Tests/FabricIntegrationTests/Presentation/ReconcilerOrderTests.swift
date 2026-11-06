@@ -186,6 +186,37 @@ struct ReconcilerOrderTests {
         await fixture.release()
     }
 
+    /// PN-S16's order at the presenter: messages decided and still pending when an invite rings (their adds
+    /// unfinished, as when a batch's keys and its invite land together) are added only after the ring, which the pass
+    /// gives the presenter first, with the ring sound; the messages follow in their decision order.
+    @Test func pendingRingIsAddedBeforeEarlierPendingMessages() async throws {
+        // Arrange
+        let fixture = try await PosterFixture.make()
+        try await fixture.reconciler.prepare()
+        fixture.homeserver.set(ServerInstant(milliseconds: 1_700_000_000_000))
+        try await fixture.createRoom(Self.room, members: [Self.bob])
+        try await fixture.sync(Self.room, [.text("$m1", from: Self.bob, "one"), .text("$m2", from: Self.bob, "two"), .text("$m3", from: Self.bob, "three")])
+        try await fixture.sync(Self.room, [.invite("$call", from: Self.bob, call: "c1")])
+        let ring = try await fixture.ringIdentifier()
+        let messages = [
+            try await fixture.identifier(of: try EventId("$m1"), in: Self.room), try await fixture.identifier(of: try EventId("$m2"), in: Self.room),
+            try await fixture.identifier(of: try EventId("$m3"), in: Self.room),
+        ]
+
+        // Act
+        let outcome = try await fixture.reconciler.pass()
+        let adds = try fixture.center.state().adds
+
+        // Assert
+        #expect(outcome.added.map(\.identifier) == [ring] + messages)
+        #expect(adds.map(\.request.identifier) == [ring] + messages)
+        #expect(adds.first?.request.category == .ring)
+        #expect(adds.first?.request.sound == .ring)
+        #expect(adds.dropFirst().map(\.request.category) == [.message, .message, .message])
+        #expect(adds.dropFirst().map(\.request.sound) == [.standard, NotificationSound.none, NotificationSound.none])
+        await fixture.release()
+    }
+
     /// A ring re-alert of a ring whose banner the user closed is learned as a dismissal and adds nothing.
     @Test func reAlertOfAClosedRingMarksItDismissedAndAddsNothing() async throws {
         // Arrange

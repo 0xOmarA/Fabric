@@ -22,7 +22,7 @@ internal import os
 ///
 /// ```swift
 /// let launcher = ApplicationLauncher(time: time)
-/// let relay = ActivationRelay(store: agentStore, signals: signals, launcher: launcher, awake: time.suspending)
+/// let relay = ActivationRelay(store: agentStore, signals: signals, launcher: launcher, time: time)
 /// ```
 @MainActor
 package final class ApplicationLauncher: FreshInstanceLauncher {

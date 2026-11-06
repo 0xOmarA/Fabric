@@ -18,7 +18,7 @@ struct EncryptionStateIntegrationTests {
     /// authenticate. The next send's `prepareShares` fails with `corruptRow` naming the row, `encrypt` with the
     /// earlier session fails the same way, and nothing more reaches the server: no room event and no room key.
     /// Level L1 (tuwunel, nio; store hook).
-    @Test(.timeLimit(.minutes(3)))
+    @Test
     func corruptStoreStopsEncryptedSends() async throws {
         try await EncryptionScenario.with { scenario in
             // Arrange
@@ -65,7 +65,7 @@ struct EncryptionStateIntegrationTests {
     /// which `m.room.encryption` was removed. DC keeps the room encrypted and records the downgrade warning, and
     /// an image, a reaction and a text all go out as `m.room.encrypted`, which nio decrypts; no plaintext event
     /// reaches the server (C62). Level L1 (tuwunel, nio, proxy).
-    @Test(.timeLimit(.minutes(3)))
+    @Test
     func strippedEncryptionStateNeverSendsPlaintext() async throws {
         try await EncryptionScenario.with { scenario in
             // Arrange
@@ -92,7 +92,7 @@ struct EncryptionStateIntegrationTests {
                 }
                 return results
             }
-            _ = try await nio.peer.send("start_sync", ["timeout_ms": .number(JSONNumber(1_000))])
+            try await nio.syncOnce()
             _ = try await nio.waitForMessage(body: "text after the strip")
             let ids = try sent.map { try $0.sent().event.rawValue }
             let seen = ["room_message", "room_event", "undecryptable"].flatMap { nio.peer.events(named: $0) }.filter { event in

@@ -4,25 +4,6 @@
 # entry develop does not have, so the list only shrinks. Converting a site leaves the highest number of its class in
 # that file stale: delete that line.
 Tests/FabricAppRoleTests/Launch/AppLaunchBudgetTests.swift:clock-construction#1  # P-LATENCY-UI: real clock constructed
-Tests/FabricCallMediaTests/RemoteStreamRoutingEngineTests.swift:system-time#1  # S-CALLS: TimeSource.system
-Tests/FabricCallMediaTests/RemoteStreamRoutingEngineTests.swift:system-time#2  # S-CALLS: TimeSource.system
-Tests/FabricCallMediaTests/RemoteStreamRoutingEngineTests.swift:system-time#3  # S-CALLS: TimeSource.system
-Tests/FabricCallMediaTests/RemoteStreamRoutingEngineTests.swift:system-time#4  # S-CALLS: TimeSource.system
-Tests/FabricCallMediaTests/ScreenShareEngineTests.swift:system-time#1  # S-CALLS: TimeSource.system
-Tests/FabricCallMediaTests/ScreenShareEngineTests.swift:system-time#2  # S-CALLS: TimeSource.system
-Tests/FabricCallMediaTests/ScreenShareEngineTests.swift:system-time#3  # S-CALLS: TimeSource.system
-Tests/FabricCallMediaTests/Support/CallRig.swift:system-time#1  # S-CALLS: TimeSource.system
-Tests/FabricCallMediaTests/Support/CallRig.swift:system-time#2  # S-CALLS: TimeSource.system
-Tests/FabricCallMediaTests/Support/CallRig.swift:task-sleep#1  # S-CALLS: Task.sleep
-Tests/FabricCallMediaTests/Support/CallRig.swift:task-sleep#2  # S-CALLS: Task.sleep
-Tests/FabricCallMediaTests/Support/CallRig.swift:task-sleep#3  # S-CALLS: Task.sleep
-Tests/FabricCallMediaTests/Support/Eventually.swift:clock-construction#1  # S-CALLS: real clock constructed
-Tests/FabricCallMediaTests/Support/Eventually.swift:task-sleep#1  # S-CALLS: Task.sleep
-Tests/FabricCallMediaTests/WebRTCCallEngineTests.swift:system-time#1  # S-CALLS: TimeSource.system
-Tests/FabricCallMediaTests/WebRTCCallEngineTests.swift:system-time#2  # S-CALLS: TimeSource.system
-Tests/FabricCallMediaTests/WebRTCCallEngineTests.swift:system-time#3  # S-CALLS: TimeSource.system
-Tests/FabricCallMediaTests/WebRTCCallEngineTests.swift:system-time#4  # S-CALLS: TimeSource.system
-Tests/FabricCallMediaTests/WebRTCCallEngineTests.swift:system-time#5  # S-CALLS: TimeSource.system
 Tests/FabricDesignTests/Support/DesignScene+Scenarios.swift:clock-now#1  # U-UI-GALLERY: real clock read
 Tests/FabricDesignTests/Support/DesignScene+Scenarios.swift:clock-now#2  # U-UI-GALLERY: real clock read
 Tests/FabricDesignTests/Support/DesignScene+Scenarios.swift:task-sleep#1  # U-UI-GALLERY: Task.sleep
@@ -44,13 +25,6 @@ Tests/FabricIntegrationTests/AccountLifecycle/LogoutScenario.swift:clock-now#1  
 Tests/FabricIntegrationTests/AccountLifecycle/LogoutScenario.swift:system-time#1  # I-QUIRKS: TimeSource.system
 Tests/FabricIntegrationTests/AccountLifecycle/LogoutScenario.swift:system-time#2  # I-QUIRKS: TimeSource.system
 Tests/FabricIntegrationTests/AccountLifecycle/LogoutScenario.swift:system-time#3  # I-QUIRKS: TimeSource.system
-Tests/FabricIntegrationTests/Backup/BackupSendIntegrationTests.swift:system-time#1  # I-E2EE: TimeSource.system
-Tests/FabricIntegrationTests/Backup/KeyImportJobTests.swift:system-time#1  # I-E2EE: TimeSource.system
-Tests/FabricIntegrationTests/Backup/Support/BackupDevice.swift:clock-construction#1  # I-E2EE: real clock constructed
-Tests/FabricIntegrationTests/Backup/Support/BackupDevice.swift:system-time#1  # I-E2EE: TimeSource.system
-Tests/FabricIntegrationTests/Backup/Support/BackupDevice.swift:system-time#2  # I-E2EE: TimeSource.system
-Tests/FabricIntegrationTests/Backup/Support/BackupScenario.swift:system-time#1  # I-E2EE: TimeSource.system
-Tests/FabricIntegrationTests/Backup/Support/HistoryScenario.swift:system-time#1  # I-E2EE: TimeSource.system
 Tests/FabricIntegrationTests/Directory/Support/AdminOwner.swift:clock-now#1  # I-QUIRKS: real clock read
 Tests/FabricIntegrationTests/Directory/Support/AdminOwner.swift:system-time#1  # I-QUIRKS: TimeSource.system
 Tests/FabricIntegrationTests/Directory/Support/AdminOwner.swift:system-time#2  # I-QUIRKS: TimeSource.system
@@ -61,16 +35,6 @@ Tests/FabricIntegrationTests/Directory/Support/AdminOwner.swift:system-time#6  #
 Tests/FabricIntegrationTests/Directory/Support/AdminOwner.swift:system-time#7  # I-QUIRKS: TimeSource.system
 Tests/FabricIntegrationTests/Directory/Support/AppSurfaceScenario.swift:system-time#1  # I-QUIRKS: TimeSource.system
 Tests/FabricIntegrationTests/E2EECore/ServerTimeIntegrationTests.swift:date#1  # I-QUIRKS: Date()
-Tests/FabricIntegrationTests/Encryption/BlockedSendReleaseTests.swift:system-time#1  # I-E2EE: TimeSource.system
-Tests/FabricIntegrationTests/Encryption/BlockedSendReleaseTests.swift:system-time#2  # I-E2EE: TimeSource.system
-Tests/FabricIntegrationTests/Encryption/BlockedSendReleaseTests.swift:system-time#3  # I-E2EE: TimeSource.system
-Tests/FabricIntegrationTests/Encryption/SharingPolicyIntegrationTests.swift:task-sleep#1  # I-E2EE: Task.sleep
-Tests/FabricIntegrationTests/Encryption/Support/EncryptionDevice.swift:clock-construction#1  # I-E2EE: real clock constructed
-Tests/FabricIntegrationTests/Encryption/Support/EncryptionDevice.swift:system-time#1  # I-E2EE: TimeSource.system
-Tests/FabricIntegrationTests/Encryption/Support/EncryptionDevice.swift:system-time#2  # I-E2EE: TimeSource.system
-Tests/FabricIntegrationTests/Encryption/Support/EncryptionScenario.swift:system-time#1  # I-E2EE: TimeSource.system
-Tests/FabricIntegrationTests/Encryption/Support/GatedSends.swift:system-time#1  # I-E2EE: TimeSource.system
-Tests/FabricIntegrationTests/Encryption/Support/SendDriver.swift:task-sleep#1  # I-E2EE: Task.sleep
 Tests/FabricIntegrationTests/Guests/Support/GuestScenario.swift:system-time#1  # I-GUEST: TimeSource.system
 Tests/FabricIntegrationTests/Guests/Support/GuestScenario.swift:system-time#2  # I-GUEST: TimeSource.system
 Tests/FabricIntegrationTests/Guests/Support/GuestScenario.swift:system-time#3  # I-GUEST: TimeSource.system
@@ -125,18 +89,12 @@ Tests/FabricIntegrationTests/SyncEngine/SyncEngineYieldTests.swift:clock-now#1  
 Tests/FabricIntegrationTests/SyncEngine/SyncEngineYieldTests.swift:clock-now#2  # I-SYNC-ENGINE: real clock read
 Tests/FabricIntegrationTests/ViewModels/Support/CatchUpScenario.swift:clock-construction#1  # I-QUIRKS: real clock constructed
 Tests/FabricIntegrationTests/ViewModels/Support/CatchUpScenario.swift:clock-construction#2  # I-QUIRKS: real clock constructed
-Tests/FabricInteropTests/Backup/BackupImportInteropTests.swift:system-time#1  # I-SEND-DOCS: TimeSource.system
-Tests/FabricInteropTests/Backup/BackupRestoreChunkTests.swift:system-time#1  # I-SEND-DOCS: TimeSource.system
-Tests/FabricInteropTests/Backup/KeyExportJobInteropTests.swift:system-time#1  # I-SEND-DOCS: TimeSource.system
 Tests/FabricInteropTests/DataCore/Relations/RelationsInteropScenario.swift:task-sleep#1  # I-SEND-DOCS: Task.sleep
 Tests/FabricInteropTests/DataCore/Relations/RelationsInteropScenario.swift:task-sleep#2  # I-SEND-DOCS: Task.sleep
 Tests/FabricInteropTests/DataCore/Relations/RelationsInteropStore.swift:clock-now#1  # I-SEND-DOCS: real clock read
 Tests/FabricInteropTests/DataCore/RoomStateScenario.swift:clock-now#1  # I-SEND-DOCS: real clock read
 Tests/FabricInteropTests/E2EECore/Support/CoreDevice.swift:clock-now#1  # I-SEND-DOCS: real clock read
 Tests/FabricInteropTests/E2EECore/Support/CoreDevice.swift:system-time#1  # I-SEND-DOCS: TimeSource.system
-Tests/FabricInteropTests/Encryption/SharingPolicyChangeTests.swift:system-time#1  # I-E2EE: TimeSource.system
-Tests/FabricInteropTests/Encryption/Support/EncryptionUnit.swift:system-time#1  # I-E2EE: TimeSource.system
-Tests/FabricInteropTests/IdentityGate/Support/SnapshotUnit.swift:system-time#1  # I-E2EE: TimeSource.system
 Tests/FabricInteropTests/Search/Support/SearchDevice.swift:clock-now#1  # I-SEND-DOCS: real clock read
 Tests/FabricInteropTests/Search/Support/SearchDevice.swift:system-time#1  # I-SEND-DOCS: TimeSource.system
 Tests/FabricRuntimeTests/IdentityGate/Support/GateUnit.swift:system-time#1  # P-STORE-COUNTS: TimeSource.system

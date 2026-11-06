@@ -76,7 +76,7 @@ enum AgentMain {
             Log.launch.fault("the headless role could not be composed: \(String(describing: error), privacy: .public)")
             return EX_CONFIG
         }
-        let relay = ActivationRelay(store: process.agentStore, signals: process.signals, launcher: ApplicationLauncher(time: options.time), awake: options.time.suspending)
+        let relay = ActivationRelay(store: process.agentStore, signals: process.signals, launcher: ApplicationLauncher(time: options.time), time: options.time)
         let router = NotificationResponseRouter(
             routing: .headless(relay), resolver: StoreDestinationResolver(readers: runtimes.accounts), submitters: runtimes.accounts)
         await process.presenter.registerCategories(vocabulary: .base)
