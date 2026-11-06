@@ -55,7 +55,6 @@ Tests/FabricSystemTests/AgentRole/Support/AgentBundleProbes.swift:run  # real-pr
 Tests/FabricSystemTests/AgentRole/Support/AgentBundleRig.swift:run  # real-process: launchctl, plutil and security set up and read the bundled agent's launch
 Tests/FabricSystemTests/AppRole/AppRoleGuiTests.swift:oauthSignInThroughTheSystemBrowserSheetCreatesTheAccount  # opt-in: the gui suite signs in through the system browser sheet against a native OAuth server
 Tests/FabricSystemTests/AppRole/Support/AppBundleRig.swift:open  # opt-in: the gui suite opens the assembled app bundle
-Tests/FabricSystemTests/Backbone/ProxyOracleSystemTests.swift:get  # oracle: curl is an HTTP client that shares no code with Fabric or the harness
 Tests/FabricSystemTests/Backbone/Support/DatabaseWriteLock.swift:values  # oracle: the system's sqlite3 reads the rows the hosts wrote
 Tests/FabricSystemTests/Backbone/Support/DatabaseWriteLock.swift:writeIsRefused  # real-process: a second sqlite3 process is refused the write lock a frozen host holds
 Tests/FabricSystemTests/Hardening/StorageFailureSystemTests.swift:raiseMinimumWriterBuild  # oracle: the system's sqlite3 stamps a newer build's schema while no host holds the store
