@@ -18,8 +18,9 @@ import Foundation
 import Testing
 
 /// The reasons a guest meets, worded as ES 1.4.7 words them, against tuwunel (DC 9.10, PN 1.3.7): a refused join by its
-/// cause (the window's invite bar and directory, and a notification's `responseNotSent` alert) and a token-less read
-/// the server refuses.
+/// cause (the window's invite bar and directory, and a notification's `responseNotSent` alert). How a token-less read
+/// the server refuses is worded is `GuestWindowCompositionTests`' and `GuestPreviewSummaryTests`' subject, the server's
+/// refusals `GuestServerInteropTests`'.
 ///
 /// The guest is signed in through the production sign-in composition and owned by the production `ProcessRuntime`; its
 /// commands are the window's own (`MembershipCommand` with the window's or a notification's origin) through the owner's
@@ -103,136 +104,6 @@ struct GuestWordingIntegrationTests {
             #expect(row.stage == .active)
         }
     }
-
-    /// A default tuwunel refuses the guest's token-less `GET /publicRooms` with 401 `M_MISSING_TOKEN` itself (strong
-    /// oracle): the read is the directory hidden from guests, worded "fabric.test doesn't show its room directory to
-    /// guests.". On `tokenlessReads: .profilesNeedAToken` tuwunel refuses the token-less profile read, and the profile
-    /// card shows the name the member event holds. The proxy refuses the token-less `room_summary` of a world-readable
-    /// room, and the preview is built from the room's listed state read. In every case the account stays `active` and no
-    /// refresh or logout is asked for.
-    @Test func guestTokenlessReadsRefusedByTheServerAreWorded() async throws {
-        // Arrange
-        let defaults = InstanceVariant(suite: "guests", guests: .allowed)
-        let profiles = InstanceVariant(suite: "guests", guests: .allowed, tokenlessReads: .profilesNeedAToken)
-
-        // Act
-        let directory = try await GuestTokenlessReads.directory(on: defaults)
-        let profile = try await GuestTokenlessReads.profileAndSummary(on: profiles)
-
-        // Assert
-        #expect(directory.refusal == .rejected(.missingToken, status: 401))
-        #expect(directory.hidden)
-        #expect(directory.sentence == "fabric.test doesn't show its room directory to guests.")
-        #expect(directory.tokenless)
-        #expect(directory.stage == .active)
-        #expect(directory.sessionRequests == 0)
-        #expect(profile.lookupFailed)
-        #expect(profile.storedName == .named(UserText("Hosty")))
-        #expect(profile.preview?.name == UserText("World readable"))
-        #expect(profile.preview?.worldReadable == true)
-        #expect(profile.stateRead)
-        #expect(profile.stage == .active)
-        #expect(profile.sessionRequests == 0)
-    }
-}
-
-/// The token-less reads of the second test, each on its own server.
-enum GuestTokenlessReads {
-    /// What the directory read showed.
-    struct Directory: Sendable {
-        /// The read's failure.
-        let refusal: NetworkFailure?
-        /// Whether it is the directory hidden from guests.
-        let hidden: Bool
-        /// Its sentence.
-        let sentence: String
-        /// Whether every directory request went without a token.
-        let tokenless: Bool
-        /// The guest's stage after it.
-        let stage: AccountStage
-        /// The refresh and logout requests made.
-        let sessionRequests: Int
-    }
-
-    /// What the profile and summary reads showed.
-    struct ProfileAndSummary: Sendable {
-        /// Whether the profile lookup failed.
-        let lookupFailed: Bool
-        /// The name the stored member events give.
-        let storedName: StoredMemberName
-        /// The preview the summary read built.
-        let preview: RoomPreviewSummary?
-        /// Whether the room's state was read with the guest's token.
-        let stateRead: Bool
-        /// The guest's stage after it.
-        let stage: AccountStage
-        /// The refresh and logout requests made.
-        let sessionRequests: Int
-    }
-
-    /// The guest reads the directory list of a default tuwunel.
-    static func directory(on variant: InstanceVariant) async throws -> Directory {
-        try await GuestScenario.with(variant) { scenario in
-            let run = try await GuestRun.start(scenario)
-            let device = OwnDevice(user: run.row.userId, device: run.row.deviceId, account: run.account)
-            let mark = try await scenario.proxy.logMark()
-            var refusal: NetworkFailure?
-            let reader = DirectoryReader(device: device, sender: scenario.coordinator)
-            let query = PublicRoomsQuery(search: nil, server: nil, limit: 30, since: nil)
-            do throws(NetworkFailure) {
-                _ = try await reader.publicRooms(query)
-            } catch {
-                refusal = error
-            }
-            let log = try await scenario.proxy.log(since: mark)
-            let row = try await run.current()
-            await run.stop()
-            let directoryRequests = log.filter { $0.path.hasSuffix("/publicRooms") }
-            return Directory(
-                refusal: refusal, hidden: refusal.map(GuestTokenlessRefusal.refusesTokenlessRead) ?? false,
-                sentence: GuestCopy.directoryHidden(run.row.userId.server),
-                tokenless: !directoryRequests.isEmpty && directoryRequests.allSatisfy { $0.accessToken == nil }, stage: row.stage,
-                sessionRequests: log.filter(GuestWordingSteps.isSessionRequest).count)
-        }
-    }
-
-    /// The guest reads a member's profile on a server that needs a token for it, and previews a world-readable room whose
-    /// token-less summary the proxy refuses.
-    static func profileAndSummary(on variant: InstanceVariant) async throws -> ProfileAndSummary {
-        try await GuestScenario.with(variant) { scenario in
-            let member = try await scenario.instance.registerUser(prefix: "host")
-            let run = try await GuestRun.start(scenario)
-            let steps = GuestWordingSteps(scenario: scenario, run: run, member: member)
-            try await steps.setDisplayName("Hosty")
-            let shared = try await steps.createRoom(guests: .canJoin, joinRule: "public")
-            try await GuestRooms.join(shared, run: run)
-            try await steps.waitForMemberName(of: member.userID, in: shared)
-            let readable = try await steps.createRoom(guests: .canJoin, joinRule: "public", name: "World readable", history: "world_readable")
-            _ = try await scenario.proxy.addRule(
-                ProxyMatch(method: .get, path: "/room_summary/"),
-                .replace(ReplacementResponse(status: 401, body: .json(["errcode": "M_MISSING_TOKEN", "error": "Missing token"])), forward: .never))
-            let mark = try await scenario.proxy.logMark()
-            let lookup = await ServerPeopleDirectory(account: run.account, user: run.row.userId, sender: scenario.coordinator).profile(of: member.userID)
-            let readers = try scenario.readers(of: run.account)
-            let stored = try await readers.read { snapshot throws(StoreFailure) in try StoredMemberNames.displayName(of: member.userID, in: snapshot) }.value
-            let preview = try? await DirectoryReaderPreviews(reader: DirectoryReader(device: steps.device, sender: scenario.coordinator))
-                .summary(of: .room(readable), via: [])
-            let log = try await scenario.proxy.log(since: mark)
-            let row = try await run.current()
-            await run.stop()
-            let failed: Bool =
-                switch lookup {
-                case .failed: true
-                case .found, .notFound, .cancelled: false
-                }
-            return ProfileAndSummary(
-                lookupFailed: failed, storedName: stored, preview: preview,
-                stateRead: log.contains {
-                    ($0.path.removingPercentEncoding ?? $0.path).hasSuffix("/rooms/\(readable.rawValue)/state") && $0.accessToken == run.tokenText && $0.status == 200
-                },
-                stage: row.stage, sessionRequests: log.filter(GuestWordingSteps.isSessionRequest).count)
-        }
-    }
 }
 
 /// What a room's creator sets for guests.
@@ -309,24 +180,6 @@ struct GuestWordingSteps: Sendable {
         ).requiring(status: 200..<300, path: "invite")
     }
 
-    /// The member sets their display name.
-    func setDisplayName(_ name: String) async throws {
-        _ = try await scenario.instance.request(
-            RawAdminRequest(method: .put, path: "/_matrix/client/v3/profile/\(GuestRooms.encoded(member.userID.rawValue))/displayname", body: ["displayname": .string(name)]),
-            as: member
-        ).requiring(status: 200..<300, path: "displayname")
-    }
-
-    /// The member removes the guest from `room` with `reason`.
-    func kick(in room: RoomId, reason: String) async throws {
-        _ = try await scenario.instance.request(
-            RawAdminRequest(
-                method: .post, path: "/_matrix/client/v3/rooms/\(GuestRooms.encoded(room.rawValue))/kick",
-                body: ["user_id": .string(run.row.userId.rawValue), "reason": .string(reason)]),
-            as: member
-        ).requiring(status: 200..<300, path: "kick")
-    }
-
     /// The proxy match of the guest's join of `room` (`POST /rooms/{roomId}/join`, encoded or not).
     func joinMatch(_ room: RoomId) -> ProxyMatch {
         let local = String(room.rawValue.dropFirst().prefix { $0 != ":" })
@@ -396,20 +249,6 @@ struct GuestWordingSteps: Sendable {
         return model.standing
     }
 
-    /// The departure line of `room` once the guest's store shows it left.
-    func departure(in room: RoomId) async throws -> DepartureLine {
-        let readers = try scenario.readers(of: run.account)
-        let own = run.row.userId
-        return try await eventuallyFinds("the guest left \(room.rawValue)", timeout: .seconds(60)) {
-            try await readers.read { snapshot throws(StoreFailure) -> DepartureLine? in
-                guard case .left(let line) = try RoomDepartures.read(room, own: own, access: .guest, in: snapshot) else {
-                    return nil
-                }
-                return line
-            }.value
-        }
-    }
-
     /// The newest failed join waiting in `room`'s lane.
     func failedJoin(in room: RoomId) async throws -> FailedJoinLookup {
         let readers = try scenario.readers(of: run.account)
@@ -421,16 +260,6 @@ struct GuestWordingSteps: Sendable {
         let readers = try scenario.readers(of: run.account)
         let own = run.row.userId
         return try await readers.read { snapshot throws(StoreFailure) in try RoomFacts(account: own).ownMembership(of: room, in: snapshot) }.value
-    }
-
-    /// Waits until the guest's store holds a display name for `user` in `room`.
-    func waitForMemberName(of user: UserId, in room: RoomId) async throws {
-        let readers = try scenario.readers(of: run.account)
-        _ = try await eventuallyFinds("the guest's store names the member", timeout: .seconds(60)) {
-            let name = try await readers.read { snapshot throws(StoreFailure) in try StoredMemberNames.displayName(of: user, in: snapshot) }.value
-            if case .named = name { return true }
-            return nil
-        }
     }
 
     /// Whether the member reads `user`'s membership of `room` as `membership`, within a minute.
@@ -464,11 +293,6 @@ struct GuestWordingSteps: Sendable {
             }
             return request
         }
-    }
-
-    /// Whether a logged request refreshes or ends the session.
-    static func isSessionRequest(_ entry: ProxyLogEntry) -> Bool {
-        entry.path.hasSuffix("/refresh") || entry.path.hasSuffix("/logout") || entry.path.hasSuffix("/logout/all")
     }
 }
 

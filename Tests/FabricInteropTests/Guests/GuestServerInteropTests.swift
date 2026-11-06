@@ -113,6 +113,83 @@ struct GuestServerInteropTests {
         #expect(outcomes.count == oracle.entries.count)
         #expect(outcomes.filter { $0.contains("M_GUEST_ACCESS_FORBIDDEN") || $0.contains(": 401") } == [])
     }
+
+    /// A token-less `GET /publicRooms`, as Fabric's coordinator sends a guest's optional-token read (ES 1.2.7), is
+    /// refused by tuwunel as it ships with 401 `M_MISSING_TOKEN`, while the same read with the guest's token is
+    /// answered: the refusal `GuestWindowCompositionTests` words as the directory hidden from guests is the server's own.
+    @Test func tuwunelRefusesATokenlessPublicRoomsReadThatAGuestsTokenGets() async throws {
+        // Arrange
+        let server = try await GuestServer.make()
+        let guest = try await server.guest()
+
+        // Act
+        let tokenless = try await server.call(.get, "/_matrix/client/v3/publicRooms", query: ["limit": "30"], as: nil)
+        let withToken = try await server.call(.get, "/_matrix/client/v3/publicRooms", query: ["limit": "30"], as: guest)
+
+        // Assert
+        #expect(tokenless.outcome == "401 M_MISSING_TOKEN")
+        #expect(withToken.status == 200)
+    }
+
+    /// On `require_auth_for_profile_requests` (`TokenlessReads.profilesNeedAToken`) tuwunel refuses a token-less
+    /// `GET /profile/{userId}` with 401 `M_MISSING_TOKEN` and answers it with a token, while a default tuwunel answers
+    /// it without one: the refusal `GuestProfileFallbackCompositionTests` meets with the stored member name.
+    @Test func tuwunelThatNeedsATokenForProfilesRefusesATokenlessProfileRead() async throws {
+        // Arrange
+        let strict = try await GuestServer.make(configuration: ServerConfiguration(guests: .allowed, tokenlessReads: .profilesNeedAToken))
+        let open = try await GuestServer.make()
+        let strictMember = try await strict.tenant.registerUser(prefix: "host")
+        let openMember = try await open.tenant.registerUser(prefix: "host")
+        let guest = try await strict.guest()
+        let profile = { (user: UserId) in "/_matrix/client/v3/profile/\(GuestServer.segment(user.rawValue))" }
+
+        // Act
+        let refused = try await strict.call(.get, profile(strictMember.userID), as: nil)
+        let withToken = try await strict.call(.get, profile(strictMember.userID), as: guest)
+        let answered = try await open.call(.get, profile(openMember.userID), as: nil)
+
+        // Assert
+        #expect(refused.outcome == "401 M_MISSING_TOKEN")
+        #expect(withToken.status == 200)
+        #expect(answered.status == 200)
+    }
+
+    /// On a server serving the legacy media reads (`allow_legacy_media`, `MediaPolicy.legacyReadsAllowed`), a member's
+    /// upload is downloaded through `GET /_matrix/media/v3/download/{serverName}/{mediaId}` without a token, byte for
+    /// byte (the read a guest below v1.12 uses for a history bundle, EI 1.36); and a guest's `PUT /send` of an
+    /// `m.room.redaction` redacting its own message (the route a guest uses from v1.19, ES 1.2.7) is accepted, after
+    /// which the member reads the message redacted.
+    @Test func tuwunelServesTheLegacyTokenlessDownloadAndAcceptsAGuestsRedactionThroughSend() async throws {
+        // Arrange
+        let server = try await GuestServer.make(configuration: ServerConfiguration(media: .legacyReadsAllowed, guests: .allowed))
+        let member = try await server.tenant.registerUser(prefix: "host")
+        let guest = try await server.guest()
+        let bytes = Data("a history bundle's ciphertext".utf8)
+        let uploaded = try await server.tenant.request(
+            RawAdminRequest(method: .post, path: "/_matrix/media/v3/upload", upload: RawAdminRequest.Upload(data: bytes, contentType: "application/octet-stream")),
+            as: member
+        ).requiring(status: 200..<300, path: "upload").document().root.decode(MxcUri.self, at: "content_uri")
+        let room = try await server.createRoom(as: member, inviting: guest.userID)
+        let segment = GuestServer.segment(room)
+        _ = try await server.call(.post, "/_matrix/client/v3/rooms/\(segment)/join", body: [:], as: guest)
+        let sent = try await server.call(
+            .put, "/_matrix/client/v3/rooms/\(segment)/send/m.room.message/guest-own-1", body: ["msgtype": "m.text", "body": "redact me"], as: guest)
+        let target = sent.json.field("event_id")?.textValue ?? ""
+
+        // Act
+        let download = try await server.tenant.request(
+            RawAdminRequest(method: .get, path: "/_matrix/media/v3/download/\(uploaded.server.rawValue)/\(uploaded.mediaId)"), as: nil)
+        let redaction = try await server.call(
+            .put, "/_matrix/client/v3/rooms/\(segment)/send/m.room.redaction/guest-redact-1", body: ["redacts": .string(target)], as: guest)
+        let read = try await server.call(.get, "/_matrix/client/v3/rooms/\(segment)/event/\(GuestServer.segment(target))", as: member)
+
+        // Assert
+        #expect(download.status == 200)
+        #expect(download.body == bytes)
+        #expect(redaction.status == 200)
+        #expect(read.json.field("content")?.field("body") == nil)
+        #expect(read.json.field("unsigned")?.field("redacted_because") != nil)
+    }
 }
 
 /// A guest tenant of the shared tuwunel with guest registration allowed, called in plain HTTP.
@@ -122,9 +199,8 @@ struct GuestServer: Sendable {
     /// The server's name.
     let serverName: String
 
-    /// A tenant of the guests configuration.
-    static func make(test: String = #function) async throws -> GuestServer {
-        let configuration = ServerConfiguration(guests: .allowed)
+    /// A tenant of `configuration`, the guests configuration unless a test needs another.
+    static func make(configuration: ServerConfiguration = ServerConfiguration(guests: .allowed), test: String = #function) async throws -> GuestServer {
         return GuestServer(tenant: try await ServerFarm.shared.tenant(configuration, test: test), serverName: configuration.serverName)
     }
 
