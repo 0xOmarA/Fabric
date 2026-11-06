@@ -9,6 +9,7 @@ import FabricSync
 import FabricTestDoubles
 import FabricTestHarness
 import FabricTestScratch
+import FabricTestTime
 import FabricVoIP
 import FabricWork
 import Foundation
@@ -90,7 +91,7 @@ struct LedgerHistoryFixture: Sendable {
         try kinds.register(RepairRoomKind(steps: steps, account: me, projections: projections))
         try kinds.register(RefreshRoomStateKind(steps: steps))
         let anomalies = RoomAnomalies(kinds: kinds)
-        let exchange = PageExchange(sender: net.coordinator, account: net.account, writer: writer, settlement: settlement, anomalies: anomalies, time: .system)
+        let exchange = PageExchange(sender: net.coordinator, account: net.account, writer: writer, settlement: settlement, anomalies: anomalies, time: net.clocks.timeSource)
         try kinds.register(NotificationGapFillKind(exchange: exchange, readers: readers, work: LedgerGapFillWorkSource(), throttle: GapFillThrottle()))
         return LedgerHistoryFixture(
             net: net, bob: bob, aliceElsewhere: elsewhere, writer: writer, readers: readers, feed: feed, kinds: kinds,
@@ -166,9 +167,9 @@ struct LedgerHistoryFixture: Sendable {
         StoredOrder(rows: try await read { snapshot throws(StoreFailure) in try snapshot.query(StoredItemsQuery.ofRoom, room.rawValue) })
     }
 
-    /// Runs `body` in one fenced write.
+    /// Runs `body` in one fenced write, stamped with the coordinator's test clock, which only the test moves.
     func write<Value: Sendable>(_ body: @Sendable (inout WriteTransaction) throws(StoreFailure) -> Value) async throws -> Value {
-        let now = ContinuousClock.now
+        let now = net.clocks.timeSource.continuousNow
         return try await writer.write(.commandImport(.random()), context: CommitContext(attention: .none, now: now, receivedAt: now), body).value
     }
 

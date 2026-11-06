@@ -33,10 +33,14 @@ actor ScriptedHomeserver: RequestSender {
     private var holds: [ScriptedEndpoint: Int] = [:]
     /// Every request, in arrival order.
     private(set) var log: [ScriptedRequest] = []
+    /// The clocks of the fixture that drives the server: an answer is received at their continuous reading, so arrival
+    /// instants move only when the test moves them.
+    private let time: TimeSource
 
-    /// A server holding `server`'s room.
-    init(_ server: ServerRoom) {
+    /// A server holding `server`'s room, stamping its answers with `time`'s continuous clock.
+    init(_ server: ServerRoom, time: TimeSource) {
         self.server = server
+        self.time = time
     }
 
     /// Moves the room's newest event.
@@ -135,7 +139,7 @@ actor ScriptedHomeserver: RequestSender {
         case .body(let value):
             do {
                 let response = try E.decode(HTTPResponse(status: 200, body: .memory(value.encoded())))
-                return Received(value: response, receivedAt: ContinuousClock.now, serverDate: .unknown(.notReportedByServer), trace: RequestTrace(id: options.trace, attempt: 1))
+                return Received(value: response, receivedAt: time.continuousNow, serverDate: .unknown(.notReportedByServer), trace: RequestTrace(id: options.trace, attempt: 1))
             } catch {
                 throw .protocolViolation(error)
             }

@@ -3,7 +3,7 @@ import Testing
 
 /// `ProcessFootprintHighWater`, the fold behind `ProcessFootprint.read()` (PN 4.4, BB CR-W13-6): the kernel moves
 /// `ri_lifetime_max_phys_footprint` after the footprint it tracks, so one reading can answer a current footprint
-/// above the lifetime maximum, and the maximum a footprint budget answers must still be at least every footprint a
+/// above the lifetime maximum, and the maximum a footprint report answers must still be at least every footprint a
 /// reading saw.
 struct ProcessFootprintHighWaterTests {
     /// The figures of the failing sweep (job 1022-003137-e255): one `proc_pid_rusage` call answered a current
@@ -50,19 +50,38 @@ struct ProcessFootprintHighWaterTests {
         #expect(later.lifetimeMaximum == 10_000_000)
     }
 
-    /// `ProcessFootprint.read()` folds its reading into the process's mark, so the mark remembers at least the maximum the
-    /// reading answered, which is never below the reading's own current footprint.
-    @Test func readingTheProcessFootprintFoldsItIntoTheProcessMark() throws {
+    /// `fold(kernel:)`, the seam `ProcessFootprint.read()` passes its `proc_pid_rusage` call to, folds each kernel
+    /// reading into the mark it is called on: a footprint the first reading saw stays the maximum of the second,
+    /// whose kernel maximum lags it, and the second's current figure is answered as the kernel gave it. Literal
+    /// figures into a fresh mark, so no real reading gates (docs/TESTING.md rule 3).
+    @Test func kernelFiguresAreFoldedIntoTheGivenMark() throws {
         // Arrange
-        let mark = ProcessFootprint.highWater
+        let mark = ProcessFootprintHighWater()
+        _ = try mark.fold(kernel: { .init(current: 10_000_000, lifetimeMaximum: 9_000_000) })
 
         // Act
-        let reading = try ProcessFootprint.read()
-        let remembered = mark.fold(current: 0, kernelLifetimeMaximum: 0)
+        let later = try mark.fold(kernel: { .init(current: 8_000_000, lifetimeMaximum: 9_500_000) })
 
         // Assert
-        #expect(reading.current > 0, "reading: \(reading)")
-        #expect(reading.lifetimeMaximum >= reading.current, "reading: \(reading)")
-        #expect(remembered.lifetimeMaximum >= reading.lifetimeMaximum, "reading: \(reading), remembered: \(remembered)")
+        #expect(later.current == 8_000_000)
+        #expect(later.lifetimeMaximum == 10_000_000)
+    }
+
+    /// `fold(kernel:)` refuses a kernel reading whose current figure is zero, which no running process answers, so
+    /// a broken reading never passes for a small one; the refused reading's lifetime maximum stays out of the mark,
+    /// so a later reading below it answers its own maximum. The kernel closure never throws, so the refusal can only
+    /// be the plausibility check's.
+    @Test func aZeroCurrentFigureIsRefusedAndLeavesTheMarkWhereItWas() throws {
+        // Arrange
+        let mark = ProcessFootprintHighWater()
+
+        // Act
+        let refused = Result { try mark.fold(kernel: { .init(current: 0, lifetimeMaximum: 50_000_000) }) }
+        let later = try mark.fold(kernel: { .init(current: 6_000_000, lifetimeMaximum: 7_000_000) })
+
+        // Assert
+        #expect(throws: (any Error).self) { try refused.get() }
+        #expect(later.current == 6_000_000)
+        #expect(later.lifetimeMaximum == 7_000_000)
     }
 }

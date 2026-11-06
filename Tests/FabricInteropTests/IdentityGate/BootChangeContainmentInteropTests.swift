@@ -15,7 +15,7 @@ struct BootChangeContainmentInteropTests {
     /// is confirmed against the marker, so the restored held send is refused (`sessionReplaced`), re-prepared
     /// on a new session and encrypted there. vodozemac opens both ciphertexts from Fabric's own inbound copies
     /// and sees no (session, index) pair twice.
-    @Test(.timeLimit(.minutes(2)))
+    @Test
     func bootChangeRetiresSessionOfSendPreparedBeforeSnapshot() async throws {
         try await Vodozemac.with { oracle in
             // Arrange

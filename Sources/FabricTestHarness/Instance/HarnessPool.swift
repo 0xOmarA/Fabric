@@ -28,6 +28,9 @@ package actor HarnessPool {
     private var freeSlots: Int
     /// Callers waiting for a slot, in arrival order.
     private var waiters: [CheckedContinuation<Void, Never>] = []
+    /// The callers of `untilWaiting(atLeast:)` still waiting, with the count of waiting callers they compare against;
+    /// behind a lock rather than the actor, so a cancellation handler can take its watcher out synchronously.
+    private let watchers = Mutex(WatcherBook())
     /// The next folder number per suite.
     private var nextNumber: [String: Int] = [:]
 
@@ -44,9 +47,43 @@ package actor HarnessPool {
         if freeSlots > 0 {
             freeSlots -= 1
         } else {
-            await withCheckedContinuation { waiters.append($0) }
+            await withCheckedContinuation { continuation in
+                waiters.append(continuation)
+                let waiting = waiters.count
+                for reached in watchers.withLock({ $0.waitingChanged(to: waiting) }) {
+                    reached.resume(returning: .reached)
+                }
+            }
         }
         return PoolSlot(pool: self)
+    }
+
+    /// Returns once at least `count` callers wait for a slot: at once when they already do, else right after the
+    /// `acquire()` that makes them that many has queued. A test of the cap races it against a caller's `acquire()`
+    /// returning, so a pool that grants a slot beyond its capacity loses the race at once instead of the test polling
+    /// `waitingCallers`. A cancelled call returns `.cancelled`, so a race that the other side won can end.
+    package func untilWaiting(atLeast count: Int) async -> PoolWaitOutcome {
+        let number = watchers.withLock { $0.nextNumber() }
+        return await withTaskCancellationHandler {
+            await withCheckedContinuation { (continuation: CheckedContinuation<PoolWaitOutcome, Never>) in
+                /* Cancellation is read under the lock: a handler that runs later finds the watcher registered. */
+                let outcome = watchers.withLock { book -> PoolWaitOutcome? in
+                    if book.waiting >= count {
+                        return .reached
+                    }
+                    if Task.isCancelled {
+                        return .cancelled
+                    }
+                    book.watchers.append(WaitWatcher(number: number, count: count, continuation: continuation))
+                    return nil
+                }
+                if let outcome {
+                    continuation.resume(returning: outcome)
+                }
+            }
+        } onCancel: {
+            watchers.withLock { $0.remove(number) }?.resume(returning: .cancelled)
+        }
     }
 
     /// Slots currently held, for tests of the cap itself.
@@ -90,7 +127,12 @@ package actor HarnessPool {
     /// Returns a slot: to the first waiting caller, or to the free slots when nobody waits.
     fileprivate func giveBack() {
         guard waiters.isEmpty else {
-            waiters.removeFirst().resume()
+            let next = waiters.removeFirst()
+            let waiting = waiters.count
+            for reached in watchers.withLock({ $0.waitingChanged(to: waiting) }) {
+                reached.resume(returning: .reached)
+            }
+            next.resume()
             return
         }
         freeSlots += 1
@@ -130,6 +172,57 @@ package final class PoolSlot: Sendable {
             await pool.giveBack()
         }
     }
+}
+
+/// How a `HarnessPool.untilWaiting(atLeast:)` call ended.
+package enum PoolWaitOutcome: Sendable, Equatable {
+    /// At least the asked number of callers wait for a slot.
+    case reached
+    /// The calling task was cancelled first.
+    case cancelled
+}
+
+/// The callers of `HarnessPool.untilWaiting(atLeast:)` still waiting and the count of waiting callers they compare
+/// against, a copy of the pool's that the pool updates as it queues and wakes callers.
+private struct WatcherBook: Sendable {
+    /// Callers waiting for a slot, as the pool last reported.
+    var waiting = 0
+    /// The watchers whose count has not been reached yet.
+    var watchers: [WaitWatcher] = []
+    /// The number the next watcher gets.
+    private var next = 0
+
+    /// A fresh watcher number, by which a cancellation finds its watcher.
+    mutating func nextNumber() -> Int {
+        defer { next += 1 }
+        return next
+    }
+
+    /// Records `count` waiting callers and takes out the watchers that count satisfies, for the caller to resume.
+    mutating func waitingChanged(to count: Int) -> [CheckedContinuation<PoolWaitOutcome, Never>] {
+        waiting = count
+        let reached = watchers.filter { $0.count <= count }.map(\.continuation)
+        watchers.removeAll { $0.count <= count }
+        return reached
+    }
+
+    /// Takes out watcher `number`, absent when it was already resumed or never registered.
+    mutating func remove(_ number: Int) -> CheckedContinuation<PoolWaitOutcome, Never>? {
+        guard let index = watchers.firstIndex(where: { $0.number == number }) else {
+            return nil
+        }
+        return watchers.remove(at: index).continuation
+    }
+}
+
+/// One caller of `HarnessPool.untilWaiting(atLeast:)` still waiting.
+private struct WaitWatcher: Sendable {
+    /// Its number, by which a cancellation finds it.
+    let number: Int
+    /// How many waiting callers it waits for.
+    let count: Int
+    /// Resumes the caller.
+    let continuation: CheckedContinuation<PoolWaitOutcome, Never>
 }
 
 /// Whether a `PoolSlot` still counts against the cap.

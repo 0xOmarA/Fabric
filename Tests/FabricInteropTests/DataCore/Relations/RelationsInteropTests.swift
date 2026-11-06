@@ -12,15 +12,16 @@ import Testing
 /// and the latest edit; bundles are labelled hints, so the bundled values are compared only where tuwunel
 /// computes them from the same rule).
 ///
-/// Events are created by alice's nio client and by bob and carol through raw requests, read back from
-/// tuwunel exactly as served, and ingested into a Fabric store; Fabric's answers are then compared with
+/// Events are sent as alice, bob and carol through an application service that stamps each `origin_server_ts` one
+/// second after the previous one (the tests check tuwunel serves those stamps), read back from tuwunel exactly as
+/// served, and ingested into a Fabric store; Fabric's answers are then compared with
 /// tuwunel's own: the bundled `m.replace` of `/event` (tuwunel's newest valid replacement), the
 /// `/relations` sets, and the bundled `m.thread` summary.
 @Suite(.scratchDirectory) struct RelationsInteropTests {
     /// After each phase (two edits and a foreign edit, a newer edit, the redaction of that edit), Fabric's
     /// winning edit is the replacement tuwunel bundles, and the redaction reverts both to the previous edit.
     @Test func editSelectionMatchesTuwunelBundledReplacement() async throws {
-        try await TuwunelInstance.withInstance(InstanceVariant(suite: "relations", bundling: .editsAndReferences)) { instance in
+        try await TuwunelInstance.withInstance(try RelationsInteropScenario.variant()) { instance in
             // Arrange
             let scenario = try await RelationsInteropScenario.start(instance: instance)
             let store = try await RelationsInteropStore.make(ownUser: scenario.alice.userID)
@@ -50,6 +51,7 @@ import Testing
             await scenario.nio.stop()
 
             // Assert
+            #expect(try await scenario.servedStampsOfSentEvents() == scenario.stamps.all)
             #expect(phases.count == 3)
             #expect(phases.allSatisfy { $0.tuwunel != nil })
             #expect(phases.map(\.fabric) == phases.map { $0.tuwunel.map(EditState.edited) })
@@ -64,7 +66,7 @@ import Testing
     /// redacted later stops counting, and an unredacted copy of a reaction delivered after its redaction is
     /// stored redacted and never counts.
     @Test func reactionCountsMatchTuwunelRelations() async throws {
-        try await TuwunelInstance.withInstance(InstanceVariant(suite: "relations", bundling: .editsAndReferences)) { instance in
+        try await TuwunelInstance.withInstance(try RelationsInteropScenario.variant()) { instance in
             // Arrange
             let scenario = try await RelationsInteropScenario.start(instance: instance)
             let store = try await RelationsInteropStore.make(ownUser: scenario.alice.userID)
@@ -111,6 +113,7 @@ import Testing
             await scenario.nio.stop()
 
             // Assert
+            #expect(try await scenario.servedStampsOfSentEvents() == scenario.stamps.all)
             #expect(annotations.count == 6)
             #expect(Dictionary(uniqueKeysWithValues: fabric.map { ($0.groupKey, $0.count) }) == expected.mapValues { Int64($0.count) })
             #expect(expected["👍"]?.count == 3)
@@ -123,7 +126,7 @@ import Testing
     /// reply join the reply's thread, and the thread summary's count and latest reply equal the `m.thread`
     /// aggregation tuwunel bundles in the root.
     @Test func threadMembershipMatchesTuwunelRelations() async throws {
-        try await TuwunelInstance.withInstance(InstanceVariant(suite: "relations", bundling: .editsAndReferences)) { instance in
+        try await TuwunelInstance.withInstance(try RelationsInteropScenario.variant()) { instance in
             // Arrange
             let scenario = try await RelationsInteropScenario.start(instance: instance)
             let store = try await RelationsInteropStore.make(ownUser: scenario.alice.userID)
@@ -163,6 +166,7 @@ import Testing
             await scenario.nio.stop()
 
             // Assert
+            #expect(try await scenario.servedStampsOfSentEvents() == scenario.stamps.all)
             let inThread = Set(fabric.filter { $0.assignment == .thread(root: root) }.map(\.id))
             #expect(threadSet.count == 3)
             #expect(inThread == Set(threadSet).union([reaction, edit]))
