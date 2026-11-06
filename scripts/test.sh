@@ -579,7 +579,8 @@ UNIT_BUNDLE_WIDTH="${FABRIC_UNIT_BUNDLE_WIDTH:-4}"
 [[ "$UNIT_BUNDLE_WIDTH" =~ ^[1-9][0-9]*$ ]] || fail "FABRIC_UNIT_BUNDLE_WIDTH must be a whole number, at least 1"
 
 # report_suite_filters: sets REPORT_FILTERS to one --filter per report suite (see `report` in the header): every
-# `<Name>ReportTests.swift` under Tests/ (fixtures aside) that carries the `.reportRun` trait, as
+# `<Name>ReportTests.swift` under Tests/ (fixtures aside) that carries the `.reportRun` trait in code (a comment that
+# names it is no trait), as
 # `^<Module>\.<Name>ReportTests(/|$)`, the module being the test target's folder (lint L20 names a report suite's file
 # after it). A suite merely named for an abuse report or a test report (`WhoIsReportTests`) carries no such trait and
 # stays in its own suite.
@@ -592,7 +593,7 @@ report_suite_filters() {
         [[ "$module" == Platform ]] && module=FabricPlatformChecks
         name="${file##*/}"
         REPORT_FILTERS+=(--filter "^$module\\.${name%.swift}(/|\$)")
-    done < <(find "$REPO_ROOT/Tests" -name '*ReportTests.swift' -not -path '*/Fixtures/*' -type f -exec grep -lE '\.reportRun([^A-Za-z0-9_]|$)' {} + 2>/dev/null | LC_ALL=C sort)
+    done < <(find "$REPO_ROOT/Tests" -name '*ReportTests.swift' -not -path '*/Fixtures/*' -type f -exec grep -lE '^[[:space:]]*([^/[:space:]].*)?\.reportRun([^A-Za-z0-9_]|$)' {} + 2>/dev/null | LC_ALL=C sort)
 }
 
 run_suite() {

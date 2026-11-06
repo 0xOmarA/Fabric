@@ -184,7 +184,8 @@ struct RunnerScratchPathTests {
 }
 
 /// Report suite files for a throwaway repository: two `.reportRun` suites (one of them a gui suite's), a suite merely
-/// named for a report, and a fixture's report suite, which the report run must leave out.
+/// named for a report, a suite whose comment names the trait it does not carry, and a fixture's report suite, which
+/// the report run must leave out.
 enum ReportSuiteFiles {
     /// Writes the files under `root`'s Tests folder.
     static func write(into root: URL) throws {
@@ -192,6 +193,7 @@ enum ReportSuiteFiles {
             "Tests/FabricAlphaTests/AlphaReportTests.swift": "@Suite(.serialized, .reportRun)\nstruct AlphaReportTests {}\n",
             "Tests/FabricBetaTests/Gui/BetaGuiReportTests.swift": "@Suite(.enabled(if: GuiSuite.isOptedIn), .reportRun)\nstruct BetaGuiReportTests {}\n",
             "Tests/FabricAlphaTests/WhoIsReportTests.swift": "@Suite struct WhoIsReportTests {}\n",
+            "Tests/FabricAlphaTests/NoteReportTests.swift": "/// No `.reportRun` trait: an opt-in suite.\n@Suite struct NoteReportTests {}\n",
             "Tests/FabricAlphaTests/Fixtures/OldReportTests.swift": "@Suite(.reportRun) struct OldReportTests {}\n",
         ]
         for (path, text) in files {
