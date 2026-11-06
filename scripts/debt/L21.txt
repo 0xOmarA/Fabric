@@ -44,13 +44,6 @@ Tests/FabricIntegrationTests/Send/SendDurabilityTests.swift:sendResumesWithSameT
 Tests/FabricIntegrationTests/Send/TypingTests.swift:typingBehavesAgainstTuwunel  # I-SEND-DOCS: per-test time limit; the watchdog is the hang guard
 Tests/FabricIntegrationTests/ViewModels/PacedFramesTests.swift:PacedFramesTests  # I-QUIRKS: per-test time limit; the watchdog is the hang guard
 Tests/FabricSystemTests/Backbone/CommandKindsSystemTests.swift:unknownCommandKindWaitsInInboxAndRunsAfterUpdate  # S-PORT-REST: per-test time limit; the watchdog is the hang guard
-Tests/FabricSystemTests/Backbone/HostControlLineSystemTests.swift:deviceDeliveryLineWritesOnlyTheLocalPreference  # S-PORT-REST: per-test time limit; the watchdog is the hang guard
-Tests/FabricSystemTests/Backbone/HostControlLineSystemTests.swift:identityLineSetsUpRecoveryAndAnswersTheNotedKeyAfterARestart  # S-PORT-REST: per-test time limit; the watchdog is the hang guard
-Tests/FabricSystemTests/Backbone/HostControlLineSystemTests.swift:logoutLineRunsTheJournalToTheWipe  # S-PORT-REST: per-test time limit; the watchdog is the hang guard
-Tests/FabricSystemTests/Backbone/HostControlLineSystemTests.swift:paginateLineFillsTheVisibleGap  # S-PORT-REST: per-test time limit; the watchdog is the hang guard
-Tests/FabricSystemTests/Backbone/HostControlLineSystemTests.swift:provisionWithRefreshTokenSchedulesTheRefreshAtHalfLife  # S-PORT-REST: per-test time limit; the watchdog is the hang guard
-Tests/FabricSystemTests/Backbone/HostControlLineSystemTests.swift:pruneLineDeletesTerminalRowsAtLoweredRetention  # S-PORT-REST: per-test time limit; the watchdog is the hang guard
-Tests/FabricSystemTests/Backbone/HostControlLineSystemTests.swift:repairLineRunsTheRoomRepair  # S-PORT-REST: per-test time limit; the watchdog is the hang guard
 Tests/FabricSystemTests/Backbone/IdentityCustodySystemTests.swift:deletedStoreNeverReusesDeviceIdentity  # S-PORT-REST: per-test time limit; the watchdog is the hang guard
 Tests/FabricSystemTests/Backbone/IdentityCustodySystemTests.swift:sameBootDirectoryRestoreIsRetiredBeforeAnyOutboundUseSystem  # S-PORT-REST: per-test time limit; the watchdog is the hang guard
 Tests/FabricSystemTests/Backbone/KeyDeliverySystemTests.swift:handoverDuringHeldClaimSendsDecryptableEvent  # CR-CRYPTO: per-test time limit; the watchdog is the hang guard
