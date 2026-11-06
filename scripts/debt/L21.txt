@@ -147,9 +147,5 @@ Tests/FabricSystemTests/PN/FocusReceiptSystemTests.swift:focusedRoomAtLiveEdgeIs
 Tests/FabricSystemTests/PN/FocusReceiptSystemTests.swift:receiptsOnlyAfterAttentiveDisplay  # S-IDLE-RESIDUE: per-test time limit; the watchdog is the hang guard
 Tests/FabricSystemTests/PN/HealthSystemTests.swift:agentNeverCreatesAStoreOrADevice  # S-IDLE-RESIDUE: per-test time limit; the watchdog is the hang guard
 Tests/FabricSystemTests/PN/HealthSystemTests.swift:unavailableSealingKeyInTheAgentNeverWritesAndIsVisible  # S-IDLE-RESIDUE: per-test time limit; the watchdog is the hang guard
-Tests/FabricSystemTests/PN/LifecycleSystemTests.swift:logoutRemovesEveryNotificationOfTheAccount  # S-PORT-PN: per-test time limit; the watchdog is the hang guard
-Tests/FabricSystemTests/PN/LifecycleSystemTests.swift:notificationResponseIsHandledWhicheverRoleReceivesIt  # S-PORT-PN: per-test time limit; the watchdog is the hang guard
-Tests/FabricSystemTests/PN/LifecycleSystemTests.swift:prefixSweepCleansADeletedStoreAndNeverAnUnknownStage  # S-PORT-PN: per-test time limit; the watchdog is the hang guard
 Tests/FabricSystemTests/PN/ParkedSecurityHeadSystemTests.swift:parkedAccountSecurityHeadNeverBlocksOutboundCrypto  # S-IDLE-RESIDUE: per-test time limit; the watchdog is the hang guard
-Tests/FabricSystemTests/PN/StoreDamageSystemTests.swift:corruptAccountStoreBecomesHealthAndLosesNothing  # S-IDLE-RESIDUE: per-test time limit; the watchdog is the hang guard
 scripts/test.sh:bench  # P-BENCH-REPORT: serial Budget run of bench

@@ -282,14 +282,3 @@ extension CenterAdd {
         return room.value == subject.room && invite.value == subject.event
     }
 }
-
-extension SystemScenario {
-    /// Waits until the server holds an event of `type` for `callID` in `room` (read as `user`); returns it.
-    func waitForCallEvent(_ type: String, callID: String, in room: RoomId, as user: TestAccount) async throws -> JSONView {
-        try await eventuallyFinds("\(type) of \(callID) reaches the server", timeout: .seconds(60), interval: .milliseconds(300)) {
-            try await serverMessages(in: room, as: user).first { event in
-                (try? event.decode(String.self, at: "type")) == type && (try? event.member("content").decode(String.self, at: "call_id")) == callID
-            }
-        }
-    }
-}

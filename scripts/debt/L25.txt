@@ -3,4 +3,3 @@
 # ports or deletes the test and deletes the entry. Debt only shrinks (`scripts/lint.sh --gate`).
 Tests/FabricSystemTests/Backbone/ResumableWorkSystemTests.swift:bootstrapChunkInterruptedByAcquisitionReRunsFromPending  # S-PORT-REST: kills a host mid-chunk; the port halts in process
 Tests/FabricSystemTests/Guests/Support/GuestSystem.swift:arm  # I-GUEST: arms a host's process-wide crash points to hold a guest upgrade's salvage back; the upgrade runs in process
-Tests/FabricSystemTests/PN/LifecycleSystemTests.swift:run  # S-PORT-PN: PN-S41's wipeKilledBeforeDeletion arms a host's crash point to terminate it; the logout cases move to an in-process halt
