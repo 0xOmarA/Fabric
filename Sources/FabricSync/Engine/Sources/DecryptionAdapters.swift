@@ -86,8 +86,15 @@ package struct DecryptionPayloads: FetchedEventPayloads {
 
     /// Decrypts `events` of `room` with nothing prepared: a response outside the stream has no prepare stage, and
     /// every event is looked up and decrypted inside the transaction that stores it.
+    ///
+    /// The page's counts go to `info` when any event stays undecryptable, never `notice`: a gap fill pages a backlog
+    /// in 100-event pages, and a persisted line per page would make the lines grow with the backlog, which backbone
+    /// 7.1 forbids (EI 1.32, CR-W13-137). The sync batch that placed the gap wrote its one `notice` already.
     package func decryptStored(_ events: [EncryptedEventRef], room: RoomId, in txn: inout WriteTransaction) throws(StoreFailure) {
-        _ = try decryption.decryptRoomEvents(events, room: room, prepared: .none, in: &txn)
+        let summary = try decryption.decryptRoomEvents(events, room: room, prepared: .none, in: &txn)
+        if summary.leftUndecryptable {
+            Log.crypto.info("stored page decryption: \(summary, privacy: .public)")
+        }
     }
 
     /// Deletes the decryption and undecryptable rows of `event`, marking `decryption` at the event.

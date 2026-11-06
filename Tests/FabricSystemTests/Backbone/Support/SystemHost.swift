@@ -25,11 +25,23 @@ final class SystemHost: HostEndpoint {
     let channel: JSONLinePeer
 
     /// Starts a host of `role` on `root`, with `arguments` added to its command line and `crashPoints` armed in its
-    /// environment, logging into `folder`; `binary` says which executable runs.
+    /// environment, logging into `folder`; `binary` says which executable runs. Returns once the host wrote `ready`.
     static func launch(
         role: HostRoleArgument, root: URL, center: URL, folder: URL, name: String, crashPoints: [CrashPointRule], arguments: [String],
         binary: HostBinary = .built
     ) async throws -> SystemHost {
+        let host = try spawn(
+            role: role, root: root, center: center, folder: folder, name: name, crashPoints: crashPoints, arguments: arguments, binary: binary)
+        _ = try await host.channel.waitForEvent(named: "ready")
+        return host
+    }
+
+    /// Starts a host as `launch` does and returns it at once, before it wrote `ready`: for a start the test expects the
+    /// host to refuse, whose `failed` event and exit it then reads.
+    static func spawn(
+        role: HostRoleArgument, root: URL, center: URL, folder: URL, name: String, crashPoints: [CrashPointRule], arguments: [String],
+        binary: HostBinary = .built
+    ) throws -> SystemHost {
         let spec = ProcessSpec(
             name: name, executable: try binary.url(),
             arguments: [
@@ -38,9 +50,7 @@ final class SystemHost: HostEndpoint {
             environment: try environment(role: role, folder: folder), logFile: folder.appending(path: "\(name).log", directoryHint: .notDirectory),
             input: .commands, output: .lines)
         let controller = try ProcessController.launch(spec, crashPoints: crashPoints)
-        let host = SystemHost(role: role, controller: controller, channel: JSONLinePeer(process: controller.process))
-        _ = try await host.channel.waitForEvent(named: "ready")
-        return host
+        return SystemHost(role: role, controller: controller, channel: JSONLinePeer(process: controller.process))
     }
 
     /// What a host of `role` gets in its environment besides the test process's own: its temporary folder, and in the

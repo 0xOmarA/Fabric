@@ -39,14 +39,6 @@ Tests/FabricIntegrationTests/Harness/ProcessFootprintTests.swift:ProcessFootprin
 Tests/FabricIntegrationTests/Harness/ProcessFootprintTests.swift:ProcessFootprintTests  # I-HARNESS: measurement suite name
 Tests/FabricIntegrationTests/Send/SendEchoBudgetTests.swift:SendEchoBudgetTests  # P-LATENCY-UI: measurement suite name
 Tests/FabricIntegrationTests/ViewModels/CatchUpPresentationBudgetTests.swift:CatchUpPresentationBudgetTests  # I-QUIRKS: measurement suite name
-Tests/FabricSystemTests/AgentRole/AgentAllocatorModeTests.swift:freedMemoryLeavesTheFootprintOnlyInTheSpaceEfficientMode  # S-REAL-PROCESS: footprint, heap or rusage reading
-Tests/FabricSystemTests/AgentRole/AgentBundleGuiTests.swift:AgentFootprint  # S-REAL-PROCESS: footprint, heap or rusage reading
-Tests/FabricSystemTests/AgentRole/AgentBundleGuiTests.swift:FootprintRun  # S-REAL-PROCESS: footprint, heap or rusage reading
-Tests/FabricSystemTests/AgentRole/AgentBundleGuiTests.swift:agentRunsDataJobWithinFootprint  # S-REAL-PROCESS: footprint, heap or rusage reading
-Tests/FabricSystemTests/AgentRole/AgentBundleGuiTests.swift:headlessRoleFootprintStaysSmall  # S-REAL-PROCESS: footprint, heap or rusage reading
-Tests/FabricSystemTests/AgentRole/Support/AgentBundleProbes.swift:/usr/bin/heap  # S-REAL-PROCESS: footprint, heap or rusage reading
-Tests/FabricSystemTests/AgentRole/Support/AgentBundleRig.swift:/usr/bin/footprint  # S-REAL-PROCESS: footprint, heap or rusage reading
-Tests/FabricSystemTests/AgentRole/Support/AgentBundleRig.swift:AgentFootprint  # S-REAL-PROCESS: footprint, heap or rusage reading
 Tests/FabricSystemTests/Backbone/HandoverBudgetTests.swift:HandoverBudgetTests  # P-LATENCY-UI: measurement suite name
 Tests/FabricSystemTests/Backbone/Support/HostFootprint.swift:HostFootprintReading  # S-PORT-REST: footprint, heap or rusage reading
 Tests/FabricSystemTests/Backbone/Support/HostFootprint.swift:heapInUse  # S-PORT-REST: footprint, heap or rusage reading
