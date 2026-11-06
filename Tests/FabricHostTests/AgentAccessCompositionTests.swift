@@ -8,10 +8,12 @@ import FabricMCPRelay
 import FabricNet
 import FabricRuntime
 import FabricStore
+import FabricSync
 import FabricTestScratch
 import FabricTestScratchTesting
 import FabricTestServer
 import FabricTestTime
+import FabricWork
 import Testing
 
 /// Capability tests of agent access as it ships (agent access 2.1, 2.6, 4.3, 4.4, 11, 12.2, 17.3; CR-W12-108's "Left to
@@ -22,7 +24,8 @@ import Testing
 /// `approveAgentClient` approves through the writer, the change of access re-reads the grants and logs the approval
 /// on the account's homeserver clock, and the approved call's row carries that clock too; an account added later gets
 /// the request row signed for it; connections past the unapproved bound are closed and a closed one gives its slot
-/// back.
+/// back; an agent command on a granted account is demanded through the host's sink; and episodes switch with each
+/// registering its own clock estimate.
 @Suite(.scratchDirectory)
 struct AgentAccessCompositionTests {
     /// The client every test plays.
@@ -200,6 +203,40 @@ struct AgentAccessCompositionTests {
 
         // Assert
         #expect(rounds == Array(repeating: EpisodeReading(running: true, inItsHour: true), count: 3))
+    }
+
+    /// An agent-origin command waiting on a granted account demands it, and the demand reaches the host's standing
+    /// through the sink the composition hands `AccessDemand` (`HostDemandSink`), as the agent's lifecycle receives it:
+    /// the `accessDemand` probe reads nothing before the command and the account after it.
+    @Test func agentCommandOnAGrantedAccountIsDemandedThroughTheHostsSink() async throws {
+        // Arrange
+        let world = try await CompositionWorld.start(named: "composition-demand")
+        let serving = try await world.serve()
+        let connection = serving.listener.open(clientNamed: Self.client)
+        _ = await connection.initialize()
+        _ = await connection.call(2, "get_operation", #"{"operation":"op-unknown"}"#)
+        try await world.settle()
+        _ = await world.send("approveAgentClient", ["client": .string(Self.client), "scope": "readAndSend"])
+        try await world.settle()
+        let before = await world.send("probe", ["probe": "accessDemand"])
+        let origin = CommandOrigin.agentAccess(
+            AgentAccessOrigin(
+                client: try ClientKey(bytes: Array(repeating: 0xA1, count: 16)), tool: try CommandTag("respond_to_invite"),
+                arguments: try ArgumentDigest(bytes: Array(repeating: 1, count: 32))))
+        let room = try RoomId("!invited:fabric.test")
+        let command = try Command(MembershipCommand(room: room, action: .leave), lane: .serial(.room(room)), origin: origin)
+        let operations = try await ProcessOperationsSource(access: world.access, kinds: try AgentAccessKinds.table(), relays: AccountChangeRelays())
+            .operations(for: world.account)
+
+        // Act
+        _ = try await operations.submit(command)
+        try await world.settle()
+        let after = await world.send("probe", ["probe": "accessDemand"])
+        await world.stop(serving)
+
+        // Assert
+        #expect(before[member: "result"][member: "accounts"] == [])
+        #expect(after[member: "result"][member: "accounts"] == [.string(world.account.rawValue)])
     }
 
     /// The `rows` of an `agentActivity` probe's answer.
