@@ -6,8 +6,12 @@ import FabricCore
 import FabricNotify
 import FabricPresentation
 import FabricRuntime
+import FabricSQLite
 import FabricStore
 import FabricTestScratchTesting
+import FabricTestServer
+import FabricTestStore
+import FabricTestTime
 import FabricUI
 import Foundation
 import Testing
@@ -16,7 +20,7 @@ import Testing
 /// 1.10.4, ES 1.4.5): the banner follows the process's health board for the shown account, its buttons open the right
 /// pane, a quit with a delivery problem asks first, and Sign In Again opens the re-authentication sheet.
 @MainActor
-@Suite(.serialized, .scratchDirectory, .timeLimit(.minutes(2)))
+@Suite(.scratchDirectory)
 struct HealthCompositionTests {
     /// A delivery problem the health board reports for the shown account puts its banner above the timeline.
     @Test func deliveryProblemOfTheShownAccountShowsItsBanner() async throws {
@@ -55,6 +59,52 @@ struct HealthCompositionTests {
         #expect(skipped == .healthy)
     }
 
+    /// Corpus row 19 "disk full" through the production composition (PN-S42, backbone 5.2 `diskFull`: pause, visible,
+    /// retried): the disk fills (the test VFS's `fullUntilReleased` over the account's store folder) while the owner's
+    /// sync brings Alice's messages, so the segment's commit fails, and the shown account's banner turns the storage
+    /// banner; space comes back, the sync engine fetches again after its first `mustSucceed` backoff (2 s with fixed
+    /// jitter, on the scene's clock), the segment commits and the banner goes. Each wait ends at an event or fails at
+    /// rest.
+    @Test func fullDiskWhileSyncingSelectsTheStorageBannerUntilASegmentCommits() async throws {
+        // Arrange
+        let scene = try AppScene(wire: .homeserver)
+        let account = try await scene.signIn()
+        let room = "!disk:fabric.test"
+        let world = try TestStorage.world(at: StoreLocation(root: scene.paths, account: account.key).paths.directory)
+        let composition = scene.composition()
+        let run = scene.launch(composition)
+        await scene.runUntilFirstFrame()
+        await scene.settle { scene.syncParked(from: nil) }
+        #expect(scene.answerSync(from: nil, with: try AppScene.syncResponse(next: "s1", room: room, messages: ["before"], joining: true)))
+        await scene.settle { scene.syncParked(from: "s1") }
+        let health = try #require(composition.window?.session?.health)
+        let full = BannerSelection.banner(.storage(.unavailable(.full)))
+
+        // Act
+        world.arm([SQLiteFaultRule(at: try #require(SQLiteIOOrdinal((world.ledger.lastOrdinal?.value ?? 0) + 1)), .fullUntilReleased)])
+        #expect(scene.answerSync(from: "s1", with: try AppScene.syncResponse(next: "s2", room: room, messages: ["during"], joining: false)))
+        await scene.settle { health.selection == full }
+        let whileFull = health.selection
+        let fetchesWhileFull = scene.syncRequests(from: "s1")
+        world.releaseFull()
+        await scene.time.advance(by: .seconds(2))
+        await scene.settle { scene.syncParked(from: "s1") }
+        let stillShown = health.selection
+        #expect(scene.answerSync(from: "s1", with: try AppScene.syncResponse(next: "s2", room: room, messages: ["during"], joining: false)))
+        await scene.settle { health.selection != full && scene.syncParked(from: "s2") }
+        let afterCommit = health.selection
+        let resumedFrom = scene.syncParked(from: "s2")
+        let end = await scene.quit(composition, run: run)
+
+        // Assert
+        #expect(whileFull == full)
+        #expect(fetchesWhileFull == 1)
+        #expect(stillShown == full)
+        #expect(afterCommit == .none)
+        #expect(resumedFrom)
+        #expect(end == .quit)
+    }
+
     /// The banners' fixes: Fabric's page in System Settings › Notifications through the opener, a Settings pane in the
     /// Settings window.
     @Test func bannerButtonsOpenTheNotificationPageAndTheSettingsPane() async throws {
@@ -85,14 +135,14 @@ struct HealthCompositionTests {
         let actions = try #require(open.composition.bannerActions)
 
         // Act
-        let fixing = Task { await open.composition.confirmQuit() }
+        let fixing = open.scene.begin("test.confirmQuit") { await open.composition.confirmQuit() }
         await open.scene.settle { open.window.quitSheet != nil }
         open.window.quitSheet?.fix()
-        let fixed = await fixing.value
-        let quitting = Task { await open.composition.confirmQuit() }
+        let fixed = await open.scene.result(of: fixing)
+        let quitting = open.scene.begin("test.confirmQuit") { await open.composition.confirmQuit() }
         await open.scene.settle { open.window.quitSheet != nil }
         open.window.quitSheet?.quitAnyway()
-        let quit = await quitting.value
+        let quit = await open.scene.result(of: quitting)
         let performed = actions.performed
         let sheets = open.window.statistics.quitSheets
         await open.close()
@@ -110,7 +160,7 @@ struct HealthCompositionTests {
         let open = try await OpenWindow.launch(rooms: 1)
 
         // Act
-        let decision = await open.composition.confirmQuit()
+        let decision = await open.scene.settled { await open.composition.confirmQuit() }
         await open.close()
 
         // Assert
@@ -127,11 +177,13 @@ struct HealthCompositionTests {
         transport.answer(.get, "/_matrix/client/v1/auth_metadata", status: 404, body: #"{"errcode":"M_UNRECOGNIZED","error":"no"}"#)
         transport.answer(.get, "/_matrix/client/v3/login", status: 200, body: #"{"flows":[{"type":"m.login.password"}]}"#)
         let registry = try #require(open.composition.process?.registry)
-        guard case .found(let row) = try await registry.account(open.account.key) else {
+        guard case .found(let row) = try await open.scene.settled(throwing: { try await registry.account(open.account.key) }) else {
             Issue.record("the account has no registry row")
             return
         }
-        _ = try await registry.transition(open.account.key, from: row.sequence, to: .softLoggedOut(.serverRequested))
+        _ = try await open.scene.settled(throwing: {
+            try await registry.transition(open.account.key, from: row.sequence, to: .softLoggedOut(.serverRequested))
+        })
         let actions = try #require(open.composition.bannerActions)
 
         // Act

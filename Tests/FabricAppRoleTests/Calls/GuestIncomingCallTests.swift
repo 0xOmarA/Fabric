@@ -8,6 +8,7 @@ import FabricRuntime
 import FabricStore
 import FabricSync
 import FabricTestScratchTesting
+import FabricTestTime
 import FabricUI
 import FabricVoIP
 import FabricWork
@@ -32,21 +33,22 @@ struct GuestIncomingCallTests {
         let room = try RoomId("!call:fabric.test")
         try await scene.join([SceneRoom(room: room, name: "Call")], in: account.key)
         let readers = try scene.readers(of: account.key)
-        let registry = CallSessionRegistry(ownUser: AppScene.me, engine: ScriptedCallEngine(), sender: AcceptingSignals(), iceServers: NoTurn(), time: .system)
+        let registry = CallSessionRegistry(ownUser: AppScene.me, engine: ScriptedCallEngine(), sender: AcceptingSignals(), iceServers: NoTurn(), time: scene.time.timeSource)
         let start = await CallIntake.start(of: readers)
         try await scene.sync([.callInvite("$invite:fabric.test", call: "rung", in: room, at: 1_700_000_200_000)], in: account.key)
         let capabilities = LiveCapabilities(
             AccountCapabilities(access: entry.access == .guest ? .guest : .member, versions: .known(SupportedVersions(versions: entry.versions))))
-        let recording = RecordedMilestones()
-        let updates = await registry.updates()
+        let recording = RecordedMilestones(wake: scene.wake)
+        let updates = scene.record(await registry.updates())
         let intake = CallIntake(
-            readers: readers, feed: ChangeFeed(), registry: registry, turn: nil, time: .system, start: start,
+            readers: readers, feed: ChangeFeed(), registry: registry, turn: nil, time: scene.time.timeSource, start: start,
             admission: AccountCalls.inviteAdmission(capabilities: capabilities, recording: recording))
 
         // Act
-        let running = Task { await intake.run() }
-        let arrival = await Self.firstArrival(updates: updates, recording: recording)
+        let running = scene.start("test.intake") { await intake.run() }
+        let arrival = await Self.firstArrival(in: scene, updates: updates, recording: recording)
         running.cancel()
+        updates.stop()
         let sessions = await registry.sessions()
 
         // Assert
@@ -64,7 +66,8 @@ struct GuestIncomingCallTests {
         let room = open.rooms[0]
 
         // Act
-        let availability = await open.session.calls.intake.admits(inviteIn: room)
+        let intake = open.session.calls.intake
+        let availability = await open.scene.settled { await intake.admits(inviteIn: room) }
         let refusals = open.scene.milestones.milestones.filter { $0.kind == "callNotOffered" }
         await open.close()
 
@@ -88,7 +91,7 @@ struct GuestIncomingCallTests {
         let calls = open.session.calls
 
         // Act
-        await calls.handle(entry.action, call: call, in: room)
+        await open.scene.settled { await calls.handle(entry.action, call: call, in: room) }
         let sessions = await calls.registry.sessions()
         let outcome = await calls.registry.outcome(of: CallKey(room: room, call: call))
         let prepared = open.scene.callMedia.engine.prepared
@@ -103,21 +106,17 @@ struct GuestIncomingCallTests {
         #expect(entry.account.offered || !kinds.contains(SendRoomEventKind.id.rawValue))
     }
 
-    /// What reached the intake's far side first: the registry's first session or the admission's refusal.
-    static func firstArrival(updates: TrackedStream<CallSessionSnapshot>, recording: RecordedMilestones) async -> InviteArrival {
-        await withTaskGroup(of: InviteArrival.self) { group in
-            group.addTask {
-                await recording.waitFor("callNotOffered")
-                return .notOffered
-            }
-            group.addTask {
-                var changes = updates.makeAsyncIterator()
-                return await changes.next() == nil ? .nothing : .presented
-            }
-            let first = await group.next() ?? .nothing
-            group.cancelAll()
-            return first
+    /// What reached the intake's far side first, settling `scene` until either came: the registry's first session or
+    /// the admission's refusal (whose milestone wakes the scene); `nothing`, with the issue recorded, when the scene comes
+    /// to rest with neither.
+    static func firstArrival(
+        in scene: AppScene, updates: SceneRecording<CallSessionSnapshot>, recording: RecordedMilestones
+    ) async -> InviteArrival {
+        await scene.settle { !updates.elements.isEmpty || recording.index(of: "callNotOffered") != nil }
+        if !updates.elements.isEmpty {
+            return .presented
         }
+        return recording.index(of: "callNotOffered") == nil ? .nothing : .notOffered
     }
 
     /// Launches the window over one room of the account's user and Alice holding `extra`, for the account and server

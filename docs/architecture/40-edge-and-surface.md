@@ -111,12 +111,17 @@ by linking alone, so it is enforced in three layers:
    PN's platform test PN-P7 (PN 1.2.5, wave-0 check W0-11) launches the signed
    bundle's executable in the agent role and checks, as BB-A28 does, that no
    WebRTC, AV, SwiftUI or window object and no media or render thread exists in
-   that process; its footprint (target under 25 MB idle) and the dirty memory
-   attributed to WebRTC and the UI frameworks (target under 3 MB) are figures
-   of the release report, never a gate (docs/TESTING.md rule 3; BB CR-W13-94,
-   CR-W13-136). ES runs both in its bundle acceptance (ES-S6 of 4.3). If the
-   reported figures ever exceed those targets, WebRTC moves behind a loadable
-   plug-in (1.12.1); until then the simpler linked form stays.
+   that process idle and after a catch-up
+   (`AgentBundleGuiTests/headlessRoleHoldsNoAppOnlyStateIdleAndAfterACatchUp`),
+   and that it owns no window under policy `.prohibited`
+   (`AgentBundleGuiTests/headlessRoleOwnsNoWindowAndRunsProhibited`); its
+   footprint (target under 25 MB idle) and the dirty memory attributed to
+   WebRTC and the UI frameworks (target under 3 MB) are figures of the release
+   report (`AgentBundleGuiReportTests/headlessRoleFootprintReport`), never a
+   gate (docs/TESTING.md rule 3; BB CR-W13-94, CR-W13-134, CR-W13-136). ES runs
+   both in its bundle acceptance (ES-S6 of 4.3). If the reported figures ever
+   exceed those targets, WebRTC moves behind a loadable plug-in (1.12.1); until
+   then the simpler linked form stays.
 
 Every ES component below is marked with the roles that construct it.
 
@@ -5285,6 +5290,70 @@ or, in that interop suite, through tuwunel; a fork of it (`fork(over:)`, its
 state copied, its counts at zero) talks to another connection, so a crash
 matrix judges every case with the peer its seed made (CR-W13-80).
 
+The app role's scene (`AppScene`, FabricAppRoleTests' support, CR-W13-91)
+composes the production app in process over a scratch root cloned from a
+per-process signed-in template, a Keychain in memory, hand-driven frames and
+off-screen windows. One `ManualTimeSource` drives `AppSystem`, the custodian,
+`InterfaceParts` and the scene's own commits, and the composition's run is a
+tracked root, so its tasks and model tasks are the activity the scene watches; a
+pane the composition builds lazily (sessions, login token, security actions,
+notification settings, shared conversations, the account security backend) and
+the timeline's layout jobs count their tasks in the account's or the window's
+census, so their work is the composition's wherever the pane was first asked for.
+The wire holds every request until the test answers it: the held wire
+(`HeldTransport`) answers what the test scripts per method and path (an answer
+scripted later answering the held requests it applies to) and fails nothing by itself. A standing `/sync`
+answer that carries data is served once per position: a poll from the `next_batch` it leads to is held, as a
+server holds a long poll with nothing new, so a script never keeps sync applying one batch in a loop that never
+parks and keeps the scene from resting (an answer that names the poll's own position and nothing else still
+answers, spaced by sync's non-advancing guard). Its server keeps the owner's
+rollback marker as account data, as a server with nothing stored for the device
+does: absent until the identity gate writes it, then a read answers what the
+last write stored, so the gate's read-back shows its write and the gate confirms
+(EI 1.7). It takes the key upload that the confirmed gate lets out and
+answers `503` to the other background requests a test is not about. A
+`MemoryHomeserver` (`AppScene(wire: .homeserver)`) parks every request likewise.
+`settle(until:)` wakes on frames asked for, launch milestones, requests leaving
+and answered, observed model changes and the composition coming to rest (the
+activity idle but for waits only the test ends: held requests, a lock a foreign
+holder keeps, a task a test double parks). At rest it lets the composition's
+short timers run (deadlines within a second of the wait on the scene's own clock,
+half a second on a clock the test passes in, such as the commit signal's 100 ms
+window) and otherwise fails there with the clock's report and
+the held requests; a backoff, a timeout or a schedule is the test's to advance.
+A client that asks for a frame at every frame while the rest of the composition
+rests fails a wait after 1,000 such frames (a perf run's `run(until:)` after
+100,000), never running frames until the runner's watchdog.
+`settleEnding(until:)` is the same wait recording nothing: it returns how the
+wait ended (`SceneSettleEnd`: held, cancelled, at rest, framing at rest, past
+its deadlines), and `failure(of:)` the issue `settle` records for that end, so
+the scene's own tests check a wait that fails at rest without a recorded known
+issue, which would end a `--repeat-until fail` run after its first repetition.
+Every wait a test makes goes through the scene: `settled(_:)` for an awaited
+composition call, `committed(feed:_:)` for a store value, `waitForSleeper(ahead:)`
+before an advance (or `waitForSleeper(labelled:)`, which returns the lead of a
+deadline the code set from an instant the test does not see, such as a loop's
+next probe, so the test advances to it rather than by a delay from where the
+clock stands after the short timers its waits let run), `begin(_:_:)` and `result(of:)` for a composition call the
+test lets run while it acts (a plain `Task` is untracked, so the scene could rest
+and fail before it ran), which the test may cancel (`SceneOperation.cancel()`) as
+a user leaving the call's wait, and the wire's and milestones' own waits. A form
+sheet's model counts its tasks in the activity of the task that built it, so a
+test presses the button that opens a form inside `settled(_:)`: a form opened
+from the test's own task does its work untracked, and the scene could rest before
+an invitation or a report it sent was even queued. A double that
+holds the writer's queue (a migration chunk held in its transaction) starts only
+after `rest()`, which settles to rest and returns how it ended: a task that awaits
+the writer behind the held chunk is neither parked nor running, so the scene
+could never rest while it waits. A test's sheet that waits for the test's answer
+parks at the sheet's own external wait (`ui.uiaStage`) and answers what the test
+chose for the user (`ParkedSheet`), a cancel or a password, when the test answers
+it or the moment the operation asking it is cancelled (a password typed just as
+the device was removed, which the operation must not apply). A quit settles
+until the run ends, passing the teardown's deadlines. The perf scenarios'
+readings are the scene's clock, so a scenario's counts and the figures its
+pauses decide are exact.
+
 #### 1.13.6 The runner
 
 `scripts/test.sh <suite> [--coverage] [-- extra swift test arguments]`, suites
@@ -6004,7 +6073,7 @@ from the specification (weaker oracle).
 | ES-S3 | `Info.plist` keys of 1.12 present; no `OSLogPreferences` in the production bundle; icon present; `codesign --verify --deep --strict` passes; the designated requirement contains `anchor apple generic` and the bundle identifier and no `cdhash`; no nested bundle exists |
 | ES-S4 | `AppGuiReportTests` runs the `app.*` scenarios of ES-B1 to ES-B6, ES-B11, ES-B13 and ES-B14 on the bench bundle and writes their figures into the release report beside 1.10's targets. It is a report suite (`.reportRun`, CR-W13-26): a test fails only on its scenario's functional check (the cold launch shows the first 60 rooms, every scenario returns its samples, the media scroll reaches both ends and holds media interest for at most five screens of rows), never on a number; the gating counts are 1.10's "Protected by" tests in the normal suites. Today `FABRIC_REPORT=1 scripts/test.sh gui --opt-in` runs it, the owner at the Mac: `scripts/test.sh report` only reads the test history until run-17 E-RUNNER-FINAL gives the runner the report dispatch that sets `FABRIC_REPORT` |
 | ES-S5 | `calls-mic`: a voice call to the aiortc peer with the microphone granted delivers audio energy to aiortc |
-| ES-S6 | PN-P7 and BB-A28 run on the `gui` bundle: `Contents/MacOS/Fabric` with the agent-role argument (started by `launchctl` on a scratch label, as the real job does) against tuwunel (`AgentBundleGuiTests`). They gate on the class and thread censuses of the agent (`heap` and `sample` find no WebRTC, AVFoundation, AVKit, QuickLookUI, SwiftUI hosting, window or view object and no WebRTC, media or Core Animation render thread) idle, after a 10,000-event catch-up and after 300 messages of nio traffic, each read once the agent's newest long poll waits; ES adds that the agent owns no window and its activation policy reads `.prohibited`. Both run on a `gui` bundle signed `bundle.sh --debuggable`, the hardened runtime plus `get-task-allow`, because `heap` reads only the readonly memory of a hardened process without it, and their `heap` and `sample` readings fail unless the tool read the agent (CR-W12-88). The footprint (25 MB idle, 40 MB after the catch-up and while a data job runs) and the dirty memory attributed to WebRTC and the UI frameworks (3 MB, 1.1, 1.12.1) are figures of the report run on the production signature (`AgentBundleGuiReportTests`, `scripts/test.sh report` with `gui --opt-in`), never a gate (docs/TESTING.md rule 3; BB CR-W13-94, CR-W13-136); no suite carries a time limit |
+| ES-S6 | PN-P7 (`AgentBundleGuiTests/headlessRoleHoldsNoAppOnlyStateIdleAndAfterACatchUp`, `AgentBundleGuiTests/headlessRoleOwnsNoWindowAndRunsProhibited` and the report `AgentBundleGuiReportTests/headlessRoleFootprintReport`) and BB-A28 run on the `gui` bundle: `Contents/MacOS/Fabric` with the agent-role argument (started by `launchctl` on a scratch label, as the real job does) against tuwunel (`AgentBundleGuiTests`). They gate on the class and thread censuses of the agent (`heap` and `sample` find no WebRTC, AVFoundation, AVKit, QuickLookUI, SwiftUI hosting, window or view object and no WebRTC, media or Core Animation render thread) idle and after a 10,000-event catch-up (PN-P7) and under 60 messages of nio traffic, each awaited in the agent's store (BB-A28); ES adds that the agent owns no window and its activation policy reads `.prohibited`. The censuses run on a `gui` bundle signed `bundle.sh --debuggable`, the hardened runtime plus `get-task-allow`, because `heap` reads only the readonly memory of a hardened process without it, and their `heap` and `sample` readings fail unless the tool read the agent (CR-W12-88). The footprint (25 MB idle, 40 MB after the catch-up, under traffic and while a data job runs) and the dirty memory attributed to WebRTC and the UI frameworks (3 MB, 1.1, 1.12.1) are figures of the report run on the production signature (`AgentBundleGuiReportTests`, `scripts/test.sh report` with `gui --opt-in`; `footprint` reads a hardened process), never a gate (docs/TESTING.md rule 3; BB CR-W13-94, CR-W13-134, CR-W13-136); no suite carries a time limit |
 | ES-S7 | Optional `gui-automation`: the UI-test bundle drives the real app: sign-in sheet, a mouse-selected room whose list keeps reordering (`mouseSelectedRoomKeepsListUnfrozenAndReorders` end to end), verification sheet, health banners, and `swiftUIFormsPassAccessibilityAudit` (1.10.1) over every SwiftUI form, the forms wave 14 redesigned included (DESIGN.md 5.4 and 5.5: their accessibility tree is empty in process, so the `design` suite's audits cannot reach them; CR-W14-14) |
 | ES-S8 | `bundledAppIsHardenedAndCallsStillWork` (PLAN W12.9, CR-W12-88): the bundle's executable carries the hardened runtime and exactly the entitlements of `Packaging/Fabric.entitlements`; `Fabric --self-test webrtc` passes with `DYLD_INSERT_LIBRARIES` set and the library never loads; `Fabric --self-test media` decodes the bundled ring sound and plays it in a player until the item is ready and the player's time control reads playing; the voice call of ES-S5 connects and the peer hears Fabric's audio |
 

@@ -21,11 +21,11 @@ import Testing
 /// scripted as a spec-following server sends them, each switching to the state after a write once that write's `PUT`
 /// starts.
 ///
-/// No wait has a clock or a time limit, and none waits for what a wrong outcome cannot produce: after each recorded change
-/// a test waits for the edit's first read of the document on the wire, which every edit sends, then for the edit intents
-/// to have no live row (`untilEditEnds`), which every edit reaches whether it wrote or its merge found the effect already
-/// there; it then reads the writes the wire saw, and waits for the store's echo at the account's commits (`CommitWait`)
-/// only of a write that was sent.
+/// No wait has a time limit, and none waits for what a wrong outcome cannot produce: after each recorded change a test
+/// waits for the edit's first read of the document on the wire, which every edit sends, then for the edit intents to
+/// have no live row (`untilEditEnds`), which every edit reaches whether it wrote or its merge found the effect already
+/// there; it then reads the writes the wire saw, and waits for the store's echo only of a write that was sent. Every wait
+/// is a `settle` of the scene, so a backoff the edit needs passes on the scene's clock when nothing else can happen.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct ImagePackCompositionTests {
@@ -61,19 +61,20 @@ struct ImagePackCompositionTests {
         let surface = open.session.surface
 
         // Act
-        let used = await surface.imagePacks.useEverywhere(Self.partyPack)
+        let packs = surface.imagePacks
+        let used = await open.scene.settled { await packs.useEverywhere(Self.partyPack) }
         try await Self.untilEditEnds(used == .recorded, reading: Self.roomsPath, after: 0, in: open)
         let enable = open.scene.transport.requests(.put, Self.roomsPath).first
         let offered = enable == nil ? nil : await Self.offered(in: open) { $0.contains { $0.id == Self.partyPack && $0.source == .enabledGlobally } }
-        let everywhere = try await surface.imagePacks.isUsedEverywhere(Self.partyPack)
+        let everywhere = try await open.scene.settled(throwing: { try await packs.isUsedEverywhere(Self.partyPack) })
         Self.scriptRooms(open.scene.transport, before: enabled, after: before, batch: "s3", trigger: true)
         let reads = open.scene.transport.requests(.get, under: Self.roomsPath).count
-        let stopped = await surface.imagePacks.stopUsingEverywhere(Self.partyPack)
+        let stopped = await open.scene.settled { await packs.stopUsingEverywhere(Self.partyPack) }
         try await Self.untilEditEnds(stopped == .recorded, reading: Self.roomsPath, after: reads, in: open)
         let writes = open.scene.transport.requests(.put, Self.roomsPath)
         let disable = writes.dropFirst().last
         let withdrawn = disable == nil ? nil : await Self.offered(in: open) { !$0.contains { $0.id == Self.partyPack } }
-        let notEverywhere = try await surface.imagePacks.isUsedEverywhere(Self.partyPack)
+        let notEverywhere = try await open.scene.settled(throwing: { try await packs.isUsedEverywhere(Self.partyPack) })
         await open.close()
 
         // Assert
@@ -103,7 +104,8 @@ struct ImagePackCompositionTests {
         let listed = await Self.references(in: open) { !$0.isEmpty }
 
         // Act
-        let stopped = await surface.imagePacks.stopUsingEverywhere(Self.partyPack)
+        let packs = surface.imagePacks
+        let stopped = await open.scene.settled { await packs.stopUsingEverywhere(Self.partyPack) }
         try await Self.untilEditEnds(stopped == .recorded, reading: Self.roomsPath, after: 0, in: open)
         let writes = open.scene.transport.requests(.put, Self.roomsPath)
         let remaining = writes.isEmpty ? nil : await Self.references(in: open) { !$0.contains { $0.id == Self.partyPack } }
@@ -138,7 +140,8 @@ struct ImagePackCompositionTests {
         let pack = ImagePackID(room: Self.home, stateKey: "party")
 
         // Act
-        let creation = await surface.packEditor.create(in: Self.home, displayName: "Party", avatar: nil, usage: nil)
+        let editor = surface.packEditor
+        let creation = await open.scene.settled { await editor.create(in: Self.home, displayName: "Party", avatar: nil, usage: nil) }
         try await Self.untilEditEnds(creation == .recorded(pack, warnings: []), reading: packPath, after: 0, in: open)
         let createWrite = open.scene.transport.requests(.put, packPath).first
         if createWrite != nil {
@@ -149,8 +152,8 @@ struct ImagePackCompositionTests {
         Self.scriptPack(open.scene.transport, path: packPath, after: filled, batch: "s3")
         let info = MediaInfo(size: .valid(try PixelSize(width: 256, height: 256)))
         let reads = open.scene.transport.requests(.get, under: packPath).count
-        let addition = await surface.packEditor.uploadAndAdd(
-            StagedFile(url: file, byteCount: 4, contentType: "image/png"), as: "wave", body: "Wave", info: info, to: pack)
+        let staged = StagedFile(url: file, byteCount: 4, contentType: "image/png")
+        let addition = await open.scene.settled { await editor.uploadAndAdd(staged, as: "wave", body: "Wave", info: info, to: pack) }
         try await Self.untilEditEnds(addition == .recorded(pack, warnings: []), reading: packPath, after: reads, in: open)
         let addWrite = open.scene.transport.requests(.put, packPath).dropFirst().last
         let shown = addWrite == nil ? nil : await Self.offered(in: open) { $0.contains { $0.id == pack && !$0.images.isEmpty } }
@@ -170,7 +173,7 @@ struct ImagePackCompositionTests {
     /// Scripts `m.image_pack.rooms` as `before` until the next edit's `PUT` starts and `after` from then on, in its reads
     /// and in sync (next batch `batch` before the write, the one after it once the write started); `trigger` scripts
     /// only what the write changes, for a second write after the first.
-    static func scriptRooms(_ transport: CountingTransport, before: String, after: String, batch: String, trigger: Bool = false) {
+    static func scriptRooms(_ transport: HeldTransport, before: String, after: String, batch: String, trigger: Bool = false) {
         if !trigger {
             transport.answer(.get, syncPath, status: 200, body: sync(batch, rooms: before))
             transport.answer(.get, roomsPath, status: 200, body: before)
@@ -181,7 +184,7 @@ struct ImagePackCompositionTests {
     }
 
     /// Scripts the pack event at `path` as `after` once the next edit's `PUT` of it starts, in its reads and in sync.
-    static func scriptPack(_ transport: CountingTransport, path: String, after: String, batch: String) {
+    static func scriptPack(_ transport: HeldTransport, path: String, after: String, batch: String) {
         transport.answer(.put, path, status: 200, body: #"{"event_id":"$pack-\#(batch)"}"#)
         transport.answer(.get, path, status: 200, body: after.withMxcScheme, onceStarted: .put, path)
         let event = #"{"event_id":"$pack-\#(batch)","type":"m.room.image_pack","state_key":"party","sender":"@me:fabric.test","origin_server_ts":1700000500000,"content":\#(after.withMxcScheme)}"#
@@ -190,29 +193,30 @@ struct ImagePackCompositionTests {
             onceStarted: .put, path)
     }
 
-    /// The packs `home` offers once they satisfy `done`, read now and at every commit of the account.
+    /// The packs `home` offers once they satisfy `done`, read at every event of the scene until they do (the scene
+    /// fails the wait, or moves its clock, when it rests short of it).
     static func offered(in open: OpenWindow, until done: @escaping @Sendable ([ImagePack]) -> Bool) async -> [ImagePack]? {
         let readers = open.session.surface.readers
-        return await CommitWait.until(feed: open.session.surface.feed) { () async -> [ImagePack]? in
-            guard let packs = try? await readers.read({ snapshot throws(StoreFailure) in try ImagePacks.available(in: home, in: snapshot).packs }).value,
-                done(packs)
-            else {
-                return nil
-            }
-            return packs
-        }
+        var found: [ImagePack]?
+        await open.scene.settle(untilAsync: {
+            let packs = try? await readers.read({ snapshot throws(StoreFailure) in try ImagePacks.available(in: home, in: snapshot).packs }).value
+            found = packs.flatMap { done($0) ? $0 : nil }
+            return found != nil
+        })
+        return found
     }
 
-    /// The references of the account's `m.image_pack.rooms` once they satisfy `done`, read now and at every commit of the
-    /// account.
+    /// The references of the account's `m.image_pack.rooms` once they satisfy `done`, read at every event of the scene
+    /// until they do.
     static func references(in open: OpenWindow, until done: @escaping @Sendable ([ImagePackReference]) -> Bool) async -> [ImagePackReference]? {
         let surface = open.session.surface
-        return await CommitWait.until(feed: surface.feed) { () async -> [ImagePackReference]? in
-            guard let references = try? await surface.imagePacks.references(), done(references) else {
-                return nil
-            }
-            return references
-        }
+        var found: [ImagePackReference]?
+        await open.scene.settle(untilAsync: {
+            let references = try? await surface.imagePacks.references()
+            found = references.flatMap { done($0) ? $0 : nil }
+            return found != nil
+        })
+        return found
     }
 
     /// Returns once the edit an action just recorded has ended, or at once when the action recorded none. Every
@@ -223,7 +227,7 @@ struct ImagePackCompositionTests {
         guard recorded else {
             return
         }
-        await open.scene.transport.waitForRequests(reads + 1, .get, prefix: path)
+        await open.scene.settle { open.scene.transport.requests(.get, under: path).count >= reads + 1 }
         try await untilEditsEnd(in: open)
     }
 

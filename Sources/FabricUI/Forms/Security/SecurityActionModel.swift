@@ -44,20 +44,24 @@ package final class SecurityActionModel: StateModel<SecurityActionState> {
     /// What the account may do: an action it is not offered ends refused before anything runs (ES 1.4.7).
     private let capabilities: LiveCapabilities
     /// Owns the running action.
-    private let tasks = ModelTasks()
+    private let tasks: ModelTasks
     /// Owns the deadline of the running action.
-    private let deadlines = ModelTasks()
+    private let deadlines: ModelTasks
     /// The number of the action that may still change the state.
     private var attempt = 0
     /// How many results were thrown away because their action ended already (tests and diagnostics): the late answer
     /// of an action that timed out.
     package private(set) var discardedResults = 0
 
-    /// A model running actions of `account` through `gateway`, with `stages` for authentication prompts.
+    /// A model running actions of `account` through `gateway`, with `stages` for authentication prompts, its tasks counted
+    /// in `census` (the account's composition's when the composition builds it, so a running action counts in its
+    /// activity however the pane was first asked for).
     package init(
         account: AccountKey, gateway: any SecurityOperating, stages: UIAStageModel, capabilities: LiveCapabilities = LiveCapabilities(.member),
-        time: TimeSource
+        time: TimeSource, census: ResourceCensus = .standalone()
     ) {
+        tasks = ModelTasks(census: census)
+        deadlines = ModelTasks(census: census)
         self.account = account
         self.capabilities = capabilities
         self.gateway = gateway

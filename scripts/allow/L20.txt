@@ -2,6 +2,12 @@
 # no finding is itself a finding.
 Tests/FabricAgentRoleTests/AgentRolePartsTests.swift:SuiteFootprintMigration  # the fixture migration of the footprint data job, named in an identifier check; no footprint is read
 Tests/FabricAgentRoleTests/AgentRolePartsTests.swift:onlyATestSuiteBundleRegistersTheFootprintFixtureMigration  # tests which migrations the footprint data job registers; it reads no footprint
+Tests/FabricSystemTests/AgentRole/Support/AgentBundleProbes.swift:/usr/bin/heap  # BB-A28's class census: heap lists the class names of the agent's objects and the test asserts none is app-only, an exact absence, never a size or footprint
+Tests/FabricAppRoleTests/Launch/AppFootprintHighWaterTests.swift:AppFootprintHighWater  # the high-water fold over figures the test gives; no footprint is read
+Tests/FabricAppRoleTests/Launch/AppFootprintHighWaterTests.swift:AppFootprintHighWaterTests  # the high-water fold over figures the test gives; no footprint is read
+Tests/FabricAppRoleTests/Launch/AppFootprintHighWaterTests.swift:aKernelMaximumAPageBelowTheCurrentFootprintIsRaisedToIt  # the high-water fold over figures the test gives; no footprint is read
+Tests/FabricAppRoleTests/Launch/AppFootprintHighWaterTests.swift:aKernelMaximumAboveTheCurrentFootprintIsAnsweredAsItIs  # the high-water fold over figures the test gives; no footprint is read
+Tests/FabricAppRoleTests/Launch/AppFootprintHighWaterTests.swift:aLaterReadingKeepsAFootprintAnEarlierReadingSaw  # the high-water fold over figures the test gives; no footprint is read
 Tests/FabricToolingTests/LintMeasurementRuleTests.swift:/usr/bin/footprint  # lint's own test of L20 names the tool in the finding it expects
 Tests/FabricSystemTests/Rig/Support/ProcessRig.swift:Stopwatch  # ProcessRig's launch-phase report (ES 1.13.8): spawn-to-ready times written to the run's reports folder, never asserted or compared
 Tests/FabricSystemTests/Rig/Support/ProcessRigHost.swift:Stopwatch  # ProcessRig's launch-phase report (ES 1.13.8): ready-to-owning times written to the run's reports folder, never asserted or compared

@@ -188,9 +188,7 @@ final class LaunchctlRegistration: AgentRegistration {
         let pid = try? job?.pid()
         job?.stop()
         if let pid {
-            while kill(pid, 0) == 0 {
-                try? await Task.sleep(for: .milliseconds(50))
-            }
+            await LaunchdJobExit.wait(for: pid)
         }
         loaded.withLock { $0 = .none }
     }
@@ -229,4 +227,21 @@ struct BundleProbe: HolderProbe {
 
     /// Never called by the registrar.
     func terminate(pid: Int32) async {}
+}
+
+/// The end of a process the test did not start, awaited on the kernel's exit event (a dispatch process source) rather
+/// than by polling: a job's agent that launchd stopped.
+enum LaunchdJobExit {
+    /// Returns once `pid` has exited; at once when it already has.
+    static func wait(for pid: Int32) async {
+        let (exits, ended) = AsyncStream<Void>.makeStream()
+        let source = DispatchSource.makeProcessSource(identifier: pid, eventMask: .exit, queue: .global())
+        source.setEventHandler { ended.finish() }
+        source.resume()
+        if kill(pid, 0) != 0 {
+            ended.finish()
+        }
+        for await _ in exits {}
+        source.cancel()
+    }
 }

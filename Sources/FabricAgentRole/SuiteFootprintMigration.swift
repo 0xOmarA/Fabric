@@ -3,8 +3,8 @@ package import FabricStore
 internal import os
 
 /// The fixture data migration of DC's data-job tests (DC 2.6, 5.5; R3-PERFORMANCE-09): the gate
-/// `AgentBundleGuiTests/agentRunsDataJobToItsEndWhileOwning` and the report figure
-/// `AgentBundleGuiReportTests/agentDataJobFootprintReport`. Registered only by the agent of a bundle assembled for a test
+/// `AgentBundleGuiTests/agentRunsDataJobInChunksToItsEnd` and the report figure
+/// `AgentBundleGuiReportTests/dataJobFootprintReport`. Registered only by the agent of a bundle assembled for a test
 /// suite and started with `FABRIC_DATA_JOB=footprint` (`AgentLaunchOptions`), because this build releases no data
 /// migration and the agent running one to its end must still be checked, and its footprint reported, on the shipped
 /// code path.

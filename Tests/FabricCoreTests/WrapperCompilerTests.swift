@@ -3,7 +3,8 @@ import FabricTestScratchTesting
 import Foundation
 import Testing
 
-/// The FabricCore wrappers fail to compile in a logger (part of BB-A17, BB 7.3, F14), checked by the real compiler.
+/// The FabricCore wrappers fail to compile in a logger, both `os.Logger` and the `Log` facade every Fabric call site
+/// logs through (part of BB-A17, BB 7.3, F14), checked by the real compiler against this test build's FabricCore.
 ///
 /// A suite of its own because its one test spawns `scripts/check-unloggable.sh`, whose `swiftc -typecheck` loads
 /// FabricCore: the test's cost is that child process, as for FabricToolingTests, so scripts/test-classes.txt gives this
@@ -46,7 +47,8 @@ import Testing
     }
 
     /// Part of BB-A17: runs `scripts/check-unloggable.sh` over the FabricCore wrappers against the modules of
-    /// this test build, so no second SwiftPM build is started while the test runs. The script makes its work
+    /// this test build, so no second SwiftPM build is started while the test runs and the facade checked is the
+    /// `LogInterpolation` this build compiled: an overload that accepted a wrapper fails it. The script makes its work
     /// folder under TMPDIR, so the child gets a TMPDIR inside the scope; a killed or timed-out run then leaves
     /// nothing in the per-user temporary folder. Its report goes to a file in the scope, so no pipe can fill and
     /// stall the child.

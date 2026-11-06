@@ -192,7 +192,7 @@ struct SettingsCompositionTests {
 
         // Act
         let storage = try #require(open.window.settings?.panes.storageModel)
-        await storage.settled()
+        await open.scene.settled { await storage.settled() }
         let names = storage.state.files.map(\.name)
         await open.close()
 
@@ -225,7 +225,7 @@ struct SettingsCompositionTests {
         // Act
         sessions.requestSignOut(of: [try DeviceId("OLDLAPTOP")])
         sessions.confirmSignOut()
-        await sessions.settled()
+        await open.scene.settled { await sessions.settled() }
         let notice = sessions.state.notice
         let listing = sessions.state.listing
         guard notice == .signedOut(count: 1) else {
@@ -263,7 +263,7 @@ struct SettingsCompositionTests {
 
         // Act
         sessions.declineOldSessions()
-        await sessions.settled()
+        await open.scene.settled { await sessions.settled() }
         let notice = sessions.state.notice
         let listing = sessions.state.listing
         guard notice == .oldSessionsKept else {

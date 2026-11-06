@@ -77,23 +77,50 @@ struct BundledAgentScenario: Sendable {
         }
     }
 
-    /// The account's store file, as `sqlite3` opens it.
-    var store: String {
-        StoreLocation(root: FabricPaths(root: root.root), account: account.key).paths.store.path(percentEncoded: false)
+    /// How many `m.room.encrypted` events the account's store holds, read with `sqlite3` beside the agent.
+    func encryptedEventCount() throws -> Int {
+        let outcome = try ToolRun.require("/usr/bin/sqlite3", ["-readonly", storePath, "SELECT count(*) FROM event WHERE type = 'm.room.encrypted'"])
+        guard let count = Int(outcome.standardOutput.trimmingCharacters(in: .whitespacesAndNewlines)) else {
+            throw AgentRigError.tool("the account store has no event count: \(outcome.standardOutput)")
+        }
+        return count
     }
 
-    /// Waits until the fixture data job's row is gone from the account store (`DataJobProbe`): the agent ran the job to
-    /// its end.
-    func waitUntilDataJobFinished(timeout: Duration = .seconds(600)) async throws {
-        let store = store
-        try await eventually("the fixture data job ran to its end", timeout: timeout, interval: .milliseconds(500)) {
-            try !DataJobProbe.isRunning(store)
+    /// Waits until the account's store holds `count` `m.room.encrypted` events: the agent placed every message sent so
+    /// far.
+    func waitUntilStored(encryptedEvents count: Int, timeout: Duration = .seconds(120)) async throws {
+        try await eventually("the bundled agent stores \(count) encrypted events", timeout: timeout, interval: .milliseconds(100)) {
+            try encryptedEventCount() >= count
         }
+    }
+
+    /// Waits until the suite fixture job's `migration_job` row is gone: the chunk that finishes the job deletes it.
+    func waitUntilDataJobEnds(timeout: Duration = .seconds(600)) async throws {
+        try await eventually("the bundled agent finishes the fixture job", timeout: timeout, interval: .milliseconds(500)) {
+            try !DataJobProbe.isRunning(storePath)
+        }
+    }
+
+    /// The account store's path.
+    var storePath: String {
+        StoreLocation(root: FabricPaths(root: root.root), account: account.key).paths.store.path(percentEncoded: false)
     }
 
     /// Removes the scratch bundle from the LaunchServices database, so LaunchServices never launches a stale copy.
     private static func unregisterFromLaunchServices(_ app: URL) {
         let lsregister = "/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister"
         _ = try? ToolRun.run(lsregister, ["-u", app.path(percentEncoded: false)])
+    }
+}
+
+extension AgentRoot {
+    /// Waits until the agent reports `phase` with `build` in `agent.sqlite`; returns its pid.
+    func waitForPhase(_ phase: AgentPhaseCode, build: BuildStamp, timeout: Duration = .seconds(60)) async throws -> Int32 {
+        try await eventuallyFinds("the agent reports phase \(phase)", timeout: timeout, interval: .milliseconds(200)) { () async throws -> Int32? in
+            guard case .reported(let row) = try await status(), row.phase == .known(phase), row.build == build else {
+                return nil
+            }
+            return row.pid
+        }
     }
 }

@@ -8,8 +8,8 @@ internal import FabricWork
 ///
 /// Every production composition root uses `current`, the migrations this build releases (none yet). The agent role of
 /// a bundle assembled for a test suite can choose a fixture migration instead (`AgentLaunchOptions`), so
-/// `AgentBundleGuiTests/agentRunsDataJobToItsEndWhileOwning` checks the agent running a data job to its end before any
-/// release ships one, and `AgentBundleGuiReportTests/agentDataJobFootprintReport` reports its footprint meanwhile; a
+/// `AgentBundleGuiTests/agentRunsDataJobInChunksToItsEnd` checks the agent running a data job to its end before any
+/// release ships one, and `AgentBundleGuiReportTests/dataJobFootprintReport` reports its footprint meanwhile; a
 /// production bundle never does.
 ///
 /// ```swift

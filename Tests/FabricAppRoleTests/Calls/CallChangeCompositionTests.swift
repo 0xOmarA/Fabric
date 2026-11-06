@@ -28,7 +28,7 @@ struct CallChangeCompositionTests {
         let connected = try await Self.connectCall(in: open)
 
         // Act
-        let outcome = await calls.change(.startSharing(ScreenShareSelection(contentID: "never-picked")), in: room)
+        let outcome = await open.scene.settled { await calls.change(.startSharing(ScreenShareSelection(contentID: "never-picked")), in: room) }
         let added = open.scene.callMedia.engine.addedVideos
         let phase = await calls.registry.sessions().first { $0.call.room == room }?.phase
         let negotiations = open.scene.transport.requests(.put, under: Self.negotiatePath)
@@ -54,10 +54,11 @@ struct CallChangeCompositionTests {
         let change = PendingChange()
 
         // Act
-        let running = Task { change.outcome = await calls.change(.hold, in: room) }
+        let running = open.scene.start("test.callChange") { change.outcome = await calls.change(.hold, in: room) }
         await open.scene.settle { !open.scene.callMedia.engine.holds.isEmpty || change.outcome != nil }
         let waitingForAnswer = change.outcome == nil
         await calls.registry.hangUp(in: room)
+        await open.scene.settle { change.outcome != nil }
         await running.value
         let holds = open.scene.callMedia.engine.holds
         await open.close()
@@ -81,10 +82,11 @@ struct CallChangeCompositionTests {
         let change = PendingChange()
 
         // Act
-        let running = Task { change.outcome = await calls.change(.turnOnCamera(calls.cameraSource), in: room) }
+        let running = open.scene.start("test.callChange") { change.outcome = await calls.change(.turnOnCamera(calls.cameraSource), in: room) }
         await open.scene.settle { !open.scene.callMedia.engine.addedVideos.isEmpty || change.outcome != nil }
         let waitingForAnswer = change.outcome == nil
         await calls.registry.hangUp(in: room)
+        await open.scene.settle { change.outcome != nil }
         await running.value
         let added = open.scene.callMedia.engine.addedVideos
         await open.close()

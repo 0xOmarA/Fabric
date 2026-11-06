@@ -444,10 +444,11 @@ extension MainWindowController: MenuCommandHandling {
                 guard let self, let model, let session else {
                     return
                 }
-                DispatchQueue.main.async {
-                    MainActor.assumeIsolated {
-                        self.follow(model, of: session)
+                self.tasks.onNextTurn { [weak self, weak model, weak session] in
+                    guard let self, let model, let session else {
+                        return
                     }
+                    self.follow(model, of: session)
                 }
             }
         }
