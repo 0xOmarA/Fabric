@@ -5199,9 +5199,17 @@ route or the long-poll rule answers it, so a parked request is a tracked wait
 and nothing resolves without a stimulus. A `/sync` with `since` is answered
 empty (`next_batch` kept at `since`) when the server clock passes its
 `timeout`. Its request log counts exactly and wakes `awaitRequest` on arrival;
-calls from a dead crash-world incarnation are dropped; answers carry the
-server clock's `Date` and the shaping a quirk case asks for (`unsigned.age`,
-omitted fields, lazy members). Components that take a `RequestSender` use
+calls from a dead crash-world incarnation are dropped.
+`MemoryHomeserver.closeConnections(of:)` records every parked request of a
+crash world that died as ended, as a server sees a killed process's
+connections close: the log records it `callerDied` and it leaves the in-flight
+count (`peakInFlight(matching:)`) at once. Nothing is delivered and the entry
+stays parked, so the dead caller's task stays where it was, and whatever ends
+the entry later (an answer, which goes undelivered, a withdrawal or the
+shutdown) leaves the log as it is; a `HostRig` calls it at a member's death
+(`RigHost.sever()`, CR-W13-130). Answers carry the server clock's `Date` and
+the shaping a quirk case asks for (`unsigned.age`, omitted fields, lazy
+members). Components that take a `RequestSender` use
 `sender(time:)` with their own time source, which stamps their receipts (the
 server clock only dates the answers); runtime and app compositions reach it
 through FabricNet's real coordinator over `MemoryTransport` (FabricTestDoubles).
@@ -5533,7 +5541,8 @@ Each member has a stand-in pid, the rig's signal bus, the rig's holder probe
 bound to the rig's root; members share the root's files and their role locks
 exclude each other as processes' do. A member can be paused at a crash point
 and abandoned (`RigHost.abandon()`: a simulated kill, every later point fails
-and its locks are released at that instant). `RigTime` moves the members'
+and its locks are released at that instant, and the server closes the requests
+it had parked). `RigTime` moves the members'
 clocks and the server's as one discrete-event timeline: `advance(by:)` moves
 every clock to the earliest deadline among them, wakes that one sleeper,
 settles everything and repeats (the server first on a tie, then members in
