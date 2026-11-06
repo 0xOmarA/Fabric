@@ -3,6 +3,7 @@ import FabricCore
 import FabricE2EE
 @testable import FabricHostKit
 import FabricJSON
+import FabricRuntime
 import FabricTestScratchTesting
 import FabricTestServer
 import FabricWork
@@ -96,6 +97,14 @@ struct SecretsAuditSystemTests {
     /// only the counts in them differ) and at most 20: ten times the backlog, and the further pages it takes, add no
     /// line, so a 5,000-event backlog (BB-A17) writes no more either. The sizes are 100 and 1,000 rather than BB-A17's 5,000 so
     /// the run stays under 10 s; the bound is the equality, which a line per page or per event would break at any size.
+    ///
+    /// The lines are compared as a multiset, not in the order the tap heard them, and the health changes apart from the
+    /// rest: the delivery watchdog's own task samples the sync loop (PN 1.10.2), so whether it sees the released `/sync`
+    /// receiving at all, and whether its `healthy` comes before or after the batch's crypto lines, follow scheduling,
+    /// not the backlog. Each delivery starts and ends settled and healthy, and its one answered `/sync` is all the
+    /// watchdog can see, so its health changes are none or exactly `catchingUp(slowLink)` then `healthy` for Alice's
+    /// account, word for word: a health line per page or per event, a problem (a catch-up shown as `syncStalled`,
+    /// against PN 1.10.1's "catchingUp is progress, never a problem") or a change from any other source fails it.
     @Test func undecryptableBacklogPagedInByTheGapFillWritesTheSameNoticesForAThousandEventsAsForAHundred() async throws {
         try await LogTap.listen { tap in
             try await HostRig.with(named: "secrets-backlog", timelineLimit: 20) { rig in
@@ -121,7 +130,9 @@ struct SecretsAuditSystemTests {
                 #expect(large.placed == 1_000)
                 #expect(small.pages >= 1, "the 80 events behind a 20-event /sync take at least one page of 100")
                 #expect(large.pages >= 10, "the 980 events behind a 20-event /sync take at least ten pages of 100")
-                #expect(large.notices.map(BacklogNotice.init) == small.notices.map(BacklogNotice.init))
+                #expect(large.lines == small.lines)
+                #expect([[], backlog.catchUpAndBack].contains(small.healthChanges), "health changes: \(small.healthChanges.map(\.words))")
+                #expect([[], backlog.catchUpAndBack].contains(large.healthChanges), "health changes: \(large.healthChanges.map(\.words))")
                 #expect(large.notices.count <= 20, "notice-or-above emissions: \(large.notices.map(\.text))")
             }
         }
@@ -152,6 +163,24 @@ struct UndecryptableBacklog: Sendable {
         let pages: Int
         /// The rig members' `notice`-or-above emissions from the first send to the settle after the gap fill.
         let notices: [LogRecord]
+
+        /// The health changes among `notices` as lines, in the order the tap heard them: every change `HealthBoard`
+        /// published, from any source, so a line that `catchUpAndBack` does not hold is seen whoever caused it.
+        var healthChanges: [BacklogNotice] {
+            notices.filter(BacklogNotice.isHealthChange).map(BacklogNotice.init)
+        }
+
+        /// Every other notice as a line, sorted, so lines that different tasks wrote compare as a multiset.
+        var lines: [BacklogNotice] {
+            notices.filter { !BacklogNotice.isHealthChange($0) }.map(BacklogNotice.init).sorted()
+        }
+    }
+
+    /// The health changes one answered `/sync` lets the delivery watchdog publish for the recipient, in order: bytes
+    /// that arrive before the response completes are `catchingUp(slowLink)`, and the completion is `healthy` again
+    /// (PN 1.10.1, 1.10.2). A watchdog whose samples all fall before the bytes or after the completion publishes neither.
+    var catchUpAndBack: [BacklogNotice] {
+        [DeliveryHealth.catchingUp(.slowLink), .healthy].map { BacklogNotice(healthChangedTo: $0, account: recipient.key) }
     }
 
     /// Sends `count` undecryptable events over `sessions` new sessions while the recipient's `/sync` is held, releases
@@ -229,8 +258,9 @@ struct UndecryptableBacklog: Sendable {
     }
 }
 
-/// A `notice`-or-above emission with its counts taken out: its level, category and words.
-struct BacklogNotice: Sendable, Equatable {
+/// A `notice`-or-above emission with its counts taken out: its level, category and words. Ordered by level, category
+/// and words, so a delivery's lines sort into one order whichever task wrote each first.
+struct BacklogNotice: Sendable, Equatable, Comparable {
     /// The level.
     let level: LogLevel
     /// The category.
@@ -240,9 +270,40 @@ struct BacklogNotice: Sendable, Equatable {
 
     /// The notice of `record`.
     init(_ record: LogRecord) {
-        level = record.level
-        category = record.category
-        words = String(record.text.unicodeScalars.filter { !CharacterSet.decimalDigits.contains($0) }.map(Character.init))
+        self.init(level: record.level, category: record.category, text: record.text)
+    }
+
+    /// The line `HealthBoard` writes when `account`'s delivery health becomes `health`: a change is a `notice` of
+    /// the notifications category (backbone 7.1), the health as `String(describing:)` gives it and the account in full,
+    /// as the tap hears a hashed value.
+    init(healthChangedTo health: DeliveryHealth, account: AccountKey) {
+        self.init(
+            level: .notice, category: .notifications,
+            text: "delivery health changed: \(String(describing: health)) for account \(account.rawValue)")
+    }
+
+    /// A notice of `text` at `level` in `category`, with every digit of `text` removed.
+    private init(level: LogLevel, category: LogCategory, text: String) {
+        self.level = level
+        self.category = category
+        words = String(text.unicodeScalars.filter { !CharacterSet.decimalDigits.contains($0) }.map(Character.init))
+    }
+
+    /// Whether `record` is a delivery health change (`HealthBoard`, PN 1.10), from whichever source caused it: the
+    /// check on its words, not this filter, holds a delivery's changes to the watchdog's catch-up and back.
+    static func isHealthChange(_ record: LogRecord) -> Bool {
+        record.category == .notifications && record.text.hasPrefix("delivery health changed: ")
+    }
+
+    /// By level, then category, then words.
+    static func < (lhs: BacklogNotice, rhs: BacklogNotice) -> Bool {
+        if lhs.level != rhs.level {
+            return lhs.level < rhs.level
+        }
+        if lhs.category != rhs.category {
+            return lhs.category.rawValue < rhs.category.rawValue
+        }
+        return lhs.words < rhs.words
     }
 }
 
