@@ -4788,14 +4788,20 @@ carried another tenant's token. Users and global names come from the tenant
 (`registerUser` localparts, `ScenarioServer.name(_:)`): the alias,
 public-room-directory, user-directory and admin-room tests search for and
 assert on their tenant's own names only. The coordinators, custodians and
-runtime environments of `NetFixture`, `RuntimeScenario`, `SessionFixture` and
-`E2EEScenario`, and the E2EE core's intent engine, run on a `TestTimeSource`
-the test advances (the encryption, identity, gate, backup, history and send
+runtime environments of `NetFixture`, `RuntimeScenario`, `SessionFixture`,
+`E2EEScenario`, `LogoutScenario` (its journal too), `AccountOperationHarness`
+and `EngineOperationRunner` (their intent engines, importer and stores too) and
+`LoginEnvironment` (its sign-in executor and estimate too), and the E2EE core's
+intent engine, run on a `TestTimeSource` the test advances (the encryption, identity, gate, backup, history and send
 fixtures keep the clocks their own packages convert); the coordinator follows
 network observations through a `NetworkFeed`, whose `apply` returns once the
 follow loop asked for its next observation (the loop asks only after applying
 the last). A token's expiry is the listener's (`SessionFixture.expire`,
-`FaultProxy.expireAccessToken`), never a lifetime waited for. A wait of these
+`FaultProxy.expireAccessToken`), never a lifetime waited for, and its rejection
+reaching the coordinator is an event (`SessionFixture.rejections` counts each
+`tokenRejected` the coordinator reports, CR-W13-150). An intent those harnesses
+drive is followed with `CommitWait.until(feed:idle:)`, which fails at once when
+the work on the test clocks went idle without it. A wait of these
 fixtures with no event of its own is a pending wait with no deadline
 (`NamedWait.until`, `PendingWaits`).
 
@@ -5098,7 +5104,11 @@ itself, posts a form to the origin of the page showing it, follows an `http`
 Continue link to the broker's callback and captures its redirect to
 `app.fabric.mac:/sso/callback`. Its jar matches host and path, never port, and
 sends `Secure` cookies over loopback HTTP as browsers do for a potentially
-trustworthy origin (tuwunel's grant cookie is `Secure`). The fault proxy passes
+trustworthy origin (tuwunel's grant cookie is `Secure`). It judges a cookie's
+lifetime from the raw `Set-Cookie` attributes against the answer's own `Date`,
+never a clock of the machine: `Max-Age` wins over `Expires`, a `Max-Age` of zero
+or less drops the cookie, an `Expires` not after the `Date` drops it, and one it
+cannot judge is kept (`HeadlessBrowserCookieTests`, CR-W13-150). The fault proxy passes
 every answer through unfollowed, redirects and `Set-Cookie` included. The production
 `SystemWebAuthenticator` is exercised by bundle acceptance test ES-S1 (4.3).
 
