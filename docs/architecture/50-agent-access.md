@@ -4218,8 +4218,8 @@ Fabric's logging rules apply unchanged (REQUIREMENTS "Logging", BB 7).
 - New `LogCategory.agentAccess` (FabricCore is frozen: CR-W12-50). The bridge logs only `info` start and stop lines in
   that category, with no values.
 - New signposts (a closed list, CR-W12-50): intervals `access.call` (tool name from the catalog as `.public` metadata,
-  outcome code), `access.wait`, `access.measure`; event `access.refused`. Budget tests read them with `SignpostCapture`
-  over `log stream --signpost`, never Instruments.
+  outcome code), `access.wait`, `access.measure`; event `access.refused`. Tests read them with `SignpostCapture`
+  over `log stream --signpost`, never Instruments; an interval's time is a report figure (14) and fails no test.
 
 | Value | Privacy | Level |
 |-------|---------|-------|
