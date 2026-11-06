@@ -88,13 +88,11 @@ extension MainWindowController {
             model.state
         } onChange: { [weak self, weak model] in
             MainActor.assumeIsolated {
-                DispatchQueue.main.async {
-                    MainActor.assumeIsolated {
-                        guard let self, let model else {
-                            return
-                        }
-                        self.follow(model)
+                self?.tasks.onNextTurn { [weak self, weak model] in
+                    guard let self, let model else {
+                        return
                     }
+                    self.follow(model)
                 }
             }
         }

@@ -44,7 +44,7 @@ struct BlockCompositionTests {
         await open.waitUntilOwned()
 
         // Act
-        let outcome = await open.session.surface.ignoredUsers.ignore(Self.ben, capabilities: .member)
+        let outcome = await open.scene.settled { await open.session.surface.ignoredUsers.ignore(Self.ben, capabilities: .member) }
         let write = await open.scene.transport.firstWrite(under: Self.listPath)
         let listed = try await Self.listed(in: open, afterEchoOf: write) { $0.contains(Self.ben) }
         let blocked = try await open.session.surface.ignoredUsers.isIgnored(Self.ben)
@@ -67,12 +67,12 @@ struct BlockCompositionTests {
         let after = #"{"ignored_users":{"@a:fabric.test":{}},"x.custom":1}"#
         let open = try await OpenWindow.launch(rooms: 1) { scene, _ in Self.script(scene.transport, before: before, after: after) }
         await open.waitUntilOwned()
-        _ = await CommitWait.until(feed: open.session.surface.feed) { () async -> Bool? in
+        _ = await open.scene.committed(feed: open.session.surface.feed) { () async -> Bool? in
             (try? await open.session.surface.ignoredUsers.isIgnored(Self.ben)) == true ? true : nil
         }
 
         // Act
-        let outcome = await open.session.surface.ignoredUsers.unignore(Self.ben, capabilities: .member)
+        let outcome = await open.scene.settled { await open.session.surface.ignoredUsers.unignore(Self.ben, capabilities: .member) }
         let write = await open.scene.transport.firstWrite(under: Self.listPath)
         let listed = try await Self.listed(in: open, afterEchoOf: write) { !$0.contains(Self.ben) }
         await open.close()
@@ -94,8 +94,8 @@ struct BlockCompositionTests {
         let guest = AccountCapabilities(access: .guest, versions: .unknown(.notYetLoaded))
 
         // Act
-        let own = await open.session.surface.ignoredUsers.ignore(AppScene.me, capabilities: .member)
-        let asGuest = await open.session.surface.ignoredUsers.ignore(Self.ben, capabilities: guest)
+        let own = await open.scene.settled { await open.session.surface.ignoredUsers.ignore(AppScene.me, capabilities: .member) }
+        let asGuest = await open.scene.settled { await open.session.surface.ignoredUsers.ignore(Self.ben, capabilities: guest) }
         let kinds = try await open.scene.intentKinds(of: open.account.key)
         let writes = open.scene.transport.requests(.put, Self.listPath)
         await open.close()
@@ -122,7 +122,7 @@ struct BlockCompositionTests {
         let shown = Self.preview(of: room, in: open)
 
         // Act
-        let outcome = await open.session.surface.ignoredUsers.ignore(AppScene.alice, capabilities: .member)
+        let outcome = await open.scene.settled { await open.session.surface.ignoredUsers.ignore(AppScene.alice, capabilities: .member) }
         let write = await open.scene.transport.firstWrite(under: Self.listPath)
         _ = try await Self.listed(in: open, afterEchoOf: write) { $0.contains(AppScene.alice) }
         let stored = try await Self.storedPreview(of: room, in: open)
@@ -154,7 +154,7 @@ struct BlockCompositionTests {
             return nil
         }
         let backend = open.session.surface.ignoredUsers
-        let list = await CommitWait.until(feed: open.session.surface.feed) { () async -> [UserId]? in
+        let list = await open.scene.committed(feed: open.session.surface.feed) { () async -> [UserId]? in
             guard let list = try? await backend.list(), done(list) else {
                 return nil
             }

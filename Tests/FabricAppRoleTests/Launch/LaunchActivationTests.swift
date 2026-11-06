@@ -6,20 +6,26 @@ import FabricRuntime
 import FabricStore
 import FabricTestScratchTesting
 import Foundation
+import Synchronization
 import Testing
 
 /// The launch's activation (PN 1.8.1, PN-S13): AppKit activates the app before the composition opened the process, and
 /// that activation still asks for a notification permission nobody decided yet, once the runtime runs and never before
 /// the first frame.
+///
+/// The scene runs on its manual clock with the in-process homeserver, so its rest is exact: a launch that never requests
+/// fails at rest at once. The presenter records the launch milestones already recorded at each request, so the order is
+/// the one the launch made, whatever the test read afterwards.
 @MainActor
-@Suite(.serialized, .scratchDirectory, .timeLimit(.minutes(2)))
+@Suite(.scratchDirectory)
 struct LaunchActivationTests {
     /// The app becomes active while it is still launching (no process, no runtime yet); once the runtime started, the
     /// activation reads the undecided permission and requests it, exactly once, and nothing asked before the first frame.
     @Test func activationDuringTheLaunchRequestsTheUndecidedPermissionOnceTheRuntimeRuns() async throws {
         // Arrange
         let presenter = UndecidedPresenter()
-        let scene = try AppScene(presenter: presenter)
+        let scene = try AppScene(presenter: presenter, wire: .homeserver)
+        presenter.follow(scene.milestones)
         let account = try await scene.signIn()
         try await scene.join([SceneRoom(room: try RoomId("!active:fabric.test"), name: "Active")], in: account.key)
         let composition = scene.composition()
@@ -28,66 +34,47 @@ struct LaunchActivationTests {
         await composition.activated()
         let run = scene.launch(composition)
         await scene.runUntilFirstFrame()
-        let requestsAtFirstFrame = await presenter.requests
-        await scene.milestones.waitFor("runtimeStarted")
-        await presenter.waitForRequest()
+        await scene.settle { presenter.requests.count >= 1 }
         let end = await scene.quit(composition, run: run)
 
         // Assert
-        #expect(requestsAtFirstFrame == 0)
-        #expect(await presenter.requests == 1)
+        #expect(presenter.requests.count == 1)
+        #expect(presenter.requests.first?.contains("firstFrame") == true)
+        #expect(presenter.requests.first?.contains("runtimeStarted") == true)
         #expect(end == .quit)
     }
 }
 
-/// A presenter whose permission is `notDetermined` until a request was made, telling waiters about each request.
-///
-/// A wait ends at the first request or when the waiting task is cancelled (the suite's time limit), so a launch that
-/// never requests fails the test instead of hanging the suite.
+/// A presenter whose permission is `notDetermined` until a request was made; each request records the kinds of the
+/// launch milestones recorded before it. Its record is behind a lock, so the test reads it without awaiting the actor.
 private actor UndecidedPresenter: NotificationPresenter {
-    /// Requests made so far.
-    private(set) var requests = 0
-    /// Waiters for a request, by number.
-    private var waiters: [Int: CheckedContinuation<Void, Never>] = [:]
-    /// The number of the last waiter.
-    private var lastWaiter = 0
+    /// The milestone kinds recorded before each request, in request order, and the launch's milestones.
+    private nonisolated let state = Mutex(UndecidedPresenterState())
+
+    /// No request yet, following no launch.
+    init() {}
+
+    /// Follows `milestones`, the launch whose milestones each request records.
+    nonisolated func follow(_ milestones: RecordedMilestones) {
+        state.withLock { $0.milestones = milestones }
+    }
+
+    /// The milestone kinds recorded before each request so far.
+    nonisolated var requests: [Set<String>] {
+        state.withLock { $0.requests }
+    }
 
     /// `notDetermined` until a request was made, then `authorized`.
     func authorization() async -> PresenterAuthorization {
-        requests == 0 ? .notDetermined : .authorized
+        state.withLock { $0.requests.isEmpty } ? .notDetermined : .authorized
     }
 
-    /// Records the request; the user allows.
+    /// Records the request with the milestones before it; the user allows.
     func requestAuthorization() async -> AuthorizationRequestOutcome {
-        requests += 1
-        waiters.values.forEach { $0.resume() }
-        waiters = [:]
+        state.withLock { state in
+            state.requests.append(Set(state.milestones?.milestones.map(\.kind) ?? []))
+        }
         return .granted
-    }
-
-    /// Returns once a request was made, or once the calling task is cancelled.
-    func waitForRequest() async {
-        guard requests == 0 else {
-            return
-        }
-        lastWaiter += 1
-        let number = lastWaiter
-        await withTaskCancellationHandler {
-            await withCheckedContinuation { continuation in
-                guard !Task.isCancelled else {
-                    continuation.resume()
-                    return
-                }
-                waiters[number] = continuation
-            }
-        } onCancel: {
-            Task { await self.cancelWaiter(number) }
-        }
-    }
-
-    /// Ends the wait of waiter `number`, whose task was cancelled, if no request ended it first.
-    private func cancelWaiter(_ number: Int) {
-        waiters.removeValue(forKey: number)?.resume()
     }
 
     /// Nothing delivered.
@@ -100,4 +87,12 @@ private actor UndecidedPresenter: NotificationPresenter {
 
     /// Nothing to remove.
     func remove(_ identifiers: [NotificationIdentifier]) async {}
+}
+
+/// What an `UndecidedPresenter` saw.
+private struct UndecidedPresenterState: Sendable {
+    /// The milestone kinds recorded before each request.
+    var requests: [Set<String>] = []
+    /// The launch it follows.
+    var milestones: RecordedMilestones?
 }

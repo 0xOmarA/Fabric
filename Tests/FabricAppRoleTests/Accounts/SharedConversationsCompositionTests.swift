@@ -13,7 +13,8 @@ import Testing
 /// session vends a `MutualRoomsModel` over the account's store and its directory reader, which asks the scripted
 /// homeserver's `GET /mutual_rooms` with the account's credential once the server's `/versions` lists v1.19.
 ///
-/// No wait has a clock: each test waits on the model's own observation callbacks until no server page is on its way.
+/// No wait has a clock: each test settles the scene, woken by the model's observed changes, until no server page is on
+/// its way, and fails when the scene comes to rest first.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct SharedConversationsCompositionTests {
@@ -36,7 +37,7 @@ struct SharedConversationsCompositionTests {
 
         // Act
         model.load()
-        let list = await Self.settled(model)
+        let list = await Self.settled(model, in: open)
         let requests = open.scene.transport.requests(.get, Self.path)
         await open.close()
 
@@ -61,7 +62,7 @@ struct SharedConversationsCompositionTests {
 
         // Act
         model.load()
-        let list = await Self.settled(model)
+        let list = await Self.settled(model, in: open)
         let requests = open.scene.transport.count(.get, Self.path)
         await open.close()
 
@@ -75,23 +76,21 @@ struct SharedConversationsCompositionTests {
         }
     }
 
-    /// The list once no server page is on its way, waiting on the model's observation callbacks.
-    static func settled(_ model: MutualRoomsModel) async -> MutualRoomsList? {
-        while true {
-            if case .shown(let list) = model.state {
-                switch list.server {
-                case .loading: break
-                case .complete, .more, .unavailable, .notServed:
-                    return list
-                }
-            }
-            await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-                withObservationTracking {
-                    _ = model.state
-                } onChange: {
-                    continuation.resume()
-                }
-            }
+    /// The list once no server page is on its way, settling `open`'s scene until it is (the model's observed changes
+    /// wake the wait); nil, with the issue recorded, when the scene comes to rest first.
+    static func settled(_ model: MutualRoomsModel, in open: OpenWindow) async -> MutualRoomsList? {
+        await open.scene.settle { finished(model) != nil }
+        return finished(model)
+    }
+
+    /// The list `model` shows once no server page is on its way; nil before.
+    static func finished(_ model: MutualRoomsModel) -> MutualRoomsList? {
+        guard case .shown(let list) = model.state else {
+            return nil
+        }
+        switch list.server {
+        case .loading: return nil
+        case .complete, .more, .unavailable, .notServed: return list
         }
     }
 }

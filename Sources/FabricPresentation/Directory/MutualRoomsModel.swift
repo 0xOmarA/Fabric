@@ -32,7 +32,7 @@ package final class MutualRoomsModel: Observable {
     /// Observation bookkeeping.
     private let registrar = ObservationRegistrar()
     /// The tasks of the loads.
-    private let tasks = ModelTasks()
+    private let tasks: ModelTasks
     /// The rows shown, in their places.
     private var rows: [MutualRoom] = []
     /// Whether the store's list is complete.
@@ -42,8 +42,10 @@ package final class MutualRoomsModel: Observable {
     /// Whether a load is running.
     private var loading = false
 
-    /// A model of the rooms the account shares with `user`.
-    package init(user: UserId, source: any MutualRoomsSource) {
+    /// A model of the rooms the account shares with `user`, its loads counted in `census` (the account's composition's
+    /// when the composition vends it, so a load counts in its activity however the profile asked for the model).
+    package init(user: UserId, source: any MutualRoomsSource, census: ResourceCensus = .standalone()) {
+        tasks = ModelTasks(census: census)
         self.user = user
         self.source = source
     }

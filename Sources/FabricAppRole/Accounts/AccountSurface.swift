@@ -115,7 +115,7 @@ nonisolated package struct AccountSurface: Sendable {
     /// A Shared Conversations model of the rooms the account shares with `user`, over `mutualRooms(capabilities:)`.
     @MainActor
     package func makeMutualRooms(with user: UserId, capabilities: AccountCapabilities) -> MutualRoomsModel {
-        MutualRoomsModel(user: user, source: mutualRooms(capabilities: capabilities))
+        MutualRoomsModel(user: user, source: mutualRooms(capabilities: capabilities), census: feed.census)
     }
 
     /// Opens the surface of `account` over `process`, or says why its store cannot be read.

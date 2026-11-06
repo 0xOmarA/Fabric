@@ -46,7 +46,7 @@ struct KeywordSettingsCompositionTests {
             user: surface.account.userId, readers: surface.readers, commands: surface.commands, owner: surface.owner, preferences: process.preferences)
 
         // Act
-        let outcome = await backend.apply(.rule(.addKeyword(".net")))
+        let outcome = await open.scene.settled { await backend.apply(.rule(.addKeyword(".net"))) }
         let write = await open.scene.transport.firstWrite(under: RoomNotificationsCompositionTests.rulesPath)
         let states = try await Self.editStates(in: open, afterEchoOf: write)
         let puts = open.scene.transport.requests(.put, Self.dotNetRulePath)

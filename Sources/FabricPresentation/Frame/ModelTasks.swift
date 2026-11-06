@@ -33,6 +33,12 @@ package final class ModelTasks {
     /// backbone 6.4): a task counts from its spawn until its operation returns, even after its model went away, so a
     /// listener a closed room or window failed to end shows as one live task per room or window.
     private let live: LiveCounter
+    /// The activity the root's tasks are counted in: its census's (the composition's `TimeSource.activity`), or, for a
+    /// root with a census nobody reads (a form or sheet model, a view controller), the activity of the task that made
+    /// it (`Activity.current`: a form a composition on a manual clock builds). Every `spawn` is a root of it (backbone
+    /// 3.7), so on a manual clock a model's jobs keep the activity busy until they hand their result back, and its
+    /// listeners park at the tracked waits they wait on; production's activity is untracked.
+    private let activity: Activity
 
     /// An empty root counting its tasks in `census`.
     ///
@@ -43,6 +49,10 @@ package final class ModelTasks {
     /// census nobody reads (backbone 6.4).
     package init(census: ResourceCensus = .standalone()) {
         live = census.counter(CensusName("tasks.modelTasks"))
+        switch census.activity {
+        case .tracked: activity = census.activity
+        case .untracked: activity = Activity.current
+        }
     }
 
     /// The number of tasks whose operation has not returned, cancelled ones included (tests and diagnostics).
@@ -56,17 +66,37 @@ package final class ModelTasks {
         waiters.count
     }
 
-    /// Starts `operation` as a task owned by this root; it is cancelled with the root.
+    /// Starts `operation` as a task owned by this root; it is cancelled with the root. On a tracked activity (a
+    /// composition on a manual clock) the task is a root of it, busy until it reaches a tracked wait or returns.
     package func spawn(_ operation: sending @escaping @MainActor () async -> Void) {
         lastNumber &+= 1
         let number = lastNumber
         let live = live
         live.opened()
-        running[number] = Task { [weak self] in
+        let body: @MainActor () async -> Void = { [weak self] in
             await operation()
             live.closed()
             self?.finished(number)
         }
+        switch activity {
+        case .untracked:
+            // Production: a plain task inherits the main actor, so the model's tasks start in the order it spawned them. It
+            // clears the tracked mark it would inherit from a tracked spawner (a composition on a manual clock building
+            // the window), so its waits never park the spawner's slot.
+            running[number] = Task { @MainActor in
+                await Activity.outsideTracking { await body() }
+            }
+        case .tracked:
+            running[number] = activity.root("model", operation: body)
+        }
+    }
+
+    /// Runs `body` on a later turn of the main actor, as a task of this root: what an observation's `onChange` re-arms
+    /// with, so the re-read sees the changed value. On a manual clock's activity the task is tracked, so the clock's rest
+    /// waits for the re-read (a `DispatchQueue.main` hop is invisible to it and could let a test read the state before
+    /// the follower applied it); in production it is a plain main-actor task, run after the work already queued.
+    package func onNextTurn(_ body: @escaping @MainActor () -> Void) {
+        spawn { body() }
     }
 
     /// Starts `operation` as a tracked task of `activity` named `label` (backbone 3.7), owned by this root like a `spawn`.

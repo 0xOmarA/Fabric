@@ -5,6 +5,7 @@ import FabricCore
 import FabricJSON
 import FabricProtocol
 import FabricTestScratchTesting
+import FabricTestTime
 import FabricUI
 import FabricVoIP
 import ScreenCaptureKit
@@ -32,7 +33,7 @@ struct ScreenShareCompositionTests {
         let registered = open.scene.callMedia.screens.holds(selection)
 
         // Act
-        let outcome = await calls.startScreenShare(selection, in: room)
+        let outcome = await open.scene.settled { await calls.startScreenShare(selection, in: room) }
         let session = try #require(open.scene.callMedia.engine.prepared.last)
         await calls.registry.deliver(.gatheringComplete, from: session)
         await open.scene.transport.waitForRequests(1, .put, prefix: Self.invitePath)
@@ -68,7 +69,7 @@ struct ScreenShareCompositionTests {
         calls.forgetScreenContent(selection)
 
         // Act
-        let outcome = await calls.startScreenShare(selection, in: open.rooms[0])
+        let outcome = await open.scene.settled { await calls.startScreenShare(selection, in: open.rooms[0]) }
         let plans = open.scene.callMedia.engine.plans
         let windows = calls.coordinator.windowRooms
         await open.close()
@@ -87,7 +88,7 @@ struct ScreenShareCompositionTests {
         let selection = calls.registerScreenContent(PickedScreenContent(SCContentFilter()))
 
         // Act
-        let outcome = await calls.startScreenShare(selection, in: open.rooms[0])
+        let outcome = await open.scene.settled { await calls.startScreenShare(selection, in: open.rooms[0]) }
         let plans = open.scene.callMedia.engine.plans
         await open.close()
 
@@ -105,12 +106,12 @@ struct ScreenShareCompositionTests {
         let room = open.rooms[0]
         let first = calls.registerScreenContent(PickedScreenContent(SCContentFilter()))
         let again = calls.registerScreenContent(PickedScreenContent(SCContentFilter()))
-        _ = await calls.startScreenShare(first, in: room)
+        _ = await open.scene.settled { await calls.startScreenShare(first, in: room) }
         let session = try #require(open.scene.callMedia.engine.prepared.last)
         await calls.registry.deliver(.gatheringComplete, from: session)
 
         // Act
-        let outcome = await calls.shareScreen(again, in: room)
+        let outcome = await open.scene.settled { await calls.shareScreen(again, in: room) }
         let shares = open.scene.callMedia.engine.shares
         let prepared = open.scene.callMedia.engine.prepared
         await open.close()
@@ -126,7 +127,7 @@ struct ScreenShareCompositionTests {
     /// nothing is captured.
     @Test func runningAppsPickedScreensAreTheEnginesContent() throws {
         // Arrange
-        let parts = WebRTCMedia(time: .system).media()
+        let parts = WebRTCMedia(time: ManualTimeSource().timeSource).media()
         let engine = try #require(parts.engine as? WebRTCCallEngine)
 
         // Act

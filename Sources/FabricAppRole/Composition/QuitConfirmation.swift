@@ -86,23 +86,20 @@ extension MainWindowController {
 private enum QuitDecisionWait {
     /// The decision `model` reaches.
     static func decision(of model: QuitSheetModel) async -> QuitDecision {
-        await ExternalWait.wait(on: "app.quitDecision") { (resumer: TrackedResumer<QuitDecision, Never>) in
-            watch(model, resumer: resumer)
+        let activity = Activity.current
+        return await ExternalWait.wait(on: "app.quitDecision") { (resumer: TrackedResumer<QuitDecision, Never>) in
+            watch(model, resumer: resumer, in: activity)
         }
     }
 
-    /// Resumes `resumer` once `model` decided, watching its state until then.
-    private static func watch(_ model: QuitSheetModel, resumer: TrackedResumer<QuitDecision, Never>) {
+    /// Resumes `resumer` once `model` decided, watching its state until then; each re-read after a change is a task of
+    /// `activity` (the quit's, tracked on a manual clock) on a later main-actor turn.
+    private static func watch(_ model: QuitSheetModel, resumer: TrackedResumer<QuitDecision, Never>, in activity: Activity) {
         let state = withObservationTracking {
             model.state
         } onChange: {
-            MainActor.assumeIsolated {
-                DispatchQueue.main.async {
-                    MainActor.assumeIsolated {
-                        watch(model, resumer: resumer)
-                    }
-                }
-            }
+            let rewatch: @MainActor () async -> Void = { watch(model, resumer: resumer, in: activity) }
+            activity.root("app.quitDecision.watch", operation: rewatch)
         }
         if case .decided(let decision) = state {
             _ = resumer.resume(returning: decision)

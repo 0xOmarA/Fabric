@@ -39,7 +39,9 @@ struct LeasePaginationCompositionTests {
         await open.waitUntilOwned()
 
         // Act
-        let result = await open.session.surface.pagination.paginate(.threadGap(gaps.newer, targetReplies: try VisibleItemTarget(2)))
+        let target = try VisibleItemTarget(2)
+        let pagination = open.session.surface.pagination
+        let result = await open.scene.settled { await pagination.paginate(.threadGap(gaps.newer, targetReplies: target)) }
         let requests = open.scene.transport.requests(.get, thread.relationsPath)
         let order = try await thread.order(in: open.scene, account: open.account.key)
         let tokens = try await thread.tokens(of: gaps.newer, in: open.scene, account: open.account.key)
@@ -68,7 +70,9 @@ struct LeasePaginationCompositionTests {
         await open.waitUntilOwned()
 
         // Act
-        let result = await open.session.surface.pagination.paginate(.threadGap(gaps.newer, targetReplies: try VisibleItemTarget(2)))
+        let target = try VisibleItemTarget(2)
+        let pagination = open.session.surface.pagination
+        let result = await open.scene.settled { await pagination.paginate(.threadGap(gaps.newer, targetReplies: target)) }
         let reason = try await SharedHistoryRoom.reason(of: thread.encrypted, in: open.scene, account: open.account.key)
         let session = thread.session
         let keyRequests = try await open.scene.read(open.account.key) { snapshot throws(StoreFailure) in
@@ -100,7 +104,9 @@ struct LeasePaginationCompositionTests {
         await open.waitUntilOwned()
 
         // Act
-        let result = await open.session.surface.pagination.paginate(.visibleGap(gap, targetVisibleItems: try VisibleItemTarget(50)))
+        let target = try VisibleItemTarget(50)
+        let pagination = open.session.surface.pagination
+        let result = await open.scene.settled { await pagination.paginate(.visibleGap(gap, targetVisibleItems: target)) }
         let reason = try await history.reason(in: open.scene, account: open.account.key)
         let session = history.session
         let keyRequests = try await open.scene.read(open.account.key) { snapshot throws(StoreFailure) in

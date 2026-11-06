@@ -18,8 +18,9 @@ import Testing
 /// The production intake over a store and the production registry, on a manual clock (ES 1.6.4, 1.6.7): the caller
 /// leaving or being banned ends a presented call as a hangup and sends nothing (R150), any other member event of the
 /// caller leaves it presented, an invite in a public room is never presented, and an encrypted invite whose key came
-/// late rings only for what its lifetime has left after the wait (R149). Each wait is for the registry's next change,
-/// which the intake causes; nothing waits on real time.
+/// late rings only for what its lifetime has left after the wait (R149). The intake runs as a tracked task of the scene's
+/// clock and the registry's changes are recorded by another, so each wait settles the scene until the registry's next
+/// change and fails when the scene comes to rest without it; nothing waits on real time.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct CallIntakeRulesTests {
@@ -30,16 +31,17 @@ struct CallIntakeRulesTests {
     func counterpartLeaveAndBanReachTheSessionThroughTheIntake(_ departure: CallerDeparture) async throws {
         // Arrange
         let rig = try await IntakeRig()
-        var updates = await rig.registry.updates().makeAsyncIterator()
-        let running = Task { await rig.intake.run() }
+        let updates = rig.scene.record(await rig.registry.updates())
+        let running = rig.scene.start("test.intake") { await rig.intake.run() }
         try await rig.sync(.callInvite("$invite:fabric.test", call: "c1", in: rig.room, at: 1_700_000_100_000))
-        let presented = await updates.next()
+        let presented = await rig.scene.element(0, of: updates)
 
         // Act
         try await rig.sync(departure.event(in: rig.room))
         try await rig.sync(Self.hangup(in: rig.room))
-        let ended = await updates.next()
+        let ended = await rig.scene.element(1, of: updates)
         running.cancel()
+        updates.stop()
         let outcome = await rig.registry.outcome(of: CallKey(room: rig.room, call: try CallID("c1")))
 
         // Assert
@@ -54,16 +56,17 @@ struct CallIntakeRulesTests {
     @Test func callerProfileChangeLeavesTheCallPresented() async throws {
         // Arrange
         let rig = try await IntakeRig()
-        var updates = await rig.registry.updates().makeAsyncIterator()
-        let running = Task { await rig.intake.run() }
+        let updates = rig.scene.record(await rig.registry.updates())
+        let running = rig.scene.start("test.intake") { await rig.intake.run() }
         try await rig.sync(.callInvite("$invite:fabric.test", call: "c1", in: rig.room, at: 1_700_000_100_000))
-        _ = await updates.next()
+        _ = await rig.scene.element(0, of: updates)
 
         // Act
         try await rig.sync(CallerDeparture.renamed(in: rig.room))
         try await rig.sync(Self.hangup(in: rig.room))
-        let ended = await updates.next()
+        let ended = await rig.scene.element(1, of: updates)
         running.cancel()
+        updates.stop()
 
         // Assert
         #expect(ended?.phase == .ended(.remoteHangup(.hangup(.userHangup))))
@@ -76,14 +79,15 @@ struct CallIntakeRulesTests {
         // Arrange
         let open = try RoomId("!open:fabric.test")
         let rig = try await IntakeRig(publicRoom: open)
-        var updates = await rig.registry.updates().makeAsyncIterator()
-        let running = Task { await rig.intake.run() }
+        let updates = rig.scene.record(await rig.registry.updates())
+        let running = rig.scene.start("test.intake") { await rig.intake.run() }
 
         // Act
         try await rig.sync(.callInvite("$public:fabric.test", call: "in-public", in: open, at: 1_700_000_100_000))
         try await rig.sync(.callInvite("$private:fabric.test", call: "in-private", in: rig.room, at: 1_700_000_200_000))
-        let first = await updates.next()
+        let first = await rig.scene.element(0, of: updates)
         running.cancel()
+        updates.stop()
         let sessions = await rig.registry.sessions()
 
         // Assert
@@ -104,18 +108,19 @@ struct CallIntakeRulesTests {
         let first = try RoomId("!first:fabric.test")
         let second = try RoomId("!second:fabric.test")
         let rig = try await IntakeRig(encrypted: true, others: [first, second])
-        var updates = await rig.registry.updates().makeAsyncIterator()
-        let running = Task { await rig.intake.run() }
+        let updates = rig.scene.record(await rig.registry.updates())
+        let running = rig.scene.start("test.intake") { await rig.intake.run() }
         try await rig.sync(sealed.message(in: rig.room))
         try await rig.sync(.callInvite("$first:fabric.test", call: "first", in: first, at: 1_700_000_110_000))
-        let marker = await updates.next()
+        let marker = await rig.scene.element(0, of: updates)
 
         // Act
         await rig.time.advance(by: .seconds(wait.seconds))
         try await sealed.decrypt(in: rig)
         try await rig.sync(.callInvite("$second:fabric.test", call: "second", in: second, at: 1_700_000_120_000))
-        let next = await updates.next()
+        let next = await rig.scene.element(1, of: updates)
         running.cancel()
+        updates.stop()
         let rooms = await rig.registry.sessions().map(\.call.room)
 
         // Assert
@@ -268,7 +273,7 @@ struct IntakeRig {
     let signals: RecordingSignals
     /// The feed the intake follows, to which each sync publishes.
     let feed: ChangeFeed
-    /// The clocks of the registry and the intake.
+    /// The scene's clock, which the registry and the intake run on.
     let time: ManualTimeSource
 
     /// The rig, with `publicRoom` joined too and its join rule public when given, the call room encrypted when
@@ -286,7 +291,7 @@ struct IntakeRig {
         rooms += others.enumerated().map { SceneRoom(room: $0.element, name: "Other \($0.offset)") }
         try await scene.join(rooms, in: account)
         let readers = try scene.readers(of: account)
-        time = ManualTimeSource()
+        time = scene.time
         signals = RecordingSignals()
         registry = CallSessionRegistry(ownUser: AppScene.me, engine: ScriptedCallEngine(), sender: signals, iceServers: NoTurn(), time: time.timeSource)
         feed = ChangeFeed()

@@ -419,13 +419,11 @@ package final class AccountSession {
             model.standing
         } onChange: { [weak self, weak model] in
             MainActor.assumeIsolated {
-                DispatchQueue.main.async {
-                    MainActor.assumeIsolated {
-                        guard let self, let model, self.standing === model else {
-                            return
-                        }
-                        self.applyStanding(of: model)
+                self?.tasks.onNextTurn { [weak self, weak model] in
+                    guard let self, let model, self.standing === model else {
+                        return
                     }
+                    self.applyStanding(of: model)
                 }
             }
         }
@@ -595,6 +593,8 @@ package struct SessionServices {
 package final class EventShownWatch: FrameClient {
     /// Where frames come from.
     private let scheduler: any FrameScheduling
+    /// The re-arms after a focus change, on a later main-actor turn.
+    private let tasks = ModelTasks()
     /// The window's timeline.
     private let timeline: TimelineViewController
     /// The room.
@@ -624,8 +624,8 @@ package final class EventShownWatch: FrameClient {
         _ = withObservationTracking {
             model.focus
         } onChange: { [weak self] in
-            DispatchQueue.main.async {
-                MainActor.assumeIsolated {
+            MainActor.assumeIsolated {
+                self?.tasks.onNextTurn { [weak self] in
                     self?.arm()
                 }
             }

@@ -7,17 +7,19 @@ import FabricRuntime
 import FabricStore
 import FabricSync
 import FabricTestScratchTesting
+import FabricTestServer
 import FabricUI
 import Foundation
 import Testing
 
 /// The app role's launch path (ES 1.9, C83, C74): the first frame is drawn from the store before the runtime starts.
 ///
-/// In process, over the production composition (`AppScene`): the wire counts every request the request coordinator
-/// starts, so "no request before the first frame" is a count at the wire, and the store is read back for decryption
-/// results, so "no decryption" is a property of the data, not of a mock.
+/// In process, over the production composition (`AppScene`) on its manual clock: the in-process homeserver logs every
+/// request the request coordinator starts, so "no request before the first frame" is a count at the server, and the
+/// store is read back for decryption results, so "no decryption" is a property of the data, not of a mock. Every wait
+/// ends at an event or fails as soon as the scene is at rest.
 @MainActor
-@Suite(.serialized, .scratchDirectory, .timeLimit(.minutes(2)))
+@Suite(.scratchDirectory)
 struct LaunchPathTests {
     /// C83, C74: launching on an account of 30 rooms whose selected room holds a Megolm message this device never got
     /// the key for draws the first frame (the 30 rooms in the list, the selected room's window in the timeline, the
@@ -25,7 +27,7 @@ struct LaunchPathTests {
     /// store; only after the first frame does the runtime start, and then requests do leave.
     @Test func firstFrameMakesZeroRequestsAndZeroDecryptCalls() async throws {
         // Arrange
-        let scene = try AppScene()
+        let scene = try AppScene(wire: .homeserver)
         let account = try await scene.signIn()
         let rooms = try (0..<30).map { SceneRoom(room: try RoomId("!launch\($0):fabric.test"), name: "Room \($0)") }
         try await scene.join(rooms, in: account.key)
@@ -40,15 +42,15 @@ struct LaunchPathTests {
         // Act
         let run = scene.launch(composition)
         await scene.runUntilFirstFrame()
-        let requestsAtFirstFrame = scene.transport.count
+        let requestsAtFirstFrame = scene.requestsAtMilestones.requests(at: "firstFrame")
         let roomsAtFirstFrame = composition.window?.session?.list.displayed.count
         let encryptedRow = composition.window?.timeline.displayed.first { $0.id == .item(.event(encrypted)) }?.content
         let decryptedAtFirstFrame = try await scene.read(account.key) { snapshot throws(StoreFailure) in
             try snapshot.query(DecryptedEventCount.all, NoBindings()).first ?? -1
         }
-        await scene.milestones.waitFor("runtimeStarted")
-        await scene.transport.waitForRequests(1)
+        await scene.settle { scene.milestones.index(of: "runtimeStarted") != nil && !scene.serverRequests.isEmpty }
         let order = (scene.milestones.index(of: "firstFrame"), scene.milestones.index(of: "runtimeStarted"))
+        let requestsAfter = scene.serverRequests.count
         let end = await scene.quit(composition, run: run)
 
         // Assert
@@ -57,7 +59,7 @@ struct LaunchPathTests {
         #expect(decryptedAtFirstFrame == 0)
         #expect(Self.isAwaitingDecryption(encryptedRow))
         #expect((order.0 ?? Int.max) < (order.1 ?? Int.min))
-        #expect(scene.transport.count >= 1)
+        #expect(requestsAfter >= 1)
         #expect(end == .quit)
     }
 
@@ -65,7 +67,7 @@ struct LaunchPathTests {
     /// the first frame is drawn, without starting the runtime: no request leaves and no account is owned.
     @Test func quitDuringLaunchEndsTheRunWithoutStartingTheRuntime() async throws {
         // Arrange
-        let scene = try AppScene()
+        let scene = try AppScene(wire: .homeserver)
         let account = try await scene.signIn()
         try await scene.join([SceneRoom(room: try RoomId("!quit:fabric.test"), name: "Quit")], in: account.key)
         let composition = scene.composition()
@@ -81,7 +83,7 @@ struct LaunchPathTests {
         #expect(progress == .stopping)
         #expect(end == .quit)
         #expect(scene.milestones.index(of: "runtimeStarted") == nil)
-        #expect(scene.transport.count == 0)
+        #expect(scene.serverRequests.isEmpty)
         #expect(owned == nil)
         #expect(composition.phase == .ended)
     }

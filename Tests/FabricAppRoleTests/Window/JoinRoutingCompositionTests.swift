@@ -98,7 +98,7 @@ struct JoinRoutingCompositionTests {
             return open
         }
         let readers = open.session.surface.readers
-        _ = await CommitWait.until(feed: open.session.surface.feed) { () async -> Bool? in
+        _ = await open.scene.committed(feed: open.session.surface.feed) { () async -> Bool? in
             let stored = try? await readers.read { snapshot throws(StoreFailure) in try ServerFactsRecord.read(in: snapshot) }.value
             guard case .known? = stored?.values.versions else {
                 return nil

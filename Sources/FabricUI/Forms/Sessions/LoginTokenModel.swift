@@ -176,21 +176,26 @@ package final class LoginTokenModel: StateModel<LoginTokenState> {
     /// The tracked tasks of the time source, which the countdowns run as.
     private let activity: Activity
     /// Follows the availability.
-    private let follower = ModelTasks()
+    private let follower: ModelTasks
     /// The running request.
-    private let request = ModelTasks()
+    private let request: ModelTasks
     /// The running countdown.
-    private let countdown = ModelTasks()
+    private let countdown: ModelTasks
     /// The number of the request that may still change the state; older requests are stale.
     private var attempt = 0
 
     /// A model over `issuer`, with `stages` for the authentication and the countdown on the continuous clock of `time`,
-    /// which has no default so every composition says whose time the countdown runs on (docs/TESTING.md 2, "Clock").
-    package init(issuer: any LoginTokenIssuing, stages: UIAStageModel, time: TimeSource) {
+    /// which has no default so every composition says whose time the countdown runs on (docs/TESTING.md 2, "Clock"); its
+    /// tasks count in `census` (the account's composition's when the composition builds it, so the follower and the
+    /// request count in its activity however the pane was first asked for).
+    package init(issuer: any LoginTokenIssuing, stages: UIAStageModel, time: TimeSource, census: ResourceCensus = .standalone()) {
         self.issuer = issuer
         self.stages = stages
         clock = .continuous(of: time)
         activity = time.activity
+        follower = ModelTasks(census: census)
+        request = ModelTasks(census: census)
+        countdown = ModelTasks(census: census)
         super.init(LoginTokenState(availability: .unavailable(.notYetKnown), activity: .idle))
         settles(on: request)
     }

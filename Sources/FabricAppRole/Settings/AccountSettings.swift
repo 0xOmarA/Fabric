@@ -19,6 +19,11 @@ internal import os
 /// `NotificationSettingsBackend`); the one authentication sheet they share (`UIAStageModel`) is shown by the window
 /// whenever an operation asks for the user's authentication (`presentStage`) and closed when it was answered.
 ///
+/// Every pane model it builds counts its tasks in the account's census (`ChangeFeed.census`, the composition's): a pane
+/// is built lazily, wherever it is first asked for (a menu command, a frame, a test's own task), and its work must still
+/// be the composition's, so on a manual clock the clock's rest waits for a pane's load or action rather than for
+/// whatever task happened to ask for the pane first (backbone 3.7, 6.4).
+///
 /// ```swift
 /// let settings = AccountSettings(surface: surface, context: context, capabilities: capabilities, verify: { target in await verifications.request(target) })
 /// FormHosting.sessions(settings.sessions, open: open)
@@ -221,7 +226,7 @@ package final class AccountSettings {
             manager: DeviceSessions(
                 device: device, sender: context.environment.network.sender, operations: operations, offer: offer, commands: surface.commands,
                 restrictions: surface.owner, permissions: serverPermissions, reads: reads),
-            stages: stages, capabilities: capabilities, time: context.environment.time)
+            stages: stages, capabilities: capabilities, time: context.environment.time, census: surface.feed.census)
         sessionsModel = model
         model.load()
         return model
@@ -237,7 +242,7 @@ package final class AccountSettings {
         let issuer = AccountLoginTokens(
             account: surface.key, homeserver: surface.account.homeserver, user: surface.account.userId, readers: surface.readers,
             feed: surface.feed, flows: context.discovery)
-        let model = LoginTokenModel(issuer: issuer, stages: stages, time: context.environment.time)
+        let model = LoginTokenModel(issuer: issuer, stages: stages, time: context.environment.time, census: surface.feed.census)
         loginTokenModel = model
         model.start()
         return model
@@ -284,7 +289,8 @@ package final class AccountSettings {
         }
         let gateway = SecurityGateway(
             device: device, owner: surface.owner, readers: surface.readers, operations: operations, commands: surface.commands, verify: verify)
-        let model = SecurityActionModel(account: surface.key, gateway: gateway, stages: stages, capabilities: capabilities, time: context.environment.time)
+        let model = SecurityActionModel(
+            account: surface.key, gateway: gateway, stages: stages, capabilities: capabilities, time: context.environment.time, census: surface.feed.census)
         securityActionsModel = model
         return model
     }
@@ -332,7 +338,8 @@ package final class AccountSettings {
                     model.update(snapshot)
                 case (.read(let snapshot), .notStarted), (.read(let snapshot), .loading), (.read(let snapshot), .unreadable):
                     self.notifications = .ready(NotificationSettingsModel(
-                            snapshot: snapshot, controller: backend, capabilities: self.capabilities, time: self.context.environment.time))
+                            snapshot: snapshot, controller: backend, capabilities: self.capabilities, time: self.context.environment.time,
+                            census: feed.census))
                 case (.unreadable, .ready):
                     break
                 case (.unreadable(let failure), .notStarted), (.unreadable(let failure), .loading), (.unreadable(let failure), .unreadable):
@@ -348,10 +355,8 @@ package final class AccountSettings {
             stages.state
         } onChange: { [weak self] in
             MainActor.assumeIsolated {
-                DispatchQueue.main.async {
-                    MainActor.assumeIsolated {
-                        self?.followStages()
-                    }
+                self?.tasks.onNextTurn { [weak self] in
+                    self?.followStages()
                 }
             }
         }
