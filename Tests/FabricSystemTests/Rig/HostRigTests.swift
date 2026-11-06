@@ -15,7 +15,8 @@ import Testing
 
 /// `HostRig`'s own checks (docs/TESTING.md 2 "Processes"; BB CR-W13-97): its members exclude each other on their role
 /// locks as processes do, hand an account over with the next generation, release every lock at the instant they are
-/// abandoned and send every request to the in-process homeserver; its probe answers as the process table would.
+/// abandoned and send every request to the in-process homeserver; its probe answers as the process table would; on their
+/// manual clocks a backoff is the policy's exact delay.
 @Suite(.scratchDirectory)
 struct HostRigTests {
     /// While one member of a role runs, a second member of that role on the same root is refused its role lock
@@ -163,6 +164,41 @@ struct HostRigTests {
             #expect(counts.routed > 0)
             #expect(counts.routed == logged)
             #expect(counts.unrouted == 0)
+        }
+    }
+
+    /// A member backs a failed sync off by exactly the backoff policy's first delay, never a random share of it
+    /// (backbone 4.6; CR-W13-144): an agent whose apply of the response to its parked long poll fails after parsing (an
+    /// armed `sync.afterParse` `fail`, the halt a catch-up test injects) sends no `/sync` while the rig moves 1 ms short
+    /// of 2 s, and exactly one, from the failed request's `since`, as it moves the last millisecond. With a random factor
+    /// in (0, 1] the retry would go out at a random point of the 2 s, and a test stepping 50 ms past a halt would see the
+    /// response applied twice one time in forty.
+    @Test func memberRetriesAFailedSyncAfterExactlyThePolicysFirstDelay() async throws {
+        try await HostRig.with(named: "rig-sync-backoff") { rig in
+            // Arrange
+            IdleServer.answer(rig.server)
+            let agent = try await rig.launch(.agent)
+            let account = try await rig.signIn("alice", through: agent)
+            _ = try await agent.waitForOwning(account.key)
+            let bob = try InProcessPeer(connection: rig.server, account: try rig.model.registerUser("bob"))
+            try await rig.time.settle()
+            let parked = rig.server.exchanges(matching: .sync)
+            let parses = agent.scope.occurrences(of: "sync.afterParse")
+            agent.scope.arm(CrashScopeRule(name: "sync.afterParse", match: .every, action: .fail))
+            _ = try await bob.createRoom(inviting: [account.user.userId], encrypted: false)
+            try await rig.time.settle()
+            let failedApplies = agent.scope.occurrences(of: "sync.afterParse") - parses
+
+            // Act
+            try await rig.time.advance(by: .seconds(2) - .milliseconds(1))
+            let shortOfTheDelay = rig.server.exchanges(matching: .sync).dropFirst(parked.count)
+            try await rig.time.advance(by: .milliseconds(1))
+            let atTheDelay = rig.server.exchanges(matching: .sync).dropFirst(parked.count)
+
+            // Assert
+            #expect(failedApplies == 1)
+            #expect(shortOfTheDelay.isEmpty)
+            #expect(atTheDelay.map { $0.request.queryValue("since") } == [parked.last?.request.queryValue("since")])
         }
     }
 

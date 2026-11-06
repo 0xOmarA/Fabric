@@ -3462,7 +3462,11 @@ FabricHost --host-role=app|agent --root <dir> --build-id <hex> --presenter recor
 custodian, the idle source, the receipts, every commit context, the receipt
 gate, the reconciler and the agent's stop bound move only when a control line
 advances them, and the coordinator's real-time backstops are off, so a request
-a server holds ends only when an advance reaches its deadline. An app host
+a server holds ends only when an advance reaches its deadline. The backoffs of
+its sync engines, intent engines and loop supervisors take a jitter factor of 1
+(`HostTime.syncJitter`, `SyncJitter.none`), the full delay of backbone 4.6, so a
+retry after a failure goes out exactly when an advance reaches that delay and
+never by chance inside a shorter step (CR-W13-144). An app host
 takes `app.lock` before it reads any control line, so under `manual` it makes
 one attempt and no retry: a second app host beside a running one is refused at
 once with `failed`, where under `system` it retries for 5 s (PN-S33). Receipts are stamped with `MachineClock.manual` from
