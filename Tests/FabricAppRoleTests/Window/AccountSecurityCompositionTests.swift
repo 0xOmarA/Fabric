@@ -245,34 +245,34 @@ struct AccountSecurityCompositionTests {
     /// A departure queued behind another account operation (a sign-out waiting for its password) is cancelled while
     /// queued: its intent is removed first, the departure reads cancelled, and once the head is cancelled too nothing
     /// is left that could send `POST /logout/all` later.
+    ///
+    /// Both operations run as tracked tasks of the scene and the head's sheet parks at the sheet's wait, so each wait
+    /// here ends when its condition holds or fails once the scene is at rest, whichever task the scheduler runs first.
     @Test func departureCancelledWhileQueuedNeverSendsLater() async throws {
         // Arrange
         let open = try await Self.launch(.legacy(capabilities: "{}"))
         await open.waitUntilOwned()
-        let transport = open.scene.transport
+        let scene = open.scene
+        let transport = scene.transport
         transport.answer(.post, "/_matrix/client/v3/delete_devices", status: 401, body: SettingsCompositionTests.passwordChallenge)
         transport.answer(.post, "/_matrix/client/v3/logout/all", status: 200, body: "{}")
         let parts = try DepartureParts(open)
-        let head = HeldSheet()
+        let operations = parts.operations
+        let head = ParkedSheet()
         let security = open.session.settings.accountSecurity
         let consent = DestructiveConsent(confirming: .account(parts.account))
         let old = try DeviceId("OLDLAPTOP")
-        let headRun = Task { await parts.operations.run(DeleteDevicesOperation(devices: [old]), responder: head) }
-        await head.asked()
-        let departureEnd = TaskReturned()
-        let departure = Task {
-            let outcome = await security.signOutEverywhere(consent: consent)
-            departureEnd.mark()
-            return outcome
-        }
-        await open.scene.settle { departureEnd.reached || ![.idle, .running(.notWritten)].contains(security.departure) }
+        let headRun = scene.begin("test.deleteDevices") { await operations.run(DeleteDevicesOperation(devices: [old]), responder: head) }
+        await scene.settle { head.wasAsked }
+        let departure = scene.begin("test.signOutEverywhere") { await security.signOutEverywhere(consent: consent) }
+        await scene.settle { departure.value != nil || ![.idle, .running(.notWritten)].contains(security.departure) }
         let progress = security.departure
 
         // Act
-        let cancelled = await security.cancelDeparture()
-        let outcome = await departure.value
+        let cancelled = await scene.settled { await security.cancelDeparture() }
+        let outcome = await scene.result(of: departure)
         head.answer()
-        let headEnd = await headRun.value
+        let headEnd = await scene.result(of: headRun)
         let left = await AccountDepartureCompositionTests.liveIntents(of: LogoutAllOperation.kindID, in: open.session.surface.readers)
         let logouts = transport.count(.post, "/_matrix/client/v3/logout/all")
         await open.close()
@@ -298,20 +298,15 @@ struct AccountSecurityCompositionTests {
         let settings = open.session.settings
         let security = settings.accountSecurity
         let consent = DestructiveConsent(confirming: .account(open.session.surface.key))
-        let departureEnd = TaskReturned()
-        let departure = Task {
-            let outcome = await security.deactivate(erasure: .keepContent, consent: consent)
-            departureEnd.mark()
-            return outcome
-        }
-        await open.scene.settle { departureEnd.reached || settings.stages.state != .idle }
+        let departure = open.scene.begin("test.deactivate") { await security.deactivate(erasure: .keepContent, consent: consent) }
+        await open.scene.settle { departure.value != nil || settings.stages.state != .idle }
         let asked = if case .asking = settings.stages.state { true } else { false }
         let progress = security.departure
 
         // Act
-        let cancelled = await security.cancelDeparture()
+        let cancelled = await open.scene.settled { await security.cancelDeparture() }
         settings.stages.cancel()
-        let outcome = await departure.value
+        let outcome = await open.scene.result(of: departure)
         let left = await AccountDepartureCompositionTests.liveIntents(of: DeactivateAccountOperation.kindID, in: open.session.surface.readers)
         let sent = transport.count(.post, "/_matrix/client/v3/account/deactivate")
         await open.close()
@@ -426,6 +421,87 @@ extension SessionsListing {
             return []
         }
         return sessions.map { $0.name?.revealForDisplay() ?? $0.id.rawValue }
+    }
+}
+
+/// A sheet that waits until the test answers it, then cancels, parked meanwhile at the window's authentication-sheet
+/// wait (`stageWait`), which a scene counts as one only the test ends: the operation asking it holds its lane while the
+/// scene rests, so a scene wait for what comes next fails at rest instead of spinning on a task that never parks.
+final class ParkedSheet: UIAResponder {
+    /// The external wait the window's sheet parks its operation at (`UIAStageModel`); `AppScene` counts it as one only
+    /// the test ends.
+    static let stageWait = "ui.uiaStage"
+    /// Where the sheet stands.
+    private let turn = Mutex(SheetTurn.unasked)
+
+    /// A sheet not yet asked.
+    init() {}
+
+    /// Whether the sheet was asked, read without awaiting, so a scene's wait reads it at rest.
+    var wasAsked: Bool {
+        turn.withLock { $0.asked }
+    }
+
+    /// The user cancels the sheet: the operation waiting on it goes on, or the next ask ends at once.
+    func answer() {
+        let waiting = turn.withLock { $0.answered() }
+        _ = waiting?.resume(returning: ())
+    }
+
+    /// Parks at `stageWait` until the test's answer, then cancels.
+    func respond(to request: UIAStageRequest) async -> UIAAnswer {
+        await ExternalWait.wait(on: Self.stageWait) { (resumer: TrackedResumer<Void, Never>) in
+            if self.turn.withLock({ $0.asked(by: resumer) }) {
+                _ = resumer.resume(returning: ())
+            }
+        }
+        return .cancel
+    }
+}
+
+/// Where a `ParkedSheet` stands.
+private enum SheetTurn {
+    /// Never asked, never answered.
+    case unasked
+    /// Answered before anyone asked: the first ask ends at once.
+    case answeredEarly
+    /// Asked; the operation waits for the answer.
+    case waiting(TrackedResumer<Void, Never>)
+    /// Asked and answered.
+    case answered
+
+    /// Whether the sheet was asked.
+    var asked: Bool {
+        switch self {
+        case .waiting, .answered: true
+        case .unasked, .answeredEarly: false
+        }
+    }
+
+    /// An ask parking at `resumer`; whether the answer came first, so the ask ends at once.
+    mutating func asked(by resumer: TrackedResumer<Void, Never>) -> Bool {
+        switch self {
+        case .answeredEarly:
+            self = .answered
+            return true
+        case .unasked, .waiting, .answered:
+            self = .waiting(resumer)
+            return false
+        }
+    }
+
+    /// The answer; the waiting ask's resumer, none when nobody waits.
+    mutating func answered() -> TrackedResumer<Void, Never>? {
+        switch self {
+        case .waiting(let resumer):
+            self = .answered
+            return resumer
+        case .unasked:
+            self = .answeredEarly
+            return nil
+        case .answeredEarly, .answered:
+            return nil
+        }
     }
 }
 

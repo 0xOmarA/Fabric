@@ -20,13 +20,19 @@ import Testing
 /// through their models' observed changes and the frames they ask for, never by spinning, and the held chunk is a
 /// thread the test releases, parked at a wait only the test ends, so the order of every step is the test's and a wait
 /// whose condition does not hold fails when the scene comes to rest with the chunk held.
+///
+/// A held chunk blocks the writer's queue, and a task that awaits the writer meanwhile is neither parked nor running:
+/// the scene could never come to rest while it waits. The job therefore starts only once the launch is at rest (its
+/// first sync parked, its startup commits made), so while the chunk holds nothing but the test's own steps runs, and a
+/// wait that does not hold fails at rest in every order the scheduler picks.
 @MainActor
 @Suite(.scratchDirectory)
 struct DeferredMigrationTests {
-    /// C84: with a six-chunk data migration started as a schema step would start it, the app draws its first frame, owns
-    /// the account and runs the job; while the third chunk is held inside its transaction (the writer busy), the window
-    /// opens a room from the list and shows its 40 rows, the composer takes typing, and the banner shows two of six
-    /// items done; once the chunk is let go the job finishes and the banner goes. No chunk ran on the main thread.
+    /// C84: the app draws its first frame, owns the account and comes to rest; a six-chunk data migration job then
+    /// starts in one transaction of the owner's writer, as a schema step records it, and the owner's drain runs it.
+    /// While the third chunk is held inside its transaction (the writer busy), the window opens a room from the list
+    /// and shows its 40 rows, the composer takes typing, and the banner shows two of six items done; once the chunk is
+    /// let go the job finishes and the banner goes. No chunk ran on the main thread.
     @Test func heldMigrationChunkLeavesTheRoomTheComposerAndTheProgressBannerWorking() async throws {
         // Arrange
         let gate = MigrationGate(holdAt: 2)
@@ -38,16 +44,20 @@ struct DeferredMigrationTests {
         try await scene.sync(
             (0..<40).map { .text("$mig\($0):fabric.test", in: rooms[1].room, body: "row \($0)", at: 1_700_000_100_000 + Int64($0) * 1_000) },
             in: account.key)
-        try await scene.writeAsOwner(of: account.key, projections: false) { txn throws(StoreFailure) in
-            try txn.startMigrationJob(GatedMigration.id, total: 6)
-        }
         let composition = scene.composition()
         let run = scene.launch(composition)
         await scene.runUntilFirstFrame()
+        let session = try #require(composition.window?.session)
+        let rested = await scene.rest()
+        let owner = session.surface.owner
+        try await scene.settled(throwing: {
+            try await owner.write { txn throws(StoreFailure) in
+                try txn.startMigrationJob(GatedMigration.id, total: 6)
+            }
+        })
         await scene.settle { gate.isHolding }
 
         // Act
-        let session = try #require(composition.window?.session)
         session.open(rooms[1].room, origin: .pointer)
         await scene.settle {
             Self.messageRows(composition) >= 40 && session.banner != nil && abs(session.migrationBanner.fraction - 2.0 / 6.0) < 0.001
@@ -63,6 +73,7 @@ struct DeferredMigrationTests {
         let end = await scene.quit(composition, run: run)
 
         // Assert
+        #expect(rested == .resting)
         #expect(heldWhileInteracting)
         #expect(rowsWhileHeld == 40, "\(composition.window?.timeline.displayed.map(\.id) ?? [])")
         #expect(abs(bannerWhileHeld - 2.0 / 6.0) < 0.001)

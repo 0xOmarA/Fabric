@@ -316,6 +316,14 @@ final class AppScene {
         await settleEnding(observing: { observing(done) }, plain: { done() })
     }
 
+    /// Settles until the composition is at rest with no deadline within the patience, recording nothing: how the wait
+    /// ended (`resting` once it is at rest). For a test that starts something only once everything the launch started
+    /// has parked or ended, so what it starts next runs alone (a migration chunk that holds the writer, which a task
+    /// still on its way to the writer would wait behind without ever parking).
+    func rest() async -> SceneSettleEnd {
+        await settleEnding(until: { false })
+    }
+
     /// The issue a wait that ended at `end` records, read now: none for a wait whose condition held or whose test was
     /// cancelled.
     func failure(of end: SceneSettleEnd) -> String? {
