@@ -33,3 +33,4 @@ Tests/Platform/AgentAccess/Probes/AgentAccessPlatformChecks.swift:exchange  # op
 Tests/Platform/AgentJobChecks.swift:registeredHeadlessRoleLaunchesRestartsAndUnregisters  # opt-in: launchd restarts the headless role the platform check killed
 Tests/Platform/AgentJobChecks.swift:rebuiltExecutableIsStartedOrRefusedAndReRegistrationRecovers  # opt-in: the platform check kills the job before re-registering a rebuilt executable
 Tests/Platform/Support/Processes.swift:run  # opt-in: the platform suite's process runner ends a tool that outlived its run
+Tests/FabricSystemTests/Backbone/RealKillPerStoreSystemTests.swift:accountStoreKilledBetweenSegmentsHandsOverWithTheNextGeneration  # store:accountStore: the account store's one SIGKILL, a host killed between two segments of a catch-up during a handover (BB-A2, CR-W13-120)

@@ -64,24 +64,26 @@ final class HostRig: Sendable {
     /// The rig's time: the members' clocks and the server's as one timeline, and the self-check of its settles.
     let time: RigTime
 
-    /// A rig on a fresh scratch folder named `name` (the calling test's suite must have `.scratchDirectory`).
-    init(named name: String) throws {
+    /// A rig on a fresh scratch folder named `name` (the calling test's suite must have `.scratchDirectory`), whose
+    /// server gives at most the last `timelineLimit` events of a room in one `/sync` (`ServerModel`'s default 10).
+    init(named name: String, timelineLimit: Int = 10) throws {
         root = try TestScratch.newFolder(named: name)
         serverTime = ManualTimeSource()
         server = MemoryHomeserver(time: serverTime)
-        model = ServerModel(server: server, serverName: Self.serverName)
+        model = ServerModel(server: server, serverName: Self.serverName, timelineLimit: timelineLimit)
         directory = RigDirectory()
         time = RigTime(server: server, directory: directory)
         signals = RigSignalBus(timeline: time)
         wire = RigWire(servers: [Self.homeserverHost: server], timeline: time)
     }
 
-    /// Runs `body` on a fresh rig named `name`, then tears the rig down (every running member abandoned, the server
-    /// shut down) whether `body` returned or threw; a failed teardown fails a body that passed.
+    /// Runs `body` on a fresh rig named `name` (its server's `/sync` timelines `timelineLimit` events long at most),
+    /// then tears the rig down (every running member abandoned, the server shut down) whether `body` returned or threw;
+    /// a failed teardown fails a body that passed.
     static func with<Result: Sendable>(
-        named name: String, isolation: isolated (any Actor)? = #isolation, _ body: (HostRig) async throws -> Result
+        named name: String, timelineLimit: Int = 10, isolation: isolated (any Actor)? = #isolation, _ body: (HostRig) async throws -> Result
     ) async throws -> Result {
-        let rig = try HostRig(named: name)
+        let rig = try HostRig(named: name, timelineLimit: timelineLimit)
         let outcome: Swift.Result<Result, any Error>
         do {
             outcome = .success(try await body(rig))
