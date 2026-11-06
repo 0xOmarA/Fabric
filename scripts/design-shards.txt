@@ -8,4 +8,4 @@
 # per-test class or the cost report's per-shard figure.
 harness CriticPacketTests,GlassRulesAuditTests,RenderAuditTests,StructureAuditTests
 scene DesignSceneTests,DesignCorpusTests
-corpus CorpusRowRenders
+corpus CorpusRowRenders,MainWindowRenders

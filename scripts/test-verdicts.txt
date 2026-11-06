@@ -704,5 +704,5 @@ FabricDesignTests.DiskRemainderTests/remainderTakesWhatExhaustingLeftSoTheNextWr
 FabricDesignTests.OpenVolumeFilesTests/fileHeldOpenOnTheVolumeIsListed | dead-support | d3b7f70c | retired
 FabricDesignTests.OpenVolumeFilesTests/closedFileIsNoLongerListed | dead-support | d3b7f70c | retired
 FabricDesignTests.CorpusKeySharingTests/seedingChoosesTheKeySharingPolicyOfPeersThatNeverCrossSign | dead-support | d3b7f70c | retired
-FabricDesignTests.TodaysWindowRenders/todaysWindowRendersTheCorpusConversationsWithAuditsAndPacket | wall-clock-wait | d3b7f70c | pending W14.17 (mainWindowRendersTheCorpusWithAuditsAndPacket over the whole corpus)
+FabricDesignTests.TodaysWindowRenders/todaysWindowRendersTheCorpusConversationsWithAuditsAndPacket | wall-clock-wait | d3b7f70c | pending W14.17 (the conversations of the corpus rows not yet built); its rows 2, 4 and 6 replaced-by FabricDesignTests.MainWindowRenders/mainWindowRendersTheCorpusWithAuditsAndPacket
 FabricDesignTests.CriticPacketTests/criticPacketNeverIncludesOwnerCapturesInTheRepository | reversed-behaviour | d3b7f70c | replaced-by FabricDesignTests.CriticPacketTests/criticPacketNeverIncludesReferencesInTheRepository

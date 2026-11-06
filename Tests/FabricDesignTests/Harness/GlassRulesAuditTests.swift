@@ -224,22 +224,3 @@ struct GlassRulesAuditTests {
         return RenderPixels(width: pixels.width, height: pixels.height, scale: pixels.scale, bytes: bytes) ?? pixels
     }
 }
-
-/// The values of 2.9.6's separation roles from FabricUI's `FabricColor`, the only owner of the tokens.
-@MainActor
-enum CardRoles {
-    /// `cardRim`, `cardHighlight` and `cardEdge` in the four appearances.
-    static var values: CardSeparationRoles {
-        let variants: [(AppearanceVariant, FabricUI.DesignAppearance)] = [
-            (AppearanceVariant(appearance: .light, contrast: .standard), .light), (AppearanceVariant(appearance: .dark, contrast: .standard), .dark),
-            (AppearanceVariant(appearance: .light, contrast: .high), .highContrastLight), (AppearanceVariant(appearance: .dark, contrast: .high), .highContrastDark),
-        ]
-        func table(_ role: FabricUI.ColourRole) -> [AppearanceVariant: SRGBColour] {
-            Dictionary(uniqueKeysWithValues: variants.map { variant, appearance in
-                let value = FabricColor.resolved(role, in: appearance)
-                return (variant, SRGBColour(red: Double(value.red), green: Double(value.green), blue: Double(value.blue), alpha: Double(value.alpha)))
-            })
-        }
-        return CardSeparationRoles(rim: table(.cardRim), highlight: table(.cardHighlight), edge: table(.cardEdge))
-    }
-}
