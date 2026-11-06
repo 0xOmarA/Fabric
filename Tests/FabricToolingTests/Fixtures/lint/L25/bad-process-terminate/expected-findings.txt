@@ -1,0 +1,2 @@
+L25 Tests/FabricStoreTests/LockTests.swift:14: Process.terminate in lockGoesBack: ends a process before its work is done, used as a kill; halt a crash world in process instead, or end it in teardown (docs/TESTING.md rule 5)
+L25 Tests/FabricStoreTests/LockTests.swift:22: Process.terminate in end: ends a process before its work is done, used as a kill; halt a crash world in process instead, or end it in teardown (docs/TESTING.md rule 5)

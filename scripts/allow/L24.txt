@@ -1,0 +1,79 @@
+# Allowlist of lint L24 (spawns and servers in test code; docs/TESTING.md section 2 "Servers" and "Processes", section
+# 3). One entry per line, `path[:function]  # tag: reason`. The tag is `harness:` (the harness's own process and server
+# machinery and its self-tests), `tooling:` (tests of the runner, lint, the scratch facility and the scripts),
+# `oracle:` (an independent counterpart sharing no code with Fabric), `real-process:` (the subject is a property of
+# real processes), `own-server:` (a server the test stops, damages or reconfigures, or the farm cannot share) or
+# `opt-in:` (an opt-in suite: platform, gui, design). Everything else runs in process or on a tenant of the farm.
+Sources/FabricTestDoubles/Base/Crash/CrashPointDriver.swift:spawn  # harness: the crash-point driver spawns the child it arms through the environment (its self-tests are CrashPointDriverTests)
+Sources/FabricTestDriver/Commands/CommandExecutor.swift:open  # opt-in: the GUI test driver opens the app under test for the gui-automation suite
+Sources/FabricTestDriver/Presence/ToolRunner.swift:output  # opt-in: the GUI test driver reads ps and lsappinfo for the gui-automation suite
+Sources/FabricTestHarness/Instance/TestTenant.swift:mode  # harness: the listener option's own mapping onto the proxy's long-poll mode
+Sources/FabricTestHarness/Process/ManagedProcess.swift:launch  # harness: the harness's one process launcher (lifeline, event-driven I/O)
+Sources/FabricTestHarness/Seeded/SeedCache.swift:seed  # own-server: builds a seeded template once per tree on a server the seed script fills and stops
+Sources/FabricTestHarness/Support/BlockingCommand.swift:run  # harness: the harness's blocking command runner for setup tools on a thread of its own
+Sources/FabricTestHarness/Support/CommandRunner.swift:run  # harness: the harness's command runner for setup tools
+Tests/FabricAPITests/Support/SpecFixtures.swift:run  # oracle: Python and Ruby readers of the Matrix spec, which share no code with Fabric
+Tests/FabricAccountTests/CodeIdentity/ClientMeasurementTests.swift:systemTableMeasuresRealProcesses  # real-process: the system's code-identity table measures a real child (/bin/sleep)
+Tests/FabricAccountTests/HostIdentityTests.swift:output  # oracle: read-only system tools (ioreg, sysctl) vouch for the host identity Fabric reads
+Tests/FabricAccountTests/KeychainSuiteTests.swift:launch  # tooling: runs scripts/bundle.sh, whose signed bundle the keychain suite needs
+Tests/FabricCallMediaTests/Support/CallPeerProcess.swift:launch  # oracle: the aiortc call peer is the WebRTC counterpart
+Tests/FabricCallMediaTests/Support/NegotiationRig.swift:launch  # oracle: the aiortc negotiation peer is the WebRTC counterpart
+Tests/FabricCallMediaTests/Support/PowerAssertions.swift:held  # oracle: pmset, the system's own record of the power assertions the engine took
+Tests/FabricCoreTests/WrapperCompilerTests.swift:everyCoreWrapperFailsToCompileInALogger  # tooling: runs scripts/check-unloggable.sh against the real compiler
+Tests/FabricDesignTests/Support/DesignScene+Scenarios.swift:produces  # opt-in: the design suite composes the single sign-on scene against an upstream server of its own
+Tests/FabricDesignTests/Support/DesignScene+Scenarios.swift:variantOffersSignIn  # opt-in: the design suite shows sign-in options of server configurations the farm does not share
+Tests/FabricDesignTests/Support/DesignScene.swift:compose  # opt-in: the design suite composes each scene against a server of its own
+Tests/FabricE2EETests/CryptoStateLintTests.swift:runL3  # tooling: runs lint's L3 against fixtures
+Tests/FabricIntegrationTests/Crash/Support/ParityChild.swift:start  # real-process: the child a real-kill parity test kills with SIGKILL (store: entries of L25)
+Tests/FabricIntegrationTests/Harness/InstanceVariantTests.swift:status  # harness: instance self-tests start each variant to read its status
+Tests/FabricIntegrationTests/Harness/InstanceVariantTests.swift:uploadLimitBelowTenMebibytesIsRefusedBeforeStart  # harness: the instance's refusal of a variant before it starts
+Tests/FabricIntegrationTests/Harness/LifelineSupport.swift:lines  # harness: the lifeline self-test's child process
+Tests/FabricIntegrationTests/Harness/LifelineTests.swift:crashedTestLeavesNoServerOrPeer  # harness: the lifeline's one real kill runs in an exit-test child
+Tests/FabricIntegrationTests/Harness/LifelineTests.swift:startCancelledAtEachPhaseLeavesNoServer  # harness: an instance start cancelled at each phase leaves no server
+Tests/FabricIntegrationTests/Harness/ProcessFootprintTests.swift:lifetimeMaximumKeepsAPeakThatWasFreedAgain  # real-process: the lifetime maximum footprint of a fresh process, read in an exit-test child
+Tests/FabricIntegrationTests/Harness/ProxyListenerTests.swift:listenerWhoseCountersAreRefusedStillAnswersItsStrayCount  # harness: the listener's refusal of sync counts while its long polls are real
+Tests/FabricIntegrationTests/Harness/ProxyTimerTests.swift:realLongPollTenantListenerRefusesItsSyncCounts  # harness: a tenant listener with real long polls refuses its sync counts
+Tests/FabricIntegrationTests/Support/ScenarioServer.swift:open  # own-server: the exclusive instance of an unshareable configuration or a ServerUse.own(reason:)
+Tests/FabricIntegrationTests/Tooling/UnloggableContractTests.swift:run  # tooling: the one real-compiler contract test of check-unloggable
+Tests/FabricInteropTests/RichText/ComposerInteropTests.swift:schemaVerdicts  # oracle: the Python schema validator judges the composer's output
+Tests/FabricJSONTests/Support/TestSupport.swift:run  # oracle: Python's json module is the JSON counterpart
+Tests/FabricMCPRelayTests/BridgeExecutableTests.swift:run  # real-process: the bridge executable's own launch, standard streams and exit
+Tests/FabricMCPRelayTests/FileTransferTests.swift:makeFIFO  # oracle: mkfifo(1) makes the special file the transfer must refuse
+Tests/FabricMCPTests/Support/PythonOracle.swift:run  # oracle: the Python MCP reader is the protocol counterpart
+Tests/FabricNetTests/TransferProgressBoardTests.swift:receivedBytesFollowerCancelledDuringDeliveryUnsubscribesWithoutBlocking  # real-process: an exit test contains the board deadlock, so a regression fails instead of hanging the run
+Tests/FabricNetTests/TransferProgressBoardTests.swift:transferFollowerCancelledDuringDeliveryUnsubscribesWithoutBlocking  # real-process: an exit test contains the board deadlock, so a regression fails instead of hanging the run
+Tests/FabricPlatformTests/AgentAccess/AccessConnectionMeasurementTests.swift:measuredParentsExitClosesTheConnection  # real-process: a real client process's exit is what closes the connection
+Tests/FabricPlatformTests/Processes/RunningProcessProbeTests.swift:start  # real-process: the running-process probe reads and signals a real child
+Tests/FabricPlatformTests/Support/PlatformChild.swift:start  # real-process: the platform child runs the test bundle again for process-scoped platform state
+Tests/FabricProtocolTests/Support/TestSupport.swift:run  # oracle: Python readers are the protocol counterparts
+Tests/FabricRichTextTests/NamedReferenceTableTests.swift:runPython  # oracle: Python's html.entities is the named-reference table's counterpart
+Tests/FabricRuntimeTests/CryptoState/Support/VodozemacOracle.swift:init  # oracle: vodozemac through Python is the crypto counterpart
+Tests/FabricSearchTests/Support/PythonOracle.swift:run  # oracle: the Python tokenizer is the search counterpart
+Tests/FabricStoreTests/Support/LockSharing.swift:start  # real-process: a child that shares the lock file's open file description (kernel lock semantics, BB 3.2)
+Tests/FabricStringsTests/StringsTestSupport.swift:run  # tooling: runs the Ruby strings generator the tests check
+Tests/FabricSystemTests/AgentRole/AgentRoleProcessTests.swift:agentRoleOutsideAnAssembledBundleExitsBeforeTouchingAnyDataRoot  # real-process: the executable's own exit before it touches a data root
+Tests/FabricSystemTests/AgentRole/Support/AgentBundleProbes.swift:run  # real-process: the bundle's executable started with a malformed role argument
+Tests/FabricSystemTests/AgentRole/Support/AgentBundleRig.swift:run  # real-process: launchctl, plutil and security set up and read the bundled agent's launch
+Tests/FabricSystemTests/AppRole/AppRoleGuiTests.swift:oauthSignInThroughTheSystemBrowserSheetCreatesTheAccount  # opt-in: the gui suite signs in through the system browser sheet against a native OAuth server
+Tests/FabricSystemTests/AppRole/Support/AppBundleRig.swift:open  # opt-in: the gui suite opens the assembled app bundle
+Tests/FabricSystemTests/Backbone/ProxyOracleSystemTests.swift:get  # oracle: curl is an HTTP client that shares no code with Fabric or the harness
+Tests/FabricSystemTests/Backbone/QuietStopTests.swift:prepare  # oracle: the system's sqlite3 prepares the database before the holder starts
+Tests/FabricSystemTests/Backbone/Support/DatabaseWriteLock.swift:values  # oracle: the system's sqlite3 reads the rows the hosts wrote
+Tests/FabricSystemTests/Backbone/Support/DatabaseWriteLock.swift:writeIsRefused  # real-process: a second sqlite3 process is refused the write lock a frozen host holds
+Tests/FabricSystemTests/Hardening/StorageFailureSystemTests.swift:raiseMinimumWriterBuild  # oracle: the system's sqlite3 stamps a newer build's schema while no host holds the store
+Tests/FabricSystemTests/PN/Support/RegistryRows.swift:setStage  # oracle: the system's sqlite3 writes a registry stage this build does not know
+Tests/FabricTestScratchTests/ScratchProcessTests.swift:firstUseInAFreshProcessSweepsWhatADeadProcessLeftInItsPrivateRoot  # tooling: the scratch facility's sweep in a fresh exit-test process
+Tests/FabricTestScratchTests/ScratchProcessTests.swift:normalExitDeletesTheProcessFolder  # tooling: the scratch facility's cleanup at a normal process exit
+Tests/FabricTestScratchTests/ScratchSweepTests.swift:childKilledFromAnotherThreadDiesOfTheSignalInsteadOfExitingNormally  # tooling: the scratch facility's kill stand-in dies of its signal
+Tests/FabricTestScratchTests/ScratchSweepTests.swift:sweepRemovesTheFolderOfAProcessThatWasKilled  # tooling: the scratch facility sweeps the folder of a killed process
+Tests/FabricTestScratchTests/ScratchTestSupport.swift:start  # tooling: the scratch facility's process stand-in
+Tests/FabricToolingTests/RunnerTemporaryFolderTests.swift:start  # tooling: the runner's temporary-folder tests run the runner
+Tests/FabricToolingTests/ToolingSupport.swift:run  # tooling: the tooling tests run the scripts they test
+Tests/Platform/AgentAccess/Probes/AccessProbePrograms.swift:init  # opt-in: the platform suite starts its access probe programs
+Tests/Platform/AgentAccess/Probes/AccessProbePrograms.swift:start  # opt-in: the platform suite starts its access probe programs
+Tests/Platform/AgentAccess/Probes/AgentAccessPlatformChecks.swift:exchange  # opt-in: the platform check runs the bridge for one exchange
+Tests/Platform/AgentAccess/Probes/HostKindLegs.swift:detached  # opt-in: the platform check starts a detached host of each kind
+Tests/Platform/Glass/GlassShellChecks.swift:open  # opt-in: the platform suite opens the assembled app to check its glass shell
+Tests/Platform/Support/Processes.swift:run  # opt-in: the platform suite's process runner
+Tests/Platform/Support/Processes.swift:start  # opt-in: the platform suite's process starter
+Tests/Platform/Support/Skeleton.swift:measure  # opt-in: the platform suite measures the skeleton executable
