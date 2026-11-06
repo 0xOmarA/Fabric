@@ -22,7 +22,9 @@ import Testing
 /// Every step waits on an event that is sure to come (docs/TESTING.md 2, "Waiting"): the sheet's state changes, the
 /// coordinator's ownership changes, and commits of the accounts' own stores, read until the store holds the synced fact
 /// or the intent's end whatever the capabilities answer, so a wrong answer fails an assertion instead of hanging a
-/// wait. No step polls or keeps a deadline; the runner's watchdog is the only hang guard.
+/// wait. The live models are read against a fresh store snapshot taken while they are at rest, never against one older
+/// than they render. No step polls or keeps a deadline; the runner's watchdog is the only hang guard, and every wait on
+/// a store commit or a frame request is registered (`PendingWaits`), so a hang report names it.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct RoomCapabilitiesIntegrationTests {
@@ -56,13 +58,14 @@ struct RoomCapabilitiesIntegrationTests {
             let models = rooms.map {
                 RoomCapabilitiesModel(room: $0, own: bob.userID, reader: bobOwner.readers, feed: bobOwner.feed, scheduler: frames)
             }
-            let joined = try await CapabilityStore.held(in: bobOwner) { snapshot throws(StoreFailure) in
+            let joinedState = { @Sendable (snapshot: borrowing ReadTransaction) throws(StoreFailure) -> [RoomCapabilities]? in
                 try CapabilityStore.capabilities(of: bob.userID, in: rooms, in: snapshot) { room, snapshot throws(StoreFailure) in
                     try CapabilityStore.holdsJoinedPowerState(of: room, readBy: bob.userID, in: snapshot)
                 }
             }
-            await frames.run { models.map(\.current) == joined }
-            let before = models.map { CapabilityAnswers($0.current, carol: carol.userID, alice: alice.userID, moderator: moderator) }
+            _ = try await CapabilityStore.held("Bob's store to hold both rooms' power state", in: bobOwner, joinedState)
+            let joined = try await frames.settle(models, matching: "Bob's joined power state", in: bobOwner, joinedState)
+            let before = joined.map { CapabilityAnswers($0, carol: carol.userID, alice: alice.userID, moderator: moderator) }
 
             // Act
             var raising: [IntentInRoom] = []
@@ -70,20 +73,21 @@ struct RoomCapabilitiesIntegrationTests {
                 raising.append(IntentInRoom(intent: try await CapabilityRooms.raise(bob.userID, to: 50, in: room, through: aliceOwner), room: room))
             }
             let raises = raising
-            let raised = try await CapabilityStore.held(in: aliceOwner) { snapshot throws(StoreFailure) in
+            let raised = try await CapabilityStore.held("Alice's raises of Bob to end", in: aliceOwner) { snapshot throws(StoreFailure) in
                 try CapabilityStore.ends(of: raises, in: snapshot) { room, snapshot throws(StoreFailure) in
                     try CapabilityStore.level(of: bob.userID, in: room, readBy: alice.userID, in: snapshot) == 50
                 }
             }
-            let promoted = try await CapabilityStore.held(in: bobOwner) { snapshot throws(StoreFailure) in
+            let promotedState = { @Sendable (snapshot: borrowing ReadTransaction) throws(StoreFailure) -> [RoomCapabilities]? in
                 try CapabilityStore.capabilities(of: bob.userID, in: rooms, in: snapshot) { room, snapshot throws(StoreFailure) in
                     try CapabilityStore.level(of: bob.userID, in: room, readBy: bob.userID, in: snapshot) == 50
                 }
             }
-            await frames.run { models.map(\.current) == promoted }
-            let after = models.map { CapabilityAnswers($0.current, carol: carol.userID, alice: alice.userID, moderator: moderator) }
+            _ = try await CapabilityStore.held("Bob's store to hold his level 50 in both rooms", in: bobOwner, promotedState)
+            let promoted = try await frames.settle(models, matching: "Bob's promoted power state", in: bobOwner, promotedState)
+            let after = promoted.map { CapabilityAnswers($0, carol: carol.userID, alice: alice.userID, moderator: moderator) }
             let carolKick = IntentInRoom(intent: try await CapabilityRooms.kick(carol.userID, in: twelve, through: bobOwner), room: twelve)
-            let carolEnd = try await CapabilityStore.held(in: bobOwner) { snapshot throws(StoreFailure) in
+            let carolEnd = try await CapabilityStore.held("Bob's kick of Carol to end", in: bobOwner) { snapshot throws(StoreFailure) in
                 try CapabilityStore.ends(of: [carolKick], in: snapshot) { room, snapshot throws(StoreFailure) in
                     try CapabilityStore.membership(of: carol.userID, in: room, readBy: bob.userID, in: snapshot) == .leave
                 }
@@ -94,7 +98,7 @@ struct RoomCapabilitiesIntegrationTests {
                 kicking.append(IntentInRoom(intent: try await CapabilityRooms.kick(alice.userID, in: room, through: bobOwner), room: room))
             }
             let aliceKicks = kicking
-            let aliceEnds = try await CapabilityStore.held(in: bobOwner) { snapshot throws(StoreFailure) in
+            let aliceEnds = try await CapabilityStore.held("Bob's kicks of Alice to end", in: bobOwner) { snapshot throws(StoreFailure) in
                 try CapabilityStore.ends(of: aliceKicks, in: snapshot) { room, snapshot throws(StoreFailure) in
                     try CapabilityStore.membership(of: alice.userID, in: room, readBy: bob.userID, in: snapshot) == .leave
                 }
@@ -245,16 +249,18 @@ enum CapabilityWaitFailure: Error {
 /// (`CommitWait`), never on a clock.
 enum CapabilityStore {
     /// The first non-nil value of `read` over `owner`'s store, read now and after each of its commits; a store failure
-    /// ends the wait with that failure.
+    /// ends the wait with that failure. The wait is registered as waiting for `what` (`PendingWaits`), so a hang names it.
     static func held<Value: Sendable>(
-        in owner: AccountRuntime, _ read: @escaping @Sendable (borrowing ReadTransaction) throws(StoreFailure) -> Value?
+        _ what: String, in owner: AccountRuntime, _ read: @escaping @Sendable (borrowing ReadTransaction) throws(StoreFailure) -> Value?
     ) async throws -> Value {
         let readers = owner.readers
-        let found = await CommitWait.until(feed: owner.feed) { () async -> Result<Value, StoreFailure>? in
-            do throws(StoreFailure) {
-                return try await readers.read { snapshot throws(StoreFailure) in try read(snapshot) }.value.map { .success($0) }
-            } catch {
-                return .failure(error)
+        let found = await PendingWaits.shared.awaiting(what) {
+            await CommitWait.until(feed: owner.feed) { () async -> Result<Value, StoreFailure>? in
+                do throws(StoreFailure) {
+                    return try await readers.read { snapshot throws(StoreFailure) in try read(snapshot) }.value.map { .success($0) }
+                } catch {
+                    return .failure(error)
+                }
             }
         }
         guard let found else {
@@ -342,7 +348,7 @@ enum CapabilityStore {
 }
 
 /// A frame scheduler the test drives: a frame runs as soon as a client asked for one, so the test waits on the models'
-/// own requests, never on a clock.
+/// own requests, never on a clock, and compares the models with the store only while they are at rest.
 @MainActor
 final class CapabilityFrames: FrameScheduling {
     /// The clients that asked for the next frame.
@@ -365,22 +371,61 @@ final class CapabilityFrames: FrameScheduling {
         waiter = nil
     }
 
-    /// Runs frames as clients ask for them until `done` holds after a frame, or the test is cancelled.
-    func run(until done: () -> Bool) async {
-        while !done(), !Task.isCancelled {
-            if pending.isEmpty {
-                await withTaskCancellationHandler {
-                    await withCheckedContinuation { waiter = $0 }
-                } onCancel: {
-                    Task { @MainActor in self.wake() }
-                }
+    /// The models' capabilities once they show what `read` reads of `owner`'s store, both taken at rest: frames run as
+    /// the models ask for them, and whenever none is asked for and every model's read was handed back, the store is read
+    /// again and compared with what the models show. Equal, that is the answer. Different, a commit the models have not
+    /// applied yet is on its way, and its frame request is waited for (registered as waiting for `what`, so a hang names
+    /// it). The models are never compared with a snapshot older than the one they render, so no model that already moved
+    /// past a read is waited on for a frame it will never ask for.
+    func settle(
+        _ models: [RoomCapabilitiesModel], matching what: String, in owner: AccountRuntime,
+        _ read: @escaping @Sendable (borrowing ReadTransaction) throws(StoreFailure) -> [RoomCapabilities]?
+    ) async throws -> [RoomCapabilities] {
+        let readers = owner.readers
+        while !Task.isCancelled {
+            runPending()
+            for model in models {
+                await model.untilRunning(atMost: Self.listenerOnly)
             }
+            guard pending.isEmpty else {
+                continue
+            }
+            let stored = try await readers.read { snapshot throws(StoreFailure) in try read(snapshot) }.value
+            let shown = models.map(\.current)
+            if let stored, stored == shown {
+                return shown
+            }
+            await PendingWaits.shared.awaiting("the capabilities models to ask for a frame showing \(what)") {
+                await nextRequest()
+            }
+        }
+        throw CapabilityWaitFailure.feedEnded
+    }
+
+    /// The tasks a model's query owns at rest: its listener.
+    private static let listenerOnly = 1
+
+    /// Runs one frame for every client that asked for one.
+    private func runPending() {
+        while !pending.isEmpty {
             number += 1
             let clients = pending
             pending.removeAll()
             for client in clients {
                 client.frame(FrameTick(number: number))
             }
+        }
+    }
+
+    /// Returns once a client asks for a frame, or the test is cancelled.
+    private func nextRequest() async {
+        guard pending.isEmpty else {
+            return
+        }
+        await withTaskCancellationHandler {
+            await withCheckedContinuation { waiter = $0 }
+        } onCancel: {
+            Task { @MainActor in self.wake() }
         }
     }
 

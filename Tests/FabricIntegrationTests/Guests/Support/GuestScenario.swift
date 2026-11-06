@@ -76,9 +76,10 @@ final class GuestScenario: Sendable {
     }
 
     /// Continues as a guest named `name` through the production sign-in sheet; returns how the sheet ended and the
-    /// options it offered, failing after 90 s instead of hanging.
+    /// options it offered. No deadline (docs/TESTING.md 2, "Waiting"): each step waits on the sheet's own state change,
+    /// which the answer to its request brings, and the wait is registered (`PendingWaits`), so a hang names it.
     func continueAsGuest(name: String) async throws -> GuestSignIn {
-        try await withinDeadline("the guest sign-in settles", timeout: .seconds(90)) { await self.guestOnMain(name: name) }
+        await PendingWaits.shared.awaiting("the guest sign-in sheet to settle") { await self.continueAsGuestOnTheSheet(name: name) }
     }
 
     /// Continues as a guest named `name` through the production sign-in sheet with no deadline (docs/TESTING.md 2,
@@ -89,9 +90,9 @@ final class GuestScenario: Sendable {
     }
 
     /// Signs in `user` with its password through the production sign-in sheet (a member sign-in, perhaps of a stored
-    /// guest's user), failing after 90 s instead of hanging.
+    /// guest's user), with no deadline: the wait is registered (`PendingWaits`), so a hang names it.
     func signIn(user: String, password: String) async throws -> SignInState {
-        try await withinDeadline("the sign-in settles", timeout: .seconds(90)) { await self.passwordOnMain(user: user, password: password) }
+        await PendingWaits.shared.awaiting("the password sign-in sheet to settle") { await self.signInOnTheSheet(user: user, password: password) }
     }
 
     /// Signs in `user` with its password through the production sign-in sheet with no deadline (docs/TESTING.md 2,
@@ -144,10 +145,11 @@ final class GuestScenario: Sendable {
         try ProcessRuntime(environment: environment, agentStatus: .none, logouts: logouts)
     }
 
-    /// The runtime of `account` once `runtime` owns it.
+    /// The runtime of `account` once `runtime` owns it, looked up at every ownership change (`acquired(_:in:)`), with
+    /// the wait registered (`PendingWaits`), so a hang names it.
     func owner(of account: AccountKey, in runtime: ProcessRuntime) async throws -> AccountRuntime {
-        try await eventuallyFinds("the runtime owns the account", timeout: .seconds(30)) {
-            await runtime.coordinator.runtime(of: account)
+        try await PendingWaits.shared.awaiting("the runtime to own \(account.rawValue)") { () async throws in
+            try await self.acquired(account, in: runtime)
         }
     }
 
