@@ -7,7 +7,9 @@ import Testing
 
 /// Fabric's session machine and WebRTC engine against the aiortc call peer, an independent implementation of the
 /// VoIP module and of WebRTC (ES E7, 4.1 "Call media"; `calls` suite). Fabric captures no device: audio is
-/// receive-only and video is the synthetic frame-counter picture (E5).
+/// receive-only and video is the synthetic frame-counter picture (E5). Every wait is on an event (`CallRig`): a peer
+/// line, a registry change, a submission or a remote frame; Fabric draws one synthetic frame per frame aiortc's video
+/// delivers, so no test reads or waits on the real clock.
 @Suite(.scratchDirectory, .serialized) struct AiortcMediaCallsTests {
     /// The capture of every Fabric call that sends video.
     private static let syntheticVideo = CapturePlan(audio: .receiveOnly, video: .synthetic(.frameCounter))
@@ -20,19 +22,13 @@ import Testing
             _ = try await rig.peer.send("configure", ["auto_answer": true, "send_video": true])
 
             // Act
-            _ = try await rig.registry.startCall(
+            let call = try await rig.registry.startCall(
                 in: rig.room, target: .anyMember, media: .video, capture: Self.syntheticVideo)
-            let media = try await rig.mediaSession()
+            let media = try await rig.mediaSession(of: call)
             let fabricFrames = try await rig.readableFrames(10, of: media)
             let peerFrames = try await rig.peer.send("expect_video_frames", ["count": 10])
-            let audio = try await eventually("aiortc's tone at Fabric", timeout: .seconds(10)) { () -> InboundAudio? in
-                let audio = try await rig.engine.statistics(of: media).audioIn
-                guard audio.packetsReceived > 0, case .reported(let level) = audio.level, level > 0 else {
-                    return nil
-                }
-                return audio
-            }
-            let phase = try await rig.session("connected") { if case .connected = $0 { true } else { false } }.phase
+            let audio = try await rig.heardAudio(of: media)
+            let phase = try await rig.session { if case .connected = $0 { true } else { false } }.phase
             return MediaOutcome(
                 fabricCounters: fabricFrames, peerCounters: try peerFrames.decode([Int64].self, at: "counters"),
                 audio: audio, phase: phase)
@@ -61,13 +57,13 @@ import Testing
             // Arrange
             _ = try await rig.peer.send(
                 "call", ["room": .string(CallRig.roomText), "video": true, "invitee": .string(CallRig.fabricUser)])
-            _ = try await rig.session("the invite presented") { if case .incoming = $0 { true } else { false } }
+            let invite = try await rig.session { if case .incoming = $0 { true } else { false } }
 
             // Act
             await rig.registry.answer(in: rig.room, capture: CapturePlan(audio: .receiveOnly, video: .none))
-            let media = try await rig.mediaSession()
+            let media = try await rig.mediaSession(of: invite.call)
             let fabricFrames = try await rig.readableFrames(10, of: media)
-            _ = try await rig.peerCall(in: "connected")
+            _ = try await rig.peerCall(in: "connected", .any)
             let peerStats = try await rig.peer.send("stats")
             let answer = try #require(rig.sender.sent.first { $0.type == "m.call.answer" })
             return AnswerOutcome(
@@ -98,21 +94,19 @@ import Testing
             rig.inbound.hold()
             let own = try await rig.registry.startCall(
                 in: rig.room, target: .anyMember, media: .video, capture: Self.syntheticVideo)
-            _ = try await eventually("Fabric's invite", timeout: .seconds(10)) { rig.sender.types.contains("m.call.invite") ? true : nil }
+            try await rig.sender.submitted("m.call.invite", count: 1)
             _ = try await rig.peer.send(
                 "glare_invite", ["room": .string(CallRig.roomText), "call_id": .string(peerSide.callID), "video": true])
-            _ = try await eventually("aiortc's invite", timeout: .seconds(10)) {
-                rig.peer.events(named: "signal").isEmpty ? nil : true
-            }
+            _ = try await rig.peer.waitForEvent(named: "signal") { (try? $0.decode(String.self, at: "type")) == "m.call.invite" }
 
             // Act
             rig.inbound.open()
             try await rig.sender.release()
-            let survivor = try await rig.session("a connected call") { if case .connected = $0 { true } else { false } }
-            let media = try await rig.mediaSession()
+            let survivor = try await rig.session { if case .connected = $0 { true } else { false } }
+            let media = try #require(survivor.phase.mediaSession)
             let fabricFrames = try await rig.readableFrames(10, of: media)
             let peerFrames = try await rig.peer.send("expect_video_frames", ["count": 10])
-            let peerCall = try await rig.peerCall(in: "connected")
+            let peerCall = try await rig.peerCall(in: "connected", .any)
             let peerState = try await rig.peer.send("state")
             return GlareOutcome(
                 own: own.call.rawValue, fabricSurvivor: survivor.call.call.rawValue,
@@ -139,29 +133,28 @@ import Testing
     @Test func endedCallReleasesCaptureAndPowerActivity() async throws {
         let outcome = try await CallRig.run { rig in
             // Arrange
-            _ = try await rig.registry.startCall(
+            let call = try await rig.registry.startCall(
                 in: rig.room, target: .anyMember, media: .video, capture: Self.syntheticVideo)
-            let media = try await rig.mediaSession()
+            let media = try await rig.mediaSession(of: call)
             _ = try await rig.readableFrames(5, of: media)
-            _ = try await rig.session("connected") { if case .connected = $0 { true } else { false } }
+            _ = try await rig.session { if case .connected = $0 { true } else { false } }
             let during = await rig.engine.resources()
             let assertionsDuring = try PowerAssertions.held(named: rig.powerReason)
 
             // Act
-            await rig.registry.hangUp(in: rig.room)
-            let peerEnd = try await rig.peerCall(in: "ended")
-            _ = try await eventually("the registry to release the session", timeout: .seconds(10)) { () -> Bool? in
-                await rig.registry.activity() == .quiescent ? true : nil
-            }
+            let activity = try await rig.hangUpAndSettle(call)
+            let peerEnd = try await rig.peerCall(in: "ended", .call(call))
             let after = await rig.engine.resources()
             let assertionsAfter = try PowerAssertions.held(named: rig.powerReason)
             return ReleaseOutcome(
-                during: during, after: after, assertionsDuring: assertionsDuring, assertionsAfter: assertionsAfter, peerEndReason: try peerEnd.decode(String.self, at: "end_reason"))
+                during: during, activity: activity, after: after, assertionsDuring: assertionsDuring,
+                assertionsAfter: assertionsAfter, peerEndReason: try peerEnd.decode(String.self, at: "end_reason"))
         }
 
         // Assert
         #expect(outcome.during == EngineResources(sessions: 1, runningCaptures: 1, powerActivities: 1, retainedRemoteVideoTracks: 1))
         #expect(outcome.assertionsDuring == ["PreventUserIdleDisplaySleep", "PreventUserIdleSystemSleep"])
+        #expect(outcome.activity == .quiescent)
         #expect(outcome.after == .idle)
         #expect(outcome.assertionsAfter.isEmpty)
         #expect(outcome.peerEndReason == "user_hangup")
@@ -223,6 +216,8 @@ private struct GlareOutcome: Sendable {
 private struct ReleaseOutcome: Sendable {
     /// Engine resources while connected.
     let during: EngineResources
+    /// What the registry held once the hangup settled.
+    let activity: RegistryActivity
     /// Engine resources after the hangup.
     let after: EngineResources
     /// The types of this engine's power assertions listed by `pmset` while connected.
