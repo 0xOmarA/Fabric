@@ -47,7 +47,8 @@ struct HealthSystemTests {
     /// the app owns and posts; once it quits, the agent neither owns nor posts that account (its ownership is
     /// `observing`, blocked by the custody check), reports `sealingKeyUnavailable`, shows one notice, and the shared
     /// keychain file is not written; when its view is unlocked, the agent owns, places the message sent meanwhile once
-    /// and posts it.
+    /// and posts it. The agent learns of the app's quit when the app's role lock is released, so the test waits for
+    /// the agent's `observing` event before it settles the rig.
     @Test func unavailableSealingKeyInTheAgentNeverWritesAndIsVisible() async throws {
         try await HostRig.with(named: "s38-locked") { rig in
             // Arrange
@@ -62,13 +63,13 @@ struct HealthSystemTests {
             try await catchUp.settlePresented()
             let appPost = try rig.center.eventAdds(byText: ["app-s38"])
             _ = try await app.quit()
-            try await catchUp.settlePresented()
             let keychain = try RootFiles.digests(of: ["host-keychain.json"], in: rig.root)
 
             // Act
+            let blocked = try await agent.waitForBlocked(key, by: "custody")
+            try await catchUp.settlePresented()
             let health = RigHealth.states(of: key, from: agent)
             let notices = try rig.center.healthNotices()
-            let blocked = try await agent.waitForBlocked(key, by: "custody")
             let unowned = try await catchUp.bob.send(text: "unowned-s38", in: room)
             try await catchUp.settlePresented()
             let whileLocked = try rig.center.eventAdds(containing: "unowned-s38")
