@@ -1,0 +1,272 @@
+import FabricAPI
+import FabricCore
+@testable import FabricHostKit
+import FabricJSON
+import FabricNotify
+import FabricTestDoubles
+import FabricTestScratchTesting
+import FabricTestServer
+import Foundation
+import Synchronization
+import Testing
+
+/// A large catch-up applied by the agent role in bounded units and resumed after halts (backbone 2.1, 2.2; DC 6.3,
+/// 6.4; C18, C25, C53; attacks R1-P1, R1-P2, R1-P3) on the in-process rig, at the smallest sizes that cross each bound
+/// of `SegmentBudget.standard`: more room events than two room segments hold, and a joined room with more members
+/// than one state part holds. A halt is an injected `fail` at a unit's crash point, after which the member is
+/// abandoned as a process that died there; the next member starts on the same root. The 40,000-member and
+/// 5,000-member scale of BB-A22 is the release report's (`LargeCatchUpReportTests`).
+@Suite(.scratchDirectory)
+struct LargeCatchUpSystemTests {
+    /// BB-A22 at its thresholds plus one. While the agent's machine sleeps, 25 group rooms receive 10 messages each
+    /// (250 timeline events, more than two room segments of 100 hold), one of them muted by a push rule, and the
+    /// account joins a room of 501 other members (more than a state part's 500). The response is then exactly seven
+    /// units: three room segments, three state parts of the join and the final segment. The first agent halts after
+    /// room segment 2 and the second after the last state part, the unit before the final one; after each halt the
+    /// stored position is the one from before the catch-up, since it advances only with the final unit. The third
+    /// agent applies everything. Across the three, each unit that reached its point is exactly one store transaction
+    /// (a halted one committed before its point too), a room segment adds at
+    /// most 100 timeline rows and a state part at most 500 member rows; no event is placed twice, the joined room holds
+    /// its 503 members, the muted room's messages are never presented while other rooms' are, and no message is
+    /// presented twice: no two alerting adds carry the same identifier and text.
+    @Test func largeCatchUpAtThresholdsPlusOneResumesAfterAHalt() async throws {
+        try await HostRig.with(named: "large-catch-up") { rig in
+            // Arrange
+            let catchUp = try await CatchUpRig.make(in: rig, role: .agent)
+            let rooms = try await catchUp.groupRooms(25)
+            let crowd = try await LargeCatchUpRooms.crowdedRoom(members: 501, in: catchUp)
+            try await LargeCatchUpRooms.mute(rooms[0], in: catchUp)
+            try await rig.time.settle()
+            let night = try await RigNight.begin(catchUp, flush: rooms[1], rest: .asleep)
+            let before = try catchUp.store.values("SELECT token FROM sync_position")
+            let sent = try await RigSends.send(perRoom: 10, rooms: rooms, prefix: "large", in: catchUp)
+            try await catchUp.bob.invite(catchUp.account.user.userId, to: crowd)
+            try await catchUp.otherDevice.join(crowd)
+            let first = UnitTally(store: catchUp.store, scope: catchUp.owner.scope)
+            catchUp.owner.scope.arm(CrashScopeRule(name: "sync.afterSegment", match: .index(2), action: .fail))
+
+            // Act
+            try await night.end(rest: .asleep)
+            try await catchUp.owner.abandon()
+            let afterSegmentHalt = try catchUp.store.values("SELECT token FROM sync_position")
+            let second = try await LargeCatchUpRooms.nextAgent(in: catchUp) { scope in
+                scope.arm(CrashScopeRule(name: "sync.afterStatePart", match: .index(5), action: .fail))
+            }
+            try await second.member.abandon()
+            let afterPartHalt = try catchUp.store.values("SELECT token FROM sync_position")
+            let third = try await LargeCatchUpRooms.nextAgent(in: catchUp) { _ in }
+            let after = try catchUp.store.values("SELECT token FROM sync_position")
+            let units = first.units + second.tally.units + third.tally.units
+            let placed = try catchUp.store.placedCount(of: sent.all)
+            let doubled = try catchUp.store.integer(
+                "SELECT COUNT(*) FROM (SELECT event_nid FROM timeline_item WHERE event_nid IS NOT NULL GROUP BY event_nid HAVING COUNT(*) > 1)")
+            let joined = try await third.member.probe("room", account: catchUp.account.key, room: crowd).decode(Int64.self, at: "joined")
+            let messageAdds = try catchUp.center().adds.filter { $0.kind == .event && $0.text.contains("large r") }
+            let mutedAdds = messageAdds.filter { $0.text.contains("large r0 ") }
+            let alerting = messageAdds.filter(\.alerts).map { "\($0.request.identifier.rawValue) \($0.text)" }
+
+            // Assert
+            #expect(!before.isEmpty)
+            #expect(afterSegmentHalt == before)
+            #expect(afterPartHalt == before)
+            #expect(after != before)
+            #expect(third.tally.units.map(\.kind) == [.segment, .segment, .segment, .statePart, .statePart, .statePart, .segment])
+            #expect(first.units.map(\.kind) == [.segment, .segment, .halted])
+            #expect(units.filter { $0.kind != .halted }.allSatisfy { $0.commits == 1 })
+            #expect(units.filter { $0.kind == .halted }.allSatisfy { $0.commits >= 1 })
+            #expect(units.filter { $0.kind != .statePart }.allSatisfy { $0.events <= 100 })
+            #expect(units.filter { $0.kind == .statePart }.allSatisfy { $0.members <= 500 })
+            #expect(placed == 250)
+            #expect(doubled == 0)
+            #expect(joined == 503)
+            #expect(mutedAdds.isEmpty)
+            #expect(messageAdds.count > mutedAdds.count)
+            #expect(Set(alerting).count == alerting.count)
+        }
+    }
+}
+
+/// An agent of a large catch-up and the tally of its units.
+struct TalliedAgent: Sendable {
+    /// The member.
+    let member: RigHost
+    /// Its units.
+    let tally: UnitTally
+}
+
+/// The rooms of the large catch-up.
+enum LargeCatchUpRooms {
+    /// A room bob made with `members` other users joined, which the account is not in yet.
+    static func crowdedRoom(members: Int, in catchUp: CatchUpRig) async throws -> RoomId {
+        let room = try await catchUp.bob.createRoom(encrypted: false)
+        for index in 0..<members {
+            let member = try InProcessPeer(connection: catchUp.rig.server, account: try catchUp.rig.model.registerUser("crowd\(index)"))
+            try await catchUp.bob.invite(member.userId, to: room)
+            try await member.join(room)
+        }
+        return room
+    }
+
+    /// Mutes `room` for the account, as another client of the user does: an override rule matching the room with no
+    /// actions, in `m.push_rules` written at the server (the spec's defaults fill every other rule).
+    static func mute(_ room: RoomId, in catchUp: CatchUpRig) async throws {
+        let user = catchUp.account.user
+        let rules: JSONValue = [
+            "global": [
+                "override": [
+                    [
+                        "rule_id": .string(room.rawValue), "default": false, "enabled": true, "actions": [],
+                        "conditions": [["kind": "event_match", "key": "room_id", "pattern": .string(room.rawValue)]],
+                    ]
+                ]
+            ]
+        ]
+        let request = ServerRequest(
+            .put, "/_matrix/client/v3/user/\(RigPath.segment(user.userId.rawValue))/account_data/m.push_rules", body: .bytes(rules.encoded()),
+            caller: .bearer(user.accessToken))
+        guard case .answered(let answer) = await catchUp.rig.server.exchange(request), answer.status == 200 else {
+            throw RigCatchUpFailure.refused("m.push_rules")
+        }
+    }
+
+    /// Launches the next agent with the account's `/sync`s held, tallies its units, lets `arm` arm its crash world,
+    /// then releases the `/sync`s and settles: the agent has done all it does with the catch-up response.
+    static func nextAgent(in catchUp: CatchUpRig, arm: (CrashScope) -> Void) async throws -> TalliedAgent {
+        let rig = catchUp.rig
+        rig.model.holdSyncs(of: catchUp.account.user)
+        let agent = try await rig.launch(.agent)
+        _ = try await agent.waitForOwning(catchUp.account.key)
+        try await rig.time.settle()
+        let tally = UnitTally(store: catchUp.store, scope: agent.scope)
+        arm(agent.scope)
+        rig.model.releaseSyncs(of: catchUp.account.user)
+        try await catchUp.settlePresented()
+        return TalliedAgent(member: agent, tally: tally)
+    }
+}
+
+/// What each sync unit of a member's catch-up wrote, read at its crash points (`CrashScopeRule.observe`): the
+/// store's timeline and member rows at `sync.beforeCommit` and again at the next `store.afterCommit`, the account
+/// store commits in between and up to the unit's own point, and the unit's kind from that point (`halted` for a unit
+/// whose point an injected `fail` took instead).
+final class UnitTally: Sendable {
+    /// The store.
+    private let store: StoreRows
+    /// The units so far.
+    private let state = Mutex(UnitTallyState())
+
+    /// A tally over `store` of the units of the member whose crash world is `scope`, armed there now; rules armed
+    /// after it on the same points win (a scope applies the last matching rule).
+    init(store: StoreRows, scope: CrashScope) {
+        self.store = store
+        scope.arm(CrashScopeRule(name: "sync.beforeCommit", match: .every, action: .observe { [weak self] _ in self?.unitBegins() }))
+        scope.arm(CrashScopeRule(name: "store.afterCommit", match: .every, action: .observe { [weak self] _ in self?.committed() }))
+        scope.arm(CrashScopeRule(name: "sync.afterSegment", match: .every, action: .observe { [weak self] _ in self?.unitEnded(.segment) }))
+        scope.arm(CrashScopeRule(name: "sync.afterStatePart", match: .every, action: .observe { [weak self] _ in self?.unitEnded(.statePart) }))
+    }
+
+    /// The units in commit order.
+    var units: [UnitCount] {
+        state.withLock { state in state.units + (state.open.map { [$0.unit(.halted)] } ?? []) }
+    }
+
+    /// A unit's transaction is about to run.
+    private func unitBegins() {
+        let start = Self.reading(store)
+        state.withLock { state in
+            if let open = state.open {
+                state.units.append(open.unit(.halted))
+            }
+            state.open = OpenUnit(start: start)
+        }
+    }
+
+    /// An account-store transaction committed.
+    private func committed() {
+        let needsReading = state.withLock { state -> Bool in
+            guard var open = state.open else {
+                return false
+            }
+            open.commits += 1
+            state.open = open
+            return open.end == nil
+        }
+        guard needsReading else {
+            return
+        }
+        let end = Self.reading(store)
+        state.withLock { $0.open?.end = end }
+    }
+
+    /// The open unit's point was reached.
+    private func unitEnded(_ kind: UnitKind) {
+        state.withLock { state in
+            guard let open = state.open else {
+                return
+            }
+            state.units.append(open.unit(kind))
+            state.open = nil
+        }
+    }
+
+    /// The timeline and member rows now; zero for a count the store does not answer.
+    private static func reading(_ store: StoreRows) -> StoreReading {
+        StoreReading(
+            events: (try? store.integer("SELECT COUNT(*) FROM timeline_item WHERE event_nid IS NOT NULL")) ?? 0,
+            members: (try? store.integer("SELECT COUNT(*) FROM room_member")) ?? 0)
+    }
+}
+
+/// A `UnitTally`'s state.
+private struct UnitTallyState {
+    /// The units whose point was reached or that halted.
+    var units: [UnitCount] = []
+    /// The unit under way.
+    var open: OpenUnit?
+}
+
+/// A unit under way.
+private struct OpenUnit {
+    /// The rows before its transaction.
+    let start: StoreReading
+    /// The rows after its transaction, once committed.
+    var end: StoreReading?
+    /// Account-store commits since it began.
+    var commits = 0
+
+    /// The unit as counted, of `kind`.
+    func unit(_ kind: UnitKind) -> UnitCount {
+        let end = end ?? start
+        return UnitCount(kind: kind, events: end.events - start.events, members: end.members - start.members, commits: commits)
+    }
+}
+
+/// Timeline and member rows of a store at one moment.
+private struct StoreReading {
+    /// Timeline rows of events.
+    let events: Int64
+    /// Member rows.
+    let members: Int64
+}
+
+/// One sync unit's writes.
+struct UnitCount: Sendable, Equatable {
+    /// A room segment, a state part, or a unit an injected `fail` halted at its point.
+    let kind: UnitKind
+    /// Timeline rows its transaction added.
+    let events: Int64
+    /// Member rows its transaction added.
+    let members: Int64
+    /// Account-store commits from its start to its point.
+    let commits: Int
+}
+
+/// The kind of a sync unit by its crash point.
+enum UnitKind: Sendable, Equatable {
+    /// `sync.afterSegment`.
+    case segment
+    /// `sync.afterStatePart`.
+    case statePart
+    /// An injected `fail` took its point.
+    case halted
+}
