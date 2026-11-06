@@ -89,9 +89,7 @@ struct MediaEndpointCompositionTests {
         let repository = try #require(composition.window?.session?.surface.media.repository)
 
         // Act
-        while !Task.isCancelled, await repository.endpointGeneration != .authenticated {
-            await Task.yield()
-        }
+        await scene.settle(untilAsync: { await repository.endpointGeneration == .authenticated })
         let state = await Self.settled(try await Self.subscribe(to: "fresh", in: repository), in: repository)
         let stored = try await scene.read(account.key) { snapshot throws(StoreFailure) in try ServerFactsRecord.read(in: snapshot) }
         let paths = scene.transport.paths

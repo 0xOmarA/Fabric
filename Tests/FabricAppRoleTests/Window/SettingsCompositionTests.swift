@@ -302,18 +302,20 @@ struct SettingsCompositionTests {
         return open
     }
 
-    /// The `retiredSessionsOffered` state of the shown account once it is recorded and differs from `previous`.
+    /// The `retiredSessionsOffered` state of the shown account once it is recorded and differs from `previous`, read
+    /// through one reader pool now and at each commit of the window's feed; `nil`, with the issue recorded, when the
+    /// scene comes to rest without it.
     static func offerState(settledFrom previous: BootstrapState?, in open: OpenWindow) async throws -> BootstrapState? {
-        while !Task.isCancelled {
-            let state = try await open.scene.read(open.account.key) { snapshot throws(StoreFailure) in
+        let readers = try open.scene.readers(of: open.account.key)
+        return await open.scene.committed(feed: open.session.surface.feed) { () async -> BootstrapState? in
+            let state = try? await readers.read { snapshot throws(StoreFailure) in
                 try DeviceBootstrap.rows(in: snapshot).first { $0.item == .retiredSessionsOffered }?.state
+            }.value
+            guard let state, state != previous else {
+                return nil
             }
-            if let state, state != previous {
-                return state
-            }
-            await Task.yield()
+            return state
         }
-        return nil
     }
 
     /// A `GET /devices` answer listing `devices`.
