@@ -5367,7 +5367,10 @@ cancellation: the composer's `sendsSettled()` and `autocompleteSettled()` and
 `TrackedContinuation.wait(endingOnCancelWith:_:)` (CR-W13-152). A
 composition call that returns its own outcome is awaited directly only when the
 script answers every request it makes beforehand, since a request it did not
-script stays held until the watchdog (docs/TESTING.md 2 "Waiting"). A form
+script stays held until the watchdog (docs/TESTING.md 2 "Waiting"). The few
+window waits that still read the store through a plain
+`CommitWait.until(feed:_:)`, with no rest end of their own, are named there
+too. A form
 sheet's model counts its tasks in the activity of the task that built it, so a
 test presses the button that opens a form inside `settled(_:)`: a form opened
 from the test's own task does its work untracked, and the scene could rest before

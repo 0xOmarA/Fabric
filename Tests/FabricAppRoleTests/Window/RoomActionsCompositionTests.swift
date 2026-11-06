@@ -19,8 +19,9 @@ import Testing
 /// store as the intents the owner imported, read back from the store, never from a mock, and the room list follows the
 /// server's echo. The echo is the room's `m.tag` as the queued edits leave it (`SharedDocumentPending.overlaid`, the
 /// merge the edits themselves send), stored through the owner's writer as a `/sync` response's room account data is
-/// (weaker oracle; the wire is checked against tuwunel by `RoomActionsEndpointTests`). Every wait reads the store again
-/// at each commit of the window's feed or runs the window's frames until a condition holds; none waits on the clock.
+/// (weaker oracle; the wire is checked against tuwunel by `RoomActionsEndpointTests`). Every wait runs through the scene:
+/// it reads the store again at each commit of the window's feed, or runs the window's frames, until a condition holds,
+/// and fails once the scene comes to rest without it; none waits on the clock.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct RoomActionsCompositionTests {
@@ -234,20 +235,22 @@ struct RoomActionsCompositionTests {
         }
     }
 
-    /// The live edits of `room`'s tags in lane order, once there are `count` of them; reads the store again at every
-    /// commit of the window's feed, and the suite's time limit bounds the wait.
-    static func waitForTagEdits(_ count: Int, _ open: OpenWindow, _ room: RoomId) async throws -> [SharedDocumentEdit] {
-        let subscription = open.session.surface.feed.subscribeToEveryCommit()
-        var wakeups = subscription.wakeups.makeAsyncIterator()
-        var edits = try await Self.tagEdits(open, room)
-        while edits.count < count {
-            guard await wakeups.next() != nil else {
-                break
+    /// The live edits of `room`'s tags in lane order, once there are `count` of them, read now, at every commit of the
+    /// window's feed and at rest (`AppScene.committed(feed:_:)`). When the scene comes to rest with fewer, the wait has
+    /// recorded its issue there, and the edits the store then holds are returned for the test's expectations.
+    static func waitForTagEdits(
+        _ count: Int, _ open: OpenWindow, _ room: RoomId, sourceLocation: SourceLocation = #_sourceLocation
+    ) async throws -> [SharedDocumentEdit] {
+        let edits = await open.scene.committed(feed: open.session.surface.feed, sourceLocation: sourceLocation) { () async -> [SharedDocumentEdit]? in
+            guard let edits = try? await Self.tagEdits(open, room), edits.count >= count else {
+                return nil
             }
-            _ = subscription.drain()
-            edits = try await Self.tagEdits(open, room)
+            return edits
         }
-        return edits
+        if let edits {
+            return edits
+        }
+        return try await Self.tagEdits(open, room)
     }
 
     /// The live edits of `room`'s tags, in lane order.

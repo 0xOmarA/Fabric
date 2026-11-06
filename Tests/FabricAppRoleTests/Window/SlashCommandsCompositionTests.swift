@@ -215,20 +215,23 @@ extension OpenWindow {
     }
 
     /// The payloads of the account's intents of `kind`, in creation order, once there are at least `count` of them, read
-    /// again at every commit the window's feed carries; the suite's time limit cancels the wait, which then returns what
-    /// the store holds.
-    func payloads<Kind: IntentKind>(of kind: Kind.Type, count: Int) async throws -> [Kind.Payload] where Kind.Payload: Sendable {
-        let subscription = session.surface.feed.subscribeToEveryCommit()
-        var wakeups = subscription.wakeups.makeAsyncIterator()
-        var found = try await payloads(of: kind)
-        while found.count < count {
-            guard await wakeups.next() != nil else {
-                break
+    /// now, at every commit the window's feed carries and at rest (`AppScene.committed(feed:_:)`). When the scene comes
+    /// to rest with fewer, the wait has recorded its issue there, and the store is read once more and returned, so the
+    /// test's expectations report what the store holds instead of the test waiting for a row that cannot come.
+    func payloads<Kind: IntentKind>(
+        of kind: Kind.Type, count: Int, sourceLocation: SourceLocation = #_sourceLocation
+    ) async throws -> [Kind.Payload] where Kind.Payload: Sendable {
+        let open = self
+        let found = await scene.committed(feed: session.surface.feed, sourceLocation: sourceLocation) { () async -> [Kind.Payload]? in
+            guard let found = try? await open.payloads(of: kind), found.count >= count else {
+                return nil
             }
-            _ = subscription.drain()
-            found = try await payloads(of: kind)
+            return found
         }
-        return found
+        if let found {
+            return found
+        }
+        return try await payloads(of: kind)
     }
 
     /// The payloads of the account's intents of `kind`, in creation order, once there are at least `count` of them, or

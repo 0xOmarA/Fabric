@@ -22,10 +22,11 @@ import Testing
 /// refused at once, so a loading that asks the wrong room or path fails rather than retrying. Each test first waits for
 /// the window's ask to be recorded or not made (the member list's or the autocomplete's own tasks returning). It then
 /// submits a barrier behind it, a storage-settings command the owner applies at import, so once the store holds the
-/// barrier's budget the ask has been imported too. The wait at the account's commits (`CommitWait`) ends when the list
-/// is complete, or when the barrier is in and no `sync.loadMembers` intent is live: nothing more will load (a window
-/// that never asked, an import that queued nothing, a loading that ended without the list). The member list is then
-/// asked to read again, and frames run until it shows a read at or after the version that ended the wait.
+/// barrier's budget the ask has been imported too. The scene's wait at the account's commits (`committed(feed:_:)`)
+/// ends when the list is complete, or when the barrier is in and no `sync.loadMembers` intent is live: nothing more will
+/// load (a window that never asked, an import that queued nothing, a loading that ended without the list). It fails
+/// once the scene comes to rest with neither (a barrier or an ask never imported). The member list is then asked to
+/// read again, and frames run until it shows a read at or after the version that ended the wait.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct MemberLoadingCompositionTests {
@@ -132,14 +133,16 @@ struct MemberLoadingCompositionTests {
         return code.flatMap(MemberCoverage.init(rawValue:))
     }
 
-    /// Submits the barrier behind the window's ask, then returns at the first read, now or at a commit of the account's
-    /// feed, that finds the list complete, or the barrier imported and no `sync.loadMembers` intent live.
-    static func loadingEnd(in open: OpenWindow) async throws -> LoadingEnd {
+    /// Submits the barrier behind the window's ask, then returns at the first read, now, at a commit of the account's
+    /// feed or at rest (`AppScene.committed(feed:_:)`), that finds the list complete, or the barrier imported and no
+    /// `sync.loadMembers` intent live. When the scene comes to rest with neither, the wait has recorded its issue and
+    /// this throws `MemberLoadingWaitError.sceneRested`.
+    static func loadingEnd(in open: OpenWindow, sourceLocation: SourceLocation = #_sourceLocation) async throws -> LoadingEnd {
         let barrier = StorageSettings(budget: try StoreBytes(barrierBudget), encryptedHistory: .evictable)
         _ = try await open.session.surface.commands.submit(try Command(SetStorageSettingsCommand(settings: barrier), lane: .independent, origin: .ui))
         let scene = open.scene
         let account = open.account.key
-        let end = await CommitWait.until(feed: open.session.surface.feed) { () async -> LoadingEnd? in
+        let end = await scene.committed(feed: open.session.surface.feed, sourceLocation: sourceLocation) { () async -> LoadingEnd? in
             let reading = try? await scene.read(account) { snapshot throws(StoreFailure) in
                 LoadingReading(
                     coverage: try snapshot.query(CoverageProbe.ofRoom, room.rawValue).first.flatMap(MemberCoverage.init(rawValue:)),
@@ -149,7 +152,7 @@ struct MemberLoadingCompositionTests {
             return reading.flatMap(\.end)
         }
         guard let end else {
-            throw MemberLoadingWaitError.feedEnded
+            throw MemberLoadingWaitError.sceneRested
         }
         return end
     }
@@ -191,10 +194,11 @@ private struct LoadingReading: Sendable {
     }
 }
 
-/// The wait for a member loading could not read on.
+/// The wait for a member loading ended without an end to report.
 enum MemberLoadingWaitError: Error {
-    /// The account's feed ended first.
-    case feedEnded
+    /// The scene came to rest before the list was complete or the barrier was in with no loading live; the wait recorded
+    /// the issue, naming the requests the scene held.
+    case sceneRested
 }
 
 /// The barrier's budget and the live loadings.
