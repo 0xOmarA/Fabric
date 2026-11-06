@@ -11,7 +11,6 @@ Sources/FabricTestHarness/Process/OwnFootprintIsland.swift:ri_lifetime_max_phys_
 Sources/FabricTestHarness/Process/OwnFootprintIsland.swift:ri_phys_footprint  # P-BENCH-REPORT: footprint, heap or rusage reading
 Sources/FabricTestHarness/Process/OwnFootprintIsland.swift:rusage_info_t  # P-BENCH-REPORT: footprint, heap or rusage reading
 Sources/FabricTestHarness/Process/OwnFootprintIsland.swift:rusage_info_v4  # P-BENCH-REPORT: footprint, heap or rusage reading
-Tests/FabricAppRoleTests/Launch/AppLaunchBudgetTests.swift:AppLaunchBudgetTests  # P-LATENCY-UI: measurement suite name
 Tests/FabricHostTests/FootprintHighWaterTests.swift:FootprintHighWater  # P-BENCH-REPORT: footprint, heap or rusage reading
 Tests/FabricHostTests/FootprintHighWaterTests.swift:FootprintHighWaterTests  # P-STORE-COUNTS: measurement suite name
 Tests/FabricHostTests/FootprintHighWaterTests.swift:OwnFootprint  # P-BENCH-REPORT: footprint, heap or rusage reading
@@ -29,12 +28,8 @@ Tests/FabricIntegrationTests/Harness/ProcessFootprintHighWaterTests.swift:readin
 Tests/FabricIntegrationTests/Harness/ProcessFootprintTests.swift:FootprintPeakReport  # I-HARNESS: footprint, heap or rusage reading
 Tests/FabricIntegrationTests/Harness/ProcessFootprintTests.swift:ProcessFootprint  # I-HARNESS: footprint, heap or rusage reading
 Tests/FabricIntegrationTests/Harness/ProcessFootprintTests.swift:ProcessFootprintTests  # I-HARNESS: measurement suite name
-Tests/FabricIntegrationTests/Send/SendEchoBudgetTests.swift:SendEchoBudgetTests  # P-LATENCY-UI: measurement suite name
-Tests/FabricIntegrationTests/ViewModels/CatchUpPresentationBudgetTests.swift:CatchUpPresentationBudgetTests  # I-QUIRKS: measurement suite name
-Tests/FabricSystemTests/Backbone/HandoverBudgetTests.swift:HandoverBudgetTests  # P-LATENCY-UI: measurement suite name
 Tests/FabricSystemTests/Backbone/Support/HostFootprint.swift:HostFootprintReading  # S-PORT-REST: footprint, heap or rusage reading
 Tests/FabricSystemTests/Backbone/Support/HostFootprint.swift:heapInUse  # S-PORT-REST: footprint, heap or rusage reading
-Tests/FabricUITests/Timeline/TimelineBudgetTests.swift:TimelineBudgetTests  # P-LATENCY-UI: measurement suite name
 Tests/Platform/AgentAccess/Probes/AccessProbePrograms.swift:Footprint  # P-BENCH-REPORT: footprint, heap or rusage reading
 Tests/Platform/AgentAccess/Probes/AccessProbePrograms.swift:peakFootprint  # P-BENCH-REPORT: footprint, heap or rusage reading
 Tests/Platform/AgentAccess/Probes/AgentAccessBridgeBudget.swift:peakFootprint  # P-BENCH-REPORT: footprint, heap or rusage reading

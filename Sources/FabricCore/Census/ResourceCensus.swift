@@ -1,8 +1,9 @@
 internal import Synchronization
 
 /// The live resources of one composition (backbone 6.4, Law 20; CR-W13-27): its tracked tasks, its live counters and its
-/// held-byte meters. Leak and growth checks compare two snapshots and assert an exact difference after N operations or
-/// N simulated hours (owner decision 18), never a footprint, heap or slope reading.
+/// held-byte meters, and beside them the run tallies a test records keyed work in (`tally(_:)`, CR-W13-145). Leak and
+/// growth checks compare two snapshots and assert an exact difference after N operations or N simulated hours (owner
+/// decision 18), never a footprint, heap or slope reading.
 ///
 /// It is an instance the composition root builds and injects (`RuntimeEnvironment.resources`), never a global, so
 /// parallel in-process tests each count only their own objects. The live task count comes from the `Activity` it is
@@ -62,10 +63,24 @@ package final class ResourceCensus: Sendable {
         }
     }
 
+    /// The run tally named `name`, made at the first call: every site that names the same kind of work shares one tally.
+    /// It records only between a test's `RunTally.start()` and `stop()`, and is never part of a snapshot, so a leak check
+    /// is unchanged by it (CR-W13-145).
+    package func tally(_ name: CensusName) -> RunTally {
+        registry.withLock { registry in
+            if let existing = registry.tallies[name] {
+                return existing
+            }
+            let made = RunTally(name: name)
+            registry.tallies[name] = made
+            return made
+        }
+    }
+
     /// Every count now. Each counter is read on its own, so the snapshot is exact once the work it counts has settled
     /// (after `quiescent()`, or after the operations under test returned).
     package func snapshot() -> CensusSnapshot {
-        let listed = registry.withLock { CensusRegistry(counters: $0.counters, meters: $0.meters) }
+        let listed = registry.withLock { CensusRegistry(counters: $0.counters, meters: $0.meters, tallies: [:]) }
         var counts: [CensusMeasure: Int] = [:]
         var peaks: [CensusName: Int] = [:]
         if let tasks = activity.snapshot {
@@ -254,10 +269,12 @@ package enum CensusError: Error, Sendable, Equatable {
     case differentCensus
 }
 
-/// The counters and meters of one census by name.
+/// The counters, meters and tallies of one census by name.
 private struct CensusRegistry {
     /// The live counters.
     var counters: [CensusName: LiveCounter] = [:]
     /// The held-byte meters.
     var meters: [CensusName: HeldBytes] = [:]
+    /// The run tallies, which a snapshot never lists.
+    var tallies: [CensusName: RunTally] = [:]
 }
