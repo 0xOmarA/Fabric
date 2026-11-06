@@ -22,7 +22,7 @@ import Testing
 ///
 /// What each action does at the server is not this test's: tuwunel's acceptance of the listed operations for a guest
 /// token is `GuestServerInteropTests`' list, and the window's wording of each surface is `GuestWindowCompositionTests`'.
-@Suite(.serialized, .scratchDirectory)
+@Suite(.scratchDirectory)
 struct GuestOfferedActionsTests {
     /// The offered actions whose production entry is a window or app component the runtime does not compose, so this
     /// test does not perform them: local search and the local notification settings (no request), the device list
