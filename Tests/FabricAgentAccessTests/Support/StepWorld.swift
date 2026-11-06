@@ -243,6 +243,8 @@ final class MemoryBridgeFiles: BridgeFileTransfers, FileTransferSource {
 
     /// The files by path.
     private let files = Mutex<[String: File]>([:])
+    /// The paths whose reads wait on `CallLatches` under a key before they send anything.
+    private let holds = Mutex<[String: Int64]>([:])
     /// The trace.
     private let trace: StepTrace
 
@@ -256,6 +258,12 @@ final class MemoryBridgeFiles: BridgeFileTransfers, FileTransferSource {
         let stat = BridgeFileStat(
             resolvedPath: resolved ?? path, device: device, inode: 42, size: Int64(bytes.count), modifiedSeconds: modified, modifiedNanoseconds: 0)
         files.withLock { $0[path] = File(stat: stat, bytes: bytes) }
+    }
+
+    /// Reads of `path` arrive at `CallLatches` under `key` and send their bytes only once the test releases it, so a
+    /// test can hold a transfer running.
+    func hold(_ path: String, under key: Int64) {
+        holds.withLock { $0[path] = key }
     }
 
     /// This bridge for every connection.
@@ -281,9 +289,19 @@ final class MemoryBridgeFiles: BridgeFileTransfers, FileTransferSource {
             pair.continuation.finish()
             return pair.stream
         }
-        _ = pair.continuation.yield(.chunk(file.bytes))
-        _ = pair.continuation.yield(.end(size: Int64(file.bytes.count)))
-        pair.continuation.finish()
+        guard let key = holds.withLock({ $0[path] }) else {
+            _ = pair.continuation.yield(.chunk(file.bytes))
+            _ = pair.continuation.yield(.end(size: Int64(file.bytes.count)))
+            pair.continuation.finish()
+            return pair.stream
+        }
+        let continuation = pair.continuation
+        Task {
+            await CallLatches.shared.arrive(key)
+            _ = continuation.yield(.chunk(file.bytes))
+            _ = continuation.yield(.end(size: Int64(file.bytes.count)))
+            continuation.finish()
+        }
         return pair.stream
     }
 }

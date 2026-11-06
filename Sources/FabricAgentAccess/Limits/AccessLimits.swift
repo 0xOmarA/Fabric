@@ -12,8 +12,9 @@ package enum AccessLimits {
     package static let outboundLine = MCPLimits.standard.outboundLineBytes
     /// The deepest JSON nesting.
     package static let jsonNesting = MCPLimits.standard.nesting
-    /// The bytes waiting behind the line being written before a connection that stopped reading is closed.
-    package static let outboundQueue = 2 * 1_024 * 1_024
+    /// The bytes waiting behind the line being written before a connection that stopped reading is closed; the
+    /// transport enforces it.
+    package static let outboundQueue = MCPLimits.outboundQueueBytes
     /// Lines retained per connection for replay (3.3).
     package static let retainedLines = MCPLimits.standard.retainedLines
     /// Bytes of lines retained per connection.
@@ -21,9 +22,9 @@ package enum AccessLimits {
     /// Bytes of forwarded lines the bridge keeps until acknowledged (3.3), `RelayLimits.standard.unacknowledgedBytes`.
     package static let bridgeUnacknowledged = 256 * 1_024
     /// File transfers per connection (7.7).
-    package static let fileTransfersPerConnection = 1
+    package static let fileTransfersPerConnection = FileTransferSlots.perConnection
     /// File transfers per process.
-    package static let fileTransfersPerProcess = 2
+    package static let fileTransfersPerProcess = FileTransferSlots.perProcess
     /// Bytes of one file read from this Mac (or less when the server's `m.upload.size` is smaller).
     package static let fileTransferBytes = FileIntakeStep.maximumBytes
     /// Requests in flight per connection, waits not counted.

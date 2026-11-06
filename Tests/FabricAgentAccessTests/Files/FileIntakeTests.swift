@@ -148,6 +148,75 @@ struct FileIntakeTests {
         await world.finish()
     }
 
+    /// AA-T12's file-transfer edge (12.2: one per connection): while one file is read on a connection, a second file on
+    /// that connection is `busy`, retryable, with nothing charged or read, and one on another connection is read; once
+    /// the first transfer ends, the connection reads again.
+    @Test func secondFileTransferOnAConnectionIsBusy() async throws {
+        // Arrange
+        let key: Int64 = 9_101
+        let world = CommandWorld()
+        let server = try Self.server(world, files: .sendWithoutAsking)
+        world.files.bridge.put(Data("held".utf8), at: "/Users/alice/Documents/held.txt")
+        world.files.bridge.put(Data("other".utf8), at: "/Users/alice/Documents/other.txt")
+        world.files.bridge.hold("/Users/alice/Documents/held.txt", under: key)
+        let held = try AccessWorld.call("upload_probe", Self.path("/Users/alice/Documents/held.txt"), line: 1)
+        let first = Task { await server.callTool(held, for: AccessWorld.peer(connection: 1)) }
+        await CallLatches.shared.held(1, under: key)
+        let chargesWhileHeld = world.files.quota.charges
+
+        // Act
+        let second = await server.callTool(try AccessWorld.call("upload_probe", Self.path("/Users/alice/Documents/other.txt"), line: 2), for: AccessWorld.peer(connection: 1))
+        let chargesAfterBusy = world.files.quota.charges
+        let readsAfterBusy = world.trace.entries(startingWith: "readFile").count
+        let elsewhere = await server.callTool(
+            try AccessWorld.call("upload_probe", Self.path("/Users/alice/Documents/other.txt"), line: 3), for: AccessWorld.peer(connection: 2))
+        await CallLatches.shared.release(key)
+        let firstOutcome = await first.value
+
+        // Assert
+        #expect(second.errorCode == "busy")
+        #expect(second.errorMember("retryable") == .bool(true))
+        #expect(chargesAfterBusy == chargesWhileHeld)
+        #expect(readsAfterBusy == 1)
+        #expect(elsewhere.state == "queued")
+        #expect(firstOutcome.state == "queued")
+        await world.finish()
+    }
+
+    /// AA-T12's file-transfer edges at the bound itself (12.2: one per connection, two per process): a connection's
+    /// first transfer runs and its second is `busy`; a second connection's transfer runs; a third connection's is
+    /// `busy` while two run; once one ends a transfer runs again, and none is held after both end.
+    @Test func fileTransfersRefuseAtTheirBounds() async throws {
+        // Arrange
+        let key: Int64 = 9_102
+        let slots = FileTransferSlots()
+        let running = [1, 2].map { connection in
+            Task {
+                try await slots.during(connection) { () throws(ToolError) in
+                    await CallLatches.shared.arrive(key)
+                }
+            }
+        }
+        await CallLatches.shared.held(2, under: key)
+
+        // Act
+        let sameConnection = await EventHubTests.attempt { () throws(ToolError) in try await slots.during(1) { () throws(ToolError) in 1 } }
+        let thirdConnection = await EventHubTests.attempt { () throws(ToolError) in try await slots.during(3) { () throws(ToolError) in 3 } }
+        let countAtTheBound = slots.count
+        await CallLatches.shared.release(key)
+        for task in running {
+            try await task.value
+        }
+        let afterwards = await EventHubTests.attempt { () throws(ToolError) in try await slots.during(3) { () throws(ToolError) in 3 } }
+
+        // Assert
+        #expect(sameConnection.failure?.code == "busy")
+        #expect(thirdConnection.failure?.code == "busy")
+        #expect(countAtTheBound == AccessLimits.fileTransfersPerProcess)
+        #expect((try? afterwards.get()) == 3)
+        #expect(slots.count == 0)
+    }
+
     /// Base64 content is charged with its decoded size at step 11, never asks, and is staged as ciphertext.
     @Test func base64IsChargedWithItsSizeAndNeverAsks() async throws {
         // Arrange
