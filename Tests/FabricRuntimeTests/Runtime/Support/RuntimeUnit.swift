@@ -61,7 +61,8 @@ final class RuntimeUnit: Sendable {
         safetyPasses: any SafetyPassObserver = NoSafetyPassObserver(), migrations: DataMigrationSet = .current,
         accountSet: UnitAccountSet = .registry, serverFacts: SilentFacts = .silent, upgrade: SilentUpgrade = .silent,
         sender: (any RequestSender)? = nil, root: UnitRoot = .fresh, keychain sharedKeychain: UnitKeychain = .fresh,
-        syncJitter: SyncJitter = .random, creationRecoveries: any CreationRecoveryObserver = NoCreationRecoveryObserver()
+        syncJitter: SyncJitter = .random, creationRecoveries: any CreationRecoveryObserver = NoCreationRecoveryObserver(),
+        host: any HostIdentitySource = FixedHost()
     ) async throws -> RuntimeUnit {
         let paths: FabricPaths =
             switch root {
@@ -98,7 +99,7 @@ final class RuntimeUnit: Sendable {
         let attention = AttentionSource(idle: RecentInput(), time: time)
         let environment = RuntimeEnvironment(
             role: role, paths: paths, network: RuntimeNetwork(sender: sender ?? server, transfers: server, bytes: server, control: server),
-            registry: registry, credentials: CredentialStore(registry: registry), custodian: custodian, host: FixedHost(),
+            registry: registry, credentials: CredentialStore(registry: registry), custodian: custodian, host: host,
             bindings: StoreBindingReader(profile: .host), signals: signals, systemEvents: NoSystemEvents(), presenter: environmentPresenter,
             authorization: AuthorizationMonitor(presenter: environmentPresenter, role: .interface, presence: RecentInput(), time: time, sink: board),
             board: board, attention: attention, time: time, build: BuildStamp(bytes: [9, 1]),

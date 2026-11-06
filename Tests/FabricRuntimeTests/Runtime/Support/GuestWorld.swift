@@ -41,8 +41,11 @@ struct GuestWorld: Sendable {
     /// The guest's account.
     let key: AccountKey
 
-    /// A guest of a process of `role` whose server advertises `versions` and answers an upgrade as `upgrade` says.
-    static func make(role: RuntimeRole, versions: [String], upgrade: FabricTestServer.GuestUpgrade = .asTuwunel) async throws -> GuestWorld {
+    /// A guest of a process of `role` whose server advertises `versions` and answers an upgrade as `upgrade` says, on a
+    /// Mac whose host identity and boot session `host` gives.
+    static func make(
+        role: RuntimeRole, versions: [String], upgrade: FabricTestServer.GuestUpgrade = .asTuwunel, host: any HostIdentitySource = FixedHost()
+    ) async throws -> GuestWorld {
         let time = ManualTimeSource()
         let server = MemoryHomeserver(time: time)
         let model = ServerModel(server: server)
@@ -51,7 +54,7 @@ struct GuestWorld: Sendable {
         server.answerAlways(Self.versions, with: .response(.ok(["versions": .array(versions.map { .string($0) })])))
         server.answerAlways(Self.authMetadata, with: .response(.matrixError(status: 404, errcode: "M_UNRECOGNIZED", message: "Unrecognized request")))
         let guest = try model.registerGuest()
-        let unit = try await RuntimeUnit.make(role: role, time: time.timeSource, sender: server.sender(time: time.timeSource))
+        let unit = try await RuntimeUnit.make(role: role, time: time.timeSource, sender: server.sender(time: time.timeSource), host: host)
         let session = GuestSession(
             homeserver: try HomeserverURL(validating: "https://example.org"), userId: guest.userId, deviceId: guest.deviceId,
             tokens: IssuedTokens(access: guest.accessToken, refresh: .notIssued, lifetime: .unstated, issuedAt: .unknown(.notReportedByServer)))
