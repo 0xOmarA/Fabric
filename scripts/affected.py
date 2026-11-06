@@ -51,7 +51,8 @@ files changed, and one run of the self-tests of a changed test-support module, n
 - A changed file of a test-support module (Sources/FabricTest*, Sources/Fabric*Testing, and every module
   scripts/support-self-tests.txt names) adds the self-tests that file declares for it to the repetition pass only; such
   a module without a line there is refused, so a new support module declares its self-tests (or `none`).
-- Budget and LongTests suites are refused (L20, rule 7); opt-in tests (FabricPlatformChecks; Keychain and Gui names in
+- Budget and LongTests suites are refused (L20, rule 7): a suite or its file named for a budget, never a test whose
+  function name holds the word, which its suite runs like any other (no suite selects or skips by it); opt-in tests (FabricPlatformChecks; Keychain and Gui names in
   a unit target) are listed as not run. CallsTests suites run in `calls`, WireBytes tests in `locale`.
 Per suite, `repeat` is the pattern of the repetition pass and `judged` that of the contention and serial passes (null
 when the suite holds self-tests only). --json-output also writes the JSON plan to a file while --format shell prints
@@ -901,8 +902,8 @@ class Admission:
 def admission_suites(target, selector, tests, file_stem):
     """The suites of scripts/test.sh that run one selector of `target`, or a reason it is refused or not run."""
     names = [selector, file_stem] + list(tests)
-    if any('Budget' in name for name in names):
-        return None, 'refused', 'a Budget suite or test is wall-clock (lint L20); `unit` and the target suites skip it'
+    if any('Budget' in name for name in (selector, file_stem)):
+        return None, 'refused', 'a suite named for a wall-clock budget (lint L20, docs/TESTING.md rule 7)'
     if selector.endswith('LongTests'):
         return None, 'refused', 'the long suite no longer exists (docs/TESTING.md rule 7)'
     if any(name.endswith('ReportTests') for name in (selector, file_stem)):

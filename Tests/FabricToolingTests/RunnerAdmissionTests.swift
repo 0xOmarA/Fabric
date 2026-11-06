@@ -258,6 +258,24 @@ struct RunnerAdmissionTests {
         #expect(try fixture.standIns.lines(of: fixture.standIns.swiftLog).isEmpty)
     }
 
+    /// A test whose function name holds `Budget` in an ordinary suite (a counted test that stays within a budget's
+    /// rows) is admitted like any other: its suite runs it, since no suite selects or skips by the word, so only a
+    /// suite named for a budget is refused.
+    @Test func testNamedForABudgetInAnOrdinarySuiteIsPlannedNotRefused() async throws {
+        // Arrange
+        let fixture = try await AdmissionFixture.make(changing: [
+            "Tests/RecorderBetaTests/CountTests.swift": "struct CountTests {\n    @Test func stepsStayWithinTheBudgetRows() {}\n}\n",
+        ])
+
+        // Act
+        let run = try await fixture.runner(["admit"], environment: fixture.standIns.environment)
+
+        // Assert
+        #expect(!run.standardError.contains("admit-refused"))
+        #expect(run.standardError.contains("test.sh: admit: admit-run unit "))
+        #expect(run.standardError.contains("RecorderBetaTests\\.CountTests"))
+    }
+
     /// A changed file declaring a report suite (`*ReportTests`, run only by `scripts/test.sh report`) is listed as not run
     /// with that reason and runs nothing, so its skips in every pass are never refused: the run passes without building.
     @Test func reportSuiteIsListedAsNotRunAndBuildsNothing() async throws {
