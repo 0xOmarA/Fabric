@@ -108,14 +108,15 @@ by linking alone, so it is enforced in three layers:
    because the executable links it; that costs the framework's dirty data
    pages and nothing else (no WebRTC object, thread or audio device exists
    until FabricCallMedia creates a factory, which only the UI role can do).
-   PN's platform test PN-P7 `headlessRoleFootprintStaysSmall` (PN 1.2.5, wave-0
-   check W0-11) launches the signed bundle's executable in the agent role and
-   bounds its footprint (under 25 MB idle) and the dirty memory attributed to
-   WebRTC and the UI frameworks (under 3 MB), and BB-A28 checks that no
+   PN's platform test PN-P7 (PN 1.2.5, wave-0 check W0-11) launches the signed
+   bundle's executable in the agent role and checks, as BB-A28 does, that no
    WebRTC, AV, SwiftUI or window object and no media or render thread exists in
-   that process; ES runs both in its bundle acceptance (ES-S6 of 4.3). If that bound is ever exceeded, WebRTC moves
-   behind a loadable plug-in (1.12.1); until then the simpler linked form
-   stays.
+   that process; its footprint (target under 25 MB idle) and the dirty memory
+   attributed to WebRTC and the UI frameworks (target under 3 MB) are figures
+   of the release report, never a gate (docs/TESTING.md rule 3; BB CR-W13-94,
+   CR-W13-136). ES runs both in its bundle acceptance (ES-S6 of 4.3). If the
+   reported figures ever exceed those targets, WebRTC moves behind a loadable
+   plug-in (1.12.1); until then the simpler linked form stays.
 
 Every ES component below is marked with the roles that construct it.
 
@@ -5920,7 +5921,7 @@ from the specification (weaker oracle).
 | ES-S3 | `Info.plist` keys of 1.12 present; no `OSLogPreferences` in the production bundle; icon present; `codesign --verify --deep --strict` passes; the designated requirement contains `anchor apple generic` and the bundle identifier and no `cdhash`; no nested bundle exists |
 | ES-S4 | `app.*` benchmarks (ES-B1 to ES-B6, ES-B11, ES-B13, ES-B14) within budget |
 | ES-S5 | `calls-mic`: a voice call to the aiortc peer with the microphone granted delivers audio energy to aiortc |
-| ES-S6 | PN-P7 `headlessRoleFootprintStaysSmall` and BB-A28 run on the `gui` bundle: `Contents/MacOS/Fabric` with the agent-role argument (started by `launchctl` on a scratch label, as the real job does) against tuwunel stays under 25 MB idle and 40 MB after a 10,000-event catch-up, the dirty memory attributed to WebRTC and the UI frameworks stays under 3 MB (1.1, 1.12.1); ES adds that `NSApp.windows` is empty and the activation policy reads `.prohibited`. PN-P7 runs on the production signature (`footprint` reads a hardened process); BB-A28 runs on a `gui` bundle signed `bundle.sh --debuggable`, the hardened runtime plus `get-task-allow`, because `heap` reads only the readonly memory of a hardened process without it, and its `heap` and `sample` readings fail unless the tool read the agent (CR-W12-88) |
+| ES-S6 | PN-P7 and BB-A28 run on the `gui` bundle: `Contents/MacOS/Fabric` with the agent-role argument (started by `launchctl` on a scratch label, as the real job does) against tuwunel (`AgentBundleGuiTests`). They gate on the class and thread censuses of the agent (`heap` and `sample` find no WebRTC, AVFoundation, AVKit, QuickLookUI, SwiftUI hosting, window or view object and no WebRTC, media or Core Animation render thread) idle, after a 10,000-event catch-up and after 300 messages of nio traffic, each read once the agent's newest long poll waits; ES adds that the agent owns no window and its activation policy reads `.prohibited`. Both run on a `gui` bundle signed `bundle.sh --debuggable`, the hardened runtime plus `get-task-allow`, because `heap` reads only the readonly memory of a hardened process without it, and their `heap` and `sample` readings fail unless the tool read the agent (CR-W12-88). The footprint (25 MB idle, 40 MB after the catch-up and while a data job runs) and the dirty memory attributed to WebRTC and the UI frameworks (3 MB, 1.1, 1.12.1) are figures of the report run on the production signature (`AgentBundleGuiReportTests`, `scripts/test.sh report` with `gui --opt-in`), never a gate (docs/TESTING.md rule 3; BB CR-W13-94, CR-W13-136); no suite carries a time limit |
 | ES-S7 | Optional `gui-automation`: the UI-test bundle drives the real app: sign-in sheet, a mouse-selected room whose list keeps reordering (`mouseSelectedRoomKeepsListUnfrozenAndReorders` end to end), verification sheet, health banners, and `swiftUIFormsPassAccessibilityAudit` (1.10.1) over every SwiftUI form, the forms wave 14 redesigned included (DESIGN.md 5.4 and 5.5: their accessibility tree is empty in process, so the `design` suite's audits cannot reach them; CR-W14-14) |
 | ES-S8 | `bundledAppIsHardenedAndCallsStillWork` (PLAN W12.9, CR-W12-88): the bundle's executable carries the hardened runtime and exactly the entitlements of `Packaging/Fabric.entitlements`; `Fabric --self-test webrtc` passes with `DYLD_INSERT_LIBRARIES` set and the library never loads; `Fabric --self-test media` decodes the bundled ring sound and plays it in a player until the item is ready and the player's time control reads playing; the voice call of ES-S5 connects and the peer hears Fabric's audio |
 

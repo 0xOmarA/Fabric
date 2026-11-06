@@ -77,6 +77,20 @@ struct BundledAgentScenario: Sendable {
         }
     }
 
+    /// The account's store file, as `sqlite3` opens it.
+    var store: String {
+        StoreLocation(root: FabricPaths(root: root.root), account: account.key).paths.store.path(percentEncoded: false)
+    }
+
+    /// Waits until the fixture data job's row is gone from the account store (`DataJobProbe`): the agent ran the job to
+    /// its end.
+    func waitUntilDataJobFinished(timeout: Duration = .seconds(600)) async throws {
+        let store = store
+        try await eventually("the fixture data job ran to its end", timeout: timeout, interval: .milliseconds(500)) {
+            try !DataJobProbe.isRunning(store)
+        }
+    }
+
     /// Removes the scratch bundle from the LaunchServices database, so LaunchServices never launches a stale copy.
     private static func unregisterFromLaunchServices(_ app: URL) {
         let lsregister = "/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister"

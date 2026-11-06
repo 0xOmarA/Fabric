@@ -8,6 +8,7 @@ Tests/FabricRuntimeTests/CryptoState/EISchemaFixtureTests.swift:missingEIFixture
 Tests/FabricSyncTests/FixtureMigrationTests.swift:missingFixturesAreGeneratedOnRequest  # generator the owner runs by hand to write missing fixtures; no gating test
 Tests/FabricSyncTests/Timeline/MergePropertyTests.swift:mergeSweepNamesFailingSeedsAndPrintsACoveringCorpus  # tool the owner or a builder runs by hand (FABRIC_MERGE_SWEEP=1) to sweep 3,000 seeds and choose the merge corpora; no gating test
 Tests/FabricSystemTests/AgentRole/AgentBundleGuiTests.swift:AgentBundleGuiTests  # opt-in gui suite (scripts/test.sh gui)
+Tests/FabricSystemTests/AgentRole/AgentBundleGuiReportTests.swift:AgentBundleGuiReportTests  # opt-in gui report suite (scripts/test.sh report with gui --opt-in)
 Tests/FabricSystemTests/AgentRole/AgentSoakGuiReportTests.swift:AgentSoakGuiReportTests  # opt-in gui report suite (scripts/test.sh report with gui --opt-in)
 Tests/FabricSystemTests/AppRole/AppGuiReportTests.swift:AppGuiReportTests  # opt-in gui suite (scripts/test.sh gui)
 Tests/FabricSystemTests/AppRole/AppHardeningGuiTests.swift:AppHardeningGuiTests  # opt-in gui suite (scripts/test.sh gui)
