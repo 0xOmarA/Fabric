@@ -39,10 +39,12 @@ package final class AttemptRunner<Value: Sendable & Equatable> {
 
     /// A runner whose deadlines are measured on the continuous clock of `time`, its tasks counted in `census`.
     ///
-    /// A form a composition builds passes the composition's census (an account's `ChangeFeed.census`), so on a manual
-    /// clock the operation is a tracked task of the composition's activity wherever the form was first asked for, and a
-    /// test's rest waits for it; a form built on its own keeps the default, whose tasks count in the activity of the task
-    /// that built the runner (`ModelTasks`).
+    /// The panes `AccountSettings` builds lazily (sessions, notification settings) pass the account's census
+    /// (`ChangeFeed.census`), so on a manual clock their loads and actions are tracked tasks of the composition's
+    /// activity wherever the pane was first asked for, and a test's rest waits for them. Every other form keeps the
+    /// default, the window's form sheets included (invite and its people suggestions, report, create room, room
+    /// settings, the directory, the space explorer, the log export): its tasks count in the activity of the task that
+    /// built the runner (`ModelTasks`), so a test opens such a form inside a scene operation (ES 1.13.5, CR-W13-91).
     package init(time: TimeSource, census: ResourceCensus = .standalone()) {
         clock = .continuous(of: time)
         activity = time.activity
