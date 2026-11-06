@@ -20,7 +20,7 @@ struct EncryptedSendTests {
     /// C34: a send typed offline goes out when the path returns, its first `PUT` answered 503; the process is then
     /// killed, and the next owner resends exactly the committed ciphertext under the same transaction ID; nio
     /// decrypts it and the server holds it once.
-    @Test(.engineGate(.shared), .timeLimit(.minutes(5)))
+    @Test(.timeLimit(.minutes(5)))
     func offlineEncryptedSendSurvives503AndKillWithIdenticalCiphertext() async throws {
         try await EngineFixture.with { fixture in
             // Arrange
@@ -67,9 +67,9 @@ struct EncryptedSendTests {
     /// BB-A12: the process dies after the encrypting transaction committed (ratchet advanced, ciphertext and
     /// transaction ID frozen) and before the `PUT`; the next owner sends exactly that ciphertext under that
     /// transaction ID, nio decrypts it, and the session encrypted one message only (no second index used).
-    @Test(.engineGate(.exclusive), .timeLimit(.minutes(5)))
+    @Test(.timeLimit(.minutes(5)))
     func ciphertextCommittedBeforeRelease() async throws {
-        try await EngineFixture.with(gate: .exclusive) { fixture in
+        try await EngineFixture.with { fixture in
             // Arrange
             let bob = try await fixture.peer("bob")
             let room = try await fixture.sharedRoom(with: bob, encrypted: true)
@@ -78,14 +78,15 @@ struct EncryptedSendTests {
             try await first.settle(prefix: "e2ee.uploadKeys")
             try await first.awaitJoin(room)
             let send = try SendRoomEventCommand.text("frozen before release", in: room)
-            CrashPoints.arm(CrashPointRule(name: "send.afterFreezeBeforePut", index: .any, action: .fail))
+            let rule = CrashScopeRule(name: "send.afterFreezeBeforePut", match: .every, action: .fail)
 
             // Act
-            try await first.running { run in
-                try await first.submit(send)
-                try await run.engineStopped()
+            try await CrashPoints.withRules([rule], world: fixture.store.paths.directory) { _ in
+                try await first.running { run in
+                    try await first.submit(send)
+                    try await run.engineStopped()
+                }
             }
-            CrashPoints.disarm(name: "send.afterFreezeBeforePut")
             let frozen = try await first.payload(of: send.transaction)?.stage
             let putsBeforeRestart = setup.sender.puts.count
             await first.release()
@@ -125,7 +126,7 @@ struct EncryptedSendTests {
     /// EI 1.7: an encrypted send's `PUT` waits until the custody mirror holds the watermark committed with its
     /// ciphertext; a mirror that becomes unavailable meanwhile keeps it in the readiness wait, which writes nothing
     /// and resumes when the keychain unlocks.
-    @Test(.engineGate(.shared), .timeLimit(.minutes(5)))
+    @Test(.timeLimit(.minutes(5)))
     func transmitWaitsForCustodyMirror() async throws {
         try await EngineFixture.with { fixture in
             // Arrange
@@ -179,7 +180,7 @@ struct EncryptedSendTests {
     /// Attack R3-INTEGRITY-11: messages typed while the keychain is locked freeze nothing; an edit rewrites the
     /// queued message in place and a cancel deletes the other one without a redaction, so after the unlock the
     /// server holds one message with the edited text, no `m.replace` and no redaction.
-    @Test(.engineGate(.shared), .timeLimit(.minutes(5)))
+    @Test(.timeLimit(.minutes(5)))
     func encryptedSendTypedWhileKeychainLockedStaysEditable() async throws {
         try await EngineFixture.with { fixture in
             // Arrange

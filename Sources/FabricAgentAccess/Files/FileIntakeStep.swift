@@ -17,8 +17,10 @@ internal import FabricWork
 /// before sending files, the `file_from_this_mac` step decides: the call waits up to `wait_seconds` for the Allow and
 /// otherwise answers with the step's waiting report. Only on Allow does the bridge read the file, refused as `changed`
 /// when it no longer matches the identity the stat returned, and the chunks are encrypted into the account's staging
-/// folder as they arrive (`StagingStream`), so no plaintext reaches disk. A refusal leaves steps 12 to 16 unrun and
-/// stores and submits nothing.
+/// folder as they arrive (`StagingStream`), so no plaintext reaches disk. The read is one bridge transfer: one per
+/// connection and two per process run at once (12.2), and one more is `busy` before the bridge reads a byte (and, when
+/// the grant does not ask, before anything is charged, since the transfer then begins at the charge). A refusal
+/// leaves steps 12 to 16 unrun and stores and submits nothing.
 enum FileIntakeStep {
     /// The most bytes a file may have while the server's `m.upload.size` is unknown (7.7).
     static let maximumBytes: Int64 = 100 * 1_024 * 1_024
@@ -64,15 +66,23 @@ enum FileIntakeStep {
                 guard stat.size <= maximumBytes else {
                     throw .tooLarge(bytes: maximumBytes)
                 }
-                try await charge(stat.size, call: call, gateway: gateway, services: services)
-                if call.grant.files == .askEachTime {
+                switch call.grant.files {
+                case .askEachTime:
+                    try await charge(stat.size, call: call, gateway: gateway, services: services)
                     let row = try await fileStep(stat, path: path, field: field, call: call, gateway: gateway)
                     guard row.state == .allowed else {
                         return .waiting(row)
                     }
                     lastStep = row
+                    staged[field.name] = try await services.transfersRunning.during(call.connection) { () throws(ToolError) in
+                        try await read(path, stat: stat, field: field, transfers: transfers, call: call, services: services)
+                    }
+                case .sendWithoutAsking:
+                    staged[field.name] = try await services.transfersRunning.during(call.connection) { () throws(ToolError) in
+                        try await charge(stat.size, call: call, gateway: gateway, services: services)
+                        return try await read(path, stat: stat, field: field, transfers: transfers, call: call, services: services)
+                    }
                 }
-                staged[field.name] = try await read(path, stat: stat, field: field, transfers: transfers, call: call, services: services)
             }
         }
         return .taken(StagedFiles(staged), step: lastStep)
@@ -274,8 +284,10 @@ package struct StagedFileInput: Sendable, Equatable {
 }
 
 /// What step 11 uses beyond the gateway (agent access 7.7): the location table, the daily byte quota (persisted by
-/// W12.7d), each connection's bridge transfers and the accounts' staging folders.
+/// W12.7d), each connection's bridge transfers, the transfer bound (12.2) and the accounts' staging folders.
 package struct FileServices: Sendable {
+    /// The bridge reads running, bounded per connection and per process; shared by every copy of these services.
+    let transfersRunning = FileTransferSlots()
     /// The refused locations.
     let policy: FileReadPolicy
     /// The daily byte quota.

@@ -89,11 +89,10 @@ extension NioPeer {
         _ = try await peer.send("ext_sync_verify_device", ["user_id": .string(user.rawValue), "device_id": .string(device.rawValue)])
     }
 
-    /// Answers key requests from this user's other devices until `count` were answered or `timeout` passed; returns
-    /// how many were answered.
-    func answerKeyRequests(expecting count: Int, timeout: Duration) async throws -> Int {
-        let result = try await peer.send(
-            "ext_sync_answer_key_requests", ["expect": .number(JSONNumber(count)), "timeout_ms": .number(JSONNumber(timeout.wholeMilliseconds))])
+    /// Answers key requests from this user's other devices until `count` were answered (nio long-polls the server for
+    /// them, with no deadline of its own); returns how many were answered.
+    func answerKeyRequests(expecting count: Int) async throws -> Int {
+        let result = try await peer.send("ext_sync_answer_key_requests", ["expect": .number(JSONNumber(count))])
         return try result.decode(Int.self, at: "answered")
     }
 

@@ -33,14 +33,12 @@ struct EngineFixture: Sendable {
 
     /// Runs `body` against a fresh server and store, the proxy showing the server to Fabric as `face`.
     ///
-    /// The test must already hold the engine gate in a mode that covers `gate` (its `engineGate` trait took it before
-    /// the time limit started); otherwise the scenario fails at once with `EngineGateFailure` instead of waiting for
-    /// the gate inside the limit.
+    /// Scenarios run side by side with every other test of the process: crash points are armed only in the scope of
+    /// the task that arms them (`CrashPoints.withRules`), so no engine of another test ever reaches them.
     static func with(
-        proxyClock: ProxyClock = .real, face: ServerFace = .asIs, spill: SpillHandling = .memoryOnly, gate: GateMode = .shared,
+        proxyClock: ProxyClock = .real, face: ServerFace = .asIs, spill: SpillHandling = .memoryOnly,
         schema: EngineSchema = .syncAndCrypto, body: @Sendable (EngineFixture) async throws -> Void
     ) async throws {
-        try EngineTestGate.require(gate)
         try await NetFixture.with(proxyClock: proxyClock, face: face, spill: try spill.location()) { net in
             let fixture = try Self.make(net: net, root: try spill.root(), schema: schema)
             try await body(fixture)
@@ -56,13 +54,15 @@ struct EngineFixture: Sendable {
     }
 
     /// Acquires ownership as the app and builds the owner's parts; the first acquisition also writes the identity
-    /// binding and Alice's Olm account. Every waiting encrypted event counts as a notification candidate and Alice's
-    /// membership at every event is unknown unless the test passes its own `relevance` and `membership`.
+    /// binding and Alice's Olm account. Every waiting encrypted event counts as a notification candidate, Alice's
+    /// membership at every event is unknown and a transaction decrypts the production number of waiting events inline,
+    /// unless the test passes its own `relevance`, `membership` and `inline` budget.
     func acquire(
-        relevance: any NotificationRelevance = NotifyingRelevance(), membership: any EventMembershipSource = UnknownMembershipAtEvent()
+        relevance: any NotificationRelevance = NotifyingRelevance(), membership: any EventMembershipSource = UnknownMembershipAtEvent(),
+        inline: DecryptionBudget = .standard
     ) async throws -> EngineOwner {
         let lease = try await FileLeaseAcquirer(modules: modules).acquire(store, as: .app, wait: .immediate)
-        let owner = try EngineOwner.make(fixture: self, lease: lease, relevance: relevance, membership: membership)
+        let owner = try EngineOwner.make(fixture: self, lease: lease, relevance: relevance, membership: membership, inline: inline)
         try await owner.prepareIdentity()
         return owner
     }

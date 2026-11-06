@@ -26,6 +26,8 @@ package enum ToolError: Error, Sendable, Hashable {
     case eventNotFound
     /// `person_not_found`.
     case personNotFound
+    /// `person_blocked`: the user ignores this person (`m.ignored_user_list`), so no tool acts on them (4.10).
+    case personBlocked
     /// `no_pending_invite`: the account has no invitation to the conversation (`respond_to_invite`, 15.11).
     case noPendingInvite
     /// `operation_not_found`: no such operation, or another client's.
@@ -40,8 +42,8 @@ package enum ToolError: Error, Sendable, Hashable {
     case notPermittedInConversation(GateFact)
     /// `scope_insufficient`: the grant does not hold this scope, or not the class the call acts in.
     case scopeInsufficient(AccessScope)
-    /// `client_not_approved`.
-    case clientNotApproved
+    /// `client_not_approved`, with the code of the request the call recorded (4.4 step 2).
+    case clientNotApproved(RequestCode)
     /// `client_denied`.
     case clientDenied
     /// `client_unidentifiable`.
@@ -99,6 +101,7 @@ package enum ToolError: Error, Sendable, Hashable {
         case .notInConversation: "not_in_conversation"
         case .eventNotFound: "event_not_found"
         case .personNotFound: "person_not_found"
+        case .personBlocked: "person_blocked"
         case .noPendingInvite: "no_pending_invite"
         case .operationNotFound: "operation_not_found"
         case .notSupported: "not_supported"
@@ -139,7 +142,7 @@ package enum ToolError: Error, Sendable, Hashable {
             .fabricRestarted, .clientNotApproved, .confirmationRequired, .fileUnreadable(.changed), .fileUnreadable(.clientGone):
             true
         case .invalidArgument, .accountRequired, .accountNotFound, .conversationNotFound, .notInConversation, .eventNotFound,
-            .personNotFound, .noPendingInvite, .operationNotFound, .notSupported, .needsFullAccount, .notPermittedInConversation,
+            .personNotFound, .personBlocked, .noPendingInvite, .operationNotFound, .notSupported, .needsFullAccount, .notPermittedInConversation,
             .scopeInsufficient, .clientDenied, .clientUnidentifiable, .cursorInvalid, .cursorExpired, .resultTooLarge, .internalFault,
             .serverRefused, .requestIdConflict, .notCancellable, .confirmationDeclined, .tooLarge, .fileNotAllowed, .fileNotPrepared,
             .fileUnreadable(.notFound), .fileUnreadable(.notPermitted), .fileUnreadable(.notRegular):

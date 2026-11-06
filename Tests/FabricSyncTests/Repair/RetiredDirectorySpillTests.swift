@@ -1,3 +1,4 @@
+import FabricAPI
 import FabricCore
 import FabricJSON
 import FabricStore
@@ -17,8 +18,8 @@ struct RetiredDirectorySpillTests {
     @Test func bootstrapSpillOfARetiredAccountDirectoryFailsAndCreatesNothing() throws {
         // Arrange
         let retired = try RetiredAccount.make()
-        let spill = BootstrapSpill(paths: retired.paths)
-        let body = JSONBody.memory([UInt8](repeating: UInt8(ascii: " "), count: BootstrapSpill.threshold + 1))
+        let spill = BootstrapSpill(paths: retired.paths, threshold: .standard)
+        let body = JSONBody.memory([UInt8](repeating: UInt8(ascii: " "), count: SpillThreshold.standard.bytes + 1))
 
         // Act
         let result = Result { () throws(BootstrapSpillFailure) in try spill.body(for: body) }

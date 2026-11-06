@@ -15,7 +15,7 @@ struct IdentityServerAccountDataIntegrationTests {
     /// After the first sync the selection is `unanswered` (the event is absent and Fabric writes no default); Alice's
     /// choice of a server and then of none (`"base_url": null`) each reach tuwunel as one merged `PUT`, sync back into
     /// the store as written, and turn the selection into that server and then `disabled`.
-    @Test(.engineGate(.shared))
+    @Test
     func identityServerChoiceAndNullRoundTripThroughTuwunel() async throws {
         try await LedgerEngine.with { fixture in
             // Arrange

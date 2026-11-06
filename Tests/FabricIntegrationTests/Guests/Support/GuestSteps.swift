@@ -86,11 +86,10 @@ extension GuestRun {
     /// A second runtime over the same environment that owns `run`'s guest again, as a relaunch of the app does.
     static func relaunch(_ run: GuestRun) async throws -> GuestRun {
         let runtime = try run.scenario.processRuntime()
-        let changes = OwnershipLog(runtime.coordinator.stateChanges())
         let running = Task { await runtime.run() }
         _ = try await run.scenario.owner(of: run.account, in: runtime)
         let again = GuestRun(
-            scenario: run.scenario, runtime: runtime, running: running, account: run.account, row: run.row, changes: changes, tokenText: run.tokenText)
+            scenario: run.scenario, runtime: runtime, running: running, account: run.account, row: run.row, tokenText: run.tokenText)
         try await again.waitForSync(after: try await run.scenario.proxy.logMark())
         return again
     }
