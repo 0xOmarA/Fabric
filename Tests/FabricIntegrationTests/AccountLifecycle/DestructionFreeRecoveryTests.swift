@@ -10,6 +10,7 @@ import FabricTestDoubles
 import FabricTestHarness
 import FabricTestScratchTesting
 import FabricTestStore
+import FabricTestTime
 import Foundation
 import Testing
 
@@ -85,7 +86,7 @@ struct DestructionFreeRecoveryTests {
                     registry: fixture.registry, logouts: try await PendingServerLogouts.open(root, profile: .host), custodian: fixture.custodian,
                     planner: StoreServerLogoutPlanner(custody: custody, custodian: fixture.custodian, paths: root, profile: .host),
                     leases: FileWipeLeases(paths: root), notifications: NotificationRemovals(), sender: fixture.coordinator,
-                    signals: CountingSignals(), paths: root, time: .system, jitter: .none)
+                    signals: CountingSignals(), paths: root, time: fixture.ownerClocks.timeSource, jitter: .none)
             ).pass()
             let evidence: RecoveryEvidence =
                 switch (afterwards.networkFailure, verdictAgain, retirement) {
