@@ -4832,7 +4832,7 @@ try await MCPScenario.with(owner: .app, era: .modern, fixtures: .off) { kit in
   `arrivalJournal` and `parkedAgentWork` and the test-only control line `setAccessDemand {accounts}`, which feeds
   `ServingStanding` the demand `AccessDemand` will publish, so W12.11's own system checks run before W12.7 exists;
   W12.7e everything else below, except `--agent-access fixtures` and `--registrations fixtures`, which come with
-  W12.7f's fixtures (CR-W12-105). The options: `--agent-access off|on|fixtures`, `--access-port <port>`, `--mcp-relay
+  W12.7f's fixtures (CR-W12-105). The options: `--agent-access off|on|fixtures`, `--access-port <port>|any` (`any`: a port the system picks, named in `accessListening`), `--mcp-relay
   --port <port> --client-identity <name>`, `--registrations fixtures`, `--rate-limits lifted` (AA-B8 only); control
   lines
   `approveAgentClient {client, scope, accounts, options}`, `denyAgentClient`, `setAgentClientScope`,
