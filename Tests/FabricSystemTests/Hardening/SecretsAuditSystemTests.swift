@@ -11,8 +11,8 @@ import Testing
 
 /// BB-A17's run-time audit (C63; backbone 7.1, 7.6; attacks R1-P17) on a `HostRig`, read from a `LogTap`: every Fabric
 /// emission of both roles in process, at every level and with every value in full, private ones included, so the check
-/// is stronger than a unified log kept with private data. The compile-time half (every wrapper fails to compile in a
-/// logger) is `scripts/check-unloggable.sh`; the unified log of real processes is the report
+/// is stronger than a unified log kept with private data. The compile-time half (every wrapper fails to compile in
+/// `os.Logger` and through `Log`) is `scripts/check-unloggable.sh`; the unified log of real processes is the report
 /// `SecretsLogShowReportTests`.
 @Suite(.scratchDirectory)
 struct SecretsAuditSystemTests {
@@ -21,7 +21,9 @@ struct SecretsAuditSystemTests {
     /// encrypted room, the app joins it, requests a verification of Bob, sends a marker body and decrypts Bob's; the app
     /// quits and the agent owns the account and decrypts another of Bob's markers; each role logs the audit canary
     /// (`debug`, `.private`). No emission the tap heard holds the password, any access or refresh token the server
-    /// handed out, or a marker body; both canaries are heard, so the check can fail.
+    /// handed out, or a marker body: every emission is searched, whatever task made it, so a value logged from a task
+    /// outside the rig's crash world (a detached task, a thread of its own) is found too. Both canaries are heard from
+    /// the rig's crash world, so the check can fail.
     ///
     /// Weaker oracle: recovery and key backup are not set up (the rig's server has no secret-storage or backup routes), so
     /// the recovery key is covered by the compile-time wrapper check only; Olm and Megolm key material never leaves Fabric
@@ -66,9 +68,10 @@ struct SecretsAuditSystemTests {
                 try await rig.time.settle()
                 let decryptedByAgent = try await agent.eventStates([receivedByAgent], account: account)
                 try await agent.command("logCanary", ["text": .string(markers.agentCanary)])
-                let heard = tap.records.filter { $0.origin == .crashWorld(rig.root.standardizedFileURL) }
+                let everything = tap.records
+                let heard = everything.filter { $0.origin == .crashWorld(rig.root.standardizedFileURL) }
                 let secrets = [server.password] + server.issuedTokens + markers.bodies
-                let leaks = heard.filter { record in secrets.contains { record.text.contains($0) } }
+                let leaks = everything.filter { record in secrets.contains { record.text.contains($0) } }
 
                 // Assert
                 #expect(server.refreshes == 2)
@@ -82,16 +85,20 @@ struct SecretsAuditSystemTests {
         }
     }
 
-    /// Backbone 7.1's flood bound (attack R1-P17): nothing is logged per event above `debug`, so catching up with an
-    /// undecryptable backlog writes a handful of `notice`-or-above emissions however long it is. Bob floods an encrypted
-    /// room with events no key will ever open (well-formed Megolm messages of 50 sessions never shared), first 250, then
-    /// 2,500, each while the server holds the app's `/sync`, so each reaches the app in one batch. Both batches are
-    /// placed in full, and the app's `notice`-or-above emissions while it handles each are the same lines (level,
-    /// category and words; only the counts in them differ) and at most 20: ten times the backlog adds no line, so a
-    /// 5,000-event one (BB-A17) writes no more either.
-    @Test func undecryptableBacklogWritesTheSameNoticesForTwoThousandFiveHundredEventsAsForTwoHundredFifty() async throws {
+    /// Backbone 7.1's flood bound (attack R1-P17): nothing is logged per event above `debug` or per page above `info`,
+    /// so catching up with an undecryptable backlog writes a handful of `notice`-or-above emissions however long it is.
+    /// Bob floods an encrypted room with events no key will ever open (well-formed Megolm messages of 50 sessions never
+    /// shared), first 100, then 1,000, each while the server holds the app's `/sync`. The server delivers each as
+    /// tuwunel does: the released `/sync` gives the newest 20 (`SyncFilterLimits.liveCount`), `limited`, and the
+    /// notification gap fill (PN 1.7.7) pages the rest in through 100-event `/messages` pages, every one of them inside
+    /// the measured window, which ends when the rig is settled after the fill. Every event of both backlogs is placed,
+    /// and the app's `notice`-or-above emissions while it handles each are the same lines (level, category and words;
+    /// only the counts in them differ) and at most 20: ten times the backlog, and the further pages it takes, add no
+    /// line, so a 5,000-event backlog (BB-A17) writes no more either. The sizes are 100 and 1,000 rather than BB-A17's 5,000 so
+    /// the run stays under 10 s; the bound is the equality, which a line per page or per event would break at any size.
+    @Test func undecryptableBacklogPagedInByTheGapFillWritesTheSameNoticesForAThousandEventsAsForAHundred() async throws {
         try await LogTap.listen { tap in
-            try await HostRig.with(named: "secrets-backlog", timelineLimit: 2_500) { rig in
+            try await HostRig.with(named: "secrets-backlog", timelineLimit: 20) { rig in
                 // Arrange
                 IdleServer.answer(rig.server)
                 let app = try await rig.launch(.app)
@@ -106,12 +113,14 @@ struct SecretsAuditSystemTests {
                 let backlog = UndecryptableBacklog(rig: rig, tap: tap, room: room, sender: bobAccount, recipient: alice)
 
                 // Act
-                let small = try await backlog.deliver(250, sessions: 50, through: app)
-                let large = try await backlog.deliver(2_500, sessions: 50, through: app)
+                let small = try await backlog.deliver(100, sessions: 50, through: app)
+                let large = try await backlog.deliver(1_000, sessions: 50, through: app)
 
                 // Assert
-                #expect(small.newest.placements == 1)
-                #expect(large.newest.placements == 1)
+                #expect(small.placed == 100)
+                #expect(large.placed == 1_000)
+                #expect(small.pages >= 1, "the 80 events behind a 20-event /sync take at least one page of 100")
+                #expect(large.pages >= 10, "the 980 events behind a 20-event /sync take at least ten pages of 100")
                 #expect(large.notices.map(BacklogNotice.init) == small.notices.map(BacklogNotice.init))
                 #expect(large.notices.count <= 20, "notice-or-above emissions: \(large.notices.map(\.text))")
             }
@@ -120,8 +129,9 @@ struct SecretsAuditSystemTests {
 }
 
 /// An undecryptable backlog of one room on a `HostRig`: Megolm events of sessions whose keys nobody ever shares, sent
-/// straight to the server as one sender while the server holds the recipient's `/sync`, so the next `/sync` brings
-/// them all at once.
+/// straight to the server as one sender while the server holds the recipient's `/sync`. The next `/sync` brings the
+/// newest of them, `limited` (the rig's server gives at most its timeline limit), and the recipient's notification gap
+/// fill pages the others in through `/messages`.
 struct UndecryptableBacklog: Sendable {
     /// The rig.
     let rig: HostRig
@@ -136,34 +146,47 @@ struct UndecryptableBacklog: Sendable {
 
     /// What one delivery left.
     struct Delivery: Sendable {
-        /// The newest event of the backlog as the recipient's store holds it.
-        let newest: EventState
-        /// The rig members' `notice`-or-above emissions from the first send to the settle after the release.
+        /// How many events of the backlog the recipient's store holds placed once in the room's main sequence.
+        let placed: Int
+        /// How many `/messages` pages of the room the server answered from the release to the settle.
+        let pages: Int
+        /// The rig members' `notice`-or-above emissions from the first send to the settle after the gap fill.
         let notices: [LogRecord]
     }
 
     /// Sends `count` undecryptable events over `sessions` new sessions while the recipient's `/sync` is held, releases
-    /// it, and settles `host`, the recipient's owner.
+    /// it, and settles the rig, by which time the `limited` `/sync` and every gap-fill page it led to are handled; then
+    /// reads, from `host`, the recipient's owner, where each event of the backlog is.
     func deliver(_ count: Int, sessions: Int, through host: RigHost) async throws -> Delivery {
         let senderKey = Self.randomBase64(bytes: 32)
         let sessionIds = (0..<sessions).map { _ in Self.randomBase64(bytes: 32) }
         let start = tap.records.count
         rig.model.holdSyncs(of: recipient.user)
-        var newest: EventId?
+        var sent: [EventId] = []
         for index in 0..<count {
             let content: JSONValue = [
                 "algorithm": "m.megolm.v1.aes-sha2", "ciphertext": .string(Self.unopenableMessage(index: index / sessions)),
                 "session_id": .string(sessionIds[index % sessions]), "sender_key": .string(senderKey), "device_id": "BACKLOG",
             ]
-            newest = try await send(content, transaction: "backlog-\(UUID().uuidString)")
+            sent.append(try await send(content, transaction: "backlog-\(UUID().uuidString)"))
         }
+        let exchangesBefore = rig.server.exchanges.count
         rig.model.releaseSyncs(of: recipient.user)
         try await rig.time.settle()
         let world = LogOrigin.crashWorld(rig.root.standardizedFileURL)
         let notices = tap.records.dropFirst(start).filter { $0.origin == world && $0.level >= .notice }
-        let event = try #require(newest)
-        let states = try await host.eventStates([event], account: recipient.key)
-        return Delivery(newest: try #require(states.first), notices: Array(notices))
+        let pages = rig.server.exchanges.dropFirst(exchangesBefore).filter { isPage(of: $0.request) }.count
+        let states = try await host.eventStates(sent, account: recipient.key)
+        return Delivery(placed: states.filter { $0.placements == 1 }.count, pages: pages, notices: Array(notices))
+    }
+
+    /// Whether `request` is a `/messages` page of the room.
+    private func isPage(of request: ServerRequest) -> Bool {
+        let prefix = "/_matrix/client/v3/rooms/"
+        guard request.method == .get, request.path.hasPrefix(prefix), request.path.hasSuffix("/messages") else {
+            return false
+        }
+        return String(request.path.dropFirst(prefix.count).dropLast("/messages".count)).removingPercentEncoding == room.rawValue
     }
 
     /// Sends one `m.room.encrypted` event with `content` as the sender; returns its ID.
