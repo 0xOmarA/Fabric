@@ -54,7 +54,7 @@ Contents
 
 | # | Decision | Section |
 |---|----------|---------|
-| AA-D1 | The server runs in the agent role as one process-long child task of `AgentMain.run`, outside every episode. One function, `AgentAccess.compose`, builds it, and one FabricRuntime component, `ServingStanding`, decides standing and which accounts an episode owns; `AgentMain` and `FabricHost --host-role agent` both run both, so the tests drive what ships, the on-demand side included. | 2.1, 2.3, 2.6 |
+| AA-D1 | The server runs in the agent role as one process-long child task of `AgentMain.run` (an `AgentCompanion` of its `AgentTasks.run` group), outside every episode. One function, `AgentAccess.compose`, builds it, and one FabricRuntime component, `ServingStanding`, decides standing and which accounts an episode owns; `AgentMain` and `FabricHost --host-role agent` both run both, so the tests drive what ships, the on-demand side included. | 2.1, 2.3, 2.6 |
 | AA-D2 | Agent access is on by default (settled by the product owner, owner decision 17). A new device preference keeps the launch agent registered whatever background delivery says. With delivery off and the app closed, the agent owns an account only while agent work demands it, and then syncs and executes without posting anything. | 2.3, 2.4 |
 | AA-D3 | Clients start `Fabric.app/Contents/Helpers/fabric-mcp` as a stdio server. The helper reads no environment, parses no JSON and only pumps lines to an XPC Mach service the agent's launchd plist declares. Both ends check the other's code signature, which keeps out code not signed as Fabric but authenticates nothing against a same-user process that can sign with Fabric's identity (0.5). No TCP or HTTP listener exists. | 3 |
 | AA-D4 | The approved principal is the client app: the agent reads the connecting process's parent from the kernel (audit token, then `proc_pidinfo`) and measures that parent's code, so nothing the connecting process says or is decides who the client is. `clientInfo` is shown, never trusted. Approving a terminal, an IDE host, a script interpreter, a command-line agent such as Claude Code or a remote session needs an explicit acknowledgement, because any program that can run that host gets the access; an `.application` is accepted as such only when launchd is its parent, and an Electron application whose fuses let it run as Node is treated as a `.program`, with the warning (3.5). Only Developer ID and Apple-distributed code is named by its signer; any other code, team-signed or not, is presented as an unsigned program, and code Fabric has no entry for gets a warning (3.5). Measurement names a cooperating launcher, not whoever holds the pipes (3.5). | 3.5, 4.1 |
@@ -352,9 +352,9 @@ so quitting the app changes nothing for a connected client.
 
 ```
 AgentMain.run (Sources/FabricAgentRole/AgentRole.swift, the agent's only task root)
-└─ withTaskGroup
+└─ AgentTasks.run: withTrackedTaskGroup (Sources/FabricAgentRole/AgentTasks.swift)
    ├─ relay.run()                          ActivationRelay (existing)
-   ├─ activation, signal and disk forwarders (existing)
+   ├─ activation, signal and disk forwarders (existing; the signals subscribed before the group, StandingSignals)
    ├─ lifecycle.run(events)                AgentLifecycle: episodes, dormancy; standing and the owned set come
    │                                       from ServingStanding (FabricRuntime, 2.3, 2.4), which FabricHost runs too
    └─ access.run()                         AccessServer (new): listener loop, connections, event hub

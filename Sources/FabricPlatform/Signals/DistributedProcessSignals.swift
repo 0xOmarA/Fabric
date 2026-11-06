@@ -16,7 +16,8 @@ internal import os
 ///
 /// ```swift
 /// let signals = LoopbackSignals(platform: DistributedProcessSignals())
-/// group.addTask { await signals.forwardPlatform() }
+/// let platform = signals.platformIncoming()
+/// group.addTask { await signals.forwardPlatform(platform) }
 /// signals.post(.accountsChanged)
 /// ```
 package final class DistributedProcessSignals: ProcessSignals {

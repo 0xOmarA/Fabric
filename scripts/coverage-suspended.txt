@@ -24,5 +24,3 @@
 #   everyFixtureMigratesAndReadsBack in `unit`. The tests whose names held `Budget` but asserted no time were
 #   renamed and run in `unit` (CR-W13-16).
 # - X-DEBTS requires this file to hold no line except comments.
-FabricSystemTests.HandoverBudgetTests/yieldCancelsRequestWithoutBytesAndFinishesFlowingResponse (deleteNow) | apps launched against a black-holed long poll and a first-byte-delayed request both own | Sources/FabricRuntime/Ownership/, Sources/FabricSync/Engine/, Sources/FabricNet/ | pending S-HANDOVER
-FabricSystemTests.LargeCatchUpBudgetTests (deleteNow) | an app launched during the 40,000-member join owns and holds at least 40,000 joined members | Sources/FabricRuntime/Ownership/ | pending S-HANDOVER
