@@ -3,10 +3,13 @@ package import FabricStore
 internal import FabricWork
 
 /// The `access_activity` rows of `agent.sqlite` (agent access 11): the activity log the user sees, written only by the
-/// agent. A call that changed or tried to change something, a refusal and an approval event each get a listed row; reads
-/// and pushes are counted, one row per (client, account, tool, conversation, hour) whose count each call's own write
-/// raises, never held in memory, so a killed agent loses no count. An unapproved client's refusals are counted per
-/// client, tool and outcome, with no hour, since an account-less row has no homeserver clock.
+/// agent. A call that changed or tried to change something, a refusal of a client with a grant and an approval event
+/// each get a listed row; reads and pushes are counted, one row per (client, account, tool, conversation, hour) whose
+/// count each call's own write raises, never held in memory, so a killed agent loses no read or push count. The
+/// refusals of clients with no grant (unapproved and denied) are held in memory and written as account-less counted
+/// rows, per client, tool and outcome with no hour (an account-less row has no homeserver clock), at the client's first
+/// refusal and then at most once per 10 minutes (`countActivity(_: [AccountlessCount])`), so those not yet written are
+/// lost when the agent stops.
 ///
 /// Times are the account's homeserver clock (Law 14: no local instant is persisted); an account-less row has none.
 /// Bounds, pruned in the writing transaction: per account the newest 10,000 rows within 90 days of the newest (checked
@@ -47,8 +50,9 @@ extension AgentStatusStore {
         }
     }
 
-    /// Counts one more read, push or unapproved refusal in `record`'s row for `aggregate`, creating it with count 1 (and
-    /// its sealed detail) on the first; one indexed write.
+    /// Counts one more read or push in `record`'s row for `aggregate`, creating it with count 1 (and its sealed detail)
+    /// on the first; one indexed write. The refusals of clients with no grant go through
+    /// `countActivity(_: [AccountlessCount])` instead.
     package func countActivity(
         _ record: ActivityRecord, aggregate: ActivityAggregate, detail: (@Sendable (Int64) throws(StoreFailure) -> SealedBlob)? = nil
     ) async throws(StoreFailure) {

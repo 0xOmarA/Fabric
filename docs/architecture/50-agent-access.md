@@ -1520,7 +1520,10 @@ contradict owner decision 17's answer A. So:
    once per 10 minutes and are otherwise answered from memory, with no write. Their refusals are counted in memory
    too (per client, tool and code, as a denied client's are) and written to the activity log at the client's first
    refusal and then at most once per 10 minutes, all of its counts in one write (11); a refusal of the unapproved
-   bucket itself is neither counted nor written. Unapproved calls have their own rate limit (12.1), and the request
+   bucket itself is neither counted nor written. Counts since a client's last write wait for its next refusal 10 or
+   more minutes later, so a client that stops calling, is approved or is dropped past the in-memory bound leaves them
+   unwritten, and the agent's stop loses them: at most the refusals of the 10 minutes after each client's last write
+   (11, CR-W12-108). Unapproved calls have their own rate limit (12.1), and the request
    rows and account-less activity rows are capped (12.2), so copying a binary to make many "clients" costs Fabric a
    bounded number of rows and writes.
 3. The agent posts `fab1.a.request`: title "“Claude Code” wants to use Fabric", body "Review the request in Fabric. Code
@@ -4120,9 +4123,12 @@ The owner's rule: every action an agent takes is recorded in a log the user can 
   with no grant (unapproved or denied) are counted, one row per client, tool and outcome with a count (an account-less
   row has no homeserver clock, so no hour, Law 14). Unlike reads, those counts are held in memory and written at the
   client's first refusal and then at most once per 10 minutes, in one write (4.4 step 2), so a process nobody approved
-  cannot make the agent write at its call rate; counts not yet written when the agent stops are lost, at most 10
-  minutes of one client's refusals, and a refusal of the unapproved bucket is not counted. Copying a binary to make new
-  "clients" cannot grow the file without bound. No timer.
+  cannot make the agent write at its call rate; a refusal of the unapproved bucket is not counted. A client's counts
+  since its last write are written only with its next refusal 10 or more minutes later, so the counts of a client that
+  makes no later refusal (it stops calling or is approved), and of a client dropped past the 64-client bound in memory
+  (least recently written first, `AccessLimits.unapprovedClients`), are not written while the agent runs; every
+  unwritten count is lost when the agent stops. Each client loses at most the refusals of the 10 minutes after its last
+  write. Copying a binary to make new "clients" cannot grow the file without bound. No timer.
 - **Clear.** The app cannot delete rows (it does not write `agent.sqlite`): Clear History… writes
   `clear_activity_before` in the registry's `agent_access` module and signals; the agent deletes the rows and the
   pane hides them at once. The log-export request row is the precedent (PN 1.5). A process that edits
