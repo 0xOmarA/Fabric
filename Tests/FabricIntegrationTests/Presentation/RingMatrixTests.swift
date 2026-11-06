@@ -99,25 +99,34 @@ struct RingRig: Sendable {
         return RingRig(fixture: fixture, deadlines: running)
     }
 
-    /// Places `events` in one final segment of `kind`, lets the deadlines take the commit in, and runs a reconciler pass.
+    /// Places `events` in one final segment of `kind`, lets the deadlines take the commit in, runs a reconciler pass, and
+    /// lets the deadlines take the pass's own commit in.
     func sync(_ room: RoomId, _ events: [PosterEvent], kind: SyncBatchKind = PosterFixture.liveKind) async throws {
         try await fixture.sync(room, events, kind: kind)
         await fixture.time.settle()
-        try await fixture.reconciler.pass()
+        try await passAndSettle()
     }
 
     /// Moves awake time by `duration`, one sleeper's deadline at a time, and runs a reconciler pass after each, as the
     /// owner's reconciler follows every ledger commit (a deadline's commit at its instant: a re-alert, a ring's end)
-    /// before the next timer fires; a last pass follows the end of the move.
+    /// before the next timer fires; a last pass follows the end of the move. The next deadline is read only once the
+    /// deadlines took the pass's commit in and slept again: read while they still refresh, it would be missing, and the
+    /// rest of the move would run every later timer without a pass between them.
     func advance(by duration: Duration) async throws {
         var left = duration
         while let next = fixture.time.nextDeadline, next.after > .zero, next.after < left {
             await fixture.time.advance(by: next.after)
-            try await fixture.reconciler.pass()
+            try await passAndSettle()
             left -= next.after
         }
         await fixture.time.advance(by: left)
+        try await passAndSettle()
+    }
+
+    /// A reconciler pass, then quiescence: the pass records what it added in a commit the deadlines take in.
+    private func passAndSettle() async throws {
         try await fixture.reconciler.pass()
+        await fixture.time.settle()
     }
 
     /// The ring of bob's call `c1`.
