@@ -2,6 +2,7 @@ import FabricCore
 import FabricE2EE
 import FabricJSON
 import FabricStore
+import FabricTestTime
 import FabricWork
 import Foundation
 
@@ -70,14 +71,26 @@ struct GateUnit {
         return try await write { txn throws(StoreFailure) in try gate.onAcquire(bootSession: boot, evidence: .serverMarker, in: &txn) }
     }
 
-    /// Runs an intent engine until `id` settles, then stops it.
+    /// Runs an intent engine over the store on a manual clock that nothing advances until it is quiescent, then stops
+    /// it and returns the outcome of the intent `id`, as `CoreUnitStore.runEngine(until:)` does. The marker and the
+    /// retirements answer in memory, so a quiescent engine has settled `id` unless a retry or observation timer holds
+    /// it; either case throws, because a test here expects the intent to settle at once and no timer to be left armed.
     func runEngine(until id: IntentID) async throws -> IntentOutcome {
+        let time = ManualTimeSource()
         let engine = IntentEngine(
-            writer: writer, readers: try fixture.readers(), feed: feed, kinds: kinds, conditions: AlwaysOnline(), time: .system, jitter: .none)
-        let task = Task { try await engine.run() }
-        let outcome = await engine.handle(for: id).outcome()
-        task.cancel()
-        _ = await task.result
+            writer: writer, readers: try fixture.readers(), feed: feed, kinds: kinds, conditions: AlwaysOnline(), time: time.timeSource,
+            jitter: .none)
+        let watch = await engine.watch(id)
+        _ = try await engine.runUntilQuiescent()
+        let settled = watch.settled
+        let armed = time.sleepers
+        await engine.stop()
+        guard let outcome = settled else {
+            throw CoreUnitError.unsettled(id, armed: armed)
+        }
+        guard armed.isEmpty else {
+            throw CoreUnitError.timerArmed(armed)
+        }
         return outcome
     }
 

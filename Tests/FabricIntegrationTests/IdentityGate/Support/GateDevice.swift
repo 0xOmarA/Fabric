@@ -8,6 +8,7 @@ import FabricSync
 import FabricTestDoubles
 import FabricTestScratch
 import FabricTestStore
+import FabricTestTime
 import FabricWork
 import Foundation
 import Synchronization
@@ -42,8 +43,12 @@ final class GateDevice: Sendable {
     let sender: any RequestSender
     /// The homeserver as Fabric knows it.
     let homeserver: HomeserverURL
-    /// The homeserver clock every owner's encryption service reads, fed by the test syncs.
+    /// The homeserver clock every owner's encryption service reads, fed by the test syncs and measured on `time`.
     let clock: ObservedHomeserverClock
+    /// The clocks of every owner and the scenario's coordinator, which only `driver` moves.
+    let time: ManualTimeSource
+    /// Runs every owner's engine and sends to their outcomes and logs each advance of `time`.
+    let driver: OutcomeDriver
     /// The current owner.
     private let current = Mutex<GateOwner?>(nil)
     /// The last applied `next_batch`, kept across owners as the store's sync position would be.
@@ -52,7 +57,8 @@ final class GateDevice: Sendable {
     /// A device from its parts.
     private init(
         own: OwnDevice, paths: FabricPaths, modules: SchemaModuleSet, keychain: MemoryKeychain, item: KeychainItemName,
-        custodian: KeyCustodian, host: SwitchableHost, registry: AccountRegistry, sender: any RequestSender, homeserver: HomeserverURL
+        custodian: KeyCustodian, host: SwitchableHost, registry: AccountRegistry, sender: any RequestSender, homeserver: HomeserverURL,
+        time: ManualTimeSource
     ) {
         self.own = own
         self.paths = paths
@@ -65,25 +71,34 @@ final class GateDevice: Sendable {
         self.registry = registry
         self.sender = sender
         self.homeserver = homeserver
-        clock = ObservedHomeserverClock(continuous: ContinuousClock())
+        self.time = time
+        driver = OutcomeDriver(time: time)
+        clock = ObservedHomeserverClock(continuous: time.continuous)
     }
 
-    /// Creates the store as login does (EI 1.9): the sealing-key item, the binding with the gate pending in the
-    /// current boot session, the Olm account with its first upload queued, and the registry row moved to
-    /// `active`.
-    static func create(own: OwnDevice, homeserver: HomeserverURL, sender: any RequestSender) async throws -> GateDevice {
+    /// Creates the store as login does (EI 1.9) on `time`: the sealing-key item, the binding with the gate pending in
+    /// the current boot session, the Olm account with its first upload queued, and the registry row moved to
+    /// `active`. The custodian's deadlines run on clocks of their own that nothing moves, so no custody deadline is
+    /// ever among the sleepers a drive looks at.
+    static func create(own: OwnDevice, homeserver: HomeserverURL, sender: any RequestSender, time: ManualTimeSource) async throws -> GateDevice {
         let paths = FabricPaths(root: try TestScratch.newFolder(named: "gate"))
         let modules = try SchemaModuleSet.accountStore(AccountSchema.dataCoreModules + [AccountModule.self, E2EEModule.self])
         let keychain = MemoryKeychain()
         let namespace = KeychainNamespace.testRun("w74-gate")
-        let custodian = KeyCustodian(backend: keychain, namespace: namespace, time: .system)
+        let custodian = KeyCustodian(backend: keychain, namespace: namespace, time: ManualTimeSource().timeSource)
         let registry = try await AccountRegistry.open(paths, writer: .app, profile: .host, signals: QuietGateSignals())
         let device = GateDevice(
             own: own, paths: paths, modules: modules, keychain: keychain, item: namespace.sealingKeyItem(own.account),
-            custodian: custodian, host: SwitchableHost(), registry: registry, sender: sender, homeserver: homeserver)
+            custodian: custodian, host: SwitchableHost(), registry: registry, sender: sender, homeserver: homeserver, time: time)
         try await device.bind()
         try await device.register(homeserver: homeserver)
         return device
+    }
+
+    /// The context of a test write, stamped on the device's continuous clock.
+    var commitContext: CommitContext {
+        let now = time.timeSource.continuousNow
+        return CommitContext(attention: .none, now: now, receivedAt: now)
     }
 
     /// The current owner.
@@ -139,7 +154,7 @@ final class GateDevice: Sendable {
             return try gate.startConfirmation(in: &txn)
         }
         if let confirmation = pending {
-            _ = try await owner.run(until: confirmation)
+            _ = try await owner.outcome(of: confirmation)
         }
         if case .confirmed = try await owner.binding().gate {
             try await owner.settle()
@@ -202,7 +217,7 @@ final class GateDevice: Sendable {
         let binding = NewIdentityBinding(
             storeID: storeID, userId: own.user, deviceId: own.device, hostUUID: try host.hostUUID(), keyCheck: try KeyCheck(bytes: keyCheck),
             bootSession: try host.bootSession(), build: BuildIdentity.buildNumber)
-        _ = try await writer.write(.commandImport(TraceID.random()), context: GateOwner.context) { txn throws(StoreFailure) in
+        _ = try await writer.write(.commandImport(TraceID.random()), context: commitContext) { txn throws(StoreFailure) in
             try IdentityBindingRecord.create(binding, in: &txn)
         }
         guard case .usable = await custody.check(own.account, deadline: .launch) else {
@@ -211,7 +226,7 @@ final class GateDevice: Sendable {
         }
         let own = self.own
         let keys = KeyMaintenance(creator: IntentCreator(kinds: try GateOwner.creationKinds(own: own, sender: sender)))
-        _ = try await writer.write(.commandImport(TraceID.random()), context: GateOwner.context) { txn throws(StoreFailure) in
+        _ = try await writer.write(.commandImport(TraceID.random()), context: commitContext) { txn throws(StoreFailure) in
             _ = try keys.createAccount(for: own, in: &txn)
         }
         await writer.release()

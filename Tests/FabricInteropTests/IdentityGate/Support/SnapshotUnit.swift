@@ -50,7 +50,7 @@ enum SnapshotUnit {
         let core = CoreDevice(
             own: unit.core.own, writer: try FencedWriter(store: location, lease: lease, registry: .empty, sealing: keys, feed: feed),
             readers: try ReaderPool(store: location, connections: ReaderCount(2), profile: .host, sealing: keys), feed: feed, kinds: kinds,
-            creator: creator, ingest: CryptoIngest(device: unit.core.own, creator: creator, sources: .detached))
+            creator: creator, ingest: CryptoIngest(device: unit.core.own, creator: creator, sources: .detached), time: unit.core.time)
         let reopened = EncryptionUnit(
             core: core, facts: unit.facts, clock: unit.clock, context: context, service: EncryptionService(context: context, creator: creator),
             ingest: core.ingest)
