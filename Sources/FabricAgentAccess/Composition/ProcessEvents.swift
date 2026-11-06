@@ -91,7 +91,8 @@ package struct AccountDerivationReads: DerivationReads {
 /// Step 2's request recording (agent access 4.3, 4.4 steps 2 and 3, 12.1): the `access_request` row through
 /// `AgentStoreRequests`, then the `fab1.a.request` notice that carries the activation token, within the prompt caps
 /// of 12.1 on the injected clock: at most 3 notices per client and 10 for all clients in any 24 hours, of which at most
-/// 4 for unsigned clients. A capped request is still recorded, so Settings > Agents lists it.
+/// 4 for unsigned clients. A capped request is still recorded, so Settings > Agents lists it; no notice is posted while
+/// agent access is off (2.7).
 package struct NoticedRequests: AccessRequestSink {
     /// The request rows.
     private let requests: AgentStoreRequests
@@ -99,11 +100,14 @@ package struct NoticedRequests: AccessRequestSink {
     private let notices: any AgentAccessNotices
     /// The prompt caps.
     private let caps: RequestNoticeCaps
+    /// Whether agent access is on now.
+    private let accessOn: @Sendable () async -> Bool
 
-    /// Requests in `requests`, noticed through `notices` on `time`.
-    package init(requests: AgentStoreRequests, notices: any AgentAccessNotices, time: TimeSource) {
+    /// Requests in `requests`, noticed through `notices` on `time` while `accessOn` answers true.
+    package init(requests: AgentStoreRequests, notices: any AgentAccessNotices, time: TimeSource, accessOn: @escaping @Sendable () async -> Bool) {
         self.requests = requests
         self.notices = notices
+        self.accessOn = accessOn
         caps = RequestNoticeCaps(time: time)
     }
 
@@ -115,6 +119,9 @@ package struct NoticedRequests: AccessRequestSink {
             return
         }
         let notice = AccessRequestNotice(fields: fields, token: token)
+        guard await accessOn() else {
+            return
+        }
         guard await caps.admit(notice) else {
             Log.agentAccess.notice("a request notice was held back by the prompt caps")
             return

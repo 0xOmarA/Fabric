@@ -103,7 +103,11 @@ package enum AgentAccess {
         let signal = ActivitySignal(signals: parts.signals, time: time)
         let requests = AgentStoreRequests(store: parts.agentStore) { await Self.keyrings(of: access, keys: keys) }
         let records = AccessRecords(
-            unapproved: UnapprovedCalls(time: time, sink: NoticedRequests(requests: requests, notices: parts.notices, time: time)),
+            unapproved: UnapprovedCalls(
+                time: time,
+                sink: NoticedRequests(requests: requests, notices: parts.notices, time: time) { [registry = parts.accessRegistry] in
+                    (try? await registry.accessPreference()) == .on
+                }),
             activity: AgentStoreActivity(store: parts.agentStore, sealing: keys, clock: clocks, signal: signal))
         let events = EventHub(
             catalog: catalog, journal: ProcessArrivalJournals(access: access), ignored: ProcessIgnoredSenders(access: access), visibility: grants,

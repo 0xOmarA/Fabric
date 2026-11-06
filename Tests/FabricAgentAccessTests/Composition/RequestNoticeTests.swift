@@ -25,12 +25,26 @@ struct RequestNoticeTests {
             code: RequestCode("K7Q-42F")!, activationHash: Array(repeating: 9, count: 32))
     }
 
-    /// A sink over a fresh `agent.sqlite`, its notices recorded, on `time`.
-    private static func sink(_ name: String, time: ManualTimeSource) async throws -> NoticeWorld {
+    /// A sink over a fresh `agent.sqlite`, its notices recorded, on `time`, with agent access `on` or not.
+    private static func sink(_ name: String, time: ManualTimeSource, on: Bool = true) async throws -> NoticeWorld {
         let store = try await AgentStatusStore.open(FabricPaths(root: try TestScratch.newFolder(named: name)), profile: .host)
         let notices = RecordedNotices()
         let requests = AgentStoreRequests(store: store) { [] }
-        return NoticeWorld(store: store, notices: notices, sink: NoticedRequests(requests: requests, notices: notices, time: time.timeSource))
+        return NoticeWorld(store: store, notices: notices, sink: NoticedRequests(requests: requests, notices: notices, time: time.timeSource) { on })
+    }
+
+    /// While agent access is off the request is written but no notice is posted (2.7).
+    @Test func noNoticeWhileAgentAccessIsOff() async throws {
+        // Arrange
+        let world = try await Self.sink("off", time: ManualTimeSource(), on: false)
+
+        // Act
+        await world.sink.record(try Self.fields("Claude Code"), activationToken: Array(repeating: 5, count: 16))
+        let rows = try await world.store.accessRequests()
+
+        // Assert
+        #expect(rows.count == 1)
+        #expect(world.notices.posted.isEmpty)
     }
 
     /// A recorded request is written and noticed with the measured name, its code and the token whose hash the row keeps.
