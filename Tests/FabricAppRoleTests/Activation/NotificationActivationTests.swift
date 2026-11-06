@@ -15,9 +15,10 @@ import Testing
 ///
 /// Weaker oracle than PN-S40 itself, which launches the built `Fabric` executable through `NSWorkspace` in the `gui`
 /// suite (`AppRoleGuiTests`): here the URL reaches the composition the way `application(_:open:)` hands it over, in
-/// process, with the wire offline; what is checked is the same launch path, queue, resolver and window.
+/// process, with the wire offline; what is checked is the same launch path, queue, resolver and window. The scene runs on
+/// its manual clock: no timer of the app fires, and a wait that cannot end fails at rest.
 @MainActor
-@Suite(.serialized, .scratchDirectory, .timeLimit(.minutes(2)))
+@Suite(.scratchDirectory)
 struct NotificationActivationTests {
     /// PN-S40 (in process): a click's `x-fabric-open:` URL delivered while the app is still launching, with every
     /// request failing as not connected, opens the clicked event's room after the first frame and shows the event's
@@ -40,7 +41,7 @@ struct NotificationActivationTests {
 
         // Act
         let run = scene.launch(composition)
-        await scene.frames.run { scene.milestones.index(of: "eventShown") != nil }
+        await scene.settle { scene.milestones.index(of: "eventShown") != nil }
         let shownRows = composition.window?.timeline.displayed.map(\.id) ?? []
         let shownRoom = composition.window?.timeline.model?.room
         let navigated = scene.milestones.milestones.compactMap { milestone -> NavigationRecord? in

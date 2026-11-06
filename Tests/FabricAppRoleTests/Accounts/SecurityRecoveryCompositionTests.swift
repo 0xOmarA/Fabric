@@ -28,6 +28,12 @@ struct SecurityRecoveryCompositionTests {
     /// The account's global account-data documents.
     static let accountData = "/_matrix/client/v3/user/\(AppScene.me.rawValue)/account_data/"
 
+    /// The account-data writes of the account's secrets and backup settings: every `PUT` under `accountData` but the
+    /// identity gate's own rollback marker, which the owner writes once at its start (EI 1.7).
+    static func secretWrites(_ open: OpenWindow) -> [String] {
+        open.scene.transport.paths(.put, prefix: accountData).filter { !$0.hasPrefix(AppScene.rollbackMarkerPrefix) }
+    }
+
     /// A backup made by another client without secret storage: the user types its decryption key where the recovery key
     /// goes. It opens the current version, so it is held as entered by the user, the version is trusted by it, and the
     /// restore starts fetching rooms; nothing is written to secret storage. The restore's first fetch is awaited only
@@ -39,12 +45,12 @@ struct SecurityRecoveryCompositionTests {
         let gateway = Self.gateway(open)
 
         // Act
-        let result = await gateway.perform(.enterRecovery(.recoveryKey(RecoveryKeyCodec.encode(key.key.secret))), consent: nil, responder: LateSheet())
+        let result = await Self.perform(on: gateway, in: open, .enterRecovery(.recoveryKey(RecoveryKeyCodec.encode(key.key.secret))), consent: nil, responder: LateSheet())
         if result == .completed(.backupKeyAccepted) {
             await open.scene.transport.waitForRequests(1, .get, prefix: "/_matrix/client/v3/room_keys/keys/")
         }
         let backup = try await Self.backup(open)
-        let writes = open.scene.transport.paths(.put, prefix: Self.accountData)
+        let writes = Self.secretWrites(open)
         await open.close()
 
         // Assert
@@ -62,7 +68,7 @@ struct SecurityRecoveryCompositionTests {
         let other = RecoveryKeyCodec.encode(try BackupPrivateKey.generate().key.secret)
 
         // Act
-        let result = await gateway.perform(.enterRecovery(.recoveryKey(other)), consent: nil, responder: LateSheet())
+        let result = await Self.perform(on: gateway, in: open, .enterRecovery(.recoveryKey(other)), consent: nil, responder: LateSheet())
         let backup = try await Self.backup(open)
         await open.close()
 
@@ -87,7 +93,7 @@ struct SecurityRecoveryCompositionTests {
         let gateway = Self.gateway(open)
 
         // Act
-        let result = await gateway.perform(.enterRecovery(.recoveryKey(storage.recoveryKey)), consent: nil, responder: LateSheet())
+        let result = await Self.perform(on: gateway, in: open, .enterRecovery(.recoveryKey(storage.recoveryKey)), consent: nil, responder: LateSheet())
         let backup = try await Self.backup(open)
         await open.close()
 
@@ -109,7 +115,7 @@ struct SecurityRecoveryCompositionTests {
         let gateway = Self.gateway(open)
 
         // Act
-        let result = await gateway.perform(.disableBackup, consent: nil, responder: LateSheet())
+        let result = await Self.perform(on: gateway, in: open, .disableBackup, consent: nil, responder: LateSheet())
         let bodies = open.scene.transport.requests(.put, flag).map(\.body)
         let versionWrites = [HTTPMethod.post, .put, .delete].map { open.scene.transport.paths($0, prefix: Self.versionPath).count }
         let preference = try await Self.preference(open)
@@ -136,9 +142,9 @@ struct SecurityRecoveryCompositionTests {
         let gateway = Self.gateway(open)
 
         // Act
-        let withOther = await gateway.perform(.storeHeldSecrets(.recoveryKey(other.recoveryKey)), consent: nil, responder: LateSheet())
-        let withDefault = await gateway.perform(.storeHeldSecrets(.recoveryKey(storage.recoveryKey)), consent: nil, responder: LateSheet())
-        let writes = open.scene.transport.paths(.put, prefix: Self.accountData)
+        let withOther = await Self.perform(on: gateway, in: open, .storeHeldSecrets(.recoveryKey(other.recoveryKey)), consent: nil, responder: LateSheet())
+        let withDefault = await Self.perform(on: gateway, in: open, .storeHeldSecrets(.recoveryKey(storage.recoveryKey)), consent: nil, responder: LateSheet())
+        let writes = Self.secretWrites(open)
         await open.close()
 
         // Assert
@@ -154,8 +160,8 @@ struct SecurityRecoveryCompositionTests {
         let gateway = Self.gateway(open)
 
         // Act
-        let result = await gateway.perform(.removeOtherCopies(.megolmBackupV1, [try SecretStorageKeyId("old")]), consent: nil, responder: LateSheet())
-        let writes = open.scene.transport.paths(.put, prefix: Self.accountData)
+        let result = await Self.perform(on: gateway, in: open, .removeOtherCopies(.megolmBackupV1, [try SecretStorageKeyId("old")]), consent: nil, responder: LateSheet())
+        let writes = Self.secretWrites(open)
         await open.close()
 
         // Assert
@@ -179,7 +185,7 @@ struct SecurityRecoveryCompositionTests {
         let consent = DestructiveConsent(confirming: .secretStorageCopies(open.session.surface.key))
 
         // Act
-        let result = await gateway.perform(.removeOtherCopies(.megolmBackupV1, [try SecretStorageKeyId("k2")]), consent: consent, responder: LateSheet())
+        let result = await Self.perform(on: gateway, in: open, .removeOtherCopies(.megolmBackupV1, [try SecretStorageKeyId("k2")]), consent: consent, responder: LateSheet())
         let bodies = open.scene.transport.requests(.put, document).map { try? JSONDocument.parse($0.body).root.decode(JSONValue.self) }
         let expected = try JSONDocument.parse(Array(#"{"encrypted":{"k1":\#(kept)}}"#.utf8)).root.decode(JSONValue.self)
         await open.close()
@@ -207,12 +213,12 @@ struct SecurityRecoveryCompositionTests {
         let wrong = RecoveryKeyCodec.encode(try BackupPrivateKey.generate().key.secret)
 
         // Act
-        let withWrongOther = await gateway.perform(
+        let withWrongOther = await Self.perform(on: gateway, in: open, 
             .reencryptUnderDefault(defaultKey: .recoveryKey(storage.recoveryKey), otherKey: .recoveryKey(wrong)), consent: nil, responder: LateSheet())
-        let withOther = await gateway.perform(
+        let withOther = await Self.perform(on: gateway, in: open, 
             .reencryptUnderDefault(defaultKey: .recoveryKey(storage.recoveryKey), otherKey: .recoveryKey(other.recoveryKey)), consent: nil,
             responder: LateSheet())
-        let writes = open.scene.transport.paths(.put, prefix: Self.accountData)
+        let writes = Self.secretWrites(open)
         await open.close()
 
         // Assert
@@ -222,7 +228,7 @@ struct SecurityRecoveryCompositionTests {
     }
 
     /// Launches the app over one room with `GET /room_keys/version` answering a version opened by `key`, lets `prepare`
-    /// script more, and returns once the owner recorded that version.
+    /// script more, and settles the scene, woken by the account's commits, until the owner recorded that version.
     static func launch(version key: BackupPrivateKey, prepare: @escaping (AppScene, RegisteredAccount) async throws -> Void = { _, _ in })
         async throws -> OpenWindow
     {
@@ -233,15 +239,19 @@ struct SecurityRecoveryCompositionTests {
         }
         await open.waitUntilOwned()
         let surface = open.session.surface
-        let subscription = surface.feed.subscribeToEveryCommit()
-        var wakeups = subscription.wakeups.makeAsyncIterator()
-        while try await surface.readers.read({ snapshot throws(StoreFailure) in try BackupStateStore.current(in: snapshot).known == nil }).value {
-            guard await wakeups.next() != nil else {
-                break
-            }
-            _ = subscription.drain()
+        _ = await open.scene.committed(feed: surface.feed) { () -> Bool? in
+            let known = try? await surface.readers.read { snapshot throws(StoreFailure) in try BackupStateStore.current(in: snapshot).known != nil }.value
+            return known == true ? true : nil
         }
         return open
+    }
+
+    /// Performs `action` through `gateway` as a tracked task of `open`'s scene, settling the scene until it returned, so
+    /// an action that waits for a request the scene never answers fails at rest; its result.
+    static func perform(
+        on gateway: SecurityGateway, in open: OpenWindow, _ action: SecurityAction, consent: DestructiveConsent?, responder: any UIAResponder
+    ) async -> SecurityResult {
+        await open.scene.settled { await gateway.perform(action, consent: consent, responder: responder) }
     }
 
     /// The security pane's gateway of the shown account, built as `AccountSettings` builds it.

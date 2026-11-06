@@ -4,6 +4,7 @@ import FabricCore
 @testable import FabricRuntime
 import FabricStore
 import FabricTestScratchTesting
+import FabricTestTime
 import Foundation
 import Synchronization
 import Testing
@@ -12,9 +13,11 @@ import Testing
 /// the relay switches sources reaches the UI feed, so the window never stays stale until the next commit.
 ///
 /// Over a real account store (`AppScene`), real fenced writers for this process's owner and for the agent, and a
-/// scripted ownership source; the handover's timing is fixed by the order of the test's steps, never by sleeps.
+/// scripted ownership source; the relay runs as a tracked task of the scene's manual clock, every wait settles the scene
+/// on an event (the relay's watcher starts, the UI feed's records) and fails when the scene comes to rest without it,
+/// and the handover's timing is fixed by the order of the test's steps, never by sleeps.
 @MainActor
-@Suite(.serialized, .scratchDirectory, .timeLimit(.minutes(1)))
+@Suite(.scratchDirectory)
 struct AccountFeedRelayTests {
     /// The agent takes over and commits its first sync batch after this process's writer released and before the
     /// relay's watcher starts, with its `storeCommitted` signal posted while nothing subscribed: the relay compares the
@@ -29,7 +32,7 @@ struct AccountFeedRelayTests {
         let writer = try FencedWriter(store: rig.store, lease: lease, registry: .empty, sealing: rig.sealing, feed: ownerFeed)
         rig.ownership.own(OwnerFeed(feed: ownerFeed, generation: generation))
         let relay = rig.relay(position: await FeedPosition.current(of: rig.readers))
-        let running = Task { await relay.run() }
+        let running = rig.start(relay)
         let owned = try await writer.write(.commandImport(TraceID.random()), context: AppScene.context) { _ throws(StoreFailure) in }
         _ = await rig.waitForRecord(at: owned.record.version)
 
@@ -39,7 +42,7 @@ struct AccountFeedRelayTests {
         rig.signals.post(.storeCommitted(rig.account))
         let agentVersion = await FeedPosition.current(of: rig.readers)
         rig.ownership.handOver(rig.account)
-        await relay.watcherStarts.wait(since: 0)
+        await rig.untilWatcherStarted(relay)
         let carried = rig.ui.drain().map { FeedPosition.seen($0.version) }
         let position = await relay.position
         running.cancel()
@@ -62,8 +65,8 @@ struct AccountFeedRelayTests {
         let relay = rig.relay(position: opened)
 
         // Act
-        let running = Task { await relay.run() }
-        await relay.watcherStarts.wait(since: 0)
+        let running = rig.start(relay)
+        await rig.untilWatcherStarted(relay)
         let carried = rig.ui.drain().map { FeedPosition.seen($0.version) }
         running.cancel()
         await running.value
@@ -79,8 +82,8 @@ struct AccountFeedRelayTests {
         // Arrange
         let rig = try await RelayRig.make()
         let relay = rig.relay(position: await FeedPosition.current(of: rig.readers))
-        let running = Task { await relay.run() }
-        await relay.watcherStarts.wait(since: 0)
+        let running = rig.start(relay)
+        await rig.untilWatcherStarted(relay)
 
         // Act
         try await rig.scene.writeAsOwner(of: rig.account, projections: false) { _ throws(StoreFailure) in }
@@ -137,23 +140,36 @@ private struct RelayRig {
     /// A relay over the rig whose models read the store at `position`.
     func relay(position: FeedPosition) -> AccountFeedRelay {
         AccountFeedRelay(
-            account: account, ownership: ownership, readers: readers, feed: feed, signals: signals, sealing: sealing, time: .system,
+            account: account, ownership: ownership, readers: readers, feed: feed, signals: signals, sealing: sealing, time: scene.time.timeSource,
             position: position)
     }
 
-    /// Waits until the UI feed carried a record at `version`; returns every position carried until then.
-    func waitForRecord(at version: StoreVersion) async -> [FeedPosition] {
-        await waitForRecord(at: .seen(version))
+    /// Runs `relay` as a tracked task of the scene's clock: between events it parks at its tracked waits (the ownership
+    /// changes, the signals, the owner feed), so the scene comes to rest while it waits and a wait for what it never
+    /// does fails there.
+    func start(_ relay: AccountFeedRelay) -> Task<Void, Never> {
+        let run: @MainActor () async -> Void = { await relay.run() }
+        return scene.time.activity.root("test.relay", operation: run)
     }
 
-    /// Waits until the UI feed carried a record at `position`; returns every position carried until then.
-    func waitForRecord(at position: FeedPosition) async -> [FeedPosition] {
+    /// Settles the scene until `relay` started its cross-process watcher; a watcher that never starts fails at rest.
+    func untilWatcherStarted(_ relay: AccountFeedRelay, sourceLocation: SourceLocation = #_sourceLocation) async {
+        await scene.settle(until: { relay.watcherStarts.generation > 0 }, sourceLocation: sourceLocation)
+    }
+
+    /// Settles the scene, woken by every commit the UI feed carries, until the UI feed carried a record at `version`;
+    /// every position carried until then, or what was carried when the scene came to rest without it (the issue
+    /// recorded).
+    func waitForRecord(at version: StoreVersion, sourceLocation: SourceLocation = #_sourceLocation) async -> [FeedPosition] {
+        await waitForRecord(at: .seen(version), sourceLocation: sourceLocation)
+    }
+
+    /// `waitForRecord(at:)` for a feed position.
+    func waitForRecord(at position: FeedPosition, sourceLocation: SourceLocation = #_sourceLocation) async -> [FeedPosition] {
         var carried: [FeedPosition] = []
-        for await _ in ui.wakeups {
+        _ = await scene.committed(feed: feed, sourceLocation: sourceLocation) { () -> Bool? in
             carried += ui.drain().map { FeedPosition.seen($0.version) }
-            if carried.contains(position) {
-                break
-            }
+            return carried.contains(position) ? true : nil
         }
         return carried
     }

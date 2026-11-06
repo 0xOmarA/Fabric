@@ -4,8 +4,9 @@ import Testing
 
 /// `scripts/check-unloggable.sh`'s classification of what the compiler says about each wrapper, against a stand-in
 /// `swiftc` that answers the way the compiler does (FabricIntegrationTests' `UnloggableContractTests` holds the real
-/// compiler to the same wording): a type that needs a string conversion it lacks is unloggable, one that compiles inside
-/// a logger fails the check, and any other compile error fails it as an unexpected reason.
+/// compiler to the same wording): a type that needs a string conversion it lacks, in an os.Logger call and through the
+/// `Log` facade alike, is unloggable; one that compiles inside either fails the check, and any other compile error fails
+/// it as an unexpected reason.
 @Suite(.scratchDirectory)
 struct UnloggableScriptTests {
     /// A folder with the stand-in compiler first on `PATH` and the empty modules folder the script is pointed at.
@@ -16,19 +17,23 @@ struct UnloggableScriptTests {
         let modules: URL
         /// One line per `swiftc` call: its arguments.
         let log: URL
-        /// The environment of a run: the stand-in first on `PATH`, the modules it knows, and the types it reports as
-        /// unloggable (missing the conformance) and as loggable (compiling inside a logger); any other type is
-        /// missing from its module.
+        /// The environment of a run: the stand-in first on `PATH`, the modules it knows (the table's `Wrap` and the
+        /// facade's FabricCore), the types it reports as unloggable (missing the conformance in both loggers), as
+        /// loggable (compiling in both) and as loggable through the facade only; any other type is missing from its
+        /// module.
         let environment: [String: String]
     }
 
     /// Writes the stand-in `swiftc`, which answers one `-typecheck` run over several files the way the compiler does: it
-    /// logs its arguments; when a file imports (on its second line) a module outside `FAKE_SWIFTC_MODULES` it answers
-    /// `no such module` for each such file and stops before checking anything else; otherwise, for each
-    /// `func log<N>(_ value: <Type>) {` line, it answers `requires that '<Type>' conform to` on the line after it for a
-    /// type of `FAKE_SWIFTC_UNLOGGABLE`, nothing for one of `FAKE_SWIFTC_LOGGABLE`, and `cannot find type` on that line
-    /// for any other. Every diagnostic starts with the file name as passed, as the compiler's do.
-    private func makeCompiler(unloggable: String, loggable: String) throws -> Compiler {
+    /// logs its arguments; when a file imports a module outside `FAKE_SWIFTC_MODULES` (`os` aside) it answers
+    /// `no such module` on that import line and stops before checking anything else; otherwise it reads each file line
+    /// by line. A `func log<N>(_ value: <Type>) {` line names the type of the lines after it, and answers
+    /// `cannot find type` for a type of none of its lists. In that function a line that logs through `Logger(` answers
+    /// os.Logger's `requires that '<Type>' conform to` for a type of `FAKE_SWIFTC_UNLOGGABLE` or
+    /// `FAKE_SWIFTC_FACADE_LOGGABLE`, and a line that logs through `Log.platform.debug(` answers the facade's for a type
+    /// of `FAKE_SWIFTC_UNLOGGABLE` only; a type of `FAKE_SWIFTC_LOGGABLE` gets nothing on either. Every diagnostic
+    /// starts with the file name as passed, as the compiler's do.
+    private func makeCompiler(unloggable: String, loggable: String, facadeLoggable: String = "") throws -> Compiler {
         let scratch = try Tooling.makeScratchDirectory()
         let bin = scratch.appending(path: "bin", directoryHint: .isDirectory)
         let modules = scratch.appending(path: "modules", directoryHint: .isDirectory)
@@ -43,32 +48,50 @@ struct UnloggableScriptTests {
             for argument; do
                 case "$argument" in *.swift) files+=("$argument") ;; esac
             done
+            listed() {
+                case " $1 " in *" $2 "*) return 0 ;; esac
+                return 1
+            }
             missing=0
             for file in "${files[@]}"; do
-                module="$(sed -n '2s/^import //p' "$file")"
-                [[ -z "$module" ]] && continue
-                case " $FAKE_SWIFTC_MODULES " in
-                    *" $module "*) ;;
-                    *) echo "$file:2:8: error: no such module '$module'"; missing=1 ;;
-                esac
+                number=0
+                while IFS= read -r text; do
+                    number=$((number + 1))
+                    module="$(echo "$text" | sed -n 's/^import //p')"
+                    [[ -z "$module" || "$module" == os ]] && continue
+                    listed "$FAKE_SWIFTC_MODULES" "$module" && continue
+                    echo "$file:$number:8: error: no such module '$module'"
+                    missing=1
+                done < "$file"
             done
             [[ $missing == 1 ]] && exit 1
             status=0
             for file in "${files[@]}"; do
                 number=0
+                type=""
                 while IFS= read -r text; do
                     number=$((number + 1))
-                    type="$(echo "$text" | sed -n 's/^func log[0-9]*(_ value: \(.*\)) {$/\1/p')"
-                    [[ -z "$type" ]] && continue
-                    case " $FAKE_SWIFTC_LOGGABLE " in *" $type "*) continue ;; esac
-                    case " $FAKE_SWIFTC_UNLOGGABLE " in
-                        *" $type "*)
-                            echo "$file:$((number + 1)):61: error: instance method 'appendInterpolation(_:align:privacy:)' requires that '$type' conform to 'CustomStringConvertible'"
-                            status=1
-                            continue ;;
+                    case "$text" in
+                        func\ *)
+                            type="$(echo "$text" | sed -n 's/^func log[0-9]*(_ value: \(.*\)) {$/\1/p')"
+                            [[ -z "$type" ]] && continue
+                            listed "$FAKE_SWIFTC_UNLOGGABLE $FAKE_SWIFTC_LOGGABLE $FAKE_SWIFTC_FACADE_LOGGABLE" "$type" && continue
+                            echo "$file:$number:20: error: cannot find type '$type' in scope"
+                            type=""
+                            status=1 ;;
+                        *"Logger("*)
+                            [[ -z "$type" ]] && continue
+                            if listed "$FAKE_SWIFTC_UNLOGGABLE $FAKE_SWIFTC_FACADE_LOGGABLE" "$type"; then
+                                echo "$file:$number:61: error: instance method 'appendInterpolation(_:align:privacy:)' requires that '$type' conform to 'CustomStringConvertible'"
+                                status=1
+                            fi ;;
+                        *"Log.platform.debug("*)
+                            [[ -z "$type" ]] && continue
+                            if listed "$FAKE_SWIFTC_UNLOGGABLE" "$type"; then
+                                echo "$file:$number:26: error: instance method 'appendInterpolation(_:privacy:)' requires that '$type' conform to 'CustomStringConvertible'"
+                                status=1
+                            fi ;;
                     esac
-                    echo "$file:$number:20: error: cannot find type '$type' in scope"
-                    status=1
                 done < "$file"
             done
             exit $status
@@ -79,8 +102,8 @@ struct UnloggableScriptTests {
         return Compiler(
             scratch: scratch, modules: modules, log: log,
             environment: [
-                "PATH": path, "SWIFTC_LOG": log.path(percentEncoded: false), "FAKE_SWIFTC_MODULES": "Wrap",
-                "FAKE_SWIFTC_UNLOGGABLE": unloggable, "FAKE_SWIFTC_LOGGABLE": loggable,
+                "PATH": path, "SWIFTC_LOG": log.path(percentEncoded: false), "FAKE_SWIFTC_MODULES": "Wrap FabricCore",
+                "FAKE_SWIFTC_UNLOGGABLE": unloggable, "FAKE_SWIFTC_LOGGABLE": loggable, "FAKE_SWIFTC_FACADE_LOGGABLE": facadeLoggable,
             ])
     }
 
@@ -102,8 +125,9 @@ struct UnloggableScriptTests {
         try String(contentsOf: compiler.log, encoding: .utf8).split(separator: "\n").map(String.init)
     }
 
-    /// A wrapper without a string conversion is rejected inside a logger interpolation, which is what the check
-    /// requires; one compiler run with the script's flags type-checks the control snippet and the module's file.
+    /// A wrapper without a string conversion is rejected inside an os.Logger interpolation and through the `Log` facade,
+    /// which is what the check requires; one compiler run with the script's flags, told to check every file whatever
+    /// errors an earlier one has, type-checks the control snippet and the module's file.
     @Test func checkPassesWhenTheWrapperFailsToCompileInALogger() async throws {
         // Arrange
         let compiler = try makeCompiler(unloggable: "Safe", loggable: "")
@@ -119,6 +143,7 @@ struct UnloggableScriptTests {
         #expect(result.standardError.contains("check-unloggable: Wrap.Safe is unloggable"))
         #expect(calls.count == 1)
         #expect(calls.first?.hasPrefix(flags) == true)
+        #expect(calls.first?.contains(" -continue-building-after-errors ") == true)
         #expect(calls.first?.hasSuffix(" control.swift module-Wrap.swift") == true)
     }
 
@@ -138,6 +163,25 @@ struct UnloggableScriptTests {
         #expect(calls.count == 1)
         #expect(result.standardError.contains("check-unloggable: Wrap.Safe is unloggable"))
         #expect(result.standardError.contains("check-unloggable: Wrap.Leaky compiles inside a logger"))
+        #expect(result.standardError.contains("check-unloggable: Wrap.Leaky compiles inside Log"))
+    }
+
+    /// A wrapper that os.Logger still refuses but the `Log` facade, the path every Fabric call site takes, accepts (an
+    /// overload added to `LogInterpolation` that takes any value) fails the check and is not judged unloggable, while
+    /// its neighbour on the row still is.
+    @Test func checkFailsWhenAWrapperFailsInALoggerButCompilesThroughTheFacade() async throws {
+        // Arrange
+        let compiler = try makeCompiler(unloggable: "Safe", loggable: "", facadeLoggable: "Open")
+
+        // Act
+        let result = try await check(compiler, table: "Wrap Safe Open\n")
+
+        // Assert
+        #expect(result.status == 1)
+        #expect(result.standardError.contains("check-unloggable: Wrap.Safe is unloggable"))
+        #expect(result.standardError.contains("check-unloggable: Wrap.Open compiles inside Log"))
+        #expect(!result.standardError.contains("check-unloggable: Wrap.Open is unloggable"))
+        #expect(!result.standardError.contains("check-unloggable: Wrap.Open compiles inside a logger"))
     }
 
     /// A compile error for any other reason than the missing conformance proves nothing and fails the check, echoing

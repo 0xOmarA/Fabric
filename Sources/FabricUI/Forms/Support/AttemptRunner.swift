@@ -28,19 +28,28 @@ package final class AttemptRunner<Value: Sendable & Equatable> {
     /// The activity the deadline task is counted in.
     private let activity: Activity
     /// Owns the operation.
-    private let work = ModelTasks()
+    private let work: ModelTasks
     /// Owns the deadline.
-    private let timer = ModelTasks()
+    private let timer: ModelTasks
     /// The number of the attempt that may still end.
     private var attempt = 0
     /// How many ends were thrown away because their attempt was stale (tests and diagnostics): a late value after a
     /// timeout, a cancel or a newer attempt.
     package private(set) var discarded = 0
 
-    /// A runner whose deadlines are measured on the continuous clock of `time`.
-    package init(time: TimeSource) {
+    /// A runner whose deadlines are measured on the continuous clock of `time`, its tasks counted in `census`.
+    ///
+    /// The panes `AccountSettings` builds lazily (sessions, notification settings) pass the account's census
+    /// (`ChangeFeed.census`), so on a manual clock their loads and actions are tracked tasks of the composition's
+    /// activity wherever the pane was first asked for, and a test's rest waits for them. Every other form keeps the
+    /// default, the window's form sheets included (invite and its people suggestions, report, create room, room
+    /// settings, the directory, the space explorer, the log export): its tasks count in the activity of the task that
+    /// built the runner (`ModelTasks`), so a test opens such a form inside a scene operation (ES 1.13.5, CR-W13-91).
+    package init(time: TimeSource, census: ResourceCensus = .standalone()) {
         clock = .continuous(of: time)
         activity = time.activity
+        work = ModelTasks(census: census)
+        timer = ModelTasks(census: census)
     }
 
     /// The number of tasks still running (tests and diagnostics): the operation's and the deadline's, a cancelled one

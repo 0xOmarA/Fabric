@@ -29,7 +29,7 @@ struct ContactSettingsCompositionTests {
         settings.openPage = { opened.record($0) }
 
         // Act
-        let added = await settings.contacts.add(.email("ada@example.org"))
+        let added = await open.scene.settled { await settings.contacts.add(.email("ada@example.org")) }
         let writes = transport.paths(.post, prefix: "/_matrix/client/v3/account/3pid")
         await open.close()
 
@@ -50,7 +50,8 @@ struct ContactSettingsCompositionTests {
         let contacts = open.session.settings.contacts
 
         // Act
-        let added = await contacts.add(.phone(try PhoneNumber(country: "GB", number: "07700900123")))
+        let number = try PhoneNumber(country: "GB", number: "07700900123")
+        let added = await open.scene.settled { await contacts.add(.phone(number)) }
         let findMe = contacts.findMe
         let writes = transport.paths(.post, prefix: "/_matrix/client/v3/account/3pid")
         await open.close()
@@ -80,14 +81,15 @@ struct ContactSettingsCompositionTests {
         let contacts = open.session.settings.contacts
 
         // Act
-        let started = await contacts.add(.phone(try PhoneNumber(country: "GB", number: "07700900123")))
+        let number = try PhoneNumber(country: "GB", number: "07700900123")
+        let started = await open.scene.settled { await contacts.add(.phone(number)) }
         guard case .enterCode(let pending) = started else {
             Issue.record("the code page was not asked for: \(started)")
             await open.close()
             return
         }
-        let submitted = await contacts.enterCode(" 12 34 ", for: pending)
-        let finished = await contacts.finishAdding(pending)
+        let submitted = await open.scene.settled { await contacts.enterCode(" 12 34 ", for: pending) }
+        let finished = await open.scene.settled { await contacts.finishAdding(pending) }
         let listed = contacts.contacts
         let codes = try transport.requests(.post, "/_matrix/client/unstable/add_threepid/msisdn/submit_token").map {
             try JSONDocument.parse($0.body).root.decode(String.self, at: "token")
@@ -122,15 +124,15 @@ struct ContactSettingsCompositionTests {
         let contacts = open.session.settings.contacts
 
         // Act
-        let started = await contacts.add(.email("ada@example.org"))
+        let started = await open.scene.settled { await contacts.add(.email("ada@example.org")) }
         guard case .followTheLink(let pending) = started else {
             Issue.record("the link page was not asked for: \(started)")
             await open.close()
             return
         }
-        let resent = await contacts.resend(pending)
-        let early = await contacts.finishAdding(pending)
-        let later = await contacts.finishAdding(pending)
+        let resent = await open.scene.settled { await contacts.resend(pending) }
+        let early = await open.scene.settled { await contacts.finishAdding(pending) }
+        let later = await open.scene.settled { await contacts.finishAdding(pending) }
         let tokens = try transport.requests(.post, "/_matrix/client/v3/account/3pid/email/requestToken").map { try JSONDocument.parse($0.body).root }
         let adds = transport.count(.post, "/_matrix/client/v3/account/3pid/add")
         await open.close()
@@ -160,7 +162,7 @@ struct ContactSettingsCompositionTests {
             body: #"{"threepids":[{"medium":"email","address":"ada@example.org","validated_at":1700000000000,"added_at":1700000000001}]}"#)
         transport.answer(.post, "/_matrix/client/v3/account/3pid/delete", status: 200, body: #"{"id_server_unbind_result":"no-support"}"#)
         let contacts = open.session.settings.contacts
-        await contacts.refresh()
+        await open.scene.settled { await contacts.refresh() }
         guard case .loaded(let listed) = contacts.contacts, let address = listed.first else {
             Issue.record("the list was not read: \(contacts.contacts)")
             await open.close()
@@ -168,7 +170,7 @@ struct ContactSettingsCompositionTests {
         }
 
         // Act
-        let removed = await contacts.remove(address)
+        let removed = await open.scene.settled { await contacts.remove(address) }
         let bodies = try transport.requests(.post, "/_matrix/client/v3/account/3pid/delete").map { try JSONDocument.parse($0.body).root }
         await open.close()
 
@@ -193,9 +195,9 @@ struct ContactSettingsCompositionTests {
         let before = presence.showOnline
 
         // Act
-        let recorded = await presence.setShowOnline(false)
+        let recorded = await open.scene.settled { await presence.setShowOnline(false) }
         let readers = surface.readers
-        let stored = await CommitWait.until(feed: surface.feed) { () async -> OwnPresence? in
+        let stored = await open.scene.committed(feed: surface.feed) { () async -> OwnPresence? in
             let chosen = await Self.chosenPresence(in: readers)
             return chosen == .offline ? chosen : nil
         }

@@ -65,6 +65,8 @@ struct MediaCompositionTests {
     @Test func openingAMediaRowFetchesTheOriginalAndExplainsAFailure() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1, extra: [Self.image("$beach:fabric.test", media: "beach")])
+        open.scene.transport.answer(
+            .get, "/_matrix/client/v1/media/download/fabric.test/beach", status: 404, body: #"{"errcode":"M_NOT_FOUND","error":"Not found"}"#)
         try await open.showRoomWithRows(open.rooms[0])
         let row = try #require(open.window.timeline.displayed.first { if case .media = $0.content { true } else { false } })
 

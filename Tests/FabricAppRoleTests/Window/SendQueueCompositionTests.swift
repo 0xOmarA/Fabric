@@ -13,6 +13,7 @@ import FabricTestScratchTesting
 import FabricUI
 import FabricWork
 import Foundation
+import FabricTestTime
 import Testing
 
 /// The room's outgoing queue in the production app (`instant_messaging.md` 141 to 147; `event_annotations.md`;
@@ -282,6 +283,7 @@ struct SendQueueCompositionTests {
         open.scene.transport.answer(.get, Self.syncPath, status: 200, body: placed)
         let history = await Self.ownRows(in: open) { $0.redacted }
         let redactions = open.scene.transport.count(.put, redactPath)
+        open.scene.transport.answer(.get, Self.syncPath, status: 200, body: #"{"next_batch":"placed"}"#)
         await open.close()
 
         // Assert
@@ -382,11 +384,12 @@ struct SendQueueCompositionTests {
     // MARK: Support
 
     /// Launches a window over one room with alice's message `received` and `extra`, the process on the clocks of `time`
-    /// with fixed backoff jitter, observing `systemEvents`, its wire answering as `script` sets it up, and returns once
+    /// (the scene's own, which it moves to its next deadline whenever it rests short of a condition, unless a test passes
+    /// one) with fixed backoff jitter, observing `systemEvents`, its wire answering as `script` sets it up, and returns once
     /// the process owns the account.
     static func launch(
-        time: TimeSource = .system, extra: [SceneMessage] = [], systemEvents: any SystemEvents = NoSystemEvents(),
-        script: (CountingTransport) -> Void = { _ in }
+        time: ManualTimeSource? = nil, extra: [SceneMessage] = [], systemEvents: any SystemEvents = NoSystemEvents(),
+        script: (HeldTransport) -> Void = { _ in }
     ) async throws -> OpenWindow {
         let scene = try AppScene(time: time, syncJitter: .none, systemEvents: systemEvents)
         script(scene.transport)
@@ -431,10 +434,15 @@ struct SendQueueCompositionTests {
         try await open.session.surface.echoes.echoes(in: room).filter { $0.kind == .reaction }
     }
 
-    /// The first non-nil `read`, read now and after every commit of the window's feed; the runner's no-progress watchdog
-    /// bounds the wait.
+    /// The first non-nil `read`, read at every event of the scene until there is one; the scene fails the wait at rest
+    /// or after its last rest, and its counting wire's held requests fail as it rests.
     static func firstRead<Value: Sendable>(of open: OpenWindow, _ read: @escaping @Sendable () async -> Value?) async -> Value? {
-        await CommitWait.until(feed: open.session.surface.feed, read)
+        var found: Value?
+        await open.scene.settle(untilAsync: {
+            found = await read()
+            return found != nil
+        })
+        return found
     }
 
     /// The outgoing item `transaction` once `accept` takes it, merged as the window reads it.
@@ -489,24 +497,16 @@ struct SendQueueCompositionTests {
         }
     }
 
-    /// Every distinct reading of the account's own message's row, at each commit, until `done` takes one, which ends the
-    /// list.
+    /// Every distinct reading of the account's own message's row, at each event of the scene, until `done` takes one,
+    /// which ends the list.
     static func ownRows(in open: OpenWindow, until done: @escaping @Sendable (OwnRow) -> Bool) async -> [OwnRow] {
-        let subscription = open.session.surface.feed.subscribeToEveryCommit()
-        var wakeups = subscription.wakeups.makeAsyncIterator()
         var history: [OwnRow] = []
-        while !Task.isCancelled {
+        await open.scene.settle(untilAsync: {
             if let row = await timelineRow(try? EventId("$own:fabric.test"), in: open), history.last != row {
                 history.append(row)
-                if done(row) {
-                    return history
-                }
             }
-            guard await wakeups.next() != nil else {
-                return history
-            }
-            _ = subscription.drain()
-        }
+            return history.last.map(done) ?? false
+        })
         return history
     }
 

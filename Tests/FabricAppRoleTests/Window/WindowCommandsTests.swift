@@ -12,6 +12,7 @@ import FabricTestScratchTesting
 import FabricTextLayout
 import FabricUI
 import Foundation
+import FabricTestTime
 import Testing
 
 /// The main window's menu commands composed over the production composition (ES 1.8.8): each command is enabled when it
@@ -475,12 +476,12 @@ struct OpenWindow {
     /// `crowdedIn`), each with `messages` text messages from Alice (at least one in the rooms of `unreadIn`) and the
     /// `extra` events, plus the space `space` of the rooms at `spaceChildren` when named, then lets `prepare` write what else
     /// the store should hold, launches and waits until the runtime started. The account is a guest when `access` says so,
-    /// its tokens issued through `api`; the process runs on the clocks of `time`, its sync engines backing off with
-    /// `syncJitter`.
+    /// its tokens issued through `api`; the process runs on the clocks of `time` (a source the test keeps when it passes
+    /// one, else the scene's own; only the test moves either), its sync engines backing off with `syncJitter`.
     static func launch(
         rooms count: Int, messages: Int = 0, unreadIn: Set<Int> = [], space: String? = nil, spaceChildren: [Int] = [], crowdedIn: Set<Int> = [],
         extra: [SceneMessage] = [], access: TokenAccess = .member, api: CredentialAPI = .legacy, state: [Int: [SceneState]] = [:],
-        time: TimeSource = .system, syncJitter: SyncJitter = .random,
+        time: ManualTimeSource? = nil, syncJitter: SyncJitter = .none,
         prepare: (AppScene, RegisteredAccount) async throws -> Void = { _, _ in }
     ) async throws -> OpenWindow {
         let scene = try AppScene(time: time, syncJitter: syncJitter)
@@ -507,25 +508,22 @@ struct OpenWindow {
         let run = scene.launch(composition)
         await scene.runUntilFirstFrame()
         await scene.milestones.waitFor("runtimeStarted")
+        guard composition.window?.session != nil else {
+            throw AppSceneError.noSession
+        }
         return OpenWindow(scene: scene, composition: composition, run: run, account: account, rooms: rooms)
     }
 
     /// Returns once this process owns the account (the launch only waits for the runtime to start), so owner work the
     /// test drives (history, the thread list) is work this process does rather than a `notOwned` answer that depends on
-    /// how fast the lease is acquired; the suite's time limit ends a wait for ownership that never comes.
-    func waitUntilOwned() async {
+    /// how fast the lease is acquired. The wait settles the scene, so ownership that never comes fails at rest.
+    func waitUntilOwned(sourceLocation: SourceLocation = #_sourceLocation) async {
         guard let coordinator = composition.process?.runtime.coordinator else {
+            Issue.record("the composition has no process", sourceLocation: sourceLocation)
             return
         }
-        let changes = coordinator.stateChanges()
-        guard await coordinator.runtime(of: account.key) == nil else {
-            return
-        }
-        for await change in changes where change.account == account.key {
-            if case .owning = change.state {
-                return
-            }
-        }
+        let account = account.key
+        await scene.settle(untilAsync: { await coordinator.runtime(of: account) != nil }, sourceLocation: sourceLocation)
     }
 
     /// Returns once every task the window's commands started has returned (`ModelTasks.settled()`, the ones they start
@@ -533,7 +531,7 @@ struct OpenWindow {
     /// instead of waiting for the one effect it expects. Only for a test whose commands all end without a further
     /// stimulus; one that follows a request the scene never answers never settles.
     func commandsSettled() async {
-        await window.tasks.settled()
+        await scene.settled { await self.window.tasks.settled() }
     }
 
     /// Returns once the window's command work ended: every task its commands started (`commandsSettled()`) and every

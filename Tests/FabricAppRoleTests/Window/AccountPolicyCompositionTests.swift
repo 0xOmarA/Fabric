@@ -28,7 +28,7 @@ struct AccountPolicyCompositionTests {
         let permissions = open.session.settings.serverPermissions
 
         // Act
-        let policy = await permissions.policy(trace: TraceID.random())
+        let policy = await open.scene.settled { await permissions.policy(trace: TraceID.random()) }
         await open.close()
 
         // Assert

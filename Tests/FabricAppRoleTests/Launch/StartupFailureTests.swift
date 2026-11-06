@@ -8,7 +8,7 @@ import Testing
 /// A start whose operating-system parts cannot be described (`AppSystem.production` throws: not an assembled bundle,
 /// no data root) never runs the composition; the window says so and Quit still ends the app.
 @MainActor
-@Suite(.serialized, .scratchDirectory, .timeLimit(.minutes(1)))
+@Suite(.scratchDirectory)
 struct StartupFailureTests {
     /// The role marks the composition failed before AppKit runs, so `applicationShouldTerminate` answers
     /// `terminateNow`: no `terminate` event goes to a role task that was never started, and Quit never hangs.

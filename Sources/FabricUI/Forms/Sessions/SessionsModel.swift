@@ -183,17 +183,18 @@ package final class SessionsModel: StateModel<SessionsState> {
     private let capabilities: LiveCapabilities
 
     /// A pane over `manager`, with `stages` for authentication prompts, for an account of `capabilities` (a full
-    /// account's unless said otherwise).
+    /// account's unless said otherwise), its work counted in `census` (the account's composition's when the composition
+    /// builds it, so the work counts in its activity however the pane was first asked for).
     package init(
         manager: any DeviceManaging, stages: UIAStageModel, capabilities: LiveCapabilities = LiveCapabilities(.member),
-        time: TimeSource
+        time: TimeSource, census: ResourceCensus = .standalone()
     ) {
         self.manager = manager
         self.capabilities = capabilities
         self.stages = stages
-        loads = AttemptRunner(time: time)
-        actions = AttemptRunner(time: time)
-        renames = AttemptRunner(time: time)
+        loads = AttemptRunner(time: time, census: census)
+        actions = AttemptRunner(time: time, census: census)
+        renames = AttemptRunner(time: time, census: census)
         super.init(SessionsState(listing: .loading, activity: .idle, notice: nil, management: .unknown))
         settles(on: loads)
         settles(on: actions)

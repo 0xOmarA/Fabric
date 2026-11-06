@@ -7,9 +7,9 @@ import FabricRuntime
 import FabricStore
 import FabricSync
 import FabricTestScratchTesting
+import FabricTestTime
 import FabricUI
 import Foundation
-import Synchronization
 import Testing
 
 /// Event links through the composed window (DC 7.5; ES 1.3.7): `MainWindowController.navigate(to: .event(...))` opens
@@ -130,15 +130,14 @@ struct LeaseFocusCompositionTests {
     /// process owns the account, exactly one `/context` is sent and the event is placed.
     @Test func focusWhileNotOwnedWaitsThenFetchesOnce() async throws {
         // Arrange
-        let clock = SceneClock()
         let elsewhere = HeldElsewhere()
-        let open = try await OpenWindow.launch(rooms: 1, messages: 3, time: clock.timeSource, syncJitter: .none) { scene, account in
+        let open = try await OpenWindow.launch(rooms: 1, messages: 3, syncJitter: .none) { scene, account in
             try await elsewhere.hold(account.key, in: scene)
         }
         let room = open.rooms[0]
         open.scene.transport.answer(.get, Self.contextPath(room, Self.far), status: 200, body: Self.farContext)
         open.window.navigate(to: .event(open.account.key, room, Self.far, .main))
-        await open.scene.settle { Self.settled(Self.focus(of: open), on: Self.far) }
+        await Self.passDeadlines(of: open) { Self.settled(Self.focus(of: open), on: Self.far) }
         let waiting = Self.focus(of: open)
         let contextsWhileWaiting = open.scene.transport.count(.get, Self.contextPath(room, Self.far))
 
@@ -165,37 +164,36 @@ struct LeaseFocusCompositionTests {
     /// second time, exactly one `/context` is sent and the event is placed.
     @Test func ownershipFlapsDoNotDuplicateContext() async throws {
         // Arrange
-        let clock = SceneClock()
         let elsewhere = HeldElsewhere()
-        let open = try await OpenWindow.launch(rooms: 1, messages: 3, time: clock.timeSource, syncJitter: .none) { scene, account in
+        let open = try await OpenWindow.launch(rooms: 1, messages: 3, syncJitter: .none) { scene, account in
             try await elsewhere.hold(account.key, in: scene)
         }
         let room = open.rooms[0]
         let account = open.account.key
         let coordinator = try #require(open.composition.process?.runtime.coordinator)
-        let sealing = open.scene.namespace.sealingKeyItem(account)
         open.scene.transport.answer(.get, Self.contextPath(room, Self.far), status: 200, body: Self.farContext)
         open.window.navigate(to: .event(account, room, Self.far, .main))
-        await open.scene.settle { Self.settled(Self.focus(of: open), on: Self.far) }
+        await Self.passDeadlines(of: open) { Self.settled(Self.focus(of: open), on: Self.far) }
         let firstWait = Self.focus(of: open)
         elsewhere.release()
         await open.waitUntilOwned()
-        await Self.untilFocus(of: open) { $0 == .placing(Self.far) }
-        var changes = coordinator.stateChanges().makeAsyncIterator()
-        open.scene.keychain.holdReads(of: sealing)
-        await coordinator.yield(account, reason: .requested)
-        await Self.next(&changes, of: account) { if case .yielding = $0 { true } else { false } }
-        await open.scene.settle { Self.settled(Self.focus(of: open), on: Self.far) }
+        await open.scene.settle { Self.focus(of: open) == .placing(Self.far) }
+        let changes = open.scene.record(coordinator.stateChanges(), label: "test.ownershipChanges")
+        open.scene.holdSealingReads(of: account)
+        await open.scene.settled { await coordinator.yield(account, reason: .requested) }
+        await open.scene.settle { Self.reached(.yielding, of: account, in: changes) }
+        await Self.passDeadlines(of: open) { Self.settled(Self.focus(of: open), on: Self.far) }
         let secondWait = Self.focus(of: open)
         let contextsWhileWaiting = open.scene.transport.count(.get, Self.contextPath(room, Self.far))
 
         // Act
-        open.scene.keychain.openReads(of: sealing)
-        await Self.next(&changes, of: account) { if case .owning = $0 { true } else { false } }
+        open.scene.openSealingReads(of: account)
+        await open.scene.settle { Self.reached(.owning, after: .yielding, of: account, in: changes) }
         await open.scene.settle { Self.shown(Self.far, in: room, of: open) || Self.ended(Self.focus(of: open), on: Self.far, framesIdle: open) }
         let focus = Self.focus(of: open)
         let contexts = open.scene.transport.count(.get, Self.contextPath(room, Self.far))
         let shown = Self.shown(Self.far, in: room, of: open)
+        changes.stop()
         await open.close()
 
         // Assert
@@ -212,9 +210,8 @@ struct LeaseFocusCompositionTests {
     /// `focusedDate(.unavailable(.ownershipLost))` and a thread's first open `threadNotStarted(.ownershipLost)`.
     @Test func jumpToDateAndThreadStartWhileNotOwnedAnswerOwnershipLostAndSendNothing() async throws {
         // Arrange
-        let clock = SceneClock()
         let elsewhere = HeldElsewhere()
-        let open = try await OpenWindow.launch(rooms: 1, messages: 3, time: clock.timeSource, syncJitter: .none) { scene, account in
+        let open = try await OpenWindow.launch(rooms: 1, messages: 3, syncJitter: .none) { scene, account in
             try await elsewhere.hold(account.key, in: scene)
         }
         let room = open.rooms[0]
@@ -222,8 +219,12 @@ struct LeaseFocusCompositionTests {
         let target = try VisibleItemTarget(20)
 
         // Act
-        let jump = await pagination.paginate(.focusDate(room, ServerInstant(milliseconds: 1_700_000_000_000), .forward))
-        let thread = await pagination.paginate(.threadStart(room, root: Self.far, targetReplies: target))
+        let jump = await Self.passingDeadlines(of: open) {
+            await pagination.paginate(.focusDate(room, ServerInstant(milliseconds: 1_700_000_000_000), .forward))
+        }
+        let thread = await Self.passingDeadlines(of: open) {
+            await pagination.paginate(.threadStart(room, root: Self.far, targetReplies: target))
+        }
         let sent = open.scene.transport.paths(.get, prefix: "/_matrix/client/v1/rooms/\(room.rawValue)/")
         elsewhere.release()
         await open.close()
@@ -232,6 +233,29 @@ struct LeaseFocusCompositionTests {
         #expect(jump == .focusedDate(.unavailable(.ownershipLost)))
         #expect(thread == .threadNotStarted(.ownershipLost))
         #expect(sent.isEmpty)
+    }
+
+    /// Settles the scene while the app's acquisition is blocked on the lock the other holder keeps (a wait only the test
+    /// ends, so the scene rests), passing its clock's deadlines (the app's escalation of its yield request) and running
+    /// frames until `done` holds.
+    static func passDeadlines(of open: OpenWindow, sourceLocation: SourceLocation = #_sourceLocation, until done: () -> Bool) async {
+        await open.scene.settle(until: done, sourceLocation: sourceLocation)
+    }
+
+    /// Runs `demand` as a tracked task of the scene's clock and settles as `passDeadlines` does until it answered; its
+    /// answer.
+    static func passingDeadlines(
+        of open: OpenWindow, _ demand: @escaping @MainActor () async -> PaginationResult
+    ) async -> PaginationResult {
+        let answered = AnsweredDemand()
+        let asking: @MainActor () async -> PaginationResult = {
+            let answer = await demand()
+            answered.answer = answer
+            return answer
+        }
+        let running = open.scene.time.activity.root("test.demand", operation: asking)
+        await passDeadlines(of: open) { answered.answer != nil }
+        return await running.value
     }
 
     /// Whether `focus` has an outcome for `event`: anything but placing it (or no timeline yet).
@@ -264,33 +288,25 @@ struct LeaseFocusCompositionTests {
         }
     }
 
+    /// Whether `changes` holds a change of `account` to a state of `code`.
+    static func reached(_ code: OwnershipCode, of account: AccountKey, in changes: SceneRecording<OwnershipChange>) -> Bool {
+        changes.elements.contains { $0.account == account && $0.state.code == code }
+    }
+
+    /// Whether `changes` holds a change of `account` to a state of `code` after its first change to a state of `earlier`.
+    static func reached(
+        _ code: OwnershipCode, after earlier: OwnershipCode, of account: AccountKey, in changes: SceneRecording<OwnershipChange>
+    ) -> Bool {
+        let mine = changes.elements.filter { $0.account == account }
+        guard let start = mine.firstIndex(where: { $0.state.code == earlier }) else {
+            return false
+        }
+        return mine[mine.index(after: start)...].contains { $0.state.code == code }
+    }
+
     /// The focus state of the window's timeline.
     static func focus(of open: OpenWindow) -> EventFocus? {
         open.window.timeline.model?.focus
-    }
-
-    /// Returns once the focus state of `open`'s timeline satisfies `done`, woken by each change of it; no frame runs.
-    static func untilFocus(of open: OpenWindow, _ done: @escaping @MainActor (EventFocus?) -> Bool) async {
-        while !done(focus(of: open)), !Task.isCancelled {
-            await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-                withObservationTracking {
-                    _ = focus(of: open)
-                } onChange: {
-                    continuation.resume()
-                }
-            }
-        }
-    }
-
-    /// Returns at the next ownership change of `account` that `wanted` accepts.
-    static func next(
-        _ changes: inout TrackedStream<OwnershipChange>.Iterator, of account: AccountKey, _ wanted: (OwnershipState) -> Bool
-    ) async {
-        while let change = await changes.next(isolation: #isolation) {
-            if change.account == account, wanted(change.state) {
-                return
-            }
-        }
     }
 
     /// The path of `/context` for `event` in `room`, as the wire sees it.
@@ -314,26 +330,44 @@ struct LeaseFocusCompositionTests {
 }
 
 /// The account's lock held by another holder (a test host, as another process would), until released.
-private final class HeldElsewhere: Sendable {
-    /// The holder while held.
-    private let holder = Mutex<LeaseHolder?>(nil)
+@MainActor
+private final class HeldElsewhere {
+    /// The scene and its holder while held.
+    private var held: HeldLease?
 
     /// A holder of nothing.
     init() {}
 
-    /// Takes `account`'s lock in `scene`'s data root.
+    /// Takes `account`'s lock in `scene`'s data root, as a test host does.
     func hold(_ account: AccountKey, in scene: AppScene) async throws {
-        let store = StoreLocation(root: scene.paths, account: account)
-        let lease = LeaseHolder(try await FileLeaseAcquirer(modules: try AccountComposition.accountModules()).acquire(store, as: .host, wait: .immediate))
-        holder.withLock { $0 = lease }
+        held = HeldLease(scene: scene, holder: try await scene.holdLeaseAsForeignProcess(of: account, as: .host))
     }
 
     /// Lets the lock go.
     func release() {
-        let held = holder.withLock { held in
-            defer { held = nil }
-            return held
+        guard let held else {
+            return
         }
-        held?.release()
+        self.held = nil
+        held.scene.release(held.holder)
     }
+}
+
+/// A foreign lease held in a scene.
+@MainActor
+private struct HeldLease {
+    /// The scene.
+    let scene: AppScene
+    /// The holder.
+    let holder: ForeignLeaseHolder
+}
+
+/// The answer of a demand a test runs as a tracked task, once it came.
+@MainActor
+private final class AnsweredDemand {
+    /// The answer; none yet.
+    var answer: PaginationResult?
+
+    /// No answer yet.
+    init() {}
 }

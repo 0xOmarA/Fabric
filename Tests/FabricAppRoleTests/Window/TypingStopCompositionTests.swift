@@ -8,6 +8,7 @@ import FabricSync
 import FabricTestScratchTesting
 import FabricUI
 import Foundation
+import FabricTestTime
 import Testing
 
 /// Typing stops when the user stops (`typing_notifications.md` 23 to 31; ES 1.8.6 rule 11; R087), through the production
@@ -23,20 +24,20 @@ struct TypingStopCompositionTests {
     /// state is stopped, and not a moment before.
     @Test func typingStopsAfterAPauseOnTheInjectedClock() async throws {
         // Arrange
-        let clock = SceneClock()
-        let open = try await OpenWindow.launch(rooms: 1, time: clock.timeSource, syncJitter: .none)
+        let clock = ManualTimeSource()
+        let open = try await OpenWindow.launch(rooms: 1, time: clock, syncJitter: .none)
         let room = open.rooms[0]
         open.session.open(room, origin: .keyboard)
         let composer = try #require(open.window.pane.composer)
         composer.textView.insertText("h", replacementRange: NSRange(location: NSNotFound, length: 0))
         let typing = try await open.scene.waitForTypingState(.typing, of: room, account: open.account.key, feed: open.session.surface.feed)
-        await clock.waitForSleeper(ahead: TypingPolicy.idleLimit)
+        await open.scene.waitForSleeper(ahead: TypingPolicy.idleLimit)
 
         // Act
-        clock.advance(by: TypingPolicy.idleLimit - .milliseconds(1))
+        await clock.advance(by: TypingPolicy.idleLimit - .milliseconds(1))
         await open.scene.settle { true }
         let announcedBefore = open.session.composing.announcedRooms
-        clock.advance(by: .milliseconds(1))
+        await clock.advance(by: .milliseconds(1))
         let stopped = try await open.scene.waitForTypingState(.stopped, of: room, account: open.account.key, feed: open.session.surface.feed)
         let announcedAfter = open.session.composing.announcedRooms
         await open.close()

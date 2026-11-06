@@ -52,3 +52,20 @@ extension Activity {
         }
     }
 }
+
+extension Activity {
+    /// Runs `operation` on the caller's actor with no tracked mark: a plain `Task` created inside a tracked task inherits
+    /// the creator's task-local mark, so its waits would park the creator's slot and the ledger would count the creator
+    /// idle while it runs. A root that must start as a plain task (FabricPresentation's `ModelTasks` on an untracked
+    /// activity, whose tasks start on the main actor in the order they were spawned) wraps its operation here, as
+    /// `root(_:operation:)` does for its own untracked tasks.
+    ///
+    /// ```swift
+    /// Task { @MainActor in await Activity.outsideTracking { await body() } }
+    /// ```
+    package static func outsideTracking(isolation: isolated (any Actor)? = #isolation, _ operation: () async -> Void) async {
+        await TrackedTaskMark.$current.withValue(nil) {
+            await operation()
+        }
+    }
+}

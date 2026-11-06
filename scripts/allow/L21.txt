@@ -7,6 +7,9 @@ Tests/FabricPlatformTests/Support/PlatformChildProcess.swift:childEchoesTheSigna
 Tests/FabricRuntimeTests/CryptoState/EISchemaFixtureTests.swift:missingEIFixturesAreGeneratedOnRequest  # generator the owner runs by hand to write missing fixtures; no gating test
 Tests/FabricSyncTests/FixtureMigrationTests.swift:missingFixturesAreGeneratedOnRequest  # generator the owner runs by hand to write missing fixtures; no gating test
 Tests/FabricSyncTests/Timeline/MergePropertyTests.swift:mergeSweepNamesFailingSeedsAndPrintsACoveringCorpus  # tool the owner or a builder runs by hand (FABRIC_MERGE_SWEEP=1) to sweep 3,000 seeds and choose the merge corpora; no gating test
+Tests/FabricSystemTests/AgentRole/AgentAllocatorModeReportTests.swift:MallocSpaceEfficient  # the report of F-PN33 runs its allocator probe in the default mode next to the agent's; a figure, never a gate (docs/TESTING.md rule 4)
+Tests/FabricSystemTests/AgentRole/AgentAllocatorModeTests.swift:MallocSpaceEfficient  # the launch environment check: the agent role's hosts get the plist's allocator variable; it reads no footprint (PN 1.15)
+Tests/FabricSystemTests/AgentRole/AgentBundleGuiReportTests.swift:AgentBundleGuiReportTests  # opt-in gui report suite (scripts/test.sh report with gui --opt-in)
 Tests/FabricSystemTests/AgentRole/AgentBundleGuiTests.swift:AgentBundleGuiTests  # opt-in gui suite (scripts/test.sh gui)
 Tests/FabricSystemTests/AgentRole/AgentSoakGuiReportTests.swift:AgentSoakGuiReportTests  # opt-in gui report suite (scripts/test.sh report with gui --opt-in)
 Tests/FabricSystemTests/AppRole/AppGuiReportTests.swift:AppGuiReportTests  # opt-in gui suite (scripts/test.sh gui)

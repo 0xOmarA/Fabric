@@ -9,10 +9,17 @@ extension CryptoIngest {
     /// up again (a key from step 2, an import or a backup fetch may have arrived since, attack R1-B15), and
     /// events already decrypted are left alone. `room` is the container room, the only room a payload may name.
     /// Bundled, thread, `/context` and `/relations` events are passed as separate refs and take the same path.
+    ///
+    /// The sync batch writes the room's counts at `notice` when any event stays undecryptable: one line per room per
+    /// batch, however many events the batch holds (backbone 7.1, EI 1.32, attack R1-P17).
     package func decryptRoomEvents(
         _ events: [EncryptedEventRef], room: RoomId, prepared: PreparedDecryptions, in txn: inout WriteTransaction
     ) throws(StoreFailure) -> RoomDecryptionSummary {
-        try decryption.decryptRoomEvents(events, room: room, prepared: prepared, in: &txn)
+        let summary = try decryption.decryptRoomEvents(events, room: room, prepared: prepared, in: &txn)
+        if summary.leftUndecryptable {
+            Log.crypto.notice("room decryption: \(summary, privacy: .public)")
+        }
+        return summary
     }
 }
 
@@ -25,6 +32,10 @@ extension DecryptionService {
     /// it directly with `.none` prepared, in the transaction that stores the events: an encrypted event stored
     /// without either row would never be decrypted, since late keys look waiting events up through
     /// `undecryptable` alone.
+    ///
+    /// It logs nothing: each caller writes the summary at its own level, the sync batch at `notice` and a write
+    /// outside the stream at `info`, so a backlog paged in by many `/messages` pages (a notification gap fill)
+    /// persists no line per page (backbone 7.1, EI 1.32, CR-W13-137).
     package func decryptRoomEvents(
         _ events: [EncryptedEventRef], room: RoomId, prepared: PreparedDecryptions, in txn: inout WriteTransaction
     ) throws(StoreFailure) -> RoomDecryptionSummary {
@@ -36,17 +47,12 @@ extension DecryptionService {
             case .undecryptable(let reason): summary.undecryptable[reason, default: 0] += 1
             }
         }
-        if !summary.undecryptable.isEmpty {
-            Log.crypto.notice(
-                "room decryption: \(summary.decrypted, privacy: .public) decrypted, \(summary.alreadyDecrypted, privacy: .public) already decrypted, undecryptable \(String(describing: summary.undecryptable), privacy: .public)"
-            )
-        }
         return summary
     }
 }
 
-/// What decrypting one room's events did, for the per-batch log (EI 1.32, attack R1-P17) and tests.
-package struct RoomDecryptionSummary: Sendable, Equatable {
+/// What decrypting one room's events did, for the per-batch and per-page logs (EI 1.32, attack R1-P17) and tests.
+package struct RoomDecryptionSummary: Sendable, Equatable, CustomStringConvertible {
     /// Events decrypted now.
     package var decrypted = 0
     /// Events that already had a decryption row.
@@ -56,4 +62,14 @@ package struct RoomDecryptionSummary: Sendable, Equatable {
 
     /// An empty summary.
     package init() {}
+
+    /// Whether any event was recorded as undecryptable, the only case worth a line above `debug`.
+    package var leftUndecryptable: Bool {
+        !undecryptable.isEmpty
+    }
+
+    /// The counts as one log line gives them; counts and reason cases only, so the line is public (backbone 7.2).
+    package var description: String {
+        "\(decrypted) decrypted, \(alreadyDecrypted) already decrypted, undecryptable \(String(describing: undecryptable))"
+    }
 }
