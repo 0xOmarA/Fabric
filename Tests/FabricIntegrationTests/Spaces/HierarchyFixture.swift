@@ -6,6 +6,7 @@ import FabricSync
 import FabricTestDoubles
 import FabricTestHarness
 import FabricTestScratch
+import FabricTestTime
 import Foundation
 
 /// `SpaceHierarchyCache` wired to the real coordinator of a `NetFixture` (URLSession through the fault proxy to
@@ -29,7 +30,7 @@ struct HierarchyFixture {
             let bob = try await net.server.registerUser(prefix: "bob")
             let store = try await HierarchyStore.make()
             let cache = SpaceHierarchyCache(
-                sender: net.coordinator, account: net.account, writer: store.writer, readers: store.readers, time: .system,
+                sender: net.coordinator, account: net.account, writer: store.writer, readers: store.readers, time: net.clocks.timeSource,
                 pageSize: try SpaceHierarchyPageSize(pageSize))
             try await body(HierarchyFixture(net: net, bob: bob, writer: store.writer, readers: store.readers, cache: cache))
         }
@@ -86,9 +87,10 @@ struct HierarchyFixture {
     }
 
     /// Advances the store's commit counter by `commits`, in one commit that itself counts once: the counter
-    /// moves by `commits - 1` inside the transaction and by one when it commits.
+    /// moves by `commits - 1` inside the transaction and by one when it commits. The commit is stamped with the
+    /// coordinator's test clock, the one the cache runs on.
     func advanceCommits(by commits: Int64) async throws {
-        let now = ContinuousClock.now
+        let now = net.clocks.timeSource.continuousNow
         _ = try await writer.write(.commandImport(TraceID.random()), context: CommitContext(attention: .none, now: now, receivedAt: now)) {
             txn throws(StoreFailure) in
             try txn.execute(HierarchyTestCommitBump.by, commits - 1, effect: .bookkeeping)

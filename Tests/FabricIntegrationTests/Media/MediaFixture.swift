@@ -123,7 +123,8 @@ struct FixtureHTTP: Sendable {
     /// Its port.
     let port: Int
 
-    /// Serves `folder` until `stop()`.
+    /// Serves `folder` until `stop()`. The port is the server's first output line, waited for as an event (the line,
+    /// the end of the output or a cancellation, never a time), as `TuwunelLauncher` waits for tuwunel's listening line.
     static func serve(_ folder: URL) async throws -> FixtureHTTP {
         let environment = HarnessEnvironment.current
         let process = try ManagedProcess.launch(
@@ -132,10 +133,20 @@ struct FixtureHTTP: Sendable {
                 arguments: [environment.peersDirectory.appending(path: "media/fixture_http.py").path(percentEncoded: false), folder.path(percentEncoded: false)],
                 environment: ["PYTHONUNBUFFERED": "1", "PYTHONDONTWRITEBYTECODE": "1"],
                 logFile: folder.appending(path: "fixture-http.log"), input: .commands, output: .lines))
-        let port = try await eventuallyFinds("fixture-http to print its port") { () async throws -> Int? in
-            try process.output.lines.first.map { try JSONDocument.parse(Array($0.utf8)).root.decode(Int.self, at: "port") }
+        let portLine = await PendingWaits.shared.awaiting("fixture-http to print its port") {
+            await process.output.firstLine(where: { _ in true })
         }
-        return FixtureHTTP(process: process, port: port)
+        switch portLine {
+        case .found(let line):
+            return FixtureHTTP(process: process, port: try JSONDocument.parse(Array(line.utf8)).root.decode(Int.self, at: "port"))
+        case .ended:
+            let exit = await process.exited()
+            throw HarnessFailure.processExited(name: process.name, exit: exit, logTail: process.logTail(lines: 40))
+        case .cancelled:
+            process.closeInput()
+            _ = await process.exited()
+            throw HarnessFailure.cancelled(what: "fixture-http to print its port")
+        }
     }
 
     /// The URL of `name` on the server.

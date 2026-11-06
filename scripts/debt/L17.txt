@@ -55,16 +55,9 @@ Tests/FabricIntegrationTests/IdentityOperations/Support/IdentityScenario.swift:s
 Tests/FabricIntegrationTests/Login/HeadlessBrowser.swift:date#1  # I-QUIRKS: Date()
 Tests/FabricIntegrationTests/Login/SignInIntegrationTests.swift:date#1  # I-QUIRKS: Date()
 Tests/FabricIntegrationTests/Login/SignInIntegrationTests.swift:system-time#1  # I-QUIRKS: TimeSource.system
-Tests/FabricIntegrationTests/Net/RateLimitIntegrationTests.swift:task-sleep#1  # I-QUIRKS: Task.sleep
-Tests/FabricIntegrationTests/Net/RateLimitIntegrationTests.swift:task-sleep#2  # I-QUIRKS: Task.sleep
-Tests/FabricIntegrationTests/Net/RateLimitIntegrationTests.swift:task-sleep#3  # I-QUIRKS: Task.sleep
 Tests/FabricIntegrationTests/Notify/Alerts/Support/ReplyOwner.swift:system-time#1  # I-QUIRKS: TimeSource.system
 Tests/FabricIntegrationTests/Notify/Alerts/Support/ReplyOwner.swift:system-time#2  # I-QUIRKS: TimeSource.system
 Tests/FabricIntegrationTests/Notify/Alerts/Support/ReplyOwner.swift:system-time#3  # I-QUIRKS: TimeSource.system
-Tests/FabricIntegrationTests/Notify/Support/LedgerHistoryFixture.swift:clock-now#1  # I-QUIRKS: real clock read
-Tests/FabricIntegrationTests/Notify/Support/LedgerHistoryFixture.swift:system-time#1  # I-QUIRKS: TimeSource.system
-Tests/FabricIntegrationTests/Notify/Support/LedgerHistoryReads.swift:system-time#1  # I-QUIRKS: TimeSource.system
-Tests/FabricIntegrationTests/Search/LocalSearchStore.swift:clock-now#1  # I-QUIRKS: real clock read
 Tests/FabricIntegrationTests/Send/SendEchoBudgetTests.swift:clock-now#1  # P-LATENCY-UI: real clock read
 Tests/FabricIntegrationTests/Send/SendEchoBudgetTests.swift:clock-now#2  # P-LATENCY-UI: real clock read
 Tests/FabricIntegrationTests/Send/Support/SendDoubles.swift:date#1  # I-SEND-DOCS: Date()
@@ -74,8 +67,6 @@ Tests/FabricIntegrationTests/Send/Support/SendOwner.swift:system-time#2  # I-SEN
 Tests/FabricIntegrationTests/Send/Support/SendOwner.swift:system-time#3  # I-SEND-DOCS: TimeSource.system
 Tests/FabricIntegrationTests/Send/Support/SendOwner.swift:system-time#4  # I-SEND-DOCS: TimeSource.system
 Tests/FabricIntegrationTests/Send/Support/SendOwner.swift:system-time#5  # I-SEND-DOCS: TimeSource.system
-Tests/FabricIntegrationTests/Spaces/HierarchyFixture.swift:clock-now#1  # I-QUIRKS: real clock read
-Tests/FabricIntegrationTests/Spaces/HierarchyFixture.swift:system-time#1  # I-QUIRKS: TimeSource.system
 Tests/FabricIntegrationTests/ViewModels/Support/CatchUpScenario.swift:clock-construction#1  # I-QUIRKS: real clock constructed
 Tests/FabricIntegrationTests/ViewModels/Support/CatchUpScenario.swift:clock-construction#2  # I-QUIRKS: real clock constructed
 Tests/FabricInteropTests/DataCore/Relations/RelationsInteropScenario.swift:task-sleep#1  # I-SEND-DOCS: Task.sleep
@@ -87,12 +78,6 @@ Tests/FabricInteropTests/E2EECore/Support/CoreDevice.swift:system-time#1  # I-SE
 Tests/FabricInteropTests/Search/Support/SearchDevice.swift:clock-now#1  # I-SEND-DOCS: real clock read
 Tests/FabricInteropTests/Search/Support/SearchDevice.swift:system-time#1  # I-SEND-DOCS: TimeSource.system
 Tests/FabricRuntimeTests/IdentityGate/Support/GateUnit.swift:system-time#1  # P-STORE-COUNTS: TimeSource.system
-Tests/FabricSearchTests/Support/SearchStore.swift:clock-now#1  # U-SEARCH-STORE: real clock read
-Tests/FabricStoreTests/ChangeFeedTests.swift:system-time#1  # U-SEARCH-STORE: TimeSource.system
-Tests/FabricStoreTests/Support/StoreFixture.swift:clock-now#1  # U-SEARCH-STORE: real clock read
-Tests/FabricSyncTests/Pagination/Support/ScriptedHomeserver.swift:clock-now#1  # U-SYNC-ENGINE: real clock read
-Tests/FabricSyncTests/RoomListRekeyMigrationTests.swift:system-time#1  # P-STORE-COUNTS: TimeSource.system
-Tests/FabricSyncTests/Support/SchemaFixture.swift:clock-now#1  # P-STORE-COUNTS: real clock read
 Tests/FabricSystemTests/AppRole/Support/AppBundleRig.swift:clock-now#1  # I-QUIRKS: real clock read
 Tests/FabricSystemTests/AppRole/Support/AppBundleRig.swift:system-time#1  # I-QUIRKS: TimeSource.system
 Tests/FabricSystemTests/Backbone/HandoverBudgetTests.swift:clock-now#1  # P-LATENCY-UI: real clock read

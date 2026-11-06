@@ -19,7 +19,8 @@ struct RateLimitIntegrationTests {
     /// same pool (the upload that fulfils the pending creation) and operations of other pools continue; a proxy HTML 429 with `Retry-After: 20` on profile reads holds profile reads (and
     /// only them) for 20 s; after the pauses nothing is sent for 10 idle minutes (weaker scope: no sync engine
     /// runs here, so the idle check shows that pauses leave no retry loop behind; the long-poll part is DC's
-    /// and W13.1's).
+    /// and W13.1's). The paused calls are tracked roots of the coordinator's activity, so `idle()` returns once each
+    /// was answered or parked on its pause, and each pause is found by its root's label at its exact deadline.
     @Test
     func rateLimitPausesOperationAndHonoursRetryAfter() async throws {
         try await NetFixture.with(configuration: ServerConfiguration(media: .createRateLimited)) { fixture in
@@ -41,11 +42,15 @@ struct RateLimitIntegrationTests {
             }
 
             // Act
-            async let pausedCreate = netOutcome { () throws(NetworkFailure) in
-                try await fixture.coordinator.send(CreateContent(), scope: fixture.scope, options: fixture.options())
+            let pausedCreate = fixture.clocks.activity.root("test.pausedCreate") {
+                await netOutcome { () throws(NetworkFailure) in
+                    try await fixture.coordinator.send(CreateContent(), scope: fixture.scope, options: fixture.options())
+                }
             }
-            async let pausedProfile = netOutcome { () throws(NetworkFailure) in
-                try await fixture.coordinator.read(GetUserProfile(userId: fixture.alice.userID), scope: fixture.scope, options: ReadOptions(base: fixture.options()))
+            let pausedProfile = fixture.clocks.activity.root("test.pausedProfile") {
+                await netOutcome { () throws(NetworkFailure) in
+                    try await fixture.coordinator.read(GetUserProfile(userId: fixture.alice.userID), scope: fixture.scope, options: ReadOptions(base: fixture.options()))
+                }
             }
             let upload = await netOutcome { () throws(NetworkFailure) in
                 try await fixture.coordinator.upload(
@@ -55,16 +60,17 @@ struct RateLimitIntegrationTests {
             let capabilities = await netOutcome { () throws(NetworkFailure) in
                 try await fixture.coordinator.read(GetCapabilities(), scope: fixture.scope, options: ReadOptions(base: fixture.options()))
             }
-            try await Task.sleep(for: .milliseconds(1_500))
+            let parked = await Self.idle(fixture, "the paused create and profile read to park on their pauses")
+            let pausesWhileParked = fixture.clocks.sleepers
             let duringPause = try await fixture.proxy.counters().requests
             await fixture.advance(by: .seconds(5), step: .milliseconds(100))
-            let createAfterPause = await pausedCreate
+            let createAfterPause = await pausedCreate.value
             await fixture.advance(by: .seconds(15), step: .milliseconds(500))
-            let profileAfterPause = await pausedProfile
-            let beforeIdle = try await fixture.proxy.log().count
+            let profileAfterPause = await pausedProfile.value
+            let idleMark = try await fixture.proxy.logMark()
             await fixture.advance(by: .seconds(600), step: .seconds(5))
-            try await Task.sleep(for: .milliseconds(300))
-            let afterIdle = try await fixture.proxy.log().count
+            let idleAfterPauses = await Self.idle(fixture, "the coordinator to settle after ten idle minutes")
+            let sentWhileIdle = try await fixture.proxy.log(since: idleMark)
 
             // Assert
             #expect(created.networkFailure == nil)
@@ -72,11 +78,15 @@ struct RateLimitIntegrationTests {
             #expect(profileLimited.networkFailure == .rateLimited(retryAfter: .seconds(20)))
             #expect(upload.networkFailure == nil)
             #expect(capabilities.networkFailure == nil)
+            #expect(parked == .reached)
+            #expect(Self.deadlines(of: "test.pausedCreate", in: pausesWhileParked) == [.seconds(5)])
+            #expect(Self.deadlines(of: "test.pausedProfile", in: pausesWhileParked) == [.seconds(20)])
             #expect(Self.count(duringPause, "POST /_matrix/media/v1/create") == 2)
             #expect(Self.count(duringPause, "GET /_matrix/client/v3/profile/") == 1)
             #expect(createAfterPause.networkFailure == nil)
             #expect(profileAfterPause.networkFailure == nil)
-            #expect(afterIdle == beforeIdle)
+            #expect(idleAfterPauses == .reached)
+            #expect(sentWhileIdle.isEmpty)
         }
     }
 
@@ -84,7 +94,9 @@ struct RateLimitIntegrationTests {
     /// a message and a receipt in another room go out while the coordinator's test clock has not moved at all (the
     /// pause can only end when the test advances that clock, so a send held by it would never finish), and the join
     /// waits its 30 s. The clock, not a wall-clock second, is the oracle: the fault-matrix sweep found the one-second
-    /// bound failing on a loaded machine (1.16 s) with nothing held.
+    /// bound failing on a loaded machine (1.16 s) with nothing held. The calls are tracked roots of the coordinator's
+    /// activity: after 29 s and `idle()`, the second join is still parked on its pause, found by its root's label at
+    /// exactly 30 s past the first join's answer.
     @Test
     func joinRateLimitDoesNotDelayMessageSends() async throws {
         try await NetFixture.with { fixture in
@@ -102,35 +114,58 @@ struct RateLimitIntegrationTests {
             }
 
             // Act
-            async let secondJoin = netOutcome { () throws(NetworkFailure) in
-                try await fixture.coordinator.send(JoinRoomById(roomId: joinTarget), scope: fixture.scope, options: fixture.options())
+            let secondJoin = fixture.clocks.activity.root("test.secondJoin") {
+                await netOutcome { () throws(NetworkFailure) in
+                    try await fixture.coordinator.send(JoinRoomById(roomId: joinTarget), scope: fixture.scope, options: fixture.options())
+                }
             }
             let pausedAt = fixture.clocks.continuous.now
-            async let message = netOutcome { () throws(NetworkFailure) in
-                try await fixture.coordinator.send(
-                    SendMessage(roomId: chat, eventType: messageType, txnId: TransactionId.generate(), content: JSONObject(members: [JSONObject.Member(key: "msgtype", value: "m.text"), JSONObject.Member(key: "body", value: "during the join pause")])),
-                    scope: fixture.scope, options: fixture.options())
+            let message = fixture.clocks.activity.root("test.message") {
+                await netOutcome { () throws(NetworkFailure) in
+                    try await fixture.coordinator.send(
+                        SendMessage(roomId: chat, eventType: messageType, txnId: TransactionId.generate(), content: JSONObject(members: [JSONObject.Member(key: "msgtype", value: "m.text"), JSONObject.Member(key: "body", value: "during the join pause")])),
+                        scope: fixture.scope, options: fixture.options())
+                }
             }
-            async let receipt = netOutcome { () throws(NetworkFailure) in
-                try await fixture.coordinator.send(PostReceipt(roomId: chat, receiptType: .mRead, eventId: lastEvent), scope: fixture.scope, options: fixture.options())
+            let receipt = fixture.clocks.activity.root("test.receipt") {
+                await netOutcome { () throws(NetworkFailure) in
+                    try await fixture.coordinator.send(PostReceipt(roomId: chat, receiptType: .mRead, eventId: lastEvent), scope: fixture.scope, options: fixture.options())
+                }
             }
-            let sends = [await message.networkFailure, await receipt.networkFailure]
+            let sends = [await message.value.networkFailure, await receipt.value.networkFailure]
             let clockAfterSends = fixture.clocks.continuous.now
             let joinsDuringPause = Self.count(try await fixture.proxy.counters().requests, "POST /_matrix/client/v3/rooms/", suffix: "/join")
             await fixture.advance(by: .seconds(29), step: .seconds(1))
-            try await Task.sleep(for: .milliseconds(200))
+            let parked = await Self.idle(fixture, "the second join to park on its pause after 29 s")
+            let pauseAfter29Seconds = Self.deadlines(of: "test.secondJoin", in: fixture.clocks.sleepers)
             let joinsBeforeDelay = Self.count(try await fixture.proxy.counters().requests, "POST /_matrix/client/v3/rooms/", suffix: "/join")
             await fixture.advance(by: .seconds(1), step: .milliseconds(100))
-            let joined = await secondJoin
+            let joined = await secondJoin.value
 
             // Assert
             #expect(firstJoin.networkFailure == .rateLimited(retryAfter: .seconds(30)))
             #expect(sends == [nil, nil])
             #expect(clockAfterSends == pausedAt)
             #expect(joinsDuringPause == 1)
+            #expect(parked == .reached)
+            #expect(pauseAfter29Seconds == [pausedAt.offset + .seconds(30)])
             #expect(joinsBeforeDelay == 1)
             #expect(joined.networkFailure == nil)
         }
+    }
+
+    /// Waits, under a pending wait named `what`, until the coordinator's activity is idle: no tracked task busy and none
+    /// waiting on an exchange, so every tracked call has been answered or is parked on a sleeper.
+    static func idle(_ fixture: NetFixture, _ what: String) async -> ActivityWaitEnd {
+        await PendingWaits.shared.awaiting(what) {
+            await fixture.clocks.activity.idle()
+        }
+    }
+
+    /// The deadlines of the sleepers of the tracked root `root` and its children (an admission wait sleeps in the
+    /// child `<root>.deadline`), in the order an advance wakes them.
+    static func deadlines(of root: String, in sleepers: [SleeperInfo]) -> [Duration] {
+        sleepers.filter { sleeper in sleeper.label.map { $0 == root || $0.hasPrefix("\(root).") } ?? false }.map(\.deadline)
     }
 
     /// The requests whose `METHOD path` key starts with `prefix` and ends with `suffix`.
