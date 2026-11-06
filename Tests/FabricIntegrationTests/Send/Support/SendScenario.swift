@@ -191,56 +191,84 @@ extension SendOwner {
     }
 
     /// Waits until at least `count` room-event `PUT`s came back to the recorder (`SendRecorder.untilPuts(atLeast:)`)
-    /// while reading `transaction`'s room at the owner's commits. A `PUT` that never comes would hold the recorder's
-    /// wait until the runner's watchdog, sync on or off, so the wait also ends without it: at once with a
-    /// `SendPhaseWaitFailure` when the row or another item of its room needs the user or an intent backs off (the stops
-    /// of `waitForArrival`), and, with sync off, with `EngineCommitWaitFailure.idle` when the work went idle first. A
-    /// count the recorder reached by then still wins: a `PUT` comes back before the commit that records its answer, so
-    /// a test that waits for a refused `PUT` gets it.
+    /// while reading `transaction`'s room at the owner's commits (`until(_:sending:_:reached:)`). A `PUT` that never
+    /// comes would hold the recorder's wait until the runner's watchdog, sync on or off, so the wait also ends without
+    /// it: at once with a `SendPhaseWaitFailure` when the row or another item of its room needs the user or an intent
+    /// backs off (the stops of `waitForArrival`), and, with sync off, with `EngineCommitWaitFailure.idle` when the work
+    /// went idle first. A count the recorder reached by then still wins: a `PUT` comes back before the commit that
+    /// records its answer, so a test that waits for a refused `PUT` gets it.
     @discardableResult
     func untilPuts(atLeast count: Int, sending transaction: TransactionId, _ what: String) async throws -> CountWait {
         let recorder = setup.sender
-        let readers = self.readers
-        let repository = self.repository
-        let ended: PutWaitEnd
-        do {
-            ended = try await endingAtRetry(what) {
-                await withTaskGroup(of: PutWaitEnd.self, returning: PutWaitEnd.self) { group in
-                    group.addTask {
-                        .cameBack(await recorder.untilPuts(atLeast: count))
-                    }
-                    group.addTask {
-                        do {
-                            return .stuck(
-                                try await self.untilCommittedReading(what) { () async throws(StoreFailure) -> StuckItem? in
-                                    let row = try await readers.read { snapshot throws(StoreFailure) in try OutgoingRows.record(of: transaction, in: snapshot) }.value
-                                    guard case .found(let record) = row else {
-                                        return nil
-                                    }
-                                    return try await Self.stuck(in: record.room, waiting: transaction, repository)
-                                })
-                        } catch {
-                            return .stopped(error)
-                        }
-                    }
-                    let first = await group.next() ?? .cameBack(.cancelled)
-                    group.cancelAll()
-                    return first
+        return try await until(what, sending: transaction) {
+            await recorder.untilPuts(atLeast: count)
+        } reached: {
+            recorder.cameBackCount >= count ? CountWait.reached : nil
+        }
+    }
+
+    /// Runs `wait` (a wait for a fact only `transaction`'s send brings about: a `PUT` the recorder counts, an upload the
+    /// proxy swallows or holds) against the stops of `transaction`'s room (`untilStuck`), and cancels the side that
+    /// loses. Such a wait has no end of its own, sync on or off: a send that fails, parks or backs off before the fact
+    /// would hold it until the runner's watchdog, so the call ends then at once with the stop's failure
+    /// (`SendPhaseWaitFailure`, or `EngineCommitWaitFailure.idle` with sync off). A fact already there when a stop
+    /// ends the call still wins: `reached` reads it once more (the recorder's count, `proxy.pending()`), and its
+    /// value, when it has one, is returned. With sync off the read at the owner's commits can end at idle as soon as
+    /// the fact's request finished, before `wait` heard of it.
+    @discardableResult
+    func until<Value: Sendable>(
+        _ what: String, sending transaction: TransactionId, _ wait: @escaping @Sendable () async throws -> Value,
+        reached: @escaping @Sendable () async throws -> Value?
+    ) async throws -> Value {
+        let ended = await withTaskGroup(of: StuckRace<Value>.self, returning: StuckRace<Value>.self) { group in
+            group.addTask {
+                do {
+                    return .waited(.success(try await wait()))
+                } catch {
+                    return .waited(.failure(error))
                 }
             }
-        } catch SendPhaseWaitFailure.retrying where recorder.cameBackCount >= count {
-            return .reached
+            group.addTask {
+                do {
+                    try await self.untilStuck(transaction, what)
+                } catch {
+                    return .stopped(error)
+                }
+            }
+            let first = await group.next() ?? .stopped(EngineCommitWaitFailure.stoppedWaiting(what))
+            group.cancelAll()
+            return first
         }
         switch ended {
-        case .cameBack(let wait):
-            return wait
-        case .stuck where recorder.cameBackCount >= count, .stopped where recorder.cameBackCount >= count:
-            return .reached
-        case .stuck(let item):
-            throw item.failure(what)
+        case .waited(let result):
+            return try result.get()
         case .stopped(let failure):
+            if let value = try await reached() {
+                return value
+            }
             throw failure
         }
+    }
+
+    /// Reads `transaction`'s room at the owner's commits for a stop of its send, and ends only by throwing: the stops
+    /// of `waitForArrival` without an arrival to wait for. At once with `SendPhaseWaitFailure.needsUser` or `.parked`
+    /// when the row or another item of its room needs the user, with `.retrying` when an intent of the owner's engine
+    /// sleeps its retry timer, and, with sync off, with `EngineCommitWaitFailure.idle` when the work went idle first. A
+    /// gone row stops nothing (sync placed it, or it was cancelled). A test races it against a wait that has no end of
+    /// its own (`until(_:sending:_:reached:)`, `SendRun.engineStopped(unlessStuck:_:)`).
+    func untilStuck(_ transaction: TransactionId, _ what: String) async throws -> Never {
+        let readers = self.readers
+        let repository = self.repository
+        let item = try await endingAtRetry(what) {
+            try await self.untilCommittedReading(what) { () async throws(StoreFailure) -> StuckItem? in
+                let row = try await readers.read { snapshot throws(StoreFailure) in try OutgoingRows.record(of: transaction, in: snapshot) }.value
+                guard case .found(let record) = row else {
+                    return nil
+                }
+                return try await Self.stuck(in: record.room, waiting: transaction, repository)
+            }
+        }
+        throw item.failure(what)
     }
 
     /// Runs `wait` against a watch of the owner's engine: when, at a commit of the owner's writer once the work has
@@ -419,13 +447,11 @@ private enum SendStop: Sendable {
     case parked(ParkReason)
 }
 
-/// How the first side of `SendOwner.untilPuts(atLeast:sending:_:)` ended.
-private enum PutWaitEnd: Sendable {
-    /// The recorder's wait ended so.
-    case cameBack(CountWait)
-    /// An item of the row's room needs the user.
-    case stuck(StuckItem)
-    /// The read at the owner's commits failed so (idle with sync off, or a store failure).
+/// How the first side of `SendOwner.until(_:sending:_:reached:)` ended.
+private enum StuckRace<Value: Sendable>: Sendable {
+    /// The wait ended so.
+    case waited(Result<Value, any Error>)
+    /// The read for a stop of the send ended so (`SendOwner.untilStuck`, which only throws).
     case stopped(any Error)
 }
 

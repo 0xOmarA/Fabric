@@ -25,8 +25,11 @@ struct MediaSendTests {
     ///
     /// The proxy swallows the first upload without forwarding it (a black hole, so its bytes never reach the server),
     /// and the owner is killed once the proxy counts it swallowed: a count only that request moves, whatever the join
-    /// sync's abandoned long poll does. Both owners run without sync, so a wait for a phase fails at once when the work
-    /// goes idle first; the proxy runs on its virtual clock, so no long poll of the join sync ends on this Mac's time.
+    /// sync's abandoned long poll does. The proxy's count has no end of its own, so the wait for it also reads the
+    /// photo's send for a stop (`SendOwner.until(_:sending:_:reached:)`): an upload that fails or backs off before it
+    /// reaches the proxy fails the test at once. Both owners run without sync, so a wait for a phase fails at once when
+    /// the work goes idle first; the proxy runs on its virtual clock, so no long poll of the join sync ends on this
+    /// Mac's time.
     @Test
     func throttledUploadKilledHalfwayLandsOnceBeforeFollowingText() async throws {
         try await EngineFixture.with(proxyClock: .virtual) { fixture in
@@ -44,10 +47,16 @@ struct MediaSendTests {
                 ProxyMatch(method: .put, path: "^/_matrix/media/v3/upload/"), .blackHole, times: 1)
 
             // Act
+            let proxy = fixture.net.proxy
             let swallowed = try await first.running(sync: .off) { _ in
                 try await first.submit(photoSend)
                 try await first.submit(text)
-                return try await fixture.net.proxy.awaitPending(.blackHoles, .atLeast(1))
+                return try await first.until("the photo's upload is swallowed", sending: photoSend.transaction) {
+                    try await proxy.awaitPending(.blackHoles, .atLeast(1))
+                } reached: {
+                    let pending = try await proxy.pending()
+                    return pending.blackHoles >= 1 ? pending : nil
+                }
             }
             await first.release()
             let second = try await SendOwner.acquire(fixture, setup: setup)
@@ -69,8 +78,11 @@ struct MediaSendTests {
     /// C91 (scaled: 2 MB, one dropped response, a kill during the upload): an encrypted video is killed while its
     /// upload's response is lost; the next owner repeats the upload to the same media ID (the server keeps the first
     /// copy) and sends the event exactly once; nio decrypts the event and the file. The proxy forwards the first upload
-    /// and holds its answer, and the owner is killed once the hold is there: the upload went up exactly twice. The next
-    /// owner runs without sync, so its wait for the send fails at once when the work goes idle first.
+    /// and holds its answer, and the owner is killed once the hold is there: the upload went up exactly twice. The wait
+    /// for the hold has no end of its own, and sync runs, so it also reads the video's send for a stop
+    /// (`SendOwner.until(_:sending:_:reached:)`): an upload that fails or backs off before the proxy holds it fails the
+    /// test at once. The next owner runs without sync, so its wait for the send fails at once when the work goes idle
+    /// first.
     @Test
     func killDuringEncryptedVideoUploadSendsExactlyOnce() async throws {
         try await EngineFixture.with { fixture in
@@ -88,9 +100,15 @@ struct MediaSendTests {
             _ = try await fixture.net.proxy.addRule(ProxyMatch(method: .put, path: "^/_matrix/media/v3/upload/"), .hold(name: "upload", until: .release), times: 1)
 
             // Act
+            let proxy = fixture.net.proxy
             try await first.running { _ in
                 try await first.submit(send)
-                try await fixture.net.proxy.awaitPending(.holdsNamed("upload"), .atLeast(1))
+                try await first.until("the video's upload is held", sending: send.transaction) {
+                    try await proxy.awaitPending(.holdsNamed("upload"), .atLeast(1))
+                } reached: {
+                    let pending = try await proxy.pending()
+                    return pending.holds.contains("upload") ? pending : nil
+                }
             }
             await first.release()
             let second = try await SendOwner.acquire(fixture, setup: setup)

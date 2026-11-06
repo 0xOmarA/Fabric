@@ -401,6 +401,55 @@ struct SendRun: Sendable {
         let run = engineRun
         await PendingWaits.shared.awaiting("the intent engine stops") { await run.value }
     }
+
+    /// Waits until the intent engine stopped by itself (`engineStopped()`), or, at once, until `transaction`'s send
+    /// stops before that (`SendOwner.untilStuck`: the row or another item of its room needs the user, or an intent
+    /// sleeps its retry timer), which it throws (`SendPhaseWaitFailure`). The side that loses ends: the read for a stop
+    /// is cancelled, and a send that stopped first stops the engine as a kill, as leaving `running` does next, because
+    /// awaiting the tracked run does not end at a cancellation.
+    ///
+    /// A test that arms a crash point awaits the engine's end, which only the crash point brings: a send that fails,
+    /// parks or backs off before it would hold the wait until the runner's watchdog while sync's long poll keeps the
+    /// work from going idle. The race is deterministic: a crash point throws `.ownershipLost`, which ends the engine
+    /// without committing anything, so no item becomes failed or parked and no retry timer sleeps after it. Run it
+    /// with sync on: with sync off the engine's end leaves the work idle, and the read for a stop would race it there.
+    func engineStopped(unlessStuck transaction: TransactionId, _ what: String) async throws {
+        let owner = self.owner
+        let run = engineRun
+        let ended = await withTaskGroup(of: EngineStopRace.self, returning: EngineStopRace.self) { group in
+            group.addTask {
+                await self.engineStopped()
+                return .engineStopped
+            }
+            group.addTask {
+                do {
+                    try await owner.untilStuck(transaction, what)
+                } catch {
+                    return .stuck(error)
+                }
+            }
+            let first = await group.next() ?? .stuck(EngineCommitWaitFailure.stoppedWaiting(what))
+            group.cancelAll()
+            if case .stuck = first {
+                run.cancel()
+            }
+            return first
+        }
+        switch ended {
+        case .engineStopped:
+            return
+        case .stuck(let failure):
+            throw failure
+        }
+    }
+}
+
+/// How the first side of `SendRun.engineStopped(unlessStuck:_:)` ended.
+private enum EngineStopRace: Sendable {
+    /// The intent engine stopped by itself; the read for a stop was cancelled, and its end is discarded.
+    case engineStopped
+    /// The send stopped first, with this failure (`SendOwner.untilStuck`).
+    case stuck(any Error)
 }
 
 /// A sync engine running as tracked work of the fixture's clocks.

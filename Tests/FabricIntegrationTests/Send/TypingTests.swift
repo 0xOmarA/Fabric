@@ -16,8 +16,12 @@ import Testing
 struct TypingTests {
     /// Alice's typing command, imported as the owner does, reaches Bob: nio's sync shows her among the room's typers;
     /// her stop then clears her from the list. The proxy saw exactly two typing `PUT`s, both answered 200 (one per
-    /// command: the stop is Fabric's request, not only the server's 10 s timeout). With sync off the wait for the intents
-    /// to settle fails at once if the work goes idle with one still live.
+    /// command: the stop is Fabric's request, not only the server's 10 s timeout).
+    ///
+    /// nio's wait for a typing state has no end of its own, so each command's intent settles and its `PUT` is required
+    /// finished with 200 before nio waits. With sync off the wait for a settlement fails at once at idle when the intent
+    /// is stuck or sleeps a retry. An intent that failed for good settles as gone too (`PublishTypingKind.failing` drops
+    /// it, as a sent one is dropped), so the count of finished `PUT`s is what tells a sent state from a dropped one.
     @Test
     func typingBehavesAgainstTuwunel() async throws {
         try await EngineFixture.with { fixture in
@@ -30,20 +34,27 @@ struct TypingTests {
             try await owner.awaitJoin(room)
             let logStart = (try await fixture.net.proxy.log().last?.index ?? -1) + 1
             let alice = fixture.alice
+            let alicesTyping = SetTyping(userId: alice, roomId: room, request: SetTypingRequest(typing: false)).path.encoded
+            let proxy = fixture.net.proxy
 
             // Act
             let observed = try await owner.running(sync: .off) { _ in
-                try await owner.submit(SetTypingCommand(room: room, typing: .typing), lane: .independent)
+                let start = try await owner.submit(SetTypingCommand(room: room, typing: .typing), lane: .independent)
+                _ = try await owner.settled(start, "the typing start settles")
+                let started = try await proxy.finishedLog(since: logStart) { $0.method == "PUT" && $0.path.contains("/typing/") }
+                try #require(started.count == 1)
+                try #require(started.allSatisfy { $0.path == alicesTyping && $0.progress == .finished && $0.status == 200 })
                 let typing = try await bob.waitForTyping(of: alice, in: room, typing: true)
-                try await owner.submit(SetTypingCommand(room: room, typing: .stopped), lane: .independent)
+                let stop = try await owner.submit(SetTypingCommand(room: room, typing: .stopped), lane: .independent)
+                _ = try await owner.settled(stop, "the typing stop settles")
+                let both = try await proxy.finishedLog(since: logStart) { $0.method == "PUT" && $0.path.contains("/typing/") }
+                try #require(both.count == 2)
+                try #require(both.allSatisfy { $0.path == alicesTyping && $0.progress == .finished && $0.status == 200 })
                 let stopped = try await bob.waitForTyping(of: alice, in: room, typing: false)
-                _ = try await owner.untilCommitted("the typing intent settles") { snapshot throws(StoreFailure) -> Bool? in
-                    try snapshot.query(LiveIntentsOfKind.live, "sync.typing%").isEmpty ? true : nil
-                }
                 return ObservedTyping(typing: typing, stopped: stopped)
             }
             await owner.release()
-            let puts = try await fixture.net.proxy.finishedLog(since: logStart) { $0.method == "PUT" && $0.path.contains("/typing/") }
+            let puts = try await proxy.finishedLog(since: logStart) { $0.method == "PUT" && $0.path.contains("/typing/") }
             await bob.stop()
 
             // Assert

@@ -96,6 +96,10 @@ struct EncryptedSendTests {
     /// BB-A12: the process dies after the encrypting transaction committed (ratchet advanced, ciphertext and
     /// transaction ID frozen) and before the `PUT`; the next owner sends exactly that ciphertext under that
     /// transaction ID, nio decrypts it, and the session encrypted one message only (no second index used).
+    ///
+    /// Only the armed crash point ends the first owner's engine, and sync runs, so the wait for that end also reads the
+    /// send for a stop (`SendRun.engineStopped(unlessStuck:_:)`): a send that fails, parks or backs off before the crash
+    /// point fails the test at once.
     @Test
     func ciphertextCommittedBeforeRelease() async throws {
         try await EngineFixture.with { fixture in
@@ -113,7 +117,7 @@ struct EncryptedSendTests {
             try await CrashPoints.withRules([rule], world: fixture.store.paths.directory) { _ in
                 try await first.running { run in
                     try await first.submit(send)
-                    await run.engineStopped()
+                    try await run.engineStopped(unlessStuck: send.transaction, "the send stops before the crash point")
                 }
             }
             let frozen = try await first.payload(of: send.transaction)?.stage
