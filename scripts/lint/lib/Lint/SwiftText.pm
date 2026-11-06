@@ -99,16 +99,51 @@ sub declaration_after {
     return $1 eq 'init' ? 'init' : ($2 // $1);
 }
 
-# function_before($string, $offset): the name of the last function, initialiser or computed property declared
-# before an offset, which names the code a statement sits in, or `-` at file level.
+# function_before($string, $offset): the name of the innermost function, initialiser, deinitialiser, subscript or
+# computed property whose body holds an offset, which names the code a statement sits in, or `-` when no such body
+# holds it (file level, a type's stored-property initialiser such as `static let x = { ... }()` or a `lazy var`, an
+# observed stored property). Only a body that encloses the offset counts: a statement after the end of a function is
+# never credited to it, so an allowlist entry naming one function lifts nothing placed after it.
 sub function_before {
     my ($string, $offset) = @_;
     my $name = '-';
     my $head = substr($string, 0, $offset);
-    while ($head =~ /(?<![A-Za-z0-9_.])(?:func\s+([A-Za-z_][A-Za-z0-9_]*)|(init)\b|var\s+([A-Za-z_][A-Za-z0-9_]*)\s*:[^={\n]*\{)/gas) {
-        $name = $1 // $2 // $3;
+    while ($head =~ /(?<![A-Za-z0-9_.])(?:func\s+([A-Za-z_][A-Za-z0-9_]*)|(init|deinit|subscript)\b|var\s+([A-Za-z_][A-Za-z0-9_]*)\s*:[^={\n]*(?=\{))/gas) {
+        my $candidate = $1 // $2 // $3;
+        my $open = body_open($string, pos($head));
+        next unless defined $open && $open < $offset;
+        $name = $candidate if matching($string, $open) > $offset;
     }
     return $name;
 }
+
+# A keyword that starts another declaration, which ends the search for a body.
+my $NEXT_DECLARATION = qr/^(?:func|init|deinit|subscript|var|let|struct|class|enum|actor|extension|protocol|case|typealias|associatedtype)$/a;
+
+# body_open($string, $offset): the offset of the `{` that opens the body of the declaration whose head ends at an
+# offset, skipping its parameter list, generic clause and other bracketed parts whole, or undef when the declaration
+# has no body (a protocol requirement): the enclosing scope closes, or another declaration starts, first.
+sub body_open {
+    my ($string, $offset) = @_;
+    my $at = $offset;
+    while ($at < length $string) {
+        my $char = substr($string, $at, 1);
+        return $at if $char eq '{';
+        return undef if $char eq '}' || $char eq ')' || $char eq ']';
+        if ($char eq '(' || $char eq '[') {
+            $at = matching($string, $at) + 1;
+        } elsif ($char =~ /[A-Za-z_]/a) {
+            pos($string) = $at;
+            $string =~ /\G([A-Za-z_][A-Za-z0-9_]*)/gca;
+            my $word = $1;
+            return undef if $word =~ $NEXT_DECLARATION;
+            $at += length $word;
+        } else {
+            $at++;
+        }
+    }
+    return undef;
+}
+
 
 1;

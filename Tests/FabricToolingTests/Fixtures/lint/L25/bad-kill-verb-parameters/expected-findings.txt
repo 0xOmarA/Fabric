@@ -1,0 +1,3 @@
+L25 Tests/FabricStoreTests/ReaperTests.swift:12: kill(...) in childDies: kills a process with SIGKILL; halt a crash world in process instead (docs/TESTING.md rule 5)
+L25 Tests/FabricStoreTests/ReaperTests.swift:13: kill(...) in childDies: kills a process with SIGKILL; halt a crash world in process instead (docs/TESTING.md rule 5)
+L25 Tests/FabricStoreTests/Support/Reaper.swift:6: kill(SIGKILL) in kill: kills a process with SIGKILL; halt a crash world in process instead (docs/TESTING.md rule 5)

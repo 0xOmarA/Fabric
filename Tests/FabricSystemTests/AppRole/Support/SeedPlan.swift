@@ -95,6 +95,8 @@ enum MediaMessage {
     /// `directory`, in every bucket a timeline row may ask for (its scale decides between them), as the repository would
     /// have cached them from the server.
     static func cacheThumbnails(of count: Int, in directory: URL) async throws {
+        // The account's cache directory, which the owner makes at acquisition; the cache makes only `media/` in it.
+        try FileManager.default.createDirectory(at: directory.deletingLastPathComponent(), withIntermediateDirectories: true)
         let cache = DiskMediaCache(directory: directory)
         let jpeg = try thumbnailJPEG()
         let staging = try TestScratch.newFolder(named: "thumbnails")

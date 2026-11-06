@@ -33,6 +33,41 @@ extension AccountRuntime {
         }
     }
 
+    /// EI 1.10 step 4, before the lease's first sync and first intent: a refresh a kill, a yield or a transient failure
+    /// left `inFlight` is replayed as this owner's first request, inside the server's reuse grace, and a token the
+    /// homeserver-clock estimate shows expired is refreshed before any request is spent on a certain rejection
+    /// (`TokenRefresher.prepareForRequests`). A teardown requested meanwhile does not wait for it beyond the refresh
+    /// bound: it settles the refresh as every teardown does (`finishInFlight(within:)`, which aborts it at the bound and
+    /// leaves the marker for the next owner), and the lease then starts no loop. A refresh aborted at the bound ends its
+    /// own child too, in either order with the teardown's, so a requested teardown decides the answer whichever child the
+    /// group returned first.
+    func prepareRequests(until teardown: WakeSignal) async -> RequestPreparation {
+        guard case .running(let refresher) = owner.refresher else {
+            return .ready
+        }
+        return await withTrackedTaskGroup(in: environment.time.activity, of: RequestPreparation.self) { group in
+            group.addTask("owner.prepareRequests") {
+                if case .attempted(let outcome) = await refresher.prepareForRequests() {
+                    Log.identity.notice("the owner's first request was a refresh: \(String(describing: outcome), privacy: .public)")
+                }
+                return .ready
+            }
+            group.addTask("owner.prepareTeardown") {
+                await teardown.wait(since: 0)
+                guard !Task.isCancelled else {
+                    return .ready
+                }
+                if case .abandoned = await refresher.finishInFlight(within: Self.refreshSettleBound) {
+                    Log.identity.notice("the owner's first refresh still ran at the teardown's bound; the next owner replays it")
+                }
+                return .teardownRequested
+            }
+            let first = await group.next() ?? .teardownRequested
+            group.cancelAll()
+            return teardown.generation > 0 ? .teardownRequested : first
+        }
+    }
+
     /// Closes the writer: releases the lock, or keeps it for the wipe.
     func close(reason: YieldReason, lock: LockDisposition) async -> AccountRunEnd {
         switch lock {
@@ -94,6 +129,14 @@ package enum AccountStartFailure: Error, Sendable, Equatable {
     case store(StoreFailure)
     /// The boot session could not be read, so the identity gate cannot run (EI 1.7, backbone F20).
     case hostIdentity
+}
+
+/// How the lease's preparation of its first request ended.
+enum RequestPreparation: Sendable, Equatable {
+    /// Done: the loops start.
+    case ready
+    /// A teardown came first; its refresh is settled and no loop starts.
+    case teardownRequested
 }
 
 /// How one child of the runtime's task group ended.

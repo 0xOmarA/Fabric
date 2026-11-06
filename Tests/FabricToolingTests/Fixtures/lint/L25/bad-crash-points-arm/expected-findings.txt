@@ -1,0 +1,2 @@
+L25 Tests/FabricSyncTests/ArmTests.swift:9: CrashPoints.arm in pointFails: arms a crash point for the whole test process, so every parallel test reaches it; arm a task-local scope with CrashPoints.withRules (docs/TESTING.md 2 "Crash injection")
+L25 Tests/FabricSyncTests/ArmTests.swift:24: CrashPoints.arm in everyRuleIsArmed: arms a crash point for the whole test process, so every parallel test reaches it; arm a task-local scope with CrashPoints.withRules (docs/TESTING.md 2 "Crash injection")
