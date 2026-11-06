@@ -66,4 +66,22 @@ struct ProcessFootprintHighWaterTests {
         #expect(later.current == 8_000_000)
         #expect(later.lifetimeMaximum == 10_000_000)
     }
+
+    /// `fold(kernel:)` refuses a kernel reading whose current figure is zero, which no running process answers, so
+    /// a broken reading never passes for a small one; the refused reading's lifetime maximum stays out of the mark,
+    /// so a later reading below it answers its own maximum. The kernel closure never throws, so the refusal can only
+    /// be the plausibility check's.
+    @Test func aZeroCurrentFigureIsRefusedAndLeavesTheMarkWhereItWas() throws {
+        // Arrange
+        let mark = ProcessFootprintHighWater()
+
+        // Act
+        let refused = Result { try mark.fold(kernel: { .init(current: 0, lifetimeMaximum: 50_000_000) }) }
+        let later = try mark.fold(kernel: { .init(current: 6_000_000, lifetimeMaximum: 7_000_000) })
+
+        // Assert
+        #expect(throws: (any Error).self) { try refused.get() }
+        #expect(later.current == 6_000_000)
+        #expect(later.lifetimeMaximum == 7_000_000)
+    }
 }
