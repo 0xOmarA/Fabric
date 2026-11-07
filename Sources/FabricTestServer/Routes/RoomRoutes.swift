@@ -18,9 +18,10 @@ import FabricJSON
 ///   joining again changes nothing; joining a room the server does not hold is 500 `M_UNKNOWN`, tuwunel's answer when
 ///   it has no server to join through.
 /// - A leave is answered 200 whatever the caller's membership, as tuwunel answers it. Only a leave from a join, an
-///   invite (rejecting it) or a knock (withdrawing it) writes a leave event; any other (no membership, a room the server does not hold, a room
-///   already left, a ban) writes none but marks the room left at a new stream position (`LocalLeave`, tuwunel's
-///   `clear_local_leave`), so the next incremental `/sync` lists the room under `rooms.leave` once.
+///   invite (rejecting it) or a knock (withdrawing it) writes a leave event; any other (no membership, a room the
+///   server does not hold, a room already left, a ban) writes none but marks the room left at a new stream position
+///   (`LocalLeave`, tuwunel's `clear_local_leave`), so the next incremental `/sync` lists the room under `rooms.leave`
+///   once.
 /// - Only a joined user sends, invites or writes state, and only a user who is not joined or banned is invited. A send
 ///   or a state write for a room the server does not hold is 500 `M_UNKNOWN` (tuwunel cannot build the event); an
 ///   invite into it is 403 `M_FORBIDDEN` like any invite by a user who is not joined.
@@ -29,11 +30,12 @@ import FabricJSON
 ///   also for a room the server does not hold, gets 404 `M_NOT_FOUND` for a piece of state and 403 `M_FORBIDDEN` for
 ///   the whole state, as from tuwunel.
 /// - `PUT /send/{type}/{txnId}` is idempotent per device: the same transaction ID from the same device answers the
-///   event it made; another device of the same user makes a new event.
+///   event it made; another device of the same user makes a new event. An `m.room.redaction` sent so is a redaction,
+///   checked and applied as tuwunel applies one (`RedactionRoutes.swift`).
 /// - A kick is a leave event of the target that the kicker writes; only a joined user kicks, and only a user who is
-///   joined, invited or knocking (a knock denied) is kicked: a kick of a user who already left (a kick repeated after a lost response) is 403
-///   `M_FORBIDDEN`, the code of a real refusal too, as from tuwunel. The model checks no power levels, as for its other
-///   membership changes.
+///   joined, invited or knocking (a knock denied) is kicked: a kick of a user who already left (a kick repeated after
+///   a lost response) is 403 `M_FORBIDDEN`, the code of a real refusal too, as from tuwunel. The model checks no power
+///   levels, as for its other membership changes.
 /// - `GET /rooms/{roomId}/state/{type}/{stateKey}` answers the content, or with `format=event` the whole client event
 ///   (`event_id`, `room_id`, `sender`, `type`, `state_key`, `content`, `origin_server_ts`), as tuwunel does.
 /// - `GET /joined_rooms` lists the rooms the caller is joined to, in creation order.
@@ -135,7 +137,8 @@ extension ModelState {
         return answer
     }
 
-    /// `POST /rooms/{roomId}/leave`: a leave event from a join or an invite, else a `LocalLeave`; 200 either way.
+    /// `POST /rooms/{roomId}/leave`: a leave event from a join, an invite or a knock, else a `LocalLeave`; 200 either
+    /// way.
     mutating func leave(_ room: String, by device: DeviceRef, now: ServerInstant) -> ServerResponse {
         let user = device.user
         if let record = rooms[room], ["join", "invite", "knock"].contains(record.membership(of: user)) {
@@ -208,7 +211,8 @@ extension ModelState {
         return .ok(.members([ModelMember("joined_rooms", .array(joined.map(JSONValue.string)))]))
     }
 
-    /// `PUT /rooms/{roomId}/send/{eventType}/{txnId}`.
+    /// `PUT /rooms/{roomId}/send/{eventType}/{txnId}`; an `m.room.redaction` is checked and applied as a redaction
+    /// (`RedactionRoutes.swift`).
     mutating func send(
         _ room: String, type: String, transactionId: String, _ request: ModelRequest, by device: DeviceRef,
         now: ServerInstant
@@ -223,6 +227,12 @@ extension ModelState {
         }
         guard record.membership(of: device.user) == "join" else {
             throw .forbidden("Auth check failed: sender's membership is not `join`")
+        }
+        if type == "m.room.redaction" {
+            let redaction = try writeRedaction(
+                in: record.id, of: content.field("redacts")?.textValue, content: content, by: device.user,
+                transaction: transaction, now: now)
+            return .ok(.members([ModelMember("event_id", .string(redaction))]))
         }
         let eventId = append(
             to: record.id, sender: device.user, type: type, stateKey: nil, content: content, now: now,

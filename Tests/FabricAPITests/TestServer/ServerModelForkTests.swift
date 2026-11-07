@@ -4,6 +4,7 @@ import FabricJSON
 import FabricTestServer
 import FabricTestTime
 import Foundation
+import Synchronization
 import Testing
 
 /// Forked worlds (`MemoryHomeserver.fork(time:)`, `ServerModel.fork(onto:)`): what a fork copies, kind by kind, and that
@@ -232,6 +233,72 @@ struct ServerModelForkTests {
         #expect(forkPollParked == 1)
     }
 
+    /// The server's other scripts, each set on the parent before the fork, act on the fork too, and ending one on either
+    /// side leaves the other's: the queued answer the fork uses up still answers the parent's next request; the shaping
+    /// the parent ends still shapes the fork's answers; of a pacing with one answer left (the parent paced one of two),
+    /// the fork paces its first answer and gives its second whole while the parent still paces its own next one; a held
+    /// request the fork releases goes on there, while the parent's hold still holds its request.
+    @Test func forkedHomeserverCopiesQueuedShapedPacedAndHeldScriptsAndEndingOneLeavesTheOtherServers() async throws {
+        // Arrange
+        let time = ManualTimeSource()
+        let server = MemoryHomeserver(time: time)
+        server.answerAlways(Self.path("queued"), with: .response(.ok(["from": "standing"])))
+        server.enqueue(.response(.ok(["from": "queue"])), for: Self.path("queued"))
+        server.answerAlways(Self.path("shaped"), with: .response(.ok(["extra": 1, "kept": 2])))
+        server.shape(Self.path("shaped"), .removing(JSONPath(.key("extra"))))
+        server.answerAlways(Self.path("paced"), with: .response(.ok(["paced": true])))
+        server.pace(Self.path("paced"), try BodyPacing(firstByte: .seconds(90), bytesPerSecond: 1_000_000), times: 2)
+        server.answerAlways(Self.path("held"), with: .response(.ok(["held": true])))
+        server.hold(Self.path("held"))
+        let replies = ReplyLines()
+        replies.ask(server, "paced", as: "parent 1")
+        let forkTime = ManualTimeSource()
+        let fork = server.fork(time: forkTime)
+
+        // Act
+        let forkQueued = await fork.exchange(Self.request("queued"))
+        let forkQueuedAgain = await fork.exchange(Self.request("queued"))
+        let parentQueued = await server.exchange(Self.request("queued"))
+        server.stopShaping(Self.path("shaped"))
+        let forkShaped = await fork.exchange(Self.request("shaped"))
+        let parentShaped = await server.exchange(Self.request("shaped"))
+        replies.ask(fork, "paced", as: "fork 1")
+        replies.ask(fork, "paced", as: "fork 2")
+        replies.ask(server, "paced", as: "parent 2")
+        replies.ask(server, "paced", as: "parent 3")
+        let pacedBeforeTheEnd = replies.lines
+        let forkHeldCall = forkTime.activity.root("forkHeld") { await fork.exchange(Self.request("held")) }
+        _ = await fork.awaitRequest(Self.path("held"))
+        let parentHeldCall = time.activity.root("parentHeld") { await server.exchange(Self.request("held")) }
+        _ = await server.awaitRequest(Self.path("held"))
+        let forkHeldBeforeRelease = fork.exchanges(matching: Self.path("held")).map(\.disposition)
+        let released = fork.release(Self.path("held"))
+        let forkHeld = await forkHeldCall.value
+        let parentHeldAfterTheForksRelease = server.exchanges(matching: Self.path("held")).map(\.disposition)
+        let forkPaced = fork.pacedBodies.count
+        let parentPaced = server.pacedBodies.count
+        server.shutDown()
+        fork.shutDown()
+        let parentHeld = await parentHeldCall.value
+        await time.settle()
+        await forkTime.settle()
+
+        // Assert
+        #expect(Self.text(of: forkQueued) == #"{"from":"queue"}"#)
+        #expect(Self.text(of: forkQueuedAgain) == #"{"from":"standing"}"#)
+        #expect(Self.text(of: parentQueued) == #"{"from":"queue"}"#)
+        #expect(Self.text(of: forkShaped) == #"{"kept":2}"#)
+        #expect(Self.text(of: parentShaped) == #"{"extra":1,"kept":2}"#)
+        #expect(pacedBeforeTheEnd == [#"fork 2 {"paced":true}"#, #"parent 3 {"paced":true}"#])
+        #expect(forkPaced == 1)
+        #expect(parentPaced == 2)
+        #expect(forkHeldBeforeRelease == [.parked])
+        #expect(released == 1)
+        #expect(Self.text(of: forkHeld) == #"{"held":true}"#)
+        #expect(parentHeldAfterTheForksRelease == [.parked])
+        #expect(parentHeld == .failed(.connectionLost))
+    }
+
     /// Parked `/sync`s: Bob's long poll parked on the fork is answered by Alice's message on the fork, and Bob's long
     /// poll parked on the parent is not, since the fork's write is not the parent's.
     @Test func aForksWriteAnswersOnlyTheForksParkedSync() async throws {
@@ -283,6 +350,24 @@ struct ServerModelForkTests {
         ]
     }
 
+    /// The requests of `GET /_matrix/client/v3/<name>`.
+    static func path(_ name: String) -> RequestPattern {
+        RequestPattern(.get, "/_matrix/client/v3/\(name)")
+    }
+
+    /// A `GET /_matrix/client/v3/<name>` request.
+    static func request(_ name: String) -> ServerRequest {
+        ServerRequest(.get, "/_matrix/client/v3/\(name)")
+    }
+
+    /// The body text of an answered reply, absent for a failure or refusal.
+    static func text(of reply: ServerReply) -> String? {
+        guard case .answered(let answer) = reply else {
+            return nil
+        }
+        return String(decoding: answer.body, as: UTF8.self)
+    }
+
     /// `text` as one path segment.
     static func segment(_ text: String) -> String {
         text.addingPercentEncoding(withAllowedCharacters: .alphanumerics.union(CharacterSet(charactersIn: "-._~"))) ?? text
@@ -313,5 +398,28 @@ extension ModelAnswer {
     func typing(_ room: String) -> [String]? {
         let events = section(room)?.field("ephemeral")?.field("events")?.arrayElements ?? []
         return events.first { $0.field("type")?.textValue == "m.typing" }?.field("content")?.field("user_ids")?.arrayElements?.compactMap(\.textValue)
+    }
+}
+
+/// The answers a test's requests got, each as a line of its label and its body, in the order they came: an answer whole
+/// on arrival is a line at once, a paced one only once its body flowed.
+private final class ReplyLines: Sendable {
+    /// The lines.
+    private let state = Mutex<[String]>([])
+
+    /// No lines yet.
+    init() {}
+
+    /// Sends `GET /_matrix/client/v3/<name>` to `server` as a caller that takes progress, so a pacing rule paces it,
+    /// and records its answer under `label`.
+    func ask(_ server: MemoryHomeserver, _ name: String, as label: String) {
+        server.receive(
+            ServerModelForkTests.request(name), ticket: server.issueTicket(), progress: { _ in },
+            reply: { reply in self.state.withLock { $0.append("\(label) \(ServerModelForkTests.text(of: reply) ?? "\(reply)")") } })
+    }
+
+    /// The lines so far.
+    var lines: [String] {
+        state.withLock { $0 }
     }
 }

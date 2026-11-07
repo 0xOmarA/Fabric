@@ -5318,13 +5318,19 @@ a `/sync` reads the room; redactions by tuwunel's `user_can_redact` (the
 `redact` level for another's event, the `m.room.redaction` level for one's
 own, never `m.room.create` or `m.room.server_acl`), applying the room
 version's redaction algorithm with `unsigned.redacted_because`, with
-`redacts` at the top level and in the content, and, as tuwunel, no
-transaction idempotency and no `transaction_id`; room tags as the room's
-`m.tag` account data on the caller's own account whatever user the path
-names; knocks on a room of version 7 or later with the `knock` join rule
-(`knock_restricted` from 10), listed once under `rooms.knock` with the
-stripped state from before the knock, a repeat answered without an event, a
-room or alias the server does not hold 404; room upgrades by a user reaching
+`redacts` at the top level and in the content, whether through `/redact`
+(as tuwunel, no transaction idempotency and no `transaction_id`) or as an
+`m.room.redaction` sent through `/send` with `redacts` in its content (a
+guest's way, EI S13; idempotent per device with its `transaction_id`, as any
+send); room tags as the room's `m.tag` account data on the caller's own
+account whatever user the path names; knocks on a room of version 7 or later
+with the `knock` join rule (`knock_restricted` from 10), listed once under
+`rooms.knock` with the stripped state from before the knock, a repeat
+answered without an event, a knock ended by an invite, a kick or the
+knocker's own leave (a leave event), a room or alias the server does not
+hold 404; an invite's stripped state taken from the room's state just before
+the invite, as tuwunel stores it with the invite, so a later change of the
+room does not show in it; room upgrades by a user reaching
 the tombstone's level, tombstoning the old room, raising its `events_default`
 and `invite` to 50 and making a successor whose create names its predecessor
 (the latest event too before version 12), with the old room's transferable

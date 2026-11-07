@@ -37,7 +37,9 @@ extension FakeServerModelInteropTests {
     /// and no `transaction_id`; the same transaction again writes another redaction; a member without the power cannot
     /// redact another's message or an unknown event, the creator can; nobody redacts `m.room.create`; a redacted member
     /// event keeps its membership; a user who is not joined is 403 `M_FORBIDDEN`, and a room the server does not hold
-    /// 500 `M_UNKNOWN`.
+    /// 500 `M_UNKNOWN`. An `m.room.redaction` sent through `/send` with `redacts` in its content (a guest's way, EI S13)
+    /// redacts its target the same way, carries `redacts` at the top level and its `transaction_id` to the sender, and
+    /// the same transaction again answers the same event; a member cannot redact another's message that way either.
     @Test func redactionFollowsThePowerLevelsAndStripsTheEvent() async throws {
         // Arrange
         let tuwunel = try await TuwunelRuleServer.make(guests: false)
@@ -54,6 +56,9 @@ extension FakeServerModelInteropTests {
             "another's message by the creator: 200", "unknown event by a member: 403 M_FORBIDDEN", "unknown event by the creator: 200",
             "create event: 403 M_FORBIDDEN", "member event: 200", #"member event after: {"membership":"join"}"#,
             "not joined: 403 M_FORBIDDEN", "room not held: 500 M_UNKNOWN",
+            "through send: 200, redacted content none, redacted because names it true",
+            "sent redaction: redacts true, content redacts true, transaction id s1", "through send again: 200, same event true",
+            "another's message through send by a member: 403 M_FORBIDDEN",
         ]
         #expect(model == expected)
         #expect(real == expected)
@@ -85,10 +90,11 @@ extension FakeServerModelInteropTests {
 
     /// Knocking: a knock on a room with the `knock` join rule writes the knocker's `knock` membership with its reason
     /// and lists the room in the knocker's next `/sync` under `rooms.knock` once, with the stripped state from before the
-    /// knock and the knock itself; a repeat is
-    /// answered and writes nothing; a knocker cannot join; an invite accepts the knock and a kick denies it; a joined
-    /// user, a room with another join rule and a version 6 room are 403 `M_FORBIDDEN`, a version 7 room takes a knock,
-    /// and a room or an alias the server does not hold is 404 `M_NOT_FOUND`.
+    /// knock and the knock itself; a repeat is answered and writes nothing; a knocker cannot join; an invite accepts the
+    /// knock, a kick denies it, and the knocker's own leave withdraws it with a leave event, listing the room under
+    /// `rooms.leave` and no longer under `rooms.knock`; a joined user, a room with another join rule and a version 6 room
+    /// are 403 `M_FORBIDDEN`, a version 7 room takes a knock, and a room or an alias the server does not hold is 404
+    /// `M_NOT_FOUND`.
     @Test func knockingFollowsTheJoinRuleAndTheRoomVersion() async throws {
         // Arrange
         let tuwunel = try await TuwunelRuleServer.make(guests: false)
@@ -102,9 +108,30 @@ extension FakeServerModelInteropTests {
             "knock: 200, names the room true", "membership: knock, reason let me in",
             "knock section: m.room.create -,m.room.join_rules -,m.room.member knocker",
             "listed again: false", "knock again: 200, knocks written 1", "join while knocking: 403 M_FORBIDDEN",
-            "accept: invite 200, join 200", "deny: knock 200, kick 200, left true", "joined user: 403 M_FORBIDDEN",
+            "accept: invite 200, join 200", "deny: knock 200, kick 200, left true",
+            "withdraw: knock 200, leave 200, membership leave, left true, knock listed false", "joined user: 403 M_FORBIDDEN",
             "invite-only room: 403 M_FORBIDDEN", "version 6 room: 403 M_FORBIDDEN", "version 7 room: 200",
             "unknown room: 404 M_NOT_FOUND", "unknown alias: 404 M_NOT_FOUND",
+        ]
+        #expect(model == expected)
+        #expect(real == expected)
+    }
+
+    /// An invite's stripped state is the room as it stood when the invite was written, which tuwunel stores with the
+    /// invite: a room renamed and encrypted after Bob's invite still shows Bob the old name and no encryption, while
+    /// Carol, invited after the change, sees the new name and the encryption; each sees the own invite last.
+    @Test func inviteStateIsTheRoomAsItStoodAtTheInvite() async throws {
+        // Arrange
+        let tuwunel = try await TuwunelRuleServer.make(guests: false)
+
+        // Act
+        let model = try await Self.inviteTimeFacts(on: ModelRuleServer())
+        let real = try await Self.inviteTimeFacts(on: tuwunel)
+
+        // Assert
+        let expected = [
+            "invited before the change: name before, encryption none, last own invite true",
+            "invited after the change: name after, encryption m.megolm.v1.aes-sha2, last own invite true",
         ]
         #expect(model == expected)
         #expect(real == expected)
@@ -255,6 +282,30 @@ extension FakeServerModelInteropTests {
         facts.append("not joined: " + (try await redact(theirs, "r8", as: stranger)).outcome)
         let unheld = "rooms/\(RulePath.segment("!" + String(repeating: "A", count: 43)))"
         facts.append("room not held: " + (try await redact("$unknown", "r9", as: bob, in: unheld)).outcome)
+        let viaSend = try await send("m3", as: bob)
+        let sendSince = try await server.since(bob)
+        func sendRedaction(of target: String, _ transaction: String, as account: RuleAccount) async throws -> RuleAnswer {
+            try await server.call(
+                .put, "\(roomPath)/send/m.room.redaction/\(transaction)", body: ["redacts": .string(target), "reason": "oops"],
+                as: account)
+        }
+        let sent = try await sendRedaction(of: viaSend, "s1", as: bob)
+        let sentId = sent.json.field("event_id")?.textValue ?? ""
+        let sentTarget = try await event(viaSend)
+        let sentContent = sentTarget?.field("content").map(Self.keys) ?? "missing"
+        let sentBecause = sentTarget?.field("unsigned")?.field("redacted_because")?.field("event_id")?.textValue
+        facts.append(
+            "through send: \(sent.outcome), redacted content \(sentContent.isEmpty ? "none" : sentContent), "
+                + "redacted because names it \(sentBecause == sentId)")
+        let sentTimeline = try await server.sync(bob, since: sendSince).json.field("rooms")?.field("join")?.field(room)?.field("timeline")
+        let sentRedaction = sentTimeline?.field("events")?.arrayElements?.first { $0.field("event_id")?.textValue == sentId }
+        facts.append(
+            "sent redaction: redacts \(sentRedaction?.field("redacts")?.textValue == viaSend), "
+                + "content redacts \(sentRedaction?.field("content")?.field("redacts")?.textValue == viaSend), "
+                + "transaction id \(sentRedaction?.field("unsigned")?.field("transaction_id")?.textValue ?? "none")")
+        let sentAgain = try await sendRedaction(of: viaSend, "s1", as: bob)
+        facts.append("through send again: \(sentAgain.outcome), same event \(sentAgain.json.field("event_id")?.textValue == sentId)")
+        facts.append("another's message through send by a member: " + (try await sendRedaction(of: theirs, "s2", as: bob)).outcome)
         return facts
     }
 
@@ -312,6 +363,7 @@ extension FakeServerModelInteropTests {
         let alice = try await server.user("alice")
         let bob = try await server.user("bob")
         let carol = try await server.user("carol")
+        let dave = try await server.user("dave")
         let knockRule: JSONValue = [["type": "m.room.join_rules", "content": ["join_rule": "knock"]]]
         let room = try await server.createRoom(alice, ["initial_state": knockRule])
         let roomPath = "rooms/\(RulePath.segment(room))"
@@ -352,6 +404,14 @@ extension FakeServerModelInteropTests {
         let carolAfter = try await server.sync(carol, since: carolSince)
         facts.append(
             "deny: knock \(carolKnock.status), kick \(kick.status), left \(carolAfter.json.field("rooms")?.field("leave")?.field(room) != nil)")
+        let daveSince = try await server.since(dave)
+        let daveKnock = try await knock(room, as: dave)
+        let withdrawal = try await server.call(.post, "\(roomPath)/leave", body: [:], as: dave)
+        let daveMember = try await server.call(.get, "\(roomPath)/state/m.room.member/\(RulePath.segment(dave.userId))", as: alice).json
+        let daveRooms = try await server.sync(dave, since: daveSince).json.field("rooms")
+        facts.append(
+            "withdraw: knock \(daveKnock.status), leave \(withdrawal.status), membership \(daveMember.field("membership")?.textValue ?? "none"), "
+                + "left \(daveRooms?.field("leave")?.field(room) != nil), knock listed \(daveRooms?.field("knock")?.field(room) != nil)")
         facts.append("joined user: " + (try await knock(room, as: alice)).outcome)
         let inviteOnly = try await server.createRoom(alice)
         facts.append("invite-only room: " + (try await knock(inviteOnly, as: carol)).outcome)
@@ -363,6 +423,40 @@ extension FakeServerModelInteropTests {
         let serverName = String(carol.userId.drop(while: { $0 != ":" }).dropFirst())
         facts.append("unknown alias: " + (try await knock("#\(server.unique("nosuchalias")):\(serverName)", as: carol)).outcome)
         server.endHeldRequests()
+        return facts
+    }
+
+    /// The facts of `inviteStateIsTheRoomAsItStoodAtTheInvite` on `server`: Alice names a room `before` and invites
+    /// Bob, renames it `after`, turns on encryption and invites Carol; each invitee's next `/sync` shows its invite state.
+    static func inviteTimeFacts(on server: some RuleServer) async throws -> [String] {
+        let alice = try await server.user("alice")
+        let bob = try await server.user("bob")
+        let carol = try await server.user("carol")
+        let room = try await server.createRoom(alice, ["name": "before"])
+        let roomPath = "rooms/\(RulePath.segment(room))"
+        let bobSince = try await server.since(bob)
+        let carolSince = try await server.since(carol)
+        _ = try await server.call(.post, "\(roomPath)/invite", body: ["user_id": .string(bob.userId)], as: alice)
+        _ = try await server.call(.put, "\(roomPath)/state/m.room.name/", body: ["name": "after"], as: alice)
+        _ = try await server.call(
+            .put, "\(roomPath)/state/m.room.encryption/", body: ["algorithm": "m.megolm.v1.aes-sha2"], as: alice)
+        _ = try await server.call(.post, "\(roomPath)/invite", body: ["user_id": .string(carol.userId)], as: alice)
+        var facts: [String] = []
+        for invitee in [InviteeCase(label: "invited before the change", account: bob, since: bobSince),
+                        InviteeCase(label: "invited after the change", account: carol, since: carolSince)] {
+            let answer = try await server.sync(invitee.account, since: invitee.since)
+            let stripped =
+                answer.json.field("rooms")?.field("invite")?.field(room)?.field("invite_state")?.field("events")?.arrayElements ?? []
+            let name = stripped.first { $0.field("type")?.textValue == "m.room.name" }?.field("content")?.field("name")?.textValue
+            let encryption = stripped.first { $0.field("type")?.textValue == "m.room.encryption" }?.field("content")?.field("algorithm")?
+                .textValue
+            let last = stripped.last
+            let ownInvite =
+                last?.field("state_key")?.textValue == invitee.account.userId
+                && last?.field("content")?.field("membership")?.textValue == "invite"
+            facts.append(
+                "\(invitee.label): name \(name ?? "none"), encryption \(encryption ?? "none"), last own invite \(ownInvite)")
+        }
         return facts
     }
 
@@ -451,4 +545,14 @@ extension FakeServerModelInteropTests {
         facts.append("version 99: " + (try await server.call(.post, "createRoom", body: ["room_version": "99"], as: alice)).outcome)
         return facts
     }
+}
+
+/// One invitee of `inviteTimeFacts`: what its fact is called, its account and the position its `/sync` reads from.
+struct InviteeCase {
+    /// The fact's label.
+    let label: String
+    /// The invitee.
+    let account: RuleAccount
+    /// The `next_batch` of the invitee's sync before the invite.
+    let since: String
 }
