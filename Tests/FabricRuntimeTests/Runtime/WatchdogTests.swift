@@ -77,7 +77,9 @@ struct WatchdogTests {
         let board = HealthBoard()
         let account = try AccountKey("0123456789abcdef0123456789abcdef")
         let watchdog = DeliveryWatchdog(account: account, board: board, time: time.timeSource)
-        let watch = SyncWatch(watchdog: watchdog, liveness: LivenessReporter(loop: LoopName("sync")))
+        let watch = SyncWatch(
+            watchdog: watchdog, liveness: LivenessReporter(loop: LoopName("sync")),
+            freshness: AccountFreshness(account: account, reporting: NoFreshnessReporting(), path: .satisfied))
         let changesWhileBlocked = board.changes()
         let changesAfterCommit = board.changes()
         let watching = time.activity.root("test.watchdog") { await watchdog.watch() }

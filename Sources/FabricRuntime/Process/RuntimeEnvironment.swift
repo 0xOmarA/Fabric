@@ -117,13 +117,17 @@ package struct RuntimeEnvironment: Sendable {
     /// Whether each owned account's arrival journal is written (agent access 8.2): read by the ownership coordinator at
     /// each acquisition and at every `agentAccessChanged`. No grants unless the root supplies the registry's.
     package let grantPresence: any AgentGrantPresence
+    /// Where every owner reports its account's stream freshness (ES 1.8.3, CR-W13-164): the app's `FreshnessBoard`,
+    /// which the window's lists and timelines read; nobody in the agent, the test host and tests of other parts.
+    package let freshness: any FreshnessReporting
 
     /// An environment from its parts; `registrations` and `migrations` stay `current` unless a test host or a suite
     /// bundle chooses otherwise, `activity` and `safetyPasses` do nothing unless the agent's root supplies them,
     /// `boundaryYield` stays `atBoundaries` unless the test host ignores yields, the account set is read from
     /// `registry` unless a test names another source, sync's jitter stays `random` unless a test fixes it, receipts
-    /// are stamped with the machine's clock in `host`'s boot session unless a root on a manual clock names its own, and
-    /// `process` is this process unless a test host rig names a member of its own. `resources`
+    /// are stamped with the machine's clock in `host`'s boot session unless a root on a manual clock names its own,
+    /// `process` is this process unless a test host rig names a member of its own, and nobody hears the accounts'
+    /// freshness unless the root draws a window (the app passes its board). `resources`
     /// has no default: the root builds it over `time.activity` and hands the same census to the parts it builds first.
     package init(
         role: RuntimeRole, paths: FabricPaths, network: RuntimeNetwork, registry: AccountRegistry, credentials: CredentialStore,
@@ -136,10 +140,12 @@ package struct RuntimeEnvironment: Sendable {
         boundaryYield: BoundaryYield = .atBoundaries, accountSet: AccountSetReading = .fromRegistry,
         creationRecoveries: any CreationRecoveryObserver = NoCreationRecoveryObserver(), syncJitter: SyncJitter = .random,
         machine: MachineStamping = .hostBootSession, process: ProcessIdentity = .current, salvageChunk: SalvageChunkSize = .standard,
-        serverClocks: HomeserverClockBook = HomeserverClockBook(), grantPresence: any AgentGrantPresence = NoAgentGrants()
+        serverClocks: HomeserverClockBook = HomeserverClockBook(), grantPresence: any AgentGrantPresence = NoAgentGrants(),
+        freshness: any FreshnessReporting = NoFreshnessReporting()
     ) {
         self.serverClocks = serverClocks
         self.grantPresence = grantPresence
+        self.freshness = freshness
         self.salvageChunk = salvageChunk
         self.role = role
         self.paths = paths

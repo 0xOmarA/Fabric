@@ -1323,12 +1323,26 @@ Connectivity (backbone enum `online`, `pathUnsatisfied`, `serverUnreachable`,
 | From | Input | To |
 |------|-------|----|
 | any | path unsatisfied | `pathUnsatisfied` |
-| `unknown`, `pathUnsatisfied`, `serverUnreachable` | any HTTP answer from the homeserver (2xx, 4xx, 5xx all prove reachability; a 5xx shows as server trouble, not offline) | `online` |
-| `online`, `unknown` | two consecutive `.connectivity` failures with the path satisfied | `serverUnreachable` |
+| `unknown`, `pathUnsatisfied`, `serverUnreachable` | any HTTP answer from the homeserver (2xx, 4xx, 5xx and 429 all prove reachability; a 5xx or a rate limit shows as server trouble, not offline) | `online` |
+| `online`, `unknown` | two consecutive `.connectivity` failures with the path satisfied (a connect timeout, a refusal, a reset or a lost answer, a DNS or TLS failure, a first byte past its deadline; never `networkChanged`, Fabric's own cancellation) | `serverUnreachable` |
 | `pathUnsatisfied` | path satisfied | `unknown` (not `online` until an answer arrives, STARTUP-10) |
 
 The model publishes only on change. The UI shows "offline" only after 3 s in a
 non-`online` state, so a single failed request never flashes a banner (N2).
+Each account's lease follows its homeserver's state
+(`RuntimeNetwork.connectivity`, `RequestCoordinator.connectivityChanges()`):
+`serverUnreachable` makes the account's stream standing `serverUnreachable`,
+so every list and timeline reads `offline` and the footer says "Can't reach
+example.org · Fabric will keep trying" (1.8.3, DESIGN 3.20.2), until the next
+HTTP answer; `pathUnsatisfied`, and the `unknown` after it until the next
+answer, make it `noPath` ("Offline · Fabric will reconnect"). The lease reads
+these in the order the coordinator published them, so a reconnect's first
+answer ends the offline whichever of its two followers (the process's path and
+this connectivity) runs ahead. Server trouble is the sync engine's
+`SyncHealth.serverTrouble` (three `/sync` answers in a row that were 5xx, rate
+limits or a 4xx with no narrower meaning, DC 6.3), shown beside the stream's
+freshness, never as offline, the answers right after an outage included
+(CR-W13-169).
 
 Network epochs (attacks R1-P11, R2-PERFORMANCE-03, R3-PERFORMANCE-01). `NetworkEpoch` increments
 for one of three causes:
@@ -3527,7 +3541,28 @@ shown, is logged and counted in `ActivationStatistics.refusedURLs`.
   The resulting diff is applied at a later frame. One application per model per
   frame, so a catch-up of 300 commits is one update (BB-A8).
 - Every list and timeline model carries DC's `ViewFreshness` (`live`,
-  `catchingUp`, `offline`, `neverLoaded`) and renders it (STARTUP-06).
+  `catchingUp`, `offline`, `neverLoaded`; `StreamFreshness` in code) and
+  renders it (STARTUP-06). The models read the app's one `FreshnessBoard`,
+  which `AppProcess` hands to the runtime as `RuntimeEnvironment.freshness`:
+  each owner's `AccountFreshness` reports the sync engine's freshness with the
+  process's path, the engine's server trouble and the coordinator's
+  connectivity of the homeserver (1.3.7) folded in (DC 6.3 "Who reports
+  freshness"), and the composition seeds each opened account from its store
+  before the first frame (`StoredStream`), so a loaded account reads
+  `catchingUp`, never stored data shown as live, until its owner has applied
+  a response (CR-W13-164). The board holds each account's `StreamStanding`
+  (CR-W13-169), whose freshness the lists and timelines read
+  (`freshness(of:)`), and which the footer and the list's server-trouble mark
+  read whole (`standing(of:)`): `answering(freshness)`; `serverTrouble(freshness)`,
+  the homeserver answering with errors, never offline, which W14.4's grey
+  triangle and the footer show beside the freshness (both carry
+  `ReachableFreshness`: `live`, `catchingUp` or `neverLoaded`, never
+  `offline`); `serverUnreachable`, no
+  answer while the network is up, `offline` with "Can't reach example.org ·
+  Fabric will keep trying" (DESIGN 3.20.2, surface map 21); and `noPath`,
+  `offline` with "Offline · Fabric will reconnect". The board reports facts at
+  once; a line that waits before it shows (the footer's offline line, 3 s
+  after the network goes, DESIGN 3.20.2) applies its own delay.
 
 #### 1.8.4 Room list
 
