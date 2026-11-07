@@ -70,7 +70,8 @@ struct CorpusRowRenders {
     /// these fail when the room is not shown). Every media read was answered 200, each medium the row's room shows was
     /// read by its own ID, and the row's own content is drawn: what only that row seeds, so a case passes only on its
     /// own row's data. Row 14's directory form is read from its picture: the room's name and its Ask to Join button are
-    /// words of the render, so a form drawn empty, stale or offering Join fails. Each render's audits are written to
+    /// words of the render (the button the second "Ask to join" beside the room's topic), so a form drawn empty, stale or
+    /// offering Join fails. Each render's audits are written to
     /// `findings/<surface>-<state>.json`.
     @Test(arguments: CorpusRowRenders.rows)
     func corpusRowRendersInBothAppearances(_ render: CorpusRowRender) async throws {
@@ -141,7 +142,8 @@ struct CorpusRowRenders {
                 let words = formWords.indices.contains(index) ? formWords[index] : []
                 let name = CorpusRoomText.name(of: render.room)
                 #expect(RenderedWords.contains(name, in: words), "\(output.sidecar.render): \(name) not read in \(words)")
-                #expect(RenderedWords.contains(RoomCopy.askToJoinButton, in: words), "\(output.sidecar.render): no Ask to Join in \(words)")
+                /* Knock Club's topic is "Ask to join" too, so the button is the phrase's second reading. */
+                #expect(RenderedWords.occurrences(of: RoomCopy.askToJoinButton, in: words) == 2, "\(output.sidecar.render): no Ask to Join button in \(words)")
             case .listRow:
                 #expect(picture.shareOfMostCommonColour < 0.95, "\(output.sidecar.render): \(picture)")
                 let name = CorpusRoomText.name(of: render.room)

@@ -39,6 +39,16 @@ enum RenderedWords {
         return !wanted.isEmpty && letters(of: lines.joined(separator: " ")).contains(wanted)
     }
 
+    /// How many times `phrase` is among `lines`, compared the same way: a phrase a form draws twice (a room's topic
+    /// and the button under it) is told apart from one it draws once.
+    static func occurrences(of phrase: String, in lines: [String]) -> Int {
+        let wanted = letters(of: phrase)
+        guard !wanted.isEmpty else {
+            return 0
+        }
+        return letters(of: lines.joined(separator: " ")).components(separatedBy: wanted).count - 1
+    }
+
     /// The letters and digits of `text`, lower-cased, everything else dropped.
     static func letters(of text: String) -> String {
         String(text.lowercased().unicodeScalars.filter { CharacterSet.alphanumerics.contains($0) }.map(Character.init))
