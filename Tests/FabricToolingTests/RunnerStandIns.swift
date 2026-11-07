@@ -7,7 +7,10 @@ import Foundation
 /// (followed by a tab and its arguments when it was given any), both record the temporary folders they were given in
 /// `environmentLog` (`<tool><TAB><TMPDIR><TAB><FABRIC_TEST_SCRATCH_ROOT><TAB><whether both folders existed><TAB>
 /// <whether descriptor 9 is the run lock>`),
-/// `scripts/bench.sh` records its arguments in `benchLog`, and the fetch and tuwunel stand-ins succeed. The Python
+/// `scripts/bench.sh` records its arguments in `benchLog`, and the fetch and tuwunel stand-ins succeed. Each `swift test`
+/// call records the report run's variables it was given in `reportEnvironmentLog`: one line of the `NAME=value` pairs of
+/// `FABRIC_REPORT`, `FABRIC_REPORT_DIR`, `FABRIC_OPT_IN_SUITE` and the host executable's variable that are set, sorted
+/// and tab-separated. The Python
 /// stand-in answers every module check (`-c`) at once and hands anything else to the system's Python, so the real
 /// `scripts/test-report.py` judges the run; the real test classes and budgets sit beside it, and `test-verdicts.txt` is
 /// `verdicts` (`listInVerdicts(_:)`), empty at first. `swift test` writes the event stream it is asked for: the file
@@ -44,6 +47,25 @@ import Foundation
 /// Support never touches the real one. The throwaway repository is a git repository of its own (the real `.gitignore`,
 /// everything else committed on `develop`), since the runner names the code under test by its tree hash and records
 /// the outcomes in the throwaway repository's `.tools/test-history/history.sqlite` (`history`).
+///
+/// The unit suite runs as one `swift test` call (`FABRIC_UNIT_BUNDLE_WIDTH` is 1), the shape every runner test but the
+/// unit bundle tests reads. Those set a width above 1 and `FAKE_SWIFT_BIN_PATH`, the folder `swift build --show-bin-path`
+/// prints (default `/nonexistent/bin`, which holds no bundle), with `*.xctest` folders in it and a Package.swift whose
+/// cached dump names the test targets (`UnitBundles`): the runner then launches each unit bundle through the stand-in `swiftpm-testing-helper` (`FABRIC_TESTING_HELPER`), which records one line per
+/// call in `helperLog` (`<bundle><TAB><arguments>`, one write each, as the bundles run at once), writes the event stream it is asked
+/// for (the file `FAKE_HELPER_EVENTS_<bundle>` names, otherwise a run without tests) and exits with
+/// `FAKE_HELPER_STATUS_<bundle>` (default 0). For a meeting of two bundles, the one whose `FAKE_HELPER_SIGNALS_<bundle>`
+/// names a FIFO writes a line into it and the one whose `FAKE_HELPER_AWAITS_<bundle>` names it reads that line, both
+/// before writing their streams: a FIFO's opening waits for the other end, so both return only when both run at once.
+/// A bundle whose `FAKE_HELPER_ENDS_BUNDLE_<bundle>` names the runner's path ends its bundle as a kill would, before it
+/// can give its place back: right after recording its call, the stand-in sends `SIGKILL` to every process between
+/// itself and the runner (the topmost of its ancestors whose command line holds that path), its watchdog and the
+/// bundle's shells, and exits; it exits 125 when it finds no such runner.
+/// A bundle whose `FAKE_HELPER_HANGS_<bundle>` names a FIFO is a test process that does not exit by itself, as
+/// `FAKE_SWIFT_HANGS` makes `swift test`: once it wrote its stream it records its pid in `hangLog`, appends the journal
+/// lines of `FAKE_HELPER_WAITS_<bundle>` to its `FABRIC_PENDING_WAITS`, opens the FIFO for reading, fires its parent
+/// watchdog with `SIGUSR1` and reads the FIFO. The test holds the FIFO's only write end and never writes it, so the
+/// read blocks until the watchdog stops the stand-in, or, when nothing stops it, until the test closes that end.
 ///
 /// With `FAKE_SWIFT_HANGS` set, `swift test` is a test process that never exits (run-17 package E-WATCHDOG): it records
 /// its pid in `hangLog`, copies the per-bundle streams of the folder `FAKE_SWIFT_HANG_STREAMS` into a
@@ -83,11 +105,16 @@ struct RunnerStandIns {
     let widthLog: URL
     /// One line per run of the stand-in benchmark gate, holding its arguments.
     let benchLog: URL
+    /// One line per call of the stand-in `swiftpm-testing-helper` (a unit bundle's test process).
+    let helperLog: URL
+    /// One line per `swift test` call, holding the report run's variables it was given.
+    let reportEnvironmentLog: URL
     /// One line per call of the stand-in driver assembly script.
     let bundleLog: URL
     /// One line per replacement driver the stand-in `swift test` started, holding its pid.
     let driverLog: URL
-    /// One line per hanging stand-in `swift test` (`FAKE_SWIFT_HANGS`), holding its pid.
+    /// One line per hanging stand-in `swift test` (`FAKE_SWIFT_HANGS`) or testing helper (`FAKE_HELPER_HANGS_<bundle>`),
+    /// holding its pid.
     let hangLog: URL
     /// One line per call of the stand-in `lsregister`, holding its arguments.
     let lsregisterLog: URL
@@ -188,6 +215,8 @@ struct RunnerStandIns {
         let eventFieldsLog = scratch.appending(path: "event-fields.log")
         let widthLog = scratch.appending(path: "width.log")
         let benchLog = scratch.appending(path: "bench.log")
+        let helperLog = scratch.appending(path: "helper.log")
+        let reportEnvironmentLog = scratch.appending(path: "report-environment.log")
         let bundleLog = scratch.appending(path: "bundle.log")
         let driverLog = scratch.appending(path: "driver.log")
         let hangLog = scratch.appending(path: "hang.log")
@@ -225,7 +254,7 @@ struct RunnerStandIns {
             #!/bin/bash
             echo "$*" >> "$SWIFT_LOG"
             \(recordEnvironment("swift"))
-            case "$*" in *--show-bin-path*) echo /nonexistent/bin ;; esac
+            case "$*" in *--show-bin-path*) echo "${FAKE_SWIFT_BIN_PATH:-/nonexistent/bin}" ;; esac
             if [[ "$1" == test && -n "${FAKE_SWIFT_RESTARTS_DRIVER-}" ]]; then
                 source "$FABRIC_DRIVER_TEST_OVERRIDES"
                 FAKE_DRIVER_EXIT_AFTER_RESTORES= driver_launch "/stand-in/Fabric Test Driver.app" "$FABRIC_TEST_DRIVER_CHANNEL"
@@ -268,6 +297,8 @@ struct RunnerStandIns {
                 exit 0
             fi
             if [[ "$1" == test ]]; then
+                { env | grep -E '^FABRIC_(REPORT|REPORT_DIR|OPT_IN_SUITE|HOST_BIN)=' | sort | paste -s -d '\\t' -; echo; } \\
+                    | head -n 1 >> "$REPORT_ENV_LOG"
                 echo "${SWT_EXPERIMENTAL_EVENT_STREAM_FIELDS_ENABLED-unset}" >> "$EVENT_FIELDS_LOG"
                 echo "${SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH-unset}" >> "$WIDTH_LOG"
                 events="${FAKE_SWIFT_EVENTS-}"
@@ -300,6 +331,52 @@ struct RunnerStandIns {
 
             """,
             to: bin.appending(path: "swift"))
+        try writeExecutable(
+            """
+            #!/bin/bash
+            bundle=""; stream=""; previous=""
+            for argument; do
+                [[ "$previous" == --test-bundle-path ]] && bundle="${argument##*/}"
+                [[ "$previous" == --event-stream-output-path ]] && stream="$argument"
+                previous="$argument"
+            done
+            perl -e 'open(my $log, ">>", shift) or exit 1; syswrite($log, join("\\t", @ARGV) . "\\n")' "$HELPER_LOG" "$bundle" "$*"
+            signals="FAKE_HELPER_SIGNALS_$bundle"; awaits="FAKE_HELPER_AWAITS_$bundle"
+            events="FAKE_HELPER_EVENTS_$bundle"; status="FAKE_HELPER_STATUS_$bundle"; ends="FAKE_HELPER_ENDS_BUNDLE_$bundle"
+            if [[ -n "${!ends-}" ]]; then
+                chain=(); pid="$PPID"
+                while [[ "$pid" -gt 1 ]]; do
+                    chain+=("$pid"); pid="$(ps -o ppid= -p "$pid" | tr -d ' ')"
+                done
+                runner=-1
+                for index in "${!chain[@]}"; do
+                    [[ "$(ps -ww -o command= -p "${chain[$index]}")" == *"${!ends}"* ]] && runner="$index"
+                done
+                [[ "$runner" -gt 0 ]] || exit 125
+                kill -KILL "${chain[@]:0:runner}"
+                exit 0
+            fi
+            [[ -n "${!signals-}" ]] && echo started > "${!signals}"
+            [[ -n "${!awaits-}" ]] && read -r _ < "${!awaits}"
+            if [[ -n "$stream" && -n "${!events-}" ]]; then
+                cp "${!events}" "$stream"
+            elif [[ -n "$stream" ]]; then
+                printf '%s\\n' '{"kind":"event","payload":{"instant":{"absolute":1},"kind":"runStarted","messages":[]},"version":"6.4.0"}' \\
+                    '{"kind":"event","payload":{"instant":{"absolute":2},"kind":"runEnded","messages":[]},"version":"6.4.0"}' > "$stream"
+            fi
+            hangs="FAKE_HELPER_HANGS_$bundle"; waits="FAKE_HELPER_WAITS_$bundle"
+            if [[ -n "${!hangs-}" ]]; then
+                echo "$$" >> "$HANG_LOG"
+                [[ -n "${!waits-}" ]] && cat "${!waits}" >> "$FABRIC_PENDING_WAITS"
+                exec 3< "${!hangs}"
+                kill -USR1 "$PPID"
+                read -r _ <&3
+                exit 0
+            fi
+            exit "${!status:-0}"
+
+            """,
+            to: bin.appending(path: "swiftpm-testing-helper"))
         try writeExecutable(Self.scriptedDriver, to: driverOverrides)
         try writeExecutable("#!/bin/sh\necho \"$1\" >> \"$SLEEP_LOG\"\n", to: bin.appending(path: "sleep"))
         try writeExecutable("#!/bin/sh\necho \"$*\" >> \"$LSOF_LOG\"\nexit 1\n", to: bin.appending(path: "lsof"))
@@ -348,6 +425,7 @@ struct RunnerStandIns {
             scratch: scratch, runner: scripts.appending(path: "test.sh"), swiftLog: swiftLog,
             lintLog: lintLog,
             environmentLog: environmentLog, eventFieldsLog: eventFieldsLog, widthLog: widthLog, benchLog: benchLog,
+            helperLog: helperLog, reportEnvironmentLog: reportEnvironmentLog,
             bundleLog: bundleLog, driverLog: driverLog, hangLog: hangLog,
             lsregisterLog: lsregisterLog, sleepLog: sleepLog, lsofLog: lsofLog, hdiutilLog: hdiutilLog, mounts: mounts,
             driverState: driverState, driverOverrides: driverOverrides,
@@ -358,6 +436,10 @@ struct RunnerStandIns {
                 "ENVIRONMENT_LOG": environmentLog.path(percentEncoded: false),
                 "EVENT_FIELDS_LOG": eventFieldsLog.path(percentEncoded: false), "BENCH_LOG": benchLog.path(),
                 "WIDTH_LOG": widthLog.path(percentEncoded: false),
+                "HELPER_LOG": helperLog.path(percentEncoded: false),
+                "REPORT_ENV_LOG": reportEnvironmentLog.path(percentEncoded: false),
+                "FABRIC_UNIT_BUNDLE_WIDTH": "1",
+                "FABRIC_TESTING_HELPER": bin.appending(path: "swiftpm-testing-helper").path(percentEncoded: false),
                 "BUNDLE_LOG": bundleLog.path(),
                 "DRIVER_LOG": driverLog.path(), "HANG_LOG": hangLog.path(percentEncoded: false), "LSREGISTER_LOG": lsregisterLog.path(percentEncoded: false),
                 "LAUNCH_SERVICES_DATABASE": launchServicesDatabase.path(percentEncoded: false),

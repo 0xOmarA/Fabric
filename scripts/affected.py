@@ -51,11 +51,16 @@ files changed, and one run of the self-tests of a changed test-support module, n
 - A changed file of a test-support module (Sources/FabricTest*, Sources/Fabric*Testing, and every module
   scripts/support-self-tests.txt names) adds the self-tests that file declares for it to the repetition pass only; such
   a module without a line there is refused, so a new support module declares its self-tests (or `none`).
-- Budget and LongTests suites are refused (L20, rule 7); opt-in tests (FabricPlatformChecks; Keychain and Gui names in
+- Budget and LongTests suites are refused (L20, rule 7): a suite or its file named for a budget, never a test whose
+  function name holds the word, which its suite runs like any other (no suite selects or skips by it); opt-in tests (FabricPlatformChecks; Keychain and Gui names in
   a unit target) are listed as not run. CallsTests suites run in `calls`, WireBytes tests in `locale`.
 Per suite, `repeat` is the pattern of the repetition pass and `judged` that of the contention and serial passes (null
 when the suite holds self-tests only). --json-output also writes the JSON plan to a file while --format shell prints
 the `admit-*` lines scripts/test.sh reads.
+
+--test-targets prints only the package's test targets, one name per line, from the same (cached) dump: the unit
+bundles `scripts/test.sh unit` may launch, so a bundle left in the build folder by a removed or renamed target, or by a
+build of another branch, never runs against this tree.
 """
 
 import argparse
@@ -901,8 +906,8 @@ class Admission:
 def admission_suites(target, selector, tests, file_stem):
     """The suites of scripts/test.sh that run one selector of `target`, or a reason it is refused or not run."""
     names = [selector, file_stem] + list(tests)
-    if any('Budget' in name for name in names):
-        return None, 'refused', 'a Budget suite or test is wall-clock (lint L20); `unit` and the target suites skip it'
+    if any('Budget' in name for name in (selector, file_stem)):
+        return None, 'refused', 'a suite named for a wall-clock budget (lint L20, docs/TESTING.md rule 7)'
     if selector.endswith('LongTests'):
         return None, 'refused', 'the long suite no longer exists (docs/TESTING.md rule 7)'
     if any(name.endswith('ReportTests') for name in (selector, file_stem)):
@@ -1063,6 +1068,17 @@ def print_admission(repo, args, base_commit, paths, graph):
     return 0
 
 
+def print_test_targets(repo, args):
+    """--test-targets: the package's test targets, one per line by name; 2 when the manifest cannot be evaluated."""
+    try:
+        graph = Graph(load_graph(repo, args.graph, args.cache or os.path.join(repo, '.build', 'affected')))
+    except (AffectedError, OSError, ValueError) as error:
+        sys.stderr.write('affected.py: %s\n' % error)
+        return 2
+    sys.stdout.write(''.join(name + '\n' for name in graph.tests()))
+    return 0
+
+
 def main(argv):
     """Parses the arguments, maps the paths and prints the result; 2 when the inputs cannot be read."""
     parser = argparse.ArgumentParser(description=__doc__.split('\n')[0])
@@ -1080,8 +1096,12 @@ def main(argv):
                         help='print the admission plan of the change instead (scripts/test.sh admit)')
     parser.add_argument('--self-tests', help='test-support self-tests (default: <repo>/scripts/support-self-tests.txt)')
     parser.add_argument('--json-output', help='with --admit, also write the JSON plan to this file')
+    parser.add_argument('--test-targets', action='store_true',
+                        help='print the package\'s test targets, one per line, and nothing else (scripts/test.sh unit)')
     args = parser.parse_args(argv)
     repo = os.path.abspath(args.repo)
+    if args.test_targets:
+        return print_test_targets(repo, args)
     try:
         if args.paths is not None:
             base_commit, paths = None, sorted(set(args.paths))
