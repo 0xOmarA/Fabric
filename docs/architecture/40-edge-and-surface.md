@@ -3526,7 +3526,12 @@ shown, is logged and counted in `ActivationStatistics.refusedURLs`.
   `catchingUp`, never stored data shown as live, until its owner has applied
   a response (CR-W13-164). The board reports facts at once; a line that waits
   before it shows (the footer's offline line, 3 s after the network goes,
-  DESIGN 3.20.2) applies its own delay.
+  DESIGN 3.20.2) applies its own delay. The board's `offline` covers both of
+  DC's causes, no satisfied path and an unreachable server, and does not say
+  which: the footer's line for a server that does not answer while the
+  network is up ("Can't reach example.org · Fabric will keep trying", DESIGN
+  3.20.2, surface map 21) needs a second signal, such as the process's path
+  or the coordinator's per-homeserver connectivity (1.3.7), beside the board.
 
 #### 1.8.4 Room list
 
