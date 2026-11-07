@@ -8,7 +8,7 @@ import Testing
 /// client, a well-formed handle nothing names is `operation_not_found`, as another client's would be, while text that
 /// is no handle is refused by the input schema as `invalid_argument`, so a guessed or mistyped handle reveals nothing.
 /// A real operation is followed to `succeeded` with the event the server holds, another client's handle reads as
-/// unknown, and the outcome is rebuilt from committed data after the agent was killed. Until W12.8's `send_message`,
+/// unknown, and the outcome is rebuilt from committed data after the agent restarted. Until W12.8's `send_message`,
 /// the operation is an allowed `fixture_step`, whose command is a queued message send.
 @Suite(.scratchDirectory, .serialized)
 struct GetOperationToolTests {
@@ -79,8 +79,9 @@ extension GetOperationToolTests {
         }
     }
 
-    /// After the send succeeded the agent is killed; a second connection to the restarted agent reads the same event,
-    /// rebuilt from committed data by the tool's `outcome(of:)` rather than remembered by the call.
+    /// After the send succeeded the agent process is replaced by a new one; a second connection to it reads the same
+    /// event, the one the server holds, rebuilt from committed data by the tool's `outcome(of:)` rather than remembered
+    /// by the call.
     @Test func getOperationRebuildsTheEventIdAfterAnAgentRestart() async throws {
         try await MCPScenario.with(catalog: .withFixtures) { kit in
             // Arrange
@@ -92,9 +93,10 @@ extension GetOperationToolTests {
             await client.stop()
 
             // Act
-            try await kit.killAndRestartAgent()
+            try await kit.restartAgentAlone()
             let again = try await kit.connect(as: "claude-test")
             let rebuilt = try await run.read(through: again).member("structured")
+            let sent = try await FixtureStepRun.messages(kit)
             try await again.disconnect()
             await again.stop()
 
@@ -102,6 +104,7 @@ extension GetOperationToolTests {
             #expect(try rebuilt.decode(String.self, at: "state") == "succeeded")
             #expect(
                 try rebuilt.member("outcome").decode(String.self, at: "event_id") == first.member("outcome").decode(String.self, at: "event_id"))
+            #expect(try [rebuilt.member("outcome").decode(String.self, at: "event_id")] == sent)
         }
     }
 }

@@ -128,10 +128,18 @@ final class MCPScenario: Sendable {
         serving.withLock { $0.host }
     }
 
-    /// Kills the agent host as a crash would (`SIGKILL`, nothing flushed) and launches another on the same root, which
-    /// serves on a new port; settles once it listens. Clients connected before are cut off; connect again.
-    func killAndRestartAgent() async throws {
-        try await agent.kill()
+    /// Quits the app host (when it runs) and then the agent host, and launches another agent host on the same root,
+    /// which serves on a new port, owns alice's account and remembers nothing the first held in memory; settles once it
+    /// listens. Clients connected before are cut off; connect again. The app quits first because an agent host that
+    /// only observes an account another process owns does not exit on `quit` (reported by W12.7f); a quit, not a kill,
+    /// since crash safety is checked by in-process fault injection (docs/TESTING.md rule 5).
+    func restartAgentAlone() async throws {
+        if let running = app.withLock({ $0 }) {
+            try await running.quit()
+            app.withLock { $0 = nil }
+            try await rig.settle()
+        }
+        try await agent.quit()
         let restarted = try await rig.launch(.agent, arguments: catalog.arguments)
         let port = try await AccessServerStart.of(restarted).port
         serving.withLock { $0 = AgentServing(host: restarted, port: port) }
