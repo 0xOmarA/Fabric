@@ -47,6 +47,7 @@ struct ServerModelRoomActionTests {
         // Act
         _ = await world.alice.call(.put, "rooms/\(world.roomPath)/typing/\(ServerModelForkTests.segment(alice))", body: ["typing": true, "timeout": 30000])
         let disposition = world.server.exchanges(matching: .sync).last?.disposition
+        world.server.shutDown()
         let answer = await poll.value
 
         // Assert
@@ -159,6 +160,7 @@ struct ServerModelRoomActionTests {
         // Act
         let tagged = await world.bob.call(
             .put, "user/\(ServerModelForkTests.segment(world.bobAccount.userId.rawValue))/rooms/\(world.roomPath)/tags/m.favourite", body: ["order": half])
+        world.server.shutDown()
         let answer = await poll.value
 
         // Assert

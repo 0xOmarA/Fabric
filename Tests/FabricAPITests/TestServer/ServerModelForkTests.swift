@@ -195,7 +195,11 @@ struct ServerModelForkTests {
         let fork = server.fork(time: forkTime)
 
         // Act
-        let forkVersions = await fork.exchange(ServerRequest(.get, "/_matrix/client/versions", query: [], body: .empty, caller: .anonymous))
+        let forkAsk = forkTime.activity.root("forkVersions") {
+            await fork.exchange(ServerRequest(.get, "/_matrix/client/versions", query: [], body: .empty, caller: .anonymous))
+        }
+        _ = await fork.awaitRequest(versions)
+        let forkVersions = fork.exchanges(matching: versions).first?.disposition
         let forkLog = fork.exchanges.map(\.request.path)
         let forkParked = fork.parked.count
         let parentParked = server.parked.count
@@ -213,11 +217,12 @@ struct ServerModelForkTests {
         server.shutDown()
         fork.shutDown()
         _ = await parked.value
+        _ = await forkAsk.value
         _ = await parentAsk.value
         _ = await forkPoll.value
 
         // Assert
-        #expect(Self.status(forkVersions) == 200)
+        #expect(forkVersions == .answered(status: 200, by: .standing))
         #expect(parentVersions == .answered(status: 200, by: .standing))
         #expect(fork.now == server.now)
         #expect(fork.epoch == server.epoch.advanced(by: .seconds(90)))
@@ -247,9 +252,9 @@ struct ServerModelForkTests {
         // Act
         _ = await fork.client(try #require(world.alice.account)).call(.put, "rooms/\(world.roomPath)/send/m.room.message/f1", body: ["body": "fork"])
         let parentAtSend = world.server.exchanges(matching: .sync).last?.disposition
-        let forkAnswer = await forkPoll.value
         world.server.shutDown()
         fork.server.shutDown()
+        let forkAnswer = await forkPoll.value
         let parentAnswer = await parentPoll.value
 
         // Assert
@@ -281,14 +286,6 @@ struct ServerModelForkTests {
     /// `text` as one path segment.
     static func segment(_ text: String) -> String {
         text.addingPercentEncoding(withAllowedCharacters: .alphanumerics.union(CharacterSet(charactersIn: "-._~"))) ?? text
-    }
-
-    /// The status of an answered reply, 0 for any other.
-    static func status(_ reply: ServerReply) -> Int {
-        guard case .answered(let answer) = reply else {
-            return 0
-        }
-        return answer.status
     }
 }
 

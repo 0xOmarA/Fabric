@@ -5311,7 +5311,27 @@ token with an `end` on every page that holds an event, the one that reaches
 the room's creation included, read receipts of every type answered whoever
 sends them and whatever event they name and given to every member's next
 `/sync` as the room's `m.receipt` (a private one to its own user only), and an
-inline filter's `room.rooms` limiting a `/sync`'s rooms, CR-W13-131). Three differences from tuwunel are deliberate and no
+inline filter's `room.rooms` limiting a `/sync`'s rooms, CR-W13-131; typing
+with its 15 to 45 s clamp, given as the room's `m.typing` to every member's
+next `/sync` and dropped once the server's wall clock passes its deadline when
+a `/sync` reads the room; redactions by tuwunel's `user_can_redact` (the
+`redact` level for another's event, the `m.room.redaction` level for one's
+own, never `m.room.create` or `m.room.server_acl`), applying the room
+version's redaction algorithm with `unsigned.redacted_because`, with
+`redacts` at the top level and in the content, and, as tuwunel, no
+transaction idempotency and no `transaction_id`; room tags as the room's
+`m.tag` account data on the caller's own account whatever user the path
+names; knocks on a room of version 7 or later with the `knock` join rule
+(`knock_restricted` from 10), listed once under `rooms.knock` with the
+stripped state from before the knock, a repeat answered without an event, a
+room or alias the server does not hold 404; room upgrades by a user reaching
+the tombstone's level, tombstoning the old room, raising its `events_default`
+and `invite` to 50 and making a successor whose create names its predecessor
+(the latest event too before version 12), with the old room's transferable
+state, space links and the creator's power moved as tuwunel moves them; and
+`createRoom`'s `room_version` among tuwunel's served versions 3 to 12, room
+IDs naming the server and power levels listing the creator before version 12,
+CR-W13-167). Three differences from tuwunel are deliberate and no
 fact compares them: a device's creation is no device-list change in the
 model; its room-mate test for `device_lists.changed` uses the rooms the users
 share at the `/sync`, not those the uploader was in at the upload; and a left
@@ -5330,7 +5350,14 @@ session per room (rotated on demand) over Olm with every joined device whose
 keys are self-signed, decrypts with exact counts and runs through the model
 or, in that interop suite, through tuwunel; a fork of it (`fork(over:)`, its
 state copied, its counts at zero) talks to another connection, so a crash
-matrix judges every case with the peer its seed made (CR-W13-80).
+matrix judges every case with the peer its seed made (CR-W13-80). Worlds fork
+the same way (CR-W13-167): `MemoryHomeserver.fork(time:)` copies a server's
+scripts and rules onto a new clock whose wall clock continues from the
+parent's, without its log, parked requests or routes (a route's closure holds
+its owner's state), and `ServerModel.fork(onto:)` copies the model's whole
+state and rules (every value, so nothing written to one shows in the other)
+and adds its routes to that server, so a suite builds one world per process,
+DESIGN.md 5.2's `DesignCorpusTemplate`, and each test forks it.
 
 The app role's scene (`AppScene`, FabricAppRoleTests' support, CR-W13-91)
 composes the production app in process over a scratch root cloned from a
