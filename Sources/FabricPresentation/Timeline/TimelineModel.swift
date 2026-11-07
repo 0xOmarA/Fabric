@@ -56,6 +56,10 @@ package final class TimelineModel: Observable {
     private let events: any EventFetching
     /// Where echoes are read.
     private let echoSource: any EchoSource
+    /// Where the live byte counts of the echoes' uploads are read: the process's transfer board.
+    private let uploadSource: any UploadProgressSource
+    /// The census the model's tasks count in, which each uploading echo's followers count in too.
+    private let census: ResourceCensus
     /// The freshness reports.
     private let board: FreshnessBoard
     /// The warm windows of recently shown rooms.
@@ -70,6 +74,10 @@ package final class TimelineModel: Observable {
     private var storedContent = TimelineContent.loading
     /// The echo rows.
     private var storedEchoes: [TimelineItem] = []
+    /// The echoes as the last echo read gave them, each with the phase its row records.
+    private var recordedEchoes: [OutgoingEchoItem] = []
+    /// The echoes uploading now, by transaction: the live counts of each one's files and the followers that keep them.
+    private var uploads: [TransactionId: UploadFollow] = [:]
     /// The backward history request.
     private var storedBackward = PaginationActivity.idle
     /// The freshness shown with the timeline.
@@ -99,6 +107,7 @@ package final class TimelineModel: Observable {
     /// The timeline of `room` in `context`'s account, starting at `anchor`.
     package init(context: TimelineContext, room: RoomId, thread: ThreadSelection, anchor: TimelineAnchor = .liveEnd) {
         tasks = ModelTasks(census: context.feed.census)
+        census = context.feed.census
         account = context.account
         self.room = room
         self.thread = thread
@@ -108,6 +117,7 @@ package final class TimelineModel: Observable {
         pagination = context.pagination
         events = context.events
         echoSource = context.echoes
+        uploadSource = context.uploads
         board = context.freshness
         warm = context.warm
         storedFreshness = context.freshness.freshness(of: context.account)
@@ -634,7 +644,64 @@ package final class TimelineModel: Observable {
             return
         }
         shownEchoRead = number
-        let rows = items.filter(isInThisTimeline).compactMap(Self.echo)
+        recordedEchoes = items.filter(isInThisTimeline).compactMap(Self.echo)
+        followUploads()
+        showEchoes()
+    }
+
+    /// Follows the transfer board for each echo uploading now and lets go of the others (ES 1.3.8, DESIGN 3.12.1): an
+    /// echo's two files are followed from the first read that finds it `uploading` until a read finds it in another phase
+    /// or gone, and each read rebases its counts on the figure its row records now.
+    private func followUploads() {
+        var uploading: [TransactionId: UploadBytes] = [:]
+        for echo in recordedEchoes {
+            if case .uploading(let done, let total) = echo.phase {
+                uploading[echo.transaction] = UploadBytes(done: done, total: total)
+            }
+        }
+        uploads = uploads.filter { uploading[$0.key] != nil }
+        for (transaction, recorded) in uploading {
+            if var follow = uploads[transaction] {
+                follow.counts.rebase(on: recorded)
+                uploads[transaction] = follow
+            } else {
+                uploads[transaction] = startFollowing(transaction, recorded: recorded)
+            }
+        }
+    }
+
+    /// Starts following both files of `transaction`'s upload on the board (the thumbnail's transfer never reports for an
+    /// item without one), under a task root of their own that the follow's removal cancels.
+    private func startFollowing(_ transaction: TransactionId, recorded: UploadBytes) -> UploadFollow {
+        let followers = ModelTasks(census: census)
+        let source = uploadSource
+        for part in [TransferPart.thumbnail, .original] {
+            let transfer = TransferID.outgoing(transaction, part: part)
+            followers.spawn { [weak self] in
+                await source.forwardSentBytes(of: transfer) { sent in
+                    self?.uploaded(sent, of: part, for: transaction)
+                }
+            }
+        }
+        return UploadFollow(counts: LiveUploadCounts(recorded: recorded), followers: followers)
+    }
+
+    /// Takes the board's newest count of one file of an uploading echo and shows the echo's new figure.
+    private func uploaded(_ sent: Int64, of part: TransferPart, for transaction: TransactionId) {
+        guard var follow = uploads[transaction] else {
+            return
+        }
+        follow.counts.record(sent, of: part)
+        uploads[transaction] = follow
+        showEchoes()
+    }
+
+    /// Shows the recorded echoes, each uploading one with its live figure, when the rows changed.
+    private func showEchoes() {
+        let rows = recordedEchoes.map { echo -> TimelineItem in
+            let shown = uploads[echo.transaction].map { echo.showing($0.counts.shown) } ?? echo
+            return TimelineItem(id: .item(.outgoing(echo.transaction)), content: .outgoing(shown))
+        }
         guard rows != storedEchoes else {
             return
         }
@@ -652,14 +719,13 @@ package final class TimelineModel: Observable {
         }
     }
 
-    /// The echo row of an outgoing item that shows as a row: messages, media, stickers and polls; reactions, edits
-    /// and redactions show on the rows they change instead, and verification events through their flow (EI 1.24).
-    private static func echo(_ item: OutgoingItem) -> TimelineItem? {
+    /// The echo of an outgoing item that shows as a row: messages, media, stickers and polls; reactions, edits and
+    /// redactions show on the rows they change instead, and verification events through their flow (EI 1.24).
+    private static func echo(_ item: OutgoingItem) -> OutgoingEchoItem? {
         switch item.kind {
         case .message, .media, .sticker, .poll, .location:
             let body: UserText? = if case .string(let text)? = item.content["body"] { UserText(text) } else { nil }
-            let echo = OutgoingEchoItem(transaction: item.transaction, kind: item.kind, body: body, phase: item.phase, queue: item.queue)
-            return TimelineItem(id: .item(.outgoing(item.transaction)), content: .outgoing(echo))
+            return OutgoingEchoItem(transaction: item.transaction, kind: item.kind, body: body, phase: item.phase, queue: item.queue)
         case .reaction, .edit, .redaction, .stateChange, .callSignal, .verification:
             return nil
         }
@@ -777,6 +843,15 @@ private struct DateJumpRequest: Sendable {
     let direction: PaginationDirection
 }
 
+/// One uploading echo's live counts and the task root of the followers that keep them: dropping it from the model
+/// cancels them, so no follower outlives its echo's `uploading` phase.
+private struct UploadFollow {
+    /// The counts of the echo's files over its recorded figure.
+    var counts: LiveUploadCounts
+    /// The followers of its two files on the board.
+    let followers: ModelTasks
+}
+
 /// Whether a thread view asked DC to seed and fill its thread's order (DC 8.5 "First open").
 private enum ThreadStartRequest {
     /// Not asked.
@@ -815,14 +890,18 @@ package struct TimelineContext {
     package let formatter: TimeFormatter
     /// What the account may do (ES 1.4.7): the rows offer only the actions it allows.
     package let capabilities: LiveCapabilities
+    /// Where the echoes' uploads count their bytes: the process's transfer board in the app's composition.
+    package let uploads: any UploadProgressSource
 
-    /// A context from its parts; a full account's unless `capabilities` says otherwise.
+    /// A context from its parts; a full account's unless `capabilities` says otherwise, and with no live upload counts
+    /// (the echoes show the figures their rows record) unless `uploads` gives the process's board.
     package init(
         account: AccountKey, ownUser: UserId, ownDevice: DeviceId, reader: any SnapshotReading, feed: ChangeFeed, scheduler: any FrameScheduling,
         pagination: any PaginationRequesting, events: any EventFetching, echoes: any EchoSource, freshness: FreshnessBoard, warm: WarmTimelines,
-        formatter: TimeFormatter, capabilities: LiveCapabilities = LiveCapabilities(.member)
+        formatter: TimeFormatter, capabilities: LiveCapabilities = LiveCapabilities(.member), uploads: any UploadProgressSource = NoUploadProgress()
     ) {
         self.capabilities = capabilities
+        self.uploads = uploads
         self.account = account
         self.ownUser = ownUser
         self.ownDevice = ownDevice

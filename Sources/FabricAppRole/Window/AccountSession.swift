@@ -589,12 +589,13 @@ package struct SessionServices {
         self.inform = inform
     }
 
-    /// The timeline context of `surface`'s account, whose rows offer what `capabilities` allow.
+    /// The timeline context of `surface`'s account, whose rows offer what `capabilities` allow and whose echoes follow
+    /// their uploads on the process's transfer board.
     func context(for surface: AccountSurface, capabilities: LiveCapabilities) -> TimelineContext {
         TimelineContext(
             account: surface.key, ownUser: surface.account.userId, ownDevice: surface.account.deviceId, reader: surface.readers, feed: surface.feed, scheduler: scheduler,
             pagination: surface.pagination, events: surface.events, echoes: surface.echoes, freshness: freshness, warm: warm,
-            formatter: TimeFormatter(calendar: .autoupdatingCurrent, locale: locale), capabilities: capabilities)
+            formatter: TimeFormatter(calendar: .autoupdatingCurrent, locale: locale), capabilities: capabilities, uploads: surface.uploads)
     }
 }
 
