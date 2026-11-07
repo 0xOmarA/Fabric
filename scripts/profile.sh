@@ -7,7 +7,8 @@
 #       The default run: Leaks traces (the Leaks template records the Allocations instrument too) of
 #         1. the ledger and reconciler benches: the Budget suites whose names contain Ledger or Reconciler
 #            (none today: their budgets are counted work in `unit` and `integration`), in a release build with
-#            testing enabled, as `scripts/test.sh bench` builds them; the trace attaches to the test process;
+#            testing enabled, as `scripts/test.sh report` builds the report suites; the trace attaches to the test
+#            process;
 #         2. PN-S28b's idle soak `bundledAgentIdleFootprintOverTwoHoursReport`: the bundled agent role started by launchd
 #            in the gui report suite (`FABRIC_REPORT=1 scripts/test.sh gui --opt-in`, the owner at the Mac); the trace
 #            attaches to the agent process.
@@ -16,8 +17,9 @@
 #   scripts/profile.sh <scenario> [--template NAME] [--dry-run] [--scratch-path DIR]
 #       One FabricBench scenario (`FabricBench list` names them) launched under `xctrace record` with the template
 #       (default "Time Profiler"; "Allocations", "Leaks", "os_signpost" and every other Instruments template work),
-#       with its JSON report and the trace's os_signpost intervals exported beside the trace, so a regression
-#       `scripts/bench.sh --compare` finds comes with a trace that shows where the time went.
+#       with its JSON report and the trace's os_signpost intervals exported beside the trace, so a figure the
+#       report-only `scripts/bench.sh --report` (run by `scripts/test.sh report`) marks as a WORK ITEM can be traced
+#       to where the time went (ES 1.10.1).
 #
 #   --template NAME      the Instruments template of a scenario trace
 #   --dry-run            print every command and change nothing (no build, no xctrace)
