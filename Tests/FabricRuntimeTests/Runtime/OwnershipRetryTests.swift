@@ -116,6 +116,36 @@ struct OwnershipRetryTests {
         #expect(owned.isOwning, "after the second backoff: \(owned)")
     }
 
+    /// The agent's store stays busy: every binding read fails, so the custody check is run again on the growing backoff
+    /// (2 s, 4 s, 8 s, ...) and the account is never owned. The retries do not push the agent's `ownershipUnavailable`
+    /// back (PN 1.10.2): it is shown at exactly two minutes of awake time after the first failed attempt, and not 1 ms
+    /// before.
+    @Test
+    func anAgentWhoseStoreStaysBusyReportsOwnershipUnavailableAtTwoMinutesDespiteTheRetries() async throws {
+        // Arrange
+        let bindings = BindingFaults()
+        for ordinal in 1...20 {
+            bindings.failRead(ordinal, with: .busy)
+        }
+        let rig = try await RetryRig.start(role: .agent, bindings: bindings)
+        await rig.rest()
+
+        // Act
+        await rig.time.advance(by: OwnershipCoordinator.ownershipUnavailableAfter - .milliseconds(1))
+        await rig.rest()
+        let shownJustBefore = await rig.unit.environment.board.report(of: .ownership, account: rig.account)
+        await rig.time.advance(by: .milliseconds(1))
+        await rig.rest()
+        let shownAtTwoMinutes = await rig.unit.environment.board.report(of: .ownership, account: rig.account)
+        let state = await rig.state()
+        await rig.quit()
+
+        // Assert
+        #expect(shownJustBefore == .clear)
+        #expect(shownAtTwoMinutes == .problem(.ownershipUnavailable))
+        #expect(state == .observing(.blocked(.custody)))
+    }
+
     /// The custody check finds the store's binding unreadable because the store is corrupt: a damaged file is no
     /// transient failure (backbone 5.2: `corrupt` on a `salvageReadOnly` store is `storageFatal`), so the account waits
     /// on custody and the binding is not read again for the whole time before the first safety pass.
