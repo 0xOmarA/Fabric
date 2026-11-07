@@ -46,6 +46,11 @@ enum RenderedTranscript {
         sidecar.views.flatMap { view in view.textRuns.map(\.text) + [view.accessibility?.label].compactMap(\.self) }
     }
 
+    /// The list pane's shown rows' labels from the top down.
+    static func listRowsInOrder(in sidecar: RenderSidecar) -> [String] {
+        sidecar.views.filter { $0.className == listRowClass && $0.visibility == .shown }.sorted { $0.frame.y < $1.frame.y }.map { $0.accessibility?.label ?? "" }
+    }
+
     /// The accessibility labels of the list pane's shown rows, one per conversation the list shows.
     static func listRows(in sidecar: RenderSidecar) -> [String] {
         sidecar.views.filter { $0.className == listRowClass && $0.visibility == .shown }.map { $0.accessibility?.label ?? "" }
@@ -71,6 +76,9 @@ enum CorpusRoomText {
         case .oldOffice: "Old Office"
         case .knockClub: "Knock Club"
         case .openLounge: "Open Lounge"
+        case .favourite(let index): DesignCorpus.favouriteNames[index] ?? DesignCorpus.groupName
+        case .releasePlanning: "Release Planning"
+        case .project(let index): DesignCorpus.projectNames[index]
         default: "\(room)"
         }
     }
@@ -84,7 +92,7 @@ enum CorpusRoomText {
         case .designReview: CorpusText.designReview.map(\.text)
         case .glassExperiments: CorpusText.glassExperiments.map(\.text)
         case .community: ["Fabric 1.4 is out.", "Nightly build 2026-10-27 is ready.", "Release notes are on the wiki.", "Hi all, first time here"]
-        case .researchRoom, .oldOffice: []
+        case .researchRoom, .oldOffice, .favourite, .releasePlanning, .project: []
         case .oldProject: ["Moving to the new room."]
         case .announcements: ["The office is closed on Friday."]
         case .openLounge: ["Welcome! Guests can read and chat here."]

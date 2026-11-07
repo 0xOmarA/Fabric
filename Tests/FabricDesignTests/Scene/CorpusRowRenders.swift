@@ -35,6 +35,7 @@ struct CorpusRowRenders {
         CorpusRowRender(.community, room: .community, surface: "s8", state: "row-7-community"),
         CorpusRowRender(.spaces, room: .researchRoom(0), surface: "s4", state: "row-8-spaces"),
         CorpusRowRender(.invites, room: .bookClub, surface: "s5", state: "row-9-invites"),
+        CorpusRowRender(.tags, room: .favourite(0), surface: "s4", state: "row-10-tags", own: .listSections),
         CorpusRowRender(.accountData, room: .designReview, surface: "s8", state: "row-11-account-data", media: [.sentSticker]),
         CorpusRowRender(.upgrade, room: .oldProject, surface: "s8", state: "row-12-upgrade"),
         CorpusRowRender(.announcements, room: .announcements, surface: "s8", state: "row-13-announcements"),
@@ -204,6 +205,10 @@ enum RowContent: Sendable {
     /// Row 4's file rows, Chloé's PDF under its name and Bob's audio note, in the rows' labels: files load on the
     /// user's action (ES 1.8.5), so their rows, not reads, show them.
     case fileRows
+    /// Row 10's list pane: the six favourites first, in `m.favourite` order, the group conversation under its members'
+    /// names among them; the user tag's two rooms and Fabric Community after them; Release Planning last, in Low
+    /// Priority. Today's list draws no section headers (C33 is W14.4's), so the order is what the tags show.
+    case listSections
 
     /// The questions of row 5's polls.
     static let pollQuestions = ["Which toolbar layout do we ship?", "Lunch after the review?", "Ship the sidebar this week?"]
@@ -235,6 +240,23 @@ enum RowContent: Sendable {
             }
             if !labels.contains(where: { $0.contains(replies) }) {
                 problems.append("no row carries \(replies)")
+            }
+            return problems
+        case .listSections:
+            let rows = RenderedTranscript.listRowsInOrder(in: sidecar)
+            let favourites = DesignCorpus.favouriteNames.map { $0 ?? DesignCorpus.groupName }
+            let others = DesignCorpus.projectNames + ["Fabric Community", "Release Planning"]
+            var problems: [String] = []
+            let positions = (favourites + others).map { name in rows.firstIndex { $0.contains(name) } }
+            if positions.contains(nil) {
+                problems.append("a row is missing from \(rows)")
+            }
+            let found = positions.compactMap(\.self)
+            if Array(found.prefix(favourites.count)) != Array(0..<favourites.count) {
+                problems.append("the favourites are not first in m.favourite order: \(rows)")
+            }
+            if rows.last?.contains("Release Planning") != true {
+                problems.append("Release Planning is not last, in Low Priority: \(rows)")
             }
             return problems
         case .fileRows:

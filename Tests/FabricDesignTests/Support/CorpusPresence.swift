@@ -5,9 +5,11 @@ import FabricE2EE
 import FabricJSON
 import FabricNotify
 import FabricStore
+import FabricProtocol
 import FabricSync
 import FabricTestHarness
 import FabricTestServer
+import FabricUI
 import Foundation
 
 /// Checks a corpus manifest against Fabric's store after sync (DESIGN.md 5.2: `designCorpusSeedsEveryListedState`
@@ -17,12 +19,21 @@ import Foundation
 @MainActor
 enum CorpusPresence {
     /// The expectations of each row that Fabric's store does not meet, empty when every row is present.
-    static func unmet(_ manifest: CorpusManifest, in session: AccountSession, worlds: DesignWorlds) async throws -> [CorpusRow: [CorpusExpectation]] {
+    static func unmet(_ manifest: CorpusManifest, in session: AccountSession, scene: DesignScene) async throws -> [CorpusRow: [CorpusExpectation]] {
+        let worlds = scene.worlds
         let surface = session.surface
         let user = surface.account.userId
         var unmet: [CorpusRow: [CorpusExpectation]] = [:]
         for row in manifest.rows {
             for expectation in manifest.expectations[row] ?? [] {
+                if case .draft(let room) = expectation {
+                    let key = DraftKey(account: surface.key, room: room, thread: .main)
+                    if let drafts = scene.drafts, case .saved = try await drafts.draft(for: key) {
+                        continue
+                    }
+                    unmet[row, default: []].append(expectation)
+                    continue
+                }
                 if case .listedInDirectory(let room) = expectation {
                     /* The directory is browsed, never synced (DESIGN.md 5.2): the world must list it for the render to read. */
                     if !worlds.org.routes.isListed(room) {
@@ -136,6 +147,13 @@ enum CorpusPresence {
             }
         case .alertsHidden(let room):
             return try NotificationRulesReading.room(room, of: account, in: snapshot).alertsHidden
+        case .tagged(let room, let tag, let order):
+            guard case .summarised(let summary) = try RoomSummaryRead.summary(of: room, in: snapshot) else {
+                return false
+            }
+            return summary.tags.entries.contains { $0.name.wireValue == tag && $0.order == order }
+        case .draft:
+            return false
         }
     }
 

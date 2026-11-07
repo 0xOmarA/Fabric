@@ -229,6 +229,12 @@ package enum CorpusRoom: Hashable, Sendable {
     case leftRoom
     /// Row 24's room that lets guests join.
     case openLounge
+    /// Row 10: favourite `index` (0 to 5) in `m.favourite` order; the fourth is a group conversation.
+    case favourite(Int)
+    /// Row 10: "Release Planning", in Low Priority.
+    case releasePlanning
+    /// Row 10: room `index` (0 or 1) of the user tag `u.Projects`.
+    case project(Int)
 }
 
 /// What Fabric's store must hold after sync for a row to count as seeded (DESIGN.md 5.2:
@@ -282,6 +288,11 @@ package enum CorpusExpectation: Sendable, Equatable {
     case packEnabled(RoomId, stateKey: String)
     /// Fabric's account hid the room's alerts (row 7).
     case alertsHidden(RoomId)
+    /// The room's summary lists `tag`, with `order` (its number's text) or none (rows 10 and 19).
+    case tagged(RoomId, tag: String, order: String?)
+    /// The composer's draft store holds a draft of the room's main timeline (row 10); read from the UI store, not the
+    /// account's.
+    case draft(RoomId)
 }
 
 /// What a corpus build seeded: the people, the rooms, and per row what Fabric's store must hold.

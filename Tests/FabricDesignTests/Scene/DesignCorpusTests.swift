@@ -12,7 +12,7 @@ struct DesignCorpusTests {
     /// How many store facts each built row records when seeded whole: a row that silently stops seeding part of its
     /// table (a dropped reaction, a room no longer made) changes its count. Row 4's is the sum of its parts'.
     static let expectationCounts: [CorpusRow: Int] = [
-        .cast: 12, .aliceDirect: 6, .bobDirect: 7, .polls: 5, .glassExperiments: 5, .community: 7, .spaces: 21, .invites: 3, .accountData: 4,
+        .cast: 12, .aliceDirect: 6, .bobDirect: 7, .polls: 5, .glassExperiments: 5, .community: 7, .spaces: 21, .invites: 3, .tags: 11, .accountData: 4,
         .upgrade: 1, .announcements: 2, .knock: 1, .undecryptable: 1, .heldRooms: 4,
     ]
 
@@ -34,6 +34,7 @@ struct DesignCorpusTests {
         .group("glass-experiments", [.row(.glassExperiments)]),
         .group("community", [.row(.community)]),
         .group("spaces", [.row(.spaces)]),
+        .group("tags", [.row(.tags)]),
         .group("invites-and-held-rooms", [.row(.invites), .row(.heldRooms)]),
         .group("account-data", [.row(.accountData)]),
         .group("upgrade-announcements-knock", [.row(.upgrade), .row(.announcements), .row(.knock)]),
@@ -70,7 +71,7 @@ struct DesignCorpusTests {
             let seededRows = CorpusSelection(Array(grouped)).rows
             #expect(Set(DesignCorpus.builtRows).subtracting(seededRows).sorted() == [], "built rows no group seeds")
             #expect(Set(DesignReviewPart.allCases.map(CorpusPart.designReview)).subtracting(grouped).isEmpty, "\(grouped)")
-            #expect(DesignCorpus.builtRows.count == 15, "\(DesignCorpus.builtRows)")
+            #expect(DesignCorpus.builtRows.count == 16, "\(DesignCorpus.builtRows)")
         case .group:
             let seeded = try #require(run)
             #expect(seeded.manifest.rows == selection.rows.sorted(), "\(seeded.manifest.rows)")
@@ -91,7 +92,7 @@ struct DesignCorpusTests {
         let run = try await DesignScene.run { scene in
             let session = try await scene.signInAsGuest(named: name)
             let manifest = try await DesignCorpus(scene: scene, session: session).seedGuest()
-            return (manifest, try await CorpusPresence.unmet(manifest, in: session, worlds: scene.worlds), await scene.everyAccountIsAGuest())
+            return (manifest, try await CorpusPresence.unmet(manifest, in: session, scene: scene), await scene.everyAccountIsAGuest())
         }
 
         // Assert
@@ -109,7 +110,7 @@ struct DesignCorpusTests {
         let run = try await DesignScene.run { scene in
             let session = try await scene.signIn()
             let manifest = try await DesignCorpus(scene: scene, session: session).seed(parts: parts)
-            return SeededGroup(manifest: manifest, unmet: try await CorpusPresence.unmet(manifest, in: session, worlds: scene.worlds))
+            return SeededGroup(manifest: manifest, unmet: try await CorpusPresence.unmet(manifest, in: session, scene: scene))
         }
         return run.value
     }

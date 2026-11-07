@@ -31,7 +31,7 @@ import Foundation
 final class DesignCorpus {
     /// The rows this corpus builds.
     static let builtRows: [CorpusRow] = [
-        .cast, .aliceDirect, .bobDirect, .designReview, .polls, .glassExperiments, .community, .spaces, .invites, .accountData, .upgrade,
+        .cast, .aliceDirect, .bobDirect, .designReview, .polls, .glassExperiments, .community, .spaces, .invites, .tags, .accountData, .upgrade,
         .announcements, .knock, .undecryptable, .heldRooms,
     ]
 
@@ -100,6 +100,7 @@ final class DesignCorpus {
             case .community: steps += communitySteps()
             case .spaces: steps += spaceSteps()
             case .invites: steps += inviteSteps()
+            case .tags: steps += tagSteps()
             case .accountData: steps += accountDataSteps()
             case .upgrade: steps += upgradeSteps()
             case .announcements: steps += announcementSteps()
@@ -127,26 +128,27 @@ final class DesignCorpus {
         try await at(CorpusTime.now)
         let session = session
         let manifest = manifest
-        let worlds = scene.worlds
+        let scene = scene
         do {
             try await scene.settle("every seeded row in Fabric's store") {
-                (try? await CorpusPresence.unmet(manifest, in: session, worlds: worlds).isEmpty) ?? false
+                (try? await CorpusPresence.unmet(manifest, in: session, scene: scene).isEmpty) ?? false
             }
         } catch DesignSceneFailure.rested {
             /* At rest with a row short: name what Fabric's store lacks, which the clock's report does not. */
-            throw CorpusFailure.unmet("\(try await CorpusPresence.unmet(manifest, in: session, worlds: worlds))")
+            throw CorpusFailure.unmet("\(try await CorpusPresence.unmet(manifest, in: session, scene: scene))")
         }
         return manifest
     }
 
     /// The parts a row builds on: the polls, the pack and the undecryptable messages live in Design Review, whose room
     /// and conversation they need; the cast's names are read in Design Review and Alice's DM; the space Fabric Design
-    /// holds Design Review and Glass Experiments.
+    /// holds Design Review and Glass Experiments; row 10's draft is in Fabric Community.
     nonisolated static func requirements(of row: CorpusRow) -> [CorpusPart] {
         switch row {
         case .cast: [.designReview(.conversation), .row(.aliceDirect)]
         case .polls, .undecryptable, .accountData: [.designReview(.conversation)]
         case .spaces: [.designReview(.conversation), .row(.glassExperiments)]
+        case .tags: [.row(.community)]
         default: []
         }
     }

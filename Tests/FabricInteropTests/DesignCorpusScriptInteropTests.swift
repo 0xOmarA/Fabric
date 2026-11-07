@@ -17,7 +17,8 @@ import Testing
 /// directory read (join rule, world readable, guests, member count) included. The push-rule writes Fabric's Hide Alerts
 /// makes (row 7) are made on both sides and read back; the media the corpus's people upload (rows 1, 2, 4, 6, 8, 9 and
 /// 11) is uploaded to the tenant and hosted on the world, and both are read back: the original, under a file name, a
-/// thumbnail, a file that is no image and an ID neither holds.
+/// thumbnail, a file that is no image and an ID neither holds. The tags API rows 10 and 19 use is written, read, deleted
+/// and read again on the published room.
 ///
 /// A shape is the status, the error code and every member name at every depth (a server's own reverse-domain members
 /// aside), with the values Fabric's gates read (owner decision 15): the spec versions `/versions` lists and the
@@ -40,20 +41,20 @@ struct DesignCorpusScriptInteropTests {
                 "name": .string("Climbing Club \(term)"), "topic": "Saturdays at the crag", "preset": "public_chat", "visibility": "public",
                 "room_alias_name": .string(term),
             ], as: real)
-        _ = try #require(published.json.field("room_id")?.textValue, "\(published)")
+        let publishedRoom = try #require(published.json.field("room_id")?.textValue, "\(published)")
         world.routes.publish(
             DirectoryEntry(
                 room: try RoomId("!climbing:fabric.test"), name: "Climbing Club \(term)", topic: "Saturdays at the crag", alias: "#\(term):fabric.test",
                 joinedMembers: 1, joinRule: "public", worldReadable: false, guestCanJoin: false))
 
         // Act
-        let fromTuwunel = try await Self.shapes(user: real.userId, password: real.password, directoryTerm: term) { request in
+        let fromTuwunel = try await Self.shapes(user: real.userId, password: real.password, directoryTerm: term, room: publishedRoom) { request in
             let answer = try await tuwunel.tenant.request(
                 RawAdminRequest(method: TuwunelRuleServer.harnessMethod(request.method), path: request.path, query: request.query, body: request.body),
                 as: request.signedIn ? try TuwunelRuleServer.testAccount(real) : nil)
             return RuleAnswer(status: answer.status, json: (try? JSONDocument.parse(answer.body).root.value()) ?? .null)
         }
-        let fromWorld = try await Self.shapes(user: scripted.userId.rawValue, password: "design-password", directoryTerm: term) { request in
+        let fromWorld = try await Self.shapes(user: scripted.userId.rawValue, password: "design-password", directoryTerm: term, room: "!climbing:fabric.test") { request in
             await world.call(request, as: request.signedIn ? scripted : nil)
         }
 
@@ -86,7 +87,7 @@ struct DesignCorpusScriptInteropTests {
     }
 
     /// The number of requests `shapes` sends.
-    static let requestCount = 24
+    static let requestCount = 28
 
     /// The members whose scalar values are part of the shape: what Fabric's gates read to decide what to offer.
     static let gatedValues: Set<String> = [
@@ -100,12 +101,14 @@ struct DesignCorpusScriptInteropTests {
 
     /// The shape of each answer to the corpus's scripted requests, sent through `send` as `user` (signed in with
     /// `password`) where a request needs an account; the directory search asks for `directoryTerm`, which names the one
-    /// room each side published.
+    /// room each side published, and the tags requests (rows 10 and 19) tag that room, `room`.
     static func shapes(
-        user: String, password: String, directoryTerm: String, _ send: (ScriptedRequest) async throws -> RuleAnswer
+        user: String, password: String, directoryTerm: String, room: String, _ send: (ScriptedRequest) async throws -> RuleAnswer
     ) async throws -> [String] {
         let client = "/_matrix/client/"
         let me = RulePath.segment(user)
+        let tags = client + "v3/user/\(me)/rooms/\(RulePath.segment(room))/tags"
+        let order = JSONValue.number(try JSONNumber("0.5"))
         let requests = [
             ScriptedRequest("well-known", .get, "/.well-known/matrix/client"),
             ScriptedRequest("versions", .get, client + "versions"),
@@ -138,6 +141,10 @@ struct DesignCorpusScriptInteropTests {
                 signedIn: true),
             ScriptedRequest(
                 "link preview", .get, client + "v1/media/preview_url", query: ["url": "https://example.invalid/nothing"], signedIn: true),
+            ScriptedRequest("tag added", .put, tags + "/u.Projects", body: ["order": order], signedIn: true),
+            ScriptedRequest("tags read", .get, tags, signedIn: true),
+            ScriptedRequest("tag deleted", .delete, tags + "/u.Projects", signedIn: true),
+            ScriptedRequest("tags gone", .get, tags, signedIn: true),
         ]
         var shapes: [String] = []
         for request in requests {

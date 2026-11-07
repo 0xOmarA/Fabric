@@ -48,10 +48,10 @@ extension DesignCorpus {
         manifest.expect(.member(try user(.sam), named: CorpusPerson.sam.displayName, in: room), for: .guest)
         try await at(CorpusTime.now)
         let manifest = manifest
-        let worlds = scene.worlds
+        let scene = scene
         let session = session
         try await scene.settle("row 24 in the guest's store") {
-            (try? await CorpusPresence.unmet(manifest, in: session, worlds: worlds).isEmpty) ?? false
+            (try? await CorpusPresence.unmet(manifest, in: session, scene: scene).isEmpty) ?? false
         }
         return manifest
     }
