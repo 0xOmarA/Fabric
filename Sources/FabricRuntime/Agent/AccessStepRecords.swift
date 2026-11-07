@@ -36,6 +36,21 @@ extension AgentStatusStore {
         return row
     }
 
+    /// Swaps the sealed bodies of steps `first` and `second`, keeping everything else of each row, in one transaction:
+    /// a change to the file as another process would make it (agent access 17.3's `swapStepBodies`, AA-S4), after which
+    /// each body fails its own row's associated data. False when either row is missing.
+    package func swapAccessStepBodies(_ first: StepID, _ second: StepID) async throws(StoreFailure) -> Bool {
+        try await database.write { txn throws(StoreFailure) -> Bool in
+            guard let one = try txn.query(AccessStepQuery.byID, first.bytes).first?.row, let other = try txn.query(AccessStepQuery.byID, second.bytes).first?.row
+            else {
+                return false
+            }
+            try txn.execute(AccessStepBodyUpdate.body, Parameters(other.body.bytes, first.bytes))
+            try txn.execute(AccessStepBodyUpdate.body, Parameters(one.body.bytes, second.bytes))
+            return true
+        }
+    }
+
     /// The row of step `id`, absent when none was written, it was trimmed, or this build cannot read it.
     package func accessStep(_ id: StepID) async throws(StoreFailure) -> AccessStepRow? {
         try await database.read { txn throws(StoreFailure) in
@@ -221,6 +236,20 @@ enum AccessStepTrim: StoreStatement {
         (SELECT rowid FROM access_step WHERE state NOT IN (1, 2) ORDER BY rowid DESC LIMIT ?)
         """
     }
+    /// `agent`.
+    var module: SchemaModuleID { .agentStatus }
+}
+
+/// The rewrite of one row's sealed body, which only `swapAccessStepBodies` runs (AA-S4's file-level change).
+enum AccessStepBodyUpdate: StoreStatement {
+    /// Sets the body of the row of one step id.
+    case body
+
+    /// The new body and the step id.
+    typealias Bindings = Parameters<[UInt8], [UInt8]>
+
+    /// The SQL.
+    var sql: StaticString { "UPDATE access_step SET body = ? WHERE step_id = ?" }
     /// `agent`.
     var module: SchemaModuleID { .agentStatus }
 }

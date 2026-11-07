@@ -33,7 +33,8 @@ package final class AccessChangeFeeds: Sendable {
         let number = table.withLock { table -> UInt64 in
             table.last &+= 1
             table.feeds[table.last] = FeedEntry(
-                connection: connection, principal: principal, interest: interest, continuation: pair.continuation, listing: nil, sent: [:], pending: [])
+                connection: connection, principal: principal, interest: interest, continuation: pair.continuation, listing: nil, sent: [:], pending: [],
+                shown: [])
             return table.last
         }
         pair.continuation.onTermination = { [weak self] _ in self?.close(number) }
@@ -115,6 +116,40 @@ package final class AccessChangeFeeds: Sendable {
         }
     }
 
+    /// Records which of feed `id`'s subscribed URIs its client's grant shows now, and answers the ones it showed before.
+    package func replaceShown(_ shown: Set<String>, of id: FeedID) -> Set<String> {
+        table.withLock { table -> Set<String> in
+            guard var entry = table.feeds[id.number] else {
+                return []
+            }
+            let earlier = entry.shown
+            entry.shown = shown
+            table.feeds[id.number] = entry
+            return earlier
+        }
+    }
+
+    /// Ends feed `id`'s subscription to `uri`, which its client's grant now hides (4.6): one final `resources/updated`
+    /// goes at once, any folded update of it is dropped, and the URI leaves the feed's interest, so no later change routes
+    /// to it. A feed that listens to every resource (a listen stream) keeps its interest: its acknowledgement never
+    /// promised when updates come (12.2). Answers whether the subscription was ended.
+    package func endSubscription(_ uri: String, on id: FeedID) -> Bool {
+        let continuation = table.withLock { table -> TrackedStream<ServerChange>.Continuation? in
+            guard var entry = table.feeds[id.number], case .only(let uris) = entry.interest.resources, uris.contains(uri) else {
+                return nil
+            }
+            entry.interest = ChangeInterest(lists: entry.interest.lists, resources: .only(uris.filter { $0 != uri }))
+            entry.pending.remove(uri)
+            table.feeds[id.number] = entry
+            return entry.continuation
+        }
+        guard let continuation else {
+            return false
+        }
+        _ = continuation.yield(.resourceUpdated(uri: uri))
+        return true
+    }
+
     /// Sends the folded update of `uri` on feed `id`.
     private func flush(_ uri: ResourceURI, on id: FeedID) {
         let now = clock.now
@@ -192,8 +227,8 @@ private struct FeedEntry: Sendable {
     let connection: Int
     /// The measured peer.
     let principal: PeerMeasurement
-    /// What it asked for.
-    let interest: ChangeInterest
+    /// What it asked for, less the URIs a narrowing hid (4.6).
+    var interest: ChangeInterest
     /// Where changes go.
     let continuation: TrackedStream<ServerChange>.Continuation
     /// What its client was last listed.
@@ -202,6 +237,8 @@ private struct FeedEntry: Sendable {
     var sent: [String: ClockReading]
     /// URIs folded into the next update.
     var pending: Set<String>
+    /// The subscribed URIs its client's grant showed at the last change of access, so only a narrowing ends one.
+    var shown: Set<String>
 }
 
 /// What one update does.

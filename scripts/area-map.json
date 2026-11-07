@@ -71,6 +71,7 @@
     },
     "FabricSystemTests": {
       "areas": {
+        "AgentAccess": ["FabricAgentAccess", "FabricMCP", "FabricMCPRelay", "FabricHost", "FabricHostKit"],
         "AgentRole": ["FabricAgentRole", "Fabric", "FabricHost", "FabricHostKit"],
         "AppRole": ["FabricAppRole", "Fabric", "FabricHost", "FabricHostKit"],
         "Backbone": ["FabricRuntime", "FabricWork", "FabricHost", "FabricHostKit"],

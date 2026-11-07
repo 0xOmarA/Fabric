@@ -1,8 +1,10 @@
 package import FabricCore
 package import FabricMCP
+package import FabricRuntime
 package import FabricSync
 package import FabricStore
 package import FabricWork
+internal import os
 
 /// Handed to query bodies (agent access 5.4). Every member reads; nothing here submits a command another person could
 /// see. The framework builds it after the dispatcher's checks, so a body sees only the account and rooms those checks
@@ -10,6 +12,9 @@ package import FabricWork
 package struct QueryContext: Sendable {
     /// The approved client making the call.
     package let client: ApprovedClient
+    /// Read-only device preferences of this Mac (`registry.sqlite`'s `device_preference`), by typed key, only for keys
+    /// conforming to `AgentReadablePreference` (agent access 5.4, 6.0).
+    package let device: DeviceReads
     /// The grant of the account the dispatcher resolved, when the tool names one or the client has one account.
     private let resolved: AccountReads?
     /// Every granted account the call covers.
@@ -30,15 +35,19 @@ package struct QueryContext: Sendable {
     /// Present only when an argument raised the scope and the resolved grant holds it; submits only payloads of the
     /// raising rule's class (4.2 rule 6).
     package let raised: RaisedCommands?
+    /// The event hub over the accounts the call covers, for `wait_for_events` (5.4, 8.5).
+    package let events: EventReads
     /// The source of the resolved account's keys, for `tokens()`.
     private let keys: any AccessKeySource
 
     /// A context; only the dispatcher builds one.
     init(
-        client: ApprovedClient, resolved: AccountReads?, accounts: [AccountReads], gatedRooms: [FieldName: GatedRoom],
-        budget: ResultBudget, progress: CallProgress, local: LocalCommands, raised: RaisedCommands?, keys: any AccessKeySource
+        client: ApprovedClient, device: DeviceReads, resolved: AccountReads?, accounts: [AccountReads], gatedRooms: [FieldName: GatedRoom],
+        budget: ResultBudget, progress: CallProgress, local: LocalCommands, raised: RaisedCommands?, events: EventReads, keys: any AccessKeySource
     ) {
+        self.events = events
         self.client = client
+        self.device = device
         self.resolved = resolved
         self.accounts = accounts
         self.gatedRooms = gatedRooms
@@ -58,8 +67,8 @@ package struct QueryContext: Sendable {
     /// The same context for a command body: `raised` absent, since a plan is checked as a plan.
     var withoutRaised: QueryContext {
         QueryContext(
-            client: client, resolved: resolved, accounts: accounts, gatedRooms: gatedRooms, budget: budget, progress: progress, local: local,
-            raised: nil, keys: keys)
+            client: client, device: device, resolved: resolved, accounts: accounts, gatedRooms: gatedRooms, budget: budget, progress: progress, local: local,
+            raised: nil, events: events, keys: keys)
     }
 
     /// The account the framework resolved from the input's account field, or the only granted account; a tool with no
@@ -82,19 +91,122 @@ package struct QueryContext: Sendable {
     }
 }
 
-/// One granted account as a body reads it (agent access 6.0). The engine's read models join here as the seam is
-/// built; a body never sees a `DatabaseReader` or SQL.
+/// One granted account as a body reads it (agent access 6.0, 4.10): any engine read model by type, built over the
+/// account's readers with the grant's room filter, and the grant's one room resolver, whose `VisibleRoom` is the only key
+/// a room-scoped model is built from. A body never sees a `DatabaseReader` or SQL.
+///
+/// The models are built on demand and `async`, since the account's readers are opened through `ProcessAccess` whoever
+/// owns the account (6.1), and a store that cannot be read answers `account_unavailable` (CR-W12-109).
 package struct AccountReads: Sendable, Hashable {
     /// The grant the reads go through.
     package let grant: AccessGrant
+    /// Where the readers and the resolver come from.
+    private let source: any AccountReadSource
 
-    /// Reads under `grant`.
-    package init(grant: AccessGrant) {
+    /// Reads under `grant` from `source`.
+    init(grant: AccessGrant, source: any AccountReadSource) {
         self.grant = grant
+        self.source = source
     }
 
     /// The account's own user ID.
     package var user: UserId { grant.user }
+
+    /// Any account-wide engine read model by type (`ConversationListing`): the grant's predicate is applied inside its
+    /// query (4.10).
+    package func read<Model: AgentReadable>(_ type: Model.Type) async throws(ToolError) -> Model {
+        Model(scope: try await source.scope(under: grant))
+    }
+
+    /// Any room-scoped engine read model by type, for a room the resolver returned.
+    package func room<Model: AgentRoomReadable>(_ type: Model.Type, in room: VisibleRoom) async throws(ToolError) -> Model {
+        Model(scope: try await source.scope(under: grant), room: room)
+    }
+
+    /// The grant's one room resolver (4.10): a room the grant hides, or one in none of `memberships`, answers
+    /// `conversation_not_found` exactly like an unknown one.
+    package func visibleRoom(_ reference: ConversationRef, in memberships: Set<OwnMembership>) async throws(ToolError) -> VisibleRoom {
+        try await source.visibleRoom(reference, in: memberships, under: grant)
+    }
+
+    /// The media handle `handle` opened with `tokens`, and the room of its event resolved again under the grant now
+    /// (4.6, 4.8): a handle does not seal the room, so one issued before its room was hidden (encryption turned on,
+    /// "Include encrypted conversations" turned off) answers `event_not_found`, like an event the store does not hold.
+    package func media(_ handle: String, tokens: AccessTokens) async throws(ToolError) -> ResolvedMedia {
+        let reference = try MediaHandle.open(handle, tokens: tokens)
+        return ResolvedMedia(reference: reference, room: try await source.visibleRoom(ofEvent: reference.event, under: grant))
+    }
+
+    /// Two reads are the same when their grants are.
+    package static func == (lhs: AccountReads, rhs: AccountReads) -> Bool {
+        lhs.grant == rhs.grant
+    }
+
+    /// Hashes the grant.
+    package func hash(into hasher: inout Hasher) {
+        hasher.combine(grant)
+    }
+}
+
+/// Where `AccountReads` reads (agent access 6.0, 6.1, 4.10): the agent's composition backs it with
+/// `ProcessAccountSources` over `ProcessAccess`; the framework tests with doubles.
+package protocol AccountReadSource: Sendable {
+    /// The scope of `grant`'s account: its readers, the build's migrations and the grant's room filter.
+    func scope(under grant: AccessGrant) async throws(ToolError) -> AccountReadScope
+    /// The room `reference` names when `grant` shows it and the account's membership is one of `memberships`.
+    func visibleRoom(_ reference: ConversationRef, in memberships: Set<OwnMembership>, under grant: AccessGrant) async throws(ToolError) -> VisibleRoom
+    /// The room of `event` when the store holds the event and `grant` shows its room; `event_not_found` otherwise.
+    func visibleRoom(ofEvent event: EventId, under grant: AccessGrant) async throws(ToolError) -> VisibleRoom
+}
+
+/// A media handle a read opened (agent access 4.8): what it seals and its event's room as the grant shows it now.
+package struct ResolvedMedia: Sendable, Hashable {
+    /// The event, file and encryption info the handle sealed.
+    package let reference: MediaReference
+    /// The event's room, resolved at this read.
+    package let room: VisibleRoom
+}
+
+/// This Mac's device preferences as a body reads them (agent access 5.4, 6.0): by typed key, and only for keys
+/// conforming to `AgentReadablePreference`, an explicit list, so a body cannot read a value nobody chose to show an
+/// agent. These are this Mac's settings, not account data, and name no room, so no grant filters them. Preferences that
+/// cannot be read are an `internal_fault`, since no account is unavailable.
+///
+/// ```swift
+/// let delivery = try await context.device.value(BackgroundDeliveryPreference.self)
+/// ```
+package struct DeviceReads: Sendable {
+    /// Where the preferences are read.
+    private let source: any DevicePreferenceSource
+
+    /// Reads from `source`.
+    package init(source: any DevicePreferenceSource) {
+        self.source = source
+    }
+
+    /// The current value of `key`.
+    package func value<Key: AgentReadablePreference>(_ key: Key.Type) async throws(ToolError) -> Key.Reading {
+        do {
+            return try await Key.reading(from: try await source.preferences())
+        } catch {
+            Log.agentAccess.error("this Mac's device preferences could not be read: \(String(describing: error), privacy: .public)")
+            throw .internalFault(FaultReference.logged("this Mac's device preferences could not be read"))
+        }
+    }
+}
+
+/// Where `DeviceReads` reads (agent access 6.0): the process's `DevicePreferences` in every composition.
+package protocol DevicePreferenceSource: Sendable {
+    /// The open device preferences.
+    func preferences() async throws(StoreFailure) -> DevicePreferences
+}
+
+/// The process's open preferences are their own source.
+extension DevicePreferences: DevicePreferenceSource {
+    /// This actor.
+    package nonisolated func preferences() async throws(StoreFailure) -> DevicePreferences {
+        self
+    }
 }
 
 /// A conversation a room gate resolved through the grant's resolver (4.10) and checked, with the capabilities read
@@ -187,5 +299,38 @@ package struct CallProgress: Sendable {
     /// Reports progress with Fabric's own message, when the client asked for progress.
     package func report(progress: Int64, total: Int64?, message: StaticString?) async {
         await reporter?.report(progress: progress, total: total, message: message?.description)
+    }
+}
+
+/// The event hub as a body reads it (agent access 5.4, 8.5): one wait over every granted account the call covers, for
+/// this client and the connection the call came on, so the hub's per-connection and per-client bounds and its narrowing
+/// apply to it. The tool resolves the kinds and the applied timeout; the hub reads the journals, derives and gathers.
+///
+/// ```swift
+/// let result = try await context.events.wait(kinds: ["message"], includeMyOwn: false, after: input.after, timeout: .seconds(30))
+/// ```
+package struct EventReads: Sendable {
+    /// The hub.
+    private let hub: EventHub
+    /// The client making the call.
+    private let client: ClientKey
+    /// The connection the call came on.
+    private let connection: Int
+    /// The grants of the accounts the call covers.
+    private let accounts: [AccessGrant]
+
+    /// Reads of `hub` for `client`'s call on `connection` covering `accounts`; only the dispatcher builds them.
+    init(hub: EventHub, client: ClientKey, connection: Int, accounts: [AccessGrant]) {
+        self.hub = hub
+        self.client = client
+        self.connection = connection
+        self.accounts = accounts
+    }
+
+    /// Waits for events of `kinds` after the cursor `after` (from now when `nil`) on every covered account, at most
+    /// `timeout` of the injected clock (8.5).
+    package func wait(kinds: Set<EventKindName>, includeMyOwn: Bool, after: String?, timeout: Duration) async throws(ToolError) -> EventWaitResult {
+        try await hub.wait(
+            EventWaitRequest(client: client, connection: connection, accounts: accounts, kinds: kinds, includeMyOwn: includeMyOwn, after: after, timeout: timeout))
     }
 }

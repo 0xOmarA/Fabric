@@ -224,7 +224,8 @@ enum HostLeg: String, CaseIterable {
 
     /// Runs the leg and records `AA-P7-<leg>`: when the host can run unattended, a scratch bundle from `listening`
     /// serves the probe listener, the bridge, started by a script under the host, sends one `tools/list` line from a
-    /// file and writes its answer to a file, and the listener's newest measurement is the leg's answer; otherwise the
+    /// file with its input held open until its answer is written to a file, and the listener's newest measurement is
+    /// the leg's answer; otherwise the
     /// leg is recorded skipped with its reason and no bundle is started.
     func run(listening: () async throws -> PlatformChecks.AgentAccessProbes.Listening) async throws -> LegOutcome {
         let facts = try FactRecord("AA-P7-\(rawValue)")
@@ -300,14 +301,32 @@ private struct LegFiles {
     /// The bridge's exit status, written last and moved into place whole.
     var status: URL { folder.appending(path: "status") }
 
+    /// The bridge's standard input, a FIFO the script's writer holds open until the answer is written.
+    var inputPipe: URL { folder.appending(path: "in.fifo") }
+    /// The bridge's standard output, a FIFO the script's reader drains.
+    var outputPipe: URL { folder.appending(path: "out.fifo") }
+    /// The FIFO on which the reader tells the writer that the answer line is written.
+    var answered: URL { folder.appending(path: "answered.fifo") }
+
     /// The script: runs the bridge as a child of the host's shell (never `exec`, so the walk sees the shell and
-    /// steps over it as it would for a user's command), then writes its status.
+    /// steps over it as it would for a user's command), then writes its status. The bridge exits soon after its
+    /// standard input ends (by design), so its input stays open until its answer is written, event-driven: a
+    /// background writer sends the line and then blocks on `answered.fifo`, a background reader writes the first line
+    /// of the bridge's output to `out.jsonl`, opens `answered.fifo` (which ends the writer, and with it the bridge's
+    /// input) and drains the rest. A bridge that exits without answering ends the reader's read the same way, so no
+    /// branch waits on a clock.
     func script(helper: URL) -> String {
         let quote = { (url: URL) in "'" + url.path(percentEncoded: false).replacingOccurrences(of: "'", with: "'\\''") + "'" }
         return """
             #!/bin/sh
-            \(quote(helper)) < \(quote(input)) > \(quote(output)) 2> \(quote(error))
-            echo $? > \(quote(status)).partial && mv \(quote(status)).partial \(quote(status))
+            rm -f \(quote(inputPipe)) \(quote(outputPipe)) \(quote(answered))
+            mkfifo \(quote(inputPipe)) \(quote(outputPipe)) \(quote(answered))
+            ( cat \(quote(input)); read -r _ < \(quote(answered)) ) > \(quote(inputPipe)) &
+            ( IFS= read -r line; printf '%s\\n' "$line" > \(quote(output)); echo answered > \(quote(answered)); cat > /dev/null ) < \(quote(outputPipe)) &
+            \(quote(helper)) < \(quote(inputPipe)) > \(quote(outputPipe)) 2> \(quote(error))
+            echo $? > \(quote(status)).partial
+            wait
+            mv \(quote(status)).partial \(quote(status))
             """
     }
 

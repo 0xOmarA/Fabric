@@ -26,6 +26,7 @@ internal import os
 /// | Answer call, Call Back | open the call destination |
 /// | Decline call | ES's reject through DC's room send on the call's lane, without opening a window (V5) |
 /// | Ignore verification | EI's cancel of the flow |
+/// | click on a `fab1.a.` notice | open its agent-access sheet through the URL it carries (agent access 4.4, 4.7) |
 ///
 /// This file is on the read-evidence allowlist (lint L12): Mark as Read builds `ReadEvidence(userAction:)` here.
 ///
@@ -58,7 +59,7 @@ package final class NotificationResponseRouter {
             effect = .none
         case .lastState:
             effect = .activate(.lastState)
-        case .healthFix(let url):
+        case .healthFix(let url), .agentAccess(let url):
             effect = .activate(.url(url))
         case .response(let response):
             effect = await Self.effect(of: response, identifier: delivered.identifier, resolver: resolver)

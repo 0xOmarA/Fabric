@@ -30,6 +30,8 @@ Tests/Platform/AgentAccess/Probes/AccessProbePrograms.swift:stop  # opt-in: the 
 Tests/Platform/AgentAccess/Probes/AgentAccessPlatformChecks.swift:machServiceStartsTheAgentOnDemand  # opt-in: launchd restarts the agent the platform check killed
 Tests/Platform/AgentAccess/Probes/AgentAccessPlatformChecks.swift:bridgeRefusesAListenerOfAnotherIdentity  # opt-in: the platform check ends the foreign listener
 Tests/Platform/AgentAccess/Probes/AgentAccessPlatformChecks.swift:exchange  # opt-in: the platform check ends the bridge after its exchange
+Tests/Platform/AgentAccess/Probes/AgentAccessPlatformChecks.swift:anotherProcessCannotClaimTheNameWhileTheAgentIsDown  # opt-in: the platform check stops the agent so the name is unclaimed while launchd holds it
+Tests/Platform/AgentAccess/Probes/AgentAccessPlatformChecks.swift:idleListenerCostsNothing  # opt-in: the platform check stops the agent so launchd starts it again with the listener
 Tests/Platform/AgentJobChecks.swift:registeredHeadlessRoleLaunchesRestartsAndUnregisters  # opt-in: launchd restarts the headless role the platform check killed
 Tests/Platform/AgentJobChecks.swift:rebuiltExecutableIsStartedOrRefusedAndReRegistrationRecovers  # opt-in: the platform check kills the job before re-registering a rebuilt executable
 Tests/Platform/Support/Processes.swift:run  # opt-in: the platform suite's process runner ends a tool that outlived its run
