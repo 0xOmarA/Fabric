@@ -36,31 +36,6 @@ Tests/FabricIntegrationTests/Harness/HarnessSupportTests.swift:eventually-finds#
 Tests/FabricIntegrationTests/Harness/HarnessSupportTests.swift:within-deadline#1  # I-HARNESS: withinDeadline
 Tests/FabricIntegrationTests/Harness/HarnessSupportTests.swift:within-deadline#2  # I-HARNESS: withinDeadline
 Tests/FabricIntegrationTests/Harness/HarnessSupportTests.swift:within-deadline#3  # I-HARNESS: withinDeadline
-Tests/FabricIntegrationTests/Notify/Alerts/ReplyAlertIntegrationTests.swift:eventually#1  # I-QUIRKS: eventually poll
-Tests/FabricIntegrationTests/Notify/Alerts/ReplyAlertIntegrationTests.swift:eventually-finds#1  # I-QUIRKS: eventuallyFinds poll
-Tests/FabricIntegrationTests/Send/DirectInviteTests.swift:eventually#1  # I-SEND-DOCS: eventually poll
-Tests/FabricIntegrationTests/Send/DirectInviteTests.swift:eventually#2  # I-SEND-DOCS: eventually poll
-Tests/FabricIntegrationTests/Send/EncryptedSendTests.swift:eventually#1  # I-SEND-DOCS: eventually poll
-Tests/FabricIntegrationTests/Send/EncryptedSendTests.swift:eventually#2  # I-SEND-DOCS: eventually poll
-Tests/FabricIntegrationTests/Send/MediaSendTests.swift:eventually#1  # I-SEND-DOCS: eventually poll
-Tests/FabricIntegrationTests/Send/MediaSendTests.swift:eventually#2  # I-SEND-DOCS: eventually poll
-Tests/FabricIntegrationTests/Send/MediaSendTests.swift:eventually#3  # I-SEND-DOCS: eventually poll
-Tests/FabricIntegrationTests/Send/MediaSendTests.swift:eventually#4  # I-SEND-DOCS: eventually poll
-Tests/FabricIntegrationTests/Send/MediaSendTests.swift:eventually-finds#1  # I-SEND-DOCS: eventuallyFinds poll
-Tests/FabricIntegrationTests/Send/MembershipActionTests.swift:eventually#1  # I-SEND-DOCS: eventually poll
-Tests/FabricIntegrationTests/Send/PresenceRuntimeTests.swift:eventually#1  # I-SEND-DOCS: eventually poll
-Tests/FabricIntegrationTests/Send/PresenceRuntimeTests.swift:eventually#2  # I-SEND-DOCS: eventually poll
-Tests/FabricIntegrationTests/Send/PresenceRuntimeTests.swift:eventually-finds#1  # I-SEND-DOCS: eventuallyFinds poll
-Tests/FabricIntegrationTests/Send/PresenceTests.swift:eventually#1  # I-SEND-DOCS: eventually poll
-Tests/FabricIntegrationTests/Send/QueueEditingTests.swift:eventually#1  # I-SEND-DOCS: eventually poll
-Tests/FabricIntegrationTests/Send/SendDurabilityTests.swift:eventually#1  # I-SEND-DOCS: eventually poll
-Tests/FabricIntegrationTests/Send/SendDurabilityTests.swift:eventually#2  # I-SEND-DOCS: eventually poll
-Tests/FabricIntegrationTests/Send/SendDurabilityTests.swift:eventually-finds#1  # I-SEND-DOCS: eventuallyFinds poll
-Tests/FabricIntegrationTests/Send/Support/SendOwner.swift:eventually#1  # I-SEND-DOCS: eventually poll
-Tests/FabricIntegrationTests/Send/Support/SendScenario.swift:eventually#1  # I-SEND-DOCS: eventually poll
-Tests/FabricIntegrationTests/Send/Support/SendScenario.swift:eventually#2  # I-SEND-DOCS: eventually poll
-Tests/FabricIntegrationTests/Send/Support/SendScenario.swift:eventually-finds#1  # I-SEND-DOCS: eventuallyFinds poll
-Tests/FabricIntegrationTests/Send/TypingTests.swift:eventually#1  # I-SEND-DOCS: eventually poll
 Tests/FabricSystemTests/AppRole/AppRoleGuiTests.swift:eventually#1  # I-QUIRKS: eventually poll
 Tests/FabricSystemTests/AppRole/AppRoleGuiTests.swift:eventually-finds#1  # I-QUIRKS: eventuallyFinds poll
 Tests/FabricSystemTests/AppRole/Support/AppBundleRig.swift:eventually#1  # I-QUIRKS: eventually poll
