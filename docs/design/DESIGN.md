@@ -14541,8 +14541,10 @@ Check: `guestSignInPagesFollowTheOptionsAndFirstRunShowsOnlyNotifications`;
 `guestPageExplanationAndEveryUpgradeOutcomeRender`; `guestTurningGuestAccessOffAsksFirst`; W12.4's upgrade checks run
 in process where they are built (`registerAnsweredUserInUseBeforeAnyStageIsNotOfferedAndChangesNothing`,
 `anInPlaceUpgradeKeepsTheGuestsUserIdDeviceRoomsAndHistory`, `anInPlaceUpgradeKeepsARoomJoinedWithoutAnInviteAndPublishesTheHeldDirectChat`,
-`anUpgradeAnsweredForAnotherDeviceReplacesTheGuestAndCarriesItsKeysAndPosition`; CR-W13-140); the upgrade checks not yet
-rebuilt are the pending part of `upgradeKeepsTheUserIdDeviceRoomsAndHistory`'s line in `scripts/test-verdicts.txt`.
+`anUpgradeAnsweredForAnotherDeviceReplacesTheGuestAndCarriesItsKeysAndPosition`,
+`aFabricMembersMessagesFromBeforeAndAfterAnInPlaceUpgradeDecryptForTheUpgradedDevice`,
+`afterAnInPlaceUpgradeAnAgentInANewBootSessionReadsTheServersMarkerOnceAndWritesNone`,
+`aGuestsHeldVerificationsAreSignedAfterItsInPlaceUpgradeExceptThePeerWhoResetHerIdentity`; CR-W13-140).
 
 #### 3.22.12 Registration and UIA stages
 
