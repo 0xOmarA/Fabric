@@ -101,6 +101,8 @@ enum ModelRefusal: Error, Equatable {
     /// 500 `M_UNKNOWN`: an event (a send or a state write) for a room the server does not hold, which tuwunel answers
     /// so because it cannot build the event: it knows no forward extremity and no room version for the room.
     case roomNotHeld
+    /// 400 `M_UNSUPPORTED_ROOM_VERSION`: a room version the server does not serve, for a new room or an upgrade.
+    case unsupportedRoomVersion
 
     /// The answer a homeserver gives.
     var response: ServerResponse {
@@ -131,6 +133,9 @@ enum ModelRefusal: Error, Equatable {
             .matrixError(
                 status: 500, errcode: "M_UNKNOWN",
                 message: "cannot create a non-create event in a room with no forward extremities")
+        case .unsupportedRoomVersion:
+            .matrixError(
+                status: 400, errcode: "M_UNSUPPORTED_ROOM_VERSION", message: "This server does not support that room version.")
         }
     }
 }

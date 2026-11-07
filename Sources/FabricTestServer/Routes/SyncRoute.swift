@@ -11,9 +11,9 @@ import FabricJSON
 ///   events after `since` (at most the last `timelineLimit`), always `limited`, as tuwunel does; every joined room of
 ///   an initial sync gives the last `timelineLimit` events, `limited` when older ones exist; the last two with the
 ///   state before their events;
-/// - `rooms.invite`: a room the user was invited to since, with the stripped state tuwunel gives (those of `create`,
-///   `join_rules`, `canonical_alias`, `name`, `avatar`, the inviter's membership, `encryption` and `topic` the room
-///   has) and the invite;
+/// - `rooms.invite`: a room the user was invited to since, with the stripped state tuwunel stores with the invite (those
+///   of `create`, `join_rules`, `canonical_alias`, `name`, `avatar`, the inviter's membership, `encryption` and `topic`
+///   the room had just before the invite) and the invite;
 /// - `rooms.leave`: a room the user left since (`ModelState.leftPosition(of:in:)`: a leave or ban event, or a leave
 ///   that wrote none), once, with the room's events after `since` up to the leave as a room joined at `since` gives
 ///   its new events (at most the last `timelineLimit`; with more `limited`, with the state the skipped gap changed),
@@ -26,7 +26,10 @@ import FabricJSON
 ///   state before `m.room.create` and adds the room's whole state at the leave, which only repeats the timeline;
 /// - `account_data` and each joined room's `account_data`: the latest write of each type;
 /// - each joined room's `ephemeral`: its `m.receipt` event with the receipts written after `since`
-///   (`ModelState.ephemeral(of:after:for:)`), every current one in an initial `/sync`;
+///   (`ModelState.ephemeral(of:after:for:)`), every current one in an initial `/sync`, and its `m.typing` event when
+///   the room's typing changed after `since` (`TypingRoutes.swift`), typing that expired by `now` dropped first;
+/// - `rooms.knock`: a room the user knocked on since, with the stripped state tuwunel gives a knock (the invite's list
+///   with the knock itself, `KnockRoutes.swift`), once;
 /// - `to_device`: the device's queued messages (`content`, `sender`, `type`); a `/sync` from a position acknowledges and
 ///   drops the messages up to it, so repeating a `since` delivers its messages again, as tuwunel does;
 /// - `device_lists.changed`: the user and the users who share a joined room with the user, whose keys changed after
@@ -42,12 +45,13 @@ import FabricJSON
 /// An incremental answer with no rooms, account data, to-device messages or device-list changes is not given: the
 /// request is left to the server's long-poll rule, and any later write that concerns the device answers it.
 extension ModelState {
-    /// The `/sync` answer for `device` from `since` (absent for an initial sync), or `nil` when an incremental answer
-    /// would be empty.
-    mutating func sync(for device: DeviceRef, since: Int?, rooms filter: Set<String>? = nil) -> ServerResponse? {
+    /// The `/sync` answer for `device` from `since` (absent for an initial sync) at the server's wall clock `now`, or
+    /// `nil` when an incremental answer would be empty.
+    mutating func sync(for device: DeviceRef, since: Int?, rooms filter: Set<String>? = nil, now: ServerInstant) -> ServerResponse? {
         guard let index = deviceIndex(device) else {
             return nil
         }
+        expireTyping(now: now)
         if let since {
             devices[index].toDevice.removeAll { $0.position <= since }
         }
@@ -87,10 +91,11 @@ extension ModelState {
         return .ok(.members(members))
     }
 
-    /// The `join`, `invite` and `leave` sections that have something for `user` after `since`.
+    /// The `join`, `invite`, `knock` and `leave` sections that have something for `user` after `since`.
     private func roomSections(for user: String, since: Int?, only filter: Set<String>?) -> [ModelMember] {
         var joined: [ModelMember] = []
         var invited: [ModelMember] = []
+        var knocked: [ModelMember] = []
         var left: [ModelMember] = []
         for id in roomOrder where filter.map({ $0.contains(id) }) ?? true {
             guard let room = rooms[id] else {
@@ -107,6 +112,10 @@ extension ModelState {
             case "invite" where before != "invite":
                 invited.append(ModelMember(id, invitedSection(room, user: user)))
             case "invite":
+                continue
+            case "knock" where before != "knock":
+                knocked.append(ModelMember(id, knockedSection(room, user: user)))
+            case "knock":
                 continue
             default:
                 if let since, let leftAt = leftPosition(of: user, in: id), leftAt > since {
@@ -130,6 +139,9 @@ extension ModelState {
         }
         if !joined.isEmpty {
             sections.append(ModelMember("join", .members(joined)))
+        }
+        if !knocked.isEmpty {
+            sections.append(ModelMember("knock", .members(knocked)))
         }
         if !left.isEmpty {
             sections.append(ModelMember("leave", .members(left)))
@@ -254,17 +266,32 @@ extension ModelState {
     /// An invited room's section: the stripped state an invitee sees, tuwunel's list in tuwunel's order, so a client
     /// learns from it whether the room is encrypted and what it is called and about, as it does from tuwunel.
     private func invitedSection(_ room: RoomRecord, user: String) -> JSONValue {
-        let invite = room.state[StateKey(type: "m.room.member", key: user)].map { room.events[$0] }
+        .members([ModelMember("invite_state", .members([ModelMember("events", .array(strippedState(of: room, membershipOf: user)))]))])
+    }
+
+    /// A knocked room's section: the stripped state tuwunel keeps for a knock, the invite's list (`summary_stripped`),
+    /// whose sender is the knocker: the knocker had no membership before the knock (or an earlier one, which is listed),
+    /// so the knock comes once, last.
+    private func knockedSection(_ room: RoomRecord, user: String) -> JSONValue {
+        .members([ModelMember("knock_state", .members([ModelMember("events", .array(strippedState(of: room, membershipOf: user)))]))])
+    }
+
+    /// The stripped state tuwunel stores with `user`'s current membership event when it writes it (`summary_stripped`),
+    /// read from the room's state just before that event: those of `create`, `join_rules`, `canonical_alias`, `name` and
+    /// `avatar` the room had, the membership the event's sender had, those of `encryption` and `topic`, then the event
+    /// itself. A change to the room after the event does not show, as tuwunel keeps what it stored.
+    private func strippedState(of room: RoomRecord, membershipOf user: String) -> [JSONValue] {
+        guard let index = room.state[StateKey(type: "m.room.member", key: user)] else {
+            return []
+        }
+        let membership = room.events[index]
+        let before = room.state(after: index)
         var keys = ["m.room.create", "m.room.join_rules", "m.room.canonical_alias", "m.room.name", "m.room.avatar"].map {
             StateKey(type: $0, key: "")
         }
-        if let inviter = invite?.sender {
-            keys.append(StateKey(type: "m.room.member", key: inviter))
-        }
+        keys.append(StateKey(type: "m.room.member", key: membership.sender))
         keys.append(contentsOf: ["m.room.encryption", "m.room.topic"].map { StateKey(type: $0, key: "") })
-        keys.append(StateKey(type: "m.room.member", key: user))
-        let events = keys.compactMap { room.state[$0] }.map { room.events[$0].stripped }
-        return .members([ModelMember("invite_state", .members([ModelMember("events", .array(events))]))])
+        return keys.compactMap { before[$0] }.map { room.events[$0].stripped } + [membership.stripped]
     }
 
     /// A left room's section: the events after `since` up to and including position `leftAt`, the user's leave, at
