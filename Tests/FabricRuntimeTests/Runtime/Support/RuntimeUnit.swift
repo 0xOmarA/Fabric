@@ -54,8 +54,9 @@ final class RuntimeUnit: Sendable {
     /// ones an earlier process of the same Mac left. The custodian's Keychain deadlines and the authorization monitor run
     /// on the runtime's two clocks: manual clocks nothing advances make every Keychain answer beat its deadline. Every
     /// owner's sync engine, intent engine and loop supervisor draw their backoff jitter from `syncJitter` (`random`, as
-    /// in production, unless a test advances by exact backoffs). The app's launch reports its creation recovery to
-    /// `creationRecoveries`.
+    /// in production, unless a test advances by exact backoffs), and so does the ownership coordinator's retry. The
+    /// app's launch reports its creation recovery to `creationRecoveries`. Its custody checks read store bindings
+    /// through `bindings` (the production reader unless a test makes reads fail; `signIn()` always reads the store).
     static func make(
         role: RuntimeRole = .app, presenting: UnitPresenter = .counting, time: TimeSource = ManualTimeSource().timeSource,
         activity: any ActivityAssertions = NoActivityAssertions(),
@@ -63,7 +64,8 @@ final class RuntimeUnit: Sendable {
         accountSet: UnitAccountSet = .registry, serverFacts: SilentFacts = .silent, upgrade: SilentUpgrade = .silent,
         sender: (any RequestSender)? = nil, root: UnitRoot = .fresh, keychain sharedKeychain: UnitKeychain = .fresh,
         syncJitter: SyncJitter = .random, creationRecoveries: any CreationRecoveryObserver = NoCreationRecoveryObserver(),
-        host: any HostIdentitySource = FixedHost(), signals unitSignals: UnitSignals = .loopback
+        host: any HostIdentitySource = FixedHost(), signals unitSignals: UnitSignals = .loopback,
+        bindings: any BindingSource = StoreBindingReader(profile: .host)
     ) async throws -> RuntimeUnit {
         let paths: FabricPaths =
             switch root {
@@ -107,7 +109,7 @@ final class RuntimeUnit: Sendable {
         let environment = RuntimeEnvironment(
             role: role, paths: paths, network: RuntimeNetwork(sender: sender ?? server, transfers: server, bytes: server, control: server),
             registry: registry, credentials: CredentialStore(registry: registry), custodian: custodian, host: host,
-            bindings: StoreBindingReader(profile: .host), signals: signals, systemEvents: NoSystemEvents(), presenter: environmentPresenter,
+            bindings: bindings, signals: signals, systemEvents: NoSystemEvents(), presenter: environmentPresenter,
             authorization: AuthorizationMonitor(presenter: environmentPresenter, role: .interface, presence: RecentInput(), time: time, sink: board),
             board: board, attention: attention, time: time, build: BuildStamp(bytes: [9, 1]),
             renderer: NotificationTextRenderer(resolver: L10nResolver(translations: [:])),
