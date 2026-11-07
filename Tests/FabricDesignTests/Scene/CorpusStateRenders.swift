@@ -31,6 +31,8 @@ struct CorpusStateRenders {
 
     /// The fewest pixels (at scale 2) a banner or a notice changes: a line of text is thousands.
     static let drawnPixels = 400
+    /// The height of a form's foot, in points, where its notice row is drawn below the results and above the padding.
+    static let noticeFoot = 100.0
 
     /// The state's window renders in light and in dark as an sRGB picture of real drawing and draws the state: a state
     /// drawn in words has them among the render's text runs, labels and the timeline rows' drawn lines (Fabric's own
@@ -101,8 +103,13 @@ struct CorpusStateRenders {
             guard let before, !notice.isEmpty else {
                 return ["no render of the form before its notice \(notice)"]
             }
-            let change = PixelChange(from: before.criticPixels, to: output.criticPixels)
-            return change.changed >= drawnPixels ? [] : ["the form drew nothing for its notice \(notice): \(change)"]
+            /* The form ends with its notice under the results, so the notice's band is the form's foot; whatever else an
+               action changes (a selected row, the results) lies above it. */
+            let pixels = output.criticPixels
+            let scale = Double(max(pixels.scale, 1))
+            let foot = DesignRect(x: 0, y: Double(pixels.height) / scale - noticeFoot, width: Double(pixels.width) / scale, height: noticeFoot)
+            let changed = PixelChange.changed(from: before.criticPixels, to: pixels, in: foot)
+            return changed >= drawnPixels ? [] : ["the form's foot \(foot) changed \(changed) pixels for its notice \(notice)"]
         case .prompt(let words):
             return ["a prompt is not drawn in a render: \(words)"]
         }
