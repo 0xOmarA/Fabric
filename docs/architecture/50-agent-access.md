@@ -3279,7 +3279,7 @@ Fixtures:
   `fixture_membership {conversation, action}` (class `membership`) plans `.knock` (the world's knock-only room) or
   `.forget` (a room alice has left), so AA-G23 drives the remaining own values; `join_conversation`,
   `respond_to_invite` and `leave_conversation`'s worked example cover join and leave.
-- `fixture_step {conversation, preview}` returns an operation waiting for a Fabric-side step built from the fixture
+- `fixture_step {conversation, person, preview}` (as built, CR-W12-110 (9): the Person row names `person`) returns an operation waiting for a Fabric-side step built from the fixture
   template "{client} wants to send a message for {account} ({count} words)." (client, own-account and number slots
   only, 4.7) with the labelled rows Person (bob) and Conversation (the conversation given) and, with `preview`, the
   prepared command of a fixture message into that conversation; the app host's `answerAgentStep` control line resolves it through the same production writer the
@@ -4687,7 +4687,8 @@ The whole definition is in 5.11.
 - Edges: an unknown handle, or another client's, is `operation_not_found`.
 - Tests: `getOperationFollowsAQueuedSendToSucceeded`, `anotherClientsHandleIsNotFound`,
   `getOperationRebuildsTheEventIdAfterAnAgentRestart` (a `send_message` with `wait_seconds: 0`; the agent is killed;
-  a second connection reads the operation and gets the `event_id` nio saw).
+  a second connection reads the operation and gets the `event_id` nio saw). As built (CR-W12-110 (9)) they run over an
+  allowed `fixture_step`, whose command is a queued message send, until W12.8's `send_message` lands.
 
 ### 15.16 `cancel_operation`
 
@@ -4703,7 +4704,9 @@ The whole definition is in 5.11.
   `not_cancellable`; another client's handle is `operation_not_found`.
 - Tests: `cancelWithdrawsAQueuedSendBeforeItLeaves` (nio never sees it), `cancelOfASentMessageReturnsItsFinalReport`,
   `cancelWithdrawsAPendingStep` (a `message_person` waiting for its first-contact step: cancelled, the step withdrawn,
-  an Allow afterwards submits nothing).
+  an Allow afterwards submits nothing). As built (CR-W12-110 (9)) they run over `fixture_step` until W12.8's tools; a
+  send still in the inbox answers its report as committed data shows it (`queued`) and reads `cancelled` once the owner
+  imported the withdrawal.
 
 ---
 
