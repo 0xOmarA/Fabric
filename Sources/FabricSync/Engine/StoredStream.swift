@@ -9,7 +9,7 @@ package import FabricStore
 ///
 /// ```swift
 /// let stream = try await StoredStream.read(from: readers)   // the app composition's seed of the freshness board
-/// board.seed(stream.freshness, for: account)
+/// board.seed(stream, for: account)
 /// ```
 package enum StoredStream: Sendable, Equatable {
     /// No skeleton's final segment committed: nothing was ever loaded.

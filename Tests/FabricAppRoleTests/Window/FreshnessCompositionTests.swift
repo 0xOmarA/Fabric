@@ -132,6 +132,108 @@ struct FreshnessCompositionTests {
         #expect(end == .quit)
     }
 
+    /// After the Mac's path goes and comes back, the reconnect's own request (2 s later, the coordinator's network
+    /// epoch) is answered 503, and so are the two after it: the first answer ends the offline, since any HTTP answer
+    /// proves the homeserver reachable (ES 1.3.7), so the board reads answering and `live`, and the third is server
+    /// trouble beside `live`, never offline; the room list stays live, and a sync applied afterwards ends the trouble.
+    /// Before CR-W13-169's repair the returned path waited for news from the engine, which error answers never bring, so
+    /// the account read "Offline · Fabric will reconnect" for the whole outage.
+    @Test func errorAnswersAfterTheNetworkReturnsAreServerTroubleNeverOffline() async throws {
+        // Arrange
+        let events = ScriptedSystemEvents()
+        let scene = try AppScene(wire: .homeserver, systemEvents: events)
+        scene.server.setLongPolls(.parkUntilAnswered)
+        let account = try await scene.signIn()
+        let composition = scene.composition()
+        let run = scene.launch(composition)
+        await scene.runUntilFirstFrame()
+        let board = try #require(composition.process?.freshness)
+        let list = try #require(composition.window?.session?.list)
+        let model = try #require(list.model)
+        let key = account.key
+        await scene.settle { scene.syncParked(from: nil) }
+        #expect(scene.answerSync(from: nil, with: try AppScene.syncResponse(next: "s1", room: Self.room, messages: ["hello"], joining: true)))
+        await scene.settle { scene.syncParked(from: "s1") && model.freshness == .live }
+        events.goOffline()
+        await scene.settle { board.standing(of: key) == .noPath }
+        events.goOnline()
+        await scene.time.advance(by: Self.epochDebounce)
+        await scene.settle { scene.syncRequests(from: "s1") == 2 && scene.syncParked(from: "s1") }
+        let reconnecting = board.standing(of: key)
+
+        // Act
+        let afterFirstRefusal = await Self.refuseSync(on: scene, board: board, account: key, thenAdvance: .seconds(2))
+        let afterSecondRefusal = await Self.refuseSync(on: scene, board: board, account: key, thenAdvance: .seconds(4))
+        let afterThirdRefusal = await Self.refuseSync(on: scene, board: board, account: key, thenAdvance: .seconds(8))
+        let troubledList = ListReading(freshness: model.freshness, status: list.statusText)
+        #expect(scene.answerSync(from: "s1", with: try AppScene.syncResponse(next: "s2", room: Self.room, messages: ["back"], joining: false)))
+        await scene.settle { scene.syncParked(from: "s2") && board.standing(of: key) == .answering(.live) }
+        let answered = board.standing(of: key)
+        let end = await scene.quit(composition, run: run)
+
+        // Assert
+        #expect(reconnecting == .noPath)
+        #expect(afterFirstRefusal == .answering(.live))
+        #expect(afterSecondRefusal == .answering(.live))
+        #expect(afterThirdRefusal == .serverTrouble(.live))
+        #expect(troubledList == ListReading(freshness: .live, status: nil))
+        #expect(answered == .answering(.live))
+        #expect(end == .quit)
+    }
+
+    /// A homeserver that refuses connections at once (three resets in a row, each returning at once, so the engine
+    /// backs off from them: its own `offline`, and the coordinator's `serverUnreachable` from the second) and then
+    /// answers 503 while it boots: the first 503 ends the offline, since any HTTP answer proves the homeserver
+    /// reachable (ES 1.3.7), and the third is server trouble beside `live`, never offline; a sync applied afterwards ends
+    /// the trouble. Before CR-W13-169's repair the engine's own `offline` lasted until it applied a response, so the
+    /// account read "Can't reach example.org" for as long as the server answered with errors.
+    @Test func errorAnswersAfterFastConnectionFailuresAreServerTroubleNeverOffline() async throws {
+        // Arrange
+        let scene = try AppScene(wire: .homeserver)
+        scene.server.setLongPolls(.parkUntilAnswered)
+        let account = try await scene.signIn()
+        let composition = scene.composition()
+        let run = scene.launch(composition)
+        await scene.runUntilFirstFrame()
+        let board = try #require(composition.process?.freshness)
+        let list = try #require(composition.window?.session?.list)
+        let model = try #require(list.model)
+        let key = account.key
+        await scene.settle { scene.syncParked(from: nil) }
+        #expect(scene.answerSync(from: nil, with: try AppScene.syncResponse(next: "s1", room: Self.room, messages: ["hello"], joining: true)))
+        await scene.settle { scene.syncParked(from: "s1") && model.freshness == .live }
+        for retry in 2...3 {
+            #expect(scene.failSync(from: "s1", with: .connectionLost))
+            await scene.settle { scene.syncRequests(from: "s1") == retry && scene.syncParked(from: "s1") }
+        }
+        #expect(scene.failSync(from: "s1", with: .connectionLost))
+        _ = await scene.rest()
+        let backingOff = board.standing(of: key)
+        let backingOffList = ListReading(freshness: model.freshness, status: list.statusText)
+        await scene.time.advance(by: Self.spinBackoff)
+        await scene.settle { scene.syncRequests(from: "s1") == 4 && scene.syncParked(from: "s1") }
+
+        // Act
+        let afterFirstRefusal = await Self.refuseSync(on: scene, board: board, account: key, thenAdvance: .seconds(2))
+        let afterSecondRefusal = await Self.refuseSync(on: scene, board: board, account: key, thenAdvance: .seconds(4))
+        let afterThirdRefusal = await Self.refuseSync(on: scene, board: board, account: key, thenAdvance: .seconds(8))
+        let troubledList = ListReading(freshness: model.freshness, status: list.statusText)
+        #expect(scene.answerSync(from: "s1", with: try AppScene.syncResponse(next: "s2", room: Self.room, messages: ["back"], joining: false)))
+        await scene.settle { scene.syncParked(from: "s2") && board.standing(of: key) == .answering(.live) }
+        let answered = board.standing(of: key)
+        let end = await scene.quit(composition, run: run)
+
+        // Assert
+        #expect(backingOff == .serverUnreachable)
+        #expect(backingOffList == ListReading(freshness: .offline, status: RoomListText.status(.offline)))
+        #expect(afterFirstRefusal == .answering(.live))
+        #expect(afterSecondRefusal == .answering(.live))
+        #expect(afterThirdRefusal == .serverTrouble(.live))
+        #expect(troubledList == ListReading(freshness: .live, status: nil))
+        #expect(answered == .answering(.live))
+        #expect(end == .quit)
+    }
+
     /// A full disk after server trouble, once the server answers again (the test VFS's `fullUntilReleased` over the
     /// account's store folder, armed before the answer): the answer is read, so the trouble ends, and the storage fault
     /// that stops its units from committing is the store's, shown by the storage banner, never the server's: the board
@@ -230,6 +332,10 @@ struct FreshnessCompositionTests {
     /// How long each connection-level failure takes: a second, so the engine retries at once instead of backing off
     /// from a connection that fails at once (DC 6.3 failure table).
     static let slowFailure = Duration.seconds(1)
+
+    /// The engine's backoff after its third connection failure in a row that returned at once: the first attempt of
+    /// `RetryProfile.userVisible`, with the scene's fixed jitter (DC 6.3 failure table).
+    static let spinBackoff = Duration.seconds(2)
 
     /// The answer of a server whose gateway is down.
     static let unavailable = ServerResponse.matrixError(status: 503, errcode: "M_UNKNOWN", message: "Service unavailable")

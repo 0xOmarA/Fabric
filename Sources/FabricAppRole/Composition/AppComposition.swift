@@ -375,7 +375,7 @@ package final class AppComposition {
     /// board as it is: `neverLoaded` until the runtime reports.
     private static func seedFreshness(of surface: AccountSurface, on board: FreshnessBoard) async {
         do throws(StoreFailure) {
-            board.seed(try await StoredStream.read(from: surface.readers).freshness, for: surface.key)
+            board.seed(try await StoredStream.read(from: surface.readers), for: surface.key)
         } catch {
             Log.launch.error("the stored stream could not be read for the freshness board: \(String(describing: error), privacy: .public)")
         }

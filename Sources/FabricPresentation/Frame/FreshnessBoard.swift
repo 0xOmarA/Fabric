@@ -18,7 +18,7 @@ internal import Synchronization
 /// manual clock.
 ///
 /// ```swift
-/// board.seed(stream.freshness, for: account)              // the composition, from the store, before the first frame
+/// board.seed(stream, for: account)                       // the composition, from the store, before the first frame
 /// board.report(.answering(.live), for: account)           // the account's owner, through RuntimeEnvironment.freshness
 /// model.freshness                                          // read by the view
 /// board.standing(of: account)                              // read by the footer: which offline line, server trouble
@@ -55,15 +55,17 @@ nonisolated package final class FreshnessBoard: FreshnessReporting {
         }
     }
 
-    /// Records `freshness`, what `account`'s store alone shows, only while nothing was recorded for the account: the
-    /// composition's seed when it opens the account's session, so a session opened after the account's runtime reported
-    /// (a second account, a sign-in while the runtime runs) never puts the store's older view over the runtime's.
-    package func seed(_ freshness: StreamFreshness, for account: AccountKey) {
+    /// Records what `stored`, `account`'s store, alone shows (`neverLoaded`, or `catchingUp` since the commit it was read
+    /// at), only while nothing was recorded for the account: the composition's seed when it opens the account's
+    /// session, so a session opened after the account's runtime reported (a second account, a sign-in while the runtime
+    /// runs) never puts the store's older view over the runtime's. A store says nothing of the network, so the seed is
+    /// an answering standing.
+    package func seed(_ stored: StoredStream, for account: AccountKey) {
         let watchers = state.withLock { state -> [TrackedStream<Void>.Continuation] in
             guard case .none = state.reported[account] else {
                 return []
             }
-            state.reported[account] = .answering(freshness)
+            state.reported[account] = .answering(ReachableFreshness(stored))
             return Array(state.watchers[account, default: [:]].values)
         }
         for watcher in watchers {

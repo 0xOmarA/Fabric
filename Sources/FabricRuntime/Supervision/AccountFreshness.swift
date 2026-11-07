@@ -26,18 +26,17 @@ package struct NoFreshnessReporting: FreshnessReporting {
 /// What one account's lists, timelines and footer show about its stream (ES 1.3.7, 1.8.3; DC 6.3; DESIGN 3.20.2,
 /// surface map 21; CR-W13-169): whether the shown data is current, and when it may not be, why. The two offline cases
 /// are the footer's two lines, and server trouble is W14.4's grey triangle, never offline: any HTTP answer proves the
-/// homeserver reachable.
+/// homeserver reachable. Only those two cases read `offline`: the payload of the answering cases has no offline value.
 package enum StreamStanding: Sendable, Equatable {
-    /// The homeserver answers, or nothing says otherwise, and the stream is this. The engine's own `offline` is never
-    /// held here: it is `serverUnreachable`.
-    case answering(StreamFreshness)
+    /// The homeserver answers, or nothing says otherwise, and the stream is this.
+    case answering(ReachableFreshness)
     /// The homeserver answers with errors (`SyncHealth.serverTrouble`: three `/sync` attempts in a row met a 5xx, a rate
     /// limit or a 4xx with no narrower meaning), and the stream is what the engine last reported: its stored position
     /// is the last answer the server gave that could be applied.
-    case serverTrouble(StreamFreshness)
+    case serverTrouble(ReachableFreshness)
     /// No answer from the homeserver while the path is up (the coordinator's `serverUnreachable`, ES 1.3.7: two
-    /// connection-level failures in a row, or the engine backing off from failures that return at once): "Can't reach
-    /// example.org · Fabric will keep trying".
+    /// connection-level failures in a row, or the engine backing off from failures that return at once), until the
+    /// next answer: "Can't reach example.org · Fabric will keep trying".
     case serverUnreachable
     /// No satisfied path, or it returned and no answer arrived since: "Offline · Fabric will reconnect".
     case noPath
@@ -45,8 +44,37 @@ package enum StreamStanding: Sendable, Equatable {
     /// The freshness every list and timeline renders: `offline` for both offline cases.
     package var freshness: StreamFreshness {
         switch self {
-        case .answering(let freshness), .serverTrouble(let freshness): freshness
+        case .answering(let stream), .serverTrouble(let stream): stream.freshness
         case .serverUnreachable, .noPath: .offline
+        }
+    }
+}
+
+/// How current the stream of a homeserver that answers is (DC 6.3; CR-W13-169): every `StreamFreshness` but `offline`,
+/// which only a standing's two offline cases say, so an answering or troubled standing cannot claim it.
+package enum ReachableFreshness: Sendable, Equatable {
+    /// A response was applied in full, so the stored position is the server's latest answer (`StreamFreshness.live`).
+    case live
+    /// Not yet current, since this commit (`StreamFreshness.catchingUp`).
+    case catchingUp(since: CommitSeq)
+    /// No batch has ever been committed for the account (`StreamFreshness.neverLoaded`).
+    case neverLoaded
+
+    /// What `stored` alone shows (`StoredStream.freshness`): `neverLoaded`, or `catchingUp` since the commit it was read
+    /// at. The app composition seeds the board with it before the first frame, so a store never claims `live`.
+    package init(_ stored: StoredStream) {
+        switch stored {
+        case .neverLoaded: self = .neverLoaded
+        case .loaded(let commit): self = .catchingUp(since: commit)
+        }
+    }
+
+    /// The freshness lists and timelines render.
+    package var freshness: StreamFreshness {
+        switch self {
+        case .live: .live
+        case .catchingUp(let since): .catchingUp(since: since)
+        case .neverLoaded: .neverLoaded
         }
     }
 }
@@ -108,7 +136,7 @@ package final class AccountFreshness: Sendable {
 
     /// The coordinator's connectivity of the account's homeserver is now `connectivity`.
     package func connectivityChanged(_ connectivity: Connectivity) {
-        apply { $0.reachChanged(ServerReach(connectivity)) }
+        apply { $0.connectivityChanged(connectivity) }
     }
 
     /// Follows the process's path from `conditions` until the calling task is cancelled (the lease ends). It subscribes
@@ -147,97 +175,122 @@ package final class AccountFreshness: Sendable {
 }
 
 /// What one lease knows about its stream, and the standing that shows (DC 6.3; CR-W13-164, CR-W13-169): the sync
-/// engine's own reports, whether its answers are errors, whether the coordinator reaches the homeserver, and the
+/// engine's own reports, whether its answers are errors, the coordinator's connectivity of the homeserver, and the
 /// process's network path.
 ///
 /// The engine sees neither the path nor the homeserver's reach: with no satisfied path its request waits at the
 /// coordinator's connectivity gate (ES 1.3.1) without failing, and a request that fails at the connection is retried at
-/// once. The coordinator's connectivity model counts those failures for every request of the homeserver and says
-/// `serverUnreachable` after two in a row while the path is satisfied (ES 1.3.7). So no satisfied path, or an
-/// unreachable homeserver, shows offline whatever the engine said last; the engine's own `offline` (it backs off from
-/// failures that return within a second) is an unreachable homeserver too, since a missing path holds requests instead.
-/// When the path returns, the stream stays offline until the engine reports again or commits a unit of a server answer:
-/// the reconnect (the coordinator's network epoch 2 s later, then the engine's immediate request) is still in progress,
-/// and the engine's last `live` predates the outage. An answer that is an error (5xx, a rate limit) proves the
-/// homeserver reachable: three in a row are server trouble, never offline (`SyncHealth.serverTrouble`), and unreadable
-/// responses and a resource limit are the health surfaces' (ES 1.8.11). Before the engine reports anything the facts
-/// show nothing new, and the board keeps what it holds (the app composition's seed from the store, `StoredStream`).
+/// once. The coordinator's connectivity model sees both, for every request of the homeserver (ES 1.3.7):
+/// `pathUnsatisfied` while the path is down, `unknown` once it returns until an answer arrives (STARTUP-10),
+/// `serverUnreachable` after two connection-level failures in a row while it is up, and `online` at any HTTP answer, a
+/// 5xx or a rate limit included. So the stream is offline with no satisfied path, from the coordinator's
+/// `pathUnsatisfied` until its next answer (the reconnect: the network epoch 2 s after the path returns, then the
+/// engine's immediate request), and while the coordinator says `serverUnreachable`; the engine's own `offline` (it
+/// backs off from failures that return within a second) is an unreachable homeserver too, since a missing path holds
+/// requests instead, and any later sign of an answer ends it. An answer that is an error proves the homeserver
+/// reachable: three in a row are server trouble beside the engine's last report, never offline
+/// (`SyncHealth.serverTrouble`), and unreadable responses and a resource limit are the health surfaces' (ES 1.8.11).
+/// Before the engine reports anything the facts show nothing new, and the board keeps what it holds (the app
+/// composition's seed from the store, `StoredStream`).
+///
+/// The reconnect is read in the coordinator's own order (`ServerLink`), never from the order in which the lease's two
+/// followers deliver the path and the connectivity: each follows its own stream, so either may run ahead, and an
+/// `online` the facts paired with a later path report would leave the stream offline for as long as the server answered
+/// with errors (CR-W13-169's review). The path itself only says `noPath` while it is unsatisfied: the coordinator
+/// publishes its connectivity only for a homeserver it has heard from or failed to reach, and before that the lease's
+/// own path is the only one it has.
 package struct FreshnessFacts: Sendable, Equatable {
-    /// The engine's last report this lease.
+    /// The engine's last report of the stream this lease, its own `offline` aside.
     package private(set) var engine = EngineFreshness.unreported
+    /// Whether the engine's latest word is its own `offline`, with no sign of an answer since.
+    package private(set) var connection = EngineConnection.working
     /// Whether the engine's latest answers are errors.
     package private(set) var answers = ServerAnswers.usable
-    /// Whether the coordinator reaches the account's homeserver.
-    package private(set) var reach = ServerReach.reachable
-    /// The process's path as this lease saw it change.
-    package private(set) var path: LeasePath
+    /// The account's homeserver as the coordinator's connectivity shows it, in the coordinator's order.
+    package private(set) var link = ServerLink.unproven
+    /// The process's path as this lease last heard it.
+    package private(set) var path: PathAvailability
 
-    /// The facts of a lease that starts on a path that is `path`, before the engine reported anything.
+    /// The facts of a lease that starts on a path that is `path`, before the engine or the coordinator reported anything.
     package init(path: PathAvailability) {
-        switch path {
-        case .satisfied: self.path = .satisfied
-        case .unsatisfied: self.path = .unsatisfied
-        }
+        self.path = path
     }
 
     /// What the board shows.
     package var shown: ShownFreshness {
-        switch (path, reach, engine, answers) {
-        case (.unsatisfied, _, _, _), (.regained, _, _, _): .known(.noPath)
-        case (.satisfied, .unreachable, _, _), (.satisfied, .reachable, .reported(.offline), _): .known(.serverUnreachable)
-        case (.satisfied, .reachable, .reported(let freshness), .usable): .known(.answering(freshness))
-        case (.satisfied, .reachable, .reported(let freshness), .failing): .known(.serverTrouble(freshness))
-        case (.satisfied, .reachable, .unreported, _): .nothingNew
+        switch (path, link, connection, engine) {
+        case (.unsatisfied, _, _, _), (_, .pathLost, _, _): .known(.noPath)
+        case (_, .unreachable, _, _), (_, _, .failingFast, _): .known(.serverUnreachable)
+        case (_, _, _, .unreported): .nothingNew
+        case (_, _, _, .reported(let stream)): .known(answers.standing(stream))
         }
     }
 
-    /// The engine reported `freshness`: news from the engine after the path returned ends the reconnect.
+    /// The engine reported `freshness`: its own `offline` says its requests fail at the connection, and any other value
+    /// is the stream's freshness and ends that.
     package mutating func engineReported(_ freshness: StreamFreshness) {
-        engine = .reported(freshness)
-        reconnected()
+        switch freshness {
+        case .offline: connection = .failingFast
+        case .live: engineReported(stream: .live)
+        case .catchingUp(let since): engineReported(stream: .catchingUp(since: since))
+        case .neverLoaded: engineReported(stream: .neverLoaded)
+        }
     }
 
-    /// The engine's health is `health`: only `serverTrouble` says its answers are errors.
+    /// The engine's health is `health`: only `serverTrouble` says its answers are errors, and every health the engine
+    /// reports follows an answer it got (an indexed document, refusing answers, unreadable ones, a resource limit), so it
+    /// ends the engine's own `offline`.
     package mutating func healthChanged(_ health: SyncHealth) {
         switch health {
         case .serverTrouble: answers = .failing
         case .healthy, .unreadableResponses, .resourceLimited: answers = .usable
         }
+        connection = .working
     }
 
-    /// A unit of a server answer committed: the server answered after the path returned.
+    /// A unit of a server answer committed: the server answered, which ends the engine's own `offline`.
     package mutating func answerCommitted() {
-        reconnected()
+        connection = .working
     }
 
-    /// The path is now `availability`; satisfied after unsatisfied is a path regained, not yet a reconnect.
+    /// The process's path is now `availability`.
     package mutating func pathChanged(_ availability: PathAvailability) {
-        switch (availability, path) {
-        case (.unsatisfied, _): path = .unsatisfied
-        case (.satisfied, .unsatisfied): path = .regained
-        case (.satisfied, .regained), (.satisfied, .satisfied): break
-        }
+        path = availability
     }
 
-    /// The coordinator's reach of the homeserver is now `reach`.
-    package mutating func reachChanged(_ reach: ServerReach) {
-        self.reach = reach
+    /// The coordinator's connectivity of the homeserver is now `connectivity`: an `online` after any other state is an
+    /// answer the coordinator heard, which ends the engine's own `offline` as well.
+    package mutating func connectivityChanged(_ connectivity: Connectivity) {
+        let followed = link.following(connectivity)
+        if case .answered = followed, link != .answered {
+            connection = .working
+        }
+        link = followed
     }
 
-    /// A regained path whose reconnect the engine's news or a committed answer proved.
-    private mutating func reconnected() {
-        if case .regained = path {
-            path = .satisfied
-        }
+    /// The engine's report of `stream`, which is not its own `offline`.
+    private mutating func engineReported(stream: ReachableFreshness) {
+        engine = .reported(stream)
+        connection = .working
     }
 }
 
-/// The engine's last freshness report in a lease.
+/// The engine's last report of the stream in a lease, its own `offline` aside (`EngineConnection` holds that).
 package enum EngineFreshness: Sendable, Equatable {
     /// Nothing reported yet this lease.
     case unreported
     /// The last value reported.
-    case reported(StreamFreshness)
+    case reported(ReachableFreshness)
+}
+
+/// Whether the engine says its requests fail at the connection (DC 6.3 failure table: it backs off from connection
+/// failures that return within a second and reports `offline`).
+package enum EngineConnection: Sendable, Equatable {
+    /// It does not, or a sign of an answer arrived since it did (its own news, its health, a committed unit, the
+    /// coordinator's `online`).
+    case working
+    /// Its latest word is its own `offline`, and nothing since shows an answer.
+    case failingFast
 }
 
 /// Whether the engine's latest `/sync` answers are errors.
@@ -246,32 +299,39 @@ package enum ServerAnswers: Sendable, Equatable {
     case usable
     /// Three in a row were errors (`SyncHealth.serverTrouble`).
     case failing
-}
 
-/// Whether the coordinator's requests reach the account's homeserver (ES 1.3.7).
-package enum ServerReach: Sendable, Equatable {
-    /// They do, or nothing says otherwise: `online`, `unknown`, and `pathUnsatisfied`, which the path itself shows.
-    case reachable
-    /// Two connection-level failures in a row with the path satisfied (`Connectivity.serverUnreachable`).
-    case unreachable
-
-    /// The reach `connectivity` says.
-    package init(_ connectivity: Connectivity) {
-        switch connectivity {
-        case .serverUnreachable: self = .unreachable
-        case .online, .unknown, .pathUnsatisfied: self = .reachable
+    /// The standing of a stream that is `stream` while the homeserver answers like this.
+    func standing(_ stream: ReachableFreshness) -> StreamStanding {
+        switch self {
+        case .usable: .answering(stream)
+        case .failing: .serverTrouble(stream)
         }
     }
 }
 
-/// The process's path as one lease saw it change.
-package enum LeasePath: Sendable, Equatable {
-    /// Satisfied, and no reconnect is pending.
-    case satisfied
-    /// Unsatisfied.
-    case unsatisfied
-    /// Satisfied again after unsatisfied, with no answer from the server since.
-    case regained
+/// The account's homeserver as the coordinator's connectivity shows the lease (ES 1.3.7), followed in the order the
+/// coordinator published it: its `unknown` means a reconnect after `pathUnsatisfied`, and nothing yet at the start.
+package enum ServerLink: Sendable, Equatable {
+    /// Nothing says either way: the coordinator's `unknown` before it heard from or failed to reach the homeserver.
+    case unproven
+    /// An HTTP answer arrived since the path last returned (`online`).
+    case answered
+    /// The coordinator's path went unsatisfied and no answer arrived since: its `pathUnsatisfied`, and the `unknown`
+    /// after it while the path's return waits for an answer (STARTUP-10).
+    case pathLost
+    /// Two connection-level failures in a row with the path satisfied (`serverUnreachable`).
+    case unreachable
+
+    /// The link once the coordinator says `connectivity`: `unknown` after a lost path is still the reconnect, and
+    /// otherwise nothing proven.
+    func following(_ connectivity: Connectivity) -> ServerLink {
+        switch (connectivity, self) {
+        case (.online, _): .answered
+        case (.serverUnreachable, _): .unreachable
+        case (.pathUnsatisfied, _), (.unknown, .pathLost): .pathLost
+        case (.unknown, .unproven), (.unknown, .answered), (.unknown, .unreachable): .unproven
+        }
+    }
 }
 
 /// What a lease's facts show the board.
