@@ -35,6 +35,9 @@ struct OwnerParts: Sendable {
     let stops: SyncStops
     /// The sync loop's watchdog.
     let watchdog: DeliveryWatchdog
+    /// The stream's freshness as the lease learns it, reported to the environment's `FreshnessReporting` (the app's
+    /// freshness board; CR-W13-164).
+    let freshness: AccountFreshness
     /// The poster.
     let reconciler: PresentationReconciler
     /// The ledger's deadline timer.
@@ -154,6 +157,7 @@ struct OwnerParts: Sendable {
             context: context, environment: environment, writer: writer, readers: readers, feed: feed, assembly: assembly, mirror: mirror,
             custody: custody, stop: SyncStopSwitch(), stops: SyncStops(),
             watchdog: DeliveryWatchdog(account: context.key, board: environment.board, time: environment.time),
+            freshness: AccountFreshness(account: context.key, reporting: environment.freshness, path: PathAvailability(conditions.path)),
             reconciler: reconciler,
             ledgerDeadlines: LedgerDeadlines(
                 ledger: composition.ledger, writer: writer, readers: readers, feed: feed, homeserver: LedgerHomeserverClock(clock: context.homeserverClock),
@@ -281,7 +285,7 @@ struct OwnerParts: Sendable {
             store: context.store, writer: writer, readers: readers,
             sender: WatchedSender(base: context.sender, watchdog: watchdog, beforeRequest: teardownCheck), bytes: context.bytes,
             crypto: assembly.services.ingest, verification: assembly.services.verification, kinds: assembly.kinds, user: context.user, role: context.role.syncRole, time: environment.time,
-            observer: SyncWatch(watchdog: watchdog, liveness: liveness), contexts: environment.attention.syncContexts,
+            observer: SyncWatch(watchdog: watchdog, liveness: liveness, freshness: freshness), contexts: environment.attention.syncContexts,
             ephemeral: ephemeral, jitter: environment.syncJitter, activity: environment.activity, machine: environment.machine,
             absentRooms: context.access.dataCore.absentRooms,
             directAcceptance: context.access.dataCore.directAcceptance, census: environment.resources)
