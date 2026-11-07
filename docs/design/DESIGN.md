@@ -18931,7 +18931,12 @@ now seed only the slice they draw, 4.1 and 3.7 s (job 1107-180753-faf6), with ro
 held rooms at 2.7 s and Design Review's main window at 6.7 s. That second run met a load of up to 21, and three renders
 then passed the 10 s target (row 15's 18.4 s, row 4's files 10.9 s, row 1's cast 10.4 s, against 4.0, 7.8 and 6.9 s in
 the first): times follow the machine's load, so the report names them and fails nothing under the 60 s ceiling. The
-matrix is not narrowed.
+admission's serial pass (1107-181353-a053, a load of about 10 to 40) put row 1's render at a median of 10.1 s while its
+scene signed in the two further accounts it does not draw; it now leaves them out, 5.1 s at a load of 27 to 36, and the
+final admission's serial pass (1107-195107-0fd2, a load of about 5 to 30) put it at 4.9 s, the guest row at 4.1 s,
+row 19's full disk and soft logout at 3.7 and 3.8 s, row 22 at 2.8 s, row 19's server notice at 2.6 s and Design
+Review's main window at 8.1 s (one of its three runs 16.7 s, a slow item the report names). The matrix is not
+narrowed.
 The earlier figures (about 4,400 renders) counted about 900 set A states, which revision 3's tables no longer hold.
 
 AppKit renders on the main thread of the test process, so tests in one process do not render in parallel; shards
