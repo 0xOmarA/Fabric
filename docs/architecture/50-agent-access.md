@@ -3549,7 +3549,7 @@ over `RoomGate`: `membership` (`.membership([.invited])`), `send_event` (`.sendE
 `room_version` (`.roomVersion(.knock)`, which nio's rooms at version 7 and 6 make true and false). Only the
 `send_state` case writes anything: it sets the fixture state event, which the `.stateEvent` probe observes, and answers
 `alreadyDone` once the room's stored state holds the fixture's content (`RoomFactsRepository.stateContent(of:at:)`,
-CR-W12-112), as its `reachesState` effect promises AA-G4; every
+CR-W12-112), as its `replaces` effect (idempotent, like a rename's) promises AA-G4; every
 other case answers `alreadyDone` with the fact it was gated on and submits nothing, so the `membership([.invited])`
 case works in a room alice is only invited to and AA-G6's "working when true" holds for each. AA-T16 fails when an
 `AccountGate` or `RoomGate` case is declared by no fixture, so a new gate case comes with its fixture declaration and

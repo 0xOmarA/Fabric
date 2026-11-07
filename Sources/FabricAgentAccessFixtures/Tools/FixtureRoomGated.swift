@@ -54,8 +54,9 @@ enum FixtureRoomGated: CommandTool {
     static let scope = ScopeRule<Input>.readAndSend
     /// The fixture state type acts in moderation.
     static let actionClass = ActionClass.moderation
-    /// The fixture state reaches its value.
-    static let effect = ToolEffect.command(.reachesState)
+    /// The fixture state's content is replaced, as a rename replaces a conversation's name (5.7): destructive and
+    /// idempotent, rate class `roomSettings`.
+    static let effect = ToolEffect.command(.replaces)
     /// One room gate per case. The two event types are fixed valid literals; were either refused, no case would be
     /// offered (a membership in no state never holds), so the fixture fails closed rather than trapping.
     static var gate: ToolGate<Input> {
@@ -74,7 +75,7 @@ enum FixtureRoomGated: CommandTool {
     }
 
     /// `send_state`: `alreadyDone` when the room's fixture state already holds the fixture's content, as its declared
-    /// `reachesState` effect promises (AA-G4), else the step, then the fixture state event; every other case:
+    /// idempotent `replaces` effect promises (AA-G4), else the step, then the fixture state event; every other case:
     /// `alreadyDone` with the gate.
     static func plan(_ input: Input, _ context: CommandContext) async throws(ToolError) -> CommandPlan<Outcome> {
         guard case .sendState = input.gate else {

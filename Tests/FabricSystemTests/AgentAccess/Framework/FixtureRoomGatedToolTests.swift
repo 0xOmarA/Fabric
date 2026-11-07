@@ -133,7 +133,7 @@ struct FixtureRoomGatedToolTests {
 
     /// Once the fixture state holds its content, `send_state` again answers `already_done` from the stored state: no
     /// step is posted, no state-changing request is sent and the room holds still one fixture state event, as the
-    /// tool's `reachesState` effect (idempotent) promises.
+    /// tool's idempotent effect promises.
     @Test func sendStateOnceHeldIsAlreadyDoneWithoutAStep() async throws {
         try await MCPScenario.with(catalog: .withFixtures) { kit in
             // Arrange
