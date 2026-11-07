@@ -22,9 +22,10 @@ import Testing
 /// client's origin and demands its account while it waits in the inbox; once the owner imported its withdrawal, the
 /// command reads `cancelled` with the same origin although its inbox row is gone, and the import's commit wakes the
 /// demand, which lets the account go. An imported command reads its intent's registered status, and the commit that
-/// finishes it wakes the account's operations (the gateway's follow-up) and the demand. `ProcessAccessKeys` derives
-/// an account's keys under its `agentAccessServer` key for the store's identity, and answers `account_unavailable(locked)`
-/// once the custody check finds the Keychain locked.
+/// finishes it wakes the account's operations (the gateway's follow-up) and the demand. An import that lands right after
+/// the lookup's first read still leaves the command named, since the lookup reads the inbox first. `ProcessAccessKeys`
+/// derives an account's keys under its `agentAccessServer` key for the store's identity, and answers
+/// `account_unavailable(locked)` once the custody check finds the Keychain locked.
 @Suite(.scratchDirectory)
 struct AgentAccessBackingTests {
     /// The origin of client A's call.
@@ -201,6 +202,43 @@ extension AgentAccessBackingTests {
         #expect(demandedAfter == [])
     }
 
+    /// The owner imports a command right after the production lookup's first read: its importer commits the intent and
+    /// the kept payload, then deletes the inbox row. The lookup still names the command with its client's origin and
+    /// reads the imported intent's status, because the inbox is read first (`CommandNaming`). Read the other way round,
+    /// the store read would come before the import and the inbox read after it, and the lookup would answer `unknown`.
+    @Test func importRightAfterTheLookupsFirstReadStillNamesTheCommand() async throws {
+        // Arrange
+        let host = try await ComposedHost.build(named: "backing-lookup", HostSettleTests.manualApp)
+        let manual = try host.manual
+        let quiescence = try #require(host.environment.quiescence)
+        let world = try await BackingWorld.provisioned(host)
+        let owner = OwnerAfterFirstRead(runtime: world.runtime, activity: manual.activity, quiescence: quiescence)
+        let source = ProcessOperationsSource(
+            access: world.access, kinds: try AgentAccessKinds.table(), relays: AccountChangeRelays(),
+            naming: CommandNaming(afterFirstRead: { await owner.firstRead() }))
+        let operations = try await source.operations(for: world.account)
+        let room = try RoomId("!joined:fabric.test")
+        let command = try Command(MembershipCommand(room: room, action: .leave), lane: .serial(.room(room)), origin: Self.clientA)
+        _ = try await operations.submit(command)
+
+        // Act
+        let looked = try await operations.operation(command.id)
+        let firstReads = owner.firstReads
+        await world.runtime.quit(.terminating)
+        await owner.stopped()
+        await manual.settle()
+
+        // Assert
+        #expect(firstReads == 1)
+        guard case .found(let record) = looked else {
+            Issue.record("the command was not found: \(looked)")
+            return
+        }
+        #expect(record.kind == MembershipCommand.kind)
+        #expect(record.origin == Self.clientA)
+        #expect(record.status == .running(.unmeasured))
+    }
+
     /// An account's keys are derived from the HMAC of `fabric.agentAccess.server|<store ID>` under its sealing key's
     /// `agentAccessServer` derivation, for the store whose identity the store's meta names.
     @Test func accessKeysDeriveFromTheAgentAccessServerKeyOverTheStoresIdentity() async throws {
@@ -281,6 +319,64 @@ private struct BackingWorld {
                 homeserver: try HomeserverURL(validating: ComposedHost.homeserver), policy: try ProvisionedSharingPolicy(member: nil)))
         return BackingWorld(runtime: runtime, access: access, account: account)
     }
+}
+
+/// The account's owner, started at a lookup's first read: the first call runs the process runtime, which acquires the
+/// account and imports what its inbox holds, and returns once the host settled, so the import has landed before the
+/// lookup goes on. Later calls only count.
+private final class OwnerAfterFirstRead: Sendable {
+    /// The runtime that owns the account once started.
+    private let runtime: ProcessRuntime
+    /// The activity the runtime's task is tracked in.
+    private let activity: Activity
+    /// The host's settle.
+    private let quiescence: HostQuiescence
+    /// The calls so far and the runtime's task.
+    private let state = Mutex(OwnerRun())
+
+    /// An owner of `runtime`, tracked in `activity`, settled by `quiescence`.
+    init(runtime: ProcessRuntime, activity: Activity, quiescence: HostQuiescence) {
+        self.runtime = runtime
+        self.activity = activity
+        self.quiescence = quiescence
+    }
+
+    /// The lookups' first reads so far.
+    var firstReads: Int {
+        state.withLock { $0.calls }
+    }
+
+    /// Starts the runtime and waits for the host to settle on the first call; counts every call.
+    func firstRead() async {
+        let first = state.withLock { state in
+            state.calls += 1
+            return state.calls == 1
+        }
+        guard first else {
+            return
+        }
+        let runtime = runtime
+        let running = activity.root("test.runtime") { await runtime.run() }
+        state.withLock { $0.running = running }
+        do {
+            try await quiescence.settle(untilExchanges: nil)
+        } catch {
+            Issue.record("the host did not settle after the owner started: \(error)")
+        }
+    }
+
+    /// Returns once the runtime's task ended, at once when it never started.
+    func stopped() async {
+        await state.withLock { $0.running }?.value
+    }
+}
+
+/// The calls of `OwnerAfterFirstRead` and its runtime's task.
+private struct OwnerRun: Sendable {
+    /// The calls so far.
+    var calls = 0
+    /// The runtime's task once started.
+    var running: Task<Void, Never>?
 }
 
 /// How many wakeups a follow-up heard.

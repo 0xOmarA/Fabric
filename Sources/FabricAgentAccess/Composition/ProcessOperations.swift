@@ -15,7 +15,8 @@ internal import Synchronization
 /// the intent's envelope while the intent lives, and `AgentCommands`' payload and origin always, so a command whose
 /// intent the engine deleted, or that was withdrawn before import, still answers its own client after an agent
 /// restart (CR-W12-109). The inbox is read before the store (`CommandNaming`), so an import that runs between the two
-/// reads never hides a command from both.
+/// reads never hides a command from both. `naming` is `CommandNaming.direct` in production; a test passes one that
+/// lands an import right after the lookup's first read.
 ///
 /// ```swift
 /// let source = ProcessOperationsSource(access: access, kinds: try AgentAccessKinds.table(), relays: relays)
@@ -29,14 +30,17 @@ package final class ProcessOperationsSource: OperationsSource, DemandOperationsS
     private let kinds: RegisteredKinds
     /// The accounts' change wakeups.
     private let relays: AccountChangeRelays
+    /// The order of a lookup's two reads of a command's naming.
+    private let naming: CommandNaming
     /// The inboxes this process opened for reading, by account.
     private let inboxes = Mutex<[AccountKey: InboxWriter]>([:])
 
-    /// The command side over `access`, reading statuses with `kinds`, woken by `relays`.
-    package init(access: ProcessAccess, kinds: RegisteredKinds, relays: AccountChangeRelays) {
+    /// The command side over `access`, reading statuses with `kinds`, woken by `relays`, naming commands with `naming`.
+    package init(access: ProcessAccess, kinds: RegisteredKinds, relays: AccountChangeRelays, naming: CommandNaming = .direct) {
         self.access = access
         self.kinds = kinds
         self.relays = relays
+        self.naming = naming
     }
 
     /// The command side of `account`; an account the registry does not hold is `account_not_found`.
@@ -103,7 +107,7 @@ package final class ProcessOperationsSource: OperationsSource, DemandOperationsS
         }
         let inbox = try await inbox(of: account)
         let kinds = kinds
-        let named = try await CommandNaming.named(
+        let named = try await naming.named(
             inbox: { () async throws(StoreFailure) -> NamedCommand? in try await Self.queued(id, in: inbox) },
             store: { () async throws(StoreFailure) -> NamedCommand? in
                 try await readers.read { snapshot throws(StoreFailure) in try StoredOperation.read(id, kinds: kinds, in: snapshot) }.value.named
@@ -235,12 +239,29 @@ struct NamedCommand: Sendable, Equatable {
 /// it deletes the page's inbox rows (`CommandImporter`), so a command the inbox read misses was imported before that
 /// read and the store read after it finds it. Read the other way round, an import that ran between the two reads would
 /// hide the command from both, and a pending send would read as gone.
-enum CommandNaming {
+///
+/// `afterFirstRead` runs once the first read returned, whatever it found, and before the lookup decides: nothing in
+/// production (`direct`); a test of `ProcessOperationsSource` lands an import there, which is the interleaving the
+/// order exists for.
+package struct CommandNaming: Sendable {
+    /// The production lookup: nothing runs between its reads.
+    package static let direct = CommandNaming(afterFirstRead: {})
+
+    /// What runs right after the first read.
+    private let afterFirstRead: @Sendable () async -> Void
+
+    /// A lookup that runs `afterFirstRead` right after its first read.
+    package init(afterFirstRead: @escaping @Sendable () async -> Void) {
+        self.afterFirstRead = afterFirstRead
+    }
+
     /// The inbox's naming of the command, else the store's; absent when neither names it.
-    static func named(
+    func named(
         inbox: () async throws(StoreFailure) -> NamedCommand?, store: () async throws(StoreFailure) -> NamedCommand?
     ) async throws(StoreFailure) -> NamedCommand? {
-        if let queued = try await inbox() {
+        let queued = try await inbox()
+        await afterFirstRead()
+        if let queued {
             return queued
         }
         return try await store()

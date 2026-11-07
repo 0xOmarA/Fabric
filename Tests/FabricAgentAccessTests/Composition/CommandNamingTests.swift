@@ -23,7 +23,7 @@ struct CommandNamingTests {
         let account = ImportingAccount(command: Self.command, moment: moment)
 
         // Act
-        let named = try await CommandNaming.named(
+        let named = try await CommandNaming.direct.named(
             inbox: { () async throws(StoreFailure) -> NamedCommand? in account.readInbox() },
             store: { () async throws(StoreFailure) -> NamedCommand? in account.readStore() })
 
