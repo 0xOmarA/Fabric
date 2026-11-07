@@ -121,9 +121,9 @@ struct SendRequests {
         }
     }
 
-    /// The transfer board's ID of one part of the item's upload.
+    /// The transfer board's ID of one part of the item's upload, the one its echo follows.
     private func progress(_ payload: SendRoomEventPayload, _ part: TransferPart) -> TransferID {
-        TransferID(owner: payload.transaction.rawValue, part: part)
+        .outgoing(payload.transaction, part: part)
     }
 
     /// `PUT /rooms/{roomId}/send/{eventType}/{txnId}` with the frozen bytes, after the custody wait. A server that refuses an

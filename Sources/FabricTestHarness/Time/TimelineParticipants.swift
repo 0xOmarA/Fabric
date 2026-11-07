@@ -45,6 +45,10 @@ package protocol TimelineListener: Sendable {
     /// The listener's reading now, without waiting (`pending`).
     func currentReading() async throws(HarnessFailure) -> ListenerReading
 
+    /// Notes that the test may have written at the server outside every listener (`note_write`): each long poll the
+    /// listener holds parked asks the server again before it counts as parked.
+    func noteWrite() async throws(HarnessFailure)
+
     /// Moves the listener's virtual clock by `duration`, waking every sleeper whose time came.
     func advanceClock(by duration: Duration) async throws(HarnessFailure)
 

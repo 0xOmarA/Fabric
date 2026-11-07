@@ -110,6 +110,7 @@ extension SyncEngine {
         } catch {
             return .failed(failures.storage(.constraint(ConstraintName(kind: .storeInvariant, detail: "sync request plan")), jitter: jitter))
         }
+        answerRead()
         let response = StreamResponse(
             kind: kind, planned: plan.planned, nextBatch: cursor.head.nextBatch, filterDigest: liveDigest, issuedAtCommit: plan.issuedAt,
             serverTime: received.serverDate, trace: received.trace.id, receipt: receipt)
@@ -128,6 +129,17 @@ extension SyncEngine {
             await JoinedRoomsReconciliation(parts: parts).reconcile(present: cursor.presentRooms)
         }
         return .applied
+    }
+
+    /// The server answered and its document was indexed, its head read, before any unit commits: the engine is
+    /// `healthy` from here (`report(health:)` says so once per run), and the server's streaks end
+    /// (`FailurePolicy.answerIndexed`). A long catch-up after server trouble shows as catching up while it is applied,
+    /// a run stopped before its response is applied in full still clears what an earlier run reported (CR-W13-164), and
+    /// a storage fault while the units commit is the store's problem, never the server's: before CR-W13-169 the engine
+    /// said `healthy` only at the first committed unit, so a full disk at that unit kept the server's earlier trouble.
+    private func answerRead() {
+        failures.answerIndexed()
+        report(health: .healthy)
     }
 
     /// Commits the units of `cursor` in order, checking the stop between them.
@@ -222,16 +234,18 @@ extension SyncEngine {
     }
 
     /// The bookkeeping after a response's final unit committed: the spill file goes, typing and presence are
-    /// published, the receipt is remembered for the next observation window, and the guard counts.
+    /// published, the receipt is remembered for the next observation window, the guard counts, and the stream is
+    /// `live`: whatever the request (the skeleton, the immediate request after an acquisition, a wake or a reconnect, a
+    /// long poll), its whole answer is applied, so the stored position is the server's latest answer (DC 6.3; reported
+    /// only after long polls before CR-W13-164, which left a caught-up account `catchingUp` until its first long poll
+    /// returned, up to 30 s on a quiet account).
     private func finishResponse(cursor: SegmentCursor, plan: RequestPlan, receivedAt: ContinuousClock.Instant, elapsed: Duration) {
         Self.deleteSpill(parts.store.paths)
         parts.ephemeral.record(typing: cursor.typing, presence: cursor.head.presence, receivedAt: receivedAt)
         lastReceipt = ObservedReceipt(token: cursor.head.nextBatch, at: receivedAt)
         let idle = plan.planned.since == cursor.head.nextBatch && cursor.isEmptyResponse && plan.isLongPoll && elapsed < .seconds(1)
         nonAdvancing = idle ? nonAdvancing + 1 : 0
-        if plan.isLongPoll {
-            report(freshness: .live)
-        }
+        report(freshness: .live)
     }
 
     /// The observation window of a response to `plan` received at `receivedAt` (backbone 2.3, BB CR-W13-4): continuous

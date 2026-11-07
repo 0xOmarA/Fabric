@@ -30,7 +30,7 @@ struct HostMemberTests {
         let status = await member.send("status")
         await member.member.quit()
         let ending = await run.value
-        await member.time.settle()
+        await member.settleAfterQuit()
         let next = try await rig.start(.app, as: ProcessIdentity(pid: 90_012, instance: .drawn()))
         let nextRun = next.time.activity.root("test.next") { await next.member.run() }
         await next.member.quit()

@@ -999,7 +999,9 @@ record     breaker and negative-cache updates; connectivity model; one log line;
 Every wait in the pipeline is one a manual clock can see (backbone 3.7,
 CR-W13-40): the admission gates wait on the coordinator's `WakeSignal`, raced
 against a pause's or breaker's end by `OpenedClock.wait(until:or:since:)`; a
-slot wait is a `TrackedContinuation` granted by the release; a caller on the
+slot wait is a `TrackedContinuation` granted by the release; the exchange is
+started on the transport by the calling task itself, after it joined the
+in-flight table and before the caller parks (CR-W13-168), and a caller on the
 wire waits for the transport's completion as an `ExternalWait` on
 `net.exchange`, with the deadline watch beside it as the tracked child
 `net.exchange.deadlines`, and the completion counts its callers busy, then
@@ -1323,12 +1325,26 @@ Connectivity (backbone enum `online`, `pathUnsatisfied`, `serverUnreachable`,
 | From | Input | To |
 |------|-------|----|
 | any | path unsatisfied | `pathUnsatisfied` |
-| `unknown`, `pathUnsatisfied`, `serverUnreachable` | any HTTP answer from the homeserver (2xx, 4xx, 5xx all prove reachability; a 5xx shows as server trouble, not offline) | `online` |
-| `online`, `unknown` | two consecutive `.connectivity` failures with the path satisfied | `serverUnreachable` |
+| `unknown`, `pathUnsatisfied`, `serverUnreachable` | any HTTP answer from the homeserver (2xx, 4xx, 5xx and 429 all prove reachability; a 5xx or a rate limit shows as server trouble, not offline) | `online` |
+| `online`, `unknown` | two consecutive `.connectivity` failures with the path satisfied (a connect timeout, a refusal, a reset or a lost answer, a DNS or TLS failure, a first byte past its deadline; never `networkChanged`, Fabric's own cancellation) | `serverUnreachable` |
 | `pathUnsatisfied` | path satisfied | `unknown` (not `online` until an answer arrives, STARTUP-10) |
 
 The model publishes only on change. The UI shows "offline" only after 3 s in a
 non-`online` state, so a single failed request never flashes a banner (N2).
+Each account's lease follows its homeserver's state
+(`RuntimeNetwork.connectivity`, `RequestCoordinator.connectivityChanges()`):
+`serverUnreachable` makes the account's stream standing `serverUnreachable`,
+so every list and timeline reads `offline` and the footer says "Can't reach
+example.org · Fabric will keep trying" (1.8.3, DESIGN 3.20.2), until the next
+HTTP answer; `pathUnsatisfied`, and the `unknown` after it until the next
+answer, make it `noPath` ("Offline · Fabric will reconnect"). The lease reads
+these in the order the coordinator published them, so a reconnect's first
+answer ends the offline whichever of its two followers (the process's path and
+this connectivity) runs ahead. Server trouble is the sync engine's
+`SyncHealth.serverTrouble` (three `/sync` answers in a row that were 5xx, rate
+limits or a 4xx with no narrower meaning, DC 6.3), shown beside the stream's
+freshness, never as offline, the answers right after an outage included
+(CR-W13-169).
 
 Network epochs (attacks R1-P11, R2-PERFORMANCE-03, R3-PERFORMANCE-01). `NetworkEpoch` increments
 for one of three causes:
@@ -1434,10 +1450,17 @@ package protocol TransferSender: Sendable {
   otherwise it restarts (tuwunel has no Range support, E11).
 - Progress: `TransferProgressBoard` (a `Mutex`-guarded map plus
   `bufferingNewest(1)` streams) publishes `TransferProgress` at most 10 times a
-  second per transfer, keyed by `TransferID` (intent ID plus part). The same
-  board publishes received-byte counts for every `/sync` request keyed by its
-  `RequestTrace`, which the sync engine forwards to the supervisor as liveness
-  (backbone 6.4, attack R1-P2). Progress is never persisted; after a restart the
+  second per transfer, keyed by `TransferID` (the owning work plus part: an
+  outgoing item's transaction ID, `TransferID.outgoing`, or a media key). The
+  same board publishes received-byte counts for every `/sync` request keyed by
+  its `RequestTrace`, which the sync engine forwards to the supervisor as
+  liveness (backbone 6.4, attack R1-P2). The window's timeline follows each
+  uploading echo's two files on the process's board (`UploadProgressSource`,
+  adapted by FabricAppRole's `BoardUploadProgress`; CR-W13-162), so the echo's
+  `uploading(done, total)` is live: the bytes its row records plus the counts of
+  the files the row has not recorded yet (`LiveUploadCounts`). Only the
+  uploading process counts; while another process owns the account, the echo
+  shows the recorded figure. Progress is never persisted; after a restart the
   UI shows "resuming" until bytes flow.
 - Memory is O(chunk): URLSession streams from and to files (MEM-05).
 
@@ -2375,7 +2398,11 @@ server anyway, and the launch sweep removes a file left by a kill). The
 decision is the event's one decision (C94); the preparer never makes it. The
 intent survives restarts and handovers, is ordered in the room lane, and is
 cancellable at every stage (cancel removes the echo and aborts the transfer).
-Progress comes from `TransferProgressBoard` by intent ID.
+Progress comes from `TransferProgressBoard` by the item's transaction ID
+(`TransferID.outgoing`): the window's `TimelineModel` follows the uploading
+echo's files there and shows the live figure in the echo's phase, which the
+media's progress bar [C42] and the composer's upload row [C56] draw
+(1.3.8, CR-W13-162).
 
 Local echo media (MEDIA-10): the echo renders from the staged ciphertext
 through `AttachmentReader` with the plan's key (in memory in the producing
@@ -3516,7 +3543,28 @@ shown, is logged and counted in `ActivationStatistics.refusedURLs`.
   The resulting diff is applied at a later frame. One application per model per
   frame, so a catch-up of 300 commits is one update (BB-A8).
 - Every list and timeline model carries DC's `ViewFreshness` (`live`,
-  `catchingUp`, `offline`, `neverLoaded`) and renders it (STARTUP-06).
+  `catchingUp`, `offline`, `neverLoaded`; `StreamFreshness` in code) and
+  renders it (STARTUP-06). The models read the app's one `FreshnessBoard`,
+  which `AppProcess` hands to the runtime as `RuntimeEnvironment.freshness`:
+  each owner's `AccountFreshness` reports the sync engine's freshness with the
+  process's path, the engine's server trouble and the coordinator's
+  connectivity of the homeserver (1.3.7) folded in (DC 6.3 "Who reports
+  freshness"), and the composition seeds each opened account from its store
+  before the first frame (`StoredStream`), so a loaded account reads
+  `catchingUp`, never stored data shown as live, until its owner has applied
+  a response (CR-W13-164). The board holds each account's `StreamStanding`
+  (CR-W13-169), whose freshness the lists and timelines read
+  (`freshness(of:)`), and which the footer and the list's server-trouble mark
+  read whole (`standing(of:)`): `answering(freshness)`; `serverTrouble(freshness)`,
+  the homeserver answering with errors, never offline, which W14.4's grey
+  triangle and the footer show beside the freshness (both carry
+  `ReachableFreshness`: `live`, `catchingUp` or `neverLoaded`, never
+  `offline`); `serverUnreachable`, no
+  answer while the network is up, `offline` with "Can't reach example.org ·
+  Fabric will keep trying" (DESIGN 3.20.2, surface map 21); and `noPath`,
+  `offline` with "Offline · Fabric will reconnect". The board reports facts at
+  once; a line that waits before it shows (the footer's offline line, 3 s
+  after the network goes, DESIGN 3.20.2) applies its own delay.
 
 #### 1.8.4 Room list
 
@@ -4912,7 +4960,12 @@ before the handler returns) and, among them, its **parked** ones: waiting on
 what only the test ends (a sleep on the virtual clock until its deadline comes,
 a hold until it is released, a frozen request until the thaw, a black hole), so
 right after an advance or a release the requests it woke count as open and not
-parked. An open request whose client closed its connection is **abandoned**:
+parked. A virtual long poll's timer is a sleeper from the request's start (its
+deadline is among the clock's) but counts as parked only while the server's last
+empty answer to the poll was built after every write the server had answered so
+far (`longpoll.Park` and `longpoll.Writes`, CR-W13-165; see "Long polls"
+below), so right after such a write the polls it may have news for count as
+open and not parked too. An open request whose client closed its connection is **abandoned**:
 the handler is never cancelled (a forwarded request still reaches the server),
 so it stays open, and parked while what parks it lasts, until that ends it.
 `pending()` reports the three with the virtual clock's next deadline and
@@ -4964,8 +5017,11 @@ no other test reaches, an exclusive `TuwunelInstance` or a `CannedUpstream`;
 the default of `FaultProxy.start` and `ProxyHost.open`), `.virtual` (every
 tenant's listener unless it opts out, `TestTenant.proxy(clock:longPoll:)`) or
 `.realLongPoll(reason:)` (a tenant's opt-out, allowlisted by lint L24). A
-virtual long poll (a `GET /sync` with `timeout` above zero, `longpoll.py`) asks
-the server with the client's query and a 90 s timeout; an answer with news (an
+virtual long poll (a `GET /sync` with `timeout` above zero, `longpoll.py`) first asks
+the server with the client's query and `timeout=0`: an answer with news, or an
+error, goes to the client at once (news the server had when the request came).
+After an empty one it asks the server with the client's query and a 90 s
+timeout; an answer with news (an
 `events` list with an item anywhere in a room, presence, account data or
 to-device events, changed or left device lists, or any other member the
 listener does not know) to the client's own `since` goes to the client at
@@ -5005,7 +5061,40 @@ online again (`longpoll.PresenceChoices`). Such an answer is asked again with th
 client's own query and `timeout=0`, at most eight times, and the first answer
 that is not torn is passed on (CR-W13-86). A `rewrite` rule the test removes
 (`removeRule`, `clearRules`) rewrites no answer from then on, also not one of a
-request it matched while it was there and that is still in flight. While it waits for the timeout the request is parked. So a
+request it matched while it was there and that is still in flight.
+
+While it waits for the timeout the request is parked only while the server's
+last empty `timeout=0` answer to it was built after every write the server had
+answered so far (CR-W13-165). tuwunel answers a long poll when a write gives
+its user news, and that answer leaves for the listener a while after the write,
+which tuwunel answered first (it writes before it answers): Alice's own key
+uploads and account data during her sign-in answered her parked polls so
+(CR-W13-161, and the probe of CR-W13-165's review: three or four of the agent's
+polls per sign-in). So the listeners of one tenant (or of one upstream, for
+listeners without a tenant) share a count of the server's answers to requests
+that may write (`longpoll.Writes`): every client request of a method other than
+GET, HEAD and OPTIONS, every client `/sync` (tuwunel applies its `set_presence`
+before it builds the answer; a long poll's first ask counts as its own), the
+listener's own operator calls (the guest upgrade and password reset
+emulations) and `noteWrite()` (`note_write`), which counts a write the test made
+straight at the server. An empty `timeout=0` answer parks the poll only when no
+write was counted while its ask was out, other than the first ask's own;
+otherwise the listener asks again. A write counted while the poll is parked
+ends the park at once and makes the listener ask the server again from the
+client's `since` with `timeout=0`, the long ask staying out meanwhile: an
+answer with news goes to the client as it is, an empty one parks the poll
+again. Any news counts, presence included, although tuwunel 1.9.3 wakes no long
+poll for presence alone: the listener answers as a server that wakes a long
+poll for every kind of news the spec lists, so a presence change another host's
+`/sync` makes reaches a parked poll at that write. So once `await_parked` reads
+every open request parked, no answer with news is on its way to a parked poll
+for a write any listener of the tenant carried or the test noted. Two writes
+are not counted: a counterpart that writes at the server on its own (outside
+every listener) while a test settles, and a presence refresh tuwunel makes at a
+`/sync` of the listener's own once the user's presence is 30 s old in real time
+(`maybe_ping_presence`'s refresh window; counting the listener's own asks would
+make two parked polls ask again for each other without end, and a long poll is
+not woken for it, but a long ask sent after it returns it at once). So a
 client's `/sync` count depends only on its own events and the test's advances,
 whatever other tenants of the server do (tuwunel 1.9.3 ended no long poll early
 for them in the probe of 1.13.1, but nothing holds it to that). A
@@ -5282,7 +5371,8 @@ published as tuwunel publishes them (`/keys/device_signing/upload`,
 `/keys/signatures/upload`, both answered in `/keys/query`; CR-W13-129), account data and a `/sync` built
 from one stream, answered on arrival so a write answers the parked `/sync` it
 concerns. Where tuwunel and the spec differ the model follows tuwunel (room
-version 12, `transaction_id` to every device of the sender, a room joined
+version 12, `transaction_id` to every device of the sender until the event
+is redacted, a room joined
 since the last `/sync` given only the events since, every `/sync` window
 at most a room's last ten events (a left room's ending at the leave),
 `limited` with the state a skipped gap changed, state read by a member and
@@ -5311,7 +5401,36 @@ token with an `end` on every page that holds an event, the one that reaches
 the room's creation included, read receipts of every type answered whoever
 sends them and whatever event they name and given to every member's next
 `/sync` as the room's `m.receipt` (a private one to its own user only), and an
-inline filter's `room.rooms` limiting a `/sync`'s rooms, CR-W13-131). Three differences from tuwunel are deliberate and no
+inline filter's `room.rooms` limiting a `/sync`'s rooms, CR-W13-131; typing
+with its 15 to 45 s clamp, given as the room's `m.typing` to every member's
+next `/sync` and dropped once the server's wall clock passes its deadline when
+a `/sync` reads the room; redactions by tuwunel's `user_can_redact` (the
+`redact` level for another's event, the `m.room.redaction` level for one's
+own, never `m.room.create` or `m.room.server_acl`), applying the room
+version's redaction algorithm with `unsigned.redacted_because`, which is then
+all of the redacted event's `unsigned` (no `transaction_id` for its sender any
+more, as tuwunel replaces the stored `unsigned` and the spec's algorithm keeps
+none), with `redacts` at the top level and in the content, whether through `/redact`
+(as tuwunel, no transaction idempotency and no `transaction_id`) or as an
+`m.room.redaction` sent through `/send` with `redacts` in its content (a
+guest's way, EI S13; idempotent per device with its `transaction_id`, as any
+send); room tags as the room's `m.tag` account data on the caller's own
+account whatever user the path names; knocks on a room of version 7 or later
+with the `knock` join rule (`knock_restricted` from 10), listed once under
+`rooms.knock` with the stripped state from before the knock, a repeat
+answered without an event, a knock ended by an invite, a kick or the
+knocker's own leave (a leave event), a room or alias the server does not
+hold 404; an invite's stripped state taken from the room's state just before
+the invite, as tuwunel stores it with the invite, so a later change of the
+room does not show in it; room upgrades by a user reaching
+the tombstone's level, tombstoning the old room, setting its `events_default`
+and `invite` to the greater of 50 and its `users_default` + 1 (tuwunel's
+lockdown) and making a successor whose create names its predecessor
+(the latest event too before version 12), with the old room's transferable
+state, space links and the creator's power moved as tuwunel moves them; and
+`createRoom`'s `room_version` among tuwunel's served versions 3 to 12, room
+IDs naming the server and power levels listing the creator before version 12,
+CR-W13-167). Three differences from tuwunel are deliberate and no
 fact compares them: a device's creation is no device-list change in the
 model; its room-mate test for `device_lists.changed` uses the rooms the users
 share at the `/sync`, not those the uploader was in at the upload; and a left
@@ -5327,10 +5446,22 @@ upgrading server are opt-in emulations ported from the proxy's
 once against a `ServerFarm` tenant in plain HTTP. The counterpart device is
 `InProcessPeer`, on FabricCrypto: it uploads signed keys, shares one Megolm
 session per room (rotated on demand) over Olm with every joined device whose
-keys are self-signed, decrypts with exact counts and runs through the model
-or, in that interop suite, through tuwunel; a fork of it (`fork(over:)`, its
-state copied, its counts at zero) talks to another connection, so a crash
-matrix judges every case with the peer its seed made (CR-W13-80).
+keys are self-signed, or holds a session's key back until the test shares it
+(`.held`, `shareHeldRoomKeys(in:)`), sends relations in the cleartext of an
+encrypted event, publishes and replaces a cross-signing identity, runs SAS
+verification by to-device message with the v2 MAC over its device and master
+keys as requester or responder, starter or accepter (CR-W13-166), decrypts with
+exact counts and runs through the model or, in that interop suite, through
+tuwunel; a fork of it (`fork(over:)`, its state copied, its counts at zero)
+talks to another connection, so a crash matrix judges every case with the peer
+its seed made (CR-W13-80). Worlds fork
+the same way (CR-W13-167): `MemoryHomeserver.fork(time:)` copies a server's
+scripts and rules onto a new clock whose wall clock continues from the
+parent's (also when that clock has already moved), without its log, parked requests or routes (a route's closure holds
+its owner's state), and `ServerModel.fork(onto:)` copies the model's whole
+state and rules (every value, so nothing written to one shows in the other)
+and adds its routes to that server, so a suite builds one world per process,
+DESIGN.md 5.2's `DesignCorpusTemplate`, and each test forks it.
 
 The app role's scene (`AppScene`, FabricAppRoleTests' support, CR-W13-91)
 composes the production app in process over a scratch root cloned from a
@@ -5363,12 +5494,20 @@ short timers run (deadlines within a second of the wait on the scene's own clock
 half a second on a clock the test passes in, such as the commit signal's 100 ms
 window) and otherwise fails there with the clock's report and
 the held requests; a backoff, a timeout or a schedule is the test's to advance.
+A rest also needs the rest rule (CR-W13-168): the exchanges the process has on
+the wire (`net.inFlight` of its census) equal the requests the wire holds (the
+held wire's held requests, or those the scene's `MemoryHomeserver` received and
+has not answered back), read once the main queue drained; a rest that finds
+them differ ends the wait `exchangesUnmatched` with both counts, without moving
+the clock, since a request is on its way that no tracked task waits for. A test
+of the rule puts its own gate between the process and the wire
+(`AppScene(handOff:)`).
 A client that asks for a frame at every frame while the rest of the composition
 rests fails a wait after 1,000 such frames (a perf run's `run(until:)` after
 100,000), never running frames until the runner's watchdog.
 `settleEnding(until:)` is the same wait recording nothing: it returns how the
 wait ended (`SceneSettleEnd`: held, cancelled, at rest, framing at rest, past
-its deadlines), and `failure(of:)` the issue `settle` records for that end, so
+its deadlines, exchanges unmatched), and `failure(of:)` the issue `settle` records for that end, so
 the scene's own tests check a wait that fails at rest without a recorded known
 issue, which would end a `--repeat-until fail` run after its first repetition.
 Every wait a test makes goes through the scene: `settled(_:)` for an awaited
@@ -5403,7 +5542,9 @@ the scheduler asks for them and fails at rest. A double that
 holds the writer's queue (a migration chunk held in its transaction) starts only
 after `rest()`, which settles to rest and returns how it ended: a task that awaits
 the writer behind the held chunk is neither parked nor running, so the scene
-could never rest while it waits. A test's sheet that waits for the test's answer
+could never rest while it waits. A test expects that end to be `.resting`
+rather than discard it, so a rest the rest rule ends `exchangesUnmatched`
+(CR-W13-168) fails the test there. A test's sheet that waits for the test's answer
 parks at the sheet's own external wait (`ui.uiaStage`) and answers what the test
 chose for the user (`ParkedSheet`), a cancel or a password, when the test answers
 it or the moment the operation asking it is cancelled (a password typed just as
@@ -5743,7 +5884,24 @@ settles everything and repeats (the server first on a tie, then members in
 launch order; `.reverse` the other way); `sleepMachine(for:)` moves the
 members' continuous clocks while the server runs on; a paused member's
 wakeups are held until it resumes. `settle()` returns once every member and
-the server are quiescent at one moment. The rig checks itself: once a settle
+the server are quiescent at one moment and the rest rule holds (CR-W13-168): a
+member is settled while its requests are on the wire, so each member's
+exchanges on the wire (`net.inFlight`) must be exactly the requests the server
+holds of it, counted by the member's `MemoryTransport` from the server's
+receipt of a request to its reply (`heldByServers`, `RigHost.exchanges`).
+Both sides act on the task that hands a request over or answers it, so nothing
+is in transit at rest; a difference is a request FabricNet started that never
+reached the server, or an answer that never reached FabricNet, and the settle
+(or the advance it belongs to) throws `RigFailure.exchangesUnmatched` naming
+each such member. A member's own settle (`RigHost.settle()`, which `abandon()`
+and `bringToEnd(.leave)` use, and `HostPair`'s `present(on:)` before it moves
+the member's clock and its settle around a cut) holds the rule for that member
+alone, once the member and the server's activity are quiet and while the
+member's activity reading stays the same: other members and the server's clock
+may act beside it, and an answer handed back on their task leaves FabricNet's
+count before the wire's (`MemoryTransport` lets a request go only once
+FabricNet heard its reply), so only more on the member's wire than the server
+holds is a breach. The rig checks itself: once a settle
 or an advance returned, nothing may happen until the next stimulus the rig
 sees (its own entry points, and every answer, update or peer request the
 server reports through `observeStimuli` before it acts); a request on the
@@ -5752,6 +5910,26 @@ wire, a crash point reached or a task that ran before one is a
 fail with `RigFailure.activityAfterSettle`, since it shows a wait the
 activity does not track, never a reason to settle again (`HostRigTests`,
 `RigTimeTests`).
+
+The line tests of one host (FabricHostTests) hold the same rest rule: a
+composed host (`ComposedHost`) and a rig member (`MemberRig`) keep the
+`MemoryTransport` their coordinator sends through, and these rests compare the
+host's `net.inFlight` with that transport's `heldByServers`: a `settle` or
+`advanceClock` line that answered `ok` (`RunningHost.send`,
+`StartedMember.send`), a settle or advance through `ComposedHost.quiescence`,
+a quit (`RunningHost.quit()`) and the settle after a quit a test drives itself
+(`ComposedHost.settleAfterQuit`, `StartedMember.settleAfterQuit`); a
+difference records an issue at the test's call, or throws
+`ComposedHostFailure.exchangesUnmatched` from `ComposedQuiescence`
+(`HostRestRule`, `HostRestRuleTests`; CR-W13-168). The crash matrices' Mac
+holds it at every round of a process's settle and of its quit, over every
+process of the incarnation (`LifecycleProcess.settle(until:)`, `quit()`,
+`LifecycleFailure.exchangesUnmatched`). These, HostRig's rests above and the
+app scene's waits (1.13.5) are the rests the rule covers (CR-W13-168's closed
+list); a clock a test moves straight on `ManualTimeSource`, or an activity it
+awaits straight on `Activity.quiescent()`, is checked only at the next of
+them, and the fixtures over tuwunel or nio rest beside a real socket, which
+only the process rig's timeline compares.
 
 A
 `ProcessRig` takes a `ServerFarm` tenant of the test's configuration (for a
@@ -5774,7 +5952,20 @@ the host goes through (`--homeserver`). One `Timeline`
   request on its way to the listener or an answer on its way to the host makes
   the two sides disagree; either ends without a clock moving, so the next round
   reads both again, and an answer tuwunel gives a parked long poll between two
-  advances is consumed before any clock moves. A parked request its host
+  advances is consumed before any clock moves. A listener counts a virtual long
+  poll as parked only while tuwunel's last empty answer to it was built after
+  every write the tenant's listeners carried or the test noted (1.13.3,
+  CR-W13-165), and `settle()` begins by noting a write at every running host's
+  listener (`noteWrite`), so every parked poll asks tuwunel again for what the
+  test wrote straight at it (a message bob sends) before the first round reads
+  it. So once a settle returns, the news of every write made before it was
+  consumed, and a poll parked then is answered only by a later act: a write the
+  test makes, whose answer a test may wait for at the listener (`finishedLog`)
+  and the next settle consumes, or the next advance. An advance notes once, at
+  its start; its steps' settles do not, as the test does nothing meanwhile. Not
+  seen: a counterpart that writes on its own while a settle runs, and a presence
+  refresh tuwunel makes at a `/sync` of the listener's own once the user's
+  presence is 30 s old in real time (1.13.3). A parked request its host
   cancelled (a yield cancels a byte-less long poll) counts on
   neither side: the host no longer has it on the wire and the listener counts
   it abandoned until its own timer ends it, so the handover settles at once.
@@ -5807,9 +5998,23 @@ lone advances and relayed signals, never gating. The system suite takes no
 
 The settle protocol in one line: a `ProcessRig` is settled when each host's
 `exchangesInFlight` equals the requests its listener holds open and parked on
-the virtual clock and nothing moved across a round. A response tuwunel
+the virtual clock (a virtual long poll only while tuwunel's last empty answer
+to it was built after every write counted so far, the writes the test made
+straight at tuwunel noted at the settle's start) and nothing moved across a
+round. A response tuwunel
 delivers is a stimulus like a test's action: the timeline consumes it before
-any clock moves, so no deadline fires while a real answer is on its way.
+any clock moves, so no deadline fires while a real answer is on its way. This
+is the rest rule of the in-process rigs (CR-W13-168) on a wire with a socket in
+it: a host's coordinator hands each request to URL loading on the calling task
+before the caller parks (BB 3.7), so a host that answered `settle` has started
+every exchange it counts, and a difference from its listener is a request or an
+answer in the socket, which ends on its own. The timeline therefore does not
+fail on a difference: it reads both sides again, round after round, because a
+bound on a real socket would need real time, which no test waits on. A
+difference that never closes (a request that never reaches the socket) leaves
+the settle reading again until the runner's no-progress watchdog stops the run,
+and the watchdog's report names the waits still pending then (1.13.6 step 4c).
+The in-process rigs, with nothing in between, fail at once instead.
 
 #### 1.13.9 Interface tests
 

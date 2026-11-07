@@ -61,12 +61,24 @@ package enum StorageHealth: Sendable, Equatable {
 
 /// Freshness of the store relative to the server, shown with every list and timeline (DC 6.3; timeline mode 11,
 /// STARTUP-06).
+///
+/// The engine reports `neverLoaded` before each request until the skeleton's final segment commits, `catchingUp` from
+/// the start of a run over a loaded store and while a response after a gap is applied, `live` once a response is
+/// applied in full, and `offline` when its requests fail at the connection so fast that it backs off. The account
+/// runtime adds what the engine cannot see (FabricRuntime `FreshnessFacts`): the process's path, whose loss holds
+/// requests at the coordinator's gate without failing them, and the coordinator's connectivity of the homeserver
+/// (ES 1.3.7), which says when no request reaches it while the path is up; it reports the result to the app's freshness
+/// board (CR-W13-164, CR-W13-169).
 package enum StreamFreshness: Sendable, Equatable {
-    /// The last request completed within twice the poll deadline and the position is current.
+    /// A response was applied in full, so the stored position is the server's latest answer, and the homeserver still
+    /// answers: the account runtime shows `offline` as soon as the path goes or the coordinator finds the homeserver
+    /// unreachable (CR-W13-169), so `live` never outlasts the connection.
     case live
-    /// Batches are being applied after a gap in ownership or wakefulness, since this commit.
+    /// Not yet current, since this commit: an engine run over a loaded store has not applied its first response yet,
+    /// or the units of a response after a gap in ownership or wakefulness are being applied.
     case catchingUp(since: CommitSeq)
-    /// No satisfied path, or the server is unreachable.
+    /// No satisfied path, or no answer from the homeserver while the path is up (ES 1.3.7). A homeserver that answers
+    /// with errors is not offline: that is `SyncHealth.serverTrouble`.
     case offline
     /// No batch has ever been committed for this account.
     case neverLoaded
@@ -74,10 +86,13 @@ package enum StreamFreshness: Sendable, Equatable {
 
 /// The engine's health as the account's health surfaces show it (DC 6.3 failure table).
 package enum SyncHealth: Sendable, Equatable {
-    /// Requests succeed.
+    /// The server's answers are read: the run's latest `/sync` answer was a document the engine could index.
     case healthy
-    /// Three consecutive attempts failed without reaching the server's answer.
-    case serverUnreachable
+    /// The homeserver answers, but with errors: three consecutive `/sync` attempts met a 5xx, a rate limit or a 4xx
+    /// with no narrower meaning (a proxy's 404 or 405). Server trouble, never offline: any HTTP answer proves the
+    /// homeserver reachable (ES 1.3.7), and whether a request reaches it at all is the coordinator's connectivity,
+    /// which counts every request of the homeserver (CR-W13-169).
+    case serverTrouble
     /// Five consecutive responses could not be read (backbone 2.7).
     case unreadableResponses
     /// The server refuses `/sync` for a resource limit (`M_RESOURCE_LIMIT_EXCEEDED`), with the contact and the message
@@ -98,7 +113,8 @@ package enum SyncProgress: Sendable, Equatable {
 }
 
 /// Where the engine reports its activity, health, freshness and progress (PN's supervisor and watchdog, presentation);
-/// FabricRuntime adapts it to the supervisor's `LivenessReporter` (backbone 6.4).
+/// FabricRuntime adapts it to the supervisor's `LivenessReporter` (backbone 6.4) and its freshness, health and commits
+/// to the lease's `AccountFreshness`, which feeds the app's freshness board (CR-W13-164).
 package protocol SyncObserver: Sendable {
     /// The engine's activity changed.
     func activity(_ activity: SyncActivity)

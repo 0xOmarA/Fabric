@@ -172,9 +172,10 @@ struct LaunchWork: Equatable {
         """
 
     /// The statements a launch runs on the account store before its first frame, with their runs: opening the
-    /// store's four readers (their pragmas), seven read transactions (each fenced by the ownership row), the server
-    /// facts, the migration jobs and the newest event; the room list's page and the spaces rail; and per room on the
-    /// page, eight point reads: its summary and its latest message's identity, sender and decryption state.
+    /// store's four readers (their pragmas), eight read transactions (each fenced by the ownership row), the server
+    /// facts, the stored stream the freshness board is seeded from (its position and lifecycle, CR-W13-164), the
+    /// migration jobs and the newest event; the room list's page and the spaces rail; and per room on the page, eight
+    /// point reads: its summary and its latest message's identity, sender and decryption state.
     @MainActor static let statements: [String: Int64] = {
         let page = Int64(RoomListModel.pageRows)
         return [
@@ -183,10 +184,12 @@ struct LaunchWork: Equatable {
             "\nPRAGMA temp_store = MEMORY;": 4,
             "PRAGMA foreign_keys = OFF;": 4,
             "PRAGMA query_only = 1;": 4,
-            "BEGIN": 7,
-            "COMMIT": 7,
-            "SELECT o.generation, m.commit_seq FROM ownership AS o, store_meta AS m WHERE o.id = 1 AND m.id = 1": 7,
+            "BEGIN": 8,
+            "COMMIT": 8,
+            "SELECT o.generation, m.commit_seq FROM ownership AS o, store_meta AS m WHERE o.id = 1 AND m.id = 1": 8,
             "SELECT document FROM server_facts WHERE singleton = 1": 2,
+            "SELECT stream_phase, token, continuity_epoch, filter_digest, received_boot, received_ns FROM sync_position WHERE id = 1": 1,
+            "SELECT store_id, commit_seq, lifecycle FROM store_meta WHERE id = 1": 1,
             "SELECT job_id, cursor, processed, total FROM migration_job ORDER BY job_id": 1,
             "SELECT event_nid FROM event ORDER BY event_nid DESC LIMIT 1": 1,
             """

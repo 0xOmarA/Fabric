@@ -1443,16 +1443,56 @@ package enum SyncBlocker: Sendable, Equatable {
 
 /// Freshness of the store relative to the server, shown with every list and timeline (timeline mode 11, STARTUP-06).
 package enum StreamFreshness: Sendable, Equatable {
-    /// The last request completed within twice the poll deadline and the position is current.
+    /// A response was applied in full, so the stored position is the server's latest answer, and the homeserver still
+    /// answers: a lost path or a homeserver the coordinator cannot reach is `offline` at once (CR-W13-169).
     case live
-    /// Batches are being applied after a gap in ownership or wakefulness.
+    /// Not yet current: an engine run over a loaded store has not applied its first response yet, or the units of a
+    /// response after a gap in ownership or wakefulness are being applied.
     case catchingUp(since: CommitSeq)
-    /// No satisfied path, or the server is unreachable.
+    /// No satisfied path, or no answer from the homeserver while the path is up (ES 1.3.7 `serverUnreachable`). A
+    /// homeserver that answers with errors is server trouble, never offline.
     case offline
     /// No batch has ever been committed for this account.
     case neverLoaded
 }
 ```
+
+Who reports freshness (CR-W13-164). The engine reports `neverLoaded` before each request until the skeleton's
+final segment commits; for a loaded store, `catchingUp(since:)` the snapshot's commit at the start of each run (an
+acquisition, or the watchdog's restart of a silent loop), since nothing yet says the stored position is current;
+`catchingUp(since:)` the commit at issue while a response with a catch-up window is applied (`continuous` beyond
+twice the poll timeout plus 15 s, or `unobserved`); `live` once any response is applied in full, whatever its request
+(the skeleton, the immediate request after an acquisition, a wake or a reconnect, or a long poll); and `offline` when
+it backs off from connection failures that return within a second. The engine cannot see the other causes of
+`offline`: with no satisfied path its request waits at the coordinator's connectivity gate without failing (ES
+1.3.1), and a request that fails at the connection after a second or more is retried at once. Whether the homeserver
+answers at all is the coordinator's connectivity model (ES 1.3.7), which counts the connection-level failures of every
+request to it (a connect timeout, a refusal, a reset, a DNS or TLS failure, a first byte that never came) and says
+`serverUnreachable` after two in a row while the path is satisfied, `online` at any HTTP answer (CR-W13-169). So each
+lease's `AccountFreshness` (FabricRuntime, PN 1.3.5) folds the engine's reports, its health, its committed units, the
+process's path (`ProcessConditions`) and the coordinator's connectivity of the account's homeserver
+(`RuntimeNetwork.connectivity`) into one `StreamStanding`: `noPath` with no satisfied path, and from the coordinator's
+`pathUnsatisfied` through the `unknown` of the path's return until its next answer (the reconnect follows the network
+epoch 2 s later), read in the coordinator's own order, since the lease's two followers may deliver the path and the
+connectivity in either order; `serverUnreachable` while the coordinator says so, or while the engine backs off from
+fast connection failures with no sign of an answer since (the coordinator's `online`, a health the engine reports, a
+committed unit, the engine's next report); otherwise `answering` with the engine's last report, or `serverTrouble`
+beside it while the engine's health is `serverTrouble` (three `/sync` answers in a row that were 5xx, rate limits or a
+4xx with no narrower meaning). Any HTTP answer proves the homeserver reachable, so an answer is never `offline`, the
+first after an outage included: a 503 after a lost path or after fast connection failures shows the engine's last
+report, and server trouble beside it from the third (CR-W13-169). The answering standings carry `ReachableFreshness`,
+every `StreamFreshness` but `offline`, so only the two offline standings can read it; both read `offline` in every
+list and timeline; unreadable responses and a resource limit are answers, shown by the health surfaces. The lease
+outlives its engine runs (a watchdog restart, a loop restarted after `sessionEnded` or `storageUnavailable` builds a new
+engine), so each run reports its health from scratch: once per change, and `healthy` as soon as it has indexed a server
+answer, before any of its units commits, whatever an earlier run reported. A run after one that left server trouble
+therefore clears it (and the watchdog's unreadable responses) as soon as the server answers, and a storage fault while
+the answer's units commit (a full disk, I/O, a busy store) is the store's banner, never the server's: the engine
+attaches `serverTrouble` only to the backoffs its refusing answers cause, and an indexed answer ends their streak.
+`AccountFreshness` reports each change to the environment's `FreshnessReporting`: the app's `FreshnessBoard`
+(FabricPresentation, ES 1.8.3), nobody in the agent and the test host. Before the first frame the app composition
+seeds each opened account with what its store alone shows (`StoredStream`: `neverLoaded`, or `catchingUp` since the
+commit it read), never over a value the runtime already reported, so a launch never shows stored data as current.
 
 Loop, one iteration:
 
@@ -1470,10 +1510,11 @@ Sync-specific interpretation of `NetworkFailure` (on top of backbone 5.1):
 
 | Response | Decision |
 |----------|----------|
-| `connectivity` | `blocked(.offline)` until the path is satisfied, then immediately retry. |
-| `outcomeUnknown`, `serverUnavailable`, `rateLimited`, 404 or 405 without a Matrix body (a proxy misconfiguration) | Retry under `RetryProfile.userVisible`; health `serverUnreachable` after 3 attempts; never terminal (C52, server report mode 5). |
+| `connectivity` | Retry at once: with no satisfied path the coordinator's gate holds the request instead of failing it (ES 1.3.1). From the third in a row that returned within a second, back off under `RetryProfile.userVisible`, `blocked(.offline)`, so a connection that fails at once never spins. No health: the coordinator counts each failure toward the homeserver's `serverUnreachable` (ES 1.3.7), which the lease shows as `offline` until the coordinator's next HTTP answer; the lease ends the engine's own `offline` at any sign of an answer, a 503 included (CR-W13-169). |
+| `serverUnavailable`, `rateLimited`, 404 or 405 without a Matrix body (a proxy misconfiguration) | Retry under `RetryProfile.userVisible`; health `serverTrouble` after 3 attempts in a row, attached only to those backoffs, the streak ended by an indexed answer; never terminal, never `offline`: the homeserver answered (C52, server report mode 5; ES 1.3.7; CR-W13-169). |
+| `outcomeUnknown` | Never for `/sync`, a read, whose lost answer is `connectivity(.lostAfterSend)`; backed off under `RetryProfile.userVisible` with no health. |
 | `protocolViolation` (2xx, document not parseable) | Retry with backoff; after 5 identical failures `SyncHealth.unreadableResponses`, keep retrying at the cap (backbone 2.7). |
-| `rejected` with `M_UNKNOWN_POS`, or `M_INVALID_PARAM`/`M_UNKNOWN` on a request that carried `since`, three times in a row with backoff | Continuity loss (6.8). `M_UNKNOWN` here is the classifier's `.unknown`, which since CR-W3-12 is a 400 or another 4xx without a narrower meaning: a `404 M_UNKNOWN` on `/sync` is `.notFound` and retried as an unreachable server like any other rejection, never counted toward continuity loss. |
+| `rejected` with `M_UNKNOWN_POS`, or `M_INVALID_PARAM`/`M_UNKNOWN` on a request that carried `since`, three times in a row with backoff | Continuity loss (6.8). `M_UNKNOWN` here is the classifier's `.unknown`, which since CR-W3-12 is a 400 or another 4xx without a narrower meaning: a `404 M_UNKNOWN` on `/sync` is `.notFound` and retried as server trouble like any other rejection (CR-W13-169), never counted toward continuity loss. |
 | `rejected(M_RESOURCE_LIMIT_EXCEEDED)` | `blocked(.resourceLimit)`, `SyncHealth.resourceLimited(ResourceLimit)` with the server's message and `admin_contact`; retry under `maintenance` profile. The account's `ResourceLimitWatch` (fed by `AccountSender` from every request of the account, `/sync` included) makes it the `resourceLimited(limit, retry: .syncRetrying)` health fact (PN 1.10.1) until a later state-changing request (its endpoint's `EffectClass` is a write, never a `GET` or a query `POST` such as `/keys/query`) or a request of a refused kind (the next `/sync` the server answers) succeeds; a refused send or upload makes it `retry: .awaitingUser` (CR-W6-16). |
 | `authentication`, `interactiveAuthRequired` | `blocked(.credentials)`; EI's credential recovery decides (backbone 5.1). |
 
@@ -3442,7 +3483,7 @@ event's (C94). DC's steps:
 | `checkLimits` | local | Compare sizes with the `m.upload.size` of the account's stored server facts (`ServerFactsRecord`, refreshed by ES's `ServerFactsJob`), read inside the step's transaction through `UploadLimitSource` (FabricRuntime's `StoredUploadLimit` in every role, CR-W12-86); over the limit: `blocked(.tooLarge(limit))` before any transfer (C91). Unknown (never recorded, a guest, a server stating no size): the server's 413 decides. |
 | `decryptForUpload` | local (room confirmed unencrypted only) | After `decide`: streams the staged ciphertext through EI's `AttachmentDecryptor` (EI 1.29) into a 0600 temporary file under `TMPDIR/Fabric-<pid>/` (used only after `finish()` reports `.hashMatches`), used by the upload and deleted when the upload step ends; the launch sweep removes leftovers. An encrypted room skips this step and uploads the staged ciphertext as-is. |
 | `createMedia` | remote | `POST /_matrix/media/v1/create` returns an `mxc` reserved for the upload; persisted with its `unused_expires_at` when the server states one (backbone 4.5; payload version 4, CR-W7-26). A server answering `M_UNRECOGNIZED` (or 404/405 without a Matrix body) switches every part still without one to `direct` (ES 1.3.8, CR-W7-13). |
-| `uploadThumbnail`, `uploadFile` | remote, `TransferSender` | `PUT /_matrix/media/v3/upload/{server}/{mediaId}` (a `direct` part: `POST /_matrix/media/v3/upload`, recording the URI the server allocated; an outcome-unknown repeat may orphan one media object, the event references exactly one URI per part) with known `Content-Length`, progress into `outgoing.progress` (coarse: at the start and end of each file; live progress stays on the transfer board, CR-W7-7), inactivity timeouts only; `M_CANNOT_OVERWRITE_MEDIA` on Fabric's own ID means done. An expired media ID (its `unused_expires_at` passed on the homeserver's clock, checked before any byte is sent, or `404 M_NOT_FOUND` on the `PUT`, `content-repo.yaml`) gets a new ID from `createMedia` once, the thumbnail's too (re-created, not skipped); a replacement that expires as well fails the file with `M_NOT_FOUND` (and leaves the thumbnail out) unless the user's Try Again came since, so a server that lets every ID expire never makes the send loop (CR-W7-26). Encrypted room: the staged ciphertext as-is, and the event carries its `EncryptedFile` (`file`, `thumbnail_file`) with the `mxc`. Unencrypted room: the temporary plaintext of `decryptForUpload`. A thumbnail failure never changes the msgtype; the event is sent without `thumbnail_info` (C91). |
+| `uploadThumbnail`, `uploadFile` | remote, `TransferSender` | `PUT /_matrix/media/v3/upload/{server}/{mediaId}` (a `direct` part: `POST /_matrix/media/v3/upload`, recording the URI the server allocated; an outcome-unknown repeat may orphan one media object, the event references exactly one URI per part) with known `Content-Length`, progress into `outgoing.progress` (coarse: at the start and end of each file; live progress stays on the transfer board under `TransferID.outgoing`, which the window's echo follows, CR-W7-7, CR-W13-162), inactivity timeouts only; `M_CANNOT_OVERWRITE_MEDIA` on Fabric's own ID means done. An expired media ID (its `unused_expires_at` passed on the homeserver's clock, checked before any byte is sent, or `404 M_NOT_FOUND` on the `PUT`, `content-repo.yaml`) gets a new ID from `createMedia` once, the thumbnail's too (re-created, not skipped); a replacement that expires as well fails the file with `M_NOT_FOUND` (and leaves the thumbnail out) unless the user's Try Again came since, so a server that lets every ID expire never makes the send loop (CR-W7-26). Encrypted room: the staged ciphertext as-is, and the event carries its `EncryptedFile` (`file`, `thumbnail_file`) with the `mxc`. Unencrypted room: the temporary plaintext of `decryptForUpload`. A thumbnail failure never changes the msgtype; the event is sent without `thumbnail_info` (C91). |
 | then | | `encrypt`/`freeze`, `transmit`, `record` as 12.4. |
 
 `OutgoingMediaReader.stagedFile(for: MxcUri)` returns

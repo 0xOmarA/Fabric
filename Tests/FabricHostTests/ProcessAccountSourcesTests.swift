@@ -263,7 +263,7 @@ struct SourcesWorld {
             directory("nowhere"), with: .response(.matrixError(status: 404, errcode: "M_NOT_FOUND", message: "no such alias")))
         let manual = try host.manual
         let running = manual.activity.root("test.runtime") { await runtime.run() }
-        let quiescence = try #require(host.environment.quiescence)
+        let quiescence = try host.quiescence
         let syncs = SyncAnswers(server: host.server)
         try await syncs.answerNext(with: initialSync)
         try await quiescence.settle(untilExchanges: nil)
@@ -282,7 +282,7 @@ struct SourcesWorld {
     /// Answers the runtime's `/sync` after the ones answered with `body`, requiring that it arrived and that the answer
     /// reached it, and waits until the host is quiescent again.
     func sync(_ body: JSONValue) async throws {
-        let quiescence = try #require(host.environment.quiescence)
+        let quiescence = try host.quiescence
         try await syncs.answerNext(with: body)
         try await quiescence.settle(untilExchanges: nil)
     }
@@ -328,9 +328,7 @@ struct SourcesWorld {
     func stop() async {
         await runtime.quit(.terminating)
         await running.value
-        if let manual = try? host.manual {
-            await manual.settle()
-        }
+        await host.settleAfterQuit()
     }
 
     /// The initial `/sync`: `!plain` ("Lobby", version 10) and `!secret` (version 11, encrypted) joined, `!invitedplain`

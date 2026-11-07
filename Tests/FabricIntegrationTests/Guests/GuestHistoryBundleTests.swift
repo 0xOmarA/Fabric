@@ -239,7 +239,7 @@ struct HistoryBundleRound: Sendable {
             }
             let requests = guest.requests(on: mac.server)
             let bundles = await pat.counts.bundlesSent
-            await guestApp.quit()
+            try await guestApp.quit()
             return HistoryBundleRound(
                 uploads: media.uploaded.count, uploaded: media.uploaded.first ?? "", bundlesSent: bundles, downloads: media.downloads,
                 importedSessions: Int(imported), bodies: bodies, unlisted: try GuestTokenRequests.unlisted(requests, advertising: advertising),

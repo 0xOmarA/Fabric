@@ -1624,7 +1624,7 @@ struct UpgradeRound: Sendable {
             let agent = try await life.launch(.agent)
             try await agent.settle()
             agentOwned = agent.log.history(of: guest.key).contains(where: OwningWatch.isOwning)
-            await agent.quit()
+            try await agent.quit()
         }
         let app = try await life.launch(.app)
         try await app.settle()

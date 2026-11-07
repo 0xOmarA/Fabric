@@ -209,6 +209,25 @@ package final class MemoryHomeserver: Sendable {
         stimulusObserver.withLock { $0 = StimulusObserver(notify: observer) }
     }
 
+    // MARK: Forks
+
+    /// A server on `time` with this one's scripts and rules as they stand now, and nothing else: a suite builds one world
+    /// per test process and each test forks it (DESIGN.md 5.2, `DesignCorpusTemplate`). The fork copies the queued and
+    /// standing answers, the shaping rules, the pacing rules with the answers each has left to pace, the holds and the
+    /// long-poll mode, and its wall clock reads this server's `now` at the fork's start: its epoch is this server's `now`
+    /// less `time`'s reading, so timestamps never run back. It starts serving, with an empty request log and nothing
+    /// parked, held, paced or awaited (those are this server's callers'), and with no stimulus observer.
+    ///
+    /// Routes are not copied: each route's closure holds the state of the owner that added it, and a copy would share
+    /// that state with this server. Each owner forks itself onto the fork instead (`ServerModel.fork(onto:)`), in the
+    /// order the routes should be asked. Nothing done to one server afterwards shows in the other.
+    package func fork(time: ManualTimeSource) -> MemoryHomeserver {
+        let rules = state.withLock { $0.rules }
+        let fork = MemoryHomeserver(time: time, epoch: now.advanced(by: .zero - time.continuous.now.offset))
+        fork.state.withLock { $0.adopt(rules) }
+        return fork
+    }
+
     // MARK: Request log
 
     /// Every request received, in arrival order, with what became of it.
@@ -726,6 +745,22 @@ private struct ArrivalEffects {
     }
 }
 
+/// The scripts and rules a fork copies (`MemoryHomeserver.fork(time:)`): values all, so a copy shares nothing.
+private struct ServerRules {
+    /// Queued answers, in queue order.
+    let queued: [ScriptedAnswer]
+    /// Standing answers, in the order they were added.
+    let standing: [ScriptedAnswer]
+    /// Shaping rules, in the order they were added.
+    let shapings: [ShapingRule]
+    /// Pacing rules, with the answers each has left to pace.
+    let pacings: [PacingRule]
+    /// What happens to an unanswered long poll.
+    let longPolls: LongPollMode
+    /// Holds, in the order they were added.
+    let holds: [HoldRule]
+}
+
 /// The server's mutable state.
 private struct HomeserverState {
     /// Serving or shut down.
@@ -762,6 +797,21 @@ private struct HomeserverState {
     private var lastWaiterTicket = 0
     /// Log events so far: arrivals and ends, numbered in order.
     private var events = 0
+
+    /// The scripts and rules as they stand.
+    var rules: ServerRules {
+        ServerRules(queued: queued, standing: standing, shapings: shapings, pacings: pacings, longPolls: longPolls, holds: holds)
+    }
+
+    /// Takes `rules` as this state's scripts and rules.
+    mutating func adopt(_ rules: ServerRules) {
+        queued = rules.queued
+        standing = rules.standing
+        shapings = rules.shapings
+        pacings = rules.pacings
+        longPolls = rules.longPolls
+        holds = rules.holds
+    }
 
     /// Every exchange of the log as it stands.
     var exchanges: [ServerExchange] {

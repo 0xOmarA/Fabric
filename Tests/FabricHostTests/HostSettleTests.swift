@@ -141,7 +141,7 @@ struct HostSettleTests {
             consumed.withLock { $0 = versions?.value.versions ?? [] }
         }
         _ = await host.server.awaitRequest(Self.versions)
-        try await HostQuiescence(time: manual, exchanges: host.environment.exchanges).settle(untilExchanges: nil)
+        try await host.quiescence.settle(untilExchanges: nil)
         let server = host.server
         let delivering = CountReadDelivery(exchanges: host.environment.exchanges) {
             _ = server.answer(Self.versions, with: .ok(["versions": ["v1.11"]]))

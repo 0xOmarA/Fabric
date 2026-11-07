@@ -14,11 +14,16 @@ import Synchronization
 /// so a `/sync` body above the spill threshold spills to the account's file and `files.open` and `net.responseBody`
 /// move as they do in the shipped process.
 ///
+/// It also knows, per member, how many of the member's requests the server holds unanswered (`heldByServer(of:)`,
+/// the member's `MemoryTransport.heldByServers`): the world's side of the rig's rest rule, which compares it with the
+/// exchanges the member's coordinator has on the wire (`RigHost.exchanges`, CR-W13-168).
+///
 /// ```swift
 /// let wire = RigWire(servers: ["hs.fabric.test": server], timeline: time)
 /// let member = try await HostMember.start(
 ///     options, platform: platform, output: output, wire: { RigMemberWire(wire: wire, member: "app-1", census: $0) })
 /// #expect(wire.counts.unrouted == 0)
+/// #expect(wire.heldByServer(of: "app-1") == 1)   // the member's parked long poll
 /// ```
 final class RigWire: Sendable {
     /// The servers by host name.
@@ -29,6 +34,8 @@ final class RigWire: Sendable {
     private let timeline: RigTime
     /// The counts.
     private let state = Mutex(RigWireCounts())
+    /// Each member's in-process wire to the servers, by member name.
+    private let memberWires = Mutex<[String: MemoryTransport]>([:])
 
     /// A wire to `servers`, keyed by the host of the URLs that reach each, checked by `timeline`.
     init(servers: [String: MemoryHomeserver], timeline: RigTime) {
@@ -57,6 +64,17 @@ final class RigWire: Sendable {
     var counts: RigWireCounts {
         state.withLock { $0 }
     }
+
+    /// Records `memory` as the in-process wire of `member`, whose requests it hands to the servers.
+    fileprivate func register(_ memory: MemoryTransport, of member: String) {
+        memberWires.withLock { $0[member] = memory }
+    }
+
+    /// How many of `member`'s requests the servers hold unanswered now: received and not yet answered back. 0 for a
+    /// name no member's wire registered.
+    func heldByServer(of member: String) -> Int {
+        memberWires.withLock { $0[member] }?.heldByServers ?? 0
+    }
 }
 
 /// One member's transport (`HostMember.start(wire:)`): the rig's wire, with the member's name on every request, over an
@@ -69,11 +87,12 @@ struct RigMemberWire: HTTPTransport {
     /// The member's in-process wire to the rig's servers.
     private let memory: MemoryTransport
 
-    /// The wire of `member`, whose composition counts in `census`.
+    /// The wire of `member`, whose composition counts in `census`; the rig's wire reads its servers' held count.
     init(wire: RigWire, member: String, census: ResourceCensus) {
         self.wire = wire
         self.member = member
         memory = MemoryTransport(servers: wire.servers, collection: .urlLoading(AnswerCollection(census: census)))
+        wire.register(memory, of: member)
     }
 
     /// Hands `request` to the rig's wire as the member's.

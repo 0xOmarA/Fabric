@@ -33,7 +33,7 @@ struct SentNoticeBackingTests {
         // Arrange
         let world = try await SourcesWorld.start(named: "sent-backing")
         let manual = try world.host.manual
-        let quiescence = try #require(world.host.environment.quiescence)
+        let quiescence = try world.host.quiescence
         let relays = AccountChangeRelays()
         let source = ProcessOperationsSource(access: world.access, kinds: try AgentAccessKinds.table(), relays: relays)
         let notices = SentRecorder()
@@ -89,7 +89,7 @@ extension SentNoticeBackingTests {
         // Arrange
         let world = try await SourcesWorld.start(named: "sent-early-read")
         let manual = try world.host.manual
-        let quiescence = try #require(world.host.environment.quiescence)
+        let quiescence = try world.host.quiescence
         let relays = AccountChangeRelays()
         let source = ProcessOperationsSource(access: world.access, kinds: try AgentAccessKinds.table(), relays: relays)
         let notices = SentRecorder()
