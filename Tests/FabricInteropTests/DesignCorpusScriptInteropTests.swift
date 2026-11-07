@@ -26,6 +26,30 @@ import Testing
 /// included) and the upload limit. Shapes never hold IDs, tokens or other values. The registration flows are the
 /// model's `POST /register`, which `FakeServerModelInteropTests` checks.
 struct DesignCorpusScriptInteropTests {
+    /// The spec reads row 21's checks compare with find what they read and fail on what they cannot: the single sign-on
+    /// flow's and provider's `required` lists, the provider's properties and the server metadata's `required` list are
+    /// non-empty and hold what the checks name, while a member no list holds and a marker no file has fail the read,
+    /// so a spec file that moves or renames its list can never leave a check comparing with nothing.
+    @Test func specSchemaReadsFailWhenTheirListIsMissing() throws {
+        // Arrange
+        let spec = SpecSchemas()
+
+        // Act
+        let flow = try spec.required(in: "definitions/sso_login_flow.yaml", containing: "type")
+        let provider = try spec.required(in: "definitions/sso_login_flow.yaml", containing: "id")
+        let properties = try spec.properties(in: "definitions/sso_login_flow.yaml", after: "title: IdP")
+        let metadata = try spec.required(in: "oauth_server_metadata.yaml", containing: "issuer")
+        let missingMember = #expect(throws: SpecSchemaFailure.self) { try spec.required(in: "definitions/sso_login_flow.yaml", containing: "no-such-member") }
+        let missingMarker = #expect(throws: SpecSchemaFailure.self) { try spec.properties(in: "definitions/sso_login_flow.yaml", after: "title: NoSuchSchema") }
+
+        // Assert
+        #expect(flow.contains("type") && provider.contains("id") && provider.contains("name"), "\(flow) \(provider)")
+        #expect(properties.isSuperset(of: ["id", "name", "icon", "brand"]), "\(properties)")
+        #expect(metadata.contains("issuer") && metadata.count > 1, "\(metadata)")
+        #expect(missingMember == .noRequiredList(file: "definitions/sso_login_flow.yaml", member: "no-such-member"))
+        #expect(missingMarker == .noProperties(file: "definitions/sso_login_flow.yaml", marker: "title: NoSuchSchema"))
+    }
+
     /// Discovery, the login flows, a password login, the signed-out reset probe and the background reads of a
     /// signed-in client answer with tuwunel's shapes.
     @Test func designCorpusScriptsMatchTuwunel() async throws {
