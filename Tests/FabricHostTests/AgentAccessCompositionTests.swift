@@ -200,7 +200,7 @@ struct AgentAccessCompositionTests {
         await serving.task.value
         await episode.runtime.quit(.terminating)
         await episode.running.value
-        await world.manual.settle()
+        await world.host.settleAfterQuit()
 
         // Assert
         #expect(rounds == Array(repeating: EpisodeReading(running: true, inItsHour: true), count: 3))
@@ -444,17 +444,21 @@ struct CompositionWorld {
         try await Self.provision(host, user: user, device: device)
     }
 
-    /// Waits until the host is quiescent with only its long-poll on the wire.
+    /// Waits until the host is quiescent with only its long-poll on the wire, every exchange on it held by the server
+    /// (the rest rule, `HostRestRule`).
     func settle() async throws {
-        try await #require(host.environment.quiescence).settle(untilExchanges: nil)
+        try await host.quiescence.settle(untilExchanges: nil)
     }
 
-    /// Sends the control line `command` with `arguments` and answers its answer line.
-    func send(_ command: String, _ arguments: JSONValue = [:]) async -> JSONValue {
+    /// Sends the control line `command` with `arguments` and answers its answer line; a `settle` or `advanceClock` line
+    /// that answered `ok` is held to the rest rule (a breach is an issue at `sourceLocation`).
+    func send(_ command: String, _ arguments: JSONValue = [:], sourceLocation: SourceLocation = #_sourceLocation) async -> JSONValue {
         let id = host.lines.nextID()
         let line: JSONValue = ["id": .number(JSONNumber(id)), "cmd": .string(command), "args": arguments]
         await controller.handle(line: String(decoding: line.encoded(), as: UTF8.self))
-        return host.lines.answer(to: id)
+        let answer = host.lines.answer(to: id)
+        host.rule.enforce(after: command, answered: answer, sourceLocation: sourceLocation)
+        return answer
     }
 
     /// Stops agent access and the runtime and waits for their tasks.
@@ -463,7 +467,7 @@ struct CompositionWorld {
         await serving.task.value
         await runtime.quit(.terminating)
         await running.value
-        await manual.settle()
+        await host.settleAfterQuit()
     }
 
     /// Provisions `user` on `device` in `host`.

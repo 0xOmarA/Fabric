@@ -5507,7 +5507,9 @@ the scheduler asks for them and fails at rest. A double that
 holds the writer's queue (a migration chunk held in its transaction) starts only
 after `rest()`, which settles to rest and returns how it ended: a task that awaits
 the writer behind the held chunk is neither parked nor running, so the scene
-could never rest while it waits. A test's sheet that waits for the test's answer
+could never rest while it waits. A test expects that end to be `.resting`
+rather than discard it, so a rest the rest rule ends `exchangesUnmatched`
+(CR-W13-168) fails the test there. A test's sheet that waits for the test's answer
 parks at the sheet's own external wait (`ui.uiaStage`) and answers what the test
 chose for the user (`ParkedSheet`), a cancel or a password, when the test answers
 it or the moment the operation asking it is cancelled (a password typed just as
@@ -5862,6 +5864,16 @@ fail with `RigFailure.activityAfterSettle`, since it shows a wait the
 activity does not track, never a reason to settle again (`HostRigTests`,
 `RigTimeTests`).
 
+The line tests of one host (FabricHostTests) hold the same rest rule: a
+composed host (`ComposedHost`) and a rig member (`MemberRig`) keep the
+`MemoryTransport` their coordinator sends through, and every rest the harness
+reaches for a test (a `settle` or `advanceClock` line that answered `ok`, a
+settle or advance through `ComposedHost.quiescence`, the settle after a quit)
+compares the host's `net.inFlight` with that transport's `heldByServers`; a
+difference records an issue at the test's call, or throws
+`ComposedHostFailure.exchangesUnmatched` from `ComposedQuiescence`
+(`HostRestRule`, `HostRestRuleTests`; CR-W13-168).
+
 A
 `ProcessRig` takes a `ServerFarm` tenant of the test's configuration (for a
 configuration the farm refuses to share, the large account's prebuilt database
@@ -5939,9 +5951,13 @@ is the rest rule of the in-process rigs (CR-W13-168) on a wire with a socket in
 it: a host's coordinator hands each request to URL loading on the calling task
 before the caller parks (BB 3.7), so a host that answered `settle` has started
 every exchange it counts, and a difference from its listener is a request or an
-answer in the socket, which ends on its own; the timeline therefore reads both
-sides again instead of failing, where the in-process rigs, with nothing in
-between, fail at once.
+answer in the socket, which ends on its own. The timeline therefore does not
+fail on a difference: it reads both sides again, round after round, because a
+bound on a real socket would need real time, which no test waits on. A
+difference that never closes (a request that never reaches the socket) leaves
+the settle reading again until the runner's no-progress watchdog stops the run,
+and the watchdog's report names the waits still pending then (1.13.6 step 4c).
+The in-process rigs, with nothing in between, fail at once instead.
 
 #### 1.13.9 Interface tests
 
