@@ -5336,7 +5336,8 @@ published as tuwunel publishes them (`/keys/device_signing/upload`,
 `/keys/signatures/upload`, both answered in `/keys/query`; CR-W13-129), account data and a `/sync` built
 from one stream, answered on arrival so a write answers the parked `/sync` it
 concerns. Where tuwunel and the spec differ the model follows tuwunel (room
-version 12, `transaction_id` to every device of the sender, a room joined
+version 12, `transaction_id` to every device of the sender until the event
+is redacted, a room joined
 since the last `/sync` given only the events since, every `/sync` window
 at most a room's last ten events (a left room's ending at the leave),
 `limited` with the state a skipped gap changed, state read by a member and
@@ -5365,7 +5366,36 @@ token with an `end` on every page that holds an event, the one that reaches
 the room's creation included, read receipts of every type answered whoever
 sends them and whatever event they name and given to every member's next
 `/sync` as the room's `m.receipt` (a private one to its own user only), and an
-inline filter's `room.rooms` limiting a `/sync`'s rooms, CR-W13-131). Three differences from tuwunel are deliberate and no
+inline filter's `room.rooms` limiting a `/sync`'s rooms, CR-W13-131; typing
+with its 15 to 45 s clamp, given as the room's `m.typing` to every member's
+next `/sync` and dropped once the server's wall clock passes its deadline when
+a `/sync` reads the room; redactions by tuwunel's `user_can_redact` (the
+`redact` level for another's event, the `m.room.redaction` level for one's
+own, never `m.room.create` or `m.room.server_acl`), applying the room
+version's redaction algorithm with `unsigned.redacted_because`, which is then
+all of the redacted event's `unsigned` (no `transaction_id` for its sender any
+more, as tuwunel replaces the stored `unsigned` and the spec's algorithm keeps
+none), with `redacts` at the top level and in the content, whether through `/redact`
+(as tuwunel, no transaction idempotency and no `transaction_id`) or as an
+`m.room.redaction` sent through `/send` with `redacts` in its content (a
+guest's way, EI S13; idempotent per device with its `transaction_id`, as any
+send); room tags as the room's `m.tag` account data on the caller's own
+account whatever user the path names; knocks on a room of version 7 or later
+with the `knock` join rule (`knock_restricted` from 10), listed once under
+`rooms.knock` with the stripped state from before the knock, a repeat
+answered without an event, a knock ended by an invite, a kick or the
+knocker's own leave (a leave event), a room or alias the server does not
+hold 404; an invite's stripped state taken from the room's state just before
+the invite, as tuwunel stores it with the invite, so a later change of the
+room does not show in it; room upgrades by a user reaching
+the tombstone's level, tombstoning the old room, setting its `events_default`
+and `invite` to the greater of 50 and its `users_default` + 1 (tuwunel's
+lockdown) and making a successor whose create names its predecessor
+(the latest event too before version 12), with the old room's transferable
+state, space links and the creator's power moved as tuwunel moves them; and
+`createRoom`'s `room_version` among tuwunel's served versions 3 to 12, room
+IDs naming the server and power levels listing the creator before version 12,
+CR-W13-167). Three differences from tuwunel are deliberate and no
 fact compares them: a device's creation is no device-list change in the
 model; its room-mate test for `device_lists.changed` uses the rooms the users
 share at the `/sync`, not those the uploader was in at the upload; and a left
@@ -5381,10 +5411,22 @@ upgrading server are opt-in emulations ported from the proxy's
 once against a `ServerFarm` tenant in plain HTTP. The counterpart device is
 `InProcessPeer`, on FabricCrypto: it uploads signed keys, shares one Megolm
 session per room (rotated on demand) over Olm with every joined device whose
-keys are self-signed, decrypts with exact counts and runs through the model
-or, in that interop suite, through tuwunel; a fork of it (`fork(over:)`, its
-state copied, its counts at zero) talks to another connection, so a crash
-matrix judges every case with the peer its seed made (CR-W13-80).
+keys are self-signed, or holds a session's key back until the test shares it
+(`.held`, `shareHeldRoomKeys(in:)`), sends relations in the cleartext of an
+encrypted event, publishes and replaces a cross-signing identity, runs SAS
+verification by to-device message with the v2 MAC over its device and master
+keys as requester or responder, starter or accepter (CR-W13-166), decrypts with
+exact counts and runs through the model or, in that interop suite, through
+tuwunel; a fork of it (`fork(over:)`, its state copied, its counts at zero)
+talks to another connection, so a crash matrix judges every case with the peer
+its seed made (CR-W13-80). Worlds fork
+the same way (CR-W13-167): `MemoryHomeserver.fork(time:)` copies a server's
+scripts and rules onto a new clock whose wall clock continues from the
+parent's (also when that clock has already moved), without its log, parked requests or routes (a route's closure holds
+its owner's state), and `ServerModel.fork(onto:)` copies the model's whole
+state and rules (every value, so nothing written to one shows in the other)
+and adds its routes to that server, so a suite builds one world per process,
+DESIGN.md 5.2's `DesignCorpusTemplate`, and each test forks it.
 
 The app role's scene (`AppScene`, FabricAppRoleTests' support, CR-W13-91)
 composes the production app in process over a scratch root cloned from a
