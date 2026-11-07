@@ -19,7 +19,8 @@ import Testing
 /// `AccountFreshness` reports the sync engine's freshness with the path, the engine's server trouble and the
 /// coordinator's reach of the homeserver folded in, the composition seeds each opened account from its store, and the
 /// window's room list reads the same board. Each step is driven on the scene's clock and its in-process homeserver, and
-/// each wait ends at an event or fails at rest.
+/// each wait ends at an event or fails at rest; a wait for rest alone (`rest()`) must end `.resting`, so a rest the rest
+/// rule refuses (`exchangesUnmatched`, CR-W13-168) fails the test there.
 @MainActor
 @Suite(.scratchDirectory)
 struct FreshnessCompositionTests {
@@ -53,7 +54,7 @@ struct FreshnessCompositionTests {
         await scene.settle { model.freshness == .offline && list.statusText == RoomListText.status(.offline) }
         let pathLost = board.standing(of: key)
         events.goOnline()
-        _ = await scene.rest()
+        let restWithThePathBack = await scene.rest()
         let pathRegained = board.standing(of: key)
         await scene.time.advance(by: Self.epochDebounce)
         await scene.settle { model.freshness == .live && scene.syncRequests(from: "s1") == 3 && scene.syncParked(from: "s1") }
@@ -77,6 +78,7 @@ struct FreshnessCompositionTests {
         #expect(applied == .answering(.live))
         #expect(liveStatus == nil)
         #expect(pathLost == .noPath)
+        #expect(restWithThePathBack == .resting)
         #expect(pathRegained == .noPath)
         #expect(reconnected == .answering(.live))
         #expect(afterFirstRefusal == .answering(.live))
@@ -207,7 +209,7 @@ struct FreshnessCompositionTests {
             await scene.settle { scene.syncRequests(from: "s1") == retry && scene.syncParked(from: "s1") }
         }
         #expect(scene.failSync(from: "s1", with: .connectionLost))
-        _ = await scene.rest()
+        let restBackingOff = await scene.rest()
         let backingOff = board.standing(of: key)
         let backingOffList = ListReading(freshness: model.freshness, status: list.statusText)
         await scene.time.advance(by: Self.spinBackoff)
@@ -224,6 +226,7 @@ struct FreshnessCompositionTests {
         let end = await scene.quit(composition, run: run)
 
         // Assert
+        #expect(restBackingOff == .resting)
         #expect(backingOff == .serverUnreachable)
         #expect(backingOffList == ListReading(freshness: .offline, status: RoomListText.status(.offline)))
         #expect(afterFirstRefusal == .answering(.live))
@@ -340,15 +343,17 @@ struct FreshnessCompositionTests {
     /// The answer of a server whose gateway is down.
     static let unavailable = ServerResponse.matrixError(status: 503, errcode: "M_UNKNOWN", message: "Service unavailable")
 
-    /// Answers the parked `/sync` with a 503, reads `account` on `board` once the engine backs off, then moves the clock
-    /// past the engine's backoff and waits for its next request from `s1`; returns what the board read during the
-    /// backoff.
+    /// Answers the parked `/sync` with a 503, reads `account` on `board` once the engine backs off (a rest that must end
+    /// `.resting`, else an issue at `sourceLocation`, the caller's line), then moves the clock past the engine's backoff
+    /// and waits for its next request from `s1`; returns what the board read during the backoff.
     static func refuseSync(
-        on scene: AppScene, board: FreshnessBoard, account: AccountKey, thenAdvance backoff: Duration
+        on scene: AppScene, board: FreshnessBoard, account: AccountKey, thenAdvance backoff: Duration,
+        sourceLocation: SourceLocation = #_sourceLocation
     ) async -> StreamStanding {
         let requests = scene.syncRequests(from: "s1")
-        #expect(scene.answerSync(from: "s1", with: unavailable))
-        _ = await scene.rest()
+        #expect(scene.answerSync(from: "s1", with: unavailable), sourceLocation: sourceLocation)
+        let rested = await scene.rest()
+        #expect(rested == .resting, sourceLocation: sourceLocation)
         let standing = board.standing(of: account)
         await scene.time.advance(by: backoff)
         await scene.settle { scene.syncRequests(from: "s1") == requests + 1 && scene.syncParked(from: "s1") }
