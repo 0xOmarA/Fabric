@@ -139,8 +139,8 @@ extension GuestGateTests {
 struct GuestMarkerExchange: Sendable, Equatable {
     /// `GET` or `PUT`.
     let method: HTTPMethod
-    /// The answer's status; 0 for one without an answer.
-    let status: Int
+    /// The answer's status; nil for a request the server never answered.
+    let status: Int?
 }
 
 /// A Mac whose boot session changes when the test reboots it.
@@ -248,23 +248,24 @@ enum GuestGateSteps {
         world.server.exchanges.dropFirst(start).filter { exchange in
             exchange.request.path.contains("/account_data/app.fabric.rollback_marker.") && world.isGuestDevice(exchange.request)
         }.map { exchange in
-            if case .answered(let status, _) = exchange.disposition {
-                return GuestMarkerExchange(method: exchange.request.method, status: status)
-            }
-            return GuestMarkerExchange(method: exchange.request.method, status: 0)
+            GuestMarkerExchange(method: exchange.request.method, status: answeredStatus(of: exchange.disposition))
         }
     }
 
-    /// The answer status of each marker write of the guest's device from exchange `start` on; 0 for one without an answer.
-    static func markerWrites(of world: GuestWorld, from start: Int) -> [Int] {
+    /// The answer status of each marker write of the guest's device from exchange `start` on; nil for one the server
+    /// never answered.
+    static func markerWrites(of world: GuestWorld, from start: Int) -> [Int?] {
         world.server.exchanges.dropFirst(start).filter { exchange in
             exchange.request.method == .put && exchange.request.path.contains("/account_data/app.fabric.rollback_marker.") && world.isGuestDevice(exchange.request)
-        }.map { exchange in
-            if case .answered(let status, _) = exchange.disposition {
-                return status
-            }
-            return 0
+        }.map { exchange in answeredStatus(of: exchange.disposition) }
+    }
+
+    /// The status `disposition` answered with; nil when the server never answered.
+    private static func answeredStatus(of disposition: ExchangeDisposition) -> Int? {
+        if case .answered(let status, _) = disposition {
+            return status
         }
+        return nil
     }
 }
 

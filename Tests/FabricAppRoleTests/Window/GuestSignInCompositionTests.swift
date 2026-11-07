@@ -119,7 +119,7 @@ extension GuestSignInCompositionTests {
         #expect(Self.isChoosing(end), "\(end)")
         #expect(session == nil)
         #expect(rows?.isEmpty == true)
-        #expect(registrations == [GuestSignInServer.noKind])
+        #expect(registrations == [nil])
         #expect(quit == .quit)
     }
 
@@ -139,9 +139,6 @@ enum GuestSignInServer {
     /// What the user types.
     static let name = "example.org"
 
-    /// What `registrationKinds(on:)` records for a registration without a `kind`.
-    static let noKind = "none"
-
     /// The model on `server`, its gate strict for a server advertising the newest of `versions`, and the discovery
     /// answers, `/versions` advertising `versions`.
     static func model(on server: MemoryHomeserver, versions: [String]) throws -> ServerModel {
@@ -159,10 +156,10 @@ enum GuestSignInServer {
         return model
     }
 
-    /// The `kind` of every `POST /register` `server` received, in order, `noKind` for one without it.
-    static func registrationKinds(on server: MemoryHomeserver) -> [String] {
+    /// The `kind` of every `POST /register` `server` received, in order; nil for one without a `kind`.
+    static func registrationKinds(on server: MemoryHomeserver) -> [String?] {
         server.exchanges(matching: RequestPattern(.post, "/_matrix/client/v3/register")).map { exchange in
-            exchange.request.query.first { $0.name == "kind" }?.value ?? noKind
+            exchange.request.query.first { $0.name == "kind" }?.value
         }
     }
 
