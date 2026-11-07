@@ -1297,9 +1297,12 @@ a guest token the coordinator applies `GuestAdmission` (1.2.7) before the
 attempt: `listed` attaches the token; `anonymous` sends the request with no
 `Authorization`; `refused` sends nothing and fails the request at once with
 `.rejected(.guestAccessForbidden, status: 403)`, the answer a server that
-enforces the module gives, so every caller already handles it, and logs a
+enforces the module gives, so every caller already handles it, logs a
 `fault` naming the operation (a guest profile that reaches it is a defect,
-PN 1.3.7). Transfers (1.3.8) take their credentials through the same step.
+PN 1.3.7) and counts it under the operation in the census's run tally
+`net.guestRefusals` (BB 6.4, CR-W13-145), which a test records to prove a
+composition refused none (CR-W13-140). Transfers (1.3.8) take their
+credentials through the same step.
 The rule follows the token, not the lease: the upgrade commits a
 member token in one transaction (EI 1.36), and the next request after it
 goes out as a member's. A token
