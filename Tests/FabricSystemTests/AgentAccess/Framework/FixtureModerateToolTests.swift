@@ -15,9 +15,10 @@ import Testing
 /// a test at once rather than at the MCP peer's read timeout.
 @Suite(.scratchDirectory, .serialized)
 struct FixtureModerateToolTests {
-    /// In a scratch room alice created, each value waits for its one step; after the Allow the person's membership at the
-    /// server is the value's state, with exactly one new member event of theirs, the operation reads `succeeded` with
-    /// that membership, and the same call again answers `already_done` with it, posting no step and sending nothing.
+    /// In a scratch room alice created, each value waits for its one step, whose sheet shows the value's own Fabric line
+    /// and change; after the Allow the person's membership at the server is the value's state, with exactly one new
+    /// member event of theirs, the operation reads `succeeded` with that membership, and the same call again answers
+    /// `already_done` with it, posting no step and sending nothing.
     @Test(arguments: ModerationRun.allCases)
     func allowedValueChangesTheMembershipOnceThenIsAlreadyDone(run: ModerationRun) async throws {
         try await MCPScenario.with(catalog: .withFixtures) { kit in
@@ -35,6 +36,7 @@ struct FixtureModerateToolTests {
             let call = try await client.callTool("fixture_moderate", arguments: arguments)
             try await kit.settle()
             let steps = try kit.postedSteps()
+            let sheets = try await kit.stepSheets()
             for step in steps {
                 try await kit.answerStepAndReadItsNews(step)
             }
@@ -53,6 +55,7 @@ struct FixtureModerateToolTests {
             // Assert
             #expect(try call.member("structured").decode(String.self, at: "state") == "waiting")
             #expect(steps.count == 1)
+            #expect(sheets == steps.map { StepSheetReading(step: $0, stepLine: run.line, rows: run.sheetRows(room: room, person: person)) })
             #expect(try report.decode(String.self, at: "state") == "succeeded")
             #expect(try report.member("outcome").decode(String.self, at: "person") == person.rawValue)
             #expect(try report.member("outcome").decode(String.self, at: "membership") == run.state)
@@ -231,6 +234,28 @@ enum ModerationRun: String, CaseIterable, Sendable, CustomTestStringConvertible 
     /// Whether the person is banned at the server before the call.
     var needsBanFirst: Bool {
         self == .unban
+    }
+
+    /// The Fabric line the value's step sheet shows (the kind's preview, 4.2 rule 4).
+    var line: String {
+        switch self {
+        case .invite: "This invites someone to a conversation."
+        case .kick: "This removes someone from a conversation."
+        case .ban: "This bans someone from a conversation."
+        case .unban: "This lets a banned person join a conversation again."
+        }
+    }
+
+    /// The prepared command's rows the sheet shows: the conversation, the person and the value's change.
+    func sheetRows(room: RoomId, person: UserId) -> [String: String] {
+        let change =
+            switch self {
+            case .invite: "Invite"
+            case .kick: "Remove"
+            case .ban: "Ban"
+            case .unban: "Lift the ban"
+            }
+        return ["Conversation": room.rawValue, "Person": person.rawValue, "Change": change]
     }
 
     /// The `m.room.member` membership the value leads to.

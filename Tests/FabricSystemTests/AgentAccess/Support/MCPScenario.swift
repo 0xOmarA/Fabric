@@ -202,6 +202,21 @@ final class MCPScenario: Sendable {
         }
     }
 
+    /// The open steps of alice's account as each one's sheet draws it (agent access 4.7), oldest first, read through the
+    /// agent host's `accessSteps` probe: the step's id in hex, and its prepared command's Fabric line and labelled rows,
+    /// which the kind's preview gives.
+    func stepSheets() async throws -> [StepSheetReading] {
+        let answer = try await agent.command("probe", ["probe": "accessSteps", "account": .string(world.alice.key.rawValue)])
+        return try answer.member("steps").elements().map { step in
+            let prepared = try? step.member("prepared")
+            var rows: [String: String] = [:]
+            for row in (try? prepared?.member("rows").elements()) ?? [] {
+                rows[try row.decode(String.self, at: "label")] = try row.decode(String.self, at: "value")
+            }
+            return StepSheetReading(step: try step.decode(String.self, at: "step"), stepLine: try? prepared?.decode(String.self, at: "stepLine"), rows: rows)
+        }
+    }
+
     /// Answers the step `step` on alice's account as the step sheet's Allow (`allow`) or Don't Allow does, through the
     /// app host's `answerAgentStep` line (the app's writer), and settles.
     func answerStep(_ step: String, allow: Bool) async throws {
@@ -546,6 +561,16 @@ enum MCPScenarioFailure: Error, Equatable {
     /// After an Allow the server accepted no state-changing request of the app's, so no news can come; what the app's
     /// listener logged instead (method, path, status).
     case noAcceptedRequest([String])
+}
+
+/// One open step as its sheet draws it (`MCPScenario.stepSheets()`).
+struct StepSheetReading: Sendable, Equatable {
+    /// The step's id in hex, as its notice names it.
+    let step: String
+    /// The prepared command's Fabric line, `nil` for a value whose class needs no step or a step that submits nothing.
+    let stepLine: String?
+    /// The prepared command's preview rows, by label ("Change": "Ban").
+    let rows: [String: String]
 }
 
 /// Where each host's listener log stood when a test took the mark, by host name (`MCPScenario.requestMark()`).
