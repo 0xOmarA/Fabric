@@ -104,9 +104,12 @@ struct DesignSceneTests {
         #expect(watch.looks >= 5)
     }
 
-    /// The contrast sampler over scene renders: in Alice's DM rendered dark, the render's sidecar with one message's ink
-    /// planted black (a view that never set its colour draws in the context's black) flags that message against the
-    /// dark card's pixels, while the same plant on the light render, where black is legible, is not flagged.
+    /// The contrast sampler over scene renders judges the ink a run declares against the render's pixels: in Alice's
+    /// DM rendered dark, her last message with its ink planted white (legible on the dark card) is not flagged, while the
+    /// same run planted black (a view that never set its colour draws in the context's black) is; on the light render
+    /// the black plant is legible and not flagged. The white plant is what makes the black one count: today's message
+    /// views draw context black in dark (W14.2's dark-text bug, routed), so the unplanted run is flagged already, and a
+    /// plant the sampler ignored would leave the white case flagged too.
     @Test
     func contrastSamplerFlagsDarkTextOnTheDarkCard() async throws {
         // Arrange
@@ -126,17 +129,21 @@ struct DesignSceneTests {
             return outputs
         }
         let black = try #require(SRGBColour(hex: "#000000"))
-        let planted = run.value.map { DarkInk.plant(black, onRunsContaining: plantedText, in: $0.sidecar) }
+        let white = try #require(SRGBColour(hex: "#FFFFFF"))
+        let dark = try #require(run.value.first)
+        let light = try #require(run.value.last)
+        let darkWhite = DarkInk.plant(white, onRunsContaining: plantedText, in: dark.sidecar)
+        let darkBlack = DarkInk.plant(black, onRunsContaining: plantedText, in: dark.sidecar)
+        let lightBlack = DarkInk.plant(black, onRunsContaining: plantedText, in: light.sidecar)
 
         // Assert
-        let flagged = zip(planted, run.value).map { plant, output in
-            ContrastSampler.findings(in: plant.sidecar, pixels: output.pixels).compactMap { finding -> String? in
-                if case .lowContrast(let text, _, _, _, _) = finding.problem { text } else { nil }
-            }
-        }
-        #expect(planted.allSatisfy { $0.changed >= 1 })
-        #expect(flagged[0].contains { $0.contains(plantedText) }, "\(flagged[0])")
-        #expect(!flagged[1].contains { $0.contains(plantedText) }, "\(flagged[1])")
+        let whiteFlags = DarkInk.lowContrastTexts(in: darkWhite.sidecar, pixels: dark.pixels)
+        let blackFlags = DarkInk.lowContrastTexts(in: darkBlack.sidecar, pixels: dark.pixels)
+        let lightFlags = DarkInk.lowContrastTexts(in: lightBlack.sidecar, pixels: light.pixels)
+        #expect([darkWhite, darkBlack, lightBlack].allSatisfy { $0.changed >= 1 })
+        #expect(!whiteFlags.contains { $0.contains(plantedText) }, "\(whiteFlags)")
+        #expect(blackFlags.contains { $0.contains(plantedText) }, "\(blackFlags)")
+        #expect(!lightFlags.contains { $0.contains(plantedText) }, "\(lightFlags)")
     }
 
     /// Corpus row 19's "notifications not authorized": a scene composed with a denied presenter selects the
@@ -194,6 +201,13 @@ enum DarkInk {
                 })
         }
         return PlantedInk(sidecar: sidecar.replacing(views: views), changed: changed)
+    }
+
+    /// The texts the contrast sampler flags in `sidecar` over `pixels`.
+    static func lowContrastTexts(in sidecar: RenderSidecar, pixels: RenderPixels) -> [String] {
+        ContrastSampler.findings(in: sidecar, pixels: pixels).compactMap { finding -> String? in
+            if case .lowContrast(let text, _, _, _, _) = finding.problem { text } else { nil }
+        }
     }
 }
 

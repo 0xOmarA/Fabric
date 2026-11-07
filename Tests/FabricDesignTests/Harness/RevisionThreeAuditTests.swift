@@ -39,6 +39,30 @@ struct RevisionThreeAuditTests {
         #expect(planted.allSatisfy { $0.audit == .geometry })
     }
 
+    /// The named parts of 5.5's geometry list on FabricMetric's values pass; the same window with each part two points
+    /// off (or past its range) is flagged once per measurement: the rail's tiles, radius and pitches, the list pane's
+    /// width, header, selection inset and radius and section labels, card corners, header hairlines, the readable
+    /// measure, the hover bar, its cells, rise and inset, reaction pills and gaps, the replies bar, the date divider and
+    /// New line bands, the composer's height, insets and Send, the typing strip, and the right and results cards.
+    @Test func geometryAuditFlagsNamedPartsOffTheirTokens() throws {
+        // Arrange
+        let key = try RenderKey(surface: "fixture", state: "geometry-parts", appearance: .light)
+        let right = GeometryPartsFixture(offset: 0).sidecar(key: key)
+        let wrong = GeometryPartsFixture(offset: 2).sidecar(key: key)
+        let spec = GeometrySpecs.fabric(for: right)
+
+        // Act
+        let clean = GeometryAudit.findings(in: right, spec: spec)
+        let planted = GeometryAudit.findings(in: wrong, spec: spec)
+
+        // Assert
+        #expect(clean.isEmpty, "\(clean)")
+        let elements = planted.compactMap { finding -> String? in
+            if case .geometry(let element, _, _) = finding.problem { element } else { nil }
+        }
+        #expect(Set(elements) == GeometryPartsFixture.elements, "\(Set(elements).symmetricDifference(GeometryPartsFixture.elements))")
+    }
+
     /// Below the narrow width the cards lose their gutters: a card 8 pt from the edges of a 979 pt window is flagged,
     /// one that reaches them is not.
     @Test func geometryAuditTakesTheGuttersAwayBelowTheNarrowWidth() throws {
@@ -99,6 +123,109 @@ struct RevisionThreeAuditTests {
         #expect(byView[ColourFixture.stray]?.contains { if case .colourWithoutRole = $0 { true } else { false } } == true, "\(findings)")
         #expect(byView[ColourFixture.plainRed] == [.redOutsideFailure(className: "NSView")], "\(findings)")
         #expect(byView[ColourFixture.failureLine] == nil, "\(findings)")
+    }
+
+    /// `ColourAudit` with the production palette over a real dark render of a glass capsule in the bottom accessory:
+    /// AppKit's own label colour (a label in `labelColor`, recorded by its catalog name) and the template bell glyph of
+    /// the capsule's button pass, as 2.9.7 rule 7 allows label roles on glass, while a `favouriteStar` label in the same
+    /// capsule is flagged. A palette that named the [Sys] roles only by FabricUI's names matched `labelColor` to the
+    /// first role with its value (`cardRim`) and flagged both.
+    @Test func colourAuditPassesAppKitLabelsOnGlassAndFlagsAColouredMark() throws {
+        // Arrange
+        let window = FixtureWindows.make()
+        let content = try #require(window.contentView)
+        let accessory = GlassFixtures.region(.bottomAccessory, frame: NSRect(x: 400, y: 20, width: 600, height: 60))
+        let capsule = GlassFixtures.capsule(frame: NSRect(x: 10, y: 8, width: 560, height: 44), control: true)
+        let glassContent = try #require(capsule.contentView)
+        glassContent.addSubview(FixtureWindows.label("Message Alice", frame: NSRect(x: 48, y: 13, width: 200, height: 18), colour: .labelColor))
+        glassContent.addSubview(FixtureWindows.label("Starred", frame: NSRect(x: 300, y: 13, width: 120, height: 18), colour: FabricColor.color(.favouriteStar)))
+        accessory.addSubview(capsule)
+        content.addSubview(accessory)
+        let run = RenderRunFolder(url: try TestScratch.newFolder(named: "renders"))
+        let output = try WindowRenderer.render(window, RenderRequest(key: try RenderKey(surface: "fixture", state: "glass-labels", appearance: .dark)), into: run)
+
+        // Act
+        let findings = ColourAudit.findings(in: output.sidecar, palette: ColourPalettes.fabric)
+
+        // Assert
+        let label = try #require(output.sidecar.views.first { $0.textRuns.contains { $0.text == "Message Alice" } })
+        let starred = try #require(output.sidecar.views.first { $0.textRuns.contains { $0.text == "Starred" } })
+        let bell = try #require(output.sidecar.views.first { $0.symbols.contains { $0.name == "bell" } })
+        let onGlass = Dictionary(grouping: findings.filter { if case .colourOnGlass = $0.problem { true } else { false } }, by: { $0.view ?? -1 })
+        #expect(label.textRuns.first?.colourRole == "labelColor")
+        #expect(onGlass[label.id] == nil, "\(findings)")
+        #expect(onGlass[bell.id] == nil, "\(findings)")
+        #expect(onGlass[starred.id]?.map(\.problem) == [.colourOnGlass(role: "favouriteStar", className: "NSTextField")], "\(findings)")
+    }
+
+    /// Principle 13's frame and 3.24's Settings rule over FabricUI's palette: the list pane's theme wash in the rail
+    /// passes, and so does the same wash inside a Settings Appearance example; the wash in a sheet and in a view no
+    /// region holds (a popover's content) is flagged as outside the frame, and in the Settings window outside its
+    /// examples as `settingsCarriesNoThemeColourOutsideExamples`.
+    @Test func colourAuditKeepsThemeRolesInTheFrameAndOutOfSettings() throws {
+        // Arrange
+        let wash = ColourPalettes.srgb(FabricColor.resolved(.listWashOpaque, in: .light))
+        let frame = DesignRect(x: 0, y: 0, width: 100, height: 100)
+        let views = [
+            ColourFixture.view(0, parent: nil, region: nil, frame: DesignRect(x: 0, y: 0, width: 1440, height: 900)),
+            ColourFixture.view(1, parent: 0, region: .rail, frame: frame),
+            ColourFixture.view(2, parent: 1, region: nil, frame: frame, fill: wash, role: "listWashOpaque"),
+            ColourFixture.view(3, parent: 0, region: .sheetContent, frame: frame),
+            ColourFixture.view(4, parent: 3, region: nil, frame: frame, fill: wash, role: "listWashOpaque"),
+            ColourFixture.view(5, parent: 0, region: nil, frame: frame, fill: wash, role: "listWashOpaque"),
+            ColourFixture.view(6, parent: 0, region: .settingsWindow, frame: frame),
+            ColourFixture.view(7, parent: 6, region: nil, frame: frame, fill: wash, role: "listWashOpaque"),
+            ColourFixture.view(8, parent: 6, region: .settingsExample, frame: frame),
+            ColourFixture.view(9, parent: 8, region: nil, frame: frame, fill: wash, role: "listWashOpaque"),
+        ]
+        let sidecar = RenderSidecar(
+            render: try RenderKey(surface: "fixture", state: "theme-places", appearance: .light), set: .a, scale: 2, displayOptions: .standard,
+            transcriptTextSize: 14, media: .ready, views: views, menus: [])
+
+        // Act
+        let findings = ColourAudit.findings(in: sidecar, palette: ColourPalettes.fabric)
+
+        // Assert
+        let byView = Dictionary(grouping: findings, by: { $0.view ?? -1 }).mapValues { $0.map(\.problem) }
+        #expect(byView[2] == nil, "\(findings)")
+        #expect(byView[4] == [.themeRoleOutsideTheFrame(role: "listWashOpaque", className: "NSView")], "\(findings)")
+        #expect(byView[5] == [.themeRoleOutsideTheFrame(role: "listWashOpaque", className: "NSView")], "\(findings)")
+        #expect(byView[7] == [.themeColourInSettings(role: "listWashOpaque", className: "NSView")], "\(findings)")
+        #expect(byView[9] == nil, "\(findings)")
+    }
+
+    /// `fontsAreSystemFonts` over a real render (principle 19): labels drawn in the system font, its monospaced form,
+    /// its rounded design and its Headline text style pass, as AppKit records them; a Helvetica label and a Menlo label
+    /// (a code block that left SF Mono) in the same window are each flagged once.
+    @Test func fontAuditFlagsRunsOutsideTheSystemFaces() throws {
+        // Arrange
+        let window = FixtureWindows.make()
+        let content = try #require(window.contentView)
+        let roundedDescriptor = try #require(NSFont.systemFont(ofSize: 13).fontDescriptor.withDesign(.rounded))
+        let rounded = try #require(NSFont(descriptor: roundedDescriptor, size: 13))
+        let helvetica = try #require(NSFont(name: "Helvetica", size: 13))
+        let menlo = try #require(NSFont(name: "Menlo-Regular", size: 13))
+        let fonts: [(String, NSFont)] = [
+            ("System", NSFont.systemFont(ofSize: 13)), ("Mono", NSFont.monospacedSystemFont(ofSize: 13, weight: .regular)), ("Rounded", rounded),
+            ("Headline", NSFont.preferredFont(forTextStyle: .headline)), ("Helvetica", helvetica), ("Menlo", menlo),
+        ]
+        for (index, entry) in fonts.enumerated() {
+            let label = FixtureWindows.label(entry.0, frame: NSRect(x: 40, y: 40 + index * 30, width: 200, height: 20), colour: .labelColor)
+            label.font = entry.1
+            content.addSubview(label)
+        }
+        let run = RenderRunFolder(url: try TestScratch.newFolder(named: "renders"))
+        let output = try WindowRenderer.render(window, RenderRequest(key: try RenderKey(surface: "fixture", state: "fonts", appearance: .light)), into: run)
+
+        // Act
+        let findings = FontAudit.findings(in: output.sidecar)
+
+        // Assert
+        let flagged = findings.compactMap { finding -> String? in
+            if case .fontNotSystem(_, let text) = finding.problem { text } else { nil }
+        }
+        #expect(flagged.sorted() == ["Helvetica", "Menlo"], "\(findings)")
+        #expect(findings.allSatisfy { $0.audit == .font })
     }
 
     /// In dark, a card's fill that resolves to a role whose dark value is not neutral is flagged
@@ -288,5 +415,91 @@ enum ColourFixture {
             id: id, parent: parent, className: "NSView", origin: .system(framework: "AppKit"), identifier: nil, region: region, frame: frame,
             visibility: .shown, alpha: 1, glass: glass, colours: fill.map { [SidecarColour(slot: .background, colour: $0, role: role, source: .colour)] } ?? [],
             textRuns: text.map { [$0] } ?? [], symbols: [], accessibility: nil, nextKeyView: nil, bubble: nil)
+    }
+}
+
+/// A 1440 x 900 window holding one of each named part of 5.5's geometry list, on FabricMetric's values or `offset`
+/// points off them (a range's widest value plus `offset`), each part moved on its own so each measurement can fail
+/// alone.
+struct GeometryPartsFixture {
+    /// The points every part is moved by.
+    let offset: Double
+
+    /// Every measurement the planted window gets wrong.
+    static let elements: Set<String> = [
+        "rail tile side", "rail tile radius", "rail tab pitch", "rail space pitch", "list pane width", "list header height", "selection leading inset",
+        "selection trailing inset", "selection radius", "section label leading edge", "card corner radius", "header hairline at the header's bottom",
+        "side-by-side header hairlines at one y", "right card width", "results card width", "text frame beyond the readable measure",
+        "hover bar height", "hover bar rise", "hover bar trailing inset", "hover bar cell", "reaction pill height", "reaction gap",
+        "replies bar height", "date divider band", "New line band", "composer height", "composer leading inset", "composer trailing inset",
+        "composer bottom inset", "composer Send", "typing strip height",
+    ]
+
+    /// The sidecar of the window.
+    func sidecar(key: RenderKey) -> RenderSidecar {
+        let o = offset
+        let p = GeometrySpecs.parts(listSize: .medium)
+        let rail = Double(FabricMetric[.railWidth])
+        let header = Double(FabricMetric[.headerHeight])
+        let listWidth = p.listWidth.upperBound + o
+        let card = DesignRect(x: 400, y: 48, width: 1440 - 8 - 400, height: 900 - 8 - 48)
+        let barY = 400 - p.hoverBarRise + o
+        let composerHeight = p.composerRows[0] + o
+        let views = [
+            Self.view(0, nil, nil, nil, DesignRect(x: 0, y: 0, width: 1440, height: 900)),
+            Self.view(1, 0, .rail, nil, DesignRect(x: 0, y: 40, width: rail, height: 860)),
+            Self.view(2, 1, nil, .railTile, DesignRect(x: 18, y: 50, width: p.railTile + o, height: p.railTile), radius: p.railTileRadius + o),
+            Self.view(3, 1, nil, .railTab, DesignRect(x: 18, y: 102, width: p.railTile, height: p.railTile)),
+            Self.view(4, 1, nil, .railTab, DesignRect(x: 18, y: 102 + p.railTabPitch + o, width: p.railTile, height: p.railTile)),
+            Self.view(5, 1, nil, .railSpace, DesignRect(x: 18, y: 294, width: p.railTile, height: p.railTile)),
+            Self.view(6, 1, nil, .railSpace, DesignRect(x: 18, y: 294 + p.railSpacePitch + o, width: p.railTile, height: p.railTile)),
+            Self.view(7, 0, .listPane, nil, DesignRect(x: rail, y: 40, width: listWidth, height: 860)),
+            Self.view(8, 7, nil, .listHeader, DesignRect(x: rail, y: 40, width: listWidth, height: p.listHeader + o)),
+            Self.view(
+                9, 7, nil, .listSelection, DesignRect(x: rail + p.selectionInset + o, y: 120, width: listWidth - 2 * p.selectionInset, height: 28),
+                radius: p.selectionRadius + o),
+            Self.view(
+                10, 7, nil, .listSectionLabel, DesignRect(x: rail + p.sectionLabel + o, y: 160, width: 100, height: 16),
+                text: DesignRect(x: rail + p.sectionLabel + o, y: 160, width: 60, height: 16)),
+            Self.view(11, 0, .card, nil, card, radius: p.cardRadius + o),
+            Self.view(12, 11, .conversationHeader, nil, DesignRect(x: card.x, y: 48, width: card.width, height: header)),
+            Self.view(13, 12, nil, .headerHairline, DesignRect(x: card.x, y: 48 + header - 1 - o, width: card.width, height: 1)),
+            Self.view(14, 0, nil, .rightCard, DesignRect(x: 900, y: 48, width: p.rightCardWidth.upperBound + o, height: 400)),
+            Self.view(15, 14, .conversationHeader, nil, DesignRect(x: 900, y: 48, width: 300, height: header)),
+            Self.view(16, 15, nil, .headerHairline, DesignRect(x: 900, y: 48 + header - 1, width: 300, height: 1)),
+            Self.view(17, 0, nil, .searchResults, DesignRect(x: 900, y: 500, width: p.searchResultsWidth.upperBound + o, height: 300)),
+            Self.view(18, 11, nil, .messageText, DesignRect(x: 468, y: 300, width: p.readableMeasure + o, height: 18)),
+            Self.view(19, 11, .tableRow, nil, DesignRect(x: card.x, y: 400, width: card.width, height: 40)),
+            Self.view(
+                20, 11, nil, .hoverBar, DesignRect(x: card.maxX - p.hoverBarInset - o - 200, y: barY, width: 200, height: p.hoverBar + o)),
+            Self.view(21, 20, nil, .hoverCell, DesignRect(x: card.maxX - 200, y: barY + 2.5, width: p.hoverCell, height: p.hoverCell + o)),
+            Self.view(22, 11, nil, .reactionPill, DesignRect(x: 468, y: 460, width: 40, height: p.reactionPill + o)),
+            Self.view(23, 11, nil, .reactionPill, DesignRect(x: 508 + p.reactionGap + o, y: 460, width: 40, height: p.reactionPill + o)),
+            Self.view(24, 11, nil, .repliesBar, DesignRect(x: 468, y: 500, width: 300, height: p.repliesBar + o)),
+            Self.view(25, 11, nil, .dateDivider, DesignRect(x: card.x, y: 540, width: card.width, height: p.dateDivider + o)),
+            Self.view(26, 11, nil, .newLine, DesignRect(x: 468, y: 580, width: 600, height: p.newLine + o)),
+            Self.view(
+                27, 11, nil, .composer,
+                DesignRect(
+                    x: card.x + p.composerSideInset + o, y: card.maxY - p.composerBottom - o - composerHeight, width: card.width - 2 * p.composerSideInset,
+                    height: composerHeight)),
+            Self.view(28, 27, nil, .composerSend, DesignRect(x: 1300, y: 800, width: p.composerSend + o, height: p.composerSend)),
+            Self.view(29, 11, nil, .typingStrip, DesignRect(x: 468, y: 760, width: 300, height: p.typingStrip + o)),
+        ]
+        return RenderSidecar(render: key, set: .a, scale: 2, displayOptions: .standard, transcriptTextSize: 14, media: .ready, views: views, menus: [])
+    }
+
+    /// One view record naming `region` and `part` through its identifier, with a corner radius and a text run where
+    /// given.
+    static func view(
+        _ id: Int, _ parent: Int?, _ region: DesignRegion?, _ part: GeometryPart?, _ frame: DesignRect, radius: Double? = nil, text: DesignRect? = nil
+    ) -> SidecarView {
+        let words = [region?.identifier, part?.identifier].compactMap(\.self)
+        return SidecarView(
+            id: id, parent: parent, className: "NSView", origin: .system(framework: "AppKit"), identifier: words.isEmpty ? nil : words.joined(separator: " "),
+            region: region, frame: frame, visibility: .shown, alpha: 1, glass: .notGlass, colours: [],
+            textRuns: text.map { [SidecarTextRun(text: "Channels", font: ".AppleSystemUIFont", size: 13, weight: 0.3, ink: .context, colourRole: nil, frame: $0)] } ?? [],
+            symbols: [], accessibility: nil, nextKeyView: nil, bubble: nil,
+            layer: SidecarLayerFacts(effects: [], vibrancy: .refused, material: .none, cornerRadius: radius))
     }
 }

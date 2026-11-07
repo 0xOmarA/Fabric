@@ -282,6 +282,9 @@ package enum DesignRegion: String, Sendable, Equatable, CaseIterable {
     case sheetContent = "sheet-content"
     /// The Settings window (content).
     case settingsWindow = "settings-window"
+    /// One of the Settings window's Appearance examples (3.24.9), which draw the real components and so the theme's
+    /// colours (content).
+    case settingsExample = "settings-example"
     /// Retired with the Messages look: the composer's container.
     case composerContainer = "composer-container"
     /// Retired: the edit-in-place field group.
@@ -312,7 +315,7 @@ package enum DesignRegion: String, Sendable, Equatable, CaseIterable {
         case .toolbar, .headerCapsules, .sideCardHeader, .floatingControls, .bottomAccessory, .editedRowEditor, .listCapsuleHost, .callCapsule,
             .callControls, .callAudioControls, .callEndedActions, .ringMirror, .photoGridControls:
             .host
-        case .field, .rail, .listPane, .card, .cardDocument, .tableRow, .conversationHeader, .sheetContent, .settingsWindow: .content
+        case .field, .rail, .listPane, .card, .cardDocument, .tableRow, .conversationHeader, .sheetContent, .settingsWindow, .settingsExample: .content
         case .composerContainer, .editFieldGroup, .floatingButtonHost, .detailsTopBar, .detailsTabs, .photosBottomBar, .tapbackPickerPanel,
             .inviteBar, .newMessageCapsule, .transcriptDocument:
             .retired
@@ -325,12 +328,78 @@ package enum DesignRegion: String, Sendable, Equatable, CaseIterable {
     /// The identifier a view sets to name this region.
     package var identifier: String { Self.identifierPrefix + rawValue }
 
-    /// The region an identifier names, or `nil` when it names none.
+    /// The region an identifier names, or `nil` when it names none. An identifier may name a region and a geometry
+    /// part together, as space-separated words (`fabric.design.card fabric.part.right-card`).
     package init?(identifier: String) {
-        guard identifier.hasPrefix(Self.identifierPrefix) else {
+        guard let word = identifier.split(separator: " ").first(where: { $0.hasPrefix(Self.identifierPrefix) }) else {
             return nil
         }
-        self.init(rawValue: String(identifier.dropFirst(Self.identifierPrefix.utf8.count)))
+        self.init(rawValue: String(word.dropFirst(Self.identifierPrefix.utf8.count)))
+    }
+}
+
+/// The parts of a window the geometry check measures that neither a class nor a region names (DESIGN.md 5.5): a view
+/// names its part through a word of its identifier, `fabric.part.<part>`, beside its region's word where it has one,
+/// so the check finds the part wherever a package builds it. A part a window does not have is not judged.
+package enum GeometryPart: String, Sendable, Equatable, CaseIterable {
+    /// A rail tile: the account tile, a tab tile, a space tile, the own avatar.
+    case railTile = "rail-tile"
+    /// A rail tab tile, whose pitch the check reads.
+    case railTab = "rail-tab"
+    /// A rail space tile, whose pitch the check reads.
+    case railSpace = "rail-space"
+    /// The list pane's header.
+    case listHeader = "list-header"
+    /// A list row's selection pill.
+    case listSelection = "list-selection"
+    /// A list section header's label.
+    case listSectionLabel = "list-section-label"
+    /// A conversation header's bottom hairline.
+    case headerHairline = "header-hairline"
+    /// A message's text frame.
+    case messageText = "message-text"
+    /// The hover bar.
+    case hoverBar = "hover-bar"
+    /// One cell of the hover bar.
+    case hoverCell = "hover-cell"
+    /// A reaction pill.
+    case reactionPill = "reaction-pill"
+    /// The replies bar (the thread summary).
+    case repliesBar = "replies-bar"
+    /// The inline date divider.
+    case dateDivider = "date-divider"
+    /// The New line.
+    case newLine = "new-line"
+    /// The composer.
+    case composer
+    /// The composer's Send.
+    case composerSend = "composer-send"
+    /// The typing strip.
+    case typingStrip = "typing-strip"
+    /// The right card (the thread card, the profile in its slot).
+    case rightCard = "right-card"
+    /// The search results card.
+    case searchResults = "search-results"
+
+    /// The identifier word prefix through which a view names its part.
+    package static let identifierPrefix = "fabric.part."
+
+    /// The identifier word a view sets to name this part.
+    package var identifier: String { Self.identifierPrefix + rawValue }
+
+    /// The part an identifier names, or `nil` when it names none.
+    package init?(identifier: String) {
+        guard let word = identifier.split(separator: " ").first(where: { $0.hasPrefix(Self.identifierPrefix) }) else {
+            return nil
+        }
+        self.init(rawValue: String(word.dropFirst(Self.identifierPrefix.utf8.count)))
+    }
+}
+
+extension SidecarView {
+    /// The geometry part the view names through its identifier, if any.
+    package var part: GeometryPart? {
+        identifier.flatMap(GeometryPart.init(identifier:))
     }
 }
 
@@ -446,13 +515,17 @@ package struct SidecarSymbol: Sendable, Equatable {
     package let frame: DesignRect
     /// Its tint, when it is drawn in one colour.
     package let colour: SRGBColour?
+    /// The name of its tint when the tint is a named colour (AppKit's catalog name, `labelColor`, or a Fabric role), so
+    /// `ColourAudit` judges the role the view asked for rather than the first role with an equal value.
+    package let colourRole: String?
 
     /// A symbol record from its parts.
-    package init(name: String, exists: SymbolPresence, frame: DesignRect, colour: SRGBColour?) {
+    package init(name: String, exists: SymbolPresence, frame: DesignRect, colour: SRGBColour?, colourRole: String? = nil) {
         self.name = name
         self.exists = exists
         self.frame = frame
         self.colour = colour
+        self.colourRole = colourRole
     }
 }
 

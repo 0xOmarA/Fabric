@@ -6,8 +6,10 @@
 ///   them on purpose: a failed send's glyph and line, a destructive control, the `otherUsersDevice` shield
 ///   (`redOutsideFailure`);
 /// - `newLine` appears only on the New line, beside its "New" label (principle 5, `newLineOutsideTheNewLine`);
-/// - theme roles appear only in the frame, and inside a card only as the tab underline and the jump flash (principle
-///   13, `themeRoleInCard`);
+/// - theme roles appear only in the frame (the field, the band, the rail and the list pane, with what they hold), and
+///   inside a card only as the tab underline and the jump flash (principle 13, `themeRoleInCard`,
+///   `themeRoleOutsideTheFrame`); the Settings window carries none outside its Appearance examples
+///   (`settingsCarriesNoThemeColourOutsideExamples`, `themeColourInSettings`);
 /// - inside a glass subtree only label roles, 2.9.2's status tints and images (2.9.7 rule 7, `colourOnGlass`);
 /// - in dark, the fills of cards, rows, pills, code blocks, dividers, hover fills and notice bands resolve to neutral
 ///   roles (`noticeSurfacesAreNeutralInDark`, `notNeutralInDark`).
@@ -44,7 +46,7 @@ package enum ColourAudit {
             PaintedColour(colour: $0.colour, role: $0.role, fill: $0.slot == .background || $0.slot == .fill)
         }
         let inks = view.textRuns.compactMap { run in run.ink.declared.map { PaintedColour(colour: $0, role: run.colourRole, fill: false) } }
-        let tints = view.symbols.compactMap { symbol in symbol.colour.map { PaintedColour(colour: $0, role: nil, fill: false) } }
+        let tints = view.symbols.compactMap { symbol in symbol.colour.map { PaintedColour(colour: $0, role: symbol.colourRole, fill: false) } }
         return own + inks + tints
     }
 
@@ -67,8 +69,19 @@ package enum ColourAudit {
         if role.traits.contains(.newLine), !tree.besideText(newLineLabel, view) {
             problems.append(.newLineOutsideTheNewLine(className: view.className))
         }
-        if role.traits.contains(.theme), place.inCard, !role.traits.contains(.cardMark) {
-            problems.append(.themeRoleInCard(role: role.name, className: view.className))
+        if role.traits.contains(.theme) {
+            switch place.theme {
+            case .frame, .settingsExample:
+                break
+            case .card where role.traits.contains(.cardMark):
+                break
+            case .card:
+                problems.append(.themeRoleInCard(role: role.name, className: view.className))
+            case .settings:
+                problems.append(.themeColourInSettings(role: role.name, className: view.className))
+            case .elsewhere:
+                problems.append(.themeRoleOutsideTheFrame(role: role.name, className: view.className))
+            }
         }
         if place.inGlass, role.traits.isDisjoint(with: [.glassLabel, .glassStatus]) {
             problems.append(.colourOnGlass(role: role.name, className: view.className))
@@ -98,13 +111,44 @@ private struct ColourPlace {
     let inCard: Bool
     /// Whether the view is glass or inside a glass view or bezel.
     let inGlass: Bool
+    /// Where the view sits as principle 13 reads it.
+    let theme: ThemePlace
+
+    /// The regions of the frame, where theme roles belong.
+    static let frame: Set<DesignRegion> = [.field, .toolbar, .rail, .listPane, .listCapsuleHost]
 
     /// The place of `view` in `tree`.
     init(of view: SidecarView, in tree: ViewTree) {
         let lineage = [view] + tree.ancestors(of: view)
-        inCard = lineage.contains { [.card, .cardDocument, .conversationHeader].contains($0.region) }
+        let regions = lineage.compactMap(\.region)
+        inCard = regions.contains { [.card, .cardDocument, .conversationHeader].contains($0) }
         inGlass = lineage.contains { $0.glass != .notGlass && $0.glass != .container }
+        if regions.contains(.settingsExample) {
+            theme = .settingsExample
+        } else if regions.contains(.settingsWindow) {
+            theme = .settings
+        } else if inCard {
+            theme = .card
+        } else if regions.contains(where: Self.frame.contains) {
+            theme = .frame
+        } else {
+            theme = .elsewhere
+        }
     }
+}
+
+/// Where a view sits for principle 13's theme rule, nearest rule first.
+private enum ThemePlace {
+    /// In an Appearance example of Settings, which draws the real components: the rule does not apply.
+    case settingsExample
+    /// In the Settings window outside its examples: no theme role.
+    case settings
+    /// In a card: only the tab underline and the jump flash.
+    case card
+    /// In the frame: any theme role.
+    case frame
+    /// Anywhere else (a sheet, a popover, a view no region holds): no theme role.
+    case elsewhere
 }
 
 /// The view records by index, for walks up and across the tree.
@@ -172,7 +216,7 @@ package struct ColourRolePalette: Sendable, Equatable {
     /// The role `colour` stands for in `variant`: the role its drawing named when that role resolves to it within ΔE 1,
     /// otherwise the nearest role; `nil` when no role resolves in `variant`.
     package func match(_ colour: SRGBColour, named name: String?, in variant: AppearanceVariant) -> RoleMatch? {
-        if let name, let role = roles.first(where: { $0.name == name || $0.name + "@increasedContrast" == name }),
+        if let name, let role = roles.first(where: { $0.answers(to: name) }),
             let named = Self.distance(of: colour, to: role, in: variant), named <= 1
         {
             return RoleMatch(role: role, deltaE: named)
@@ -228,12 +272,23 @@ package struct ColourRole: Sendable, Equatable {
     package let values: [AppearanceVariant: [SRGBColour]]
     /// What the placement rules know of the role.
     package let traits: Set<RoleTrait>
+    /// The other names a drawing records for the role: AppKit's catalog name of a [Sys] role (`labelColor` for
+    /// `label`), which is what a sidecar records for a colour AppKit draws.
+    package let aliases: Set<String>
 
     /// A role from its parts.
-    package init(name: String, values: [AppearanceVariant: [SRGBColour]], traits: Set<RoleTrait>) {
+    package init(name: String, values: [AppearanceVariant: [SRGBColour]], traits: Set<RoleTrait>, aliases: Set<String> = []) {
         self.name = name
         self.values = values
         self.traits = traits
+        self.aliases = aliases
+    }
+
+    /// Whether a drawing that recorded `recorded` named this role: its name, an alias, or either in its increased
+    /// contrast variant.
+    package func answers(to recorded: String) -> Bool {
+        let base = recorded.hasSuffix("@increasedContrast") ? String(recorded.dropLast("@increasedContrast".count)) : recorded
+        return base == name || aliases.contains(base)
     }
 }
 

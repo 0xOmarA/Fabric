@@ -18886,7 +18886,7 @@ to be replaced by measurement:
 
 | Part | Estimate |
 |------|----------|
-| Renders in the full matrix (5.3) | about 1,700: the 229 states of set A's 19 tables (5.3) in the four appearances (sets A and C, 916 renders), plus about 800 in sets B, D to K, R and V (set F's list states at five sizes and set E's transcript states at four steps the most) |
+| Renders in the full matrix (5.3) | about 2,000: the 249 states of set A's 21 tables (5.3) in the four appearances (sets A and C, 996 renders), plus about 1,030 counted from 5.3's table: set F about 430 (the 43 list states of [S4] and [S5] at five list sizes, light and dark), set E about 270 (the 67 states of [S8], [S9], [S11] and the search preview at three steps in light and one in dark), set R about 170 (one per primary capture of 5.6), set B 84 (6 states, 7 window sizes, light and dark), set D about 26, and sets G to K and V about 50 |
 | Main-thread time per render: layout, two cache passes, sRGB conversion, sidecar, audits | target 1 s |
 | Full matrix on one main thread | about 75 minutes |
 | Full matrix in 8 shards (separate `swift test` processes, `--filter` by surface, through the machine's test queue) | about 10 minutes of wall time |
@@ -18900,14 +18900,17 @@ signing in through the form, seeding one corpus row with the rows it builds on a
 with its sidecars, both passes and every audit of 5.5 (the accessibility audit included), in 122 s of test time: about
 3.5 s per scene in `MainWindowRenders` and about 7.5 s in `CorpusRowRenders`, one case of which (row 4 with its
 relations) took 23 s at that load; the whole corpus of the 15 built rows seeds in about 8 s on a quiet Mac and 21 s at
-that load. At about 8 renders per scene the matrix's 1,700 renders are about 210 scenes: with each scene seeding only
-the rows its states need, about 15 to 20 minutes of scene setup and about 25 minutes of rendering, about 40 to 45
-minutes of main-thread time, so about 6 minutes of wall time in 8 shards on a quiet Mac and about 10 at this load;
-with every scene seeding the whole corpus, about 60 minutes of main-thread time, so about 8 minutes on a quiet Mac
-and 13 to 15 at this load. Both are within the 15 minutes, the second at its edge, so `DesignCorpusTemplate` (5.2:
-one build per process, a clone, a launch and a settle per scene, about 1 s instead of 8 to 20) stays the plan for the
-matrix W14.3 grows; it needs `MemoryHomeserver` and `ServerModel` worlds that fork, which FabricTestServer's owner
-adds (routed by W14.17). The matrix is not narrowed. The earlier figures (about 4,400 renders) counted about 900 set
+that load. At about 8 renders per scene the matrix's 2,000 renders (the table above, re-derived from 5.3 on 2026-11-07
+with 3.6.4's and 3.30.5's tables) are about 250 scenes: with each scene seeding only the rows its states need, about
+20 to 25 minutes of scene setup and about 30 minutes of rendering, about 50 to 55 minutes of main-thread time, so
+about 7 minutes of wall time in 8 shards on a quiet Mac and about 12 at this load; with every scene seeding the whole
+corpus, about 70 minutes of main-thread time, so about 9 minutes on a quiet Mac and 16 to 18 at this load, past the
+15 minutes. The proposal for the owner: `DesignCorpusTemplate` (5.2: one build per process, a clone, a launch and a
+settle per scene, about 1 s instead of 8 to 20) brings scene setup to about 4 minutes and the matrix to about 35
+minutes of main-thread time, about 5 minutes in 8 shards on a quiet Mac and 8 at this load; it needs
+`MemoryHomeserver` and `ServerModel` worlds that fork, which FabricTestServer's owner adds (routed by W14.17). Until it
+lands, scenes seed only the rows their states need, and the design suite runs in 12 shards rather than 8 if a run
+passes 15 minutes. The matrix is not narrowed. The earlier figures (about 4,400 renders) counted about 900 set
 A states, which revision 3's tables no longer hold.
 
 AppKit renders on the main thread of the test process, so tests in one process do not render in parallel; shards
@@ -19056,9 +19059,10 @@ Four named states, the approved renders' (DIR §2), recur in sets B, D, I, J, K 
 | V, approved-render pairs | the 16 states of DIR §2: S1 to S4, the three accessibility pairs and the inactive pair | as the render | 1440 x 900 | side by side with [Render ...] for structure and with [Palette render ...] for colour |
 
 A state table of section 3 is one whose rows are states a surface draws: its first column is headed "State", or with
-the name of the state it lists (3.8.3's shield cases, 3.8.6's focus states, 3.11.6's composer modes, 3.12.2's outgoing
-phases, 3.14.9's verification steps, 3.15.5's room states and 3.25.1's call states). The pointer tables (a "Specified
-in" column) list states specified elsewhere. That makes 19 tables of 229 rows (`SetAStates`, CR-W14-58).
+the name of the state it lists (3.6.4's server search progress, 3.8.3's shield cases, 3.8.6's focus states, 3.11.6's
+composer modes, 3.12.2's outgoing phases, 3.14.9's verification steps, 3.15.5's room states, 3.25.1's call states and
+3.30.5's departure outcomes). The pointer tables (a "Specified in" column) list states specified elsewhere. That makes
+21 tables of 249 rows (`SetAStates`, CR-W14-58).
 
 The component gallery (W14.1's `ComponentGallery` and `GalleryRenderer`, 2.1) renders every state of every component
 of 2.11, C28 to C70, in the four appearances, plus Reduce Transparency and the inactive window for every component
@@ -19219,10 +19223,18 @@ Design regions. A view names its region through its identifier (`fabric.design.<
 system toolbar and table rows theirs by class. `GlassAudit` reads regions, not class names, so a component that moves
 into the wrong container is caught wherever it moves.
 
+Geometry parts. The parts of the geometry check that neither a class nor a region names carry a second identifier
+word, `fabric.part.<part>`, beside their region's word where they have one (`fabric.design.card fabric.part.right-card`):
+`rail-tile`, `rail-tab`, `rail-space`, `list-header`, `list-selection`, `list-section-label`, `header-hairline`,
+`message-text`, `hover-bar`, `hover-cell`, `reaction-pill`, `replies-bar`, `date-divider`, `new-line`, `composer`,
+`composer-send`, `typing-strip`, `right-card` and `search-results` (`GeometryPart`). The package that builds a part
+sets its word; the check judges every part a render has against `FabricMetric`, and the sidecar records each layer's
+corner radius for the radii.
+
 | Kind | Regions |
 |------|---------|
 | Glass hosts | `toolbar`, `header-capsules`, `side-card-header`, `floating-controls` (each card's view for the hover bar, jump pills, the floating date pill and toasts), `bottom-accessory` (the composer and the bars that replace it), `edited-row-editor`, `list-capsule-host`, `call-capsule`, `call-controls`, `photo-grid-controls` |
-| Content (never glass) | `field`, `rail`, `list-pane`, `card`, `card-document`, `table-row`, `conversation-header` (its title row and tab row), `sheet-content`, `settings-window` |
+| Content (never glass) | `field`, `rail`, `list-pane`, `card`, `card-document`, `table-row`, `conversation-header` (its title row and tab row), `sheet-content`, `settings-window`, `settings-example` (each Appearance example of 3.24.9, the one place Settings may draw theme colours) |
 | Retired with the Messages look | `composer-container`, `edit-field-group`, `floating-button-host`, `details-top-bar`, `details-tabs`, `photos-bottom-bar`, `tapback-picker-panel`, `invite-bar`, `new-message-capsule`, `transcript-document` |
 
 Retired with the Messages look: revision 2's geometry assertions (bubble height 32, radius 16, tails, 20 and 55 pt

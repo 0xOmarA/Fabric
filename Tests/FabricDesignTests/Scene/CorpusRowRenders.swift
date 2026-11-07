@@ -34,7 +34,9 @@ struct CorpusRowRenders {
 
     /// The row's conversation renders in light and in dark as sRGB pictures of real content (many colours, no flat
     /// fill), with every visible medium answered, and with the room's own name or its other member's among the text and
-    /// accessibility labels the window draws.
+    /// accessibility labels the window draws. A row whose room the window opens has timeline rows inside the transcript's
+    /// frame and, where the room has messages, that room's own words among them (the list pane and the shell alone pass
+    /// the other checks, so only these fail when the room is not shown).
     @Test(arguments: CorpusRowRenders.rows)
     func corpusRowRendersInBothAppearances(_ render: CorpusRowRender) async throws {
         // Arrange
@@ -66,6 +68,13 @@ struct CorpusRowRenders {
             #expect(output.sidecar.media == .ready)
             let drawn = output.sidecar.views.flatMap { view in view.textRuns.map(\.text) + [view.accessibility?.label].compactMap(\.self) }
             #expect(drawn.contains { $0.contains(render.expectedName) }, "\(output.sidecar.render): \(drawn)")
+            if render.opensRoom {
+                let transcript = RenderedTranscript.texts(in: output.sidecar)
+                #expect(RenderedTranscript.rows(in: output.sidecar) > 0, "\(output.sidecar.render)")
+                if !render.roomWords.isEmpty {
+                    #expect(transcript.contains { text in render.roomWords.contains { text.contains($0) } }, "\(output.sidecar.render): \(transcript)")
+                }
+            }
         }
     }
 }
@@ -104,6 +113,42 @@ struct CorpusRowRender: Sendable, CustomTestStringConvertible {
         }
     }
 
+    /// Words only the shown room's transcript draws, its own messages, so a render that shows another room or none
+    /// fails; none for a room whose timeline holds no message (row 8's Interviews, row 22's Old Office, whose rows are
+    /// membership lines the sidecar records no text run for).
+    var roomWords: [String] {
+        switch room {
+        case .aliceDirect: CorpusText.aliceConversation.map(\.text)
+        case .bobDirect: ["Did you see the new filter menu?", "It is in this morning's build.", "Sounds good, talk soon"]
+        case .designReview: CorpusText.designReview.map(\.text)
+        case .glassExperiments: CorpusText.glassExperiments.map(\.text)
+        case .community: ["Fabric 1.4 is out.", "Nightly build 2026-10-27 is ready.", "Release notes are on the wiki.", "Hi all, first time here"]
+        case .researchRoom, .oldOffice: []
+        case .oldProject: ["Moving to the new room."]
+        case .announcements: ["The office is closed on Friday."]
+        default: [expectedName]
+        }
+    }
+
     /// The row, for the test report.
     var testDescription: String { row.description }
+}
+
+/// The text a render's transcript draws: every text run whose frame lies inside the timeline table's frame.
+enum RenderedTranscript {
+    /// The transcript's text runs in `sidecar`; none when the render has no timeline table.
+    static func texts(in sidecar: RenderSidecar) -> [String] {
+        guard let table = sidecar.views.first(where: { $0.className == "FabricUI.TimelineTableView" }) else {
+            return []
+        }
+        return sidecar.views.flatMap { view in view.textRuns.filter { table.frame.contains($0.frame) }.map(\.text) }
+    }
+
+    /// The timeline's rows in `sidecar`: table rows inside the timeline table's frame.
+    static func rows(in sidecar: RenderSidecar) -> Int {
+        guard let table = sidecar.views.first(where: { $0.className == "FabricUI.TimelineTableView" }) else {
+            return 0
+        }
+        return sidecar.views.filter { $0.region == .tableRow && $0.visibility == .shown && table.frame.contains($0.frame) }.count
+    }
 }

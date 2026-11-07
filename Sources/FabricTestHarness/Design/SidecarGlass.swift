@@ -76,12 +76,16 @@ package struct SidecarLayerFacts: Sendable, Equatable {
     package let vibrancy: VibrancyAnswer
     /// Whether the view is an `NSVisualEffectView`.
     package let material: ViewMaterial
+    /// The layer's corner radius in points when it rounds its corners, which the geometry check reads (2.4's radii);
+    /// absent for a square layer or a view without one.
+    package let cornerRadius: Double?
 
     /// Layer facts from their parts; the effects are kept in their declared order, once each.
-    package init(effects: [LayerEffect], vibrancy: VibrancyAnswer, material: ViewMaterial) {
+    package init(effects: [LayerEffect], vibrancy: VibrancyAnswer, material: ViewMaterial, cornerRadius: Double? = nil) {
         self.effects = LayerEffect.allCases.filter(effects.contains)
         self.vibrancy = vibrancy
         self.material = material
+        self.cornerRadius = cornerRadius
     }
 
     /// A layer with no effect, no vibrancy and no material: what most views are.
@@ -233,14 +237,15 @@ extension SidecarLayerFacts: JSONCodable {
         }
         self.init(
             effects: effects, vibrancy: try DesignJSON.enumeration(VibrancyAnswer.self, at: "vibrancy", of: json),
-            material: try DesignJSON.enumeration(ViewMaterial.self, at: "material", of: json))
+            material: try DesignJSON.enumeration(ViewMaterial.self, at: "material", of: json), cornerRadius: try DesignJSON.decimalIfPresent(at: "cornerRadius", of: json))
     }
 
     /// Writes layer facts.
     package func jsonValue() -> JSONValue {
-        [
-            "effects": .array(effects.map { .string($0.rawValue) }), "vibrancy": .string(vibrancy.rawValue), "material": .string(material.rawValue),
-        ]
+        DesignJSON.object([
+            DesignJSON.member("effects", .array(effects.map { .string($0.rawValue) })), DesignJSON.member("vibrancy", .string(vibrancy.rawValue)),
+            DesignJSON.member("material", .string(material.rawValue)), DesignJSON.member("cornerRadius", ifPresent: cornerRadius.map(DesignJSON.decimal)),
+        ])
     }
 }
 

@@ -6,8 +6,9 @@ internal import Foundation
 /// DESIGN.md and fails when a row has no key here or a key here names no row, so a state added to the spec cannot
 /// go unrendered and a key cannot outlive its row. A state table is one whose rows are states a surface draws: its
 /// first column is headed "State", or with the name of the state it lists (`StateTableReader.stateHeaders`: the
-/// shield popover's cases of 3.8.3, the focus states of 3.8.6, the composer's modes of 3.11.6, the outgoing phases of
-/// 3.12.2, the verification steps of 3.14.9, the link sheet's room states of 3.15.5 and the call states of 3.25.1);
+/// server search's progress of 3.6.4, the shield popover's cases of 3.8.3, the focus states of 3.8.6, the composer's
+/// modes of 3.11.6, the outgoing phases of 3.12.2, the verification steps of 3.14.9, the link sheet's room states of
+/// 3.15.5, the call states of 3.25.1 and the departure sheet's outcomes of 3.30.5);
 /// the pointer tables (a "Specified in" column) list states specified elsewhere and are not tables of their own
 /// (CR-W14-58).
 ///
@@ -32,6 +33,9 @@ package enum SetAStates {
         StateTableKeys(section: "3.5.10", states: [
             "spaces-loading", "no-spaces", "200-spaces", "no-user-tags", "space-with-no-joined-conversations",
             "mentions-with-none-recorded", "mentions-loading", "tag-filter-with-no-match", "account-locked", "guest-account",
+        ]),
+        StateTableKeys(section: "3.6.4", states: [
+            "offered-more", "searching", "failed", "finished", "unsupported",
         ]),
         StateTableKeys(section: "3.6.6", states: [
             "loading", "no-results", "a-tab-with-no-results", "offline", "indexing", "error", "reduce-transparency-increase-contrast",
@@ -108,6 +112,12 @@ package enum SetAStates {
             "none-ringing-connecting-live-or-held", "a-call-in-this-conversation-rings-for-the-user-1",
             "a-call-in-this-conversation-rings-for-the-user-2", "a-call-in-this-conversation-rings-for-the-peer",
             "a-call-of-the-account-in-another-conversation-in",
+        ]),
+        StateTableKeys(section: "3.30.5", states: [
+            "journalentered", "journalenteredunconfirmed", "sessionendedelsewhere", "refused-sessionalreadyended", "journalnotentered",
+            "stayed-ended-failed", "stayed-ended-parked-accountrestricted", "stayed-any-other-reason", "stayed-interrupted-mayhaveleft",
+            "stayed-notowned", "stayed-storeunreadable", "refused-consentforanothersubject", "stayed-stayed",
+            "stayed-interrupted-held-queued-the-run-ended", "stayed-interrupted-held-awaitinguser-the-run",
         ]),
     ]
 
@@ -242,7 +252,8 @@ package enum StateTableReader {
 
     /// The first-column headings of section 3's state tables: "State", and the tables that name the state they list.
     package static let stateHeaders: Set<String> = [
-        "State", "Case", "Focus state (`FocusResult`)", "Mode", "`OutgoingPhase`", "Step", "The room, as the account knows it", "The account's calls",
+        "State", "Progress", "Case", "Focus state (`FocusResult`)", "Mode", "`OutgoingPhase`", "Step", "The room, as the account knows it",
+        "The account's calls", "Outcome",
     ]
 
     /// Whether `line` heads a state table: its first column is one of `stateHeaders` and no column is "Specified in".

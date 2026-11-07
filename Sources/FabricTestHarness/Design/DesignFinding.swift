@@ -58,6 +58,8 @@ package enum DesignAuditName: String, Sendable, Equatable, CaseIterable {
     case themeDrift = "ThemeDriftCheck"
     /// The geometry check (`GeometryAudit`).
     case geometry = "GeometryAudit"
+    /// `fontsAreSystemFonts` over a render (`FontAudit`).
+    case font = "fontsAreSystemFonts"
 }
 
 /// What an audit found wrong.
@@ -108,6 +110,12 @@ package enum AuditProblem: Sendable, Equatable, CustomStringConvertible {
     case newLineOutsideTheNewLine(className: String)
     /// A theme role colours a card or a view inside one, other than the tab underline and the jump flash (principle 13).
     case themeRoleInCard(role: String, className: String)
+    /// A theme role colours a view outside the frame (field, band, rail, list pane) and outside every card: a sheet, a
+    /// popover, a view no region holds (principle 13).
+    case themeRoleOutsideTheFrame(role: String, className: String)
+    /// A theme role colours a view of the Settings window outside its Appearance examples
+    /// (`settingsCarriesNoThemeColourOutsideExamples`, 3.24).
+    case themeColourInSettings(role: String, className: String)
     /// A colour other than a label role, a status tint or an image inside a glass subtree (2.9.7 rule 7).
     case colourOnGlass(role: String, className: String)
     /// In dark, a card's fill resolves to a role that is not neutral (`noticeSurfacesAreNeutralInDark`).
@@ -118,6 +126,8 @@ package enum AuditProblem: Sendable, Equatable, CustomStringConvertible {
     case symbolNotInTable(name: String)
     /// A symbol does not exist on this Mac.
     case symbolMissing(name: String)
+    /// A text run is drawn in a font that is not SF Pro, SF Pro Rounded or SF Mono (principle 19).
+    case fontNotSystem(font: String, text: String)
     /// A retired padlock (`lock.fill`, `lock.open`, `lock.shield`, `lock.slash`, `lock.circle.dotted`) is drawn.
     case retiredPadlock(name: String)
     /// The join rule's padlock stands beside an encryption string.
@@ -173,11 +183,14 @@ package enum AuditProblem: Sendable, Equatable, CustomStringConvertible {
             "\(colour.hex) maps to no role (nearest \(nearest ?? "none"), ΔE \(Self.rounded(deltaE)))"
         case .newLineOutsideTheNewLine(let className): "newLine colours \(className), which is not the New line"
         case .themeRoleInCard(let role, let className): "theme role \(role) colours \(className) inside a card"
+        case .themeRoleOutsideTheFrame(let role, let className): "theme role \(role) colours \(className) outside the frame"
+        case .themeColourInSettings(let role, let className): "theme role \(role) colours \(className) in Settings outside its Appearance examples"
         case .colourOnGlass(let role, let className): "\(role) colours \(className) on glass, where only label roles and status tints go"
         case .notNeutralInDark(let role, let className): "\(role) fills \(className) in a dark card, where fills are neutral"
         case .redOutsideFailure(let className): "systemRed in \(className), which is neither failure nor destructive"
         case .symbolNotInTable(let name): "symbol \(name) is not in DESIGN.md 2.8"
         case .symbolMissing(let name): "symbol \(name) does not exist on this Mac"
+        case .fontNotSystem(let font, let text): "\"\(text)\" is drawn in \(font), which is not SF Pro, SF Pro Rounded or SF Mono"
         case .retiredPadlock(let name): "symbol \(name) is a padlock DESIGN.md 2.8 retires"
         case .padlockOnEncryption(let name): "symbol \(name) marks encryption; the padlock is for join rules only"
         case .shieldOnJoinRule(let name): "symbol \(name) marks a join rule; shields are for encryption and trust only"

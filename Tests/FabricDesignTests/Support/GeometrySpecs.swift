@@ -22,7 +22,39 @@ enum GeometrySpecs {
             listRowPitch: Double(FabricMetric.listValue(.listRowPitch, size)),
             narrowWidth: ShellLayout.floatingAllowed ? Double(FabricMetric[.narrowWidth]) : .infinity, cardGutter: Double(FabricMetric[.cardGutter]),
             headerHeight: Double(FabricMetric[.headerHeight]), messageAvatar: avatar, messageMargin: margin,
-            textColumn: margin + avatar + Double(FabricMetric[.avatarToText]))
+            textColumn: margin + avatar + Double(FabricMetric[.avatarToText]), parts: parts(listSize: size))
+    }
+
+    /// The named parts' values (2.3 to 2.5); a token whose table gives a range (`listWidth`, `rightCardWidth`,
+    /// `searchResultsWidth`) is read as its narrowest and widest values.
+    static func parts(listSize: ListSize) -> GeometryPartSpec {
+        GeometryPartSpec(
+            railTile: value(.railTile), railTileRadius: value(.railTileRadius), railTabPitch: value(.railTabPitch), railSpacePitch: value(.railSpacePitch),
+            listWidth: range(.listWidth, from: 1, to: 2), listHeader: value(.listHeader), selectionInset: value(.listRowInset),
+            selectionRadius: Double(FabricMetric.listValue(.listPillRadius, listSize)), sectionLabel: value(.listSectionLabel),
+            cardRadius: value(.cardRadius), cardRadiusEdge: value(.cardRadiusEdge), readableMeasure: value(.readableMeasure), hoverBar: value(.hoverBar),
+            hoverCell: number(.hoverBar, at: 1), hoverBarRise: value(.hoverBarRise), hoverBarInset: value(.hoverBarInset), reactionPill: value(.reactionPill),
+            reactionGap: value(.reactionGap), repliesBar: value(.repliesBar), dateDivider: value(.dateDivider), newLine: value(.newLine),
+            composerSideInset: value(.composerSideInset), composerBottom: value(.composerBottom),
+            composerRows: [value(.composerOneRow), value(.composerTwoRow)], composerSend: value(.composerSend), typingStrip: value(.typingStrip),
+            rightCardWidth: range(.rightCardWidth, from: 1, to: 2), searchResultsWidth: range(.searchResultsWidth, from: 1, to: 2))
+    }
+
+    /// A token's first value.
+    private static func value(_ token: MetricToken) -> Double {
+        Double(FabricMetric[token])
+    }
+
+    /// A token's value at `index` of its table, or its first value when the table has fewer.
+    private static func number(_ token: MetricToken, at index: Int) -> Double {
+        token.numbers.indices.contains(index) ? Double(token.numbers[index]) : value(token)
+    }
+
+    /// The range a token's table gives from its value at `low` to its value at `high`.
+    private static func range(_ token: MetricToken, from low: Int, to high: Int) -> ClosedRange<Double> {
+        let lower = number(token, at: low)
+        let upper = number(token, at: high)
+        return min(lower, upper)...max(lower, upper)
     }
 
     /// The list size a render's variant names (`list-small`, `list-large`), medium otherwise.

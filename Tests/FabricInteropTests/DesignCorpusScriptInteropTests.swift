@@ -11,7 +11,10 @@ import Testing
 /// request a signing-in and signed-in Fabric sends that the corpus scripts beyond `ServerModel` goes to a ServerFarm
 /// tenant and to a design world, and both must answer with the same shape, so a scripted answer that drifts from the
 /// server's fails here and nowhere else. Each request is the one Fabric sends (the reset probe carries a placeholder
-/// new password; the directory and the preview ask for what the corpus lists and previews nothing of on the tenant).
+/// new password; the preview asks for what the corpus previews nothing of on the tenant). The directory search names one
+/// room published on both sides (public, with a name, a topic and an alias, as rows 14, 18 and 22 list theirs), so the
+/// chunk entry the corpus scripts is compared with tuwunel's `PublishedRoomsChunk`, the values Ask to Join and the
+/// directory read (join rule, world readable, guests, member count) included.
 ///
 /// A shape is the status, the error code and every member name at every depth (a server's own reverse-domain members
 /// aside), with the values Fabric's gates read (owner decision 15): the spec versions `/versions` lists and the
@@ -27,36 +30,55 @@ struct DesignCorpusScriptInteropTests {
         let real = try await tuwunel.user("design")
         let world = DesignScriptWorld()
         let scripted = try world.register("design", password: "design-password")
+        let term = "climbing-\(UUID().uuidString.prefix(8).lowercased())"
+        let published = try await tuwunel.call(
+            .post, "createRoom",
+            body: [
+                "name": .string("Climbing Club \(term)"), "topic": "Saturdays at the crag", "preset": "public_chat", "visibility": "public",
+                "room_alias_name": .string(term),
+            ], as: real)
+        _ = try #require(published.json.field("room_id")?.textValue, "\(published)")
+        world.routes.publish(
+            DirectoryEntry(
+                room: try RoomId("!climbing:fabric.test"), name: "Climbing Club \(term)", topic: "Saturdays at the crag", alias: "#\(term):fabric.test",
+                joinedMembers: 1, joinRule: "public", worldReadable: false, guestCanJoin: false))
 
         // Act
-        let fromTuwunel = try await Self.shapes(user: real.userId, password: real.password) { request in
+        let fromTuwunel = try await Self.shapes(user: real.userId, password: real.password, directoryTerm: term) { request in
             let answer = try await tuwunel.tenant.request(
                 RawAdminRequest(method: TuwunelRuleServer.harnessMethod(request.method), path: request.path, query: request.query, body: request.body),
                 as: request.signedIn ? try TuwunelRuleServer.testAccount(real) : nil)
             return RuleAnswer(status: answer.status, json: (try? JSONDocument.parse(answer.body).root.value()) ?? .null)
         }
-        let fromWorld = try await Self.shapes(user: scripted.userId.rawValue, password: "design-password") { request in
+        let fromWorld = try await Self.shapes(user: scripted.userId.rawValue, password: "design-password", directoryTerm: term) { request in
             await world.call(request, as: request.signedIn ? scripted : nil)
         }
 
         // Assert
         #expect(fromWorld == fromTuwunel)
         #expect(fromTuwunel.count == Self.requestCount)
+        let directory = try #require(fromTuwunel.first { $0.hasPrefix("directory:") })
+        #expect(directory.contains("join_rule=public") && directory.contains("num_joined_members=1"), "\(directory)")
     }
 
     /// The number of requests `shapes` sends.
     static let requestCount = 16
 
     /// The members whose scalar values are part of the shape: what Fabric's gates read to decide what to offer.
-    static let gatedValues: Set<String> = ["capabilities", "flows", "m.upload.size", "unstable_features"]
+    static let gatedValues: Set<String> = [
+        "capabilities", "flows", "m.upload.size", "unstable_features", "join_rule", "world_readable", "guest_can_join", "num_joined_members",
+    ]
     /// The members whose lists of strings are part of the shape: the spec versions.
     static let gatedLists: Set<String> = ["versions"]
     /// The unstable features Fabric reads from `/versions` (MSC3266's room summary).
     static let readFeatures: Set<String> = [RoomSummaryRoute.unstableFeature.rawValue]
 
     /// The shape of each answer to the corpus's scripted requests, sent through `send` as `user` (signed in with
-    /// `password`) where a request needs an account.
-    static func shapes(user: String, password: String, _ send: (ScriptedRequest) async throws -> RuleAnswer) async throws -> [String] {
+    /// `password`) where a request needs an account; the directory search asks for `directoryTerm`, which names the one
+    /// room each side published.
+    static func shapes(
+        user: String, password: String, directoryTerm: String, _ send: (ScriptedRequest) async throws -> RuleAnswer
+    ) async throws -> [String] {
         let client = "/_matrix/client/"
         let me = RulePath.segment(user)
         let requests = [
@@ -77,7 +99,7 @@ struct DesignCorpusScriptInteropTests {
             ScriptedRequest("presence", .put, client + "v3/presence/\(me)/status", body: ["presence": "online"], signedIn: true),
             ScriptedRequest("profile", .get, client + "v3/profile/\(me)", signedIn: true),
             ScriptedRequest(
-                "directory", .post, client + "v3/publicRooms", body: ["limit": 20, "filter": ["generic_search_term": "no-such-room-anywhere"]],
+                "directory", .post, client + "v3/publicRooms", body: ["limit": 20, "filter": ["generic_search_term": .string(directoryTerm)]],
                 signedIn: true),
             ScriptedRequest(
                 "link preview", .get, client + "v1/media/preview_url", query: ["url": "https://example.invalid/nothing"], signedIn: true),

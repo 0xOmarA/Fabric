@@ -199,8 +199,10 @@ private struct TreeWalk {
                 effects.append(.compositingFilter)
             }
         }
+        let radius = view.layer.map { Double($0.cornerRadius) }.flatMap { $0 > 0 ? $0 : nil }
         return SidecarLayerFacts(
-            effects: effects, vibrancy: view.allowsVibrancy ? .allows : .refused, material: view is NSVisualEffectView ? .visualEffectView : .none)
+            effects: effects, vibrancy: view.allowsVibrancy ? .allows : .refused, material: view is NSVisualEffectView ? .visualEffectView : .none,
+            cornerRadius: radius)
     }
 
     /// `rect` of `view` in window points from the top-left corner.
@@ -398,8 +400,8 @@ private struct TreeWalk {
             return []
         }
         let exists: SymbolPresence = NSImage(systemSymbolName: name, accessibilityDescription: nil) == nil ? .missing : .present
-        let colour = (tint ?? (image.isTemplate ? NSColor.labelColor : nil)).flatMap { Resolved.record($0, slot: .tint, in: appearance)?.colour }
-        return [SidecarSymbol(name: name, exists: exists, frame: windowRect(of: view.bounds, in: view), colour: colour)]
+        let recorded = (tint ?? (image.isTemplate ? NSColor.labelColor : nil)).flatMap { Resolved.record($0, slot: .tint, in: appearance) }
+        return [SidecarSymbol(name: name, exists: exists, frame: windowRect(of: view.bounds, in: view), colour: recorded?.colour, colourRole: recorded?.role)]
     }
 
     /// The accessibility element `view` is, when it is one: the view itself, or for a control its cell, which carries

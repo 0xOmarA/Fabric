@@ -210,18 +210,28 @@ final class DesignScene {
                 break
             }
             guard let next = time.nextDeadline, passed + next.after <= Self.restPatience else {
-                throw DesignSceneFailure.rested(what, report: restReport)
+                throw DesignSceneFailure.rested(what, report: await restReport())
             }
             passed += next.after
             await time.advance(by: next.after)
         }
-        throw DesignSceneFailure.rested(what, report: "more than \(Self.restDeadlines) deadlines: \(restReport)")
+        throw DesignSceneFailure.rested(what, report: "more than \(Self.restDeadlines) deadlines: \(await restReport())")
     }
 
-    /// What the scene waits for at rest: the clock's report and the requests each world holds parked.
-    var restReport: String {
+    /// What the scene waits for at rest: the clock's report, the requests each world holds parked, and each registered
+    /// account's stage and ownership state, so a rest short of an account's runtime names where its ownership stopped.
+    func restReport() async -> String {
         let parked = worlds.all.flatMap { world in world.server.parked.map { "\(world.name) \($0.request.method) \($0.request.path)" } }
-        return "\(time.report)\n   parked requests: \(parked)"
+        var accounts: [String] = []
+        if let process = composition.process {
+            let rows = (try? await process.registry.accounts()) ?? []
+            for row in rows {
+                let ownership = await process.runtime.coordinator.state(of: row.key)
+                let problem = await process.environment.board.accountProblem(of: row.key)
+                accounts.append("\(row.stage), \(ownership), problem \(String(describing: problem))")
+            }
+        }
+        return "\(time.report)\n   parked requests: \(parked)\n   accounts: \(accounts)"
     }
 
     /// Settles until the composition is at rest with no deadline within the patience; never fails.

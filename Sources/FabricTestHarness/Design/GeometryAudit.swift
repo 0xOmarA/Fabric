@@ -7,7 +7,8 @@
 /// system's 325 pt, centred; the traffic lights centred 20 pt from the top at x 19, 42 and 65; the 72 pt rail and the
 /// list pane's 0 pt join with it; list rows on the list size's pitch; the 8 pt card gutters above the narrow width and
 /// none below it; the 78 pt headers; the 36 pt message avatar at 20 pt from the card's edge and the text column at
-/// 68 pt.
+/// 68 pt; and the named parts of `GeometryAudit+Parts` (the rail's tiles, the list's header and selection, the cards'
+/// corners and hairlines, the transcript's bars and bands, the composer and the side cards).
 package enum GeometryAudit {
     /// The classes of the three traffic lights, close to zoom.
     package static let trafficLightClasses = ["_NSThemeCloseWidget", "_NSThemeWidget", "_NSThemeZoomWidget"]
@@ -57,12 +58,14 @@ package enum GeometryAudit {
             checks.append(GeometryCheck(element: "header height", measured: header.frame.height, expected: spec.headerHeight))
         }
         checks += messageChecks(shown, byID: byID, spec: spec)
+        checks += partChecks(shown, byID: byID, sidecar: sidecar, spec: spec)
         return checks.compactMap { check in
-            abs(check.measured - check.expected) <= spec.tolerance + 1e-9
+            let expected = check.expectation.nearest(to: check.measured)
+            return abs(check.measured - expected) <= spec.tolerance + 1e-9
                 ? nil
                 : DesignFinding(
                     audit: .geometry, render: sidecar.render, view: nil,
-                    problem: .geometry(element: check.element, measured: check.measured, expected: check.expected))
+                    problem: .geometry(element: check.element, measured: check.measured, expected: expected))
         }
     }
 
@@ -109,20 +112,60 @@ package enum GeometryAudit {
     }
 }
 
-/// One measured value and the value it must have.
-private struct GeometryCheck {
+/// One measured value and what it must be.
+struct GeometryCheck {
     /// What was measured.
     let element: String
     /// The measured value in points.
     let measured: Double
-    /// The expected value in points.
-    let expected: Double
+    /// What it must be.
+    let expectation: GeometryExpectation
+
+    /// A value that must be `expected`.
+    init(element: String, measured: Double, expected: Double) {
+        self.element = element
+        self.measured = measured
+        expectation = .exactly(expected)
+    }
+
+    /// A value that must lie in `range` (a resizable part's widths).
+    init(element: String, measured: Double, range: ClosedRange<Double>) {
+        self.element = element
+        self.measured = measured
+        expectation = .within(range)
+    }
+
+    /// A value that must be one of `values` (the composer's one and two rows).
+    init(element: String, measured: Double, oneOf values: [Double]) {
+        self.element = element
+        self.measured = measured
+        expectation = .oneOf(values)
+    }
+}
+
+/// What a measured value must be.
+enum GeometryExpectation {
+    /// Exactly this value.
+    case exactly(Double)
+    /// A value in this range.
+    case within(ClosedRange<Double>)
+    /// One of these values.
+    case oneOf([Double])
+
+    /// The allowed value nearest to `measured`, which a finding reports as expected (`measured` itself when allowed).
+    func nearest(to measured: Double) -> Double {
+        switch self {
+        case .exactly(let value): value
+        case .within(let range): min(max(measured, range.lowerBound), range.upperBound)
+        case .oneOf(let values): values.min { abs($0 - measured) < abs($1 - measured) } ?? measured
+        }
+    }
 }
 
 /// The walk up the tree the geometry check uses.
 extension Dictionary where Key == Int, Value == SidecarView {
     /// The ancestors of `view`, nearest first.
-    fileprivate func ancestors(of view: SidecarView) -> [SidecarView] {
+    func ancestors(of view: SidecarView) -> [SidecarView] {
         var found: [SidecarView] = []
         var next = view.parent.flatMap { self[$0] }
         while let ancestor = next, found.count < count {
@@ -161,6 +204,8 @@ package struct GeometrySpec: Sendable, Equatable {
     package let messageMargin: Double
     /// The text column's inset from the card (`messageMargin` + `messageAvatar` + `avatarToText`).
     package let textColumn: Double
+    /// The parts beyond the shell's frame.
+    package let parts: GeometryPartSpec
     /// The tolerance in points.
     package let tolerance: Double
 
@@ -168,7 +213,7 @@ package struct GeometrySpec: Sendable, Equatable {
     package init(
         band: Double, toolbarItem: Double, searchFieldWidth: Double, trafficLightCentres: [Double], trafficLightTop: Double, railWidth: Double,
         listRowPitch: Double, narrowWidth: Double, cardGutter: Double, headerHeight: Double, messageAvatar: Double, messageMargin: Double,
-        textColumn: Double, tolerance: Double = 0.5
+        textColumn: Double, parts: GeometryPartSpec, tolerance: Double = 0.5
     ) {
         self.band = band
         self.toolbarItem = toolbarItem
@@ -183,6 +228,7 @@ package struct GeometrySpec: Sendable, Equatable {
         self.messageAvatar = messageAvatar
         self.messageMargin = messageMargin
         self.textColumn = textColumn
+        self.parts = parts
         self.tolerance = tolerance
     }
 }

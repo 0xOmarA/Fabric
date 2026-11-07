@@ -1,3 +1,4 @@
+import AppKit
 import FabricTestHarness
 import FabricUI
 import Foundation
@@ -45,7 +46,7 @@ enum ColourPalettes {
             roles.append(made(role.rawValue, theme: theme, isTheme: true) { FabricColor.resolved(role, in: $0, theme: theme) })
         }
         for system in SystemColour.allCases {
-            roles.append(made(system.rawValue, theme: theme) { FabricColor.resolved(.system(system), in: $0) })
+            roles.append(made(system.rawValue, theme: theme, aliases: catalogNames(of: system)) { FabricColor.resolved(.system(system), in: $0) })
         }
         let hues = MonogramPalette.hues.flatMap { [$0.top, $0.bottom] }.map(Self.srgb)
         roles.append(FabricTestHarness.ColourRole(name: "monogram", values: Dictionary(uniqueKeysWithValues: variants.keys.map { ($0, hues) }), traits: [.colouredMark]))
@@ -53,7 +54,9 @@ enum ColourPalettes {
     }
 
     /// One role named `name` resolved by `resolve` in the four appearances, with its traits.
-    private static func made(_ name: String, theme: FabricTheme, isTheme: Bool = false, _ resolve: (FabricUI.DesignAppearance) -> SRGBValue) -> FabricTestHarness.ColourRole {
+    private static func made(
+        _ name: String, theme: FabricTheme, isTheme: Bool = false, aliases: Set<String> = [], _ resolve: (FabricUI.DesignAppearance) -> SRGBValue
+    ) -> FabricTestHarness.ColourRole {
         let values = Dictionary(uniqueKeysWithValues: variants.map { variant, appearance in (variant, [srgb(resolve(appearance))]) })
         var traits: Set<RoleTrait> = []
         if isTheme { traits.insert(.theme) }
@@ -64,7 +67,14 @@ enum ColourPalettes {
         if glassStatus.contains(name) { traits.insert(.glassStatus) }
         if !surfaces.contains(name) { traits.insert(.colouredMark) }
         if case .admitted = theme.driftLimits.neutral.judge(resolve(.dark)) { traits.insert(.neutralInDark) }
-        return FabricTestHarness.ColourRole(name: name, values: values, traits: traits)
+        return FabricTestHarness.ColourRole(name: name, values: values, traits: traits, aliases: aliases)
+    }
+
+    /// The name a sidecar records for `system` when AppKit draws it: its catalog colour's name (`labelColor` for
+    /// `label`); none for a colour that is not a catalog colour (`black`).
+    static func catalogNames(of system: SystemColour) -> Set<String> {
+        let colour = system.color
+        return colour.type == .catalog ? [colour.colorNameComponent] : []
     }
 
     /// FabricUI's sRGB numbers as the harness's colour.

@@ -173,13 +173,14 @@ extension SidecarSymbol: JSONCodable {
         exists = try DesignJSON.enumeration(SymbolPresence.self, at: "exists", of: json)
         frame = try json.decode(DesignRect.self, at: "frame")
         colour = try json.decodeIfPresent(SRGBColour.self, at: "colour")
+        colourRole = try json.decodeIfPresent(String.self, at: "colourRole")
     }
 
     /// Writes the symbol record.
     package func jsonValue() -> JSONValue {
         DesignJSON.object([
             DesignJSON.member("name", .string(name)), DesignJSON.member("exists", .string(exists.rawValue)), DesignJSON.member("frame", frame.jsonValue()),
-            DesignJSON.member("colour", ifPresent: colour?.jsonValue()),
+            DesignJSON.member("colour", ifPresent: colour?.jsonValue()), DesignJSON.member("colourRole", ifPresent: colourRole.map { .string($0) }),
         ])
     }
 }
