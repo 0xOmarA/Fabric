@@ -157,7 +157,8 @@ package final class DeliveryWatchdog: Sendable {
 /// supervisor's liveness): received bytes, committed units and completed requests are progress; backoff and
 /// blocking are waits between requests; the engine's health becomes `serverResponsesUnreadable`. The engine's
 /// freshness, its health and its committed units also go to the lease's `AccountFreshness`, which adds the path and
-/// the server's reach and reports to the app's freshness board (ES 1.8.3, CR-W13-164).
+/// the coordinator's reach of the homeserver and reports to the app's freshness board (ES 1.8.3, CR-W13-164,
+/// CR-W13-169).
 package struct SyncWatch: SyncObserver {
     /// The watchdog.
     private let watchdog: DeliveryWatchdog
@@ -206,13 +207,13 @@ package struct SyncWatch: SyncObserver {
         liveness.progressed()
     }
 
-    /// The engine's health: unreadable responses are a problem until a response is read again, and an unreachable
-    /// server makes the stream `offline` until the engine is healthy again.
+    /// The engine's health: unreadable responses are a problem until a response is read again, and server trouble
+    /// shows on the stream's standing until the engine is healthy again (CR-W13-169).
     package func health(_ health: SyncHealth) {
         let unreadable: EngineReadability =
             switch health {
             case .unreadableResponses: .unreadable
-            case .healthy, .serverUnreachable, .resourceLimited: .readable
+            case .healthy, .serverTrouble, .resourceLimited: .readable
             }
         watchdog.record { state, _ in state.unreadable = unreadable }
         stream.healthChanged(health)

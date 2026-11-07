@@ -186,8 +186,9 @@ package actor SyncEngine {
     /// Reports `health` when this run has not reported it last: once per change within a run, and the first value of
     /// every run whatever an earlier run reported. Before CR-W13-164 a run started as if it had reported `healthy`, so
     /// a run after one that ended with a problem (a watchdog restart, a loop restarted after `sessionEnded` or
-    /// `storageUnavailable`) never said it was healthy: after `serverUnreachable` the lease kept the stream `offline`,
-    /// and after `unreadableResponses` the watchdog kept `serverResponsesUnreadable`, while sync worked.
+    /// `storageUnavailable`) never said it was healthy: after the server's trouble (then `serverUnreachable`) the lease
+    /// kept the stream `offline`, and after `unreadableResponses` the watchdog kept `serverResponsesUnreadable`, while
+    /// sync worked.
     func report(health: SyncHealth) {
         guard reportedHealth != .reported(health) else {
             return

@@ -3,6 +3,7 @@ import FabricAccount
 import FabricCore
 import FabricPresentation
 import FabricRichText
+import FabricRuntime
 import FabricStore
 import FabricSync
 import FabricTestScratchTesting
@@ -562,9 +563,9 @@ private struct FocusScene {
 
     /// The stream goes `offline` and back to `live`, each change taken by the model.
     func connectivityReturns() async {
-        board.report(.offline, for: PresentationStore.account)
+        board.report(.noPath, for: PresentationStore.account)
         await untilObserved { model.freshness == .offline }
-        board.report(.live, for: PresentationStore.account)
+        board.report(.answering(.live), for: PresentationStore.account)
         await untilObserved { model.freshness == .live }
     }
 

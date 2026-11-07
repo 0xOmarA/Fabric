@@ -7,13 +7,15 @@ import FabricTestTime
 import Synchronization
 import Testing
 
-/// How one lease turns what it learns into the freshness every list and timeline shows (DC 6.3, ES 1.8.3, STARTUP-06;
-/// CR-W13-164): the engine's own reports on a satisfied path, `offline` while the process has no path or the server
-/// answers nothing, `offline` after the path returns until the server answers again, and each change reported once,
-/// for the lease's account, to the environment's `FreshnessReporting`; the engine's observer (`SyncWatch`) feeds it.
+/// How one lease turns what it learns into the standing every list, timeline and footer shows (DC 6.3, ES 1.3.7, 1.8.3,
+/// STARTUP-06; CR-W13-164, CR-W13-169): the engine's own reports while the homeserver answers, server trouble beside
+/// them when its answers are errors, `noPath` while the process has no path and after it returns until the server
+/// answers again, `serverUnreachable` while the coordinator reaches no answer from the homeserver, and each change
+/// reported once, for the lease's account, to the environment's `FreshnessReporting`; the engine's observer
+/// (`SyncWatch`) and the lease's followers of the path and the coordinator's connectivity feed it.
 struct AccountFreshnessTests {
-    /// On a satisfied path with a reachable server the board shows what the engine reported, and nothing new before the
-    /// engine's first report, so the board keeps the composition's seed from the store.
+    /// On a satisfied path with a reachable homeserver the board shows what the engine reported, and nothing new before
+    /// the engine's first report, so the board keeps the composition's seed from the store.
     @Test func engineReportsShowAsTheyAreOnASatisfiedPathWithAReachableServer() throws {
         // Arrange
         var facts = FreshnessFacts(path: .satisfied)
@@ -30,17 +32,20 @@ struct AccountFreshnessTests {
 
         // Assert
         #expect(beforeAnyReport == .nothingNew)
-        #expect(catchingUp == .known(.catchingUp(since: since)))
-        #expect(live == .known(.live))
-        #expect(neverLoaded == .known(.neverLoaded))
+        #expect(catchingUp == .known(.answering(.catchingUp(since: since))))
+        #expect(live == .known(.answering(.live)))
+        #expect(neverLoaded == .known(.answering(.neverLoaded)))
     }
 
-    /// No satisfied path is `offline` whatever the engine said last or says meanwhile (its request waits at the
-    /// coordinator's gate without failing), from a lease that starts on no path as well.
-    @Test func unsatisfiedPathShowsOfflineWhateverTheEngineReports() throws {
+    /// No satisfied path is `noPath` whatever the engine said last or says meanwhile (its request waits at the
+    /// coordinator's gate without failing), from a lease that starts on no path as well, and whatever the homeserver's
+    /// reach or trouble.
+    @Test func unsatisfiedPathShowsNoPathWhateverTheEngineReports() throws {
         // Arrange
         var facts = FreshnessFacts(path: .satisfied)
         facts.engineReported(.live)
+        facts.healthChanged(.serverTrouble)
+        facts.reachChanged(.unreachable)
         let startedOffline = FreshnessFacts(path: .unsatisfied)
 
         // Act
@@ -52,13 +57,14 @@ struct AccountFreshnessTests {
         let commitMeanwhile = facts.shown
 
         // Assert
-        #expect(afterLoss == .known(.offline))
-        #expect(engineMeanwhile == .known(.offline))
-        #expect(commitMeanwhile == .known(.offline))
-        #expect(startedOffline.shown == .known(.offline))
+        #expect(afterLoss == .known(.noPath))
+        #expect(engineMeanwhile == .known(.noPath))
+        #expect(commitMeanwhile == .known(.noPath))
+        #expect(startedOffline.shown == .known(.noPath))
+        #expect(StreamStanding.noPath.freshness == .offline)
     }
 
-    /// A path that returns is still `offline` until the server answers: a committed unit shows the engine's last report
+    /// A path that returns is still `noPath` until the server answers: a committed unit shows the engine's last report
     /// again, and so does news from the engine itself; a second satisfied report changes nothing.
     @Test func regainedPathStaysOfflineUntilTheServerAnswersOrTheEngineReports() throws {
         // Arrange
@@ -80,24 +86,55 @@ struct AccountFreshnessTests {
         let reported = byReport.shown
 
         // Assert
-        #expect(regained == .known(.offline))
-        #expect(regainedTwice == .known(.offline))
+        #expect(regained == .known(.noPath))
+        #expect(regainedTwice == .known(.noPath))
         #expect(byCommit.path == .satisfied)
-        #expect(answered == .known(.live))
-        #expect(reported == .known(.catchingUp(since: since)))
+        #expect(answered == .known(.answering(.live)))
+        #expect(reported == .known(.answering(.catchingUp(since: since))))
     }
 
-    /// An unreachable server (`serverUnreachable`, three attempts without an answer) is `offline` until the engine is
-    /// healthy again; unreadable responses and a resource limit are answers, so the engine's report stays shown.
-    @Test func unreachableServerShowsOfflineUntilTheEngineIsHealthyAgain() throws {
+    /// A homeserver the coordinator finds unreachable while the path is up (ES 1.3.7: two connection-level failures in a
+    /// row) is `serverUnreachable`, so lists and timelines read `offline`, whatever the engine reports or commits
+    /// meanwhile and over its server trouble, until the coordinator hears from it again; then the engine's last report
+    /// shows. Only the coordinator's `serverUnreachable` is unreachable: `online`, `unknown` and `pathUnsatisfied` (which
+    /// the path itself shows) are not.
+    @Test func homeserverTheCoordinatorCannotReachIsOfflineUntilItAnswersAgain() throws {
+        // Arrange
+        var facts = FreshnessFacts(path: .satisfied)
+        facts.engineReported(.live)
+        let since = try CommitSeq(5)
+
+        // Act
+        facts.reachChanged(ServerReach(.serverUnreachable))
+        let unreachable = facts.shown
+        facts.engineReported(.catchingUp(since: since))
+        facts.answerCommitted()
+        facts.healthChanged(.serverTrouble)
+        let engineMeanwhile = facts.shown
+        facts.healthChanged(.healthy)
+        facts.reachChanged(ServerReach(.online))
+        let answered = facts.shown
+
+        // Assert
+        #expect(unreachable == .known(.serverUnreachable))
+        #expect(StreamStanding.serverUnreachable.freshness == .offline)
+        #expect(engineMeanwhile == .known(.serverUnreachable))
+        #expect(answered == .known(.answering(.catchingUp(since: since))))
+        #expect([ServerReach(.online), ServerReach(.unknown), ServerReach(.pathUnsatisfied)] == [.reachable, .reachable, .reachable])
+    }
+
+    /// Server trouble (`serverTrouble`: three `/sync` answers in a row were 5xx, rate limits or a proxy's refusal) is
+    /// never offline: the board shows the engine's last report with the trouble beside it until the engine is healthy
+    /// again. Unreadable responses and a resource limit are the health surfaces' (ES 1.8.11), not trouble.
+    @Test func serverTroubleKeepsTheEnginesFreshnessAndIsNeverOffline() throws {
         // Arrange
         var facts = FreshnessFacts(path: .satisfied)
         facts.engineReported(.live)
         let limit = ResourceLimit(adminContact: nil, message: nil)
 
         // Act
-        facts.healthChanged(.serverUnreachable)
-        let unreachable = facts.shown
+        facts.healthChanged(.serverTrouble)
+        let trouble = facts.shown
         facts.healthChanged(.healthy)
         let healthy = facts.shown
         facts.healthChanged(.unreadableResponses)
@@ -106,10 +143,29 @@ struct AccountFreshnessTests {
         let limited = facts.shown
 
         // Assert
-        #expect(unreachable == .known(.offline))
-        #expect(healthy == .known(.live))
-        #expect(unreadable == .known(.live))
-        #expect(limited == .known(.live))
+        #expect(trouble == .known(.serverTrouble(.live)))
+        #expect(StreamStanding.serverTrouble(.live).freshness == .live)
+        #expect(healthy == .known(.answering(.live)))
+        #expect(unreadable == .known(.answering(.live)))
+        #expect(limited == .known(.answering(.live)))
+    }
+
+    /// The engine's own `offline` (it backs off from connection failures that return within a second) on a satisfied
+    /// path is an unreachable homeserver, not an answering one: a missing path holds requests at the gate instead.
+    @Test func enginesOwnOfflineOnASatisfiedPathIsAnUnreachableHomeserver() {
+        // Arrange
+        var facts = FreshnessFacts(path: .satisfied)
+        facts.engineReported(.live)
+
+        // Act
+        facts.engineReported(.offline)
+        let spinning = facts.shown
+        facts.engineReported(.live)
+        let answered = facts.shown
+
+        // Assert
+        #expect(spinning == .known(.serverUnreachable))
+        #expect(answered == .known(.answering(.live)))
     }
 
     /// The reporter reports each change of what the facts show once, for its account, and nothing before the engine's
@@ -131,12 +187,12 @@ struct AccountFreshnessTests {
         freshness.answerCommitted()
 
         // Assert
-        #expect(sink.reports == [HeardFreshness(.live, account), HeardFreshness(.offline, account), HeardFreshness(.live, account)])
-        #expect(freshness.shown == .known(.live))
+        #expect(sink.reports == [HeardStanding(.answering(.live), account), HeardStanding(.noPath, account), HeardStanding(.answering(.live), account)])
+        #expect(freshness.shown == .known(.answering(.live)))
     }
 
     /// The reporter follows the process's path from the work conditions, the path read when it starts included: a path
-    /// lost before the follow began is `offline` at once, its return stays `offline`, and a committed answer ends it.
+    /// lost before the follow began is `noPath` at once, its return stays `noPath`, and a committed answer ends it.
     @Test func followTakesThePathOfTheProcessConditions() async throws {
         // Arrange
         let time = ManualTimeSource()
@@ -159,14 +215,35 @@ struct AccountFreshnessTests {
         await following.value
 
         // Assert
-        #expect(whileLost == .known(.offline))
-        #expect(regained == .known(.offline))
-        #expect(sink.reports == [HeardFreshness(.live, account), HeardFreshness(.offline, account), HeardFreshness(.live, account)])
+        #expect(whileLost == .known(.noPath))
+        #expect(regained == .known(.noPath))
+        #expect(sink.reports == [HeardStanding(.answering(.live), account), HeardStanding(.noPath, account), HeardStanding(.answering(.live), account)])
+    }
+
+    /// The reporter follows the connectivity source of the account's homeserver: each value it hands over is the reach,
+    /// so the coordinator's `serverUnreachable` is reported as an unreachable homeserver and its `online` as the
+    /// engine's report again.
+    @Test func followTakesTheConnectivityOfTheHomeserver() async throws {
+        // Arrange
+        let account = try AccountKey("0123456789abcdef0123456789abcdef")
+        let homeserver = try HomeserverURL(validating: "https://home.invalid")
+        let sink = FreshnessRecorder()
+        let freshness = AccountFreshness(account: account, reporting: sink, path: .satisfied)
+        freshness.engineReported(.live)
+        let source = ScriptedConnectivity(of: homeserver, [.online, .serverUnreachable, .serverUnreachable, .unknown])
+
+        // Act
+        await freshness.follow(source, of: homeserver)
+
+        // Assert
+        let live = HeardStanding(.answering(.live), account)
+        #expect(sink.reports == [live, HeardStanding(.serverUnreachable, account), live])
+        #expect(source.followed == [homeserver])
     }
 
     /// The sync engine's observer hands the lease its freshness, its health and its committed units: the engine's
-    /// `live` is reported, an unreachable server turns it `offline` until the engine is healthy again, and after a lost
-    /// and regained path a committed segment shows it `live` again.
+    /// `live` is reported, server trouble is reported beside it until the engine is healthy again, and after a lost and
+    /// regained path a committed segment shows it `live` again.
     @Test func syncWatchFeedsTheEnginesFreshnessHealthAndCommitsToTheLease() throws {
         // Arrange
         let time = ManualTimeSource()
@@ -178,23 +255,23 @@ struct AccountFreshnessTests {
 
         // Act
         watch.freshness(.live)
-        watch.health(.serverUnreachable)
+        watch.health(.serverTrouble)
         watch.health(.healthy)
         freshness.pathChanged(.unsatisfied)
         freshness.pathChanged(.satisfied)
         watch.progressed(.segmentCommitted(index: 0, transaction: .milliseconds(5)))
 
         // Assert
-        let live = HeardFreshness(.live, account)
-        let offline = HeardFreshness(.offline, account)
-        #expect(sink.reports == [live, offline, live, offline, live])
+        let live = HeardStanding(.answering(.live), account)
+        let noPath = HeardStanding(.noPath, account)
+        #expect(sink.reports == [live, HeardStanding(.serverTrouble(.live), account), live, noPath, live])
     }
 
     /// The lease outlives its engine runs (OwnerLoops builds a new engine, observed through a new `SyncWatch`, for every
-    /// run): a run that left the server unreachable shows `offline`, and the next run, which reports its health from
-    /// scratch at its first committed unit (`SyncEngineRunHealthTests`), shows `catchingUp` and then `live` once its
-    /// answer is applied, instead of keeping the earlier run's `offline` for the rest of the lease.
-    @Test func laterRunsHealthyAnswerEndsTheOfflineAnEarlierRunsUnreachableServerLeft() throws {
+    /// run): a run that left the server in trouble shows it, and the next run, which reports its health from scratch
+    /// once its first answer is read (`SyncEngineRunHealthTests`), shows `catchingUp` and then `live` once its answer
+    /// is applied, instead of keeping the earlier run's trouble for the rest of the lease.
+    @Test func laterRunsHealthyAnswerEndsTheTroubleAnEarlierRunLeft() throws {
         // Arrange
         let time = ManualTimeSource()
         let account = try AccountKey("0123456789abcdef0123456789abcdef")
@@ -205,31 +282,31 @@ struct AccountFreshnessTests {
         let firstRun = SyncWatch(watchdog: watchdog, liveness: LivenessReporter(loop: LoopName("sync")), freshness: freshness)
         let secondRun = SyncWatch(watchdog: watchdog, liveness: LivenessReporter(loop: LoopName("sync")), freshness: freshness)
         firstRun.freshness(.catchingUp(since: since))
-        firstRun.health(.serverUnreachable)
+        firstRun.health(.serverTrouble)
 
         // Act
         secondRun.freshness(.catchingUp(since: since))
-        secondRun.progressed(.segmentCommitted(index: 0, transaction: .milliseconds(5)))
         secondRun.health(.healthy)
+        secondRun.progressed(.segmentCommitted(index: 0, transaction: .milliseconds(5)))
         secondRun.freshness(.live)
 
         // Assert
-        let catchingUp = HeardFreshness(.catchingUp(since: since), account)
-        #expect(sink.reports == [catchingUp, HeardFreshness(.offline, account), catchingUp, HeardFreshness(.live, account)])
-        #expect(freshness.shown == .known(.live))
+        let catchingUp = HeardStanding(.answering(.catchingUp(since: since)), account)
+        #expect(sink.reports == [catchingUp, HeardStanding(.serverTrouble(.catchingUp(since: since)), account), catchingUp, HeardStanding(.answering(.live), account)])
+        #expect(freshness.shown == .known(.answering(.live)))
     }
 }
 
 /// One report a `FreshnessRecorder` heard.
-struct HeardFreshness: Sendable, Equatable {
-    /// The freshness.
-    let freshness: StreamFreshness
+struct HeardStanding: Sendable, Equatable {
+    /// The standing.
+    let standing: StreamStanding
     /// The account.
     let account: AccountKey
 
-    /// `freshness` of `account`.
-    init(_ freshness: StreamFreshness, _ account: AccountKey) {
-        self.freshness = freshness
+    /// `standing` of `account`.
+    init(_ standing: StreamStanding, _ account: AccountKey) {
+        self.standing = standing
         self.account = account
     }
 }
@@ -237,18 +314,51 @@ struct HeardFreshness: Sendable, Equatable {
 /// A `FreshnessReporting` that records every report in order.
 final class FreshnessRecorder: FreshnessReporting {
     /// The reports so far.
-    private let recorded = Mutex<[HeardFreshness]>([])
+    private let recorded = Mutex<[HeardStanding]>([])
 
     /// Nothing heard yet.
     init() {}
 
     /// Records the report.
-    func report(_ freshness: StreamFreshness, for account: AccountKey) {
-        recorded.withLock { $0.append(HeardFreshness(freshness, account)) }
+    func report(_ standing: StreamStanding, for account: AccountKey) {
+        recorded.withLock { $0.append(HeardStanding(standing, account)) }
     }
 
     /// The reports, in order.
-    var reports: [HeardFreshness] {
+    var reports: [HeardStanding] {
         recorded.withLock { $0 }
+    }
+}
+
+/// A `ConnectivitySource` that hands one homeserver's scripted values over in order and returns, recording which
+/// homeserver it was asked to follow.
+final class ScriptedConnectivity: ConnectivitySource {
+    /// The homeserver the values are of.
+    private let homeserver: HomeserverURL
+    /// The values.
+    private let values: [Connectivity]
+    /// The homeservers followed so far.
+    private let asked = Mutex<[HomeserverURL]>([])
+
+    /// A source handing `values` of `homeserver` over.
+    init(of homeserver: HomeserverURL, _ values: [Connectivity]) {
+        self.homeserver = homeserver
+        self.values = values
+    }
+
+    /// Hands the values over when `followed` is the scripted homeserver, nothing otherwise.
+    func follow(_ followed: HomeserverURL, _ receive: @Sendable (Connectivity) -> Void) async {
+        asked.withLock { $0.append(followed) }
+        guard followed == homeserver else {
+            return
+        }
+        for value in values {
+            receive(value)
+        }
+    }
+
+    /// The homeservers followed so far.
+    var followed: [HomeserverURL] {
+        asked.withLock { $0 }
     }
 }

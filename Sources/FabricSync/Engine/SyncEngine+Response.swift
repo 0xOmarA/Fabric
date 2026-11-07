@@ -110,6 +110,7 @@ extension SyncEngine {
         } catch {
             return .failed(failures.storage(.constraint(ConstraintName(kind: .storeInvariant, detail: "sync request plan")), jitter: jitter))
         }
+        answerRead()
         let response = StreamResponse(
             kind: kind, planned: plan.planned, nextBatch: cursor.head.nextBatch, filterDigest: liveDigest, issuedAtCommit: plan.issuedAt,
             serverTime: received.serverDate, trace: received.trace.id, receipt: receipt)
@@ -130,10 +131,18 @@ extension SyncEngine {
         return .applied
     }
 
-    /// Commits the units of `cursor` in order, checking the stop between them. A committed unit is a server answer, so
-    /// the engine is `healthy` from the first one (`report(health:)` says so once per run): a long catch-up after an
-    /// unreachable server shows as catching up while it is applied, and a run stopped before its response is applied
-    /// in full still clears what an earlier run reported (CR-W13-164).
+    /// The server answered and its document was indexed, its head read, before any unit commits: the engine is
+    /// `healthy` from here (`report(health:)` says so once per run), and the server's streaks end
+    /// (`FailurePolicy.answerIndexed`). A long catch-up after server trouble shows as catching up while it is applied,
+    /// a run stopped before its response is applied in full still clears what an earlier run reported (CR-W13-164), and
+    /// a storage fault while the units commit is the store's problem, never the server's: before CR-W13-169 the engine
+    /// said `healthy` only at the first committed unit, so a full disk at that unit kept the server's earlier trouble.
+    private func answerRead() {
+        failures.answerIndexed()
+        report(health: .healthy)
+    }
+
+    /// Commits the units of `cursor` in order, checking the stop between them.
     private func applyUnits(
         _ cursor: inout SegmentCursor, response: StreamResponse, digest: SyncPositionDigest, receivedAt: ContinuousClock.Instant, jitter: Jitter
     ) async -> ApplyResult {
@@ -168,7 +177,6 @@ extension SyncEngine {
                 return .failed(failures.storage(error, jitter: jitter))
             }
             parts.observer.progressed(.segmentCommitted(index: unit.index, transaction: watch.elapsed().reported))
-            report(health: .healthy)
             let point: CrashPoint =
                 switch unit.content {
                 case .statePart: SyncCrashPoints.afterStatePart(unit.index)
