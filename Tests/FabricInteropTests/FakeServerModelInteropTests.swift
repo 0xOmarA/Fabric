@@ -340,7 +340,9 @@ struct FakeServerModelInteropTests {
     /// authentication and is a device-list change of the user; a query answers the master and self-signing keys as
     /// uploaded to anyone, the user-signing key to the user only; the same keys again need none either, another master
     /// key asks for the password stage; a self-signing signature of a device is answered with no failures, is a
-    /// device-list change, and the device's keys then carry it.
+    /// device-list change, and the device's keys then carry it; another master with its self-signing and user-signing
+    /// keys, sent with the password stage as a client's bootstrap (and `InProcessPeer.publishCrossSigning`) sends it,
+    /// replaces the identity, and a query answers the new keys.
     @Test func crossSigningKeysArePublishedOnceAndSignaturesReachTheDeviceKeys() async throws {
         // Arrange
         let tuwunel = try await TuwunelRuleServer.make(guests: false)
@@ -355,6 +357,7 @@ struct FakeServerModelInteropTests {
             "alice's query: master true, self-signing true, user-signing absent", "bob's query: master true, self-signing true, user-signing true",
             "same keys again: 200", "another master: 401 m.login.password session true", "signature upload: 200, failures none",
             "signature changes bob's device list: true", "device keys carry: self-signing true, own true",
+            "another master with the password stage: 200", "alice's query after it: master true, self-signing true",
         ]
         #expect(model == expected)
         #expect(real == expected)
@@ -424,8 +427,10 @@ struct FakeServerModelInteropTests {
     }
 
     /// A read receipt from the user's other device reaches the next `/sync` of every member as the room's `m.receipt`,
-    /// a newer one of the same type replacing it, and a private one reaches the user's own devices only; a receipt of
-    /// an event the server does not hold is answered too, and so is one from a user who is not joined.
+    /// a newer one of the same type replacing it, and a private one reaches the user's own devices only; a threaded
+    /// receipt (body `thread_id`) is kept apart from the unthreaded one and from another thread's, a later one in its
+    /// thread replacing only that thread's, and the `m.receipt` content carries its `thread_id`; a receipt of an event
+    /// the server does not hold is answered too, and so is one from a user who is not joined.
     @Test func readReceiptsReachEveryMembersNextSyncAndPrivateOnesTheUsersOwn() async throws {
         // Arrange
         let tuwunel = try await TuwunelRuleServer.make(guests: false)
@@ -437,7 +442,8 @@ struct FakeServerModelInteropTests {
         // Assert
         let expected = [
             "read: 200", "alice sees: r2 m.read bob", "read again: 200", "bob sees: r3 m.read bob", "private: 200",
-            "bob sees private: r3 m.read.private bob", "alice sees private: none", "unknown event: 200",
+            "bob sees private: r3 m.read.private bob", "alice sees private: none", "threaded t1: 200", "threaded t2: 200",
+            "threaded t3: 200", "alice's initial sync sees: r3 m.read bob,t2 m.read bob thread r2,t3 m.read bob thread r1", "unknown event: 200",
             "not joined: 200",
         ]
         #expect(model == expected)
@@ -1074,7 +1080,8 @@ struct FakeServerModelInteropTests {
     }
 
     /// Bob uploads signed device keys and his cross-signing keys, Alice and Bob query them, Bob uploads keys again
-    /// (the same, then another master) and signs his device with the self-signing key; each step's answer is a fact.
+    /// (the same, then another master without user-interactive auth) and signs his device with the self-signing key,
+    /// then replaces his identity with the password stage; each step's answer is a fact.
     static func crossSigningFacts(on server: some RuleServer) async throws -> [String] {
         let alice = try await server.user("alice")
         let bob = try await server.user("bob")
@@ -1131,6 +1138,25 @@ struct FakeServerModelInteropTests {
         let carried = answered?.field("signatures")?.field(bob.userId)?.field("ed25519:\(Self.publicKey(selfSigning))")
         let own = answered?.field("signatures")?.field(bob.userId)?.field("ed25519:\(bob.deviceId)")
         facts.append("device keys carry: self-signing \(carried != nil), own \(own != nil)")
+        let newSelfSigning = Curve25519.Signing.PrivateKey()
+        let newUserSigning = Curve25519.Signing.PrivateKey()
+        let newMasterKey = try Self.crossSigningKey(otherMaster, usage: "master", user: bob.userId, signer: nil)
+        let newSelfSigningKey = try Self.crossSigningKey(newSelfSigning, usage: "self_signing", user: bob.userId, signer: otherMaster)
+        let auth: JSONValue = [
+            "type": "m.login.password", "identifier": ["type": "m.id.user", "user": .string(bob.userId)], "password": .string(bob.password),
+        ]
+        let authenticated: JSONValue = [
+            "auth": auth, "master_key": newMasterKey, "self_signing_key": newSelfSigningKey,
+            "user_signing_key": try Self.crossSigningKey(newUserSigning, usage: "user_signing", user: bob.userId, signer: otherMaster),
+        ]
+        let replacedWithAuth = try await server.call(.post, "keys/device_signing/upload", body: authenticated, as: bob)
+        facts.append("another master with the password stage: \(replacedWithAuth.outcome)")
+        let afterReplacement = try await server.call(.post, "keys/query", body: query, as: alice).json
+        let newMasterAnswered = afterReplacement.field("master_keys")?.field(bob.userId)
+        let newSelfAnswered = afterReplacement.field("self_signing_keys")?.field(bob.userId)
+        facts.append(
+            "alice's query after it: master \(Self.canonical(newMasterAnswered) == Self.canonical(newMasterKey)), "
+                + "self-signing \(Self.canonical(newSelfAnswered) == Self.canonical(newSelfSigningKey))")
         return facts
     }
 
@@ -1280,6 +1306,14 @@ struct FakeServerModelInteropTests {
             let sent = try await server.call(.put, "\(roomPath)/send/m.room.message/r\(number)", body: ["body": .string("r\(number)")], as: alice)
             events[sent.json.field("event_id")?.textValue ?? ""] = "r\(number)"
         }
+        var roots: [String: String] = [:]
+        for (reply, root) in [("t1", "r1"), ("t2", "r2"), ("t3", "r1")] {
+            let rootId = events.first { $0.value == root }?.key ?? ""
+            let content: JSONValue = ["body": .string(reply), "m.relates_to": ["rel_type": "m.thread", "event_id": .string(rootId)]]
+            let sent = try await server.call(.put, "\(roomPath)/send/m.room.message/\(reply)", body: content, as: alice)
+            events[sent.json.field("event_id")?.textValue ?? ""] = reply
+            roots[reply] = rootId
+        }
         let elsewhere = try await server.login(bob)
         let aliceSince = try await server.since(alice)
         let bobSince = try await server.since(bob)
@@ -1289,12 +1323,13 @@ struct FakeServerModelInteropTests {
                 (event.field("content")?.objectMembers ?? []).flatMap { marked in
                     (marked.value.objectMembers ?? []).flatMap { type in
                         (type.value.objectMembers ?? []).map { user in
-                            "\(events[marked.key.rawValue] ?? "?") \(type.key.rawValue) \(user.key.rawValue == bob.userId ? "bob" : "someone")"
+                            let thread = user.value.field("thread_id")?.textValue.map { " thread \(events[$0] ?? "?")" } ?? ""
+                            return "\(events[marked.key.rawValue] ?? "?") \(type.key.rawValue) \(user.key.rawValue == bob.userId ? "bob" : "someone")\(thread)"
                         }
                     }
                 }
             }
-            return found.isEmpty ? "none" : found.joined(separator: ",")
+            return found.isEmpty ? "none" : found.sorted().joined(separator: ",")
         }
         func read(_ text: String, type: String) async throws -> String {
             let event = events.first { $0.value == text }?.key ?? ""
@@ -1313,6 +1348,13 @@ struct FakeServerModelInteropTests {
         try await server.wake(alice, step: "after private")
         let alicePrivate = try await server.sync(alice, since: aliceBeforePrivate.json.field("next_batch")?.textValue)
         facts.append("alice sees private: " + receipts(alicePrivate))
+        for reply in ["t1", "t2", "t3"] {
+            let event = events.first { $0.value == reply }?.key ?? ""
+            let body: JSONValue = ["thread_id": .string(roots[reply] ?? "")]
+            let threaded = try await server.call(.post, "\(roomPath)/receipt/m.read/\(RulePath.segment(event))", body: body, as: elsewhere)
+            facts.append("threaded \(reply): \(threaded.outcome)")
+        }
+        facts.append("alice's initial sync sees: " + receipts(try await server.sync(alice, since: nil)))
         let unknown = try await server.call(.post, "\(roomPath)/receipt/m.read/\(RulePath.segment("$unknown"))", body: [:], as: elsewhere)
         facts.append("unknown event: " + unknown.outcome)
         let stranger = try await server.user("stranger")
