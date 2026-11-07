@@ -18899,24 +18899,27 @@ to be replaced by measurement:
 | Building the corpus template (5.2), once per test process | target under 30 s |
 | Critic passes | per surface, at most five per package; W14.15 one pass per surface plus fixes |
 
-Measured by W14.17 on 2026-11-07 (`scripts/test.sh cost design --shard corpus`, debug build, serial, this Mac under
-the machine queue at a load of 13 to 16 from other agents): the `corpus` shard is 20 scenes and 40 renders, each scene
-signing in through the form, seeding one corpus row with the rows it builds on and rendering it in light and dark
-with its sidecars, both passes and every audit of 5.5 (the accessibility audit included), in 122 s of test time: about
-3.5 s per scene in `MainWindowRenders` and about 7.5 s in `CorpusRowRenders`, one case of which (row 4 with its
-relations) took 23 s at that load; the whole corpus of the 15 built rows seeds in about 8 s on a quiet Mac and 21 s at
-that load. At about 8 renders per scene the matrix's 2,000 renders (the table above, re-derived from 5.3 on 2026-11-07
-with 3.6.4's and 3.30.5's tables) are about 250 scenes: with each scene seeding only the rows its states need, about
-20 to 25 minutes of scene setup and about 30 minutes of rendering, about 50 to 55 minutes of main-thread time, so
-about 7 minutes of wall time in 8 shards on a quiet Mac and about 12 at this load; with every scene seeding the whole
-corpus, about 70 minutes of main-thread time, so about 9 minutes on a quiet Mac and 16 to 18 at this load, past the
-15 minutes. The proposal for the owner: `DesignCorpusTemplate` (5.2: one build per process, a clone, a launch and a
-settle per scene, about 1 s instead of 8 to 20) brings scene setup to about 4 minutes and the matrix to about 35
-minutes of main-thread time, about 5 minutes in 8 shards on a quiet Mac and 8 at this load; it needs
-`MemoryHomeserver` and `ServerModel` worlds that fork, which FabricTestServer's owner adds (routed by W14.17). Until it
-lands, scenes seed only the rows their states need, and the design suite runs in 12 shards rather than 8 if a run
-passes 15 minutes. The matrix is not narrowed. The earlier figures (about 4,400 renders) counted about 900 set
-A states, which revision 3's tables no longer hold.
+Measured by W14.17 on 2026-11-07 on the final tree of its third fix round (`scripts/test.sh cost design --shard
+harness`, `--shard scene` and `--shard corpus`, debug build, each test serial, this Mac under the machine queue at a
+load of about 6 to 7 from other agents). Every scene signs Noor in through the window's form and seeds only the corpus
+parts its checks read (`CorpusPart`); every render is light and dark with its sidecars, both passes, and every audit
+`DesignAudits.write` runs (the sidecar and pixel audits, `ColourAudit`, `GeometryAudit`, `fontsAreSystemFonts` and the
+accessibility audit), its findings written beside the renders. The `harness` shard is 32 tests over fixture windows
+in 8 s. The `scene` shard is 8 tests, 25 scenes, in 60 s: `designCorpusSeedsEveryListedState`'s 19 cases take 46 s
+(18 groups of parts in scenes of their own, about 2.4 s each, the full disk, soft logout and catch-up of 3,204 messages
+among them; the coverage case has no scene), the guest row 3.8 s. The `corpus` shard is 33 scenes and 66 renders in
+129 s: `CorpusRowRenders` 19 cases in 72 s, `CorpusStateRenders` 6 in 29 s, `MainWindowRenders` 8 in 28 s, so about
+3.9 s per scene, 2 s per render with its scene's setup, and no case over the 10 s design target (the cost report found
+none over its ceiling). A render alone, a fixture window with its audits, takes about 0.5 s. The matrix's 2,000 renders
+(the table above, re-derived from 5.3 on 2026-11-07 with 3.6.4's and 3.30.5's tables) at about 8 renders per scene are
+about 250 scenes: about 0.7 s per render, 23 minutes, and about 3 s of setup per scene, 13 minutes, so about 36 minutes
+of main-thread time, about 4.5 minutes of wall time in 8 shards on a quiet Mac and about 7 at this load, under the 15
+minutes. The template proposal stands as the next saving rather than a need: `DesignCorpusTemplate` (5.2: one corpus
+build per process, then a clone, a launch and a settle per scene, about 1 s) would bring scene setup to about 4 minutes;
+it needs `MemoryHomeserver` and `ServerModel` worlds that fork, which the FabricTestServer fork and routes line owns
+(`CorpusOwner.testServerForkAndRoutes`). Rows 20, 21 and 23 and row 17's paced upload are not built yet and are not in
+these figures; row 20's 3,000 rooms are the template's slow item. The matrix is not narrowed. The earlier figures (about
+4,400 renders) counted about 900 set A states, which revision 3's tables no longer hold.
 
 AppKit renders on the main thread of the test process, so tests in one process do not render in parallel; shards
 are processes. Each design test renders a slice of one surface's states, as many as keep it under the 10 s target in
@@ -18938,12 +18941,15 @@ Deterministic means the corpus lives in process (`docs/TESTING.md` 2, "Servers")
   `HTTPTransport` adapter. Its stateful routes (send, to-device, keys, account data, membership) are each checked
   once against tuwunel by `FakeServerModelInteropTests`. Routes the corpus scripts beyond those (link previews,
   the room directory, room upgrades, knocking, the login and registration flows, the push rules with their writes,
-  and the media people upload, CR-W14-60) are checked once against a
+  the media people upload, CR-W14-60, the room tags of rows 10 and 19 and row 18's answers for an unreachable server
+  and an ACL refusal, CR-W14-61) are checked once against a
   ServerFarm tuwunel tenant by `designCorpusScriptsMatchTuwunel` (FabricInteropTests): each scripted answer has the
   shape tuwunel gives for the same request, every member name at every depth, with the values Fabric's gates read
   (owner decision 15: `/versions`' list and the unstable features Fabric reads, the login flows' types, every
   capability value with the room versions, the upload limit). A link preview tuwunel cannot fetch is compared as its
-  refusal; the registration flows are the model's and `FakeServerModelInteropTests` checks them.
+  refusal; the registration flows are the model's and `FakeServerModelInteropTests` checks them. Row 21's OAuth and
+  SSO answers, scripted in `Routes/Design`, are compared with the tenant's where it can give one; where tuwunel serves
+  no such flow, each is checked against the spec's schema in `.tools/matrix-spec` (CR-W14-61).
 - People are `InProcessPeer`s: their own devices, Olm and Megolm sessions, room keys sent over to-device, SAS
   verification and identity resets, all through FabricCrypto.
 - Time is chosen, not taken from a wall clock. Every event carries an `origin_server_ts` from the world's clock,
@@ -18982,7 +18988,7 @@ shapes, no faces), half get monograms.
 | 15 | In Design Review: a message from a Priya device that never shares its key; a message whose key arrives one clock step later | Priya's second peer | "Unable to decrypt" with Why?, "Waiting for this message…" [C40] |
 | 16 | DM with Priya Nair: verified, then Priya resets her identity; a send the trust policy blocks | Priya's peer; Noor's composer | the identity-change band [C47], the blocked send, the paused bar |
 | 17 | A send held on the world for 2 s of clock; an upload reported at 40 percent and held; a period in which the transport fails | the world holds or fails the requests | "Sending…", the pending row, the upload bar and pill, "Offline · Fabric will reconnect", the gap row |
-| 18 | `#federation-test`, a joined room hosted on `example.net` while that world answers 502; a join of `#remote:example.net` answered 502; a join refused by a server ACL; the `example.net` directory answering 502 | the worlds | the grey triangle in the row, MAP §21's wording [S21] |
+| 18 | `#federation-test`, a joined room hosted on `example.net` while that world answers 502; a join of `#remote:example.net` while `example.net` cannot be reached (as tuwunel answers it: the alias resolves to nothing, 404 `M_NOT_FOUND`, and its join fails, 500 `M_UNKNOWN`); a join refused by a server ACL (403 `M_FORBIDDEN`); the `example.net` directory failing to connect (502 `M_CONNECTION_FAILED`) | the worlds | the grey triangle in the row, MAP §21's wording [S21] |
 | 19 | Health: a soft logout (401 `M_UNKNOWN_TOKEN` with `soft_logout`); notifications not authorized (`DeniedPresenter`); disk full (a TestVFS fault on the account store); a pinned server notice; "This Mac isn't verified"; a catch-up of 3,204 messages | the worlds, the presenter double, TestVFS | health tiers 1 to 3 [C36], [C37] |
 | 20 | A large account: 3,000 rooms and 200 spaces | its own world and template | the list and the rail at scale (set H), skeleton segments |
 | 21 | Sign-in: password; OAuth 2.0 (`oauth: .native`, the scripted browser); SSO with provider pictures; registration with a token; a guest | the world's login and registration routes | every sign-in and first-run state [S22], [S23] |

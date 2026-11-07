@@ -7,7 +7,7 @@ import Testing
 struct RenderMatrixTests {
     /// Every row of every state table in section 3 has a render key in set A, and every key of set A names a row: the
     /// tables read from DESIGN.md equal set A's catalogue table by table and row by row, and each state is a valid key
-    /// in light and dark. The tables are the 19 whose rows are states a surface draws, 229 rows in all, the count
+    /// in light and dark. The tables are the 21 whose rows are states a surface draws, 249 rows in all, the count
     /// DESIGN.md 5.1's cost figures are built on.
     @Test func renderMatrixCoversEveryStateTable() throws {
         // Arrange
