@@ -4,6 +4,7 @@ import FabricCore
 import FabricE2EE
 @testable import FabricRuntime
 import FabricStore
+import FabricSync
 import FabricTestScratchTesting
 import FabricTestServer
 import FabricTestTime
@@ -98,6 +99,50 @@ struct GuestGateTests {
     }
 }
 
+extension GuestGateTests {
+    /// While the account is a guest its owner sends no `account_data` request (the rollback marker is a member's, EI
+    /// 1.7); the in-place upgrade's member owner writes the marker exactly once (200). After the Mac's boot session
+    /// changed, an agent-role runtime acquires the account on the same data root: its gate is checked against the
+    /// server's marker with exactly one `GET` of it, answered 200, and no `PUT`, and the gate is confirmed on
+    /// `serverMarker` with the new boot session recorded.
+    @Test func afterAnInPlaceUpgradeAnAgentInANewBootSessionReadsTheServersMarkerOnceAndWritesNone() async throws {
+        // Arrange
+        let host = RebootableHost()
+        let world = try await GuestWorld.make(role: .app, versions: ["v1.1", "v1.2", "v1.19"], upgrade: .inPlace(.kept), host: host)
+        let app = try await world.launch()
+        let upgradeStart = world.server.exchanges.count
+        let asGuest = GuestGateSteps.accountData(in: world.server.exchanges.prefix(upgradeStart).map(\.request).filter(world.isGuestDevice))
+        let outcome = await app.upgrade(answering: .registrationToken("model-registration-token"))
+        let upgradeWrites = GuestGateSteps.markerWrites(of: world, from: upgradeStart)
+        await app.quit()
+        host.reboot()
+        let agentStart = world.server.exchanges.count
+
+        // Act
+        let agent = try await GuestGateSteps.launchAgent(of: world, host: host)
+        let reading = try await GuestGateReading.read(agent)
+        let agentMarker = GuestGateSteps.markerExchanges(of: world, from: agentStart)
+        await agent.quit()
+        world.server.shutDown()
+
+        // Assert
+        #expect(asGuest == [])
+        #expect(outcome == .upgraded)
+        #expect(upgradeWrites == [200], "\(upgradeWrites)")
+        #expect(agentMarker == [GuestMarkerExchange(method: .get, status: 200)], "\(agentMarker)")
+        #expect(reading.gate == GuestGateReading.confirmed && reading.basis == GuestUpgradeTests.serverMarker, "\(reading)")
+        #expect(reading.bootSession == host.currentHex)
+    }
+}
+
+/// One request of the guest's device to its rollback marker and the status it was answered with.
+struct GuestMarkerExchange: Sendable, Equatable {
+    /// `GET` or `PUT`.
+    let method: HTTPMethod
+    /// The answer's status; 0 for one without an answer.
+    let status: Int
+}
+
 /// A Mac whose boot session changes when the test reboots it.
 final class RebootableHost: HostIdentitySource {
     /// The current boot session's bytes.
@@ -182,6 +227,32 @@ enum GuestGateSteps {
     /// The paths of `requests` that read or write account data.
     static func accountData(in requests: [ServerRequest]) -> [String] {
         requests.filter { $0.path.contains("/account_data/") }.map { "\($0.method.rawValue) \($0.path)" }
+    }
+
+    /// Starts an agent-role runtime on `world`'s data root, Keychain and server, on a Mac whose boot session `host` gives,
+    /// and returns once it owns the guest's account and settled, as a launch of the agent process does.
+    static func launchAgent(of world: GuestWorld, host: any HostIdentitySource) async throws -> GuestLaunch {
+        let unit = try await RuntimeUnit.make(
+            role: .agent, time: world.time.timeSource, sender: world.server.sender(time: world.time.timeSource), root: .at(world.unit.paths.root),
+            keychain: .shared(world.unit.keychain, world.unit.namespace), syncJitter: .none, host: host)
+        let runtime = try unit.processRuntime()
+        let recorder = OwnershipRecorder(runtime.coordinator, account: world.key)
+        let running = unit.environment.time.activity.root("test.agent") { await runtime.run() }
+        await recorder.waitForOwning()
+        await world.settle()
+        return GuestLaunch(world: world, runtime: runtime, running: running, recorder: recorder)
+    }
+
+    /// Each request of the guest's device to its rollback marker from exchange `start` on, with its answer's status.
+    static func markerExchanges(of world: GuestWorld, from start: Int) -> [GuestMarkerExchange] {
+        world.server.exchanges.dropFirst(start).filter { exchange in
+            exchange.request.path.contains("/account_data/app.fabric.rollback_marker.") && world.isGuestDevice(exchange.request)
+        }.map { exchange in
+            if case .answered(let status, _) = exchange.disposition {
+                return GuestMarkerExchange(method: exchange.request.method, status: status)
+            }
+            return GuestMarkerExchange(method: exchange.request.method, status: 0)
+        }
     }
 
     /// The answer status of each marker write of the guest's device from exchange `start` on; 0 for one without an answer.
