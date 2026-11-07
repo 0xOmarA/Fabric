@@ -102,21 +102,6 @@ struct CenterRecords: Sendable {
         return found
     }
 
-    /// Waits until the center holds an add that `matches`; returns the first.
-    @discardableResult
-    func waitForAdd(_ what: String, timeout: Duration = .seconds(90), where matches: @escaping @Sendable (CenterAdd) -> Bool) async throws -> CenterAdd {
-        try await eventuallyFinds(what, timeout: timeout, interval: .milliseconds(100)) {
-            try adds().first(where: matches)
-        }
-    }
-
-    /// Waits until no notification whose text contains `text` is delivered.
-    func waitUntilGone(containing text: String, timeout: Duration = .seconds(90)) async throws {
-        try await eventually("the notification for \(text) is removed", timeout: timeout, interval: .milliseconds(100)) {
-            try !isDelivered(containing: text)
-        }
-    }
-
     /// The user removes the delivered notification `identifier`, as `RecordingPresenter.dismiss` models.
     func dismiss(_ identifier: NotificationIdentifier) throws {
         try SharedNotificationCenter(file: file).dismiss(identifier)
@@ -255,8 +240,8 @@ extension Array where Element == CenterAdd {
     /// when the row reached more revisions than the adds show runs, since otherwise it holds revision 1 (a lazy
     /// server's late name updating a row before its first add, CR-W11-18, leaves revision 1 never added). A revision-1
     /// add listed and added again therefore fails, whether the repeat comes before a later update or after it. The
-    /// count assumes every revision the row reached was added: read `reach` once no row is pending
-    /// (`StoreRows.waitUntilPresented()`), and note that a row updated twice while one add was outstanding skips a
+    /// count assumes every revision the row reached was added: read `reach` once no row is pending (on a `HostRig`,
+    /// after `CatchUpRig.settlePresented()`), and note that a row updated twice while one add was outstanding skips a
     /// revision, which would let a repeated first text pass. PN-S4's plain messages take at most one update
     /// (the sender's name), so there the count is exact; PN-S42's encrypted message can take two (its decryption and
     /// the name), so there the oracle is one revision lenient in that rare interleaving.
@@ -317,7 +302,7 @@ enum PresentedReach: Sendable, Equatable {
     }
 }
 
-/// The revisions the presented rows of an account store reached, by identifier (`StoreRows.presentedRevisions()`).
+/// The revisions the presented rows of an account store reached, by identifier (`notify_presented.revision`).
 struct PresentedRevisions: Sendable, Equatable {
     /// `notify_presented.revision` by identifier.
     let byIdentifier: [String: Int64]

@@ -24,12 +24,5 @@ Tests/FabricSystemTests/Backbone/Support/SystemScenario.swift:eventually#1  # H-
 Tests/FabricSystemTests/PN/ParkedSecurityHeadSystemTests.swift:eventually#1  # S-IDLE-RESIDUE: eventually poll
 Tests/FabricSystemTests/PN/Support/AccountSetup.swift:eventually#1  # S-IDLE-RESIDUE: eventually poll
 Tests/FabricSystemTests/PN/Support/AccountSetup.swift:eventually#2  # S-IDLE-RESIDUE: eventually poll
-Tests/FabricSystemTests/PN/Support/CenterRecords.swift:eventually#1  # S-IDLE-RESIDUE: eventually poll
 Tests/FabricSystemTests/PN/Support/CenterRecords.swift:eventually-finds#1  # S-IDLE-RESIDUE: eventuallyFinds poll
-Tests/FabricSystemTests/PN/Support/CenterRecords.swift:eventually-finds#2  # S-IDLE-RESIDUE: eventuallyFinds poll
-Tests/FabricSystemTests/PN/Support/HealthRecords.swift:eventually#1  # S-IDLE-RESIDUE: eventually poll
-Tests/FabricSystemTests/PN/Support/HealthRecords.swift:eventually#2  # S-IDLE-RESIDUE: eventually poll
-Tests/FabricSystemTests/PN/Support/HealthRecords.swift:eventually-finds#1  # S-IDLE-RESIDUE: eventuallyFinds poll
 Tests/FabricSystemTests/PN/Support/MentionsTwin.swift:eventually#1  # S-IDLE-RESIDUE: eventually poll
-Tests/FabricSystemTests/PN/Support/Offline.swift:eventually#1  # S-IDLE-RESIDUE: eventually poll
-Tests/FabricSystemTests/PN/Support/StoreRows.swift:eventually#1  # S-IDLE-RESIDUE: eventually poll
