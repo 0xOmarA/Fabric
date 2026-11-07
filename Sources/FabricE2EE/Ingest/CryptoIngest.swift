@@ -58,11 +58,13 @@ package struct CryptoIngest: Sendable {
 
     /// Ingest as above that applies `m.key_backup` as `keyBackup` says (a member owner's composition), whose decryption
     /// decrypts at most `inlineBudget` waiting events inline per transaction: `standard` in every composition, lowered
-    /// by a test so that a handful of events crosses the budget (CR-W13-111).
+    /// by a test so that a handful of events crosses the budget (CR-W13-111). Its decryption asks for keys as `requests`
+    /// says: an owner passes its access's policy, so the events a guest's sync brings open no key request (EI 1.22,
+    /// 1.36), exactly as its own decryption service's do.
     package init(
         device: OwnDevice, creator: IntentCreator, sources: DecryptionSources, consumers: [any ToDeviceConsumer],
         keyBackup: KeyBackupPreferenceIngest, arrivals: any ToDeviceArrivalSink = NoToDeviceArrivals(),
-        inlineBudget: DecryptionBudget = .standard
+        inlineBudget: DecryptionBudget = .standard, requests: KeyRequestPolicy = .ownDevices
     ) {
         self.keyBackup = keyBackup
         self.arrivals = arrivals
@@ -70,7 +72,7 @@ package struct CryptoIngest: Sendable {
         tracker = DeviceTracker(creator: creator)
         keys = KeyMaintenance(creator: creator)
         repair = ChannelRepair(creator: creator)
-        decryption = DecryptionService(device: device, creator: creator, sources: sources, inlineBudget: inlineBudget)
+        decryption = DecryptionService(device: device, creator: creator, sources: sources, requests: requests, inlineBudget: inlineBudget)
         self.consumers = consumers.reduce(into: [:]) { table, consumer in
             consumer.eventTypes.forEach { type in table[type] = table[type] ?? consumer }
         }

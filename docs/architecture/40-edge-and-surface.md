@@ -1297,9 +1297,12 @@ a guest token the coordinator applies `GuestAdmission` (1.2.7) before the
 attempt: `listed` attaches the token; `anonymous` sends the request with no
 `Authorization`; `refused` sends nothing and fails the request at once with
 `.rejected(.guestAccessForbidden, status: 403)`, the answer a server that
-enforces the module gives, so every caller already handles it, and logs a
+enforces the module gives, so every caller already handles it, logs a
 `fault` naming the operation (a guest profile that reaches it is a defect,
-PN 1.3.7). Transfers (1.3.8) take their credentials through the same step.
+PN 1.3.7) and counts it under the operation in the census's run tally
+`net.guestRefusals` (BB 6.4, CR-W13-145), which a test records to prove a
+composition refused none (CR-W13-140). Transfers (1.3.8) take their
+credentials through the same step.
 The rule follows the token, not the lease: the upgrade commits a
 member token in one transaction (EI 1.36), and the next request after it
 goes out as a member's. A token
@@ -1977,8 +1980,12 @@ whose sender is the guest itself, in a room whose guest access is no longer
 `can_join`, shows the room as left with the line "This room no longer allows
 guests." and Create Account… instead of the line a member gets for leaving
 (DC 9.10). A leave another user sent is a removal and keeps the member's
-removal line with its reason, even in a room that no longer allows guests. Fabric
-sends nothing of its own. tuwunel leaves the guest joined (EI T6), so there
+removal line with its reason, even in a room that no longer allows guests. The
+line names the remover by the display name of their member event in the room;
+while the store holds none (a server that lazy-loads members may deliver the
+removal first), it names them by user ID and changes to the name in place at
+the commit that stores the member event, with no request of its own
+(CR-W13-140). Fabric sends nothing of its own. tuwunel leaves the guest joined (EI T6), so there
 the room stays joined, and its details show the guest-access row as everyone
 else sees it.
 
@@ -4592,13 +4599,13 @@ outcome depends on how long a run took. `media_rc_create_*` is per user and stay
 | `turn: .configured(ttl:)` | `turn_uris` (one valid, one `stun:host:3478?transport=udp`), `turn_secret`, `turn_ttl` | TURN suite (E11, V8) |
 | `media: .uploadLimit(bytes)` | `max_request_size` | C91 size check |
 | `media: .createRateLimited` | `media_rc_create_per_second = 1`, `media_rc_create_burst_count = 1` | real 429 with retry delay (E11) |
-| `media: .legacyReadsAllowed` | `allow_legacy_media = true` in place of the base `false` | a guest on a server advertising less than v1.12 reads media through the legacy reads, which carry no token (1.2.7): the history bundle of `guestListFollowsTheAdvertisedVersion` |
+| `media: .legacyReadsAllowed` | `allow_legacy_media = true` in place of the base `false` | the token-less legacy reads: `GuestServerInteropTests/tuwunelServesTheLegacyTokenlessDownloadAndAcceptsAGuestsRedactionThroughSend` (tuwunel serves a member's upload through the legacy download without a token, the read a guest on a server advertising less than v1.12 uses, 1.2.7) and `ProviderPictureIntegrationTests` (identity provider pictures fetched without a token); the guest's history-bundle download itself runs in process on `MemoryHomeserver` (`GuestHistoryBundleTests`) |
 | `previews: .localFixtures` | `ip_range_denylist = []`, `url_preview_domain_explicit_allowlist = ["127.0.0.1"]` | URL preview suite |
 | `bundling: .editsAndReferences` | `bundle_edit_relations`, `bundle_reference_relations` | relations (DC) |
 | `guests: .allowed` | `allow_guest_registration = true` | guest sign-in (`guestSignInBehavesAgainstTuwunel`) and the guest suites of PLAN W12.4 (EI 1.36) |
 | `guests: .allowedWithOperator` | `allow_guest_registration = true`, `create_admin_room = true`, `grant_admin_to_first_user = true`; the operator is the account every template registers first (it is the server's administrator, `admin()`, `TestTenant.operatorAccount()`), and its token goes to the fault proxy | the in-place upgrade through the proxy's `upgrade_emulation` (1.13.3, 4.2); the room that stops allowing guests, whose compliant leave the operator writes with tuwunel's admin command `users force-leave-room` (EI T6) |
-| `tokenlessReads: .allowed` | `allow_public_room_directory_without_auth = true` (tuwunel refuses a token-less `GET /publicRooms` by default, EI T6) | the guest suites that join from the directory list (`everyActionAGuestIsOfferedWorksBehindGuestStrict`) |
-| `tokenlessReads: .profilesNeedAToken` | `require_auth_for_profile_requests = true` | the token-less profile refusal of `guestTokenlessReadsRefusedByTheServerAreWorded`, a real refusal; its directory case runs on the default (`tokenlessReads: .serverDefaults`), which refuses the directory |
+| `tokenlessReads: .allowed` | `allow_public_room_directory_without_auth = true` (tuwunel refuses a token-less `GET /publicRooms` by default, EI T6) | the guest suites that join from the directory list (none since run-17 I-GUEST: the offered actions run in process, `GuestOfferedActionsTests`) |
+| `tokenlessReads: .profilesNeedAToken` | `require_auth_for_profile_requests = true` | the token-less profile refusal `GuestServerInteropTests/tuwunelThatNeedsATokenForProfilesRefusesATokenlessProfileRead` reads in plain HTTP, a real refusal; its directory case (`tuwunelRefusesATokenlessPublicRoomsReadThatAGuestsTokenGets`) runs on the default (`tokenlessReads: .serverDefaults`), which refuses the directory |
 | `appservice: .registered(registration)` | `appservice_dir = "<instance>/appservices"`; the launcher writes the registration YAML there (`id`, `url` of a `FixtureHTTP` started before the instance, `as_token`, `hs_token`, `sender_localpart`, `protocols`, empty alias and room namespaces, and a user namespace that is empty unless the registration shares one: `users: .shared(regex:)` writes one non-exclusive entry), which tuwunel loads at startup as an operator-installed bridge | `third_party_lookup.yaml` (`thirdPartyLookupBehavesAgainstTuwunel`); the relations interop variant's service acts as the room's users with `user_id` and `ts` (`RelationsInteropTests`, `AppserviceRegistrationTests`) |
 | `seeded(.largeAccount)` | none; the template database is built once per machine by `Tests/Peers/seed/seed_large_account.py` (raw client API with the server's registration token: 300 users, 3,000 rooms, 200 encrypted rooms of 300 members, 2,780 small rooms of the account and two others, 20 direct rooms of the account and the counterpart (private chats marked direct, so a call there rings; the other rooms are public so members join without invites), a recent message per room; its manifest lists users, tokens and rooms) and cached as `.tools/templates/large-account-<seed script SHA-256>/` (`db/`, `manifest.json`), then cloned per run like every template (`LargeAccount.prepare`, `Sources/FabricTestHarness/Seeded/`); ES-B19's 48 h backlog is sent by the scenario: nio's encrypted share (100 encrypted rooms, 1,400 messages through `ext_soak_send`) and the small rooms' members over the raw API (1,400 rooms, 18,600 messages), BB CR-W13-3 | ES-B18, ES-B19 (1.10) |
 | `seeded(.paginationHistory)` (`PaginationHistory`) | none; the database is built once per machine by `Tests/Peers/seed/seed_pagination_history.py` (raw client API with the server's registration token: Alice, Bob and Carol; four rooms Alice creates one after another, each with its name in its creation content so no two creations share a room version 12 ID: Bob's 80 messages, the C23 room of 100 rounds of superseded state (400 state events) and its live end, Bob's 51 threads under one later message, and Bob's 10 messages with his 10 replies), cached by `SeedCache` as `.tools/templates/pagination-history-<SHA-256 of the script>/` with the manifest of every user's token and every event ID. One server per test process starts from a clone on first use (single flight, no `HarnessPool` slot, ended by its lifeline at process exit) and every contract test shares it as the same Alice, which is sound because they only read; each test keeps its own store and proxy listener (`ScenarioServer.seeded`, `NetFixture.with(seeded:as:)`), CR-W13-114 | `PaginationContractTests`: C23 back-pagination to the room's start, `/context` centring and folding, the `/threads` page of 50 and its `next_batch`, `/event` for known and unknown IDs |

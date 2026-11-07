@@ -89,6 +89,28 @@ struct FakeServerModelInteropTests {
         #expect(real == expected)
     }
 
+    /// A room created with `is_direct: true` writes the invitee's `m.room.member` invite with `is_direct: true`, which is
+    /// how the invited client learns the room is a direct chat (CS API `POST /createRoom`); a room created without it, and
+    /// an invite sent later through `/invite` (as tuwunel's room upgrade leaves a successor's invites, EI T6), write the
+    /// invite without the key. The inviter's state read and the invitee's stripped invite state agree.
+    @Test func aDirectChatsInviteCarriesIsDirectAndAnotherRoomsInviteDoesNot() async throws {
+        // Arrange
+        let tuwunel = try await TuwunelRuleServer.make(guests: false)
+
+        // Act
+        let model = try await Self.directInviteFacts(on: ModelRuleServer())
+        let real = try await Self.directInviteFacts(on: tuwunel)
+
+        // Assert
+        let expected = [
+            "direct: inviter reads invite with is_direct true, invitee's invite state is_direct true",
+            "not direct: inviter reads invite with is_direct none, invitee's invite state is_direct none",
+            "invited later: inviter reads invite with is_direct none, invitee's invite state is_direct none",
+        ]
+        #expect(model == expected)
+        #expect(real == expected)
+    }
+
     /// A joined room's `summary` gives its joined and invited member counts in an initial `/sync` and whenever they
     /// changed since `since`: after a member joined, after an invite, and after a member joined in a gap the capped
     /// timeline does not show. (tuwunel also sends `m.heroes`, and decides on other sections by what its earlier answers
@@ -847,6 +869,39 @@ struct FakeServerModelInteropTests {
                 + "invited \(rejected.json.field("rooms")?.field("invite")?.field(described) != nil), "
                 + "last event \(ownRejection ? "own leave" : "other")")
         return facts
+    }
+
+    /// Alice creates a room inviting Bob with `is_direct: true`, another inviting him without it, and a third she invites
+    /// him to afterwards through `/invite`; reads Bob's invite in each as Alice reads the room's state and as Bob's
+    /// `/sync` shows its stripped invite state.
+    static func directInviteFacts(on server: some RuleServer) async throws -> [String] {
+        let alice = try await server.user("alice")
+        let bob = try await server.user("bob")
+        let since = try await server.since(bob)
+        let direct = try await server.createRoom(alice, ["is_direct": true, "invite": [.string(bob.userId)]])
+        let plain = try await server.createRoom(alice, ["invite": [.string(bob.userId)]])
+        let later = try await server.createRoom(alice)
+        _ = try await server.call(.post, "rooms/\(RulePath.segment(later))/invite", body: ["user_id": .string(bob.userId)], as: alice)
+        let invited = try await server.sync(bob, since: since)
+        var facts: [String] = []
+        for (label, room) in [("direct", direct), ("not direct", plain), ("invited later", later)] {
+            let read = try await server.call(.get, "rooms/\(RulePath.segment(room))/state/m.room.member/\(RulePath.segment(bob.userId))", as: alice).json
+            let stripped = invited.json.field("rooms")?.field("invite")?.field(room)?.field("invite_state")?.field("events")?.arrayElements ?? []
+            let own = stripped.first { $0.field("type")?.textValue == "m.room.member" && $0.field("state_key")?.textValue == bob.userId }
+            facts.append(
+                "\(label): inviter reads invite with is_direct \(Self.flag(read.field("is_direct"))), "
+                    + "invitee's invite state is_direct \(Self.flag(own?.field("content")?.field("is_direct")))")
+        }
+        return facts
+    }
+
+    /// `true`, `false` or `none` for an optional JSON boolean.
+    static func flag(_ value: JSONValue?) -> String {
+        switch value {
+        case .bool(let flag): "\(flag)"
+        case nil: "none"
+        default: "not a boolean"
+        }
     }
 
     /// Joins a room the server does not hold through both join endpoints, with an ID naming the server's own name and
