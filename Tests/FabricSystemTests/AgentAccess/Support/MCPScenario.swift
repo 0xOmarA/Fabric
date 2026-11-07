@@ -49,32 +49,45 @@ final class MCPScenario: Sendable {
     }
 
     /// Runs `body` on a fresh scenario: agent access turned on as Settings writes it, the agent host serving `catalog`,
-    /// alice signed in through it and the rest of the standard world built at the server, and under `.app` an app host
-    /// launched that takes alice's account over; the rig is settled before `body` runs.
+    /// alice signed in and the rest of the standard world built at the server, and under `.app` an app host running
+    /// that owns alice's account; the rig is settled before `body` runs.
     ///
-    /// Alice signs in through the agent host first, so the agent has read the homeserver's clock (a `Date`) while it
-    /// owned the account: an agent process that never owned an account has no estimate of that server's clock, and
-    /// agent access then refuses every command's daily quota as `rate_limited` (12.1, reported by W12.7f).
+    /// By default alice signs in through the agent host first, so the agent has read the homeserver's clock (a `Date`)
+    /// while it owned the account: an agent process that never owned an account has no estimate of that server's
+    /// clock, and agent access then refuses every command's daily quota as `rate_limited` (12.1, reported by W12.7f).
+    /// `.throughApp` signs alice in through the app host before the agent starts, so the agent never owns her account,
+    /// for the tests of what the agent does for accounts it does not own; the owner is then the app.
     static func with<Result: Sendable>(
-        owner: MCPOwner = .app, catalog: ServedCatalog = .production, test: String = #function, file: String = #fileID,
-        isolation: isolated (any Actor)? = #isolation, _ body: (MCPScenario) async throws -> Result
+        owner: MCPOwner = .app, catalog: ServedCatalog = .production, signIn: AliceSignIn = .throughAgent, test: String = #function,
+        file: String = #fileID, isolation: isolated (any Actor)? = #isolation, _ body: (MCPScenario) async throws -> Result
     ) async throws -> Result {
         try await ProcessRig.with(test: test, file: file) { rig in
             let preferences = try await DevicePreferences.open(FabricPaths(root: rig.root), profile: .host, signals: SilentSignals())
             try await preferences.setAgentAccess(.on)
-            let agent = try await rig.launch(.agent, arguments: catalog.arguments)
-            let port = try await AccessServerStart.of(agent).port
-            let world = try await StandardWorld.build(on: rig, through: agent)
-            try await rig.settle()
+            let agent: ProcessRigHost
+            let world: StandardWorld
             let running: ProcessRigHost?
-            switch owner {
-            case .app:
-                running = try await rig.launch(.app)
+            switch (signIn, owner) {
+            case (.throughAgent, .app):
+                agent = try await rig.launch(.agent, arguments: catalog.arguments)
+                world = try await StandardWorld.build(on: rig, through: agent)
                 try await rig.settle()
-            case .agent:
+                running = try await rig.launch(.app)
+            case (.throughAgent, .agent):
+                agent = try await rig.launch(.agent, arguments: catalog.arguments)
+                world = try await StandardWorld.build(on: rig, through: agent)
                 running = nil
+            case (.throughApp, _):
+                let app = try await rig.launch(.app)
+                world = try await StandardWorld.build(on: rig, through: app)
+                try await rig.settle()
+                agent = try await rig.launch(.agent, arguments: catalog.arguments)
+                running = app
             }
-            return try await body(MCPScenario(rig: rig, owner: owner, catalog: catalog, world: world, agent: agent, port: port, app: running))
+            let port = try await AccessServerStart.of(agent).port
+            try await rig.settle()
+            let ownedBy: MCPOwner = running == nil ? .agent : .app
+            return try await body(MCPScenario(rig: rig, owner: ownedBy, catalog: catalog, world: world, agent: agent, port: port, app: running))
         }
     }
 
@@ -213,6 +226,14 @@ enum MCPOwner: Sendable, CaseIterable {
     case app
     /// The app signed in and quit; the agent owns it.
     case agent
+}
+
+/// Which host alice signs in through when a scenario starts.
+enum AliceSignIn: Sendable {
+    /// The agent host, which then owns the account until an app host takes it over.
+    case throughAgent
+    /// The app host, before the agent starts, so the agent never owns the account.
+    case throughApp
 }
 
 /// The scope a client is approved at (agent access 4.2), as `approveAgentClient` names it.
