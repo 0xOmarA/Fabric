@@ -10,8 +10,8 @@
 # - no condition trait (`.enabled(if:)`, `.disabled(if:)`) outside scripts/allow/L21.txt, whose entries are the
 #   opt-in suites (keychain, gui, platform, report), the child-process entry points their parent test starts and the
 #   generators the owner runs by hand: any other gate reads the environment to skip a test on some runs;
-# - in scripts/test.sh, no `--no-parallel` outside the serial flag `COST_SERIAL=(--no-parallel)`, which `cost` and
-#   admission's serial pass use (CR-W13-47).
+# - in scripts/test.sh, no `--no-parallel` outside the serial flag `COST_SERIAL=(--no-parallel)`, which `cost`,
+#   admission's serial pass and `report` use (CR-W13-47).
 #
 # Each Swift finding's symbol is the marker it names or, for a trait, the declaration it applies to (the test
 # function or suite after the attribute), so an allowlist or debt entry lifts one trait, and the debt ratchet refuses

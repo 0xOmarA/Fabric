@@ -138,8 +138,9 @@ struct TestRunnerScriptTests {
 
     /// `--print-calls` is a dry run: a subcommand that runs more than `swift test` refuses it before anything
     /// starts. A dispatch-only subcommand's script (a stand-in that records every start) never runs, and bench, the
-    /// opted-in platform suite and admit neither lint, build, test, bench nor assemble a driver.
-    @Test(arguments: [["gui-notify"], ["profile"], ["bench"], ["platform", "--opt-in"], ["admit"]])
+    /// opted-in platform suite and admit neither lint, build, test, bench nor assemble a driver, and the release
+    /// report (a release build and bench.sh beside its `swift test` call) neither.
+    @Test(arguments: [["gui-notify"], ["profile"], ["report"], ["platform", "--opt-in"], ["admit"]])
     func runnerScriptRefusesPrintCallsForASubcommandThatRunsMoreThanSwiftTest(invocation: [String]) async throws {
         // Arrange
         let repository = try await RunnerStandIns.make()
