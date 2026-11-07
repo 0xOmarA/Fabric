@@ -86,8 +86,14 @@ struct ProcessRigTests {
     /// The agent's long poll is parked at its listener when a peer sends a message to its room: tuwunel answers the
     /// poll at once, between two advances. The timeline settles the agent with that answer consumed before it moves any
     /// clock, so through the next minute every `/sync` ends at its listener's virtual timeout with a 200 (none is cut by
-    /// the host's first-byte deadline, which would end it unanswered and repeat it), one long poll is left parked, and
-    /// the message is in the agent's store.
+    /// the host's first-byte deadline, which would end it unanswered and repeat it), one long poll is left parked, the
+    /// message came in one answer alone and it is in the agent's store.
+    ///
+    /// The answer that carries the message is the parked poll's or, when tuwunel answered that poll with news it had
+    /// before the send (Alice's own device-list changes from her sign-in, which it may answer later than the settle that
+    /// followed their write), a later poll's: one the agent asked after the send returned asks from a token before the
+    /// message, so tuwunel answers it with the message at once (`longPolls(of:from:in:carrying:)`). The minute is read
+    /// from the answer that carried it.
     @Test func answerTuwunelGivesBetweenTwoAdvancesIsConsumedBeforeAnyClockMoves() async throws {
         try await ProcessRig.with { rig in
             // Arrange
@@ -95,6 +101,7 @@ struct ProcessRigTests {
             let alice = try await rig.tenant.registerUser(prefix: "alice")
             let room = try await rig.sharedRoom(createdBy: bob, joinedBy: alice)
             let agent = try await rig.launch(.agent)
+            _ = try await agent.listener.addRule(SystemSync.any, .record)
             let account = try await rig.signIn(alice, through: agent)
             _ = try await agent.waitForOwning(account.key)
             try await rig.settle()
@@ -102,18 +109,22 @@ struct ProcessRigTests {
             let parked = try await agent.listener.log().filter { $0.path == SystemSync.path && $0.progress == .inFlight }
 
             // Act
-            let message = try await rig.send("between two advances", to: room, as: bob)
-            let answered = try await agent.listener.finishedLog(since: parked.first?.index ?? 0) { $0.index == parked.first?.index }
+            let answered = try await rig.longPolls(of: agent, from: parked.first?.index ?? 0, in: room) {
+                try await rig.send("between two advances", to: room, as: bob)
+            }
             try await rig.advance(by: .seconds(60))
-            let syncs = try await agent.listener.log(since: parked.first?.index ?? 0).filter { $0.path == SystemSync.path }
+            let syncs = try await agent.listener.log(since: answered.polls.last?.index ?? 0).filter { $0.path == SystemSync.path }
+            let carriers = try await agent.listener.recordedResponses()
+                .filter { LongPollAnswer.timeline(of: room, in: $0).contains(answered.message.rawValue) }
             let stored = try await agent.timeline(of: room, account: account.key).map(\.event)
 
             // Assert
             #expect(parked.count == 1)
-            #expect(answered.map(\.status) == [200])
+            #expect(Set(answered.polls.map(\.status)) == [200])
             #expect(syncs.map(\.status) == [200, 200, 200, nil])
             #expect(syncs.map(\.progress) == [.finished, .finished, .finished, .inFlight])
-            #expect(stored.contains(message.rawValue))
+            #expect(carriers.count == 1)
+            #expect(stored.contains(answered.message.rawValue))
         }
     }
 
@@ -168,15 +179,13 @@ struct ProcessRigTests {
 
     /// A rig over a server of its own, of a configuration the farm refuses to share (the real media rate limit), runs
     /// its hosts as a tenant's rig does: the agent signs in a user of that server, owns, and settles with its long poll
-    /// parked at its listener; a message bob sends there reaches the agent, and once the rig settled the agent's store
-    /// holds the message once.
+    /// parked at its listener; a message bob sends there reaches the agent in a long poll's answer with no clock moving,
+    /// in that answer alone, and once the rig settled the agent's store holds the message once.
     ///
-    /// The rig moves 60 s, two long polls' time, before it reads the store. tuwunel may answer the parked poll with an
-    /// answer it built before the message (Alice's own device-list changes from her sign-in), and its answer to the
-    /// next poll may still be on its way when a settle ends, since a virtual long poll counts as parked while it waits
-    /// for tuwunel. Every poll ends at its listener's deadline at the latest, with an ask from its own token that holds
-    /// all that came before; and after the one answer tuwunel built before the send, every answer holds the message. So
-    /// the poll parked at the send has ended by 30 s and the poll after it by 60 s.
+    /// The answer that carries the message is the parked poll's or, when tuwunel answered that poll with news it had
+    /// before the send (Alice's own device-list changes from her sign-in, which it may answer later than the settle that
+    /// followed their write), a later poll's: one the agent asked after the send returned asks from a token before the
+    /// message, so tuwunel answers it with the message at once (`longPolls(of:from:in:carrying:)`).
     @Test func ownedServerRigBringsAMessageSentAtItsServerIntoTheAgentsStoreOnce() async throws {
         try await OwnedServerProcessRig.with(variant: InstanceVariant(suite: "system", media: .createRateLimited)) { rig in
             // Arrange
@@ -184,23 +193,88 @@ struct ProcessRigTests {
             let alice = try await rig.instance.registerUser(prefix: "alice")
             let room = try await OwnedRigRooms.room(createdBy: bob, joinedBy: alice, on: rig)
             let agent = try await rig.launch(.agent)
+            _ = try await agent.listener.addRule(SystemSync.any, .record)
             let account = try await rig.signIn(alice, through: agent)
             _ = try await agent.waitForOwning(account.key)
             try await rig.settle()
             let poll = try await agent.parkedPoll()
 
             // Act
-            let message = try await rig.send("m.room.message", ["msgtype": "m.text", "body": "owned"], to: room, as: bob)
-            try await rig.advance(by: .seconds(60))
-            let answered = try await agent.listener.finishedLog(since: poll) { $0.index == poll }
+            let answered = try await rig.longPolls(of: agent, from: poll, in: room) {
+                try await rig.send("m.room.message", ["msgtype": "m.text", "body": "owned"], to: room, as: bob)
+            }
             try await rig.settle()
-            let stored = try await agent.eventStates([message], account: account.key)
+            let carriers = try await agent.listener.recordedResponses()
+                .filter { LongPollAnswer.timeline(of: room, in: $0).contains(answered.message.rawValue) }
+            let stored = try await agent.eventStates([answered.message], account: account.key)
 
             // Assert
-            #expect(answered.map(\.status) == [200])
-            #expect(stored.map(\.event) == [message.rawValue])
+            #expect(Set(answered.polls.map(\.status)) == [200])
+            #expect(carriers.count == 1)
+            #expect(stored.map(\.event) == [answered.message.rawValue])
             #expect(stored.map(\.placements) == [1])
         }
+    }
+}
+
+extension ServedProcessRig {
+    /// Sends a message to `room` with `send` while `host`'s long poll at log index `poll` is parked, and returns the
+    /// long polls from that one on, each awaited until its listener finished it, up to the first whose answer holds the
+    /// message in `room`'s timeline, with no clock moving; the rig settles after each poll that lacks it, so the host
+    /// asked for the next one before the log is read. The answers are those a `ProxyFault.record` rule on
+    /// `SystemSync.any` kept, so that rule is on `host`'s listener from before `poll` arrived.
+    ///
+    /// tuwunel may answer a poll asked before the send returned with news it had before the message (Alice's own
+    /// device-list changes from her sign-in, which it may answer later than the settle that followed their write);
+    /// each poll after it asks from the token of the answer before, so one the host asked after the send returned is
+    /// answered with the message at once, and one that ends without it fails the test. A poll that is not answered (the
+    /// listener keeping tuwunel's news from the host until the poll's deadline) leaves the test waiting until the run's
+    /// watchdog ends it, as only a clock the test does not move could end that poll.
+    fileprivate func longPolls(
+        of host: ProcessRigHost, from poll: Int, in room: RoomId, carrying send: () async throws -> EventId
+    ) async throws -> LongPollsCarrying {
+        let message = try await send()
+        let sent = try await host.listener.logMark()
+        var waited: [ProxyLogEntry] = []
+        var next: Int? = poll
+        while let index = next {
+            waited += try await host.listener.finishedLog(since: index) { $0.index == index }
+            let answers = try await host.listener.recordedResponses()
+            if answers.contains(where: { LongPollAnswer.timeline(of: room, in: $0).contains(message.rawValue) }) {
+                return LongPollsCarrying(message: message, polls: waited)
+            }
+            guard index < sent else {
+                throw HarnessFailure.malformed(
+                    what: "\(host.name)'s /sync at \(index)", reason: "asked after the send returned and answered without its message")
+            }
+            try await settle()
+            next = try await host.listener.log(since: index + 1).first { $0.path == SystemSync.path }?.index
+        }
+        throw HarnessFailure.malformed(
+            what: "\(host.name)'s long polls from \(poll)", reason: "no /sync followed the one at \(waited.last?.index ?? poll)")
+    }
+}
+
+/// A message sent while a host's long poll was parked and the long polls up to the one whose answer carried it.
+private struct LongPollsCarrying {
+    /// The message's event ID.
+    let message: EventId
+    /// The host's long polls from the one parked at the send to the one whose answer carried the message, finished.
+    let polls: [ProxyLogEntry]
+}
+
+/// What a `/sync` answer a `ProxyFault.record` rule kept holds.
+private enum LongPollAnswer {
+    /// The event IDs of `room`'s timeline among the joined rooms of `answer`, in order; none when it holds no such
+    /// timeline or is no JSON (an error's body).
+    static func timeline(of room: RoomId, in answer: RecordedResponse) -> [String] {
+        guard let document = try? JSONDocument.parse(Array(answer.body.utf8)),
+            let timeline = try? document.root.member("rooms").member("join").member(JSONKey(room.rawValue)).member("timeline"),
+            let events = try? timeline.member("events").elements()
+        else {
+            return []
+        }
+        return events.compactMap { try? $0.decode(String.self, at: "event_id") }
     }
 }
 
