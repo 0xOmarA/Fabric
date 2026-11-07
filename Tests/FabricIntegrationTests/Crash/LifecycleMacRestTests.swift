@@ -9,9 +9,9 @@ import FabricTestTime
 import Testing
 
 /// What the crash matrices' Mac does when it settles (docs/TESTING.md 2 "Processes", CR-W13-168): a process counts as
-/// settled while its requests are on the wire, so `LifecycleProcess.settle()` rests only with every exchange the process
-/// has on the wire held by the Mac's server, and fails there, naming both counts, when a request is between the
-/// process's coordinator and the server; and a window call the Mac drives runs as a tracked task of the Mac's clock, so
+/// settled while its requests are on the wire, so `LifecycleProcess.settle()` rests only with every exchange each process
+/// of the incarnation has on the wire held by the Mac's server, and fails there, naming both counts, when a request is
+/// between a process's coordinator and the server, whichever process settles; and a window call the Mac drives runs as a tracked task of the Mac's clock, so
 /// no settle reads the Mac at rest while the call is under way.
 @Suite(.scratchDirectory)
 struct LifecycleMacRestTests {
@@ -69,6 +69,44 @@ struct LifecycleMacRestTests {
         #expect(settle.released == 1)
         #expect(settle.after == .rested)
         #expect(settle.exchanges.onTheWire == settle.exchanges.heldByServer)
+        #expect(mac.ledger.violations == [])
+    }
+
+    /// Every process of an incarnation rests on the Mac's one clock, so a settle of one process holds all of them to the
+    /// rest rule, not only itself. With Bob's app launched on a Mac sharing the server and the clock, a `/sync` of Bob's
+    /// held by a gate no activity tracks fails Alice's app's settle at the rest where the gate holds it, with Bob's
+    /// counts (one exchange on his wire more than the server holds of it) while Alice's own counts agree; once the gate
+    /// hands the request on, Alice's app settles.
+    @Test func requestHeldBetweenAnotherProcessOfTheIncarnationAndTheServerFailsTheSettle() async throws {
+        // Arrange
+        let mac = try LifecycleMac(upgrade: .asTuwunel)
+        let session = try LifecycleMac.memberSession(of: try mac.model.registerUser("alice"))
+        let bob = try await MemberSeed.signIn("bob", sharingServerOf: mac)
+        let gate = HandOffGate()
+
+        // Act
+        let run = try await mac.incarnation { life -> NeighbourSettle in
+            let account = try await Self.create(session, in: life)
+            let app = try await life.launch(.app)
+            let bobApp = try await life.launch(.app, on: bob.mac, through: { gate.transport(over: $0) })
+            try await app.settle(owning: account)
+            try await bobApp.settle(owning: bob.key)
+            gate.close(holding: Self.syncPath)
+            let refused = await Self.refusal { try await app.settle { gate.heldCount > 0 } }
+            let bobs = bobApp.exchanges
+            let own = app.exchanges
+            let released = gate.open()
+            let after = await Self.refusal { try await app.settle() }
+            return NeighbourSettle(refused: refused, bobs: bobs, own: own, released: released, after: after)
+        }
+        let settle = try run.outcome.get()
+
+        // Assert
+        #expect(settle.refused == .unmatched(settle.bobs))
+        #expect(settle.bobs.onTheWire == settle.bobs.heldByServer + 1)
+        #expect(settle.own.isMatched)
+        #expect(settle.released == 1)
+        #expect(settle.after == .rested)
         #expect(mac.ledger.violations == [])
     }
 
@@ -154,6 +192,20 @@ private struct GatedSettle: Sendable {
     let after: SettleEnd
     /// The exchanges after that settle.
     let exchanges: LifecycleExchanges
+}
+
+/// What a settle of Alice's app saw across a gated `/sync` of Bob's app in the same incarnation.
+private struct NeighbourSettle: Sendable {
+    /// How Alice's settle with Bob's request at the gate ended.
+    let refused: SettleEnd
+    /// Bob's exchanges then.
+    let bobs: LifecycleExchanges
+    /// Alice's exchanges then.
+    let own: LifecycleExchanges
+    /// How many requests the gate handed on when it opened.
+    let released: Int
+    /// How Alice's settle after it opened ended.
+    let after: SettleEnd
 }
 
 /// What a driven window call saw of itself while it ran.

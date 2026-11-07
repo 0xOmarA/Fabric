@@ -461,13 +461,14 @@ struct CompositionWorld {
         return answer
     }
 
-    /// Stops agent access and the runtime and waits for their tasks.
-    func stop(_ serving: AccessServing) async {
+    /// Stops agent access and the runtime, waits for their tasks and settles after the quit under the rest rule
+    /// (`ComposedHost.settleAfterQuit`), a breach being an issue at `sourceLocation`, the test's call.
+    func stop(_ serving: AccessServing, sourceLocation: SourceLocation = #_sourceLocation) async {
         serving.task.cancel()
         await serving.task.value
         await runtime.quit(.terminating)
         await running.value
-        await host.settleAfterQuit()
+        await host.settleAfterQuit(sourceLocation: sourceLocation)
     }
 
     /// Provisions `user` on `device` in `host`.

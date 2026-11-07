@@ -322,6 +322,13 @@ final class BuiltParts: Sendable {
     func hold(_ built: LifecycleProcessParts) {
         parts.withLock { $0.append(built) }
     }
+
+    /// The exchanges on the wire and the requests the server holds of the wire of every process built so far, read now
+    /// in the order they were built: its launched processes, on its Mac or on one sharing its clock, and its held apps.
+    /// They all run on the one clock, so at a rest of it every reading must be matched, not only the settling process's.
+    var exchanges: [LifecycleExchanges] {
+        parts.withLock { $0 }.map { $0.wire.exchanges(of: $0.environment.role) }
+    }
 }
 
 /// One incarnation of a Mac as its body sees it: the launcher of its processes and the incarnation itself.
@@ -378,7 +385,7 @@ struct LifecycleIncarnation: Sendable {
         }
         let launched = LifecycleProcess(
             environment: parts.environment, runtime: runtime, running: running, finished: finished, recoveries: recoveries, log: log,
-            time: mac.time, server: mac.server, wire: parts.wire)
+            time: mac.time, server: mac.server, wire: parts.wire, incarnation: built)
         process.onEnd { await launched.quit() }
         return launched
     }
@@ -417,19 +424,22 @@ final class LifecycleProcess: Sendable {
     let time: ManualTimeSource
     /// The Mac's homeserver, whose parked requests a stuck settle names.
     private let server: MemoryHomeserver
-    /// Its coordinator and wire, which every settle's rest rule compares.
+    /// Its coordinator and wire, read by `exchanges`.
     private let wire: LifecycleWire
+    /// Every process its incarnation built, itself included, whose wires every settle's rest rule compares.
+    private let incarnation: BuiltParts
     /// Whether it quit.
     private let ended = Mutex(false)
 
-    /// A process of its parts, sending through `wire`.
+    /// A process of its parts, sending through `wire`, one of the processes `incarnation` built.
     init(
         environment: RuntimeEnvironment, runtime: ProcessRuntime, running: Task<Void, Never>, finished: RunFinished, recoveries: ResolutionLog,
-        log: OwningWatch, time: ManualTimeSource, server: MemoryHomeserver, wire: LifecycleWire
+        log: OwningWatch, time: ManualTimeSource, server: MemoryHomeserver, wire: LifecycleWire, incarnation: BuiltParts
     ) {
         self.time = time
         self.server = server
         self.wire = wire
+        self.incarnation = incarnation
         self.finished = finished
         self.environment = environment
         self.runtime = runtime
@@ -461,9 +471,10 @@ final class LifecycleProcess: Sendable {
     /// the process (a backoff, a restart delay, a long poll's end), so the clock advances to the next deadline, exactly,
     /// and the round repeats. The clock never moves more than `LifecycleMac.timeBound` in one call: past it, or with no
     /// deadline left, the process is stuck, which throws with the clock's report. Each round's rest also needs the rest
-    /// rule (`LifecycleWire`, CR-W13-168): the process's exchanges on the wire are exactly the requests the server holds of
-    /// its wire, else the settle throws `LifecycleFailure.exchangesUnmatched` rather than move the clock past a request
-    /// still on its way.
+    /// rule (`LifecycleWire`, CR-W13-168) for every process of the incarnation (`BuiltParts.exchanges`), since they all
+    /// rest on the one clock: each one's exchanges on the wire are exactly the requests the server holds of its wire, else
+    /// the settle throws `LifecycleFailure.exchangesUnmatched` with the first that differs and every reading in its
+    /// report, rather than move the clock past a request still on its way.
     func settle() async throws {
         try await settle { true }
     }
@@ -474,9 +485,9 @@ final class LifecycleProcess: Sendable {
         var advanced = Duration.zero
         while true {
             await quiet("the settle of \(environment.role)")
-            let reading = exchanges
-            guard reading.isMatched else {
-                throw LifecycleFailure.exchangesUnmatched(reading, report: "\(time.report)")
+            let readings = incarnation.exchanges
+            if let unmatched = readings.first(where: { !$0.isMatched }) {
+                throw LifecycleFailure.exchangesUnmatched(unmatched, report: "every process: \(readings): \(time.report)")
             }
             let ownable = try await registry.accounts().filter(\.stage.isOwnable).map(\.key)
             let undecided = ownable.filter { account in
@@ -901,8 +912,9 @@ enum LifecycleFailure: Error {
     case unexpected(String)
     /// The Mac came to rest with these exchanges of a process on the wire and a different number of its requests held
     /// by the server (the rest rule, CR-W13-168): a request between FabricNet and the server, or an answer between the
-    /// server and FabricNet, that no tracked task waits for. The settle stops there instead of moving the clock past it;
-    /// `report` is the clock's report then.
+    /// server and FabricNet, that no tracked task waits for. The process is the first of the incarnation whose counts
+    /// differ, whichever process settled. The settle stops there instead of moving the clock past it; `report` holds
+    /// every process's reading and the clock's report then.
     case exchangesUnmatched(LifecycleExchanges, report: String)
 }
 
