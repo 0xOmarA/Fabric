@@ -8,8 +8,10 @@ import Testing
 /// each `moderation` value of `sync.membership` waits for its Fabric-side step, and once the app's writer allows it the
 /// person's membership at the server changes once to the value's state and `get_operation` reads the kind's
 /// `{room, person, membership}` success; a value whose state already holds answers `alreadyDone` with the membership
-/// that holds, no step and no request; absence from a lazy-loaded member list decides nothing; and a value the
-/// account lacks the power for is refused with the fact of its own power key, before anything is stored.
+/// that holds, no step and no request; and a value the account lacks the power for is refused with the fact of its own
+/// power key, before anything is stored. That absence from a lazy-loaded (partial) member list decides nothing is
+/// `FixtureModerationStandingTests`' unit cases: whether alice's store holds a room's complete list depends on which
+/// sync path completed it first, so no scenario room shows a partial list deterministically.
 ///
 /// Every call passes `wait_seconds: 0`, and the kit fails as soon as a settle shows no accepted request, so a fault ends
 /// a test at once rather than at the MCP peer's read timeout.
@@ -99,40 +101,6 @@ struct FixtureModerateToolTests {
             #expect(steps.isEmpty)
             #expect(requests.isEmpty)
             #expect(operations.isEmpty)
-        }
-    }
-
-    /// Carol was never in the scratch room, so alice's lazy-loaded member list (partial) has no record of her: the kick
-    /// is not concluded done from her absence, it waits for its step; declining the step leaves nothing at the server.
-    @Test func kickOfSomeoneMissingFromAPartialListWaitsForTheStep() async throws {
-        try await MCPScenario.with(catalog: .withFixtures) { kit in
-            // Arrange
-            let client = try await kit.client(.readAndSend)
-            let room = try kit.scratchRoom()
-            let carol = kit.world.carol.userID
-            let complete = try await kit.memberListIsComplete(in: room)
-            let mark = try await kit.requestMark()
-
-            // Act
-            let call = try await client.callTool("fixture_moderate", arguments: Self.arguments(room: room, person: carol, action: "kick"))
-                .member("structured")
-            try await kit.settle()
-            let steps = try kit.postedSteps()
-            for step in steps {
-                try await kit.answerStep(step, allow: false)
-            }
-            let requests = try await kit.stateChangingRequests(since: mark)
-            let membership = try await kit.membership(of: carol, in: room)
-            try await client.disconnect()
-            await client.stop()
-
-            // Assert
-            #expect(!complete)
-            #expect(try call.decode(String.self, at: "state") == "waiting")
-            #expect((try? call.decode(Bool.self, at: "already_done")) != true)
-            #expect(steps.count == 1)
-            #expect(requests.isEmpty)
-            #expect(membership == nil)
         }
     }
 

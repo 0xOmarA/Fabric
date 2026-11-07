@@ -309,15 +309,6 @@ final class MCPScenario: Sendable {
         }
     }
 
-    /// Whether alice's store holds `room`'s complete member list, as the owning host's `room` probe reads its coverage
-    /// (DC 9.3): the skeleton and snapshot syncs lazy-load members, so a room nobody asked the members of reads partial.
-    func memberListIsComplete(in room: RoomId) async throws -> Bool {
-        let owner = app.withLock { $0 } ?? agent
-        let answer = try await owner.command("probe", ["probe": "room", "room": .string(room.rawValue), "account": .string(world.alice.key.rawValue)])
-        let coverage = try answer.decode(String.self, at: "coverage")
-        return coverage.hasPrefix("\(MemberCoverage.complete.rawValue)|")
-    }
-
     /// Records the answer to `step` through the running app host and returns before anything acts on it, so a test can
     /// stop the app (`rig.stop`) before the agent's submission is imported. Only under `.app`.
     func recordStepAnswer(_ step: String, allow: Bool) async throws -> ProcessRigHost {

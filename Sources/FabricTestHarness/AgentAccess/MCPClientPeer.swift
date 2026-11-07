@@ -52,6 +52,13 @@ package struct MCPClientPeer: Sendable {
         return (try? result.decode([String].self, at: "tools")) ?? []
     }
 
+    /// Every page of `tools/list` as the SDK read it (agent access AA-G1): `tools` (the names), `pages`, `listed` (each
+    /// `Tool` object as the SDK parsed it), `invalid_names` (the names the SDK's `validate_tool_name` refuses) and `raw`
+    /// (each page's response line exactly as the server wrote it, for byte identity across connections).
+    package func listing() async throws(HarnessFailure) -> JSONView {
+        try await peer.send("list_tools")
+    }
+
     /// Calls a tool with a payload of `payloadBytes` characters.
     package func callTool(_ name: String, payloadBytes: Int) async throws(HarnessFailure) -> JSONView {
         try await peer.send("call_tool", ["name": .string(name), "payload_bytes": .number(JSONNumber(payloadBytes))])
