@@ -11,9 +11,9 @@ struct FixtureNumbersToolTests {
     /// Nine numbers at the default page size of four come back as pages of four, four and one, each page's cursor
     /// leading to the next and the last page with none; a tampered cursor is refused.
     @Test func pagesListEveryNumberOnceAndATamperedCursorIsRefused() async throws {
-        try await ProcessRig.with { rig in
+        try await MCPScenario.with(catalog: .withFixtures) { kit in
             // Arrange
-            let approved = try await ApprovedAccessClient.start(on: rig, scope: "read", catalog: .withFixtures)
+            let client = try await kit.client(.read)
             let sequence: JSONObject = ["from": 10, "count": 9]
 
             // Act
@@ -21,7 +21,7 @@ struct FixtureNumbersToolTests {
             var cursors: [String] = []
             var arguments = sequence
             while pages.count < 4 {
-                let page = try await approved.client.callTool("fixture_numbers", arguments: arguments).member("structured")
+                let page = try await client.callTool("fixture_numbers", arguments: arguments).member("structured")
                 pages.append(try page.member("numbers").elements().map { number in try number.decode(Int64.self, at: "value") })
                 guard let cursor = try? page.decode(String.self, at: "next_cursor") else {
                     break
@@ -31,8 +31,9 @@ struct FixtureNumbersToolTests {
             }
             var tamperedArguments = sequence
             tamperedArguments["cursor"] = .string(Self.altered(cursors.first ?? ""))
-            let tampered = ToolCallAnswer(try await approved.client.callTool("fixture_numbers", arguments: tamperedArguments))
-            try await approved.stop()
+            let tampered = ToolCallAnswer(try await client.callTool("fixture_numbers", arguments: tamperedArguments))
+            try await client.disconnect()
+            await client.stop()
 
             // Assert
             #expect(pages == [[10, 11, 12, 13], [14, 15, 16, 17], [18]])

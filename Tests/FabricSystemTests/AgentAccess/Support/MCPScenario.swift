@@ -1,0 +1,291 @@
+import FabricCore
+import FabricJSON
+import FabricNotify
+import FabricRuntime
+import FabricStore
+import FabricTestDoubles
+import FabricTestHarness
+import Foundation
+import Synchronization
+
+/// A system scenario with agent access (agent access 17.3): tuwunel behind the rig's listeners, an app host that writes
+/// every grant and answer through the app's own writers (only the app writes grants), an agent host serving the
+/// production composition (`--agent-access on`, or `fixtures` for the fixture catalog) on a port the system
+/// picks, the standard world, and approved MCP clients driving the shipped relay through the official SDK. The rig
+/// settles while the agent host listens, so a scenario waits for what a call set in motion with `settle()`.
+///
+/// ```swift
+/// try await MCPScenario.with(owner: .app, catalog: .withFixtures) { kit in
+///     let client = try await kit.client(.readAndSend)
+///     let answer = try await client.callTool("fixture_step", arguments: [...])
+/// }
+/// ```
+final class MCPScenario: Sendable {
+    /// The rig the hosts run on.
+    let rig: ProcessRig
+    /// Who owns alice's account while the scenario runs.
+    let owner: MCPOwner
+    /// The catalog the agent host serves.
+    let catalog: ServedCatalog
+    /// The world the scenario starts with.
+    let world: StandardWorld
+    /// The agent host that serves the clients now and its access port.
+    private let serving: Mutex<AgentServing>
+    /// The app host while it runs: always under `.app`, only while it answers under `.agent`.
+    private let app: Mutex<ProcessRigHost?>
+    /// How many clients the scenario approved, which numbers their identities.
+    private let approved = Mutex(0)
+
+    /// A scenario's parts.
+    private init(
+        rig: ProcessRig, owner: MCPOwner, catalog: ServedCatalog, world: StandardWorld, agent: ProcessRigHost, port: UInt16, app: ProcessRigHost?
+    ) {
+        self.rig = rig
+        self.owner = owner
+        self.catalog = catalog
+        self.world = world
+        serving = Mutex(AgentServing(host: agent, port: port))
+        self.app = Mutex(app)
+    }
+
+    /// Runs `body` on a fresh scenario: agent access turned on as Settings writes it, the agent host serving `catalog`,
+    /// alice signed in through it and the rest of the standard world built at the server, and under `.app` an app host
+    /// launched that takes alice's account over; the rig is settled before `body` runs.
+    ///
+    /// Alice signs in through the agent host first, so the agent has read the homeserver's clock (a `Date`) while it
+    /// owned the account: an agent process that never owned an account has no estimate of that server's clock, and
+    /// agent access then refuses every command's daily quota as `rate_limited` (12.1, reported by W12.7f).
+    static func with<Result: Sendable>(
+        owner: MCPOwner = .app, catalog: ServedCatalog = .production, test: String = #function, file: String = #fileID,
+        isolation: isolated (any Actor)? = #isolation, _ body: (MCPScenario) async throws -> Result
+    ) async throws -> Result {
+        try await ProcessRig.with(test: test, file: file) { rig in
+            let preferences = try await DevicePreferences.open(FabricPaths(root: rig.root), profile: .host, signals: SilentSignals())
+            try await preferences.setAgentAccess(.on)
+            let agent = try await rig.launch(.agent, arguments: catalog.arguments)
+            let port = try await AccessServerStart.of(agent).port
+            let world = try await StandardWorld.build(on: rig, through: agent)
+            try await rig.settle()
+            let running: ProcessRigHost?
+            switch owner {
+            case .app:
+                running = try await rig.launch(.app)
+                try await rig.settle()
+            case .agent:
+                running = nil
+            }
+            return try await body(MCPScenario(rig: rig, owner: owner, catalog: catalog, world: world, agent: agent, port: port, app: running))
+        }
+    }
+
+    /// A new client approved at `scope` on alice's account through the app's writer (agent access 4.4, 4.5): its first
+    /// call records its request and is refused, the rig settles so the request row is written, the app host's `approveAgentClient` line approves it as the approval
+    /// sheet does, the agent reads the new grant on the change of access the app posts, and the client connects again.
+    /// Each client gets its own identity.
+    func client(_ scope: GrantScope, era: MCPClientEra = .modern) async throws -> MCPClientPeer {
+        let identity = approved.withLock { count in
+            count += 1
+            return count == 1 ? "claude-test" : "claude-test-\(count)"
+        }
+        let requester = try await connect(as: identity, era: era)
+        let refused = ToolCallAnswer(try await requester.callTool("get_operation", arguments: ["operation": "op_AAAAAAAAAAAAAAAAAAAAAA"]))
+        try await requester.disconnect()
+        await requester.stop()
+        guard refused == ToolCallAnswer(isError: true, leadingCode: "client_not_approved") else {
+            throw MCPScenarioFailure.firstCallNotRefused(refused.leadingCode)
+        }
+        try await rig.settle()
+        try await withApp { app in
+            _ = try await app.command("approveAgentClient", ["client": .string(identity), "scope": .string(scope.rawValue)])
+        }
+        try await rig.settle()
+        return try await connect(as: identity, era: era)
+    }
+
+    /// A client of `identity` connected through the shipped relay, approved or not.
+    func connect(as identity: String, era: MCPClientEra = .modern) async throws -> MCPClientPeer {
+        let client = try await MCPClientPeer.start()
+        let port = serving.withLock { $0.port }
+        try await client.connect(.relay(host: try HostBinary.built.url(), port: port, identity: identity), era: era)
+        return client
+    }
+
+    /// The agent host that serves the clients now.
+    var agent: ProcessRigHost {
+        serving.withLock { $0.host }
+    }
+
+    /// Kills the agent host as a crash would (`SIGKILL`, nothing flushed) and launches another on the same root, which
+    /// serves on a new port; settles once it listens. Clients connected before are cut off; connect again.
+    func killAndRestartAgent() async throws {
+        try await agent.kill()
+        let restarted = try await rig.launch(.agent, arguments: catalog.arguments)
+        let port = try await AccessServerStart.of(restarted).port
+        serving.withLock { $0 = AgentServing(host: restarted, port: port) }
+        try await rig.settle()
+    }
+
+    /// The steps the agent posted `fab1.a.step` notices for, oldest first, as the step sheet's notice opens them: each
+    /// step's id in hex.
+    func postedSteps() throws -> [String] {
+        try SharedNotificationCenter(file: rig.center).state().adds.compactMap { notification in
+            guard case .agentAccess(.step(let step, _)) = notification.request.activation.destination else {
+                return nil
+            }
+            return step.bytes.map { byte in String(byte >> 4, radix: 16) + String(byte & 0x0f, radix: 16) }.joined()
+        }
+    }
+
+    /// Answers the step `step` on alice's account as the step sheet's Allow (`allow`) or Don't Allow does, through the
+    /// app host's `answerAgentStep` line (the app's writer), and settles.
+    func answerStep(_ step: String, allow: Bool) async throws {
+        try await withApp { app in
+            try await Self.answer(step, allow: allow, on: world.alice.key, through: app)
+        }
+        try await rig.settle()
+    }
+
+    /// Records the answer to `step` through the running app host and returns before anything acts on it, so a test can
+    /// stop the app (`rig.stop`) before the agent's submission is imported. Only under `.app`.
+    func recordStepAnswer(_ step: String, allow: Bool) async throws -> ProcessRigHost {
+        guard let running = app.withLock({ $0 }) else {
+            throw MCPScenarioFailure.noRunningApp
+        }
+        try await Self.answer(step, allow: allow, on: world.alice.key, through: running)
+        return running
+    }
+
+    /// The `answerAgentStep` line.
+    private static func answer(_ step: String, allow: Bool, on account: AccountKey, through app: ProcessRigHost) async throws {
+        _ = try await app.command("answerAgentStep", ["step": .string(step), "account": .string(account.rawValue), "allow": .bool(allow)])
+    }
+
+    /// Writes this Mac's background-delivery preference into the rig's `registry.sqlite` as the app's Settings pane does.
+    func writeBackgroundDelivery(_ preference: BackgroundDeliveryPreference) async throws {
+        let preferences = try await DevicePreferences.open(FabricPaths(root: rig.root), profile: .host, signals: SilentSignals())
+        try await preferences.setBackgroundDelivery(preference)
+    }
+
+    /// Settles the rig: every host and listener reached its next wait.
+    func settle() async throws {
+        try await rig.settle()
+    }
+
+    /// Runs `body` with the app host: the running one under `.app`; under `.agent` one launched for it and quit after,
+    /// so the agent owns the account again.
+    private func withApp(_ body: (ProcessRigHost) async throws -> Void) async throws {
+        if let running = app.withLock({ $0 }) {
+            try await body(running)
+            return
+        }
+        let launched = try await rig.launch(.app)
+        try await body(launched)
+        try await launched.quit()
+    }
+}
+
+/// The agent host serving a scenario's clients and the port it listens on.
+private struct AgentServing: Sendable {
+    /// The host.
+    let host: ProcessRigHost
+    /// Its access port.
+    let port: UInt16
+}
+
+/// Who owns alice's account while a scenario runs (agent access 2.4, 17.3).
+enum MCPOwner: Sendable, CaseIterable {
+    /// The app runs and owns it.
+    case app
+    /// The app signed in and quit; the agent owns it.
+    case agent
+}
+
+/// The scope a client is approved at (agent access 4.2), as `approveAgentClient` names it.
+enum GrantScope: String, Sendable {
+    /// Read Only.
+    case read
+    /// Read and Send.
+    case readAndSend
+}
+
+/// The catalog the agent host serves (agent access 7, 17.3): production's (`--agent-access on`) or production's followed
+/// by the fixtures' (`--agent-access fixtures`).
+enum ServedCatalog: Sendable {
+    /// The catalog that ships.
+    case production
+    /// Production's tools, then `FabricAgentAccessFixtures`'.
+    case withFixtures
+
+    /// The agent host's options.
+    var arguments: [String] {
+        let access =
+            switch self {
+            case .production: "on"
+            case .withFixtures: "fixtures"
+            }
+        return ["--agent-access", access, "--access-port", "any", "--presenter-authorization", "authorized"]
+    }
+}
+
+/// The world a scenario starts with (agent access 17.3): alice signed in through a host, and, built at the server as the
+/// counterpart's side, bob (a tenant user) and a plain room both have joined. It records
+/// every identifier it made, so oracles compare.
+struct StandardWorld: Sendable {
+    /// Alice's account, signed in on the rig's root.
+    let alice: SystemAccount
+    /// Bob, who shares the plain room with alice.
+    let bob: TestAccount
+    /// The plain (unencrypted) room alice and bob have joined.
+    let plainRoom: RoomId
+
+    /// Signs alice in through `host` and builds the rest at the server.
+    static func build(on rig: ProcessRig, through host: ProcessRigHost) async throws -> StandardWorld {
+        let alice = try await rig.signIn("alice", through: host)
+        let bob = try await rig.tenant.registerUser(prefix: "bob")
+        let plainRoom = try await rig.room(createdBy: bob, joining: [alice.user])
+        return StandardWorld(alice: alice, bob: bob, plainRoom: plainRoom)
+    }
+}
+
+/// A tool call's result as the SDK returned it, read the way an agent reads it (agent access 10.1): the error flag and
+/// the code that leads the text mirror.
+struct ToolCallAnswer: Sendable, Equatable {
+    /// Whether the result is `isError`.
+    let isError: Bool
+    /// The first word of the first text block (an error's code).
+    let leadingCode: String
+
+    /// The answer a test expects.
+    init(isError: Bool, leadingCode: String) {
+        self.isError = isError
+        self.leadingCode = leadingCode
+    }
+
+    /// The answer of the SDK's `call_tool` result.
+    init(_ result: JSONView) {
+        isError = (try? result.decode(Bool.self, at: "is_error")) == true
+        let text = (try? result.member("content").elements().first?.decode(String.self, at: "text")) ?? ""
+        leadingCode = String(text.prefix { $0.isLetter || $0 == "_" })
+    }
+}
+
+/// Why a scenario could not be set up.
+enum MCPScenarioFailure: Error, Equatable {
+    /// A new client's first call was not refused as unapproved; its code.
+    case firstCallNotRefused(String)
+    /// The test needs the app host running, and the scenario's owner is the agent.
+    case noRunningApp
+}
+
+/// Signals nobody hears: the scenario writes the preference as the app would, before any host listens.
+private final class SilentSignals: ProcessSignals {
+    /// Posts nothing.
+    func post(_ signal: FabricStore.ProcessSignal) {}
+
+    /// Nothing arrives.
+    func incoming() -> TrackedStream<FabricStore.ProcessSignal> {
+        let pair = TrackedStream.makeStream(of: FabricStore.ProcessSignal.self)
+        pair.continuation.finish()
+        return pair.stream
+    }
+}

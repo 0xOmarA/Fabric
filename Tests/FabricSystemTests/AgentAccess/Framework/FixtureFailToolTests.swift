@@ -12,23 +12,24 @@ struct FixtureFailToolTests {
     /// Every code the fixture is asked for leads its `isError` result, and the domain failure's sentence names the
     /// account and the number its template slots take.
     @Test func everyCodeRendersAsAnErrorLeadingWithItsCode() async throws {
-        try await ProcessRig.with { rig in
+        try await MCPScenario.with(catalog: .withFixtures) { kit in
             // Arrange
-            let approved = try await ApprovedAccessClient.start(on: rig, scope: "read", catalog: .withFixtures)
+            let client = try await kit.client(.read)
 
             // Act
             var answers: [ToolCallAnswer] = []
             for code in Self.codes {
-                answers.append(ToolCallAnswer(try await approved.client.callTool("fixture_fail", arguments: ["case": .string(code)])))
+                answers.append(ToolCallAnswer(try await client.callTool("fixture_fail", arguments: ["case": .string(code)])))
             }
-            let domain = try await approved.client.callTool("fixture_fail", arguments: ["case": "fixture_refused"])
-            try await approved.stop()
+            let domain = try await client.callTool("fixture_fail", arguments: ["case": "fixture_refused"])
+            try await client.disconnect()
+            await client.stop()
 
             // Assert
             #expect(answers == Self.codes.map { ToolCallAnswer(isError: true, leadingCode: $0) })
             #expect(
                 try domain.member("content").elements().first?.decode(String.self, at: "text")
-                    == "fixture_refused: \(approved.account.user.userID) refused the fixture 3 times.")
+                    == "fixture_refused: \(kit.world.alice.user.userID) refused the fixture 3 times.")
         }
     }
 

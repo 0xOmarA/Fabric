@@ -12,17 +12,18 @@ struct AgentAccessSettleTests {
     /// A rig settles twice, before and after a connected client's call, and the client lists the same tools after the
     /// settles as before them.
     @Test func rigSettlesWhileAClientIsConnectedToAnAgentAccessHost() async throws {
-        try await ProcessRig.with { rig in
+        try await MCPScenario.with(catalog: .withFixtures) { kit in
             // Arrange
-            let approved = try await ApprovedAccessClient.start(on: rig, scope: "read", catalog: .withFixtures)
-            let before = try await approved.client.listTools()
+            let client = try await kit.client(.read)
+            let before = try await client.listTools()
 
             // Act
-            try await rig.settle()
-            let numbers = try await approved.client.callTool("fixture_numbers", arguments: ["from": 1, "count": 2])
-            try await rig.settle()
-            let after = try await approved.client.listTools()
-            try await approved.stop()
+            try await kit.settle()
+            let numbers = try await client.callTool("fixture_numbers", arguments: ["from": 1, "count": 2])
+            try await kit.settle()
+            let after = try await client.listTools()
+            try await client.disconnect()
+            await client.stop()
 
             // Assert
             #expect(after == before)

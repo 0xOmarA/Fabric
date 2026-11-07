@@ -12,15 +12,16 @@ import Testing
 struct FixtureDevicePreferenceToolTests {
     /// The preference never written reads `on`; once the app writes `off`, the next call reads `off`.
     @Test func callReadsTheBackgroundDeliveryTheAppWroteLast() async throws {
-        try await ProcessRig.with { rig in
+        try await MCPScenario.with(catalog: .withFixtures) { kit in
             // Arrange
-            let approved = try await ApprovedAccessClient.start(on: rig, scope: "read", catalog: .withFixtures)
+            let client = try await kit.client(.read)
 
             // Act
-            let before = try await approved.client.callTool("fixture_device_preference", arguments: [:])
-            try await ApprovedAccessClient.writeBackgroundDelivery(.off, on: rig)
-            let after = try await approved.client.callTool("fixture_device_preference", arguments: [:])
-            try await approved.stop()
+            let before = try await client.callTool("fixture_device_preference", arguments: [:])
+            try await kit.writeBackgroundDelivery(.off)
+            let after = try await client.callTool("fixture_device_preference", arguments: [:])
+            try await client.disconnect()
+            await client.stop()
 
             // Assert
             #expect(try before.member("structured").decode(String.self, at: "background_delivery") == "on")
