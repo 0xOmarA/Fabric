@@ -21,7 +21,7 @@ struct DesignCorpusTests {
     static let owedParts: [RowPart: CorpusOwner] = [
         .aliceVerifiedBySAS: .peerGaps, .priyaVerified: .peerGaps, .lateKey: .peerGaps, .bobTyping: .testServerForkAndRoutes,
         .designReviewUndoAndRemoval: .testServerForkAndRoutes, .upgradeRoute: .testServerForkAndRoutes, .knockRoomVersionAndKnock: .testServerForkAndRoutes,
-        .largeAccountTemplate: .testServerForkAndRoutes, .userTagThroughFabric: .setTag, .uploadProgressDrawn: .uploadProgress, .offlineLine: .freshnessBoard,
+        .largeAccount: .testServerForkAndRoutes, .largeAccountTemplate: .testServerForkAndRoutes, .userTagThroughFabric: .setTag, .uploadProgressDrawn: .uploadProgress, .offlineLine: .freshnessBoard,
         .healthFromFreshness: .freshnessBoard, .federationRoomTrouble: .serverTrouble,
     ]
 
@@ -150,30 +150,6 @@ struct DesignCorpusTests {
         #expect(run.value.manifest.parts == RowPart.made(in: scene))
     }
 
-    /// Row 20: 3,000 rooms and 200 spaces made through `example.org`'s room creation before Fabric signs in, in a world
-    /// and scene of their own; Fabric's store summarises every room and every space as a space. This scene is the
-    /// design suite's slowest (DESIGN.md 5.1): it stays under the 60 s ceiling until `DesignCorpusTemplate` builds it once.
-    @Test
-    func designCorpusSeedsTheLargeAccountInItsOwnScene() async throws {
-        // Arrange
-        let scene = CorpusScene.largeAccount
-
-        // Act
-        let run = try await DesignScene.run { designScene in
-            let account = try await DesignCorpus.makeLargeAccount(in: designScene)
-            let session = try await designScene.signIn()
-            let manifest = try await DesignCorpus(scene: designScene, session: session).seedLargeAccount(account)
-            return LargeRun(account: account, seeded: SeededGroup(manifest: manifest, unmet: try await CorpusPresence.unmet(manifest, in: session, scene: designScene)))
-        }
-
-        // Assert
-        #expect(run.value.account.rooms.count == DesignCorpus.largeRoomCount)
-        #expect(run.value.account.spaces.count == DesignCorpus.largeSpaceCount)
-        #expect(Set(run.value.account.rooms + run.value.account.spaces).count == DesignCorpus.largeRoomCount + DesignCorpus.largeSpaceCount)
-        #expect(run.value.seeded.unmet.isEmpty, "\(run.value.seeded.unmet)")
-        #expect(run.value.seeded.manifest.parts == RowPart.made(in: scene))
-    }
-
     /// Row 21: each sign-in variant through the window's sign-in form in a scene of its own (the password; OAuth 2.0
     /// native through the scripted browser and the world's authorisation server; single sign-on with both providers'
     /// pictures fetched from the world's media; registration with a token), ending with the window showing the account
@@ -252,14 +228,6 @@ enum CorpusSeedCase: Sendable, CustomTestStringConvertible {
         case .group(let name, _): name
         }
     }
-}
-
-/// Row 20's scene: the rooms and spaces made, and what Fabric's store lacks of them.
-struct LargeRun {
-    /// The rooms and spaces.
-    let account: LargeAccount
-    /// The seeding.
-    let seeded: SeededGroup
 }
 
 /// A group's seeding: the manifest and what Fabric's store lacks of it.

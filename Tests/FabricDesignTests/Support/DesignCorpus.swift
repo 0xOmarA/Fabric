@@ -36,9 +36,9 @@ final class DesignCorpus {
         .announcements, .knock, .undecryptable, .priyaDirect, .delays, .federation, .health, .heldRooms, .calls,
     ]
 
-    /// The rows built only in scenes of their own: row 20's large account on its own world (`seedLargeAccount()`), row
-    /// 21's sign-in variants (`signIn(_:)`) and row 24's guest (`seedGuest()`).
-    static let ownSceneRows: [CorpusRow] = [.largeAccount, .signInVariants, .guest]
+    /// The rows built only in scenes of their own: row 21's sign-in variants (`signIn(_:)`) and row 24's guest
+    /// (`seedGuest()`). Row 20's large account is W14.17b's, on `DesignCorpusTemplate` (CR-W14-63).
+    static let ownSceneRows: [CorpusRow] = [.signInVariants, .guest]
 
     /// The scene.
     let scene: DesignScene

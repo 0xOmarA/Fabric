@@ -10,14 +10,14 @@ extension RowPart {
     var coverage: PartCoverage {
         switch self {
         case .aliceVerifiedBySAS, .priyaVerified, .lateKey: .owed(.peerGaps)
-        case .bobTyping, .designReviewUndoAndRemoval, .upgradeRoute, .knockRoomVersionAndKnock, .largeAccountTemplate: .owed(.testServerForkAndRoutes)
+        case .bobTyping, .designReviewUndoAndRemoval, .upgradeRoute, .knockRoomVersionAndKnock, .largeAccount, .largeAccountTemplate:
+            .owed(.testServerForkAndRoutes)
         case .userTagThroughFabric: .owed(.setTag)
         case .uploadProgressDrawn: .owed(.uploadProgress)
         case .offlineLine, .healthFromFreshness: .owed(.freshnessBoard)
         case .federationRoomTrouble: .owed(.serverTrouble)
         case .notificationsDenied: .ownScene(.deniedPresenter)
         case .macNotVerified: .ownScene(.unverifiedMac)
-        case .largeAccount: .ownScene(.largeAccount)
         case .passwordSignIn: .ownScene(.signIn(.password))
         case .oauthSignIn: .ownScene(.signIn(.oauth))
         case .singleSignOn: .ownScene(.signIn(.singleSignOn))
@@ -78,8 +78,6 @@ enum CorpusScene: Sendable, Hashable {
     /// Row 19's "This Mac isn't verified": Noor's identity published by another of her devices before Fabric signs in,
     /// `designCorpusSeedsTheUnverifiedMacInItsOwnScene`.
     case unverifiedMac
-    /// Row 20's large account on a world of its own: `designCorpusSeedsTheLargeAccountInItsOwnScene`.
-    case largeAccount
     /// One of row 21's sign-in variants: `designCorpusSeedsEachSignInVariantInItsOwnScene`.
     case signIn(SignInVariant)
 }
@@ -110,7 +108,8 @@ enum SignInVariant: String, Sendable, Hashable, CaseIterable, CustomStringConver
 }
 
 /// Who owns a corpus part the in-process worlds or the window cannot make yet: one case for each line W14.17 routed
-/// to a package outside it (`.build/run17/elsewhere.jsonl`).
+/// to a package outside it (`.build/run17/elsewhere.jsonl`). Each names the package that builds what the corpus waits
+/// for (`package`); once the four G packages land, PLAN row W14.17b adds their parts to the corpus (CR-W14-63).
 enum CorpusOwner: String, Sendable, CaseIterable {
     /// F-PEER's peer gaps: `InProcessPeer` publishes cross-signing identities (and replaces them, a reset) and sends
     /// to-device messages in the clear, but runs no SAS verification with the v2 MAC over its device and master keys,
@@ -132,4 +131,43 @@ enum CorpusOwner: String, Sendable, CaseIterable {
     /// subscribes to it, so the media's progress bar [C42] (W14.5) and the composer's upload pill [C56] (W14.7) have no
     /// live figure to draw; the window shows the uploading row's "Sending…" only.
     case uploadProgress = "upload progress in the window"
+
+    /// The package that builds what the part waits for: a direct package the orchestrator started on 2026-11-07, or
+    /// the wave 14 row that owns the window's part.
+    var package: String {
+        switch self {
+        case .peerGaps: "G-PEER-SAS"
+        case .testServerForkAndRoutes: "G-SERVER-FORK"
+        case .freshnessBoard: "G-FRESHNESS"
+        case .uploadProgress: "G-UPLOAD-PROGRESS"
+        case .setTag: "W14.3"
+        case .serverTrouble: "W14.4"
+        }
+    }
+
+    /// The PLAN row that adds the part to the corpus once `package` lands: W14.17b for the G packages' parts, the
+    /// window's own row for the parts a wave 14 row draws.
+    var builtInto: String {
+        switch self {
+        case .peerGaps, .testServerForkAndRoutes, .freshnessBoard, .uploadProgress: "W14.17b"
+        case .setTag: "W14.3"
+        case .serverTrouble: "W14.4"
+        }
+    }
+}
+
+/// The self-test renders of DESIGN.md 5.2's 24 rows (PLAN W14.17's "Renders"): the rows `CorpusRowRenders` and
+/// `CorpusStateRenders` render, and what PLAN row W14.17b renders of each row, by name, once the scenes, the template or
+/// the G packages it waits for give it the state to draw (CR-W14-63). Every row is rendered here, owed to W14.17b, or
+/// both.
+enum CorpusRenderCoverage {
+    /// The renders W14.17b owes, by row.
+    static let owedToW1417b: [CorpusRow: [String]] = [
+        .priyaDirect: ["the identity-change band [C47]", "the blocked send", "the paused bar"],
+        .delays: ["the gap row after the transport failure", "the upload bar [C42] and pill [C56] (G-UPLOAD-PROGRESS)"],
+        .health: ["This Mac isn't verified", "the notifications line", "the catch-up"],
+        .largeAccount: ["the list and the rail at scale (set H)", "the skeleton segments"],
+        .signInVariants: ["the sign-in and first-run states [S22] [S23] for password, OAuth, single sign-on with the providers' pictures and token registration"],
+        .calls: ["the call window", "the call capsule", "the in-call toolbar item [S25]"],
+    ]
 }

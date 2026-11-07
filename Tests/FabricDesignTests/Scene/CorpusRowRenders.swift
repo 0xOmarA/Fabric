@@ -45,6 +45,24 @@ struct CorpusRowRenders {
         CorpusRowRender(.guest, room: .openLounge, surface: "s8", state: "row-24-guest"),
     ]
 
+    /// Every one of DESIGN.md 5.2's 24 rows has a self-test render here or one W14.17b owes (CR-W14-63): the rows this
+    /// suite and `CorpusStateRenders` render together with the rows `CorpusRenderCoverage.owedToW1417b` names are all
+    /// 24, and the owed rows are exactly rows 16, 17, 19, 20, 21 and 23, so a render case dropped without its row moving
+    /// to W14.17b, or a row moved silently, fails here.
+    @Test
+    func everyCorpusRowIsRenderedHereOrOwedToW1417b() {
+        // Arrange
+        let owed = CorpusRenderCoverage.owedToW1417b
+
+        // Act
+        let rendered = Set(Self.rows.map(\.row) + CorpusStateRenders.states.map(\.state.row))
+
+        // Assert
+        #expect(Set(CorpusRow.allCases).subtracting(rendered).subtracting(owed.keys).sorted() == [])
+        #expect(Set(owed.keys) == [.priyaDirect, .delays, .health, .largeAccount, .signInVariants, .calls], "\(owed.keys.sorted())")
+        #expect(owed.values.allSatisfy { !$0.isEmpty })
+    }
+
     /// The row's conversation renders in light and in dark as sRGB pictures of real content (many colours, no flat
     /// fill), with the room's own name or its other member's among the text and accessibility labels the window draws.
     /// A row whose room the window opens has timeline rows inside the transcript's frame and, where the room has
