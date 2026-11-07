@@ -30,7 +30,7 @@ struct GuestSignInCompositionTests {
     @Test func guestSignInStoresAGuestWhoseTypedNameItsOwnerSendsAndIsOwnedAgainAfterARelaunch() async throws {
         // Arrange
         let scene = try AppScene(wire: .homeserver)
-        let model = try GuestSignInServer.model(on: scene.server)
+        let model = try GuestSignInServer.model(on: scene.server, versions: ["v1.1", "v1.2", "v1.19"])
         let composition = scene.composition()
         let run = scene.launch(composition)
         await scene.runUntilFirstFrame()
@@ -81,6 +81,57 @@ struct GuestSignInCompositionTests {
     }
 }
 
+extension GuestSignInCompositionTests {
+    /// Guest sign-in follows the server (owner decision 15; EI 1.36): `POST /register?kind=guest` is in the spec since
+    /// v1.2, so where `/versions` advertises only v1.1 the methods after discovery offer no guest sign-in and
+    /// `continueAsGuest(name: "Ada")` changes nothing. The sheet stays on the methods, no window shows an account, the
+    /// registry stays empty, and the only registration request is the methods page's probe (`POST /register` without a
+    /// `kind`): no `kind=guest` registration is sent.
+    @Test func guestSignInIsNotOfferedWhereTheServerAdvertisesOnlyVersionOnePointOne() async throws {
+        // Arrange
+        let scene = try AppScene(wire: .homeserver)
+        _ = try GuestSignInServer.model(on: scene.server, versions: ["v1.1"])
+        let composition = scene.composition()
+        let run = scene.launch(composition)
+        await scene.runUntilFirstFrame()
+        await scene.milestones.waitFor("runtimeStarted")
+        let signIn = try #require(composition.signIn)
+        signIn.model.submitServer(GuestSignInServer.name)
+        await scene.settle { if case .discovering = signIn.model.state { false } else { true } }
+        let methods = signIn.model.state
+
+        // Act
+        signIn.model.continueAsGuest(name: "Ada")
+        let rest = await scene.settleEnding { false }
+        let end = signIn.model.state
+        let session = composition.window?.session
+        let rows = try await composition.process?.registry.accounts()
+        let registrations = GuestSignInServer.registrationKinds(on: scene.server)
+        let quit = await scene.quit(composition, run: run)
+
+        // Assert
+        guard case .choosing(let options, nil) = methods else {
+            Issue.record("the methods are not shown: \(methods)")
+            return
+        }
+        #expect(!options.guest)
+        #expect(rest == .resting)
+        #expect(Self.isChoosing(end), "\(end)")
+        #expect(session == nil)
+        #expect(rows?.isEmpty == true)
+        #expect(registrations == [GuestSignInServer.noKind])
+        #expect(quit == .quit)
+    }
+
+    /// Whether the sheet shows the methods with no notice.
+    private static func isChoosing(_ state: SignInState) -> Bool {
+        if case .choosing(_, nil) = state {
+            return true
+        }
+        return false
+    }
+}
+
 /// The in-process server of the guest sign-in test: a `ServerModel` named `example.org` that registers guests, with
 /// discovery answered as tuwunel without OAuth answers it, and the sign-in form's password-reset probe answered as a
 /// server temporarily unable to (`503`), as the scene's held wire answers it.
@@ -88,19 +139,31 @@ enum GuestSignInServer {
     /// What the user types.
     static let name = "example.org"
 
-    /// The model on `server`, its gate strict for a server advertising v1.19, and the discovery answers.
-    static func model(on server: MemoryHomeserver) throws -> ServerModel {
+    /// What `registrationKinds(on:)` records for a registration without a `kind`.
+    static let noKind = "none"
+
+    /// The model on `server`, its gate strict for a server advertising the newest of `versions`, and the discovery
+    /// answers, `/versions` advertising `versions`.
+    static func model(on server: MemoryHomeserver, versions: [String]) throws -> ServerModel {
         let model = ServerModel(server: server, serverName: name)
-        model.setGuestGate(.strict(try GuestAccessJudge.oracle.get(), advertising: SpecVersion(major: 1, minor: 19)))
+        let newest = versions.compactMap { SpecVersion($0) }.max() ?? SpecVersion(major: 1, minor: 0)
+        model.setGuestGate(.strict(try GuestAccessJudge.oracle.get(), advertising: newest))
         let unrecognized = ServerOutcome.response(.matrixError(status: 404, errcode: "M_UNRECOGNIZED", message: "Unrecognized request"))
         server.answerAlways(RequestPattern(.get, "/.well-known/matrix/client"), with: unrecognized)
         server.answerAlways(RequestPattern(.get, "/_matrix/client/v1/auth_metadata"), with: unrecognized)
-        server.answerAlways(RequestPattern(.get, "/_matrix/client/versions"), with: .response(.ok(["versions": ["v1.1", "v1.2", "v1.19"]])))
+        server.answerAlways(RequestPattern(.get, "/_matrix/client/versions"), with: .response(.ok(["versions": .array(versions.map { .string($0) })])))
         server.answerAlways(RequestPattern(.get, "/_matrix/client/v3/login"), with: .response(.ok(["flows": [["type": "m.login.password"]]])))
         server.answerAlways(
             RequestPattern(.post, "/_matrix/client/v3/account/password"),
             with: .response(.matrixError(status: 503, errcode: "M_UNKNOWN", message: "Temporarily unavailable")))
         return model
+    }
+
+    /// The `kind` of every `POST /register` `server` received, in order, `noKind` for one without it.
+    static func registrationKinds(on server: MemoryHomeserver) -> [String] {
+        server.exchanges(matching: RequestPattern(.post, "/_matrix/client/v3/register")).map { exchange in
+            exchange.request.query.first { $0.name == "kind" }?.value ?? noKind
+        }
     }
 
     /// The guest's display-name write.
