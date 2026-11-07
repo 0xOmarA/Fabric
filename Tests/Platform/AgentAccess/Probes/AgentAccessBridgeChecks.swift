@@ -2,50 +2,51 @@ import Foundation
 import Testing
 
 extension PlatformChecks {
-    /// AA-B9 (agent access 3.2, 14): the bundled bridge against the probe listener. Its footprint stays under 6 MB
-    /// while it relays a 3 MiB upload and a 4 MiB read, its round trip adds under 2 ms at p95 (measured whole, client
-    /// to handler and back, which bounds what the bridge adds), and it exits within 100 ms of stdin's end, `SIGINT`
-    /// and `SIGTERM`, and when its parent exits. Wall-clock budgets for a quiet machine, so a `Budget` suite.
-    @Suite struct AgentAccessBridgeBudget {
-        /// The footprint and the round trip while relaying, and the exit after stdin's end.
-        @Test func bridgeStaysSmallFastAndExitsOnStdinEnd() async throws {
+    /// AA-B9's checks (agent access 3.2, 14): the bundled bridge against the probe listener relays every request to
+    /// its own answer, a 3 MiB upload and a 4 MiB read included, and exits once stdin ends, on `SIGINT` and `SIGTERM`,
+    /// and when its parent exits. Each check counts answers and exits and gates on no figure: the bridge's footprint,
+    /// its round trip and the time it takes to exit are `AgentAccessBridgeReportTests`' (docs/TESTING.md rules 3 and
+    /// 4, CR-W12-110).
+    @Suite struct AgentAccessBridgeChecks {
+        /// Two hundred round trips each answered with their own id, the upload and the read answered whole, and the
+        /// bridge gone with status 0 after stdin's end.
+        @Test func bridgeRelaysEveryRequestAndExitsOnStdinEnd() async throws {
             // Arrange
             let bundle = try await AgentAccessProbes.listening().bundle
             defer { bundle.tearDown() }
             let facts = try FactRecord("AA-B9")
-            let peakTool = try AccessProbePrograms.peakFootprint()
             let bridge = try LiveBridge(helper: bundle.helper)
             defer { bridge.stop() }
-            try Self.roundTrip(bridge, id: 0)
+            _ = try Self.answer(bridge, to: Self.line(id: 0))
 
             // Act
-            var roundTrips: [Duration] = []
+            var answeredOwnID = 0
             for id in 1...200 {
-                roundTrips.append(try Self.roundTrip(bridge, id: id))
+                let answer = try Self.answer(bridge, to: Self.line(id: id))
+                if Self.id(of: answer) == id {
+                    answeredOwnID += 1
+                }
             }
             let upload = try Self.answer(bridge, to: Self.call(id: 300, payloadBytes: 3 * 1024 * 1024))
             let read = try Self.answer(bridge, to: Self.read(id: 301, blobBytes: 4 * 1024 * 1024))
-            let footprint = try AccessProbePrograms.footprint(of: bridge.pid, tool: peakTool)
-            let exit = Self.timeToExit(bridge) { bridge.closeInput() }
-            let p95 = roundTrips.sorted()[189]
-            try facts.note("roundTripP95", "\(p95)")
-            try facts.note("roundTripMedian", "\(roundTrips.sorted()[99])")
-            try facts.note("footprint", footprint)
+            bridge.closeInput()
+            bridge.process.waitUntilExit()
+            try facts.note("answeredOwnID", answeredOwnID)
             try facts.note("uploadAnswerBytes", upload.count)
             try facts.note("readAnswerBytes", read.count)
-            try facts.note("exitAfterStdinEnd", "\(exit)")
+            try facts.note("exitStatus", Int(bridge.process.terminationStatus))
             try facts.finish()
 
             // Assert
+            #expect(answeredOwnID == 200)
             #expect(String(decoding: upload.prefix(200), as: UTF8.self).contains(#""id":300"#))
             #expect(read.count > 4 * 1024 * 1024)
-            #expect(footprint.peak < 6_000_000)
-            #expect(p95 < .milliseconds(2))
-            #expect(exit < .milliseconds(100))
+            #expect(bridge.process.terminationReason == .exit)
+            #expect(bridge.process.terminationStatus == 0)
         }
 
-        /// `SIGINT` and `SIGTERM` each end a connected bridge within 100 ms.
-        @Test func bridgeExitsWithinAHundredMillisecondsOfASignal() async throws {
+        /// `SIGINT` and `SIGTERM` each end a connected bridge.
+        @Test func bridgeExitsOnASignal() async throws {
             // Arrange
             let bundle = try await AgentAccessProbes.listening().bundle
             defer { bundle.tearDown() }
@@ -54,23 +55,25 @@ extension PlatformChecks {
             defer { interrupted.stop() }
             let terminated = try LiveBridge(helper: bundle.helper)
             defer { terminated.stop() }
-            try Self.roundTrip(interrupted, id: 1)
-            try Self.roundTrip(terminated, id: 1)
+            _ = try Self.answer(interrupted, to: Self.line(id: 1))
+            _ = try Self.answer(terminated, to: Self.line(id: 1))
 
             // Act
-            let afterInterrupt = Self.timeToExit(interrupted) { kill(interrupted.pid, SIGINT) }
-            let afterTerminate = Self.timeToExit(terminated) { kill(terminated.pid, SIGTERM) }
-            try facts.note("exitAfterSIGINT", "\(afterInterrupt)")
-            try facts.note("exitAfterSIGTERM", "\(afterTerminate)")
+            kill(interrupted.pid, SIGINT)
+            interrupted.process.waitUntilExit()
+            kill(terminated.pid, SIGTERM)
+            terminated.process.waitUntilExit()
+            try facts.note("exitedAfterSIGINT", !interrupted.process.isRunning)
+            try facts.note("exitedAfterSIGTERM", !terminated.process.isRunning)
             try facts.finish()
 
             // Assert
-            #expect(afterInterrupt < .milliseconds(100))
-            #expect(afterTerminate < .milliseconds(100))
+            #expect(!interrupted.process.isRunning)
+            #expect(!terminated.process.isRunning)
         }
 
         /// The parent watch (3.2 step 4): a bridge whose launcher exits while the client's stdin stays open exits too.
-        @Test func bridgeExitsWhenItsParentExits() async throws {
+        @Test func bridgeExitsOnceItsParentHasExited() async throws {
             // Arrange
             let bundle = try await AgentAccessProbes.listening().bundle
             defer { bundle.tearDown() }
@@ -96,16 +99,8 @@ extension PlatformChecks {
             #expect(exited)
         }
 
-        /// One modern `tools/list` with `id`, answered within 5 s; answers the round trip.
-        @discardableResult
-        private static func roundTrip(_ bridge: LiveBridge, id: Int) throws(PlatformCheckError) -> Duration {
-            let start = ContinuousClock.now
-            _ = try answer(bridge, to: line(id: id))
-            return ContinuousClock.now - start
-        }
-
         /// Sends `request` and answers the next line, which is its answer (requests go one at a time).
-        private static func answer(_ bridge: LiveBridge, to request: String) throws(PlatformCheckError) -> Data {
+        static func answer(_ bridge: LiveBridge, to request: String) throws(PlatformCheckError) -> Data {
             try bridge.send(request)
             guard let answer = bridge.nextLine(timeout: .seconds(30)) else {
                 throw .timedOut("the bridge's answer to \(request.prefix(80))")
@@ -113,27 +108,27 @@ extension PlatformChecks {
             return answer
         }
 
-        /// The time from `trigger` until the bridge has exited.
-        private static func timeToExit(_ bridge: LiveBridge, after trigger: () -> Void) -> Duration {
-            let start = ContinuousClock.now
-            trigger()
-            bridge.process.waitUntilExit()
-            return ContinuousClock.now - start
+        /// The `id` of a JSON-RPC answer line, or `nil` when the line is no object with an integer id.
+        private static func id(of answer: Data) -> Int? {
+            guard let object = try? JSONSerialization.jsonObject(with: answer) as? [String: Any] else {
+                return nil
+            }
+            return object["id"] as? Int
         }
 
         /// A modern `tools/list`.
-        private static func line(id: Int) -> String {
+        static func line(id: Int) -> String {
             #"{"jsonrpc":"2.0","id":\#(id),"method":"tools/list","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}}}"#
         }
 
         /// A modern `tools/call` of `echo` with a payload of `payloadBytes` base64 characters.
-        private static func call(id: Int, payloadBytes: Int) -> String {
+        static func call(id: Int, payloadBytes: Int) -> String {
             let payload = String(repeating: "QUJD", count: payloadBytes / 4)
             return #"{"jsonrpc":"2.0","id":\#(id),"method":"tools/call","params":{"name":"echo","arguments":{"payload":"\#(payload)"},"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}}}"#
         }
 
         /// A modern `resources/read` of a blob of `blobBytes`.
-        private static func read(id: Int, blobBytes: Int) -> String {
+        static func read(id: Int, blobBytes: Int) -> String {
             #"{"jsonrpc":"2.0","id":\#(id),"method":"resources/read","params":{"uri":"fabric://protocol/blob/\#(blobBytes)","_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}}}"#
         }
     }

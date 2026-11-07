@@ -3,6 +3,3 @@
 # the code and deletes the entry. `scripts/lint.sh --gate` refuses an entry develop does not have.
 Tests/FabricSystemTests/Backbone/Support/HostFootprint.swift:HostFootprintReading  # S-PORT-REST: footprint, heap or rusage reading
 Tests/FabricSystemTests/Backbone/Support/HostFootprint.swift:heapInUse  # S-PORT-REST: footprint, heap or rusage reading
-Tests/Platform/AgentAccess/Probes/AccessProbePrograms.swift:Footprint  # P-BENCH-REPORT: footprint, heap or rusage reading
-Tests/Platform/AgentAccess/Probes/AccessProbePrograms.swift:peakFootprint  # P-BENCH-REPORT: footprint, heap or rusage reading
-Tests/Platform/AgentAccess/Probes/AgentAccessBridgeBudget.swift:peakFootprint  # P-BENCH-REPORT: footprint, heap or rusage reading
