@@ -61,6 +61,7 @@
         "Decryption": ["FabricE2EE", "FabricCrypto"],
         "E2EECore": ["FabricE2EE"],
         "Encryption": ["FabricE2EE"],
+        "Guests": ["FabricAccount/Guests", "FabricAPI/Guests"],
         "IdentityGate": ["FabricE2EE", "FabricAccount"],
         "RichText": ["FabricRichText"],
         "Search": ["FabricSearch"],

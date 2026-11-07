@@ -97,6 +97,32 @@ import FabricTestHarness
         }
     }
 
+    /// The `keysFirst` rewrite moves the named top-level keys of a `/sync` body to its front, in the order named, and
+    /// keeps the others in the server's order, so a catch-up can be delivered with `rooms` ahead of `to_device` and
+    /// `account_data` (BB-A22); the server's own answer keeps its order. Replaces the system suite's
+    /// `ProxyOracleSystemTests/keysFirstRewriteMovesTheNamedSectionsToTheFrontOfASyncBody`, which read tuwunel's body
+    /// with `curl`.
+    @Test func keysFirstRewriteMovesTheNamedKeysAheadOfTheOthersInTheirOrder() async throws {
+        let sync: JSONValue = [
+            "next_batch": "s1", "account_data": ["events": []], "to_device": ["events": []], "device_lists": ["changed": []],
+            "rooms": ["join": [:]],
+        ]
+        try await ProxyFixture.with(routes: [ProxyFixture.syncRoute(sync)]) { fixture in
+            // Arrange
+            let plain = try await fixture.direct.send(ProxyFixture.syncRequest()).document().root.members().map(\.key.rawValue)
+            try await fixture.proxy.addRule(.exactPath(ProxyFixture.syncPath), .rewrite([.keysFirst(["rooms", "device_lists"])]), times: 1)
+
+            // Act
+            let rewritten = try await fixture.viaProxy.send(ProxyFixture.syncRequest()).document().root.members().map(\.key.rawValue)
+            let after = try await fixture.viaProxy.send(ProxyFixture.syncRequest()).document().root.members().map(\.key.rawValue)
+
+            // Assert
+            #expect(plain == ["next_batch", "account_data", "to_device", "device_lists", "rooms"])
+            #expect(rewritten == ["rooms", "device_lists", "next_batch", "account_data", "to_device"])
+            #expect(after == plain)
+        }
+    }
+
     /// An append that creates its array adds the section a response left out to a room the response carries, and
     /// makes up no room it does not carry; a plain append to the missing section adds nothing.
     @Test func creatingAppendAddsAMissingSectionOnlyToACarriedRoom() async throws {

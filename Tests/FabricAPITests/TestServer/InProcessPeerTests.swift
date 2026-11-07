@@ -113,6 +113,69 @@ struct InProcessPeerTests {
         #expect(await world.bob.messages(in: world.room).compactMap(DecryptedMessage.init).map(\.body) == ["early"])
     }
 
+    /// Alice's thread reply in the encrypted room leaves her device with its `m.relates_to` in the cleartext of the
+    /// `m.room.encrypted` event and not in the encrypted payload, as the spec has clients send relations, and Bob still
+    /// decrypts its body.
+    @Test func anEncryptedThreadReplyCarriesItsRelationInTheCleartext() async throws {
+        // Arrange
+        let world = try await PeerWorld.make()
+        let root = try await world.alice.send(text: "root", in: world.room)
+        let relation: JSONValue = ["rel_type": "m.thread", "event_id": .string(root.rawValue)]
+        let send = RequestPattern(.put, pathPrefix: "/_matrix/client/v3/rooms/\(world.room.rawValue.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? "")/send/")
+
+        // Act
+        try await world.alice.send(["msgtype": "m.text", "body": "reply", "m.relates_to": relation], type: "m.room.message", in: world.room)
+        try await world.bob.sync()
+        let wire = try #require(world.server.exchanges(matching: send).last?.request.body.json)
+
+        // Assert
+        guard case .parsed(let document) = wire else {
+            Issue.record("the reply's body is not JSON")
+            return
+        }
+        #expect(document.root["m.relates_to"]?["rel_type"].flatMap { try? $0.decode(String.self) } == "m.thread")
+        #expect(document.root["m.relates_to"]?["event_id"].flatMap { try? $0.decode(String.self) } == root.rawValue)
+        #expect(document.root["ciphertext"] != nil)
+        #expect(await world.bob.messages(in: world.room).compactMap(DecryptedMessage.init).map(\.body) == ["root", "reply"])
+    }
+
+    /// After her first message, Alice shares the room's history with Bob: one upload of the encrypted bundle, then one
+    /// `sendToDevice` of `m.room.encrypted` holding one Olm message for Bob's device from Alice's identity key, which
+    /// Bob's next `/sync` delivers and his device decrypts; the share counts one notice.
+    @Test func aHistoryShareUploadsTheBundleAndSendsItsNoticeOverOlmToEachDeviceOfTheInvitee() async throws {
+        // Arrange
+        let world = try await PeerWorld.make()
+        let upload = RequestPattern(.post, "/_matrix/media/v3/upload")
+        world.server.answerAlways(upload, with: .response(.ok(["content_uri": "mxc://example.org/bundle"])))
+        try await world.alice.send(text: "history", in: world.room)
+        try await world.bob.sync()
+        let decryptedBefore = await world.bob.counts.toDeviceDecrypted
+        let notices = RequestPattern(.put, pathPrefix: "/_matrix/client/v3/sendToDevice/m.room.encrypted/")
+        let noticesBefore = world.server.count(matching: notices)
+
+        // Act
+        let uri = try await world.alice.shareHistory(of: world.room, with: world.bob.userId)
+        try await world.bob.sync()
+        let decryptedAfter = await world.bob.counts.toDeviceDecrypted
+        let sent = world.server.exchanges(matching: notices).dropFirst(noticesBefore).compactMap { exchange -> JSONValue? in
+            guard case .parsed(let document) = exchange.request.body.json else {
+                return nil
+            }
+            return try? document.root.value()
+        }
+
+        // Assert
+        let bob = world.bobAccount.userId.rawValue
+        let message = sent.first?.field("messages")?.field(bob)?.field(world.bobAccount.deviceId.rawValue)
+        #expect(uri == "mxc://example.org/bundle")
+        #expect(world.server.count(matching: upload) == 1)
+        #expect(sent.count == 1)
+        #expect(sent.first?.field("messages")?.objectMembers?.map(\.key.rawValue) == [bob])
+        #expect(message?.field("algorithm")?.textValue == "m.olm.v1.curve25519-aes-sha2")
+        #expect(decryptedAfter == decryptedBefore + 1)
+        #expect(await world.alice.counts.bundlesSent == 1)
+    }
+
     /// The same Megolm message sent again under a new event ID decrypts once and is counted as a replay the second
     /// time.
     @Test func megolmMessageSentAgainUnderAnotherEventIsCountedAsAReplay() async throws {

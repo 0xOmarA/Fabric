@@ -1,7 +1,10 @@
+import FabricAPI
 import FabricCore
+@testable import FabricHostKit
 import FabricJSON
 import FabricTestHarness
 import FabricTestScratchTesting
+import FabricTestServer
 import Foundation
 import Testing
 
@@ -11,27 +14,29 @@ import Testing
 /// the running owner's health and backoff run in process (`FabricRuntimeTests.DiskFullRuntimeTests`), and one real full
 /// volume checks the test VFS's fault (`FabricIntegrationTests.DiskFullParityTests`). PN-S42 (`StoreDamageSystemTests`)
 /// covers what the notification side shows for store damage.
-@Suite(.serialized, .scratchDirectory)
+@Suite(.scratchDirectory)
 struct StorageFailureSystemTests {
-    /// The store or its key fails before the owner can use it, one case each: the closed store's bytes are flipped
-    /// (`corrupt`), the store declares a schema only a newer build may write (`schemaTooNew`), or the shared keychain
-    /// answers as a locked login keychain does (`keyUnavailable`). The next agent-role host reports the failure and owns
-    /// nothing, and while Bob sends three messages the account directory's data files and the keychain stay
-    /// byte-identical.
+    /// The store or its key fails before the owner can use it, one case each, on the in-process `HostRig`: the closed
+    /// store's bytes are flipped (`corrupt`), the store declares a schema only a newer build may write
+    /// (`schemaTooNew`), or the shared keychain answers as a locked login keychain does (`keyUnavailable`). The next
+    /// agent member reports the failure and owns nothing, and once Bob sent three messages and the rig settled, the
+    /// account directory's data files and the keychain are byte-identical.
     @Test(arguments: StoreFailureCase.allCases)
     func failedStoreOrKeyLeavesStoreAndKeyUnchanged(failure: StoreFailureCase) async throws {
-        // Arrange
-        let expected = failure.health
+        try await HostRig.with(named: "store-failure-\(failure.rawValue)") { rig in
+            // Arrange
+            let expected = failure.health
 
-        // Act
-        let run = try await SystemScenario.with { scenario in
-            try await StoreFailureRun.perform(failure, in: scenario)
+            // Act
+            let run = try await StoreFailureRun.perform(failure, in: rig)
+
+            // Assert
+            #expect(run.reported.contains { report in expected.allSatisfy { report.contains($0) } }, "health reported: \(run.reported)")
+            #expect(run.before == run.after, "files changed: \(Set(run.before.keys).union(run.after.keys).filter { run.before[$0] != run.after[$0] })")
+            #expect(!run.before.isEmpty)
+            #expect(run.sent == 3)
+            #expect(!run.owned)
         }
-
-        // Assert
-        #expect(run.reported.contains { report in expected.allSatisfy { report.contains($0) } }, "health reported: \(run.reported)")
-        #expect(run.before == run.after, "files changed: \(Set(run.before.keys).union(run.after.keys).filter { run.before[$0] != run.after[$0] })")
-        #expect(!run.owned)
     }
 }
 
@@ -61,23 +66,31 @@ enum StoreFailureCase: String, Sendable, CaseIterable, CustomTestStringConvertib
 
 /// One store or key failure, run.
 enum StoreFailureRun {
-    /// Signs an account in through an app host that then quits, applies `failure` while no host holds the store (the
-    /// locked keychain is the agent's own view, set before the app hands over), lets the agent meet it, has Bob send
-    /// three messages, and reads the files before the agent ran and once it answered a control line after them.
-    static func perform(_ failure: StoreFailureCase, in scenario: SystemScenario) async throws -> StoreFailureOutcome {
-        var standingBy: SystemHost?
+    /// Signs an account in through an app member that then quits, applies `failure` while no member holds the store
+    /// (the locked keychain is the agent's own view, set before the app hands over), lets the agent meet it, has Bob
+    /// send three messages, and reads the files before the agent ran and once the rig settled after them.
+    static func perform(_ failure: StoreFailureCase, in rig: HostRig) async throws -> StoreFailureOutcome {
+        IdleServer.answer(rig.server)
+        var standingBy: RigHost?
         if failure == .keyUnavailable {
-            let agent = try await scenario.launch(.agent)
+            let agent = try await rig.launch(.agent)
             try await agent.command("keychain", ["state": "locked"])
+            try await rig.time.settle()
             standingBy = agent
         }
-        let app = try await scenario.launch(.app)
-        let account = try await scenario.signedIn("damaged", through: app)
-        let bob = try await scenario.peer("bob")
-        let room = try await scenario.sharedRoom(account, with: bob, encryption: .encrypted)
-        try await bob.sendText("before the failure", to: room)
+        let app = try await rig.launch(.app)
+        let account = try await rig.signIn("damaged", through: app)
+        _ = try await app.waitForOwning(account.key)
+        let bob = try InProcessPeer(connection: rig.server, account: try rig.model.registerUser("bob"))
+        try await bob.uploadKeys(oneTimeKeys: 5)
+        let room = try await bob.createRoom(inviting: [account.user.userId])
+        try await rig.time.settle()
+        try await app.command("submit", ["account": .string(account.key.rawValue), "membership": ["room": .string(room.rawValue), "action": "join"]])
+        try await rig.time.settle()
+        _ = try await bob.send(text: "before the failure", in: room)
+        try await rig.time.settle()
         try await app.quit()
-        let directory = scenario.root.appending(path: "accounts/\(account.key.rawValue)", directoryHint: .isDirectory)
+        let directory = rig.root.appending(path: "accounts/\(account.key.rawValue)", directoryHint: .isDirectory)
         switch failure {
         case .corrupt:
             try StoreFiles.flip(["store.sqlite", "store.sqlite-wal"], in: directory)
@@ -87,21 +100,28 @@ enum StoreFailureRun {
             break
         }
         let names = try FailureFiles.names(in: directory)
-        let before = try FailureFiles.digests(names, in: directory, root: scenario.root)
-        let owner: SystemHost
+        let before = try FailureFiles.digests(names, in: directory, root: rig.root)
+        let owner: RigHost
         if let standingBy {
+            // The standing agent wakes once the app's `app.lock` is let go, which no settle waits for (a member standing
+            // by on a lock counts as settled), so its report is waited for as an event.
             owner = standingBy
+            _ = try await owner.next(event: "health") { data in
+                (try? data.decode(String.self, at: "account")) == account.key.rawValue
+                    && (try? data.decode(String.self, at: "health"))?.contains(failure.health[0]) == true
+            }
         } else {
-            owner = try await scenario.launch(.agent)
+            owner = try await rig.launch(.agent)
         }
-        try await owner.waitForHealth(failure.health[0], of: account.key)
+        try await rig.time.settle()
         for index in 0..<3 {
-            try await bob.sendText("after the failure \(index)", to: room)
+            _ = try await bob.send(text: "after the failure \(index)", in: room)
         }
-        try await owner.command("status")
-        let after = try FailureFiles.digests(names, in: directory, root: scenario.root)
+        try await rig.time.settle()
+        let after = try FailureFiles.digests(names, in: directory, root: rig.root)
+        let sent = rig.model.timeline(of: room).filter { $0.sender == bob.userId.rawValue && $0.type == "m.room.encrypted" }.count - 1
         return StoreFailureOutcome(
-            reported: owner.healthStates(of: account.key), before: before, after: after,
+            reported: SwapHealth.texts(of: account.key, in: owner), before: before, after: after, sent: sent,
             owned: owner.ownership(of: account.key).contains { $0.state == "owning" })
     }
 }
@@ -114,6 +134,8 @@ struct StoreFailureOutcome: Sendable {
     let before: [String: [UInt8]]
     /// The files' digests after it met the failure.
     let after: [String: [UInt8]]
+    /// How many of Bob's messages after the failure the server holds.
+    let sent: Int
     /// Whether the agent owned the account.
     let owned: Bool
 }

@@ -61,7 +61,7 @@ extension RequestCoordinator {
                 switch request.guestAdmission {
                 case .listed: return GrantedAuthorization(header: .bearer(token), used: .token(generation))
                 case .anonymous: return GrantedAuthorization(header: .none, used: .none)
-                case .refused: throw Self.refusedForGuest(request)
+                case .refused: throw refusedForGuest(request)
                 }
             case .unavailable, .notSignedIn:
                 return GrantedAuthorization(header: .none, used: .none)
@@ -88,10 +88,11 @@ extension RequestCoordinator {
         }
     }
 
-    /// The answer a server that enforces the module gives, so every caller already handles it; logged at `fault`,
-    /// because a guest profile that reaches it is a defect (PN 1.3.7).
-    private static func refusedForGuest(_ request: PreparedRequest) -> NetworkFailure {
+    /// The answer a server that enforces the module gives, so every caller already handles it; logged at `fault` and
+    /// counted in `guestRefusals` by operation, because a guest profile that reaches it is a defect (PN 1.3.7).
+    private func refusedForGuest(_ request: PreparedRequest) -> NetworkFailure {
         Log.network.fault("guest token: \(request.operation.rawValue, privacy: .public) is not on guest_access.md's list; refused before sending")
+        guestRefusals.started { request.operation.rawValue }
         return .rejected(.guestAccessForbidden, status: 403)
     }
 
@@ -114,7 +115,7 @@ extension RequestCoordinator {
                 switch request.guestAdmission {
                 case .listed: return GrantedAuthorization(header: .bearer(token), used: .token(generation))
                 case .anonymous: return GrantedAuthorization(header: .none, used: .none)
-                case .refused: throw Self.refusedForGuest(request)
+                case .refused: throw refusedForGuest(request)
                 }
             case .notSignedIn:
                 throw .authentication(.notSignedIn)

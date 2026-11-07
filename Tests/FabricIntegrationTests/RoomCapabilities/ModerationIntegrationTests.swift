@@ -79,7 +79,8 @@ struct ModerationIntegrationTests {
     static func membership(of user: UserId, in room: RoomId, is membership: Membership, readBy reader: UserId, in owner: AccountRuntime)
         async throws -> Bool
     {
-        try await CapabilityStore.held(in: owner) { snapshot throws(StoreFailure) in
+        try await CapabilityStore.held("\(reader.rawValue)'s store to hold \(user.rawValue) as \(membership) in \(room.rawValue)", in: owner) {
+            snapshot throws(StoreFailure) in
             try CapabilityStore.membership(of: user, in: room, readBy: reader, in: snapshot) == membership ? true : nil
         }
     }

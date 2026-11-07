@@ -52,11 +52,11 @@ Tests/FabricSystemTests/AgentRole/Support/AgentBundleProbes.swift:run  # real-pr
 Tests/FabricSystemTests/AgentRole/Support/AgentBundleRig.swift:run  # real-process: launchctl, plutil and security set up and read the bundled agent's launch
 Tests/FabricSystemTests/AppRole/AppRoleGuiTests.swift:oauthSignInThroughTheSystemBrowserSheetCreatesTheAccount  # opt-in: the gui suite signs in through the system browser sheet against a native OAuth server
 Tests/FabricSystemTests/AppRole/Support/AppBundleRig.swift:open  # opt-in: the gui suite opens the assembled app bundle
-Tests/FabricSystemTests/Backbone/ProxyOracleSystemTests.swift:get  # oracle: curl is an HTTP client that shares no code with Fabric or the harness
 Tests/FabricSystemTests/Backbone/Support/DatabaseWriteLock.swift:values  # oracle: the system's sqlite3 reads the rows the hosts wrote
 Tests/FabricSystemTests/Backbone/Support/DatabaseWriteLock.swift:writeIsRefused  # real-process: a second sqlite3 process is refused the write lock a frozen host holds
 Tests/FabricSystemTests/Hardening/StorageFailureSystemTests.swift:raiseMinimumWriterBuild  # oracle: the system's sqlite3 stamps a newer build's schema while no host holds the store
 Tests/FabricSystemTests/PN/Support/RegistryRows.swift:setStage  # oracle: the system's sqlite3 writes a registry stage this build does not know
+Tests/FabricSystemTests/Rig/Support/OwnedServerProcessRig.swift:with  # own-server: the process rig over a configuration the farm cannot share (the large account's prebuilt database of the report suites LargeCatchUpReportTests and WakeToLiveReportTests)
 Tests/FabricTestScratchTests/ScratchProcessTests.swift:firstUseInAFreshProcessSweepsWhatADeadProcessLeftInItsPrivateRoot  # tooling: the scratch facility's sweep in a fresh exit-test process
 Tests/FabricTestScratchTests/ScratchProcessTests.swift:normalExitDeletesTheProcessFolder  # tooling: the scratch facility's cleanup at a normal process exit
 Tests/FabricTestScratchTests/ScratchSweepTests.swift:childKilledFromAnotherThreadDiesOfTheSignalInsteadOfExitingNormally  # tooling: the scratch facility's kill stand-in dies of its signal

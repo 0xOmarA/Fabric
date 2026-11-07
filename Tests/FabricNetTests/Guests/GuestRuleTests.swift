@@ -54,6 +54,36 @@ struct GuestRuleTests {
         #expect(fields == [.sent(.bearer(AccessToken("guest-token"))), .refusedBeforeSending, .sent(.bearer(AccessToken("guest-token"))), .refusedBeforeSending])
     }
 
+    /// Every guest-token request the rule refuses is counted in the census's `net.guestRefusals` tally under its
+    /// operation, once per refusal, and a listed operation is not: two `createRoom` probes and one listed `sync` probe
+    /// with a guest token leave `createRoom` with two runs and nothing else; with a member token nothing is counted.
+    @Test func everyRefusedGuestRequestIsCountedByItsOperationAndNoSentOneIs() async throws {
+        // Arrange
+        let guest = try CoordinatorFixture(credentials: Self.credentials(.guest), responder: { _ in .emptyObject })
+        let member = try CoordinatorFixture(credentials: Self.credentials(.member), responder: { _ in .emptyObject })
+        let create = try #require(EndpointCatalog.specEndpoints.first { $0.operation == .createRoom })
+        let sync = try #require(EndpointCatalog.specEndpoints.first { $0.operation == .sync })
+        let probes = [create, create, sync].map { OperationMetadata(operation: $0.operation, method: $0.method, auth: $0.auth, effect: $0.effect) }
+        let guestTally = guest.census.tally(CensusName("net.guestRefusals"))
+        let memberTally = member.census.tally(CensusName("net.guestRefusals"))
+        guestTally.start()
+        memberTally.start()
+
+        // Act
+        var outcomes: [ProbeResult] = []
+        for metadata in probes {
+            outcomes.append(await Self.probe(metadata, through: guest).result)
+            _ = await Self.probe(metadata, through: member)
+        }
+        let guestRuns = guestTally.stop().mapValues(\.runs)
+        let memberRuns = memberTally.stop()
+
+        // Assert
+        #expect(outcomes == [.refusedBeforeSending, .refusedBeforeSending, .sent(.bearer(AccessToken("guest-token")))])
+        #expect(guestRuns == [OperationID.createRoom.rawValue: 2])
+        #expect(memberRuns.isEmpty)
+    }
+
     /// Credentials holding one token of `access`.
     private static func credentials(_ access: TokenAccess) -> ScriptedCredentials {
         let credentials = ScriptedCredentials()

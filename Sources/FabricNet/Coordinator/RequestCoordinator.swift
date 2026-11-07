@@ -45,6 +45,10 @@ package actor RequestCoordinator {
     let admissionWaiters: LiveCounter
     /// Deadline watches running now, one per exchange being waited for (`net.deadlineWatches`, backbone 6.4).
     let deadlineWatches: LiveCounter
+    /// The guest-token requests refused before any exchange because their operation is not on the guest list, by
+    /// operation (`net.guestRefusals`, a run tally of the census, CR-W13-145): each is a defect of a guest profile (PN
+    /// 1.3.7), which a test that records the tally sees by name.
+    let guestRefusals: RunTally
     /// Reachability per homeserver.
     var connectivityModel = ConnectivityModel()
     /// The path and the epoch debounce.
@@ -66,6 +70,7 @@ package actor RequestCoordinator {
         negativeCache = NegativeCache(census: configuration.census)
         admissionWaiters = configuration.census.counter(CensusName("net.admissionWaiters"))
         deadlineWatches = configuration.census.counter(CensusName("net.deadlineWatches"))
+        guestRefusals = configuration.census.tally(CensusName("net.guestRefusals"))
         breakers = RemoteServerBreakers(clock: clock)
         progress = TransferProgressBoard(clock: clock)
     }

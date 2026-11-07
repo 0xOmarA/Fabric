@@ -14,9 +14,11 @@ import Synchronization
 /// Teardown closes every host's lifeline (killing what does not quit), stops the peers, the proxy and the server, and
 /// keeps the server's folder when the body failed.
 ///
-/// This is the fixture of the system tests that still run on the system clocks; they move to `ProcessRig` (real
-/// processes on manual clocks, a `ServerFarm` tenant, one timeline) or to `HostRig` (in process) as run-17's
-/// S-REAL-PROCESS and S-PORT-REST port them, and the fixture goes with the last of them.
+/// This is the fixture of the system tests that still run on the system clocks (PN's, the agent role's and the app
+/// role's); they move to `ProcessRig` (real processes on manual clocks, a `ServerFarm` tenant, one timeline), to
+/// `OwnedServerProcessRig` (the same over a server of its own, for a configuration the farm does not share) or to
+/// `HostRig` (in process), and the fixture goes with the last of them. Every helper that works on a scenario lives in
+/// this file, so it goes with it too.
 ///
 /// ```swift
 /// try await SystemScenario.with { scenario in
@@ -200,6 +202,131 @@ final class SystemScenario: Sendable {
             await peer.stop()
         }
     }
+}
+
+/// Rooms the system tests build at the server directly.
+extension SystemScenario {
+
+    /// A room `creator` creates at the server with `invitee` invited.
+    func createRoom(named name: String, by creator: TestAccount, inviting invitee: TestAccount) async throws -> RoomId {
+        let created = try await instance.request(
+            RawAdminRequest(method: .post, path: "/_matrix/client/v3/createRoom", body: ["name": .string(name), "invite": [.string(invitee.userID.rawValue)]]),
+            as: creator
+        ).requiring(status: 200..<300, path: "createRoom")
+        return try created.document().root.decode(RoomId.self, at: "room_id")
+    }
+}
+
+extension SystemScenario {
+    /// Adds `count` state events of `type` (with state keys `0`, `1`, ...) of `size` bytes each to `room` as
+    /// `creator`; `m.space.child` is among the skeleton's state types, the default type is not. Returns the events in
+    /// the order sent, so a test can wait for the last one to be placed rather than for any event of the room.
+    @discardableResult
+    func fillState(of room: RoomId, by creator: TestAccount, count: Int, size: Int, type: String = "org.fabric.test.heavy") async throws
+        -> [EventId]
+    {
+        let blob = String(repeating: "x", count: size)
+        var events: [EventId] = []
+        for index in 0..<count {
+            let response = try await instance.request(
+                RawAdminRequest(
+                    method: .put, path: "/_matrix/client/v3/rooms/\(room.rawValue)/state/\(type)/\(index)",
+                    body: ["via": ["fabric.test"], "blob": .string(blob)]),
+                as: creator
+            ).requiring(status: 200..<300, path: "state")
+            events.append(try response.document().root.decode(EventId.self, at: "event_id"))
+        }
+        return events
+    }
+}
+
+extension SystemScenario {
+    /// The bodies of the `m.room.message` events `account`'s user sent to `room`, oldest first, as the server shows them
+    /// to `viewer`.
+    func sentBodies(in room: RoomId, by account: SystemAccount, viewer: TestAccount) async throws -> [String] {
+        try await serverMessages(in: room, as: viewer).compactMap { event in
+            guard (try? event.decode(String.self, at: "sender")) == account.user.userID.rawValue,
+                (try? event.decode(String.self, at: "type")) == "m.room.message"
+            else {
+                return nil
+            }
+            return try? event.member("content").decode(String.self, at: "body")
+        }
+    }
+}
+
+extension SystemScenario {
+    /// The index of the proxy's next logged request: a mark for later reads (`FaultProxy.logMark()`).
+    func logMark() async throws -> Int {
+        try await proxy.logMark()
+    }
+}
+
+/// The rooms and traffic of BB-A22 that the opt-in agent-bundle suites still build on a `SystemScenario`.
+enum CatchUpRooms {
+    /// `count` rooms `creator` creates with `user` invited and joined, one at a time (tuwunel refuses some room
+    /// creations of one user made in parallel).
+    static func create(_ count: Int, scenario: SystemScenario, creator: TestAccount, user: TestAccount) async throws -> [RoomId] {
+        try await parallel(count, width: 1) { index in
+            let room = try await scenario.createRoom(named: "catch-up \(index)", by: creator, inviting: user)
+            try await scenario.join(room, user: user)
+            return room
+        }
+    }
+
+    /// `creator` sends `count` messages `room <i> message <k>` to each of `rooms`, eight rooms at a time.
+    static func send(_ count: Int, to rooms: [RoomId], scenario: SystemScenario, creator: TestAccount) async throws {
+        _ = try await parallel(rooms.count, width: 8) { index in
+            for message in 0..<count {
+                _ = try await scenario.instance.request(
+                    RawAdminRequest(
+                        method: .put, path: "/_matrix/client/v3/rooms/\(rooms[index].rawValue)/send/m.room.message/catchup-\(index)-\(message)",
+                        body: ["msgtype": "m.text", "body": .string("room \(index) message \(message)")]),
+                    as: creator
+                ).requiring(status: 200..<300, path: "send")
+            }
+            return rooms[index]
+        }
+    }
+
+    /// Runs `body` for `0..<count` with `width` at a time; returns the results in index order.
+    private static func parallel<Value: Sendable>(_ count: Int, width: Int, _ body: @escaping @Sendable (Int) async throws -> Value) async throws -> [Value] {
+        var results: [Int: Value] = [:]
+        try await withThrowingTaskGroup(of: Indexed<Value>.self) { group in
+            var next = 0
+            while next < min(width, count) {
+                let index = next
+                group.addTask { Indexed(index: index, value: try await body(index)) }
+                next += 1
+            }
+            while let finished = try await group.next() {
+                results[finished.index] = finished.value
+                if next < count {
+                    let launched = next
+                    group.addTask { Indexed(index: launched, value: try await body(launched)) }
+                    next += 1
+                }
+            }
+        }
+        return (0..<count).compactMap { results[$0] }
+    }
+
+    /// The timelines of `rooms`.
+    static func timelines(of rooms: [RoomId], account: SystemAccount, through host: SystemHost) async throws -> [[TimelineEntry]] {
+        var timelines: [[TimelineEntry]] = []
+        for room in rooms {
+            timelines.append(try await host.timeline(of: room, account: account.key))
+        }
+        return timelines
+    }
+}
+
+/// A result of the parallel builder with the index it belongs to.
+private struct Indexed<Value: Sendable>: Sendable {
+    /// The index.
+    let index: Int
+    /// The result.
+    let value: Value
 }
 
 /// Another Mac's data root and notification center.

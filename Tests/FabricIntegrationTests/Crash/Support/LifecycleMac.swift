@@ -107,6 +107,24 @@ final class LifecycleMac: Sendable {
         ledger = RegistryLedger(paths: paths, copies: try TestScratch.newFolder(named: "ledger"))
     }
 
+    /// Another person's Mac on `other`'s homeserver and clock (a second user of the same server, `ServerModel`'s accounts
+    /// and rooms shared): a data root, a Keychain, a namespace and a registry ledger of its own, its processes' sessions
+    /// per salvage transaction `other`'s. Its processes are launched by an incarnation of `other`
+    /// (`LifecycleIncarnation.launch(_:on:)`), so the Macs' processes run in one crash scope and one tracked activity.
+    /// The server's routes are `other`'s: this Mac adds none, so its `holdNextRegistration()` parks nothing.
+    init(sharingServerOf other: LifecycleMac) throws {
+        salvageChunk = other.salvageChunk
+        let root = try TestScratch.newFolder(named: "mac")
+        world = try CrashWorld(root: root)
+        paths = FabricPaths(root: world.root)
+        time = other.time
+        server = other.server
+        model = other.model
+        keychain = MemoryKeychain()
+        namespace = KeychainNamespace.testRun("cr-life-\(UUID().uuidString.prefix(8))")
+        ledger = RegistryLedger(paths: paths, copies: try TestScratch.newFolder(named: "ledger"))
+    }
+
     /// Runs one incarnation of the Mac arming `rules`: `body` gets a launcher of the incarnation's processes. Throws
     /// when a registry connection of the incarnation is still open after its end, which closes them all. The count is
     /// read while every environment the incarnation built is still held, so it shows what the end closed, never what
@@ -180,6 +198,13 @@ final class LifecycleMac: Sendable {
         SignedInSession(
             homeserver: try HomeserverURL(validating: homeserver), userId: account.userId, deviceId: account.deviceId, api: .legacy,
             tokens: IssuedTokens(access: account.accessToken, refresh: .notIssued, lifetime: .unstated, issuedAt: .unknown(.notReportedByServer)))
+    }
+
+    /// Makes `GET /versions` advertise `versions` from now on, on every Mac sharing this server.
+    func advertise(_ versions: [String]) {
+        let pattern = RequestPattern(.get, "/_matrix/client/versions")
+        server.stopAnswering(pattern)
+        server.answerAlways(pattern, with: .response(.ok(["versions": .array(versions.map { .string($0) })])))
     }
 
     /// Answers every later `GET /devices` with the devices the model lists for `user` now, as a server lists them.
@@ -282,8 +307,15 @@ struct LifecycleIncarnation: Sendable {
     /// and then the close of its registry connections are the incarnation's end actions (the close is added first, so it
     /// runs after the quit), so a killed process's runtime ends with the incarnation and gives its descriptors back.
     func launch(_ role: RuntimeRole) async throws -> LifecycleProcess {
+        try await launch(role, on: mac)
+    }
+
+    /// `launch(_:)` of a process of `role` on `other`, a Mac sharing this Mac's server and clock
+    /// (`LifecycleMac.init(sharingServerOf:)`): its environment is `other`'s, its quit and its connections' close are this
+    /// incarnation's end actions, so another person's app runs beside this Mac's processes for the incarnation's life.
+    func launch(_ role: RuntimeRole, on other: LifecycleMac) async throws -> LifecycleProcess {
         let recoveries = ResolutionLog()
-        let parts = try await mac.environment(role: role, signals: LoopbackSignals(platform: CountingSignals()), recoveries: recoveries)
+        let parts = try await other.environment(role: role, signals: LoopbackSignals(platform: CountingSignals()), recoveries: recoveries)
         closeAtTheEnd(parts)
         let runtime = try ProcessRuntime(environment: parts.environment, agentStatus: .none, logouts: parts.logouts)
         let log = OwningWatch(runtime.coordinator, activity: mac.time.activity)
