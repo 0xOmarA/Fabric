@@ -119,7 +119,7 @@ struct ElsewhereRound: Sendable {
             let outcome = await app.upgrade.attempt(guest.key, password: LifecycleMac.password, responder: ModelTokenAnswer())
             try await app.settle()
             let rows = try await app.registry.accounts()
-            await app.quit()
+            try await app.quit()
             let others = rows.filter { $0.key != guest.key }
             return ElsewhereRound(
                 outcome: RemovalWords.describe(outcome),
@@ -167,7 +167,7 @@ struct ElsewhereRound: Sendable {
             let salvage = try await Self.salvage(in: created, app: app)
             let carried = try await InterruptedUpgrade.carried(into: created, in: app)
             let receipts = InterruptedUpgrade.receipts(in: mac.server.exchanges)
-            await app.quit()
+            try await app.quit()
             return ElsewhereRound(
                 outcome: RemovalWords.describe(outcome), guestRow: "", otherRows: [], otherUserDiffers: false, rowsOfTheGuestsUser: 0,
                 decryptedByGuest: decryptedByGuest, replacing: rows.first { $0.key == created }, guestStage: rows.first { $0.key == guest.key }?.stage,

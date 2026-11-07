@@ -9,10 +9,11 @@ import FabricTestTime
 import Testing
 
 /// What the crash matrices' Mac does when it settles (docs/TESTING.md 2 "Processes", CR-W13-168): a process counts as
-/// settled while its requests are on the wire, so `LifecycleProcess.settle()` rests only with every exchange each process
-/// of the incarnation has on the wire held by the Mac's server, and fails there, naming both counts, when a request is
-/// between a process's coordinator and the server, whichever process settles; and a window call the Mac drives runs as a tracked task of the Mac's clock, so
-/// no settle reads the Mac at rest while the call is under way.
+/// settled while its requests are on the wire, so `LifecycleProcess.settle()` and each round of `LifecycleProcess.quit()`
+/// rest only with every exchange each process of the incarnation has on the wire held by the Mac's server, and fail
+/// there, naming both counts, when a request is between a process's coordinator and the server, whichever process
+/// settles or quits; and a window call the Mac drives runs as a tracked task of the Mac's clock, so no settle reads the
+/// Mac at rest while the call is under way.
 @Suite(.scratchDirectory)
 struct LifecycleMacRestTests {
     /// A signed-in app that settled has its long poll on the wire, and the server holds exactly the requests the app's
@@ -107,6 +108,45 @@ struct LifecycleMacRestTests {
         #expect(settle.own.isMatched)
         #expect(settle.released == 1)
         #expect(settle.after == .rested)
+        #expect(mac.ledger.violations == [])
+    }
+
+    /// Each round of a process's quit is a rest of the Mac, so it holds the rest rule as a settle does. An app quit while
+    /// a gate no activity tracks holds its `/sync` between its coordinator and the server: its quit cancels the request,
+    /// which never reached the server, so the exchange stays on the wire with nothing of it at the server, and the quit
+    /// throws at its round with exactly one exchange on the wire more than the server holds, instead of moving the clock
+    /// or returning. Once the gate lets the cancelled request go on, the server withdraws it, and the quit, asked again,
+    /// ends with nothing on the wire. The settle before the quit runs the clock until the gate holds the next `/sync`
+    /// and is refused at that rest, as the test above checks.
+    @Test func quitWithARequestHeldBetweenTheAppsCoordinatorAndTheServerFailsItsRest() async throws {
+        // Arrange
+        let mac = try LifecycleMac(upgrade: .asTuwunel)
+        let session = try LifecycleMac.memberSession(of: try mac.model.registerUser("alice"))
+        let gate = HandOffGate()
+
+        // Act
+        let run = try await mac.incarnation { life -> GatedQuit in
+            let account = try await Self.create(session, in: life)
+            let app = try await life.launch(.app, through: { gate.transport(over: $0) })
+            try await app.settle(owning: account)
+            gate.close(holding: Self.syncPath)
+            _ = await Self.refusal { try await app.settle { gate.heldCount > 0 } }
+            let held = gate.heldCount
+            let refused = await Self.refusal { try await app.quit() }
+            let atTheRefusal = app.exchanges
+            let released = gate.open()
+            let after = await Self.refusal { try await app.quit() }
+            return GatedQuit(held: held, refused: refused, atTheRefusal: atTheRefusal, released: released, after: after, ended: app.exchanges)
+        }
+        let quit = try run.outcome.get()
+
+        // Assert
+        #expect(quit.held == 1)
+        #expect(quit.refused == .unmatched(quit.atTheRefusal))
+        #expect(quit.atTheRefusal.onTheWire == quit.atTheRefusal.heldByServer + 1)
+        #expect(quit.released == 1)
+        #expect(quit.after == .rested)
+        #expect(quit.ended == LifecycleExchanges(role: .app, onTheWire: 0, heldByServer: 0))
         #expect(mac.ledger.violations == [])
     }
 
@@ -206,6 +246,22 @@ private struct NeighbourSettle: Sendable {
     let released: Int
     /// How Alice's settle after it opened ended.
     let after: SettleEnd
+}
+
+/// What a quit across a gated `/sync` saw.
+private struct GatedQuit: Sendable {
+    /// The requests the gate held before the quit.
+    let held: Int
+    /// How the quit with the request at the gate ended.
+    let refused: SettleEnd
+    /// The app's exchanges then.
+    let atTheRefusal: LifecycleExchanges
+    /// How many the gate handed on when it opened.
+    let released: Int
+    /// How the quit asked again after it opened ended.
+    let after: SettleEnd
+    /// The app's exchanges once its quit ended.
+    let ended: LifecycleExchanges
 }
 
 /// What a driven window call saw of itself while it ran.

@@ -386,7 +386,7 @@ struct LifecycleIncarnation: Sendable {
         let launched = LifecycleProcess(
             environment: parts.environment, runtime: runtime, running: running, finished: finished, recoveries: recoveries, log: log,
             time: mac.time, server: mac.server, wire: parts.wire, incarnation: built)
-        process.onEnd { await launched.quit() }
+        process.onEnd { await launched.quitAtTheEnd() }
         return launched
     }
 
@@ -428,8 +428,8 @@ final class LifecycleProcess: Sendable {
     private let wire: LifecycleWire
     /// Every process its incarnation built, itself included, whose wires every settle's rest rule compares.
     private let incarnation: BuiltParts
-    /// Whether it quit.
-    private let ended = Mutex(false)
+    /// How far its quit got.
+    private let quitting = Mutex(QuitStage.running)
 
     /// A process of its parts, sending through `wire`, one of the processes `incarnation` built.
     init(
@@ -637,42 +637,81 @@ final class LifecycleProcess: Sendable {
         return owner
     }
 
-    /// Quits the runtime and drives the clock until its run ended, once: each round waits for quiescence with only outside
-    /// waits left, then reads the mark the run's own task sets as its last step, and otherwise advances to the next
-    /// deadline (a refresh settled within its bound, a request's cancellation). A run that has not ended once nothing
-    /// sleeps or the bound is reached is stuck: the test records an issue with the clock's report and the run is not
-    /// awaited, so the test fails instead of hanging. Either way the ownership watch stops, so its reading task ends with
-    /// the process instead of staying parked on a coordinator stream that is never finished.
-    func quit() async {
-        let first = ended.withLock { ended in
-            defer { ended = true }
-            return !ended
+    /// Quits the runtime and drives the clock until its run ended: each round waits for quiescence with only outside
+    /// waits left, holds the rest rule there, then reads the mark the run's own task sets as its last step, and otherwise
+    /// advances to the next deadline (a refresh settled within its bound, a request's cancellation). A run that has not
+    /// ended once nothing sleeps or the bound is reached is stuck: the test records an issue with the clock's report and
+    /// the run is not awaited, so the test fails instead of hanging. Either way the ownership watch stops, so its reading
+    /// task ends with the process instead of staying parked on a coordinator stream that is never finished.
+    ///
+    /// Each round is a rest of the Mac, so it needs the rest rule for every process of the incarnation, as `settle()`
+    /// does (`BuiltParts.exchanges`, CR-W13-168): on a difference the quit throws `LifecycleFailure.exchangesUnmatched`
+    /// before it moves the clock, the runtime's quit already asked. The runtime is asked to quit once; a later call (the
+    /// incarnation's end, or the test once it let the request go) goes on with the rounds, and once the run ended a call
+    /// returns at once.
+    func quit() async throws {
+        let stage = quitting.withLock { stage -> QuitStage in
+            defer {
+                if case .running = stage {
+                    stage = .quitting
+                }
+            }
+            return stage
         }
-        guard first else {
+        switch stage {
+        case .ended:
             return
+        case .running:
+            let runtime = runtime
+            await PendingWaits.shared.awaiting("the \(environment.role) runtime to accept its quit") {
+                await runtime.quit(.terminating)
+            }
+        case .quitting:
+            break
         }
         defer { log.stop() }
-        let runtime = runtime
-        await PendingWaits.shared.awaiting("the \(environment.role) runtime to accept its quit") {
-            await runtime.quit(.terminating)
-        }
         var advanced = Duration.zero
         while true {
             await quiet("the quit of \(environment.role)")
+            let readings = incarnation.exchanges
+            if let unmatched = readings.first(where: { !$0.isMatched }) {
+                throw LifecycleFailure.exchangesUnmatched(unmatched, report: "every process: \(readings): \(time.report)")
+            }
             if finished.isMarked {
                 break
             }
             guard let moved = await advance(after: advanced) else {
+                quitting.withLock { $0 = .ended }
                 Issue.record("the \(environment.role) process did not end its run after its quit and \(advanced): \(time.report)")
                 return
             }
             advanced = moved
         }
+        quitting.withLock { $0 = .ended }
         let running = running
         await PendingWaits.shared.awaiting("the \(environment.role) run's task to return after it marked its end") {
             await running.value
         }
     }
+
+    /// The quit an incarnation's end runs: `quit()`, its failure recorded as an issue, since an end action cannot throw.
+    func quitAtTheEnd() async {
+        do {
+            try await quit()
+        } catch {
+            Issue.record("the \(environment.role) process's quit at the incarnation's end failed: \(error)")
+        }
+    }
+}
+
+/// How far a `LifecycleProcess`'s quit got.
+private enum QuitStage: Sendable {
+    /// Not asked.
+    case running
+    /// The runtime was asked to quit and its run has not been seen to end.
+    case quitting
+    /// Its run ended, or its quit was found stuck: nothing more to do.
+    case ended
 }
 
 /// The server's hold of a registration: a route asked before the model's, parking the first `POST /register` while

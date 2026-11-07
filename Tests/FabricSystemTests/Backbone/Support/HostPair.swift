@@ -2,6 +2,7 @@ import FabricAPI
 import FabricCore
 @testable import FabricHostKit
 import FabricJSON
+import FabricNet
 import FabricTestDoubles
 import FabricTestHarness
 import FabricTestServer
@@ -50,10 +51,15 @@ struct HostPair: Sendable {
     /// Runs `body` on a fresh rig named `name` on which the agent owns Alice's account, she joined both rooms Bob made
     /// (the direct chat rotating its sessions every `rotationPeriodMessages`), and one message of Bob's into each was
     /// delivered and presented: Alice's device then holds an inbound Olm session from Bob's device, which every later
-    /// room key of his and every key share of hers uses (EI S10).
-    static func with<Result: Sendable>(named name: String, _ body: (HostPair) async throws -> Result) async throws -> Result {
+    /// room key of his and every key share of hers uses (EI S10). The agent's coordinator sends through what
+    /// `agentTransport` makes of its wire to the rig: the wire itself unless a test of the rest rule puts a gate between
+    /// them (`HandOffGate`, `HostPairRestTests`).
+    static func with<Result: Sendable>(
+        named name: String, agentTransport: @escaping @Sendable (RigMemberWire) -> any HTTPTransport = { $0 },
+        _ body: (HostPair) async throws -> Result
+    ) async throws -> Result {
         try await HostRig.with(named: name) { rig in
-            let agent = try await rig.launch(.agent)
+            let agent = try await rig.launch(.agent, [], through: agentTransport)
             let alice = try await rig.signIn("alice", through: agent)
             let first = try await agent.waitForOwning(alice.key)
             try await rig.time.settle()
@@ -233,20 +239,20 @@ struct HostPair: Sendable {
     /// Returns once `host`, parked at a cut, has settled around it: no other task of it is busy and every wait it is
     /// parked at is the cut or one only something outside it ends. An app launched before that could find the agent
     /// probing `app.lock` with `LOCK_SH` (after a commit, in a health pass) and, trying the lock once on its manual
-    /// clock, be refused, where a process on the system clock retries for half a second (`RoleLock.acquireApp`).
-    private func settleAroundTheCut(_ host: RigHost) async throws {
-        let activity = host.time.activity
-        let end = await PendingWaits.shared.awaiting("\(host.name) to settle around the cut") {
-            await activity.quiescent(waitingOnlyOn: HostQuiescence.outsideWaits.union([Self.cutWait]))
-        }
-        guard case .reached = end else {
-            throw HarnessFailure.cancelled(what: "\(host.name) to settle around the cut")
-        }
+    /// clock, be refused, where a process on the system clock retries for half a second (`RoleLock.acquireApp`). It is
+    /// a rest of the member, so it holds the member's rest rule (`RigHost.settle(waitingOnlyOn:what:)`, CR-W13-168): a
+    /// request of the member's that has not reached the server throws `RigFailure.exchangesUnmatched`. Internal, not
+    /// private, so the rule's own test (`HostPairRestTests`) reaches it.
+    func settleAroundTheCut(_ host: RigHost) async throws {
+        try await host.settle(waitingOnlyOn: HostQuiescence.outsideWaits.union([Self.cutWait]), what: "\(host.name) to settle around the cut")
     }
 
     /// Runs `host`'s presentation pass on its own clock: once `host` applied what it was given, its clocks alone move by
     /// `presentationDelay`, waking its reconciler's coalescing delay; no settle of the whole rig runs (`cut`). A pass
-    /// parked at a cut is listed there, so the clocks move on to the end of the delay.
+    /// parked at a cut is listed there, so the clocks move on to the end of the delay. The member's settle before the
+    /// clocks move holds its rest rule (`RigHost.settle()`), so the delay never carries the member's clock past a request
+    /// of it that has not reached the server; the wakes inside the delay rest as `ManualTimeSource.advance` rests (every
+    /// tracked task parked), outside the rule.
     func present(on host: RigHost) async throws {
         try await host.settle()
         await host.time.advance(by: Self.presentationDelay)

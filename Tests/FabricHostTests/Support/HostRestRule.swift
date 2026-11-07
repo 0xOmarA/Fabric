@@ -109,7 +109,8 @@ enum RestBreachReporting: Sendable {
 
 /// One breach of the rest rule: the rest at which it was found and both counts then.
 struct RestBreach: Sendable, Equatable {
-    /// The rest: `the settle line`, `the advanceClock line`, `the runtime's quit`.
+    /// The rest: `the settle line`, `the advanceClock line`, `the runtime's quit` (`RunningHost.quit()`), `the settle
+    /// after the quit` (`ComposedHost.settleAfterQuit`), `the member's quit` (`StartedMember.settleAfterQuit`).
     let moment: String
     /// Both counts at that rest.
     let exchanges: HostExchanges

@@ -318,13 +318,49 @@ final class RigHost: HostEndpoint {
     /// a member is not settled while one runs; once it is, it does nothing more without a stimulus, which is what
     /// `pause()` needs. Throws `HarnessFailure.cancelled` when the calling task is cancelled before it settles. The wait
     /// is a pending wait of the test ("<member> to settle"), so a local wait that never ends is named in a hang report.
+    ///
+    /// A request on the wire is one of those outside waits, so the settle also holds the member's own rest rule
+    /// (CR-W13-168): once the member and the server's activity are quiet, and the member stayed quiet while both counts
+    /// were read, the member must not have more exchanges on the wire than the server holds of its wire, else it throws
+    /// `RigFailure.exchangesUnmatched` naming the member: a request FabricNet started that has not reached the server,
+    /// which a test moving the member's clock next (`HostPair.present(on:)`) could carry past its deadline.
     func settle() async throws {
+        try await settle(waitingOnlyOn: HostQuiescence.outsideWaits, what: "\(name) to settle")
+    }
+
+    /// `settle()` with `sources` the external waits a settled member may be parked at (`HostQuiescence.outsideWaits`,
+    /// with a crash pause's listing when a test cut the member there, `HostPair`), `what` naming the pending wait and a
+    /// cancellation.
+    ///
+    /// The member's own rest rule is one-sided, unlike the whole rig's (`RigTime`): other members and the server's clock
+    /// may run beside a member's settle, and an answer handed back on their task leaves FabricNet's count before the
+    /// wire's (`MemoryTransport.heldByServers` lets go only once FabricNet heard it), so the server may hold one more of
+    /// the member's requests than it has on the wire for a moment, never one fewer. A member's requests start on its own
+    /// tracked tasks, and an answer to a caller still waiting counts that caller busy before FabricNet lets the exchange
+    /// go, so a reading taken while the member's activity did not move (its reading equal before and after, settled)
+    /// sees no request of it in transit: more on the wire than at the server then is a request no tracked task carries.
+    func settle(waitingOnlyOn sources: Set<String>, what: String) async throws {
         let activity = time.activity
-        let end = await PendingWaits.shared.awaiting("\(name) to settle") {
-            await activity.quiescent(waitingOnlyOn: HostQuiescence.outsideWaits)
-        }
-        guard case .reached = end else {
-            throw HarnessFailure.cancelled(what: "\(name) to settle")
+        let server = timeline.server.time.activity
+        let settled = ActivityCondition.quiescentWaitingOnlyOn(sources)
+        try await PendingWaits.shared.awaiting(what) { () async throws in
+            while true {
+                guard case .reached = await activity.quiescent(waitingOnlyOn: sources) else {
+                    throw HarnessFailure.cancelled(what: what)
+                }
+                await server.quiescent()
+                let before = RigSettleReading(activity.reading(settled))
+                let exchanges = self.exchanges
+                let after = RigSettleReading(activity.reading(settled))
+                guard before == after, after.state == .settled else {
+                    // The member ran while the counts were read: settle it again.
+                    continue
+                }
+                guard exchanges.onTheWire <= exchanges.heldByServer else {
+                    throw RigFailure.exchangesUnmatched([exchanges])
+                }
+                return
+            }
         }
     }
 
@@ -433,6 +469,8 @@ enum RigFailure: Error, Equatable {
     /// the wire than the server holds of its requests. Both sides of the rig's wire run on the thread that acts, so
     /// nothing is in transit at rest: a request FabricNet started that never reached the server (a hand-off on a context
     /// the member's activity does not track), or an answer the server gave that never reached FabricNet (CR-W13-168).
+    /// A member's own settle (`RigHost.settle()`, `HostPair`'s settles of one member) throws it with that member alone,
+    /// and only when the member has more on the wire than the server holds.
     case exchangesUnmatched([RigExchanges])
     /// The member ended (or was abandoned) while a test waited for something of it.
     case memberEnded(member: String, end: MemberEnd, waitingFor: String)

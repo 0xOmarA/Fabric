@@ -155,6 +155,45 @@ struct RigTimeTests {
         }
     }
 
+    /// A member's own settle holds the member's rest rule (CR-W13-168): once the test answered the member's parked long
+    /// poll, its next `/sync` is held by a gate no activity tracks, between its coordinator and the server; the member
+    /// looks settled, since a request on the wire is an outside wait, and its settle throws, naming it with exactly one
+    /// exchange on the wire more than the server holds of it. Once the gate sends the request on, the member settles, and
+    /// so does the rig.
+    @Test func aMembersOwnSettleFailsWhileItsRequestIsHeldBetweenItsCoordinatorAndTheServer() async throws {
+        let gate = HandOffGate()
+        try await HostRig.with(named: "rig-member-hand-off") { rig in
+            // Arrange
+            let agent = try await rig.launch(.agent, [], through: { gate.transport(over: $0) })
+            let account = try await rig.signIn("bob", through: agent)
+            _ = try await agent.waitForOwning(account.key)
+            try await rig.time.settle()
+            gate.close(holding: "/_matrix/client/v3/sync")
+            try await RigStimulus.testAnswer.give(in: rig, to: agent)
+
+            // Act
+            var refusal: RigFailure?
+            do {
+                try await agent.settle()
+            } catch let failure as RigFailure {
+                refusal = failure
+            }
+            let atTheRefusal = agent.exchanges
+            let held = gate.heldCount
+            let released = gate.open()
+            try await agent.settle()
+            try await rig.time.settle()
+
+            // Assert
+            #expect(refusal == .exchangesUnmatched([atTheRefusal]))
+            #expect(atTheRefusal.onTheWire == atTheRefusal.heldByServer + 1)
+            #expect(held == 1)
+            #expect(released == 1)
+            #expect(agent.exchanges.match == .matched)
+            #expect(rig.time.violations.isEmpty)
+        }
+    }
+
     /// A request that reaches a member's wire after a settle from work no stimulus started (the test's own call, which
     /// it does not declare) is found by the self-check at that instant: the next settle fails with it, and so does the
     /// rig's teardown.

@@ -171,6 +171,33 @@ struct MemoryTransportTests {
         #expect(server.parked.isEmpty)
     }
 
+    /// The wire lets a request go only once FabricNet's observer heard its reply (CR-W13-168), so FabricNet's count of
+    /// an exchange on the wire never falls after the wire's: while the observer hears a parked request's answer, and
+    /// while it hears a withdrawal, the wire still counts that request as held, and once the observer returned it does
+    /// not. A member's own rest in a rig, which other tasks may answer into, relies on that order.
+    @Test func heldByServersLetsARequestGoOnlyOnceTheObserverHeardItsReply() async throws {
+        // Arrange
+        let server = MemoryHomeserver(time: ManualTimeSource())
+        let transport = MemoryTransport(servers: ["example.org": server])
+        let held = RequestPattern(.get, "/_matrix/client/v3/held")
+        let answered = HeldCountObserver(reading: transport)
+        let withdrawn = HeldCountObserver(reading: transport)
+        _ = transport.start(try Self.request("https://example.org/_matrix/client/v3/held"), observer: answered)
+        let handle = transport.start(try Self.request("https://example.org/_matrix/client/v3/held"), observer: withdrawn)
+
+        // Act
+        server.answer(held, with: .ok([:]))
+        let afterTheAnswer = transport.heldByServers
+        handle.cancel()
+        let afterTheWithdrawal = transport.heldByServers
+
+        // Assert
+        #expect(answered.heldWhileFinishing == [2])
+        #expect(withdrawn.heldWhileFinishing == [1])
+        #expect(afterTheAnswer == 1)
+        #expect(afterTheWithdrawal == 0)
+    }
+
     // MARK: Support
 
     /// The versions requests.
@@ -253,5 +280,38 @@ private final class RecordingObserver: TransportObserver {
             line = "cancelled \(start)"
         }
         lines.withLock { $0.append(line) }
+    }
+}
+
+/// Reads its wire's held count at each completion it hears, as FabricNet's exchange would read the world at that moment.
+private final class HeldCountObserver: TransportObserver {
+    /// The wire whose count it reads.
+    private let transport: MemoryTransport
+    /// The counts read, one per completion.
+    private let readings = Mutex<[Int]>([])
+
+    /// An observer reading `transport`'s held count.
+    init(reading transport: MemoryTransport) {
+        self.transport = transport
+    }
+
+    /// The wire's held count at each completion, in order.
+    var heldWhileFinishing: [Int] {
+        readings.withLock { $0 }
+    }
+
+    /// The head arrived.
+    func transportReceivedHead() {}
+
+    /// Body bytes arrived.
+    func transportReceived(byteCount: Int) {}
+
+    /// Request bytes went out.
+    func transportSent(totalBytes: Int64) {}
+
+    /// The exchange ended: reads the count while the reply is being heard.
+    func transportFinished(_ completion: TransportCompletion) {
+        let held = transport.heldByServers
+        readings.withLock { $0.append(held) }
     }
 }

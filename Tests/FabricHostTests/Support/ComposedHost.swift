@@ -86,14 +86,14 @@ struct ComposedHost {
     }
 
     /// Settles the host's manual clocks once its runtime quit and its run ended, as a test's end does, and holds the
-    /// rest rule there: every exchange the quit left on the wire is a request the server still holds. Nothing on the
-    /// system clocks.
+    /// rest rule there ("the settle after the quit"): every exchange the quit left on the wire is a request the server
+    /// still holds. Nothing on the system clocks.
     func settleAfterQuit(sourceLocation: SourceLocation = #_sourceLocation) async {
         guard case .manual(let manual, _) = environment.time else {
             return
         }
         await manual.settle()
-        rule.enforce(at: "the runtime's quit", sourceLocation: sourceLocation)
+        rule.enforce(at: "the settle after the quit", sourceLocation: sourceLocation)
     }
 
     /// The production runtime and control lines over the environment, with the runtime running as a tracked task of the

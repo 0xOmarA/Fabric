@@ -190,8 +190,8 @@ struct MessagesAcrossUpgrade: Sendable {
                 bodies.append(try await guest.decryptedBody(of: event))
             }
             let shares = Self.keyShares(to: guest.user, from: bob, since: upgradeStart, on: mac)
-            await guestApp.quit()
-            await bobApp.quit()
+            try await guestApp.quit()
+            try await bobApp.quit()
             return MessagesAcrossUpgrade(
                 sharesBeforeUpgrade: sharesBefore, outcome: outcome, decryptedBeforeUpgrade: decryptedBefore, bodies: bodies, sharesAfterUpgrade: shares,
                 refused: mac.model.guestRequestsRefused, ledgerViolations: mac.ledger.violations)
@@ -272,9 +272,9 @@ struct HeldVerificationsAcrossUpgrade: Sendable {
             let bobKeys = try await UpgradeNeighbours.keys(of: bob.user, askedBy: bob.model.accessToken, on: mac)
             let carolKeys = try await UpgradeNeighbours.keys(of: carol.user, askedBy: carol.model.accessToken, on: mac)
             let signed = Self.signedUsers(in: guest.requests(on: mac.server, from: upgradeStart))
-            await guestApp.quit()
-            await bobApp.quit()
-            await carolApp.quit()
+            try await guestApp.quit()
+            try await bobApp.quit()
+            try await carolApp.quit()
             let userSigning = ownKeys.field("user_signing_keys")?.field(guest.user.rawValue)
             return HeldVerificationsAcrossUpgrade(
                 verified: [withBob.verified == [true, true], withCarol.verified == [true, true]], pinsAsGuest: pins, signingUploadsAsGuest: asGuest,
