@@ -51,7 +51,7 @@ struct FocusReceiptSystemTests {
     /// PN-S29: a message is posted while the window is not key; with its row visible for 120 s in that window, or with the
     /// session locked, the displays asleep, or the user idle for 200 s, no receipt or read-marker request is made; with
     /// the window key and the row scrolled into view by an attentive user, exactly one receipt is sent, for that row.
-    /// Each quiet state is held until the gate has judged it (its `gate` event for that publication of facts) and past
+    /// Each such state is held until the gate has judged it (its `gate` event for that publication of facts) and past
     /// the gate's own poll, so "no receipt" is the gate's decision for that state.
     @Test func receiptsOnlyAfterAttentiveDisplay() async throws {
         try await HostRig.with(named: "s29-gate") { rig in
@@ -63,14 +63,14 @@ struct FocusReceiptSystemTests {
             try await catchUp.settlePresented()
             let posted = try rig.center.eventAdds(containing: "gated-s29").count
             let requestsBefore = rig.server.exchanges.count
-            let quiet = RigGateWindow(app: app, room: room, row: event, account: catchUp.account.key)
-            var quietDecisions: [GateVariant: GateEvaluation] = [:]
+            let window = RigGateWindow(app: app, room: room, row: event, account: catchUp.account.key)
+            var silentDecisions: [GateVariant: GateEvaluation] = [:]
 
             // Act
             for variant in GateVariant.allCases {
-                quietDecisions[variant] = try await quiet.observeWithoutReceipt(variant, in: rig)
+                silentDecisions[variant] = try await window.observeWithoutReceipt(variant, in: rig)
             }
-            let quietRequests = RigRequests.markers(of: catchUp.account, in: Array(rig.server.exchanges.dropFirst(requestsBefore)))
+            let silentRequests = RigRequests.markers(of: catchUp.account, in: Array(rig.server.exchanges.dropFirst(requestsBefore)))
             try await app.showRoom(room, rows: [event], account: catchUp.account.key)
             try await rig.time.settle()
             try await rig.time.advance(by: ReceiptGateDriver.receiptInterval)
@@ -79,9 +79,9 @@ struct FocusReceiptSystemTests {
 
             // Assert
             #expect(posted == 1)
-            #expect(quietDecisions.count == GateVariant.allCases.count)
-            #expect(quietDecisions.values.allSatisfy { $0.receipts == 0 && $0.readMarkers == 0 })
-            #expect(quietRequests.isEmpty)
+            #expect(silentDecisions.count == GateVariant.allCases.count)
+            #expect(silentDecisions.values.allSatisfy { $0.receipts == 0 && $0.readMarkers == 0 })
+            #expect(silentRequests.isEmpty)
             #expect(receipts.count == 1)
             #expect(try receipts.first?.data.decode(String.self, at: "event") == event.rawValue)
             #expect(allRequests.filter { $0.contains("/receipt/") }.count == 1)

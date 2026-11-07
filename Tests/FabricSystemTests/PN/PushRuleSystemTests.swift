@@ -60,32 +60,32 @@ struct PushRuleSystemTests {
             // Arrange
             let catchUp = try await CatchUpRig.make(in: rig, role: .app)
             let room = try await catchUp.pairRooms(1)[0]
-            let quiet = ["quiet-1-s24", "quiet-2-s24", "quiet-3-s24"]
+            let hushed = ["hushed-1-s24", "hushed-2-s24", "hushed-3-s24"]
             rig.model.holdSyncs(of: catchUp.account.user)
             try await catchUp.bob.send(mention: "mention-s24", of: catchUp.account.user.userId, in: room)
             var plain: [EventId] = []
-            for text in quiet {
+            for text in hushed {
                 plain.append(try await catchUp.bob.send(text: text, in: room))
             }
 
             // Act
             rig.model.releaseSyncs(of: catchUp.account.user)
             try await catchUp.settlePresented()
-            let batch = try rig.center.eventAdds(byText: ["mention-s24"] + quiet)
-            try await catchUp.bob.send(editOf: plain[0], body: "quiet-1-s24 edited", in: room)
+            let batch = try rig.center.eventAdds(byText: ["mention-s24"] + hushed)
+            try await catchUp.bob.send(editOf: plain[0], body: "hushed-1-s24 edited", in: room)
             try await catchUp.settlePresented()
             try await catchUp.bob.send(text: "later-s24", in: room)
             try await catchUp.settlePresented()
             let later = try rig.center.eventAdds(byText: ["later-s24"])
-            let quietAdds = try rig.center.eventAdds(byText: quiet).allAdds
-            let editAdds = quietAdds.containing("edited")
+            let hushedAdds = try rig.center.eventAdds(byText: hushed).allAdds
+            let editAdds = hushedAdds.containing("edited")
 
             // Assert
             #expect(batch.count == 4)
             #expect(batch["mention-s24"]?.sounding.count == 1)
             #expect(batch.allAdds.sounding.count == 1)
-            #expect(quietAdds.sounding.isEmpty)
-            #expect(quietAdds.count == 4)
+            #expect(hushedAdds.sounding.isEmpty)
+            #expect(hushedAdds.count == 4)
             #expect(editAdds.interruptions == [.passive])
             #expect(later["later-s24"]?.sounding.count == 1)
         }
