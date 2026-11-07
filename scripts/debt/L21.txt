@@ -1,31 +1,6 @@
 # Migration debt of lint L21 (run markers, time limits and environment gates; docs/TESTING.md section 3), seeded by run-17 L-RULES-MEASURE
 # from the findings on develop. One `path:symbol  # OWNER: why` per line; the owning package converts or deletes
 # the code and deletes the entry. `scripts/lint.sh --gate` refuses an entry develop does not have.
-Tests/FabricIntegrationTests/Notify/Alerts/ReplyAlertIntegrationTests.swift:notificationReplyThatParksRaisesOneNotSentAlert  # I-QUIRKS: per-test time limit; the watchdog is the hang guard
-Tests/FabricIntegrationTests/Send/DirectInviteTests.swift:acceptingDirectInviteListsTheRoomUnderTheInviter  # I-SEND-DOCS: per-test time limit; the watchdog is the hang guard
-Tests/FabricIntegrationTests/Send/EncryptedSendTests.swift:ciphertextCommittedBeforeRelease  # I-SEND-DOCS: per-test time limit; the watchdog is the hang guard
-Tests/FabricIntegrationTests/Send/EncryptedSendTests.swift:encryptedSendTypedWhileKeychainLockedStaysEditable  # I-SEND-DOCS: per-test time limit; the watchdog is the hang guard
-Tests/FabricIntegrationTests/Send/EncryptedSendTests.swift:offlineEncryptedSendSurvives503AndKillWithIdenticalCiphertext  # I-SEND-DOCS: per-test time limit; the watchdog is the hang guard
-Tests/FabricIntegrationTests/Send/EncryptedSendTests.swift:transmitWaitsForCustodyMirror  # I-SEND-DOCS: per-test time limit; the watchdog is the hang guard
-Tests/FabricIntegrationTests/Send/MediaSendTests.swift:fileAboveUploadLimitFailsBeforeAnyTransfer  # I-SEND-DOCS: per-test time limit; the watchdog is the hang guard
-Tests/FabricIntegrationTests/Send/MediaSendTests.swift:imageSentWhileEncryptionTurnsOnMidPreparationIsEncrypted  # I-SEND-DOCS: per-test time limit; the watchdog is the hang guard
-Tests/FabricIntegrationTests/Send/MediaSendTests.swift:killDuringEncryptedVideoUploadSendsExactlyOnce  # I-SEND-DOCS: per-test time limit; the watchdog is the hang guard
-Tests/FabricIntegrationTests/Send/MediaSendTests.swift:stagedMediaIsNeverPlaintextOnDisk  # I-SEND-DOCS: per-test time limit; the watchdog is the hang guard
-Tests/FabricIntegrationTests/Send/MediaSendTests.swift:throttledUploadKilledHalfwayLandsOnceBeforeFollowingText  # I-SEND-DOCS: per-test time limit; the watchdog is the hang guard
-Tests/FabricIntegrationTests/Send/MembershipActionTests.swift:banThenUnbanBehavesAgainstTuwunel  # I-SEND-DOCS: per-test time limit; the watchdog is the hang guard
-Tests/FabricIntegrationTests/Send/MembershipActionTests.swift:knockOnAKnockRoomIsAppliedAndConfirmed  # I-SEND-DOCS: per-test time limit; the watchdog is the hang guard
-Tests/FabricIntegrationTests/Send/MembershipActionTests.swift:knockRefusedWithForbiddenFailsAndRecordsNothing  # I-SEND-DOCS: per-test time limit; the watchdog is the hang guard
-Tests/FabricIntegrationTests/Send/MembershipActionTests.swift:leavingBehavesAgainstTuwunel  # I-SEND-DOCS: per-test time limit; the watchdog is the hang guard
-Tests/FabricIntegrationTests/Send/MembershipRetryTests.swift:refusedOwnLeaveStaysJoined  # I-SEND-DOCS: per-test time limit; the watchdog is the hang guard
-Tests/FabricIntegrationTests/Send/MembershipRetryTests.swift:unbanOfMemberWhoIsNotBannedStillFails  # I-SEND-DOCS: per-test time limit; the watchdog is the hang guard
-Tests/FabricIntegrationTests/Send/PresenceRuntimeTests.swift:chosenPresenceSubmittedToTheRuntimeIsPutToTuwunel  # I-SEND-DOCS: per-test time limit; the watchdog is the hang guard
-Tests/FabricIntegrationTests/Send/PresenceTests.swift:chosenPresenceIsPublishedAndReadBackFromTuwunel  # I-SEND-DOCS: per-test time limit; the watchdog is the hang guard
-Tests/FabricIntegrationTests/Send/QueueEditingTests.swift:editAfterFrozenBytesBecomesReplacement  # I-SEND-DOCS: per-test time limit; the watchdog is the hang guard
-Tests/FabricIntegrationTests/Send/QueueEditingTests.swift:redactionOfSentMessageRedactsItOnTheServer  # I-SEND-DOCS: per-test time limit; the watchdog is the hang guard
-Tests/FabricIntegrationTests/Send/SendDurabilityTests.swift:firstOfFiveFailsThenSucceedsOrderPreserved  # I-SEND-DOCS: per-test time limit; the watchdog is the hang guard
-Tests/FabricIntegrationTests/Send/SendDurabilityTests.swift:offlineThreeSendsSurviveNavigationAndKill  # I-SEND-DOCS: per-test time limit; the watchdog is the hang guard
-Tests/FabricIntegrationTests/Send/SendDurabilityTests.swift:sendResumesWithSameTransactionId  # I-SEND-DOCS: per-test time limit; the watchdog is the hang guard
-Tests/FabricIntegrationTests/Send/TypingTests.swift:typingBehavesAgainstTuwunel  # I-SEND-DOCS: per-test time limit; the watchdog is the hang guard
 Tests/FabricIntegrationTests/ViewModels/PacedFramesTests.swift:PacedFramesTests  # I-QUIRKS: per-test time limit; the watchdog is the hang guard
 Tests/FabricSystemTests/PN/AlertSystemTests.swift:agentOnlyKeyVerificationAndReplyVisibleInAppWithoutRestart  # S-IDLE-RESIDUE: per-test time limit; the watchdog is the hang guard
 Tests/FabricSystemTests/PN/AlertSystemTests.swift:blockedNotificationReplyRaisesNotSentAlert  # S-IDLE-RESIDUE: per-test time limit; the watchdog is the hang guard
