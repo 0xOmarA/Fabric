@@ -10,7 +10,7 @@ internal import Foundation
 internal import os
 
 /// Everything agent access needs from its process (agent access 2.6). The agent role and the test host build one;
-/// nothing else constructs the server's parts (lint AA-L5), so the system suites test the composition that ships.
+/// nothing else constructs the server's parts (lint L35, AA-L5), so the system suites test the composition that ships.
 package struct AgentAccessParts: Sendable {
     /// The catalog's entries: production's (`AccessCatalog.productionEntries`), or production's plus the fixtures' in
     /// the test host. `compose` builds and checks the catalog (5.8).
