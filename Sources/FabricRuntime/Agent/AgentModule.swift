@@ -5,7 +5,8 @@ package import FabricStore
 /// health notices it showed, the activation requests of its relay, and agent access's operation index
 /// (`access_operation`, agent access 4.3, 6.3), Fabric-side steps (`access_step`, 4.3, 4.7), requests, daily quotas,
 /// activity log and applied control requests (`access_request`, `access_quota`, `access_activity`,
-/// `access_control_applied`, 4.3, 11, 12.1).
+/// `access_control_applied`, 4.3, 11, 12.1), and the catalog summary the running agent publishes (`access_catalog`,
+/// `access_catalog_tool`, 4.3).
 ///
 /// The file is crash-safe with `CorruptionPolicy.recreate` (backbone 2.4): nothing in it is primary data, so a
 /// damaged file is renamed aside and rewritten from the agent's live state, and a power cut that moves it
@@ -15,12 +16,12 @@ package import FabricStore
 package enum AgentModule: SchemaModule {
     /// `agent`.
     package static let id = SchemaModuleID.agentStatus
-    /// Version 4: version 3 with agent access's requests, quotas, activity and applied controls (CR-W12-51).
-    package static let currentVersion = SchemaVersion.fourth
-    /// Every build reads version 4: an older build never queries the new tables.
+    /// Version 5: version 4 with the catalog summary (CR-W12-109).
+    package static let currentVersion = SchemaVersion.fifth
+    /// Every build reads version 5: an older build never queries the new tables.
     package static let minReaderBuild = BuildFloor.anyBuild
-    /// Every build writes version 4: an older build writes no operation, step, request, quota or activity row (agent
-    /// access does not run in it).
+    /// Every build writes version 5: an older build writes no operation, step, request, quota, activity or catalog row
+    /// (agent access does not run in it).
     package static let minWriterBuild = BuildFloor.anyBuild
     /// The tables of PN 1.10.2 and 1.8.7, and agent access's operation index and steps.
     package static let creation: [StaticString] = [
@@ -72,13 +73,14 @@ package enum AgentModule: SchemaModule {
           url  TEXT    NOT NULL                 -- ActivationURL (store nids only); deleted 30 s after insertion
         ) STRICT
         """,
-    ] + versionTwo + versionThree + versionFour
+    ] + versionTwo + versionThree + versionFour + versionFive
     /// Version 1 to 2: the operation index; 2 to 3: the steps; 3 to 4: requests, quotas, activity and applied
-    /// controls; each created empty (schema only).
+    /// controls; 4 to 5: the catalog summary; each created empty (schema only).
     package static let steps: [MigrationStep] = [
         MigrationStep(from: .first, statements: versionTwo, followUp: .schemaOnly),
         MigrationStep(from: .second, statements: versionThree, followUp: .schemaOnly),
         MigrationStep(from: .third, statements: versionFour, followUp: .schemaOnly),
+        MigrationStep(from: .fourth, statements: versionFive, followUp: .schemaOnly),
     ]
 
     /// What version 2 adds: `access_operation` (agent access 4.3, 6.3), an index that names the tool and account of each
@@ -193,6 +195,36 @@ package enum AgentModule: SchemaModule {
         """
         CREATE TABLE access_control_applied (
           request_id  BLOB    PRIMARY KEY       -- access_control.request_id, recorded in the transaction that applies it
+        ) STRICT
+        """,
+    ]
+}
+
+extension AgentModule {
+    /// What version 5 adds (agent access 4.3, CR-W12-109): the catalog summary the running agent publishes at every
+    /// start in one transaction, one header row (the catalog's digest and the publishing build) and one row per tool
+    /// (name, title, action classes, whether it takes files, whether it is a command tool, its listing position). It
+    /// grants nothing and needs no MAC. A `[StaticString]` list literal, so lint L11 and the statement-plan scan read it
+    /// as creation DDL.
+    package static let versionFive: [StaticString] = [
+        """
+        CREATE TABLE access_catalog (
+          id        INTEGER PRIMARY KEY CHECK (id = 1),
+          digest    BLOB    NOT NULL,             -- SHA-256 of the catalog's descriptors, 32 bytes
+          build_id  BLOB    NOT NULL,             -- FabricBuildID of the agent that published it
+          CHECK (length(digest) = 32)
+        ) STRICT
+        """,
+        """
+        CREATE TABLE access_catalog_tool (
+          position  INTEGER PRIMARY KEY,          -- the tool's place in the catalog's listing order
+          name      TEXT    NOT NULL UNIQUE,      -- the tool's wire name
+          title     TEXT    NOT NULL,             -- the title the activity pane shows
+          classes   TEXT    NOT NULL,             -- ActionClass names, comma-separated, in ActionClass order
+          files     INTEGER NOT NULL,             -- 1 takes files, 2 none
+          kind      INTEGER NOT NULL,             -- CatalogToolKind: 1 command, 2 query
+          CHECK (files IN (1, 2)),
+          CHECK (kind IN (1, 2))
         ) STRICT
         """,
     ]

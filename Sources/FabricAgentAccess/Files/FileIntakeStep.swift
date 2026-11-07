@@ -122,7 +122,7 @@ enum FileIntakeStep {
             modifiedSeconds: stat.modifiedSeconds, modifiedNanoseconds: stat.modifiedNanoseconds)
         let stored = try await gateway.storeFileStep(
             step, approval: approval, arguments: try digest(path: path, stat: stat),
-            call: FileStepCall(client: call.client, grant: call.grant, tool: call.tool))
+            call: FileStepCall(client: call.client, clientName: call.clientName, grant: call.grant, tool: call.tool))
         return try await gateway.followStep(stored.row, wait: call.wait)
     }
 
@@ -201,6 +201,8 @@ struct FileField: Sendable {
 struct FileIntakeCall: Sendable {
     /// The calling client.
     let client: ClientKey
+    /// Its measured display name, which the step notice names.
+    let clientName: String
     /// The resolved account's grant.
     let grant: AccessGrant
     /// The tool.

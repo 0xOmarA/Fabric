@@ -15,8 +15,8 @@ enum ProtocolOnlyHost {
     static func run(port: UInt16, output: HostOutput) async -> Int32 {
         let listener: HostAccessListener
         do {
-            listener = try HostAccessListener(port: port)
-            try await listener.start()
+            listener = try HostAccessListener(port: .fixed(port))
+            _ = try await listener.start()
         } catch {
             output.event("failed", ["reason": .string("cannot listen on the access port")])
             return EX_UNAVAILABLE

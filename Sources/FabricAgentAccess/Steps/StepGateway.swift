@@ -1,3 +1,4 @@
+internal import FabricAccount
 package import FabricCore
 internal import FabricJSON
 package import FabricRuntime
@@ -58,7 +59,8 @@ extension CommandGateway {
         let charged = try await charge(charges, call: call)
         do throws(ToolError) {
             let row = try await insert(
-                body, id: id, command: command, client: call.client, account: call.grant.account, tool: tag, arguments: call.digest, keys: keys)
+                body, id: id, command: command, client: call.client, clientName: call.clientName, account: call.grant.account, tool: tag,
+                arguments: call.digest, keys: keys)
             return StoredStep(row: row, joined: false)
         } catch {
             await quotas.refund(charged)
@@ -79,7 +81,9 @@ extension CommandGateway {
         let id = StepID.random()
         let command = try StepSealer.command(of: id, keys: keys)
         let body = StepBody(step: step, action: .readFile(approval), activationTokenHash: StepSealer.hash(StepSealer.activationToken(of: id, keys: keys)))
-        let row = try await insert(body, id: id, command: command, client: call.client, account: call.grant.account, tool: tag, arguments: arguments, keys: keys)
+        let row = try await insert(
+            body, id: id, command: command, client: call.client, clientName: call.clientName, account: call.grant.account, tool: tag, arguments: arguments,
+            keys: keys)
         return StoredStep(row: row, joined: false)
     }
 
@@ -305,10 +309,12 @@ extension CommandGateway {
         }
     }
 
-    /// Writes the index row and the sealed step row; the row now stored for `id`.
+    /// Writes the index row and the sealed step row, then posts the step's `fab1.a.step` notice with its activation
+    /// token, so the user learns of it whether or not the client shows its elicitation (2.7, 4.7); the row now stored
+    /// for `id`.
     private func insert(
-        _ body: StepBody, id: StepID, command: CommandID, client: ClientKey, account: AccountKey, tool: CommandTag, arguments: ArgumentDigest,
-        keys: AccountAccessKeys
+        _ body: StepBody, id: StepID, command: CommandID, client: ClientKey, clientName: String, account: AccountKey, tool: CommandTag,
+        arguments: ArgumentDigest, keys: AccountAccessKeys
     ) async throws(ToolError) -> AccessStepRow {
         guard case .known(let now) = steps.serverClock.now(on: account) else {
             throw .waitingForOwner
@@ -319,12 +325,20 @@ extension CommandGateway {
         let row = AccessStepRow(
             id: id, client: client, account: account, kind: body.step.kind, tool: tool, arguments: arguments, command: command, state: .pending,
             body: try StepSealer.seal(body, binding: unsealed.bodyBinding, keys: keys), expiresAt: unsealed.expiresAt)
+        let stored: AccessStepRow
         do {
             try await index.record(AccessOperationEntry(command: command, account: account, tool: tool))
-            return try await steps.store.insertStep(row)
+            stored = try await steps.store.insertStep(row)
         } catch {
             throw ToolError(store: error)
         }
+        do {
+            let token = try ActivationToken(bytes: StepSealer.activationToken(of: id, keys: keys))
+            await notices.post(.step(AccessStepNotice(step: id, account: account, client: clientName, token: token)))
+        } catch {
+            Log.agentAccess.fault("a step's activation token had the wrong length; no step notice was posted")
+        }
+        return stored
     }
 
     /// Moves `row` by compare-and-set and answers the row as stored afterwards.
@@ -359,6 +373,8 @@ struct StoredStep: Sendable {
 struct FileStepCall: Sendable {
     /// The calling client.
     let client: ClientKey
+    /// Its measured display name, which the step notice names.
+    let clientName: String
     /// The resolved account's grant.
     let grant: AccessGrant
     /// The tool.

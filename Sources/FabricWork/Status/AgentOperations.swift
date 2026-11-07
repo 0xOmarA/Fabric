@@ -37,6 +37,12 @@ extension RegisteredKinds {
         return operations
     }
 
+    /// The command kind whose intents are of `kind`, when a registration names it (agent access 6.3: an operation's kind
+    /// for the cancel route while only its intent shows it).
+    package func commandKind(ofIntentKind kind: IntentKindID) -> CommandKindID? {
+        byIntentKind[kind]?.commandKind
+    }
+
     /// The preview of the imported command `command` of intent kind `kind`, as its kind reads it from the intent.
     package func preview(of command: CommandID, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> PreviewLookup {
         guard case .found(let header) = try IntentRecords.header(of: IntentID(command), in: snapshot), let registration = byIntentKind[header.kind] else {

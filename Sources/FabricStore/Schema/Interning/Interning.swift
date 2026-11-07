@@ -64,32 +64,32 @@ extension WriteTransaction {
 extension ReadTransaction {
     /// Whether the room ID is interned in this snapshot.
     package func lookup(_ room: RoomId) throws(StoreFailure) -> InternLookup<RoomNid> {
-        try Interning.lookup(room, .room, as: InternedRoom.self, on: connection)
+        try counted(rows: \.rowsRead) { connection throws(StoreFailure) in try Interning.lookup(room, .room, as: InternedRoom.self, on: connection) }
     }
 
     /// Whether the user ID is interned in this snapshot.
     package func lookup(_ user: UserId) throws(StoreFailure) -> InternLookup<UserNid> {
-        try Interning.lookup(user, .user, as: InternedUser.self, on: connection)
+        try counted(rows: \.rowsRead) { connection throws(StoreFailure) in try Interning.lookup(user, .user, as: InternedUser.self, on: connection) }
     }
 
     /// Whether the event ID is interned in this snapshot, with its container room.
     package func lookup(_ event: EventId) throws(StoreFailure) -> InternLookup<EventReference> {
-        try Interning.lookup(event, on: connection)
+        try counted(rows: \.rowsRead) { connection throws(StoreFailure) in try Interning.lookup(event, on: connection) }
     }
 
     /// The room ID behind an integer in this snapshot.
     package func identifier(of room: RoomNid) throws(StoreFailure) -> InternLookup<RoomId> {
-        try Interning.identifier(of: room, .room, on: connection)
+        try counted(rows: \.rowsRead) { connection throws(StoreFailure) in try Interning.identifier(of: room, .room, on: connection) }
     }
 
     /// The user ID behind an integer in this snapshot.
     package func identifier(of user: UserNid) throws(StoreFailure) -> InternLookup<UserId> {
-        try Interning.identifier(of: user, .user, on: connection)
+        try counted(rows: \.rowsRead) { connection throws(StoreFailure) in try Interning.identifier(of: user, .user, on: connection) }
     }
 
     /// The event ID behind an integer in this snapshot.
     package func identifier(of event: EventNid) throws(StoreFailure) -> InternLookup<EventId> {
-        try Interning.identifier(of: event, .event, on: connection)
+        try counted(rows: \.rowsRead) { connection throws(StoreFailure) in try Interning.identifier(of: event, .event, on: connection) }
     }
 }
 

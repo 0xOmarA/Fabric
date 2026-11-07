@@ -2,6 +2,7 @@ package import FabricAccount
 package import FabricCore
 internal import FabricE2EE
 internal import FabricStore
+internal import FabricSync
 internal import Foundation
 internal import os
 
@@ -130,6 +131,18 @@ package actor OwnershipCoordinator: WipeLeaseProvider {
         slots[account]?.runtime?.requestTeardown(TeardownRequest(reason: reason, lock: .release))
     }
 
+    /// Agent access changed (`agentAccessChanged`, agent access 8.2): each account's arrival journal is switched on or
+    /// off as the registry's grant rows say now, so a newly granted account records from its next commit and a revoked
+    /// one stops (and has its journal deleted by the next write).
+    package func agentAccessChanged() async {
+        for (account, slot) in slots {
+            guard let recording = slot.recording else {
+                continue
+            }
+            recording.set(await environment.grantPresence.journal(for: account))
+        }
+    }
+
     /// Yields every owned account and keeps every loop from acquiring again (the app quits, the agent stops); a
     /// `run(_:)` that reaches the coordinator later returns without acquiring.
     package func yieldAll(_ reason: YieldReason) {
@@ -153,6 +166,7 @@ package actor OwnershipCoordinator: WipeLeaseProvider {
         let slot = AccountSlot()
         slots[key] = slot
         let context = AccountContext(account: registered, role: environment.role, environment: environment, lock: await storedLock(of: key))
+        slot.recording = context.arrivals.recording
         while !Task.isCancelled, !slot.quitting {
             let generation = slot.changed.generation
             switch await attempt(context: context, slot: slot) {
@@ -233,6 +247,7 @@ package actor OwnershipCoordinator: WipeLeaseProvider {
         guard let lease = holder.take() else {
             return .retry
         }
+        context.arrivals.recording.set(await environment.grantPresence.journal(for: key))
         let runtime: AccountRuntime
         do {
             runtime = try await AccountRuntime.start(

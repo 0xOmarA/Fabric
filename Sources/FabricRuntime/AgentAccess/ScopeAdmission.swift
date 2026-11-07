@@ -71,7 +71,7 @@ package enum ScopeAdmission {
     package static func row(_ actionClass: ActionClass) -> AdmissionRow {
         switch actionClass {
         case .read:
-            AdmissionRow(readOnly: .admitted, readAndSend: .admitted, files: .noFiles, clause: "read your conversations and people")
+            AdmissionRow(readOnly: .admitted, readAndSend: .admitted, files: .noFiles, clause: "read your conversations and messages and wait for new ones")
         case .converse:
             AdmissionRow(
                 readOnly: .refused, readAndSend: .admitted, files: .takesFiles, clause: "send messages and files and start conversations")

@@ -1,3 +1,4 @@
+internal import FabricAgentAccess
 internal import FabricCore
 internal import FabricAPI
 internal import FabricNet
@@ -64,6 +65,9 @@ struct HostOptions: Sendable {
     let registrations: RegistrationRelease
     /// Whether the host handles the yield requests other hosts post.
     let yieldRequests: YieldRequestHandling
+    /// Whether the host serves agent access through the production composition, and on which loopback port (agent
+    /// access 17.3, W12.7e's part).
+    let agentAccess: HostAgentAccess
 
     /// The options of `arguments` (without the executable's own path).
     static func parse(_ arguments: [String]) throws(HostOptionError) -> HostOptions {
@@ -91,7 +95,8 @@ struct HostOptions: Sendable {
             bootSession: try values.take("boot-session").map(BootSessionChoice.init(parsing:)) ?? .system,
             start: try values.take("runtime").map(RuntimeStart.init(parsing:)) ?? .immediate,
             registrations: try values.take("registrations").map(Self.registrations(parsing:)) ?? .current,
-            yieldRequests: try values.take("ignore-yields").map(YieldRequestHandling.init(parsing:)) ?? .handled)
+            yieldRequests: try values.take("ignore-yields").map(YieldRequestHandling.init(parsing:)) ?? .handled,
+            agentAccess: try HostAgentAccess(access: values.take("agent-access"), port: values.take("access-port"), rates: values.take("rate-limits")))
         if let presenter = values.take("presenter"), presenter != "record" {
             throw .malformed("--presenter", presenter)
         }
@@ -337,6 +342,60 @@ enum YieldRequestHandling: Sendable, Equatable {
         default: throw .malformed("--ignore-yields", text)
         }
     }
+}
+
+/// `--agent-access off|on`, `--access-port <port>|any` and `--rate-limits lifted` (agent access 17.3, W12.7e's part):
+/// an agent-access host serves `AgentAccess.compose` over `HostAccessListener` on the loopback port, so the system
+/// suites reach the composition that ships through the test relay. `on` needs the port; `any` binds a free loopback
+/// port the system picks and `accessListening` names it, so a test never races another process for a reserved port
+/// (ES 1.13.1). The port or `--rate-limits` without `on` is refused, and `lifted` is AA-B8's counted runs' only.
+/// `--agent-access fixtures` comes with W12.7f's fixtures.
+enum HostAgentAccess: Sendable, Equatable {
+    /// No agent-access server (the default).
+    case off
+    /// The production composition on `port`, its rate buckets as `rates` says.
+    case on(port: HostAccessPort, rates: RateLimitMode)
+
+    /// The choice of the three options' values.
+    init(access: String?, port: String?, rates: String?) throws(HostOptionError) {
+        switch access ?? "off" {
+        case "off":
+            if port != nil {
+                throw .malformed("--access-port", "needs --agent-access on")
+            }
+            if let rates {
+                throw .malformed("--rate-limits", rates)
+            }
+            self = .off
+        case "on":
+            guard let port else {
+                throw .missing("--access-port")
+            }
+            let chosen: HostAccessPort
+            if port == "any" {
+                chosen = .anyFree
+            } else if let number = UInt16(port), number > 0 {
+                chosen = .fixed(number)
+            } else {
+                throw .malformed("--access-port", port)
+            }
+            switch rates {
+            case .none: self = .on(port: chosen, rates: .standard)
+            case "lifted": self = .on(port: chosen, rates: .lifted)
+            case .some(let other): throw .malformed("--rate-limits", other)
+            }
+        case let other:
+            throw .malformed("--agent-access", other)
+        }
+    }
+}
+
+/// The loopback port a host's access listener binds (agent access 3.10, 17.3).
+enum HostAccessPort: Sendable, Equatable {
+    /// This port, which the caller reserved.
+    case fixed(UInt16)
+    /// A free port the system picks at bind time, reported in `accessListening`.
+    case anyFree
 }
 
 /// The option values of a command line, consumed one option at a time.

@@ -159,7 +159,7 @@ struct CommandGatewayTests {
             try AccessCatalog { ConverseProbe.self },
             standings: [
                 "approved": AccessWorld.sender,
-                "other": ApprovedClient(key: otherClient, grants: [other]).map(ClientStanding.approved) ?? .notApproved(otherClient),
+                "other": ApprovedClient(key: otherClient, grants: [other], name: "Test Client").map(ClientStanding.approved) ?? .notApproved(otherClient),
             ], facts: FixedFacts(accounts: [:], rooms: [:]))
         let arguments = #"{"account":"@alice:example.org","plan":"acts_converse","label":"a","client_request_id":"1","wait_seconds":0}"#
 

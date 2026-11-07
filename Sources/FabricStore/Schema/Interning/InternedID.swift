@@ -106,6 +106,14 @@ package enum InternLookup<Value: Sendable & Hashable>: Sendable, Hashable {
     case interned(Value)
     /// The store has never interned it (or evicted it, DC 16).
     case notInterned
+
+    /// The rows the lookup read, for the store's read tally (`StoreReadWork`).
+    var rowsRead: Int {
+        switch self {
+        case .interned: 1
+        case .notInterned: 0
+        }
+    }
 }
 
 /// Why a stored integer is not an interned ID.
