@@ -22,7 +22,7 @@ extension DesignCorpus {
         .cast: "the photos (no media routes) and the two further Fabric accounts signed in through a SignInSurface",
         .aliceDirect: "the photo (no media routes) and SAS through the window's verification sheet",
         .bobDirect: "Bob typing (no typing route on ServerModel)",
-        .designReview: "Ben's image, the photo stacks, the PDF, the audio file and the sticker (no media routes), Undo Send and Maya's removal (no redaction route on ServerModel)",
+        .designReview: "Ben's image, the photo stacks, the PDF, the audio file and the sticker (no media routes), Undo Send and Maya's removal (no redaction route on ServerModel), and the peers' reactions, thread replies and rich reply as relations (InProcessPeer encrypts m.relates_to instead of keeping it in the cleartext)",
         .glassExperiments: "the link preview's image (no media routes)",
         .community: "Noor's Hide Alerts (the scripted push rules take no writes)",
         .tags: "every tag (no tags route on ServerModel)",
@@ -170,6 +170,15 @@ extension DesignCorpus {
             "formatted_body": "<a href=\"https://matrix.to/#/@ben:example.org\">Ben Ortiz</a>: the pin needs the same.",
             "m.mentions": ["user_ids": ["@ben:example.org"]],
         ]))
+        steps.append(action(at: CorpusTime.wednesday(hour: 9, minute: 51)) { corpus in
+            /* Only Noor's own reaction and thread reply relate today: InProcessPeer encrypts `m.relates_to` with the rest of
+               the content, where the spec (Client-Server API, "Relationships" and encryption) keeps it in the cleartext,
+               so Fabric rightly ignores the peers' relations (routed to F-PEER; `owedRows`). When the peer is fixed these
+               counts become 12 and 4. */
+            corpus.manifest.expect(.reactions(on: try corpus.event("ben-toolbar"), count: 1), for: row)
+            corpus.manifest.expect(.thread(root: try corpus.event("thread-root"), replies: 1), for: row)
+            corpus.manifest.expect(.edited(try corpus.event("noor-padding"), times: 2), for: row)
+        })
         steps.append(action(at: CorpusTime.wednesday(hour: 9, minute: 50)) { corpus in
             let room = try corpus.room(.designReview)
             let pinned = [try corpus.event("ben-toolbar"), try corpus.event("priya-code")]

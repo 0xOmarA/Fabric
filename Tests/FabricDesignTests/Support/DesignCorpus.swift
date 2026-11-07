@@ -109,8 +109,13 @@ final class DesignCorpus {
         let session = session
         let manifest = manifest
         let worlds = scene.worlds
-        try await scene.settle("every seeded row in Fabric's store") {
-            (try? await CorpusPresence.unmet(manifest, in: session, worlds: worlds).isEmpty) ?? false
+        do {
+            try await scene.settle("every seeded row in Fabric's store") {
+                (try? await CorpusPresence.unmet(manifest, in: session, worlds: worlds).isEmpty) ?? false
+            }
+        } catch DesignSceneFailure.rested {
+            /* At rest with a row short: name what Fabric's store lacks, which the clock's report does not. */
+            throw CorpusFailure.unmet("\(try await CorpusPresence.unmet(manifest, in: session, worlds: worlds))")
         }
         return manifest
     }

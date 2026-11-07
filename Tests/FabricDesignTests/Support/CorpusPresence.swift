@@ -99,6 +99,18 @@ enum CorpusPresence {
             return summary.sendQueue == .failed
         case .listedInDirectory:
             return false
+        case .reactions(let event, let count):
+            return try RelationsRead.reactions(on: event, in: snapshot).map(\.count).reduce(0, +) == Int64(count)
+        case .thread(let root, let replies):
+            guard case .summary(let summary) = try RelationsRead.threadSummary(of: root, in: snapshot) else {
+                return false
+            }
+            return summary.knownReplies == Int64(replies)
+        case .edited(let event, let times):
+            guard case .computed(let content) = try RelationsRead.effectiveContent(of: event, in: snapshot) else {
+                return false
+            }
+            return content.editCount == Int64(times)
         case .successor(let room, let successor):
             guard case .summarised(let summary) = try RoomSummaryRead.summary(of: room, in: snapshot) else {
                 return false

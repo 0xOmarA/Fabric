@@ -261,6 +261,12 @@ package enum CorpusExpectation: Sendable, Equatable {
     case failedSend(RoomId)
     /// The room's summary names `successor` as the room that replaced it.
     case successor(of: RoomId, is: RoomId)
+    /// The event carries `count` reactions in all, Fabric's own among them where it reacted.
+    case reactions(on: EventId, count: Int)
+    /// The thread of `root` holds `replies` known replies.
+    case thread(root: EventId, replies: Int)
+    /// The event was edited `times` times.
+    case edited(EventId, times: Int)
     /// The world's room directory lists the room (rows 14 and 22: the directory is browsed at render time, never
     /// synced, so this one is read from the world).
     case listedInDirectory(RoomId)
@@ -299,4 +305,6 @@ package enum CorpusFailure: Error, Sendable, Equatable {
     case fabric(String)
     /// A row needs a room another row creates, and that row did not run.
     case missingRoom(String)
+    /// The corpus came to rest with these expectations unmet in Fabric's store.
+    case unmet(String)
 }

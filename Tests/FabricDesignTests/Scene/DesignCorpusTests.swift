@@ -12,7 +12,7 @@ struct DesignCorpusTests {
     /// How many store facts each built row records: a row that silently stops seeding part of its table (a dropped
     /// reaction, a room no longer made) changes its count.
     static let expectationCounts: [CorpusRow: Int] = [
-        .cast: 7, .aliceDirect: 5, .bobDirect: 7, .designReview: 24, .polls: 5, .glassExperiments: 4, .community: 6, .spaces: 20, .invites: 2,
+        .cast: 7, .aliceDirect: 5, .bobDirect: 7, .designReview: 27, .polls: 5, .glassExperiments: 4, .community: 6, .spaces: 20, .invites: 2,
         .accountData: 1, .upgrade: 1, .announcements: 2, .knock: 1, .undecryptable: 1, .heldRooms: 4,
     ]
 

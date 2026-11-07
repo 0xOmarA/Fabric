@@ -18886,7 +18886,7 @@ to be replaced by measurement:
 
 | Part | Estimate |
 |------|----------|
-| Renders in the full matrix (5.3) | about 4,400: about 900 states in set A, each in the four appearances (sets A and C), plus about 800 in sets B, D to K, R and V |
+| Renders in the full matrix (5.3) | about 1,700: the 229 states of set A's 19 tables (5.3) in the four appearances (sets A and C, 916 renders), plus about 800 in sets B, D to K, R and V (set F's list states at five sizes and set E's transcript states at four steps the most) |
 | Main-thread time per render: layout, two cache passes, sRGB conversion, sidecar, audits | target 1 s |
 | Full matrix on one main thread | about 75 minutes |
 | Full matrix in 8 shards (separate `swift test` processes, `--filter` by surface, through the machine's test queue) | about 10 minutes of wall time |
@@ -18894,16 +18894,21 @@ to be replaced by measurement:
 | Building the corpus template (5.2), once per test process | target under 30 s |
 | Critic passes | per surface, at most five per package; W14.15 one pass per surface plus fixes |
 
-Measured by W14.17 on 2026-11-06 (`scripts/test.sh cost design --shard corpus`, debug build, this Mac under the
-machine queue at a load of 7 to 10 from other agents): one scene (sign-in through the form plus one corpus row) costs
-about 5 s; one 1440 x 900 render with its sidecar, both passes and every audit of 5.5 about 0.65 s; the `corpus` shard
-(12 renders in 7 scenes) 44 s of test time. The corpus is still built per scene (the template below is owed), so at
-about 8 renders per test the full matrix is about 550 scenes: about 46 minutes of scene setup plus 48 minutes of
-rendering, about 12 minutes of wall time in 8 shards on an idle Mac and about 20 minutes on this one while the other
-agents run. That is over the 15 minutes, so the proposal is `DesignCorpusTemplate` (5.2) before W14.3's matrix grows:
-a clone, launch and settle in about 1 s instead of a 5 s build brings the matrix to about 58 minutes of main-thread
-time, about 7 minutes in 8 shards. The template needs `MemoryHomeserver` worlds that fork, which FabricTestServer's
-owner adds. The matrix is not narrowed.
+Measured by W14.17 on 2026-11-07 (`scripts/test.sh cost design --shard corpus`, debug build, serial, this Mac under
+the machine queue at a load of 13 to 16 from other agents): the `corpus` shard is 20 scenes and 40 renders, each scene
+signing in through the form, seeding one corpus row with the rows it builds on and rendering it in light and dark
+with its sidecars, both passes and every audit of 5.5 (the accessibility audit included), in 122 s of test time: about
+3.5 s per scene in `MainWindowRenders` and about 7.5 s in `CorpusRowRenders`, one case of which (row 4 with its
+relations) took 23 s at that load; the whole corpus of the 15 built rows seeds in about 8 s on a quiet Mac and 21 s at
+that load. At about 8 renders per scene the matrix's 1,700 renders are about 210 scenes: with each scene seeding only
+the rows its states need, about 15 to 20 minutes of scene setup and about 25 minutes of rendering, about 40 to 45
+minutes of main-thread time, so about 6 minutes of wall time in 8 shards on a quiet Mac and about 10 at this load;
+with every scene seeding the whole corpus, about 60 minutes of main-thread time, so about 8 minutes on a quiet Mac
+and 13 to 15 at this load. Both are within the 15 minutes, the second at its edge, so `DesignCorpusTemplate` (5.2:
+one build per process, a clone, a launch and a settle per scene, about 1 s instead of 8 to 20) stays the plan for the
+matrix W14.3 grows; it needs `MemoryHomeserver` and `ServerModel` worlds that fork, which FabricTestServer's owner
+adds (routed by W14.17). The matrix is not narrowed. The earlier figures (about 4,400 renders) counted about 900 set
+A states, which revision 3's tables no longer hold.
 
 AppKit renders on the main thread of the test process, so tests in one process do not render in parallel; shards
 are processes. Each design test renders a slice of one surface's states, as many as keep it under the 10 s target in
