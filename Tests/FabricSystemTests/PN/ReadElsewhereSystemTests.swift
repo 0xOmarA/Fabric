@@ -72,6 +72,7 @@ struct ReadElsewhereSystemTests {
             IdleServer.answer(rig.server)
             let agent = try await rig.launch(.agent)
             try await agent.command("keychain", ["state": "locked"])
+            try await rig.time.settle()
             let app = try await rig.launch(.app)
             let catchUp = try await CatchUpRig.make(in: rig, signingInThrough: app)
             let room = try await RigEncryptedRoom.make(catchUp)
@@ -198,6 +199,7 @@ struct ReadElsewhereSystemTests {
             // Arrange
             IdleServer.answer(rig.server)
             let agent = try await rig.launch(.agent)
+            try await rig.time.settle()
             let app = try await rig.launch(.app)
             let catchUp = try await CatchUpRig.make(in: rig, signingInThrough: app)
             let rooms = try await catchUp.pairRooms(3)
@@ -357,6 +359,7 @@ enum RigOwnershipLayout: String, Sendable, CaseIterable, CustomTestStringConvert
             return RigLayoutHosts(catchUp: try await CatchUpRig.make(in: rig, signingInThrough: try await rig.launch(.agent)), standby: nil)
         case .appPostsAgentWithdraws:
             let agent = try await rig.launch(.agent)
+            try await rig.time.settle()
             return RigLayoutHosts(catchUp: try await CatchUpRig.make(in: rig, signingInThrough: try await rig.launch(.app)), standby: agent)
         }
     }

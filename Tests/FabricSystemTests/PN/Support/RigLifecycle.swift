@@ -366,6 +366,7 @@ enum ResponsePlace: String, Sendable, CaseIterable, CustomTestStringConvertible 
             return ResponseHosts(catchUp: try await CatchUpRig.make(in: rig, signingInThrough: app), receiver: app)
         case .headlessWithUI:
             let agent = try await rig.launch(.agent)
+            try await rig.time.settle()
             let app = try await rig.launch(.app)
             return ResponseHosts(catchUp: try await CatchUpRig.make(in: rig, signingInThrough: app), receiver: agent)
         case .headlessAlone:

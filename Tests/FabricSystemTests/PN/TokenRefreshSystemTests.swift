@@ -27,6 +27,7 @@ struct TokenRefreshSystemTests {
             let tokens = RigRefreshTokens(model: rig.model, lifetime: .seconds(60))
             tokens.serve(on: rig.server)
             let agent = try await rig.launch(.agent)
+            try await rig.time.settle()
             let app = try await rig.launch(.app)
             let user = try rig.model.registerUser("refresh")
             let issued = rig.server.now

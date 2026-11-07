@@ -64,6 +64,7 @@ struct LifecycleSystemTests {
             // Arrange
             IdleServer.answer(rig.server)
             let agent = try await rig.launch(.agent)
+            try await rig.time.settle()
             let app = try await rig.launch(.app)
             let catchUp = try await CatchUpRig.make(in: rig, signingInThrough: app)
             let keys = try await RigKeys.encryptedRoom(of: catchUp)
