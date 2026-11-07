@@ -15,8 +15,10 @@ import Testing
 /// (`RigPushRules`), "one batch" is what the server gives the owner in one `/sync` after holding its `/sync`s
 /// (`ServerModel.holdSyncs(of:)`), and every read of the shared center, the store or the server's request log follows
 /// a settle, so it sees the owner's final word with no wall-clock wait. The rig's server evaluates no push rule: the
-/// expected decisions are the spec's (`push.md`), which tuwunel's own evaluation of the same rules gave when these
-/// scenarios ran against it.
+/// expected decisions are the spec's (`push.md`). Fabric's decisions are compared with tuwunel's own evaluation
+/// elsewhere: `MentionsOnlyIntegrationTests` (PN-S25's encrypted room against its plaintext twin, under tuwunel's
+/// served defaults, which it holds equal to the spec's current defaults) and `PushEvaluatorGoldenTests` (tuwunel's
+/// recorded decisions on its served rules and custom ones).
 @Suite(.scratchDirectory)
 struct PushRuleSystemTests {
     /// PN-S15: one batch holds three good messages and, between the first and the second, an event whose content is a
@@ -91,12 +93,13 @@ struct PushRuleSystemTests {
         }
     }
 
-    /// PN-S25, with the rules the spec deprecated in v1.7 served enabled (as tuwunel serves its defaults) and served
-    /// disabled: in an encrypted group room set to mentions and keywords only (Element's room rule without actions),
-    /// Fabric decides every decrypted message and posts the intentional mention, the keyword and the `@room` of bob
-    /// (the creator, who may notify the room), and nothing for the plain message or the `@room` of carol (power level
-    /// 0): the decisions tuwunel's evaluation gave the same messages in a plaintext twin room.
-    @Test(arguments: [RuleDefaults.server, RuleDefaults.spec])
+    /// PN-S25, with the rules the spec deprecated in v1.7 served enabled (as a server that predates their removal
+    /// serves them) and served disabled: in an encrypted group room set to mentions and keywords only (Element's room
+    /// rule without actions), Fabric decides every decrypted message and posts the intentional mention, the keyword and
+    /// the `@room` of bob (the creator, who may notify the room), and nothing for the plain message or the `@room` of
+    /// carol (power level 0). tuwunel serves none of the three rules; its decisions on the same messages, under its
+    /// served defaults (the spec's current ones), are `MentionsOnlyIntegrationTests`' comparison.
+    @Test(arguments: [RuleDefaults.legacy, RuleDefaults.spec])
     func mentionsOnlyEncryptedRoomPostsTheMentionTheKeywordAndTheCreatorsRoomMention(defaults: RuleDefaults) async throws {
         try await HostRig.with(named: "s25-\(defaults.rawValue)") { rig in
             // Arrange
@@ -188,9 +191,9 @@ struct PushRuleSystemTests {
 
 /// Which deprecated default rules a run of PN-S25 serves.
 enum RuleDefaults: String, Sendable, CaseIterable, CustomTestStringConvertible {
-    /// `.m.rule.contains_display_name`, `.m.rule.roomnotif` and `.m.rule.contains_user_name` served enabled, as tuwunel
-    /// (ruma's defaults) serves them.
-    case server
+    /// `.m.rule.contains_display_name`, `.m.rule.roomnotif` and `.m.rule.contains_user_name` served enabled, as a
+    /// server that predates their removal from the spec serves them (tuwunel serves none of them).
+    case legacy
     /// The spec's current defaults: those three served disabled.
     case spec
 
@@ -233,7 +236,7 @@ struct RigMentionsRoom: Sendable {
         let user = try rig.model.registerUser("alice")
         var rules = RigPushRules()
         rules.keyword(keyword)
-        rules.deprecatedDefaults(enabled: defaults == .server, localpart: "alice")
+        rules.deprecatedDefaults(enabled: defaults == .legacy, localpart: "alice")
         try await rules.write(for: user, on: rig.server)
         let catchUp = try await CatchUpRig.make(in: rig, signingIn: user, through: app)
         try await catchUp.bob.uploadKeys()

@@ -83,9 +83,13 @@ enum LedgerEngine {
 
     /// Alice's push rules as tuwunel holds them (`GET /pushrules/`).
     static func rules(_ fixture: EngineFixture) async throws -> PushRuleset {
-        let global = try await fixture.net.server.request(RawAdminRequest(method: .get, path: "/_matrix/client/v3/pushrules/"), as: fixture.net.alice)
+        PushRuleset(try await ruleset(fixture), ownUserId: fixture.alice)
+    }
+
+    /// Alice's `global` ruleset as tuwunel serves it (`GET /pushrules/`), each rule as decoded from the wire.
+    static func ruleset(_ fixture: EngineFixture) async throws -> PushRulesetDefinition {
+        try await fixture.net.server.request(RawAdminRequest(method: .get, path: "/_matrix/client/v3/pushrules/"), as: fixture.net.alice)
             .requiring(status: 200..<300, path: "pushrules").document().root.decode(PushRulesetDefinition.self, at: "global")
-        return PushRuleset(global, ownUserId: fixture.alice)
     }
 
     /// Submits the push-rule edits of a setting as Alice, one per-rule request each, as DC's shared-document edit
