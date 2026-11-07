@@ -115,6 +115,53 @@ class VirtualDateTests(unittest.TestCase):
         self.assertEqual(clock.http_date(), "Thu, 01 Jan 2026 00:00:20 GMT")
 
 
+class ParkedSleeperTests(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        self.changed = asyncio.get_running_loop().create_future()
+        self.clock = VirtualClock(self.change, wall=ScriptedWall(1_000))
+
+    def change(self):
+        if not self.changed.done():
+            self.changed.set_result(None)
+
+    async def sleeping(self, deadline, parks=None):
+        """Starts a sleeper until ``deadline`` and returns it once the clock registered it (its first change)."""
+        sleeper = asyncio.ensure_future(self.clock.sleep_until(deadline, parks))
+        await self.changed
+        return sleeper
+
+    async def test_sleeper_whose_park_does_not_hold_waits_without_counting_as_parked(self):
+        # Arrange
+        told_no_news = []
+        sleeper = await self.sleeping(30, parks=lambda: bool(told_no_news))
+        parked_before = self.clock.parked()
+
+        # Act
+        told_no_news.append(True)
+        parked_after = self.clock.parked()
+
+        # Assert
+        self.assertEqual(parked_before, 0)
+        self.assertEqual(parked_after, 1)
+        self.assertEqual(self.clock.waiting(), [{"remaining_milliseconds": 30_000}])
+        self.assertEqual(self.clock.next_deadline(), 30_000)
+        self.assertFalse(sleeper.done())
+
+    async def test_sleeper_without_a_park_counts_as_parked_until_its_deadline_comes(self):
+        # Arrange
+        sleeper = await self.sleeping(10)
+        parked_before = self.clock.parked()
+
+        # Act
+        self.clock.advance(10)
+        await sleeper
+
+        # Assert
+        self.assertEqual(parked_before, 1)
+        self.assertEqual(self.clock.parked(), 0)
+        self.assertEqual(self.clock.waiting(), [])
+
+
 class ScriptedMonotonic:
     """A monotonic clock that answers the scripted readings in order, then stays at the last one."""
 

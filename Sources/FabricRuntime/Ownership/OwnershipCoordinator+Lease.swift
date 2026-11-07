@@ -222,20 +222,22 @@ extension OwnershipCoordinator {
 
     /// What an acquisition failure means. A missing account directory is retried: the next attempt's stage check finds
     /// the logout that wiped it, or its custody check the missing store (EI 1.7), and each blocks with its own reason.
+    /// A newer schema waits for another build and an uninitialised store for `accountsChanged` (PN 1.3.2); a store that
+    /// could not be opened (`busy`, `io`, a full disk) is shown and tried again after the backoff (CR-W13-163).
     func refusal(_ failure: OwnershipFailure, account: AccountKey) async -> LeaseOutcome {
         switch failure {
         case .heldBy, .accountDirectoryMissing:
             return .retry
         case .schemaTooNew(let version):
             await environment.board.report(.problem(.storageUnavailable(.readOnly(version))), from: .ownership, account: account)
-            return .refused(.blocked(.acquisition(failure)))
+            return .refused(.until(.blocked(.acquisition(failure))))
         case .storeNotInitialized:
-            return .refused(.blocked(.acquisition(failure)))
+            return .refused(.until(.blocked(.acquisition(failure))))
         case .store(let store):
             if let problem = StorageProblem(store) {
                 await environment.board.report(.problem(.storageUnavailable(problem)), from: .ownership, account: account)
             }
-            return .refused(.blocked(.acquisition(failure)))
+            return .refused(AttemptWait(reason: .blocked(.acquisition(failure)), cause: WaitCause(store: store)))
         }
     }
 }

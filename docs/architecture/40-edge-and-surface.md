@@ -1434,10 +1434,17 @@ package protocol TransferSender: Sendable {
   otherwise it restarts (tuwunel has no Range support, E11).
 - Progress: `TransferProgressBoard` (a `Mutex`-guarded map plus
   `bufferingNewest(1)` streams) publishes `TransferProgress` at most 10 times a
-  second per transfer, keyed by `TransferID` (intent ID plus part). The same
-  board publishes received-byte counts for every `/sync` request keyed by its
-  `RequestTrace`, which the sync engine forwards to the supervisor as liveness
-  (backbone 6.4, attack R1-P2). Progress is never persisted; after a restart the
+  second per transfer, keyed by `TransferID` (the owning work plus part: an
+  outgoing item's transaction ID, `TransferID.outgoing`, or a media key). The
+  same board publishes received-byte counts for every `/sync` request keyed by
+  its `RequestTrace`, which the sync engine forwards to the supervisor as
+  liveness (backbone 6.4, attack R1-P2). The window's timeline follows each
+  uploading echo's two files on the process's board (`UploadProgressSource`,
+  adapted by FabricAppRole's `BoardUploadProgress`; CR-W13-162), so the echo's
+  `uploading(done, total)` is live: the bytes its row records plus the counts of
+  the files the row has not recorded yet (`LiveUploadCounts`). Only the
+  uploading process counts; while another process owns the account, the echo
+  shows the recorded figure. Progress is never persisted; after a restart the
   UI shows "resuming" until bytes flow.
 - Memory is O(chunk): URLSession streams from and to files (MEM-05).
 
@@ -2375,7 +2382,11 @@ server anyway, and the launch sweep removes a file left by a kill). The
 decision is the event's one decision (C94); the preparer never makes it. The
 intent survives restarts and handovers, is ordered in the room lane, and is
 cancellable at every stage (cancel removes the echo and aborts the transfer).
-Progress comes from `TransferProgressBoard` by intent ID.
+Progress comes from `TransferProgressBoard` by the item's transaction ID
+(`TransferID.outgoing`): the window's `TimelineModel` follows the uploading
+echo's files there and shows the live figure in the echo's phase, which the
+media's progress bar [C42] and the composer's upload row [C56] draw
+(1.3.8, CR-W13-162).
 
 Local echo media (MEDIA-10): the echo renders from the staged ciphertext
 through `AttachmentReader` with the plan's key (in memory in the producing
@@ -4912,7 +4923,12 @@ before the handler returns) and, among them, its **parked** ones: waiting on
 what only the test ends (a sleep on the virtual clock until its deadline comes,
 a hold until it is released, a frozen request until the thaw, a black hole), so
 right after an advance or a release the requests it woke count as open and not
-parked. An open request whose client closed its connection is **abandoned**:
+parked. A virtual long poll's timer is a sleeper from the request's start (its
+deadline is among the clock's) but counts as parked only while the server's last
+empty answer to the poll was built after every write the server had answered so
+far (`longpoll.Park` and `longpoll.Writes`, CR-W13-165; see "Long polls"
+below), so right after such a write the polls it may have news for count as
+open and not parked too. An open request whose client closed its connection is **abandoned**:
 the handler is never cancelled (a forwarded request still reaches the server),
 so it stays open, and parked while what parks it lasts, until that ends it.
 `pending()` reports the three with the virtual clock's next deadline and
@@ -4964,8 +4980,11 @@ no other test reaches, an exclusive `TuwunelInstance` or a `CannedUpstream`;
 the default of `FaultProxy.start` and `ProxyHost.open`), `.virtual` (every
 tenant's listener unless it opts out, `TestTenant.proxy(clock:longPoll:)`) or
 `.realLongPoll(reason:)` (a tenant's opt-out, allowlisted by lint L24). A
-virtual long poll (a `GET /sync` with `timeout` above zero, `longpoll.py`) asks
-the server with the client's query and a 90 s timeout; an answer with news (an
+virtual long poll (a `GET /sync` with `timeout` above zero, `longpoll.py`) first asks
+the server with the client's query and `timeout=0`: an answer with news, or an
+error, goes to the client at once (news the server had when the request came).
+After an empty one it asks the server with the client's query and a 90 s
+timeout; an answer with news (an
 `events` list with an item anywhere in a room, presence, account data or
 to-device events, changed or left device lists, or any other member the
 listener does not know) to the client's own `since` goes to the client at
@@ -5005,7 +5024,40 @@ online again (`longpoll.PresenceChoices`). Such an answer is asked again with th
 client's own query and `timeout=0`, at most eight times, and the first answer
 that is not torn is passed on (CR-W13-86). A `rewrite` rule the test removes
 (`removeRule`, `clearRules`) rewrites no answer from then on, also not one of a
-request it matched while it was there and that is still in flight. While it waits for the timeout the request is parked. So a
+request it matched while it was there and that is still in flight.
+
+While it waits for the timeout the request is parked only while the server's
+last empty `timeout=0` answer to it was built after every write the server had
+answered so far (CR-W13-165). tuwunel answers a long poll when a write gives
+its user news, and that answer leaves for the listener a while after the write,
+which tuwunel answered first (it writes before it answers): Alice's own key
+uploads and account data during her sign-in answered her parked polls so
+(CR-W13-161, and the probe of CR-W13-165's review: three or four of the agent's
+polls per sign-in). So the listeners of one tenant (or of one upstream, for
+listeners without a tenant) share a count of the server's answers to requests
+that may write (`longpoll.Writes`): every client request of a method other than
+GET, HEAD and OPTIONS, every client `/sync` (tuwunel applies its `set_presence`
+before it builds the answer; a long poll's first ask counts as its own), the
+listener's own operator calls (the guest upgrade and password reset
+emulations) and `noteWrite()` (`note_write`), which counts a write the test made
+straight at the server. An empty `timeout=0` answer parks the poll only when no
+write was counted while its ask was out, other than the first ask's own;
+otherwise the listener asks again. A write counted while the poll is parked
+ends the park at once and makes the listener ask the server again from the
+client's `since` with `timeout=0`, the long ask staying out meanwhile: an
+answer with news goes to the client as it is, an empty one parks the poll
+again. Any news counts, presence included, although tuwunel 1.9.3 wakes no long
+poll for presence alone: the listener answers as a server that wakes a long
+poll for every kind of news the spec lists, so a presence change another host's
+`/sync` makes reaches a parked poll at that write. So once `await_parked` reads
+every open request parked, no answer with news is on its way to a parked poll
+for a write any listener of the tenant carried or the test noted. Two writes
+are not counted: a counterpart that writes at the server on its own (outside
+every listener) while a test settles, and a presence refresh tuwunel makes at a
+`/sync` of the listener's own once the user's presence is 30 s old in real time
+(`maybe_ping_presence`'s refresh window; counting the listener's own asks would
+make two parked polls ask again for each other without end, and a long poll is
+not woken for it, but a long ask sent after it returns it at once). So a
 client's `/sync` count depends only on its own events and the test's advances,
 whatever other tenants of the server do (tuwunel 1.9.3 ended no long poll early
 for them in the probe of 1.13.1, but nothing holds it to that). A
@@ -5770,7 +5822,20 @@ the host goes through (`--homeserver`). One `Timeline`
   request on its way to the listener or an answer on its way to the host makes
   the two sides disagree; either ends without a clock moving, so the next round
   reads both again, and an answer tuwunel gives a parked long poll between two
-  advances is consumed before any clock moves. A parked request its host
+  advances is consumed before any clock moves. A listener counts a virtual long
+  poll as parked only while tuwunel's last empty answer to it was built after
+  every write the tenant's listeners carried or the test noted (1.13.3,
+  CR-W13-165), and `settle()` begins by noting a write at every running host's
+  listener (`noteWrite`), so every parked poll asks tuwunel again for what the
+  test wrote straight at it (a message bob sends) before the first round reads
+  it. So once a settle returns, the news of every write made before it was
+  consumed, and a poll parked then is answered only by a later act: a write the
+  test makes, whose answer a test may wait for at the listener (`finishedLog`)
+  and the next settle consumes, or the next advance. An advance notes once, at
+  its start; its steps' settles do not, as the test does nothing meanwhile. Not
+  seen: a counterpart that writes on its own while a settle runs, and a presence
+  refresh tuwunel makes at a `/sync` of the listener's own once the user's
+  presence is 30 s old in real time (1.13.3). A parked request its host
   cancelled (a yield cancels a byte-less long poll) counts on
   neither side: the host no longer has it on the wire and the listener counts
   it abandoned until its own timer ends it, so the handover settles at once.
@@ -5803,7 +5868,10 @@ lone advances and relayed signals, never gating. The system suite takes no
 
 The settle protocol in one line: a `ProcessRig` is settled when each host's
 `exchangesInFlight` equals the requests its listener holds open and parked on
-the virtual clock and nothing moved across a round. A response tuwunel
+the virtual clock (a virtual long poll only while tuwunel's last empty answer
+to it was built after every write counted so far, the writes the test made
+straight at tuwunel noted at the settle's start) and nothing moved across a
+round. A response tuwunel
 delivers is a stimulus like a test's action: the timeline consumes it before
 any clock moves, so no deadline fires while a real answer is on its way.
 

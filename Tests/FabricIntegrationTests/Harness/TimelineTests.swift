@@ -84,6 +84,46 @@ import Testing
         #expect(await timeline.statistics.transits == 0)
     }
 
+    /// A settle first notes a write at every running host's listener, before it reads any of them, so each long poll a
+    /// listener holds parked asks tuwunel again for what the test wrote straight at it; a stopped host's listener is
+    /// not read and not noted.
+    @Test func settleNotesAWriteAtEveryRunningHostsListenerBeforeItReadsAny() async throws {
+        // Arrange
+        let log = TimelineCallLog()
+        let timeline = Timeline()
+        _ = await timeline.join(ScriptedHost("alice", log: log), through: ScriptedListener("alice-listener", log: log))
+        _ = await timeline.join(ScriptedHost("bob", log: log), through: ScriptedListener("bob-listener", log: log))
+        let carol = await timeline.join(ScriptedHost("carol", log: log), through: ScriptedListener("carol-listener", log: log))
+        try await timeline.stopped(carol)
+
+        // Act
+        try await timeline.settle()
+
+        // Assert
+        #expect(Array(log.calls.prefix(3)) == ["alice-listener.note", "bob-listener.note", "alice-listener.parked"])
+        #expect(log.calls.filter { $0.hasSuffix(".note") } == ["alice-listener.note", "bob-listener.note"])
+    }
+
+    /// An advance notes a write once, at its start: the settles around its steps do not, since the test does nothing
+    /// while an advance runs.
+    @Test func advanceNotesAWriteOnlyBeforeItsFirstStep() async throws {
+        // Arrange
+        let log = TimelineCallLog()
+        let timeline = Timeline()
+        _ = await timeline.join(
+            ScriptedHost("alice", log: log, deadlines: [.seconds(10), .seconds(20)]),
+            through: ScriptedListener("alice-listener", log: log, deadlines: [.seconds(10), .seconds(20)]))
+
+        // Act
+        try await timeline.advance(by: .seconds(30))
+
+        // Assert
+        #expect(log.calls.first == "alice-listener.note")
+        #expect(log.calls.filter { $0.hasSuffix(".note") }.count == 1)
+        #expect(await timeline.statistics.steps == 3)
+        #expect(await timeline.statistics.notedWrites == 1)
+    }
+
     /// A signal a host posted reaches every other host of its root once, and no host of another root nor the poster;
     /// the hosts are settled again after the delivery.
     @Test func settleRelaysAPostedSignalToTheOtherHostsOfItsRootOnly() async throws {

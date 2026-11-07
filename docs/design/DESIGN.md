@@ -10506,7 +10506,9 @@ What changed from revision 2:
   keeps "Sending…" until the proxy answers); `failureGlyphSitsInTheAvatarColumn` (sidecar frame centred in the column,
   first and continuation rows); `inlineFixFollowsTheTable` (each row of 3.12.2); `ContrastSampler` on the line.
 - **Upload progress.** A 3 pt `accent` bar along the bottom edge of the media frame, inside its radius; on a file
-  chip of the row, along the chip's bottom edge. The composer's upload row (3.11.8) shows the same transfers.
+  chip of the row, along the chip's bottom edge. The composer's upload row (3.11.8) shows the same transfers. Both
+  read the echo's `uploading(done, total)`, which the timeline model keeps live from the process's transfer board
+  (ES 1.3.8, CR-W13-162).
 - **Elsewhere.** A failure the user is not looking at shows as the red `exclamationmark.circle.fill` in the sidebar
   row's trailing slot [C34], in the row preview of standard density [C34] with the failure line's words, in the
   `responseNotSent` notification (PN) [S27] and in the Dock menu's "Not Delivered" section [S28].

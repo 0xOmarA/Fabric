@@ -20,6 +20,11 @@ seconds is 90 seconds old however long the machine took. An advance waits for th
 millisecond before it records its boundary (at most one millisecond, the only real wait of the proxy that is not a
 ``RealClock`` sleep), so an event the server stamped before the advance began is before the boundary and one it
 stamped after the advance was answered is not, even within the millisecond the advance began in.
+
+**Parked sleepers.** A sleeper may carry ``parks``, a test of whether it is parked (waiting on something only the test
+ends) right now; ``parked`` counts the live sleepers whose test holds, and a sleeper without one always counts. The
+virtual long poll's timer carries one: it is live from the poll's start, so its deadline is among the clock's
+deadlines, but it counts as parked only while the server has said it has no news (``longpoll.Park``).
 """
 
 import asyncio
@@ -67,7 +72,8 @@ class RealClock:
     async def sleep(self, seconds):
         await self.sleep_until(self.now() + seconds)
 
-    async def sleep_until(self, deadline):
+    async def sleep_until(self, deadline, parks=None):
+        """Sleeps until ``deadline``; ``parks`` is the virtual clock's, which no real sleeper needs."""
         remaining = deadline - self.now()
         if remaining > 0:
             await asyncio.sleep(remaining)
@@ -77,6 +83,10 @@ class RealClock:
 
     def waiting(self):
         return []
+
+    def parked(self):
+        """The real clock has no sleepers a test could release, so none is parked."""
+        return 0
 
     def next_deadline(self):
         """The real clock has no sleepers a test could release: ``None``."""
@@ -112,12 +122,14 @@ class VirtualClock:
     async def sleep(self, seconds):
         await self.sleep_until(self.now() + seconds)
 
-    async def sleep_until(self, deadline):
+    async def sleep_until(self, deadline, parks=None):
+        """Sleeps until the clock reaches ``deadline``. ``parks`` tells whether the sleeper is parked now (``parked``);
+        without it the sleeper is parked until its deadline comes."""
         due = round(deadline * 1000)
         if due <= self._now:
             return
         future = asyncio.get_running_loop().create_future()
-        heapq.heappush(self._waiters, (due, next(self._sequence), future))
+        heapq.heappush(self._waiters, (due, next(self._sequence), future, parks))
         self._on_change()
         try:
             await future
@@ -137,16 +149,20 @@ class VirtualClock:
             self._boundaries.append(self._wall.enter_next_millisecond())
             self._reached.append(self._now)
         while self._waiters and self._waiters[0][0] <= self._now:
-            _, _, future = heapq.heappop(self._waiters)
+            _, _, future, _ = heapq.heappop(self._waiters)
             if not future.done():
                 future.set_result(None)
         self._on_change()
 
     def _live(self):
-        return [due for due, _, future in sorted(self._waiters) if not future.done()]
+        return [due for due, _, future, _ in sorted(self._waiters) if not future.done()]
 
     def waiting(self):
         return [{"remaining_milliseconds": max(due - self._now, 0)} for due in self._live()]
+
+    def parked(self):
+        """How many live sleepers are parked now: those without a ``parks`` test and those whose test holds."""
+        return sum(1 for _, _, future, parks in self._waiters if not future.done() and (parks is None or parks()))
 
     def next_deadline(self):
         """Milliseconds from now to the earliest sleeper's deadline, ``None`` when nothing sleeps."""
