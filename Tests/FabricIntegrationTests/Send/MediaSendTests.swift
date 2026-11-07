@@ -11,6 +11,7 @@ import FabricTestScratch
 import FabricTestScratchTesting
 import FabricWork
 import Foundation
+import Synchronization
 import Testing
 
 /// Media sends against tuwunel through the fault proxy, with nio downloading and decrypting what Fabric uploaded
@@ -21,9 +22,17 @@ import Testing
 struct MediaSendTests {
     /// C33: a photo, then a text; the photo's upload is held by the proxy and the process killed while it is in
     /// flight; after the restart the photo lands exactly once, before the text, and the server serves its bytes.
-    @Test(.timeLimit(.minutes(5)))
+    ///
+    /// The proxy swallows the first upload without forwarding it (a black hole, so its bytes never reach the server),
+    /// and the owner is killed once the proxy counts it swallowed: a count only that request moves, whatever the join
+    /// sync's abandoned long poll does. The proxy's count has no end of its own, so the wait for it also reads the
+    /// photo's send for a stop (`SendOwner.until(_:sending:_:reached:)`): an upload that fails or backs off before it
+    /// reaches the proxy fails the test at once. Both owners run without sync, so a wait for a phase fails at once when
+    /// the work goes idle first; the proxy runs on its virtual clock, so no long poll of the join sync ends on this
+    /// Mac's time.
+    @Test
     func throttledUploadKilledHalfwayLandsOnceBeforeFollowingText() async throws {
-        try await EngineFixture.with { fixture in
+        try await EngineFixture.with(proxyClock: .virtual) { fixture in
             // Arrange
             let room = try await fixture.createRoom(name: "Photo")
             let scratch = try TestScratch.newFolder(named: "media")
@@ -35,26 +44,31 @@ struct MediaSendTests {
             let photoSend = try MediaCases.send(staged, msgtype: "m.image", name: "photo.png", in: room)
             let text = try SendRoomEventCommand.text("after the photo", in: room)
             _ = try await fixture.net.proxy.addRule(
-                ProxyMatch(method: .put, path: "^/_matrix/media/v3/upload/"), .delay(.seconds(5), at: .request), times: 1)
+                ProxyMatch(method: .put, path: "^/_matrix/media/v3/upload/"), .blackHole, times: 1)
 
             // Act
-            try await first.running { _ in
+            let proxy = fixture.net.proxy
+            let swallowed = try await first.running(sync: .off) { _ in
                 try await first.submit(photoSend)
                 try await first.submit(text)
-                try await eventually("the upload is in flight", timeout: .seconds(30)) {
-                    try await fixture.net.proxy.log().contains { $0.path.hasPrefix("/_matrix/media/v3/upload/") && $0.progress == .inFlight }
+                return try await first.until("the photo's upload is swallowed", sending: photoSend.transaction) {
+                    try await proxy.awaitPending(.blackHoles, .atLeast(1))
+                } reached: {
+                    let pending = try await proxy.pending()
+                    return pending.blackHoles >= 1 ? pending : nil
                 }
             }
             await first.release()
             let second = try await SendOwner.acquire(fixture, setup: setup)
-            try await second.running { _ in
-                try await second.waitForPhase(text.transaction, "the text is recorded", timeout: .seconds(90)) { isSent($0) || $0 == nil }
+            try await second.running(sync: .off) { _ in
+                try await second.waitForSent(text.transaction, "the text is recorded")
             }
             await second.release()
             let history = try await fixture.sent("m.room.message", in: room)
             let served = try await fixture.download(try MxcUri(Self.string("url", of: history.first?.content) ?? ""))
 
             // Assert
+            #expect(swallowed.blackHoles == 1)
             #expect(history.map(\.body) == ["photo.png", "after the photo"])
             #expect(history.map(\.transaction) == [photoSend.transaction.rawValue, text.transaction.rawValue])
             #expect(served == photo)
@@ -63,8 +77,13 @@ struct MediaSendTests {
 
     /// C91 (scaled: 2 MB, one dropped response, a kill during the upload): an encrypted video is killed while its
     /// upload's response is lost; the next owner repeats the upload to the same media ID (the server keeps the first
-    /// copy) and sends the event exactly once; nio decrypts the event and the file.
-    @Test(.timeLimit(.minutes(6)))
+    /// copy) and sends the event exactly once; nio decrypts the event and the file. The proxy forwards the first upload
+    /// and holds its answer, and the owner is killed once the hold is there: the upload went up exactly twice. The wait
+    /// for the hold has no end of its own, and sync runs, so it also reads the video's send for a stop
+    /// (`SendOwner.until(_:sending:_:reached:)`): an upload that fails or backs off before the proxy holds it fails the
+    /// test at once. The next owner runs without sync, so its wait for the send fails at once when the work goes idle
+    /// first.
+    @Test
     func killDuringEncryptedVideoUploadSendsExactlyOnce() async throws {
         try await EngineFixture.with { fixture in
             // Arrange
@@ -78,19 +97,23 @@ struct MediaSendTests {
             let video = MediaCases.file(size: 2_000_000, marker: "C91-VIDEO")
             let staged = try MediaCases.stage(video, mimeType: "video/mp4", into: first.staging, scratch: scratch)
             let send = try MediaCases.send(staged, msgtype: "m.video", name: "clip.mp4", in: room)
-            _ = try await fixture.net.proxy.addRule(ProxyMatch(method: .put, path: "^/_matrix/media/v3/upload/"), .dropAfterForward, times: 1)
+            _ = try await fixture.net.proxy.addRule(ProxyMatch(method: .put, path: "^/_matrix/media/v3/upload/"), .hold(name: "upload", until: .release), times: 1)
 
             // Act
+            let proxy = fixture.net.proxy
             try await first.running { _ in
                 try await first.submit(send)
-                try await eventually("the upload's response is lost", timeout: .seconds(60)) {
-                    try await fixture.net.proxy.log().contains { $0.path.hasPrefix("/_matrix/media/v3/upload/") && $0.progress == .finished }
+                try await first.until("the video's upload is held", sending: send.transaction) {
+                    try await proxy.awaitPending(.holdsNamed("upload"), .atLeast(1))
+                } reached: {
+                    let pending = try await proxy.pending()
+                    return pending.holds.contains("upload") ? pending : nil
                 }
             }
             await first.release()
             let second = try await SendOwner.acquire(fixture, setup: setup)
-            try await second.running { _ in
-                try await second.waitForPhase(send.transaction, "the video is recorded", timeout: .seconds(90)) { isSent($0) || $0 == nil }
+            try await second.running(sync: .off) { _ in
+                try await second.waitForSent(send.transaction, "the video is recorded")
             }
             await second.release()
             let events = try await fixture.sent("m.room.encrypted", in: room)
@@ -104,15 +127,16 @@ struct MediaSendTests {
             // Assert
             #expect(events.count == 1)
             #expect(Set(uploads).count == 1)
-            #expect(uploads.count >= 2)
+            #expect(uploads.count == 2)
             #expect(Self.string("url", of: video_) == nil)
             #expect(fetched == MediaCases.digest(video))
         }
     }
 
     /// C91: a file larger than the server's `m.upload.size` is refused before any byte moves: no media is created and
-    /// nothing is uploaded, and the item shows the limit.
-    @Test(.timeLimit(.minutes(4)))
+    /// nothing is uploaded, and the item shows the limit. The engine runs without sync, so the read of the item's first
+    /// terminal phase fails at once if the work goes idle before one is committed.
+    @Test
     func fileAboveUploadLimitFailsBeforeAnyTransfer() async throws {
         try await EngineFixture.with(configuration: ServerConfiguration(media: .uploadLimit(bytes: 10_485_760))) { fixture in
             // Arrange
@@ -127,14 +151,9 @@ struct MediaSendTests {
             try await fixture.net.proxy.resetCounters()
 
             // Act
-            let phase = try await owner.running { _ in
+            let phase = try await owner.running(sync: .off) { _ in
                 try await owner.submit(send)
-                return try await eventuallyFinds("the file is refused", timeout: .seconds(30)) { () async throws -> OutgoingPhase? in
-                    guard case .some(.blocked(let block)) = try await owner.phase(send.transaction) else {
-                        return nil
-                    }
-                    return .blocked(block)
-                }
+                return try await owner.terminalPhase(send.transaction, "the file reaches a terminal phase")
             }
             await owner.release()
             let media = try await fixture.net.proxy.log().filter { $0.path.hasPrefix("/_matrix/media/") || $0.path.contains("/send/") }
@@ -147,8 +166,10 @@ struct MediaSendTests {
 
     /// C94: the image is staged while the room is still unencrypted and queued while Fabric is offline; encryption
     /// turns on before the send runs, so its one decision encrypts both the upload and the event: the proxy sees only
-    /// `m.room.encrypted`, the server holds the staged ciphertext, and nio decrypts the image.
-    @Test(.timeLimit(.minutes(5)))
+    /// `m.room.encrypted`, the server holds the staged ciphertext, and nio decrypts the image. The engines run with sync
+    /// off: once the server holds the encryption event, one sync pass (`SendRun.syncPass(_:)`) brings it, so a store
+    /// that never shows the room encrypted fails that wait at idle, and the send's wait fails at idle or at its stops.
+    @Test
     func imageSentWhileEncryptionTurnsOnMidPreparationIsEncrypted() async throws {
         try await EngineFixture.with { fixture in
             // Arrange
@@ -166,18 +187,19 @@ struct MediaSendTests {
             setup.conditions.set(.unsatisfied)
 
             // Act
-            try await owner.running { _ in
+            try await owner.running(sync: .off) { run in
                 try await owner.submit(send)
                 try await fixture.sendState("m.room.encryption", content: ["algorithm": "m.megolm.v1.aes-sha2"], to: room)
-                try await eventually("the store sees the room encrypted", timeout: .seconds(60)) {
-                    let encryption = try await owner.read { snapshot throws(StoreFailure) in try RoomFacts(account: fixture.alice).encryption(of: room, in: snapshot) }
-                    if case .encrypted = encryption {
-                        return true
+                try await run.syncPass("sync brings the room's encryption")
+                let me = fixture.alice
+                _ = try await owner.untilCommitted("the store sees the room encrypted") { snapshot throws(StoreFailure) -> Bool? in
+                    guard case .encrypted = try RoomFacts(account: me).encryption(of: room, in: snapshot) else {
+                        return nil
                     }
-                    return false
+                    return true
                 }
                 setup.conditions.set(.satisfied)
-                try await owner.waitForPhase(send.transaction, "the image is recorded", timeout: .seconds(90)) { isSent($0) || $0 == nil }
+                try await owner.waitForSent(send.transaction, "the image is recorded")
             }
             await owner.release()
             let puts = try await fixture.net.proxy.log().filter { $0.method == "PUT" && $0.path.contains("/send/") }.map(\.path)
@@ -199,8 +221,9 @@ struct MediaSendTests {
 
     /// Attack R2-NOTIFICATIONS-17: a file with a marker pattern is sent into a room confirmed unencrypted and into an
     /// encrypted one; no file under the account directory ever contains the marker, nio downloads the plain one
-    /// byte-identical and decrypts the encrypted one to the original.
-    @Test(.timeLimit(.minutes(6)))
+    /// byte-identical and decrypts the encrypted one to the original. The account directory is searched before the
+    /// sends, at every read of the waits for their terminal phases, and after them.
+    @Test
     func stagedMediaIsNeverPlaintextOnDisk() async throws {
         try await EngineFixture.with { fixture in
             // Arrange
@@ -224,20 +247,19 @@ struct MediaSendTests {
                 in: secretRoom)
 
             // Act
+            let sightings = MarkerSightings(marker: marker, under: account)
             let seenOnDisk = try await owner.running { _ in
                 try await owner.submit(plainSend)
                 try await owner.submit(secretSend)
-                var seen = MediaCases.contains(marker, under: account)
+                sightings.look()
                 for send in [plainSend, secretSend] {
-                    try await eventually("\(send.transaction) is recorded", timeout: .seconds(90)) {
-                        if MediaCases.contains(marker, under: account) {
-                            seen = true
-                        }
-                        let phase = try await owner.phase(send.transaction)
+                    try await owner.waitForArrival(send.transaction, "\(send.transaction) is recorded") { phase in
+                        sightings.look()
                         return isSent(phase) || phase == nil
                     }
                 }
-                return seen || MediaCases.contains(marker, under: account)
+                sightings.look()
+                return sightings.seen
             }
             await owner.release()
             try await bob.syncOnce()
@@ -272,6 +294,35 @@ struct MediaSendTests {
             return nil
         }
         return text
+    }
+}
+
+/// Whether a marker was ever found in a file under a folder, searched each time `look()` is called (from a commit
+/// wait's read, so its state is shared behind a lock).
+private final class MarkerSightings: Sendable {
+    /// The marker.
+    private let marker: String
+    /// The folder searched.
+    private let folder: URL
+    /// Whether a search found it.
+    private let found = Mutex(false)
+
+    /// Sightings of `marker` under `folder`.
+    init(marker: String, under folder: URL) {
+        self.marker = marker
+        self.folder = folder
+    }
+
+    /// Searches the folder now.
+    func look() {
+        if MediaCases.contains(marker, under: folder) {
+            found.withLock { $0 = true }
+        }
+    }
+
+    /// Whether any search found the marker.
+    var seen: Bool {
+        found.withLock { $0 }
     }
 }
 

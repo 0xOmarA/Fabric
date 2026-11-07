@@ -10,6 +10,7 @@ import FabricRichText
 import FabricStore
 import FabricSync
 import FabricTestHarness
+import FabricTestTime
 import FabricVoIP
 import FabricWork
 import Foundation
@@ -76,7 +77,8 @@ enum LedgerEngine {
             events: StoredEncryptedEvents(), membership: VisibleMembershipAtEvent(), relevance: NotifyingRelevance(), backup: NoKeyBackup())
         return EngineOwner(
             fixture: fixture, writer: writer, readers: readers, feed: feed, kinds: kinds,
-            crypto: CryptoIngest(device: own, creator: IntentCreator(kinds: kinds), sources: sources), own: own, projections: projections)
+            crypto: CryptoIngest(device: own, creator: IntentCreator(kinds: kinds), sources: sources), own: own, projections: projections,
+            homeserverClock: ObservedHomeserverClock(continuous: net.clocks.continuous))
     }
 
     /// Alice's push rules as tuwunel holds them (`GET /pushrules/`).

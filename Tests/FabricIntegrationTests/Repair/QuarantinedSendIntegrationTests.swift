@@ -26,7 +26,8 @@ struct QuarantinedSendIntegrationTests {
     /// `notJoined`.
     ///
     /// Every wait is on the owner's change feed (`CommitWait`): a read of the store after each commit until it finds
-    /// what the step waits for, never a poll against a deadline.
+    /// what the step waits for, never a poll against a deadline. The send's wait (`waitForSent`) also ends at once when
+    /// the send fails or is blocked, since sync's long poll keeps the work from going idle.
     @Test
     func faultInOneRoomQuarantinesItAndBlocksPlaintextUntilRepair() async throws {
         try await EngineFixture.with { fixture in
@@ -58,12 +59,7 @@ struct QuarantinedSendIntegrationTests {
                 }
                 let quarantinedEncryption = try await owner.encryption(of: dm)
                 try await owner.submit(send)
-                try await Self.awaitCommit(owner, "the send is recorded") { snapshot throws(StoreFailure) -> Bool? in
-                    guard case .found(let record) = try OutgoingRows.record(of: send.transaction, in: snapshot) else {
-                        return true
-                    }
-                    return isSent(record.phase) ? true : nil
-                }
+                try await owner.waitForSent(send.transaction, "the send is recorded")
                 let held = try await proxy.pending().holds.contains("repair")
                 let quarantineAtSend = try await owner.quarantine(of: dm)
                 let sendsBeforeRepair = try await Self.roomSends(proxy)
