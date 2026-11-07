@@ -1,168 +1,198 @@
+import FabricAPI
 import FabricCore
+@testable import FabricHostKit
 import FabricJSON
-import FabricTestHarness
+import FabricTestScratch
 import FabricTestScratchTesting
+import FabricTestServer
 import Foundation
 import Testing
 
-/// The binding of a store to its device identity across `FabricHost` processes (backbone 3.1; EI 1.6, 1.7, 1.9; C9,
-/// C13): a store restored behind its Keychain mirror, or a store that is gone, is retired before any outbound
-/// crypto, so no old Olm or Megolm state and no old device identity is ever used again.
-@Suite(.serialized, .scratchDirectory)
+/// The binding of a store to its device identity across hosts of one root (backbone 3.1; EI 1.6, 1.7, 1.9; C9, C13), on
+/// the in-process `HostRig`, whose members share the root's keychain file and boot session as processes of one Mac do: a
+/// store restored behind its Keychain mirror, or a store that is gone, is retired before any outbound crypto, so no old
+/// Olm or Megolm state and no old device identity is ever used again. Every reading follows a settle of the rig.
+@Suite(.scratchDirectory)
 struct IdentityCustodySystemTests {
-    /// C13 (system counterpart of W7.4's integration test, real sends): the account directory is copied while no host
-    /// runs; an agent then sends 30 encrypted messages and replenishes one-time keys after nio claimed 40 of them, which
-    /// advances the custody watermark mirrored into the shared keychain; the copy is restored in the same boot session.
-    /// The next agent's custody check finds the store behind the mirror and retires the account: the registry shows it
-    /// retired, and the proxy sees no send, no to-device message and no key upload after the restore.
-    @Test(.timeLimit(.minutes(5)))
+    /// C13 (system counterpart of W7.4's integration test, real sends): the account directory is copied while no member
+    /// runs; an agent then sends three encrypted messages and replenishes one-time keys after Bob claimed 40 of them,
+    /// which advances the custody watermark mirrored into the shared keychain; the copy is restored in the same boot
+    /// session. The next agent's custody check finds the store behind the mirror and retires the account: the registry
+    /// shows it retired, the agent never owned it, and the server receives no send, no to-device message and no key
+    /// upload after the restore.
+    @Test
     func sameBootDirectoryRestoreIsRetiredBeforeAnyOutboundUseSystem() async throws {
-        try await SystemScenario.with { scenario in
+        try await HostRig.with(named: "custody-restore") { rig in
             // Arrange
-            let agent = try await scenario.launch(.agent)
-            let account = try await scenario.signIn("restore", through: agent)
-            try await agent.waitForOwning(account.key)
-            let bob = try await scenario.peer("bob")
-            let room = try await scenario.sharedRoom(account, with: bob, encryption: .encrypted)
-            try await agent.quit()
-            let directory = scenario.root.appending(path: "accounts/\(account.key.rawValue)", directoryHint: .isDirectory)
-            let snapshot = scenario.folder.appending(path: "snapshot-\(account.key.rawValue)", directoryHint: .isDirectory)
+            let custody = try await CustodyRig.make(in: rig, localpart: "restore")
+            try await custody.owner.quit()
+            let directory = custody.directory
+            let snapshot = try TestScratch.newFolder(named: "custody-snapshot").appending(path: "account", directoryHint: .isDirectory)
             try FileManager.default.copyItem(at: directory, to: snapshot)
-            let sender = try await scenario.launch(.agent)
-            try await sender.waitForOwning(account.key)
-            let uploadsBefore = try await scenario.proxy.log().filter { $0.path == "/_matrix/client/v3/keys/upload" }.count
-            for index in 1...30 {
-                try await sender.submitText("before the restore \(index)", to: room, account: account.key)
+            let sender = try await rig.launch(.agent)
+            _ = try await sender.waitForOwning(custody.account.key)
+            try await rig.time.settle()
+            for index in 1...3 {
+                try await sender.submitText("before the restore \(index)", to: custody.room, account: custody.account.key)
             }
-            try await eventually("the 30 messages reach the server", timeout: .seconds(120), interval: .milliseconds(200)) {
-                try await scenario.serverMessages(in: room, as: bob.account).filter { event in
-                    (try? event.decode(String.self, at: "sender")) == account.user.userID.rawValue
-                        && (try? event.decode(String.self, at: "type")) == "m.room.encrypted"
-                }.count == 30
-            }
+            try await rig.time.settle()
+            let uploadsBefore = rig.server.count(matching: CustodyRig.keysUpload)
             for _ in 1...40 {
-                try await scenario.claimOneTimeKey(of: account, as: bob.account)
+                try await custody.claimOneTimeKey()
             }
-            try await eventually("the agent replenishes its one-time keys", timeout: .seconds(120), interval: .milliseconds(200)) {
-                try await scenario.proxy.log().filter { $0.path == "/_matrix/client/v3/keys/upload" && $0.status == 200 }.count > uploadsBefore
-            }
+            _ = try await custody.bob.send(text: "after the claims", in: custody.room)
+            try await rig.time.settle()
+            let uploadsAfterTheClaims = rig.server.count(matching: CustodyRig.keysUpload)
+            let sentBeforeTheRestore = rig.model.timeline(of: custody.room).filter {
+                $0.sender == custody.account.user.userId.rawValue && $0.type == "m.room.encrypted"
+            }.count
             try await sender.quit()
             try FileManager.default.removeItem(at: directory)
             try FileManager.default.copyItem(at: snapshot, to: directory)
-            let mark = try await scenario.logMark()
+            let mark = rig.server.exchanges.count
 
             // Act
-            let restored = try await scenario.launch(.agent)
-            let stage = try await eventuallyFinds("the restored account is retired", timeout: .seconds(60), interval: .milliseconds(200)) {
-                try await restored.stage(of: account.key).flatMap { $0.hasPrefix("retired") ? $0 : nil }
-            }
-            let outbound = try await scenario.proxy.log(since: mark).filter { entry in
-                entry.path.contains("/send/") || entry.path.contains("/sendToDevice/") || entry.path == "/_matrix/client/v3/keys/upload"
-            }
+            let restored = try await rig.launch(.agent)
+            try await rig.time.settle()
+            let stage = try await restored.stage(of: custody.account.key)
+            let outbound = CustodyRig.outbound(in: Array(rig.server.exchanges.dropFirst(mark)))
 
             // Assert
-            #expect(stage.contains("retired"))
-            #expect(outbound.isEmpty)
-            #expect(!restored.ownership(of: account.key).contains { $0.state == "owning" })
+            #expect(sentBeforeTheRestore == 3)
+            #expect(uploadsAfterTheClaims > uploadsBefore)
+            #expect(stage?.hasPrefix("retired") == true)
+            #expect(outbound.isEmpty, "outbound after the restore: \(outbound)")
+            #expect(!restored.ownership(of: custody.account.key).contains { $0.state == "owning" })
         }
     }
 
-    /// C9: the account's directory is deleted while no host runs. The next agent's custody check finds no store and
-    /// retires the account without creating one (the agent never creates stores), so the proxy sees no key upload for
-    /// the old device; a new sign-in gets a new device ID and publishes that device's keys; once the test removes the
-    /// old device at the server through a scripted password UIA, nio's key query no longer lists it.
-    @Test(.timeLimit(.minutes(4)))
+    /// C9: the account's directory is deleted while no member runs. The next agent's custody check finds no store and
+    /// retires the account without creating one (the agent never creates stores), so the server receives no key upload
+    /// for the old device; a new sign-in of the user is a new device, whose owner publishes that device's keys while
+    /// the old device's keys at the server stay as they were. That the server gives the new sign-in a new device ID
+    /// and deletes the old device on request are the server's behaviour, not Fabric's, and not checked here.
+    @Test
     func deletedStoreNeverReusesDeviceIdentity() async throws {
-        try await SystemScenario.with { scenario in
+        try await HostRig.with(named: "custody-deleted") { rig in
             // Arrange
-            let agent = try await scenario.launch(.agent)
-            let account = try await scenario.signIn("deleted", through: agent)
-            try await agent.waitForOwning(account.key)
-            let bob = try await scenario.peer("bob")
-            _ = try await scenario.sharedRoom(account, with: bob, encryption: .encrypted)
-            try await agent.quit()
-            try FileManager.default.removeItem(
-                at: scenario.root.appending(path: "accounts/\(account.key.rawValue)", directoryHint: .isDirectory))
-            let mark = try await scenario.logMark()
+            let custody = try await CustodyRig.make(in: rig, localpart: "deleted")
+            try await custody.owner.quit()
+            try FileManager.default.removeItem(at: custody.directory)
+            let mark = rig.server.exchanges.count
 
             // Act
-            let successor = try await scenario.launch(.agent)
-            let stage = try await eventuallyFinds("the account without a store is retired", timeout: .seconds(60), interval: .milliseconds(200)) {
-                try await successor.stage(of: account.key).flatMap { $0.hasPrefix("retired") ? $0 : nil }
+            let successor = try await rig.launch(.agent)
+            try await rig.time.settle()
+            let stage = try await successor.stage(of: custody.account.key)
+            let directoryAfter = FileManager.default.fileExists(atPath: custody.directory.path(percentEncoded: false))
+            let uploadsForTheOldDevice = rig.server.exchanges.dropFirst(mark).filter { exchange in
+                CustodyRig.keysUpload.matches(exchange.request) && exchange.request.caller == .bearer(custody.account.user.accessToken)
             }
-            let uploadsForOldDevice = try await scenario.proxy.log(since: mark).filter { $0.path == "/_matrix/client/v3/keys/upload" }
-            let app = try await scenario.launch(.app)
-            let relogged = try await scenario.logIn(again: account.user)
-            let fresh = try await app.provision(relogged, homeserver: scenario.homeserver)
-            try await app.waitForOwning(fresh.key)
-            try await scenario.waitForDeviceKeys(of: fresh)
-            try await scenario.deleteDevice(account.user.deviceID, of: relogged)
-            let devices = try await bob.devices(of: account.user.userID)
+            let app = try await rig.launch(.app)
+            let fresh = try rig.model.addDevice(for: custody.account.user)
+            let provisioned = try await app.command(
+                "provision",
+                [
+                    "user": .string(fresh.userId.rawValue), "device": .string(fresh.deviceId.rawValue),
+                    "accessToken": .string(fresh.accessToken.revealForAuthorizationHeader()), "homeserver": .string(HostRig.homeserver),
+                ])
+            let freshKey = try provisioned.decode(AccountKey.self, at: "account")
+            _ = try await app.waitForOwning(freshKey)
+            try await rig.time.settle()
+            let devices = rig.model.devices(of: custody.account.user.userId)
+            let oldDeviceUploads = rig.server.exchanges.dropFirst(mark).filter { exchange in
+                CustodyRig.keysUpload.matches(exchange.request) && exchange.request.caller == .bearer(custody.account.user.accessToken)
+            }
 
             // Assert
-            #expect(stage.contains("retired"))
-            #expect(uploadsForOldDevice.isEmpty)
-            #expect(relogged.deviceID != account.user.deviceID)
-            #expect(devices == [relogged.deviceID.rawValue])
+            #expect(stage?.hasPrefix("retired") == true)
+            #expect(!directoryAfter)
+            #expect(uploadsForTheOldDevice.isEmpty)
+            #expect(oldDeviceUploads.isEmpty)
+            #expect(freshKey != custody.account.key)
+            #expect(fresh.deviceId != custody.account.user.deviceId)
+            #expect(devices.first { $0.id == fresh.deviceId }?.hasKeys == true)
+            #expect(!successor.ownership(of: custody.account.key).contains { $0.state == "owning" })
         }
     }
 }
 
-extension SystemHost {
+/// An account of a `HostRig` signed in through an agent that owns it, with Bob in an encrypted room the account joined:
+/// the custody scenarios' starting point.
+struct CustodyRig: Sendable {
+    /// `POST /keys/upload`.
+    static let keysUpload = RequestPattern(.post, "/_matrix/client/v3/keys/upload")
+
+    /// The rig.
+    let rig: HostRig
+    /// The agent that owns the account.
+    let owner: RigHost
+    /// The account.
+    let account: RigAccount
+    /// Bob, at the server.
+    let bob: InProcessPeer
+    /// Bob's account at the server.
+    let bobAccount: ModelAccount
+    /// The encrypted room.
+    let room: RoomId
+
+    /// Launches an agent that signs `localpart` in and owns it, and has the account join an encrypted room Bob made;
+    /// returns once the rig settled.
+    static func make(in rig: HostRig, localpart: String) async throws -> CustodyRig {
+        IdleServer.answer(rig.server)
+        let owner = try await rig.launch(.agent)
+        let account = try await rig.signIn(localpart, through: owner)
+        _ = try await owner.waitForOwning(account.key)
+        let bobAccount = try rig.model.registerUser("bob")
+        let bob = try InProcessPeer(connection: rig.server, account: bobAccount)
+        try await bob.uploadKeys(oneTimeKeys: 5)
+        let room = try await bob.createRoom(inviting: [account.user.userId])
+        try await rig.time.settle()
+        try await owner.command("submit", ["account": .string(account.key.rawValue), "membership": ["room": .string(room.rawValue), "action": "join"]])
+        try await rig.time.settle()
+        _ = try await bob.sync()
+        return CustodyRig(rig: rig, owner: owner, account: account, bob: bob, bobAccount: bobAccount, room: room)
+    }
+
+    /// The account's directory in the rig's root.
+    var directory: URL {
+        rig.root.appending(path: "accounts/\(account.key.rawValue)", directoryHint: .isDirectory)
+    }
+
+    /// Bob claims one of the account's device's one-time keys at the server directly.
+    func claimOneTimeKey() async throws {
+        let body: JSONValue = [
+            "one_time_keys": .object(
+                JSONObject(members: [
+                    JSONObject.Member(
+                        key: JSONKey(account.user.userId.rawValue),
+                        value: .object(JSONObject(members: [JSONObject.Member(key: JSONKey(account.user.deviceId.rawValue), value: "signed_curve25519")])))
+                ]))
+        ]
+        let request = ServerRequest(.post, "/_matrix/client/v3/keys/claim", body: .bytes(body.encoded()), caller: .bearer(bobAccount.accessToken))
+        guard case .answered(let answer) = await rig.server.exchange(request), answer.status == 200 else {
+            throw CustodyRigFailure.claimRefused
+        }
+    }
+
+    /// The sends, to-device messages and key uploads among `exchanges`: what a retired store may never cause.
+    static func outbound(in exchanges: [ServerExchange]) -> [String] {
+        exchanges.map(\.request.path).filter { path in
+            path.contains("/send/") || path.contains("/sendToDevice/") || path == "/_matrix/client/v3/keys/upload"
+        }
+    }
+}
+
+/// Why a custody scenario step failed.
+enum CustodyRigFailure: Error, Equatable {
+    /// The server refused Bob's claim of a one-time key.
+    case claimRefused
+}
+
+extension HostEndpoint {
     /// The registry stage of `account` as this host's `status` answers it.
     func stage(of account: AccountKey) async throws -> String? {
         try await command("status").member("accounts").elements().first { (try? $0.decode(AccountKey.self, at: "account")) == account }
             .flatMap { try? $0.decode(String.self, at: "stage") }
-    }
-}
-
-extension SystemScenario {
-    /// Claims one of `account`'s device's one-time keys as `claimer`, at the server directly.
-    func claimOneTimeKey(of account: SystemAccount, as claimer: TestAccount) async throws {
-        _ = try await instance.request(
-            RawAdminRequest(
-                method: .post, path: "/_matrix/client/v3/keys/claim",
-                body: [
-                    "one_time_keys": [
-                        JSONKey(account.user.userID.rawValue): [JSONKey(account.user.deviceID.rawValue): "signed_curve25519"]
-                    ]
-                ]),
-            as: claimer
-        ).requiring(status: 200..<300, path: "keys/claim")
-    }
-
-    /// A new device of `user` from a password login at the server.
-    func logIn(again user: TestAccount) async throws -> TestAccount {
-        let response = try await instance.request(
-            RawAdminRequest(
-                method: .post, path: "/_matrix/client/v3/login",
-                body: [
-                    "type": "m.login.password", "identifier": ["type": "m.id.user", "user": .string(user.userID.rawValue)],
-                    "password": .string(user.password),
-                ]),
-            as: nil
-        ).requiring(status: 200..<300, path: "login")
-        let root = try response.document().root
-        return TestAccount(
-            userID: user.userID, deviceID: try root.decode(DeviceId.self, at: "device_id"), accessToken: try root.decode(String.self, at: "access_token"),
-            password: user.password)
-    }
-
-    /// Deletes `device` of `user` at the server through the password stage of user-interactive authentication.
-    func deleteDevice(_ device: DeviceId, of user: TestAccount) async throws {
-        let path = "/_matrix/client/v3/devices/\(device.rawValue)"
-        let challenge = try await instance.request(RawAdminRequest(method: .delete, path: path, body: [:]), as: user)
-        let session = try challenge.document().root.decode(String.self, at: "session")
-        _ = try await instance.request(
-            RawAdminRequest(
-                method: .delete, path: path,
-                body: [
-                    "auth": [
-                        "type": "m.login.password", "session": .string(session), "password": .string(user.password),
-                        "identifier": ["type": "m.id.user", "user": .string(user.userID.rawValue)],
-                    ]
-                ]),
-            as: user
-        ).requiring(status: 200..<300, path: "delete device")
     }
 }

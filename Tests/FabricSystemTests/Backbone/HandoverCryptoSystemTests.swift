@@ -80,7 +80,7 @@ enum HandoverCryptoPeer {
 extension ProcessRig {
     /// An encrypted room `peer` creates with `account`'s user invited, which the user joins directly at the server; the
     /// peer then syncs once, so it knows the member and the device keys the rig's settled owner published.
-    fileprivate func sharedRoom(_ account: SystemAccount, with peer: NioPeer) async throws -> RoomId {
+    func sharedRoom(_ account: SystemAccount, with peer: NioPeer) async throws -> RoomId {
         let room = try await peer.createRoom(name: "Shared", encryption: .encrypted, invite: [account.user.userID])
         _ = try await tenant.request(RawAdminRequest(method: .post, path: "/_matrix/client/v3/join/\(room.rawValue)", body: [:]), as: account.user)
             .requiring(status: 200..<300, path: "join")
@@ -96,7 +96,7 @@ extension ProcessRig {
     /// round's settle waits for that batch. A round that finds no poll parked and no sync finished since the last such
     /// round fails, since the host has stopped syncing. The peer sends the room key before the message, so once the
     /// message is placed the key has come too and the body read in that round is final.
-    fileprivate func applied(_ event: EventId, account: SystemAccount, through host: ProcessRigHost) async throws -> EventState {
+    func applied(_ event: EventId, account: SystemAccount, through host: ProcessRigHost) async throws -> EventState {
         var lastFinished: Int?
         while true {
             try await settle()

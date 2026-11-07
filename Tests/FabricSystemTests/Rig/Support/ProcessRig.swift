@@ -11,14 +11,16 @@ import Synchronization
 /// process on `HostRig`.
 ///
 /// - The server is a `ServerFarm` tenant of the configuration the test asks for: a shared tuwunel, no slot to wait for.
-/// - Each host gets a listener of its own on the tenant (`TestTenant.proxy`, virtual clock, virtual long polls) and
-///   sends every request through it (`--homeserver`), so its exchanges are compared with the requests its own listener
-///   holds parked, and a killed or stopped host's parked long polls end on their listener's clock without standing
-///   between the others and their settle.
+///   A configuration the farm refuses to share (`ConfigurationSharing.exclusive`, the large account's prebuilt
+///   database) runs on a server the rig owns instead (`OwnedServerProcessRig`); every other part of the rig is the same.
+/// - Each host gets a listener of its own in front of the server (`ProcessRigServer.hostListener()`, virtual clock,
+///   virtual long polls) and sends every request through it (`--homeserver`), so its exchanges are compared with the
+///   requests its own listener holds parked, and a killed or stopped host's parked long polls end on their listener's
+///   clock without standing between the others and their settle.
 /// - Every host runs `--clock manual --signals relay` with the rig's shared epoch (`--clock-epoch`, the epoch plus the
 ///   rig's time at launch, so receipts compare as one machine's), and joins the rig's `Timeline`, which settles the
 ///   hosts with their listeners, carries their signals between the hosts of a root and moves every clock in one
-///   deadline order. At most `maximumHosts` hosts.
+///   deadline order. At most `maximumHosts` hosts run at once; a host that quit or was killed is gone from that count.
 /// - Teardown closes every host's lifeline together (a stopped one is let run first), closes the listeners and writes
 ///   the rig's launch-phase report (`ProcessRigReport`, never gating).
 ///
@@ -31,14 +33,24 @@ import Synchronization
 ///     try await rig.advance(by: .seconds(30))
 /// }
 /// ```
-final class ProcessRig: Sendable {
-    /// The most hosts one rig runs: the app, the agent and one host of another Mac at most.
-    static let maximumHosts = 3
-    /// The machine clock's reading at the rig's start, in time since boot, which every host's receipts are stamped from.
-    static let epoch = Duration.seconds(86_400)
+typealias ProcessRig = ServedProcessRig<TestTenant>
 
-    /// The test's share of the server.
-    let tenant: TestTenant
+/// A `ProcessRig` over the server `Server` names: a farm tenant (`ProcessRig`) or a server of the rig's own
+/// (`OwnedServerProcessRig`). Generic so each kind keeps what only it has (a tenant's names and operator commands, an
+/// owned server's prebuilt accounts) while hosts, listeners and the timeline are one implementation.
+final class ServedProcessRig<Server: ProcessRigServer>: Sendable {
+    /// The most hosts one rig runs at once: the app, the agent and one host of another Mac at most.
+    static var maximumHosts: Int {
+        3
+    }
+
+    /// The machine clock's reading at the rig's start, in time since boot, which every host's receipts are stamped from.
+    static var epoch: Duration {
+        .seconds(86_400)
+    }
+
+    /// The server every host's listener forwards to.
+    let server: Server
     /// The data root of every host but those of another Mac.
     let root: URL
     /// The shared notification-center journal of the root.
@@ -52,14 +64,11 @@ final class ProcessRig: Sendable {
     /// The hosts launched so far, in launch order.
     private let hosts = Mutex<[ProcessRigHost]>([])
 
-    /// Runs `body` on a rig over a tenant of `configuration`, whose hosts run `binary`, and tears the rig down whether
-    /// `body` returned or threw; `test` names the tenant and the report.
-    static func with<Result: Sendable>(
-        configuration: ServerConfiguration = .standard, binary: HostBinary = .built, test: String = #function, file: String = #fileID,
-        isolation: isolated (any Actor)? = #isolation, _ body: (ProcessRig) async throws -> Result
-    ) async throws -> Result {
-        let tenant = try await ServerFarm.shared.tenant(configuration, test: test, file: file)
-        let rig = try await ProcessRig(tenant: tenant, binary: binary)
+    /// Runs `body` on `rig` and tears the rig down whether `body` returned or threw; `test` and `file` name the report.
+    static func run<Result: Sendable>(
+        _ rig: ServedProcessRig, test: String, file: String, isolation: isolated (any Actor)? = #isolation,
+        _ body: (ServedProcessRig) async throws -> Result
+    ) async -> Swift.Result<Result, any Error> {
         let outcome: Swift.Result<Result, any Error>
         do {
             outcome = .success(try await body(rig))
@@ -67,12 +76,12 @@ final class ProcessRig: Sendable {
             outcome = .failure(error)
         }
         await rig.tearDown(test: "\(file)/\(test)")
-        return try outcome.get()
+        return outcome
     }
 
-    /// A rig over `tenant` with a fresh root.
-    private init(tenant: TestTenant, binary: HostBinary) async throws {
-        self.tenant = tenant
+    /// A rig over `server` with a fresh root.
+    init(server: Server, binary: HostBinary) async throws {
+        self.server = server
         self.binary = binary
         root = try TestScratch.newFolder(named: "root")
         center = root.appending(path: "notification-center.jsonl", directoryHint: .notDirectory)
@@ -82,15 +91,16 @@ final class ProcessRig: Sendable {
 
     /// Starts a host of `role` on the rig's root, or on `mac`'s, with its own listener; returns it once it wrote
     /// `ready` and joined the timeline. `crashPoints` are armed in its environment and `arguments` added to its command
-    /// line. A fourth host fails with `ProcessRigFailure.tooManyHosts`.
+    /// line. A fourth host while three still run fails with `ProcessRigFailure.tooManyHosts`.
     func launch(
         _ role: HostRoleArgument, on mac: TestMac? = nil, crashPoints: [CrashPointRule] = [], arguments: [String] = []
     ) async throws -> ProcessRigHost {
         let index = hosts.withLock { $0.count }
-        guard index < Self.maximumHosts else {
+        let running = hosts.withLock { launched in launched.filter { !$0.system.hasExited }.count }
+        guard running < Self.maximumHosts else {
             throw ProcessRigFailure.tooManyHosts(Self.maximumHosts)
         }
-        let listener = try await tenant.proxy(clock: .virtual)
+        let listener = try await server.hostListener()
         let epoch = Self.epoch + (await timeline.now)
         let hostRoot = mac?.root ?? root
         let watch = Stopwatch.start()
@@ -122,10 +132,10 @@ final class ProcessRig: Sendable {
         return TestMac(root: root, center: root.appending(path: "notification-center.jsonl", directoryHint: .notDirectory))
     }
 
-    /// Registers a user of the tenant and signs its device in as an account of `host`'s root through `host`, with
+    /// Registers a user of the server and signs its device in as an account of `host`'s root through `host`, with
     /// `host`'s listener as the account's homeserver.
     func signIn(_ prefix: String, through host: ProcessRigHost) async throws -> SystemAccount {
-        try await signIn(try await tenant.registerUser(prefix: prefix), through: host)
+        try await signIn(try await server.registerUser(prefix: prefix), through: host)
     }
 
     /// Signs `user`'s device in as an account of `host`'s root through `host`.
@@ -173,7 +183,7 @@ final class ProcessRig: Sendable {
         for host in hosts {
             await host.listener.stop()
         }
-        await ProcessRigReport.write(test: test, tenant: tenant.naming.tag, hosts: hosts, statistics: await timeline.statistics)
+        await ProcessRigReport.write(test: test, tenant: server.reportName, hosts: hosts, statistics: await timeline.statistics)
     }
 
     /// The whole nanoseconds of `duration`, saturating.
@@ -188,8 +198,55 @@ final class ProcessRig: Sendable {
     }
 }
 
+extension ServedProcessRig where Server == TestTenant {
+    /// The test's share of the server.
+    var tenant: TestTenant {
+        server
+    }
+
+    /// Runs `body` on a rig over a tenant of `configuration`, whose hosts run `binary`, and tears the rig down whether
+    /// `body` returned or threw; `test` names the tenant and the report.
+    static func with<Result: Sendable>(
+        configuration: ServerConfiguration = .standard, binary: HostBinary = .built, test: String = #function, file: String = #fileID,
+        isolation: isolated (any Actor)? = #isolation, _ body: (ProcessRig) async throws -> Result
+    ) async throws -> Result {
+        let tenant = try await ServerFarm.shared.tenant(configuration, test: test, file: file)
+        let rig = try await ProcessRig(server: tenant, binary: binary)
+        return try await run(rig, test: test, file: file, body).get()
+    }
+}
+
+/// The server behind a process rig's listeners: what the rig itself needs of it. A test reaches the server's other
+/// faces through the rig's own kind (`ProcessRig.tenant`, `OwnedServerProcessRig.instance`).
+protocol ProcessRigServer: Sendable {
+    /// Opens the listener one host's requests go through: in front of the server, with delays and long polls on a
+    /// virtual clock the rig's timeline moves.
+    func hostListener() async throws -> FaultProxy
+
+    /// Registers a new user at the server.
+    func registerUser(prefix: String) async throws -> TestAccount
+
+    /// The name of the rig's report file.
+    var reportName: String { get }
+}
+
+extension TestTenant: ProcessRigServer {
+    /// The tenant's own listener (`TestTenant.proxy`), which refuses other tenants' tokens.
+    func hostListener() async throws -> FaultProxy {
+        try await proxy(clock: .virtual)
+    }
+
+    /// The tenant's tag, which leads back to the test in a shared server's log too.
+    nonisolated var reportName: String {
+        naming.tag
+    }
+}
+
 /// Why a `ProcessRig` refused a step.
 enum ProcessRigFailure: Error, Equatable {
     /// The rig runs this many hosts already, its maximum.
     case tooManyHosts(Int)
+    /// A server of the rig's own was asked for a configuration the farm shares: such a test takes a tenant
+    /// (`ProcessRig`).
+    case shareableConfiguration
 }

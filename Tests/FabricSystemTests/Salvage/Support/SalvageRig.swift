@@ -35,7 +35,7 @@ struct PinReading: Sendable, Equatable {
     let master: String
 }
 
-extension SystemHost {
+extension HostEndpoint {
     /// The salvage rows of `account`'s store.
     func salvage(of account: AccountKey) async throws -> [SalvageReading] {
         try await probe("retiredSalvage", account: account).member("sources").elements().map { row in

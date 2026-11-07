@@ -10,8 +10,8 @@ struct IdentityChecker: Sendable {
     /// The JSON-line connection.
     let peer: JSONLinePeer
 
-    /// Runs `body` with a checker configured for `user` on `scenario`'s server, stopping it afterwards.
-    static func with<Result: Sendable>(_ user: TestAccount, in scenario: SystemScenario, _ body: (IdentityChecker) async throws -> Result) async throws -> Result {
+    /// Runs `body` with a checker configured for `user` on `tenant`'s server, stopping it afterwards.
+    static func with<Result: Sendable>(_ user: TestAccount, on tenant: TestTenant, _ body: (IdentityChecker) async throws -> Result) async throws -> Result {
         let environment = HarnessEnvironment.current
         let directory = try await HarnessPool.shared.allocateDirectory(suite: "identity-checker")
         let script = environment.peersDirectory.appending(path: "EI/checker.py", directoryHint: .notDirectory)
@@ -25,7 +25,7 @@ struct IdentityChecker: Sendable {
             _ = try await checker.peer.send(
                 "configure",
                 [
-                    "base_url": .string(scenario.instance.baseURL.absoluteString), "user_id": .string(user.userID.rawValue),
+                    "base_url": .string(tenant.serverURL.absoluteString), "user_id": .string(user.userID.rawValue),
                     "access_token": .string(user.accessToken), "password": .string(user.password),
                 ])
             let result = try await body(checker)
@@ -83,7 +83,7 @@ struct IdentityVerdict: Sendable, Equatable {
 
 /// The identity operations of EI 1.28 driven through a host (the `identity` control line), answering the operation's
 /// result: the new recovery key, when it makes one.
-extension SystemHost {
+extension HostEndpoint {
     /// Starts identity operation `operation` (`resetIdentity`, `enableBackup`, `resetBackup`, `setupRecovery`) for
     /// `account` with the user's password for interactive authentication; returns the answer.
     @discardableResult
@@ -112,12 +112,20 @@ extension SystemHost {
         return answer
     }
 
-    /// Gives a fresh account the secret storage the user's first security sheet makes: waits until the owner's silent
-    /// `bootstrapCrossSigning` (EI 1.12's `crossSigningReady` item) published the identity and signed this device at
-    /// the server, then runs `setupRecovery`; returns the recovery key (unpadded Base64).
+    /// Gives a fresh account the secret storage the user's first security sheet makes: once the rig settled, the
+    /// owner's silent `bootstrapCrossSigning` (EI 1.12's `crossSigningReady` item) has published the identity and signed
+    /// this device at the server (checked, so a bootstrap that did not happen fails here), then runs `setupRecovery`;
+    /// returns the recovery key (unpadded Base64).
     @discardableResult
-    func setUpRecovery(_ account: SystemAccount, in scenario: SystemScenario) async throws -> String {
-        try await scenario.waitForCrossSigning(of: account, through: self)
+    func setUpRecovery(_ account: SystemAccount, in rig: ProcessRig) async throws -> String {
+        try await rig.settle()
+        let published = try await PublishedIdentity.of(account, on: rig.tenant)
+        let item = try await checklistState(of: "crossSigningReady", account: account.key)
+        guard published.master != nil, published.deviceSigned, item == "done" else {
+            throw HarnessFailure.malformed(
+                what: "the silent bootstrap of \(account.user.userID.rawValue)",
+                reason: "master \(published.master ?? "none"), device signed \(published.deviceSigned), item \(item ?? "none")")
+        }
         return try await succeededIdentity("setupRecovery", account: account).decode(String.self, at: "key")
     }
 
@@ -130,32 +138,14 @@ extension SystemHost {
     }
 }
 
-extension SystemScenario {
-    /// Waits until the owner's silent bootstrap is over: tuwunel lists a cross-signing identity for `account`'s user
-    /// that signed this device (`publishedCrossSigning(of:)`), and `owner`'s store records EI 1.12's
-    /// `crossSigningReady` item done, so nothing of the bootstrap commits afterwards. Returns what tuwunel lists.
-    @discardableResult
-    func waitForCrossSigning(of account: SystemAccount, through owner: SystemHost, timeout: Duration = .seconds(90)) async throws
-        -> PublishedCrossSigning
-    {
-        let published = try await eventuallyFinds(
-            "the cross-signing identity of \(account.user.userID.rawValue) is published", timeout: timeout, interval: .milliseconds(200)
-        ) { () async throws -> PublishedCrossSigning? in
-            let published = try await publishedCrossSigning(of: account)
-            return published.master != nil && published.deviceSigned ? published : nil
-        }
-        try await eventually("the crossSigningReady item of \(account.user.userID.rawValue) is done", timeout: timeout, interval: .milliseconds(200)) {
-            try await owner.checklistState(of: "crossSigningReady", account: account.key) == "done"
-        }
-        return published
-    }
-
-    /// `account`'s cross-signing as tuwunel's `/keys/query` lists it: the master key, and whether this device carries
-    /// a signature by the published self-signing key. The answer is the server's, so it holds whatever Fabric believes.
-    func publishedCrossSigning(of account: SystemAccount) async throws -> PublishedCrossSigning {
+/// A user's cross-signing as the server lists it.
+enum PublishedIdentity {
+    /// `account`'s cross-signing as tuwunel's `/keys/query` lists it: the master key, and whether this device carries a
+    /// signature by the published self-signing key. The answer is the server's, so it holds whatever Fabric believes.
+    static func of(_ account: SystemAccount, on tenant: TestTenant) async throws -> PublishedCrossSigning {
         let user = account.user
         let userKey = JSONKey(user.userID.rawValue)
-        let response = try await instance.request(
+        let response = try await tenant.request(
             RawAdminRequest(method: .post, path: "/_matrix/client/v3/keys/query", body: ["device_keys": [userKey: []]]), as: user
         ).requiring(status: 200..<300, path: "keys/query")
         let root = try response.document().root
@@ -178,8 +168,8 @@ struct PublishedCrossSigning: Sendable, Equatable {
 /// The server's backup versions as tuwunel lists them.
 enum BackupVersions {
     /// The current version, `nil` when none exists.
-    static func current(of user: TestAccount, in scenario: SystemScenario) async throws -> String? {
-        let response = try await scenario.instance.request(RawAdminRequest(method: .get, path: "/_matrix/client/v3/room_keys/version"), as: user)
+    static func current(of user: TestAccount, on tenant: TestTenant) async throws -> String? {
+        let response = try await tenant.request(RawAdminRequest(method: .get, path: "/_matrix/client/v3/room_keys/version"), as: user)
         guard response.status == 200 else {
             return nil
         }
