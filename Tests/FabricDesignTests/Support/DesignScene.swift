@@ -70,6 +70,9 @@ final class DesignScene {
     let noorAccount: ModelAccount
     /// The app role's run, once launched.
     private var appRun: Task<AppRunEnd, Never>?
+    /// The sign-in surfaces the corpus added over the scene's process (row 1's further accounts), each built inside a
+    /// scene operation (`addSignIn()`); the rest report names each one's state.
+    private(set) var addedSignIns: [SignInSurface] = []
     /// The external waits only the test ends: requests parked on a world, and the waits of the scripted doubles.
     private let testEndedWaits: Set<String> = DesignScene.endWaits
 
@@ -299,20 +302,32 @@ final class DesignScene {
         await time.advance(by: duration)
     }
 
-    /// What the scene waits for at rest: the clock's report, the requests each world holds parked, and each registered
-    /// account's stage and ownership state, so a rest short of an account's runtime names where its ownership stopped.
+    /// What the scene waits for at rest: the clock's report; the requests each world holds parked beside the exchanges
+    /// tracked tasks wait on, which differ when an untracked task sent a request; each registered account's registry
+    /// stage, ownership state and problem, so a rest short of an account's runtime names where its creation or ownership
+    /// stopped; each sign-in surface's state and running tasks, so a rest short of a sign-in names the step it was at;
+    /// and the form the window presents.
     func restReport() async -> String {
         let parked = worlds.all.flatMap { world in world.server.parked.map { "\(world.name) \($0.request.method) \($0.request.path)" } }
+        let exchangeWaits = time.activity.snapshot?.external.filter { $0 == DesignWire.parkedExchange }.count ?? 0
         var accounts: [String] = []
         if let process = composition.process {
             let rows = (try? await process.registry.accounts()) ?? []
             for row in rows {
                 let ownership = await process.runtime.coordinator.state(of: row.key)
                 let problem = await process.environment.board.accountProblem(of: row.key)
-                accounts.append("\(row.stage), \(ownership), problem \(String(describing: problem))")
+                accounts.append("\(row.userId.rawValue) stage \(row.stage), \(ownership), problem \(String(describing: problem))")
             }
         }
-        return "\(time.report)\n   parked requests: \(parked)\n   accounts: \(accounts)"
+        let windowSignIn = composition.signIn.map { ["window: \(SceneReport.state(of: $0.model))"] } ?? []
+        let added = addedSignIns.enumerated().map { index, surface in "added \(index + 1): \(SceneReport.state(of: surface.model))" }
+        return """
+            \(time.report)
+               parked requests: \(parked), exchanges tracked tasks wait on: \(exchangeWaits)
+               accounts: \(accounts)
+               sign-in surfaces: \(windowSignIn + added)
+               form: \(SceneReport.form(composition.window?.form?.kind))
+            """
     }
 
     /// Settles until `done` holds, moving the clock to each next deadline whenever the composition rests short of it,
@@ -488,12 +503,58 @@ final class DesignScene {
         return try WindowRenderer.render(window, request, into: run)
     }
 
-    /// Opens File › Join Room through the window's command; the form's window and its model.
+    /// Runs `body` as a tracked task of the scene's clock named `label`, as a menu command, a button or the window's Add
+    /// Account runs inside the app. A form or surface keeps, for its tasks, the activity of the task that built it
+    /// (`ModelTasks`, CR-W13-91 (8)), so what `body` builds counts its searches, joins, sign-ins and account creations in
+    /// the scene's activity and the scene's rest waits for them. Built from the test's own task instead, they run
+    /// untracked: the scene can come to rest while a search is on its way to a world or a new account's store is being
+    /// written, and its wait fails there (the cast and federation rests of run-18's admission, CR-W14-63).
+    func operate(_ label: String, _ body: sending @escaping @MainActor () -> Void) async {
+        await time.activity.root(label, operation: body).value
+    }
+
+    /// Builds a production `SignInSurface` over the scene's process inside a scene operation, with the scene's browser,
+    /// the window's frames and the corpus's locale, as the window's Add Account builds one (DESIGN.md 5.2 row 1); the
+    /// account it creates shows as its model's `signedIn` state. Its model's tasks count in the scene's activity, so the
+    /// scene's rest waits for its sign-in and for the account's creation.
+    func addSignIn() async throws -> SignInSurface {
+        guard composition.process != nil, composition.window != nil else {
+            throw DesignSceneFailure.noWindow
+        }
+        let before = addedSignIns.count
+        await operate("scene.addAccount") { [self] in
+            guard let process = composition.process, let window = composition.window else {
+                return
+            }
+            let locale = Locale(identifier: "en_US_POSIX")
+            addedSignIns.append(SignInSurface(process: process, sessions: browser, scheduler: window.scheduler, locale: locale) { _ in })
+        }
+        guard addedSignIns.count > before, let surface = addedSignIns.last else {
+            throw DesignSceneFailure.noWindow
+        }
+        return surface
+    }
+
+    /// Settles until `model` shows its server's sign-in methods.
+    func settleMethods(of model: SignInModel, _ what: String) async throws {
+        try await settle(what) {
+            if case .choosing = model.state { true } else { false }
+        }
+    }
+
+    /// The labels of the scene's tracked tasks that are busy now, oldest first: what an action started that the scene's
+    /// rest waits for.
+    func busyTasks() -> [String] {
+        time.activity.snapshot?.running ?? []
+    }
+
+    /// Opens File › Join Room through the window's command, inside a scene operation so the form's searches and joins
+    /// are work the scene's rest waits for; the form's window and its model.
     func presentDirectory() async throws -> PresentedDirectory {
         guard let controller = composition.window else {
             throw DesignSceneFailure.noWindow
         }
-        controller.perform(.joinRoom)
+        await operate("scene.joinRoom") { controller.perform(.joinRoom) }
         guard let form = controller.form, case .directory(let model) = form.kind else {
             throw DesignSceneFailure.noWindow
         }
@@ -590,6 +651,40 @@ final class DesignScene {
         return DesignSceneEnding(launched: ran, phase: "\(composition.phase)", time: time, census: system.census)
     }
 
+}
+
+/// The lines of a scene's rest report that name a form's state: short enough to read in a failure, long enough to say
+/// which step a sign-in or a directory form was at.
+@MainActor
+enum SceneReport {
+    /// A sign-in model's state without its server's options, and its running tasks.
+    static func state(of model: SignInModel) -> String {
+        let state: String =
+            switch model.state {
+            case .askingServer(let problem): "askingServer(\(String(describing: problem)))"
+            case .discovering: "discovering"
+            case .confirmingServer(let problem): "confirmingServer(\(problem))"
+            case .choosing(_, let notice): "choosing(notice: \(String(describing: notice)))"
+            case .working(_, let work): "working(\(work))"
+            case .showingDeviceGrant: "showingDeviceGrant"
+            case .registrationRequested: "registrationRequested"
+            case .signedIn: "signedIn"
+            }
+        return "\(state), \(model.runningTasks) tasks running"
+    }
+
+    /// The presented form: a directory's activity, notice, results and running tasks; any other form's kind.
+    static func form(_ kind: PresentedFormKind?) -> String {
+        switch kind {
+        case .none:
+            "none"
+        case .directory(let model):
+            "directory \(model.state.activity), notice \(String(describing: model.state.notice)), \(model.state.rooms.count) rooms, "
+                + "\(model.runningTasks) tasks running"
+        case .some(let other):
+            "\(other)"
+        }
+    }
 }
 
 /// What outlives a scene for its end to be read once the scene and its app are gone: the clock and the census.

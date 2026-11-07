@@ -6,6 +6,7 @@ import FabricPresentation
 import FabricRuntime
 import FabricTestHarness
 import FabricTestScratchTesting
+import FabricUI
 import Foundation
 import Testing
 
@@ -37,6 +38,39 @@ struct DesignSceneTests {
         #expect(run.end.sleepers.isEmpty, "\(run.end)")
         #expect(run.end.busyTasks == 0 && run.end.liveTasks == 0, "\(run.end)")
         #expect(run.end.openFiles.isEmpty, "\(run.end)")
+    }
+
+    /// A sign-in the corpus adds over the scene's process (row 1's further accounts) and the directory form File › Join
+    /// Room opens count their work in the scene's activity: at the instant the sign-in's server look-up and the form's
+    /// search are asked for, each has a task the scene's rest waits for, so the scene cannot come to rest while either is
+    /// on its way to a world or, for a sign-in, while its account's store is being written. Built from the test's own
+    /// task, their tasks run untracked (`ModelTasks` keeps the activity of the task that built it), the scene rests
+    /// beside them, and its waits fail at "@noor:example.net created" or before the directory lists its rooms.
+    @Test
+    func formsTheSceneOpensCountTheirWorkInItsActivity() async throws {
+        // Arrange
+        let presenter = DesignScenePresenter.quiet
+
+        // Act
+        let run = try await DesignScene.run(presenter: presenter) { scene in
+            _ = try await scene.signIn()
+            let surface = try await scene.addSignIn()
+            await scene.rest()
+            surface.model.submitServer(scene.worlds.net.baseURL)
+            let signingIn = scene.busyTasks()
+            try await scene.settleMethods(of: surface.model, "example.net's sign-in methods")
+            let directory = try await scene.presentDirectory()
+            await scene.rest()
+            directory.model.search(text: "", server: nil)
+            let searching = scene.busyTasks()
+            try await scene.settle("the directory's first page") { directory.model.state.activity == .idle }
+            return FormWork(signingIn: signingIn, searching: searching)
+        }
+
+        // Assert
+        #expect(run.value.signingIn.contains("model"), "\(run.value.signingIn)")
+        #expect(run.value.searching.contains("model"), "\(run.value.searching)")
+        #expect(run.end.busyTasks == 0 && run.end.liveTasks == 0, "\(run.end)")
     }
 
     /// The main window showing the DM with Alice, which her peer and Noor's own sends made over two days, renders as a
@@ -123,7 +157,7 @@ struct DesignSceneTests {
             let room = try #require(manifest.rooms[.aliceDirect])
             session.show(room, anchor: .liveEnd, thread: .main)
             var outputs: [RenderOutput] = []
-            for appearance in [DesignAppearance.dark, .light] {
+            for appearance in [FabricTestHarness.DesignAppearance.dark, .light] {
                 outputs.append(try await scene.render(RenderRequest(key: try RenderKey(surface: "s8", state: "dark-text", appearance: appearance)), into: folder))
             }
             return outputs
@@ -181,6 +215,15 @@ struct DesignSceneTests {
         // Assert
         #expect(run.value == .none, "\(run.value)")
     }
+}
+
+/// The tracked tasks running at the instant a form's work was asked for: a sign-in's server look-up and a directory
+/// search.
+struct FormWork: Sendable {
+    /// The labels of the busy tasks right after the sign-in's look-up was asked for.
+    let signingIn: [String]
+    /// The labels of the busy tasks right after the directory's search was asked for.
+    let searching: [String]
 }
 
 /// Plants the dark-text mistake in a render's sidecar: every text run containing a message declares black ink, as a
