@@ -166,6 +166,21 @@ final class MCPScenario: Sendable {
         try await preferences.setBackgroundDelivery(preference)
     }
 
+    /// The users joined to `room` as bob reads it at the server (`GET /joined_members`), sorted.
+    func joinedMembers(of room: RoomId) async throws -> [String] {
+        let response = try await rig.tenant.request(
+            RawAdminRequest(method: .get, path: "/_matrix/client/v3/rooms/\(room.rawValue)/joined_members"), as: world.bob
+        ).requiring(status: 200..<300, path: "joined_members")
+        return try response.document().root.member("joined").members().map(\.key.rawValue).sorted()
+    }
+
+    /// The agent-origin operations alice's store holds, by their tools, as the agent host's `agentOperations` probe
+    /// reads them.
+    func agentOperationTools() async throws -> [String] {
+        let answer = try await agent.command("probe", ["probe": "agentOperations", "account": .string(world.alice.key.rawValue)])
+        return try answer.member("operations").elements().map { try $0.decode(String.self, at: "tool") }
+    }
+
     /// Settles the rig: every host and listener reached its next wait.
     func settle() async throws {
         try await rig.settle()

@@ -9,6 +9,7 @@ enum ToolCaseIndex {
         CancelOperationToolTests.self,
         FixtureDevicePreferenceToolTests.self,
         FixtureFailToolTests.self,
+        FixtureMisclassedToolTests.self,
         FixtureNumbersToolTests.self,
         GetOperationToolTests.self,
     ]
