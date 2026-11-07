@@ -14,7 +14,7 @@ import Testing
 /// rendered in light and in dark (one case per row, row 4 one per part) into the run folder `scripts/design-renders.sh`
 /// names (the scratch folder otherwise), with every audit's findings written beside them (5.4 step 7) for the critic
 /// and the cost report. Row 1 renders Design Review beside the list's DM with Alice, whose row draws her photo (today's
-/// transcript draws no sender photos); row 14's room is only in the directory, so its render is the directory form
+/// transcript draws no sender photos), without the two further accounts only W14.3's account tile shows; row 14's room is only in the directory, so its render is the directory form
 /// (File › Join Room) searched for it, whose SwiftUI rows are read from the picture's pixels (`RenderedWords`); row 24
 /// signs in as the guest in its scene; what `RowPart.coverage` owes waits for its owner.
 @MainActor
@@ -22,7 +22,9 @@ import Testing
 struct CorpusRowRenders {
     /// The rows with a conversation to show, each with the surface its renders belong to and what only it draws.
     nonisolated static let rows: [CorpusRowRender] = [
-        CorpusRowRender(.cast, room: .designReview, surface: "s8", state: "row-1-cast", media: [.avatar(.alice)], own: .drawn(CorpusPerson.alice.displayName)),
+        CorpusRowRender(
+            .cast, room: .designReview, surface: "s8", state: "row-1-cast", media: [.avatar(.alice)], own: .drawn(CorpusPerson.alice.displayName),
+            skipping: [.furtherAccounts]),
         CorpusRowRender(.aliceDirect, room: .aliceDirect, surface: "s8", state: "row-2-alice-direct", media: [.avatar(.alice)]),
         CorpusRowRender(.bobDirect, room: .bobDirect, surface: "s8", state: "row-3-bob-direct"),
         CorpusRowRender(parts: [.designReview(.conversation)], room: .designReview, surface: "s3", state: "row-4-design-review"),
@@ -87,7 +89,7 @@ struct CorpusRowRenders {
                 manifest = try await DesignCorpus(scene: scene, session: session).seedGuest()
             } else {
                 session = try await scene.signIn()
-                manifest = try await DesignCorpus(scene: scene, session: session).seed(parts: render.parts)
+                manifest = try await DesignCorpus(scene: scene, session: session).seed(parts: render.parts, skipping: render.skipping)
             }
             let room = try #require(manifest.rooms[render.room])
             var outputs: [RenderOutput] = []
@@ -178,20 +180,24 @@ struct CorpusRowRender: Sendable, CustomTestStringConvertible {
     let own: RowContent
     /// Where the transcript opens.
     let anchor: CorpusAnchor
+    /// The parts of its rows the render draws nothing of, left out of its scene (row 1's further accounts, which only
+    /// W14.3's account tile shows).
+    let skipping: Set<RowPart>
 
-    /// The render of the whole `row`.
+    /// The render of the whole `row`, less `skipping`.
     init(
         _ row: CorpusRow, room: CorpusRoom, surface: String, state: String, media: [CorpusMedia] = [], own: RowContent = .roomWords,
-        at anchor: CorpusAnchor = .liveEnd
+        at anchor: CorpusAnchor = .liveEnd, skipping: Set<RowPart> = []
     ) {
-        self.init(parts: [.row(row)], room: room, surface: surface, state: state, media: media, own: own, at: anchor)
+        self.init(parts: [.row(row)], room: room, surface: surface, state: state, media: media, own: own, at: anchor, skipping: skipping)
     }
 
-    /// The render of `parts`; its row is the first part's.
+    /// The render of `parts`, less `skipping`; its row is the first part's.
     init(
         parts: [CorpusPart], room: CorpusRoom, surface: String, state: String, media: [CorpusMedia] = [], own: RowContent = .roomWords,
-        at anchor: CorpusAnchor = .liveEnd
+        at anchor: CorpusAnchor = .liveEnd, skipping: Set<RowPart> = []
     ) {
+        self.skipping = skipping
         switch parts.first {
         case .row(let row): self.row = row
         case .designReview, .none: row = .designReview

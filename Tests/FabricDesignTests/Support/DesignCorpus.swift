@@ -68,8 +68,9 @@ final class DesignCorpus {
     var stickers: [String] = []
     /// The server's notices account (row 19), once registered.
     var noticesAccount: ModelAccount?
-    /// The parts a seeding leaves out although their rows are seeded: a render that reads none of them (row 19's banners
-    /// read neither the catch-up's 3,204 messages nor its gap) seeds only the slice of its row it draws.
+    /// The parts a seeding leaves out although their rows are seeded: a render that reads none of them (row 1's
+    /// conversations do not draw the further accounts, which only W14.3's account tile shows; row 19's banners read
+    /// neither the catch-up's 3,204 messages nor its gap) seeds only the slice of its row it draws.
     private(set) var skipped: Set<RowPart> = []
 
     /// A corpus over `scene`, acting as Noor through `session`.
@@ -89,7 +90,7 @@ final class DesignCorpus {
     /// makes its room on Monday morning; then every row's events are replayed in one time order, so the worlds' clock
     /// only moves forward and each event carries its own instant. With `states`, each render-time row's states are
     /// entered and left once the store holds the rest (`checkStates(of:)`); a render enters the one it draws itself.
-    /// The parts in `skipping` are left out of their rows (only row 19's catch-up can be).
+    /// The parts in `skipping` are left out of their rows (only row 1's further accounts and row 19's catch-up can be).
     func seed(parts asked: [CorpusPart], entering states: Bool = true, skipping: Set<RowPart> = []) async throws -> CorpusManifest {
         skipped = skipping
         let selection = CorpusSelection(asked)
@@ -98,7 +99,9 @@ final class DesignCorpus {
         manifest.people[.noor] = try UserId(CorpusPerson.noor.userID)
         if rows.contains(.cast) {
             try await seedCast()
-            try await signInFurtherAccounts()
+            if !skipping.contains(.furtherAccounts) {
+                try await signInFurtherAccounts()
+            }
         }
         var steps: [CorpusStep] = []
         for row in Self.builtRows where rows.contains(row) {
