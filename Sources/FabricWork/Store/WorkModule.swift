@@ -82,7 +82,7 @@ package enum WorkModule: SchemaModule {
 
     /// What version 2 adds (agent access 6.3, 7.3): `withdrawn_command`, the commands `work.withdrawCommand` dropped
     /// unimported, and `agent_command`, the sealed payloads of the imported agent-access commands their status is read
-    /// from once their intents are gone, with how each deleted intent had ended (`AgentCommands`). A `[StaticString]` list, like every module's DDL, so the
+    /// from once their intents are gone, with their origins and how each deleted intent had ended (`AgentCommands`). A `[StaticString]` list, like every module's DDL, so the
     /// statement-plan check's source scan finds it.
     private static let versionTwo: [StaticString] = [
         """
@@ -96,6 +96,7 @@ package enum WorkModule: SchemaModule {
           command_id       BLOB    PRIMARY KEY,
           kind             TEXT    NOT NULL,
           payload          BLOB    NOT NULL,      -- the command's payload, sealed under the command ID
+          origin           BLOB    NOT NULL,      -- the command's origin (CommandOrigin), sealed under the command ID
           imported_commit  INTEGER NOT NULL,
           ending           TEXT,                  -- how its intent ended when the engine deleted it (IntentEnd), else NULL
           final_state      BLOB,                  -- a deleted success's last intent state, sealed under the command ID

@@ -61,20 +61,22 @@ extension PlatformChecks {
         /// copy of the bridge and an ad-hoc copy signed as `<bundle id>.mcp` are refused by that requirement (no
         /// connection, the bridge says unavailable); a copy signed by the team without the hardened runtime passes it
         /// and is refused by the measurement of the connecting code, which the bridge sees as the agent closing it as
-        /// unidentifiable; a copy re-signed with Fabric's identity as `<bundle id>.mcp` (AA-P18) is served.
+        /// unidentifiable; a copy re-signed with Fabric's identity as `<bundle id>.mcp` (AA-P18) is served. Each copy
+        /// sits in a scratch bundle's `Contents/Helpers` beside the scratch app's own `Info.plist`, so it looks up the
+        /// scratch bundle's service as the bundled bridge does (`BridgeMain.enclosingBundleIdentifier`).
         @Test func peerRequirementsRefuseAnImpostorOnEitherSide() async throws {
             // Arrange
             let bundle = try await Self.listening().bundle
             defer { bundle.tearDown() }
             let facts = try FactRecord("AA-P2")
             let identity = try ScratchIdentity.standard.signingIdentity()
-            let unsigned = try BridgeRun.copy(bundle.helper, named: "fabric-mcp-unsigned")
+            let unsigned = try BridgeRun.copyIntoBundle(bundle.helper, of: bundle, named: "fabric-mcp-unsigned")
             _ = try Processes.tool("/usr/bin/codesign", ["--remove-signature", unsigned.path()])
-            let adHoc = try BridgeRun.copy(bundle.helper, named: "fabric-mcp-adhoc")
+            let adHoc = try BridgeRun.copyIntoBundle(bundle.helper, of: bundle, named: "fabric-mcp-adhoc")
             _ = try Processes.tool("/usr/bin/codesign", ["--force", "--sign", "-", "--options", "runtime", "-i", ScratchBundle.identifier + ".mcp", adHoc.path()])
-            let soft = try BridgeRun.copy(bundle.helper, named: "fabric-mcp-soft")
+            let soft = try BridgeRun.copyIntoBundle(bundle.helper, of: bundle, named: "fabric-mcp-soft")
             _ = try Processes.tool("/usr/bin/codesign", ["--force", "--sign", identity, "-i", ScratchBundle.identifier + ".mcp", soft.path()])
-            let resigned = try BridgeRun.copy(bundle.helper, named: "fabric-mcp-resigned")
+            let resigned = try BridgeRun.copyIntoBundle(bundle.helper, of: bundle, named: "fabric-mcp-resigned")
             _ = try Processes.tool(
                 "/usr/bin/codesign", ["--force", "--sign", identity, "--options", "runtime", "-i", ScratchBundle.identifier + ".mcp", resigned.path()])
 
@@ -122,7 +124,8 @@ extension PlatformChecks {
         }
 
         /// AA-P13 and AA-P7's shell and Python legs, and the signed probe client: the measurement names the real
-        /// launcher: a program run under `/bin/sh` measures as the shell's parent (one step), the counterpart Python
+        /// launcher: a program run under `/bin/sh -c` measures as the shell's parent with no step (the shell `exec`s a
+        /// single command, so the program's parent is the shell's parent), the counterpart Python
         /// as itself, and the launcher the test compiles and signs (AA-P18) as itself, by its pid.
         @Test func parentMeasurementNamesTheRealClient() async throws {
             // Arrange
@@ -146,7 +149,7 @@ extension PlatformChecks {
 
             // Assert
             #expect(measured.count == 3)
-            #expect(measured.first?["steps"] == "1")
+            #expect(measured.first?["steps"] == "0")
             #expect(measured.allSatisfy { $0["outcome"] == "measured" })
             #expect(measured.last?["code"]?.contains(launcher.lastPathComponent) == true)
             #expect(probeClient.lines.first?.contains(#""tools""#) == true)
@@ -157,7 +160,9 @@ extension PlatformChecks {
         /// stays connected, the listener closes the connection with `clientExited`; a process that spawns the client
         /// and then `exec`s a signed command-line binary is measured as that binary (the documented limit of 3.5,
         /// recorded, not a failure); the same with a platform application binary started outside launchd is closed as
-        /// unidentifiable, because an application's parent must be launchd.
+        /// unidentifiable, because an application's parent must be launchd. The client waits for its parent's exec on
+        /// the kernel's exec event, and the command-line binary is `cat` reading the launcher's open stdin, so the
+        /// parent stays alive until the leg ends it and no wait races a sleep.
         @Test func listenerFollowsTheMeasuredParent() async throws {
             // Arrange
             let bundle = try await Self.listening().bundle
@@ -177,12 +182,15 @@ extension PlatformChecks {
             let stayingClose = await staying.awaitLine(startingWith: ending, timeout: .seconds(30))
             staying.stop()
             let commandLine = try WatchedRun.start(
-                launcher, arguments: ["exec", forger.path(), "--service", service, "--after-parent-exec", "--", "/bin/sleep", "10"])
+                launcher, arguments: ["exec", forger.path(), "--service", service, "--after-parent-exec", "/bin/cat", "--", "/bin/cat"])
             let commandLineLine = await commandLine.awaitLine(startingWith: ["answer "] + ending, timeout: .seconds(30))
             commandLine.stop()
             let application = try WatchedRun.start(
                 launcher,
-                arguments: ["exec", forger.path(), "--service", service, "--after-parent-exec", "--", AccessProbePrograms.platformApplication.path()])
+                arguments: [
+                    "exec", forger.path(), "--service", service, "--after-parent-exec", AccessProbePrograms.platformApplication.path(), "--",
+                    AccessProbePrograms.platformApplication.path(),
+                ])
             let applicationLine = await application.awaitLine(startingWith: ["answer "] + ending, timeout: .seconds(30))
             application.stop()
             let measured = try bundle.records().filter { $0.token == "access-connection" }.map(\.values)
@@ -198,7 +206,7 @@ extension PlatformChecks {
             #expect(stayingAnswer?.contains(#""tools""#) == true)
             #expect(stayingClose == "close clientExited")
             #expect(commandLineLine?.hasPrefix("answer ") == true)
-            #expect(measured.contains { $0["outcome"] == "measured" && $0["code"]?.contains("com.apple.sleep") == true })
+            #expect(measured.contains { $0["outcome"] == "measured" && $0["code"]?.contains("com.apple.cat") == true })
             #expect(applicationLine == "close unidentifiable")
             #expect(measured.contains { $0["failure"] == "applicationNotLaunchedByLaunchd" })
         }
@@ -248,9 +256,11 @@ extension PlatformChecks {
         }
 
         /// AA-P11's last leg: a listener of another identity on the service is refused by the bridge's requirement on
-        /// Fabric. The scratch app is re-signed under another identifier with the same team, its agent stopped, and the
-        /// bundled bridge's lookup starts the re-signed agent (or finds none): either way no line is forwarded or
-        /// answered and the bridge exits 69 with its fixed line, which is recorded.
+        /// Fabric. The scratch app is re-signed under another identifier with the same team and its agent stopped; a
+        /// probe client signed as `<bundle id>.mcp` without any requirement on the listener then starts the re-signed
+        /// agent and is answered (so a listener of another identity is there), the same probe with the bridge's own
+        /// requirement on Fabric (identifier, Apple's anchor, the team) reads `unverified` (so the requirement is what
+        /// refuses it), and the bundled bridge forwards nothing and exits 69 with its fixed line.
         @Test func bridgeRefusesAListenerOfAnotherIdentity() async throws {
             // Arrange
             let listening = try await Self.listening()
@@ -258,37 +268,95 @@ extension PlatformChecks {
             defer { bundle.tearDown() }
             let facts = try FactRecord("AA-P11-listener")
             let identity = try ScratchIdentity.standard.signingIdentity()
+            let service = ScratchBundle.identifier + ".mcp"
+            let forger = try AccessProbePrograms.forgingClient(signedAs: service)
+            let team = try Self.team(of: bundle.helper)
+            let requirement = "identifier \"\(ScratchBundle.identifier)\" and anchor apple generic and certificate leaf[subject.OU] = \"\(team)\""
             _ = try Processes.tool("/usr/bin/codesign", ["--force", "--sign", identity, "-i", ScratchBundle.identifier + ".impostor", bundle.app.path()])
             kill(listening.roles.agent.pid, SIGKILL)
             _ = await Processes.awaitExit(of: listening.roles.agent.pid, within: .seconds(10))
 
             // Act
+            let unrequired = try Processes.run(forger, arguments: ["--service", service], timeout: .seconds(45))
+            let required = try Processes.run(forger, arguments: ["--service", service, "--require", requirement], timeout: .seconds(45))
             let refused = try BridgeRun.exchange(helper: bundle.helper, lines: [Self.toolsList], timeout: .seconds(45))
+            try facts.note("withoutRequirement", unrequired.standardOutput)
+            try facts.note("withRequirement", required.standardOutput)
             try facts.note("status", refused.status)
             try facts.note("stderr", refused.standardError)
             try facts.finish()
 
             // Assert
+            #expect(unrequired.standardOutput.contains("answer "))
+            #expect(required.standardOutput.contains("unverified"))
             #expect(refused.lines.isEmpty)
             #expect(refused.status == 69)
             #expect(refused.standardError.hasPrefix("fabric-mcp: "))
         }
 
+        /// AA-P3's name-claim half: while the agent is down, another same-user process cannot check in for the
+        /// service's name (launchd gives it only to the job whose plist declares it), and the bundled bridge's next
+        /// lookup is answered by the relaunched agent, never by the claimer.
+        @Test func anotherProcessCannotClaimTheNameWhileTheAgentIsDown() async throws {
+            // Arrange
+            let listening = try await Self.listening()
+            let bundle = listening.bundle
+            defer { bundle.tearDown() }
+            let facts = try FactRecord("AA-P3-claim")
+            let claimer = try AccessProbePrograms.nameClaimer()
+            kill(listening.roles.agent.pid, SIGKILL)
+            _ = await Processes.awaitExit(of: listening.roles.agent.pid, within: .seconds(10))
+
+            // Act
+            let claim = try Processes.run(claimer, arguments: [ScratchBundle.identifier + ".mcp"], timeout: .seconds(10))
+            let exchange = try BridgeRun.exchange(helper: bundle.helper, lines: [Self.toolsList], timeout: .seconds(45))
+            let relaunched = try await bundle.awaitLaunch(of: .agent, excluding: [listening.roles.agent.pid], timeout: .seconds(45))
+            try facts.note("claim", claim.standardOutput)
+            try facts.note("claimStatus", claim.status)
+            try facts.note("answer", exchange.lines.first ?? "")
+            try facts.finish()
+
+            // Assert
+            #expect(claim.status != 0)
+            #expect(!claim.standardOutput.contains("claim 0"))
+            #expect(exchange.lines.first?.contains(#""tools""#) == true)
+            #expect(try relaunched.value("ppid") == "1")
+        }
+
+        /// The team of the code at `path`, as `codesign` reads its signature.
+        private static func team(of path: URL) throws(PlatformCheckError) -> String {
+            let shown = try Processes.tool("/usr/bin/codesign", ["-dv", "--verbose=2", path.path()])
+            let line = (shown.standardError + shown.standardOutput).split(separator: "\n").first { $0.hasPrefix("TeamIdentifier=") }
+            guard let team = line.map({ String($0.dropFirst("TeamIdentifier=".count)) }), !team.isEmpty, team != "not set" else {
+                throw .processFailed("the bridge has no team in its signature")
+            }
+            return team
+        }
+
         /// AA-P4, AA-P16: an agent with the listener and no peer has no idle wakeup, the same number of threads as the
-        /// same agent without the listener, and a footprint within AA-B1's 0.35 MB of it.
+        /// same agent without the listener, and a footprint within AA-B1's 0.35 MB of it. Both samples come from one
+        /// scratch bundle, so no second bundle's launch is waited for: its agent is sampled without the listener, then
+        /// the listener is named, the agent stopped, and the bundled bridge's lookup starts it again on demand (AA-P1)
+        /// with the listener, which is sampled once it reports listening.
         @Test func idleListenerCostsNothing() async throws {
             // Arrange
             let facts = try FactRecord("AA-P4")
-            let listening = try await Self.listening()
-            let sampled = Result { () throws(PlatformCheckError) -> IdleSample in try Self.idleSample(of: listening.roles.agent.pid) }
-            listening.bundle.tearDown()
-            let withListener = try sampled.get()
-            let plain = try ScratchBundle.assemble()
-            defer { plain.tearDown() }
-            let plainRoles = try await plain.startBothRoles()
+            let bundle = try ScratchBundle.assemble()
+            defer { bundle.tearDown() }
+            let roles = try await bundle.startBothRoles(authorization: .leaveUndecided)
+            let withoutListener = try Self.idleSample(of: roles.agent.pid)
+            try Data().write(to: bundle.results.appending(path: "access-listener"))
+            kill(roles.agent.pid, SIGKILL)
+            _ = await Processes.awaitExit(of: roles.agent.pid, within: .seconds(10))
+            _ = try BridgeRun.exchange(helper: bundle.helper, lines: [Self.toolsList], timeout: .seconds(45))
+            let relaunched = try await bundle.awaitLaunch(of: .agent, excluding: [roles.agent.pid], timeout: .seconds(45))
+            _ = try await bundle.awaitRecord("the access listener", timeout: .seconds(20)) { $0.token == "access-listener" }
+            guard let pid = Int32(try relaunched.value("pid")) else {
+                throw PlatformCheckError.processFailed("the relaunched agent named no pid")
+            }
 
             // Act
-            let withoutListener = try Self.idleSample(of: plainRoles.agent.pid)
+            let withListener = try Self.idleSample(of: pid)
             try facts.note("withListener", withListener)
             try facts.note("withoutListener", withoutListener)
             try facts.finish()
@@ -488,6 +556,20 @@ enum BridgeRun {
         let target = try Repository.scratchFolder(named: "bridge-copies").appending(path: name)
         try? FileManager.default.removeItem(at: target)
         try FileManager.default.copyItem(at: executable, to: target)
+        return target
+    }
+
+    /// A copy of `helper` at `<name>.app/Contents/Helpers/fabric-mcp` in a scratch folder, beside a copy of `bundle`'s
+    /// `Info.plist`, so the copy reads the scratch bundle's identifier as the bundled bridge does.
+    static func copyIntoBundle(_ helper: URL, of bundle: ScratchBundle, named name: String) throws -> URL {
+        let app = try Repository.scratchFolder(named: "bridge-bundles").appending(path: "\(name).app", directoryHint: .isDirectory)
+        try? FileManager.default.removeItem(at: app)
+        let contents = app.appending(path: "Contents", directoryHint: .isDirectory)
+        let helpers = contents.appending(path: "Helpers", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: helpers, withIntermediateDirectories: true)
+        try FileManager.default.copyItem(at: bundle.app.appending(path: "Contents/Info.plist"), to: contents.appending(path: "Info.plist"))
+        let target = helpers.appending(path: "fabric-mcp")
+        try FileManager.default.copyItem(at: helper, to: target)
         return target
     }
 

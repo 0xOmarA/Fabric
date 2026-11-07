@@ -350,7 +350,7 @@ struct DispatchTests {
             let grant = AccessGrant(
                 client: client, account: AccessWorld.aliceKey, user: AccessWorld.alice, scope: .read, consentedClasses: [.read],
                 generation: 1)
-            standings["client\(index)"] = ApprovedClient(key: client, grants: [grant]).map(ClientStanding.approved) ?? .notApproved(client)
+            standings["client\(index)"] = ApprovedClient(key: client, grants: [grant], name: "Test Client").map(ClientStanding.approved) ?? .notApproved(client)
         }
         let server = CommandWorld().server(
             try AccessCatalog {

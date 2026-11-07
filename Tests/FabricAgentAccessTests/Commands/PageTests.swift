@@ -27,7 +27,7 @@ struct PageTests {
             try AccessCatalog { NumberPages.self },
             standings: [
                 "approved": AccessWorld.approved([AccessWorld.grant(AccessWorld.alice, key: AccessWorld.aliceKey, scope: .read)]),
-                "other": ApprovedClient(key: other, grants: [grant]).map(ClientStanding.approved) ?? .notApproved(other),
+                "other": ApprovedClient(key: other, grants: [grant], name: "Test Client").map(ClientStanding.approved) ?? .notApproved(other),
             ], facts: FixedFacts(accounts: [:], rooms: [:]))
     }
 

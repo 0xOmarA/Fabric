@@ -158,10 +158,7 @@ package actor AgentAccessGrants: StepGrantReading, StepAnswerReading, AgentClien
     /// journal on, which grants nothing.
     package func journal(for account: AccountKey) async -> ArrivalRecordingState {
         do {
-            guard try await registry.accessPreference() == .on, try await registry.hasGrantRows(for: account) else {
-                return .off
-            }
-            return .recording
+            return try await registry.arrivalRecording(for: account)
         } catch {
             return .off
         }

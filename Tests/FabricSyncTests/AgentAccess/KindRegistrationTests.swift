@@ -130,7 +130,7 @@ struct KindRegistrationTests {
         let records = kept
         _ = try await SchemaFixture.write(writer) { txn throws(StoreFailure) in
             for record in records {
-                try AgentCommands.record(record.id, kind: InboxCommandKind(record.kind.rawValue), payload: record.payload, in: &txn)
+                try AgentCommands.record(record.id, kind: InboxCommandKind(record.kind.rawValue), payload: record.payload, origin: AgentSide.origin, in: &txn)
             }
         }
 

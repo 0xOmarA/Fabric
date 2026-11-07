@@ -1,6 +1,7 @@
 package import FabricAccount
 internal import FabricCore
 package import FabricStore
+internal import FabricSync
 internal import Foundation
 internal import os
 
@@ -120,6 +121,8 @@ final class AccountSlot {
     var wipeWaiters: [TrackedResumer<HandOver, Never>] = []
     /// Whether the process quits: no new acquisition.
     var quitting = false
+    /// The account's arrival-journal switch (agent access 8.2), shared by every lease of the slot's context.
+    var recording: ArrivalRecording?
 
     /// An empty slot.
     init() {}

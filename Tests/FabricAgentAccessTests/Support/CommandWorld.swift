@@ -355,6 +355,24 @@ struct TracingFacts: AccountFactsSource {
     }
 }
 
+/// The framework tests' tools read no store: a body or outcome that asks for a read model is a broken fixture.
+struct NoStoreReads: AccountReadSource {
+    /// No scope.
+    func scope(under grant: AccessGrant) async throws(ToolError) -> AccountReadScope {
+        throw .internalFault(FaultReference.logged("a framework test's tool read a store"))
+    }
+
+    /// No room.
+    func visibleRoom(_ reference: ConversationRef, in memberships: Set<FabricAgentAccess.OwnMembership>, under grant: AccessGrant) async throws(ToolError) -> VisibleRoom {
+        throw .conversationNotFound
+    }
+
+    /// No event.
+    func visibleRoom(ofEvent event: EventId, under grant: AccessGrant) async throws(ToolError) -> VisibleRoom {
+        throw .eventNotFound
+    }
+}
+
 /// The demanded sets published, in order.
 final class RecordingDemandSink: AccessDemandSink {
     /// The sets.
@@ -440,6 +458,8 @@ struct CommandWorld {
     let requests = RecordingRequests()
     /// The activity rows step 16 records.
     let calls = RecordingCallActivity()
+    /// The step notices the gateway posted.
+    let notices = RecordedNotices()
     /// Step 2's unapproved half.
     let unapproved: UnapprovedCalls
 
@@ -462,7 +482,8 @@ struct CommandWorld {
     var gateway: CommandGateway {
         CommandGateway(
             operations: MemoryOperationsSource(accounts: [AccessWorld.aliceKey: alice, AccessWorld.aliceWorkKey: aliceWork, AccessWorld.bobKey: bob]),
-            index: index, keys: FixedKeys(), limiter: limiter, time: time.timeSource, cancels: .production, steps: steps.services, quotas: quotas)
+            index: index, keys: FixedKeys(), limiter: limiter, time: time.timeSource, cancels: .production, steps: steps.services, quotas: quotas,
+            reads: NoStoreReads(), notices: notices)
     }
 
     /// A server over `catalog` with `standings` by principal name, the given facts (traced), and the world's services.
@@ -478,21 +499,31 @@ struct CommandWorld {
         server(catalog, grants: FixedGrants(standings: standings), facts: facts, confirmations: confirmations, files: files)
     }
 
-    /// A server as above over `grants`, reading events through `events` (a hub over an empty journal when `nil`).
+    /// A server as above over `grants`, reading events through `events` (a hub over an empty journal when `nil`) and
+    /// device preferences from `device` (none open when `nil`).
     func server(
         _ catalog: AccessCatalog, grants: any GrantDirectory, facts: FixedFacts, confirmations: ConfirmationLedger? = nil, files: FileServices? = nil,
-        events: EventHub? = nil
+        events: EventHub? = nil, device: DeviceReads? = nil
     ) -> AccessServer {
         AccessServer(
             catalog: catalog, grants: grants, facts: TracingFacts(facts: facts, trace: trace), limiter: limiter,
             info: ServerInfo(name: "fabric", title: "Fabric", version: "test"), commands: gateway, activity: RecordingActivity(trace: trace),
             demand: demand, confirmations: confirmations ?? self.confirmations, files: files ?? self.files.services,
-            records: AccessRecords(unapproved: unapproved, activity: calls), events: events ?? hub(catalog, journal: MemoryJournal()))
+            records: AccessRecords(unapproved: unapproved, activity: calls), events: events ?? hub(catalog, journal: MemoryJournal()),
+            device: device ?? DeviceReads(source: NoDevicePreferences()))
     }
 
     /// Stops the demand's tasks.
     func finish() async {
         await demand.stop()
+    }
+}
+
+/// No device preferences are open: a body that reads one meets the store's failure.
+struct NoDevicePreferences: DevicePreferenceSource {
+    /// Always fails, as an unreadable `registry.sqlite` does.
+    func preferences() async throws(StoreFailure) -> DevicePreferences {
+        throw .io(code: 14)
     }
 }
 

@@ -24,10 +24,11 @@ package struct ReaderPool: Sendable {
         census: ResourceCensus = .standalone()
     ) throws(StoreFailure) {
         let opener = ConnectionOpener(kind: .accountStore, profile: profile, census: census)
+        let work = StoreReadWork.of(store.paths.store)
         var readers: [StoreReader] = []
         for _ in 0..<connections.value {
             let connection = try opener.open(store.paths.store, as: .reader, mode: .existingOnly)
-            readers.append(StoreReader(connection: connection, sealing: sealing))
+            readers.append(StoreReader(connection: connection, sealing: sealing, work: work))
         }
         self.readers = readers
     }
@@ -90,11 +91,14 @@ actor StoreReader {
     private let connection: SQLiteConnection
     /// The sealing key source.
     private let sealing: any SealingKeyProvider
+    /// The store's read tally, which every snapshot's queries add to.
+    private let work: StoreReadWork
 
-    /// A reader over an open connection.
-    init(connection: SQLiteConnection, sealing: any SealingKeyProvider) {
+    /// A reader over an open connection, counting its snapshots' queries in `work`.
+    init(connection: SQLiteConnection, sealing: any SealingKeyProvider, work: StoreReadWork) {
         self.connection = connection
         self.sealing = sealing
+        self.work = work
     }
 
     /// Runs `body` in one read transaction and returns its value with the snapshot's version.
@@ -104,7 +108,7 @@ actor StoreReader {
         try StatementRunner.script("BEGIN", on: connection)
         do {
             let version = try snapshotVersion()
-            let transaction = ReadTransaction(version: version, connection: connection, sealing: sealing)
+            let transaction = ReadTransaction(version: version, connection: connection, sealing: sealing, work: work)
             let value = try body(transaction)
             try StatementRunner.script("COMMIT", on: connection)
             return Versioned(value: value, version: version)
