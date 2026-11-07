@@ -108,7 +108,7 @@ final class MCPScenario: Sendable {
     func client(_ scope: GrantScope, era: MCPClientEra = .modern) async throws -> MCPClientPeer {
         let identity = approved.withLock { count in
             count += 1
-            return count == 1 ? "claude-test" : "claude-test-\(count)"
+            return Self.identity(number: count)
         }
         let requester = try await connect(as: identity, era: era)
         let refused = ToolCallAnswer(try await requester.callTool("get_operation", arguments: ["operation": "op_AAAAAAAAAAAAAAAAAAAAAA"]))
@@ -123,6 +123,16 @@ final class MCPScenario: Sendable {
         }
         try await rig.settle()
         return try await connect(as: identity, era: era)
+    }
+
+    /// The identity of the client `client(_:era:)` approved last, for a second connection of the same client.
+    var lastApprovedIdentity: String {
+        Self.identity(number: approved.withLock { $0 })
+    }
+
+    /// The identity of the `number`th approved client.
+    private static func identity(number: Int) -> String {
+        number == 1 ? "claude-test" : "claude-test-\(number)"
     }
 
     /// A client of `identity` connected through the shipped relay, approved or not.
