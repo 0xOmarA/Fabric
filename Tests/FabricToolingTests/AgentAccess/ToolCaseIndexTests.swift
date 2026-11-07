@@ -71,4 +71,52 @@ struct ToolCaseIndexTests {
         #expect(stale.status == 1)
         #expect(stale.standardError.contains("ToolCaseIndex.swift differs from the scenario files"))
     }
+
+    /// An index that already holds the generated text is not rewritten: its modification date stays where the test
+    /// set it, so a scripts/test.sh run on an unchanged tree relinks nothing (the script runs before every build).
+    @Test func regeneratingUnchangedScenarioFilesLeavesTheIndexUntouched() async throws {
+        // Arrange
+        let source = try Self.sourceCopy()
+        let script = Tooling.script("generate-tool-case-index.sh")
+        let first = try await Tooling.run(script, arguments: ["--source", source.path(percentEncoded: false)])
+        let index = source.appending(path: "Support/Generated/ToolCaseIndex.swift")
+        let stamp = Date(timeIntervalSince1970: 1_000_000_000)
+        try FileManager.default.setAttributes([.modificationDate: stamp], ofItemAtPath: index.path(percentEncoded: false))
+
+        // Act
+        let second = try await Tooling.run(script, arguments: ["--source", source.path(percentEncoded: false)])
+        let attributes = try FileManager.default.attributesOfItem(atPath: index.path(percentEncoded: false))
+
+        // Assert
+        #expect(first.status == 0)
+        #expect(second.status == 0)
+        #expect(attributes[.modificationDate] as? Date == stamp)
+    }
+
+    /// A stale index is written through a temporary file of the run's own: another run's partial file in the folder
+    /// (here planted under the name every run once shared) keeps its text, and nothing but the index and that file is
+    /// left behind.
+    @Test func aStaleToolCaseIndexIsWrittenThroughATemporaryFileOfItsOwn() async throws {
+        // Arrange
+        let source = try Self.sourceCopy()
+        let generated = source.appending(path: "Support/Generated")
+        let planted = generated.appending(path: "ToolCaseIndex.swift.partial")
+        try "another run's partial index\n".write(to: planted, atomically: true, encoding: .utf8)
+        try Self.write(
+            "extension NewToolTests: ToolCaseProvider {\n    static let toolCase = ToolCase(\"new_tool\")\n}\n",
+            named: "NewToolTests.swift", in: "Tools", of: source)
+
+        // Act
+        let run = try await Tooling.run(
+            Tooling.script("generate-tool-case-index.sh"), arguments: ["--source", source.path(percentEncoded: false)])
+        let left = try FileManager.default.contentsOfDirectory(atPath: generated.path(percentEncoded: false)).sorted()
+        let plantedText = try String(contentsOf: planted, encoding: .utf8)
+        let index = try String(contentsOf: generated.appending(path: "ToolCaseIndex.swift"), encoding: .utf8)
+
+        // Assert
+        #expect(run.status == 0)
+        #expect(left == ["ToolCaseIndex.swift", "ToolCaseIndex.swift.partial"])
+        #expect(plantedText == "another run's partial index\n")
+        #expect(index.contains("        NewToolTests.self,\n"))
+    }
 }

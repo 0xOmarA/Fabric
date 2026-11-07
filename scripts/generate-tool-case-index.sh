@@ -86,7 +86,14 @@ if [[ $CHECK -eq 1 ]]; then
     fi
     exit 0
 fi
+# An index that already holds the generated text is left alone, so its modification time, and with it every
+# build that compiles it, stays as it was: scripts/test.sh runs this before each build. A changed index is written to
+# a temporary file of its own (two runs in one worktree never share one) and moved into place in one step.
+if [[ -f "$INDEX" ]] && [[ "$(cat "$INDEX")" == "$GENERATED" ]]; then
+    exit 0
+fi
 mkdir -p "$(dirname "$INDEX")"
-TEMPORARY="$INDEX.partial"
+TEMPORARY="$(mktemp "$(dirname "$INDEX")/.ToolCaseIndex.partial.XXXXXX")"
+trap 'rm -f "$TEMPORARY"' EXIT
 printf '%s\n' "$GENERATED" > "$TEMPORARY"
 mv "$TEMPORARY" "$INDEX"

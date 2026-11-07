@@ -1,20 +1,31 @@
 import FabricJSON
+import FabricStore
+import FabricTestStore
 
 /// What the generic tests need from one tool's scenario file (agent access 17.4): the tool's `ToolCase`, registered
 /// in an extension of the file's suite. `scripts/generate-tool-case-index.sh` finds every conformance and lists it in
 /// `ToolCaseIndex`, because Swift cannot enumerate a protocol's conformers; lint L31 (AA-L1) fails when a catalog
-/// tool's scenario file registers none.
-protocol ToolCaseProvider {
+/// tool's scenario file registers none. Only the metatype crosses tasks (the index is a static list of them), so the
+/// protocol asks for a sendable metatype and leaves the suite type itself unconstrained.
+protocol ToolCaseProvider: SendableMetatype {
     /// The tool's case.
     static var toolCase: ToolCase { get }
 }
 
 /// A read model's leak probe, declared beside the first scenario test that reads the model, never in `Support/`
 /// (agent access 4.10, 17.4): the generated index collects it, so AA-G22 checks every `AgentReadable` type a tool
-/// reads without an edit to the kit.
-protocol LeakProbeProvider {
-    /// The `AgentReadable` type the probe covers, by its Swift name, which AA-T16 compares with the seam's types.
-    static var readModel: String { get }
+/// reads without an edit to the kit. The provider names FabricTestStore's `LeakProbe` by type, so the model it covers
+/// is the probe's own `Model` and cannot drift from what the probe reads.
+protocol LeakProbeProvider: SendableMetatype {
+    /// The probe, whose `Model` is the read model covered.
+    associatedtype Probe: LeakProbe
+}
+
+extension LeakProbeProvider {
+    /// The `AgentReadable` type the probe covers, which AA-T16 compares with the types the seam vends.
+    static var readModel: any AgentReadable.Type {
+        Probe.Model.self
+    }
 }
 
 /// How the generic tests call one tool successfully and see its effect (agent access 17.4). Test data only: nothing

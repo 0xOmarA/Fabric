@@ -198,15 +198,19 @@ struct LintAgentAccessRuleTests {
             ])
     }
 
-    /// L37 (AA-L7): a database reader, a store row type, an SQL string and a constructed `VisibleRoom` in a tool or an
-    /// event kind are findings; the seam's reads, ordinary text that starts with "Update" and the framework's own folders
-    /// are not.
+    /// L37 (AA-L7): a database reader, a store row type, an SQL string (one-line, or multi-line and raw multi-line
+    /// literals whose first content line, after any blank one, starts with a keyword, as the store writes its SQL) and a
+    /// constructed `VisibleRoom` in a tool or an event kind are findings; the seam's reads, ordinary text that starts
+    /// with "Update", on one line or many, and the framework's own folders are not.
     @Test func toolsAndEventKindsReachTheEngineOnlyThroughTheSeam() async throws {
         // Arrange
         let root = try LintRoot.make()
         try root.write(
             "Sources/FabricAgentAccess/Tools/Reads.swift",
-            "enum Reads {\n    let reader: DatabaseReader\n    let row: EventRow\n    let query = \"SELECT * FROM event\"\n    let reads: AccountReads\n    let text = \"Update the room name.\"\n}\n")
+            "enum Reads {\n    let reader: DatabaseReader\n    let row: EventRow\n    let query = \"SELECT * FROM event\"\n    let reads: AccountReads\n    let text = \"Update the room name.\"\n"
+                + "    static let multiline = \"\"\"\n        SELECT body FROM event\n        \"\"\"\n"
+                + "    static let raw = #\"\"\"\n\n        WITH recent AS (SELECT 1)\n        \"\"\"#\n"
+                + "    static let prose = \"\"\"\n        Update the room name.\n        \"\"\"\n}\n")
         try root.write("Sources/FabricAgentAccess/Events/Kinds/Arrived.swift", "enum Arrived {\n    let room = VisibleRoom(id: 1)\n}\n")
         try root.write("Sources/FabricAgentAccess/Composition/Seam.swift", "let reader: DatabaseReader? = nil\n")
 
@@ -219,9 +223,11 @@ struct LintAgentAccessRuleTests {
         #expect(
             Self.lines(result.standardOutput) == [
                 "L37 Sources/FabricAgentAccess/Events/Kinds/Arrived.swift:2: VisibleRoom is constructed only by the seam; \(seam)",
+                "L37 Sources/FabricAgentAccess/Tools/Reads.swift:10: an SQL string reads the store below the seam; \(seam)",
                 "L37 Sources/FabricAgentAccess/Tools/Reads.swift:2: DatabaseReader is the store's, below the seam; \(seam)",
                 "L37 Sources/FabricAgentAccess/Tools/Reads.swift:3: EventRow is the store's, below the seam; \(seam)",
                 "L37 Sources/FabricAgentAccess/Tools/Reads.swift:4: an SQL string reads the store below the seam; \(seam)",
+                "L37 Sources/FabricAgentAccess/Tools/Reads.swift:7: an SQL string reads the store below the seam; \(seam)",
             ])
     }
 }
