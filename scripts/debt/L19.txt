@@ -68,8 +68,6 @@ Tests/FabricSystemTests/AppRole/AppRoleGuiTests.swift:eventually#1  # I-QUIRKS: 
 Tests/FabricSystemTests/AppRole/AppRoleGuiTests.swift:eventually-finds#1  # I-QUIRKS: eventuallyFinds poll
 Tests/FabricSystemTests/AppRole/Support/AppBundleRig.swift:eventually#1  # I-QUIRKS: eventually poll
 Tests/FabricSystemTests/AppRole/Support/AppBundleRig.swift:eventually-finds#1  # I-QUIRKS: eventuallyFinds poll
-Tests/FabricSystemTests/Backbone/Support/DatabaseWriteLock.swift:eventually#1  # S-PORT-REST: eventually poll
-Tests/FabricSystemTests/Backbone/Support/HostRuntimeEvents.swift:eventually-finds#1  # S-PORT-REST: eventuallyFinds poll
 Tests/FabricSystemTests/Backbone/Support/SystemScenario.swift:eventually#1  # H-PROCESS-RIG: eventually poll
 Tests/FabricSystemTests/PN/AlertSystemTests.swift:eventually#1  # S-IDLE-RESIDUE: eventually poll
 Tests/FabricSystemTests/PN/AlertSystemTests.swift:eventually#2  # S-IDLE-RESIDUE: eventually poll
