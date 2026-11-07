@@ -17,10 +17,3 @@ enum SystemSync {
     /// The proxy match of a long poll (a continuation asking the server to wait 30 s).
     static let longPoll = ProxyMatch(path: "^" + NSRegularExpression.escapedPattern(for: path) + "$", since: .present, query: ["timeout": "30000"])
 }
-
-extension SystemScenario {
-    /// The index of the proxy's next logged request: a mark for later reads (`FaultProxy.logMark()`).
-    func logMark() async throws -> Int {
-        try await proxy.logMark()
-    }
-}
