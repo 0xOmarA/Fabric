@@ -171,6 +171,10 @@ struct SendOwner: Sendable {
     /// as `sync.engine`; `body` starts once the clocks settled. So `clocks.settle()` returns only once what a step woke
     /// has parked again, and a wait at the owner's commits (`untilCommitted`) can tell work that went idle from work
     /// still applying. A backoff or an observation deadline fires only when the test advances the clocks.
+    ///
+    /// While sync runs, its long poll is a wait on the outside, so a commit wait never fails at idle. A test whose check
+    /// is a fact only sync brings runs with sync `off` and syncs at a fixed point with `SendRun.syncPass(_:)`: the wait
+    /// that reads the fact then fails at idle when it is missing, never at the runner's watchdog.
     @discardableResult
     func running<Value: Sendable>(sync: SyncMode = .on, _ body: @Sendable (SendRun) async throws -> Value) async throws -> Value {
         let clocks = fixture.net.clocks
@@ -184,7 +188,7 @@ struct SendOwner: Sendable {
         }
         let syncRun: SendSyncRun? =
             switch sync {
-            case .on: startSync()
+            case .on: startSync(sending: sender)
             case .off: nil
             }
         await clocks.settle()
@@ -202,11 +206,11 @@ struct SendOwner: Sendable {
         return try result.get()
     }
 
-    /// Starts the sync engine over this owner's parts on a fresh stop, as a tracked task of the fixture's clocks
-    /// (`sync.engine`), as `EngineOwner.startTracked` does.
-    private func startSync() -> SendSyncRun {
+    /// Starts the sync engine over this owner's parts, sending through `sender`, on a fresh stop, as a tracked task of
+    /// the fixture's clocks (`sync.engine`), as `EngineOwner.startTracked` does.
+    private func startSync(sending sender: any RequestSender) -> SendSyncRun {
         let stop = SyncStopSwitch()
-        let engine = SyncEngine(parts: parts(), stop: stop)
+        let engine = SyncEngine(parts: parts(sending: sender), stop: stop)
         let task = fixture.net.clocks.activity.root("sync.engine") { () async -> Result<SyncStopReason, SyncEngineFailure> in
             do throws(SyncEngineFailure) {
                 return .success(try await engine.run())
@@ -217,8 +221,41 @@ struct SendOwner: Sendable {
         return SendSyncRun(stopSwitch: stop, task: task)
     }
 
-    /// The sync engine's parts over this owner.
-    private func parts() -> SyncEngineParts {
+    /// Runs a fresh sync engine until it has applied the answer to its first request, then stops it as a terminating
+    /// process does and settles the clocks (`SendRun.syncPass(_:)`).
+    ///
+    /// A new engine's first request asks the server not to wait (an immediate incremental request, or the skeleton of a
+    /// store that never synced), so tuwunel answers it at once with everything it holds past the stored position, and
+    /// the engine plans its next request only once that answer committed: the pass ends when the engine's second
+    /// `/sync` request is recorded (`SyncRecordingSender`), a long poll the stop cancels before it brings anything. It
+    /// fails at once with `SendSyncPassFailure.idle` when the work goes idle first (the answer failed and the engine
+    /// backs off on the fixture's clocks, or it stopped), and with `.engineFailed` when the engine ended with a failure.
+    fileprivate func syncPass(_ what: String) async throws {
+        let clocks = fixture.net.clocks
+        let recorder = SyncRecordingSender(sender)
+        let run = startSync(sending: recorder)
+        var idle: SendSyncPassFailure?
+        do throws(SyncRecordingFailure) {
+            try await PendingWaits.shared.awaiting(what) { () async throws(SyncRecordingFailure) in
+                try await recorder.untilSyncs(atLeast: 2, failingAtIdle: clocks.activity)
+            }
+        } catch {
+            switch error {
+            case .idle(let built, _): idle = .idle(what, requests: built, clocks: clocks.report.description)
+            }
+        }
+        let end = await run.stop()
+        if let idle {
+            throw idle
+        }
+        if case .failure(let failure) = end {
+            throw SendSyncPassFailure.engineFailed(what, String(describing: failure))
+        }
+        await clocks.settle()
+    }
+
+    /// The sync engine's parts over this owner, sending through `sender`.
+    private func parts(sending sender: any RequestSender) -> SyncEngineParts {
         SyncEngineParts(
             store: fixture.store, writer: writer, readers: readers, sender: sender, bytes: CoordinatorBytes(coordinator: fixture.net.coordinator),
             crypto: crypto, verification: verification, kinds: kinds, user: fixture.alice, role: .app, time: fixture.net.clocks.timeSource,
@@ -288,9 +325,10 @@ struct SendOwner: Sendable {
     /// It fails at once with `EngineCommitWaitFailure.idle` when the fixture's tracked work (the engines of `running`,
     /// the coordinator) is idle, no task busy and none waiting on the outside, and one more read still finds nothing:
     /// nothing can commit then without a new stimulus. While the sync engine runs its long poll is such an outside
-    /// wait, so the wait cannot fail at idle then: a wait a test relies on reads for an arrival or a terminal fact, and
-    /// the test's `#expect` checks the value. A wait that never ends is registered with `PendingWaits` under `what`, so
-    /// the runner's hang report names it.
+    /// wait, so the wait cannot fail at idle then: a wait a test relies on reads for an arrival or a terminal fact the
+    /// defect it guards against still brings, and the test's `#expect` checks the value. A fact only sync brings is
+    /// read with sync off after `SendRun.syncPass(_:)`, so its absence fails at idle. A wait that never ends is
+    /// registered with `PendingWaits` under `what`, so the runner's hang report names it.
     func untilCommitted<Value: Sendable>(
         _ what: String, _ read: @escaping @Sendable (borrowing ReadTransaction) throws(StoreFailure) -> Value?
     ) async throws -> Value {
@@ -395,6 +433,20 @@ struct SendRun: Sendable {
     /// The sync engine's run, absent when the scope runs with sync off.
     let sync: SendSyncRun?
 
+    /// Syncs once at a fixed point of a scope that runs with sync off: a fresh sync engine sends one request that asks
+    /// tuwunel not to wait, applies its answer and is stopped before its next request brings anything, then the clocks
+    /// settle (`SendOwner.syncPass`). Everything the server held when the pass began is then in the store as far as sync
+    /// stores it, and the intent engine has seen that commit (an observation confirmed, an outgoing row reconciled),
+    /// so the commit wait that reads the fact next fails at idle when it is missing, never at the runner's watchdog. It
+    /// throws `SendSyncPassFailure` at once when the answer never commits; `.syncRunning` when the scope's own sync
+    /// runs, since one store has one sync loop.
+    func syncPass(_ what: String) async throws {
+        guard sync == nil else {
+            throw SendSyncPassFailure.syncRunning(what)
+        }
+        try await owner.syncPass(what)
+    }
+
     /// Waits until the intent engine stopped by itself (an armed crash point ends the run as a lost lease does): the
     /// tracked run's end, registered with `PendingWaits`, never a timer.
     func engineStopped() async {
@@ -450,6 +502,17 @@ private enum EngineStopRace: Sendable {
     case engineStopped
     /// The send stopped first, with this failure (`SendOwner.untilStuck`).
     case stuck(any Error)
+}
+
+/// Why `SendRun.syncPass(_:)` ended without the answer to its first request committed.
+enum SendSyncPassFailure: Error {
+    /// The fixture's work went idle with `requests` `/sync` requests recorded, fewer than the two that show the first
+    /// answer committed; `clocks` is what the fixture's clocks held then.
+    case idle(String, requests: Int, clocks: String)
+    /// The engine ended with this failure.
+    case engineFailed(String, String)
+    /// The scope's own sync engine runs.
+    case syncRunning(String)
 }
 
 /// A sync engine running as tracked work of the fixture's clocks.

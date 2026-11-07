@@ -17,8 +17,11 @@ import Testing
 /// `DirectInviteJoinFromSyncTests`, on scripted answers.
 @Suite(.scratchDirectory)
 struct DirectInviteTests {
-    /// Fabric accepts the direct invite through `sync.membership`; the join's recording queues the `m.direct` edit. Every
-    /// wait reads the store at the owner's commits for an arrival or a settlement.
+    /// Fabric accepts the direct invite through `sync.membership`; the join's recording queues the `m.direct` edit. The
+    /// engines run with sync off, and every wait reads the store at the owner's commits for an arrival or a settlement,
+    /// so it fails at idle when that never comes: the join settles on the membership its record applied, the edit
+    /// settles on its own read-back, and only then does one sync pass (`SendRun.syncPass(_:)`) bring the listing, so a
+    /// join that queued no edit fails the listing's wait at once.
     @Test
     func acceptingDirectInviteListsTheRoomUnderTheInviter() async throws {
         try await EngineFixture.with { fixture in
@@ -31,11 +34,11 @@ struct DirectInviteTests {
             let invited = try await owner.awaitDirectInvite(room)
 
             // Act
-            let found = try await owner.running { _ in
+            let found = try await owner.running(sync: .off) { run in
                 let join = try await owner.submit(MembershipCommand(room: room, action: .join(via: [])), lane: .serial(.room(room)))
                 let joined = try await owner.settled(join, "the join settles")
                 try #require(joined == .gone)
-                return try await owner.awaitListedDirect(room, with: bob.account.userID)
+                return try await owner.awaitListedDirect(room, with: bob.account.userID, run: run)
             }
             let directness = try await owner.read { snapshot throws(StoreFailure) in try DirectProbes.directness(of: room, snapshot) }
             await owner.release()
@@ -101,9 +104,11 @@ private enum DirectEntryProbe: StoreQuery {
 
 /// Waiting for a direct invite and its listing.
 extension SendOwner {
-    /// Syncs until Alice's invite to `room` is stored and returns the room's summary directness then.
+    /// Syncs once with sync off (`SendRun.syncPass(_:)`), reads until Alice's invite to `room` is stored, which fails at
+    /// idle when the pass did not store it, and returns the room's summary directness then.
     func awaitDirectInvite(_ room: RoomId) async throws -> Int64? {
-        try await running { _ in
+        try await running(sync: .off) { run in
+            try await run.syncPass("sync brings the direct invite")
             _ = try await untilCommitted("the direct invite is stored") { snapshot throws(StoreFailure) -> Bool? in
                 try EngineProbes.ownMembership(of: room, snapshot) == OwnMembership.invited.rawValue ? true : nil
             }
@@ -111,15 +116,19 @@ extension SendOwner {
         return try await read { snapshot throws(StoreFailure) in try DirectProbes.directness(of: room, snapshot) }
     }
 
-    /// Waits, while the engines run, until no `m.direct` edit is live and the synced `m.direct` lists `room`, then
-    /// returns what the lookup half of `openDM` finds for `inviter`, the room's other member (a lazy server may never
-    /// send the inviter's member event, so the lookup is asked for the inviter by ID rather than for a stored member).
-    func awaitListedDirect(_ room: RoomId, with inviter: UserId) async throws -> DirectRoomLookup {
+    /// Waits in `run`, a scope with sync off, until no `m.direct` edit is live (the edit's `PUT` and read-back done),
+    /// syncs once (`SendRun.syncPass(_:)`) and waits until the synced `m.direct` lists `room`, then returns what the
+    /// lookup half of `openDM` finds for `inviter`, the room's other member (a lazy server may never send the inviter's
+    /// member event, so the lookup is asked for the inviter by ID rather than for a stored member). Each wait fails at
+    /// idle: an edit that never settles, or a listing the pass did not bring (no edit was queued, or its write never
+    /// reached the server), ends the test at once.
+    func awaitListedDirect(_ room: RoomId, with inviter: UserId, run: SendRun) async throws -> DirectRoomLookup {
+        _ = try await untilCommitted("no m.direct edit is live") { snapshot throws(StoreFailure) -> Bool? in
+            try snapshot.query(LiveIntentsOfKind.live, "sync.sharedDocumentEdit%").isEmpty ? true : nil
+        }
+        try await run.syncPass("sync brings the m.direct listing")
         _ = try await untilCommitted("m.direct lists the room") { snapshot throws(StoreFailure) -> Bool? in
-            guard try snapshot.query(LiveIntentsOfKind.live, "sync.sharedDocumentEdit%").isEmpty else {
-                return nil
-            }
-            return try DirectProbes.listed(room, snapshot) ? true : nil
+            try DirectProbes.listed(room, snapshot) ? true : nil
         }
         let me = fixture.alice
         return try await read { snapshot throws(StoreFailure) in

@@ -166,7 +166,9 @@ struct MediaSendTests {
 
     /// C94: the image is staged while the room is still unencrypted and queued while Fabric is offline; encryption
     /// turns on before the send runs, so its one decision encrypts both the upload and the event: the proxy sees only
-    /// `m.room.encrypted`, the server holds the staged ciphertext, and nio decrypts the image.
+    /// `m.room.encrypted`, the server holds the staged ciphertext, and nio decrypts the image. The engines run with sync
+    /// off: once the server holds the encryption event, one sync pass (`SendRun.syncPass(_:)`) brings it, so a store
+    /// that never shows the room encrypted fails that wait at idle, and the send's wait fails at idle or at its stops.
     @Test
     func imageSentWhileEncryptionTurnsOnMidPreparationIsEncrypted() async throws {
         try await EngineFixture.with { fixture in
@@ -185,9 +187,10 @@ struct MediaSendTests {
             setup.conditions.set(.unsatisfied)
 
             // Act
-            try await owner.running { _ in
+            try await owner.running(sync: .off) { run in
                 try await owner.submit(send)
                 try await fixture.sendState("m.room.encryption", content: ["algorithm": "m.megolm.v1.aes-sha2"], to: room)
+                try await run.syncPass("sync brings the room's encryption")
                 let me = fixture.alice
                 _ = try await owner.untilCommitted("the store sees the room encrypted") { snapshot throws(StoreFailure) -> Bool? in
                     guard case .encrypted = try RoomFacts(account: me).encryption(of: room, in: snapshot) else {

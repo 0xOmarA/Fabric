@@ -14,7 +14,9 @@ import Testing
 /// banning.yaml, knocking.yaml): leave and forget, ban and unban, and knock, each through `sync.membership` on the real
 /// engine, with tuwunel's member events and sync as the oracle and the fault proxy scripting refusals. The engines run
 /// on the fixture's clocks, which the tests never move, so an intent is confirmed by what the store shows (sync's
-/// member event, or the knock's own record), never by an observation deadline; each wait reads a settlement.
+/// member event, or the user's own membership its record applied), never by an observation deadline. Every test runs
+/// with sync off, so each wait reads a settlement and fails at idle when it never comes; the ban test syncs once at a
+/// fixed point (`SendRun.syncPass(_:)`) after each request was answered.
 @Suite(.scratchDirectory)
 struct MembershipActionTests {
     /// A forget of a room Alice is still joined to is refused by tuwunel, stays failed and schedules nothing; in
@@ -38,7 +40,7 @@ struct MembershipActionTests {
             try await fixture.net.proxy.resetCounters()
 
             // Act
-            let outcomes = try await owner.running { _ in
+            let outcomes = try await owner.running(sync: .off) { _ in
                 let early = try await owner.submit(MembershipCommand(room: kept, action: .forget), lane: .serial(.room(kept)))
                 let refused = try await owner.settled(early, "the forget of a joined room settles")
                 let scheduledWhileJoined = try await owner.read { snapshot throws(StoreFailure) in try MembershipProbes.forgotten(snapshot) }
@@ -74,9 +76,11 @@ struct MembershipActionTests {
         }
     }
 
-    /// Alice bans Bob through `sync.membership`: one `POST /ban` answered 200, the intent confirmed (by the store
-    /// showing Bob banned, or after the observation deadline by the member event read back), sync stores Bob's
-    /// `ban`, and tuwunel's member event states it; the unban that follows leaves both `leave`.
+    /// Alice bans Bob through `sync.membership`: one `POST /ban` answered 200, sync stores Bob's `ban`, the intent is
+    /// confirmed by the store showing it and never by reading the member event back (the observation deadline sleeps
+    /// on clocks the test never moves), and tuwunel's member event states it; the unban that follows leaves both
+    /// `leave`. The engines run with sync off: once each request was answered, one sync pass brings the member event,
+    /// so a ban the store never shows, or one it shows that never confirms the intent, fails the waits at idle.
     @Test
     func banThenUnbanBehavesAgainstTuwunel() async throws {
         try await EngineFixture.with { fixture in
@@ -92,13 +96,17 @@ struct MembershipActionTests {
             try await fixture.net.proxy.resetCounters()
 
             // Act
-            let outcomes = try await owner.running { _ in
+            let outcomes = try await owner.running(sync: .off) { run in
                 let ban = try await owner.submit(MembershipCommand(room: room, action: .ban(bob.account.userID), reason: .stated("spam")), lane: lane)
+                try await owner.untilAnswered(ban, "the ban is answered")
+                try await run.syncPass("sync brings Bob's ban")
                 let banned = try await owner.settled(ban, "the ban settles")
                 try #require(banned == .gone)
                 let storedAfterBan = try await owner.storedMembership(of: bob.account.userID, in: room, becomes: .ban)
                 let serverAfterBan = try await fixture.membership(of: bob.account.userID, in: room, as: fixture.net.alice)
                 let unban = try await owner.submit(MembershipCommand(room: room, action: .unban(bob.account.userID)), lane: lane)
+                try await owner.untilAnswered(unban, "the unban is answered")
+                try await run.syncPass("sync brings Bob's unban")
                 let unbanned = try await owner.settled(unban, "the unban settles")
                 try #require(unbanned == .gone)
                 let storedAfterUnban = try await owner.storedMembership(of: bob.account.userID, in: room, becomes: .leave)
@@ -118,6 +126,7 @@ struct MembershipActionTests {
             #expect(log.filter { $0.method == "POST" && $0.path.hasSuffix("/unban") }.map(\.status) == [200])
             #expect(outcomes.storedAfterUnban == Membership.leave.rawValue)
             #expect(serverAfterUnban == "leave")
+            #expect(log.filter { $0.method == "GET" && $0.path.contains("/state/m.room.member/") }.isEmpty)
         }
     }
 
@@ -239,7 +248,9 @@ enum MembershipProbes {
 
 /// Waiting for another member's stored membership.
 extension SendOwner {
-    /// `user`'s stored membership code in `room` once it is `membership`, which only sync writes for another member.
+    /// `user`'s stored membership code in `room` once it is `membership`, which only sync writes for another member,
+    /// read at the owner's commits. A test reads it with sync off after a sync pass (`SendRun.syncPass(_:)`), so a
+    /// membership the pass did not store fails the wait at idle.
     func storedMembership(of user: UserId, in room: RoomId, becomes membership: Membership) async throws -> Int64? {
         try await untilCommitted("the store shows \(user.rawValue) with membership \(membership)") { snapshot throws(StoreFailure) -> Int64? in
             let stored = try MembershipProbes.membership(of: user, in: room, snapshot)

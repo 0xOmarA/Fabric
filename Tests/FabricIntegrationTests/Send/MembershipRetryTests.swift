@@ -13,7 +13,8 @@ import Testing
 /// Membership requests repeated after a lost response, against tuwunel through the fault proxy (backbone 4.5): the
 /// server refuses a repeat whose effect already happened with `M_FORBIDDEN`, the code of a real refusal too, so the
 /// member event read back decides between "already in that membership" and a failure the user sees; a refused own
-/// leave stands the same way.
+/// leave stands the same way. The engines run with sync off: no outcome here needs sync, so a settlement that never
+/// comes (an intent left waiting for its observation, or asleep at a retry) fails the wait at idle.
 @Suite(.scratchDirectory)
 struct MembershipRetryTests {
 
@@ -33,7 +34,7 @@ struct MembershipRetryTests {
             try await fixture.net.proxy.resetCounters()
 
             // Act
-            let outcome = try await owner.running { _ in
+            let outcome = try await owner.running(sync: .off) { _ in
                 let unban = try await owner.submit(MembershipCommand(room: room, action: .unban(bob.account.userID)), lane: .serial(.room(room)))
                 return try await owner.settled(unban, "the unban settles")
             }
@@ -66,7 +67,7 @@ struct MembershipRetryTests {
             try await fixture.net.proxy.resetCounters()
 
             // Act
-            let outcome = try await owner.running { _ in
+            let outcome = try await owner.running(sync: .off) { _ in
                 let leave = try await owner.submit(MembershipCommand(room: room, action: .leave), lane: .serial(.room(room)))
                 let settled = try await owner.settled(leave, "the leave settles")
                 let header = try await owner.intent(leave)

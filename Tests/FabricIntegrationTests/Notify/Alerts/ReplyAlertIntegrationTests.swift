@@ -29,7 +29,8 @@ struct ReplyAlertIntegrationTests {
     /// The parked reply has one pending `responseNotSent` notification for the room with the reason
     /// `blockedByPolicy`; after the acknowledgement the reply is sent, nio decrypts it, and that one
     /// notification is withdrawn with no other presented. The reply's row is read once after its import; its park and
-    /// its send are read as the intent's committed settlement, and Bob's identity at the owner's commits.
+    /// its send are read as the intent's committed settlement, and Bob's identity at the owner's commits after a sync
+    /// pass with sync off.
     @Test
     func notificationReplyThatParksRaisesOneNotSentAlert() async throws {
         try await LedgerEngine.with { fixture in
@@ -84,27 +85,15 @@ struct ReplyAlertIntegrationTests {
         }
     }
 
-    /// Runs Alice's engines until her store shows `user`'s identity in `state` (the sync engine follows
-    /// `device_lists.changed`, EI queries the keys and the trust graph pins them): the store is read now and after each
-    /// commit of the owner's writer (the plain `CommitWait`, since sync runs and its long poll keeps the work from
-    /// going idle), and the wait is registered with `PendingWaits`.
+    /// Runs Alice's intent engine with sync off, syncs once (`SendRun.syncPass(_:)`: the sync engine follows
+    /// `device_lists.changed`) and reads until her store shows `user`'s identity in `state` (EI queries the keys and the
+    /// trust graph pins them): the store is read now and after each commit of the owner's writer, and with sync off the
+    /// wait fails at idle when the identity never reaches `state`, instead of holding the run until the watchdog.
     private static func awaitIdentity(of user: UserId, _ state: UserIdentityState, _ owner: SendOwner) async throws {
-        let readers = owner.readers
-        let feed = owner.feed
-        let what = "\(user.rawValue)'s identity is \(state)"
-        try await owner.running { _ in
-            let reached = await PendingWaits.shared.awaiting(what) {
-                await CommitWait.until(feed: feed) { () async -> Result<Bool, StoreFailure>? in
-                    do throws(StoreFailure) {
-                        let now = try await readers.read { snapshot throws(StoreFailure) in try TrustGraph.userIdentity(of: user, in: snapshot) }.value
-                        return now == state ? .success(true) : nil
-                    } catch {
-                        return .failure(error)
-                    }
-                }
-            }
-            guard try reached?.get() == true else {
-                throw ReplyAlertTestFailure.feedEnded(what)
+        try await owner.running(sync: .off) { run in
+            try await run.syncPass("sync brings \(user.rawValue)'s device list")
+            _ = try await owner.untilCommitted("\(user.rawValue)'s identity is \(state)") { snapshot throws(StoreFailure) -> Bool? in
+                try TrustGraph.userIdentity(of: user, in: snapshot) == state ? true : nil
             }
         }
     }
@@ -114,8 +103,6 @@ struct ReplyAlertIntegrationTests {
 private enum ReplyAlertTestFailure: Error {
     /// The reply had no outgoing row right after its import.
     case notImported
-    /// The owner's change feed ended before the store showed `what`.
-    case feedEnded(String)
 }
 
 /// What the test saw once the reply parked.

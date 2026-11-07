@@ -84,7 +84,9 @@ struct QueueEditingTests {
 
     /// The user redacts a message Fabric sent: `sync.redact` issues one `PUT /rooms/{room}/redact/{event}/{txnId}`
     /// under the redaction's transaction ID with the reason, sync brings the redaction back and reconciles its row,
-    /// and tuwunel serves Alice's only message with its content stripped and her redaction with the reason.
+    /// and tuwunel serves Alice's only message with its content stripped and her redaction with the reason. The
+    /// engines run with sync off: once the redaction's row shows it sent, one sync pass (`SendRun.syncPass(_:)`)
+    /// brings it back, so a row sync never reconciles fails the wait for the row's end at idle.
     @Test
     func redactionOfSentMessageRedactsItOnTheServer() async throws {
         try await EngineFixture.with { fixture in
@@ -100,11 +102,13 @@ struct QueueEditingTests {
             try await fixture.net.proxy.resetCounters()
 
             // Act
-            try await owner.running { _ in
+            try await owner.running(sync: .off) { run in
                 try await owner.submit(send)
                 try await owner.waitForSent(send.transaction, "the message is recorded")
                 try await owner.submit(
                     RedactCommand(room: room, target: .pending(send.transaction), reason: .stated("typo"), transaction: redaction), lane: .serial(.room(room)))
+                try await owner.waitForSent(redaction, "the redaction is answered")
+                try await run.syncPass("sync brings the redaction")
                 try await owner.waitForArrival(redaction, "the redaction is reconciled") { $0 == nil }
             }
             await owner.release()

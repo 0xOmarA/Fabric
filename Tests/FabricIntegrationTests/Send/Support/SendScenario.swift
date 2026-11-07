@@ -112,11 +112,15 @@ extension SendRoomEventCommand {
 /// Every wait reads the store now and after each commit of the owner's writer (`SendOwner.untilCommitted`), never on
 /// a timer and never against a deadline: a wait reads for an arrival or a terminal fact, and the test's `#expect`
 /// checks what it found. An arrival wait also ends at a phase that needs the user, so a send that failed fails the test
-/// at once even while sync's long poll keeps the work from going idle.
+/// at once even while sync's long poll keeps the work from going idle. A fact only sync brings is read with sync off
+/// after a sync pass (`SendRun.syncPass(_:)`), so its absence fails at idle.
 extension SendOwner {
-    /// Runs both engines until the store shows Alice joined to every room of `rooms`.
+    /// Runs the intent engine with sync off, syncs once (`SendRun.syncPass(_:)`: the skeleton of a store that never
+    /// synced, which lists Alice's rooms) and reads until the store shows Alice joined to every room of `rooms`, which
+    /// fails at idle when the pass did not store a join.
     func awaitJoin(_ rooms: RoomId...) async throws {
-        try await running { _ in
+        try await running(sync: .off) { run in
+            try await run.syncPass("sync brings Alice's joins")
             _ = try await untilCommitted("Alice's joins are observed") { snapshot throws(StoreFailure) -> Bool? in
                 for room in rooms where try EngineProbes.ownMembership(of: room, snapshot) != 1 {
                     return nil
@@ -365,6 +369,21 @@ extension SendOwner {
                 switch try IntentRecords.header(of: intent, in: snapshot) {
                 case .noRow: .gone
                 case .found(let header): IntentSettlement(header.state)
+                }
+            }
+        }
+    }
+
+    /// Waits until the server answered `intent`'s request: the intent waits for the store to show its effect
+    /// (`awaitingObservation`) or has settled, read at the owner's commits. A test that confirms the effect through a
+    /// sync pass (`SendRun.syncPass(_:)`) passes only after this, so the pass's answer holds the effect. Run with sync
+    /// off, it fails at idle when the request never goes out, and at once at a retry timer (`endingAtRetry`).
+    func untilAnswered(_ intent: IntentID, _ what: String) async throws {
+        _ = try await endingAtRetry(what) {
+            try await self.untilCommitted(what) { snapshot throws(StoreFailure) -> Bool? in
+                switch try IntentRecords.header(of: intent, in: snapshot) {
+                case .noRow: true
+                case .found(let header): header.state == .pending ? nil : true
                 }
             }
         }
