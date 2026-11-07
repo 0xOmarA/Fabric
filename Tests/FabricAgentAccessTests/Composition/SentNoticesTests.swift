@@ -12,9 +12,9 @@ import Testing
 /// `fab1.a.sent` (agent access 2.7, 4.2 "Notify me when it sends"): a message an approved client sent posts "Claude
 /// Code sent a message in Design" once it reaches the server, at most once per client and conversation per 10 minutes
 /// on the injected clock; a send still running waits for the next change, a failed one and a silent grant post nothing,
-/// and an account no longer granted drops its pending sends. A send nothing names stays while its submission runs and is
-/// dropped once it returned. `SendNoticingOperations` registers an agent's message sends before submitting them and
-/// marks them submitted after, and nothing else.
+/// and an account no longer granted drops its pending sends. A send nothing names stays while its submission runs, also
+/// when the submission returns while that read is suspended, and is dropped once it returned. `SendNoticingOperations`
+/// registers an agent's message sends before submitting them and marks them submitted after, and nothing else.
 struct SentNoticesTests {
     /// The account.
     private static let account = try! AccountKey("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
@@ -146,6 +146,44 @@ struct SentNoticesTests {
         #expect(pendingAfterGone == 0)
     }
 
+    /// A read that finds the send named nowhere while its submission runs, and is still suspended when the submission
+    /// returns, keeps the send: it decides with the phase the send had before the read began, so the next change reads it
+    /// sent and posts its notice.
+    @Test func submissionReturningDuringAReadThatFoundTheSendNowhereKeepsIt() async throws {
+        // Arrange
+        let time = ManualTimeSource()
+        let reads = ClockFreeLatch()
+        let sends = SendStatuses(gate: reads)
+        let notices = RecordedNotices()
+        let sent = SentNotices(time: time.timeSource, sends: sends, choices: FixedChoices(choice: .notify("Claude Code")), notices: notices)
+        let command = CommandID.random()
+        await sent.follow([Self.account])
+        await time.settle()
+
+        // Act
+        await sent.registered(command, client: Self.client, room: Self.design, on: Self.account)
+        sends.set(command, .unknown, on: Self.account)
+        await reads.untilHeld(atLeast: 1)
+        await sent.submitted(command, on: Self.account)
+        reads.open()
+        await time.settle()
+        let pendingAfterTheRead = await sent.pendingCount(on: Self.account)
+        sends.set(command, .sent(Self.designRoom), on: Self.account)
+        await time.settle()
+        let pendingAfterSent = await sent.pendingCount(on: Self.account)
+        await sent.stop()
+        await time.settle()
+
+        // Assert
+        #expect(reads.arrivalCount == 2)
+        #expect(pendingAfterTheRead == 1)
+        #expect(
+            notices.posted == [
+                .sent(AccessSentNotice(account: Self.account, client: Self.client, clientName: "Claude Code", room: try RoomNid(4), roomName: UserText("Design")))
+            ])
+        #expect(pendingAfterSent == 0)
+    }
+
     /// A grant with "Notify me when it sends" off posts nothing for a send that succeeded, and an account that is no
     /// longer granted drops its pending sends.
     @Test func silentGrantsAndUngrantedAccountsPostNothing() async throws {
@@ -246,10 +284,18 @@ struct SentNoticesTests {
     }
 }
 
-/// Send statuses set by the test; each change wakes the account's listeners.
+/// Send statuses set by the test; each change wakes the account's listeners. With a gate, every read parks at it, as
+/// the production reads suspend at the inbox walk and the store reads, and answers with the status set when it passes.
 private final class SendStatuses: SendStatusSource {
     /// The statuses and listeners.
     private let state = Mutex(SendState())
+    /// Where each read parks before it answers, when the test holds the reads.
+    private let gate: ClockFreeLatch?
+
+    /// Statuses whose reads park at `gate` when given.
+    init(gate: ClockFreeLatch? = nil) {
+        self.gate = gate
+    }
 
     /// Sets the status of `command` on `account` and wakes its listeners.
     func set(_ command: CommandID, _ reading: SendReading, on account: AccountKey) {
@@ -262,9 +308,10 @@ private final class SendStatuses: SendStatusSource {
         }
     }
 
-    /// The status of `command`, pending until set.
+    /// The status of `command` once the gate lets the read through, pending until set.
     func send(_ command: CommandID, on account: AccountKey) async throws(StoreFailure) -> SendReading {
-        state.withLock { $0.readings[command] ?? .pending }
+        await gate?.pass()
+        return state.withLock { $0.readings[command] ?? .pending }
     }
 
     /// A stream woken at every `set` of `account`.
