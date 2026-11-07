@@ -105,6 +105,11 @@ final class AppScene {
     /// (`holdLeaseAsForeignProcess(of:as:)`) and the Keychain lane while the test holds the sealing reads
     /// (`holdSealingReads(of:)`).
     private(set) var testEndedWaits: Set<String>
+    /// The exchanges the process's coordinator has on the wire (`net.inFlight` of `system.census`).
+    private let inFlight: LiveCounter
+    /// The requests the scene's wire holds unanswered now: the held wire's held requests, or those the homeserver
+    /// received and has not answered back.
+    private let heldByWire: @Sendable () -> Int
     /// The wire's request count when each milestone was recorded, in milestone order.
     let requestsAtMilestones = RequestsAtMilestones()
     /// The SQLite statements the process ran since `launch(_:)` began, by SQL text with their runs and steps (the census's
@@ -120,11 +125,14 @@ final class AppScene {
     /// the test drives exact), sending through `wire` (the held wire unless the test answers as a homeserver), observing
     /// the operating system's events from
     /// `systemEvents` (none unless a test changes the network path), reading positions for location messages from
-    /// `location` (none unless a test sends one).
+    /// `location` (none unless a test sends one). The process reaches the wire through what `handOff` makes of it: the
+    /// wire itself, unless a test of the rest rule puts a gate of its own in between, which stands for a hand-off
+    /// FabricNet's activity does not track.
     init(
         migrations: DataMigrationSet = .current, presenter: any NotificationPresenter = QuietPresenter(), time: ManualTimeSource? = nil,
         syncJitter: SyncJitter = .none, wire: SceneWireChoice = .held, systemEvents: any SystemEvents = NoSystemEvents(),
-        location: any LocationSource = FixedLocationSource(.refused(.restricted))
+        location: any LocationSource = FixedLocationSource(.refused(.restricted)),
+        handOff: @Sendable (any HTTPTransport) -> any HTTPTransport = { $0 }
     ) throws {
         let wake = WakeSignal()
         let probe = RecordedHolderProbe()
@@ -148,16 +156,21 @@ final class AppScene {
             Self.backgroundAnswers.forEach { $0.script(on: held) }
             self.wire = .held(held)
             transport = held
+            heldByWire = { held.heldCount }
         case .homeserver:
             let server = MemoryHomeserver(time: ManualTimeSource())
             self.wire = .homeserver(server)
-            transport = SceneHomeserverWire(server: server, wake: wake)
+            let homeserver = SceneHomeserverWire(server: server, wake: wake)
+            transport = homeserver
+            heldByWire = { homeserver.heldByServer }
         }
         testEndedWaits = Self.answeredByScriptedDoubles.union([SceneHomeserverWire.parkedExchange])
         system = AppSystem(
-            paths: paths, namespace: namespace, keychain: keychain, transport: transport, presenter: presenter, platformSignals: LocalOnlySignals(),
-            systemEvents: systemEvents, inputIdle: RecentInput(), host: FixedHost(), build: BuildStamp(bytes: [1, 2, 1]), probe: probe,
-            registration: .skipped, migrations: migrations, time: time.timeSource, syncJitter: syncJitter, location: location)
+            paths: paths, namespace: namespace, keychain: keychain, transport: handOff(transport), presenter: presenter,
+            platformSignals: LocalOnlySignals(), systemEvents: systemEvents, inputIdle: RecentInput(), host: FixedHost(),
+            build: BuildStamp(bytes: [1, 2, 1]), probe: probe, registration: .skipped, migrations: migrations, time: time.timeSource,
+            syncJitter: syncJitter, location: location)
+        inFlight = system.census.counter(CensusName("net.inFlight"))
         parts = InterfaceParts(
             frames: frames, presentation: .offscreen(SurfaceRecorder()), exporter: exports, chooser: ChosenFile(url: exportFile), activator: activations,
             recording: milestones, time: time.timeSource, clock: TimeSourceInstantClock(time.timeSource), locale: Locale(identifier: "en_US_POSIX"),
@@ -345,6 +358,8 @@ final class AppScene {
             "the scene came to rest before the condition held: \(restReport)"
         case .passedDeadlines(let deadlines):
             "the scene passed \(deadlines) deadlines at rest before the condition held: \(restReport)"
+        case .exchangesUnmatched(let exchanges):
+            "the scene came to rest with \(exchanges): a request between FabricNet and the wire that no tracked task waits for: \(restReport)"
         }
     }
 
@@ -368,6 +383,8 @@ final class AppScene {
                 return .cancelled
             case .framingAtRest(let frames):
                 return .framingAtRest(frames: frames)
+            case .exchangesUnmatched(let exchanges):
+                return .exchangesUnmatched(exchanges)
             case .resting:
                 break
             }
@@ -451,7 +468,9 @@ final class AppScene {
 
     /// Waits for events until the condition holds (`.held`), the scene is at rest with it false and nothing pending
     /// (`.resting`), or the test is cancelled; `observing` reads the condition while recording what wakes it, `plain`
-    /// reads it again at rest.
+    /// reads it again at rest. Rest needs the rest rule too (CR-W13-168): every exchange FabricNet has on the wire is a
+    /// request the wire holds, and the other way round; a rest that finds them differ ends the wait
+    /// (`.exchangesUnmatched`) instead of resting or letting the clock move past a request still on its way.
     private func waitForEvents(observing: () async -> Bool, plain: () async -> Bool, framesAtRest limit: Int) async -> SceneWaitEnd {
         var framed = false
         var framesAtRest = 0
@@ -492,10 +511,19 @@ final class AppScene {
                 if await plain() {
                     return .held
                 }
+                let exchanges = self.exchanges
+                guard case .matched = exchanges.match else {
+                    return .exchangesUnmatched(exchanges)
+                }
                 return .resting
             }
         }
         return .cancelled
+    }
+
+    /// The process's exchanges now: what its coordinator has on the wire and how many requests the wire holds.
+    var exchanges: SceneExchanges {
+        SceneExchanges(onTheWire: inFlight.current, heldByWire: heldByWire())
     }
 
     /// Settles until `done` holds, and each time the scene comes to rest before, moves the clock exactly to its next
@@ -509,6 +537,9 @@ final class AppScene {
                 return
             case .framingAtRest(let frames):
                 Issue.record("the run ran \(frames) frames at rest before it ended: \(restReport)", sourceLocation: sourceLocation)
+                return
+            case .exchangesUnmatched(let exchanges):
+                Issue.record("the run came to rest with \(exchanges): \(restReport)", sourceLocation: sourceLocation)
                 return
             case .resting:
                 break

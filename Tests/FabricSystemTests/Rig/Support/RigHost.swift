@@ -55,6 +55,8 @@ final class RigHost: HostEndpoint {
     private let bus: RigSignalBus
     /// The rig's time, told of every stimulus this member is given.
     private let timeline: RigTime
+    /// The rig's wire, which knows how many of the member's requests the server holds.
+    private let wire: RigWire
     /// Where it is in its life.
     private let life = Mutex(MemberLife())
 
@@ -62,10 +64,10 @@ final class RigHost: HostEndpoint {
     /// deadline after that many steps keeps scheduling work for good, which is a defect to report, not to wait out.
     static let abandonSteps = 1_000
 
-    /// A member over its composed parts; `start()` runs it.
+    /// A member over its composed parts, sending through `wire`; `start()` runs it.
     init(
         name: String, role: HostRole, identity: ProcessIdentity, member: HostMember, lines: MemberLines, time: ManualTimeSource, scope: CrashScope,
-        bus: RigSignalBus, timeline: RigTime
+        bus: RigSignalBus, timeline: RigTime, wire: RigWire
     ) {
         self.name = name
         self.role = role
@@ -76,7 +78,14 @@ final class RigHost: HostEndpoint {
         self.scope = scope
         self.bus = bus
         self.timeline = timeline
+        self.wire = wire
         files = MemberFiles(scope: scope, census: member.environment.runtime.resources)
+    }
+
+    /// The member's exchanges now: what its coordinator has on the wire (`net.inFlight`) and how many of its requests
+    /// the rig's server holds unanswered. At a rest of the whole rig both are equal (`RigTime`'s rest rule).
+    var exchanges: RigExchanges {
+        RigExchanges(member: name, onTheWire: member.environment.exchanges.current, heldByServer: wire.heldByServer(of: name))
     }
 
     /// Runs the member as a tracked root of its own activity, inside its crash world, until it ends.
@@ -420,6 +429,11 @@ final class RigHost: HostEndpoint {
 enum RigFailure: Error, Equatable {
     /// The rig's self-check found work after a settle and before the next stimulus (`RigTime`): a quiescence bug.
     case activityAfterSettle([RigSettleViolation])
+    /// The rig came to rest with these members' exchanges unmatched: a member's coordinator has a different number on
+    /// the wire than the server holds of its requests. Both sides of the rig's wire run on the thread that acts, so
+    /// nothing is in transit at rest: a request FabricNet started that never reached the server (a hand-off on a context
+    /// the member's activity does not track), or an answer the server gave that never reached FabricNet (CR-W13-168).
+    case exchangesUnmatched([RigExchanges])
     /// The member ended (or was abandoned) while a test waited for something of it.
     case memberEnded(member: String, end: MemberEnd, waitingFor: String)
     /// The member is paused, ended or abandoned, so it takes no control line, quit, pause or resume.
@@ -432,6 +446,35 @@ enum RigFailure: Error, Equatable {
     case launchFailed(role: String, reason: String)
     /// A member runs on the system clocks, which a rig cannot move.
     case systemClocks(member: String)
+}
+
+/// One member's exchanges at a moment (`RigHost.exchanges`): what its coordinator has on the wire and how many of its
+/// requests the rig's server holds unanswered.
+struct RigExchanges: Sendable, Equatable, CustomStringConvertible {
+    /// The member's name.
+    let member: String
+    /// The exchanges its coordinator has on the wire (`net.inFlight` of its census).
+    let onTheWire: Int
+    /// Its requests the server received and has not answered back.
+    let heldByServer: Int
+
+    /// Whether every exchange on the wire is a request the server holds, and the other way round.
+    var match: RigExchangeMatch {
+        onTheWire == heldByServer ? .matched : .unmatched
+    }
+
+    /// `agent-1: 1 on the wire, 0 held by the server`, for a failure's message.
+    var description: String {
+        "\(member): \(onTheWire) on the wire, \(heldByServer) held by the server"
+    }
+}
+
+/// Whether a member's exchanges on the wire and the requests the server holds of it agree.
+enum RigExchangeMatch: Sendable, Equatable {
+    /// They are equal.
+    case matched
+    /// They differ.
+    case unmatched
 }
 
 /// What `RigHost.bringToEnd(_:)` does with tasks parked at an external wait that only another member ends.

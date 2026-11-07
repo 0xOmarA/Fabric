@@ -40,7 +40,8 @@ enum SceneEvent: Sendable {
 /// A request the server parks waits on `net.exchange` until the test answers it: that external wait is one only the
 /// test ends (`parkedExchange`), so a scene with parked requests is still at rest. An answer is handed over on the
 /// thread that answered (the test's, a route's, the server clock's timer) before `answer` returns, so no answer is ever
-/// on its way unseen.
+/// on its way unseen. `heldByServer` counts the requests the server received and has not answered back, the wire's side
+/// of the scene's rest rule (CR-W13-168).
 ///
 /// ```swift
 /// let scene = try AppScene(wire: .homeserver)
@@ -53,6 +54,8 @@ final class SceneHomeserverWire: HTTPTransport {
     private let server: MemoryHomeserver
     /// The scene's wake.
     private let wake: WakeSignal
+    /// The requests the server received and has not answered back.
+    private let held = ServerHeldCount()
 
     /// A wire to `server` waking `wake` at each arrival and answer.
     init(server: MemoryHomeserver, wake: WakeSignal) {
@@ -65,7 +68,11 @@ final class SceneHomeserverWire: HTTPTransport {
         let ticket = server.issueTicket()
         let destination = request.destination
         let wake = wake
+        let held = held
+        // Counted before the server sees it, so a reply on arrival (inside `receive`) never takes the count below zero.
+        held.received()
         server.receive(Self.serverRequest(request), ticket: ticket) { reply in
+            held.answered()
             Self.report(reply, destination: destination, to: observer)
             wake.notify()
         }
@@ -76,6 +83,12 @@ final class SceneHomeserverWire: HTTPTransport {
 
     /// Nothing is pooled.
     func flushConnections() async {}
+
+    /// The requests the server received and has not answered back: parked, held by the test, or a paced answer still
+    /// flowing.
+    var heldByServer: Int {
+        held.count
+    }
 
     /// The request as the server reads it.
     private static func serverRequest(_ request: TransportRequest) -> ServerRequest {
@@ -137,6 +150,31 @@ final class SceneHomeserverWire: HTTPTransport {
     }
 }
 
+/// The requests a scene's server received and has not answered back: one more when the wire hands a request over, one
+/// fewer when the server hands its reply back, whatever thread does it.
+private final class ServerHeldCount: Sendable {
+    /// The count.
+    private let state = Mutex(0)
+
+    /// Nothing held.
+    init() {}
+
+    /// The server is about to receive a request.
+    func received() {
+        state.withLock { $0 += 1 }
+    }
+
+    /// The server handed a request's reply back.
+    func answered() {
+        state.withLock { $0 -= 1 }
+    }
+
+    /// The requests held now.
+    var count: Int {
+        state.withLock { $0 }
+    }
+}
+
 /// Withdraws one exchange's request from the scene's server; harmless once the request was answered.
 private struct SceneExchangeHandle: TransportHandle {
     /// Withdraws the request.
@@ -158,11 +196,15 @@ enum SceneWaitEnd: Sendable {
     /// the condition never held: a client that asks for a frame at every frame would otherwise keep the wait running
     /// frames forever.
     case framingAtRest(frames: Int)
+    /// The composition looked at rest with the condition false, but its exchanges on the wire and the requests its wire
+    /// holds differed (the rest rule, CR-W13-168): the scene does not rest there, since something is on its way that
+    /// no tracked task waits for.
+    case exchangesUnmatched(SceneExchanges)
     /// The test was cancelled.
     case cancelled
 }
 
-/// How a scene's `settle` ended: the condition held, the test was cancelled, or the wait failed, in one of three ways.
+/// How a scene's `settle` ended: the condition held, the test was cancelled, or the wait failed, in one of four ways.
 enum SceneSettleEnd: Sendable, Equatable {
     /// The condition held.
     case held
@@ -176,6 +218,38 @@ enum SceneSettleEnd: Sendable, Equatable {
     /// The scene passed this many deadlines at rest, each within the patience, and the condition still did not hold: a
     /// timer that keeps re-arming at once.
     case passedDeadlines(Int)
+    /// The composition looked at rest with its exchanges on the wire and the requests its wire holds differing, so the
+    /// wait failed there rather than declare rest or move the clock (CR-W13-168).
+    case exchangesUnmatched(SceneExchanges)
+}
+
+/// The process's exchanges at a moment: what FabricNet has on the wire (`net.inFlight` of the scene's census) and how
+/// many requests the scene's wire holds unanswered. Both sides of the scene's wire act on the thread that hands a
+/// request over or answers it, so at rest they are equal.
+struct SceneExchanges: Sendable, Equatable, CustomStringConvertible {
+    /// The exchanges FabricNet has on the wire.
+    let onTheWire: Int
+    /// The requests the wire holds: the held wire's held requests, or those the homeserver received and has not
+    /// answered back.
+    let heldByWire: Int
+
+    /// Whether every exchange on the wire is a request the wire holds, and the other way round.
+    var match: SceneExchangeMatch {
+        onTheWire == heldByWire ? .matched : .unmatched
+    }
+
+    /// `2 on the wire, 1 held by the wire`, for a failure's message.
+    var description: String {
+        "\(onTheWire) on the wire, \(heldByWire) held by the wire"
+    }
+}
+
+/// Whether the process's exchanges on the wire and the requests its wire holds agree.
+enum SceneExchangeMatch: Sendable, Equatable {
+    /// They are equal.
+    case matched
+    /// They differ.
+    case unmatched
 }
 
 /// The wire's request count at each milestone, recorded as the milestone is: "no request before the first frame" is

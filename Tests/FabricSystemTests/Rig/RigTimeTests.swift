@@ -5,6 +5,7 @@ import FabricJSON
 import FabricNet
 import FabricStore
 import FabricSync
+import FabricTestDoubles
 import FabricTestServer
 import FabricTestTime
 import FabricTestScratch
@@ -16,9 +17,10 @@ import Testing
 /// `RigTime`'s own checks (docs/TESTING.md 2 "Processes"; PN 4.4; BB CR-W13-97, CR-W13-107): the members' clocks and
 /// the server's move as one timeline, waking sleepers in one deadline order with every clock at the woken instant; one
 /// member's advance settles the whole rig; a member launched later starts at the machine's elapsed time; two simulated
-/// hours of an owning member's long polls are exactly one answered poll per 30 s; a request that leaves a member through
-/// a wait the rig does not track after a settle fails the rig at once; work after a settle is found at the next
-/// stimulus, settle or teardown; and every stimulus the rig sees ends the watch.
+/// hours of an owning member's long polls are exactly one answered poll per 30 s; a rest holds every exchange of each
+/// member at the server, and a request held between a member's coordinator and the server fails the rest
+/// (CR-W13-168); a request on a member's wire after a settle with no stimulus fails the rig at once; work after a settle
+/// is found at the next stimulus, settle or teardown; and every stimulus the rig sees ends the watch.
 @Suite(.scratchDirectory)
 struct RigTimeTests {
     /// Sleepers of two members and of the server wake earliest deadline first across all three, a tie going to the
@@ -97,27 +99,78 @@ struct RigTimeTests {
         }
     }
 
-    /// A fixture member whose `/sync` requests pass a gate the rig does not track (a hop no activity counts) settles
-    /// while its next long poll is held there, since a request on the wire is an outside wait. Opened after the settle, the gate
-    /// sends that request with no stimulus: the self-check records it at that instant, the next settle fails with it,
-    /// and so does the rig's teardown.
-    @Test func aRequestLeavingThroughAnUntrackedWaitAfterASettleFailsTheRigAtOnce() async throws {
+    /// A settled rig holds every exchange each member has on the wire at the server (CR-W13-168): an owning member's
+    /// requests on the wire are exactly the server's parked requests, its long poll among them.
+    @Test func aSettledRigHoldsEveryExchangeOfItsMemberAtTheServer() async throws {
+        try await HostRig.with(named: "rig-time-matched") { rig in
+            // Arrange
+            let agent = try await rig.launch(.agent)
+            let account = try await rig.signIn("bob", through: agent)
+            _ = try await agent.waitForOwning(account.key)
+
+            // Act
+            try await rig.time.settle()
+            let exchanges = agent.exchanges
+            let parked = rig.server.parked
+
+            // Assert
+            #expect(exchanges == RigExchanges(member: "agent-1", onTheWire: parked.count, heldByServer: parked.count))
+            #expect(parked.map(\.request.path).contains("/_matrix/client/v3/sync"))
+            #expect(rig.time.violations.isEmpty)
+        }
+    }
+
+    /// A member whose next `/sync` is held by a gate the rig does not track, between its coordinator and the server (a
+    /// hop no activity counts), looks settled, since a request on the wire is an outside wait; the rest rule fails the
+    /// advance there, naming the member with exactly one exchange on the wire more than the server holds of it
+    /// (CR-W13-168). Once the gate sends the request on, the rig settles.
+    @Test func aRequestHeldBetweenAMembersCoordinatorAndTheServerFailsTheRigsRest() async throws {
         let gate = UntrackedRequestGate()
-        let breach = RigSettleViolation(participant: "agent-1", breach: .request("GET /_matrix/client/v3/sync"))
+        try await HostRig.with(named: "rig-time-hand-off") { rig in
+            // Arrange
+            let agent = try await rig.launch(.agent, [], through: { gate.transport(over: $0) })
+            let account = try await rig.signIn("bob", through: agent)
+            _ = try await agent.waitForOwning(account.key)
+            try await rig.time.settle()
+            gate.close(holding: "/_matrix/client/v3/sync")
+
+            // Act
+            var refusal: RigFailure?
+            do {
+                try await rig.time.advance(by: .seconds(30))
+            } catch let failure as RigFailure {
+                refusal = failure
+            }
+            let parked = rig.server.parked.count
+            let held = gate.heldCount
+            let released = gate.open()
+            try await rig.time.settle()
+
+            // Assert
+            #expect(refusal == .exchangesUnmatched([RigExchanges(member: "agent-1", onTheWire: parked + 1, heldByServer: parked)]))
+            #expect(held == 1)
+            #expect(released == 1)
+            #expect(agent.exchanges.match == .matched)
+            #expect(rig.time.violations.isEmpty)
+        }
+    }
+
+    /// A request that reaches a member's wire after a settle from work no stimulus started (the test's own call, which
+    /// it does not declare) is found by the self-check at that instant: the next settle fails with it, and so does the
+    /// rig's teardown.
+    @Test func aRequestOnAMembersWireAfterASettleWithNoStimulusFailsTheRigAtOnce() async throws {
+        let breach = RigSettleViolation(participant: "agent-1", breach: .request("GET \(StrayRequest.path)"))
         await #expect(throws: RigFailure.activityAfterSettle([breach])) {
-            try await HostRig.with(named: "rig-time-untracked") { rig in
+            try await HostRig.with(named: "rig-time-stray") { rig in
                 // Arrange
-                let agent = try await rig.launch(.agent, [], through: { gate.transport(over: $0) })
+                let agent = try await rig.launch(.agent)
                 let account = try await rig.signIn("bob", through: agent)
                 _ = try await agent.waitForOwning(account.key)
                 try await rig.time.settle()
-                gate.close(holding: "/_matrix/client/v3/sync")
-                try await rig.time.advance(by: .seconds(30))
-                let held = gate.heldCount
                 let cleanBefore = rig.time.violations.isEmpty
 
                 // Act
-                let released = gate.open()
+                let stray = try StrayRequest.send(on: rig.wire, as: agent.name)
                 let found = rig.time.violations
                 var refusal: RigFailure?
                 do {
@@ -125,13 +178,13 @@ struct RigTimeTests {
                 } catch let failure as RigFailure {
                     refusal = failure
                 }
+                stray.withdraw()
 
                 // Assert
-                #expect(held == 1)
                 #expect(cleanBefore)
-                #expect(released == 1)
                 #expect(found == [breach])
                 #expect(refusal == .activityAfterSettle([breach]))
+                #expect(stray.completions == ["cancelled"])
             }
         }
     }
@@ -357,30 +410,25 @@ struct RigTimeTests {
         }
     }
 
-    /// A member request held at a gate the rig does not track goes on the wire after a server stimulus (the test's
-    /// standing answer or update, a peer's request): it follows from the stimulus, so it is no violation, and the rig
-    /// settles and ends clean.
+    /// A request that reaches a member's wire after a server stimulus (the test's standing answer or update, a peer's
+    /// request) follows from the stimulus, so it is no violation, and the rig settles and ends clean.
     @Test(arguments: [RigStimulus.standingAnswer, .serverUpdate, .peerRequest])
-    func aRequestAfterAServerStimulusIsNoViolation(_ stimulus: RigStimulus) async throws {
-        let gate = UntrackedRequestGate()
+    func aRequestOnAMembersWireAfterAServerStimulusIsNoViolation(_ stimulus: RigStimulus) async throws {
         try await HostRig.with(named: "rig-time-after-server") { rig in
             // Arrange
-            let agent = try await rig.launch(.agent, [], through: { gate.transport(over: $0) })
+            let agent = try await rig.launch(.agent)
             let account = try await rig.signIn("frank", through: agent)
             _ = try await agent.waitForOwning(account.key)
             try await rig.time.settle()
-            gate.close(holding: "/_matrix/client/v3/sync")
-            try await rig.time.advance(by: .seconds(30))
-            let held = gate.heldCount
 
             // Act
             try await stimulus.give(in: rig, to: agent)
-            let released = gate.open()
+            let stray = try StrayRequest.send(on: rig.wire, as: agent.name)
+            stray.withdraw()
             try await rig.time.settle()
 
             // Assert
-            #expect(held == 1)
-            #expect(released == 1)
+            #expect(stray.completions == ["cancelled"])
             #expect(rig.time.violations.isEmpty)
         }
     }
@@ -715,6 +763,80 @@ private struct RigClocks: Sendable {
     var elapsed: String {
         let moved = zip([server, app, agent], starts).map { "\(($0.continuous.now.offset - $1).components.seconds)s" }
         return "server=\(moved[0]) app=\(moved[1]) agent=\(moved[2])"
+    }
+}
+
+/// A request the test puts on a member's wire itself, outside the member's coordinator: work no stimulus started, as
+/// the rig's self-check sees it (the request is checked and counted as the member's). It parks at the server, which
+/// has no route for its path, until `withdraw()`; its own in-process wire is not the member's, so the rest rule does not
+/// count it.
+private final class StrayRequest: Sendable {
+    /// The path the server has no route for.
+    static let path = "/_matrix/client/v3/rig-time/stray"
+
+    /// What became of it.
+    private let observer: StrayObserver
+    /// Withdraws it from the server.
+    private let handle: any TransportHandle
+
+    /// A request sent with `handle`, reporting to `observer`.
+    private init(observer: StrayObserver, handle: any TransportHandle) {
+        self.observer = observer
+        self.handle = handle
+    }
+
+    /// Sends a `GET` of `path` on `wire` as `member`'s.
+    static func send(on wire: RigWire, as member: String) throws -> StrayRequest {
+        let url = try #require(URL(string: "\(HostRig.homeserver)\(path)"))
+        let request = TransportRequest(
+            method: .get, url: url, headers: [], authorization: .none, body: .none, session: .api, backstop: .none, destination: .memory)
+        let observer = StrayObserver()
+        let handle = wire.start(request, observer: observer, from: member, through: MemoryTransport(servers: wire.servers))
+        return StrayRequest(observer: observer, handle: handle)
+    }
+
+    /// Withdraws it from the server, which ends it cancelled.
+    func withdraw() {
+        handle.cancel()
+    }
+
+    /// How it ended so far: `cancelled`, `response` or `failed`.
+    var completions: [String] {
+        observer.completions
+    }
+}
+
+/// Records how a `StrayRequest` ended.
+private final class StrayObserver: TransportObserver {
+    /// The ends, in order (one at most).
+    private let ends = Mutex<[String]>([])
+
+    /// Nothing ended yet.
+    init() {}
+
+    /// The ends so far.
+    var completions: [String] {
+        ends.withLock { $0 }
+    }
+
+    /// Nothing to record.
+    func transportReceivedHead() {}
+
+    /// Nothing to record.
+    func transportReceived(byteCount: Int) {}
+
+    /// Nothing to record.
+    func transportSent(totalBytes: Int64) {}
+
+    /// Records the end by its kind.
+    func transportFinished(_ completion: TransportCompletion) {
+        let name: String =
+            switch completion {
+            case .response: "response"
+            case .failed: "failed"
+            case .cancelled: "cancelled"
+            }
+        ends.withLock { $0.append(name) }
     }
 }
 

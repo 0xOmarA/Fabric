@@ -165,10 +165,11 @@ final class LifecycleMac: Sendable {
             await registry.observeCommits { commit in ledger.record(commit) }
         #endif
         let credentials = CredentialStore(registry: registry)
+        let transport = MemoryTransport(servers: ["example.org": server])
         let coordinator = RequestCoordinator(
             configuration: CoordinatorConfiguration(
                 accounts: AnyAccountAt(homeserver: try HomeserverURL(validating: Self.homeserver)), credentials: credentials,
-                transport: MemoryTransport(servers: ["example.org": server]), time: source, spill: .memoryOnly))
+                transport: transport, time: source, spill: .memoryOnly))
         let presenter = RecordingPresenter(center: SharedNotificationCenter(), build: BuildStamp(bytes: [9, 1]), label: "app")
         let board = HealthBoard()
         let environment = RuntimeEnvironment(
@@ -183,7 +184,8 @@ final class LifecycleMac: Sendable {
             probe: NoHolderProbe(), resources: ResourceCensus(activity: source.activity), creationRecoveries: recoveries, syncJitter: .none,
             salvageChunk: salvageChunk)
         return LifecycleProcessParts(
-            environment: environment, logouts: try await PendingServerLogouts.open(paths, profile: .host, census: registryConnections))
+            environment: environment, logouts: try await PendingServerLogouts.open(paths, profile: .host, census: registryConnections),
+            wire: LifecycleWire(coordinator: coordinator, transport: transport))
     }
 
     /// The guest `account` as the server registered it, with the session guest sign-in stores.
@@ -259,11 +261,35 @@ struct LifecycleProcessParts: Sendable {
     let environment: RuntimeEnvironment
     /// The pending server logouts.
     let logouts: PendingServerLogouts
+    /// The process's coordinator and its wire to the server, which the rest rule compares.
+    let wire: LifecycleWire
 
     /// Closes the process's `registry.sqlite` connections, as its end does: its registry's and its pending logouts'.
     func close() async {
         await environment.registry.close()
         await logouts.close()
+    }
+}
+
+/// One process's coordinator and the in-process wire it sends through (CR-W13-168): at a rest of the Mac every exchange
+/// the coordinator has on the wire is a request the server holds of this wire, since the wire hands a request to the
+/// server on the task that sends it and the server answers on the task that acts.
+struct LifecycleWire: Sendable {
+    /// The process's coordinator.
+    let coordinator: RequestCoordinator
+    /// Its wire to the Mac's server.
+    let transport: MemoryTransport
+
+    /// The rest rule's failure for a process of `role` read now, `nil` when the exchanges on the wire are exactly the
+    /// requests the server holds of the wire.
+    func unmatched(of role: RuntimeRole) -> String? {
+        let onTheWire = coordinator.exchangesInFlight
+        let held = transport.heldByServers
+        guard onTheWire != held else {
+            return nil
+        }
+        return "the Mac came to rest with \(onTheWire) exchanges of \(role) on the wire and \(held) held by the server: a request "
+            + "between FabricNet and the server that no tracked task waits for (CR-W13-168)"
     }
 }
 
@@ -326,7 +352,7 @@ struct LifecycleIncarnation: Sendable {
         }
         let launched = LifecycleProcess(
             environment: parts.environment, runtime: runtime, running: running, finished: finished, recoveries: recoveries, log: log,
-            time: mac.time, server: mac.server)
+            time: mac.time, server: mac.server, wire: parts.wire)
         process.onEnd { await launched.quit() }
         return launched
     }
@@ -365,16 +391,19 @@ final class LifecycleProcess: Sendable {
     let time: ManualTimeSource
     /// The Mac's homeserver, whose parked requests a stuck settle names.
     private let server: MemoryHomeserver
+    /// Its coordinator and wire, which every settle's rest rule compares.
+    private let wire: LifecycleWire
     /// Whether it quit.
     private let ended = Mutex(false)
 
-    /// A process of its parts.
+    /// A process of its parts, sending through `wire`.
     init(
         environment: RuntimeEnvironment, runtime: ProcessRuntime, running: Task<Void, Never>, finished: RunFinished, recoveries: ResolutionLog,
-        log: OwningWatch, time: ManualTimeSource, server: MemoryHomeserver
+        log: OwningWatch, time: ManualTimeSource, server: MemoryHomeserver, wire: LifecycleWire
     ) {
         self.time = time
         self.server = server
+        self.wire = wire
         self.finished = finished
         self.environment = environment
         self.runtime = runtime
@@ -400,7 +429,9 @@ final class LifecycleProcess: Sendable {
     /// then is the state the process reached. With an account still undecided, or `condition` false, only time can move
     /// the process (a backoff, a restart delay, a long poll's end), so the clock advances to the next deadline, exactly,
     /// and the round repeats. The clock never moves more than `LifecycleMac.timeBound` in one call: past it, or with no
-    /// deadline left, the process is stuck, which throws with the clock's report.
+    /// deadline left, the process is stuck, which throws with the clock's report. Each round's rest also needs the rest
+    /// rule (`LifecycleWire`, CR-W13-168): the process's exchanges on the wire are exactly the requests the server holds of
+    /// its wire, else the settle throws rather than move the clock past a request still on its way.
     func settle() async throws {
         try await settle { true }
     }
@@ -411,6 +442,9 @@ final class LifecycleProcess: Sendable {
         var advanced = Duration.zero
         while true {
             await quiet("the settle of \(environment.role)")
+            if let unmatched = wire.unmatched(of: environment.role) {
+                throw LifecycleFailure.unexpected("\(unmatched): \(time.report)")
+            }
             let ownable = try await registry.accounts().filter(\.stage.isOwnable).map(\.key)
             let undecided = ownable.filter { account in
                 switch log.history(of: account).last {

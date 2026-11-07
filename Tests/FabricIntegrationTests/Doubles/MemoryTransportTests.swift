@@ -141,6 +141,36 @@ struct MemoryTransportTests {
         #expect(missing.head.head?.status == 404)
     }
 
+    /// The wire counts each request its server holds from the moment the server receives it to the moment the server
+    /// hands its reply back (CR-W13-168): a parked request counts until it is answered or withdrawn, while one answered
+    /// on arrival and one for a host with no server never count.
+    @Test func heldByServersCountsEachRequestFromItsArrivalUntilItsReply() async throws {
+        // Arrange
+        let server = MemoryHomeserver(time: ManualTimeSource())
+        let transport = MemoryTransport(servers: ["example.org": server])
+        let held = RequestPattern(.get, "/_matrix/client/v3/held")
+        server.enqueue(.response(.ok(["versions": []])), for: Self.versions)
+
+        // Act
+        _ = transport.start(try Self.request("https://example.org/_matrix/client/versions"), observer: RecordingObserver())
+        _ = transport.start(try Self.request("https://elsewhere.test/_matrix/client/versions"), observer: RecordingObserver())
+        let afterAnswersOnArrival = transport.heldByServers
+        _ = transport.start(try Self.request("https://example.org/_matrix/client/v3/held"), observer: RecordingObserver())
+        let withdrawn = transport.start(try Self.request("https://example.org/_matrix/client/v3/held"), observer: RecordingObserver())
+        let whileParked = transport.heldByServers
+        server.answer(held, with: .ok([:]))
+        let afterTheAnswer = transport.heldByServers
+        withdrawn.cancel()
+        let afterTheWithdrawal = transport.heldByServers
+
+        // Assert
+        #expect(afterAnswersOnArrival == 0)
+        #expect(whileParked == 2)
+        #expect(afterTheAnswer == 1)
+        #expect(afterTheWithdrawal == 0)
+        #expect(server.parked.isEmpty)
+    }
+
     // MARK: Support
 
     /// The versions requests.
