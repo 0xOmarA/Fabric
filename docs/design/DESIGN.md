@@ -18897,7 +18897,7 @@ to be replaced by measurement:
 | Full matrix on one main thread | about 75 minutes |
 | Full matrix in 8 shards (separate `swift test` processes, `--filter` by surface, through the machine's test queue) | about 10 minutes of wall time |
 | One package's own surfaces (the largest is [S8], about 300 states, so about 1,200 renders) | about 20 minutes of main-thread time, under 8 minutes in 3 shards |
-| Building the corpus template (5.2), once per test process | target under 30 s |
+| Building the corpus template (5.2), once per test process (W14.17b) | target under 30 s |
 | Critic passes | per surface, at most five per package; W14.15 one pass per surface plus fixes |
 
 Measured by W14.17 on 2026-11-07 on the final tree of its third fix round (`scripts/test.sh cost design --shard
@@ -18915,15 +18915,23 @@ none over its ceiling). A render alone, a fixture window with its audits, takes 
 (the table above, re-derived from 5.3 on 2026-11-07 with 3.6.4's and 3.30.5's tables) at about 8 renders per scene are
 about 250 scenes: about 0.7 s per render, 23 minutes, and about 3 s of setup per scene, 13 minutes, so about 36 minutes
 of main-thread time, about 4.5 minutes of wall time in 8 shards on a quiet Mac and about 7 at this load, under the 15
-minutes. The template proposal stands as the next saving rather than a need: `DesignCorpusTemplate` (5.2: one corpus
-build per process, then a clone, a launch and a settle per scene, about 1 s) would bring scene setup to about 4 minutes;
-it needs `MemoryHomeserver` and `ServerModel` worlds that fork, which the FabricTestServer fork and routes line owns
-(`CorpusOwner.testServerForkAndRoutes`). Measured again on the tree of the fourth fix round (2026-11-07, filtered runs
-under the machine queue): rows 16, 20, 21 and 23 and row 17's paced upload are built, `designCorpusSeedsEveryListedState`
-has 21 cases in about 46 s; row 20's large account (3,000 rooms and 200 spaces made through the world's room creation
-before sign-in, one first sync) is a scene of its own and the design suite's slow item at about 15 s, over the 10 s
-target and under the 60 s ceiling, until `DesignCorpusTemplate` builds it once per process; each of row 21's four
-sign-in scenes takes well under a second; `CorpusStateRenders`' seven cases take about 38 s. The matrix is not narrowed.
+minutes. The template is the next saving rather than a need, and W14.17b's (CR-W14-63): `DesignCorpusTemplate` (5.2:
+one corpus build per process, then a clone, a launch and a settle per scene, about 1 s) would bring scene setup to
+about 4 minutes; it needs `MemoryHomeserver` and `ServerModel` worlds that fork (G-SERVER-FORK). Measured again on the
+tree of the fourth fix round (2026-11-07, filtered runs under the machine queue): rows 16, 21 and 23 and row 17's paced
+upload are built, `designCorpusSeedsEveryListedState` has 21 cases in about 46 s, each of row 21's four sign-in scenes
+takes well under a second, and row 20's large account (3,000 rooms and 200 spaces made through the world's room
+creation before sign-in, one first sync), a scene of its own, took 16.8 s (cost job 1107-163358-0277), over the 10 s
+target; it moves to W14.17b, which builds it once per process on the template. Measured again after the repair round
+of 2026-11-07 (`scripts/test.sh cost design --shard corpus`, job 1107-180308-e87a at a load of 6 to 15 on 16 cores):
+the `corpus` shard is 34 scenes and 82 renders (the state renders with their renders just before) in 154 s, `CorpusRowRenders`' 19 cases in 84 s, `CorpusStateRenders`'
+seven in 39 s (row 18's two form renders back) and `MainWindowRenders`' eight in 30 s. Row 19's full disk and soft
+logout took 11.0 and 11.1 s while their scenes seeded the row's catch-up of 3,204 messages, which neither draws; they
+now seed only the slice they draw, 4.1 and 3.7 s (job 1107-180753-faf6), with row 19's server notice at 4.7 s, row 22's
+held rooms at 2.7 s and Design Review's main window at 6.7 s. That second run met a load of up to 21, and three renders
+then passed the 10 s target (row 15's 18.4 s, row 4's files 10.9 s, row 1's cast 10.4 s, against 4.0, 7.8 and 6.9 s in
+the first): times follow the machine's load, so the report names them and fails nothing under the 60 s ceiling. The
+matrix is not narrowed.
 The earlier figures (about 4,400 renders) counted about 900 set A states, which revision 3's tables no longer hold.
 
 AppKit renders on the main thread of the test process, so tests in one process do not render in parallel; shards
