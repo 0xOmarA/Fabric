@@ -164,6 +164,22 @@ package final class DesignRoutes: Sendable {
         ]
     ]
 
+    /// Row 18's answers for a server the world cannot reach (`example.net`), as tuwunel gives them when its federation
+    /// cannot carry a request: installed by the corpus as standing answers and compared with tuwunel's by
+    /// `designCorpusScriptsMatchTuwunel`. Resolving one of the server's aliases finds nothing (404 `M_NOT_FOUND`).
+    package static let unreachableAlias = ServerResponse.matrixError(status: 404, errcode: "M_NOT_FOUND", message: "Room alias not found.")
+
+    /// A join through one of the unreachable server's aliases fails on the server (500 `M_UNKNOWN`).
+    package static let unreachableJoin = ServerResponse.matrixError(status: 500, errcode: "M_UNKNOWN", message: "Failed to join the remote room.")
+
+    /// The unreachable server's directory fails to connect (502 `M_CONNECTION_FAILED`).
+    package static let unreachableDirectory = ServerResponse.matrixError(
+        status: 502, errcode: "M_CONNECTION_FAILED", message: "Failed to reach the remote server's directory.")
+
+    /// The refusal of a join the room's server ACL denies (row 18), a 403 `M_FORBIDDEN` as tuwunel refuses a join it
+    /// may not make.
+    package static let aclRefusal = ServerResponse.matrixError(status: 403, errcode: "M_FORBIDDEN", message: "This server is banned from the room.")
+
     /// The media configuration: tuwunel's upload limit, 24 MiB.
     package static let mediaConfig: JSONValue = ["m.upload.size": 25_165_824]
 

@@ -38,6 +38,7 @@ struct DesignCorpusTests {
         .group("invites-and-held-rooms", [.row(.invites), .row(.heldRooms)]),
         .group("account-data", [.row(.accountData)]),
         .group("upgrade-announcements-knock", [.row(.upgrade), .row(.announcements), .row(.knock)]),
+        .group("federation", [.row(.federation)]),
         .group("undecryptable", [.row(.undecryptable)]),
     ]
 
@@ -71,12 +72,13 @@ struct DesignCorpusTests {
             let seededRows = CorpusSelection(Array(grouped)).rows
             #expect(Set(DesignCorpus.builtRows).subtracting(seededRows).sorted() == [], "built rows no group seeds")
             #expect(Set(DesignReviewPart.allCases.map(CorpusPart.designReview)).subtracting(grouped).isEmpty, "\(grouped)")
-            #expect(DesignCorpus.builtRows.count == 16, "\(DesignCorpus.builtRows)")
+            #expect(DesignCorpus.builtRows.count == 17, "\(DesignCorpus.builtRows)")
         case .group:
             let seeded = try #require(run)
             #expect(seeded.manifest.rows == selection.rows.sorted(), "\(seeded.manifest.rows)")
             #expect(seeded.unmet.isEmpty, "\(seeded.unmet)")
             #expect(seeded.manifest.expectations.mapValues(\.count) == Self.counts(of: selection), "\(seeded.manifest.expectations.mapValues(\.count))")
+            #expect(seeded.manifest.selections == Self.selections(of: selection), "\(seeded.manifest.selections)")
         }
     }
 
@@ -115,12 +117,19 @@ struct DesignCorpusTests {
         return run.value
     }
 
-    /// The facts each row of `selection` records: the whole row's count, or for row 4 its selected parts' sum.
+    /// The facts each row of `selection` records: the whole row's count, or for row 4 its selected parts' sum; a
+    /// render-time row records none.
     static func counts(of selection: CorpusSelection) -> [CorpusRow: Int] {
-        Dictionary(uniqueKeysWithValues: selection.rows.map { row in
+        Dictionary(uniqueKeysWithValues: selection.rows.filter { !$0.isRenderTimeState }.map { row in
             let count = row == .designReview ? selection.designReview.map { designReviewCounts[$0, default: 0] }.reduce(0, +) : expectationCounts[row, default: 0]
             return (row, count)
         })
+    }
+
+    /// The states the window must select for each render-time row of `selection`, in the order the corpus enters them.
+    static func selections(of selection: CorpusSelection) -> [CorpusRow: [CorpusWindowState]] {
+        let states = CorpusState.allCases.filter { selection.rows.contains($0.row) }
+        return Dictionary(grouping: states, by: \.row).mapValues { $0.map(\.selection) }
     }
 }
 

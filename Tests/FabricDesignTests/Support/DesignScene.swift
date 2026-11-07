@@ -278,6 +278,27 @@ final class DesignScene {
         return "\(time.report)\n   parked requests: \(parked)\n   accounts: \(accounts)"
     }
 
+    /// Settles until `done` holds, moving the clock to each next deadline whenever the composition rests short of it,
+    /// for at most `limit` of clock: a state that comes from a deadline beyond the rest patience (a request's retries,
+    /// a form's time limit) is reached on the clock, never on real time. Fails at rest with the clock's report once
+    /// `limit` passed or no deadline is left.
+    func settleOnClock(_ what: String, within limit: Duration, until done: () -> Bool) async throws {
+        var passed = Duration.zero
+        while true {
+            do {
+                try await settle(what, until: done)
+                return
+            } catch DesignSceneFailure.rested(_, let report) {
+                guard let next = time.nextDeadline, passed + max(next.after, .zero) <= limit else {
+                    throw DesignSceneFailure.rested(what, report: report)
+                }
+                let step = max(next.after, .zero)
+                passed += step
+                await move(by: step, because: "settle on the clock \(what): next deadline \(next)")
+            }
+        }
+    }
+
     /// Settles until the composition is at rest with no deadline within the patience; never fails.
     func rest() async {
         try? await settle("rest") { false }
@@ -419,11 +440,8 @@ final class DesignScene {
         return try WindowRenderer.render(window, request, into: run)
     }
 
-    /// Opens File › Join Room through the window's command, searches the directory form for `term` and settles until
-    /// its results list `room`; the form's window, which `render(_:of:into:)` draws, and what the form offers for the
-    /// room. The directory is browsed, never synced (DESIGN.md 5.2): the form reads the world's directory through
-    /// Fabric's production search.
-    func presentDirectory(searching term: String, until room: RoomId) async throws -> PresentedDirectory {
+    /// Opens File › Join Room through the window's command; the form's window and its model.
+    func presentDirectory() async throws -> PresentedDirectory {
         guard let controller = composition.window else {
             throw DesignSceneFailure.noWindow
         }
@@ -431,6 +449,16 @@ final class DesignScene {
         guard let form = controller.form, case .directory(let model) = form.kind else {
             throw DesignSceneFailure.noWindow
         }
+        return PresentedDirectory(window: form.window, model: model, offer: nil)
+    }
+
+    /// Opens File › Join Room through the window's command, searches the directory form for `term` and settles until
+    /// its results list `room`; the form's window, which `render(_:of:into:)` draws, its model, and what the form offers
+    /// for the room. The directory is browsed, never synced (DESIGN.md 5.2): the form reads the world's directory
+    /// through Fabric's production search.
+    func presentDirectory(searching term: String, until room: RoomId) async throws -> PresentedDirectory {
+        let presented = try await presentDirectory()
+        let model = presented.model
         model.search(text: term, server: nil)
         try await settle("the directory's results listing \(room.rawValue)") {
             model.state.activity == .idle && model.state.rooms.contains { $0.id == room }
@@ -438,7 +466,7 @@ final class DesignScene {
         guard let listed = model.state.rooms.first(where: { $0.id == room }) else {
             throw DesignSceneFailure.noWindow
         }
-        return PresentedDirectory(window: form.window, offer: model.offer(for: listed))
+        return PresentedDirectory(window: presented.window, model: model, offer: model.offer(for: listed))
     }
 
     /// Renders `window` (a form the main window presented) as `request` says into `run`, once the composition rests.
@@ -686,12 +714,14 @@ enum MediaReads {
     }
 }
 
-/// The directory form a scene presented: its window and what it offers for the room it was searched for.
+/// The directory form a scene presented: its window, its model, and what it offers for the room it was searched for.
 struct PresentedDirectory {
     /// The form's window.
     let window: NSWindow
-    /// The form's offer for the room.
-    let offer: DirectoryOffer
+    /// The form's model.
+    let model: DirectoryModel
+    /// The form's offer for the room it was searched for; none when it was opened without a search.
+    let offer: DirectoryOffer?
 }
 
 /// One move of a scene's clock.

@@ -308,6 +308,8 @@ package struct CorpusManifest: Sendable {
     package var media: [CorpusMedia: CorpusMediaID] = [:]
     /// The events that carry the media, by what they show, so a render can open its room around one.
     package var mediaEvents: [CorpusMedia: EventId] = [:]
+    /// Per render-time row (17 to 19, 21, 23), the states the window selected while the corpus held each one.
+    package var selections: [CorpusRow: [CorpusWindowState]] = [:]
 
     /// An empty manifest.
     package init() {}
@@ -317,9 +319,33 @@ package struct CorpusManifest: Sendable {
         expectations[row, default: []].append(expectation)
     }
 
-    /// The rows the manifest holds expectations for.
+    /// Records that the window selected `state` for `row`.
+    package mutating func select(_ state: CorpusWindowState, for row: CorpusRow) {
+        selections[row, default: []].append(state)
+    }
+
+    /// The rows the manifest holds expectations or selected states for.
     package var rows: [CorpusRow] {
-        expectations.keys.sorted()
+        Set(expectations.keys).union(selections.keys).sorted()
+    }
+}
+
+/// A state the window selects while the corpus holds a render-time state (DESIGN.md 5.2 rows 17 to 19, 21 and 23).
+package enum CorpusWindowState: Sendable, Equatable, CustomStringConvertible {
+    /// Row 18: the window told the user that a linked room's alias found no room.
+    case aliasNotFound
+    /// Row 18: the directory form said a join was refused.
+    case joinRefused
+    /// Row 18: the directory form said a server's directory could not be listed.
+    case directoryFailed
+
+    /// The state's name.
+    package var description: String {
+        switch self {
+        case .aliasNotFound: "aliasNotFound"
+        case .joinRefused: "joinRefused"
+        case .directoryFailed: "directoryFailed"
+        }
     }
 }
 

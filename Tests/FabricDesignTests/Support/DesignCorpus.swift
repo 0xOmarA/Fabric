@@ -32,7 +32,7 @@ final class DesignCorpus {
     /// The rows this corpus builds.
     static let builtRows: [CorpusRow] = [
         .cast, .aliceDirect, .bobDirect, .designReview, .polls, .glassExperiments, .community, .spaces, .invites, .tags, .accountData, .upgrade,
-        .announcements, .knock, .undecryptable, .heldRooms,
+        .announcements, .knock, .undecryptable, .federation, .heldRooms,
     ]
 
     /// The rows built in a scene of their own, whose account is not Noor (row 24's guest, `seedGuest()`).
@@ -137,7 +137,10 @@ final class DesignCorpus {
             /* At rest with a row short: name what Fabric's store lacks, which the clock's report does not. */
             throw CorpusFailure.unmet("\(try await CorpusPresence.unmet(manifest, in: session, scene: scene))")
         }
-        return manifest
+        for row in Self.builtRows where rows.contains(row) && row.isRenderTimeState {
+            try await checkStates(of: row)
+        }
+        return self.manifest
     }
 
     /// The parts a row builds on: the polls, the pack and the undecryptable messages live in Design Review, whose room

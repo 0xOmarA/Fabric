@@ -42,6 +42,10 @@ struct DesignCorpusScriptInteropTests {
                 "room_alias_name": .string(term),
             ], as: real)
         let publishedRoom = try #require(published.json.field("room_id")?.textValue, "\(published)")
+        let owner = try await tuwunel.user("design-owner")
+        let closed = try await tuwunel.call(.post, "createRoom", body: ["name": "Closed Room", "preset": "private_chat"], as: owner)
+        let closedRoom = try #require(closed.json.field("room_id")?.textValue, "\(closed)")
+
         world.routes.publish(
             DirectoryEntry(
                 room: try RoomId("!climbing:fabric.test"), name: "Climbing Club \(term)", topic: "Saturdays at the crag", alias: "#\(term):fabric.test",
@@ -62,6 +66,18 @@ struct DesignCorpusScriptInteropTests {
             pixel.x < 32 ? CorpusColour(red: 51, green: 115, blue: 217) : CorpusColour(red: 242, green: 153, blue: 38)
         }
         let pdf = CorpusFileBytes.pdf([CorpusRectangle(x: 72, y: 680, width: 468, height: 40, colour: CorpusColour(red: 51, green: 115, blue: 217))])
+        let tuwunelFederation = try await Self.federationShapes(refusedRoom: closedRoom) { request in
+            let answer = try await tuwunel.tenant.request(
+                RawAdminRequest(method: TuwunelRuleServer.harnessMethod(request.method), path: request.path, query: request.query, body: request.body),
+                as: try TuwunelRuleServer.testAccount(real))
+            return RuleAnswer(status: answer.status, json: (try? JSONDocument.parse(answer.body).root.value()) ?? .null)
+        }
+        for (pattern, answer) in Self.federationAnswers(refusedRoom: "!closed:fabric.test") {
+            world.server.answerAlways(pattern, with: .response(answer))
+        }
+        let worldFederation = try await Self.federationShapes(refusedRoom: "!closed:fabric.test") { request in
+            await world.call(request, as: scripted)
+        }
         let tuwunelMedia = try await Self.mediaShapes(
             image: try await Self.upload(image, type: "image/png", name: "photo.png", to: tuwunel, as: real),
             pdf: try await Self.upload(pdf, type: "application/pdf", name: "notes.pdf", to: tuwunel, as: real)
@@ -80,6 +96,7 @@ struct DesignCorpusScriptInteropTests {
         // Assert
         #expect(fromWorld == fromTuwunel)
         #expect(fromTuwunel.count == Self.requestCount)
+        #expect(worldFederation == tuwunelFederation)
         #expect(worldMedia == tuwunelMedia)
         #expect(tuwunelMedia.count == Self.mediaRequestCount)
         let directory = try #require(fromTuwunel.first { $0.hasPrefix("directory:") })
@@ -156,6 +173,44 @@ struct DesignCorpusScriptInteropTests {
 }
 
 extension DesignCorpusScriptInteropTests {
+    /// The server row 18 cannot reach.
+    static let remoteServer = "example.net"
+    /// The alias of row 18's remote room.
+    static let remoteAlias = "#remote:example.net"
+
+    /// Row 18's standing answers as the corpus installs them: the unreachable server for the remote alias, its join and
+    /// the remote directory, and the ACL refusal for a join of `refusedRoom`.
+    static func federationAnswers(refusedRoom: String) -> [(RequestPattern, ServerResponse)] {
+        let client = "/_matrix/client/v3/"
+        return [
+            (RequestPattern(.get, client + "directory/room/" + RulePath.segment(remoteAlias)), DesignRoutes.unreachableAlias),
+            (RequestPattern(.post, client + "join/" + RulePath.segment(remoteAlias)), DesignRoutes.unreachableJoin),
+            (RequestPattern(.post, client + "publicRooms"), DesignRoutes.unreachableDirectory),
+            (RequestPattern(.get, client + "publicRooms"), DesignRoutes.unreachableDirectory),
+            (RequestPattern(.post, client + "join/" + RulePath.segment(refusedRoom)), DesignRoutes.aclRefusal),
+        ]
+    }
+
+    /// The shape of each answer to row 18's requests through `send`: a join of `example.net`'s alias, its directory (a
+    /// search and a listing) and the alias's resolution, which need a server neither side can reach, and a join of `refusedRoom`, which refuses it
+    /// (an invite-only room on tuwunel; the world's scripted ACL refusal, `federationAnswers`).
+    static func federationShapes(refusedRoom: String, _ send: (ScriptedRequest) async throws -> RuleAnswer) async throws -> [String] {
+        let client = "/_matrix/client/v3/"
+        let requests = [
+            ScriptedRequest("remote alias", .get, client + "directory/room/\(RulePath.segment(remoteAlias))", signedIn: true),
+            ScriptedRequest("remote join", .post, client + "join/\(RulePath.segment(remoteAlias))", body: [:], signedIn: true),
+            ScriptedRequest("remote directory", .post, client + "publicRooms", query: ["server": remoteServer], body: ["limit": 20], signedIn: true),
+            ScriptedRequest("remote directory list", .get, client + "publicRooms", query: ["server": remoteServer, "limit": "30"], signedIn: true),
+            ScriptedRequest("refused join", .post, client + "join/\(RulePath.segment(refusedRoom))", body: [:], signedIn: true),
+        ]
+        var shapes: [String] = []
+        for request in requests {
+            let answer = try await send(request)
+            shapes.append("\(request.name): \(answer.outcome) \(shape(of: answer.json, gated: false, top: true))")
+        }
+        return shapes
+    }
+
     /// The number of requests `mediaShapes` sends.
     static let mediaRequestCount = 6
 
