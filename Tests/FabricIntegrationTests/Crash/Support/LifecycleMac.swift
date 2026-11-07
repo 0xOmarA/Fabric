@@ -151,8 +151,13 @@ final class LifecycleMac: Sendable {
     }
 
     /// The environment of a process of `role` over the root, as its composition root builds it, reporting its
-    /// registry's commits to the ledger and its launch's creation recovery to `recoveries`.
-    func environment(role: RuntimeRole, signals: LoopbackSignals, recoveries: ResolutionLog) async throws -> LifecycleProcessParts {
+    /// registry's commits to the ledger and its launch's creation recovery to `recoveries`. Its coordinator sends through
+    /// what `handOff` makes of its wire to the server: the wire itself unless a test of the rest rule puts a gate
+    /// between them (`HandOffGate`); the rest rule counts the wire's own held requests either way.
+    func environment(
+        role: RuntimeRole, signals: LoopbackSignals, recoveries: ResolutionLog,
+        handOff: @Sendable (any HTTPTransport) -> any HTTPTransport = { $0 }
+    ) async throws -> LifecycleProcessParts {
         let source = time.timeSource
         let writer: RegistryWriter =
             switch role.behaviour {
@@ -165,10 +170,11 @@ final class LifecycleMac: Sendable {
             await registry.observeCommits { commit in ledger.record(commit) }
         #endif
         let credentials = CredentialStore(registry: registry)
+        let transport = MemoryTransport(servers: ["example.org": server])
         let coordinator = RequestCoordinator(
             configuration: CoordinatorConfiguration(
                 accounts: AnyAccountAt(homeserver: try HomeserverURL(validating: Self.homeserver)), credentials: credentials,
-                transport: MemoryTransport(servers: ["example.org": server]), time: source, spill: .memoryOnly))
+                transport: handOff(transport), time: source, spill: .memoryOnly))
         let presenter = RecordingPresenter(center: SharedNotificationCenter(), build: BuildStamp(bytes: [9, 1]), label: "app")
         let board = HealthBoard()
         let environment = RuntimeEnvironment(
@@ -183,7 +189,8 @@ final class LifecycleMac: Sendable {
             probe: NoHolderProbe(), resources: ResourceCensus(activity: source.activity), creationRecoveries: recoveries, syncJitter: .none,
             salvageChunk: salvageChunk)
         return LifecycleProcessParts(
-            environment: environment, logouts: try await PendingServerLogouts.open(paths, profile: .host, census: registryConnections))
+            environment: environment, logouts: try await PendingServerLogouts.open(paths, profile: .host, census: registryConnections),
+            wire: LifecycleWire(coordinator: coordinator, transport: transport))
     }
 
     /// The guest `account` as the server registered it, with the session guest sign-in stores.
@@ -259,11 +266,49 @@ struct LifecycleProcessParts: Sendable {
     let environment: RuntimeEnvironment
     /// The pending server logouts.
     let logouts: PendingServerLogouts
+    /// The process's coordinator and its wire to the server, which the rest rule compares.
+    let wire: LifecycleWire
 
     /// Closes the process's `registry.sqlite` connections, as its end does: its registry's and its pending logouts'.
     func close() async {
         await environment.registry.close()
         await logouts.close()
+    }
+}
+
+/// One process's coordinator and the in-process wire it sends through (CR-W13-168): at a rest of the Mac every exchange
+/// the coordinator has on the wire is a request the server holds of this wire, since the wire hands a request to the
+/// server on the task that sends it and the server answers on the task that acts.
+struct LifecycleWire: Sendable {
+    /// The process's coordinator.
+    let coordinator: RequestCoordinator
+    /// Its wire to the Mac's server.
+    let transport: MemoryTransport
+
+    /// The exchanges of a process of `role` on the wire and the requests the server holds of the wire, read now.
+    func exchanges(of role: RuntimeRole) -> LifecycleExchanges {
+        LifecycleExchanges(role: role, onTheWire: coordinator.exchangesInFlight, heldByServer: transport.heldByServers)
+    }
+}
+
+/// One process's exchanges on the wire and the requests the server holds of its wire, as the rest rule compares them
+/// (CR-W13-168): at a rest of the Mac the two are equal.
+struct LifecycleExchanges: Sendable, Equatable, CustomStringConvertible {
+    /// The process's role.
+    let role: RuntimeRole
+    /// The exchanges its coordinator has on the wire.
+    let onTheWire: Int
+    /// Its wire's requests the server received and has not answered back.
+    let heldByServer: Int
+
+    /// Whether every exchange on the wire is a request the server holds, and the other way round.
+    var isMatched: Bool {
+        onTheWire == heldByServer
+    }
+
+    /// `app: 5 on the wire, 4 held by the server`, for a failure's message.
+    var description: String {
+        "\(role): \(onTheWire) on the wire, \(heldByServer) held by the server"
     }
 }
 
@@ -276,6 +321,13 @@ final class BuiltParts: Sendable {
     /// Holds `built`.
     func hold(_ built: LifecycleProcessParts) {
         parts.withLock { $0.append(built) }
+    }
+
+    /// The exchanges on the wire and the requests the server holds of the wire of every process built so far, read now
+    /// in the order they were built: its launched processes, on its Mac or on one sharing its clock, and its held apps.
+    /// They all run on the one clock, so at a rest of it every reading must be matched, not only the settling process's.
+    var exchanges: [LifecycleExchanges] {
+        parts.withLock { $0 }.map { $0.wire.exchanges(of: $0.environment.role) }
     }
 }
 
@@ -305,17 +357,24 @@ struct LifecycleIncarnation: Sendable {
 
     /// Launches a process of `role`: its environment and its runtime, started after its ownership watch began. Its quit
     /// and then the close of its registry connections are the incarnation's end actions (the close is added first, so it
-    /// runs after the quit), so a killed process's runtime ends with the incarnation and gives its descriptors back.
-    func launch(_ role: RuntimeRole) async throws -> LifecycleProcess {
-        try await launch(role, on: mac)
+    /// runs after the quit), so a killed process's runtime ends with the incarnation and gives its descriptors back. Its
+    /// coordinator sends through what `handOff` makes of its wire (`LifecycleMac.environment`).
+    func launch(
+        _ role: RuntimeRole, through handOff: @escaping @Sendable (any HTTPTransport) -> any HTTPTransport = { $0 }
+    ) async throws -> LifecycleProcess {
+        try await launch(role, on: mac, through: handOff)
     }
 
     /// `launch(_:)` of a process of `role` on `other`, a Mac sharing this Mac's server and clock
     /// (`LifecycleMac.init(sharingServerOf:)`): its environment is `other`'s, its quit and its connections' close are this
     /// incarnation's end actions, so another person's app runs beside this Mac's processes for the incarnation's life.
-    func launch(_ role: RuntimeRole, on other: LifecycleMac) async throws -> LifecycleProcess {
+    /// Its coordinator sends through what `handOff` makes of its wire.
+    func launch(
+        _ role: RuntimeRole, on other: LifecycleMac, through handOff: @escaping @Sendable (any HTTPTransport) -> any HTTPTransport = { $0 }
+    ) async throws -> LifecycleProcess {
         let recoveries = ResolutionLog()
-        let parts = try await other.environment(role: role, signals: LoopbackSignals(platform: CountingSignals()), recoveries: recoveries)
+        let parts = try await other.environment(
+            role: role, signals: LoopbackSignals(platform: CountingSignals()), recoveries: recoveries, handOff: handOff)
         closeAtTheEnd(parts)
         let runtime = try ProcessRuntime(environment: parts.environment, agentStatus: .none, logouts: parts.logouts)
         let log = OwningWatch(runtime.coordinator, activity: mac.time.activity)
@@ -326,8 +385,8 @@ struct LifecycleIncarnation: Sendable {
         }
         let launched = LifecycleProcess(
             environment: parts.environment, runtime: runtime, running: running, finished: finished, recoveries: recoveries, log: log,
-            time: mac.time, server: mac.server)
-        process.onEnd { await launched.quit() }
+            time: mac.time, server: mac.server, wire: parts.wire, incarnation: built)
+        process.onEnd { await launched.quitAtTheEnd() }
         return launched
     }
 
@@ -365,16 +424,22 @@ final class LifecycleProcess: Sendable {
     let time: ManualTimeSource
     /// The Mac's homeserver, whose parked requests a stuck settle names.
     private let server: MemoryHomeserver
-    /// Whether it quit.
-    private let ended = Mutex(false)
+    /// Its coordinator and wire, read by `exchanges`.
+    private let wire: LifecycleWire
+    /// Every process its incarnation built, itself included, whose wires every settle's rest rule compares.
+    private let incarnation: BuiltParts
+    /// How far its quit got.
+    private let quitting = Mutex(QuitStage.running)
 
-    /// A process of its parts.
+    /// A process of its parts, sending through `wire`, one of the processes `incarnation` built.
     init(
         environment: RuntimeEnvironment, runtime: ProcessRuntime, running: Task<Void, Never>, finished: RunFinished, recoveries: ResolutionLog,
-        log: OwningWatch, time: ManualTimeSource, server: MemoryHomeserver
+        log: OwningWatch, time: ManualTimeSource, server: MemoryHomeserver, wire: LifecycleWire, incarnation: BuiltParts
     ) {
         self.time = time
         self.server = server
+        self.wire = wire
+        self.incarnation = incarnation
         self.finished = finished
         self.environment = environment
         self.runtime = runtime
@@ -386,6 +451,11 @@ final class LifecycleProcess: Sendable {
     /// The registry as this process reads it.
     var registry: AccountRegistry {
         environment.registry
+    }
+
+    /// Its exchanges on the wire and the requests the server holds of its wire now, as the rest rule compares them.
+    var exchanges: LifecycleExchanges {
+        wire.exchanges(of: environment.role)
     }
 
     /// The guest upgrade of this process, answering the model's registration-token stage and opening no browser.
@@ -400,7 +470,11 @@ final class LifecycleProcess: Sendable {
     /// then is the state the process reached. With an account still undecided, or `condition` false, only time can move
     /// the process (a backoff, a restart delay, a long poll's end), so the clock advances to the next deadline, exactly,
     /// and the round repeats. The clock never moves more than `LifecycleMac.timeBound` in one call: past it, or with no
-    /// deadline left, the process is stuck, which throws with the clock's report.
+    /// deadline left, the process is stuck, which throws with the clock's report. Each round's rest also needs the rest
+    /// rule (`LifecycleWire`, CR-W13-168) for every process of the incarnation (`BuiltParts.exchanges`), since they all
+    /// rest on the one clock: each one's exchanges on the wire are exactly the requests the server holds of its wire, else
+    /// the settle throws `LifecycleFailure.exchangesUnmatched` with the first that differs and every reading in its
+    /// report, rather than move the clock past a request still on its way.
     func settle() async throws {
         try await settle { true }
     }
@@ -411,6 +485,10 @@ final class LifecycleProcess: Sendable {
         var advanced = Duration.zero
         while true {
             await quiet("the settle of \(environment.role)")
+            let readings = incarnation.exchanges
+            if let unmatched = readings.first(where: { !$0.isMatched }) {
+                throw LifecycleFailure.exchangesUnmatched(unmatched, report: "every process: \(readings): \(time.report)")
+            }
             let ownable = try await registry.accounts().filter(\.stage.isOwnable).map(\.key)
             let undecided = ownable.filter { account in
                 switch log.history(of: account).last {
@@ -471,12 +549,14 @@ final class LifecycleProcess: Sendable {
         return try await driven("test.listSessions") { await sessions.list() }
     }
 
-    /// Runs `work` as the window's call does, from a task outside the Mac's tracked activity, and settles until it
-    /// ended, so whatever it waits for that only time moves (the owner's server facts, a backoff) moves on the clock; a
-    /// `work` that never ends throws as stuck instead of hanging the test.
+    /// Runs `work`, a call the window makes, as a tracked task of the Mac's clock (as `AppScene.settled(_:)` runs one) and
+    /// settles until it ended, so whatever it waits for that only time moves (the owner's server facts, a backoff) moves
+    /// on the clock; a `work` that never ends throws as stuck instead of hanging the test. A task outside the tracked
+    /// activity would let a settle read the Mac at rest while the call ran, even while it was handing its request to the
+    /// server, which the rest rule then finds (CR-W13-168).
     func driven<Value: Sendable>(_ label: String, _ work: @escaping @Sendable () async -> Value) async throws -> Value {
         let ended = RunFinished()
-        let task = Activity.untracked.root(label) {
+        let task = time.activity.root(label) {
             let value = await work()
             ended.mark()
             return value
@@ -557,42 +637,81 @@ final class LifecycleProcess: Sendable {
         return owner
     }
 
-    /// Quits the runtime and drives the clock until its run ended, once: each round waits for quiescence with only outside
-    /// waits left, then reads the mark the run's own task sets as its last step, and otherwise advances to the next
-    /// deadline (a refresh settled within its bound, a request's cancellation). A run that has not ended once nothing
-    /// sleeps or the bound is reached is stuck: the test records an issue with the clock's report and the run is not
-    /// awaited, so the test fails instead of hanging. Either way the ownership watch stops, so its reading task ends with
-    /// the process instead of staying parked on a coordinator stream that is never finished.
-    func quit() async {
-        let first = ended.withLock { ended in
-            defer { ended = true }
-            return !ended
+    /// Quits the runtime and drives the clock until its run ended: each round waits for quiescence with only outside
+    /// waits left, holds the rest rule there, then reads the mark the run's own task sets as its last step, and otherwise
+    /// advances to the next deadline (a refresh settled within its bound, a request's cancellation). A run that has not
+    /// ended once nothing sleeps or the bound is reached is stuck: the test records an issue with the clock's report and
+    /// the run is not awaited, so the test fails instead of hanging. Either way the ownership watch stops, so its reading
+    /// task ends with the process instead of staying parked on a coordinator stream that is never finished.
+    ///
+    /// Each round is a rest of the Mac, so it needs the rest rule for every process of the incarnation, as `settle()`
+    /// does (`BuiltParts.exchanges`, CR-W13-168): on a difference the quit throws `LifecycleFailure.exchangesUnmatched`
+    /// before it moves the clock, the runtime's quit already asked. The runtime is asked to quit once; a later call (the
+    /// incarnation's end, or the test once it let the request go) goes on with the rounds, and once the run ended a call
+    /// returns at once.
+    func quit() async throws {
+        let stage = quitting.withLock { stage -> QuitStage in
+            defer {
+                if case .running = stage {
+                    stage = .quitting
+                }
+            }
+            return stage
         }
-        guard first else {
+        switch stage {
+        case .ended:
             return
+        case .running:
+            let runtime = runtime
+            await PendingWaits.shared.awaiting("the \(environment.role) runtime to accept its quit") {
+                await runtime.quit(.terminating)
+            }
+        case .quitting:
+            break
         }
         defer { log.stop() }
-        let runtime = runtime
-        await PendingWaits.shared.awaiting("the \(environment.role) runtime to accept its quit") {
-            await runtime.quit(.terminating)
-        }
         var advanced = Duration.zero
         while true {
             await quiet("the quit of \(environment.role)")
+            let readings = incarnation.exchanges
+            if let unmatched = readings.first(where: { !$0.isMatched }) {
+                throw LifecycleFailure.exchangesUnmatched(unmatched, report: "every process: \(readings): \(time.report)")
+            }
             if finished.isMarked {
                 break
             }
             guard let moved = await advance(after: advanced) else {
+                quitting.withLock { $0 = .ended }
                 Issue.record("the \(environment.role) process did not end its run after its quit and \(advanced): \(time.report)")
                 return
             }
             advanced = moved
         }
+        quitting.withLock { $0 = .ended }
         let running = running
         await PendingWaits.shared.awaiting("the \(environment.role) run's task to return after it marked its end") {
             await running.value
         }
     }
+
+    /// The quit an incarnation's end runs: `quit()`, its failure recorded as an issue, since an end action cannot throw.
+    func quitAtTheEnd() async {
+        do {
+            try await quit()
+        } catch {
+            Issue.record("the \(environment.role) process's quit at the incarnation's end failed: \(error)")
+        }
+    }
+}
+
+/// How far a `LifecycleProcess`'s quit got.
+private enum QuitStage: Sendable {
+    /// Not asked.
+    case running
+    /// The runtime was asked to quit and its run has not been seen to end.
+    case quitting
+    /// Its run ended, or its quit was found stuck: nothing more to do.
+    case ended
 }
 
 /// The server's hold of a registration: a route asked before the model's, parking the first `POST /register` while
@@ -830,6 +949,12 @@ enum LifecycleFailure: Error {
     case noRow(AccountKey)
     /// A step the scenario needs did not happen.
     case unexpected(String)
+    /// The Mac came to rest with these exchanges of a process on the wire and a different number of its requests held
+    /// by the server (the rest rule, CR-W13-168): a request between FabricNet and the server, or an answer between the
+    /// server and FabricNet, that no tracked task waits for. The process is the first of the incarnation whose counts
+    /// differ, whichever process settled. The settle stops there instead of moving the clock past it; `report` holds
+    /// every process's reading and the clock's report then.
+    case exchangesUnmatched(LifecycleExchanges, report: String)
 }
 
 /// Every ownership state of every account in one process, from a coordinator's change stream, from the moment the watch

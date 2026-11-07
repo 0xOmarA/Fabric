@@ -37,6 +37,34 @@ struct TrackedWaitTests {
         #expect(fixture.time.activity.snapshot?.live == 0)
     }
 
+    /// The coordinator hands a request to its transport on the caller's own tracked task, before the caller parks on the
+    /// network (backbone 3.7, CR-W13-168): when the transport receives it, the caller is the one busy task and nothing
+    /// waits on `net.exchange` yet, so no host reads as settled while a request it started has not reached its
+    /// transport.
+    @Test func transportReceivesTheRequestOnTheCallersTaskBeforeItParksOnTheNetwork() async throws {
+        // Arrange
+        let handOff = HandOffMoment()
+        let fixture = try CoordinatorFixture { _ in
+            handOff.record()
+            return nil
+        }
+        let read = fixture.call("test.read") { () throws(NetworkFailure) in
+            try await fixture.coordinator.read(GetCapabilities(), scope: fixture.scope, options: ReadOptions(base: fixture.options()))
+        }
+        let exchange = await fixture.transport.next()
+
+        // Act
+        await fixture.settle()
+        let settled = fixture.time.activity.snapshot
+        exchange.respond(status: 200, body: #"{"capabilities":{}}"#)
+        let failure = await read.value.failure
+
+        // Assert
+        #expect(handOff.moments == [HandOffReading(label: "test.read", running: ["test.read"], external: [])])
+        #expect(settled?.external == ["net.exchange"])
+        #expect(failure == nil)
+    }
+
     /// A second `/sync` waiting for the sync class's one slot is parked, not on the network: only the first is an
     /// external wait, and the release when the first completes sends the second.
     @Test func callerWaitingForASlotIsParkedUntilTheReleaseSendsIt() async throws {
@@ -168,4 +196,36 @@ private struct SleeperRow: Equatable {
     let label: String?
     /// When it wakes.
     let deadline: Duration
+}
+
+/// What the calling task saw at each moment the transport received a request: its own label and its activity's busy
+/// and external-wait labels then.
+private final class HandOffMoment: Sendable {
+    /// The readings, in order.
+    private let readings = Mutex<[HandOffReading]>([])
+
+    /// Nothing received yet.
+    init() {}
+
+    /// Records the calling task's reading now: called by the transport as it receives a request.
+    func record() {
+        let snapshot = Activity.current.snapshot
+        let reading = HandOffReading(label: Activity.currentLabel, running: snapshot?.running ?? [], external: snapshot?.external ?? [])
+        readings.withLock { $0.append(reading) }
+    }
+
+    /// The readings so far.
+    var moments: [HandOffReading] {
+        readings.withLock { $0 }
+    }
+}
+
+/// One moment a transport received a request, as the task that handed it over saw it.
+private struct HandOffReading: Equatable {
+    /// The handing task's label; `nil` for a task no activity tracks.
+    let label: String?
+    /// The labels of the busy tracked tasks of its activity.
+    let running: [String]
+    /// The sources of the external waits of its activity.
+    let external: [String]
 }

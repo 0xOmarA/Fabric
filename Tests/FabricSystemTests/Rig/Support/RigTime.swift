@@ -23,6 +23,13 @@ import Synchronization
 ///   only something outside it ends) and the server's activity is quiescent, all at one moment (`RigSettle`): a pass
 ///   that finds any of them moved since it settled settles again. It follows every stimulus a test gives (an answer, a
 ///   peer send, a relayed signal), each wake of an advance is followed by it, and the advances end with it.
+/// - The rest rule (CR-W13-168): a member counts as settled while its requests are on the wire (`net.exchange`), so at
+///   that moment every member's exchanges on the wire must be exactly the requests the server holds of it
+///   (`RigHost.exchanges`). The rig's wire hands a request to the server on the task that sends it and the server
+///   answers on the task that acts, so nothing is in transit at rest: a difference is a request FabricNet started that
+///   has not reached the server (a hand-off the member's activity does not track) or an answer that has not reached
+///   FabricNet, and the settle, or the advance it belongs to, throws `RigFailure.exchangesUnmatched` naming each such
+///   member instead of declaring rest.
 /// - A paused member's clocks move with the rest, but their wakeups are held (`ManualTimeSource.holdWakeups()`), as a
 ///   stopped process's timers fire only once it is continued; `RigHost.resume()` delivers them.
 /// - The self-check: once a `settle` or an advance returned, nothing may happen until the next stimulus, since every
@@ -119,7 +126,8 @@ final class RigTime: Sendable {
 
     /// Awake time for the whole rig: the server's clocks and both clocks of every member move by `duration`, waking the
     /// due sleepers one at a time across all of them, `order` within a deadline, each followed by `settle()`. Fails
-    /// with `RigFailure.activityAfterSettle` once the self-check found a violation.
+    /// with `RigFailure.activityAfterSettle` once the self-check found a violation, and with
+    /// `RigFailure.exchangesUnmatched` at the first wake whose rest breaks the rest rule.
     func advance(by duration: Duration, order: WakeOrder = .registration) async throws {
         try enter()
         try await PendingWaits.shared.awaiting("the rig to advance by \(duration)") { () async throws in
@@ -156,8 +164,9 @@ final class RigTime: Sendable {
         markSettled()
     }
 
-    /// Returns once every member and the server are settled at one moment; call it after a stimulus and before asserting
-    /// an absence.
+    /// Returns once every member and the server are settled at one moment with every member's exchanges held by the
+    /// server (the rest rule, else `RigFailure.exchangesUnmatched`); call it after a stimulus and before asserting an
+    /// absence.
     func settle() async throws {
         try enter()
         try await PendingWaits.shared.awaiting("the rig to settle") { () async throws in
@@ -235,11 +244,17 @@ final class RigTime: Sendable {
     /// Settles every member and then the server as one fixpoint (`RigSettle`): a member's work can make another busy (a
     /// request a route answers into another member's long poll, a signal), so a single pass could end with an earlier
     /// one busy again. Each member settles as `RigHost.settle()` does, without a pending wait of its own: the driving
-    /// call holds one for the whole rig, so a wake costs no journal line. Throws `HarnessFailure.cancelled` when the
-    /// calling task is cancelled first.
-    private func settleEverything() async throws(HarnessFailure) {
+    /// call holds one for the whole rig, so a wake costs no journal line. Then the rest rule: every member's exchanges
+    /// on the wire, the retired ones' too, are the requests the server holds of it, read while nothing of the rig runs.
+    /// Throws `HarnessFailure.cancelled` when the calling task is cancelled first, `RigFailure.exchangesUnmatched` when
+    /// the rest rule fails.
+    private func settleEverything() async throws {
         let participants: [any RigSettleParticipant] = acting.map(RigMemberSettling.init) + [RigServerSettling(time: server.time)]
         _ = try await RigSettle.fixpoint(participants, what: "the rig to settle")
+        let unmatched = directory.members.map(\.exchanges).filter { $0.match == .unmatched }
+        guard unmatched.isEmpty else {
+            throw RigFailure.exchangesUnmatched(unmatched)
+        }
         state.withLock { $0.settles += 1 }
     }
 

@@ -107,7 +107,8 @@ extension AccountRuntime {
         var components = [
             CensusComponent("accountRuntime", self), CensusComponent("writer", owner.writer), CensusComponent("changeFeed", owner.feed),
             CensusComponent("custodyMirror", owner.mirror), CensusComponent("gateCustody", owner.custody), CensusComponent("syncStop", owner.stop),
-            CensusComponent("syncStops", owner.stops), CensusComponent("watchdog", owner.watchdog), CensusComponent("reconciler", owner.reconciler),
+            CensusComponent("syncStops", owner.stops), CensusComponent("watchdog", owner.watchdog), CensusComponent("freshness", owner.freshness),
+            CensusComponent("reconciler", owner.reconciler),
             CensusComponent("ledgerDeadlines", owner.ledgerDeadlines), CensusComponent("verificationDeadlines", owner.verificationDeadlines),
             CensusComponent("importer", owner.importer), CensusComponent("importTrigger", owner.importTrigger),
             CensusComponent("importWakeups", owner.importWakeups), CensusComponent("drainWakeups", owner.drainWakeups),

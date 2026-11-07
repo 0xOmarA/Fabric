@@ -23,17 +23,29 @@ internal import Synchronization
 /// reported are not reported twice. `HostRig` builds each member's transport so. Cancelling the handle withdraws a
 /// parked request. A host with no server fails as a name that does not resolve.
 ///
+/// `heldByServers` counts the requests this wire handed to a server that the server has not let go of yet (parked,
+/// held, or a paced answer still flowing): from the moment the server receives one to the moment FabricNet's observer
+/// has heard its reply. Both directions run on the thread that acts, so once a composition and its servers are at rest
+/// the count equals the exchanges FabricNet has on the wire (`net.inFlight`); a rig compares the two at its rests and
+/// fails when they differ (docs/TESTING.md 2 "Processes"; CR-W13-168). A request counts until the observer returned,
+/// and the observer counts the waiting caller busy before it lets the exchange go (`TrackedResumer.claim`), so even
+/// while an answer is being handed back on another task, a sender that reads quiet never has more exchanges on the
+/// wire than this count: a member's own rest, which other tasks may run beside, can compare the two that way.
+///
 /// ```swift
 /// let server = MemoryHomeserver(time: serverTime)
 /// let transport = MemoryTransport(servers: ["example.org": server])
 /// let coordinator = RequestCoordinator(configuration: CoordinatorConfiguration(
 ///     accounts: accounts, credentials: credentials, transport: transport, time: time.timeSource, spill: .memoryOnly))
+/// #expect(transport.heldByServers == coordinator.exchangesInFlight)   // at rest
 /// ```
 package final class MemoryTransport: HTTPTransport {
     /// The servers by host name.
     private let servers: [String: MemoryHomeserver]
     /// How answers reach the observer.
     private let collection: MemoryCollection
+    /// The requests a server received and has not answered back yet.
+    private let held = HeldByServers()
 
     /// A wire to `servers`, keyed by the host of the URLs that reach each, reporting answers as `collection` says.
     package init(servers: [String: MemoryHomeserver], collection: MemoryCollection = .direct) {
@@ -52,6 +64,9 @@ package final class MemoryTransport: HTTPTransport {
         let collection = collection
         let url = request.url
         let streamed = StreamedParts()
+        let held = held
+        // Counted before the server sees it, so a reply on arrival (inside `receive`) never takes the count below zero.
+        held.received()
         server.receive(
             Self.serverRequest(request), ticket: ticket,
             progress: { part in
@@ -65,6 +80,9 @@ package final class MemoryTransport: HTTPTransport {
                 }
             },
             reply: { reply in
+                // Let go of only once the observer heard the reply: it counts the waiting caller busy first, so a sender
+                // that reads quiet never has an exchange on the wire this count has already let go of.
+                defer { held.answered() }
                 if case .answered(let response) = reply, case .urlLoading(let loading) = collection {
                     loading.report(
                         status: response.status, headers: response.headers, body: response.body, url: url, destination: destination,
@@ -78,6 +96,13 @@ package final class MemoryTransport: HTTPTransport {
 
     /// Nothing is pooled.
     package func flushConnections() async {}
+
+    /// The requests this wire handed to a server whose reply FabricNet's observer has not heard yet: parked, held by a
+    /// test, or a paced answer whose body is still flowing. A rig's whole rest requires it to equal the sender's
+    /// `net.inFlight`; a member's own rest, that the sender's `net.inFlight` is not above it.
+    package var heldByServers: Int {
+        held.count
+    }
 
     /// The request as the server reads it.
     private static func serverRequest(_ request: TransportRequest) -> ServerRequest {
@@ -140,6 +165,32 @@ package final class MemoryTransport: HTTPTransport {
         } catch {
             return .failed(.destinationUnwritable, .started)
         }
+    }
+}
+
+/// The requests a `MemoryTransport`'s servers received whose reply FabricNet has not heard yet (`heldByServers`): one
+/// more when a request is handed to its server, one fewer once the observer heard the server's reply, whatever thread
+/// does it.
+private final class HeldByServers: Sendable {
+    /// The count.
+    private let state = Mutex(0)
+
+    /// Nothing held.
+    init() {}
+
+    /// A server is about to receive a request.
+    func received() {
+        state.withLock { $0 += 1 }
+    }
+
+    /// FabricNet's observer heard the reply to a request.
+    func answered() {
+        state.withLock { $0 -= 1 }
+    }
+
+    /// The requests held now.
+    var count: Int {
+        state.withLock { $0 }
     }
 }
 

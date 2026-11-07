@@ -21,6 +21,20 @@ extension AppScene {
         return answered
     }
 
+    /// Fails the oldest parked `/sync` from `since` (none: an initial sync) at the connection with `fault`, with no HTTP
+    /// answer; false when no such request is parked.
+    func failSync(from since: String?, with fault: ServerFault) -> Bool {
+        var failed = false
+        server.update { context in
+            guard let parked = context.parked(matching: .sync).first(where: { $0.request.queryValue("since") == since }) else {
+                return
+            }
+            context.answer(parked.exchange, with: .fault(fault))
+            failed = true
+        }
+        return failed
+    }
+
     /// The `/sync` requests from `since` (none: initial syncs) the server received so far.
     func syncRequests(from since: String?) -> Int {
         server.exchanges(matching: .sync).count { $0.request.queryValue("since") == since }

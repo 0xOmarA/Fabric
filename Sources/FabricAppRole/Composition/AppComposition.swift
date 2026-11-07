@@ -6,6 +6,7 @@ internal import FabricNet
 internal import FabricPresentation
 package import FabricRuntime
 internal import FabricStore
+internal import FabricSync
 internal import FabricUI
 internal import FabricVoIP
 internal import Foundation
@@ -65,8 +66,6 @@ package final class AppComposition {
     private let suiteCall: SuiteCallChoice
     /// The benchmark scenario a bench bundle drives (ES-S4).
     private let scenario: PerfScenarioRun
-    /// The freshness reports of the accounts.
-    private let freshness = FreshnessBoard()
     /// The suite's own work (its call).
     private let suiteTasks = ModelTasks()
     /// Whether the first frame was drawn: sessions opened from then on start watching at once.
@@ -321,8 +320,9 @@ package final class AppComposition {
             drafts: DraftStore(database: process.uiState.database), reauthentication: reauthentication)
     }
 
-    /// The session of `account`, opened once: its surface over the process, its relay started in the running group.
-    /// The session is about to be shown, so drafts are sealed with its account's key from now on.
+    /// The session of `account`, opened once: its surface over the process, its relay started in the running group, and
+    /// the freshness board seeded from its store before any of its models reads it. The session is about to be shown,
+    /// so drafts are sealed with its account's key from now on.
     private func session(for account: AccountKey) async -> AccountSession? {
         guard let process else {
             return nil
@@ -337,7 +337,10 @@ package final class AppComposition {
         guard case .opened(let surface) = await AccountSurface.open(row, process: process) else {
             return nil
         }
-        let services = window.services(drafts: DraftStore(database: process.uiState.database), selection: SelectionStore(database: process.uiState.database), freshness: freshness)
+        await Self.seedFreshness(of: surface, on: process.freshness)
+        let services = window.services(
+            drafts: DraftStore(database: process.uiState.database), selection: SelectionStore(database: process.uiState.database),
+            freshness: process.freshness)
         let start = await CallIntake.start(of: surface.readers)
         if let open = sessions[account] {
             return open
@@ -363,6 +366,19 @@ package final class AppComposition {
         helperStarts.yield(.calls(calls.runner))
         helperStarts.yield(.media(surface.media))
         return session
+    }
+
+    /// Seeds `board` with what `surface`'s store alone shows (DC 6.3, STARTUP-06; CR-W13-164), read before the first
+    /// frame: `catchingUp` for a store that was loaded, so the window never shows stored data as current before the
+    /// account's runtime has heard from the server, and `neverLoaded` before the first sync. The seed never replaces
+    /// what the runtime already reported (`FreshnessBoard.seed(_:for:)`). A store that cannot be read now leaves the
+    /// board as it is: `neverLoaded` until the runtime reports.
+    private static func seedFreshness(of surface: AccountSurface, on board: FreshnessBoard) async {
+        do throws(StoreFailure) {
+            board.seed(try await StoredStream.read(from: surface.readers), for: surface.key)
+        } catch {
+            Log.launch.error("the stored stream could not be read for the freshness board: \(String(describing: error), privacy: .public)")
+        }
     }
 
     /// A suite bundle's call (ES-S5): a voice call in the room the suite names, of the shown account, once that room is

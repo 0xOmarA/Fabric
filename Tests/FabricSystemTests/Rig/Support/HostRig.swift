@@ -146,7 +146,8 @@ final class HostRig: Sendable {
             throw RigFailure.systemClocks(member: name)
         }
         let host = RigHost(
-            name: name, role: role, identity: identity, member: member, lines: lines, time: memberTime, scope: scope, bus: signals, timeline: time)
+            name: name, role: role, identity: identity, member: member, lines: lines, time: memberTime, scope: scope, bus: signals, timeline: time,
+            wire: wire)
         directory.add(host)
         host.start()
         return host

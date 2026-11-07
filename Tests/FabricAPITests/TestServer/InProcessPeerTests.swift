@@ -301,6 +301,127 @@ struct InProcessPeerTests {
         #expect(afterSecond.deviceSignedBySelfSigning)
     }
 
+    /// Alice sends two messages holding their room key back and a third whose key she shares: Bob decrypts the third at
+    /// once while the first two wait, and Alice sent him only the third's key. When she shares the held key (one
+    /// session, one payload for Bob's one device), Bob's next sync decrypts both from their first index.
+    @Test func messagesWhoseRoomKeyIsHeldWaitUntilItIsSharedAndThenDecrypt() async throws {
+        // Arrange
+        let world = try await PeerWorld.make()
+        try await world.alice.send(text: "first", in: world.room, roomKey: .held)
+        try await world.alice.send(text: "second", in: world.room, roomKey: .held)
+        try await world.alice.send(text: "third", in: world.room)
+        try await world.bob.sync()
+        let decryptedBefore = await world.bob.messages(in: world.room).compactMap(DecryptedMessage.init).map(\.body)
+        let waitingBefore = await world.bob.counts.waiting
+
+        // Act
+        let shared = try await world.alice.shareHeldRoomKeys(in: world.room)
+        try await world.bob.sync()
+
+        // Assert
+        #expect(decryptedBefore == ["third"])
+        #expect(waitingBefore == 2)
+        #expect(shared == 1)
+        let decrypted = await world.bob.messages(in: world.room).compactMap(DecryptedMessage.init)
+        #expect(decrypted.map(\.body) == ["first", "second", "third"])
+        #expect(decrypted.map(\.index) == [0, 1, 0])
+        let received = await world.bob.counts
+        #expect(received.waiting == 0)
+        #expect(received.roomKeysReceived == 2)
+        let sent = await world.alice.counts
+        #expect(sent.roomKeysHeld == 1)
+        #expect(sent.roomKeysSent == 2)
+        #expect(sent.megolmSessionsCreated == 2)
+    }
+
+    /// Holding a room key in a room that is not encrypted, and sharing held keys where none is held, are refused.
+    @Test func holdingAKeyWithoutEncryptionOrSharingNoneHeldIsRefused() async throws {
+        // Arrange
+        let world = try await PeerWorld.make()
+        let plain = try await world.alice.createRoom(encrypted: false)
+
+        // Act
+        let held = await Self.refusal { () async throws(PeerError) in _ = try await world.alice.send(text: "plain", in: plain, roomKey: .held) }
+        let shared = await Self.refusal { () async throws(PeerError) in _ = try await world.alice.shareHeldRoomKeys(in: world.room) }
+
+        // Assert
+        #expect(held == .notEncrypted)
+        #expect(shared == .noHeldRoomKey)
+    }
+
+    /// Alice and Bob, each with a published cross-signing identity, verify each other by SAS over to-device: Alice
+    /// requests, Bob answers `ready`, and then Alice or Bob starts. Both show the same numbers and emoji, and once both
+    /// confirm each flow ends verified with the other's device key and master key. Each side sent five messages (request
+    /// or ready, start or accept, key, MAC, done), handled the other's five and ignored none.
+    @Test(arguments: [PeerSasStarter.requester, .responder])
+    func twoPeersVerifyEachOtherBySasWithTheV2MacWhicheverStarts(_ starter: PeerSasStarter) async throws {
+        // Arrange
+        let world = try await PeerWorld.make()
+        let aliceMaster = try await Self.publishIdentity(of: world.alice)
+        let bobMaster = try await Self.publishIdentity(of: world.bob)
+        let id = try await world.alice.requestVerification(of: world.bob.userId, device: world.bobAccount.deviceId, at: world.server.now)
+        try await world.bob.sync()
+        try await world.bob.acceptVerification(id)
+        try await world.alice.sync()
+        let (first, second) = starter == .requester ? (world.alice, world.bob) : (world.bob, world.alice)
+
+        // Act
+        try await first.startSas(id)
+        try await second.sync()
+        try await first.sync()
+        try await second.sync()
+        try await first.sync()
+        let aliceCodes = await world.alice.verification(id)?.phase
+        let bobCodes = await world.bob.verification(id)?.phase
+        try await world.alice.confirmSas(id)
+        try await world.bob.confirmSas(id)
+        try await world.alice.sync()
+        try await world.bob.sync()
+        try await world.alice.sync()
+
+        // Assert
+        guard case .comparing(let codes) = aliceCodes else {
+            Issue.record("Alice is not comparing: \(String(describing: aliceCodes))")
+            return
+        }
+        #expect(codes.decimals != nil)
+        #expect(codes.emoji != nil)
+        #expect(bobCodes == .comparing(codes))
+        #expect(await world.alice.verification(id)?.phase == .verified(PeerSasVerified(deviceKey: world.bob.signingKey, masterKey: bobMaster)))
+        #expect(await world.bob.verification(id)?.phase == .verified(PeerSasVerified(deviceKey: world.alice.signingKey, masterKey: aliceMaster)))
+        let aliceCounts = await world.alice.counts
+        let bobCounts = await world.bob.counts
+        let verification = [aliceCounts, bobCounts].map { [$0.verificationSent, $0.verificationReceived, $0.verificationIgnored] }
+        #expect(verification == [[5, 5, 0], [5, 5, 0]])
+    }
+
+    /// Bob's MAC of a key Alice did not fix for him (his master key, published after she started) makes Alice cancel
+    /// with `m.key_mismatch` when his MAC arrives, and Bob's flow ends cancelled by her.
+    @Test func aMacOfAKeyNotFixedAtTheStartIsCancelledAsAKeyMismatch() async throws {
+        // Arrange
+        let world = try await PeerWorld.make()
+        let id = try await world.alice.requestVerification(of: world.bob.userId, device: world.bobAccount.deviceId, at: world.server.now)
+        try await world.bob.sync()
+        try await world.bob.acceptVerification(id)
+        try await world.alice.sync()
+        try await world.alice.startSas(id)
+        try await world.bob.sync()
+        try await world.alice.sync()
+        try await world.bob.sync()
+        try await world.alice.sync()
+        _ = try await Self.publishIdentity(of: world.bob)
+
+        // Act
+        try await world.bob.confirmSas(id)
+        try await world.alice.confirmSas(id)
+        try await world.alice.sync()
+        try await world.bob.sync()
+
+        // Assert
+        #expect(await world.alice.verification(id)?.phase == .cancelled(PeerSasCancellation(code: "m.key_mismatch", by: .peer)))
+        #expect(await world.bob.verification(id)?.phase == .cancelled(PeerSasCancellation(code: "m.key_mismatch", by: .other)))
+    }
+
     /// `PUT /sendToDevice/...`.
     static let toDevice = RequestPattern(.put, pathPrefix: "/_matrix/client/v3/sendToDevice/")
     /// `POST /keys/claim`.
@@ -318,6 +439,35 @@ struct InProcessPeerTests {
     /// `text` percent-encoded as one path segment.
     static func encoded(_ text: String) -> String {
         text.replacingOccurrences(of: "!", with: "%21").replacingOccurrences(of: ":", with: "%3A")
+    }
+
+    /// Publishes `peer`'s cross-signing identity and returns its master key.
+    static func publishIdentity(of peer: InProcessPeer) async throws -> String? {
+        try await peer.publishCrossSigning()
+        return await peer.masterKey
+    }
+
+    /// The peer error `body` threw; nil when it threw none.
+    static func refusal(_ body: () async throws(PeerError) -> Void) async -> PeerError? {
+        do {
+            try await body()
+            return nil
+        } catch {
+            return error
+        }
+    }
+}
+
+/// Which side of a verification request starts SAS.
+enum PeerSasStarter: Sendable, CustomTestStringConvertible {
+    /// The peer that sent the request.
+    case requester
+    /// The peer that answered it.
+    case responder
+
+    /// The case's name in the test report.
+    var testDescription: String {
+        "\(self)"
     }
 }
 

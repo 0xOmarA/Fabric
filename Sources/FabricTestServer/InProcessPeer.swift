@@ -26,10 +26,19 @@ extension MemoryHomeserver: PeerConnection {}
 /// order: to-device messages (Olm pre-key and normal messages, room keys), device-list changes, invites and
 /// memberships, then each room's events, decrypting Megolm events with the sessions it holds; an event whose key has
 /// not arrived waits and is decrypted when the key comes. It keeps its one-time keys at the target `uploadKeys` set.
+/// An event's `m.relates_to` travels in the cleartext of its `m.room.encrypted` content, never in the payload. A send
+/// with `.held` goes out in a session whose key no device gets until `shareHeldRoomKeys(in:)`, so a test makes an event
+/// whose key arrives after it.
 ///
-/// Every step is counted (`PeerCounts`), so a test asserts exact numbers: sessions made, keys shared and received,
-/// one-time keys claimed, events decrypted, failures and replays. The peer writes the wire from the specification by
-/// member name, never through Fabric's content models, so it stays an independent counterpart of them.
+/// It publishes cross-signing identities (`publishCrossSigning`, a new one replacing the last: an identity reset) and
+/// runs SAS verification (`m.sas.v1` by to-device, `PeerVerification.swift`) in either role: it requests or answers a
+/// request, and starts or accepts the other device's start; it agrees on `curve25519-hkdf-sha256` and the v2 MAC only,
+/// and MACs its device key and its published master key, so the other device can verify both.
+///
+/// Every step is counted (`PeerCounts`), so a test asserts exact numbers: sessions made, keys shared, held and
+/// received, one-time keys claimed, events decrypted, failures, replays and verification messages. The peer writes the
+/// wire from the specification by member name, never through Fabric's content models, so it stays an independent
+/// counterpart of them.
 ///
 /// Calls are meant to be made one at a time, as a client does; concurrent calls interleave at request boundaries.
 ///
@@ -57,8 +66,8 @@ package actor InProcessPeer {
     private let accessToken: AccessToken
     /// The Olm account.
     private let account: OlmAccountSecrets
-    /// The counts so far.
-    package private(set) var counts = PeerCounts()
+    /// The counts so far; the verification extension counts its messages too.
+    package internal(set) var counts = PeerCounts()
     /// The `next_batch` of the last sync.
     private var since: String?
     /// Transactions sent so far, for transaction IDs.
@@ -76,9 +85,17 @@ package actor InProcessPeer {
     /// Rooms the peer was invited to and has not joined, in order.
     private var pendingInvites: [String] = []
     /// Known devices by user and device ID, with checked keys.
-    private var devices: [String: [String: PeerDevice]] = [:]
+    var devices: [String: [String: PeerDevice]] = [:]
     /// Users whose device list must be queried again.
-    private var staleUsers: Set<String> = []
+    var staleUsers: Set<String> = []
+    /// Other users' master keys (unpadded Base64) as the last `/keys/query` of each answered them; a user without one
+    /// is absent.
+    var masterKeys: [String: String] = [:]
+    /// The SAS flows the peer took part in, in the order they began.
+    var verificationFlows: [PeerSasFlow] = []
+    /// The master key of the cross-signing identity the peer published last, unpadded Base64; absent before the first
+    /// `publishCrossSigning`. The peer MACs it in SAS verification.
+    package private(set) var masterKey: String?
     /// Olm sessions by the peer device's Curve25519 key, newest first.
     private var olmSessions: [String: [OlmSessionState]] = [:]
     /// Inbound Megolm sessions by session ID.
@@ -128,6 +145,9 @@ package actor InProcessPeer {
         pendingInvites = state.pendingInvites
         devices = state.devices
         staleUsers = state.staleUsers
+        masterKeys = state.masterKeys
+        verificationFlows = state.verificationFlows
+        masterKey = state.masterKey
         olmSessions = state.olmSessions
         inbound = state.inbound
         decryptedIndices = state.decryptedIndices
@@ -136,17 +156,19 @@ package actor InProcessPeer {
     }
 
     /// A copy of this device as it is now, talking to `connection` from its first `/sync`: the same Olm account,
-    /// unused one-time and fallback keys, Olm and Megolm sessions, rooms, timelines and known devices, with its counts
-    /// at zero. A crash matrix keeps the peer its seed made and forks it for every case it judges, so each case's peer
-    /// starts from the seed's keys and sessions (which a case's decryptions use up and advance) instead of from what an
-    /// earlier case left, and its counts are that case's alone.
+    /// unused one-time and fallback keys, Olm and Megolm sessions, rooms, timelines, known devices and master keys, its
+    /// published master key and its verification flows, with its counts at zero. A crash matrix keeps the peer its seed
+    /// made and forks it for every case it judges, so each case's peer starts from the seed's keys and sessions (which a
+    /// case's decryptions use up and advance) instead of from what an earlier case left, and its counts are that case's
+    /// alone.
     package func fork(over connection: any PeerConnection) -> InProcessPeer {
         InProcessPeer(
             state: ForkedPeerState(
                 userId: userId, deviceId: deviceId, accessToken: accessToken, account: account, transactions: transactions,
                 keysMade: keysMade, oneTimeKeyTarget: oneTimeKeyTarget, oneTimeKeys: oneTimeKeys, fallbackKey: fallbackKey,
-                rooms: rooms, pendingInvites: pendingInvites, devices: devices, staleUsers: staleUsers, olmSessions: olmSessions,
-                inbound: inbound, decryptedIndices: decryptedIndices, timelines: timelines, waiting: waiting),
+                rooms: rooms, pendingInvites: pendingInvites, devices: devices, staleUsers: staleUsers, masterKeys: masterKeys,
+                verificationFlows: verificationFlows, masterKey: masterKey, olmSessions: olmSessions, inbound: inbound,
+                decryptedIndices: decryptedIndices, timelines: timelines, waiting: waiting),
             connection: connection)
     }
 
@@ -200,7 +222,8 @@ package actor InProcessPeer {
     /// `client-server-api` "Cross-signing"): a master key, and a self-signing and a user-signing key each signed by it,
     /// uploaded with the password stage of user-interactive auth (a user who already has an identity replaces it only
     /// after that stage); then this device's keys signed by the new self-signing key. Returns the self-signing key's
-    /// public key, unpadded Base64. The device's keys must be uploaded first.
+    /// public key, unpadded Base64; `masterKey` is the new master key from then on, the one the peer MACs in SAS. The
+    /// device's keys must be uploaded first.
     @discardableResult
     package func publishCrossSigning() async throws(PeerError) -> String {
         let master = try generateSigningKey()
@@ -219,6 +242,7 @@ package actor InProcessPeer {
                 ModelMember("self_signing_key", try signed(crossSigningKey("self_signing", selfSigning), by: master, as: masterId)),
                 ModelMember("user_signing_key", try signed(crossSigningKey("user_signing", userSigning), by: master, as: masterId)),
             ]))
+        masterKey = master.publicKey.base64
         let device = try signed(try signedDeviceKeys(), by: selfSigning, as: "ed25519:" + selfSigning.publicKey.base64)
         _ = try await call(
             .post, "keys/signatures/upload",
@@ -313,32 +337,45 @@ package actor InProcessPeer {
         rooms[room.rawValue, default: PeerRoom(encrypted: false)].memberships[user.rawValue] = "invite"
     }
 
-    /// Ends the room's outbound Megolm session: the next send starts a new one and shares its key.
+    /// Ends the room's outbound Megolm session: the next send starts a new one and shares its key (or holds it, for a
+    /// `.held` send). A held session's key stays held until `shareHeldRoomKeys(in:)`.
     package func rotate(_ room: RoomId) {
         rooms[room.rawValue]?.outbound = nil
     }
 
-    /// Sends an `m.text` message with `body` to `room`.
+    /// Sends an `m.text` message with `body` to `room`, its room key delivered as `roomKey` says.
     @discardableResult
-    package func send(text body: String, in room: RoomId) async throws(PeerError) -> EventId {
+    package func send(text body: String, in room: RoomId, roomKey: PeerRoomKeyDelivery = .beforeSending) async throws(PeerError) -> EventId {
         try await send(
             .members([ModelMember("body", .string(body)), ModelMember("msgtype", "m.text")]), type: "m.room.message",
-            in: room)
+            in: room, roomKey: roomKey)
     }
 
     /// Sends an event of `type` with `content` to `room`: Megolm-encrypted in an encrypted room, after sharing the
-    /// session's key with every joined device that lacks it. An encrypted event carries the content's `m.relates_to` in
-    /// its cleartext and not in the encrypted payload, as the spec has clients send relations (a thread reply stays
-    /// visible to the server and to a client's thread placement before decryption).
+    /// session's key with every joined device that lacks it, or, with `.held`, in a session whose key waits for
+    /// `shareHeldRoomKeys(in:)` (`PeerRoomKeyDelivery`). An encrypted event carries the content's `m.relates_to` in its
+    /// cleartext and not in the encrypted payload, as the spec's "Forming relationships between events" has clients
+    /// send relations (a thread reply stays visible to the server and to a client's thread placement before
+    /// decryption, and a client aggregates a reaction it cannot decrypt yet). `.held` in a room that is not encrypted is
+    /// `notEncrypted`.
     @discardableResult
-    package func send(_ content: JSONValue, type: String, in room: RoomId) async throws(PeerError) -> EventId {
+    package func send(_ content: JSONValue, type: String, in room: RoomId, roomKey: PeerRoomKeyDelivery = .beforeSending)
+        async throws(PeerError) -> EventId
+    {
         guard let record = rooms[room.rawValue] else {
             throw .unknownRoom
         }
         var eventType = type
         var wire = content
+        if case .held = roomKey, !record.encrypted {
+            throw .notEncrypted
+        }
         if record.encrypted {
-            let session = try await shareRoomKey(room.rawValue)
+            let session: MegolmOutboundState
+            switch roomKey {
+            case .beforeSending: session = try await shareRoomKey(room.rawValue)
+            case .held: session = try holdRoomKey(room.rawValue)
+            }
             let relation = content.field("m.relates_to")
             let plaintext: JSONValue = .members([
                 ModelMember("content", content.removing(["m.relates_to"])), ModelMember("room_id", .string(room.rawValue)),
@@ -372,7 +409,9 @@ package actor InProcessPeer {
 
     // MARK: Sync
 
-    /// Runs one `/sync` (`timeout=0`) and handles what it brings; returns the counts after it.
+    /// Runs one `/sync` (`timeout=0`) and handles what it brings; returns the counts after it. Verification messages
+    /// are answered last, in the order they came, once the batch's device-list changes are known, so a key the
+    /// answer needs is queried again when it changed.
     @discardableResult
     package func sync() async throws(PeerError) -> PeerCounts {
         var query = [QueryItem(name: "timeout", value: "0")]
@@ -380,8 +419,13 @@ package actor InProcessPeer {
             query.append(QueryItem(name: "since", value: since))
         }
         let answer = try await call(.get, "sync", query: query, body: nil)
+        var verificationEvents: [JSONValue] = []
         for event in answer.field("to_device")?.field("events")?.arrayElements ?? [] {
-            receiveToDevice(event)
+            if event.field("type")?.textValue?.hasPrefix(Self.verificationPrefix) == true {
+                verificationEvents.append(event)
+            } else {
+                receiveToDevice(event)
+            }
         }
         for user in answer.field("device_lists")?.field("changed")?.arrayElements ?? [] {
             if let user = user.textValue {
@@ -407,6 +451,9 @@ package actor InProcessPeer {
         if let remaining, oneTimeKeyTarget > 0, Int(remaining) < oneTimeKeyTarget {
             let keys = try newOneTimeKeys(oneTimeKeyTarget &- Int(remaining))
             _ = try await call(.post, "keys/upload", body: .members([ModelMember("one_time_keys", keys)]))
+        }
+        for event in verificationEvents {
+            try await receiveVerification(event)
         }
         return counts
     }
@@ -505,45 +552,108 @@ package actor InProcessPeer {
         }
     }
 
-    /// The room's outbound session, made when there is none, after its key went to every joined device lacking it.
-    private func shareRoomKey(_ room: String) async throws(PeerError) -> MegolmOutboundState {
-        if rooms[room]?.outbound == nil {
-            let session: MegolmOutboundState
-            do {
-                session = try Megolm.newOutbound()
-            } catch {
-                throw .crypto("megolm session: \(error)")
-            }
-            rooms[room]?.outbound = PeerOutbound(session: session)
-            inbound[session.sessionId.value] = PeerInboundSession(
-                session: Megolm.inbound(fromOutbound: session), senderKey: identityKey, room: room)
-            counts.megolmSessionsCreated &+= 1
+    /// Shares the keys of the sessions `room`'s sends held back (`PeerRoomKeyDelivery.held`), each at the index of its
+    /// first held message, with every device of the room's joined members but this one, one `sendToDevice` per session;
+    /// the session sending now, if it was held, is shared from then on, so a later `.held` send starts another. Returns
+    /// how many `m.room_key` payloads went out. A room the peer does not know is `unknownRoom`, one without a held
+    /// session `noHeldRoomKey`.
+    @discardableResult
+    package func shareHeldRoomKeys(in room: RoomId) async throws(PeerError) -> Int {
+        guard let record = rooms[room.rawValue] else {
+            throw .unknownRoom
         }
+        guard !record.heldKeys.isEmpty else {
+            throw .noHeldRoomKey
+        }
+        let targets = try await joinedDevices(of: room.rawValue)
+        var sent = 0
+        for held in record.heldKeys {
+            let shared = try await sendRoomKey(held, in: room.rawValue, to: targets)
+            sent &+= shared.count
+            if let outbound = rooms[room.rawValue]?.outbound, outbound.session.sessionId.value == held.sessionId.value {
+                rooms[room.rawValue]?.outbound?.delivery = .shared
+                rooms[room.rawValue]?.outbound?.sharedWith.formUnion(shared)
+            }
+        }
+        rooms[room.rawValue]?.heldKeys = []
+        return sent
+    }
+
+    /// The room's outbound session for a send whose key is shared: the current one when its key goes out as it sends,
+    /// else (none yet, or one whose key is held) a new one; its key goes first to every joined device lacking it.
+    private func shareRoomKey(_ room: String) async throws(PeerError) -> MegolmOutboundState {
+        if rooms[room]?.outbound?.delivery != .shared {
+            rooms[room]?.outbound = PeerOutbound(session: try newOutboundSession(in: room), delivery: .shared)
+        }
+        let joined = try await joinedDevices(of: room)
+        guard let outbound = rooms[room]?.outbound else {
+            throw .unknownRoom
+        }
+        let targets = joined.filter { !outbound.sharedWith.contains($0.reference) }
+        guard !targets.isEmpty else {
+            return outbound.session
+        }
+        let shared = try await sendRoomKey(outbound.session, in: room, to: targets)
+        rooms[room]?.outbound?.sharedWith.formUnion(shared)
+        return outbound.session
+    }
+
+    /// The room's outbound session for a send whose key is held: the current one when its key is held already, else a
+    /// new one, kept at its first index in the room's held keys so `shareHeldRoomKeys(in:)` shares it from there. No
+    /// device gets its key now.
+    private func holdRoomKey(_ room: String) throws(PeerError) -> MegolmOutboundState {
+        if let outbound = rooms[room]?.outbound, outbound.delivery == .held {
+            return outbound.session
+        }
+        let session = try newOutboundSession(in: room)
+        rooms[room]?.outbound = PeerOutbound(session: session, delivery: .held)
+        rooms[room]?.heldKeys.append(session)
+        counts.roomKeysHeld &+= 1
+        return session
+    }
+
+    /// A new outbound Megolm session of `room`, with the peer's own inbound copy of it.
+    private func newOutboundSession(in room: String) throws(PeerError) -> MegolmOutboundState {
+        let session: MegolmOutboundState
+        do {
+            session = try Megolm.newOutbound()
+        } catch {
+            throw .crypto("megolm session: \(error)")
+        }
+        inbound[session.sessionId.value] = PeerInboundSession(session: Megolm.inbound(fromOutbound: session), senderKey: identityKey, room: room)
+        counts.megolmSessionsCreated &+= 1
+        return session
+    }
+
+    /// Every checked device of `room`'s joined members but this one, in user then device order, after querying the
+    /// members the peer has no list of or whose list changed.
+    private func joinedDevices(of room: String) async throws(PeerError) -> [PeerDevice] {
         let members = rooms[room]?.memberships.filter { $0.value == "join" }.map(\.key).sorted() ?? []
         let unknown = members.filter { devices[$0] == nil || staleUsers.contains($0) }
         if !unknown.isEmpty {
             try await queryDevices(unknown)
         }
-        guard let outbound = rooms[room]?.outbound else {
-            throw .unknownRoom
-        }
-        let targets = members.flatMap { user in
+        return members.flatMap { user in
             (devices[user] ?? [:]).values.sorted { $0.deviceId < $1.deviceId }
                 .filter { !(user == userId.rawValue && $0.deviceId == deviceId.rawValue) }
-        }.filter { !outbound.sharedWith.contains($0.reference) }
-        guard !targets.isEmpty else {
-            return outbound.session
         }
+    }
+
+    /// Sends the key of `session` at its current index as `m.room_key` over Olm to each of `targets` the peer has or
+    /// can start an Olm session with, in one `sendToDevice`; returns the devices it went to.
+    private func sendRoomKey(_ session: MegolmOutboundState, in room: String, to targets: [PeerDevice]) async throws(PeerError)
+        -> [DeviceReference]
+    {
         try await establishSessions(with: targets.filter { olmSessions[$0.identityKey] == nil })
         let sessionKey: String
         do {
-            sessionKey = try PeerSecrets.sessionKeyText(outbound.session)
+            sessionKey = try PeerSecrets.sessionKeyText(session)
         } catch {
             throw .crypto("session key: \(error)")
         }
         let roomKey: JSONValue = .members([
             ModelMember("algorithm", "m.megolm.v1.aes-sha2"), ModelMember("room_id", .string(room)),
-            ModelMember("session_id", .string(outbound.session.sessionId.value)),
+            ModelMember("session_id", .string(session.sessionId.value)),
             ModelMember("session_key", .string(sessionKey)),
         ])
         var messages: [String: [ModelMember]] = [:]
@@ -556,19 +666,19 @@ package actor InProcessPeer {
             shared.append(target.reference)
         }
         guard !shared.isEmpty else {
-            return outbound.session
+            return []
         }
         let body: JSONValue = .members([
             ModelMember("messages", .members(messages.keys.sorted().map { ModelMember($0, .members(messages[$0] ?? [])) }))
         ])
         _ = try await call(.put, "sendToDevice/m.room.encrypted/\(nextTransaction())", body: body)
         counts.roomKeysSent &+= shared.count
-        rooms[room]?.outbound?.sharedWith.formUnion(shared)
-        return outbound.session
+        return shared
     }
 
-    /// Queries the device keys of `users` and keeps the devices whose keys are self-signed.
-    private func queryDevices(_ users: [String]) async throws(PeerError) {
+    /// Queries the device keys of `users` and keeps the devices whose keys are self-signed, and each user's master key
+    /// when the answer names one for that user with the `master` usage.
+    func queryDevices(_ users: [String]) async throws(PeerError) {
         let body: JSONValue = .members([
             ModelMember("device_keys", .members(users.map { ModelMember($0, []) }))
         ])
@@ -583,8 +693,21 @@ package actor InProcessPeer {
                 known[checked.deviceId] = checked
             }
             devices[user] = known
+            masterKeys[user] = Self.masterKey(answer.field("master_keys")?.field(user), of: user)
             staleUsers.remove(user)
         }
+    }
+
+    /// The one Ed25519 key of `object`, a cross-signing key, when it belongs to `user` and has the `master` usage.
+    private static func masterKey(_ object: JSONValue?, of user: String) -> String? {
+        guard let object, object.field("user_id")?.textValue == user,
+            object.field("usage")?.arrayElements?.contains(where: { $0.textValue == "master" }) == true,
+            let keys = object.field("keys")?.objectMembers, keys.count == 1, let key = keys.first,
+            key.key.rawValue == "ed25519:" + (key.value.textValue ?? "")
+        else {
+            return nil
+        }
+        return key.value.textValue
     }
 
     /// Claims a one-time key of each of `targets` and starts an Olm session with each whose key is signed by its
@@ -910,8 +1033,8 @@ package actor InProcessPeer {
         }
     }
 
-    /// The next transaction ID.
-    private func nextTransaction() -> String {
+    /// The next transaction ID, also the ID of a verification flow the peer begins.
+    func nextTransaction() -> String {
         transactions &+= 1
         return "peer-\(deviceId.rawValue)-\(transactions)"
     }
@@ -957,6 +1080,8 @@ package struct PeerCounts: Sendable, Equatable {
     package var megolmSessionsCreated = 0
     /// `m.room_key` payloads sent, one per device per session.
     package var roomKeysSent = 0
+    /// Sessions whose key a `.held` send kept back at their first message.
+    package var roomKeysHeld = 0
     /// Olm sessions started, outbound and inbound.
     package var olmSessionsCreated = 0
     /// One-time keys claimed from other devices.
@@ -979,6 +1104,14 @@ package struct PeerCounts: Sendable, Equatable {
     package var replays = 0
     /// Encrypted events still waiting for their session.
     package var waiting = 0
+    /// `m.key.verification.*` messages sent.
+    package var verificationSent = 0
+    /// `m.key.verification.*` messages received and handled in a flow (or opening one).
+    package var verificationReceived = 0
+    /// `m.key.verification.*` messages received that named no flow of the peer's, came from a user the flow is not
+    /// with, or came after the flow ended; the peer answers none of them (a to-device envelope names no device to
+    /// answer).
+    package var verificationIgnored = 0
 
     /// No counts.
     package init() {}
@@ -1000,6 +1133,12 @@ package enum PeerError: Error, Sendable, Equatable {
     case unknownRoom
     /// The peer could not render a request: the reason.
     case unrenderable(String)
+    /// A send asked to hold its room key in a room that is not encrypted.
+    case notEncrypted
+    /// `shareHeldRoomKeys(in:)` in a room where no send held its key.
+    case noHeldRoomKey
+    /// A verification step the flow cannot take.
+    case verification(PeerVerificationRefusal)
 }
 
 /// One event of a room as a peer saw it.
@@ -1070,6 +1209,12 @@ struct ForkedPeerState: Sendable {
     let devices: [String: [String: PeerDevice]]
     /// Users whose device list is stale.
     let staleUsers: Set<String>
+    /// Other users' master keys.
+    let masterKeys: [String: String]
+    /// The verification flows.
+    let verificationFlows: [PeerSasFlow]
+    /// The published master key.
+    let masterKey: String?
     /// Olm sessions by the other device's Curve25519 key, newest first.
     let olmSessions: [String: [OlmSessionState]]
     /// Inbound Megolm sessions by session ID.
@@ -1090,14 +1235,37 @@ struct PeerRoom: Sendable {
     var memberships: [String: String] = [:]
     /// The outbound session.
     var outbound: PeerOutbound?
+    /// The sessions whose key `.held` sends kept back, each at the index of its first held message, oldest first.
+    var heldKeys: [MegolmOutboundState] = []
 }
 
 /// A peer's outbound Megolm session and who has its key.
 struct PeerOutbound: Sendable {
     /// The session at its next index.
     var session: MegolmOutboundState
+    /// Whether its key goes out as it sends or waits.
+    var delivery: OutboundKeyDelivery
     /// Devices the key went to.
     var sharedWith: Set<DeviceReference> = []
+}
+
+/// How an outbound session's key reaches the room's devices.
+enum OutboundKeyDelivery: Sendable, Equatable {
+    /// Each send first shares it with the joined devices that lack it.
+    case shared
+    /// It waits for `shareHeldRoomKeys(in:)`; sends add messages to the session without sharing.
+    case held
+}
+
+/// When the room key of an encrypted send reaches the room's other devices.
+package enum PeerRoomKeyDelivery: Sendable, Equatable {
+    /// Before the event is sent, over Olm to every joined device that lacks it (the spec's order): the event decrypts
+    /// on arrival.
+    case beforeSending
+    /// Only when the test calls `shareHeldRoomKeys(in:)`: the event goes out in a session whose key no device has, so
+    /// it arrives undecryptable and decrypts once the key comes (a key one clock step late). Consecutive held sends
+    /// share one session; a send `.beforeSending` after them starts another, whose key it shares at once.
+    case held
 }
 
 /// An inbound Megolm session of a peer.

@@ -121,8 +121,8 @@ struct DirectChatRound: Sendable {
                 }
             let requests = guest.requests(on: mac.server, from: start)
             let pin = try await guest.pin(of: member.user)
-            await guestApp.quit()
-            await memberApp.quit()
+            try await guestApp.quit()
+            try await memberApp.quit()
             return DirectChatRound(
                 direct: direct, end: end,
                 guestMethods: initiator == .member ? end.responderMethods : end.initiatorMethods, guestPinOfMember: pin,

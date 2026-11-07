@@ -29,7 +29,7 @@ struct HostManualClockTests {
         let host = try await ComposedHost.build(
             named: "manual-clocks",
             ["--host-role", "agent", "--clock", "manual", "--clock-epoch", "7000000000", "--machine-slept", "5000", "--boot-session", Self.boot])
-        let quiescence = try #require(host.environment.quiescence)
+        let quiescence = try host.quiescence
         let start = quiescence.reading
         try await quiescence.settle(untilExchanges: nil)
         let settled = quiescence.reading
@@ -56,7 +56,7 @@ struct HostManualClockTests {
     @Test func coordinatorDeadlineOnAManualHostFiresOnlyWhenAnAdvanceReachesIt() async throws {
         // Arrange
         let host = try await ComposedHost.build(named: "manual-deadline", ["--host-role", "agent", "--clock", "manual", "--boot-session", Self.boot])
-        let quiescence = try #require(host.environment.quiescence)
+        let quiescence = try host.quiescence
         let manual = try host.manual
         let coordinator = host.environment.coordinator
         let homeserver = try HomeserverURL(validating: ComposedHost.homeserver)
