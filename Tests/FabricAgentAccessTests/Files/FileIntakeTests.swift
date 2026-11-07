@@ -247,7 +247,7 @@ struct FileIntakeTests {
         let text = String(decoding: [UInt8](repeating: UInt8(ascii: "A"), count: FileInput.maximumBase64Characters) + Array("!!!!".utf8), as: UTF8.self)
         let field = FileField(name: "file", input: FileInput(source: .base64(text), name: nil, mimeType: nil))
         let call = FileIntakeCall(
-            client: AccessWorld.client, grant: grant, tool: UploadProbe.name, actionClass: UploadProbe.actionClass, room: nil, connection: 1,
+            client: AccessWorld.client, clientName: "Test Client", grant: grant, tool: UploadProbe.name, actionClass: UploadProbe.actionClass, room: nil, connection: 1,
             wait: .zero)
 
         // Act

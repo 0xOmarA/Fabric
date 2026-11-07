@@ -160,6 +160,32 @@ package actor ProcessAccess: ResponseSubmitters, AccountReaders {
         return AccountChangeSource(account: account, access: self, time: environment.time, start: start)
     }
 
+    /// Every account's homeserver clock as this process's account contexts estimate it (agent access 12.1).
+    package nonisolated var serverClocks: HomeserverClockBook {
+        environment.serverClocks
+    }
+
+    /// `account`'s sealing key as this process's custodian knows it (agent access 4.3, 4.8): what agent access derives
+    /// its MAC, token and step keys from, read the way the account's store reads do, never with a Keychain dialog.
+    package nonisolated func sealing(for account: AccountKey) -> any SealingKeyProvider {
+        environment.custodian.sealingKey(for: account)
+    }
+
+    /// The registry every episode shares (agent access 4.3: who each granted account is).
+    package nonisolated var registry: AccountRegistry {
+        environment.registry
+    }
+
+    /// The connection profile of this process's role, for the stores agent access opens itself (an inbox read).
+    package nonisolated var connectionProfile: ConnectionProfile {
+        environment.role.connectionProfile
+    }
+
+    /// The data root (agent access 7.7: the folder files are never read from, and each account's staging folder).
+    package nonisolated var paths: FabricPaths {
+        environment.paths
+    }
+
     /// Whether an episode runs now (the host's `servingPlan` probe and tests).
     package var episodeRunning: Bool {
         switch source {

@@ -23,6 +23,10 @@ struct NotificationMappingTests {
         #expect(
             described == [
                 "callWaiting [answer:Answer:foreground, decline:Decline:] Call",
+                "fab1.a.attention [] ",
+                "fab1.a.request [] ",
+                "fab1.a.sent [] New activity",
+                "fab1.a.step [] ",
                 "health [open:Open:foreground] ",
                 "invite [accept:Accept:, decline:Decline:destructive] Invitation",
                 "message [reply:Reply:text, markRead:Mark as Read:] Message",

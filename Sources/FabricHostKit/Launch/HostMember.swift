@@ -1,3 +1,4 @@
+internal import FabricAgentAccess
 internal import FabricCore
 internal import FabricJSON
 internal import FabricNet
@@ -70,6 +71,10 @@ final class HostMember: Sendable {
     private let running = WakeSignal()
     /// An agent host was asked to stop, which starts its stop bound.
     private let stopRequested: WakeSignal
+    /// The demanded accounts its standing reads (`setAccessDemand`, or agent access's `AccessDemand`).
+    private let demand: HostDemand
+    /// The agent-access server once composed, for the probes and answers that read it.
+    private let serving: HostAccessServing
 
     /// Composes the host of `options` on `platform`, its requests going out through the transport `wire` makes (the
     /// system's URL loading in a process, an in-process homeserver's transport in a test), takes the role's lock and
@@ -123,12 +128,15 @@ final class HostMember: Sendable {
         self.quitRequested = quitRequested
         self.stopRequested = stopRequested
         let demand = HostDemand()
+        self.demand = demand
         let standing = Self.standing(of: options, environment: environment, demand: demand, output: output)
         self.standing = standing
         let quit = Self.quitting(runtime: runtime, quitRequested: quitRequested, started: started)
+        let serving = HostAccessServing()
+        self.serving = serving
         controller = HostController(
-            environment: environment, runtime: runtime, output: output, surface: surface, quit: quit, start: { started.notify() }, demand: demand,
-            standing: standing)
+            environment: environment, runtime: runtime, access: access, output: output, surface: surface, quit: quit, start: { started.notify() }, demand: demand,
+            standing: standing, serving: serving)
         controlLoop = ControlLoop(census: environment.runtime.resources)
         reporter = await HostReporter.open(coordinator: runtime.coordinator, board: environment.runtime.board, output: output)
     }
@@ -256,6 +264,18 @@ final class HostMember: Sendable {
             if let relay {
                 group.addTask("host.activationRelay") {
                     await relay.run()
+                    return .helper
+                }
+            }
+            if case .on(let port, let rates) = options.agentAccess {
+                let environment = environment
+                let demand = demand
+                let output = output
+                let serving = serving
+                group.addTask("host.agentAccess") {
+                    await HostAgentAccessServer.run(
+                        port: port, rates: rates, catalog: AccessCatalog.productionEntries, environment: environment, access: access, demand: demand,
+                        serving: serving, output: output)
                     return .helper
                 }
             }

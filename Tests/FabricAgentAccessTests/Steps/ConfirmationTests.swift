@@ -23,7 +23,7 @@ struct ConfirmationTests {
             client: other, account: AccessWorld.aliceKey, user: AccessWorld.alice, scope: .readAndSend, consentedClasses: Set(ActionClass.allCases),
             generation: 1)
         let standings: [String: ClientStanding] = [
-            "approved": AccessWorld.sender, "other": .approved(try #require(ApprovedClient(key: other, grants: [otherGrant]))),
+            "approved": AccessWorld.sender, "other": .approved(try #require(ApprovedClient(key: other, grants: [otherGrant], name: "Test Client"))),
         ]
         return world.server(
             try AccessCatalog {
