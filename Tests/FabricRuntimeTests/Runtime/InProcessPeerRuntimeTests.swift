@@ -21,9 +21,10 @@ struct InProcessPeerRuntimeTests {
     /// Alice and the member share an encrypted room (not a direct chat), so the member holds Alice's device keys and
     /// master key. Either Alice requests verification and starts SAS once the member accepted (Alice the starter), or
     /// the member starts SAS on Alice's device without a request and Alice accepts (Alice the accepter); all goes by
-    /// to-device message. Both show the same numbers and emoji; when both confirm, the member's flow ends verified with
-    /// Alice's device and master key, its pin of Alice is verified, and Alice's flow ends verified with the member's
-    /// device key and master key as her `/keys/query` reads them.
+    /// to-device message. Both show the same numbers and emoji. The member confirms first and Alice's sync reads its MAC
+    /// before her user confirms, as a test that drives the window's sheet goes; then the member's flow ends verified
+    /// with Alice's device and master key, its pin of Alice is verified, and Alice's flow ends verified with the
+    /// member's device key and master key as her `/keys/query` reads them.
     @Test(arguments: [AliceSasRole.starter, .accepter])
     func peerAndFabricVerifyEachOtherBySasWithTheV2Mac(_ alice: AliceSasRole) async throws {
         // Arrange
@@ -120,7 +121,8 @@ struct PeerSasEnd: Sendable {
 
 extension PeerMemberWorld {
     /// One SAS flow driven to its end with Alice as `role`, each user step through its side's call, each message
-    /// delivered by Alice's sync or the member's settle.
+    /// delivered by Alice's sync or the member's settle. The member confirms first, and Alice's sync delivers its MAC
+    /// before Alice confirms, so her confirm checks a MAC that came early.
     func verify(aliceAs role: AliceSasRole) async throws -> PeerSasEnd {
         let before = try await flows().map(\.id)
         let id: String
@@ -150,6 +152,7 @@ extension PeerMemberWorld {
         let fabricCodes = Self.codes(of: try await self.flow(flow).phase)
         let peerCodes = Self.codes(of: await alice.verification(id)?.phase)
         try await submit(VerificationCommand.act(flow, .confirmSas))
+        try await alice.sync()
         try await alice.confirmSas(id)
         await settle()
         try await alice.sync()
