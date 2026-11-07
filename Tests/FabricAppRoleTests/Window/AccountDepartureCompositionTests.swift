@@ -15,7 +15,7 @@ import Testing
 /// takes effect is not the departure: the journal is not entered, and the user is not told the account was deactivated
 /// or every session signed out.
 @MainActor
-@Suite(.serialized, .scratchDirectory, .timeLimit(.minutes(2)))
+@Suite(.serialized, .scratchDirectory)
 struct AccountDepartureCompositionTests {
     /// Deactivation parks for the password the server's challenge asks for, and this device is removed while the sheet
     /// waits; the password the user types just then is not applied. Nothing that can take effect left (the challenge

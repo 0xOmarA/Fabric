@@ -118,7 +118,7 @@ struct ModerationCommandsCompositionTests {
     @Test func slashUnbanQueuesSyncMembershipUnban() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1, state: [0: [Self.levels(#"{"@me:fabric.test":100}"#)]])
-        open.session.open(open.rooms[0], origin: .keyboard)
+        await open.openRoom(open.rooms[0])
 
         // Act
         await open.sendInComposer("/unban @carol:fabric.test apologised")
@@ -314,7 +314,7 @@ struct ModerationCommandsCompositionTests {
     /// Shows `room` and runs frames until its rows are shown with its rules read, its encryption `encryption` telling it
     /// from the room shown before.
     static func show(_ room: RoomId, encryption: CapabilityEncryption, in open: OpenWindow) async {
-        open.session.open(room, origin: .keyboard)
+        await open.openRoom(room)
         await open.scene.settle {
             guard open.session.shownRoom == room, !open.window.timeline.displayed.isEmpty,
                 case .read(let capabilities) = open.window.timeline.shownRoomCapabilities, case .known = capabilities.powerReading

@@ -64,7 +64,7 @@ struct GuestStateWriteGateCompositionTests {
     func roomNickFollowsTheGuestStateWriteGate(_ entry: StateWriteGateCase) async throws {
         // Arrange
         let open = try await Self.launch(entry)
-        open.session.open(open.rooms[0], origin: .keyboard)
+        await open.openRoom(open.rooms[0])
 
         // Act
         await open.sendInComposer("/myroomnick Me")

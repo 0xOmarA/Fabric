@@ -234,6 +234,175 @@ struct TimelineActionsTests {
         #expect(open.scene.prompts.informations == [AppCopy.aliasUnknown])
     }
 
+    /// Edit on an own message loads its text into the composer as an edit of it carrying the mentions it already makes
+    /// (so the edit pings only users it adds), and sending it records exactly one room event that replaces the message.
+    @Test func editLoadsTheOwnMessageAndItsSendRecordsOneReplacementOfIt() async throws {
+        // Arrange
+        let bench = try await WindowBench.launch(rooms: 1, extra: [Self.ownMentioningAlice("$own:fabric.test", body: "see you at nine")])
+        try await bench.open.showRoomWithRows(bench.open.rooms[0])
+        let row = try #require(bench.window.timeline.displayed.first { Self.isOwnMessage($0) })
+        let composer = try #require(bench.window.pane.composer)
+        let before = try await bench.commandKinds()
+
+        // Act
+        bench.window.pane.perform(.edit, on: row, in: bench.open.timelineKey)
+        let loaded = composer.textView.string
+        let mode = composer.replyState
+        let editMode = composer.model.mode
+        composer.send()
+        await bench.scene.settled { await composer.sendsSettled() }
+        let rest = await bench.scene.rest()
+        let kinds = try await bench.commandKinds()
+        let sends = try await bench.commands(of: SendRoomEventCommand.self)
+        await bench.close()
+
+        // Assert
+        #expect(loaded == "see you at nine")
+        #expect(mode == .replyingOrEditing)
+        #expect(editMode == .edit(try EventId("$own:fabric.test"), mentions: DocumentMentions(users: [AppScene.alice], room: .absent)))
+        #expect(rest == .resting)
+        #expect(kinds == before + [SendRoomEventCommand.kind.rawValue])
+        let edit = try #require(sends.first)
+        #expect(sends.count == 1)
+        #expect(edit.room == bench.open.rooms[0])
+        #expect(edit.content["m.relates_to"] == ["rel_type": "m.replace", "event_id": "$own:fabric.test"])
+        #expect(QueuedContents.member("body", of: edit.content["m.new_content"]) == "see you at nine")
+    }
+
+    /// The edit chain through the production composition, owner included: an own message mentions Alice, the user edits
+    /// it from the row's Edit to mention Alice and Bob and sends, and the one outgoing item the owner imports carries an
+    /// outer `m.mentions` of Bob alone and both users in `m.new_content`, so only the added user is pinged (spec "Edits
+    /// of events with mentions").
+    @Test func editChainThroughTheCompositionPingsOnlyTheAddedUser() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1, extra: [Self.ownMentioningAlice("$own:fabric.test", body: "see you at nine")])
+        await open.waitUntilOwned()
+        try await open.showRoomWithRows(open.rooms[0])
+        let row = try #require(open.window.timeline.displayed.first { Self.isOwnMessage($0) })
+        let composer = try #require(open.window.pane.composer)
+        let edited = RichDocument(blocks: [
+            .paragraph([
+                .mention(.user(AppScene.alice), [.text("Alice")]), .text(" and "), .mention(.user(Self.bob), [.text("Bob")]), .text(" see you at nine"),
+            ])
+        ])
+        let readers = try open.scene.readers(of: open.account.key)
+        let queued: @Sendable () async -> [JSONObject]? = {
+            try? await readers.read { snapshot throws(StoreFailure) in try QueuedContents.read(in: snapshot) }.value
+        }
+
+        // Act
+        open.window.pane.perform(.edit, on: row, in: open.timelineKey)
+        composer.textView.setDocument(edited)
+        composer.send()
+        await open.scene.settled { await composer.sendsSettled() }
+        _ = await open.scene.committed(feed: open.session.surface.feed) { () async -> [JSONObject]? in
+            guard let contents = await queued(), contents.contains(where: { $0["m.new_content"] != nil }) else {
+                return nil
+            }
+            return contents
+        }
+        let rest = await open.scene.rest()
+        let contents = await queued() ?? []
+        await open.close()
+
+        // Assert
+        #expect(rest == .resting)
+        #expect(contents.count == 1)
+        let edit = try #require(contents.first)
+        #expect(edit["m.relates_to"] == ["rel_type": "m.replace", "event_id": "$own:fabric.test"])
+        #expect(edit["m.mentions"] == ["user_ids": ["@bob:fabric.test"]])
+        #expect(QueuedContents.member("m.mentions", of: edit["m.new_content"]) == ["user_ids": ["@alice:fabric.test", "@bob:fabric.test"]])
+    }
+
+    /// Delete asks first: a cancelled question records nothing, with the composition at rest afterwards so nothing was
+    /// still on its way, and a confirmed one records exactly one redaction, of the message, with no reason.
+    @Test func deleteQueuesNoRedactionOnCancelAndExactlyOneOnConfirm() async throws {
+        // Arrange
+        let bench = try await WindowBench.launch(rooms: 1, extra: [Self.own("$own:fabric.test", body: "oops")])
+        try await bench.open.showRoomWithRows(bench.open.rooms[0])
+        let row = try #require(bench.window.timeline.displayed.first { Self.isOwnMessage($0) })
+        let before = try await bench.commandKinds()
+        bench.scene.prompts.confirmation = .cancelled
+        bench.window.pane.perform(.delete, on: row, in: bench.open.timelineKey)
+        let restAfterCancel = await bench.scene.rest()
+        let afterCancel = try await bench.commandKinds()
+
+        // Act
+        bench.scene.prompts.confirmation = .confirmed
+        bench.window.pane.perform(.delete, on: row, in: bench.open.timelineKey)
+        let restAfterConfirm = await bench.scene.rest()
+        let afterConfirm = try await bench.commandKinds()
+        let redactions = try await bench.commands(of: RedactCommand.self)
+        await bench.close()
+
+        // Assert
+        #expect(bench.scene.prompts.confirmations.map(\.confirmTitle) == [AppCopy.deleteConfirm, AppCopy.deleteConfirm])
+        #expect(restAfterCancel == .resting)
+        #expect(afterCancel == before)
+        #expect(restAfterConfirm == .resting)
+        #expect(afterConfirm == before + [RedactCommand.kind.rawValue])
+        #expect(redactions.map(\.room) == [bench.open.rooms[0]])
+        #expect(redactions.map(\.target) == [.event(try EventId("$own:fabric.test"))])
+        #expect(redactions.map(\.reason) == [StatedReason.none])
+    }
+
+    /// A link to a room the account has not joined is resolved by the server and asks before joining: a declined
+    /// question joins nothing, and an agreed one queues exactly one join of the room the alias names, through the server
+    /// the answer lists.
+    @Test func linkToARoomNotJoinedAsksAndJoinsTheResolvedRoomOnlyWhenAgreed() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        await open.waitUntilOwned()
+        open.scene.transport.answer(
+            .get, "/_matrix/client/v3/directory/room/#elsewhere:fabric.test", status: 200, body: #"{"room_id":"!elsewhere:fabric.test","servers":["fabric.test"]}"#)
+        let link = Destination.room(open.account.key, .alias(try RoomAlias("#elsewhere:fabric.test")), via: [])
+        open.scene.prompts.confirmation = .cancelled
+        open.window.navigate(to: link)
+        let restAfterDecline = await open.scene.rest()
+        let joinsAfterDecline = try await open.payloads(of: MembershipKind.self, count: Int.max, orOnceEnded: {})
+
+        // Act
+        open.scene.prompts.confirmation = .confirmed
+        open.window.navigate(to: link)
+        let restAfterAgreeing = await open.scene.rest()
+        let joins = try await open.payloads(of: MembershipKind.self, count: Int.max, orOnceEnded: {})
+        await open.close()
+
+        // Assert
+        #expect(open.scene.prompts.confirmations.map(\.confirmTitle) == [AppCopy.joinConfirm, AppCopy.joinConfirm])
+        #expect(restAfterDecline == .resting)
+        #expect(joinsAfterDecline.isEmpty)
+        #expect(restAfterAgreeing == .resting)
+        #expect(joins.map(\.room) == [try RoomId("!elsewhere:fabric.test")])
+        #expect(joins.map(\.action) == [.join(via: [try ServerName("fabric.test")])])
+    }
+
+    /// A user link shows the user's profile in the open inspector, and its Send Message records exactly one direct chat
+    /// with that user.
+    @Test func userLinkShowsTheProfileWhoseMessageButtonRecordsOneDirectChatWithTheUser() async throws {
+        // Arrange
+        let bench = try await WindowBench.launch(rooms: 1)
+        let before = try await bench.commandKinds()
+
+        // Act
+        bench.window.navigate(to: .user(bench.open.account.key, AppScene.alice))
+        await bench.scene.settle { bench.window.inspector.content == .profile(AppScene.alice) }
+        let profile = try #require(bench.window.inspector.shown as? UserProfileController)
+        profile.message(nil)
+        let rest = await bench.scene.rest()
+        let collapsed = bench.window.inspectorItem.isCollapsed
+        let kinds = try await bench.commandKinds()
+        let chats = try await bench.commands(of: OpenDMCommand.self)
+        await bench.close()
+
+        // Assert
+        #expect(collapsed == false)
+        #expect(bench.scene.milestones.milestones.contains(.navigated(.profile(bench.open.account.key, AppScene.alice))))
+        #expect(rest == .resting)
+        #expect(kinds == before + [OpenDMCommand.kind.rawValue])
+        #expect(chats.map(\.user) == [AppScene.alice])
+    }
+
     /// An own text message of the shown room.
     static func own(_ id: String, body: String, at timestamp: Int64 = 1_700_000_100_000) -> SceneMessage {
         SceneMessage.ownText(id, in: try! RoomId("!room0:fabric.test"), body: body, at: timestamp)

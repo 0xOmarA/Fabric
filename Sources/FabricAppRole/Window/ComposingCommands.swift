@@ -103,9 +103,10 @@ package final class ComposingCommands: ComposingSignalSink {
     }
 
     /// Returns once every typing command queued so far went to the inbox, recorded or refused: the commands are handed
-    /// over in order, so this waits behind them on the same queue.
+    /// over in order, so this waits behind them on the same queue. A cancelled caller returns at once, so a hand-over
+    /// that never ends leaves it free to go on (CR-W13-152); the queue still resumes the dropped wait, to no effect.
     package func recorded() async {
-        await TrackedContinuation.wait { (resumer: TrackedResumer<Void, Never>) in
+        await TrackedContinuation.wait(endingOnCancelWith: ()) { (resumer: TrackedResumer<Void, Never>) in
             if case .terminated = queue.yield(.recorded(resumer)) {
                 _ = resumer.resume(returning: ())
             }
