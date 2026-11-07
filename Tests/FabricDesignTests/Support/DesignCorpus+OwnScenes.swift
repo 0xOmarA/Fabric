@@ -25,11 +25,15 @@ extension DesignCorpus {
         try await other.publishCrossSigning()
     }
 
-    /// Row 19's unverified Mac, once Fabric signed in after `publishNoorsIdentity(in:)`.
+    /// Row 19's unverified Mac, once Fabric signed in after `publishNoorsIdentity(in:)`: Fabric reads an identity that has
+    /// not verified its device, and it stays so once the composition rests, since only the user can verify it (a state
+    /// passed through on the way to a silent bootstrap is not this one).
     func seedUnverifiedMac() async throws -> CorpusManifest {
         manifest.expect(.ownDeviceUnverified, for: .health)
         manifest.made(.macNotVerified)
-        return try await settledOwnScene("row 19's unverified Mac in Fabric's store")
+        let settled = try await settledOwnScene("row 19's unverified Mac in Fabric's store")
+        await scene.rest()
+        return settled
     }
 
     /// Row 20: Noor's first device on `example.org` creates `largeRoomCount` rooms and `largeSpaceCount` spaces through
