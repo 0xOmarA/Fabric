@@ -19,8 +19,8 @@ package struct RuntimeEnvironment: Sendable {
     package let network: RuntimeNetwork
     /// `registry.sqlite`.
     package let registry: AccountRegistry
-    /// Where the process runtime reads its account set: the registry in every composition root; a test names a
-    /// source of its own to make reads fail (C15, CR-W9-17).
+    /// Where the process runtime reads its account set and the ownership coordinator each account's row: the registry
+    /// in every composition root; a test names a source of its own to make reads fail (C15, CR-W9-17, CR-W13-163).
     package let accountSet: AccountSetReading
     /// The process's `CredentialSource`.
     package let credentials: CredentialStore
@@ -49,9 +49,10 @@ package struct RuntimeEnvironment: Sendable {
     /// composition root (`unavailable` when the boot session cannot be read, so an owner change starts `unobserved`), a
     /// manual clock's stamps (`MachineClock.manual`) in a host or a test on one.
     package let machine: MachineClock
-    /// The backoff jitter of every owner's sync engine, intent engine and loop supervisor (backbone 4.6, 6.4): `random`
-    /// in every composition root; a test that drives sync's backoff, an intent's retries or a supervised loop's restart
-    /// on its clock fixes it, so each delay is the exact one it advances by.
+    /// The backoff jitter of every owner's sync engine, intent engine and loop supervisor, and of the ownership
+    /// coordinator's retry after a transient failure (backbone 4.6, 6.4; CR-W13-163): `random` in every composition
+    /// root; a test that drives sync's backoff, an intent's retries, a supervised loop's restart or an acquisition's
+    /// retry on its clock fixes it, so each delay is the exact one it advances by.
     package let syncJitter: SyncJitter
     /// The running build's identity (the registration stamp and `added_build`).
     package let build: BuildStamp
@@ -181,7 +182,7 @@ package struct RuntimeEnvironment: Sendable {
         CreationRecovery(registry: registry, custodian: custodian, paths: paths, profile: role.connectionProfile, live: creations)
     }
 
-    /// The source the process runtime reads its account set from.
+    /// The source the process runtime reads its account set from, and the ownership coordinator each account's row.
     package var accountSetSource: any AccountSetSource {
         switch accountSet {
         case .fromRegistry: registry

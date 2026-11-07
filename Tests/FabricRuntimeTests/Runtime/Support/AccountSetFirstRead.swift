@@ -96,6 +96,11 @@ private struct FirstReadSource: AccountSetSource {
         }
         return rows
     }
+
+    /// The registry's row of `key`, as it is (only the account set's first read runs the action).
+    func account(_ key: AccountKey) async throws(RegistryFailure) -> RegistryLookup {
+        try await registry.account(key)
+    }
 }
 
 /// What an `AccountSetFirstRead` holds.

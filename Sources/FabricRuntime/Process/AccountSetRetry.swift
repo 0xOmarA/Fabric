@@ -2,12 +2,15 @@ package import FabricAccount
 package import FabricCore
 internal import FabricStore
 
-/// Reads the registry's account set for the process runtime: `registry.sqlite` itself in every composition root
-/// (`AccountRegistry`), and a test's source that can fail on demand, so the runtime's handling of a failed read is
-/// checked through the production composition (C15, CR-W9-17).
+/// Reads the registry's account set for the process runtime and each account's row for its ownership coordinator:
+/// `registry.sqlite` itself in every composition root (`AccountRegistry`), and a test's source that can fail on
+/// demand, so the runtime's handling of a failed read is checked through the production composition (C15, CR-W9-17,
+/// CR-W13-163).
 package protocol AccountSetSource: Sendable {
     /// Every account in display order.
     func accounts() async throws(RegistryFailure) -> [RegisteredAccount]
+    /// One account's row: the coordinator's stage check before the lease and under it (PN 1.3.2).
+    func account(_ key: AccountKey) async throws(RegistryFailure) -> RegistryLookup
 }
 
 /// The registry is the production source of the account set.
