@@ -48,13 +48,17 @@ struct ProcessRigTests {
 
     /// The plain handover from a running agent, its long poll parked at its listener: an app launched on the root asks
     /// the agent to yield, the agent cancels the byte-less poll and lets the account go, and the app owns it with
-    /// exactly the next generation, all in one settle. The agent's listener still holds the cancelled poll open and
-    /// parked until its own timer ends it; it counts it abandoned, so the timeline does not wait for an exchange the
-    /// agent no longer has.
+    /// exactly the next generation, all in one settle. The agent's first long poll waits on its listener's clock before
+    /// it is forwarded (a request delay of the poll's own 30 s), so only that clock ends it: a virtual long poll asks
+    /// tuwunel for Alice's news, and anything written for her (her own device-list changes after the sign-in, which
+    /// tuwunel may answer later than the settle that followed their write) would answer it at whatever moment the server
+    /// got to it. The listener still holds the cancelled poll open and parked; it counts it abandoned, so the timeline
+    /// does not wait for an exchange the agent no longer has.
     @Test func runningAgentHandsItsAccountOverWhileItsCancelledPollIsStillParked() async throws {
         try await ProcessRig.with { rig in
             // Arrange
             let agent = try await rig.launch(.agent)
+            _ = try await agent.listener.addRule(SystemSync.longPoll, .delay(.seconds(30), at: .request), times: 1)
             let account = try await rig.signIn("alice", through: agent)
             let first = try await agent.waitForOwning(account.key)
             try await rig.settle()
@@ -65,6 +69,7 @@ struct ProcessRigTests {
             try await rig.settle()
             let next = try await app.waitForOwning(account.key, after: first)
             let left = try await agent.listener.pending()
+            let held = try await agent.listener.log().filter { $0.path == SystemSync.path && $0.progress == .inFlight }
 
             // Assert
             #expect(polling.inFlight == 1)
@@ -73,6 +78,7 @@ struct ProcessRigTests {
             #expect(left.inFlight == 1)
             #expect(left.parked == 1)
             #expect(left.abandoned == 1)
+            #expect(held.map(\.faults) == [["delay"]])
             #expect(agent.ownership(of: account.key).compactMap(\.generation) == [first])
         }
     }
@@ -162,9 +168,16 @@ struct ProcessRigTests {
 
     /// A rig over a server of its own, of a configuration the farm refuses to share (the real media rate limit), runs
     /// its hosts as a tenant's rig does: the agent signs in a user of that server, owns, and settles with its long poll
-    /// parked at its listener; a message bob sends there answers the poll, and once the rig settled the agent's store
+    /// parked at its listener; a message bob sends there reaches the agent, and once the rig settled the agent's store
     /// holds the message once.
-    @Test func ownedServerRigCarriesTheHostsRequestsToItsServer() async throws {
+    ///
+    /// The rig moves 60 s, two long polls' time, before it reads the store. tuwunel may answer the parked poll with an
+    /// answer it built before the message (Alice's own device-list changes from her sign-in), and its answer to the
+    /// next poll may still be on its way when a settle ends, since a virtual long poll counts as parked while it waits
+    /// for tuwunel. Every poll ends at its listener's deadline at the latest, with an ask from its own token that holds
+    /// all that came before; and after the one answer tuwunel built before the send, every answer holds the message. So
+    /// the poll parked at the send has ended by 30 s and the poll after it by 60 s.
+    @Test func ownedServerRigBringsAMessageSentAtItsServerIntoTheAgentsStoreOnce() async throws {
         try await OwnedServerProcessRig.with(variant: InstanceVariant(suite: "system", media: .createRateLimited)) { rig in
             // Arrange
             let bob = try await rig.instance.registerUser(prefix: "bob")
@@ -178,11 +191,13 @@ struct ProcessRigTests {
 
             // Act
             let message = try await rig.send("m.room.message", ["msgtype": "m.text", "body": "owned"], to: room, as: bob)
-            try await agent.waitForAnswer(to: poll)
+            try await rig.advance(by: .seconds(60))
+            let answered = try await agent.listener.finishedLog(since: poll) { $0.index == poll }
             try await rig.settle()
             let stored = try await agent.eventStates([message], account: account.key)
 
             // Assert
+            #expect(answered.map(\.status) == [200])
             #expect(stored.map(\.event) == [message.rawValue])
             #expect(stored.map(\.placements) == [1])
         }

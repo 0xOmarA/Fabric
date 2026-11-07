@@ -544,6 +544,7 @@ FabricSystemTests.PlacementRaceSystemTests/mentionRacingBootstrapChunkIsNotified
 FabricSystemTests.PlacementRaceSystemTests/mentionRacingRepairAndVisibleGapIsNotifiedOnce | scheduler-race | e15803ce | replaced-by FabricNotifyTests.WriterOrderTests/mentionsPlacedByARepairAVisibleGapPageAndALiveSegmentInAnyOrderAreNotifiedOnce
 FabricSystemTests.PostingSystemTests/agentOnlyPostsTheSameSetAsTheApp | wall-clock-wait | e15803ce | pending S-PORT-PN
 FabricSystemTests.PostingSystemTests/appOwnerPostsPlainEncryptedMentionKeywordAndSkipsMutedRoom | wall-clock-wait | e15803ce | pending S-PORT-PN
+FabricSystemTests.ProcessRigTests/ownedServerRigCarriesTheHostsRequestsToItsServer | flaky | dad08925 | replaced-by FabricSystemTests.ProcessRigTests/ownedServerRigBringsAMessageSentAtItsServerIntoTheAgentsStoreOnce
 FabricSystemTests.PushRuleSystemTests/malformedEventDoesNotDropOthersInItsBatch | wall-clock-wait | e15803ce | pending S-PORT-PN
 FabricSystemTests.QuietStopTests/holderIsFrozenOnlyAfterItReleasesTheWriteLock | wall-clock-wait | 20098028 | replaced-by FabricSystemTests.QuietStopTests/holderInsideItsWriteTransactionRunsOnAndIsFrozenOnceItLetsGo
 FabricSystemTests.QuietStopTests/holderTakesTheWriteLockOnceAnotherWriterLetsGo | wall-clock-wait | 20098028 | retired
