@@ -119,6 +119,34 @@ struct RunnerAdmissionTests {
         #expect(selections.map { [same, other].filter($0.selects) } == [[same], [same], [same]])
     }
 
+    /// At the default unit bundle width (4), every admission pass still runs `unit` as one `swift test` call that carries
+    /// the pass's repetitions, and the serial pass's `--no-parallel`: a bundle's helper call gets neither, so a pass
+    /// split into bundles would run the changed test once, in parallel, and admit it. The build folder holds the
+    /// bundles of both unit targets, so a runner that split a pass would launch them.
+    @Test func everyUnitPassStaysOneSwiftTestCallWithItsRepetitionsAtTheBundleWidth() async throws {
+        // Arrange
+        let fixture = try await AdmissionFixture.make(change: .newTest)
+        let bin = try UnitBundles.folder(
+            in: fixture.standIns, named: ["FabricCoreTests", "RecorderBetaTests", "FabricIntegrationTests"])
+        let environment = try fixture.streams(
+            repeat: AdmissionIteration.fast(20), contention: AdmissionIteration.fast(5), serial: AdmissionIteration.fast(3)
+        ).merging(["FAKE_SWIFT_BIN_PATH": bin, "FABRIC_UNIT_BUNDLE_WIDTH": "4"]) { _, new in new }
+
+        // Act
+        let run = try await fixture.runner(["admit"], environment: environment)
+        let calls = try fixture.swiftTestCalls()
+
+        // Assert
+        #expect(run.status == 0, "\(run.standardError)")
+        #expect(try fixture.standIns.lines(of: fixture.standIns.helperLog).isEmpty)
+        #expect(calls.map(\.eventStreamLabel) == ["admit-repeat-unit", "admit-contention-unit", "admit-serial-unit"])
+        #expect(calls.map(\.repetitionArguments) == [
+            ["--repeat-until", "fail", "--maximum-repetitions", "20"],
+            ["--repeat-until", "fail", "--maximum-repetitions", "5"],
+            ["--no-parallel", "--maximum-repetitions", "3"],
+        ])
+    }
+
     /// A pass that ran the changed test fewer times than it asks, with nothing failing (a test that stopped repeating),
     /// refuses the admission.
     @Test func admissionRefusesATestThatRanTooFewIterations() async throws {
@@ -1078,6 +1106,16 @@ extension String {
             }
         }
         return found
+    }
+
+    /// The label of a recorded `swift test` call: the `<label>` of the `events-<label>.jsonl` its
+    /// `--event-stream-output-path` names, empty when it names none.
+    fileprivate var eventStreamLabel: String {
+        let words = split(separator: " ").map(String.init)
+        guard let option = words.firstIndex(of: "--event-stream-output-path"), option + 1 < words.count else { return "" }
+        let name = words[option + 1].split(separator: "/").last.map(String.init) ?? ""
+        guard name.hasPrefix("events-"), name.hasSuffix(".jsonl") else { return "" }
+        return String(name.dropFirst("events-".count).dropLast(".jsonl".count))
     }
 }
 

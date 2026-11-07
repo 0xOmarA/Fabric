@@ -533,12 +533,20 @@ enum UnitBundles {
     /// the throwaway repository scripts/affected.py and a Package.swift whose test targets are `targets` (default:
     /// `names`), through the cached dump scripts/affected.py reads for it.
     static func make(in repository: RunnerStandIns, named names: [String], targets: [String]? = nil) throws -> String {
+        let path = try folder(in: repository, named: names)
+        try package(targets ?? names, in: repository)
+        return path
+    }
+
+    /// Makes a build folder holding an empty `<name>.xctest` bundle for each of `names` and returns its path, leaving
+    /// the repository's Package.swift alone: a fixture with a manifest of its own (``AdmissionFixture``) gets the
+    /// bundles of its own targets.
+    static func folder(in repository: RunnerStandIns, named names: [String]) throws -> String {
         let bin = repository.scratch.appending(path: "bin-products", directoryHint: .isDirectory)
         for name in names {
             try FileManager.default.createDirectory(
                 at: bin.appending(path: "\(name).xctest/Contents/MacOS", directoryHint: .isDirectory), withIntermediateDirectories: true)
         }
-        try package(targets ?? names, in: repository)
         var path = bin.path(percentEncoded: false)
         if path.hasSuffix("/") { path.removeLast() }
         return path
