@@ -8,7 +8,8 @@ import FabricJSON
 ///   `m.room.power_levels`, `m.room.join_rules` (`invite` unless the preset is `public_chat`),
 ///   `m.room.history_visibility` `shared`, `m.room.guest_access` `can_join` (not for `public_chat`), then
 ///   `initial_state`, the name, the topic (in `topic` and, as tuwunel writes it, as the one plain-text block of
-///   `m.topic`) and the invites.
+///   `m.topic`) and the invites, each carrying `is_direct: true` when the request's `is_direct` is true (CS API
+///   `POST /createRoom`), which is how an invited client learns the room is a direct chat.
 /// - A join needs an invite or the `public` join rule, and a guest needs `can_join` guest access even when invited;
 ///   joining again changes nothing; joining a room the server does not hold is 500 `M_UNKNOWN`, tuwunel's answer when
 ///   it has no server to join through.
@@ -91,10 +92,12 @@ extension ModelState {
                     ModelMember("topic", .string(topic)),
                 ]), now: now)
         }
+        let direct = body.field("is_direct") == .bool(true)
         for invitee in body.field("invite")?.arrayElements?.compactMap(\.textValue) ?? [] {
+            let content = memberContent("invite", of: invitee)
             append(
                 to: room, sender: creator, type: "m.room.member", stateKey: invitee,
-                content: memberContent("invite", of: invitee), now: now)
+                content: direct ? content.setting("is_direct", to: .bool(true)) : content, now: now)
         }
         return .ok(.members([ModelMember("room_id", .string(room))]))
     }

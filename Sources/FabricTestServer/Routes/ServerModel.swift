@@ -203,6 +203,22 @@ package final class ServerModel: Sendable {
         return appended.flatMap { try? EventId($0) }
     }
 
+    /// Publishes the cross-signing keys of `upload` (a `POST /keys/device_signing/upload` body: a new `master_key` and the
+    /// self-signing and user-signing keys it signs) as `user`'s, replacing any published ones, as another client's
+    /// identity reset does once it answered the password stage the route asks for there (tuwunel's rule,
+    /// `FakeServerModelInteropTests`), which the model never completes: a device-list change of `user` that answers
+    /// the parked `/sync` of every device it concerns. A stimulus the test writes, as `deliverToDevice` is.
+    package func resetIdentity(of user: UserId, publishing upload: JSONValue) {
+        server.update { context in
+            state.withLock { state in
+                state.crossSigning[user.rawValue] = CrossSigningRecord(
+                    master: upload.field("master_key"), selfSigning: upload.field("self_signing_key"), userSigning: upload.field("user_signing_key"))
+                state.deviceListChanges.append(DeviceListChange(user: user.rawValue, position: state.nextPosition()))
+                state.wake(&context)
+            }
+        }
+    }
+
     // MARK: Inspection
 
     /// The one-time keys `account`'s device has left.

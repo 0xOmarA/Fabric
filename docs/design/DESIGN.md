@@ -14538,8 +14538,13 @@ Guests (`guest_access.md`, owner decision 13, ES 1.4.7).
   sits at the sheet's leading edge in the button row, as C67's outlined secondary button (28 pt, radius 6, 1 pt
   `controlEdge`).
 Check: `guestSignInPagesFollowTheOptionsAndFirstRunShowsOnlyNotifications`;
-`guestPageExplanationAndEveryUpgradeOutcomeRender`; `guestTurningGuestAccessOffAsksFirst`; kept unchanged: W12.4's
-`upgradeOnTuwunelIsNotOfferedAndChangesNothing` and `upgradeKeepsTheUserIdDeviceRoomsAndHistory`.
+`guestPageExplanationAndEveryUpgradeOutcomeRender`; `guestTurningGuestAccessOffAsksFirst`; W12.4's upgrade checks run
+in process where they are built (`registerAnsweredUserInUseBeforeAnyStageIsNotOfferedAndChangesNothing`,
+`anInPlaceUpgradeKeepsTheGuestsUserIdDeviceRoomsAndHistory`, `anInPlaceUpgradeKeepsARoomJoinedWithoutAnInviteAndPublishesTheHeldDirectChat`,
+`anUpgradeAnsweredForAnotherDeviceReplacesTheGuestAndCarriesItsKeysAndPosition`,
+`aFabricMembersMessagesFromBeforeAndAfterAnInPlaceUpgradeDecryptForTheUpgradedDevice`,
+`afterAnInPlaceUpgradeAnAgentInANewBootSessionReadsTheServersMarkerOnceAndWritesNone`,
+`aGuestsHeldVerificationsAreSignedAfterItsInPlaceUpgradeExceptThePeerWhoResetHerIdentity`; CR-W13-140).
 
 #### 3.22.12 Registration and UIA stages
 

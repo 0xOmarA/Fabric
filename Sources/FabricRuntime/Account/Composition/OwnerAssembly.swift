@@ -86,7 +86,7 @@ package struct OwnerAssembly: Sendable {
             facts: facts, decryption: decryption, verification: verification,
             ingest: CryptoIngest(
                 device: context.own, creator: creator, sources: sources, consumers: consumers,
-                keyBackup: context.access.keyBackupPreference(creator: creator), arrivals: context.arrivals),
+                keyBackup: context.access.keyBackupPreference(creator: creator), arrivals: context.arrivals, requests: context.access.keyRequests),
             encryptionContext: encryptionContext, encryption: EncryptionService(context: encryptionContext, creator: creator), release: release,
             gate: IdentityGate(creator: creator), keys: KeyMaintenance(creator: creator))
     }

@@ -281,6 +281,27 @@ struct ServerModelTests {
         #expect(left.leftWindow(other) == "b1,b2,-; limited true; state m.room.topic")
     }
 
+    /// A room created with `is_direct: true` invites Bob by a member event carrying `is_direct: true`, which Bob's next
+    /// `/sync` shows in the room's invite state; a room created without it invites him by one without the field.
+    @Test func aDirectChatsInviteCarriesIsDirectAndAnotherRoomsInviteDoesNot() async throws {
+        // Arrange
+        let world = try await ModelWorld.make(time: ManualTimeSource())
+        let since = try await world.bob.since()
+        let bob = JSONValue.string(world.bobAccount.userId.rawValue)
+
+        // Act
+        let direct = await world.alice.call(.post, "createRoom", body: ["invite": [bob], "is_direct": true, "preset": "trusted_private_chat"])
+        let plain = await world.alice.call(.post, "createRoom", body: ["invite": [bob]])
+        let invited = await world.bob.call(.get, "sync", query: ["since": since, "timeout": "0"])
+        let directRoom = try #require(direct.json?.field("room_id")?.textValue)
+        let plainRoom = try #require(plain.json?.field("room_id")?.textValue)
+
+        // Assert
+        #expect(invited.inviteMemberContent(directRoom, of: world.bobAccount.userId.rawValue)?.field("is_direct") == .bool(true))
+        #expect(invited.inviteMemberContent(plainRoom, of: world.bobAccount.userId.rawValue)?.field("membership")?.textValue == "invite")
+        #expect(invited.inviteMemberContent(plainRoom, of: world.bobAccount.userId.rawValue)?.field("is_direct") == nil)
+    }
+
     /// Under the strict gate a guest's `POST /createRoom` is refused 403 `M_GUEST_ACCESS_FORBIDDEN` and counted, its
     /// `GET /sync` (listed) is served, and a full user's `POST /createRoom` is served.
     @Test func strictGuestGateRefusesAnUnlistedOperationOfAGuestOnly() async throws {
@@ -469,6 +490,53 @@ struct ServerModelTests {
     }
 }
 
+extension ServerModelTests {
+    /// Bob published a master key; Alice's long poll is parked. `resetIdentity` publishes Bob's new keys: Alice's poll
+    /// is answered at once with Bob in `device_lists.changed`, her key query gives the new master and self-signing
+    /// keys and no user-signing key, Bob's own gives the new user-signing key too, and Bob uploading the new master key
+    /// again is accepted while the old one now asks for the password stage.
+    @Test func anIdentityResetPublishesTheNewKeysAndIsADeviceListChangeOfItsUser() async throws {
+        // Arrange
+        let time = ManualTimeSource()
+        let world = try await ModelWorld.make(time: time)
+        let bob = world.bobAccount.userId.rawValue
+        let old = Self.identity(of: bob, master: "old-master", selfSigning: "old-self", userSigning: "old-user")
+        let new = Self.identity(of: bob, master: "new-master", selfSigning: "new-self", userSigning: "new-user")
+        _ = await world.bob.call(.post, "keys/device_signing/upload", body: old)
+        let since = try await world.alice.since()
+        let poll = time.activity.root("alice") { await world.alice.call(.get, "sync", query: ["since": since, "timeout": "30000"]) }
+        _ = await world.server.awaitRequest(.sync, count: 2)
+        await time.settle()
+
+        // Act
+        world.model.resetIdentity(of: world.bobAccount.userId, publishing: new)
+        let answered = await poll.value
+        let aliceQuery = await world.alice.call(.post, "keys/query", body: ["device_keys": .members([ModelMember(bob, [])])])
+        let bobQuery = await world.bob.call(.post, "keys/query", body: ["device_keys": .members([ModelMember(bob, [])])])
+        let sameAgain = await world.bob.call(.post, "keys/device_signing/upload", body: new)
+        let oldAgain = await world.bob.call(.post, "keys/device_signing/upload", body: old)
+        world.server.shutDown()
+
+        // Assert
+        #expect(answered.json?.field("device_lists")?.field("changed") == [.string(bob)])
+        #expect(aliceQuery.json?.field("master_keys")?.field(bob) == new.field("master_key"))
+        #expect(aliceQuery.json?.field("self_signing_keys")?.field(bob) == new.field("self_signing_key"))
+        #expect(aliceQuery.json?.field("user_signing_keys") == nil)
+        #expect(bobQuery.json?.field("user_signing_keys")?.field(bob) == new.field("user_signing_key"))
+        #expect(sameAgain.status == 200)
+        #expect(oldAgain.status == 401)
+    }
+
+    /// A `device_signing/upload` body of `user`'s three keys, each one Ed25519 key named by `master`, `selfSigning` and
+    /// `userSigning`, unsigned (the model reads only their public keys).
+    private static func identity(of user: String, master: String, selfSigning: String, userSigning: String) -> JSONValue {
+        func key(_ name: String, usage: String) -> JSONValue {
+            ["user_id": .string(user), "usage": [.string(usage)], "keys": .members([ModelMember("ed25519:\(name)", .string(name))])]
+        }
+        return ["master_key": key(master, usage: "master"), "self_signing_key": key(selfSigning, usage: "self_signing"), "user_signing_key": key(userSigning, usage: "user_signing")]
+    }
+}
+
 /// A server model with Alice and Bob in a room Alice created and Bob joined.
 struct ModelWorld {
     /// The server.
@@ -550,6 +618,12 @@ extension ModelAnswer {
     /// The `/sync` answer's `next_batch`, empty when absent.
     var nextBatch: String {
         json?.field("next_batch")?.textValue ?? ""
+    }
+
+    /// The content of `user`'s member event in the invite state of `room` in a `/sync` answer.
+    func inviteMemberContent(_ room: String, of user: String) -> JSONValue? {
+        let events = json?.field("rooms")?.field("invite")?.field(room)?.field("invite_state")?.field("events")?.arrayElements ?? []
+        return events.first { $0.field("type")?.textValue == "m.room.member" && $0.field("state_key")?.textValue == user }?.field("content")
     }
 
     /// The `/sync` answer's section for joined room `room`.
