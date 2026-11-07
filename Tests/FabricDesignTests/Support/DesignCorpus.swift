@@ -25,7 +25,7 @@ import Foundation
 ///
 /// `builtRows` lists the rows the corpus builds. A row the in-process worlds cannot make yet, or the part of a built row
 /// they cannot (row 10's tags need the tags API, rows 16, 17, 19 to 21 and 23 their own surfaces' doubles, row 4's
-/// peer relations the peer's cleartext `m.relates_to`), is listed in `owedRows` with what it waits for, so
+/// removals the redaction route), is listed in `owedRows` with what it waits for, so
 /// `designCorpusSeedsEveryListedState` reads which rows a run covers from one place. Row 24's guest is the account of a
 /// scene of its own (`ownSceneRows`, `seedGuest()`). Photos, files, stickers and
 /// previews are hosted on their sender's world (`DesignCorpus+Media.swift`).

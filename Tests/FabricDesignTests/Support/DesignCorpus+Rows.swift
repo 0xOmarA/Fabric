@@ -22,7 +22,7 @@ extension DesignCorpus {
         .cast: "the two further Fabric accounts signed in through a SignInSurface",
         .aliceDirect: "SAS through the window's verification sheet",
         .bobDirect: "Bob typing (no typing route on ServerModel)",
-        .designReview: "Undo Send and Maya's removal (no redaction route on ServerModel), and the peers' reactions, thread replies and rich reply as relations (InProcessPeer encrypts m.relates_to instead of keeping it in the cleartext)",
+        .designReview: "Undo Send and Maya's removal (no redaction route on ServerModel)",
         .tags: "every tag (no tags route on ServerModel)",
         .upgrade: "the world's upgrade route (the upgrade is made by Ava's own requests)",
         .knock: "room version 7 (ServerModel creates version 12) and the knock itself (no knock route)",
@@ -167,12 +167,11 @@ extension DesignCorpus {
             "m.mentions": ["user_ids": ["@ben:example.org"]],
         ]))
         steps.append(action(at: CorpusTime.wednesday(hour: 9, minute: 51)) { corpus in
-            /* Only Noor's own reaction and thread reply relate today: InProcessPeer encrypts `m.relates_to` with the rest of
-               the content, where the spec (Client-Server API, "Relationships" and encryption) keeps it in the cleartext,
-               so Fabric rightly ignores the peers' relations (routed to F-PEER; `owedRows`). When the peer is fixed these
-               counts become 12 and 4. */
-            corpus.manifest.expect(.reactions(on: try corpus.event("ben-toolbar"), count: 1), for: row)
-            corpus.manifest.expect(.thread(root: try corpus.event("thread-root"), replies: 1), for: row)
+            /* The peers keep `m.relates_to` in the cleartext of an encrypted event, as the spec asks (Client-Server API,
+               "Relationships"), so Fabric aggregates their relations beside Noor's own: eleven peer reactions and
+               Noor's, and three peer replies and Noor's. */
+            corpus.manifest.expect(.reactions(on: try corpus.event("ben-toolbar"), count: 12), for: row)
+            corpus.manifest.expect(.thread(root: try corpus.event("thread-root"), replies: 4), for: row)
             corpus.manifest.expect(.edited(try corpus.event("noor-padding"), times: 2), for: row)
         })
         steps.append(action(at: CorpusTime.wednesday(hour: 9, minute: 50)) { corpus in
