@@ -18,7 +18,8 @@ import Testing
 /// guest signs in through the app's `guestSignIn` line (the production sign-in model), the agent takes it over when the
 /// app quits, Pat (an `InProcessPeer`) mentions it in a shared room and invites it to a direct chat, the agent's
 /// notifications are answered through its `respond` line (the production `NotificationResponseRouter`, as the platform
-/// hands a response over), and a new app takes the guest back. Each host's coordinator counts the guest-token requests
+/// hands a response over), Pat writes in the direct chat, and a new app takes the guest back while that message is
+/// still shown. Each host's coordinator counts the guest-token requests
 /// it refuses before any exchange in its census (`net.guestRefusals`), recorded from the host's start (the last app is
 /// launched held, so its tally starts before its runtime does). Every read follows the rig's settle.
 @Suite(.scratchDirectory)
@@ -26,7 +27,8 @@ struct GuestHandoverRequestsSystemTests {
     /// Over the whole run (the app's sign-in, its quit, the agent's acquisition, the three responses and the handback)
     /// the server refused no guest request, no coordinator refused one, and the guest's token sent no
     /// `m.room_key_request`, `m.forwarded_room_key` or `m.room_key.withheld`. The agent posted exactly one notification
-    /// for the mention and one for the invite. Reply put the guest's reply into the room; Mark as Read held the guest's
+    /// for the mention, one for the invite and one for Pat's message in the direct chat, which the last app found shown
+    /// and did not post again. Reply put the guest's reply into the room; Mark as Read held the guest's
     /// public read receipt at the mention on the Mac, as a guest's read positions stay until it is a member (DC 9.10),
     /// so the guest's token sent no receipt or read marker; Accept joined the guest to the direct chat; and the last app
     /// owns the guest.
@@ -44,6 +46,7 @@ struct GuestHandoverRequestsSystemTests {
             #expect(round.keyTraffic == [])
             #expect(round.mentionAdds == 1)
             #expect(round.inviteAdds == 1)
+            #expect(round.welcomeAdds == 1)
             #expect(round.outcomes == ["submitted(sync.sendRoomEvent)", "submitted(sync.markRead)", "submitted(sync.membership)"])
             #expect(round.replies == [GuestHandover.reply])
             #expect(round.heldReadPosition == [round.mention.rawValue])
@@ -63,6 +66,8 @@ struct GuestHandover {
     static let reply = "on my way"
     /// The text of Pat's mention, after the guest's user ID.
     static let mentionText = "are you there?"
+    /// Pat's message in the direct chat once the guest joined it, still shown when the guest goes back to the app.
+    static let welcome = "welcome to the chat"
     /// The census tally the coordinator counts guest refusals in.
     static let refusals = CensusName("net.guestRefusals")
 
@@ -137,6 +142,10 @@ struct GuestHandover {
         if let add = inviteAdds.first {
             outcomes.append(try await respond(to: add, action: "accept", text: nil, through: agent))
         }
+        _ = try await pat.sync()
+        try await pat.send(text: Self.welcome, in: direct)
+        try await rig.time.settle()
+        try await rig.time.advance(by: PresentationReconciler.coalescing)
         let back = try await rig.launch(.app, ["--runtime", "held"])
         back.member.environment.runtime.resources.tally(Self.refusals).start()
         try await back.command("start", [:])
@@ -153,8 +162,9 @@ struct GuestHandover {
         let ownedByTheLastApp = back.ownership(of: guest).last?.state == "owning"
         return HandoverRound(
             serverRefusals: rig.model.guestRequestsRefused, coordinatorRefusals: refused, keyTraffic: keyTraffic(),
-            mentionAdds: finalAdds.filter { $0.request.identifier == mentionAdds.first?.request.identifier }.count,
-            inviteAdds: finalAdds.filter { $0.request.identifier == inviteAdds.first?.request.identifier }.count, outcomes: outcomes,
+            mentionAdds: finalAdds.filter { $0.kind == .event && $0.text.contains(Self.mentionText) }.count,
+            inviteAdds: finalAdds.filter { $0.kind == .invite }.count, welcomeAdds: finalAdds.filter { $0.kind == .event && $0.text.contains(Self.welcome) }.count,
+            outcomes: outcomes,
             replies: replies(), mention: mention, heldReadPosition: try heldReadPosition(), receiptRequests: receiptRequests(),
             directMembership: rig.model.membership(of: guestUser, in: direct),
             ownedByTheLastApp: ownedByTheLastApp)
@@ -261,6 +271,8 @@ struct HandoverRound: Sendable {
     let mentionAdds: Int
     /// The adds of the invite's notification.
     let inviteAdds: Int
+    /// The adds of Pat's message in the direct chat, which is still shown at the handback.
+    let welcomeAdds: Int
     /// The router's outcome of each response: Reply, Mark as Read, Accept.
     let outcomes: [String]
     /// The guest's messages in the shared room.
