@@ -7,6 +7,6 @@ package import FabricAgentAccess
 package enum FixtureCatalog {
     /// The fixture tools, event kinds and resources, in listing order.
     package static let entries: [AccessCatalogEntry] = [
-        .tool(FixtureDevicePreference.self)
+        .tool(FixtureNumbers.self), .tool(FixtureFail.self), .tool(FixtureDevicePreference.self),
     ]
 }

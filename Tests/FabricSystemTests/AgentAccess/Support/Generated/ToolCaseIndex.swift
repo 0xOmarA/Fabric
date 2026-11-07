@@ -8,6 +8,8 @@ enum ToolCaseIndex {
     static let providers: [any ToolCaseProvider.Type] = [
         CancelOperationToolTests.self,
         FixtureDevicePreferenceToolTests.self,
+        FixtureFailToolTests.self,
+        FixtureNumbersToolTests.self,
         GetOperationToolTests.self,
     ]
     /// The types that declare a read model's leak probe.

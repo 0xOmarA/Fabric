@@ -69,7 +69,7 @@ struct HostAgentAccessOptionTests {
 
         // Assert
         #expect(choice == .on(port: .anyFree, rates: .lifted, catalog: .withFixtures))
-        #expect(served == production + ["fixture_device_preference"])
+        #expect(served == production + ["fixture_numbers", "fixture_fail", "fixture_device_preference"])
     }
 
     /// A listener on `any` binds a real loopback port and answers it, which `accessListening` reports.
