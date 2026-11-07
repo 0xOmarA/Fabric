@@ -1,28 +1,9 @@
 import FabricTestHarness
 import Foundation
 
-/// The write lock of one SQLite database held by a separate `sqlite3` process (`BEGIN IMMEDIATE`), so a host's writes
-/// to that file fail with `busy` after their timeout while its reads go on (BB-A25: the inbox delete after an import
-/// fails). The process is the system's `sqlite3`, a counterpart that shares no code with Fabric; it exits at `release()`
-/// or when the test process closes its standard input.
-final class DatabaseWriteLock: Sendable {
-    /// The `sqlite3` process.
-    private let process: ManagedProcess
-
-    /// Takes the write lock of the database at `file`, logging into `folder`.
-    static func take(_ file: URL, folder: URL) async throws -> DatabaseWriteLock {
-        let process = try ManagedProcess.launch(
-            ProcessSpec(
-                name: "sqlite3-lock", executable: URL(filePath: "/usr/bin/sqlite3"), arguments: [file.path(percentEncoded: false)],
-                logFile: folder.appending(path: "sqlite3-lock.log", directoryHint: .notDirectory), input: .commands, output: .lines))
-        try process.send(line: "PRAGMA busy_timeout = 30000;")
-        try process.send(line: "BEGIN IMMEDIATE;")
-        try await eventually("sqlite3 holds the write lock", timeout: .seconds(30)) {
-            try writeIsRefused(file)
-        }
-        return DatabaseWriteLock(process: process)
-    }
-
+/// Reads of one SQLite database by the system's `sqlite3`, a counterpart that shares no code with Fabric: its rows, and
+/// whether a host holds its write lock.
+enum DatabaseWriteLock {
     /// Whether a second `sqlite3`, waiting for no lock, is refused a write transaction on `file` (`sqlite3`'s output to
     /// a pipe is buffered, so the holder's own answer is not a signal); also how `QuietStop` sees that a frozen host
     /// holds the file's write lock.
@@ -50,17 +31,5 @@ final class DatabaseWriteLock: Sendable {
         let data = pipe.fileHandleForReading.readDataToEndOfFile()
         probe.waitUntilExit()
         return String(decoding: data, as: UTF8.self).split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
-    }
-
-    /// A lock over a started process.
-    private init(process: ManagedProcess) {
-        self.process = process
-    }
-
-    /// Rolls back and ends the process.
-    func release() async {
-        try? process.send(line: "ROLLBACK;")
-        process.closeInput()
-        _ = await process.exited()
     }
 }

@@ -10,13 +10,13 @@ import Foundation
 enum ServerOnlyKeys {
     /// Uploads `count` new sessions of `room` into `user`'s current backup version as `uploader`; returns their
     /// session IDs.
-    static func upload(_ count: Int, in room: RoomId, of user: TestAccount, as uploader: TestAccount, scenario: SystemScenario) async throws
+    static func upload(_ count: Int, in room: RoomId, of user: TestAccount, as uploader: TestAccount, on tenant: TestTenant) async throws
         -> Set<String>
     {
-        guard let version = try await BackupVersions.current(of: user, in: scenario) else {
+        guard let version = try await BackupVersions.current(of: user, on: tenant) else {
             throw HarnessFailure.malformed(what: "the backup", reason: "no version to upload server-only keys into")
         }
-        let publicKey = try await BackupVersions.publicKey(of: user, in: scenario)
+        let publicKey = try await BackupVersions.publicKey(of: user, on: tenant)
         let sessions = try await oracle { peer in
             var sessions: [JSONObject.Member] = []
             for _ in 0..<count {
@@ -24,7 +24,7 @@ enum ServerOnlyKeys {
             }
             return sessions
         }
-        _ = try await scenario.instance.request(
+        _ = try await tenant.request(
             RawAdminRequest(
                 method: .put, path: "/_matrix/client/v3/room_keys/keys", query: ["version": version],
                 body: ["rooms": .object(JSONObject(members: [JSONObject.Member(key: JSONKey(room.rawValue), value: ["sessions": .object(JSONObject(members: sessions))])]))]),
