@@ -4,17 +4,21 @@ import FabricJSON
 /// Rooms: creation, membership, sends and state, with the rules tuwunel applies and FakeServerModelInteropTests checks
 /// against it.
 ///
-/// - `POST /createRoom` writes, in tuwunel's order, `m.room.create` (room version 12), the creator's join,
+/// - `POST /createRoom` writes, in tuwunel's order, `m.room.create` (the request's `room_version`, 12 when it names
+///   none; a version tuwunel does not serve is 400 `M_UNSUPPORTED_ROOM_VERSION`), the creator's join,
 ///   `m.room.power_levels`, `m.room.join_rules` (`invite` unless the preset is `public_chat`),
 ///   `m.room.history_visibility` `shared`, `m.room.guest_access` `can_join` (not for `public_chat`), then
 ///   `initial_state`, the name, the topic (in `topic` and, as tuwunel writes it, as the one plain-text block of
 ///   `m.topic`) and the invites, each carrying `is_direct: true` when the request's `is_direct` is true (CS API
-///   `POST /createRoom`), which is how an invited client learns the room is a direct chat.
+///   `POST /createRoom`), which is how an invited client learns the room is a direct chat. The version decides the rest
+///   as tuwunel decides it (`ModelRoomVersion`): before version 12 the room ID names the server and the power levels
+///   list the creator at 100 with `m.room.tombstone` at 100; up to version 10 the create event names the creator in
+///   `creator`; from 12 on the creator stands above every level, listed nowhere, and `m.room.tombstone` needs 150.
 /// - A join needs an invite or the `public` join rule, and a guest needs `can_join` guest access even when invited;
 ///   joining again changes nothing; joining a room the server does not hold is 500 `M_UNKNOWN`, tuwunel's answer when
 ///   it has no server to join through.
-/// - A leave is answered 200 whatever the caller's membership, as tuwunel answers it. Only a leave from a join or an
-///   invite (rejecting it) writes a leave event; any other (no membership, a room the server does not hold, a room
+/// - A leave is answered 200 whatever the caller's membership, as tuwunel answers it. Only a leave from a join, an
+///   invite (rejecting it) or a knock (withdrawing it) writes a leave event; any other (no membership, a room the server does not hold, a room
 ///   already left, a ban) writes none but marks the room left at a new stream position (`LocalLeave`, tuwunel's
 ///   `clear_local_leave`), so the next incremental `/sync` lists the room under `rooms.leave` once.
 /// - Only a joined user sends, invites or writes state, and only a user who is not joined or banned is invited. A send
@@ -27,7 +31,7 @@ import FabricJSON
 /// - `PUT /send/{type}/{txnId}` is idempotent per device: the same transaction ID from the same device answers the
 ///   event it made; another device of the same user makes a new event.
 /// - A kick is a leave event of the target that the kicker writes; only a joined user kicks, and only a user who is
-///   joined or invited is kicked: a kick of a user who already left (a kick repeated after a lost response) is 403
+///   joined, invited or knocking (a knock denied) is kicked: a kick of a user who already left (a kick repeated after a lost response) is 403
 ///   `M_FORBIDDEN`, the code of a real refusal too, as from tuwunel. The model checks no power levels, as for its other
 ///   membership changes.
 /// - `GET /rooms/{roomId}/state/{type}/{stateKey}` answers the content, or with `format=event` the whole client event
@@ -46,18 +50,23 @@ extension ModelState {
         guard ["private_chat", "public_chat", "trusted_private_chat"].contains(preset) else {
             throw .unsupported("unknown preset \(preset)")
         }
+        let version = try Self.requestedVersion(body.field("room_version"))
         let creator = device.user
-        let room = newRoomId()
+        let room = newRoomId(version: version)
         rooms[room] = RoomRecord(id: room)
         roomOrder.append(room)
         var creation = body.field("creation_content") ?? .members([])
-        creation = creation.setting("room_version", to: "12")
+        if version.createNamesTheCreator {
+            creation = creation.setting("creator", to: .string(creator))
+        }
+        creation = creation.setting("room_version", to: .string(version.text))
         append(to: room, sender: creator, type: "m.room.create", stateKey: "", content: creation, now: now)
         append(
             to: room, sender: creator, type: "m.room.member", stateKey: creator,
             content: memberContent("join", of: creator), now: now)
         append(
-            to: room, sender: creator, type: "m.room.power_levels", stateKey: "", content: Self.powerLevels, now: now)
+            to: room, sender: creator, type: "m.room.power_levels", stateKey: "",
+            content: Self.powerLevels(of: version, creator: creator), now: now)
         let joinRule = preset == "public_chat" ? "public" : "invite"
         append(
             to: room, sender: creator, type: "m.room.join_rules", stateKey: "",
@@ -129,7 +138,7 @@ extension ModelState {
     /// `POST /rooms/{roomId}/leave`: a leave event from a join or an invite, else a `LocalLeave`; 200 either way.
     mutating func leave(_ room: String, by device: DeviceRef, now: ServerInstant) -> ServerResponse {
         let user = device.user
-        if let record = rooms[room], ["join", "invite"].contains(record.membership(of: user)) {
+        if let record = rooms[room], ["join", "invite", "knock"].contains(record.membership(of: user)) {
             append(
                 to: room, sender: user, type: "m.room.member", stateKey: user, content: memberContent("leave", of: user),
                 now: now)
@@ -173,8 +182,8 @@ extension ModelState {
         guard let record = rooms[room], record.membership(of: device.user) == "join" else {
             throw .forbidden("You must be joined in the room you are trying to kick from.")
         }
-        guard ["join", "invite"].contains(record.membership(of: target)) else {
-            throw .forbidden("Auth check failed: cannot kick a user who is not joined or invited")
+        guard ["join", "invite", "knock"].contains(record.membership(of: target)) else {
+            throw .forbidden("Auth check failed: cannot kick a user who is not joined, invited or knocking")
         }
         var members = [ModelMember("membership", "leave")]
         if let reason = body.field("reason")?.textValue {
@@ -255,17 +264,37 @@ extension ModelState {
         return .ok(format == "event" ? record.events[index].clientEvent(for: device.user, in: room) : record.events[index].content)
     }
 
-    /// The power levels of a new room: room version 12 lists no creator, whose power is above every level.
-    private static let powerLevels: JSONValue = .members([
-        ModelMember("ban", 50),
-        ModelMember(
-            "events",
-            .members([
-                ModelMember("m.room.encryption", 100), ModelMember("m.room.history_visibility", 100),
-                ModelMember("m.room.power_levels", 100), ModelMember("m.room.server_acl", 100),
-                ModelMember("m.room.tombstone", 150),
-            ])),
-        ModelMember("events_default", 0), ModelMember("invite", 0), ModelMember("kick", 50), ModelMember("redact", 50),
-        ModelMember("state_default", 50), ModelMember("users", .members([])), ModelMember("users_default", 0),
-    ])
+    /// The version a `createRoom` or `upgrade` request names (`room_version`, `new_version`): version 12 when it names
+    /// none, else the named one if tuwunel serves it; a value that is not a string is 400 `M_BAD_JSON`, as ruma reads it.
+    static func requestedVersion(_ named: JSONValue?) throws(ModelRefusal) -> ModelRoomVersion {
+        guard let named else {
+            return .v12
+        }
+        guard let text = named.textValue else {
+            throw .badJSON("invalid type: expected a room version string")
+        }
+        guard let version = ModelRoomVersion(requested: text) else {
+            throw .unsupportedRoomVersion
+        }
+        return version
+    }
+
+    /// The power levels of a new room of `version` made by `creator`: from version 12 the creator, whose power is above
+    /// every level, is listed nowhere and `m.room.tombstone` needs 150; before it the creator is listed at 100 and
+    /// `m.room.tombstone` needs 100, as tuwunel's `default_power_levels_content` writes them.
+    static func powerLevels(of version: ModelRoomVersion, creator: String) -> JSONValue {
+        let users: JSONValue = version.privilegesCreators ? .members([]) : .members([ModelMember(creator, 100)])
+        return .members([
+            ModelMember("ban", 50),
+            ModelMember(
+                "events",
+                .members([
+                    ModelMember("m.room.encryption", 100), ModelMember("m.room.history_visibility", 100),
+                    ModelMember("m.room.power_levels", 100), ModelMember("m.room.server_acl", 100),
+                    ModelMember("m.room.tombstone", version.privilegesCreators ? 150 : 100),
+                ])),
+            ModelMember("events_default", 0), ModelMember("invite", 0), ModelMember("kick", 50), ModelMember("redact", 50),
+            ModelMember("state_default", 50), ModelMember("users", users), ModelMember("users_default", 0),
+        ])
+    }
 }

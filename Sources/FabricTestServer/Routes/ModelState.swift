@@ -133,12 +133,26 @@ struct EventRecord {
     let type: String
     /// The state key of a state event.
     let stateKey: String?
-    /// The content.
-    let content: JSONValue
+    /// The content: as sent, or what the room version's redaction algorithm keeps of it once a redaction applied
+    /// (`redact(keeping:because:)`).
+    private(set) var content: JSONValue
     /// The server's wall clock when it was written.
     let originServerTs: Int64
     /// The client transaction that sent it.
     let transaction: EventTransaction?
+    /// The event a redaction redacts, given at the top level as tuwunel gives it to clients beside `content.redacts`;
+    /// absent for every other event.
+    var redacts: String? = nil
+    /// The redaction event that redacted this one, as `unsigned.redacted_because` gives it; absent while the event is
+    /// whole.
+    private(set) var redactedBecause: JSONValue? = nil
+
+    /// Replaces the content with `kept`, what the redaction algorithm keeps of it, and records `redaction` as the
+    /// event that redacted it: a later redaction of the same event replaces the record, as tuwunel redacts again.
+    mutating func redact(keeping kept: JSONValue, because redaction: JSONValue) {
+        content = kept
+        redactedBecause = redaction
+    }
 
     /// The event as `/sync` gives it, without `room_id` (the spec's `ClientEventWithoutRoomID`); `transaction_id` goes
     /// to every device of the sender, as tuwunel does.
@@ -158,6 +172,9 @@ struct EventRecord {
             ModelMember("content", content), ModelMember("event_id", .string(eventId)),
             ModelMember("origin_server_ts", .number(JSONNumber(originServerTs))),
         ]
+        if let redacts {
+            members.append(ModelMember("redacts", .string(redacts)))
+        }
         if let room {
             members.append(ModelMember("room_id", .string(room)))
         }
@@ -166,8 +183,15 @@ struct EventRecord {
             members.append(ModelMember("state_key", .string(stateKey)))
         }
         members.append(ModelMember("type", .string(type)))
+        var unsigned: [ModelMember] = []
+        if let redactedBecause {
+            unsigned.append(ModelMember("redacted_because", redactedBecause))
+        }
         if let transaction, transaction.device.user == user {
-            members.append(ModelMember("unsigned", .members([ModelMember("transaction_id", .string(transaction.id))])))
+            unsigned.append(ModelMember("transaction_id", .string(transaction.id)))
+        }
+        if !unsigned.isEmpty {
+            members.append(ModelMember("unsigned", .members(unsigned)))
         }
         return .members(members)
     }
@@ -381,6 +405,8 @@ struct ModelState {
     var heldUpgrade: HeldAnswer?
     /// Devices whose `/sync`s the test holds back (`ServerModel.holdSyncs(of:)`): each parks unanswered until released.
     var heldSyncs: Set<DeviceRef> = []
+    /// Who is typing in each room, by room ID text (`TypingRoutes.swift`).
+    var typing: [String: RoomTyping] = [:]
     /// Counters for IDs.
     private var counters = IdentifierCounters()
 
@@ -392,6 +418,14 @@ struct ModelState {
         self.timelineLimit = timelineLimit
     }
 
+    /// Clears what a fork does not take from its parent (`ServerModel.fork(onto:)`): a held upgrade answer, which answers
+    /// a request the parent's server holds, and the guest gate's refusal count, which counts the fork's own requests from
+    /// 0 as `InProcessPeer.fork(over:)` counts from 0.
+    mutating func forkReset() {
+        heldUpgrade = nil
+        guestForbidden = 0
+    }
+
     // MARK: Positions and identifiers
 
     /// The next stream position.
@@ -400,9 +434,11 @@ struct ModelState {
         return position
     }
 
-    /// A new opaque room ID, as room version 12 makes them (no server name).
-    mutating func newRoomId() -> String {
-        "!mroom\(counters.next(.room))"
+    /// A new room ID for a room of `version`: opaque from version 12 on, as tuwunel makes them from the create event's
+    /// hash, and `!<opaque>:<server>` before it, as tuwunel's `RoomId::new_v1` makes them.
+    mutating func newRoomId(version: ModelRoomVersion) -> String {
+        let opaque = "!mroom\(counters.next(.room))"
+        return version.roomIdsNameTheServer ? "\(opaque):\(serverName)" : opaque
     }
 
     /// A new event ID.
@@ -528,12 +564,12 @@ struct ModelState {
     @discardableResult
     mutating func append(
         to room: String, sender: String, type: String, stateKey: String?, content: JSONValue, now: ServerInstant,
-        transaction: EventTransaction? = nil
+        transaction: EventTransaction? = nil, redacts: String? = nil
     ) -> String {
         let eventId = newEventId()
         let event = EventRecord(
             eventId: eventId, position: nextPosition(), sender: sender, type: type, stateKey: stateKey,
-            content: content, originServerTs: now.milliseconds, transaction: transaction)
+            content: content, originServerTs: now.milliseconds, transaction: transaction, redacts: redacts)
         guard var record = rooms[room] else {
             return eventId
         }
