@@ -385,7 +385,7 @@ Section 5.5 defines each one; 2.9 and 3.0 define the ones they name.
 | String table test; `localizedStringsUseFabricWords` (3.0) | principles 7 and 17 | W14.1 unit tests; the string catalogue |
 | `AccessibilityAudit`, `KeyViewLoopAudit`, menu test, `hoverControlsAppearOnFocus` (3.0) | principle 8 | every AppKit surface; `unit` |
 | `ContrastSampler`, role pair contrast, `MotionAudit` (revision 2's `MotionRecorder`), `increaseContrastAddsEdges`, `reduceTransparencyFlattensFieldAndList`, `largestTextStepNeverClips` (3.0) | principle 9 | render sets; W14.1 unit tests; `design` |
-| ES work-count benches; `fieldIsStatic` (2.9) | principle 10 | `bench`; W14.1 unit tests |
+| ES work-count benches; `fieldIsStatic` (2.9) | principle 10 | `report` (FabricBench; CR-W13-153); W14.1 unit tests |
 | `FeatureAudit` | principle 11 | every render and the menu test |
 | Role table test; `rolesResolveAtDrawTime`, `shellRendersRoleValues` (3.0) | principle 12 | W14.1 unit tests; the production window |
 | `ThemeDriftCheck`, `darkCardIsNeutral` (2.9); `darkSelectionNoBrighterThanSlack`, `driftLimitsAdmitSlackAndRejectTheFirstRenders` (new) | principles 13 and 14 | every dark render; W14.1 unit tests |

@@ -228,12 +228,13 @@ struct TimelineEntry: Sendable, Equatable {
     let body: String?
 }
 
-/// Where the built `FabricHost` is: `FABRIC_HOST_BIN` (set by `scripts/test.sh` for every suite but `bench`), else the
-/// build products folder that holds this test bundle, where SwiftPM puts every executable it built with the tests.
+/// Where the built `FabricHost` is: `FABRIC_HOST_BIN` (set by `scripts/test.sh` for every suite, by `report` to the
+/// `FabricHost` of its release build), else the build products folder that holds this test bundle, where SwiftPM puts
+/// every executable it built with the tests.
 ///
 /// The bundle is found through `Bundle(for:)` on a class of this target, which names the image the class was loaded
-/// from: under `swiftpm-testing-helper` the test bundle is not among `Bundle.allBundles`, so the release Budget build
-/// that `scripts/test.sh bench` runs without `FABRIC_HOST_BIN` would otherwise find no host at all.
+/// from: under `swiftpm-testing-helper` the test bundle is not among `Bundle.allBundles`, so a test bundle launched
+/// without `FABRIC_HOST_BIN` (a bare `swift test` or helper call) would otherwise find no host at all.
 enum HostExecutable {
     /// The executable's URL in this process's environment.
     static func url() throws -> URL {

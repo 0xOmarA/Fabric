@@ -24,10 +24,10 @@ struct RunnerPreflightTests {
         #expect(try repository.lines(of: repository.swiftLog).filter { $0.hasPrefix("test ") }.count == 1)
     }
 
-    /// `all` lints in two halves with the run's build folder: every rule but L6 before the build, and L6 on the
-    /// symbol graphs of that build (the package's `.build/symbolgraphs`) right after it, before any suite; it runs the
-    /// seven suites (`locale` once per locale) and leaves the bench out: neither its release build nor
-    /// `scripts/bench.sh` runs.
+    /// `all` lints in two halves with the run's build folder: every rule but L6 before the build, its per-file rules
+    /// on the changed files only (`--changed`; `gate` lints the whole tree), and L6 on the symbol graphs of that build
+    /// (the package's `.build/symbolgraphs`) right after it, before any suite; it runs the seven suites (`locale` once
+    /// per locale) and leaves the release report out: neither its release build nor `scripts/bench.sh` runs.
     @Test func allRunLintsAllButL6BeforeTheBuildAndL6OnItsGraphsAfterItAndLeavesTheBenchOut() async throws {
         // Arrange
         let repository = try await RunnerStandIns.make()
@@ -45,12 +45,12 @@ struct RunnerPreflightTests {
         // Assert
         #expect(result.status == 0, "\(result.standardError)")
         #expect(try repository.lines(of: repository.lintLog) == [
-            "\(folder)\t--skip-rules L6",
+            "\(folder)\t--changed --skip-rules L6",
             "\(folder)\t--rules L6 --symbol-graphs \(root)/.build/symbolgraphs",
         ])
         #expect(Array(tools.prefix(4)) == ["lint", "swift", "swift", "lint"])
         #expect(calls.filter { $0.hasPrefix("test ") }.count == 9)
-        #expect(calls.allSatisfy { !$0.contains("budget-release") && !$0.contains("--filter Budget") })
+        #expect(calls.allSatisfy { !$0.contains("report-release") && !$0.contains("Budget") })
         #expect(try repository.lines(of: repository.benchLog).isEmpty)
     }
 
@@ -133,7 +133,7 @@ struct RunnerPreflightTests {
         ProfileRun(suite: "unit", value: "hostile"),
         ProfileRun(suite: "all", value: "spec-minimum"),
         ProfileRun(suite: "integration", value: ""),
-        ProfileRun(suite: "bench", value: "lazy-everywhere"),
+        ProfileRun(suite: "report", value: "lazy-everywhere"),
     ])
     func runUnderAProxyProfileIsRefusedBeforeAnythingStarts(run: ProfileRun) async throws {
         // Arrange

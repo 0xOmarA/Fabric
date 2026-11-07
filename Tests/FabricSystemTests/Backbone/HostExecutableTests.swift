@@ -1,8 +1,8 @@
 import Foundation
 import Testing
 
-/// How the system tests find `FabricHost` when no runner told them (`scripts/test.sh bench` exports no
-/// `FABRIC_HOST_BIN` for the release Budget build).
+/// How the system tests find `FabricHost` when no runner told them: a bare `swift test` or `swiftpm-testing-helper`
+/// call exports no `FABRIC_HOST_BIN` (`scripts/test.sh` sets it for every suite, `report` to its release build's host).
 @Suite
 struct HostExecutableTests {
     /// Without `FABRIC_HOST_BIN`, the host is the executable SwiftPM built into the folder of this test bundle.
