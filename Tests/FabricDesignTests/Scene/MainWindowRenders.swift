@@ -51,7 +51,7 @@ struct MainWindowRenders {
             let manifest = try await DesignCorpus(scene: scene, session: session).seed(parts: conversation.parts)
             var outputs: [RenderOutput] = []
             if case .room(let shown, _, let anchor) = conversation.shown {
-                session.show(try #require(manifest.rooms[shown]), anchor: try anchor.timeline(in: manifest), thread: .main)
+                await scene.show(try #require(manifest.rooms[shown]), at: try anchor.timeline(in: manifest), in: session)
             }
             for appearance in RenderSet.a.appearances {
                 let key = try RenderKey(surface: "s3", state: conversation.state, appearance: appearance)

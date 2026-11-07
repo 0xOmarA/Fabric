@@ -96,7 +96,7 @@ struct CorpusRowRenders {
             var offer: DirectoryOffer?
             switch render.presentation {
             case .conversation:
-                session.show(room, anchor: try render.anchor.timeline(in: manifest), thread: .main)
+                await scene.show(room, at: try render.anchor.timeline(in: manifest), in: session)
             case .listRow:
                 break
             case .directory(let term):

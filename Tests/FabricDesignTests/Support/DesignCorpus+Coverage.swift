@@ -107,29 +107,30 @@ enum SignInVariant: String, Sendable, Hashable, CaseIterable, CustomStringConver
     var description: String { rawValue }
 }
 
-/// Who owns a corpus part the in-process worlds or the window cannot make yet: one case for each line W14.17 routed
-/// to a package outside it (`.build/run17/elsewhere.jsonl`). Each names the package that builds what the corpus waits
-/// for (`package`); once the four G packages land, PLAN row W14.17b adds their parts to the corpus (CR-W14-63).
+/// Who owns a corpus part the corpus does not make yet: one case for each line W14.17 routed to a package outside it
+/// (`.build/run17/elsewhere.jsonl`). Each names the package that builds what the part needs (`package`) and the PLAN row
+/// that adds the part to the corpus (`builtInto`). The four G packages have landed on develop; W14.17 seeds none of
+/// their parts, and PLAN row W14.17b adds them (CR-W14-63). The window rows' parts wait for those rows.
 enum CorpusOwner: String, Sendable, CaseIterable {
-    /// F-PEER's peer gaps: `InProcessPeer` publishes cross-signing identities (and replaces them, a reset) and sends
-    /// to-device messages in the clear, but runs no SAS verification with the v2 MAC over its device and master keys,
-    /// and always shares a Megolm session's key before its first message, so it cannot hold one back and share it
-    /// later.
+    /// Rows 2, 15 and 16's parts that need a peer to run SAS verification with the v2 MAC over its device and master keys
+    /// and to hold a Megolm session's key back and share it later. G-PEER-SAS gave `InProcessPeer` both (develop
+    /// b147f5d9c); the corpus's peers do neither yet.
     case peerGaps = "F-PEER SAS and held keys"
-    /// The FabricTestServer fork and routes line: `MemoryHomeserver.fork` and `ServerModel.fork` for
-    /// `DesignCorpusTemplate`, and `ServerModel` routes for redaction, typing, knocking, upgrades and `createRoom`'s
-    /// `room_version`.
+    /// The parts that need G-SERVER-FORK's worlds and routes (develop a22ba4de1): `DesignCorpusTemplate` on
+    /// `MemoryHomeserver.fork` and `ServerModel.fork` with row 20's large account, and rows 3, 4, 12 and 14's typing,
+    /// redaction, upgrade, knock and room version through the model's routes. Of those routes the corpus uses only the
+    /// tags API so far (rows 10 and 19).
     case testServerForkAndRoutes = "FabricTestServer fork and routes"
-    /// The freshness-board line: the runtime never feeds `FreshnessBoard`, so no list or timeline reports catching up or
-    /// offline, and nothing the window selects from the board can be seen.
+    /// Row 17's offline line and row 19's health read from the freshness board. G-FRESHNESS feeds the board from sync
+    /// (develop 5250ee390), so the window's lists read live, catching up and offline; the corpus renders neither yet.
     case freshnessBoard = "freshness board"
     /// W14.3's `RoomActions.setTag(_:order:)`, Fabric's action for a user tag.
     case setTag = "W14.3 setTag"
     /// W14.4's server-trouble state: the grey triangle of a joined room whose server fails.
     case serverTrouble = "W14.4 server trouble"
-    /// The upload-progress line: FabricNet's `TransferProgressBoard` counts an upload's bytes, but no window model
-    /// subscribes to it, so the media's progress bar [C42] (W14.5) and the composer's upload pill [C56] (W14.7) have no
-    /// live figure to draw; the window shows the uploading row's "Sending…" only.
+    /// Row 17's upload progress drawn in the window. G-UPLOAD-PROGRESS gives the window's send echoes the live count of
+    /// FabricNet's `TransferProgressBoard` (develop cb63d2fe2); the corpus's paced upload does not render it yet, and the
+    /// media's progress bar [C42] (W14.5) and the composer's upload pill [C56] (W14.7) that draw it are those rows'.
     case uploadProgress = "upload progress in the window"
 
     /// The package that builds what the part waits for: a direct package the orchestrator started on 2026-11-07, or

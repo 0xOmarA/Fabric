@@ -3,6 +3,7 @@ import FabricAPI
 import FabricAccount
 import FabricAppRole
 import FabricCore
+import FabricJSON
 import FabricNet
 import FabricNotify
 import FabricPresentation
@@ -304,8 +305,9 @@ final class DesignScene {
 
     /// What the scene waits for at rest: the clock's report; the requests each world holds parked beside the exchanges
     /// tracked tasks wait on, which differ when an untracked task sent a request; each registered account's registry
-    /// stage, ownership state and problem, so a rest short of an account's runtime names where its creation or ownership
-    /// stopped; each sign-in surface's state and running tasks, so a rest short of a sign-in names the step it was at;
+    /// stage, ownership state, problem and stream standing on the freshness board, so a rest short of an account's
+    /// runtime names where its creation, ownership or sync stopped; the shown list's freshness, which a render waits to
+    /// be live; each sign-in surface's state and running tasks, so a rest short of a sign-in names the step it was at;
     /// and the form the window presents.
     func restReport() async -> String {
         let parked = worlds.all.flatMap { world in world.server.parked.map { "\(world.name) \($0.request.method) \($0.request.path)" } }
@@ -316,15 +318,18 @@ final class DesignScene {
             for row in rows {
                 let ownership = await process.runtime.coordinator.state(of: row.key)
                 let problem = await process.environment.board.accountProblem(of: row.key)
-                accounts.append("\(row.userId.rawValue) stage \(row.stage), \(ownership), problem \(String(describing: problem))")
+                let standing = process.freshness.standing(of: row.key)
+                accounts.append("\(row.userId.rawValue) stage \(row.stage), \(ownership), problem \(String(describing: problem)), standing \(standing)")
             }
         }
+        let list = shownSession().map { "\($0.listModel.freshness)" } ?? "none"
         let windowSignIn = composition.signIn.map { ["window: \(SceneReport.state(of: $0.model))"] } ?? []
         let added = addedSignIns.enumerated().map { index, surface in "added \(index + 1): \(SceneReport.state(of: surface.model))" }
         return """
             \(time.report)
                parked requests: \(parked), exchanges tracked tasks wait on: \(exchangeWaits)
                accounts: \(accounts)
+               shown list: \(list)
                sign-in surfaces: \(windowSignIn + added)
                form: \(SceneReport.form(composition.window?.form?.kind))
             """
@@ -476,17 +481,14 @@ final class DesignScene {
     }
 
     /// Settles until the window shows what its models hold (DESIGN.md 5.4 step 3): the shown account's list is live,
-    /// the shown room's timeline holds rows, and the composition is at rest with no frame wanted. The window's
-    /// freshness board hears nothing from the sync engine today (the runtime's observer drops it), so a list that never
-    /// reported is taken as live once the scene rests; a list that reports catching up or offline is waited for.
+    /// the shown room's timeline holds rows, and the composition is at rest with no frame wanted. The runtime reports
+    /// each account's stream standing to the window's freshness board (CR-W13-169), so a list that never loaded, is
+    /// catching up or is offline is waited for and fails the render at rest, naming the account's standing
+    /// (`restReport()`). The corpus ends each move of its clock with the worlds' answer to Fabric's parked long polls
+    /// (`answerParkedLongPolls()`), so a seeded scene reaches its render with its list live.
     func waitForRenderable() async throws {
         if let session = shownSession() {
-            try await settle("the shown account's list to be live") {
-                switch session.listModel.freshness {
-                case .live, .neverLoaded: true
-                case .catchingUp, .offline: false
-                }
-            }
+            try await settle("the shown account's list to be live") { session.listModel.freshness == .live }
             if session.shownRoom != nil, let timeline = composition.window?.timeline {
                 try await settle("the shown room's rows") { timeline.table.numberOfRows > 0 }
             }
@@ -511,6 +513,50 @@ final class DesignScene {
     /// written, and its wait fails there (the cast and federation rests of run-18's admission, CR-W14-63).
     func operate(_ label: String, _ body: sending @escaping @MainActor () -> Void) async {
         await time.activity.root(label, operation: body).value
+    }
+
+    /// Shows `room` at `anchor` in `session`'s window inside a scene operation, as the room list's click runs inside the
+    /// app. `AccountSession.show` builds the room's `ComposerController`, whose tasks keep the activity of the task that
+    /// built it (`ModelTasks`), so its draft restore and its draft saves count in the scene's activity and the scene's
+    /// rest waits for them. Shown from the test's own task, the composer's tasks run untracked: the scene can come to
+    /// rest after its clock passed the draft delay while the draft is still being written, and row 10's wait for the
+    /// community draft fails there.
+    func show(_ room: RoomId, at anchor: TimelineAnchor = .liveEnd, in session: AccountSession) async {
+        await operate("scene.showRoom") {
+            session.show(room, anchor: anchor, thread: .main)
+        }
+    }
+
+    /// Answers every long poll Fabric left parked on the worlds with a quiet server's empty answer (`next_batch` =
+    /// `since`), lets the composition rest, and returns how many it answered.
+    ///
+    /// A real server answers a long poll empty at its `timeout` (30 s); the worlds park them until a stimulus instead
+    /// (`parkUntilAnswered`), so a move of the corpus's clock costs no round trip per 30 s. Fabric's own first-byte
+    /// deadline (45 s, then longer for each repeat) still passes while the clock moves, so Fabric counts the server
+    /// unreachable after two (ES 1.3.7) and the freshness board, which the runtime feeds (CR-W13-169), shows the list
+    /// offline. The corpus ends each move of its clock here (`DesignCorpus.at(_:)`): the answer is the quiet server's last
+    /// one before the instant, so Fabric reaches every instant the corpus acts or renders at having just heard from its
+    /// server, as it would from tuwunel. Only a `/sync` with `since` and a `timeout` above 0 is answered: a request held
+    /// by `MemoryHomeserver.hold` is not parked to the context, and the corpus moves no clock while the model holds a
+    /// device's syncs (row 19's catch-up holds and releases them within one step).
+    @discardableResult
+    func answerParkedLongPolls() async -> Int {
+        var answered = 0
+        for world in worlds.all {
+            world.server.update { context in
+                for parked in context.parked(matching: .sync) {
+                    guard let since = parked.request.queryValue("since"), let timeout = parked.request.queryValue("timeout").flatMap({ Int($0) }),
+                        timeout > 0
+                    else {
+                        continue
+                    }
+                    context.answer(parked.exchange, with: .response(.ok(["next_batch": .string(since)])))
+                    answered += 1
+                }
+            }
+        }
+        await rest()
+        return answered
     }
 
     /// Builds a production `SignInSurface` over the scene's process inside a scene operation, with the scene's browser,

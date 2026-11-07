@@ -7,8 +7,9 @@ internal import Synchronization
 /// sign in to a server (`.well-known`, which a tenant leaves unconfigured, `/versions`, the login flows, `/login` with a
 /// password), the server facts a signed-in client reads in the background (capabilities, the media configuration,
 /// filters, profiles with their photos, the key backup's absence, TURN), each person's push rules with their writes
-/// (`DesignPushRules`), room tags (`DesignTags`) and the media the corpus's people uploaded (`DesignMedia`), each
-/// answered as tuwunel answers the same request. `designCorpusScriptsMatchTuwunel`
+/// (`DesignPushRules`) and the media the corpus's people uploaded (`DesignMedia`), each answered as tuwunel answers the
+/// same request. Room tags (rows 10 and 19) are the model's own routes (`TagRoutes.swift`, CR-W13-167), which write the
+/// room's `m.tag` account data into `/sync` as tuwunel does. `designCorpusScriptsMatchTuwunel`
 /// (FabricInteropTests) sends each request to a ServerFarm tenant and to these routes and compares the answers' shapes,
 /// so a scripted answer that drifts from the server's fails there.
 ///
@@ -42,16 +43,16 @@ package final class DesignRoutes: Sendable {
     package let media: DesignMedia
     /// Each person's push rules, which Fabric's notification settings read and write.
     private let pushRules = DesignPushRules()
-    /// Each person's room tags, which Fabric's room actions read and write.
-    private let tags = DesignTags()
     /// How people sign in, and what single sign-on and the OAuth server issued (row 21).
     private let signIn: DesignSignIn
 
     /// The token the model's registration-token stage takes, which the validity check answers for.
     private let registrationToken: String
 
-    /// The routes for `serverName`, added to `server` before the model's own (so they answer first where both would);
-    /// `registrationToken` is the one `model` was made with.
+    /// The routes for `serverName`, added to `server` after the model's own: `MemoryHomeserver` asks its routes in the
+    /// order they were added, so the model answers every request it serves and these routes answer what it passes (a
+    /// `/sync` with `timeout=0` the model has nothing for, and every path the model does not serve). `registrationToken`
+    /// is the one `model` was made with.
     package init(server: MemoryHomeserver, model: ServerModel, serverName: String, registrationToken: String = "model-registration-token") {
         self.serverName = serverName
         self.registrationToken = registrationToken
@@ -59,7 +60,7 @@ package final class DesignRoutes: Sendable {
         media = DesignMedia(serverName: serverName)
         signIn = DesignSignIn(serverName: serverName)
         let caller: @Sendable (ServerRequest) -> String? = { [self] request in user(of: request) }
-        for route in routes() + media.routes() + pushRules.routes(user: caller) + tags.routes(user: caller) {
+        for route in routes() + media.routes() + pushRules.routes(user: caller) {
             server.addRoute(route)
         }
     }
@@ -124,18 +125,6 @@ package final class DesignRoutes: Sendable {
     /// write is answered (`DesignCorpus.publishPushRules(of:)`).
     package func currentPushRules(of user: UserId) -> JSONValue {
         pushRules.rules(of: user.rawValue)
-    }
-
-    /// `user`'s `m.tag` content of `room` as the tags API has left it (`{"tags": {...}}`): what a server holds as the
-    /// room's `m.tag` account data and sends in `/sync` after a change, which the corpus publishes through the model's
-    /// room account-data route (`DesignTags`).
-    package func currentTags(of user: UserId, in room: RoomId) -> JSONValue {
-        tags.content(of: user.rawValue, in: room.rawValue)
-    }
-
-    /// Whether `user` has tagged `room` with `tag` through the tags API.
-    package func hasTag(_ tag: String, of user: UserId, in room: RoomId) -> Bool {
-        tags.has(tag, user: user.rawValue, room: room.rawValue)
     }
 
     /// The display name `user` was registered with.

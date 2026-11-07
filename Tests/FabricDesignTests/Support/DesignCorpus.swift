@@ -495,19 +495,26 @@ final class DesignCorpus {
     // MARK: Time
 
     /// Moves the scene's clock to `instant` (from the worlds' epoch) and lets the composition come to rest; an instant
-    /// before the clock's reading fails, since the corpus's history only moves forward.
+    /// before the clock's reading fails, since the corpus's history only moves forward. A move ends with the worlds'
+    /// quiet answer to Fabric's parked long polls (`DesignScene.answerParkedLongPolls()`): the worlds skip the empty
+    /// answers a quiet server gives every 30 s, so Fabric's first-byte deadlines pass during the move and its coordinator
+    /// counts the server unreachable until an answer comes.
     func at(_ instant: Duration) async throws {
         let now = scene.time.continuous.now.offset
         guard instant >= now else {
             throw CorpusFailure.world("the corpus moved back in time to \(instant) from \(now); the clock's last moves: \(scene.moves.suffix(12))")
         }
         let gap = instant - now
+        guard gap > .zero else {
+            return
+        }
         if gap > Self.awakeGap {
             await scene.sleepMachine(for: gap - Self.awakeGap)
             await scene.advance(by: Self.awakeGap)
-        } else if gap > .zero {
+        } else {
             await scene.advance(by: gap)
         }
+        await scene.answerParkedLongPolls()
     }
 
     /// The longest gap between two corpus events the Mac spends awake: a longer one (a lunch break, a night) is spent

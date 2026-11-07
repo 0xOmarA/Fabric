@@ -106,11 +106,13 @@ enum WindowRenderer {
     /// Applies what the window's models hold, lays the window out and displays what changed, so the views the snapshot
     /// reads have their final frames and draw their models' current state (DESIGN.md 5.4 steps 3 and 4).
     ///
-    /// Hosted SwiftUI applies a model change when Core Animation commits its transaction: a hosting view whose model
-    /// changes while a transaction is open (one the last render or layout began, in the same turn of the main run loop)
-    /// redraws only at that commit, which the run loop makes when it next goes idle. The scene never waits for the run
-    /// loop, so a render taken before that commit drew the form's previous state (row 18's directory form, about one run
-    /// in 16). Committing the transaction here runs SwiftUI's update first, on this call, whatever the run loop did.
+    /// Hosted SwiftUI applies the window size its `NSHostingController` asks for when Core Animation commits its
+    /// transaction: a change made while a transaction is open (one the last render or layout began, in the same turn of
+    /// the main run loop) takes effect only at that commit, which the run loop makes when it next goes idle. The scene
+    /// never waits for the run loop, so a render taken before that commit drew the window at the size the render had
+    /// set a moment before, with the form floating in it (row 18's directory form, about one run in 16). Committing the
+    /// transaction here runs SwiftUI's update first, on this call, whatever the run loop did. A render of a form's
+    /// previous state was never reproduced without it (DESIGN.md 5.4 step 4).
     static func settle(_ window: NSWindow, _ frameView: NSView) {
         CATransaction.flush()
         window.layoutIfNeeded()

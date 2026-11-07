@@ -1,11 +1,16 @@
 import AppKit
+import FabricAPI
 import FabricAppRole
 import FabricCore
+import FabricJSON
 import FabricNotify
 import FabricPresentation
 import FabricRuntime
+import FabricStore
+import FabricSync
 import FabricTestHarness
 import FabricTestScratchTesting
+import FabricTestTime
 import FabricUI
 import Foundation
 import Testing
@@ -73,6 +78,70 @@ struct DesignSceneTests {
         #expect(run.end.busyTasks == 0 && run.end.liveTasks == 0, "\(run.end)")
     }
 
+    /// A room the scene shows (`DesignScene.show(_:at:in:)`) counts its composer's work in the scene's activity: a
+    /// keystroke's draft save sleeps on the scene's clock as a tracked task, so moving the clock past the composer's
+    /// draft delay returns with the draft written, with no wait for it. Shown from the test's own task, the composer
+    /// keeps the test's untracked activity (`ModelTasks`), its save sleeps untracked, and the scene can come to rest
+    /// before the draft is written (row 10's community draft).
+    @Test
+    func roomsTheSceneShowsCountTheirComposersWorkInItsActivity() async throws {
+        // Arrange
+        let text = "A draft the scene waits for"
+
+        // Act
+        let run = try await DesignScene.run { scene in
+            let session = try await scene.signIn()
+            let room = try await DraftRoom.make(in: scene, session: session)
+            await scene.show(room, in: session)
+            await scene.rest()
+            guard case .room(_, _, let composer) = session.shown else {
+                throw CorpusFailure.fabric("the window shows no composer")
+            }
+            let typed = scene.time.continuous.now.offset
+            composer.textView.insertText(text, replacementRange: NSRange(location: 0, length: 0))
+            await scene.rest()
+            let saves = scene.time.sleepers.filter { $0.clock == .continuous && $0.deadline == typed + DesignCorpus.draftSaveDelay }
+            await scene.advance(by: DesignCorpus.draftSaveDelay)
+            let drafts = try #require(scene.drafts)
+            let read = try await drafts.draft(for: DraftKey(account: session.surface.key, room: room, thread: .main))
+            return ComposerWork(saves: saves.map { $0.label ?? "untracked" }, saved: read != .none)
+        }
+
+        // Assert
+        #expect(run.value.saves == ["model"], "\(run.value.saves)")
+        #expect(run.value.saved)
+    }
+
+    /// The worlds park Fabric's long polls instead of answering them empty at their timeout, so ten minutes of the
+    /// scene's clock pass Fabric's first-byte deadlines (45 s, then 150 s) and its coordinator counts the server
+    /// unreachable: the freshness board, which the runtime feeds, shows Noor's list offline. A move of the corpus's
+    /// clock (`DesignCorpus.at(_:)`) ends with each world answering the long polls Fabric left parked, a quiet server's
+    /// last empty answer before the instant, so after the same ten minutes Noor's server is answering, her stream live
+    /// and her list live, as a render needs (`waitForRenderable()`).
+    @Test
+    func corpusClockMovesEndWithTheServerAnswering() async throws {
+        // Arrange
+        let move = DesignCorpus.awakeGap
+
+        // Act
+        let run = try await DesignScene.run { scene in
+            let session = try await scene.signIn()
+            let board = try #require(scene.composition.process?.freshness)
+            await scene.advance(by: move)
+            let parked = board.standing(of: session.surface.key)
+            let parkedList = session.listModel.freshness
+            try await DesignCorpus(scene: scene, session: session).at(scene.time.continuous.now.offset + move)
+            return BoardAfterMoves(
+                parked: parked, parkedList: parkedList, answered: board.standing(of: session.surface.key), answeredList: session.listModel.freshness)
+        }
+
+        // Assert
+        #expect(run.value.parked == .serverUnreachable, "\(run.value)")
+        #expect(run.value.parkedList == .offline, "\(run.value)")
+        #expect(run.value.answered == .answering(.live), "\(run.value)")
+        #expect(run.value.answeredList == .live, "\(run.value)")
+    }
+
     /// The main window showing the DM with Alice, which her peer and Noor's own sends made over two days, renders as a
     /// real picture in the file it writes (the critic pass): dozens of colours (a blank or one-colour render has one or
     /// two), less than 95 percent of it one flat
@@ -87,7 +156,7 @@ struct DesignSceneTests {
             let session = try await scene.signIn()
             let manifest = try await DesignCorpus(scene: scene, session: session).seed([.aliceDirect])
             let room = try #require(manifest.rooms[.aliceDirect])
-            session.show(room, anchor: .liveEnd, thread: .main)
+            await scene.show(room, in: session)
             return try await scene.render(RenderRequest(key: try RenderKey(surface: "s8", state: "alice-direct", appearance: .dark)), into: folder)
         }
 
@@ -155,7 +224,7 @@ struct DesignSceneTests {
             let session = try await scene.signIn()
             let manifest = try await DesignCorpus(scene: scene, session: session).seed([.aliceDirect])
             let room = try #require(manifest.rooms[.aliceDirect])
-            session.show(room, anchor: .liveEnd, thread: .main)
+            await scene.show(room, in: session)
             var outputs: [RenderOutput] = []
             for appearance in [FabricTestHarness.DesignAppearance.dark, .light] {
                 outputs.append(try await scene.render(RenderRequest(key: try RenderKey(surface: "s8", state: "dark-text", appearance: appearance)), into: folder))
@@ -224,6 +293,51 @@ struct FormWork: Sendable {
     let signingIn: [String]
     /// The labels of the busy tasks right after the directory's search was asked for.
     let searching: [String]
+}
+
+/// What a keystroke in a room the scene showed left on the scene's clock, and whether the draft was written once the
+/// clock passed the draft delay.
+struct ComposerWork: Sendable {
+    /// The labels of the sleepers due at the draft delay after the keystroke ("untracked" for an untracked task).
+    let saves: [String]
+    /// Whether the draft store held a draft right after the clock passed the delay.
+    let saved: Bool
+}
+
+/// Noor's freshness standing and list freshness after ten minutes of the scene's clock, and after a move of the
+/// corpus's clock of the same length.
+struct BoardAfterMoves: Sendable {
+    /// The standing after the scene's own move, the long poll left parked.
+    let parked: StreamStanding
+    /// The list's freshness then.
+    let parkedList: StreamFreshness
+    /// The standing after the corpus's move, which ends with the worlds' answer.
+    let answered: StreamStanding
+    /// The list's freshness then.
+    let answeredList: StreamFreshness
+}
+
+/// A room Noor's corpus device creates for a scene's own check, once Fabric's store holds it.
+enum DraftRoom {
+    /// Creates the room "Drafts" with Noor's corpus device on `example.org` and settles until Fabric's store summarises
+    /// it under its name.
+    @MainActor
+    static func make(in scene: DesignScene, session: AccountSession) async throws -> RoomId {
+        let corpus = DesignCorpus(scene: scene, session: session)
+        let answer = try await corpus.request(scene.noorAccount, on: scene.worlds.org, .post, "createRoom", body: ["name": "Drafts"])
+        guard case .object(let object) = answer, case .string(let id) = object[JSONKey("room_id")] else {
+            throw CorpusFailure.world("createRoom answered \(answer)")
+        }
+        let room = try RoomId(id)
+        let readers = session.surface.readers
+        let user = session.surface.account.userId
+        try await scene.settle("the Drafts room in Fabric's store", untilAsync: {
+            (try? await readers.read { snapshot throws(StoreFailure) -> Bool in
+                try CorpusPresence.holds(.room(room, named: "Drafts"), account: user, in: snapshot)
+            }.value) ?? false
+        })
+        return room
+    }
 }
 
 /// Plants the dark-text mistake in a render's sidecar: every text run containing a message declares black ink, as a

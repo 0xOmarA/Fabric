@@ -60,7 +60,7 @@ extension DesignCorpus {
         for match in held {
             world.server.hold(match)
         }
-        session.show(room, anchor: .liveEnd, thread: .main)
+        await scene.show(room, in: session)
         let send = SendRoomEventCommand(
             room: room, transaction: .generate(), eventType: try EventType("m.room.message"), content: ["msgtype": "m.text", "body": .string(Self.heldText)],
             kind: .message, target: .none, thread: .main)
@@ -103,7 +103,7 @@ extension DesignCorpus {
         let room = try room(.launchNotes)
         let upload = RequestPattern(.put, pathPrefix: "/_matrix/media/v3/upload/")
         world.server.hold(upload)
-        session.show(room, anchor: .liveEnd, thread: .main)
+        await scene.show(room, in: session)
         let file = CorpusFile.pdf(seed: 17).bytes()
         let outcome = await session.mediaSends.send(.bytes(Data(file), name: Self.uploadName), in: room, thread: .main)
         guard outcome == .sent else {

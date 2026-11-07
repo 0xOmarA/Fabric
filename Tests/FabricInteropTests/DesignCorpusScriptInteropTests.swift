@@ -17,7 +17,8 @@ import Testing
 /// directory read (join rule, world readable, guests, member count) included. The push-rule writes Fabric's Hide Alerts
 /// makes (row 7) are made on both sides and read back; the media the corpus's people upload (rows 1, 2, 4, 6, 8, 9 and
 /// 11) is uploaded to the tenant and hosted on the world, and both are read back: the original, under a file name, a
-/// thumbnail, a file that is no image and an ID neither holds. The tags API rows 10 and 19 use is written, read, deleted
+/// thumbnail, a file that is no image and an ID neither holds. The tags API rows 10 and 19 use, which the design world
+/// answers through the model's own routes (`TagRoutes.swift`, asked before the scripted ones), is written, read, deleted
 /// and read again on the published room.
 ///
 /// A shape is the status, the error code and every member name at every depth (a server's own reverse-domain members

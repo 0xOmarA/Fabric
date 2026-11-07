@@ -21,10 +21,10 @@ struct HostedFormRenderTests {
     /// guest's search with terms, which the model refuses at once with its notice), renders what its model holds at each
     /// render: both renders are at the size the form fits its window to, and the words of
     /// `GuestCopy.needsFullAccount(.searchDirectory)` are read from the render after the change and not from the one
-    /// before. Hosted SwiftUI applies what changed (the window's size its controller asks for, the form's state) when
-    /// Core Animation next commits; without the flush of `WindowRenderer.settle` a render taken before that commit
-    /// draws the window as it was, here the 1440 by 900 frame the render set a moment before, with the form floating in
-    /// it (row 18's directory form failed one run in 16 this way).
+    /// before. Hosted SwiftUI applies the window size its controller asks for when Core Animation next commits; without
+    /// the flush of `WindowRenderer.settle` a render taken before that commit draws the window as it was, here the 1440
+    /// by 900 frame the render set a moment before, with the form floating in it (row 18's directory form failed one
+    /// run in 16 this way), and the size expectations fail. The words check fails when the form draws no notice.
     @Test
     func hostedFormRendersWhatItsModelHoldsRightAfterItChanged() async throws {
         // Arrange

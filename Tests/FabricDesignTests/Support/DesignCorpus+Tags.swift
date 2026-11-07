@@ -5,6 +5,7 @@ import FabricCore
 import FabricJSON
 import FabricPresentation
 import FabricProtocol
+import FabricStore
 import FabricSync
 import FabricTestHarness
 import FabricTestServer
@@ -15,9 +16,9 @@ import Foundation
 /// window's room actions; "Release Planning" moved to Low Priority the same way; the user tag `u.Projects` on two rooms,
 /// written by Noor's corpus device (no Fabric action for a user tag exists until W14.3's `RoomActions.setTag`,
 /// `RowPart.userTagThroughFabric`); and a draft in Fabric Community, typed into the composer, which saves it to its
-/// `DraftStoring` two seconds of clock later. Each tag reaches Fabric's store as a server's would: the tags API answers
-/// the write (`DesignTags`), and the room's `m.tag` account data, which the corpus publishes once the write is answered,
-/// comes back in `/sync`.
+/// `DraftStoring` two seconds of clock later. Each tag reaches Fabric's store as a server's would: the world's model
+/// answers the tags API as tuwunel does (`TagRoutes.swift`), writing the room's `m.tag` account data, which comes back in
+/// `/sync`; each step settles until Fabric's store holds the tag.
 extension DesignCorpus {
     /// The favourites' names, in `m.favourite` order; the group conversation, Ava's with Ben and Maya, has no name and
     /// comes fourth.
@@ -80,16 +81,18 @@ extension DesignCorpus {
                 let room = try corpus.room(.favourite(index))
                 let order = try TagOrder(try JSONNumber("0.\(index + 1)"))
                 try await corpus.session.actions.pin(room, order: order)
-                try await corpus.publishTags(of: room, once: TagName.favourite.wireValue)
-                corpus.manifest.expect(.tagged(room, tag: TagName.favourite.wireValue, order: "0.\(index + 1)"), for: .tags)
+                let tagged = CorpusExpectation.tagged(room, tag: TagName.favourite.wireValue, order: "0.\(index + 1)")
+                try await corpus.settleTag(tagged)
+                corpus.manifest.expect(tagged, for: .tags)
             }
             corpus.manifest.made(.favourites)
         }
         let lowPriority = action(at: CorpusTime.tuesday(hour: 9, minute: 10)) { corpus in
             let room = try corpus.room(.releasePlanning)
             try await corpus.session.actions.moveToLowPriority(room)
-            try await corpus.publishTags(of: room, once: TagName.lowPriority.wireValue)
-            corpus.manifest.expect(.tagged(room, tag: TagName.lowPriority.wireValue, order: nil), for: .tags)
+            let tagged = CorpusExpectation.tagged(room, tag: TagName.lowPriority.wireValue, order: nil)
+            try await corpus.settleTag(tagged)
+            corpus.manifest.expect(tagged, for: .tags)
             corpus.manifest.made(.lowPriority)
         }
         let projects = action(at: CorpusTime.tuesday(hour: 9, minute: 20)) { corpus in
@@ -106,32 +109,33 @@ extension DesignCorpus {
         return [setUp, pins, lowPriority, projects, draft]
     }
 
-    /// Settles until the world's tags API holds `tag` on `room` for Noor (her edit's write was answered), then
-    /// publishes the room's tags as its `m.tag` account data, as a server does after a tag write.
-    func publishTags(of room: RoomId, once tag: String) async throws {
-        let world = scene.worlds.org
-        let noor = try user(.noor)
-        try await scene.settle("Noor's \(tag) on \(room.rawValue) answered on the world") { world.routes.hasTag(tag, of: noor, in: room) }
-        _ = try await request(
-            scene.noorAccount, on: world, .put, "user/\(Self.segment(noor.rawValue))/rooms/\(Self.segment(room.rawValue))/account_data/m.tag",
-            body: world.routes.currentTags(of: noor, in: room))
+    /// Settles until Fabric's store holds `tagged` (a `.tagged` expectation): the world's model answered the write with
+    /// the room's `m.tag` account data and woke Noor's parked `/sync`, which carried it to Fabric.
+    func settleTag(_ tagged: CorpusExpectation) async throws {
+        let readers = session.surface.readers
+        let user = session.surface.account.userId
+        try await scene.settle("\(tagged) in Fabric's store", untilAsync: {
+            (try? await readers.read { snapshot throws(StoreFailure) -> Bool in
+                try CorpusPresence.holds(tagged, account: user, in: snapshot)
+            }.value) ?? false
+        })
     }
 
     /// Noor's corpus device tags `room` with `tag` at `order` (none when nil) through the tags API, and the corpus
-    /// publishes the tags.
+    /// settles until Fabric's store holds the tag.
     func noorDeviceTags(_ room: RoomId, with tag: String, order: String?) async throws {
         let noor = try user(.noor)
         let content = try order.map { [JSONObject.Member(key: "order", value: .number(try JSONNumber($0)))] } ?? []
         _ = try await request(
             scene.noorAccount, on: scene.worlds.org, .put, "user/\(Self.segment(noor.rawValue))/rooms/\(Self.segment(room.rawValue))/tags/\(Self.segment(tag))",
             body: .object(JSONObject(members: content)))
-        try await publishTags(of: room, once: tag)
+        try await settleTag(.tagged(room, tag: tag, order: order))
     }
 
     /// Opens `room` in the window and types `text` into its composer, moves the clock past the composer's draft delay
     /// and settles until its `DraftStoring` holds the draft. A render opens the room it shows afterwards.
     func typeDraft(_ text: String, in room: RoomId) async throws {
-        session.show(room, anchor: .liveEnd, thread: .main)
+        await scene.show(room, in: session)
         guard case .room(_, _, let composer) = session.shown else {
             throw CorpusFailure.fabric("the window shows no composer for \(room.rawValue)")
         }
