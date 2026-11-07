@@ -48,11 +48,12 @@ package actor AccessServer: MCPHandler {
     /// set (4.7), `files` serves step 11 (7.7), and `records` holds step 2's unapproved bucket and request recording and
     /// step 16's activity recorder (4.4, 11), `events` the hub the waits and push routes read (8.4 to 8.6), and
     /// `device` this Mac's preferences a body may read (5.4); each read of the catalog is counted in `work`, and the list
-    /// methods answer pages of `listPageSize` entries (7.1).
+    /// methods answer pages of `listPageSize` entries (7.1), which every caller states, so no composition pages a
+    /// catalog at a size it did not choose.
     package init(
         catalog: AccessCatalog, grants: any GrantDirectory, facts: any AccountFactsSource, limiter: AccessRateLimiter, info: ServerInfo,
         commands: CommandGateway, activity: any ActivityAssertions, demand: AccessDemand, confirmations: ConfirmationLedger, files: FileServices,
-        records: AccessRecords, events: EventHub, device: DeviceReads, work: AccessWork = AccessWork(), listPageSize: ListPageSize = .standard
+        records: AccessRecords, events: EventHub, device: DeviceReads, work: AccessWork = AccessWork(), listPageSize: ListPageSize
     ) {
         self.listPageSize = listPageSize
         self.records = records

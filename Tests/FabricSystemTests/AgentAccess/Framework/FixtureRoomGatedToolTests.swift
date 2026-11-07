@@ -31,8 +31,8 @@ struct FixtureRoomGatedToolTests {
 
             // Assert
             #expect(try send.member("structured").decode(Bool.self, at: "already_done"))
-            #expect(try send.member("structured").member("outcome").decode(String.self, at: "gate") == "send_event")
-            #expect(try invite.member("structured").member("outcome").decode(String.self, at: "gate") == "power_invite")
+            #expect(try send.member("structured").member("outcome").member("result").decode(String.self, at: "gate") == "send_event")
+            #expect(try invite.member("structured").member("outcome").member("result").decode(String.self, at: "gate") == "power_invite")
             #expect(invitedOnly == ToolCallAnswer(isError: true, leadingCode: "not_in_conversation"))
             #expect(operations.isEmpty)
         }
@@ -77,7 +77,7 @@ struct FixtureRoomGatedToolTests {
             var held: [String] = []
             for power in ["power_invite", "power_kick"] {
                 let answer = try await client.callTool("fixture_room_gated", arguments: ["conversation": room, "gate": .string(power), "wait_seconds": 0])
-                held.append(try answer.member("structured").member("outcome").decode(String.self, at: "gate"))
+                held.append(try answer.member("structured").member("outcome").member("result").decode(String.self, at: "gate"))
             }
             var refused: [ToolCallRefusal?] = []
             for power in ["power_ban", "power_redact"] {
@@ -127,13 +127,14 @@ struct FixtureRoomGatedToolTests {
             #expect(try kick.member("structured").decode(Bool.self, at: "already_done"))
             #expect(steps.count == 1)
             #expect(try report.decode(String.self, at: "state") == "succeeded")
-            #expect(try [report.member("outcome").decode(String.self, at: "event_id")] == state.map(\.event))
+            #expect(try report.member("outcome").member("result").decode(String.self, at: "gate") == "send_state")
+            #expect(try [report.member("outcome").member("result").decode(String.self, at: "event_id")] == state.map(\.event))
         }
     }
 
-    /// Once the fixture state holds its content, `send_state` again answers `already_done` from the stored state: no
-    /// step is posted, no state-changing request is sent and the room holds still one fixture state event, as the
-    /// tool's idempotent effect promises.
+    /// Once the fixture state holds its content, `send_state` again answers `already_done` from the stored state, its
+    /// outcome the gate that held and no event, since this call set none: no step is posted, no state-changing request
+    /// is sent and the room holds still one fixture state event, as the tool's idempotent effect promises.
     @Test func sendStateOnceHeldIsAlreadyDoneWithoutAStep() async throws {
         try await MCPScenario.with(catalog: .withFixtures) { kit in
             // Arrange
@@ -159,6 +160,7 @@ struct FixtureRoomGatedToolTests {
 
             // Assert
             #expect(try again.decode(Bool.self, at: "already_done"))
+            #expect(try again.member("outcome").member("result").value() == ["gate": "send_state"])
             #expect(stepsAfter == steps)
             #expect(requests.isEmpty)
             #expect(events == [ServerEvent(type: "app.fabric.fixture", isState: true)])

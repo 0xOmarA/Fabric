@@ -1,7 +1,7 @@
 internal import FabricAgentAccess
-internal import FabricCore
-internal import FabricJSON
-internal import FabricMCP
+package import FabricCore
+package import FabricJSON
+package import FabricMCP
 internal import FabricRuntime
 internal import FabricStore
 internal import FabricSync
@@ -14,6 +14,8 @@ internal import FabricWork
 /// the fixture state event behind a Fabric-side step (a state type other than a name, topic or picture acts in
 /// `moderation`, 4.2), which the `.stateEvent` probe observes; every other case answers `alreadyDone` with the gate
 /// that held and submits nothing, so the `membership([.invited])` case works in a room the account is only invited to.
+/// Its outcome is a `FixtureRoomGatedResult`, one case per outcome kind, so no outcome holds an event where the call set
+/// none.
 enum FixtureRoomGated: CommandTool {
     /// The conversation and the gate case.
     struct Input: ToolInput {
@@ -30,17 +32,14 @@ enum FixtureRoomGated: CommandTool {
             Field("gate", \.gate, doc: "The conversation fact the call is gated on."))
     }
 
-    /// The gate that held, and for `send_state` the state event set.
+    /// What the call found or did: the gate that held, or the fixture state event `send_state` set.
     struct Outcome: ToolOutput, Hashable {
-        /// The gate case.
-        let gate: FixtureRoomGate
-        /// The fixture state event, for `send_state`.
-        let event: EventId?
+        /// The result, one case per outcome kind.
+        let result: FixtureRoomGatedResult
 
         /// The shape.
         static let shape = ObjectShape(
-            Outcome.init(gate:event:), Field("gate", \.gate, doc: "The fact that held."),
-            Field("event_id", \.event, doc: "The state event set, for send_state."))
+            Outcome.init(result:), Field("result", \.result, doc: "The fact that held, and the state event when send_state set it."))
     }
 
     /// The wire name.
@@ -79,7 +78,7 @@ enum FixtureRoomGated: CommandTool {
     /// `alreadyDone` with the gate.
     static func plan(_ input: Input, _ context: CommandContext) async throws(ToolError) -> CommandPlan<Outcome> {
         guard case .sendState = input.gate else {
-            return .alreadyDone(Outcome(gate: input.gate, event: nil))
+            return .alreadyDone(Outcome(result: .held(input.gate)))
         }
         let account = try context.reads.account()
         let room = try await account.visibleRoom(input.conversation, in: [.joined])
@@ -98,7 +97,7 @@ enum FixtureRoomGated: CommandTool {
             throw ToolError(store: error)
         }
         if case .known(.object(let current)) = held, current == content {
-            return .alreadyDone(Outcome(gate: .sendState, event: nil))
+            return .alreadyDone(Outcome(result: .held(.sendState)))
         }
         let command = SetStateCommand(room: room.id, eventType: type, stateKey: StateKey(""), content: content)
         return .afterFabricStep(try Self.step(room: room.id), try context.drafts.prepare(command, in: room))
@@ -107,7 +106,7 @@ enum FixtureRoomGated: CommandTool {
     /// The state event the kind's registered success holds.
     static func outcome(of operation: FinishedOperation, _ context: OutcomeContext) async throws(ToolError) -> Outcome {
         let success = try operation.result(as: SetStateCommand.self)
-        return Outcome(gate: .sendState, event: success.event)
+        return Outcome(result: .stateSet(success.event))
     }
 
     /// The step before the fixture state is set.
@@ -123,9 +122,95 @@ enum FixtureRoomGated: CommandTool {
     }
 }
 
+/// What `fixture_room_gated` answers (agent access 7.9), one case per outcome kind, so an event exists only where the
+/// call set one: a gate that held with nothing set, or the fixture state event a `send_state` operation set. Its schema
+/// has one branch per case, `{gate}` and `{gate: "send_state", event_id}`, exactly one of which a value matches, and its
+/// decoder refuses an `event_id` beside a gate that sets nothing, as the encoder never writes one.
+package enum FixtureRoomGatedResult: SchemaValue, Hashable {
+    /// The gate held and nothing was set: every case but `send_state`, and a `send_state` whose fixture state already
+    /// held the fixture's content (`alreadyDone`).
+    case held(FixtureRoomGate)
+    /// A `send_state` operation set the fixture state: its state event.
+    case stateSet(EventId)
+
+    /// The member naming the gate.
+    private static let gateKey = JSONKey("gate")
+    /// The member naming the state event.
+    private static let eventKey = JSONKey("event_id")
+
+    /// One branch per case, each a closed object, so exactly one matches a value.
+    package static var schema: JSONSchema {
+        let held: JSONValue = [
+            "type": "object", "properties": ["gate": FixtureRoomGate.schema.adding(["description": "The fact that held."]).value],
+            "required": ["gate"], "additionalProperties": false,
+        ]
+        let set: JSONValue = [
+            "type": "object",
+            "properties": [
+                "gate": ["type": "string", "const": "send_state", "description": "The fact that held."],
+                "event_id": EventId.schema.adding(["description": "The state event send_state set."]).value,
+            ],
+            "required": ["gate", "event_id"], "additionalProperties": false,
+        ]
+        return JSONSchema(["oneOf": [held, set]])
+    }
+
+    /// Decodes `{gate}`, or `{gate: "send_state", event_id}`; an `event_id` beside another gate is a member the shape
+    /// does not declare there.
+    package init(schemaJSON: JSONView) throws(SchemaFault) {
+        guard schemaJSON.kind == .object, let members = try? schemaJSON.members() else {
+            throw .invalid(JSONPointer.root, .type(.object))
+        }
+        if schemaJSON.count != Set(members.map(\.key.rawValue)).count {
+            throw .invalid(JSONPointer.root, .type(.object))
+        }
+        for member in members where member.key != Self.gateKey && member.key != Self.eventKey {
+            guard let name = FieldName(checking: member.key.rawValue) else {
+                throw .unknown(JSONPointer.root)
+            }
+            throw .unknown(JSONPointer.root.appending(.member(name)))
+        }
+        guard let gateMember = schemaJSON[Self.gateKey], !gateMember.isNull else {
+            throw .missing(JSONPointer.root.appending(.member("gate")))
+        }
+        let gate: FixtureRoomGate
+        do throws(SchemaFault) {
+            gate = try FixtureRoomGate(schemaJSON: gateMember)
+        } catch {
+            throw error.prefixed(with: .member("gate"))
+        }
+        guard let eventMember = schemaJSON[Self.eventKey], !eventMember.isNull else {
+            self = .held(gate)
+            return
+        }
+        guard gate == .sendState else {
+            throw .unknown(JSONPointer.root.appending(.member("event_id")))
+        }
+        do throws(SchemaFault) {
+            self = .stateSet(try EventId(schemaJSON: eventMember))
+        } catch {
+            throw error.prefixed(with: .member("event_id"))
+        }
+    }
+
+    /// `{gate}` for a gate that held, `{gate: "send_state", event_id}` for the state event set.
+    package func schemaJSON() -> JSONValue {
+        switch self {
+        case .held(let gate):
+            .object(JSONObject(members: [JSONObject.Member(key: Self.gateKey, value: gate.schemaJSON())]))
+        case .stateSet(let event):
+            .object(
+                JSONObject(members: [
+                    JSONObject.Member(key: Self.gateKey, value: FixtureRoomGate.sendState.schemaJSON()),
+                    JSONObject.Member(key: Self.eventKey, value: event.schemaJSON()),
+                ]))
+        }
+    }
+}
+
 /// The gate cases of `fixture_room_gated` (agent access 7.9): one per `RoomGate` case as built, `power` once per
 /// `PowerAction`.
-enum FixtureRoomGate: String, SchemaEnum, Hashable {
+package enum FixtureRoomGate: String, SchemaEnum, Hashable {
     /// `.membership([.invited])`.
     case membership
     /// `.sendEvent(m.room.message)`.

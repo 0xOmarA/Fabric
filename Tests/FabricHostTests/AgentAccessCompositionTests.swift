@@ -25,8 +25,8 @@ import Testing
 /// `approveAgentClient` approves through the writer, the change of access re-reads the grants and logs the approval
 /// on the account's homeserver clock, and the approved call's row carries that clock too; an account added later gets
 /// the request row signed for it; connections past the unapproved bound are closed and a closed one gives its slot
-/// back; an agent command on a granted account is demanded through the host's sink; and episodes switch with each
-/// registering its own clock estimate.
+/// back; an agent command on a granted account is demanded through the host's sink; episodes switch with each
+/// registering its own clock estimate; and the fixture catalog's listings page at the size it names.
 @Suite(.scratchDirectory)
 struct AgentAccessCompositionTests {
     /// The client every test plays.
@@ -352,6 +352,48 @@ struct AgentAccessCompositionTests {
         #expect(refused[member: "result"][member: "_meta"][member: "app.fabric/error"][member: "retry_after_seconds"] == 1)
     }
 
+    /// A fixture host's list methods page at the size its catalog names (agent access 7.1, CR-W12-112): over the host's
+    /// own parts for `--agent-access fixtures`' catalog, a client's `tools/list` answers the catalog's first eight tools
+    /// with a cursor, and that cursor answers the rest with none; a composition that left the fixture host at
+    /// production's 50 answers every tool on the first page and fails here.
+    @Test func fixtureCatalogListsToolsInPagesOfItsConfiguredSize() async throws {
+        // Arrange
+        let world = try await CompositionWorld.start(named: "composition-paging")
+        let names = try AccessCatalog(entries: HostAccessCatalog.withFixtures.entries).descriptors.map(\.name.rawValue)
+        let serving = try await world.serve(catalog: .withFixtures)
+        let connection = serving.listener.open(clientNamed: Self.client)
+        _ = await connection.initialize()
+
+        // Act
+        let first = await connection.request(2, #"{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}"#)
+        guard case .string(let cursor) = first[member: "result"][member: "nextCursor"] else {
+            await world.stop(serving)
+            Issue.record("the first page of the fixture catalog's tools/list carried no cursor: \(first)")
+            return
+        }
+        let second = await connection.request(3, #"{"jsonrpc":"2.0","id":3,"method":"tools/list","params":{"cursor":"\#(cursor)"}}"#)
+        await world.stop(serving)
+
+        // Assert
+        #expect(names.count > 8)
+        #expect(Self.toolNames(first) == Array(names.prefix(8)))
+        #expect(Self.toolNames(second) == Array(names.dropFirst(8)))
+        #expect(second[member: "result"][member: "nextCursor"] == .null)
+    }
+
+    /// The names of the tools a `tools/list` answer lists, in its order.
+    private static func toolNames(_ answer: JSONValue) -> [String] {
+        guard case .array(let tools) = answer[member: "result"][member: "tools"] else {
+            return []
+        }
+        return tools.compactMap { tool in
+            guard case .string(let name) = tool[member: "name"] else {
+                return nil
+            }
+            return name
+        }
+    }
+
     /// The `rows` of an `agentActivity` probe's answer.
     private static func rows(_ answer: JSONValue) -> [JSONValue] {
         guard case .array(let rows) = answer[member: "result"][member: "rows"] else {
@@ -418,13 +460,15 @@ struct CompositionWorld {
         return world
     }
 
-    /// Composes agent access over a fresh tracked listener from the host's parts as `adjust` changes them (the host's own
-    /// by default), attaches it to the controller's handle as `HostAgentAccessServer.run` does, and runs it as the
-    /// agent's `agent.access` task runs it, answering once its start-up work is done.
-    func serve(adjusting adjust: (AgentAccessParts) -> AgentAccessParts = { $0 }) async throws -> AccessServing {
+    /// Composes agent access over a fresh tracked listener from the host's parts for `catalog` (its entries, its list
+    /// methods paging at the size it names, as `HostMember` passes them) as `adjust` changes them (the host's own by
+    /// default), attaches it to the controller's handle as `HostAgentAccessServer.run` does, and runs it as the agent's
+    /// `agent.access` task runs it, answering once its start-up work is done.
+    func serve(catalog: HostAccessCatalog = .production, adjusting adjust: (AgentAccessParts) -> AgentAccessParts = { $0 }) async throws -> AccessServing {
         let listener = TrackedAccessListener()
         let parts = try await HostAgentAccessServer.parts(
-            listener: listener, rates: .standard, catalog: AccessCatalog.productionEntries, environment: host.environment, access: access, demand: demand)
+            listener: listener, rates: .standard, catalog: catalog.entries, listPageSize: catalog.listPageSize, environment: host.environment, access: access,
+            demand: demand)
         let adjusted = adjust(parts)
         let service = try AgentAccess.compose(adjusted)
         serving.attach(service, kinds: adjusted.kinds)

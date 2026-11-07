@@ -43,10 +43,11 @@ enum HostAgentAccessServer {
         await service.run()
     }
 
-    /// The server `AgentAccess.compose` builds over the host's parts with its listener not started yet, or `failed`
-    /// after `accessFailed` with the reason (a catalog failing 5.8: `catalog: …`, logged as a `fault`).
+    /// The server `AgentAccess.compose` builds over the host's parts with its listener not started yet, its list methods
+    /// paging at `listPageSize` (the size the served catalog's `HostAccessCatalog` names, which every caller states), or
+    /// `failed` after `accessFailed` with the reason (a catalog failing 5.8: `catalog: …`, logged as a `fault`).
     static func compose(
-        port: HostAccessPort, rates: RateLimitMode, catalog: [AccessCatalogEntry], listPageSize: ListPageSize = .standard, environment: HostEnvironment,
+        port: HostAccessPort, rates: RateLimitMode, catalog: [AccessCatalogEntry], listPageSize: ListPageSize, environment: HostEnvironment,
         access: ProcessAccess, demand: HostDemand, output: HostOutput
     ) async -> HostAccessComposition {
         let listener: HostAccessListener
@@ -70,11 +71,11 @@ enum HostAgentAccessServer {
     }
 
     /// The parts the host composes agent access from, over `listener`: the host's stores, signals, clocks and recording
-    /// presenter, the test Keychain's grant anchor and the host's demand, the list methods paging at `listPageSize`.
-    /// `compose` passes the loopback listener; a test that drives connections in process passes its own, so it composes
-    /// exactly what the host serves.
+    /// presenter, the test Keychain's grant anchor and the host's demand, the list methods paging at `listPageSize`, which
+    /// every caller states. `compose` passes the loopback listener; a test that drives connections in process passes its
+    /// own, so it composes exactly what the host serves.
     static func parts(
-        listener: any MCPListener, rates: RateLimitMode, catalog: [AccessCatalogEntry], listPageSize: ListPageSize = .standard,
+        listener: any MCPListener, rates: RateLimitMode, catalog: [AccessCatalogEntry], listPageSize: ListPageSize,
         environment: HostEnvironment, access: ProcessAccess, demand: HostDemand
     ) async throws(HostAccessPartsFailure) -> AgentAccessParts {
         let registry: AgentAccessRegistry
