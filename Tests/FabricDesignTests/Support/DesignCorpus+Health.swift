@@ -102,15 +102,14 @@ extension DesignCorpus {
     /// The pinned notice shown: the window's server notices hold it.
     func enterServerNotice() async throws -> CorpusStateEntry {
         let notices = session.serverNotices
-        let shown: @MainActor () -> [String] = { notices.current.notices.map { $0.body.revealForDisplay() } }
         try await scene.settle("the server notice in the window") { !notices.current.notices.isEmpty }
-        return try mainWindowEntry(selection: .serverNoticeShown, words: [Self.noticeBody], shown: shown) {}
+        return try mainWindowEntry(selection: .serverNoticeShown, drawn: .text([Self.noticeBody])) {}
     }
 
     /// The full disk: the next write of the account store fails with a full disk, Release Bot sends a message so
     /// Fabric's sync writes, and the window selects the storage banner; leaving it frees the disk and lets a later
     /// write commit.
-    func enterStorageFull() async throws -> CorpusStateEntry {
+    func enterStorageFull(before: StateBaseline) async throws -> CorpusStateEntry {
         guard let storage = scene.storage else {
             throw CorpusFailure.fabric("the scene's stores are not on the test file system")
         }
@@ -121,10 +120,11 @@ extension DesignCorpus {
         guard let next = SQLiteIOOrdinal((storage.ledger.lastOrdinal?.value ?? 0) + 1) else {
             throw CorpusFailure.fabric("no next ordinal on the test file system")
         }
+        try await before(try mainWindow())
         storage.arm([SQLiteFaultRule(at: next, .fullUntilReleased)])
         _ = try await rawSend(as: bot, in: room, type: "m.room.message", content: ["msgtype": "m.notice", "body": "Disk check started."])
         try await scene.settle("the storage banner") { health.selection == full }
-        return try mainWindowEntry(selection: .storageBanner, words: [BannerCopy.text(of: .storage(.unavailable(.full)))], shown: { Self.bannerText(health.selection) }) {
+        return try mainWindowEntry(selection: .storageBanner, drawn: .banner) {
             storage.releaseFull()
             await self.scene.advance(by: .seconds(2))
             _ = try await self.rawSend(as: bot, in: room, type: "m.room.message", content: ["msgtype": "m.notice", "body": "Disk check finished."])
@@ -135,19 +135,20 @@ extension DesignCorpus {
     /// The soft logout: the world answers Fabric's sync with 401 `M_UNKNOWN_TOKEN` and `soft_logout`, and the window
     /// selects the re-authentication tier. Leaving it stops the answer; the account stays signed out softly, so the
     /// state is entered last.
-    func enterSoftLogout() async throws -> CorpusStateEntry {
+    func enterSoftLogout(before: StateBaseline) async throws -> CorpusStateEntry {
         let world = scene.worlds.org
         let health = session.health
         let devices = world.routes.loggedInDevices(of: try user(.noor))
         let matches = devices.map { RequestPattern(.get, "/_matrix/client/v3/sync", caller: .only(.bearer($0.accessToken))) }
         let refusal = ServerResponse(
             status: 401, body: .json(["errcode": "M_UNKNOWN_TOKEN", "error": "Soft logged out (access token expired)", "soft_logout": true]))
+        try await before(try mainWindow())
         for match in matches {
             world.server.answerAlways(match, with: .response(refusal))
         }
         let soft = BannerSelection.banner(.session(.softLoggedOut))
         try await scene.settle("the re-authentication tier") { health.selection == soft }
-        return try mainWindowEntry(selection: .reauthentication, words: [BannerCopy.text(of: .session(.softLoggedOut))], shown: { Self.bannerText(health.selection) }) {
+        return try mainWindowEntry(selection: .reauthentication, drawn: .banner) {
             for match in matches {
                 world.server.stopAnswering(match)
             }
@@ -155,17 +156,17 @@ extension DesignCorpus {
     }
 
     /// The main window as a state's window.
-    private func mainWindowEntry(
-        selection: CorpusWindowState, words: [String], shown: @escaping @MainActor () -> [String], withdraw: @escaping @MainActor () async throws -> Void
-    ) throws -> CorpusStateEntry {
+    private func mainWindowEntry(selection: CorpusWindowState, drawn: StateDrawing, withdraw: @escaping @MainActor () async throws -> Void) throws
+        -> CorpusStateEntry
+    {
+        CorpusStateEntry(window: try mainWindow(), selection: selection, drawn: drawn, withdraw: withdraw)
+    }
+
+    /// The main window.
+    private func mainWindow() throws -> NSWindow {
         guard let window = scene.window else {
             throw CorpusFailure.fabric("no main window")
         }
-        return CorpusStateEntry(window: window, selection: selection, words: words, shown: shown, withdraw: withdraw)
-    }
-
-    /// The banner text of `selection`, as the window's banner draws it.
-    static func bannerText(_ selection: BannerSelection) -> [String] {
-        if case .banner(let banner) = selection { [BannerCopy.text(of: banner)] } else { [] }
+        return window
     }
 }

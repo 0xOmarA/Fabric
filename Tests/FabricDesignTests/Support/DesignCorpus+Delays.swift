@@ -82,7 +82,7 @@ extension DesignCorpus {
         }
         let model = world.model
         let noor = CorpusPerson.noor.userID
-        return CorpusStateEntry(window: window, selection: .pendingSend, words: [Self.heldText, L10n.timelineSending()], shown: { [] }) {
+        return CorpusStateEntry(window: window, selection: .pendingSend, drawn: .text([Self.heldText, L10n.timelineSending()])) {
             await self.scene.advance(by: Self.sendHold)
             for match in held {
                 _ = world.server.release(match)
@@ -137,7 +137,7 @@ extension DesignCorpus {
         }
         let model = world.model
         let noor = CorpusPerson.noor.userID
-        return CorpusStateEntry(window: window, selection: .uploadHeld, words: [L10n.timelineSending()], shown: { [] }) {
+        return CorpusStateEntry(window: window, selection: .uploadHeld, drawn: .text([Self.uploadName, L10n.timelineSending()])) {
             world.server.release(upload)
             try await self.scene.settle("Noor's file message on the world") {
                 model.timeline(of: room).contains { $0.sender == noor && $0.content.field("msgtype")?.textValue == "m.file" }
@@ -178,7 +178,7 @@ extension DesignCorpus {
         }
         let readers = session.surface.readers
         let history = Self.clientPaths("rooms/", room.rawValue).map { RequestPattern(.get, $0 + "/messages") }
-        return CorpusStateEntry(window: window, selection: .transportFailed, words: [], shown: { [] }) {
+        return CorpusStateEntry(window: window, selection: .transportFailed, drawn: .text([])) {
             for match in history {
                 world.server.hold(match)
             }

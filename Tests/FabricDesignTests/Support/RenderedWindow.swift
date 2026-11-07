@@ -1,5 +1,7 @@
+import AppKit
 import FabricPresentation
 import FabricTestHarness
+import FabricUI
 import Foundation
 
 /// What a render of the main window drew, read from its sidecar: the transcript's text and rows, everything drawn as
@@ -44,6 +46,21 @@ enum RenderedTranscript {
     /// Every text run and accessibility label the render drew.
     static func drawn(in sidecar: RenderSidecar) -> [String] {
         sidecar.views.flatMap { view in view.textRuns.map(\.text) + [view.accessibility?.label].compactMap(\.self) }
+    }
+
+    /// The short texts the timeline's row views of `window` draw themselves (sender and time headers, an echo's send
+    /// state, reactions), which no text field holds, so a sidecar has no runs of them: read from each row as it drew.
+    @MainActor
+    static func rowLines(in window: NSWindow) -> [String] {
+        var lines: [String] = []
+        var pending: [NSView] = window.contentView.map { [$0] } ?? []
+        while let view = pending.popLast() {
+            if let row = view as? TimelineRowView, !row.isHiddenOrHasHiddenAncestor {
+                lines += row.drawnLines.map(\.text)
+            }
+            pending += view.subviews
+        }
+        return lines
     }
 
     /// The list pane's shown rows' labels from the top down.

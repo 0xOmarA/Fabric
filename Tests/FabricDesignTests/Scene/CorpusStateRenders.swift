@@ -4,21 +4,24 @@ import FabricCore
 import FabricPresentation
 import FabricStrings
 import FabricTestHarness
+import FabricTestScratch
 import FabricTestScratchTesting
 import FabricUI
 import Foundation
 import Testing
 
-/// The self-test renders of the corpus's render-time states (DESIGN.md 4.3, W14.17's row; 5.2 rows 17 to 19, 21 and
-/// 23): each state entered in a scene of its own over the parts it needs, rendered in light and in dark while it holds,
-/// with every audit's findings written beside the renders, then left again. Each case asserts what only its state
-/// draws.
+/// The self-test renders of the corpus's render-time states (DESIGN.md 4.3, W14.17's row; 5.2 rows 17 to 19): each
+/// state entered in a scene of its own over the parts it needs, rendered in light and in dark while it holds, with every
+/// audit's findings written beside the renders, then left again. Each case asserts what only its state draws, read from
+/// the render: its words among the text runs, or, for a banner or a form's notice, the drawing it added to a render of
+/// the same window taken just before the state.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct CorpusStateRenders {
     /// The states the window draws, each with the parts its scene seeds and the surface its renders belong to.
     nonisolated static let states: [CorpusStateRender] = [
         CorpusStateRender(state: .heldSend, parts: [.row(.delays)], surface: "s8", name: "row-17-pending-send"),
+        CorpusStateRender(state: .pacedUpload, parts: [.row(.delays)], surface: "s8", name: "row-17-upload-held"),
         CorpusStateRender(state: .aclJoin, parts: [], surface: "s15", name: "row-18-join-refused"),
         CorpusStateRender(state: .remoteDirectory, parts: [], surface: "s15", name: "row-18-directory-failed"),
         CorpusStateRender(state: .serverNotice, parts: [.row(.health)], surface: "s3", name: "row-19-server-notice"),
@@ -26,40 +29,82 @@ struct CorpusStateRenders {
         CorpusStateRender(state: .softLogout, parts: [.row(.health)], surface: "s3", name: "row-19-soft-logout"),
     ]
 
-    /// The state's window renders in light and in dark as an sRGB picture of real drawing, and shows the state's own
-    /// words in Fabric's own copy (`CorpusStateEntry.words`: what the window says only in that state) at each render:
-    /// among its text runs, or, for a SwiftUI form, which leaves none, in the model the form draws.
+    /// The fewest pixels (at scale 2) a banner or a notice changes: a line of text is thousands.
+    static let drawnPixels = 400
+
+    /// The state's window renders in light and in dark as an sRGB picture of real drawing and draws the state: a state
+    /// drawn in words has them among the render's text runs, labels and the timeline rows' drawn lines (Fabric's own
+    /// copy, "Sending…" for a pending row); a banner's host view is shown with a frame, and the pixels inside it changed
+    /// against a render of the same window just before the state; a form's notice is drawn when the form's picture
+    /// differs from the same form without it just before (a SwiftUI form leaves no text runs a sidecar can read). A
+    /// window that draws no banner or notice fails each.
     @Test(arguments: CorpusStateRenders.states)
-    func corpusStateRendersInBothAppearances(_ render: CorpusStateRender) async throws {
+    func corpusStateRendersReadThePicture(_ render: CorpusStateRender) async throws {
         // Arrange
         let folder = try DesignRenders.folder(named: "corpus-states")
+        let baselineFolder = RenderRunFolder(url: try TestScratch.newFolder(named: "corpus-states-before"))
 
         // Act
         let run = try await DesignScene.run(storage: .needed(by: render.parts + [.row(render.state.row)])) { scene in
             let session = try await scene.signIn()
             let corpus = DesignCorpus(scene: scene, session: session)
             _ = try await corpus.seed(parts: render.parts, entering: false)
-            let entry = try await corpus.enter(render.state)
-            var renders: [StateRender] = []
+            var before: [RenderOutput] = []
+            let entry = try await corpus.enter(render.state) { window in
+                for appearance in RenderSet.a.appearances {
+                    let key = try RenderKey(surface: render.surface, state: render.name + "-before", appearance: appearance)
+                    before.append(try await scene.render(RenderRequest(key: key), of: window, into: baselineFolder))
+                }
+            }
+            var after: [RenderOutput] = []
+            var rowLines: [[String]] = []
             for appearance in RenderSet.a.appearances {
                 let key = try RenderKey(surface: render.surface, state: render.name, appearance: appearance)
-                let output = try await scene.render(RenderRequest(key: key), of: entry.window, into: folder)
-                renders.append(StateRender(output: output, words: RenderedTranscript.drawn(in: output.sidecar) + entry.shown()))
+                after.append(try await scene.render(RenderRequest(key: key), of: entry.window, into: folder))
+                rowLines.append(RenderedTranscript.rowLines(in: entry.window))
             }
-            _ = try DesignAudits.write(renders.map(\.output), surface: "\(render.surface)-\(render.name)", context: .other, into: folder)
+            _ = try DesignAudits.write(after, surface: "\(render.surface)-\(render.name)", context: .other, into: folder)
             try await entry.withdraw()
-            return StateRun(renders: renders, expected: entry.words)
+            return StateRun(before: before, after: after, rowLines: rowLines, drawn: entry.drawn)
         }
 
         // Assert
-        #expect(run.value.renders.map(\.output.sidecar.render.appearance) == RenderSet.a.appearances)
-        #expect(!run.value.expected.isEmpty)
-        for render in run.value.renders {
-            let picture = PixelSummary(render.output.criticPixels)
-            #expect(PNGPixels.isSRGB(render.output.png))
-            #expect(picture.distinctColours > 16, "\(render.output.sidecar.render): \(picture)")
-            let missing = run.value.expected.filter { word in !render.words.contains { $0.contains(word) } }
-            #expect(missing.isEmpty, "\(render.output.sidecar.render): \(missing) not in \(render.words)")
+        #expect(run.value.after.map(\.sidecar.render.appearance) == RenderSet.a.appearances)
+        for (index, output) in run.value.after.enumerated() {
+            let picture = PixelSummary(output.criticPixels)
+            #expect(PNGPixels.isSRGB(output.png))
+            #expect(picture.distinctColours > 16, "\(output.sidecar.render): \(picture)")
+            let problems = Self.problems(of: output, at: index, in: run.value)
+            #expect(problems.isEmpty, "\(output.sidecar.render): \(problems)")
+        }
+    }
+
+    /// What `output`, the render of appearance `index`, fails to draw of the state, against the other renders of `run`.
+    static func problems(of output: RenderOutput, at index: Int, in run: StateRun) -> [String] {
+        let before = run.before.indices.contains(index) ? run.before[index] : nil
+        switch run.drawn {
+        case .text(let words):
+            let texts = RenderedTranscript.drawn(in: output.sidecar) + (run.rowLines.indices.contains(index) ? run.rowLines[index] : [])
+            let missing = words.filter { word in !texts.contains { $0.contains(word) } }
+            return (words.isEmpty ? ["the state names no words"] : []) + missing.map { "\($0) not drawn in \(texts)" }
+        case .banner:
+            guard let before else {
+                return ["no render before the state"]
+            }
+            let hosts = output.sidecar.views.filter { $0.className.contains("HealthBannerView") && $0.visibility == .shown && $0.frame.width > 0 && $0.frame.height > 0 }
+            guard let host = hosts.first else {
+                return ["no banner host shown in \(output.sidecar.views.map(\.className))"]
+            }
+            let changed = PixelChange.changed(from: before.criticPixels, to: output.criticPixels, in: host.frame)
+            return changed >= drawnPixels ? [] : ["the banner's region \(host.frame) changed \(changed) pixels"]
+        case .formNotice(let notice):
+            guard let before, !notice.isEmpty else {
+                return ["no render of the form before its notice \(notice)"]
+            }
+            let change = PixelChange(from: before.criticPixels, to: output.criticPixels)
+            return change.changed >= drawnPixels ? [] : ["the form drew nothing for its notice \(notice): \(change)"]
+        case .prompt(let words):
+            return ["a prompt is not drawn in a render: \(words)"]
         }
     }
 }
@@ -79,18 +124,15 @@ struct CorpusStateRender: Sendable, CustomTestStringConvertible {
     var testDescription: String { name }
 }
 
-/// One render of a state: the output and the words the window showed at the render.
-struct StateRender {
-    /// The render.
-    let output: RenderOutput
-    /// The texts and accessibility words of the window at the render.
-    let words: [String]
-}
-
-/// A state's renders and the words the state must show.
+/// A state's renders: the window just before a banner or notice state (a form showing another notice), the window in
+/// the state, the timeline rows' drawn lines at each render, and how the state is drawn; one of each per appearance.
 struct StateRun {
-    /// The renders.
-    let renders: [StateRender]
-    /// The state's own words.
-    let expected: [String]
+    /// The renders before the state.
+    let before: [RenderOutput]
+    /// The renders in the state.
+    let after: [RenderOutput]
+    /// The texts the shown timeline rows drew at each render.
+    let rowLines: [[String]]
+    /// How the window draws the state.
+    let drawn: StateDrawing
 }

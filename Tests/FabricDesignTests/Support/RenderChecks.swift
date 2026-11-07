@@ -42,6 +42,80 @@ struct PixelSummary: CustomStringConvertible {
     }
 }
 
+/// Where a render of a window differs from an earlier render of the same window: what a state drew that the window
+/// did not draw before it, so a check reads the picture rather than the model behind it. Pixels whose colour moved by
+/// more than 1/16 in any channel count as changed, every pixel compared; a render that grew or shrank counts the area
+/// only one of the two covers as changed.
+struct PixelChange: CustomStringConvertible {
+    /// The changed pixels.
+    let changed: Int
+    /// The changed area's bounds, in points from the top left; nil when nothing changed.
+    let bounds: DesignRect?
+
+    /// The change from `before` to `after`.
+    init(from before: RenderPixels, to after: RenderPixels) {
+        var changed = 0
+        var top = Int.max
+        var left = Int.max
+        var bottom = Int.min
+        var right = Int.min
+        let width = max(before.width, after.width)
+        let height = max(before.height, after.height)
+        for y in 0..<height {
+            for x in 0..<width {
+                let old = before.colour(x: x, y: y)
+                let new = after.colour(x: x, y: y)
+                let differs: Bool =
+                    switch (old, new) {
+                    case (.some(let old), .some(let new)):
+                        abs(old.red - new.red) > 1.0 / 16 || abs(old.green - new.green) > 1.0 / 16 || abs(old.blue - new.blue) > 1.0 / 16
+                    case (.none, .none): false
+                    default: true
+                    }
+                if differs {
+                    changed += 1
+                    top = min(top, y)
+                    bottom = max(bottom, y)
+                    left = min(left, x)
+                    right = max(right, x)
+                }
+            }
+        }
+        self.changed = changed
+        let scale = Double(max(after.scale, 1))
+        bounds =
+            changed == 0
+            ? nil : DesignRect(x: Double(left) / scale, y: Double(top) / scale, width: Double(right - left + 1) / scale, height: Double(bottom - top + 1) / scale)
+    }
+
+    /// The changed pixels inside `region` (points from the top left) of `after`'s frame, counted again from the two
+    /// renders.
+    static func changed(from before: RenderPixels, to after: RenderPixels, in region: DesignRect) -> Int {
+        let scale = Double(max(after.scale, 1))
+        var changed = 0
+        for y in max(0, Int(region.y * scale))..<max(0, min(after.height, Int(region.maxY * scale))) {
+            for x in max(0, Int(region.x * scale))..<max(0, min(after.width, Int(region.maxX * scale))) {
+                guard let new = after.colour(x: x, y: y) else {
+                    continue
+                }
+                guard let old = before.colour(x: x, y: y) else {
+                    changed += 1
+                    continue
+                }
+                if abs(old.red - new.red) > 1.0 / 16 || abs(old.green - new.green) > 1.0 / 16 || abs(old.blue - new.blue) > 1.0 / 16 {
+                    changed += 1
+                }
+            }
+        }
+        return changed
+    }
+
+    /// The change as text.
+    var description: String {
+        "\(changed) pixels changed in \(bounds.map { "\($0)" } ?? "nothing")"
+    }
+}
+
 /// Watches whether any window of this process is on screen: by the window server's list of on-screen windows (which
 /// needs no permission and shows no prompt; window names are withheld, owners are not) and by AppKit's own
 /// `isVisible`, each time the test looks.

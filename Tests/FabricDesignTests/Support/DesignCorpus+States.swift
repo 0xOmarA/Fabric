@@ -15,18 +15,20 @@ import Foundation
 /// sees each state selected and the render suites draw each while it holds.
 extension DesignCorpus {
     /// Enters `state`: its answers installed, the window acting, settled until the window selects it; the window to
-    /// render and how to leave the state again.
-    func enter(_ state: CorpusState) async throws -> CorpusStateEntry {
+    /// render and how to leave the state again. A state drawn as a banner or a form's notice calls `before` with the
+    /// window that will draw it just before the action that brings it, so a render can be taken of the window without it
+    /// (a form's, the same form without the notice).
+    func enter(_ state: CorpusState, before: StateBaseline = { _ in }) async throws -> CorpusStateEntry {
         switch state {
         case .heldSend: try await enterHeldSend()
         case .pacedUpload: try await enterPacedUpload()
         case .transportFailure: try await enterTransportFailure()
         case .remoteAliasJoin: try await enterRemoteAliasJoin()
-        case .aclJoin: try await enterACLJoin()
-        case .remoteDirectory: try await enterRemoteDirectory()
+        case .aclJoin: try await enterACLJoin(before: before)
+        case .remoteDirectory: try await enterRemoteDirectory(before: before)
         case .serverNotice: try await enterServerNotice()
-        case .storageFull: try await enterStorageFull()
-        case .softLogout: try await enterSoftLogout()
+        case .storageFull: try await enterStorageFull(before: before)
+        case .softLogout: try await enterSoftLogout(before: before)
         }
     }
 
@@ -63,7 +65,7 @@ extension DesignCorpus {
         let prompts = scene.prompts
         controller.navigate(to: .room(session.surface.key, .alias(alias), via: []))
         try await scene.settle("the window telling that #remote:example.net was not found") { prompts.informations.contains(AppCopy.aliasUnknown) }
-        return CorpusStateEntry(window: window, selection: .aliasNotFound, words: [AppCopy.aliasUnknown], shown: { prompts.informations }) {
+        return CorpusStateEntry(window: window, selection: .aliasNotFound, drawn: .prompt([AppCopy.aliasUnknown])) {
             for match in patterns.flatMap(\.0) {
                 world.server.stopAnswering(match)
             }
@@ -72,8 +74,9 @@ extension DesignCorpus {
 
     /// Row 18's join refused by a server ACL: "Ridge Team", listed in `example.org`'s directory and hosted on
     /// `example.net`, whose ACL denies `example.org`; the join from the window's directory form is refused with 403
-    /// `M_FORBIDDEN` (`DesignRoutes.aclRefusal`) and the form says so.
-    private func enterACLJoin() async throws -> CorpusStateEntry {
+    /// `M_FORBIDDEN` (`DesignRoutes.aclRefusal`) and the form says so; `before` sees the form listing the room just
+    /// before the join, without the notice.
+    private func enterACLJoin(before: StateBaseline) async throws -> CorpusStateEntry {
         let world = scene.worlds.org
         let room = try RoomId(Self.aclRoom)
         if !world.routes.isListed(room) {
@@ -82,23 +85,24 @@ extension DesignCorpus {
         }
         let matches = Self.clientPaths("join/", room.rawValue).map { RequestPattern(.post, $0) }
             + Self.clientPaths("rooms/", room.rawValue).map { RequestPattern(.post, $0 + "/join") }
+        let directory = try await scene.presentDirectory(searching: "Ridge", until: room)
+        let model = directory.model
+        guard let listed = model.state.rooms.first(where: { $0.id == room }) else {
+            throw CorpusFailure.fabric("the directory does not list Ridge Team")
+        }
+        let refused: (String) -> Bool = { code in
+            if case .joinRefused(let refusal) = model.state.notice, case .rejected(let given) = refusal.reason { given.rawValue == code } else { false }
+        }
+        try await before(directory.window)
         for match in matches {
             world.server.answerAlways(match, with: .response(DesignRoutes.aclRefusal))
         }
-        let directory = try await scene.presentDirectory(searching: "Ridge", until: room)
-        guard let listed = directory.model.state.rooms.first(where: { $0.id == room }) else {
-            throw CorpusFailure.fabric("the directory does not list Ridge Team")
-        }
-        directory.model.join(listed)
-        let model = directory.model
-        /* Refused as the ACL refuses it, M_FORBIDDEN: a join refused for any other reason is not this state. */
-        try await scene.settle("the directory form saying the join was refused") {
-            if case .joinRefused(let refusal) = model.state.notice, case .rejected(let code) = refusal.reason { code.rawValue == "M_FORBIDDEN" } else { false }
-        }
-        return CorpusStateEntry(
-            window: directory.window, selection: .joinRefused, words: model.state.notice.map { [RoomCopy.notice($0)] } ?? [],
-            shown: { model.state.notice.map { [RoomCopy.notice($0)] } ?? [] }
-        ) {
+        model.join(listed)
+        /* Refused as the ACL refuses it, M_FORBIDDEN: a join refused for any other reason is not this state. The form's
+           attempt runs to its own deadline on the clock, which may lie beyond the rest patience. */
+        try await scene.settleOnClock("the directory form saying the join was refused", within: DirectoryModel.limit) { refused("M_FORBIDDEN") }
+        let notice = model.state.notice.map(RoomCopy.notice) ?? ""
+        return CorpusStateEntry(window: directory.window, selection: .joinRefused, drawn: .formNotice(notice)) {
             for match in matches {
                 world.server.stopAnswering(match)
             }
@@ -106,24 +110,24 @@ extension DesignCorpus {
     }
 
     /// Row 18's directory of `example.net`, which fails to connect (`DesignRoutes.unreachableDirectory`): the window's
-    /// directory form, asked for that server's rooms, says it could not list them.
-    private func enterRemoteDirectory() async throws -> CorpusStateEntry {
+    /// directory form, asked for that server's rooms, says it could not list them; `before` sees the form as it opened,
+    /// which draws the same fields and the same empty results without the notice (the search fields keep their own text).
+    private func enterRemoteDirectory(before: StateBaseline) async throws -> CorpusStateEntry {
         let world = scene.worlds.org
         /* An empty search lists the directory with GET, a search with terms with POST: both name the server. */
         let matches = [RequestPattern(.get, "/_matrix/client/v3/publicRooms"), RequestPattern(.post, "/_matrix/client/v3/publicRooms")]
+        let directory = try await scene.presentDirectory()
+        let model = directory.model
+        try await before(directory.window)
         for match in matches {
             world.server.answerAlways(match, with: .response(DesignRoutes.unreachableDirectory))
         }
-        let directory = try await scene.presentDirectory()
-        let model = directory.model
         model.search(text: "", server: try ServerName(DesignWorlds.other))
         try await scene.settleOnClock("the directory form saying example.net's directory failed", within: DirectoryModel.limit) {
             model.state.activity == .idle && model.state.notice != nil
         }
-        return CorpusStateEntry(
-            window: directory.window, selection: .directoryFailed, words: model.state.notice.map { [RoomCopy.notice($0)] } ?? [],
-            shown: { model.state.notice.map { [RoomCopy.notice($0)] } ?? [] }
-        ) {
+        let notice = model.state.notice.map(RoomCopy.notice) ?? ""
+        return CorpusStateEntry(window: directory.window, selection: .directoryFailed, drawn: .formNotice(notice)) {
             for match in matches {
                 world.server.stopAnswering(match)
             }
@@ -209,13 +213,25 @@ struct CorpusStateEntry {
     let window: NSWindow
     /// What the window selected.
     let selection: CorpusWindowState
-    /// The words the window shows only in the state, in Fabric's own copy (a form's notice, a banner's line): what a
-    /// render of the state must draw.
-    let words: [String]
-    /// The words the window's models give it to show now: a SwiftUI form leaves no text runs in a sidecar and builds no
-    /// accessibility elements offscreen, so its notice is read from the model the form draws (as the directory's
-    /// listing is), at the moment of each render.
-    let shown: @MainActor () -> [String]
+    /// How the window draws the state, which a render of it checks.
+    let drawn: StateDrawing
     /// Withdraws the state's answers and faults.
     let withdraw: @MainActor () async throws -> Void
 }
+
+/// How a window draws a render-time state, so a render is checked against the picture: words among its text runs, a
+/// health banner, or a SwiftUI form's notice, whose text a sidecar cannot see (the form leaves no text runs and builds
+/// no accessibility elements offscreen), so it is checked by what the render changed against one taken just before.
+enum StateDrawing {
+    /// These words in Fabric's own copy are among the window's text runs and labels.
+    case text([String])
+    /// The health banner's host view is shown with a frame, and its region changed against the render before.
+    case banner
+    /// The form's notice, these words: the render differs from the one `before` took of the same form without it.
+    case formNotice(String)
+    /// The window told the user in a prompt (an alert, which offscreen renders do not draw), with these words.
+    case prompt([String])
+}
+
+/// What a state calls with its window just before the action that brings it.
+typealias StateBaseline = @MainActor (NSWindow) async throws -> Void
