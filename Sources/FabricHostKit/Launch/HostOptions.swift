@@ -1,4 +1,5 @@
 internal import FabricAgentAccess
+internal import FabricAgentAccessFixtures
 internal import FabricCore
 internal import FabricAPI
 internal import FabricNet
@@ -344,20 +345,22 @@ enum YieldRequestHandling: Sendable, Equatable {
     }
 }
 
-/// `--agent-access off|on`, `--access-port <port>|any` and `--rate-limits lifted` (agent access 17.3, W12.7e's part):
-/// an agent-access host serves `AgentAccess.compose` over `HostAccessListener` on the loopback port, so the system
-/// suites reach the composition that ships through the test relay. `on` needs the port; `any` binds a free loopback
-/// port the system picks and `accessListening` names it, so a test never races another process for a reserved port
-/// (ES 1.13.1). The port or `--rate-limits` without `on` is refused, and `lifted` is AA-B8's counted runs' only.
-/// `--agent-access fixtures` comes with W12.7f's fixtures.
+/// `--agent-access off|on|fixtures`, `--access-port <port>|any` and `--rate-limits lifted` (agent access 17.3, W12.7e's
+/// and W12.7f's parts): an agent-access host serves `AgentAccess.compose` over `HostAccessListener` on the loopback port,
+/// so the system suites reach the composition that ships through the test relay; `fixtures` serves production's
+/// catalog followed by `FabricAgentAccessFixtures`' (agent access 7). `on` and `fixtures` need the port; `any` binds a
+/// free loopback port the system picks and `accessListening` names it, so a test never races another process for a
+/// reserved port (ES 1.13.1). The port or `--rate-limits` without a server is refused, and `lifted` is AA-B8's counted
+/// runs' only.
 enum HostAgentAccess: Sendable, Equatable {
     /// No agent-access server (the default).
     case off
-    /// The production composition on `port`, its rate buckets as `rates` says.
-    case on(port: HostAccessPort, rates: RateLimitMode)
+    /// The production composition over `catalog` on `port`, its rate buckets as `rates` says.
+    case on(port: HostAccessPort, rates: RateLimitMode, catalog: HostAccessCatalog)
 
     /// The choice of the three options' values.
     init(access: String?, port: String?, rates: String?) throws(HostOptionError) {
+        let catalog: HostAccessCatalog
         switch access ?? "off" {
         case "off":
             if port != nil {
@@ -367,25 +370,44 @@ enum HostAgentAccess: Sendable, Equatable {
                 throw .malformed("--rate-limits", rates)
             }
             self = .off
-        case "on":
-            guard let port else {
-                throw .missing("--access-port")
-            }
-            let chosen: HostAccessPort
-            if port == "any" {
-                chosen = .anyFree
-            } else if let number = UInt16(port), number > 0 {
-                chosen = .fixed(number)
-            } else {
-                throw .malformed("--access-port", port)
-            }
-            switch rates {
-            case .none: self = .on(port: chosen, rates: .standard)
-            case "lifted": self = .on(port: chosen, rates: .lifted)
-            case .some(let other): throw .malformed("--rate-limits", other)
-            }
+            return
+        case "on": catalog = .production
+        case "fixtures": catalog = .withFixtures
         case let other:
             throw .malformed("--agent-access", other)
+        }
+        guard let port else {
+            throw .missing("--access-port")
+        }
+        let chosen: HostAccessPort
+        if port == "any" {
+            chosen = .anyFree
+        } else if let number = UInt16(port), number > 0 {
+            chosen = .fixed(number)
+        } else {
+            throw .malformed("--access-port", port)
+        }
+        switch rates {
+        case .none: self = .on(port: chosen, rates: .standard, catalog: catalog)
+        case "lifted": self = .on(port: chosen, rates: .lifted, catalog: catalog)
+        case .some(let other): throw .malformed("--rate-limits", other)
+        }
+    }
+}
+
+/// The catalog an agent-access host serves (agent access 7, 17.3): production's, as the agent ships it, or production's
+/// followed by the fixtures', which only a test host ever serves.
+enum HostAccessCatalog: Sendable, Equatable {
+    /// `--agent-access on`: the production catalog.
+    case production
+    /// `--agent-access fixtures`: production's entries, then `FixtureCatalog.entries`.
+    case withFixtures
+
+    /// The entries the server composes.
+    var entries: [AccessCatalogEntry] {
+        switch self {
+        case .production: AccessCatalog.productionEntries
+        case .withFixtures: AccessCatalog.productionEntries + FixtureCatalog.entries
         }
     }
 }

@@ -18,8 +18,11 @@ import Foundation
 struct ApprovedAccessClient: Sendable {
     /// The client identity the relay reports.
     static let identity = "claude-test"
-    /// The agent host's options.
-    private static let arguments = ["--agent-access", "on", "--access-port", "any", "--presenter-authorization", "authorized"]
+
+    /// The agent host's options for `catalog`.
+    private static func arguments(_ catalog: ServedCatalog) -> [String] {
+        ["--agent-access", catalog.option, "--access-port", "any", "--presenter-authorization", "authorized"]
+    }
 
     /// The agent host that serves the approved client.
     let agent: ProcessRigHost
@@ -28,13 +31,13 @@ struct ApprovedAccessClient: Sendable {
     /// The SDK-driven client.
     let client: MCPClientPeer
 
-    /// Turns agent access on as Settings writes it, launches the agent host, signs alice in through it, has the
-    /// client's first call record its request, approves it at `scope` (`read` or `readAndSend`) from an app host,
-    /// relaunches the agent host and connects the client again: three hosts, the rig's most.
-    static func start(on rig: ProcessRig, scope: String) async throws -> ApprovedAccessClient {
+    /// Turns agent access on as Settings writes it, launches the agent host serving `catalog`, signs alice in through
+    /// it, has the client's first call record its request, approves it at `scope` (`read` or `readAndSend`) from an app
+    /// host, relaunches the agent host and connects the client again: three hosts, the rig's most.
+    static func start(on rig: ProcessRig, scope: String, catalog: ServedCatalog = .production) async throws -> ApprovedAccessClient {
         let preferences = try await DevicePreferences.open(FabricPaths(root: rig.root), profile: .host, signals: SilentSignals())
         try await preferences.setAgentAccess(.on)
-        let first = try await rig.launch(.agent, arguments: arguments)
+        let first = try await rig.launch(.agent, arguments: arguments(catalog))
         let firstPort = try await AccessServerStart.of(first).port
         let account = try await rig.signIn("alice", through: first)
         let requester = try await MCPClientPeer.start()
@@ -49,11 +52,18 @@ struct ApprovedAccessClient: Sendable {
         let app = try await rig.launch(.app)
         _ = try await app.command("approveAgentClient", ["client": .string(identity), "scope": .string(scope)])
         try await app.quit()
-        let agent = try await rig.launch(.agent, arguments: arguments)
+        let agent = try await rig.launch(.agent, arguments: arguments(catalog))
         let port = try await AccessServerStart.of(agent).port
         let client = try await MCPClientPeer.start()
         try await client.connect(.relay(host: try HostBinary.built.url(), port: port, identity: identity), era: .modern)
         return ApprovedAccessClient(agent: agent, account: account, client: client)
+    }
+
+    /// Writes this Mac's background-delivery preference into the rig's `registry.sqlite` as the app's Settings pane
+    /// does (the rig's three hosts are all in use by then, so no app host can be launched to write it).
+    static func writeBackgroundDelivery(_ preference: BackgroundDeliveryPreference, on rig: ProcessRig) async throws {
+        let preferences = try await DevicePreferences.open(FabricPaths(root: rig.root), profile: .host, signals: SilentSignals())
+        try await preferences.setBackgroundDelivery(preference)
     }
 
     /// Disconnects and stops the client.
@@ -82,6 +92,23 @@ struct ToolCallAnswer: Sendable, Equatable {
         isError = (try? result.decode(Bool.self, at: "is_error")) == true
         let text = (try? result.member("content").elements().first?.decode(String.self, at: "text")) ?? ""
         leadingCode = String(text.prefix { $0.isLetter || $0 == "_" })
+    }
+}
+
+/// The catalog the agent host serves (agent access 7, 17.3): production's (`--agent-access on`) or production's followed
+/// by the fixtures' (`--agent-access fixtures`).
+enum ServedCatalog: Sendable {
+    /// The catalog that ships.
+    case production
+    /// Production's tools, then `FabricAgentAccessFixtures`'.
+    case withFixtures
+
+    /// The `--agent-access` value.
+    var option: String {
+        switch self {
+        case .production: "on"
+        case .withFixtures: "fixtures"
+        }
     }
 }
 

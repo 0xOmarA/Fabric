@@ -20,8 +20,9 @@ struct ToolCaseIndexTests {
 
     /// A new tool's scenario file in `Tools/` and a fixture's in `Framework/` appear in the regenerated index with no
     /// other edit, sorted by type name among the framework tools' own files, and so does the leak probe a scenario file
-    /// declares; a suite that registers no `ToolCase`, a provider in a file not named `*ToolTests.swift` and a mention
-    /// in a comment do not.
+    /// declares (first and last in the sorted list, whatever scenario files the repository has between them); a suite
+    /// that registers no `ToolCase`, a provider in a file not named `*ToolTests.swift` and a mention in a comment do
+    /// not.
     @Test func toolCaseIndexFollowsTheScenarioFiles() async throws {
         // Arrange
         let source = try Self.sourceCopy()
@@ -42,10 +43,9 @@ struct ToolCaseIndexTests {
 
         // Assert
         #expect(generated.status == 0)
-        #expect(
-            index.contains(
-                "    static let providers: [any ToolCaseProvider.Type] = [\n        AlphaProbeToolTests.self,\n"
-                    + "        CancelOperationToolTests.self,\n        GetOperationToolTests.self,\n        ZetaFixtureToolTests.self,\n    ]\n"))
+        #expect(index.contains("    static let providers: [any ToolCaseProvider.Type] = [\n        AlphaProbeToolTests.self,\n        CancelOperationToolTests.self,\n"))
+        #expect(index.contains("        GetOperationToolTests.self,\n"))
+        #expect(index.contains("        ZetaFixtureToolTests.self,\n    ]\n"))
         #expect(index.contains("    static let leakProbes: [any LeakProbeProvider.Type] = [\n        AlphaTallyProbe.self,\n    ]\n"))
         #expect(!index.contains("Quiet"))
         #expect(!index.contains("Stray"))
