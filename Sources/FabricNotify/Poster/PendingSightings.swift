@@ -52,12 +52,15 @@ struct PendingSightings: Sendable {
         }
     }
 
-    /// Whether the row of `key` is stale at `now`.
+    /// Whether the row of `key` is stale at `now`: it is from the instant it has waited `staleAfter`, the instant
+    /// `nextStaleness(of:)` names, so the pass timed for that instant finds it stale. A pass that found it still fresh
+    /// there would time the next pass for the same instant again, and a clock that does not move by itself would never
+    /// leave it.
     func state(of key: PresentedKey, at now: Duration) -> PendingSighting {
         guard case .seen(let seen) = rows[key]?.first else {
             return .stale
         }
-        return now - seen > Self.staleAfter ? .stale : .fresh
+        return now - seen >= Self.staleAfter ? .stale : .fresh
     }
 
     /// The awake instant at which the earliest of the rows of `keys` that is still fresh becomes stale.

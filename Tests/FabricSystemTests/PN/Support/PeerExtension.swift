@@ -27,9 +27,4 @@ enum CallEvents {
     static func answer(callID: String, partyID: String) -> JSONValue {
         ["call_id": .string(callID), "version": "1", "party_id": .string(partyID), "answer": ["type": "answer", "sdp": "v=0\r\n"]]
     }
-
-    /// An `m.call.reject` of the call from another party.
-    static func reject(callID: String, partyID: String) -> JSONValue {
-        ["call_id": .string(callID), "version": "1", "party_id": .string(partyID)]
-    }
 }
