@@ -18917,9 +18917,13 @@ of main-thread time, about 4.5 minutes of wall time in 8 shards on a quiet Mac a
 minutes. The template proposal stands as the next saving rather than a need: `DesignCorpusTemplate` (5.2: one corpus
 build per process, then a clone, a launch and a settle per scene, about 1 s) would bring scene setup to about 4 minutes;
 it needs `MemoryHomeserver` and `ServerModel` worlds that fork, which the FabricTestServer fork and routes line owns
-(`CorpusOwner.testServerForkAndRoutes`). Rows 20, 21 and 23 and row 17's paced upload are not built yet and are not in
-these figures; row 20's 3,000 rooms are the template's slow item. The matrix is not narrowed. The earlier figures (about
-4,400 renders) counted about 900 set A states, which revision 3's tables no longer hold.
+(`CorpusOwner.testServerForkAndRoutes`). Measured again on the tree of the fourth fix round (2026-11-07, filtered runs
+under the machine queue): rows 16, 20, 21 and 23 and row 17's paced upload are built, `designCorpusSeedsEveryListedState`
+has 21 cases in about 46 s; row 20's large account (3,000 rooms and 200 spaces made through the world's room creation
+before sign-in, one first sync) is a scene of its own and the design suite's slow item at about 15 s, over the 10 s
+target and under the 60 s ceiling, until `DesignCorpusTemplate` builds it once per process; each of row 21's four
+sign-in scenes takes well under a second; `CorpusStateRenders`' seven cases take about 38 s. The matrix is not narrowed.
+The earlier figures (about 4,400 renders) counted about 900 set A states, which revision 3's tables no longer hold.
 
 AppKit renders on the main thread of the test process, so tests in one process do not render in parallel; shards
 are processes. Each design test renders a slice of one surface's states, as many as keep it under the 10 s target in
@@ -18950,8 +18954,8 @@ Deterministic means the corpus lives in process (`docs/TESTING.md` 2, "Servers")
   refusal; the registration flows are the model's and `FakeServerModelInteropTests` checks them. Row 21's OAuth and
   SSO answers, scripted in `Routes/Design`, are compared with the tenant's where it can give one; where tuwunel serves
   no such flow, each is checked against the spec's schema in `.tools/matrix-spec` (CR-W14-61).
-- People are `InProcessPeer`s: their own devices, Olm and Megolm sessions, room keys sent over to-device, SAS
-  verification and identity resets, all through FabricCrypto.
+- People are `InProcessPeer`s: their own devices, Olm and Megolm sessions, room keys sent over to-device, cross-signing
+  identities and their resets, and (once F-PEER adds it) SAS verification, all through FabricCrypto.
 - Time is chosen, not taken from a wall clock. Every event carries an `origin_server_ts` from the world's clock,
   which the corpus advances between events. History runs from Monday 2026-10-26 09:00 to Wednesday 2026-10-28
   09:53 UTC; "now" in a render is 2026-10-28 10:00 UTC, in the `en_US` locale and the UTC time zone unless set G
@@ -18998,7 +19002,16 @@ shapes, no faces), half get monograms.
 
 `designCorpusSeedsEveryListedState` fails if any row is missing from Fabric's store after sync, so a render can never
 pass on absent data. Rows 17 to 19 and 21 are states a render makes rather than data the store holds; for them the
-check installs each answer or fault on the world, sees the window select its state, and withdraws it.
+check installs each answer or fault on the world, sees the window select its state, and withdraws it. Coverage is
+checked part by part (CR-W14-62): each item of a row's Content column is a `RowPart`, made by the shared corpus, by a
+scene of its own (row 19's unverified Mac, which needs Noor's identity published before sign-in; row 20; row 21's
+sign-ins; row 24), or owed with its owner; every step records the parts it made, and each group of the test must record
+exactly the shared parts it seeded. Owed today: SAS verification (rows 2 and 16) and a Megolm key shared one clock step
+late (row 15), which `InProcessPeer` cannot do yet; Bob typing, Undo Send with Maya's removal, the upgrade route, room
+version 7 with the knock, and the template, which need `ServerModel` routes and forking; the user tag through Fabric's
+own action (W14.3's `setTag`); the offline line and the health states read from the freshness board, which the runtime
+never feeds; the grey triangle of a joined room whose server fails (W14.4); and row 17's upload bar and pill: the
+process's transfer board counts the held upload's 40 percent, but no window model subscribes to it yet.
 
 How the corpus is built (adapted from W14.2, CR-W14-14):
 
