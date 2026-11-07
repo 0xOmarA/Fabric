@@ -61,6 +61,11 @@ import Foundation
 /// can give its place back: right after recording its call, the stand-in sends `SIGKILL` to every process between
 /// itself and the runner (the topmost of its ancestors whose command line holds that path), its watchdog and the
 /// bundle's shells, and exits; it exits 125 when it finds no such runner.
+/// A bundle whose `FAKE_HELPER_HANGS_<bundle>` names a FIFO is a test process that does not exit by itself, as
+/// `FAKE_SWIFT_HANGS` makes `swift test`: once it wrote its stream it records its pid in `hangLog`, appends the journal
+/// lines of `FAKE_HELPER_WAITS_<bundle>` to its `FABRIC_PENDING_WAITS`, opens the FIFO for reading, fires its parent
+/// watchdog with `SIGUSR1` and reads the FIFO. The test holds the FIFO's only write end and never writes it, so the
+/// read blocks until the watchdog stops the stand-in, or, when nothing stops it, until the test closes that end.
 ///
 /// With `FAKE_SWIFT_HANGS` set, `swift test` is a test process that never exits (run-17 package E-WATCHDOG): it records
 /// its pid in `hangLog`, copies the per-bundle streams of the folder `FAKE_SWIFT_HANG_STREAMS` into a
@@ -108,7 +113,8 @@ struct RunnerStandIns {
     let bundleLog: URL
     /// One line per replacement driver the stand-in `swift test` started, holding its pid.
     let driverLog: URL
-    /// One line per hanging stand-in `swift test` (`FAKE_SWIFT_HANGS`), holding its pid.
+    /// One line per hanging stand-in `swift test` (`FAKE_SWIFT_HANGS`) or testing helper (`FAKE_HELPER_HANGS_<bundle>`),
+    /// holding its pid.
     let hangLog: URL
     /// One line per call of the stand-in `lsregister`, holding its arguments.
     let lsregisterLog: URL
@@ -357,6 +363,15 @@ struct RunnerStandIns {
             elif [[ -n "$stream" ]]; then
                 printf '%s\\n' '{"kind":"event","payload":{"instant":{"absolute":1},"kind":"runStarted","messages":[]},"version":"6.4.0"}' \\
                     '{"kind":"event","payload":{"instant":{"absolute":2},"kind":"runEnded","messages":[]},"version":"6.4.0"}' > "$stream"
+            fi
+            hangs="FAKE_HELPER_HANGS_$bundle"; waits="FAKE_HELPER_WAITS_$bundle"
+            if [[ -n "${!hangs-}" ]]; then
+                echo "$$" >> "$HANG_LOG"
+                [[ -n "${!waits-}" ]] && cat "${!waits}" >> "$FABRIC_PENDING_WAITS"
+                exec 3< "${!hangs}"
+                kill -USR1 "$PPID"
+                read -r _ <&3
+                exit 0
             fi
             exit "${!status:-0}"
 

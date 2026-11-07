@@ -284,6 +284,58 @@ struct RunnerUnitBundleTests {
         #expect(try repository.lines(of: repository.helperLog).count == UnitBundles.unit.count)
     }
 
+    /// Each bundle's test process runs under a no-progress watchdog of its own, as one `swift test` call does (the
+    /// runner's hang guard): at the default width the Alpha bundle's stand-in stops ending tests, fires its watchdog and
+    /// blocks, and the watchdog stops it with SIGTERM and writes `hang-unit-RecorderAlphaTests.json`. Every unfinished
+    /// Alpha test is a hang work item of `unit-RecorderAlphaTests` with exactly the waits its journal still held, the
+    /// other bundles run to their end and keep their outcomes, every bundle gives its place back, and the run fails
+    /// naming only Alpha. A bundle run without the watchdog sends the alarm to a shell instead: nothing stops the stand-in
+    /// and no hang is reported.
+    @Test func aHangingBundleIsStoppedByItsOwnWatchdogWithItsPendingWaitsWhileTheOtherBundlesFinish() async throws {
+        // Arrange
+        let repository = try await RunnerStandIns.make()
+        defer { try? FileManager.default.removeItem(at: repository.scratch) }
+        let bin = try UnitBundles.make(in: repository, named: UnitBundles.unit)
+        let hanging = try await HangingBundle(in: repository, bin: bin)
+        defer { hanging.release() }
+
+        // Act
+        let result = try await Tooling.run(repository.runner, arguments: ["unit"], environment: hanging.environment)
+        let run = try UnitBundles.runFolder(of: repository)
+        let report = try JSONDecoder().decode(
+            BundleRunReport.self, from: Data(contentsOf: URL(filePath: "\(run)/test-report.json")))
+        let unfinished = try JSONDecoder().decode(
+            [BundleWorkItem].self, from: Data(contentsOf: repository.repositoryRoot.appending(path: "build/test-work-items.json"))
+        ).filter { $0.kind == "unfinished" }
+        let launched = try repository.lines(of: repository.helperLog).compactMap { $0.components(separatedBy: "\t").first }
+        let replay = PlaceReplay(standardError: result.standardError, label: "unit", width: 4)
+        let standIn = try #require(try repository.lines(of: repository.hangLog).first)
+        let alive = try await Tooling.run(URL(filePath: "/bin/ps"), arguments: ["-p", standIn])
+
+        // Assert
+        #expect(result.status == 1)
+        #expect(result.standardError.contains("test.sh: unit: 5 bundles, at most 4 at a time"))
+        #expect(result.standardOutput.contains(
+            "test.sh: HANG no test ended for 86400 s: stopped swift test (1 processes) with SIGTERM "
+                + "(report: \(run)/hang-unit-RecorderAlphaTests.json)"), "\(result.standardOutput)")
+        #expect(FileManager.default.fileExists(atPath: "\(run)/hang-unit-RecorderAlphaTests.json"))
+        #expect(report.streams.filter { $0.hang != nil }.map(\.label) == ["unit-RecorderAlphaTests"])
+        #expect(report.streams.first { $0.label == "unit-RecorderAlphaTests" }?.hang?.stoppedWith == "SIGTERM")
+        #expect(Dictionary(
+            unfinished.map { ($0.testID, $0.pendingWaits ?? ["not stopped by the watchdog"]) }, uniquingKeysWith: { first, _ in first })
+            == HangingBundle.pendingWaits)
+        #expect(unfinished.count == HangingBundle.pendingWaits.count)
+        #expect(unfinished.allSatisfy { $0.suite == "unit-RecorderAlphaTests" && $0.stoppedBy == "watchdog" })
+        #expect(report.tests.first { $0.id == RunnerHangGuardTests.beta }?.outcome == "passed")
+        #expect(result.standardError.contains("test.sh: unit: failed bundles: RecorderAlphaTests\n"), "\(result.standardError)")
+        #expect(launched.sorted() == UnitBundles.unit.sorted())
+        for bundle in UnitBundles.unit {
+            #expect(replay.places(takenBy: bundle).count == 1, "\(bundle): \(result.standardError)")
+            #expect(replay.places(givenBackBy: bundle) == replay.places(takenBy: bundle), "\(bundle): \(result.standardError)")
+        }
+        #expect(alive.status == 1)
+    }
+
     /// A bundle none of whose tests the selection matches exits with Swift Testing's EXIT_NO_TESTS_FOUND (69), which
     /// `swift test` never passes on: with no test started in its stream it passed, and a run in which no bundle
     /// started a test says so. A bundle that started tests and exits 69 failed.
@@ -435,6 +487,114 @@ struct SuiteTotals: Decodable {
     let streams: [Call]
     /// The totals the report states against scripts/test-budgets.txt.
     let totals: [Total]
+}
+
+/// The stand-in environment of a unit run at the runner's default width in which the Alpha bundle's test process does
+/// not exit by itself (`FAKE_HELPER_HANGS_RecorderAlphaTests`): its stream is the recorded Alpha bundle cut right after
+/// `crashes()` started, its journal holds a wait of `crashes()` still pending and a wait of `fails()` that ended, and
+/// the Beta bundle passes its recorded tests. The test process holds the only write end of the FIFO the stand-in reads,
+/// so a stand-in that nothing stopped ends at `release()` instead of outliving the test. The watchdog's interval and
+/// grace are a day: its own clock decides nothing, the stand-in's alarm fires it and SIGTERM alone stops the stand-in.
+struct HangingBundle {
+    /// What the report must list for each unfinished Alpha test: the waits still pending for it.
+    static let pendingWaits: [String: [String]] = [
+        "RecorderAlphaTests.OutcomeTests/crashes()": ["nio-alice to answer sync_once (command 4)"],
+        "RecorderAlphaTests.OutcomeTests/cases(value:)": [], "RecorderAlphaTests.OutcomeTests/fails()": [],
+        "RecorderAlphaTests.SharedNameTests/same()": [],
+        "RecorderAlphaTests.OutcomeTests/knownIssue()": [], "RecorderAlphaTests.OutcomeTests/skipped()": [],
+    ]
+
+    /// The runner's environment.
+    let environment: [String: String]
+    /// The test's read and write opening of the FIFO the stand-in blocks reading.
+    private let holder: FileHandle
+
+    /// Writes the streams, the journal and the FIFO into the repository's scratch folder, with the build folder `bin`.
+    init(in repository: RunnerStandIns, bin: String) async throws {
+        let recorded = try EventStream.recorded("recorded-parallel")
+        let alpha = repository.scratch.appending(path: "hanging-alpha.jsonl")
+        let beta = repository.scratch.appending(path: "passing-beta.jsonl")
+        try recorded.onlyBundle(of: "RecorderAlphaTests")
+            .cutAfter(kind: "testStarted", of: "RecorderAlphaTests.OutcomeTests/crashes()").write(to: alpha)
+        try recorded.onlyBundle(of: "RecorderBetaTests").write(to: beta)
+        let journal = repository.scratch.appending(path: "hanging-alpha-waits.jsonl")
+        try [
+            #"{"wait":1,"process":51,"test":"RecorderAlphaTests.OutcomeTests/fails()/AlphaTests.swift:29:6","awaits":"scripted-peer to answer emit (command 1)"}"#,
+            #"{"wait":2,"process":51,"test":"RecorderAlphaTests.OutcomeTests/crashes()/AlphaTests.swift:45:6","awaits":"nio-alice to answer sync_once (command 4)"}"#,
+            #"{"done":1,"process":51}"#,
+        ].map { $0 + "\n" }.joined().write(to: journal, atomically: true, encoding: .utf8)
+        let fifo = repository.scratch.appending(path: "hanging-alpha.fifo").path(percentEncoded: false)
+        let made = try await Tooling.run(URL(filePath: "/usr/bin/mkfifo"), arguments: [fifo])
+        guard made.status == 0 else {
+            throw ToolingError.scratchSetupFailed("mkfifo: \(made.standardError)")
+        }
+        // Read and write, so the opening returns at once (a FIFO opened only for writing waits for a reader), and
+        // closed on exec, so no child the test process starts keeps a write end of its own.
+        guard let holder = FileHandle(forUpdatingAtPath: fifo), fcntl(holder.fileDescriptor, F_SETFD, FD_CLOEXEC) == 0 else {
+            throw ToolingError.scratchSetupFailed("cannot hold \(fifo) open for reading and writing")
+        }
+        self.holder = holder
+        try repository.classify("RecorderAlphaTests", as: "unit")
+        try repository.classify("RecorderBetaTests", as: "unit")
+        // An empty width is the runner's default, whatever the test process inherited.
+        environment = repository.environment.merging([
+            "FAKE_SWIFT_BIN_PATH": bin, "FABRIC_UNIT_BUNDLE_WIDTH": "",
+            "FAKE_HELPER_HANGS_RecorderAlphaTests": fifo,
+            "FAKE_HELPER_WAITS_RecorderAlphaTests": journal.path(percentEncoded: false),
+            "FAKE_HELPER_EVENTS_RecorderAlphaTests": alpha.path(percentEncoded: false),
+            "FAKE_HELPER_EVENTS_RecorderBetaTests": beta.path(percentEncoded: false),
+            "FABRIC_WATCHDOG_SECONDS": "86400", "FABRIC_WATCHDOG_GRACE_SECONDS": "86400",
+        ]) { _, new in new }
+    }
+
+    /// Closes the FIFO's only write end, so a stand-in still reading it reads its end and exits.
+    func release() {
+        try? holder.close()
+    }
+}
+
+/// The part of a unit run's JSON report (<run>/test-report.json) that says which calls the watchdog stopped.
+struct BundleRunReport: Decodable {
+    /// One call of the run.
+    struct Call: Decodable {
+        /// `unit-<Bundle>` for a bundle's call.
+        let label: String
+        /// The watchdog's stop, when it stopped the call.
+        let hang: Stop?
+    }
+
+    /// The watchdog's stop of a call.
+    struct Stop: Decodable {
+        /// SIGTERM or SIGKILL: the last signal it needed.
+        let stoppedWith: String
+    }
+
+    /// One judged test.
+    struct Test: Decodable {
+        /// Its ID without location.
+        let id: String
+        /// passed, failed, skipped or unfinished.
+        let outcome: String
+    }
+
+    /// Every call.
+    let streams: [Call]
+    /// Every judged test.
+    let tests: [Test]
+}
+
+/// A work item of build/test-work-items.json, with the call it came from.
+struct BundleWorkItem: Decodable {
+    /// unfinished, slow or flaky.
+    let kind: String
+    /// The test.
+    let testID: String
+    /// The call's label, `unit-<Bundle>` for a bundle's.
+    let suite: String?
+    /// `watchdog` for a test of a call the watchdog stopped.
+    let stoppedBy: String?
+    /// The waits still pending for it then.
+    let pendingWaits: [String]?
 }
 
 /// One line in which the runner says a unit bundle took a numbered place or gave it back.
