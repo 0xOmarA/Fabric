@@ -263,6 +263,37 @@ struct ComposerControllerTests {
         #expect(whileComposing == "に")
         #expect(fixture.controller.textView.string == "first\n日")
     }
+
+    /// A wait for the sends to settle ends when its task is cancelled while a send is still being recorded, so a caller
+    /// that stops waiting (a scene that came to rest first, a quit given up) is never held by a send whose outcome
+    /// never comes; the send itself goes on and settles later (CR-W13-152).
+    @Test func cancelledWaitForTheSendsEndsWhileASendIsStillBeingRecorded() async {
+        // Arrange
+        let gate = ComposerGate()
+        let fixture = ComposerControllerFixture(sendGate: gate, openSends: false)
+        let controller = fixture.controller
+        let waiters = Activity.tracked()
+        fixture.type("held")
+        fixture.pressReturn()
+        await gate.untilWaiting(1)
+        let waiting: @MainActor () async -> Void = { await controller.sendsSettled() }
+        let waiter = waiters.root("test.sendsSettled", operation: waiting)
+        await waiters.quiescent()
+        let parked = waiters.snapshot?.parked
+
+        // Act
+        waiter.cancel()
+        await waiters.quiescent()
+        let afterCancel = waiters.snapshot?.live
+        gate.open()
+        await waiter.value
+        await controller.sendsSettled()
+
+        // Assert
+        #expect(parked == ["test.sendsSettled"])
+        #expect(afterCancel == 0)
+        #expect(fixture.sender.sent.map { $0.content["body"] } == ["held"])
+    }
 }
 
 /// Composing signals (ES 1.8.6 rule 11).

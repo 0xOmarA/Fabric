@@ -55,7 +55,8 @@ struct ThreadComposerCompositionTests {
         // Arrange
         let open = try await Self.launch()
         let room = open.rooms[0]
-        open.session.show(room, anchor: .liveEnd, thread: .thread(root: Self.root))
+        let session = open.session
+        await open.scene.settled { session.show(room, anchor: .liveEnd, thread: .thread(root: Self.root)) }
 
         // Act
         await open.sendInComposer("see you there")
@@ -78,7 +79,8 @@ struct ThreadComposerCompositionTests {
         let url = try await Self.threadActivation(of: Self.reply, root: Self.root, in: room, open: open)
 
         // Act
-        await open.composition.queue.open(urls: [url.text])
+        let queue = open.composition.queue
+        await open.scene.settled { await queue.open(urls: [url.text]) }
         await open.scene.settle { open.session.shownThread == .thread(root: Self.root) }
         await open.sendInComposer("on my way")
         let sent = await Self.outgoing(in: open, room: room) { $0.content["body"] == "on my way" }
@@ -107,10 +109,13 @@ struct ThreadComposerCompositionTests {
         return ActivationURL(.notification(NotificationDestination(account: open.account.key, target: target)))
     }
 
-    /// The first outgoing item of `room` that `accept` takes, read now and at every commit of the window's feed.
-    static func outgoing(in open: OpenWindow, room: RoomId, where accept: @escaping @Sendable (OutgoingItem) -> Bool) async -> OutgoingItem? {
+    /// The first outgoing item of `room` that `accept` takes, read now, at every commit of the window's feed and at rest
+    /// (`AppScene.committed(feed:_:)`); `nil` once the scene came to rest without one, where the wait recorded its issue.
+    static func outgoing(
+        in open: OpenWindow, room: RoomId, sourceLocation: SourceLocation = #_sourceLocation, where accept: @escaping @Sendable (OutgoingItem) -> Bool
+    ) async -> OutgoingItem? {
         let echoes = open.session.surface.echoes
-        return await CommitWait.until(feed: open.session.surface.feed) { () async -> OutgoingItem? in
+        return await open.scene.committed(feed: open.session.surface.feed, sourceLocation: sourceLocation) { () async -> OutgoingItem? in
             guard let items = try? await echoes.echoes(in: room) else {
                 return nil
             }

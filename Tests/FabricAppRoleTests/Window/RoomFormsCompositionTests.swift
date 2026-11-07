@@ -25,7 +25,7 @@ import Testing
 /// form's model counts its tasks in the activity of the task that built it, so a form opened from the test's own task
 /// would run its work untracked and the scene could rest before that work ran.
 @MainActor
-@Suite(.serialized, .scratchDirectory, .timeLimit(.minutes(2)))
+@Suite(.serialized, .scratchDirectory)
 struct RoomFormsCompositionTests {
     /// Room Info's Invite People opens the invite form; inviting someone queues their invitation on the room's lane and
     /// reads "invited" once the server took it, and someone already joined is answered as a member at once. The kind
@@ -110,8 +110,8 @@ struct RoomFormsCompositionTests {
 
     /// Every report target sends its own request with the body `report_content.yaml` asks for, through the window's
     /// reporter (`sync.roomAdmin` intents): a room's and a user's always carry `reason`, blank or not, and an event's
-    /// carries it only when the user gave one. The reports' follow has no other end yet (docs/TESTING.md 2, known waits
-    /// without an end).
+    /// carries it only when the user gave one. Each report runs as a scene operation (`settled(_:)`), so a report whose
+    /// follow never sees its intent end (a succeeded row deleted instead of kept) fails the test once the scene rests.
     @Test func reportEachTargetSendsItsBody() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1, messages: 1)
@@ -130,7 +130,7 @@ struct RoomFormsCompositionTests {
         var outcomes: [ReportOutcome] = []
         for target in reports {
             for reason in ["", "Spam"] {
-                outcomes.append(await reporter.report(target, reason: reason))
+                outcomes.append(await open.scene.settled { await reporter.report(target, reason: reason) })
             }
         }
         let rooms = transport.requests(.post, roomPath).map(\.json)
@@ -143,6 +143,44 @@ struct RoomFormsCompositionTests {
         #expect(rooms == [["reason": ""], ["reason": "Spam"]])
         #expect(events == [[:], ["reason": "Spam"]])
         #expect(users == [["reason": ""], ["reason": "Spam"]])
+    }
+
+    /// Room Info of a space offers Explore Space, whose explorer, once the app owns the account, lists the space's
+    /// children from exactly one `/hierarchy` request and marks the ones the account joined.
+    @Test func spaceExplorerOfAnOwnedAccountListsTheChildrenFromOneHierarchyRequest() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1, space: "Work", spaceChildren: [0])
+        await open.waitUntilOwned()
+        let space = try RoomId("!space:fabric.test")
+        let path = "/_matrix/client/v1/rooms/!space:fabric.test/hierarchy"
+        open.scene.transport.answer(
+            .get, path, status: 200,
+            body: #"{"rooms":[{"room_id":"!space:fabric.test","num_joined_members":2,"world_readable":false,"guest_can_join":false,"children_state":[],"room_type":"m.space"},{"room_id":"!room0:fabric.test","name":"Room 0","num_joined_members":2,"world_readable":false,"guest_can_join":false,"children_state":[]},{"room_id":"!other:fabric.test","name":"Other","num_joined_members":5,"world_readable":true,"guest_can_join":false,"children_state":[]}]}"#)
+        open.session.show(space, anchor: .liveEnd, thread: .main)
+        open.window.perform(.roomInfo)
+        await open.scene.settle { open.window.inspector.shown is RoomInfoController }
+        let info = try #require(open.window.inspector.shown as? RoomInfoController)
+
+        // Act
+        let form = await Self.form(in: open, pressing: { _ in info.explore(nil) })
+        guard case .spaceExplorer(let model) = form else {
+            Issue.record("the space explorer is not shown")
+            await open.close()
+            return
+        }
+        await open.scene.settle { model.state.activity == .idle && (!model.state.children.isEmpty || model.state.notice != nil) }
+        let rest = await open.scene.rest()
+        let state = model.state
+        let requests = open.scene.transport.count(.get, path)
+        await open.close()
+
+        // Assert
+        #expect(info.buttons.contains(.explore))
+        #expect(rest == .resting)
+        #expect(state.notice == nil)
+        #expect(state.children.map(\.id) == [open.rooms[0], try RoomId("!other:fabric.test")])
+        #expect(state.children.map(\.joined) == [true, false])
+        #expect(requests == 1)
     }
 
     /// Room Info's Report Room whose first answer is lost: the report intent sends it again, and the form reads sent once

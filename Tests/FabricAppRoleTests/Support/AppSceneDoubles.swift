@@ -850,15 +850,6 @@ final class HandFrames: FrameSourceMaking {
         sources.append(source)
         return source
     }
-
-    /// Runs a refresh of the newest window's source each time the scheduler asks for one until `done` holds after one;
-    /// it waits on the scheduler's resume signal between frames, so it ends on events only.
-    func refreshAsRequested(until done: () -> Bool) async {
-        guard let source = sources.last else {
-            return
-        }
-        await source.refreshAsRequested(until: done)
-    }
 }
 
 /// A frame source the test drives by hand: the scheduler resumes it when a client asks for a frame and pauses it when
@@ -869,8 +860,6 @@ final class HandFrameSource: FrameSource {
     private var handler: (@MainActor () -> Void)?
     /// Whether the scheduler wants refreshes.
     private(set) var running = false
-    /// Tests waiting for the source to be resumed.
-    private var waiters: [CheckedContinuation<Void, Never>] = []
     /// Refreshes run.
     private(set) var refreshes = 0
     /// Woken when the scheduler asks for refreshes.
@@ -886,13 +875,10 @@ final class HandFrameSource: FrameSource {
         self.handler = handler
     }
 
-    /// The scheduler wants refreshes: wakes waiting tests.
+    /// The scheduler wants refreshes: wakes the scene's waits.
     func resume() {
         running = true
         wake.notify()
-        let waiting = waiters
-        waiters.removeAll()
-        waiting.forEach { $0.resume() }
     }
 
     /// The scheduler wants no refresh.
@@ -904,35 +890,6 @@ final class HandFrameSource: FrameSource {
     func refresh() {
         refreshes += 1
         handler?()
-    }
-
-    /// Runs one refresh each time the scheduler asks for one until `done` holds, or the test is cancelled. Between
-    /// frames it suspends on the scheduler's resume signal (a real request) and never yields in a loop, so the wait ends
-    /// on the frames the window's clients asked for, not on how often other work got to run.
-    func refreshAsRequested(until done: () -> Bool) async {
-        while !done(), !Task.isCancelled {
-            await untilRunning()
-            refresh()
-        }
-    }
-
-    /// Suspends until the scheduler wants a refresh (at once when it does) or the test is cancelled.
-    private func untilRunning() async {
-        guard !running, !Task.isCancelled else {
-            return
-        }
-        await withTaskCancellationHandler {
-            await withCheckedContinuation { waiters.append($0) }
-        } onCancel: {
-            Task { @MainActor in self.wakeAll() }
-        }
-    }
-
-    /// Wakes every waiting test.
-    private func wakeAll() {
-        let waiting = waiters
-        waiters.removeAll()
-        waiting.forEach { $0.resume() }
     }
 }
 

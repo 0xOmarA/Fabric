@@ -121,7 +121,8 @@ package final class ComposerController: NSObject {
         autocomplete.popup.panel
     }
 
-    /// Waits until every autocomplete request has been answered and applied or dropped.
+    /// Waits until every autocomplete request has been answered and applied or dropped, or until the waiting task is
+    /// cancelled.
     package func autocompleteSettled() async {
         await autocomplete.requestsSettled()
     }

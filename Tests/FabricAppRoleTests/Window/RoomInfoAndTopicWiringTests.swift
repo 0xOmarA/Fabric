@@ -67,7 +67,7 @@ struct RoomInfoAndTopicWiringTests {
     @Test func overlongSlashTopicInTheComposerSaysTheLimitAndRecordsNoTopic() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
-        open.session.open(open.rooms[0], origin: .keyboard)
+        await open.openRoom(open.rooms[0])
         let topic = String(repeating: "t", count: RoomTopicLimit.maximum + 1)
 
         // Act

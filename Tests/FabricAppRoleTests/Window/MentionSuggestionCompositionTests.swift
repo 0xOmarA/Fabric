@@ -23,19 +23,21 @@ struct MentionSuggestionCompositionTests {
     /// The general room's canonical alias.
     nonisolated static let general = try! RoomAlias("#general:fabric.test")
 
-    /// Types `text` into the shown room's composer and waits until its completion answered.
+    /// Types `text` into the shown room's composer and settles the scene until its completion answered, so a completion
+    /// that never ends fails at rest.
     static func type(_ text: String, in open: OpenWindow) async throws -> ComposerController {
         let composer = try #require(open.window.pane.composer)
         composer.textView.insertText(text, replacementRange: NSRange(location: NSNotFound, length: 0))
-        await composer.autocompleteSettled()
+        await open.scene.settled { await composer.autocompleteSettled() }
         return composer
     }
 
-    /// Accepts the selected suggestion, sends the composer and returns the send the account recorded.
+    /// Accepts the selected suggestion, sends the composer, settles the scene until the send ended (a send that never ends
+    /// fails at rest) and returns the send the account recorded.
     static func acceptAndSend(_ composer: ComposerController, in open: OpenWindow, room: RoomId) async -> OutgoingItem? {
         composer.composer(composer.textView, popupCommand: .accept)
         composer.send()
-        await composer.sendsSettled()
+        await open.scene.settled { await composer.sendsSettled() }
         return await ThreadComposerCompositionTests.outgoing(in: open, room: room) { _ in true }
     }
 
@@ -47,7 +49,7 @@ struct MentionSuggestionCompositionTests {
             try await scene.name(AppScene.alice, "Alice", in: try RoomId("!room0:fabric.test"), of: account.key)
         }
         let room = open.rooms[0]
-        open.session.open(room, origin: .keyboard)
+        await open.openRoom(room)
 
         // Act
         let composer = try await Self.type("@Ali", in: open)
@@ -71,9 +73,9 @@ struct MentionSuggestionCompositionTests {
         // Arrange
         let allowed = SceneState(type: "m.room.power_levels", content: #"{"users":{"@me:fabric.test":50,"@alice:fabric.test":100}}"#)
         let open = try await OpenWindow.launch(rooms: 2, state: [0: [allowed]])
-        open.session.open(open.rooms[1], origin: .keyboard)
+        await open.openRoom(open.rooms[1])
         let withoutPower = try await Self.type("@ro", in: open).suggestions.map(\.title)
-        open.session.open(open.rooms[0], origin: .keyboard)
+        await open.openRoom(open.rooms[0])
 
         // Act
         let composer = try await Self.type("@ro", in: open)
@@ -95,7 +97,7 @@ struct MentionSuggestionCompositionTests {
             type: "m.room.canonical_alias", content: ##"{"alias":"\##(Self.general.rawValue)","alt_aliases":["#lobby:fabric.test"]}"##)
         let open = try await OpenWindow.launch(rooms: 2, state: [1: [aliases]])
         let room = open.rooms[0]
-        open.session.open(room, origin: .keyboard)
+        await open.openRoom(room)
 
         // Act
         let composer = try await Self.type("#lob", in: open)

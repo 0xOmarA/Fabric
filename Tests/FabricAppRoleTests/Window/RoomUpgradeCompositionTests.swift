@@ -21,7 +21,8 @@ import Testing
 /// them (tuwunel's own successor, which lists the co-creators, needs the shared server farm).
 ///
 /// No wait has a clock or a time limit: each waits for the window's own answer, which ends with the commit that made
-/// it, or for a commit after which the store holds an intent that stays (`CommitWait`).
+/// it, or for a commit after which the store holds an intent that stays (`AppScene.committed(feed:_:)`, which fails
+/// once the scene comes to rest without it).
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct RoomUpgradeCompositionTests {
@@ -73,7 +74,7 @@ struct RoomUpgradeCompositionTests {
 
         // Act
         let first = await upgrades.goToSuccessor(from: Self.old, access: .member)
-        let edits = await CommitWait.until(feed: open.session.surface.feed) { () async -> [String]? in
+        let edits = await open.scene.committed(feed: open.session.surface.feed) { () async -> [String]? in
             let lanes = try? await readers.read { snapshot throws(StoreFailure) in try snapshot.query(IntentLanesOfKind.byKind, "sync.sharedDocumentEdit") }.value
             return lanes?.contains(successorTags) == true ? lanes : nil
         }
