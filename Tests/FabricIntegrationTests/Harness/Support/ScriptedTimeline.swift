@@ -221,6 +221,11 @@ final class ScriptedListener: TimelineListener {
         }
     }
 
+    /// Records the noted write.
+    func noteWrite() async throws(HarnessFailure) {
+        log.record("\(name).note")
+    }
+
     /// Records the freeze.
     func freeze() async throws(HarnessFailure) {
         log.record("\(name).freeze")
