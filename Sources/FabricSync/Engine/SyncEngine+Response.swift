@@ -130,7 +130,10 @@ extension SyncEngine {
         return .applied
     }
 
-    /// Commits the units of `cursor` in order, checking the stop between them.
+    /// Commits the units of `cursor` in order, checking the stop between them. A committed unit is a server answer, so
+    /// the engine is `healthy` from the first one (`report(health:)` says so once per run): a long catch-up after an
+    /// unreachable server shows as catching up while it is applied, and a run stopped before its response is applied
+    /// in full still clears what an earlier run reported (CR-W13-164).
     private func applyUnits(
         _ cursor: inout SegmentCursor, response: StreamResponse, digest: SyncPositionDigest, receivedAt: ContinuousClock.Instant, jitter: Jitter
     ) async -> ApplyResult {
@@ -165,6 +168,7 @@ extension SyncEngine {
                 return .failed(failures.storage(error, jitter: jitter))
             }
             parts.observer.progressed(.segmentCommitted(index: unit.index, transaction: watch.elapsed().reported))
+            report(health: .healthy)
             let point: CrashPoint =
                 switch unit.content {
                 case .statePart: SyncCrashPoints.afterStatePart(unit.index)

@@ -1468,7 +1468,11 @@ reports, its health, its committed units and the process's path (`ProcessConditi
 path or an unreachable server is `offline` whatever the engine said last; after the path returns the stream stays
 `offline` until the engine reports again or commits a unit of a server answer (the reconnect follows the network
 epoch 2 s later); unreadable responses and a resource limit are answers, shown by the health surfaces, not
-`offline`. It reports each change to the environment's `FreshnessReporting`: the app's `FreshnessBoard`
+`offline`. The lease outlives its engine runs (a watchdog restart, a loop restarted after `sessionEnded` or
+`storageUnavailable` builds a new engine), so each run reports its health from scratch: once per change, and `healthy`
+at the first unit of a server answer it commits, whatever an earlier run reported. A run after one that left the server
+unreachable therefore clears its `offline` (and the watchdog's unreadable responses) as soon as the server answers.
+`AccountFreshness` reports each change to the environment's `FreshnessReporting`: the app's `FreshnessBoard`
 (FabricPresentation, ES 1.8.3), nobody in the agent and the test host. Before the first frame the app composition
 seeds each opened account with what its store alone shows (`StoredStream`: `neverLoaded`, or `catchingUp` since the
 commit it read), never over a value the runtime already reported, so a launch never shows stored data as current.

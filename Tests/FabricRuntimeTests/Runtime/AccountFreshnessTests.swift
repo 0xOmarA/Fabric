@@ -189,6 +189,35 @@ struct AccountFreshnessTests {
         let offline = HeardFreshness(.offline, account)
         #expect(sink.reports == [live, offline, live, offline, live])
     }
+
+    /// The lease outlives its engine runs (OwnerLoops builds a new engine, observed through a new `SyncWatch`, for every
+    /// run): a run that left the server unreachable shows `offline`, and the next run, which reports its health from
+    /// scratch at its first committed unit (`SyncEngineRunHealthTests`), shows `catchingUp` and then `live` once its
+    /// answer is applied, instead of keeping the earlier run's `offline` for the rest of the lease.
+    @Test func laterRunsHealthyAnswerEndsTheOfflineAnEarlierRunsUnreachableServerLeft() throws {
+        // Arrange
+        let time = ManualTimeSource()
+        let account = try AccountKey("0123456789abcdef0123456789abcdef")
+        let since = try CommitSeq(7)
+        let sink = FreshnessRecorder()
+        let freshness = AccountFreshness(account: account, reporting: sink, path: .satisfied)
+        let watchdog = DeliveryWatchdog(account: account, board: HealthBoard(), time: time.timeSource)
+        let firstRun = SyncWatch(watchdog: watchdog, liveness: LivenessReporter(loop: LoopName("sync")), freshness: freshness)
+        let secondRun = SyncWatch(watchdog: watchdog, liveness: LivenessReporter(loop: LoopName("sync")), freshness: freshness)
+        firstRun.freshness(.catchingUp(since: since))
+        firstRun.health(.serverUnreachable)
+
+        // Act
+        secondRun.freshness(.catchingUp(since: since))
+        secondRun.progressed(.segmentCommitted(index: 0, transaction: .milliseconds(5)))
+        secondRun.health(.healthy)
+        secondRun.freshness(.live)
+
+        // Assert
+        let catchingUp = HeardFreshness(.catchingUp(since: since), account)
+        #expect(sink.reports == [catchingUp, HeardFreshness(.offline, account), catchingUp, HeardFreshness(.live, account)])
+        #expect(freshness.shown == .known(.live))
+    }
 }
 
 /// One report a `FreshnessRecorder` heard.

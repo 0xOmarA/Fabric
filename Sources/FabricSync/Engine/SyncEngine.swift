@@ -44,8 +44,10 @@ package actor SyncEngine {
     var lastReceipt: ObservedReceipt?
     /// Consecutive immediate non-advancing responses to long polls (DC 6.3 step 6).
     var nonAdvancing = 0
-    /// The health last reported.
-    var reportedHealth = SyncHealth.healthy
+    /// The health this run last reported; nothing at first, so the run's first answer reports `healthy` and an
+    /// observer that outlives runs (the lease's watchdog and `AccountFreshness`, FabricRuntime) drops what an earlier
+    /// run reported (CR-W13-164).
+    var reportedHealth = HealthReport.unreported
     /// The freshness last reported.
     var reportedFreshness = FreshnessReport.unreported
 
@@ -181,12 +183,16 @@ package actor SyncEngine {
             position: read.value.position, lifecycle: read.value.lifecycle, presence: read.value.presence, commit: read.version.commitSeq)
     }
 
-    /// Reports `health` when it changed.
+    /// Reports `health` when this run has not reported it last: once per change within a run, and the first value of
+    /// every run whatever an earlier run reported. Before CR-W13-164 a run started as if it had reported `healthy`, so
+    /// a run after one that ended with a problem (a watchdog restart, a loop restarted after `sessionEnded` or
+    /// `storageUnavailable`) never said it was healthy: after `serverUnreachable` the lease kept the stream `offline`,
+    /// and after `unreadableResponses` the watchdog kept `serverResponsesUnreadable`, while sync worked.
     func report(health: SyncHealth) {
-        guard health != reportedHealth else {
+        guard reportedHealth != .reported(health) else {
             return
         }
-        reportedHealth = health
+        reportedHealth = .reported(health)
         parts.observer.health(health)
     }
 
@@ -217,6 +223,14 @@ struct ObservedReceipt: Sendable {
     let token: SyncToken
     /// When it was received.
     let at: ContinuousClock.Instant
+}
+
+/// Whether a run reported its health yet.
+enum HealthReport: Equatable {
+    /// Nothing reported yet this run.
+    case unreported
+    /// The value last reported.
+    case reported(SyncHealth)
 }
 
 /// Whether a freshness was reported yet.
