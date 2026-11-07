@@ -46,6 +46,8 @@ extension DesignCorpus {
         manifest.expect(.state(room, type: "m.room.guest_access", stateKey: ""), for: .guest)
         manifest.expect(.event(welcome, in: room), for: .guest)
         manifest.expect(.member(try user(.sam), named: CorpusPerson.sam.displayName, in: room), for: .guest)
+        manifest.made(.guestSignIn)
+        manifest.made(.guestRoom)
         try await at(CorpusTime.now)
         let manifest = manifest
         let scene = scene

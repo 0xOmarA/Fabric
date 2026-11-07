@@ -15,7 +15,7 @@ import Testing
 /// names (the scratch folder otherwise), with every audit's findings written beside them (5.4 step 7) for the critic
 /// and the cost report. Row 1 renders Design Review beside the list's DM with Alice, whose row draws her photo (today's
 /// transcript draws no sender photos); row 14's room is only in the directory, so its render is the directory form
-/// (File › Join Room) searched for it; row 24 signs in as the guest in its scene; what `DesignCorpus.owedRows` names
+/// (File › Join Room) searched for it; row 24 signs in as the guest in its scene; what `RowPart.coverage` owes
 /// waits for its owner.
 @MainActor
 @Suite(.serialized, .scratchDirectory)

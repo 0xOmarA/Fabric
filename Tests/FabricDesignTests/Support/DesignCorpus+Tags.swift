@@ -14,7 +14,7 @@ import Foundation
 /// Row 10 (DESIGN.md 5.2): six favourites in `m.favourite` order, one of them a group conversation, pinned through the
 /// window's room actions; "Release Planning" moved to Low Priority the same way; the user tag `u.Projects` on two rooms,
 /// written by Noor's corpus device (no Fabric action for a user tag exists until W14.3's `RoomActions.setTag`,
-/// `OwedPart.userTagThroughFabric`); and a draft in Fabric Community, typed into the composer, which saves it to its
+/// `RowPart.userTagThroughFabric`); and a draft in Fabric Community, typed into the composer, which saves it to its
 /// `DraftStoring` two seconds of clock later. Each tag reaches Fabric's store as a server's would: the tags API answers
 /// the write (`DesignTags`), and the room's `m.tag` account data, which the corpus publishes once the write is answered,
 /// comes back in `/sync`.
@@ -83,12 +83,14 @@ extension DesignCorpus {
                 try await corpus.publishTags(of: room, once: TagName.favourite.wireValue)
                 corpus.manifest.expect(.tagged(room, tag: TagName.favourite.wireValue, order: "0.\(index + 1)"), for: .tags)
             }
+            corpus.manifest.made(.favourites)
         }
         let lowPriority = action(at: CorpusTime.tuesday(hour: 9, minute: 10)) { corpus in
             let room = try corpus.room(.releasePlanning)
             try await corpus.session.actions.moveToLowPriority(room)
             try await corpus.publishTags(of: room, once: TagName.lowPriority.wireValue)
             corpus.manifest.expect(.tagged(room, tag: TagName.lowPriority.wireValue, order: nil), for: .tags)
+            corpus.manifest.made(.lowPriority)
         }
         let projects = action(at: CorpusTime.tuesday(hour: 9, minute: 20)) { corpus in
             for index in Self.projectNames.indices {
@@ -96,6 +98,7 @@ extension DesignCorpus {
                 try await corpus.noorDeviceTags(room, with: Self.projectsTag, order: "0.5")
                 corpus.manifest.expect(.tagged(room, tag: Self.projectsTag, order: "0.5"), for: .tags)
             }
+            corpus.manifest.made(.userTag)
         }
         let draft = action(at: CorpusTime.wednesday(hour: 9, minute: 0)) { corpus in
             try await corpus.typeDraft(Self.communityDraft, in: try corpus.room(.community))
@@ -145,5 +148,6 @@ extension DesignCorpus {
             if case .saved = (try? await drafts.draft(for: key)) ?? .none { true } else { false }
         }
         manifest.expect(.draft(room), for: .tags)
+        manifest.made(.communityDraft)
     }
 }

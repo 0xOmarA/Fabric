@@ -4,6 +4,7 @@ import FabricCore
 import FabricE2EE
 import FabricJSON
 import FabricNotify
+import FabricPresentation
 import FabricStore
 import FabricProtocol
 import FabricSync
@@ -36,6 +37,25 @@ enum CorpusPresence {
                 if case .draft(let room) = expectation {
                     let key = DraftKey(account: surface.key, room: room, thread: .main)
                     if let drafts = scene.drafts, case .saved = try await drafts.draft(for: key) {
+                        continue
+                    }
+                    unmet[row, default: []].append(expectation)
+                    continue
+                }
+                if case .blockedSend(let room) = expectation {
+                    let blocked = try await surface.echoes.echoes(in: room).contains { if case .blocked = $0.phase { true } else { false } }
+                    if !blocked {
+                        unmet[row, default: []].append(expectation)
+                    }
+                    continue
+                }
+                if case .ownDeviceUnverified = expectation {
+                    let definition = SecurityDefinition(
+                        device: OwnDevice(user: surface.account.userId, device: surface.account.deviceId, account: surface.key))
+                    let identity = try await surface.readers.read { snapshot throws(StoreFailure) in
+                        try definition.read(SecurityParameters(), in: snapshot).identity
+                    }.value
+                    if case .thisDeviceUnverified = identity {
                         continue
                     }
                     unmet[row, default: []].append(expectation)
@@ -159,9 +179,25 @@ enum CorpusPresence {
                 return false
             }
             return summary.tags.entries.contains { $0.name.wireValue == tag && $0.order == order }
-        case .draft, .account:
+        case .identityChanged(let user):
+            return try TrustGraph.userIdentity(of: user, in: snapshot) == .changedUnacknowledged
+        case .draft, .account, .blockedSend, .ownDeviceUnverified:
             return false
         }
+    }
+
+    /// Whether the newest rows of `room`'s timeline hold a gap before `event` and no row of `missing`.
+    static func gap(before event: EventId, missing: EventId, in room: RoomId, readers: ReaderPool) async throws -> Bool {
+        let windows = TimelineWindows(reader: RepositoryReader(readers: readers, area: .timeline, migrations: .empty))
+        guard case .window(let window) = try await windows.window(room: room, .latest(try WindowRows(TimelineWindow.maximumRows))).value else {
+            return false
+        }
+        let events = window.items.map { row -> EventId? in if case .event(let stored) = row.content { stored.id } else { nil } }
+        guard let index = events.firstIndex(of: event) else {
+            return false
+        }
+        let gapBefore = window.items[..<index].contains { if case .gap = $0.content { true } else { false } }
+        return gapBefore && !events.contains(missing)
     }
 
     /// A room display name as the list shows its text.

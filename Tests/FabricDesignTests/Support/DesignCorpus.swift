@@ -23,20 +23,22 @@ import Foundation
 /// between events (`at(_:)`), from Monday 2026-10-26 09:00 UTC (the worlds' epoch) to Wednesday 09:53; `finish()` moves it
 /// to the renders' "now", Wednesday 10:00. Each row records what Fabric's store must hold afterwards in `manifest`.
 ///
-/// `builtRows` lists the rows the corpus builds beside Noor's conversations, `ownSceneRows` the rows built in a scene of
-/// their own, and `owedRows` the parts that wait on another package, each with its owner; the coverage case of
-/// `designCorpusSeedsEveryListedState` reads all three. A scene seeds only the parts its checks read (`CorpusPart`).
+/// `builtRows` lists the rows the corpus builds beside Noor's conversations and `ownSceneRows` the rows built in a scene
+/// of their own; each part of each row (`RowPart`) is made by the shared corpus, by a scene of its own, or owed with its
+/// owner (`RowPart.coverage`), and every step records the parts it made (`CorpusManifest.made(_:)`), which
+/// `designCorpusSeedsEveryListedState` checks part by part. A scene seeds only the parts its checks read (`CorpusPart`).
 /// Photos, files, stickers and previews are hosted on their sender's world (`DesignCorpus+Media.swift`).
 @MainActor
 final class DesignCorpus {
     /// The rows this corpus builds.
     static let builtRows: [CorpusRow] = [
         .cast, .aliceDirect, .bobDirect, .designReview, .polls, .glassExperiments, .community, .spaces, .invites, .tags, .accountData, .upgrade,
-        .announcements, .knock, .undecryptable, .delays, .federation, .health, .heldRooms,
+        .announcements, .knock, .undecryptable, .priyaDirect, .delays, .federation, .health, .heldRooms, .calls,
     ]
 
-    /// The rows built in a scene of their own, whose account is not Noor (row 24's guest, `seedGuest()`).
-    static let ownSceneRows: [CorpusRow] = [.guest]
+    /// The rows built only in scenes of their own: row 20's large account on its own world (`seedLargeAccount()`), row
+    /// 21's sign-in variants (`signIn(_:)`) and row 24's guest (`seedGuest()`).
+    static let ownSceneRows: [CorpusRow] = [.largeAccount, .signInVariants, .guest]
 
     /// The scene.
     let scene: DesignScene
@@ -113,6 +115,8 @@ final class DesignCorpus {
             case .heldRooms: steps += heldRoomSteps()
             case .health: steps += healthSteps()
             case .delays: steps += delaySteps()
+            case .priyaDirect: steps += priyaDirectSteps()
+            case .calls: steps += callSteps()
             default: break
             }
         }
@@ -146,6 +150,9 @@ final class DesignCorpus {
         for row in Self.builtRows where states && rows.contains(row) && row.isRenderTimeState {
             try await checkStates(of: row)
         }
+        if rows.contains(.calls) {
+            try await checkCalls()
+        }
         return self.manifest
     }
 
@@ -158,6 +165,7 @@ final class DesignCorpus {
         case .polls, .undecryptable, .accountData: [.designReview(.conversation)]
         case .spaces: [.designReview(.conversation), .row(.glassExperiments)]
         case .tags: [.row(.community)]
+        case .calls: [.row(.aliceDirect)]
         default: []
         }
     }
@@ -180,6 +188,7 @@ final class DesignCorpus {
             let room = try step.inRoom()
             if let last = lastOfNoor[room] {
                 try await receipt(of: person, reading: last, in: room)
+                manifest.made(.aliceReadReceipt)
             }
         case (let person, .message(let expectation)):
             let room = try step.inRoom()
@@ -201,6 +210,10 @@ final class DesignCorpus {
     private func seedCast() async throws {
         for person in CorpusPerson.homePeople + [.elodie, .avaNet] {
             _ = try await peer(person)
+        }
+        manifest.made(.cast)
+        if !avatars.isEmpty {
+            manifest.made(.castPhotos)
         }
     }
 
@@ -229,6 +242,8 @@ final class DesignCorpus {
         manifest.expect(.encrypted(room), for: .aliceDirect)
         manifest.expect(.direct(room), for: .aliceDirect)
         manifest.expect(.member(try user(.alice), named: CorpusPerson.alice.displayName, in: room), for: .aliceDirect)
+        manifest.made(.aliceDirect)
+        manifest.made(.aliceRuns)
         let lines = CorpusText.aliceConversation
         let messages = lines.enumerated().map { index, line in
             CorpusStep(row: .aliceDirect, room: room, line: line, kind: .message(index < 2 || index == lines.count - 1 ? .decrypted : .none))
@@ -258,6 +273,7 @@ final class DesignCorpus {
         manifest.expect(.room(room, named: "Design Review"), for: .designReview)
         manifest.expect(.encrypted(room), for: .designReview)
         manifest.expect(.member(try user(.ben), named: CorpusPerson.ben.displayName, in: room), for: .designReview)
+        manifest.made(.designReviewConversation)
         return CorpusText.designReview.map { CorpusStep(row: .designReview, room: room, line: $0, kind: .message(.decrypted)) }
     }
 
@@ -279,6 +295,7 @@ final class DesignCorpus {
         try await noorAccepts(room)
         manifest.expect(.room(room, named: "Glass Experiments"), for: .glassExperiments)
         manifest.expect(.unencrypted(room), for: .glassExperiments)
+        manifest.made(.glassExperiments)
         return CorpusText.glassExperiments.map { CorpusStep(row: .glassExperiments, room: room, line: $0, kind: .message(.stored)) } + [glassPreviewStep()]
     }
 

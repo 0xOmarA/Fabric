@@ -12,8 +12,17 @@ struct DesignCorpusTests {
     /// How many store facts each built row records when seeded whole: a row that silently stops seeding part of its
     /// table (a dropped reaction, a room no longer made) changes its count. Row 4's is the sum of its parts'.
     static let expectationCounts: [CorpusRow: Int] = [
-        .cast: 14, .aliceDirect: 6, .bobDirect: 7, .polls: 5, .glassExperiments: 5, .community: 7, .spaces: 21, .invites: 3, .tags: 11, .accountData: 4,
-        .upgrade: 1, .announcements: 2, .knock: 1, .undecryptable: 1, .delays: 2, .health: 4, .heldRooms: 4,
+        .cast: 14, .aliceDirect: 6, .bobDirect: 7, .polls: 5, .glassExperiments: 5, .community: 7, .spaces: 27, .invites: 3, .tags: 11, .accountData: 4,
+        .upgrade: 1, .announcements: 2, .knock: 1, .undecryptable: 1, .priyaDirect: 7, .delays: 3, .health: 4, .heldRooms: 4, .calls: 3,
+    ]
+
+    /// The parts owed to packages outside W14.17, pinned so a part that silently stops being built (and is moved here)
+    /// shows in this list's diff.
+    static let owedParts: [RowPart: CorpusOwner] = [
+        .aliceVerifiedBySAS: .peerGaps, .priyaVerified: .peerGaps, .lateKey: .peerGaps, .bobTyping: .testServerForkAndRoutes,
+        .designReviewUndoAndRemoval: .testServerForkAndRoutes, .upgradeRoute: .testServerForkAndRoutes, .knockRoomVersionAndKnock: .testServerForkAndRoutes,
+        .largeAccountTemplate: .testServerForkAndRoutes, .userTagThroughFabric: .setTag, .uploadProgressDrawn: .uploadProgress, .offlineLine: .freshnessBoard,
+        .healthFromFreshness: .freshnessBoard, .federationRoomTrouble: .serverTrouble,
     ]
 
     /// Row 4's facts by part: the room, its encryption, Ben's name and the six peer messages of the conversation; the
@@ -38,10 +47,12 @@ struct DesignCorpusTests {
         .group("invites-and-held-rooms", [.row(.invites), .row(.heldRooms)]),
         .group("account-data", [.row(.accountData)]),
         .group("upgrade-announcements-knock", [.row(.upgrade), .row(.announcements), .row(.knock)]),
+        .group("priya-direct", [.row(.priyaDirect)]),
         .group("delays", [.row(.delays)]),
         .group("federation", [.row(.federation)]),
         .group("health", [.row(.health)]),
         .group("undecryptable", [.row(.undecryptable)]),
+        .group("calls", [.row(.calls)]),
     ]
 
     /// Every row the corpus builds reaches Fabric's store: rooms under their names, encryption as each row says, the DMs
@@ -51,9 +62,11 @@ struct DesignCorpusTests {
     /// and bans, the upgrade's successor and the read-only room's power levels, and the directory's listings on the
     /// world; the corpus's settle fails at rest when any expectation is still unmet, so a render can never pass on
     /// absent data. Each group of parts seeds in a scene of its own, with what it builds on, and records exactly its
-    /// rows' counts. The coverage case checks, without a scene, that each of 5.2's 24 rows is built, built in a scene
-    /// of its own, or owed with an owner for every part it lacks, and that the groups seed every built row and each
-    /// of row 4's parts.
+    /// rows' counts and exactly the shared parts of what it seeded (`RowPart.shared(in:)`), so a part claimed as built
+    /// that no step makes fails its group. The coverage case checks, without a scene, part by part: every one of 5.2's
+    /// 24 rows has parts; every part is made by the shared corpus, by a scene of its own, or owed with its owner (the
+    /// owed ones exactly `owedParts`); the rows with shared parts are exactly the built rows; and the groups seed every
+    /// shared part.
     @Test(arguments: DesignCorpusTests.cases)
     func designCorpusSeedsEveryListedState(_ seedCase: CorpusSeedCase) async throws {
         // Arrange
@@ -66,21 +79,30 @@ struct DesignCorpusTests {
         // Assert
         switch seedCase {
         case .coverage:
-            let covered = Set(DesignCorpus.builtRows).union(DesignCorpus.ownSceneRows)
-            let uncovered = Set(CorpusRow.allCases).subtracting(covered).filter { row in !DesignCorpus.owedRows[row, default: []].contains(where: \.isWholeRow) }
-            #expect(uncovered.sorted() == [], "rows neither built nor owed")
-            #expect(DesignCorpus.owedRows.values.allSatisfy { !$0.isEmpty }, "\(DesignCorpus.owedRows)")
+            let rowsWithParts = Set(RowPart.allCases.map(\.row))
+            #expect(Set(CorpusRow.allCases).subtracting(rowsWithParts).sorted() == [], "rows without parts")
+            let owed = RowPart.allCases.reduce(into: [RowPart: CorpusOwner]()) { owed, part in
+                if case .owed(let owner) = part.coverage {
+                    owed[part] = owner
+                }
+            }
+            #expect(owed == Self.owedParts, "\(owed)")
+            let shared = Set(RowPart.allCases.filter { $0.coverage == .shared })
+            #expect(Set(shared.map(\.row)) == Set(DesignCorpus.builtRows), "rows with shared parts against the built rows")
+            let ownScene = RowPart.allCases.filter { if case .ownScene = $0.coverage { true } else { false } }
+            #expect(Set(DesignCorpus.ownSceneRows).isSubset(of: Set(ownScene.map(\.row))), "\(DesignCorpus.ownSceneRows)")
             let grouped = Self.cases.reduce(into: Set<CorpusPart>()) { $0.formUnion($1.parts) }
-            let seededRows = CorpusSelection(Array(grouped)).rows
-            #expect(Set(DesignCorpus.builtRows).subtracting(seededRows).sorted() == [], "built rows no group seeds")
+            #expect(RowPart.shared(in: CorpusSelection(Array(grouped))) == shared, "shared parts no group seeds")
             #expect(Set(DesignReviewPart.allCases.map(CorpusPart.designReview)).subtracting(grouped).isEmpty, "\(grouped)")
-            #expect(DesignCorpus.builtRows.count == 19, "\(DesignCorpus.builtRows)")
+            #expect(DesignCorpus.builtRows.count == 21, "\(DesignCorpus.builtRows)")
         case .group:
             let seeded = try #require(run)
             #expect(seeded.manifest.rows == selection.rows.sorted(), "\(seeded.manifest.rows)")
             #expect(seeded.unmet.isEmpty, "\(seeded.unmet)")
             #expect(seeded.manifest.expectations.mapValues(\.count) == Self.counts(of: selection), "\(seeded.manifest.expectations.mapValues(\.count))")
             #expect(seeded.manifest.selections == Self.selections(of: selection), "\(seeded.manifest.selections)")
+            let parts = RowPart.shared(in: selection)
+            #expect(seeded.manifest.parts == parts, "made \(seeded.manifest.parts.subtracting(parts).sorted()), not made \(parts.subtracting(seeded.manifest.parts).sorted())")
         }
     }
 
@@ -102,6 +124,7 @@ struct DesignCorpusTests {
         // Assert
         #expect(run.value.0.rows == [.guest])
         #expect(run.value.0.expectations[.guest]?.count == 5)
+        #expect(run.value.0.parts == RowPart.made(in: .guest))
         #expect(run.value.1.isEmpty, "\(run.value.1)")
         #expect(run.value.2)
     }
@@ -131,7 +154,11 @@ struct DesignCorpusTests {
     /// The states the window must select for each render-time row of `selection`, in the order the corpus enters them.
     static func selections(of selection: CorpusSelection) -> [CorpusRow: [CorpusWindowState]] {
         let states = CorpusState.allCases.filter { selection.rows.contains($0.row) }
-        return Dictionary(grouping: states, by: \.row).mapValues { $0.map(\.selection) }
+        var selections = Dictionary(grouping: states, by: \.row).mapValues { $0.map(\.selection) }
+        if selection.rows.contains(.calls) {
+            selections[.calls] = [.callConnected, .callRinging]
+        }
+        return selections
     }
 }
 

@@ -18,7 +18,7 @@ import Foundation
 /// makes (`CorpusState`): the full disk, armed on the test file system's world over the account store as
 /// `HealthCompositionTests` arms it, and the soft logout, a 401 `M_UNKNOWN_TOKEN` with `soft_logout` on Fabric's sync.
 /// "Notifications not authorized" is a scene of its own (`deniedPresenterSelectsTheNotificationsLine`); what the window
-/// selects from the freshness board (the catch-up's progress) is `OwedPart.healthFromFreshness`.
+/// selects from the freshness board (the catch-up's progress) is `RowPart.healthFromFreshness`.
 extension DesignCorpus {
     /// The server's notices account.
     static let noticesLocalpart = "notices"
@@ -94,6 +94,7 @@ extension DesignCorpus {
             throw CorpusFailure.world("the catch-up sent nothing")
         }
         manifest.expect(.event(last, in: room), for: .health)
+        manifest.made(.catchUp)
     }
 
     // MARK: States

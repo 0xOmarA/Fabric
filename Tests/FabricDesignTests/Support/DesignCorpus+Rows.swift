@@ -15,25 +15,8 @@ import Foundation
 /// conversations' Monday morning, and its events land where the table puts them. Each step is a production path:
 /// the peers' sends, raw requests of the people's own devices, and Fabric's own actions through the shown account.
 ///
-/// What a row cannot make on the in-process worlds yet waits for another package: `DesignCorpus.owedRows`.
+/// What a row cannot make on the in-process worlds yet waits for another package: `RowPart.coverage`.
 extension DesignCorpus {
-    /// The parts of rows that wait on a package outside W14.17, each naming its owner; every other part of every row
-    /// is built (`builtRows`, `ownSceneRows`). `designCorpusSeedsEveryListedState`'s coverage case reads it.
-    static let owedRows: [CorpusRow: [OwedPart]] = [
-        .aliceDirect: [.aliceVerifiedBySAS],
-        .bobDirect: [.bobTyping],
-        .designReview: [.undoSendAndRemoval],
-        .tags: [.userTagThroughFabric],
-        .upgrade: [.upgradeRoute],
-        .knock: [.knockRoomVersionAndKnock],
-        .undecryptable: [.lateKey],
-        .priyaDirect: [.priyaVerifiedThenReset],
-        .delays: [.offlineLine],
-        .federation: [.joinedRoomServerTrouble],
-        .health: [.macNotVerified, .healthFromFreshness],
-        .largeAccount: [.largeAccountTemplate],
-    ]
-
     // MARK: Row 3
 
     /// Row 3: the encrypted DM with Bob Martinez; three messages on Tuesday; on Wednesday the world refuses every send
@@ -54,6 +37,7 @@ extension DesignCorpus {
             corpus.manifest.expect(.encrypted(room), for: .bobDirect)
             corpus.manifest.expect(.direct(room), for: .bobDirect)
             corpus.manifest.expect(.member(try corpus.user(.bob), named: CorpusPerson.bob.displayName, in: room), for: .bobDirect)
+            corpus.manifest.made(.bobDirect)
         }
         let refused = action(at: CorpusTime.wednesday(hour: 9, minute: 31)) { corpus in
             let room = try corpus.room(.bobDirect)
@@ -67,6 +51,7 @@ extension DesignCorpus {
                 content: ["msgtype": "m.text", "body": "Sounds good, talk soon"], kind: .message, target: .none, thread: .main)
             _ = try await corpus.session.surface.sends.submit(send, origin: .ui)
             corpus.manifest.expect(.failedSend(room), for: .bobDirect)
+            corpus.manifest.made(.bobRefusedSend)
         }
         return [setUp] + lines.map { line in deferredMessage(line, row: .bobDirect, room: .bobDirect, expectation: .decrypted) } + [refused]
     }
@@ -80,7 +65,7 @@ extension DesignCorpus {
     func designReviewRelationSteps() -> [CorpusStep] {
         let row = CorpusRow.designReview
         var steps: [CorpusStep] = []
-        steps.append(peerContent(.ava, at: CorpusTime.tuesday(hour: 11, minute: 10), row: row, key: "thread-root",
+        steps.append(peerContent(.ava, at: CorpusTime.tuesday(hour: 11, minute: 10), row: row, key: "thread-root", part: nil,
             ["msgtype": "m.text", "body": "Thread: which symbols go in the header's actions capsule?"]))
         for (person, minute, text) in [(CorpusPerson.ben, 12, "Find and the pin, nothing else."), (.maya, 14, "Agreed, the call button lives beside them.")] {
             steps.append(threadReply(from: person, at: CorpusTime.tuesday(hour: 11, minute: minute), text: text))
@@ -117,14 +102,14 @@ extension DesignCorpus {
             try await corpus.session.actions.react(to: target, in: room, with: "👍")
             try await corpus.scene.settle("Noor's reaction on the world") { model.timeline(of: room).count { $0.sender == CorpusPerson.noor.userID } > before }
         })
-        steps.append(peerContent(.priya, at: CorpusTime.tuesday(hour: 15, minute: 20), row: row, key: "priya-code", [
+        steps.append(peerContent(.priya, at: CorpusTime.tuesday(hour: 15, minute: 20), row: row, key: "priya-code", part: .designReviewCodeBlock, [
             "msgtype": "m.text", "body": "Here is the inset I used:\n```\nlet inset = FabricMetric.cardGutter\n```",
             "format": "org.matrix.custom.html",
             "formatted_body": "<p>Here is the inset I used:</p><pre><code class=\"language-swift\">let inset = FabricMetric.cardGutter\n</code></pre>",
         ]))
-        steps.append(peerContent(.ava, at: CorpusTime.tuesday(hour: 14, minute: 0), row: row, key: nil, ["msgtype": "m.text", "body": "@room the review moves to 3 PM", "m.mentions": ["room": true]]))
-        steps.append(peerContent(.maya, at: CorpusTime.tuesday(hour: 14, minute: 5), row: row, key: nil, ["msgtype": "m.text", "body": "🎉🎉🎉"]))
-        steps.append(peerContent(.chloe, at: CorpusTime.tuesday(hour: 14, minute: 10), row: row, key: nil,
+        steps.append(peerContent(.ava, at: CorpusTime.tuesday(hour: 14, minute: 0), row: row, key: nil, part: .designReviewRoomMention, ["msgtype": "m.text", "body": "@room the review moves to 3 PM", "m.mentions": ["room": true]]))
+        steps.append(peerContent(.maya, at: CorpusTime.tuesday(hour: 14, minute: 5), row: row, key: nil, part: .designReviewEmojiOnly, ["msgtype": "m.text", "body": "🎉🎉🎉"]))
+        steps.append(peerContent(.chloe, at: CorpusTime.tuesday(hour: 14, minute: 10), row: row, key: nil, part: .designReviewLocation,
             ["msgtype": "m.location", "body": "Studio, third floor", "geo_uri": "geo:59.3293,18.0686"]))
         steps.append(action(at: CorpusTime.tuesday(hour: 14, minute: 20)) { corpus in
             let room = try corpus.room(.designReview)
@@ -132,6 +117,7 @@ extension DesignCorpus {
             try await laptop.sync()
             let event = try await laptop.send(text: "From my laptop: the gutters hold at every width.", in: room)
             corpus.manifest.expect(.decrypted(event, in: room), for: row)
+            corpus.manifest.made(.designReviewSecondDevice)
         })
         steps.append(action(at: CorpusTime.wednesday(hour: 9, minute: 12)) { corpus in
             let room = try corpus.room(.designReview)
@@ -145,6 +131,7 @@ extension DesignCorpus {
                 "m.relates_to": ["m.in_reply_to": ["event_id": .string(mention.rawValue)]],
             ], type: "m.room.message", from: .ben, in: room)
             corpus.manifest.expect(.decrypted(event, in: room), for: row)
+            corpus.manifest.made(.designReviewRichReply)
         })
         for (minute, text) in [(16, "The Find button needs two more points of padding."), (17, "The Find button needs one more point of padding, and so does Pin.")] {
             steps.append(action(at: CorpusTime.wednesday(hour: 9, minute: minute)) { corpus in
@@ -158,7 +145,7 @@ extension DesignCorpus {
                 corpus.manifest.expect(.event(event, in: room), for: row)
             })
         }
-        steps.append(peerContent(.chloe, at: CorpusTime.wednesday(hour: 9, minute: 42), row: row, key: nil, [
+        steps.append(peerContent(.chloe, at: CorpusTime.wednesday(hour: 9, minute: 42), row: row, key: nil, part: .designReviewMention, [
             "msgtype": "m.text", "body": "Ben Ortiz: the pin needs the same.", "format": "org.matrix.custom.html",
             "formatted_body": "<a href=\"https://matrix.to/#/@ben:example.org\">Ben Ortiz</a>: the pin needs the same.",
             "m.mentions": ["user_ids": ["@ben:example.org"]],
@@ -170,12 +157,16 @@ extension DesignCorpus {
             corpus.manifest.expect(.reactions(on: try corpus.event("ben-toolbar"), count: 12), for: row)
             corpus.manifest.expect(.thread(root: try corpus.event("thread-root"), replies: 4), for: row)
             corpus.manifest.expect(.edited(try corpus.event("noor-padding"), times: 2), for: row)
+            for part in [RowPart.designReviewReactions, .designReviewThread, .designReviewEdits] {
+                corpus.manifest.made(part)
+            }
         })
         steps.append(action(at: CorpusTime.wednesday(hour: 9, minute: 50)) { corpus in
             let room = try corpus.room(.designReview)
             let pinned = [try corpus.event("ben-toolbar"), try corpus.event("priya-code")]
             try await corpus.putState(as: .ava, in: room, type: "m.room.pinned_events", content: ["pinned": .array(pinned.map { .string($0.rawValue) })])
             corpus.manifest.expect(.state(room, type: "m.room.pinned_events", stateKey: ""), for: row)
+            corpus.manifest.made(.designReviewPins)
         })
         return steps
     }
@@ -187,7 +178,7 @@ extension DesignCorpus {
     func pollSteps() -> [CorpusStep] {
         let row = CorpusRow.polls
         var steps: [CorpusStep] = [
-            peerContent(.ava, type: "m.poll.start", at: CorpusTime.tuesday(hour: 16, minute: 0), row: row, key: "poll-open",
+            peerContent(.ava, type: "m.poll.start", at: CorpusTime.tuesday(hour: 16, minute: 0), row: row, key: "poll-open", part: nil,
                 Self.poll("Which toolbar layout do we ship?", kind: "m.disclosed", answers: ["Compact", "Spacious", "Unified"])),
         ]
         for (index, person) in [CorpusPerson.ben, .maya].enumerated() {
@@ -204,10 +195,11 @@ extension DesignCorpus {
             }
             let event = try await corpus.noorSends(vote, type: "m.poll.response", kind: .poll, target: .event(open), thread: .main, in: room)
             corpus.manifest.expect(.event(event, in: room), for: row)
+            corpus.manifest.made(.openPoll)
         })
-        steps.append(peerContent(.priya, type: "m.poll.start", at: CorpusTime.tuesday(hour: 16, minute: 10), row: row, key: nil,
+        steps.append(peerContent(.priya, type: "m.poll.start", at: CorpusTime.tuesday(hour: 16, minute: 10), row: row, key: nil, part: .undisclosedPoll,
             Self.poll("Lunch after the review?", kind: "m.undisclosed", answers: ["Yes", "No"])))
-        steps.append(peerContent(.bob, type: "m.poll.start", at: CorpusTime.tuesday(hour: 16, minute: 20), row: row, key: "poll-ended",
+        steps.append(peerContent(.bob, type: "m.poll.start", at: CorpusTime.tuesday(hour: 16, minute: 20), row: row, key: "poll-ended", part: nil,
             Self.poll("Ship the sidebar this week?", kind: "m.disclosed", answers: ["Yes", "Next week"])))
         steps.append(action(at: CorpusTime.tuesday(hour: 16, minute: 21)) { corpus in
             _ = try await corpus.peerSends(Self.vote(on: try corpus.event("poll-ended"), answer: "a0"), type: "m.poll.response", from: .alice, in: try corpus.room(.designReview))
@@ -219,6 +211,7 @@ extension DesignCorpus {
                 "m.text": [["body": "The poll has ended. Top answer: Yes"]], "m.relates_to": ["rel_type": "m.reference", "event_id": .string(ended.rawValue)],
             ], type: "m.poll.end", from: .bob, in: room)
             corpus.manifest.expect(.decrypted(end, in: room), for: row)
+            corpus.manifest.made(.endedPoll)
         })
         return steps
     }
@@ -260,6 +253,7 @@ extension DesignCorpus {
             try await corpus.noorAccepts(room)
             corpus.manifest.expect(.room(room, named: "Fabric Community"), for: row)
             corpus.manifest.expect(.unencrypted(room), for: row)
+            corpus.manifest.made(.community)
         }
         var steps = [setUp, hideCommunityAlertsStep()]
         for (index, text) in ["Fabric 1.4 is out.", "Nightly build 2026-10-27 is ready.", "Release notes are on the wiki."].enumerated() {
@@ -267,6 +261,7 @@ extension DesignCorpus {
                 let room = try corpus.room(.community)
                 let event = try await corpus.rawSend(as: try corpus.account(.releaseBot), in: room, type: "m.room.message", content: ["msgtype": "m.notice", "body": .string(text)])
                 corpus.manifest.expect(.event(event, in: room), for: row)
+                corpus.manifest.made(.releaseBotNotices)
             })
         }
         steps.append(action(at: CorpusTime.tuesday(hour: 12, minute: 10)) { corpus in
@@ -285,6 +280,7 @@ extension DesignCorpus {
             }
             let event = try await corpus.rawSend(as: member, in: room, type: "m.room.message", content: ["msgtype": "m.text", "body": "Hi all, first time here"])
             corpus.manifest.expect(.event(event, in: room), for: row)
+            corpus.manifest.made(.communityChurn)
         })
         return steps
     }
@@ -346,9 +342,52 @@ extension DesignCorpus {
             corpus.manifest.expect(.state(design, type: "m.space.child", stateKey: research.rawValue), for: row)
             corpus.manifest.expect(.room(design, named: "Fabric Design"), for: row)
             corpus.manifest.expect(.roomPhoto(design), for: row)
+            for part in [RowPart.fabricDesign, .research, .fabricTeam, .smallSpaces] {
+                corpus.manifest.made(part)
+            }
         }
-        return [setUp]
+        return [setUp, smallSpaceRoomsStep(), smallSpaceNewsStep()]
     }
+
+    /// The small spaces' rooms (row 8): "Reading List" in Space 1 and "Trail Planning" in Space 2, Sam's, each a child of
+    /// its space, Noor joined to both.
+    func smallSpaceRoomsStep() -> CorpusStep {
+        action(at: CorpusTime.monday(hour: 15, minute: 15)) { corpus in
+            let noor: JSONValue = [.string(CorpusPerson.noor.userID)]
+            for (index, name) in Self.smallSpaceRooms.enumerated() {
+                let space = try corpus.room(.smallSpace(index + 1))
+                let room = try await corpus.createRoom(by: .sam, ["name": .string(name), "invite": noor])
+                corpus.manifest.rooms[.smallSpaceRoom(index + 1)] = room
+                try await corpus.putState(as: .sam, in: space, type: "m.space.child", stateKey: room.rawValue, content: ["via": ["example.org"]])
+                try await corpus.noorAccepts(room, named: false)
+                corpus.manifest.expect(.room(room, named: name), for: .spaces)
+                corpus.manifest.expect(.state(space, type: "m.space.child", stateKey: room.rawValue), for: .spaces)
+            }
+        }
+    }
+
+    /// Sam's news in the small spaces' rooms on Wednesday morning, which Noor has not read: a message in Reading List
+    /// (Space 1's unread room) and a mention of Noor in Trail Planning (Space 2's mention).
+    func smallSpaceNewsStep() -> CorpusStep {
+        action(at: CorpusTime.wednesday(hour: 9, minute: 5)) { corpus in
+            let noor = CorpusPerson.noor
+            let reading = try corpus.room(.smallSpaceRoom(1))
+            let unread = try await corpus.rawSend(
+                as: try corpus.account(.sam), in: reading, type: "m.room.message", content: ["msgtype": "m.text", "body": "Next month's book is on the shelf."])
+            let trail = try corpus.room(.smallSpaceRoom(2))
+            let mention = try await corpus.rawSend(
+                as: try corpus.account(.sam), in: trail, type: "m.room.message",
+                content: [
+                    "msgtype": "m.text", "body": .string("\(noor.displayName), can you drive on Saturday?"), "m.mentions": ["user_ids": [.string(noor.userID)]],
+                ])
+            corpus.manifest.expect(.event(unread, in: reading), for: .spaces)
+            corpus.manifest.expect(.event(mention, in: trail), for: .spaces)
+            corpus.manifest.made(.smallSpaceUnreadAndMention)
+        }
+    }
+
+    /// The names of the rooms of Space 1 and Space 2 (row 8).
+    static let smallSpaceRooms = ["Reading List", "Trail Planning"]
 
     // MARK: Row 9
 
@@ -371,6 +410,8 @@ extension DesignCorpus {
                 corpus.manifest.expect(.invited(book), for: .invites)
                 corpus.manifest.expect(.invited(crypto), for: .invites)
                 corpus.manifest.expect(.roomPhoto(crypto), for: .invites)
+                corpus.manifest.made(.bookClubInvite)
+                corpus.manifest.made(.freeCryptoInvite)
             }
         ]
     }
@@ -399,6 +440,7 @@ extension DesignCorpus {
                 let keyed = try KeyedDocumentEdit(.imagePackRooms(.enable(room, StateKey("team"))))
                 _ = try await corpus.session.surface.commands.submit(try Command(EditSharedDocumentCommand(keyed), lane: keyed.lane, origin: .ui))
                 corpus.manifest.expect(.packEnabled(room, stateKey: "team"), for: .accountData)
+                corpus.manifest.made(.imagePack)
             },
         ] + recentEmojiSteps() + [stickerStep()]
     }
@@ -421,6 +463,7 @@ extension DesignCorpus {
                 try await corpus.putState(
                     as: .ava, in: old, type: "m.room.tombstone", content: ["body": "This room has been replaced", "replacement_room": .string(successor.rawValue)])
                 corpus.manifest.expect(.successor(of: old, is: successor), for: .upgrade)
+                corpus.manifest.made(.upgrade)
             }
         ]
     }
@@ -441,6 +484,7 @@ extension DesignCorpus {
                 let event = try await corpus.rawSend(as: try corpus.account(.ava), in: room, type: "m.room.message", content: ["msgtype": "m.text", "body": "The office is closed on Friday."])
                 corpus.manifest.expect(.event(event, in: room), for: .announcements)
                 corpus.manifest.expect(.state(room, type: "m.room.power_levels", stateKey: ""), for: .announcements)
+                corpus.manifest.made(.readOnlyRoom)
             }
         ]
     }
@@ -458,6 +502,7 @@ extension DesignCorpus {
                 corpus.scene.worlds.org.routes.publish(
                     DirectoryEntry(room: room, name: "Knock Club", topic: "Ask to join", alias: nil, joinedMembers: 1, joinRule: "knock", worldReadable: false, guestCanJoin: false))
                 corpus.manifest.expect(.listedInDirectory(room), for: .knock)
+                corpus.manifest.made(.knockClub)
             }
         ]
     }
@@ -478,6 +523,7 @@ extension DesignCorpus {
                     "session_id": "corpusSessionNeverShared0000000000000000000",
                 ])
                 corpus.manifest.expect(.event(event, in: room), for: .undecryptable)
+                corpus.manifest.made(.undecryptable)
             }
         ]
     }
@@ -499,6 +545,7 @@ extension DesignCorpus {
                 corpus.scene.worlds.org.routes.publish(
                     DirectoryEntry(room: room, name: "Climbing Club", topic: "Saturdays at the crag", alias: nil, joinedMembers: 1, joinRule: "public", worldReadable: true, guestCanJoin: false))
                 corpus.manifest.expect(.listedInDirectory(room), for: row)
+                corpus.manifest.made(.climbingClub)
             },
             action(at: CorpusTime.monday(hour: 16, minute: 5)) { corpus in
                 let room = try await corpus.createRoom(by: .maya, ["name": "Old Office", "invite": noor])
@@ -508,6 +555,7 @@ extension DesignCorpus {
                     try corpus.account(.maya), on: corpus.scene.worlds.org, .post, "rooms/\(DesignCorpus.segment(room.rawValue))/kick",
                     body: ["user_id": .string(CorpusPerson.noor.userID), "reason": "The office moved."])
                 corpus.manifest.expect(.left(room), for: row)
+                corpus.manifest.made(.oldOffice)
             },
             action(at: CorpusTime.monday(hour: 16, minute: 10)) { corpus in
                 let room = try await corpus.createRoom(by: .mallory, ["name": "Spam Hub", "invite": noor])
@@ -516,6 +564,7 @@ extension DesignCorpus {
                 try await corpus.putState(
                     as: .mallory, in: room, type: "m.room.member", stateKey: CorpusPerson.noor.userID, content: ["membership": "ban", "reason": "No reason given"])
                 corpus.manifest.expect(.banned(room), for: row)
+                corpus.manifest.made(.spamHub)
             },
             action(at: CorpusTime.monday(hour: 16, minute: 15)) { corpus in
                 let room = try await corpus.createRoom(by: .ava, ["name": "Weekend Plans", "invite": noor])
@@ -526,6 +575,7 @@ extension DesignCorpus {
                 _ = try await corpus.session.actions.leave(room)
                 try await corpus.scene.settle("Noor's leave of Weekend Plans") { model.membership(of: user, in: room) == "leave" }
                 corpus.manifest.expect(.left(room), for: row)
+                corpus.manifest.made(.leftRoom)
             },
         ]
     }
@@ -557,8 +607,11 @@ extension DesignCorpus {
         }
     }
 
-    /// `person`'s Design Review event of `type` with `content` at `instant`, expected decrypted, kept under `key`.
-    func peerContent(_ person: CorpusPerson, type: String = "m.room.message", at instant: Duration, row: CorpusRow, key: String?, _ content: JSONValue) -> CorpusStep {
+    /// `person`'s Design Review event of `type` with `content` at `instant`, expected decrypted, kept under `key`; the
+    /// part it makes, when it alone makes one.
+    func peerContent(
+        _ person: CorpusPerson, type: String = "m.room.message", at instant: Duration, row: CorpusRow, key: String?, part: RowPart?, _ content: JSONValue
+    ) -> CorpusStep {
         action(at: instant) { corpus in
             let room = try corpus.room(.designReview)
             let event = try await corpus.peerSends(content, type: type, from: person, in: room)
@@ -566,6 +619,9 @@ extension DesignCorpus {
                 corpus.events[key] = event
             }
             corpus.manifest.expect(.decrypted(event, in: room), for: row)
+            if let part {
+                corpus.manifest.made(part)
+            }
         }
     }
 
@@ -645,71 +701,3 @@ extension DesignCorpus {
     }
 }
 
-/// Who owns a corpus part the in-process worlds cannot make yet: one case for each line W14.17 routed to a package
-/// outside it (`.build/run17/elsewhere.jsonl`).
-enum CorpusOwner: String, Sendable, CaseIterable {
-    /// F-PEER's peer gaps: `InProcessPeer` has no SAS with the v2 MAC, no cross-signing keys, no identity reset and no
-    /// way to hold a Megolm session key back and share it later.
-    case peerGaps = "F-PEER peer gaps"
-    /// The FabricTestServer fork and routes line: `MemoryHomeserver.fork` and `ServerModel.fork` for
-    /// `DesignCorpusTemplate`, and `ServerModel` routes for redaction, typing, knocking, upgrades and `createRoom`'s
-    /// `room_version`.
-    case testServerForkAndRoutes = "FabricTestServer fork and routes"
-    /// The freshness-board line: the runtime never feeds `FreshnessBoard`, so no list or timeline reports catching up or
-    /// offline, and nothing the window selects from the board can be seen.
-    case freshnessBoard = "freshness board"
-    /// W14.3's `RoomActions.setTag(_:order:)`, Fabric's action for a user tag.
-    case setTag = "W14.3 setTag"
-    /// W14.4's server-trouble state: the grey triangle of a joined room whose server fails.
-    case serverTrouble = "W14.4 server trouble"
-}
-
-/// A part of a corpus row that waits on its owner (`DesignCorpus.owedRows`).
-enum OwedPart: Sendable, CaseIterable {
-    /// Row 2: Alice verified by SAS through the window's verification sheet.
-    case aliceVerifiedBySAS
-    /// Row 3: Bob typing.
-    case bobTyping
-    /// Row 4: Noor's Undo Send and Maya's removal of a message.
-    case undoSendAndRemoval
-    /// Row 10: `u.Projects` written by Fabric's own action (the corpus writes it with Noor's device's request today).
-    case userTagThroughFabric
-    /// Row 12: the upgrade made through the world's upgrade route (Ava's own requests make it today).
-    case upgradeRoute
-    /// Row 14: room version 7 and the knock itself.
-    case knockRoomVersionAndKnock
-    /// Row 15: the message whose key arrives one clock step later.
-    case lateKey
-    /// Row 16: Priya verified, then resetting her identity, and the send the trust policy blocks.
-    case priyaVerifiedThenReset
-    /// Row 17: "Offline · Fabric will reconnect", which the list and the timeline read from the freshness board.
-    case offlineLine
-    /// Row 18: the grey triangle of `#federation-test`, joined and hosted on `example.net` while that world answers 502.
-    case joinedRoomServerTrouble
-    /// Row 19: "This Mac isn't verified", which needs Noor's cross-signing identity.
-    case macNotVerified
-    /// Row 19: the health states the window selects from the freshness board (the catch-up's progress among them).
-    case healthFromFreshness
-    /// Row 20: the account built once into `DesignCorpusTemplate` and cloned, rather than synced in its scene.
-    case largeAccountTemplate
-
-    /// Whether the part is the whole row, so the row is covered by its owner alone (row 16, whose every part needs the
-    /// peers' verification); any other owed part leaves the rest of its row to be built here.
-    var isWholeRow: Bool {
-        switch self {
-        case .priyaVerifiedThenReset: true
-        default: false
-        }
-    }
-
-    /// The package or line that owns the part.
-    var owner: CorpusOwner {
-        switch self {
-        case .aliceVerifiedBySAS, .lateKey, .priyaVerifiedThenReset, .macNotVerified: .peerGaps
-        case .bobTyping, .undoSendAndRemoval, .upgradeRoute, .knockRoomVersionAndKnock, .largeAccountTemplate: .testServerForkAndRoutes
-        case .offlineLine, .healthFromFreshness: .freshnessBoard
-        case .userTagThroughFabric: .setTag
-        case .joinedRoomServerTrouble: .serverTrouble
-        }
-    }
-}

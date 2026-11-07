@@ -19,6 +19,7 @@ extension DesignCorpus {
     func enter(_ state: CorpusState) async throws -> CorpusStateEntry {
         switch state {
         case .heldSend: try await enterHeldSend()
+        case .pacedUpload: try await enterPacedUpload()
         case .transportFailure: try await enterTransportFailure()
         case .remoteAliasJoin: try await enterRemoteAliasJoin()
         case .aclJoin: try await enterACLJoin()
@@ -35,6 +36,7 @@ extension DesignCorpus {
             let entry = try await enter(state)
             manifest.select(state.selection, for: row)
             try await entry.withdraw()
+            manifest.made(state.part)
         }
     }
 
@@ -144,6 +146,8 @@ extension DesignCorpus {
 enum CorpusState: String, CaseIterable, Sendable {
     /// Row 17: Noor's send held on the world.
     case heldSend
+    /// Row 17: Noor's file upload reported at 40 percent and held on the world.
+    case pacedUpload
     /// Row 17: Fabric's transport failing.
     case transportFailure
     /// Row 18: a join of `#remote:example.net` while `example.net` is unreachable.
@@ -162,9 +166,24 @@ enum CorpusState: String, CaseIterable, Sendable {
     /// The row the state belongs to.
     var row: CorpusRow {
         switch self {
-        case .heldSend, .transportFailure: .delays
+        case .heldSend, .pacedUpload, .transportFailure: .delays
         case .remoteAliasJoin, .aclJoin, .remoteDirectory: .federation
         case .serverNotice, .storageFull, .softLogout: .health
+        }
+    }
+
+    /// The row's part the state makes.
+    var part: RowPart {
+        switch self {
+        case .heldSend: .heldSend
+        case .pacedUpload: .pacedUpload
+        case .transportFailure: .transportFailure
+        case .remoteAliasJoin: .remoteAliasJoin
+        case .aclJoin: .aclJoin
+        case .remoteDirectory: .remoteDirectory
+        case .serverNotice: .serverNotice
+        case .storageFull: .storageFull
+        case .softLogout: .softLogout
         }
     }
 
@@ -172,6 +191,7 @@ enum CorpusState: String, CaseIterable, Sendable {
     var selection: CorpusWindowState {
         switch self {
         case .heldSend: .pendingSend
+        case .pacedUpload: .uploadHeld
         case .transportFailure: .transportFailed
         case .remoteAliasJoin: .aliasNotFound
         case .aclJoin: .joinRefused

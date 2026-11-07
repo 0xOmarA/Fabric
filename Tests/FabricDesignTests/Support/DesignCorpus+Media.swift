@@ -75,6 +75,12 @@ extension DesignCorpus {
                 corpus.events[key] = event
             }
             corpus.manifest.expect(.decrypted(event, in: room), for: .designReview)
+            switch media {
+            case .designReviewPhoto: corpus.manifest.made(.designReviewPhotos)
+            case .designReviewPDF: corpus.manifest.made(.designReviewPDF)
+            case .designReviewAudio: corpus.manifest.made(.designReviewAudio)
+            case .avatar, .alicePhoto, .benImage, .sentSticker: break
+            }
         }
     }
 
@@ -108,6 +114,7 @@ extension DesignCorpus {
                 let image = try corpus.event("ben-image")
                 try await corpus.noorReacts(to: image, in: room, with: "👍")
                 corpus.manifest.expect(.reactions(on: image, count: 1), for: .designReview)
+                corpus.manifest.made(.designReviewBenImage)
             })
         return steps
     }
@@ -131,6 +138,7 @@ extension DesignCorpus {
             let event = try await corpus.peerSends(content, type: "m.room.message", from: .alice, in: room)
             corpus.manifest.mediaEvents[.alicePhoto] = event
             corpus.manifest.expect(.decrypted(event, in: room), for: .aliceDirect)
+            corpus.manifest.made(.alicePhoto)
         }
     }
 
@@ -149,6 +157,7 @@ extension DesignCorpus {
             ])
             let event = try await corpus.peerSends("The glass board: \(url)", from: .ben, in: room)
             corpus.manifest.expect(.event(event, in: room), for: .glassExperiments)
+            corpus.manifest.made(.glassPreview)
         }
     }
 
@@ -166,6 +175,7 @@ extension DesignCorpus {
                 (try? await backend.state(of: room).alertsHidden) ?? false
             }
             corpus.manifest.expect(.alertsHidden(room), for: .community)
+            corpus.manifest.made(.communityAlertsHidden)
         }
     }
 
@@ -198,6 +208,7 @@ extension DesignCorpus {
         steps.append(
             action(at: CorpusTime.tuesday(hour: 16, minute: 46)) { corpus in
                 corpus.manifest.expect(.recentEmoji(count: emoji.count), for: .accountData)
+                corpus.manifest.made(.recentEmoji)
             })
         return steps
     }
@@ -217,6 +228,7 @@ extension DesignCorpus {
                 ], type: "m.sticker", from: .ava, in: room)
             corpus.manifest.mediaEvents[.sentSticker] = event
             corpus.manifest.expect(.decrypted(event, in: room), for: .accountData)
+            corpus.manifest.made(.packSticker)
         }
     }
 

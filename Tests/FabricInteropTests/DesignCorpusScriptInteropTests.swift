@@ -72,8 +72,8 @@ struct DesignCorpusScriptInteropTests {
                 as: try TuwunelRuleServer.testAccount(real))
             return RuleAnswer(status: answer.status, json: (try? JSONDocument.parse(answer.body).root.value()) ?? .null)
         }
-        for (pattern, answer) in Self.federationAnswers(refusedRoom: "!closed:fabric.test") {
-            world.server.answerAlways(pattern, with: .response(answer))
+        for standing in Self.federationAnswers(refusedRoom: "!closed:fabric.test") {
+            world.server.answerAlways(standing.pattern, with: .response(standing.answer))
         }
         let worldFederation = try await Self.federationShapes(refusedRoom: "!closed:fabric.test") { request in
             await world.call(request, as: scripted)
@@ -180,14 +180,14 @@ extension DesignCorpusScriptInteropTests {
 
     /// Row 18's standing answers as the corpus installs them: the unreachable server for the remote alias, its join and
     /// the remote directory, and the ACL refusal for a join of `refusedRoom`.
-    static func federationAnswers(refusedRoom: String) -> [(RequestPattern, ServerResponse)] {
+    static func federationAnswers(refusedRoom: String) -> [StandingAnswer] {
         let client = "/_matrix/client/v3/"
         return [
-            (RequestPattern(.get, client + "directory/room/" + RulePath.segment(remoteAlias)), DesignRoutes.unreachableAlias),
-            (RequestPattern(.post, client + "join/" + RulePath.segment(remoteAlias)), DesignRoutes.unreachableJoin),
-            (RequestPattern(.post, client + "publicRooms"), DesignRoutes.unreachableDirectory),
-            (RequestPattern(.get, client + "publicRooms"), DesignRoutes.unreachableDirectory),
-            (RequestPattern(.post, client + "join/" + RulePath.segment(refusedRoom)), DesignRoutes.aclRefusal),
+            StandingAnswer(RequestPattern(.get, client + "directory/room/" + RulePath.segment(remoteAlias)), DesignRoutes.unreachableAlias),
+            StandingAnswer(RequestPattern(.post, client + "join/" + RulePath.segment(remoteAlias)), DesignRoutes.unreachableJoin),
+            StandingAnswer(RequestPattern(.post, client + "publicRooms"), DesignRoutes.unreachableDirectory),
+            StandingAnswer(RequestPattern(.get, client + "publicRooms"), DesignRoutes.unreachableDirectory),
+            StandingAnswer(RequestPattern(.post, client + "join/" + RulePath.segment(refusedRoom)), DesignRoutes.aclRefusal),
         ]
     }
 
@@ -328,6 +328,20 @@ final class DesignScriptWorld: Sendable {
             return RuleAnswer(status: 0, json: .null)
         }
         return RuleAnswer(status: answer.status, json: (try? JSONDocument.parse(answer.body).root.value()) ?? .null)
+    }
+}
+
+/// One standing answer the corpus installs on a world: the requests it matches and what it answers them with.
+struct StandingAnswer: Sendable {
+    /// The requests it answers.
+    let pattern: RequestPattern
+    /// The answer.
+    let answer: ServerResponse
+
+    /// `answer` for every request `pattern` matches.
+    init(_ pattern: RequestPattern, _ answer: ServerResponse) {
+        self.pattern = pattern
+        self.answer = answer
     }
 }
 

@@ -417,7 +417,9 @@ final class NoPickedScreens: ScreenContentChoices {
     }
 }
 
-/// A media engine that answers at once and records the sessions it prepared and ended.
+/// A media engine that answers at once and records the sessions it prepared and ended. Each session's event stream
+/// stays open until the session ends, and reports the connection only when the corpus asks (`connect(_:)`), so a call
+/// is in progress exactly when the corpus says the network connected it.
 final class ScriptedCallEngine: CallMediaEngine {
     /// Sessions prepared and ended.
     private let state = Mutex(ScriptedEngineRecord())
@@ -481,16 +483,35 @@ final class ScriptedCallEngine: CallMediaEngine {
     /// Shares nothing: these calls are never placed by sharing.
     func shareScreen(_ session: MediaSessionID, _ selection: ScreenShareSelection) async throws(CallMediaFailure) {}
 
-    /// A stream that ends at once.
+    /// The session's events, open until the session ends; an ended session's stream ends at once.
     func events(_ session: MediaSessionID) -> TrackedStream<CallMediaEvent> {
         let events = TrackedStream<CallMediaEvent>.makeStream()
-        events.continuation.finish()
+        let open = state.withLock { state in
+            guard !state.ended.contains(session) else {
+                return false
+            }
+            state.streams[session] = events.continuation
+            return true
+        }
+        if !open {
+            events.continuation.finish()
+        }
         return events.stream
     }
 
-    /// Records the end.
+    /// Reports that the network connected `session`'s call.
+    func connect(_ session: MediaSessionID) {
+        let stream = state.withLock { $0.streams[session] }
+        stream?.yield(.connection(.connected))
+    }
+
+    /// Records the end and ends the session's events.
     func end(_ session: MediaSessionID) async {
-        state.withLock { $0.ended.append(session) }
+        let stream = state.withLock { state in
+            state.ended.append(session)
+            return state.streams.removeValue(forKey: session)
+        }
+        stream?.finish()
     }
 
     /// An SDP with one audio section.
@@ -498,13 +519,15 @@ final class ScriptedCallEngine: CallMediaEngine {
 }
 
 /// What the scripted engine recorded.
-private struct ScriptedEngineRecord: Sendable {
+private struct ScriptedEngineRecord {
     /// Sessions prepared, in order.
     var prepared: [MediaSessionID] = []
     /// Their capture plans.
     var plans: [CapturePlan] = []
     /// Sessions ended, in order.
     var ended: [MediaSessionID] = []
+    /// The open event streams, by session.
+    var streams: [MediaSessionID: TrackedStream<CallMediaEvent>.Continuation] = [:]
 }
 
 /// No pictures: the call window shows its controls only.

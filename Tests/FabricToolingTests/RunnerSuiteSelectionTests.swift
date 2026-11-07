@@ -306,8 +306,8 @@ struct RunnerSuiteSelectionTests {
         #expect(Set(named).count == named.count)
     }
 
-    /// The design target's renders take minutes and need tuwunel, so `unit` (and with it `all`) leaves the whole
-    /// target to `design` and keeps the library tests.
+    /// The design target's renders take minutes and run in their own shards (`scripts/design-shards.txt`), so `unit`
+    /// (and with it `all`) leaves the whole target to `design` and keeps the library tests.
     @Test func unitSuiteLeavesTheDesignTargetToTheDesignSuite() async throws {
         // Arrange
         let suite = "unit"

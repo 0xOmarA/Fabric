@@ -5,6 +5,7 @@ import FabricNet
 import FabricTestServer
 import FabricTestTime
 import Foundation
+import Synchronization
 
 /// The corpus's servers (DESIGN.md 5.2): one `MemoryHomeserver` world per server name, `example.org` and `example.net`,
 /// each with `ServerModel`'s stateful routes and the corpus's scripted routes (`DesignRoutes`), all on the scene's one
@@ -79,6 +80,10 @@ final class DesignWorld: Sendable {
 /// in-process servers, as U-APP-SCENE's `SceneHomeserverWire` does for one server. A request goes to the world its URL's
 /// host names; a host that is neither fails as an unreachable server does. The scene's wake is notified when a request
 /// arrives and when its answer was handed to the process, so `settle` sees both.
+///
+/// An upload's body is a staged file the worlds take whole; while a world holds an upload, `reportSent(percent:)` tells
+/// FabricNet that part of its body went out (`TransportObserver.transportSent(totalBytes:)`), as URL loading reports a
+/// body's bytes leaving, so row 17's paced upload is a real count on the process's transfer board.
 final class DesignWire: HTTPTransport {
     /// The external wait of a request in flight: FabricNet's exchange wait, one only an answer ends.
     nonisolated static let parkedExchange = "net.exchange"
@@ -87,11 +92,23 @@ final class DesignWire: HTTPTransport {
     private let worlds: DesignWorlds
     /// The scene's wake.
     private let wake: WakeSignal
+    /// The uploads not answered yet, by their server ticket: each one's observer and body size.
+    private let uploads = UploadsInFlight()
 
     /// A wire to `worlds` waking `wake` at each arrival and answer.
     init(worlds: DesignWorlds, wake: WakeSignal) {
         self.worlds = worlds
         self.wake = wake
+    }
+
+    /// Reports `percent` of the body of every upload not answered yet as sent; the totals reported, one per upload.
+    func reportSent(percent: Int) -> [Int64] {
+        let inFlight = uploads.all
+        return inFlight.map { upload in
+            let total = upload.size * Int64(percent) / 100
+            upload.observer.transportSent(totalBytes: total)
+            return total
+        }
     }
 
     /// Hands the request to its world's server and reports the reply to `observer`; the handle withdraws it.
@@ -104,7 +121,12 @@ final class DesignWire: HTTPTransport {
         let ticket = server.issueTicket()
         let destination = request.destination
         let wake = wake
+        let uploads = uploads
+        if case .file(let staged) = request.body {
+            uploads.start(ticket, UploadInFlight(observer: observer, size: Int64(staged.byteCount)))
+        }
         server.receive(Self.serverRequest(request), ticket: ticket) { reply in
+            uploads.end(ticket)
             Self.report(reply, destination: destination, to: observer)
             wake.notify()
         }
@@ -173,6 +195,35 @@ final class DesignWire: HTTPTransport {
             return .failed(.destinationUnwritable, .started)
         }
     }
+}
+
+/// The uploads a wire's worlds have not answered yet, by server ticket.
+private final class UploadsInFlight: Sendable {
+    /// The uploads.
+    private let state = Mutex<[ServerTicket: UploadInFlight]>([:])
+
+    /// Records `upload`, sent under `ticket`.
+    func start(_ ticket: ServerTicket, _ upload: UploadInFlight) {
+        state.withLock { $0[ticket] = upload }
+    }
+
+    /// Forgets the upload of `ticket`, which was answered.
+    func end(_ ticket: ServerTicket) {
+        _ = state.withLock { $0.removeValue(forKey: ticket) }
+    }
+
+    /// Every upload not answered yet.
+    var all: [UploadInFlight] {
+        state.withLock { Array($0.values) }
+    }
+}
+
+/// An upload a world has not answered yet: whom to tell of its body's progress, and its size.
+private struct UploadInFlight: Sendable {
+    /// FabricNet's exchange.
+    let observer: any TransportObserver
+    /// The body's size in bytes.
+    let size: Int64
 }
 
 /// Withdraws one exchange's request from its world; harmless once the request was answered.

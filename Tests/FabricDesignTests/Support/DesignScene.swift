@@ -41,6 +41,8 @@ final class DesignScene {
     let wake = WakeSignal()
     /// The worlds.
     let worlds: DesignWorlds
+    /// Fabric's wire to the worlds.
+    let wire: DesignWire
     /// The data root.
     let paths: FabricPaths
     /// The Keychain.
@@ -55,6 +57,8 @@ final class DesignScene {
     let browser = ScriptedBrowser()
     /// The answers to the window's questions.
     let prompts = ScriptedPrompts()
+    /// The call media: the scripted engine the corpus's calls run on (row 23).
+    let callMedia = ScriptedCallMedia()
     /// The operating-system parts.
     let system: AppSystem
     /// The AppKit parts.
@@ -95,6 +99,7 @@ final class DesignScene {
         let time = ManualTimeSource()
         self.time = time
         worlds = DesignWorlds(time: time)
+        wire = DesignWire(worlds: worlds, wake: wake)
         milestones = RecordedMilestones(wake: wake)
         frames = HandFrames(wake: wake)
         let root = try TestScratch.newFolder(named: "design-app-root")
@@ -111,7 +116,7 @@ final class DesignScene {
             case .denied: DeniedPresenter()
             }
         system = AppSystem(
-            paths: paths, namespace: namespace, keychain: keychain, transport: DesignWire(worlds: worlds, wake: wake), presenter: notifications,
+            paths: paths, namespace: namespace, keychain: keychain, transport: wire, presenter: notifications,
             platformSignals: LocalOnlySignals(), systemEvents: NoSystemEvents(), inputIdle: RecentInput(), host: FixedHost(),
             build: BuildStamp(bytes: [1, 4, 17]), probe: NoHolderProbe(), registration: .skipped, migrations: .current, time: time.timeSource,
             syncJitter: .none)
@@ -119,7 +124,7 @@ final class DesignScene {
             frames: frames, presentation: .offscreen(SurfaceRecorder()), exporter: RecordedExports(), chooser: ChosenFile(url: exportFile),
             activator: RecordedActivations(), recording: milestones, time: time.timeSource, clock: TimeSourceInstantClock(time.timeSource),
             locale: Locale(identifier: "en_US_POSIX"), webSessions: browser, prompts: prompts, preferences: MemoryWindowPreferences(),
-            calls: ScriptedCallMedia(), systemSettings: RecordedSettingsPanes(), timeZone: SystemTimeZone(center: NotificationCenter(), current: { .gmt }))
+            calls: callMedia, systemSettings: RecordedSettingsPanes(), timeZone: SystemTimeZone(center: NotificationCenter(), current: { .gmt }))
         composition = AppComposition(parts: parts, interval: Signposts.begin(.launchFirstFrame), signIn: .none)
         guard let registered = try? worlds.org.routes.register(Self.noor.localpart, password: Self.noor.password, displayName: Self.noor.displayName)
         else {
@@ -224,6 +229,11 @@ final class DesignScene {
             return false
         }
         return rows.allSatisfy { $0.access == .guest }
+    }
+
+    /// The engine the scene's calls run on.
+    var callEngine: ScriptedCallEngine {
+        callMedia.engine
     }
 
     /// The main window.

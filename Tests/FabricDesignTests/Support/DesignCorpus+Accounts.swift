@@ -44,5 +44,6 @@ extension DesignCorpus {
             }
             manifest.expect(.account(try UserId("@\(account.localpart):\(account.server)")), for: .cast)
         }
+        manifest.made(.furtherAccounts)
     }
 }
