@@ -16,8 +16,8 @@ struct SasParty: Sendable {
 /// A SAS verification between two Fabric devices on a `ProcessRig`, driven as their users drive the verification sheet:
 /// the `e2ee.verification` commands of EI 1.34 written to each owner's inbox, and the flows read back through the
 /// hosts' `verificationFlows` probe (EI 1.24). Fabric runs on both sides, so the codes agreeing is a weaker oracle; the
-/// tests judge the result by what tuwunel then publishes. Each step waits for its phase as the rig's news arrives
-/// (`ProcessRig.converge`), never on time.
+/// tests judge the result by what tuwunel then publishes. Each step waits for its phase through the rig's settles and,
+/// when a settle leaves it unreached, the hosts' next deadlines (`ProcessRig.converge`), never on wall-clock time.
 enum FabricSas {
     /// Verifies `responder` from `requester` by a request-less to-device start to the responder's device (the
     /// requester must know the device: the two share an encrypted room); answers both sides' final phases once both
@@ -66,58 +66,34 @@ enum FabricSas {
 }
 
 extension ProcessRig {
-    /// The first value `reading` finds, each round after a settle of the rig: when a round finds none, it waits until
-    /// tuwunel answered the long poll one of `hosts` has parked at its listener (the news the next round reads); when
-    /// none of them has a long poll parked (a host waiting out a delay of its own), it moves the rig's clocks to the
-    /// nearest deadline the hosts report; it fails when there is neither, or after `convergeRounds` rounds. Event-driven
-    /// and on the rig's clocks, with no wall-clock deadline; `what` names the wait in the failure.
+    /// The first value `reading` finds, each round after a settle of the rig. A settle returns only once the hosts
+    /// consumed the news of every write made before it, theirs and the test's (CR-W13-165), so a round that finds none
+    /// has no news left to wait for: it moves the rig's clocks to the nearest deadline `hosts` report (a delay of a
+    /// host's own), and fails when none has one, or after `convergeRounds` rounds. On the rig's clocks, with no
+    /// wall-clock deadline; `what` names the wait in the failure.
     func converge<Value: Sendable>(_ what: String, hosts: [ProcessRigHost], _ reading: () async throws -> Value?) async throws -> Value {
         for _ in 0..<Self.convergeRounds {
             try await settle()
             if let value = try await reading() {
                 return value
             }
-            var parked: [ParkedLongPoll] = []
+            var nearest: Int64?
             for host in hosts {
-                if let poll = try? await host.parkedPoll() {
-                    parked.append(ParkedLongPoll(host: host, poll: poll))
+                if let deadline = try? await host.command("clock").decode(Int64.self, at: "nextDeadline") {
+                    nearest = min(nearest ?? deadline, deadline)
                 }
             }
-            guard !parked.isEmpty else {
-                var nearest: Int64?
-                for host in hosts {
-                    if let deadline = try? await host.command("clock").decode(Int64.self, at: "nextDeadline") {
-                        nearest = min(nearest ?? deadline, deadline)
-                    }
-                }
-                guard let nearest else {
-                    throw HarnessFailure.malformed(what: what, reason: "not reached, and no host has a long poll parked or a deadline")
-                }
-                try await advance(by: .milliseconds(max(nearest, 1)))
-                continue
+            guard let nearest else {
+                throw HarnessFailure.malformed(what: what, reason: "not reached once the rig settled, and no host has a deadline")
             }
-            try await withThrowingTaskGroup(of: Void.self) { group in
-                for entry in parked {
-                    group.addTask { try await entry.host.waitForAnswer(to: entry.poll) }
-                }
-                try await group.next()
-                group.cancelAll()
-            }
+            try await advance(by: .milliseconds(max(nearest, 1)))
         }
         throw HarnessFailure.malformed(what: what, reason: "not reached after \(Self.convergeRounds) rounds")
     }
 
-    /// The most rounds `converge` takes: a reading that more news or deadlines than this do not bring about is a defect
-    /// to report, not to wait out.
+    /// The most rounds `converge` takes: a reading that more deadlines than this do not bring about is a defect to
+    /// report, not to wait out.
     static let convergeRounds = 200
-}
-
-/// A host's long poll parked at its listener.
-struct ParkedLongPoll: Sendable {
-    /// The host.
-    let host: ProcessRigHost
-    /// The listener's log index of the poll.
-    let poll: Int
 }
 
 /// One flow as a host's `verificationFlows` probe reads it.

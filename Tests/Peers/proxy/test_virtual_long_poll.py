@@ -2,8 +2,10 @@
 
 The server is a stand-in for ``Listener._forward``: each ask the listener makes is recorded and waits for the test to
 answer it, so "the server holds the request" and "the server answered at once" are steps the test takes. The
-listener's clock is virtual with a scripted wall, so nothing reads or waits on real time (lint L28). Run by
-FabricToolingTests (``ProxyUnitCheckTests``) with the shared venv's Python, which has aiohttp.
+listener's clock is virtual with a scripted wall, so nothing reads or waits on real time (lint L28). Every wait ends
+when the listener does something else instead (asks, answers the poll, or waits for a ``timeout=0`` answer rather than
+parking), so a listener that goes wrong fails a check instead of leaving it waiting. Run by FabricToolingTests
+(``ProxyUnitCheckTests``) with the shared venv's Python, which has aiohttp.
 """
 
 import asyncio
@@ -13,10 +15,27 @@ import unittest
 
 import longpoll
 from clock import VirtualClock
-from fault_proxy import Catalog, Listener, ProxyHost
+from fault_proxy import Catalog, ControlLoop, Listener, ProxyHost
 
 SYNC = "/_matrix/client/v3/sync"
 PRESENCE = "/_matrix/client/v3/presence/@alice:x/status"
+KEYS_UPLOAD = "/_matrix/client/v3/keys/upload"
+MESSAGES = "/_matrix/client/v3/rooms/!r:x/messages"
+UPSTREAM = "http://127.0.0.1:9"
+# Alice's own device-list change, the news her sign-in's key uploads write for her parked polls (CR-W13-161).
+DEVICE_LIST_NEWS = {"next_batch": "s2", "device_lists": {"changed": ["@alice:x"]}}
+# How many turns of the event loop a wait lets pass without its condition before it gives up: every step of the
+# listener between two of the test's takes fewer than ten.
+IDLE_TURNS = 1_000
+
+
+async def loop_turns(count):
+    """Returns after ``count`` turns of the running event loop: each turn runs every callback that was ready."""
+    loop = asyncio.get_running_loop()
+    for _ in range(count):
+        turn = loop.create_future()
+        loop.call_soon(turn.set_result, None)
+        await turn
 
 
 class ScriptedWall:
@@ -43,13 +62,14 @@ class ScriptedServer:
 
     async def forward(self, request, context, body, target, strip_ranges=False, query=None):
         answer = asyncio.get_running_loop().create_future()
-        self.asks.append(dict(query) if query is not None else {"forwarded": f"{context.method} {context.path}"})
+        ask = dict(query) if query is not None else {"forwarded": f"{context.method} {context.path}"}
+        self.asks.append(ask)
         self._answers.append(answer)
         self.listener.changes.notify()
         try:
             return await answer
         except asyncio.CancelledError:
-            self.asks[-1]["cancelled"] = True
+            ask["cancelled"] = True
             raise
 
     def answer(self, index, document, status=200):
@@ -58,11 +78,15 @@ class ScriptedServer:
     async def asked(self, count):
         await self.listener.wait_until(lambda: len(self.asks) >= count)
 
+    def waits_on_a_check(self):
+        """Whether an ask with ``timeout=0`` is out and unanswered: the listener waits for the server, not the test."""
+        return any(ask.get("timeout") == "0" and not answer.done() for ask, answer in zip(self.asks, self._answers))
+
 
 class VirtualLongPollTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
-        host = ProxyHost(Catalog(None))
-        self.listener = Listener(host, 1, "http://127.0.0.1:9", "virtual", 100, None, ("virtual", None))
+        self.host = ProxyHost(Catalog(None))
+        self.listener = Listener(self.host, 1, UPSTREAM, "virtual", 100, None, ("virtual", None))
         self.listener.clock = VirtualClock(self.listener.changes.notify, wall=ScriptedWall())
         self.server = ScriptedServer(self.listener)
         self.listener._forward = self.server.forward
@@ -70,11 +94,35 @@ class VirtualLongPollTests(unittest.IsolatedAsyncioTestCase):
     def poll(self, since="s1", timeout=30_000):
         query = {"timeout": str(timeout)} if since is None else {"since": since, "timeout": str(timeout)}
         context = types.SimpleNamespace(method="GET", path=SYNC, query=query, token="t")
-        return asyncio.ensure_future(self.listener._long_poll(None, context, b"", "http://127.0.0.1:9" + SYNC, timeout))
+        return asyncio.ensure_future(self.listener._long_poll(None, context, b"", UPSTREAM + SYNC, timeout))
 
-    async def parked(self):
-        """Returns once the listener counts one request parked."""
-        await self.listener.wait_until(lambda: self.listener.parked == 1)
+    def request(self, method, path):
+        """A request of the client's other than ``/sync`` through the listener, as a task: a key upload (a write) or a
+        read of a room's messages."""
+        context = types.SimpleNamespace(method=method, path=path, query={}, token="t")
+        return asyncio.ensure_future(self.listener._ask_upstream(None, context, b"{}", UPSTREAM + path, None))
+
+    def other_listener(self, tenant):
+        """Another listener of the same process in front of the same upstream, opened for ``tenant``."""
+        return Listener(self.host, 2, UPSTREAM, "virtual", 100, tenant, ("virtual", None))
+
+    async def until(self, condition, poll):
+        """Returns once ``condition()`` holds at a change of the listener, ``poll`` ended, or the event loop ran
+        ``IDLE_TURNS`` turns without either. The listener's next step takes a few turns, so a listener that stops (one
+        that never asks again, never parks or never answers) fails the test's assertions instead of leaving it waiting.
+        The loop runs only this test's tasks, against a scripted server and a virtual clock, with no I/O, so the turns
+        each step takes are the same on every run."""
+        reached = asyncio.ensure_future(self.listener.wait_until(condition))
+        idle = asyncio.ensure_future(loop_turns(IDLE_TURNS))
+        await asyncio.wait({reached, idle, poll}, return_when=asyncio.FIRST_COMPLETED)
+        for task in (reached, idle):
+            task.cancel()
+        await asyncio.gather(reached, idle, return_exceptions=True)
+
+    async def parked(self, poll):
+        """Returns once the listener counts one request parked, ``poll`` ended or the listener waits for a
+        ``timeout=0`` answer instead (``until``)."""
+        await self.until(lambda: self.listener.parked == 1 or self.server.waits_on_a_check(), poll)
 
     def parks(self):
         """Whether the listener counts a request parked: a long poll answered with news never is."""
@@ -91,12 +139,9 @@ class VirtualLongPollTests(unittest.IsolatedAsyncioTestCase):
 
     async def asked_unless_answered(self, count, poll, unless=lambda: False):
         """Returns once the listener made ``count`` asks, ``poll`` ended or ``unless()`` holds at a change of the
-        listener, so a listener that answers without asking again, or parks where it should not, fails the test's
-        assertions instead of leaving it waiting."""
-        asked = asyncio.ensure_future(self.listener.wait_until(lambda: len(self.server.asks) >= count or unless()))
-        await asyncio.wait({asked, poll}, return_when=asyncio.FIRST_COMPLETED)
-        asked.cancel()
-        await asyncio.gather(asked, return_exceptions=True)
+        listener (``until``), so a listener that answers without asking again, parks where it should not or stops
+        asking fails the test's assertions instead of leaving it waiting."""
+        await self.until(lambda: len(self.server.asks) >= count or unless(), poll)
 
     def answer_if_asked(self, index, document):
         """Answers ask ``index`` when the listener made it."""
@@ -170,7 +215,7 @@ class VirtualLongPollTests(unittest.IsolatedAsyncioTestCase):
         # Arrange
         poll = self.poll()
         await self.told_no_news(poll)
-        await self.parked()
+        await self.parked(poll)
         whole = untorn_unban(next_batch="s3")
 
         # Act
@@ -189,11 +234,139 @@ class VirtualLongPollTests(unittest.IsolatedAsyncioTestCase):
             [{"since": "s1", "timeout": "0"}, {"since": "s1", "timeout": "90000"}, {"since": "s1", "timeout": "0"}],
         )
 
+    async def test_write_answered_while_the_poll_is_parked_ends_its_park_and_the_news_asked_for_again_goes_to_the_client(self):
+        # Arrange
+        poll = self.poll()
+        await self.told_no_news(poll)
+        await self.parked(poll)
+        upload = self.request("POST", KEYS_UPLOAD)
+        await self.server.asked(3)
+
+        # Act
+        self.server.answer(2, {"one_time_key_counts": {}})
+        await upload
+        parked_once_the_write_was_answered = self.listener.parked
+        await self.asked_unless_answered(4, poll)
+        self.answer_if_asked(3, DEVICE_LIST_NEWS)
+        answer = await self.answer_of(poll, 5)
+
+        # Assert
+        self.assertEqual(parked_once_the_write_was_answered, 0)
+        self.assertIsNotNone(answer)
+        self.assertEqual(json.loads(answer[2]), DEVICE_LIST_NEWS)
+        self.assertEqual(self.server.asks, [
+            {"since": "s1", "timeout": "0"},
+            {"since": "s1", "timeout": "90000", "cancelled": True},
+            {"forwarded": "POST " + KEYS_UPLOAD},
+            {"since": "s1", "timeout": "0"},
+        ])
+
+    async def test_poll_whose_park_a_write_ended_parks_again_only_on_an_empty_answer_asked_after_the_write(self):
+        # Arrange
+        poll = self.poll()
+        await self.told_no_news(poll)
+        await self.parked(poll)
+        upload = self.request("POST", KEYS_UPLOAD)
+        await self.server.asked(3)
+        self.server.answer(2, {"one_time_key_counts": {}})
+        await upload
+        await self.asked_unless_answered(4, poll)
+        parked_while_asked_again = self.listener.parked
+
+        # Act
+        self.answer_if_asked(3, {"next_batch": "s1"})
+        await self.parked(poll)
+
+        # Assert
+        self.assertEqual(parked_while_asked_again, 0)
+        self.assertEqual(self.listener.parked, 1)
+        self.assertFalse(poll.done())
+        self.assertEqual(self.server.asks, [
+            {"since": "s1", "timeout": "0"},
+            {"since": "s1", "timeout": "90000"},
+            {"forwarded": "POST " + KEYS_UPLOAD},
+            {"since": "s1", "timeout": "0"},
+        ])
+
+    async def test_empty_first_answer_with_a_write_answered_while_it_was_out_is_asked_again_before_the_poll_parks(self):
+        # Arrange
+        poll = self.poll()
+        await self.server.asked(1)
+        upload = self.request("POST", KEYS_UPLOAD)
+        await self.server.asked(2)
+        self.server.answer(1, {"one_time_key_counts": {}})
+        await upload
+
+        # Act
+        self.server.answer(0, {"next_batch": "s1"})
+        await self.asked_unless_answered(3, poll)
+        parked_after_the_first_answer = self.listener.parked
+        self.answer_if_asked(2, {"next_batch": "s1"})
+        await self.asked_unless_answered(4, poll)
+
+        # Assert
+        self.assertEqual(parked_after_the_first_answer, 0)
+        self.assertEqual(self.listener.parked, 1)
+        self.assertEqual(self.server.asks, [
+            {"since": "s1", "timeout": "0"},
+            {"forwarded": "POST " + KEYS_UPLOAD},
+            {"since": "s1", "timeout": "0"},
+            {"since": "s1", "timeout": "90000"},
+        ])
+
+    async def test_read_answered_while_the_poll_is_parked_leaves_its_park(self):
+        # Arrange
+        poll = self.poll()
+        await self.told_no_news(poll)
+        await self.parked(poll)
+        read = self.request("GET", MESSAGES)
+        await self.server.asked(3)
+
+        # Act
+        self.server.answer(2, {"chunk": []})
+        await read
+
+        # Assert
+        self.assertEqual(self.listener.parked, 1)
+        self.assertEqual(
+            self.server.asks,
+            [{"since": "s1", "timeout": "0"}, {"since": "s1", "timeout": "90000"}, {"forwarded": "GET " + MESSAGES}])
+
+    async def test_write_the_test_noted_at_another_listener_of_the_server_makes_the_parked_poll_ask_again(self):
+        # Arrange
+        other = self.other_listener(tenant=None)
+        poll = self.poll()
+        await self.told_no_news(poll)
+        await self.parked(poll)
+
+        # Act
+        await ControlLoop(self.host).cmd_note_write(other, {})
+        parked_once_noted = self.listener.parked
+        await self.asked_unless_answered(3, poll)
+
+        # Assert
+        self.assertEqual(parked_once_noted, 0)
+        self.assertEqual(self.server.asks[2:], [{"since": "s1", "timeout": "0"}])
+
+    async def test_write_noted_at_a_listener_of_another_tenant_leaves_the_park(self):
+        # Arrange
+        other = self.other_listener(tenant="another-tenant")
+        poll = self.poll()
+        await self.told_no_news(poll)
+        await self.parked(poll)
+
+        # Act
+        await ControlLoop(self.host).cmd_note_write(other, {})
+
+        # Assert
+        self.assertEqual(self.listener.parked, 1)
+        self.assertEqual(self.server.asks, [{"since": "s1", "timeout": "0"}, {"since": "s1", "timeout": "90000"}])
+
     async def test_held_poll_answers_at_the_virtual_timeout_with_the_client_since(self):
         # Arrange
         poll = self.poll()
         await self.told_no_news(poll)
-        await self.parked()
+        await self.parked(poll)
         self.listener.clock.advance(29.999)
         early = poll.done()
 
@@ -272,7 +445,7 @@ class VirtualLongPollTests(unittest.IsolatedAsyncioTestCase):
         # Arrange
         poll = self.poll()
         await self.told_no_news(poll)
-        await self.parked()
+        await self.parked(poll)
         news = {"next_batch": "s4", "rooms": {"join": {"!r:x": {"timeline": {"events": [{"type": "m.room.message"}]}}}}}
 
         # Act
@@ -292,7 +465,7 @@ class VirtualLongPollTests(unittest.IsolatedAsyncioTestCase):
         for index in range(1, longpoll.EMPTY_ANSWER_LIMIT + 1):
             await self.asked_unless_answered(index + 1, poll, unless=self.first_ask_waited)
             self.answer_if_asked(index, {"next_batch": "s1"})
-        await self.parked()
+        await self.parked(poll)
         asks_while_waiting = len(self.server.asks)
 
         # Act
@@ -328,7 +501,7 @@ class VirtualLongPollTests(unittest.IsolatedAsyncioTestCase):
         await self.told_no_news(poll, next_batch="s6")
         self.answer_if_asked(1, {"next_batch": "s6"})
         await self.asked_unless_answered(3, poll)
-        await self.parked()
+        await self.parked(poll)
 
         # Act
         self.listener.clock.advance(30)
@@ -366,7 +539,7 @@ class VirtualLongPollTests(unittest.IsolatedAsyncioTestCase):
         # Arrange
         poll = self.poll()
         await self.told_no_news(poll)
-        await self.parked()
+        await self.parked(poll)
         self.listener.clock.advance(30)
         await self.asked_unless_answered(3, poll)
         whole = untorn_unban(next_batch="s5")
@@ -451,21 +624,25 @@ class VirtualLongPollTests(unittest.IsolatedAsyncioTestCase):
         await self.server.asked(3)
         self.server.answer(2, {})
         await chosen
+        await self.asked_unless_answered(4, poll)
+        self.answer_if_asked(3, {"next_batch": "s1"})
+        await self.parked(poll)
 
         # Act
         self.answer_if_asked(1, {"next_batch": "s2"})
-        await self.asked_unless_answered(4, poll)
-        await self.parked()
-        self.listener.clock.advance(30)
         await self.asked_unless_answered(5, poll)
-        self.answer_if_asked(4, {"next_batch": "s3"})
-        await self.answer_of(poll, 6)
+        await self.parked(poll)
+        self.listener.clock.advance(30)
+        await self.asked_unless_answered(6, poll)
+        self.answer_if_asked(5, {"next_batch": "s3"})
+        await self.answer_of(poll, 7)
 
         # Assert
         self.assertEqual(self.server.asks, [
             {"since": "s1", "timeout": "0", "set_presence": "online"},
             {"since": "s1", "timeout": "90000", "set_presence": "online"},
             {"forwarded": "PUT " + PRESENCE},
+            {"since": "s1", "timeout": "0", "set_presence": "unavailable"},
             {"since": "s2", "timeout": "90000", "set_presence": "unavailable", "cancelled": True},
             {"since": "s1", "timeout": "0", "set_presence": "unavailable"},
         ])
@@ -500,18 +677,22 @@ class VirtualLongPollTests(unittest.IsolatedAsyncioTestCase):
         await self.server.asked(3)
         self.server.answer(2, {"errcode": "M_FORBIDDEN"}, status=403)
         await refused
+        await self.asked_unless_answered(4, poll)
+        self.answer_if_asked(3, {"next_batch": "s1"})
+        await self.parked(poll)
 
         # Act
         self.answer_if_asked(1, {"next_batch": "s2"})
-        await self.asked_unless_answered(4, poll)
-        await self.parked()
-        self.listener.clock.advance(30)
         await self.asked_unless_answered(5, poll)
-        self.answer_if_asked(4, {"next_batch": "s3"})
-        await self.answer_of(poll, 6)
+        await self.parked(poll)
+        self.listener.clock.advance(30)
+        await self.asked_unless_answered(6, poll)
+        self.answer_if_asked(5, {"next_batch": "s3"})
+        await self.answer_of(poll, 7)
 
         # Assert
         self.assertEqual(self.server.asks[3:], [
+            {"since": "s1", "timeout": "0", "set_presence": "online"},
             {"since": "s2", "timeout": "90000", "set_presence": "online", "cancelled": True},
             {"since": "s1", "timeout": "0", "set_presence": "online"},
         ])

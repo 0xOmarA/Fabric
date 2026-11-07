@@ -29,13 +29,20 @@
 /// A request in transit counts at its host and not yet at its listener; an answer in transit has left the listener
 /// and still counts at its host. Either ends on its own without any clock moving, so the next round reads both sides
 /// again (each read answers at once when its condition holds, or waits for it); a response tuwunel delivers between two
-/// advances is such a stimulus, and the host consumes it before the timeline moves a clock. A listener counts a virtual
-/// long poll as parked only once tuwunel answered it with no news (an ask with `timeout=0` first, CR-W13-165), so news
-/// tuwunel already had is never on its way while a round reads the poll as parked. Once a round is settled, nothing
-/// moves until the test or the next advance acts, except tuwunel answering a parked long poll later than a write the
-/// test made after the settle: a test waits for that poll's answer at the listener (`FaultProxy.finishedLog`) before
-/// it settles again, the next `settle`, which every advance step begins with, consumes it, and a long poll's end at
-/// the listener asks tuwunel once more, so the answer is never lost.
+/// advances is such a stimulus, and the host consumes it before the timeline moves a clock.
+///
+/// **Writes.** tuwunel answers a parked long poll when a write gives its user news, and that answer leaves for the
+/// listener a while after the write, which tuwunel answered first. So a listener counts a virtual long poll as parked
+/// only while tuwunel's last empty answer to it was built after every write tuwunel had answered so far (CR-W13-165,
+/// `LongPollMode.virtual`): the writes the hosts send through their listeners (a sign-in's key uploads and account
+/// data among them) and those the test notes. A test writes straight at tuwunel too (a message bob sends), so
+/// `settle()` and `advance(by:)` begin by noting a write at every running host's listener (`noteWrite`), and every
+/// parked long poll asks tuwunel again before the first round reads it. So once a settle returns, every write made
+/// before it was consumed, and only a later act ends a parked long poll: the test's next write, whose answer a test
+/// may wait for at the listener (`FaultProxy.finishedLog`) and the next `settle` consumes, or the next advance. Two
+/// writes are not seen: a counterpart that writes on its own while a settle runs, and a presence refresh tuwunel makes
+/// at a `/sync` of the listener's own once the user's presence is 30 s old in real time (tuwunel 1.9.3's
+/// `maybe_ping_presence`; a long poll is not woken for presence, but an ask sent after the refresh carries it).
 ///
 /// **Advancing.** `advance(by:)` moves every clock in one global order of deadlines. Each step goes to the earliest
 /// deadline among the running hosts and their listeners (or the end of the advance), settling around every move:
@@ -109,15 +116,33 @@ package actor Timeline {
         }
     }
 
-    /// Returns once every running host and its listener are settled together and no relayed signal waits to be
+    /// Notes a write at every running host's listener, so the writes the test made straight at the server are seen,
+    /// then returns once every running host and its listener are settled together and no relayed signal waits to be
     /// delivered to a running host (see the type's documentation).
     package func settle() async throws(TimelineFailure) {
+        try await noteWrites()
+        try await settleRounds()
+    }
+
+    /// Repeats settle rounds until one shows the whole settled.
+    private func settleRounds() async throws(TimelineFailure) {
         statistics.settles += 1
         while true {
             statistics.rounds += 1
             if case .settled = try await round() {
                 return
             }
+        }
+    }
+
+    /// Notes at every running host's listener that the test may have written at the server outside every listener:
+    /// each long poll a listener holds parked asks the server again before it counts as parked. The advance steps'
+    /// own settles skip it, as the test does nothing while an advance runs.
+    private func noteWrites() async throws(TimelineFailure) {
+        markEnded()
+        for index in members.indices where members[index].phase == .running {
+            try await listenerCommand(of: index) { listener throws(HarnessFailure) in try await listener.noteWrite() }
+            statistics.notedWrites += 1
         }
     }
 
@@ -243,14 +268,14 @@ package actor Timeline {
             let step = nextStep(within: remaining, asleep: asleep)
             if step > Self.tick {
                 try await advanceHosts(by: step - Self.tick, asleep: asleep)
-                try await settle()
+                try await settleRounds()
             }
             for index in members.indices {
                 try await advanceListener(of: index, by: step)
             }
-            try await settle()
+            try await settleRounds()
             try await advanceHosts(by: Self.tick, asleep: asleep)
-            try await settle()
+            try await settleRounds()
             now += step
             remaining -= step
         }
@@ -323,7 +348,7 @@ package actor Timeline {
         }
         try await listenerCommand(of: lone.index) { listener throws(HarnessFailure) in try await listener.thaw() }
         statistics.loneAdvances += 1
-        try await settle()
+        try await settleRounds()
         return advanced
     }
 
@@ -421,6 +446,9 @@ package struct TimelineMember: Sendable, Hashable {
 package struct TimelineStatistics: Sendable, Equatable {
     /// `settle()` calls, the advances' own included.
     package var settles = 0
+    /// Writes noted at listeners (`TimelineListener.noteWrite()`): one per running host at each `settle()` and at the
+    /// start of each advance.
+    package var notedWrites = 0
     /// Settle rounds: one per settle when nothing was in transit.
     package var rounds = 0
     /// Rounds that found a request or an answer in transit, or the listener moved during the round.

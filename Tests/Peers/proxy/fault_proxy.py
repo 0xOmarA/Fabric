@@ -14,7 +14,7 @@ process exits when standard input closes, so a crashed test process leaves no pr
 
 Host commands: open_listener, close_listener, claim_tokens, shutdown. Listener commands (each takes ``listener``):
 add_rule, remove_rule, clear_rules, set_profiles, counters, reset_counters, log, log_mark, pending, await_pending,
-await_parked, await_finished, release, advance_clock, freeze, thaw, refuse, accept, recorded, guest_strict,
+await_parked, await_finished, note_write, release, advance_clock, freeze, thaw, refuse, accept, recorded, guest_strict,
 guest_upgrade, clear_guest_upgrade, guest_state, expire_access_token, expire_refresh_token, set_server_time,
 emulate_threepid, threepid_follow_link, threepid_state. Commands run concurrently, so one test's ``await_*`` never
 delays another test's commands. See ``rules.py`` for rule matching and faults, ``guest_rules.py`` for the guest rules
@@ -33,10 +33,12 @@ on the clock (``rules.py``).
 **Open and parked requests.** A listener counts the requests it has received and not yet fully written back (open)
 and, among them, those parked: waiting on something only the test ends (a sleep on the virtual clock, a hold, a black
 hole, a frozen listener). A request waiting for its upstream, reading its body or writing its answer is open but not
-parked; a virtual long poll is parked only once the server answered an ask of it with no news (``longpoll.Park``),
-since until then the server may already be sending news. ``await_parked`` answers once every open request is parked,
-which is when nothing more happens at the proxy until the test moves the clock or releases something (the settle
-condition of ProcessRig, docs/TESTING.md 2). The
+parked; a virtual long poll is parked only while the server's last empty answer to it was built after every write the
+server had answered so far (``longpoll.Park``): the listeners of a tenant count the server's answers to requests that
+may write (``longpoll.Writes``), and ``note_write`` counts one the test made straight at the server, so a write ends
+every park it may have news for and the poll asks the server again. ``await_parked`` answers once every open request
+is parked, which is when nothing more happens at the proxy until the test moves the clock, releases something or
+writes at the server (the settle condition of ProcessRig, docs/TESTING.md 2). The
 pending state also carries ``received``, the log's next index: a request that arrived and finished between two
 readings leaves ``open`` as it was but moves it, so the timeline that compares two readings sees it. ``abandoned``
 counts the open requests whose client closed its connection: a parked request stays open and parked until what parks
@@ -198,6 +200,10 @@ class Listener:
         self.date_source = "server"
         self.changes = Changes()
         self.clock = VirtualClock(self.changes.notify) if clock_kind == "virtual" else RealClock()
+        # The answers to requests that may write at the server, shared with the tenant's other listeners
+        # (``longpoll.Writes``): a parked virtual long poll stays parked only while this count stands still.
+        self.writes = host.writes_for(tenant, self.upstream)
+        self.writes.watch(self.changes.notify)
         self.rules = RuleSet()
         self.profiles = []
         # When set, profiles apply only to requests whose User-Agent starts with this prefix (a quirk face changes
@@ -300,6 +306,7 @@ class Listener:
         """Stops listening, cancels every request still handled (its connection closes without an answer) and
         returns how many it cancelled."""
         self.closed = True
+        self.writes.unwatch(self.changes.notify)
         if self.site is not None:
             await self.site.stop()
             self.site = None
@@ -322,10 +329,11 @@ class Listener:
     # A request is parked from the moment it waits on something only the test ends until the test ended it, not until
     # its task next runs: a sleeper on the virtual clock counts while its deadline has not come, a hold until it is
     # released, a frozen request until the thaw, a black hole until the listener closes. A virtual long poll counts
-    # only while the server's last answer to it said it had no news (``longpoll.Park``): before that answer the server
-    # may already be sending news, which no clock or release of the test ends. So right after an advance or a release,
-    # the requests it woke count as open and not parked, and ``await_parked`` waits for them to reach their next park
-    # or to finish instead of answering with the state before they moved.
+    # only while the server's last empty answer to it was built after every write the server had answered so far
+    # (``longpoll.Park``): before such an answer, or once a write was answered after it, the server may be sending news
+    # no clock or release of the test ends. So right after an advance, a release or a write, the requests it woke count
+    # as open and not parked, and ``await_parked`` waits for them to reach their next park or to finish instead of
+    # answering with the state before they moved.
 
     @property
     def parked(self):
@@ -464,17 +472,22 @@ class Listener:
             self.changes.notify()
 
     async def upstream_json(self, method, path, token=None, body=None):
-        """One request of the proxy's own to the upstream (the upgrade emulation's operator calls): status and JSON."""
+        """One request of the proxy's own to the upstream (the upgrade emulation's operator calls): status and JSON. One
+        that may write moves the write count when it ends (``longpoll.Writes``)."""
         headers = {"Authorization": f"Bearer {token}"} if token else {}
         data = json.dumps(body).encode("utf-8") if body is not None else None
         if data is not None:
             headers["Content-Type"] = "application/json"
-        async with self.session.request(method, self.upstream + path, headers=headers, data=data) as response:
-            payload = await response.read()
-            try:
-                return response.status, json.loads(payload)
-            except ValueError:
-                return response.status, {}
+        try:
+            async with self.session.request(method, self.upstream + path, headers=headers, data=data) as response:
+                payload = await response.read()
+                try:
+                    return response.status, json.loads(payload)
+                except ValueError:
+                    return response.status, {}
+        finally:
+            if longpoll.may_write(method, path):
+                self.writes.answered()
 
     def now_milliseconds(self):
         """The listener clock's time in whole milliseconds."""
@@ -527,7 +540,8 @@ class Listener:
         if emulated is not None:
             status, headers, payload = emulated
         elif routes:
-            status, headers, payload = await self._forward(request, context, body, target, strip_ranges=bool(range_faults))
+            status, headers, payload = await self._forward_written(
+                request, context, body, target, strip_ranges=bool(range_faults))
         else:
             if long_poll is not None:
                 entry.faults.append("virtual_long_poll")
@@ -579,7 +593,8 @@ class Listener:
         if long_poll is not None:
             status, headers, payload = await self._long_poll(request, context, body, target, long_poll)
         else:
-            status, headers, payload = await self._forward(request, context, body, target, strip_ranges=strip_ranges)
+            status, headers, payload = await self._forward_written(
+                request, context, body, target, strip_ranges=strip_ranges)
             if context.method == "GET" and longpoll.SYNC_PATH.search(context.path):
                 status, headers, payload = await self._untorn(request, context, body, target, status, headers, payload)
         self.presence.answered(presence, status)
@@ -592,55 +607,77 @@ class Listener:
         asks again from its ``next_batch`` (an initial sync asks again as one); news from such a later token, or the
         clock moving ``timeout`` past the moment the long poll began, makes it ask once more from the client's
         ``since`` with ``timeout=0`` and pass that answer on, an empty one with ``next_batch`` set to the client's
-        ``since``. The request counts as parked only while the server's last answer said it had no news
-        (``longpoll.Park``), so news the server had when the request came is never counted as parked while it is on
-        its way."""
+        ``since``. The request counts as parked only while the server's last empty answer to it was built after every
+        write the server had answered so far (``longpoll.Park``): an empty ``timeout=0`` answer is asked again when a
+        write was answered while it was out, and a write answered while the poll is parked makes it ask again with
+        ``timeout=0``, passing on an answer with news; so news on its way to the client never counts as parked."""
         since = context.query.get("since")
-        park = longpoll.Park(self.changes.notify)
+        park = longpoll.Park(self.writes, self.changes.notify)
         # The deadline is taken now, not when the timer's task first runs: an advance in between must count. The timer
         # is a sleeper from now on (its deadline is among the clock's), parked only while ``park`` holds.
         timer = asyncio.ensure_future(self.sleep_until(self.clock.now() + timeout / 1000, parks=park.holds))
+        # The ``timeout=0`` ask out now and the write count its empty answer parks the poll at: the first ask is the
+        # client's request, whose own write (its ``set_presence``) the server made before it built the answer.
+        check = asyncio.ensure_future(
+            self._forward_written(request, context, body, target, query=self._client_since_query(context, since)))
+        basis = self.writes.count + (1 if longpoll.may_write(context.method, context.path) else 0)
+        upstream = None
+        doubt = None
         asked = since
-        news_after_swallowing = False
+        long_asks = 0
+        answer = None
         try:
-            query = longpoll.upstream_query(context.query, since, 0, self.presence.current(context))
-            status, headers, payload = await self._forward(request, context, body, target, query=query)
-            document = longpoll.document_of(status, payload)
-            if document is None or longpoll.has_news(document):
-                return await self._untorn(request, context, body, target, status, headers, payload)
-            park.no_news()
-            for _ in range(longpoll.EMPTY_ANSWER_LIMIT):
-                if timer.done():
+            while True:
+                await asyncio.wait(
+                    {task for task in (timer, check, upstream, doubt) if task is not None},
+                    return_when=asyncio.FIRST_COMPLETED)
+                if check is not None and check.done():
+                    status, headers, payload = check.result()
+                    check = None
+                    document = longpoll.document_of(status, payload)
+                    if document is None or longpoll.has_news(document):
+                        park.ended()
+                        answer = await self._untorn(request, context, body, target, status, headers, payload)
+                        break
+                    if self.writes.count != basis:
+                        # A write the server answered while the ask was out may be missing from its answer.
+                        check, basis = self._check(request, context, body, target, since), self.writes.count
+                        continue
+                    park.confirm(basis)
+                    doubt = asyncio.ensure_future(park.doubted())
+                    if upstream is None and long_asks < longpoll.EMPTY_ANSWER_LIMIT and not timer.done():
+                        upstream = self._long_ask(request, context, body, target, asked)
+                elif upstream is not None and upstream.done():
+                    status, headers, payload = upstream.result()
+                    upstream = None
+                    long_asks += 1
+                    document = longpoll.document_of(status, payload)
+                    if document is None or longpoll.has_news(document):
+                        park.ended()
+                        if asked == since:
+                            answer = await self._untorn(request, context, body, target, status, headers, payload)
+                        # Else an answer the listener swallowed may have passed over an event the server had not
+                        # finished writing when it built that answer; the final answer from the client's own token
+                        # holds everything since.
+                        break
+                    next_batch = document.get("next_batch")
+                    if since is not None and isinstance(next_batch, str):
+                        asked = next_batch
+                    if long_asks < longpoll.EMPTY_ANSWER_LIMIT and not timer.done():
+                        upstream = self._long_ask(request, context, body, target, asked)
+                elif doubt is not None and doubt.done():
+                    # A write was answered after the park was confirmed: its news may be on its way to the long ask.
+                    doubt = None
+                    check, basis = self._check(request, context, body, target, since), self.writes.count
+                elif timer.done():
                     break
-                query = longpoll.upstream_query(
-                    context.query, asked, longpoll.UPSTREAM_TIMEOUT_MILLISECONDS, self.presence.current(context))
-                ask = asyncio.ensure_future(self._forward(request, context, body, target, query=query))
-                try:
-                    await asyncio.wait({timer, ask}, return_when=asyncio.FIRST_COMPLETED)
-                finally:
-                    if not ask.done():
-                        ask.cancel()
-                        await asyncio.gather(ask, return_exceptions=True)
-                if ask.cancelled():
-                    break
-                status, headers, payload = ask.result()
-                document = longpoll.document_of(status, payload)
-                if document is None or longpoll.has_news(document):
-                    park.ended()
-                    if asked == since:
-                        return await self._untorn(request, context, body, target, status, headers, payload)
-                    # An answer the listener swallowed may have passed over an event the server had not finished
-                    # writing when it built that answer; the answer from the client's own token holds everything since.
-                    news_after_swallowing = True
-                    break
-                next_batch = document.get("next_batch")
-                if since is not None and isinstance(next_batch, str):
-                    asked = next_batch
-            if not news_after_swallowing:
-                await timer
         finally:
-            timer.cancel()
-            await asyncio.gather(timer, return_exceptions=True)
+            waiting = [task for task in (timer, check, upstream, doubt) if task is not None]
+            for task in waiting:
+                task.cancel()
+            await asyncio.gather(*waiting, return_exceptions=True)
+        if answer is not None:
+            return answer
         query = longpoll.upstream_query(context.query, since, 0, self.presence.current(context))
         status, headers, payload = await self._forward(request, context, body, target, query=query)
         status, headers, payload = await self._untorn(request, context, body, target, status, headers, payload)
@@ -648,6 +685,33 @@ class Listener:
         if since is not None and document is not None and not longpoll.has_news(document):
             payload = longpoll.with_next_batch(document, since)
         return status, headers, payload
+
+    def _client_since_query(self, context, since):
+        """The query of a ``timeout=0`` ask from the client's own ``since``, with the token's latest presence."""
+        return longpoll.upstream_query(context.query, since, 0, self.presence.current(context))
+
+    def _check(self, request, context, body, target, since):
+        """A ``timeout=0`` ask of the long poll's own from the client's ``since``, started now: whether the server has
+        news for the client after every write it answered before the ask went out."""
+        query = self._client_since_query(context, since)
+        return asyncio.ensure_future(self._forward(request, context, body, target, query=query))
+
+    def _long_ask(self, request, context, body, target, asked):
+        """A long upstream ask from ``asked``, started now: the server answers it once something for the user arrives
+        (``longpoll.UPSTREAM_TIMEOUT_MILLISECONDS``)."""
+        query = longpoll.upstream_query(
+            context.query, asked, longpoll.UPSTREAM_TIMEOUT_MILLISECONDS, self.presence.current(context))
+        return asyncio.ensure_future(self._forward(request, context, body, target, query=query))
+
+    async def _forward_written(self, request, context, body, target, strip_ranges=False, query=None):
+        """``_forward`` for the client's own request (a long poll's first ask among them): when it may write
+        (``longpoll.may_write``), the write count moves once it ended, answered or not, so every park it may have news
+        for asks the server again."""
+        try:
+            return await self._forward(request, context, body, target, strip_ranges=strip_ranges, query=query)
+        finally:
+            if longpoll.may_write(context.method, context.path):
+                self.writes.answered()
 
     async def _untorn(self, request, context, body, target, status, headers, payload):
         """The ``/sync`` answer to pass on in place of ``status, headers, payload``: the answer itself unless it is torn
@@ -889,7 +953,8 @@ def _token(request):
 
 
 class ProxyHost:
-    """The process's listeners, the upstream session they share and which tenant each claimed token belongs to."""
+    """The process's listeners, the upstream session they share, which tenant each claimed token belongs to and the
+    write counts the listeners of one tenant (or of one upstream, for listeners without a tenant) share."""
 
     def __init__(self, catalog):
         self.catalog = catalog
@@ -897,6 +962,18 @@ class ProxyHost:
         self._next = 1
         self.token_owners = {}
         self.session = None
+        self._writes = {}
+
+    def writes_for(self, tenant, upstream):
+        """The write count of the listeners of ``tenant``, or of ``upstream`` for a listener without a tenant
+        (``longpoll.Writes``): a tenant's users share rooms only with each other, so another tenant's writes are no news
+        for them, and a server of a test's own has no tenant but one upstream."""
+        key = ("tenant", tenant) if tenant is not None else ("upstream", upstream)
+        writes = self._writes.get(key)
+        if writes is None:
+            writes = longpoll.Writes()
+            self._writes[key] = writes
+        return writes
 
     async def start(self):
         self.session = aiohttp.ClientSession(
@@ -1151,6 +1228,12 @@ class ControlLoop:
                 listener.finishing -= 1
                 listener.changes.notify()
         return {"entries": listener.counters.entries_at(indices)}
+
+    async def cmd_note_write(self, listener, args):
+        """Counts a write the test made at the listener's server outside every listener (``longpoll.Writes``): every
+        parked virtual long poll of the listener's tenant asks the server again before it counts as parked."""
+        listener.writes.answered()
+        return {}
 
     async def cmd_release(self, listener, args):
         released = 0

@@ -37,8 +37,9 @@ enum ProxyCheckModule: String, CaseIterable, Sendable {
     /// `test_timers.py`: news in a sync answer, token expiry, the rate-limit bucket, virtual ages and a forwarded
     /// answer's `Date`.
     case timers = "test_timers"
-    /// `test_virtual_long_poll.py`: the listener's virtual long poll (parked only once the server answered it with no
-    /// news), its re-asks for torn answers against a scripted server, and the end of a removed rule's rewrites.
+    /// `test_virtual_long_poll.py`: the listener's virtual long poll (parked only while the server's last empty answer
+    /// was built after every write it had answered, asked again after each write of its tenant), its re-asks for torn
+    /// answers against a scripted server, and the end of a removed rule's rewrites.
     case virtualLongPoll = "test_virtual_long_poll"
     /// `test_refusal.py`: a refusing listener's port holder.
     case refusal = "test_refusal"
@@ -48,7 +49,7 @@ enum ProxyCheckModule: String, CaseIterable, Sendable {
         switch self {
         case .clock: 12
         case .timers: 17
-        case .virtualLongPoll: 41
+        case .virtualLongPoll: 47
         case .refusal: 3
         }
     }

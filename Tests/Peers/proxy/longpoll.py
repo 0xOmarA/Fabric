@@ -42,19 +42,30 @@ client's request applies it once, when it starts, so an ask that repeated a long
 chose away would make the user online again. Until something else chooses, the latest choice is the request's own.
 
 So the number of ``/sync`` requests a client makes depends only on its own events and the test's advances: another
-tenant's activity on a shared server can neither end a long poll early nor change the token it returns. While it
-waits for the timeout the request is a sleeper on the listener's clock, and it counts as parked (``Park``) only from
-the moment the server answered an ask of it with no news: an answer the server gives a request it has news for is on
-its way to the listener a while after the request came, so a long poll counted as parked from its start would let a
-settle end with news that already existed still in transit (found in CR-W13-161, changed in CR-W13-165). Its
-deadline is taken when the request comes (after any request delay or freeze), so an advance while the first ask is
-out still counts.
+tenant's activity on a shared server can neither end a long poll early nor change the token it returns.
+
+**Parked.** While it waits for the timeout the request is a sleeper on the listener's clock (its deadline is taken
+when the request comes, after any request delay or freeze, so an advance while an ask is out still counts), and it
+counts as parked (``Park``) only while the server's last empty answer to it was built after every write the server
+had answered so far, so that only a write the server answers later can end it. An answer with news the server gives a
+long poll leaves for the listener a while after the write that made the news, which the server answered first (it
+writes before it answers): a sign-in's key uploads and account data answer the user's own parked polls so (CR-W13-161).
+So the listeners count the server's answers to requests that may write (``Writes``, one count for the listeners of a
+tenant, or of an upstream when they have none, ``may_write``), the first ask of a virtual long poll among them (the
+server applies the request's ``set_presence`` there, before it builds the answer), and ``note_write`` counts a write
+the test made straight at the server. An empty answer parks the poll only when no write was answered while its ask was
+out (one answered meanwhile may be missing from it; for the first ask, no write but its own), and a write answered
+while it is parked ends the park and makes the listener ask the server again with the client's query and
+``timeout=0``: an answer with news goes to the client as it is, an empty one parks the poll again (CR-W13-165). The
+long upstream ask stays out meanwhile. So while a settle reads every open request parked, no answer with news is on
+its way to a parked poll for a write any listener of the tenant carried or the test noted.
 
 A request without ``since`` (an initial sync) is handled the same way, except that the listener asks again without
 ``since`` too (an answer from a token would not be the initial sync the client asked for) and its last answer keeps the
 server's ``next_batch``: there is no token to keep.
 """
 
+import asyncio
 import json
 import re
 
@@ -79,30 +90,88 @@ QUIET_MEMBERS = {
 EVENT_MEMBERS = {"presence", "account_data", "to_device"}
 
 
-class Park:
-    """Whether a virtual long poll is parked: waiting on something only the test ends. That holds from the moment the
-    server answered one of its asks with no news (``no_news``) until an ask answers with news or an error (``ended``):
-    in between, only a write after that answer (the test's stimulus) or the clock reaching the poll's deadline ends it.
-    Before the server's first answer it does not hold, since the server may already be sending news. ``notify`` wakes
-    the listener's waiting commands at each change."""
+class Writes:
+    """How many answers the server gave to requests that may have written news for a user of the listeners sharing
+    the count: a tenant's listeners, or those of an upstream that have no tenant (``ProxyHost.writes_for``). The
+    server makes a write's news visible before it answers the request that wrote it, so an ask a listener sends after
+    the count moved sees that news; one out while it moved may not. ``answered`` wakes the ``beyond`` waiters and calls
+    every watcher (the listeners' ``Changes.notify``), so a waiting command sees the parks the write ended."""
 
-    def __init__(self, notify):
-        self._told_no_news = False
+    def __init__(self):
+        self.count = 0
+        self._waiters = set()
+        self._watchers = set()
+
+    def answered(self):
+        """Counts one answer to a request that may have written."""
+        self.count += 1
+        waiters, self._waiters = self._waiters, set()
+        for waiter in waiters:
+            if not waiter.done():
+                waiter.set_result(None)
+        for watcher in list(self._watchers):
+            watcher()
+
+    async def beyond(self, count):
+        """Returns once the count moved past ``count`` (at once when it already did)."""
+        while self.count == count:
+            waiter = asyncio.get_running_loop().create_future()
+            self._waiters.add(waiter)
+            try:
+                await waiter
+            finally:
+                self._waiters.discard(waiter)
+
+    def watch(self, watcher):
+        """Calls ``watcher`` at every answer from now on."""
+        self._watchers.add(watcher)
+
+    def unwatch(self, watcher):
+        self._watchers.discard(watcher)
+
+
+class Park:
+    """Whether a virtual long poll is parked: waiting on something only the test ends. It holds from the server's empty
+    answer to an ask sent with no write answered while it was out (``confirm``, at the count of ``writes`` then) until
+    the next write answered (the count moves on) or an ask that answers with news or an error (``ended``): in between,
+    only a write the server answers later (the test's stimulus) or the clock reaching the poll's deadline ends it.
+    Before that answer it does not hold, since the server may already be sending news. ``notify`` wakes the listener's
+    waiting commands when it changes."""
+
+    def __init__(self, writes, notify):
+        self._writes = writes
         self._notify = notify
+        # The write count the park was confirmed at, ``None`` while it is not.
+        self._confirmed = None
 
     def holds(self):
-        """Whether the server's last answer to the long poll said it had no news, with no answer since."""
-        return self._told_no_news
+        """Whether the server's last empty answer was built after every write it had answered so far."""
+        return self._confirmed is not None and self._confirmed == self._writes.count
 
-    def no_news(self):
-        """The server answered an ask with nothing for the client: the long poll is parked from now on."""
-        self._told_no_news = True
+    def confirm(self, count):
+        """An empty answer with no write answered since its ask went out but those up to ``count``: parked until the
+        count moves past it."""
+        self._confirmed = count
         self._notify()
 
     def ended(self):
         """An ask answered with news or an error: the long poll goes on to answer the client and is no longer parked."""
-        self._told_no_news = False
+        self._confirmed = None
         self._notify()
+
+    async def doubted(self):
+        """Returns once a write was answered after the park was confirmed: its news may be on its way."""
+        await self._writes.beyond(self._confirmed)
+
+
+# The methods that write nothing at a server (HTTP's safe methods). The client-server API keeps them so, except that
+# ``GET /sync`` applies its ``set_presence``.
+SAFE_METHODS = ("GET", "HEAD", "OPTIONS")
+
+
+def may_write(method, path):
+    """Whether a request may write news at the server: any but a safe method, and every ``/sync``."""
+    return method not in SAFE_METHODS or SYNC_PATH.search(path) is not None
 
 
 def timeout_of(method, path, query):

@@ -97,9 +97,10 @@ struct ServerMessage: Sendable, Equatable {
 
 extension ProcessRigHost {
     /// The listener's log index of the host's current long poll, the newest `/sync` parked there now, which a message
-    /// sent next answers. An older one still in flight is a poll the host abandoned at a yield, which the listener keeps
-    /// parked until its own clock ends it (`Timeline`); a host with no `/sync` in flight fails the test, since what it
-    /// would wait for is then unknown. Read it after a settle.
+    /// sent next answers: once a settle returned, the news of every write made before it was consumed, so only a write
+    /// after it ends that poll (CR-W13-165). An older one still in flight is a poll the host abandoned at a yield, which
+    /// the listener keeps parked until its own clock ends it (`Timeline`); a host with no `/sync` in flight fails the
+    /// test, since what it would wait for is then unknown. Read it after a settle.
     func parkedPoll() async throws -> Int {
         let parked = try await listener.log().filter { $0.path == SystemSync.path && $0.progress == .inFlight }
         guard let poll = parked.map(\.index).max() else {

@@ -131,7 +131,11 @@ class ThreepidReset:
         validation = self.sessions.get(credentials.get("sid"))
         if validation is None or validation["client_secret"] != credentials.get("client_secret") or not validation["validated"]:
             return _json_answer(401, {**challenge, "errcode": "M_UNAUTHORIZED", "error": "The validation is not complete"})
-        status, payload = await self._change_upstream(proxy, document)
+        try:
+            status, payload = await self._change_upstream(proxy, document)
+        finally:
+            # A password change may log devices out: a write whose news parked long polls must ask for.
+            proxy.writes.answered()
         self.changes.append({"status": status, "logout_devices": document.get("logout_devices")})
         if status == 200:
             self.password = document.get("new_password")

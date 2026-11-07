@@ -240,6 +240,15 @@ package struct FaultProxy: Sendable {
         return try Self.pending(of: try await host.send("await_parked", to: listener, arguments), what: "await_parked")
     }
 
+    /// Tells the listener that the test wrote at its server outside every listener (a message sent straight to
+    /// tuwunel): every parked virtual long poll of the listener's tenant, or of its upstream when it has no tenant, asks
+    /// the server again with `timeout=0` before it counts as parked, so news of that write is never on its way while a
+    /// settle reads the poll as parked (`LongPollMode.virtual`). `Timeline.settle()` sends it at every running host's
+    /// listener before it reads any.
+    package func noteWrite() async throws(HarnessFailure) {
+        _ = try await host.send("note_write", to: listener)
+    }
+
     /// Releases the held responses named `name`, or every held response when `name` is `nil`; returns how many.
     @discardableResult
     package func release(name: String? = nil) async throws(HarnessFailure) -> Int {
@@ -474,9 +483,16 @@ package enum LongPollMode: Sendable, Equatable {
     /// Ended on the listener's clock: the server is asked first with `timeout=0`, and an answer with news goes to the
     /// client at once; after an empty one it is asked with a long timeout, an answer with news goes to the client at
     /// once, an empty one is swallowed and the server asked again, and when the clock reaches the request's timeout
-    /// the client gets the server's `timeout=0` answer, an empty one with `next_batch` equal to its `since`. The
-    /// request counts as parked only while the server's last answer to it said it had no news, so news the server had
-    /// when the request came is never in transit while a settle reads the request as parked (CR-W13-165).
+    /// the client gets the server's `timeout=0` answer, an empty one with `next_batch` equal to its `since`.
+    ///
+    /// The request counts as parked only while the server's last empty answer to it was built after every write the
+    /// server had answered so far: the listeners of a tenant count the server's answers to requests that may write
+    /// (any method but GET, HEAD and OPTIONS, and the client's own `/sync`, which sets presence) and the writes a test
+    /// notes (`noteWrite()`). An empty `timeout=0` answer with a write answered while it was out is asked again, and a
+    /// write answered while the request is parked makes it ask again with `timeout=0`, passing on an answer with news.
+    /// So news of such a write is never on its way while a settle reads the request as parked (CR-W13-165). Not counted:
+    /// a presence refresh tuwunel makes at a `/sync` of the listener's own once the user's presence is 30 s old in real
+    /// time, and the writes of a counterpart that writes on its own while a settle runs.
     case virtual
     /// Forwarded to a shared server, which ends them: the listener refuses its `counters()`
     /// (`CounterpartFailure.Kind.syncCountsRefused`). Lint L24 allowlists every use; `reason` says why the test needs
