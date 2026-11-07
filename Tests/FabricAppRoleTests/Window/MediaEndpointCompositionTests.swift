@@ -15,7 +15,7 @@ import Testing
 /// owner records after refreshing `/versions`, so a v1.11 server's `M_UNRECOGNIZED` never sends a download to the legacy
 /// endpoints and a legacy-only server is asked there first.
 @MainActor
-@Suite(.serialized, .scratchDirectory, .timeLimit(.minutes(1)))
+@Suite(.serialized, .scratchDirectory)
 struct MediaEndpointCompositionTests {
     /// Facts an earlier owner recorded for a server that advertises only versions before v1.11 make the room list's
     /// avatar go straight to the legacy thumbnail endpoint, never to the authenticated one first.
@@ -63,7 +63,7 @@ struct MediaEndpointCompositionTests {
         // Act
         let subscription = try await Self.subscribe(to: "modern", in: repository)
         await scene.milestones.waitFor("runtimeStarted")
-        let state = await Self.settled(subscription, in: repository)
+        let state = await Self.settled(subscription, in: repository, scene: scene)
         let paths = scene.transport.paths
         _ = await scene.quit(composition, run: run)
 
@@ -89,10 +89,8 @@ struct MediaEndpointCompositionTests {
         let repository = try #require(composition.window?.session?.surface.media.repository)
 
         // Act
-        while !Task.isCancelled, await repository.endpointGeneration != .authenticated {
-            await Task.yield()
-        }
-        let state = await Self.settled(try await Self.subscribe(to: "fresh", in: repository), in: repository)
+        await scene.settle(untilAsync: { await repository.endpointGeneration == .authenticated })
+        let state = await Self.settled(try await Self.subscribe(to: "fresh", in: repository), in: repository, scene: scene)
         let stored = try await scene.read(account.key) { snapshot throws(StoreFailure) in try ServerFactsRecord.read(in: snapshot) }
         let paths = scene.transport.paths
         _ = await scene.quit(composition, run: run)
@@ -125,17 +123,23 @@ struct MediaEndpointCompositionTests {
         return await repository.subscribe(request, for: MediaConsumer())
     }
 
-    /// The first settled state `subscription` reports, after which it is released.
-    static func settled(_ subscription: MediaSubscription, in repository: MediaRepository) async -> MediaFetchState? {
-        var settled: MediaFetchState?
-        for await state in subscription.states {
-            switch state {
-            case .ready, .failed:
-                settled = state
-            case .idle, .queued, .downloading, .verifying, .decoding:
-                continue
+    /// The first settled state `subscription` reports, read inside the scene (`AppScene.settled(_:)`), after which the
+    /// subscription is released. A fetch that never settles fails the wait once the scene comes to rest: the wait
+    /// records its issue and cancels the read, whose cancellation ends the stream's iteration (`TrackedStream`), and the
+    /// answer is `nil`.
+    static func settled(
+        _ subscription: MediaSubscription, in repository: MediaRepository, scene: AppScene, sourceLocation: SourceLocation = #_sourceLocation
+    ) async -> MediaFetchState? {
+        let settled = await scene.settled(sourceLocation: sourceLocation) { () async -> MediaFetchState? in
+            for await state in subscription.states {
+                switch state {
+                case .ready, .failed:
+                    return state
+                case .idle, .queued, .downloading, .verifying, .decoding:
+                    continue
+                }
             }
-            break
+            return nil
         }
         await repository.release(subscription)
         return settled

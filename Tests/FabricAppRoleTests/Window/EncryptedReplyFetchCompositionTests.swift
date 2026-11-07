@@ -26,7 +26,7 @@ import Testing
 /// plaintext case is `ReplyFetchCompositionTests`; these fail when the timeline source stops reading a decrypted
 /// reply's cleartext relation, or starts following a relation inside the payload.
 @MainActor
-@Suite(.serialized, .scratchDirectory, .timeLimit(.minutes(2)))
+@Suite(.serialized, .scratchDirectory)
 struct EncryptedReplyFetchCompositionTests {
     /// Alice's encrypted reply keeps `m.relates_to` in the clear content beside the ciphertext, and its decrypted
     /// payload has none: the row reads the target from the clear content, fetches it once by ID, and the quote shows
