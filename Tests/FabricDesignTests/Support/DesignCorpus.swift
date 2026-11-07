@@ -93,7 +93,9 @@ final class DesignCorpus {
             default: break
             }
         }
-        if rows.contains(.designReview) {
+        if asked.contains(.designReview) {
+            /* A row that only builds on Design Review's room (the polls, the pack, the undecryptable message) needs
+               the room and its conversation, not row 4's relations. */
             steps += designReviewRelationSteps()
         }
         let ordered = steps.enumerated().sorted { ($0.element.line.at, $0.offset) < ($1.element.line.at, $1.offset) }.map(\.element)

@@ -4,8 +4,12 @@ internal import Foundation
 /// Set A of the render matrix (DESIGN.md 5.3): every row of every state table of section 3 as a render key's state,
 /// table by table. A surface package renders these keys; `renderMatrixCoversEveryStateTable` reads section 3 of
 /// DESIGN.md and fails when a row has no key here or a key here names no row, so a state added to the spec cannot
-/// go unrendered and a key cannot outlive its row. A table is one whose first column is headed "State"; the pointer
-/// tables (a "Specified in" column) list states specified elsewhere and are not tables of their own.
+/// go unrendered and a key cannot outlive its row. A state table is one whose rows are states a surface draws: its
+/// first column is headed "State", or with the name of the state it lists (`StateTableReader.stateHeaders`: the
+/// shield popover's cases of 3.8.3, the focus states of 3.8.6, the composer's modes of 3.11.6, the outgoing phases of
+/// 3.12.2, the verification steps of 3.14.9, the link sheet's room states of 3.15.5 and the call states of 3.25.1);
+/// the pointer tables (a "Specified in" column) list states specified elsewhere and are not tables of their own
+/// (CR-W14-58).
 ///
 /// The day-label variants of 5.2 (`day-1`, `day-3`, `day-10`) are variants of the transcript's states, not rows.
 package enum SetAStates {
@@ -26,24 +30,35 @@ package enum SetAStates {
             "guest-account", "invite-or-preview-shown", "hide-alerts-loading", "large-public-room", "drag-in-progress",
         ]),
         StateTableKeys(section: "3.5.10", states: [
-            "spaces-loading", "no-spaces", "200-spaces", "no-user-tags", "space-with-no-joined-conversations", "mentions-with-none-recorded",
-            "mentions-loading", "tag-filter-with-no-match", "account-locked", "guest-account",
+            "spaces-loading", "no-spaces", "200-spaces", "no-user-tags", "space-with-no-joined-conversations",
+            "mentions-with-none-recorded", "mentions-loading", "tag-filter-with-no-match", "account-locked", "guest-account",
         ]),
         StateTableKeys(section: "3.6.6", states: [
             "loading", "no-results", "a-tab-with-no-results", "offline", "indexing", "error", "reduce-transparency-increase-contrast",
         ]),
         StateTableKeys(section: "3.7.4", states: [
-            "no-conversation-selected", "room-encrypted", "room-not-encrypted", "one-to-one", "unnamed-group", "no-avatar", "preview-or-invite",
-            "joining", "held", "name-or-topic-changes", "narrow-card", "inactive-window", "increase-contrast", "reduce-transparency",
+            "no-conversation-selected", "room-encrypted", "room-not-encrypted", "one-to-one", "unnamed-group", "no-avatar",
+            "preview-or-invite", "joining", "held", "name-or-topic-changes", "narrow-card", "inactive-window", "increase-contrast",
+            "reduce-transparency",
+        ]),
+        StateTableKeys(section: "3.8.3", states: [
+            "notcrosssigned", "identitylessdevice", "unauthenticatedsource", "deleteddevice", "otherusersdevice", "senderidentitychanged",
         ]),
         StateTableKeys(section: "3.8.5", states: [
             "loading-a-cold-room", "empty-conversation", "offline", "encrypted", "not-encrypted", "unverified-sender", "identity-changed",
-            "verification-request", "not-delivered", "opening-a-linked-message-a-search-result-or-a", "linked-message-cannot-be-shown", "editing",
-            "thread-open", "preview-held-conversation", "increase-contrast", "reduce-transparency", "inactive-window", "text-at-the-largest-steps",
+            "verification-request", "not-delivered", "opening-a-linked-message-a-search-result-or-a", "linked-message-cannot-be-shown",
+            "editing", "thread-open", "preview-held-conversation", "increase-contrast", "reduce-transparency", "inactive-window",
+            "text-at-the-largest-steps",
+        ]),
+        StateTableKeys(section: "3.8.6", states: [
+            "notfound", "forbidden", "unavailable", "storefailed",
         ]),
         StateTableKeys(section: "3.9", states: [
             "loading-a-thread", "empty-thread", "offline", "root-removed", "root-from-an-unverified-device",
             "upgraded-room-no-permission-to-send-held", "reduce-transparency-increase-contrast",
+        ]),
+        StateTableKeys(section: "3.11.6", states: [
+            "new-message", "thread-reply", "rich-reply", "editing-a-message", "attachments", "formatting", "poll",
         ]),
         StateTableKeys(section: "3.11.10", states: [
             "encrypted", "not-encrypted", "draft-restored", "thread-card", "rich-reply", "editing-a-message", "formatting-row-on",
@@ -53,9 +68,16 @@ package enum SetAStates {
             "submission-failed-before-leaving", "sending-paused-by-trust-policy", "no-permission-invite-preview-knock-states", "offline",
             "inactive-window",
         ]),
+        StateTableKeys(section: "3.12.2", states: [
+            "queued-sending", "waiting", "waiting-while-the-account-is-suspended", "uploading", "sent",
+            "a-redaction-of-this-message-on-its-way-undo-send", "blocked-contenttoolarge-filetoolarge", "blocked-trustpolicy",
+            "failed-rejected-code", "failed-rejected-m-user-limit-exceeded-v1-18", "failed-rejected-m-resource-limit-exceeded-index",
+            "failed-noanswer-the-room-send-retry-profile-gave", "failed-encryptionunsupported", "failed-notjoined-targetgone",
+            "failed-attachmentunreadable-localfault",
+        ]),
         StateTableKeys(section: "3.13.18", states: [
-            "loading", "partial-members", "offline", "error", "person-s-server-not-responding", "pages", "increase-contrast", "reduce-transparency",
-            "inactive-window",
+            "loading", "partial-members", "offline", "error", "person-s-server-not-responding", "pages", "increase-contrast",
+            "reduce-transparency", "inactive-window",
         ]),
         StateTableKeys(section: "3.14.2", states: [
             "encrypted-conversation", "conversation-without-end-to-end-encryption", "verified-person", "pinned-or-unverified-person",
@@ -63,9 +85,29 @@ package enum SetAStates {
             "verified-crosssignedunverifieduser-messages", "history-shared-on-invite", "history-visible-to-new-members-in-an-encrypted",
             "this-mac-unverified", "an-open-request-from-another-of-the-user-s-own", "a-notified-bridged-message", "own-identity-changed",
         ]),
+        StateTableKeys(section: "3.14.9", states: [
+            "incomingrequest", "waitingforpeer", "choosingmethod", "choosingmethod-with-no-row", "negotiating", "comparing-emoji",
+            "comparing-numbers", "qr-shown", "qr-scan", "peerscanned", "waitingforpeertoconfirm", "finishing", "finished-verified",
+            "finished-verifiedwithoutsecrets-own-devices", "finished-every-other-result",
+        ]),
+        StateTableKeys(section: "3.15.5", states: [
+            "own-membership-join", "own-membership-invite", "own-membership-knock", "own-membership-ban",
+            "own-membership-leave-that-ended-a-knock", "the-room-s-version-when-known-is-not-among-m",
+            "a-guest-account-a-row-below-that-gives-join-and", "a-guest-account-and-a-room-where-a-member-would",
+            "join-rule-public-or-no-join-rule-known", "restricted-in-a-version-with-restricted-joins-on-1",
+            "restricted-in-a-version-with-restricted-joins-on-2", "knock-in-a-version-with-knocking-on-a-server",
+            "knock-restricted-in-a-version-with-knock-1", "knock-restricted-in-a-version-with-knock-2",
+            "a-knock-restricted-or-knock-restricted-rule", "join-rule-invite-or-private-a-rule-fabric-does",
+        ]),
         StateTableKeys(section: "3.24", states: [
-            "loading-values", "no-account-signed-in", "background-delivery-needs-approval", "notification-permission-denied", "agent-access-off",
-            "no-apps-yet", "a-pending-agent-request", "this-mac-unverified", "server-facts-not-read-yet", "offline", "account-restricted",
+            "loading-values", "no-account-signed-in", "background-delivery-needs-approval", "notification-permission-denied",
+            "agent-access-off", "no-apps-yet", "a-pending-agent-request", "this-mac-unverified", "server-facts-not-read-yet", "offline",
+            "account-restricted",
+        ]),
+        StateTableKeys(section: "3.25.1", states: [
+            "none-ringing-connecting-live-or-held", "a-call-in-this-conversation-rings-for-the-user-1",
+            "a-call-in-this-conversation-rings-for-the-user-2", "a-call-in-this-conversation-rings-for-the-peer",
+            "a-call-of-the-account-in-another-conversation-in",
         ]),
     ]
 
@@ -136,11 +178,22 @@ package enum StateTableReader {
     }
 
     /// The state names of a table's first cells: each cell's words without parentheses, brackets and backticks, in
-    /// lower case joined by hyphens, at most 48 characters; rows whose names would collide keep their parentheses.
+    /// lower case joined by hyphens, at most 48 characters; rows whose names would collide keep their parentheses, and
+    /// rows that still collide (two long rows alike in their first 48 characters) take their place among those rows,
+    /// `-1`, `-2`, in row order.
     package static func names(of cells: [String]) -> [String] {
         let short = cells.map { name(of: $0, keepingParentheses: false) }
-        return zip(cells, short).map { cell, name in
+        let kept = zip(cells, short).map { cell, name in
             short.filter { $0 == name }.count > 1 ? self.name(of: cell, keepingParentheses: true) : name
+        }
+        var seen: [String: Int] = [:]
+        return kept.map { name in
+            guard kept.filter({ $0 == name }).count > 1 else {
+                return name
+            }
+            let place = (seen[name] ?? 0) + 1
+            seen[name] = place
+            return "\(name)-\(place)"
         }
     }
 
@@ -187,9 +240,14 @@ package enum StateTableReader {
         return String(number)
     }
 
-    /// Whether `line` heads a state table: its first column is "State" and no column is "Specified in".
+    /// The first-column headings of section 3's state tables: "State", and the tables that name the state they list.
+    package static let stateHeaders: Set<String> = [
+        "State", "Case", "Focus state (`FocusResult`)", "Mode", "`OutgoingPhase`", "Step", "The room, as the account knows it", "The account's calls",
+    ]
+
+    /// Whether `line` heads a state table: its first column is one of `stateHeaders` and no column is "Specified in".
     private static func isStateTableHeader(_ line: String) -> Bool {
-        line.hasPrefix("|") && firstCell(of: line) == "State" && !line.contains("Specified in")
+        line.hasPrefix("|") && stateHeaders.contains(firstCell(of: line)) && !line.contains("Specified in")
     }
 
     /// A table row's first cell, trimmed.

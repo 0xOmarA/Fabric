@@ -18926,7 +18926,10 @@ Deterministic means the corpus lives in process (`docs/TESTING.md` 2, "Servers")
   once against tuwunel by `FakeServerModelInteropTests`. Routes the corpus scripts beyond those (link previews,
   the room directory, room upgrades, knocking, the login and registration flows) are checked once against a
   ServerFarm tuwunel tenant by `designCorpusScriptsMatchTuwunel` (FabricInteropTests): each scripted answer has the
-  shape tuwunel gives for the same request.
+  shape tuwunel gives for the same request, every member name at every depth, with the values Fabric's gates read
+  (owner decision 15: `/versions`' list and the unstable features Fabric reads, the login flows' types, every
+  capability value with the room versions, the upload limit). A link preview tuwunel cannot fetch is compared as its
+  refusal; the registration flows are the model's and `FakeServerModelInteropTests` checks them.
 - People are `InProcessPeer`s: their own devices, Olm and Megolm sessions, room keys sent over to-device, SAS
   verification and identity resets, all through FabricCrypto.
 - Time is chosen, not taken from a wall clock. Every event carries an `origin_server_ts` from the world's clock,
@@ -19046,6 +19049,11 @@ Four named states, the approved renders' (DIR §2), recur in sets B, D, I, J, K 
 | K, Differentiate Without Color | S1; the list with every unread mark of 3.4.4; a reaction row with Noor's reaction | light, dark | 1440 x 900 | `DisplayOptions.differentiation = .withoutColour`, variant `dwc` |
 | R, Slack pairs | for each capture the mapping of 5.6 names as primary, the same state from the corpus | the capture's mode | 1440 x 900, or the capture's window size in points when it shows a whole window | side by side with the capture in the critic packet |
 | V, approved-render pairs | the 16 states of DIR §2: S1 to S4, the three accessibility pairs and the inactive pair | as the render | 1440 x 900 | side by side with [Render ...] for structure and with [Palette render ...] for colour |
+
+A state table of section 3 is one whose rows are states a surface draws: its first column is headed "State", or with
+the name of the state it lists (3.8.3's shield cases, 3.8.6's focus states, 3.11.6's composer modes, 3.12.2's outgoing
+phases, 3.14.9's verification steps, 3.15.5's room states and 3.25.1's call states). The pointer tables (a "Specified
+in" column) list states specified elsewhere. That makes 19 tables of 229 rows (`SetAStates`, CR-W14-58).
 
 The component gallery (W14.1's `ComponentGallery` and `GalleryRenderer`, 2.1) renders every state of every component
 of 2.11, C28 to C70, in the four appearances, plus Reduce Transparency and the inactive window for every component

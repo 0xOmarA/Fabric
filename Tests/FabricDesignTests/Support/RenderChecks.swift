@@ -11,7 +11,8 @@ struct PixelSummary: CustomStringConvertible {
     /// The share of pixels that have the most common colour.
     let shareOfMostCommonColour: Double
 
-    /// The summary of `pixels` inside `region` (the whole render by default), sampled every fourth pixel.
+    /// The summary of `pixels` inside `region` (the whole render by default), sampled at every fourth pixel of every
+    /// fourth row: two pixels per point at scale 2, enough for any drawn element of a render.
     init(_ pixels: RenderPixels, in region: DesignRect? = nil) {
         var counts: [Int: Int] = [:]
         var sampled = 0
@@ -21,8 +22,8 @@ struct PixelSummary: CustomStringConvertible {
         let bottom = min(pixels.height, Int(area.maxY * scale))
         let left = max(0, Int(area.x * scale))
         let right = min(pixels.width, Int(area.maxX * scale))
-        for y in stride(from: top, to: bottom, by: 2) {
-            for x in stride(from: left, to: right, by: 2) {
+        for y in stride(from: top, to: bottom, by: 4) {
+            for x in stride(from: left, to: right, by: 4) {
                 guard let colour = pixels.colour(x: x, y: y) else {
                     continue
                 }
