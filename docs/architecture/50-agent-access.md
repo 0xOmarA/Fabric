@@ -3273,8 +3273,12 @@ Fixtures:
   draws that value's own Fabric line (4.2 rule 4), which the step driver allows; its gate is a choice gate over
   `action`, `.room(.power(.invite))`, `.room(.power(.kick))` and `.room(.power(.ban))` (unban needs the ban power),
   with `.room(.membership([.joined]))`; when the requested state already holds (the person already invited, gone,
-  banned or not banned) it answers `alreadyDone` with no step and no request, so AA-G4's second call adds nothing;
-  its outcome is the kind's `{room, person, membership}` success. Its `ToolCase` registers each action over a fresh
+  banned or not banned) it answers `alreadyDone` with no step and no request, so AA-G4's second call adds nothing.
+  Whether it holds is read from the person's member record, or from the person's absence only when the stored member
+  list is complete: the skeleton and snapshot syncs lazy-load members, so under a partial list absence decides
+  nothing and the step and command go ahead for the server's answer. The `alreadyDone` outcome names the membership
+  that holds (an unban or an invite of a joined person is `join`, a kick of a banned one `ban`); otherwise its outcome
+  is the kind's `{room, person, membership}` success. Its `ToolCase` registers each action over a fresh
   scratch room that bob has joined, so AA-G23 drives every moderation value of `sync.membership`.
   `fixture_membership {conversation, action}` (class `membership`) plans `.knock` (the world's knock-only room) or
   `.forget` (a room alice has left), so AA-G23 drives the remaining own values; `join_conversation`,
@@ -3538,7 +3542,9 @@ case works in a room alice is only invited to and AA-G6's "working when true" ho
 witness. As built (W12.7f, CR-W12-110 (10)): `AccountGate` has the one case `.action`, so `fixture_gated` declares
 `action` only, and `RoomGate` has no room-version case, so `fixture_room_gated` declares `membership`, `send_event`,
 `send_state` and the four power cases; `send_state` waits for a Fabric-side step, since `app.fabric.fixture` acts in
-`moderation`; and `fixture_whoami` answers the resolved account without `from_server`. `fixture_device_preference {}` returns `BackgroundDeliveryPreference` through `QueryContext.device` (6.0),
+`moderation`; and `fixture_whoami` answers the resolved account without `from_server`. The power cases run in
+`StandardWorld`'s separated room (bob the creator, alice 50, invite 0, kick 50, ban and redact 75), where `power_invite`
+and `power_kick` hold and `power_ban` and `power_redact` are refused with their own facts (CR-W12-110 (11)). `fixture_device_preference {}` returns `BackgroundDeliveryPreference` through `QueryContext.device` (6.0),
 which the app host flips. `fixture_tally {}` reads `FixtureRoomTally`, a test-only `AgentReadable` model in
 `FabricAgentAccessFixtures` that counts the unread messages of each room the grant shows, through `AccountReads.read`;
 its leak probe is declared in `fixture_tally`'s scenario file, not in the kit, which proves that a read model's probe
@@ -4858,7 +4864,9 @@ try await MCPScenario.with(owner: .app, era: .modern, fixtures: .off) { kit in
   through `FabricHost --host-role agent`, where `census` gives only counts, peaks and held bytes), `servingPlan`,
   `arrivalJournal`,
   `parkedAgentWork` (with each entry's `AgentAttribution`), `bridgeTransfers` (what the relay stat-ed and read,
-  without bytes, for AA-G21). The control lines
+  without bytes, for AA-G21), and W12.7f's `accessSteps` (each open step of an account as its sheet draws it: the
+  step's template and rows, and the prepared command's preview rows and Fabric line through
+  `RegisteredKinds.preview(ofPrepared:payload:)`, CR-W12-111). The control lines
   call the writers the sheets call (PN 4.4's rule). `--host-role agent` runs `ServingStanding` (2.3) in place of
   `HostStanding`.
 
