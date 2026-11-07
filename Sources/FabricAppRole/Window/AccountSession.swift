@@ -93,6 +93,10 @@ package final class AccountSession {
     private var eventWatch: EventShownWatch?
     /// Draft restores and selection writes.
     private let tasks: ModelTasks
+    /// The standing bar's Accept and Decline, each followed to its end: a root of their own, apart from `tasks`, whose
+    /// lifetime listener (`followServerFacts()`) never returns, so a caller can wait for every answer of the bar to have
+    /// ended (`standingActionsSettled()`), whichever way it ended.
+    private let standingTasks: ModelTasks
     /// Whether `startWatching()` ran.
     private var watching = false
 
@@ -101,6 +105,7 @@ package final class AccountSession {
     /// facts, and are shared with `calls`, so the session keeps both on the row and the stored facts.
     package init(surface: AccountSurface, services: SessionServices, calls: AccountCalls, capabilities: LiveCapabilities, context: SessionContext) {
         tasks = ModelTasks(census: surface.feed.census)
+        standingTasks = ModelTasks(census: surface.feed.census)
         self.surface = surface
         self.services = services
         self.calls = calls
@@ -373,7 +378,7 @@ package final class AccountSession {
     /// and a sheet says why.
     private func standingBar(for room: RoomId) -> RoomStandingBar {
         let actions = actions
-        let tasks = tasks
+        let tasks = standingTasks
         let inform = services.inform
         return RoomStandingBar(
             actions: RoomStandingActions(
@@ -401,6 +406,14 @@ package final class AccountSession {
                         }
                     }
                 }))
+    }
+
+    /// Returns once every Accept and Decline the standing bar started has ended, the ones started meanwhile included:
+    /// recorded or not, refused and told or accepted. A caller reads what the bar's answers did once, instead of waiting
+    /// for the one effect it expects, which an answer that ended another way would never bring.
+    @discardableResult
+    package func standingActionsSettled() async -> TasksWaitEnd {
+        await standingTasks.settled()
     }
 
     /// Follows where the account stands in `room` while it is shown, and gives the pane the composer or the bar.

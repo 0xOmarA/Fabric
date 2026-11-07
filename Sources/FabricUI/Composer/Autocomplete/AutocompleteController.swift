@@ -74,12 +74,14 @@ final class AutocompleteController {
         }
     }
 
-    /// Waits until every request has been answered and applied or dropped (tests wait on this real signal).
+    /// Waits until every request has been answered and applied or dropped (tests wait on this real signal), or until
+    /// the waiting task is cancelled: a request never answered then leaves a cancelled waiter free to go on
+    /// (CR-W13-152).
     func requestsSettled() async {
         guard requestsInFlight > 0 else {
             return
         }
-        await TrackedContinuation.wait { (resumer: TrackedResumer<Void, Never>) in
+        await TrackedContinuation.wait(endingOnCancelWith: ()) { (resumer: TrackedResumer<Void, Never>) in
             settleWaiters.append(resumer)
         }
     }
