@@ -125,13 +125,15 @@ struct HostedCorpusFile {
     let location: JSONObject.Member
     /// The plaintext's size in bytes.
     let size: Int
+    /// The `mxc://` URI the bytes are held under, which a read of them names.
+    let uri: String
 
     /// Hosts `file` on `media`, under `name`, encrypted when `encrypted`; `seed` makes the attachment key.
     static func host(_ file: CorpusFile, named name: String, on media: DesignMedia, encrypted: Bool, seed: UInt64) throws -> HostedCorpusFile {
         let plaintext = file.bytes()
         guard encrypted else {
             let url = media.host(plaintext, contentType: file.mimeType, fileName: name)
-            return HostedCorpusFile(location: JSONObject.Member(key: "url", value: .string(url)), size: plaintext.count)
+            return HostedCorpusFile(location: JSONObject.Member(key: "url", value: .string(url)), size: plaintext.count, uri: url)
         }
         var sink = MemoryAttachmentSink()
         var generator = SeededGenerator(seed: seed)
@@ -142,7 +144,7 @@ struct HostedCorpusFile {
             "key": ["kty": "oct", "key_ops": ["encrypt", "decrypt"], "alg": "A256CTR", "k": .string(encryption.key.revealJWKKey()), "ext": true],
             "iv": .string(encryption.ivBase64), "hashes": ["sha256": .string(encryption.sha256Base64)], "v": "v2",
         ]
-        return HostedCorpusFile(location: JSONObject.Member(key: "file", value: described), size: plaintext.count)
+        return HostedCorpusFile(location: JSONObject.Member(key: "file", value: described), size: plaintext.count, uri: url)
     }
 }
 

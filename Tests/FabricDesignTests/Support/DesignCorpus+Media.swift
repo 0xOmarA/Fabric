@@ -26,13 +26,23 @@ extension DesignCorpus {
             CorpusFile.photo(seed: person.hashSeed, width: 96, height: 96).bytes(), contentType: "image/png", fileName: "\(person.localpart).png")
         world.routes.setAvatar(of: account.userId, to: url)
         avatars[person] = url
+        record(url, as: .avatar(person))
+    }
+
+    /// Records the media at `uri` in the manifest as `media`, so a render's test can name the read it expects.
+    func record(_ uri: String, as media: CorpusMedia) {
+        manifest.media[media] = CorpusMediaID(uri: uri)
     }
 
     /// The content of an event of `msgtype` that carries `file` as `name`, hosted on `person`'s world and encrypted
-    /// when `encrypted`: the body, the file name, the info (type, size, and pixels or duration) and `url` or `file`.
-    func fileContent(_ file: CorpusFile, named name: String, msgtype: String, from person: CorpusPerson, encrypted: Bool) throws -> JSONValue {
+    /// when `encrypted`, recorded in the manifest as `media`: the body, the file name, the info (type, size, and pixels
+    /// or duration) and `url` or `file`.
+    func fileContent(
+        _ file: CorpusFile, named name: String, msgtype: String, from person: CorpusPerson, encrypted: Bool, as media: CorpusMedia
+    ) throws -> JSONValue {
         fileSeed += 1
         let hosted = try HostedCorpusFile.host(file, named: name, on: try world(of: person).routes.media, encrypted: encrypted, seed: fileSeed)
+        record(hosted.uri, as: media)
         var info: [JSONObject.Member] = [
             JSONObject.Member(key: "mimetype", value: .string(file.mimeType)), JSONObject.Member(key: "size", value: .number(JSONNumber(hosted.size))),
         ]
@@ -50,15 +60,17 @@ extension DesignCorpus {
             ]))
     }
 
-    /// A step in which `person` sends `file` as `name` into Design Review at `instant`, expected decrypted and kept under
-    /// `key`.
+    /// A step in which `person` sends `file` as `name` into Design Review at `instant`, recorded as `media`, expected
+    /// decrypted and kept under `key`.
     func designReviewFile(
-        _ file: CorpusFile, named name: String, msgtype: String, from person: CorpusPerson, at instant: Duration, key: String? = nil
+        _ file: CorpusFile, named name: String, msgtype: String, from person: CorpusPerson, at instant: Duration, as media: CorpusMedia,
+        key: String? = nil
     ) -> CorpusStep {
         action(at: instant) { corpus in
             let room = try corpus.room(.designReview)
-            let content = try corpus.fileContent(file, named: name, msgtype: msgtype, from: person, encrypted: true)
+            let content = try corpus.fileContent(file, named: name, msgtype: msgtype, from: person, encrypted: true, as: media)
             let event = try await corpus.peerSends(content, type: "m.room.message", from: person, in: room)
+            corpus.manifest.mediaEvents[media] = event
             if let key {
                 corpus.events[key] = event
             }
@@ -74,20 +86,22 @@ extension DesignCorpus {
             steps.append(
                 designReviewFile(
                     .photo(seed: 10 + index, width: 640, height: 480), named: "board-\(index + 1).png", msgtype: "m.image", from: .maya,
-                    at: CorpusTime.tuesday(hour: 12, minute: 5, second: index * 20)))
+                    at: CorpusTime.tuesday(hour: 12, minute: 5, second: index * 20), as: .designReviewPhoto(index)))
         }
         for index in 0..<7 {
             steps.append(
                 designReviewFile(
                     .photo(seed: 20 + index, width: 480, height: 640), named: "sketch-\(index + 1).png", msgtype: "m.image", from: .priya,
-                    at: CorpusTime.tuesday(hour: 12, minute: 30, second: index * 8)))
+                    at: CorpusTime.tuesday(hour: 12, minute: 30, second: index * 8), as: .designReviewPhoto(3 + index)))
         }
-        steps.append(designReviewFile(.pdf(seed: 3), named: "header-spec.pdf", msgtype: "m.file", from: .chloe, at: CorpusTime.tuesday(hour: 13, minute: 0)))
-        steps.append(designReviewFile(.audio, named: "voice-note.wav", msgtype: "m.audio", from: .bob, at: CorpusTime.tuesday(hour: 13, minute: 5)))
+        steps.append(
+            designReviewFile(.pdf(seed: 3), named: "header-spec.pdf", msgtype: "m.file", from: .chloe, at: CorpusTime.tuesday(hour: 13, minute: 0), as: .designReviewPDF))
+        steps.append(
+            designReviewFile(.audio, named: "voice-note.wav", msgtype: "m.audio", from: .bob, at: CorpusTime.tuesday(hour: 13, minute: 5), as: .designReviewAudio))
         steps.append(
             designReviewFile(
                 .photo(seed: 4, width: 640, height: 400), named: "header-capsules.png", msgtype: "m.image", from: .ben,
-                at: CorpusTime.wednesday(hour: 9, minute: 30), key: "ben-image"))
+                at: CorpusTime.wednesday(hour: 9, minute: 30), as: .benImage, key: "ben-image"))
         steps.append(
             action(at: CorpusTime.wednesday(hour: 9, minute: 32)) { corpus in
                 let room = try corpus.room(.designReview)
@@ -112,8 +126,10 @@ extension DesignCorpus {
     func aliceDirectPhotoStep() -> CorpusStep {
         action(at: CorpusTime.tuesday(hour: 13, minute: 14)) { corpus in
             let room = try corpus.room(.aliceDirect)
-            let content = try corpus.fileContent(.photo(seed: 2, width: 640, height: 480), named: "lunch.png", msgtype: "m.image", from: .alice, encrypted: true)
+            let content = try corpus.fileContent(
+                .photo(seed: 2, width: 640, height: 480), named: "lunch.png", msgtype: "m.image", from: .alice, encrypted: true, as: .alicePhoto)
             let event = try await corpus.peerSends(content, type: "m.room.message", from: .alice, in: room)
+            corpus.manifest.mediaEvents[.alicePhoto] = event
             corpus.manifest.expect(.decrypted(event, in: room), for: .aliceDirect)
         }
     }
@@ -193,11 +209,13 @@ extension DesignCorpus {
             guard let sticker = corpus.stickers.first else {
                 throw CorpusFailure.world("the pack has no stickers")
             }
+            corpus.record(sticker, as: .sentSticker)
             let event = try await corpus.peerSends(
                 [
                     "body": "Sticker 1", "url": .string(sticker),
                     "info": ["w": 128, "h": 128, "mimetype": "image/png", "size": .number(JSONNumber(CorpusFile.sticker(seed: 1).bytes().count))],
                 ], type: "m.sticker", from: .ava, in: room)
+            corpus.manifest.mediaEvents[.sentSticker] = event
             corpus.manifest.expect(.decrypted(event, in: room), for: .accountData)
         }
     }

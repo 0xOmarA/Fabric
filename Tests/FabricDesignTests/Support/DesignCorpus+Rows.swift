@@ -15,26 +15,23 @@ import Foundation
 /// conversations' Monday morning, and its events land where the table puts them. Each step is a production path:
 /// the peers' sends, raw requests of the people's own devices, and Fabric's own actions through the shown account.
 ///
-/// What a row cannot make on the in-process worlds yet is named on the row's step list and in `DesignCorpus.owedRows`.
+/// What a row cannot make on the in-process worlds yet waits for another package: `DesignCorpus.owedRows`.
 extension DesignCorpus {
-    /// The rows and parts the corpus cannot build on today's worlds, with what each waits for.
-    static let owedRows: [CorpusRow: String] = [
-        .cast: "the two further Fabric accounts signed in through a SignInSurface",
-        .aliceDirect: "SAS through the window's verification sheet",
-        .bobDirect: "Bob typing (no typing route on ServerModel)",
-        .designReview: "Undo Send and Maya's removal (no redaction route on ServerModel)",
-        .tags: "every tag (no tags route on ServerModel)",
-        .upgrade: "the world's upgrade route (the upgrade is made by Ava's own requests)",
-        .knock: "room version 7 (ServerModel creates version 12) and the knock itself (no knock route)",
-        .undecryptable: "the key that arrives one clock step later",
-        .priyaDirect: "verification and the identity reset (the peers never cross-sign)",
-        .delays: "held sends, the held upload and the transport failure (row 17's render-time states)",
-        .federation: "the 502 answers of example.net and the server ACL (row 18's render-time states)",
-        .health: "the soft logout, the full disk, the server notice and the catch-up (row 19's render-time states)",
-        .largeAccount: "its own world and template",
-        .signInVariants: "OAuth, SSO, registration with a token and the guest (row 21's render-time states)",
-        .heldRooms: "nothing",
-        .calls: "ScriptedCallMedia's call events",
+    /// The parts of rows that wait on a package outside W14.17, each naming its owner; every other part of every row
+    /// is built (`builtRows`, `ownSceneRows`). `designCorpusSeedsEveryListedState`'s coverage case reads it.
+    static let owedRows: [CorpusRow: [OwedPart]] = [
+        .aliceDirect: [.aliceVerifiedBySAS],
+        .bobDirect: [.bobTyping],
+        .designReview: [.undoSendAndRemoval],
+        .tags: [.userTagThroughFabric],
+        .upgrade: [.upgradeRoute],
+        .knock: [.knockRoomVersionAndKnock],
+        .undecryptable: [.lateKey],
+        .priyaDirect: [.priyaVerifiedThenReset],
+        .delays: [.offlineLine],
+        .federation: [.joinedRoomServerTrouble],
+        .health: [.macNotVerified, .healthFromFreshness],
+        .largeAccount: [.largeAccountTemplate],
     ]
 
     // MARK: Row 3
@@ -645,5 +642,65 @@ extension DesignCorpus {
     static func sendPrefixes(of room: RoomId) -> [String] {
         let encodings = [segment(room.rawValue), room.rawValue.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? room.rawValue]
         return Array(Set(encodings)).sorted().map { "/_matrix/client/v3/rooms/\($0)/send/" }
+    }
+}
+
+/// Who owns a corpus part the in-process worlds cannot make yet: one case for each line W14.17 routed to a package
+/// outside it (`.build/run17/elsewhere.jsonl`).
+enum CorpusOwner: String, Sendable, CaseIterable {
+    /// F-PEER's peer gaps: `InProcessPeer` has no SAS with the v2 MAC, no cross-signing keys, no identity reset and no
+    /// way to hold a Megolm session key back and share it later.
+    case peerGaps = "F-PEER peer gaps"
+    /// The FabricTestServer fork and routes line: `MemoryHomeserver.fork` and `ServerModel.fork` for
+    /// `DesignCorpusTemplate`, and `ServerModel` routes for redaction, typing, knocking, upgrades and `createRoom`'s
+    /// `room_version`.
+    case testServerForkAndRoutes = "FabricTestServer fork and routes"
+    /// The freshness-board line: the runtime never feeds `FreshnessBoard`, so no list or timeline reports catching up or
+    /// offline, and nothing the window selects from the board can be seen.
+    case freshnessBoard = "freshness board"
+    /// W14.3's `RoomActions.setTag(_:order:)`, Fabric's action for a user tag.
+    case setTag = "W14.3 setTag"
+    /// W14.4's server-trouble state: the grey triangle of a joined room whose server fails.
+    case serverTrouble = "W14.4 server trouble"
+}
+
+/// A part of a corpus row that waits on its owner (`DesignCorpus.owedRows`).
+enum OwedPart: Sendable, CaseIterable {
+    /// Row 2: Alice verified by SAS through the window's verification sheet.
+    case aliceVerifiedBySAS
+    /// Row 3: Bob typing.
+    case bobTyping
+    /// Row 4: Noor's Undo Send and Maya's removal of a message.
+    case undoSendAndRemoval
+    /// Row 10: `u.Projects` written by Fabric's own action (the corpus writes it with Noor's device's request today).
+    case userTagThroughFabric
+    /// Row 12: the upgrade made through the world's upgrade route (Ava's own requests make it today).
+    case upgradeRoute
+    /// Row 14: room version 7 and the knock itself.
+    case knockRoomVersionAndKnock
+    /// Row 15: the message whose key arrives one clock step later.
+    case lateKey
+    /// Row 16: Priya verified, then resetting her identity, and the send the trust policy blocks.
+    case priyaVerifiedThenReset
+    /// Row 17: "Offline · Fabric will reconnect", which the list and the timeline read from the freshness board.
+    case offlineLine
+    /// Row 18: the grey triangle of `#federation-test`, joined and hosted on `example.net` while that world answers 502.
+    case joinedRoomServerTrouble
+    /// Row 19: "This Mac isn't verified", which needs Noor's cross-signing identity.
+    case macNotVerified
+    /// Row 19: the health states the window selects from the freshness board (the catch-up's progress among them).
+    case healthFromFreshness
+    /// Row 20: the account built once into `DesignCorpusTemplate` and cloned, rather than synced in its scene.
+    case largeAccountTemplate
+
+    /// The package or line that owns the part.
+    var owner: CorpusOwner {
+        switch self {
+        case .aliceVerifiedBySAS, .lateKey, .priyaVerifiedThenReset, .macNotVerified: .peerGaps
+        case .bobTyping, .undoSendAndRemoval, .upgradeRoute, .knockRoomVersionAndKnock, .largeAccountTemplate: .testServerForkAndRoutes
+        case .offlineLine, .healthFromFreshness: .freshnessBoard
+        case .userTagThroughFabric: .setTag
+        case .joinedRoomServerTrouble: .serverTrouble
+        }
     }
 }

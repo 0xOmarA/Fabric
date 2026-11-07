@@ -292,6 +292,11 @@ package struct CorpusManifest: Sendable {
     package var rooms: [CorpusRoom: RoomId] = [:]
     /// Per row, the expectations.
     package var expectations: [CorpusRow: [CorpusExpectation]] = [:]
+    /// The media the worlds host, by what it shows, so a render's test names each read it expects by its media ID
+    /// rather than counting reads.
+    package var media: [CorpusMedia: CorpusMediaID] = [:]
+    /// The events that carry the media, by what they show, so a render can open its room around one.
+    package var mediaEvents: [CorpusMedia: EventId] = [:]
 
     /// An empty manifest.
     package init() {}
@@ -305,6 +310,62 @@ package struct CorpusManifest: Sendable {
     package var rows: [CorpusRow] {
         expectations.keys.sorted()
     }
+}
+
+/// A file the corpus hosts on a world, by what it shows (DESIGN.md 5.2 rows 1, 2, 4 and 11): what a render's test
+/// expects the window to read.
+package enum CorpusMedia: Hashable, Sendable {
+    /// A photographed person's profile photo (row 1).
+    case avatar(CorpusPerson)
+    /// Alice's photo from lunch in the DM (row 2).
+    case alicePhoto
+    /// Design Review's photos (row 4): Maya's three, then Priya's seven, by their order of sending from 0.
+    case designReviewPhoto(Int)
+    /// Chloé's PDF in Design Review (row 4).
+    case designReviewPDF
+    /// Bob's audio note in Design Review (row 4).
+    case designReviewAudio
+    /// Ben's image with its file name in Design Review (row 4).
+    case benImage
+    /// The sticker Ava sends from the pack (row 11).
+    case sentSticker
+}
+
+/// The media ID of an `mxc://` URI, `<server>/<id>`: what a media read's path names after `download/` or
+/// `thumbnail/`.
+package struct CorpusMediaID: Hashable, Sendable, CustomStringConvertible {
+    /// `<server>/<id>`.
+    package let rawValue: String
+
+    /// The ID of `uri`, `mxc://<server>/<id>`; nil for any other text, so a malformed URI never matches a read.
+    package init?(uri: String) {
+        let prefix = "mxc://"
+        guard uri.hasPrefix(prefix) else {
+            return nil
+        }
+        let parts = uri.dropFirst(prefix.count).split(separator: "/", omittingEmptySubsequences: false)
+        guard parts.count == 2, !parts[0].isEmpty, !parts[1].isEmpty else {
+            return nil
+        }
+        rawValue = "\(parts[0])/\(parts[1])"
+    }
+
+    /// The ID a media read's path names (`/_matrix/client/v1/media/download/<server>/<id>[/<file name>]`, or
+    /// `thumbnail/`); nil for a path that is no download or thumbnail.
+    package init?(readPath path: String) {
+        let prefix = "/_matrix/client/v1/media/"
+        guard path.hasPrefix(prefix) else {
+            return nil
+        }
+        let segments = path.dropFirst(prefix.count).split(separator: "/", omittingEmptySubsequences: false)
+        guard segments.count >= 3, ["download", "thumbnail"].contains(segments[0]), !segments[1].isEmpty, !segments[2].isEmpty else {
+            return nil
+        }
+        rawValue = "\(segments[1])/\(segments[2])"
+    }
+
+    /// `<server>/<id>`.
+    package var description: String { rawValue }
 }
 
 /// Why the corpus could not be seeded.

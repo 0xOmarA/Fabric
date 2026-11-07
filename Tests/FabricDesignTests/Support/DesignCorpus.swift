@@ -23,12 +23,10 @@ import Foundation
 /// between events (`at(_:)`), from Monday 2026-10-26 09:00 UTC (the worlds' epoch) to Wednesday 09:53; `finish()` moves it
 /// to the renders' "now", Wednesday 10:00. Each row records what Fabric's store must hold afterwards in `manifest`.
 ///
-/// `builtRows` lists the rows the corpus builds. A row the in-process worlds cannot make yet, or the part of a built row
-/// they cannot (row 10's tags need the tags API, rows 16, 17, 19 to 21 and 23 their own surfaces' doubles, row 4's
-/// removals the redaction route), is listed in `owedRows` with what it waits for, so
-/// `designCorpusSeedsEveryListedState` reads which rows a run covers from one place. Row 24's guest is the account of a
-/// scene of its own (`ownSceneRows`, `seedGuest()`). Photos, files, stickers and
-/// previews are hosted on their sender's world (`DesignCorpus+Media.swift`).
+/// `builtRows` lists the rows the corpus builds beside Noor's conversations, `ownSceneRows` the rows built in a scene of
+/// their own, and `owedRows` the parts that wait on another package, each with its owner; the coverage case of
+/// `designCorpusSeedsEveryListedState` reads all three. A scene seeds only the parts its checks read (`CorpusPart`).
+/// Photos, files, stickers and previews are hosted on their sender's world (`DesignCorpus+Media.swift`).
 @MainActor
 final class DesignCorpus {
     /// The rows this corpus builds.
@@ -74,11 +72,18 @@ final class DesignCorpus {
         accounts[.noor] = scene.noorAccount
     }
 
-    /// Seeds `rows` and settles until Fabric's store holds every expectation; the manifest. People are registered when
-    /// a row first needs them, and row 1 registers the whole cast. Each row first makes its room on Monday morning; then every row's events are replayed
-    /// in one time order, so the worlds' clock only moves forward and each event carries its own instant.
-    func seed(_ asked: [CorpusRow] = DesignCorpus.builtRows) async throws -> CorpusManifest {
-        let rows = Set(asked.flatMap { [$0] + Self.requirements(of: $0) })
+    /// Seeds whole `rows` (Design Review's three parts for row 4) and what they build on; the manifest.
+    func seed(_ rows: [CorpusRow] = DesignCorpus.builtRows) async throws -> CorpusManifest {
+        try await seed(parts: rows.map(CorpusPart.row))
+    }
+
+    /// Seeds `asked` and the parts they build on, and settles until Fabric's store holds every expectation; the
+    /// manifest. People are registered when a row first needs them, and row 1 registers the whole cast. Each row first
+    /// makes its room on Monday morning; then every row's events are replayed in one time order, so the worlds' clock
+    /// only moves forward and each event carries its own instant.
+    func seed(parts asked: [CorpusPart]) async throws -> CorpusManifest {
+        let selection = CorpusSelection(asked)
+        let rows = selection.rows
         try await shareKeysWithPeopleWithoutCrossSigning()
         manifest.people[.noor] = try UserId(CorpusPerson.noor.userID)
         if rows.contains(.cast) {
@@ -104,10 +109,13 @@ final class DesignCorpus {
             default: break
             }
         }
-        if asked.contains(.designReview) {
-            /* A row that only builds on Design Review's room (the polls, the pack, the undecryptable message) needs
-               the room and its conversation, not row 4's relations and files. */
-            steps += designReviewRelationSteps() + designReviewFileSteps()
+        /* A row that only builds on Design Review's room (the polls, the pack, the undecryptable message) needs the
+           room and its conversation, not row 4's relations and files. */
+        if selection.designReview.contains(.relations) {
+            steps += designReviewRelationSteps()
+        }
+        if selection.designReview.contains(.files) {
+            steps += designReviewFileSteps()
         }
         let ordered = steps.enumerated().sorted { ($0.element.line.at, $0.offset) < ($1.element.line.at, $1.offset) }.map(\.element)
         for step in ordered {
@@ -131,12 +139,14 @@ final class DesignCorpus {
         return manifest
     }
 
-    /// The rows a row builds on: the polls, the relations and the undecryptable messages live in Design Review.
-    static func requirements(of row: CorpusRow) -> [CorpusRow] {
+    /// The parts a row builds on: the polls, the pack and the undecryptable messages live in Design Review, whose room
+    /// and conversation they need; the cast's names are read in Design Review and Alice's DM; the space Fabric Design
+    /// holds Design Review and Glass Experiments.
+    nonisolated static func requirements(of row: CorpusRow) -> [CorpusPart] {
         switch row {
-        case .cast: [.designReview, .aliceDirect]
-        case .polls, .undecryptable, .accountData: [.designReview]
-        case .spaces: [.designReview, .glassExperiments]
+        case .cast: [.designReview(.conversation), .row(.aliceDirect)]
+        case .polls, .undecryptable, .accountData: [.designReview(.conversation)]
+        case .spaces: [.designReview(.conversation), .row(.glassExperiments)]
         default: []
         }
     }
@@ -493,6 +503,82 @@ enum CorpusTime {
 
     /// The renders' "now": Wednesday 2026-10-28 10:00 UTC.
     static let now = wednesday(hour: 10, minute: 0)
+}
+
+/// A part of the corpus one scene seeds: a whole row, or one of Design Review's three parts (row 4), so a scene seeds
+/// only what its checks read and stays within the design test's time (`docs/TESTING.md` 1.6).
+enum CorpusPart: Hashable, Sendable, CustomStringConvertible {
+    /// A whole row; row 4 with all three of its parts.
+    case row(CorpusRow)
+    /// One part of row 4, with the room and its conversation it builds on.
+    case designReview(DesignReviewPart)
+
+    /// `row 7 community`, or `row 4 designReview: files`.
+    var description: String {
+        switch self {
+        case .row(let row): row.description
+        case .designReview(let part): "\(CorpusRow.designReview): \(part)"
+        }
+    }
+}
+
+/// Row 4's parts: the room with its conversation; the thread, reactions, edits, replies, mentions, the location, the pins
+/// and Priya's second device (`designReviewRelationSteps`); the photos, files and Ben's image (`designReviewFileSteps`).
+enum DesignReviewPart: Int, Sendable, CaseIterable, Comparable, CustomStringConvertible {
+    /// The room, its members and its conversation.
+    case conversation
+    /// The relations and kinds, on the conversation.
+    case relations
+    /// The photos and files.
+    case files
+
+    /// Parts compare in table order.
+    static func < (lhs: DesignReviewPart, rhs: DesignReviewPart) -> Bool {
+        lhs.rawValue < rhs.rawValue
+    }
+
+    /// The part's name.
+    var description: String {
+        switch self {
+        case .conversation: "conversation"
+        case .relations: "relations"
+        case .files: "files"
+        }
+    }
+}
+
+/// What a scene seeds once the parts it asked for are expanded with what they build on: the rows whose steps run, and
+/// which of Design Review's parts.
+struct CorpusSelection: Equatable {
+    /// The rows whose steps run (row 4 for any of its parts: its room and conversation).
+    let rows: Set<CorpusRow>
+    /// Design Review's parts.
+    let designReview: Set<DesignReviewPart>
+
+    /// The selection of `asked` and, transitively, what each builds on (`DesignCorpus.requirements(of:)`).
+    init(_ asked: [CorpusPart]) {
+        var rows: Set<CorpusRow> = []
+        var parts: Set<DesignReviewPart> = []
+        var pending = asked
+        while let next = pending.popLast() {
+            switch next {
+            case .row(let row):
+                if row == .designReview {
+                    parts.formUnion(DesignReviewPart.allCases)
+                }
+                guard rows.insert(row).inserted else {
+                    continue
+                }
+                pending += DesignCorpus.requirements(of: row)
+            case .designReview(let part):
+                rows.insert(.designReview)
+                parts.insert(part)
+                parts.insert(.conversation)
+            }
+        }
+        self.rows = rows
+        designReview = parts
+    }
 }
 
 /// One event of the corpus's replay: a row's message or receipt in its room, or an action of its own.

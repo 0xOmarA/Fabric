@@ -447,19 +447,31 @@ final class DesignScene {
         return try WindowRenderer.render(window, request, into: run)
     }
 
-    /// The media reads the worlds answered (downloads and thumbnails on the authenticated media routes), each with its
-    /// status: what the window fetched to draw photos, files, stickers and previews.
-    func mediaReads() -> [Int] {
+    /// The media reads the worlds received (downloads and thumbnails on the authenticated media routes), each with the
+    /// media ID its path names and how it was answered: what the window fetched to draw photos, files, stickers and
+    /// previews.
+    func mediaReads() -> [MediaRead] {
         let reads = RequestPattern(.get, pathPrefix: "/_matrix/client/v1/media/")
         return worlds.all.flatMap { world in
             world.server.exchanges(matching: reads).compactMap { exchange in
-                guard !exchange.request.path.hasSuffix("/config"), !exchange.request.path.contains("/preview_url") else {
+                guard let id = CorpusMediaID(readPath: exchange.request.path) else {
                     return nil
                 }
-                if case .answered(let status, _) = exchange.disposition { return status }
-                return 0
+                if case .answered(let status, _) = exchange.disposition {
+                    return MediaRead(id: id, answer: .answered(status))
+                }
+                return MediaRead(id: id, answer: .unanswered)
             }
         }
+    }
+
+    /// The window's media interest: how many interests it registered with the shown account and holds, for a failure's
+    /// message.
+    func mediaInterestReport() -> String {
+        guard let controller = composition.window else {
+            return "no window"
+        }
+        return "subscribed \(controller.mediaInterest.statistics.subscribed), held \(controller.mediaInterest.held)"
     }
 
     /// Quits the app (its quit a tracked task, the clock moved to each next deadline of the teardown), shuts the worlds
@@ -625,6 +637,47 @@ actor DeniedPresenter: NotificationPresenter {
 
     /// Nothing to remove.
     func remove(_ identifiers: [NotificationIdentifier]) async {}
+}
+
+/// One media read a world received: the media ID it names and how the world answered it.
+struct MediaRead: Sendable, Equatable, CustomStringConvertible {
+    /// The media ID the read's path names.
+    let id: CorpusMediaID
+    /// How it was answered.
+    let answer: MediaReadAnswer
+
+    /// `<id>: <status>`.
+    var description: String { "\(id): \(answer)" }
+}
+
+/// How a world answered a media read.
+enum MediaReadAnswer: Sendable, Equatable, CustomStringConvertible {
+    /// Answered with this status.
+    case answered(Int)
+    /// Not answered (parked, withdrawn or failed in transport).
+    case unanswered
+
+    /// The status, or `unanswered`.
+    var description: String {
+        switch self {
+        case .answered(let status): "\(status)"
+        case .unanswered: "unanswered"
+        }
+    }
+}
+
+/// The reads of a render's scene checked against the media its room holds.
+enum MediaReads {
+    /// The media of `expected` that no read answered 200 named: empty when the window read each of them.
+    static func missing(_ expected: [CorpusMedia], in manifest: CorpusManifest, reads: [MediaRead]) -> [String] {
+        let answered = Set(reads.filter { $0.answer == .answered(200) }.map(\.id))
+        return expected.compactMap { media in
+            guard let id = manifest.media[media] else {
+                return "\(media): not hosted"
+            }
+            return answered.contains(id) ? nil : "\(media) (\(id))"
+        }
+    }
 }
 
 /// The directory form a scene presented: its window and what it offers for the room it was searched for.
