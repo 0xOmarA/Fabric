@@ -41,7 +41,8 @@ enum FixtureModerate: CommandTool {
         let conversation: RoomId
         /// The person.
         let person: UserId
-        /// The spec's `m.room.member` value the change leads to.
+        /// The person's `m.room.member` value now: the one the allowed change led to, or for `alreadyDone` the one that
+        /// already held (an unban or invite of a joined person is `join`).
         let membership: FixtureMembershipValue
 
         /// The shape.

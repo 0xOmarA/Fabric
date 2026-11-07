@@ -127,8 +127,8 @@ struct AgentReadModelTests {
     }
 
     /// The facts repository reads a state event's content only from its own room (agent access 7.9, CR-W12-112): the
-    /// second room holds the fixture state, so its repository reads that content; the first room's repository reads no
-    /// content for the same type, which the first room never had.
+    /// second room holds the fixture state, so its repository reads that content; the first room's full state, which
+    /// never had the type, proves it absent; and a room the store has never seen reads as not loaded, never as absent.
     @Test func roomFactsRepositoryReadsStateContentOfItsOwnRoom() async throws {
         // Arrange
         let harness = try await SendHarness.make(binding: .bound)
@@ -141,6 +141,8 @@ struct AgentReadModelTests {
         // Act
         let own = try await RoomFactsRepository(scope: Self.scope(harness), room: VisibleRoom(resolvedByGrant: second)).stateContent(of: type, at: StateKey(""))
         let other = try await RoomFactsRepository(scope: Self.scope(harness), room: VisibleRoom(resolvedByGrant: first)).stateContent(of: type, at: StateKey(""))
+        let unseen = try await RoomFactsRepository(scope: Self.scope(harness), room: VisibleRoom(resolvedByGrant: try RoomId("!unseen:example.org")))
+            .stateContent(of: type, at: StateKey(""))
 
         // Assert
         guard case .known(let content) = own else {
@@ -148,8 +150,13 @@ struct AgentReadModelTests {
             return
         }
         #expect(content == ["marker": "fixture"])
-        if case .known = other {
-            Issue.record("the first room read another room's state: \(other)")
+        guard case .confirmedAbsent = other else {
+            Issue.record("the first room's absent type read as \(other)")
+            return
+        }
+        guard case .unknown(.notYetLoaded) = unseen else {
+            Issue.record("a room the store never saw read as \(unseen)")
+            return
         }
     }
 

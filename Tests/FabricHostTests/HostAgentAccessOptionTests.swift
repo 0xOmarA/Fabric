@@ -72,7 +72,7 @@ struct HostAgentAccessOptionTests {
         #expect(
             served == production + [
                 "fixture_numbers", "fixture_fail", "fixture_step", "fixture_misclassed", "fixture_device_preference", "fixture_whoami",
-                "fixture_gated", "fixture_room_gated", "fixture_moderate",
+                "fixture_gated", "fixture_room_gated", "fixture_moderate", "fixture_tally",
             ])
     }
 

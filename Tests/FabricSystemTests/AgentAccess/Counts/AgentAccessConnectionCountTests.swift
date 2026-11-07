@@ -14,8 +14,9 @@ import Testing
 @Suite(.scratchDirectory, .serialized)
 struct AgentAccessConnectionCountTests {
     /// AA-B11 `connectionsHoldAFixedCensusEach`: connecting two clients (connect, discover and `tools/list`) and then two
-    /// more adds the same census entries both times and reads the catalog and the grant set the same number of times,
-    /// with no statement on any account store; once all four disconnect, the census is the idle census again.
+    /// more adds the same census entries both times; each connection reads the catalog once (its listing) and the grant
+    /// set twice (the connection bounds' admission and the listing's standing), with no statement on any account store;
+    /// once all four disconnect, the census is the idle census again.
     @Test func connectionsHoldAFixedCensusEach() async throws {
         try await MCPScenario.with(owner: .agent, catalog: .production) { kit in
             // Arrange
@@ -48,7 +49,7 @@ struct AgentAccessConnectionCountTests {
             #expect(!firstTwo.isEmpty)
             #expect(IdleAgentReading.changes(from: two, to: four) == firstTwo)
             #expect(secondWork == firstWork)
-            #expect(firstWork.storeStatements == 0)
+            #expect(firstWork == AccessWorkReading(catalogReads: 2, grantSetReads: 4, storeStatements: 0))
             #expect(IdleAgentReading.changes(from: idle, to: closed) == [:])
         }
     }

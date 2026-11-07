@@ -261,10 +261,13 @@ because it costs nothing, but no claim rests on it: the agent no longer trusts t
 The owner's correction is binding: only a small set of tools exists. Later tools are not implemented and switched
 off; the architecture lets each be implemented, tested and added trivially later. So these packages build it (PLAN):
 W12.10 the transport (probes, protocol, relay, bridge, listener, measurement), W12.11 the engine additions and
-standing, the framework in six parts that run one after another (W12.7 its core: the definition, the catalog, listing
+standing, the framework in parts that run one after another (W12.7 its core: the definition, the catalog, listing
 and query dispatch; W12.7b commands and operations; W12.7c tokens and steps; W12.7d events, resources and persistence;
-W12.7e the composition; W12.7f the fixtures, the test kit, the acceptance suites and lint; CR-W12-105), and W12.8 the
-initial tools. Together they build:
+W12.7e the composition; W12.7f the first part of the fixtures, the test kit and the acceptance suites, and lint;
+CR-W12-105), the rest of the fixtures, the kit and the acceptance suites (W12.7g fixture kinds and command fixtures,
+W12.7h the test kit, W12.7k the fixtures over the kit's world and the gate cases, W12.7m the event and resource
+fixtures, W12.7i the generic acceptance, W12.7l the interop, scenario and tool-level acceptance, and beside them W12.7j
+the gui leg and report rows; CR-W12-113), and W12.8 the initial tools. Together they build:
 
 - the framework, complete: transport, client measurement, approval, scopes and action classes, schema derivation,
   pagination, durable commands with operation handles and rebuilt outcomes, progress and cancellation, interactive
@@ -3042,8 +3045,9 @@ with upload progress in its status), memberships (`sync.membership`, every value
 `sync.setState`, `sync.openDM` (W12.8 adds its version 2), the display-name profile edit, read markers
 (`sync.markRead`), `sync.fillHistory`, `work.withdrawCommand` and `sync.cancelOutgoing` (W12.8 registers
 `sync.dismissInvite` with the kind it adds), and `operationStatusIsReadableFromANonOwner` covers each of them. The
-test-only fixture kinds (`fixture.access.step`, `.compare`, `.flow`, `.stage`, `.uia`) are registered by W12.7f in
-`FabricAgentAccessFixtures` through `FabricHost --registrations fixtures`, and AA-G23 covers them. It registers no kind ahead
+test-only fixture kinds (`fixture.access.step`, `.compare`, `.flow`, `.stage`, `.uia`) are registered in
+`FabricAgentAccessFixtures` through `FabricHost --registrations fixtures`, `.step`, `.compare` and `.stage` by W12.7g
+and `.flow` and `.uia` by W12.7k (CR-W12-113), and AA-G23 covers them. It registers no kind ahead
 of the first tool that uses it: a registration nobody drives would be behaviour without a test, and the owner's
 correction rules out building later abilities ahead of time. A later tool over another kind (an edit, a reaction, a
 kick, a verification) adds that kind's registration in the kind's own package, beside the kind; `drafts.prepare` does
@@ -3532,7 +3536,10 @@ framework's directory path is proven in every ownership state before a real tool
 a fresh display name in its `setup` (17.4) and its probe checks that name comes back, which proves the scenario-owned
 setup hook in the generic suite. Tests run
 `StandardWorld(.twoAccounts)` on two tuwunel servers behind two proxies, with one server's facts rewritten so a gated
-tool is offered for one account and refused for the other.
+tool is offered for one account and refused for the other. As built (W12.7f): `fixture_whoami` answers the resolved
+account; `from_server` through `DirectoryReads` and its setup are W12.7g's, `StandardWorld(.twoAccounts)` is W12.7h's,
+these tests are W12.7k's, and the pending-wait leg of an account removed while connected is W12.8's, with
+`wait_for_events` (CR-W12-113).
 
 ### 7.9 Gating and error fixtures
 
@@ -3556,14 +3563,20 @@ case works in a room alice is only invited to and AA-G6's "working when true" ho
 witness. As built (W12.7f, CR-W12-110 (10)): `AccountGate` has the one case `.action`, so `fixture_gated` declares
 `action` only, and `RoomGate` has no room-version case, so `fixture_room_gated` declares `membership`, `send_event`,
 `send_state` and the four power cases; `send_state` waits for a Fabric-side step, since `app.fabric.fixture` acts in
-`moderation`; and `fixture_whoami` answers the resolved account without `from_server`. The power cases run in
+`moderation`; and `fixture_whoami` answers the resolved account without `from_server`. The remaining `AccountGate`
+cases and `RoomGate.roomVersion`, with these fixtures' declarations of them and their witnesses, are W12.7k's
+(CR-W12-113). The power cases run in
 `StandardWorld`'s separated room (bob the creator, alice 50, invite 0, kick 50, ban and redact 75), where `power_invite`
 and `power_kick` hold and `power_ban` and `power_redact` are refused with their own facts (CR-W12-110 (11)). `fixture_device_preference {}` returns `BackgroundDeliveryPreference` through `QueryContext.device` (6.0),
 which the app host flips. `fixture_tally {}` reads `FixtureRoomTally`, a test-only `AgentReadable` model in
 `FabricAgentAccessFixtures` that counts the unread messages of each room the grant shows, through `AccountReads.read`;
 its leak probe is declared in `fixture_tally`'s scenario file, not in the kit, which proves that a read model's probe
-reaches AA-G22 through the generated index (17.5), and W12.7f's seeded fault (the model counting a hidden room) makes
-AA-G22 fail. `fixture_fail {case}` raises every `ToolError` case, so the wire form of each is checked once against
+reaches AA-G22 through the generated index (17.5), and W12.7i's seeded fault (the model counting a hidden room) makes
+AA-G22 fail. As built (W12.7f, CR-W12-113): `FixtureRoomTally` lists the rooms of the account's room list the grant
+shows, with each one's room-total unread messages, and decides which rooms the grant shows with the resolver's own rule
+(`RoomVisibilityReading.shown(in:under:)`); `fixture_tally`'s effect is `reads`, so the fixture listing holds a tool of
+every row of 5.7's table for AA-G1. Its scenario file holds the tally and the encrypted-room exclusion; the leak probe
+comes with AA-G22 (W12.7i). `fixture_fail {case}` raises every `ToolError` case, so the wire form of each is checked once against
 the official schema.
 
 ---
@@ -4329,15 +4342,15 @@ its row.
 |---|-------------------------|-----------------------------|-------------|
 | AA-B1 | Zero idle cost for a running agent: listener up, no client: agent idle CPU < 0.1% over 10 minutes; wakeups identical to the same agent with agent access off (long polls, the 5-minute safety pass, token refresh only); footprint within 0.35 MB of it (delivery on, so the agent runs either way; the delivery-off case is AA-B13) | `idleAccessAddsNoWakeupOrResource` (W12.7f): an agent host on the manual clock with agent access on and no client, against the same host with `--agent-access off`: over two simulated hours the clock's sleepers and the requests are the same set, and the `census` differs only by the listener (no task, timer, reader pool or watcher per account); without a grant no journal row is written | `AgentAccessReportTests` (`access.idle`: CPU over 10 minutes and the footprint, A/B against `--agent-access off`); the bundled agent's leg in `AgentAccessGuiReportTests` |
 | AA-B2 | Connected and idle: 4 clients connected, no calls, no waits: no added wakeups; CPU < 0.1%; with delivery off, no account owned | `connectedClientsAddNoWakeupAndOwnNoAccount` (W12.7f): four connected clients add no sleeper and no request over two simulated hours to AA-B1's set; with delivery off the `servingPlan` probe and the `census` show no account owned | `AgentAccessReportTests` (`access.connectedIdle`) |
-| AA-B3 | Waiting: 4 clients each in `wait_for_events` with a progress token: wakeups only the waits' deadlines and one keep-alive per wait per 25 s; CPU < 0.1% | `pendingWaitsWakeOnlyForTheirDeadlinesAndKeepAlives` (W12.7f): with four waits pending, the clock's sleepers are each wait's deadline and one keep-alive per wait per 25 s, advanced to exactly, and none of them is left once the waits answer | `AgentAccessReportTests` (`access.waiting`) |
-| AA-B4 | Footprint: 8 clients after 1,000 mixed calls each, 8 pending waits, one 4 MiB media read, and one `fixture_upload` each of a 12-megapixel JPEG, HEIC and PNG: agent under 40 MB at every sample (PN-S28); agent access's share at most 4 MB above the no-client baseline; back within 0.5 MB of idle 60 s after they disconnect | `accessReleasesWhatItHeldWhenClientsLeave` (W12.7f): the same mix at 100 and at 1,000 calls per client: media reads hold at most one 4 MiB read at a time (held bytes), each upload's decode follows the agent's `PreparationBudget` (the decode plan, as W12.11's `attachmentPreparerDecodesWithinTheAgentsPixelLimit`), and once the clients disconnect and the clock passes the reader pools' 60-second close, the `census` equals the no-client census at both scales | `AgentAccessReportTests` (`access.footprint`: peak, share over the no-client baseline, return to idle) |
+| AA-B3 | Waiting: 4 clients each in `wait_for_events` with a progress token: wakeups only the waits' deadlines and one keep-alive per wait per 25 s; CPU < 0.1% | `pendingWaitsWakeOnlyForTheirDeadlinesAndKeepAlives` (W12.8, CR-W12-113): with four waits pending, the clock's sleepers are each wait's deadline and one keep-alive per wait per 25 s, advanced to exactly, and none of them is left once the waits answer | `AgentAccessReportTests` (`access.waiting`) |
+| AA-B4 | Footprint: 8 clients after 1,000 mixed calls each, 8 pending waits, one 4 MiB media read, and one `fixture_upload` each of a 12-megapixel JPEG, HEIC and PNG: agent under 40 MB at every sample (PN-S28); agent access's share at most 4 MB above the no-client baseline; back within 0.5 MB of idle 60 s after they disconnect | `accessReleasesWhatItHeldWhenClientsLeave` (W12.8, CR-W12-113): the same mix at 100 and at 1,000 calls per client: media reads hold at most one 4 MiB read at a time (held bytes), each upload's decode follows the agent's `PreparationBudget` (the decode plan, as W12.11's `attachmentPreparerDecodesWithinTheAgentsPixelLimit`), and once the clients disconnect and the clock passes the reader pools' 60-second close, the `census` equals the no-client census at both scales | `AgentAccessReportTests` (`access.footprint`: peak, share over the no-client baseline, return to idle) |
 | AA-B5 | Tool latency, server side (`access.call`), `LargeAccount` (2,000 rooms, 100,000 events), p95 over 200 calls, one case generated per catalog tool from its declared `LatencyClass`, so a later tool gets its case with no test edit: `storeRead` 15 ms (`list_accounts` and `get_operation` 3 ms, `get_conversation` 10 ms, `list_conversations` (30) 15 ms); `storeReadDecrypting` 25 ms (`read_messages` (30, encrypted room, edits and reactions applied)); `wait` with events pending 10 ms; `commandToInbox` 10 ms (`send_message` to inbox commit); `homeserverRead` the server's time plus 5 ms; protocol overhead (decode, route, encode a 40 KB result) 2 ms. A tool may name a tighter figure; the catalog refuses none at all | `everyToolsWorkFollowsItsLatencyClass` (W12.8; one case per catalog tool, generated like the generic tests): `storeRead` and `storeReadDecrypting` calls make the same statement steps and read the same rows at `LargeAccount` and at a tenth of it (`WorkScaling.expectIndependent`), a `read_messages` page decrypts at most its own events, a `wait` with events pending reads only the journal rows past its cursor, `commandToInbox` makes one inbox commit, `homeserverRead` makes exactly the requests the tool declares, and a 40 KB result is encoded once | `AgentAccessReportTests` (`access.call` per tool on `LargeAccount`) |
 | AA-B6 | Event latency, nio's send to the `wait_for_events` answer, p95: 300 ms when the agent owns the account, 450 ms when the app owns it (the 150 ms gather window and the cross-process coalescing included) | `arrivalAnswersTheWaitAfterOneGatherWindow` (W12.8): a pending wait answers at the first coalesced wakeup after the arrival's commit, once the 150 ms gather window has passed on the manual clock, with one read of the journal; with the app owning, after one cross-process coalesced wakeup | `AgentAccessReportTests` (`access.eventLatency`, nio timestamps) |
 | AA-B7 | End to end against local tuwunel, `send_message` with `wait_seconds` to `succeeded`, p95: 400 ms when the agent owns, 500 ms when the app owns | `sendWithWaitAnswersOnTheSettlingCommit` (W12.8): one inbox commit and one send request, the answer at the commit that makes the operation terminal, and no sleeper but the `wait_seconds` deadline | `AgentAccessReportTests` (`access.sendToSucceeded`) |
 | AA-B8 | Throughput: 8 clients looping `read_messages`, with per-client rate limits lifted (`--rate-limits lifted`, 12.1): at least 300 calls per second together, read counts written per call, p95 under 3 times AA-B5's value; the owner's sync batch commit p95 within 10% of its baseline | `concurrentReadsAddNoWriterWork` (W12.8): the reads run on the reader pool, the owner's writer commits only the activity counts (11), and a sync batch committed while the clients read makes the same statement steps as one committed without them | `AgentAccessReportTests` (`access.throughput`, `sync.commit`) |
-| AA-B9 | Bridge: footprint < 6 MB, also while relaying a 4 MiB media read and a 3 MiB base64 upload; added round trip p95 < 2 ms; exits within 100 ms of stdin EOF | W12.10's relay tests (AA-T18: lines pumped in 256 KiB chunks, at most 256 KiB of unacknowledged lines kept) and the bridge's own exit tests | the `platform` legs: `AgentAccessBridgeChecks` runs the bundled bridge against the probe listener and counts (every one of 200 requests answered with its own id, the 3 MiB upload and 4 MiB read answered, exit with status 0 after stdin's end, exit on `SIGINT`, `SIGTERM` and the parent's exit), and `AgentAccessBridgeReportTests` reports the round trip measured whole, the peak read with `proc_pid_rusage` and the exit times, never failing on a figure (CR-W12-110); the unattended part runs the built `FabricMCPBridge`: exit 64 for any other argument, 69 with the unavailable line and nothing on stdout without an agent; the `gui` leg with AA-GUI1 in `AgentAccessGuiReportTests` (W12.7f, CR-W12-67) |
+| AA-B9 | Bridge: footprint < 6 MB, also while relaying a 4 MiB media read and a 3 MiB base64 upload; added round trip p95 < 2 ms; exits within 100 ms of stdin EOF | W12.10's relay tests (AA-T18: lines pumped in 256 KiB chunks, at most 256 KiB of unacknowledged lines kept) and the bridge's own exit tests | the `platform` legs: `AgentAccessBridgeChecks` runs the bundled bridge against the probe listener and counts (every one of 200 requests answered with its own id, the 3 MiB upload and 4 MiB read answered, exit with status 0 after stdin's end, exit on `SIGINT`, `SIGTERM` and the parent's exit), and `AgentAccessBridgeReportTests` reports the round trip measured whole, the peak read with `proc_pid_rusage` and the exit times, never failing on a figure (CR-W12-110); the unattended part runs the built `FabricMCPBridge`: exit 64 for any other argument, 69 with the unavailable line and nothing on stdout without an agent; the `gui` leg with AA-GUI1 in `AgentAccessGuiReportTests` (W12.7j, CR-W12-67, CR-W12-113) |
 | AA-B10 | Arrival journal: with a grant on the account, sync batch commit p95 within 2% of its baseline with the journal written (DC bench "40 rooms × 1,000 unread"); with agent access on and no grant, identical to agent access off | W12.11's `arrivalJournalIsWrittenOnlyForAccountsWithAGrant` (no row without a grant) and `arrivalJournalRecordsFirstPlacementsAfterTheHorizonOnly` (one insert per first placement, in the placing transaction) | the DC bench row, A/B |
-| AA-B11 | Connection cost: connect, discover and `tools/list` under 30 ms server side; 16 connections cost at most 2 MB | `connectionsHoldAFixedCensusEach` (W12.7f): connect, discover and `tools/list` read the catalog and the grant set once each and nothing from an account store; each of 16 connections adds the same `census` entries and nothing per account, and closing them returns the census to idle | `AgentAccessReportTests` (`access.connect`, the footprint of 16 connections) |
+| AA-B11 | Connection cost: connect, discover and `tools/list` under 30 ms server side; 16 connections cost at most 2 MB | `connectionsHoldAFixedCensusEach` (W12.7f): connect, discover and `tools/list` read the catalog once and the grant set twice (the connection bounds' admission and the listing's standing, CR-W12-113) and nothing from an account store; each of 16 connections adds the same `census` entries and nothing per account, and closing them returns the census to idle | `AgentAccessReportTests` (`access.connect`, the footprint of 16 connections) |
 | AA-B12 | No time-driven growth: 4 clients looping `wait_for_events` and reads: nothing the agent holds grows with time | `nothingGrowsOverSimulatedHoursOfWaitsAndReads` (W12.8): the loop on the manual clock over n and 10n simulated hours leaves the same `census`, used-token table, activity rows (capped, 11) and journal rows (20,000 at most, 8.2) | `AgentAccessReportTests` (`access.footprintOverTime`: the footprint at the start and the end of the report run) |
 | AA-B13 | The resident agent where there was none before: `serving(.onDemand)` with no client for a user with background delivery off, and `serving(.noAccounts)` before the first sign-in and after the last logout, each against the same state with agent access off (no agent process at all): the cost of default-on, stated in BB 9.1 beside AA-B1 | `residentAgentWithoutDemandCostsNoAccountWork` (W12.7f): in both standings over two simulated hours the agent owns no account, so it makes no request and its clock has no sleeper per account, and its `census` holds nothing per account | `AgentAccessReportTests` (`access.resident`: footprint, wakeups and CPU of both cases, A/B against no agent process) |
 
@@ -4351,11 +4364,13 @@ relay), its second leg (`serving(.onDemand)` with delivery off and four approved
 makes the agent own alice's account, which shows the grants and the demand path are live, and once the call window and
 the linger have passed, two simulated hours bring no request and no owned account) and AA-B11, whose scales are two and four connections, since each connection is an SDK peer and a relay
 process (connect, discover and `tools/list`: the same census entries and the same catalog and grant-set reads per two
-connections, no statement on an account store, the idle census again once they close). AA-B3 and AA-B4 wait for
-`wait_for_events` (W12.8) and `fixture_upload`. `Reports/AgentAccessReportTests` reports `access.idle` (CPU over 10
+connections, one catalog read and two grant-set reads per connection, no statement on an account store, the idle
+census again once they close). AA-B3 and AA-B4 measure `wait_for_events`, so they are W12.8's, with W12.7g's
+`fixture_upload` (CR-W12-113); AA-B2's second leg reads the serving plan and the requests, and its census reading is
+W12.7j's. `Reports/AgentAccessReportTests` reports `access.idle` (CPU over 10
 minutes and the footprint, A/B against `--agent-access off`, which is AA-P16's footprint A/B), `access.connectedIdle`,
 `access.connect` (16 connections) and `access.resident`; it runs only in `scripts/test.sh report`.
-`AgentAccessGuiReportTests` and AA-GUI1 are not built yet.
+`AgentAccessGuiReportTests`, AA-GUI1 and the agent-access rows of `.build/benchmarks/reports/` are W12.7j's (CR-W12-113).
 
 REQUIREMENTS "Agent access" and owner decision 17 item 6 state the cost while no client is connected as these
 accepted figures, not as zero; per case:
@@ -4877,8 +4892,8 @@ try await MCPScenario.with(owner: .app, era: .modern, fixtures: .off) { kit in
   which `sdkSpeaksToTheProtocolLayerInBothEras` runs against; W12.11 the probes `agentOperations`, `servingPlan`,
   `arrivalJournal` and `parkedAgentWork` and the test-only control line `setAccessDemand {accounts}`, which feeds
   `ServingStanding` the demand `AccessDemand` will publish, so W12.11's own system checks run before W12.7 exists;
-  W12.7e everything else below, except `--agent-access fixtures` and `--registrations fixtures`, which come with
-  W12.7f's fixtures (CR-W12-105). The options: `--agent-access off|on|fixtures`, `--access-port <port>|any` (`any`: a port the system picks, named in `accessListening`), `--mcp-relay
+  W12.7e everything else below, except `--agent-access fixtures`, which comes with W12.7f's fixtures (CR-W12-105),
+  and `--registrations fixtures`, which comes with W12.7g's fixture kinds (CR-W12-113). The options: `--agent-access off|on|fixtures`, `--access-port <port>|any` (`any`: a port the system picks, named in `accessListening`), `--mcp-relay
   --port <port> --client-identity <name>`, `--registrations fixtures`, `--rate-limits lifted` (AA-B8 only); control
   lines
   `approveAgentClient {client, scope, accounts, options}`, `denyAgentClient`, `setAgentClientScope`,
@@ -4947,9 +4962,10 @@ extension RenameConversationToolTests: ToolCaseProvider {
 - **What else a scenario file may declare, so no tool edits the kit.** `ToolCase.setup`, an optional async closure
   over the kit's public world API (`world`, its nio peers, the app host's control lines) that runs before each of the
   tool's cases, for setup the world roles do not give (a room in a particular state, a profile field set);
-  `fixture_whoami` uses it now (7.8). And a `LeakProbeProvider` for each account-wide read model the tool is the
+  `fixture_moderate`'s unban case uses it (bob banned first), and `fixture_whoami`'s comes with `from_server` (7.8,
+  W12.7g). And a `LeakProbeProvider` for each account-wide read model the tool is the
   first to read: the probe is half of that model's registration (4.10) and lives here, beside the first test that
-  reads the model, never in `Support/`; `fixture_tally`'s scenario file declares one now (7.9). The generated index
+  reads the model, never in `Support/`; `fixture_tally`'s scenario file declares one with AA-G22 (7.9, W12.7i). The generated index
   of 17.5 collects both kinds of declaration.
 - Lint AA-L1 fails when a catalog tool has no such file, the file never calls it by name, or it registers no
   `ToolCase` (an empty one, all synthesised, is allowed and explicit).
@@ -4960,7 +4976,8 @@ extension RenameConversationToolTests: ToolCaseProvider {
   grammar), adds `wait_seconds: 0` where the tool takes it and runs the case's `setup`; a role, leaf or probe the kit
   does not build yet stops the case with `CaseRunFailure` naming it, never a guess. The step driver allows every step a
   call posts through `answerAgentStep` and returns once the app consumed the news the command made. `.stateEvent` and
-  `.message` read the room's newest events at the server; `.media` and `.toDevice` wait for the fixtures that use them.
+  `.message` read the room's newest events at the server (`fixture_room_gated`'s and `fixture_step`'s cases run them);
+  `.media` and `.toDevice`, the other roles and the leaves without a rule are W12.7h's (CR-W12-113).
   `GenericKitTests` shows the kit failing on a broken probe and on a member with no rule.
 
 ### 17.5 The generic tests
@@ -4977,7 +4994,7 @@ sorted lists of both kinds of provider type;
 from what the script would write. A tool's descriptor with no `ToolCase` in the index fails AA-L1. So adding a
 scenario file alone adds the cases: `toolCaseIndexFollowsTheScenarioFiles` (in `FabricToolingTests`) adds a scenario
 file to a scratch copy of the folder, regenerates, and finds its case in the index with no other edit. A new tool is
-new cases with no test edit. W12.7f shows each generic test
+new cases with no test edit. W12.7i shows each generic test
 failing on a seeded fault (a wrong annotation, an unenforced scope, a missing audit row, an unmapped error, a schema
 mismatch, a logged marker, a leaked token, untrusted text in an error), so the generic tests are proven to catch what
 they claim.
@@ -5033,8 +5050,9 @@ As built (CR-W12-112): AA-G1, AA-G3, AA-G4 and AA-G5 run over the registered cas
 malformation from the listed schema and the case's bound arguments; since the rate bucket of a tool's class is taken
 before decoding (5.9 steps 5 and 6), its calls go out from a fresh approved client every four calls, under the
 smallest burst. AA-G5 checks the Read Only listing, `scope_insufficient` for a send tool and `client_not_approved` for
-an unapproved client, with nothing sent; its request-row and account-independent-listing legs are still owed, as are
-AA-G2 and AA-G6 to AA-G23. AA-I4 `pagingCoversEveryItemOnce` (`Framework/AgentAccessPagingTests.swift`) reads the first
+an unapproved client, with nothing sent. AA-G1 runs at both scopes and checks the rows of 5.7's table its listing
+covers (every row, `waits` through `reads`); its legs under narrower consented classes and a failing gate, AA-G3's nio
+side, AA-G5's request-row and account-independent-listing legs, AA-G2 and AA-G6 to AA-G23 are W12.7i's (CR-W12-113). AA-I4 `pagingCoversEveryItemOnce` (`Framework/AgentAccessPagingTests.swift`) reads the first
 page of `tools/list` and of `fixture_numbers`, restarts the agent and follows both cursors to the end (the MCP peer's
 `list_tools_page` reads one page).
 
@@ -5151,7 +5169,7 @@ System (`FabricSystemTests/AgentAccess/Framework/`: `FabricHost` processes, tuwu
 | AA-S4 | `forgedCopiedOrReplayedGrantIsIgnored` | A grant row sealed under a wrong key, one copied from another account, a saved Read and Send row written back after narrowing to Read Only, a revoked row written back, a whole older `registry.sqlite` restored, the anchor deleted, and the anchor deleted and re-created with a value MAC'd under a wrong key (`deleteGrantAnchor`, `writeGrantAnchor`): each gives no access (the replays and anchor changes refuse every grant until review), logs a fault and shows as damaged or "Approvals need review"; forged `clear_activity_before` and `forget_all` rows erase nothing and reset no quota, and neither does a valid `forget_all` saved earlier and written back after the user approved an app again; a request row edited through `editAgentRequest` (a look-alike's `ClientCode` with Claude Code's name and icon, or another declared name) shows as damaged and `approveAgentClient` for it writes no grant; a request row planted through `editAgentRequest` while no account exists (`serving(.noAccounts)`) is deleted when alice signs in, and the client's next call records a fresh row; a row whose MAC under alice was broken is deleted when `alice2` is added, never signed under her key; two step rows whose sealed bodies were swapped (`swapStepBodies`) each show as damaged and an allow submits nothing. |
 | AA-S5 | `firstContactAndJoiningWaitForTheUserWhenAsked` | With "Ask before messaging someone new" on, `message_person` to carol answers `waiting(for_you_in_fabric)` (or the URL route for the `.claudeCode` profile) and nothing reaches the server; the step's preview probe shows the first message; the notice has no actions; Don't Allow ends it `cancelled`; Allow sends exactly once, also with an agent kill between the answer and the submit. With "Ask before joining conversations" on, `join_conversation` of a public room and `respond_to_invite` `accept` each wait the same way and tuwunel sees no join until Allow, which joins exactly once; a joined room and a decline never ask. With both options off (the defaults), each of these runs with no step. |
 | AA-S6 | `serverKeepsAnsweringAcrossOwnershipChanges` | App owns, quits, the agent takes over, the app returns: one connection keeps working and a pending wait returns the next event. |
-| AA-S7 | `serverAnswersWithDeliveryOffAndWithNoAccount` | Through the agent host running `ServingStanding`: `serving(.noAccounts)` answers `[]`; in `serving(.onDemand)` with the app closed a call demands the account and only that account is acquired, a directory read waits for the demanded episode's sender, a read after hours offline waits for the first catch-up (at most 3 s), ownership ends 120 s after the last demand (manual clock), and an idle connection demands nothing; with the app host running and delivery off, every directory read of the catalog under test (`fixture_whoami` with `from_server` in W12.7f's run; `search_people`, `search_public_rooms`, `get_my_profile` and an alias in `get_conversation` in W12.8's) answers through the demanded episode's sender while the app keeps ownership, and quitting the app hands the account to that episode, while an account no agent work demands is released and not acquired; an agent operation whose status is `needsUser` demands nothing, so ownership ends 120 s after the call, while one that is `waiting` keeps the account demanded (AA-S23 runs the network-driven case). |
+| AA-S7 | `serverAnswersWithDeliveryOffAndWithNoAccount` | Through the agent host running `ServingStanding`: `serving(.noAccounts)` answers `[]`; in `serving(.onDemand)` with the app closed a call demands the account and only that account is acquired, a directory read waits for the demanded episode's sender, a read after hours offline waits for the first catch-up (at most 3 s), ownership ends 120 s after the last demand (manual clock), and an idle connection demands nothing; with the app host running and delivery off, every directory read of the catalog under test (`fixture_whoami` with `from_server`, which W12.7g adds, in W12.7l's run; `search_people`, `search_public_rooms`, `get_my_profile` and an alias in `get_conversation` in W12.8's) answers through the demanded episode's sender while the app keeps ownership, and quitting the app hands the account to that episode, while an account no agent work demands is released and not acquired; an agent operation whose status is `needsUser` demands nothing, so ownership ends 120 s after the call, while one that is `waiting` keeps the account demanded (AA-S23 runs the network-driven case). |
 | AA-S8 | `silentOwnerPostsNothingAndAdvancesTheHorizon` | Delivery off, the agent owns for a client, nio messages arrive: the recording presenter sees none; turning delivery on later posts none of them. |
 | AA-S9 | `waitForEventsNeverLosesOrRepeats` | 200 nio sends interleaved with waits, an agent restart and an app handover: every event id exactly once. |
 | AA-S10 | `everyEventKindReachesEveryRoute` | Each trigger × era × profile: `wait_for_events` returns it once; subscribed URIs it touches get one update; channel profiles get pushes for the pushable kinds only. `ignoredSendersNeverBecomeEvents`: after alice ignores bob, each trigger bob causes (a message, a mention, an invitation, a rename) reaches no route, and `read_messages` agrees. |
@@ -5183,7 +5201,7 @@ agent (that wiring is W12.7e's, in `AgentRole.swift`), so its legs (AA-P1 to AA-
 probe listener, `FabricPlatformProbe --access-listener`, which the platform suite registers as a launch agent under
 the scratch identifier with the `MachServices` key: it runs `XPCAccessListener`, the measurement of 3.5 with its
 parent watch, and the protocol-only handler of W12.10's host mode, and nothing in these legs needs an approval. The
-shipped agent's own listener and server are covered by AA-GUI1 and AA-P14 (W12.7f and W14.9), once they exist:
+shipped agent's own listener and server are covered by AA-GUI1 and AA-P14 (W12.7j and W14.9), once they exist:
 
 | # | Test | Asserts |
 |---|------|---------|
@@ -5570,6 +5588,7 @@ run compares both checked-in indexes, as `ProductionCatalogIndex.swift`'s header
 | The `fab1.a.` categories registered by W12.7 in the shared category set, none with actions; W14.14, which owns that folder in wave 14, depends on W12.7 and keeps them as they are | PN 1.7.10; W14.14 | CR-W14-29 |
 | The interface's park and record sheets (UIA, identity gate, unverified devices, verification) show "Requested by <client>" and the command's preview for an agent-origin operation, from `ParkedAgentWork`'s `AgentAttribution`, each drawn and tested by the package that owns the sheet, which depends on W12.11; the verification sheet registers its `RecordSheets` entry | DESIGN.md 3.22, 3.24 and the transcript's trust-policy states; W14.11, W14.5, W14.7 | CR-W14-30 |
 | The framework split after W12.7's three verify rounds: W12.7 lands as the core (the definition, the catalog, listing and query dispatch) and the rest runs as W12.7b (commands and operations), W12.7c (tokens and steps), W12.7d (events, resources and persistence), W12.7e (composition) and W12.7f (fixtures, test kit, acceptance and lint), one after another; W14.9 and W14.14 depend on W12.7d and W12.7e, W12.8 on W12.7e and W12.7f; section 14's rows protected by counted tests with their figures reported, `AgentAccessBudgetTests`, `AgentAccessLongTests` and `GenericSuiteBudgetTests` not built, and the fault-matrix sweep replaced by `ServerFace` cases; AA-L1 to AA-L8 built as BB 1.7 rules L31 to L38 | PLAN W12.7 to W12.7f, W12.8, W14.9, W14.14; 14, 17, 18, 20.1 | CR-W12-105 |
+| W12.7f re-planned after five verify rounds: W12.7f lands as the first part of the fixtures, the kit and the acceptance suites with lint, and the rest runs as W12.7g (fixture kinds and command fixtures), W12.7h (the test kit), W12.7k (fixtures over the kit's world and the gate cases), W12.7m (event and resource fixtures), W12.7i (generic acceptance) and W12.7l (interop, scenario and tool-level acceptance) one after another, with W12.7j (the gui leg and report rows) beside them; AA-B3 and AA-B4 with W12.8, which depends on every one of them | PLAN W12.7f to W12.7m, W12.8; 7, 14, 17 | CR-W12-113 |
 
 ---
 

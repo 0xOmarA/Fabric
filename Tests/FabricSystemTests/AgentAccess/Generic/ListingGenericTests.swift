@@ -7,12 +7,21 @@ import FabricTestScratchTesting
 import Testing
 
 /// AA-G1 `listingMatchesTheCatalog` (agent access 17.5) over the catalog the fixture host serves, production's tools and
-/// every fixture's: for an approved client of each scope, in each era, `tools/list` over every page names exactly the
-/// catalog's tools that scope admits (alice's full account holds every account gate the catalog declares, and room
-/// gates count as holding when listing, 5.6), in catalog order; each tool carries the annotations its effect derives
-/// (5.7), never hand-written ones; every name passes the SDK's own `validate_tool_name`; and a second connection of the
-/// same client receives the listing byte for byte. The fixture host pages its listings at 8 (7.1), so a listing of more
-/// tools spans pages and the SDK's own pagination reads each one.
+/// every fixture's, as far as W12.7f builds it: for a client approved at each scope, in each era, `tools/list` over
+/// every page names exactly the catalog's tools that scope admits, in catalog order; each tool carries the annotations
+/// 5.7's table derives from its effect, never hand-written ones; every name passes the SDK's own `validate_tool_name`;
+/// and a second connection of the same client receives the listing byte for byte. The fixture host pages its listings
+/// at 8 (7.1), so the listing spans pages and the SDK's own pagination reads each one.
+///
+/// The served tools cover every row of 5.7's table (Fabric's records; conversation reads, whose row `waits` shares; and
+/// commands that add, reach a state, replace and remove), and the test fails if they stop doing so, so a derivation
+/// that drifts from the table for any row fails here. No served tool's effect is `waits` itself until W12.8's
+/// `wait_for_events`, whose AA-G1 runs over the production catalog.
+///
+/// Not built here, and owed by PLAN W12.7i: the listing under consented classes narrower than the scope admits (the
+/// app's writer consents to every class a scope admits, so no grant here withholds a class) and under a failing gate
+/// (alice holds the only account gate the catalog declares, and room gates count as holding when listing, 5.6), with
+/// the gate witnesses of W12.7h.
 @Suite(.scratchDirectory, .serialized)
 struct ListingGenericTests {
     /// The listing of each era and scope equals the catalog's tools of that scope, in catalog order, with each tool's
@@ -35,9 +44,11 @@ struct ListingGenericTests {
             await again.stop()
 
             // Assert
+            let derived = admitted.map { ListedHints(derivedFrom: $0) }
+            #expect(Set(derived.map(\.row)) == scope.hintRows)
             #expect(try first.decode([String].self, at: "tools") == admitted.map(\.name.rawValue))
             #expect(try first.decode([String].self, at: "invalid_names") == [])
-            #expect(try ListedHints.of(first) == admitted.map { ListedHints(derivedFrom: $0) })
+            #expect(try ListedHints.of(first) == derived)
             #expect(try second.decode([String].self, at: "raw") == first.decode([String].self, at: "raw"))
             #expect(try first.decode([String].self, at: "raw").count == first.decode(Int.self, at: "pages"))
             #expect(try first.decode(Int.self, at: "pages") == (admitted.count + 7) / 8)
@@ -116,6 +127,11 @@ struct ListedHints: Sendable, Equatable, CustomStringConvertible {
         }
     }
 
+    /// The row of 5.7's table these hints are, by everything but the name and title.
+    var row: HintRow {
+        HintRow(readOnly: readOnly, destructive: destructive, idempotent: idempotent, openWorld: openWorld)
+    }
+
     /// The hints as a failure message shows them.
     var description: String {
         "\(name): title \(title ?? "-") readOnly \(String(describing: readOnly)) destructive \(String(describing: destructive)) "
@@ -123,7 +139,39 @@ struct ListedHints: Sendable, Equatable, CustomStringConvertible {
     }
 }
 
+/// One row of 5.7's annotation table: the hints a tool's effect derives, whatever its name.
+struct HintRow: Sendable, Hashable {
+    /// `readOnlyHint`.
+    let readOnly: Bool?
+    /// `destructiveHint`.
+    let destructive: Bool?
+    /// `idempotentHint`.
+    let idempotent: Bool?
+    /// `openWorldHint`.
+    let openWorld: Bool?
+
+    /// Fabric's own records (`readsLocalState`).
+    static let localRecords = HintRow(readOnly: true, destructive: nil, idempotent: nil, openWorld: false)
+    /// Conversation, people and directory reads and waits (`reads`, `waits`).
+    static let worldReads = HintRow(readOnly: true, destructive: nil, idempotent: nil, openWorld: true)
+    /// A command that adds.
+    static let adds = HintRow(readOnly: false, destructive: false, idempotent: false, openWorld: true)
+    /// A command that reaches a state.
+    static let reachesState = HintRow(readOnly: false, destructive: false, idempotent: true, openWorld: true)
+    /// A command that replaces or removes.
+    static let replacesOrRemoves = HintRow(readOnly: false, destructive: true, idempotent: true, openWorld: true)
+}
+
 extension GrantScope {
+    /// The rows of 5.7's table the fixture host's listing covers at this scope: both read rows Read Only, every row
+    /// with sending.
+    var hintRows: Set<HintRow> {
+        switch self {
+        case .read: [.localRecords, .worldReads]
+        case .readAndSend: [.localRecords, .worldReads, .adds, .reachesState, .replacesOrRemoves]
+        }
+    }
+
     /// The catalog's scope of the same name.
     var accessScope: AccessScope {
         switch self {

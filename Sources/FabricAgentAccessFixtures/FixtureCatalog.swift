@@ -9,6 +9,6 @@ package enum FixtureCatalog {
     package static let entries: [AccessCatalogEntry] = [
         .tool(FixtureNumbers.self), .tool(FixtureFail.self), .tool(FixtureStep.self), .tool(FixtureMisclassed.self),
         .tool(FixtureDevicePreference.self), .tool(FixtureWhoami.self), .tool(FixtureGated.self), .tool(FixtureRoomGated.self),
-        .tool(FixtureModerate.self),
+        .tool(FixtureModerate.self), .tool(FixtureTally.self),
     ]
 }

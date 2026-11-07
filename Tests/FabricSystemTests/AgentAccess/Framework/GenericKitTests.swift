@@ -1,11 +1,14 @@
+import FabricAgentAccess
+import FabricAgentAccessFixtures
 import FabricJSON
 import FabricTestHarness
 import FabricTestScratchTesting
 import Testing
 
-/// The generic kit itself (agent access 17.4, 17.5): the generated index holds every scenario file's cases, a case's
-/// oracle fails when its effect probe reads the wrong thing, and a member no case registers and no rule can synthesise
-/// stops the case instead of being guessed. So a broken kit piece fails here, not silently in the generic tests.
+/// The generic kit itself (agent access 17.4, 17.5): the generated index holds every scenario file's cases, every served
+/// tool has one, a case's oracle fails when its effect probe reads the wrong thing, and a member no case registers and no
+/// rule can synthesise stops the case instead of being guessed. So a broken kit piece fails here, not silently in the
+/// generic tests.
 @Suite(.scratchDirectory, .serialized)
 struct GenericKitTests {
     /// Every provider of the generated index contributes its cases, its `toolCase` first and `fixture_moderate` one per
@@ -21,6 +24,20 @@ struct GenericKitTests {
         #expect(providers.allSatisfy { provider in provider.toolCases.first?.tool == provider.toolCase.tool })
         #expect(cases.filter { $0.tool == "fixture_moderate" }.count == 4)
         #expect(Set(cases.map(\.tool)).count == providers.count)
+    }
+
+    /// Every tool the fixture host serves, production's and the fixtures', has a registered case, and every case names a
+    /// served tool, so a fixture added without its scenario file (or a scenario file for a tool nobody serves) fails here
+    /// before the generic tests silently skip it; lint L31 checks only production's tools.
+    @Test func everyServedToolHasACase() throws {
+        // Arrange
+        let catalog = try AccessCatalog(entries: AccessCatalog.productionEntries + FixtureCatalog.entries)
+
+        // Act
+        let cased = Set(GenericCases.all.map(\.tool))
+
+        // Assert
+        #expect(cased == Set(catalog.descriptors.map(\.name.rawValue)))
     }
 
     /// A case whose probe watches a state type the call never sets (the fixture state's call, probed for another type)

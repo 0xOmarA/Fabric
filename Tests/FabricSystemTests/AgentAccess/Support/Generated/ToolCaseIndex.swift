@@ -14,6 +14,8 @@ enum ToolCaseIndex {
         FixtureModerateToolTests.self,
         FixtureNumbersToolTests.self,
         FixtureRoomGatedToolTests.self,
+        FixtureStepToolTests.self,
+        FixtureTallyToolTests.self,
         FixtureWhoamiToolTests.self,
         GetOperationToolTests.self,
     ]
