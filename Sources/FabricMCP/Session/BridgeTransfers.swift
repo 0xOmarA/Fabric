@@ -143,8 +143,13 @@ package final class ConnectionTransfers: Sendable {
 /// its admission until it closes, so the framework finds the bridge of the connection a call came on, and finds none
 /// once that connection is gone.
 package final class BridgeTransferDirectory: Sendable {
+    /// The most transfers `records` keeps; older ones are dropped first.
+    package static let keptRecords = 256
+
     /// The open connections' transfers.
     private let connections = Mutex<[Int: ConnectionTransfers]>([:])
+    /// What the relays were asked to stat and read, oldest first, at most `keptRecords`.
+    private let log = Mutex<[BridgeTransferRecord]>([])
 
     /// An empty directory.
     package init() {}
@@ -168,6 +173,58 @@ package final class BridgeTransferDirectory: Sendable {
     func remove(_ number: Int) {
         connections.withLock { _ = $0.removeValue(forKey: number) }
     }
+
+    /// Notes one finished stat or read through a relay (agent access 17.3's `bridgeTransfers`, AA-G21): its path and
+    /// how it ended, never a byte of the file.
+    package func note(_ record: BridgeTransferRecord) {
+        log.withLock { log in
+            log.append(record)
+            if log.count > Self.keptRecords {
+                log.removeFirst(log.count &- Self.keptRecords)
+            }
+        }
+    }
+
+    /// The stats and reads noted so far, oldest first.
+    package var records: [BridgeTransferRecord] {
+        log.withLock { $0 }
+    }
+}
+
+/// One stat or read a relay was asked for (agent access 3.2 step 6, 17.3): which connection, which path and how it
+/// ended, without the bytes read.
+package struct BridgeTransferRecord: Sendable, Hashable {
+    /// The connection the call came on.
+    package let connection: Int
+    /// The path the call named.
+    package let path: String
+    /// A stat or a read, and how it ended.
+    package let transfer: BridgeTransferKind
+
+    /// A record of its parts.
+    package init(connection: Int, path: String, transfer: BridgeTransferKind) {
+        self.connection = connection
+        self.path = path
+        self.transfer = transfer
+    }
+}
+
+/// What one noted transfer was and how it ended.
+package enum BridgeTransferKind: Sendable, Hashable {
+    /// A stat, which found a file of this size, was refused, or lost its connection.
+    case stat(BridgeTransferEnd)
+    /// A read, which ended after this many bytes, was refused, or lost its connection.
+    case read(BridgeTransferEnd)
+}
+
+/// How a noted stat or read ended.
+package enum BridgeTransferEnd: Sendable, Hashable {
+    /// It found or read this many bytes.
+    case bytes(Int64)
+    /// The bridge refused it.
+    case refused(TransferRefusal)
+    /// The connection closed first.
+    case gone
 }
 
 /// What a stat through the bridge found (agent access 3.2 step 6).

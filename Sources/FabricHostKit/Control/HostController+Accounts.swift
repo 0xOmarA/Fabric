@@ -75,7 +75,8 @@ extension HostController {
     }
 
     /// Reads the account's store; answers the probe's JSON (`HostProbes`). `servingPlan` reads the agent host's standing
-    /// and needs no account; `parkedAgentWork` reads the account through `ParkedAgentWork` (agent access 17.3).
+    /// and needs no account, as `agentRequests`, `agentActivity` and `accessDemand` do; `parkedAgentWork` reads the
+    /// account through `ParkedAgentWork` (agent access 17.3).
     func probe(_ arguments: JSONView) async throws(ControlFailure) -> JSONValue {
         let probe = try HostProbe(arguments: arguments)
         if case .servingPlan = probe {
@@ -83,6 +84,9 @@ extension HostController {
                 throw .hostFailure("servingPlan reads an agent host's standing")
             }
             return HostProbes.servingPlan(await standing.serving.lastReported)
+        }
+        if let answer = try await agentAccessProbe(probe) {
+            return answer
         }
         let account = try arguments.required(AccountKey.self, "account", of: "probe")
         await ensureSealingKey(of: account)

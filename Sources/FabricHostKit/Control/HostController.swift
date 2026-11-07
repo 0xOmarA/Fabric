@@ -37,6 +37,8 @@ internal import Foundation
 /// | `logout` | `account` | the user confirms "Sign out": the account enters the logout journal |
 /// | `notificationSettings` | `account` and `deviceDelivery`, or `backgroundDelivery`, or `agentAccess` | "Notifications on this Mac" (owner), or background delivery or agent access (app) |
 /// | `setAccessDemand` | `accounts` | test-only: the accounts agent work demands, which an agent host serving on demand owns (agent access 2.4, 17.3) |
+/// | `approveAgentClient`, `denyAgentClient`, `setAgentClientScope`, `setAgentGrantOptions`, `revokeAgentClient`, `reviewAgentClient`, `clearAgentActivity`, `setAgentAccess`, `answerAgentStep`, `editAgentRequest`, `deleteGrantAnchor`, `writeGrantAnchor` | see `HostController+AgentAccess` | Settings > Agents through `AccessGrantWriter` (app), and `agent.sqlite` and the anchor item as another process changes them (agent access 17.3) |
+/// | `answerParkedIntent`, `answerUIA`, `answerNeedsUser`, `writeAccountData`, `swapStepBodies` | see `HostController+AgentAccessAnswers` | what waits for the user, through the writers the sheets call, and account data through the engine's writer (agent access 17.3) |
 /// | `presenterFailure` | `adds` | this host's notification center fails every later add (`unavailable`, `refused`) or none |
 /// | `identity` | `account`, `operation`, `password` | an identity operation of EI 1.28, answered when it ended (owner) |
 /// | `repair` | `account`, `room` | the user's "Repair room" (DC's `sync.repairRoom` command) |
@@ -51,6 +53,8 @@ struct HostController: Sendable {
     let environment: HostEnvironment
     /// The runtime.
     let runtime: ProcessRuntime
+    /// The process's accounts, whoever owns them: what the agent-access lines read grants and rooms through.
+    let access: ProcessAccess
     /// Where answers and events go.
     let output: HostOutput
     /// The role's main-actor parts: the response router and, in the app, the receipt gate.
@@ -63,6 +67,8 @@ struct HostController: Sendable {
     let demand: HostDemand
     /// The agent host's standing, whose last plan the `servingPlan` probe reads; absent in an app host.
     let standing: HostStanding?
+    /// The host's agent-access server once composed, which `accessWork`, `bridgeTransfers` and `answerNeedsUser` read.
+    let serving: HostAccessServing
 
     /// Handles one line: parses it, carries it out, writes its answer.
     func handle(line: String) async {
@@ -149,7 +155,11 @@ struct HostController: Sendable {
         case "importKeys": return try await importKeys(arguments)
         case "logCanary": return try logCanary(arguments)
         case "setAccessDemand": return try setAccessDemand(arguments)
-        default: throw .unknownCommand(request.command)
+        default:
+            guard let answer = try await agentAccessLine(request.command, arguments) else {
+                throw .unknownCommand(request.command)
+            }
+            return answer
         }
     }
 

@@ -22,33 +22,56 @@ package struct RelayFileTransfers: FileTransferSource {
 
     /// The transfers of `connection` while it is served.
     package func transfers(for connection: Int) -> (any BridgeFileTransfers)? {
-        directory.transfers(for: connection).map(RelayConnectionFiles.init(transfers:))
+        directory.transfers(for: connection).map { RelayConnectionFiles(transfers: $0, directory: directory, connection: connection) }
     }
 }
 
 /// One connection's transfers in step 11's vocabulary: the relay's refusals mapped onto `BridgeReadRefusal`, and a
-/// connection that closed mid-transfer onto `client_gone`.
+/// connection that closed mid-transfer onto `client_gone`. Each stat and read is noted in the directory when it ends
+/// (17.3's `bridgeTransfers`), with its path and size but none of its bytes.
 struct RelayConnectionFiles: BridgeFileTransfers {
     /// The connection's transfers.
     let transfers: ConnectionTransfers
+    /// Where each transfer is noted.
+    let directory: BridgeTransferDirectory
+    /// The connection's number.
+    let connection: Int
 
     /// The bridge's stat of `path`.
     func stat(_ path: String) async -> BridgeStatAnswer {
-        switch await transfers.stat(path) {
-        case .found(let stat): .found(stat)
-        case .refused(let reason): .refused(Self.refusal(reason))
-        case .gone: .refused(.unreadable(.clientGone))
+        let answer = await transfers.stat(path)
+        let end: BridgeTransferEnd
+        switch answer {
+        case .found(let stat): end = .bytes(stat.size)
+        case .refused(let reason): end = .refused(reason)
+        case .gone: end = .gone
+        }
+        directory.note(BridgeTransferRecord(connection: connection, path: path, transfer: .stat(end)))
+        switch answer {
+        case .found(let stat): return .found(stat)
+        case .refused(let reason): return .refused(Self.refusal(reason))
+        case .gone: return .refused(.unreadable(.clientGone))
         }
     }
 
-    /// The bridge's read of `path`, its parts mapped as they arrive.
+    /// The bridge's read of `path`, its parts mapped as they arrive and its end noted.
     func read(_ path: String, expected: BridgeFileStat, maxBytes: Int64) -> TrackedStream<BridgeReadPart> {
-        transfers.read(path, expected: expected, maxBytes: maxBytes) { part in
+        let directory = directory
+        let connection = connection
+        return transfers.read(path, expected: expected, maxBytes: maxBytes) { part in
+            let note = { (end: BridgeTransferEnd) in directory.note(BridgeTransferRecord(connection: connection, path: path, transfer: .read(end))) }
             switch part {
-            case .chunk(let bytes): .chunk(bytes)
-            case .end(let size): .end(size: size)
-            case .refused(let reason): .refused(Self.refusal(reason))
-            case .gone: .refused(.unreadable(.clientGone))
+            case .chunk(let bytes):
+                return .chunk(bytes)
+            case .end(let size):
+                note(.bytes(size))
+                return .end(size: size)
+            case .refused(let reason):
+                note(.refused(reason))
+                return .refused(Self.refusal(reason))
+            case .gone:
+                note(.gone)
+                return .refused(.unreadable(.clientGone))
             }
         }
     }

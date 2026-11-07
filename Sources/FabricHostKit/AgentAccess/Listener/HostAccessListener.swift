@@ -13,8 +13,6 @@ internal import os
 /// `.signed(team: "TESTTEAM01", identifier: <name>)`, with the relay's real parent as the measured process. From there
 /// every check is production code, so one Python interpreter can play several clients.
 struct HostAccessListener: MCPListener {
-    /// The port.
-    let port: UInt16
     /// The listener, created at init so its readiness can be awaited before clients start.
     private let listener: NWListener
     /// Accepted connections.
@@ -29,10 +27,17 @@ struct HostAccessListener: MCPListener {
     /// The team every test identity carries.
     static let testTeam = TeamIdentifier("TESTTEAM01")
 
-    /// A listener on `127.0.0.1:port`; it accepts nothing until `start()`.
-    init(port: UInt16) throws(HostAccessFault) {
-        guard let endpointPort = NWEndpoint.Port(rawValue: port) else {
-            throw .badPort
+    /// A listener on `127.0.0.1:port`, or on a free loopback port the system picks; it accepts nothing until `start()`.
+    init(port: HostAccessPort) throws(HostAccessFault) {
+        let endpointPort: NWEndpoint.Port
+        switch port {
+        case .fixed(let number):
+            guard let given = NWEndpoint.Port(rawValue: number) else {
+                throw .badPort
+            }
+            endpointPort = given
+        case .anyFree:
+            endpointPort = .any
         }
         let parameters = NWParameters.tcp
         parameters.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: endpointPort)
@@ -42,13 +47,12 @@ struct HostAccessListener: MCPListener {
         } catch {
             throw .cannotListen
         }
-        self.port = port
         (accepted, acceptor) = AsyncStream.makeStream(of: NWConnection.self)
         (states, stateQueue) = AsyncStream.makeStream(of: NWListener.State.self)
     }
 
-    /// Starts listening and waits until the port is bound.
-    func start() async throws(HostAccessFault) {
+    /// Starts listening, waits until the port is bound and answers it (the system's pick for `.anyFree`).
+    func start() async throws(HostAccessFault) -> UInt16 {
         let acceptor = acceptor
         let stateQueue = stateQueue
         listener.newConnectionHandler = { connection in
@@ -61,7 +65,10 @@ struct HostAccessListener: MCPListener {
         for await state in states {
             switch state {
             case .ready:
-                return
+                guard let bound = listener.port?.rawValue else {
+                    throw .cannotListen
+                }
+                return bound
             case .failed, .cancelled:
                 throw .cannotListen
             case .setup, .waiting:
@@ -71,6 +78,11 @@ struct HostAccessListener: MCPListener {
             }
         }
         throw .cannotListen
+    }
+
+    /// Stops listening and frees the port.
+    func stop() {
+        listener.cancel()
     }
 
     /// Accepted connections as protocol connections.

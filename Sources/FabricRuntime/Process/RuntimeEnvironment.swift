@@ -109,6 +109,13 @@ package struct RuntimeEnvironment: Sendable {
     /// signals into it, the process's `StoredLocks` keeps the locks in the registry, and the app's `RestrictionBoard`
     /// follows it. One per environment, so every copy of the environment shares it.
     package let restrictions = RestrictionReports()
+    /// Every account's homeserver clock estimate (agent access 12.1): each account context registers its own, and the
+    /// roots that run several episodes pass one book to all of them, so the process's other parts read the estimate of
+    /// whichever context saw the newest `Date`.
+    package let serverClocks: HomeserverClockBook
+    /// Whether each owned account's arrival journal is written (agent access 8.2): read by the ownership coordinator at
+    /// each acquisition and at every `agentAccessChanged`. No grants unless the root supplies the registry's.
+    package let grantPresence: any AgentGrantPresence
 
     /// An environment from its parts; `registrations` and `migrations` stay `current` unless a test host or a suite
     /// bundle chooses otherwise, `activity` and `safetyPasses` do nothing unless the agent's root supplies them,
@@ -127,8 +134,11 @@ package struct RuntimeEnvironment: Sendable {
         safetyPasses: any SafetyPassObserver = NoSafetyPassObserver(), migrations: DataMigrationSet = .current,
         boundaryYield: BoundaryYield = .atBoundaries, accountSet: AccountSetReading = .fromRegistry,
         creationRecoveries: any CreationRecoveryObserver = NoCreationRecoveryObserver(), syncJitter: SyncJitter = .random,
-        machine: MachineStamping = .hostBootSession, process: ProcessIdentity = .current, salvageChunk: SalvageChunkSize = .standard
+        machine: MachineStamping = .hostBootSession, process: ProcessIdentity = .current, salvageChunk: SalvageChunkSize = .standard,
+        serverClocks: HomeserverClockBook = HomeserverClockBook(), grantPresence: any AgentGrantPresence = NoAgentGrants()
     ) {
+        self.serverClocks = serverClocks
+        self.grantPresence = grantPresence
         self.salvageChunk = salvageChunk
         self.role = role
         self.paths = paths

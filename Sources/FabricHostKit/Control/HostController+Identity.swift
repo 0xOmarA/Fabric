@@ -111,7 +111,7 @@ extension HostController {
     }
 
     /// The account's device as the registry names it.
-    private func identityDevice(of account: AccountKey) async throws(ControlFailure) -> OwnDevice {
+    func identityDevice(of account: AccountKey) async throws(ControlFailure) -> OwnDevice {
         let lookup: RegistryLookup
         do throws(RegistryFailure) {
             lookup = try await environment.registry.account(account)
@@ -167,8 +167,8 @@ enum IdentityLineOperation: String, Sendable {
 }
 
 /// One identity operation in the owner: its start, the answers to its challenges, its end, and the store reads around
-/// it.
-private struct IdentityRun: Sendable {
+/// it. `answerUIA` (agent access 17.3) answers a parked identity operation's challenge through the same `answer`.
+struct IdentityRun: Sendable {
     /// The owner.
     let owner: AccountRuntime
     /// The account's device.
@@ -336,7 +336,7 @@ private struct IdentityRun: Sendable {
     }
 
     /// Answers `challenge` of operation `id` with the password stage.
-    private func answer(_ challenge: UIAChallenge, of id: IntentID, with password: Passphrase) async throws(ControlFailure) {
+    func answer(_ challenge: UIAChallenge, of id: IntentID, with password: Passphrase) async throws(ControlFailure) {
         let operations = IdentityOperations(kinds: owner.kinds)
         let auth = UIAAuthData(session: challenge.session, stage: .password(identifier: .user(device.user.rawValue), password: password))
         do throws(StoreFailure) {

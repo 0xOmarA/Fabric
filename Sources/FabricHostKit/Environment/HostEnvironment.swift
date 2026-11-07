@@ -169,7 +169,7 @@ struct HostEnvironment: Sendable {
             resources: census,
             registrations: options.registrations, activity: HostActivity(output: output), boundaryYield: options.yieldRequests.boundaryYield,
             creationRecoveries: HostCreationRecoveries(output: output), syncJitter: time.syncJitter, machine: time.stamping(host: machine),
-            process: platform.process)
+            process: platform.process, grantPresence: RegistryGrantPresence(paths: paths, profile: profile))
         return HostEnvironment(
             options: options, platform: platform, paths: paths, keychain: keychain, namespace: namespace, custodian: custodian, signals: signals,
             platformSignals: platformSignals, preferences: preferences, registry: registry, logouts: logouts, coordinator: coordinator,

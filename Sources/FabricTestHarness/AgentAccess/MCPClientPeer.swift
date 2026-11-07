@@ -57,6 +57,11 @@ package struct MCPClientPeer: Sendable {
         try await peer.send("call_tool", ["name": .string(name), "payload_bytes": .number(JSONNumber(payloadBytes))])
     }
 
+    /// Calls a tool with the JSON object `arguments`; answers `is_error`, `structured` and `content` as the SDK read them.
+    package func callTool(_ name: String, arguments: JSONObject) async throws(HarnessFailure) -> JSONView {
+        try await peer.send("call_tool", ["name": .string(name), "arguments": .object(arguments)])
+    }
+
     /// Reads a resource; blobs come back as their size and SHA-256.
     package func readResource(_ uri: String) async throws(HarnessFailure) -> JSONView {
         try await peer.send("read_resource", ["uri": .string(uri)])

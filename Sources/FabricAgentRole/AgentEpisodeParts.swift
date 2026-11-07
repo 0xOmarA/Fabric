@@ -33,6 +33,9 @@ package struct AgentEpisodeParts: Sendable {
     let build: BuildStamp
     /// The version the transport reports in its user agent.
     let appVersion: String
+    /// The process's homeserver clocks, which every episode's account contexts register into, so agent access reads the
+    /// newest estimate whichever episode made it.
+    let serverClocks = HomeserverClockBook()
 
     /// Parts from their values.
     package init(

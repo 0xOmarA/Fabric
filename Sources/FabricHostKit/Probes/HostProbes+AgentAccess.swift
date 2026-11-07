@@ -1,5 +1,7 @@
 internal import FabricCore
+internal import FabricAgentAccess
 internal import FabricJSON
+internal import FabricMCP
 internal import FabricNotify
 internal import FabricRuntime
 internal import FabricStore
@@ -94,6 +96,88 @@ extension HostProbes {
                 }
             return ["plan": "own", "scope": scope, "posting": posting]
         }
+    }
+
+    /// `agentRequests`: each request row, verified with its client, name, code and the accounts its MAC verifies on,
+    /// or damaged with its client only (4.3).
+    static func agentRequests(_ listing: [AccessRequestListing]) -> JSONValue {
+        [
+            "requests": .array(
+                listing.map { entry in
+                    switch entry {
+                    case .verified(let request):
+                        [
+                            "client": .string(request.identity.key.hex), "name": .string(request.identity.displayName), "code": .string(request.code.text),
+                            "accounts": .array(request.verifiedAccounts.map(\.rawValue).sorted().map { .string($0) }), "damaged": false,
+                        ]
+                    case .damaged(let client):
+                        ["client": .string(client.hex), "damaged": true]
+                    }
+                })
+        ]
+    }
+
+    /// `accessWork`: `{"stores": [{"account", "statements", "statementSteps", "rows"}], "catalogReads", "grantSetReads"}`,
+    /// the stores in account order, each count since the probe's last read: the statements run, the SQLite
+    /// virtual-machine steps they took and the rows they returned.
+    static func accessWork(_ work: HostAccessWork) -> JSONValue {
+        let stores: [JSONValue] = work.stores.keys.sorted { $0.rawValue < $1.rawValue }.map { account in
+            let read = work.stores[account] ?? .zero
+            return [
+                "account": .string(account.rawValue), "statements": .number(JSONNumber(read.statements)),
+                "statementSteps": .number(JSONNumber(read.statementSteps)), "rows": .number(JSONNumber(read.rows)),
+            ]
+        }
+        return [
+            "stores": .array(stores), "catalogReads": .number(JSONNumber(work.access.catalogReads)),
+            "grantSetReads": .number(JSONNumber(work.access.grantSetReads)),
+        ]
+    }
+
+    /// `bridgeTransfers`: `{"transfers": [{"connection", "path", "kind", "end", "bytes"?, "refusal"?}]}`, oldest first,
+    /// `kind` being `stat` or `read` and `end` `bytes`, `refused` or `gone`; no byte of a file.
+    static func bridgeTransfers(_ records: [BridgeTransferRecord]) -> JSONValue {
+        let transfers: [JSONValue] = records.map { record in
+            let kind: String
+            let end: BridgeTransferEnd
+            switch record.transfer {
+            case .stat(let ended):
+                kind = "stat"
+                end = ended
+            case .read(let ended):
+                kind = "read"
+                end = ended
+            }
+            var row: [String: JSONValue] = ["connection": .number(JSONNumber(Int64(record.connection))), "path": .string(record.path), "kind": .string(kind)]
+            switch end {
+            case .bytes(let count):
+                row["end"] = "bytes"
+                row["bytes"] = .number(JSONNumber(count))
+            case .refused(let refusal):
+                row["end"] = "refused"
+                row["refusal"] = .string(String(describing: refusal))
+            case .gone:
+                row["end"] = "gone"
+            }
+            return .object(JSONObject(members: row.keys.sorted().map { JSONObject.Member(key: JSONKey($0), value: row[$0] ?? .null) }))
+        }
+        return ["transfers": .array(transfers)]
+    }
+
+    /// `agentActivity`: every activity row, oldest first, with its time on the homeserver's clock (`null` when the
+    /// agent had no reading of it) and without its sealed detail.
+    static func agentActivity(_ rows: [StoredActivity]) -> JSONValue {
+        [
+            "rows": .array(
+                rows.map { row in
+                    [
+                        "seq": .number(JSONNumber(row.seq)), "at": row.at.map { .number(JSONNumber($0.milliseconds)) } ?? .null,
+                        "client": row.client.map { .string($0.hex) } ?? .null, "account": row.account.map { .string($0.rawValue) } ?? .null,
+                        "tool": row.tool.map { .string($0) } ?? .null, "outcome": row.outcome.map { .string($0.text) } ?? .null,
+                        "count": .number(JSONNumber(row.count)),
+                    ]
+                })
+        ]
     }
 
     /// One journal row as JSON.
