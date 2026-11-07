@@ -13,7 +13,7 @@ struct DesignCorpusTests {
     /// table (a dropped reaction, a room no longer made) changes its count. Row 4's is the sum of its parts'.
     static let expectationCounts: [CorpusRow: Int] = [
         .cast: 12, .aliceDirect: 6, .bobDirect: 7, .polls: 5, .glassExperiments: 5, .community: 7, .spaces: 21, .invites: 3, .tags: 11, .accountData: 4,
-        .upgrade: 1, .announcements: 2, .knock: 1, .undecryptable: 1, .health: 4, .heldRooms: 4,
+        .upgrade: 1, .announcements: 2, .knock: 1, .undecryptable: 1, .delays: 2, .health: 4, .heldRooms: 4,
     ]
 
     /// Row 4's facts by part: the room, its encryption, Ben's name and the six peer messages of the conversation; the
@@ -38,6 +38,7 @@ struct DesignCorpusTests {
         .group("invites-and-held-rooms", [.row(.invites), .row(.heldRooms)]),
         .group("account-data", [.row(.accountData)]),
         .group("upgrade-announcements-knock", [.row(.upgrade), .row(.announcements), .row(.knock)]),
+        .group("delays", [.row(.delays)]),
         .group("federation", [.row(.federation)]),
         .group("health", [.row(.health)]),
         .group("undecryptable", [.row(.undecryptable)]),
@@ -66,14 +67,14 @@ struct DesignCorpusTests {
         switch seedCase {
         case .coverage:
             let covered = Set(DesignCorpus.builtRows).union(DesignCorpus.ownSceneRows)
-            let uncovered = Set(CorpusRow.allCases).subtracting(covered).filter { DesignCorpus.owedRows[$0, default: []].isEmpty }
+            let uncovered = Set(CorpusRow.allCases).subtracting(covered).filter { row in !DesignCorpus.owedRows[row, default: []].contains(where: \.isWholeRow) }
             #expect(uncovered.sorted() == [], "rows neither built nor owed")
             #expect(DesignCorpus.owedRows.values.allSatisfy { !$0.isEmpty }, "\(DesignCorpus.owedRows)")
             let grouped = Self.cases.reduce(into: Set<CorpusPart>()) { $0.formUnion($1.parts) }
             let seededRows = CorpusSelection(Array(grouped)).rows
             #expect(Set(DesignCorpus.builtRows).subtracting(seededRows).sorted() == [], "built rows no group seeds")
             #expect(Set(DesignReviewPart.allCases.map(CorpusPart.designReview)).subtracting(grouped).isEmpty, "\(grouped)")
-            #expect(DesignCorpus.builtRows.count == 18, "\(DesignCorpus.builtRows)")
+            #expect(DesignCorpus.builtRows.count == 19, "\(DesignCorpus.builtRows)")
         case .group:
             let seeded = try #require(run)
             #expect(seeded.manifest.rows == selection.rows.sorted(), "\(seeded.manifest.rows)")

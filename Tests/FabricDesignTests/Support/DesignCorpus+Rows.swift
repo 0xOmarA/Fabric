@@ -693,6 +693,15 @@ enum OwedPart: Sendable, CaseIterable {
     /// Row 20: the account built once into `DesignCorpusTemplate` and cloned, rather than synced in its scene.
     case largeAccountTemplate
 
+    /// Whether the part is the whole row, so the row is covered by its owner alone (row 16, whose every part needs the
+    /// peers' verification); any other owed part leaves the rest of its row to be built here.
+    var isWholeRow: Bool {
+        switch self {
+        case .priyaVerifiedThenReset: true
+        default: false
+        }
+    }
+
     /// The package or line that owns the part.
     var owner: CorpusOwner {
         switch self {

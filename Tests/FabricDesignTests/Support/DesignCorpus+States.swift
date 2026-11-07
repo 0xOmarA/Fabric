@@ -17,6 +17,8 @@ extension DesignCorpus {
     /// render and how to leave the state again.
     func enter(_ state: CorpusState) async throws -> CorpusStateEntry {
         switch state {
+        case .heldSend: try await enterHeldSend()
+        case .transportFailure: try await enterTransportFailure()
         case .remoteAliasJoin: try await enterRemoteAliasJoin()
         case .aclJoin: try await enterACLJoin()
         case .remoteDirectory: try await enterRemoteDirectory()
@@ -138,6 +140,10 @@ extension DesignCorpus {
 
 /// A state a render makes (DESIGN.md 5.2 rows 17 to 19, 21 and 23), by row.
 enum CorpusState: String, CaseIterable, Sendable {
+    /// Row 17: Noor's send held on the world.
+    case heldSend
+    /// Row 17: Fabric's transport failing.
+    case transportFailure
     /// Row 18: a join of `#remote:example.net` while `example.net` is unreachable.
     case remoteAliasJoin
     /// Row 18: a join a server ACL refuses.
@@ -154,6 +160,7 @@ enum CorpusState: String, CaseIterable, Sendable {
     /// The row the state belongs to.
     var row: CorpusRow {
         switch self {
+        case .heldSend, .transportFailure: .delays
         case .remoteAliasJoin, .aclJoin, .remoteDirectory: .federation
         case .serverNotice, .storageFull, .softLogout: .health
         }
@@ -162,6 +169,8 @@ enum CorpusState: String, CaseIterable, Sendable {
     /// What the window selects in the state.
     var selection: CorpusWindowState {
         switch self {
+        case .heldSend: .pendingSend
+        case .transportFailure: .transportFailed
         case .remoteAliasJoin: .aliasNotFound
         case .aclJoin: .joinRefused
         case .remoteDirectory: .directoryFailed

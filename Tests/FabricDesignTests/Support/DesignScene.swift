@@ -296,10 +296,21 @@ final class DesignScene {
     /// a form's time limit) is reached on the clock, never on real time. Fails at rest with the clock's report once
     /// `limit` passed or no deadline is left.
     func settleOnClock(_ what: String, within limit: Duration, until done: () -> Bool) async throws {
+        try await settleOnClock(what, within: limit) { try await self.settle(what, until: done) }
+    }
+
+    /// `settleOnClock(_:within:until:)` for a condition that reads actor state.
+    func settleOnClock(_ what: String, within limit: Duration, untilAsync done: () async -> Bool) async throws {
+        try await settleOnClock(what, within: limit) { try await self.settle(what, untilAsync: done) }
+    }
+
+    /// The loop of both: `attempt` settles once; each rest short of the condition moves the clock to the next deadline
+    /// while `limit` allows.
+    private func settleOnClock(_ what: String, within limit: Duration, attempt: () async throws -> Void) async throws {
         var passed = Duration.zero
         while true {
             do {
-                try await settle(what, until: done)
+                try await attempt()
                 return
             } catch DesignSceneFailure.rested(_, let report) {
                 guard let next = time.nextDeadline, passed + max(next.after, .zero) <= limit else {

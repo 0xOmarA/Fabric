@@ -18,6 +18,7 @@ import Testing
 struct CorpusStateRenders {
     /// The states the window draws, each with the parts its scene seeds and the surface its renders belong to.
     nonisolated static let states: [CorpusStateRender] = [
+        CorpusStateRender(state: .heldSend, parts: [.row(.delays)], surface: "s8", name: "row-17-pending-send"),
         CorpusStateRender(state: .aclJoin, parts: [], surface: "s15", name: "row-18-join-refused"),
         CorpusStateRender(state: .remoteDirectory, parts: [], surface: "s15", name: "row-18-directory-failed"),
         CorpusStateRender(state: .serverNotice, parts: [.row(.health)], surface: "s3", name: "row-19-server-notice"),

@@ -239,6 +239,8 @@ package enum CorpusRoom: Hashable, Sendable {
     case serverNotices
     /// Row 19: "Status Feed", where the catch-up lands.
     case statusFeed
+    /// Row 17: "Launch Notes", where sends are held and the transport fails.
+    case launchNotes
 }
 
 /// What Fabric's store must hold after sync for a row to count as seeded (DESIGN.md 5.2:
@@ -342,6 +344,10 @@ package enum CorpusWindowState: Sendable, Equatable, CustomStringConvertible {
     case joinRefused
     /// Row 18: the directory form said a server's directory could not be listed.
     case directoryFailed
+    /// Row 17: the window shows Noor's held send as pending.
+    case pendingSend
+    /// Row 17: Fabric's syncs fail in transport.
+    case transportFailed
     /// Row 19: the window holds the pinned server notice.
     case serverNoticeShown
     /// Row 19: the storage banner of a full disk.
@@ -355,6 +361,8 @@ package enum CorpusWindowState: Sendable, Equatable, CustomStringConvertible {
         case .aliasNotFound: "aliasNotFound"
         case .joinRefused: "joinRefused"
         case .directoryFailed: "directoryFailed"
+        case .pendingSend: "pendingSend"
+        case .transportFailed: "transportFailed"
         case .serverNoticeShown: "serverNoticeShown"
         case .storageBanner: "storageBanner"
         case .reauthentication: "reauthentication"

@@ -32,7 +32,7 @@ final class DesignCorpus {
     /// The rows this corpus builds.
     static let builtRows: [CorpusRow] = [
         .cast, .aliceDirect, .bobDirect, .designReview, .polls, .glassExperiments, .community, .spaces, .invites, .tags, .accountData, .upgrade,
-        .announcements, .knock, .undecryptable, .federation, .health, .heldRooms,
+        .announcements, .knock, .undecryptable, .delays, .federation, .health, .heldRooms,
     ]
 
     /// The rows built in a scene of their own, whose account is not Noor (row 24's guest, `seedGuest()`).
@@ -111,6 +111,7 @@ final class DesignCorpus {
             case .undecryptable: steps += undecryptableSteps()
             case .heldRooms: steps += heldRoomSteps()
             case .health: steps += healthSteps()
+            case .delays: steps += delaySteps()
             default: break
             }
         }
