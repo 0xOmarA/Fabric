@@ -1,4 +1,5 @@
 import AppKit
+import FabricAPI
 import FabricAccount
 import FabricAppRole
 import FabricCore
@@ -374,6 +375,49 @@ final class DesignScene {
         return try WindowRenderer.render(window, request, into: run)
     }
 
+    /// Opens File › Join Room through the window's command, searches the directory form for `term` and settles until
+    /// its results list `room`; the form's window, which `render(_:of:into:)` draws, and what the form offers for the
+    /// room. The directory is browsed, never synced (DESIGN.md 5.2): the form reads the world's directory through
+    /// Fabric's production search.
+    func presentDirectory(searching term: String, until room: RoomId) async throws -> PresentedDirectory {
+        guard let controller = composition.window else {
+            throw DesignSceneFailure.noWindow
+        }
+        controller.perform(.joinRoom)
+        guard let form = controller.form, case .directory(let model) = form.kind else {
+            throw DesignSceneFailure.noWindow
+        }
+        model.search(text: term, server: nil)
+        try await settle("the directory's results listing \(room.rawValue)") {
+            model.state.activity == .idle && model.state.rooms.contains { $0.id == room }
+        }
+        guard let listed = model.state.rooms.first(where: { $0.id == room }) else {
+            throw DesignSceneFailure.noWindow
+        }
+        return PresentedDirectory(window: form.window, offer: model.offer(for: listed))
+    }
+
+    /// Renders `window` (a form the main window presented) as `request` says into `run`, once the composition rests.
+    func render(_ request: RenderRequest, of window: NSWindow, into run: RenderRunFolder) async throws -> RenderOutput {
+        await rest()
+        return try WindowRenderer.render(window, request, into: run)
+    }
+
+    /// The media reads the worlds answered (downloads and thumbnails on the authenticated media routes), each with its
+    /// status: what the window fetched to draw photos, files, stickers and previews.
+    func mediaReads() -> [Int] {
+        let reads = RequestPattern(.get, pathPrefix: "/_matrix/client/v1/media/")
+        return worlds.all.flatMap { world in
+            world.server.exchanges(matching: reads).compactMap { exchange in
+                guard !exchange.request.path.hasSuffix("/config"), !exchange.request.path.contains("/preview_url") else {
+                    return nil
+                }
+                if case .answered(let status, _) = exchange.disposition { return status }
+                return 0
+            }
+        }
+    }
+
     /// Quits the app (its quit a tracked task, the clock moved to each next deadline of the teardown), shuts the worlds
     /// down and reads how the scene ended. A quit that comes to rest without ending is cancelled, never awaited, so it
     /// shows as the end's phase and live tasks instead of hanging the test.
@@ -537,4 +581,12 @@ actor DeniedPresenter: NotificationPresenter {
 
     /// Nothing to remove.
     func remove(_ identifiers: [NotificationIdentifier]) async {}
+}
+
+/// The directory form a scene presented: its window and what it offers for the room it was searched for.
+struct PresentedDirectory {
+    /// The form's window.
+    let window: NSWindow
+    /// The form's offer for the room.
+    let offer: DirectoryOffer
 }

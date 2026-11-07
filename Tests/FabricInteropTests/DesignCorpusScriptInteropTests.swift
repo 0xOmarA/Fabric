@@ -14,7 +14,10 @@ import Testing
 /// new password; the preview asks for what the corpus previews nothing of on the tenant). The directory search names one
 /// room published on both sides (public, with a name, a topic and an alias, as rows 14, 18 and 22 list theirs), so the
 /// chunk entry the corpus scripts is compared with tuwunel's `PublishedRoomsChunk`, the values Ask to Join and the
-/// directory read (join rule, world readable, guests, member count) included.
+/// directory read (join rule, world readable, guests, member count) included. The push-rule writes Fabric's Hide Alerts
+/// makes (row 7) are made on both sides and read back; the media the corpus's people upload (rows 1, 2, 4, 6, 8, 9 and
+/// 11) is uploaded to the tenant and hosted on the world, and both are read back: the original, under a file name, a
+/// thumbnail, a file that is no image and an ID neither holds.
 ///
 /// A shape is the status, the error code and every member name at every depth (a server's own reverse-domain members
 /// aside), with the values Fabric's gates read (owner decision 15): the spec versions `/versions` lists and the
@@ -54,19 +57,41 @@ struct DesignCorpusScriptInteropTests {
             await world.call(request, as: request.signedIn ? scripted : nil)
         }
 
+        let image = CorpusFileBytes.png(width: 64, height: 48) { pixel in
+            pixel.x < 32 ? CorpusColour(red: 51, green: 115, blue: 217) : CorpusColour(red: 242, green: 153, blue: 38)
+        }
+        let pdf = CorpusFileBytes.pdf([CorpusRectangle(x: 72, y: 680, width: 468, height: 40, colour: CorpusColour(red: 51, green: 115, blue: 217))])
+        let tuwunelMedia = try await Self.mediaShapes(
+            image: try await Self.upload(image, type: "image/png", name: "photo.png", to: tuwunel, as: real),
+            pdf: try await Self.upload(pdf, type: "application/pdf", name: "notes.pdf", to: tuwunel, as: real)
+        ) { path, query in
+            let answer = try await tuwunel.tenant.request(
+                RawAdminRequest(method: .get, path: path, query: query), as: try TuwunelRuleServer.testAccount(real))
+            return MediaAnswer(status: answer.status, headers: answer.headers, body: [UInt8](answer.body))
+        }
+        let worldMedia = try await Self.mediaShapes(
+            image: world.routes.media.host(image, contentType: "image/png", fileName: "photo.png"),
+            pdf: world.routes.media.host(pdf, contentType: "application/pdf", fileName: "notes.pdf")
+        ) { path, query in
+            await world.media(path, query: query, as: scripted)
+        }
+
         // Assert
         #expect(fromWorld == fromTuwunel)
         #expect(fromTuwunel.count == Self.requestCount)
+        #expect(worldMedia == tuwunelMedia)
+        #expect(tuwunelMedia.count == Self.mediaRequestCount)
         let directory = try #require(fromTuwunel.first { $0.hasPrefix("directory:") })
         #expect(directory.contains("join_rule=public") && directory.contains("num_joined_members=1"), "\(directory)")
     }
 
     /// The number of requests `shapes` sends.
-    static let requestCount = 16
+    static let requestCount = 24
 
     /// The members whose scalar values are part of the shape: what Fabric's gates read to decide what to offer.
     static let gatedValues: Set<String> = [
         "capabilities", "flows", "m.upload.size", "unstable_features", "join_rule", "world_readable", "guest_can_join", "num_joined_members",
+        "enabled", "default", "rule_id", "actions",
     ]
     /// The members whose lists of strings are part of the shape: the spec versions.
     static let gatedLists: Set<String> = ["versions"]
@@ -96,6 +121,16 @@ struct DesignCorpusScriptInteropTests {
             ScriptedRequest("turn", .get, client + "v3/voip/turnServer", signedIn: true),
             ScriptedRequest("filter", .post, client + "v3/user/\(me)/filter", body: ["room": ["timeline": ["limit": 10]]], signedIn: true),
             ScriptedRequest("push rules", .get, client + "v3/pushrules/", signedIn: true),
+            ScriptedRequest(
+                "push rule added", .put, client + "v3/pushrules/global/override/design-mute",
+                body: ["conditions": [["kind": "event_match", "key": "room_id", "pattern": "!design:example.org"]], "actions": []], signedIn: true),
+            ScriptedRequest("push rule read", .get, client + "v3/pushrules/global/override/design-mute", signedIn: true),
+            ScriptedRequest("push rule disabled", .put, client + "v3/pushrules/global/override/design-mute/enabled", body: ["enabled": false], signedIn: true),
+            ScriptedRequest("push rule enabled read", .get, client + "v3/pushrules/global/override/design-mute/enabled", signedIn: true),
+            ScriptedRequest("push rule actions read", .get, client + "v3/pushrules/global/override/design-mute/actions", signedIn: true),
+            ScriptedRequest("push rule deleted", .delete, client + "v3/pushrules/global/override/design-mute", signedIn: true),
+            ScriptedRequest("push rule gone", .get, client + "v3/pushrules/global/override/design-mute", signedIn: true),
+            ScriptedRequest("push rule room added", .put, client + "v3/pushrules/global/room/!design:example.org", body: ["actions": []], signedIn: true),
             ScriptedRequest("presence", .put, client + "v3/presence/\(me)/status", body: ["presence": "online"], signedIn: true),
             ScriptedRequest("profile", .get, client + "v3/profile/\(me)", signedIn: true),
             ScriptedRequest(
@@ -114,6 +149,43 @@ struct DesignCorpusScriptInteropTests {
 }
 
 extension DesignCorpusScriptInteropTests {
+    /// The number of requests `mediaShapes` sends.
+    static let mediaRequestCount = 6
+
+    /// The shape of each answer to the media reads Fabric sends for `image` and `pdf` (`mxc://` URIs of the same bytes
+    /// on each side), through `send`: the status and error code, the content type, the disposition's kind and file name,
+    /// and whether an original's bytes are the uploaded ones.
+    static func mediaShapes(image: String, pdf: String, _ send: (String, [String: String]) async throws -> MediaAnswer) async throws -> [String] {
+        let media = "/_matrix/client/v1/media/"
+        let imagePath = String(image.dropFirst("mxc://".count))
+        let pdfPath = String(pdf.dropFirst("mxc://".count))
+        let server = imagePath.prefix { $0 != "/" }
+        let requests: [(name: String, path: String, query: [String: String])] = [
+            ("image", media + "download/" + imagePath, [:]),
+            ("image named", media + "download/" + imagePath + "/renamed.png", [:]),
+            ("image thumbnail", media + "thumbnail/" + imagePath, ["width": "96", "height": "96", "method": "crop"]),
+            ("pdf", media + "download/" + pdfPath, [:]),
+            ("pdf thumbnail", media + "thumbnail/" + pdfPath, ["width": "96", "height": "96", "method": "scale"]),
+            ("missing", media + "download/\(server)/neverUploadedHere", [:]),
+        ]
+        var shapes: [String] = []
+        for request in requests {
+            let answer = try await send(request.path, request.query)
+            shapes.append("\(request.name): \(answer.shape)")
+        }
+        return shapes
+    }
+
+    /// Uploads `bytes` of `type` as `name` to the tenant as `account`; the URI.
+    static func upload(_ bytes: [UInt8], type: String, name: String, to tuwunel: TuwunelRuleServer, as account: RuleAccount) async throws -> String {
+        let answer = try await tuwunel.tenant.request(
+            RawAdminRequest(
+                method: .post, path: "/_matrix/media/v3/upload", query: ["filename": name], upload: RawAdminRequest.Upload(data: Data(bytes), contentType: type)),
+            as: try TuwunelRuleServer.testAccount(account))
+        let parsed = try JSONDocument.parse(answer.body).root.value()
+        return try #require(parsed.field("content_uri")?.textValue, "\(answer.status) \(answer.text)")
+    }
+
     /// The shape of `value`: an object's member names, sorted, each with its value's shape; a list of objects as the
     /// sorted set of its elements' shapes; a gated list of strings with its sorted values; a scalar under a gated
     /// member with its value, and otherwise nothing. `top` drops a server's own members from the answer's object, and
@@ -173,6 +245,18 @@ final class DesignScriptWorld: Sendable {
         try routes.register(localpart, password: password, displayName: localpart)
     }
 
+    /// Reads the media at `path` with `query` as `account`.
+    func media(_ path: String, query: [String: String], as account: ModelAccount) async -> MediaAnswer {
+        let request = ServerRequest(
+            .get, path, query: query.sorted { $0.key < $1.key }.map { QueryItem(name: $0.key, value: $0.value) }, body: .empty,
+            caller: .bearer(account.accessToken))
+        guard case .answered(let answer) = await server.exchange(request) else {
+            return MediaAnswer(status: 0, headers: [:], body: [])
+        }
+        let headers = Dictionary(answer.headers.fields.map { ($0.name.lowercased(), $0.value) }, uniquingKeysWith: { _, last in last })
+        return MediaAnswer(status: answer.status, headers: headers, body: answer.body)
+    }
+
     /// Sends one request, as `account` when given.
     func call(_ scripted: ScriptedRequest, as account: ModelAccount?) async -> RuleAnswer {
         let request = ServerRequest(
@@ -182,6 +266,30 @@ final class DesignScriptWorld: Sendable {
             return RuleAnswer(status: 0, json: .null)
         }
         return RuleAnswer(status: answer.status, json: (try? JSONDocument.parse(answer.body).root.value()) ?? .null)
+    }
+}
+
+/// A media answer: its status, headers and bytes.
+struct MediaAnswer: Sendable {
+    /// The status.
+    let status: Int
+    /// The headers, names lower-cased.
+    let headers: [String: String]
+    /// The body.
+    let body: [UInt8]
+
+    /// The status (with the error code of an error), the content type, the disposition's kind and file name, and the
+    /// body's size class: a JSON error, or bytes.
+    var shape: String {
+        guard status == 200 else {
+            let parsed = try? JSONDocument.parse(body).root.value()
+            return "\(status) \(parsed?.field("errcode")?.textValue ?? "-")"
+        }
+        let type = headers["content-type"]?.split(separator: ";").first.map(String.init) ?? "-"
+        let disposition = headers["content-disposition"] ?? "-"
+        let kind = disposition.split(separator: ";").first.map { $0.trimmingCharacters(in: .whitespaces) } ?? "-"
+        let name = disposition.firstRange(of: "filename=").map { disposition[$0.upperBound...].trimmingCharacters(in: CharacterSet(charactersIn: "\" ")) } ?? "-"
+        return "200 type=\(type) disposition=\(kind) name=\(name)"
     }
 }
 

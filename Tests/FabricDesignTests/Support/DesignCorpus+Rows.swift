@@ -19,14 +19,11 @@ import Foundation
 extension DesignCorpus {
     /// The rows and parts the corpus cannot build on today's worlds, with what each waits for.
     static let owedRows: [CorpusRow: String] = [
-        .cast: "the photos (no media routes) and the two further Fabric accounts signed in through a SignInSurface",
-        .aliceDirect: "the photo (no media routes) and SAS through the window's verification sheet",
+        .cast: "the two further Fabric accounts signed in through a SignInSurface",
+        .aliceDirect: "SAS through the window's verification sheet",
         .bobDirect: "Bob typing (no typing route on ServerModel)",
-        .designReview: "Ben's image, the photo stacks, the PDF, the audio file and the sticker (no media routes), Undo Send and Maya's removal (no redaction route on ServerModel), and the peers' reactions, thread replies and rich reply as relations (InProcessPeer encrypts m.relates_to instead of keeping it in the cleartext)",
-        .glassExperiments: "the link preview's image (no media routes)",
-        .community: "Noor's Hide Alerts (the scripted push rules take no writes)",
+        .designReview: "Undo Send and Maya's removal (no redaction route on ServerModel), and the peers' reactions, thread replies and rich reply as relations (InProcessPeer encrypts m.relates_to instead of keeping it in the cleartext)",
         .tags: "every tag (no tags route on ServerModel)",
-        .accountData: "the recent emoji (no store reader for account data in the corpus check)",
         .upgrade: "the world's upgrade route (the upgrade is made by Ava's own requests)",
         .knock: "room version 7 (ServerModel creates version 12) and the knock itself (no knock route)",
         .undecryptable: "the key that arrives one clock step later",
@@ -269,7 +266,7 @@ extension DesignCorpus {
             corpus.manifest.expect(.room(room, named: "Fabric Community"), for: row)
             corpus.manifest.expect(.unencrypted(room), for: row)
         }
-        var steps = [setUp]
+        var steps = [setUp, hideCommunityAlertsStep()]
         for (index, text) in ["Fabric 1.4 is out.", "Nightly build 2026-10-27 is ready.", "Release notes are on the wiki."].enumerated() {
             steps.append(action(at: CorpusTime.tuesday(hour: 12, minute: index)) { corpus in
                 let room = try corpus.room(.community)
@@ -305,7 +302,13 @@ extension DesignCorpus {
         let row = CorpusRow.spaces
         let setUp = action(at: CorpusTime.monday(hour: 15, minute: 10)) { corpus in
             let noor: JSONValue = [.string(CorpusPerson.noor.userID)]
-            let design = try await corpus.createRoom(by: .maya, ["name": "Fabric Design", "creation_content": ["type": "m.space"], "invite": noor])
+            let photo = corpus.roomPhoto(seed: 8, named: "fabric-design.png")
+            let design = try await corpus.createRoom(
+                by: .maya,
+                [
+                    "name": "Fabric Design", "creation_content": ["type": "m.space"], "invite": noor,
+                    "initial_state": [["type": "m.room.avatar", "state_key": "", "content": ["url": .string(photo)]]],
+                ])
             let research = try await corpus.createRoom(by: .maya, ["name": "Research", "creation_content": ["type": "m.space"], "invite": noor])
             corpus.manifest.rooms[.fabricDesign] = design
             corpus.manifest.rooms[.research] = research
@@ -347,6 +350,7 @@ extension DesignCorpus {
             }
             corpus.manifest.expect(.state(design, type: "m.space.child", stateKey: research.rawValue), for: row)
             corpus.manifest.expect(.room(design, named: "Fabric Design"), for: row)
+            corpus.manifest.expect(.roomPhoto(design), for: row)
         }
         return [setUp]
     }
@@ -360,12 +364,18 @@ extension DesignCorpus {
             action(at: CorpusTime.monday(hour: 15, minute: 20)) { corpus in
                 let noor: JSONValue = [.string(CorpusPerson.noor.userID)]
                 let book = try await corpus.createRoom(by: .sam, ["name": "Book Club", "invite": noor])
+                let photo = corpus.roomPhoto(seed: 9, named: "free-crypto.png")
                 let crypto = try await corpus.createRoom(
-                    by: .mallory, ["name": "Free Crypto", "topic": "Claim yours at https://free-crypto.example.net", "invite": noor])
+                    by: .mallory,
+                    [
+                        "name": "Free Crypto", "topic": "Claim yours at https://free-crypto.example.net", "invite": noor,
+                        "initial_state": [["type": "m.room.avatar", "state_key": "", "content": ["url": .string(photo)]]],
+                    ])
                 corpus.manifest.rooms[.bookClub] = book
                 corpus.manifest.rooms[.freeCrypto] = crypto
                 corpus.manifest.expect(.invited(book), for: .invites)
                 corpus.manifest.expect(.invited(crypto), for: .invites)
+                corpus.manifest.expect(.roomPhoto(crypto), for: .invites)
             }
         ]
     }
@@ -378,10 +388,10 @@ extension DesignCorpus {
         [
             action(at: CorpusTime.tuesday(hour: 16, minute: 40)) { corpus in
                 let room = try corpus.room(.designReview)
-                let images = (1...8).map { number in
-                    JSONObject.Member(key: JSONKey("sticker\(number)"), value: [
-                        "url": .string("mxc://example.org/sticker\(number)"), "body": .string("Sticker \(number)"),
-                        "info": ["w": 128, "h": 128, "mimetype": "image/png"],
+                let images = corpus.hostStickers().enumerated().map { index, url in
+                    JSONObject.Member(key: JSONKey("sticker\(index + 1)"), value: [
+                        "url": .string(url), "body": .string("Sticker \(index + 1)"),
+                        "info": ["w": 128, "h": 128, "mimetype": "image/png", "size": .number(JSONNumber(CorpusFile.sticker(seed: index + 1).bytes().count))],
                     ])
                 }
                 try await corpus.putState(
@@ -393,8 +403,9 @@ extension DesignCorpus {
                 let room = try corpus.room(.designReview)
                 let keyed = try KeyedDocumentEdit(.imagePackRooms(.enable(room, StateKey("team"))))
                 _ = try await corpus.session.surface.commands.submit(try Command(EditSharedDocumentCommand(keyed), lane: keyed.lane, origin: .ui))
+                corpus.manifest.expect(.packEnabled(room, stateKey: "team"), for: .accountData)
             },
-        ]
+        ] + recentEmojiSteps() + [stickerStep()]
     }
 
     // MARK: Row 12

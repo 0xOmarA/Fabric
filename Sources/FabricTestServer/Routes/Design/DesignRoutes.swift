@@ -5,9 +5,10 @@ internal import Synchronization
 
 /// The routes the design corpus scripts beyond `ServerModel` (DESIGN.md 5.2, W14.17): what a client reads to find and
 /// sign in to a server (`.well-known`, which a tenant leaves unconfigured, `/versions`, the login flows, `/login` with a
-/// password), the server facts a
-/// signed-in client reads in the background (capabilities, the media configuration, filters, push rules, profiles, the
-/// key backup's absence, TURN), each answered as tuwunel answers the same request. `designCorpusScriptsMatchTuwunel`
+/// password), the server facts a signed-in client reads in the background (capabilities, the media configuration,
+/// filters, profiles with their photos, the key backup's absence, TURN), each person's push rules with their writes
+/// (`DesignPushRules`) and the media the corpus's people uploaded (`DesignMedia`), each answered as tuwunel answers the
+/// same request. `designCorpusScriptsMatchTuwunel`
 /// (FabricInteropTests) sends each request to a ServerFarm tenant and to these routes and compares the answers' shapes,
 /// so a scripted answer that drifts from the server's fails there.
 ///
@@ -34,12 +35,17 @@ package final class DesignRoutes: Sendable {
     private let directory = Mutex<[DirectoryEntry]>([])
     /// The OpenGraph answers, by URL.
     private let previews = Mutex<[String: JSONValue]>([:])
+    /// The world's media: what the corpus's people uploaded, served on the authenticated media routes.
+    package let media: DesignMedia
+    /// Each person's push rules, which Fabric's notification settings read and write.
+    private let pushRules = DesignPushRules()
 
     /// The routes for `serverName`, added to `server` before the model's own (so they answer first where both would).
     package init(server: MemoryHomeserver, model: ServerModel, serverName: String) {
         self.serverName = serverName
         self.model = model
-        for route in routes() {
+        media = DesignMedia(serverName: serverName)
+        for route in routes() + media.routes() + pushRules.routes(user: { [self] request in user(of: request) }) {
             server.addRoute(route)
         }
     }
@@ -48,7 +54,7 @@ package final class DesignRoutes: Sendable {
     /// `displayName`; returns its first device's account, which the person's peer uses.
     package func register(_ localpart: String, password: String, displayName: String) throws(ServerModelError) -> ModelAccount {
         let account = try model.registerUser(localpart)
-        people.withLock { $0[localpart] = DesignPerson(account: account, password: password, displayName: displayName) }
+        people.withLock { $0[localpart] = DesignPerson(account: account, password: password, displayName: displayName, avatar: nil) }
         tokens.withLock { $0[account.accessToken.revealForAuthorizationHeader()] = account.userId.rawValue }
         return account
     }
@@ -68,9 +74,41 @@ package final class DesignRoutes: Sendable {
         previews.withLock { $0[url] = openGraph }
     }
 
+    /// The user whose token signed `request`, if the routes issued it.
+    private func user(of request: ServerRequest) -> String? {
+        guard case .bearer(let token) = request.caller else {
+            return nil
+        }
+        return tokens.withLock { $0[token.revealForAuthorizationHeader()] }
+    }
+
+    /// `user`'s push rules as the push-rule API has left them: what a server holds as the user's `m.push_rules` account
+    /// data and sends in `/sync` after a change. The routes cannot write the model's account data from inside the
+    /// server's critical section, so the corpus publishes this through the model's account-data route once Fabric's
+    /// write is answered (`DesignCorpus.publishPushRules(of:)`).
+    package func currentPushRules(of user: UserId) -> JSONValue {
+        pushRules.rules(of: user.rawValue)
+    }
+
     /// The display name `user` was registered with.
     package func displayName(of user: UserId) -> String? {
         people.withLock { people in people.values.first { $0.account.userId == user }?.displayName }
+    }
+
+    /// Gives `user` the profile photo at `url` (an `mxc://` URI of `media`), as a profile change sets it; profile reads
+    /// answer it from now on.
+    package func setAvatar(of user: UserId, to url: String) {
+        people.withLock { people in
+            guard let key = people.first(where: { $0.value.account.userId == user })?.key, let person = people[key] else {
+                return
+            }
+            people[key] = DesignPerson(account: person.account, password: person.password, displayName: person.displayName, avatar: url)
+        }
+    }
+
+    /// The profile photo `user` has, if any.
+    package func avatar(of user: UserId) -> String? {
+        people.withLock { people in people.values.first { $0.account.userId == user }?.avatar }
     }
 
     /// The `/versions` answer: the spec versions tuwunel lists, up to v1.19, and none of the unstable features Fabric
@@ -200,12 +238,6 @@ package final class DesignRoutes: Sendable {
             MemoryRoute("design.filter", serving: RequestPattern(.post, pathPrefix: client + "v3/user/")) { request, _ in
                 request.path.hasSuffix("/filter") ? .answer(.response(.ok(["filter_id": "0"]))) : .pass
             },
-            MemoryRoute("design.pushRules", serving: RequestPattern(.get, pathPrefix: client + "v3/pushrules")) { [self] request, _ in
-                guard case .bearer(let token) = request.caller, let user = tokens.withLock({ $0[token.revealForAuthorizationHeader()] }) else {
-                    return .answer(.response(.matrixError(status: 401, errcode: "M_UNKNOWN_TOKEN", message: "Unknown access token.")))
-                }
-                return .answer(.response(.ok(Self.pushRules(of: user))))
-            },
             MemoryRoute("design.presence", serving: RequestPattern(.put, pathPrefix: client + "v3/presence/")) { _, _ in
                 .answer(.response(.ok([:])))
             },
@@ -254,16 +286,24 @@ package final class DesignRoutes: Sendable {
         body["identifier"]?["user"]?.string ?? body["user"]?.string
     }
 
-    /// The answer to a profile read: the person's display name, or tuwunel's 404 for a user the server does not hold.
+    /// The answer to a profile read: the person's display name and photo, or tuwunel's 404 for a user the server does
+    /// not hold or a field the person has not set.
     private func profile(_ request: ServerRequest) -> ServerResponse {
         let segments = ModelRequest(request)?.segments ?? []
+        let notFound = ServerResponse.matrixError(status: 404, errcode: "M_NOT_FOUND", message: "Profile was not found.")
         guard segments.count >= 2, let user = try? UserId(segments[1]), let name = displayName(of: user) else {
-            return .matrixError(status: 404, errcode: "M_NOT_FOUND", message: "Profile was not found.")
+            return notFound
         }
+        let avatar = avatar(of: user)
         switch segments.count {
-        case 2: return .ok(["displayname": .string(name)])
-        case 3 where segments[2] == "displayname": return .ok(["displayname": .string(name)])
-        default: return .matrixError(status: 404, errcode: "M_NOT_FOUND", message: "Profile was not found.")
+        case 2:
+            return .ok(avatar.map { ["displayname": .string(name), "avatar_url": .string($0)] } ?? ["displayname": .string(name)])
+        case 3 where segments[2] == "displayname":
+            return .ok(["displayname": .string(name)])
+        case 3 where segments[2] == "avatar_url":
+            return avatar.map { .ok(["avatar_url": .string($0)]) } ?? notFound
+        default:
+            return notFound
         }
     }
 }
@@ -354,6 +394,8 @@ private struct DesignPerson: Sendable {
     let password: String
     /// The display name profile reads answer.
     let displayName: String
+    /// The profile photo's `mxc://` URI, once set.
+    let avatar: String?
 }
 
 /// The two reads of a login body the scripted `/login` makes.

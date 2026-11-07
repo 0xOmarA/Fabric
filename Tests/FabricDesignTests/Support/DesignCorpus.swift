@@ -23,10 +23,11 @@ import Foundation
 /// between events (`at(_:)`), from Monday 2026-10-26 09:00 UTC (the worlds' epoch) to Wednesday 09:53; `finish()` moves it
 /// to the renders' "now", Wednesday 10:00. Each row records what Fabric's store must hold afterwards in `manifest`.
 ///
-/// `builtRows` lists the rows the corpus builds. A row the in-process worlds cannot make yet (row 10's tags need the
-/// tags API, rows 16, 17, 19 to 21, 23 and 24 their own surfaces' doubles, rows 1, 2 and 4's photos and files the media
-/// routes) is listed in `owedRows` with what it waits for, so `designCorpusSeedsEveryListedState` reads which rows a
-/// run covers from one place.
+/// `builtRows` lists the rows the corpus builds. A row the in-process worlds cannot make yet, or the part of a built row
+/// they cannot (row 10's tags need the tags API, rows 16, 17, 19 to 21, 23 and 24 their own surfaces' doubles, row 4's
+/// peer relations the peer's cleartext `m.relates_to`), is listed in `owedRows` with what it waits for, so
+/// `designCorpusSeedsEveryListedState` reads which rows a run covers from one place. Photos, files, stickers and
+/// previews are hosted on their sender's world (`DesignCorpus+Media.swift`).
 @MainActor
 final class DesignCorpus {
     /// The rows this corpus builds.
@@ -55,6 +56,12 @@ final class DesignCorpus {
     var events: [String: EventId] = [:]
     /// The 60 members `@m01` to `@m60` on `example.org`, by number (row 7).
     var members: [Int: ModelAccount] = [:]
+    /// The profile photos of the photographed people, by person (row 1).
+    var avatars: [CorpusPerson: String] = [:]
+    /// The seed of the next file's attachment key, counted up so each file has its own key, the same every build.
+    var fileSeed: UInt64 = 0
+    /// The URIs of the sticker pack's images (row 11).
+    var stickers: [String] = []
 
     /// A corpus over `scene`, acting as Noor through `session`.
     init(scene: DesignScene, session: AccountSession) {
@@ -95,8 +102,8 @@ final class DesignCorpus {
         }
         if asked.contains(.designReview) {
             /* A row that only builds on Design Review's room (the polls, the pack, the undecryptable message) needs
-               the room and its conversation, not row 4's relations. */
-            steps += designReviewRelationSteps()
+               the room and its conversation, not row 4's relations and files. */
+            steps += designReviewRelationSteps() + designReviewFileSteps()
         }
         let ordered = steps.enumerated().sorted { ($0.element.line.at, $0.offset) < ($1.element.line.at, $1.offset) }.map(\.element)
         for step in ordered {
@@ -123,6 +130,7 @@ final class DesignCorpus {
     /// The rows a row builds on: the polls, the relations and the undecryptable messages live in Design Review.
     static func requirements(of row: CorpusRow) -> [CorpusRow] {
         switch row {
+        case .cast: [.designReview, .aliceDirect]
         case .polls, .undecryptable, .accountData: [.designReview]
         case .spaces: [.designReview, .glassExperiments]
         default: []
@@ -178,6 +186,9 @@ final class DesignCorpus {
         }
         for person in [CorpusPerson.ava, .ben, .maya, .priya, .alice, .chloe, .bob] {
             manifest.expect(.member(try user(person), named: person.displayName, in: room), for: .cast)
+            if Self.photographed.contains(person) {
+                manifest.expect(.memberPhoto(try user(person), in: room), for: .cast)
+            }
         }
     }
 
@@ -198,7 +209,7 @@ final class DesignCorpus {
             CorpusStep(row: .aliceDirect, room: room, line: line, kind: .message(index < 2 || index == lines.count - 1 ? .decrypted : .none))
         }
         let read = CorpusStep(row: .aliceDirect, room: room, line: CorpusLine(from: .alice, at: CorpusTime.wednesday(hour: 9, minute: 41), text: ""), kind: .receipt)
-        return messages + [read]
+        return messages + [aliceDirectPhotoStep(), read]
     }
 
     /// Row 4: `#design-review`, encrypted and invite-only, eight members, with a conversation across Tuesday and Wednesday
@@ -243,7 +254,7 @@ final class DesignCorpus {
         try await noorAccepts(room)
         manifest.expect(.room(room, named: "Glass Experiments"), for: .glassExperiments)
         manifest.expect(.unencrypted(room), for: .glassExperiments)
-        return CorpusText.glassExperiments.map { CorpusStep(row: .glassExperiments, room: room, line: $0, kind: .message(.stored)) }
+        return CorpusText.glassExperiments.map { CorpusStep(row: .glassExperiments, room: room, line: $0, kind: .message(.stored)) } + [glassPreviewStep()]
     }
 
     // MARK: People and worlds
@@ -256,6 +267,7 @@ final class DesignCorpus {
         }
         let world = try self.world(of: person)
         let account = try world.routes.register(person.localpart, password: person.password, displayName: person.displayName)
+        givePhoto(to: person, on: world, as: account)
         let made = try InProcessPeer(connection: world.server, account: account)
         try await made.uploadKeys(oneTimeKeys: Self.oneTimeKeys)
         peers[person] = made
@@ -295,11 +307,14 @@ final class DesignCorpus {
         try await call(person, .put, "rooms/\(Self.segment(room.rawValue))/state/\(type)/\(Self.segment(stateKey))", body: content)
     }
 
-    /// Sets `person`'s display name in `room`, as a client's profile change writes it into each joined room.
+    /// Sets `person`'s display name (and photo, for the photographed) in `room`, as a client's profile change writes
+    /// it into each joined room.
     func setDisplayName(of person: CorpusPerson, in room: RoomId) async throws {
-        try await putState(
-            as: person, in: room, type: "m.room.member", stateKey: person.userID,
-            content: ["membership": "join", "displayname": .string(person.displayName)])
+        var content: JSONObject = ["membership": "join", "displayname": .string(person.displayName)]
+        if let avatar = avatars[person] {
+            content["avatar_url"] = .string(avatar)
+        }
+        try await putState(as: person, in: room, type: "m.room.member", stateKey: person.userID, content: .object(content))
     }
 
     /// A read receipt of `person` on `event`.
@@ -567,7 +582,7 @@ enum CorpusText {
     static let designReview: [CorpusLine] = [
         CorpusLine(from: .ava, at: CorpusTime.tuesday(hour: 10, minute: 30), text: "Welcome to Design Review. Shell feedback goes here."),
         CorpusLine(from: .ben, at: CorpusTime.tuesday(hour: 11, minute: 2), text: "The toolbar items line up with the cards now.", key: "ben-toolbar"),
-        CorpusLine(from: .maya, at: CorpusTime.tuesday(hour: 11, minute: 4), text: "Agreed, and the gutters read well at 980 points."),
+        CorpusLine(from: .maya, at: CorpusTime.tuesday(hour: 11, minute: 4), text: "Agreed, and the gutters read well at 980 points.", key: "maya-gutters"),
         CorpusLine(from: .ava, at: CorpusTime.wednesday(hour: 9, minute: 10), text: "@Noor Haddad can you check the header capsules?", key: "ava-mention"),
         CorpusLine(from: .noor, at: CorpusTime.wednesday(hour: 9, minute: 14), text: "On it."),
         CorpusLine(from: .noor, at: CorpusTime.wednesday(hour: 9, minute: 15), text: "The Find button needs one more point of padding.", key: "noor-padding"),

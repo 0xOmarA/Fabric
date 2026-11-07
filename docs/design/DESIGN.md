@@ -18932,7 +18932,8 @@ Deterministic means the corpus lives in process (`docs/TESTING.md` 2, "Servers")
   each on the scene's `ManualTimeSource`, reached through FabricNet's real request and response code over the
   `HTTPTransport` adapter. Its stateful routes (send, to-device, keys, account data, membership) are each checked
   once against tuwunel by `FakeServerModelInteropTests`. Routes the corpus scripts beyond those (link previews,
-  the room directory, room upgrades, knocking, the login and registration flows) are checked once against a
+  the room directory, room upgrades, knocking, the login and registration flows, the push rules with their writes,
+  and the media people upload, CR-W14-60) are checked once against a
   ServerFarm tuwunel tenant by `designCorpusScriptsMatchTuwunel` (FabricInteropTests): each scripted answer has the
   shape tuwunel gives for the same request, every member name at every depth, with the values Fabric's gates read
   (owner decision 15: `/versions`' list and the unstable features Fabric reads, the login flows' types, every

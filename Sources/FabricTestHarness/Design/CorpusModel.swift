@@ -270,6 +270,16 @@ package enum CorpusExpectation: Sendable, Equatable {
     /// The world's room directory lists the room (rows 14 and 22: the directory is browsed at render time, never
     /// synced, so this one is read from the world).
     case listedInDirectory(RoomId)
+    /// `user`'s member event in `room` carries a photo (row 1).
+    case memberPhoto(UserId, in: RoomId)
+    /// The room (or space, or invite) has a photo (rows 8 and 9).
+    case roomPhoto(RoomId)
+    /// The account's `m.recent_emoji` lists `count` emoji (row 11).
+    case recentEmoji(count: Int)
+    /// The account enabled the pack `stateKey` of `room` for every room through `m.image_pack.rooms` (row 11).
+    case packEnabled(RoomId, stateKey: String)
+    /// Fabric's account hid the room's alerts (row 7).
+    case alertsHidden(RoomId)
 }
 
 /// What a corpus build seeded: the people, the rooms, and per row what Fabric's store must hold.

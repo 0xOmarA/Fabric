@@ -12,13 +12,15 @@ struct DesignCorpusTests {
     /// How many store facts each built row records: a row that silently stops seeding part of its table (a dropped
     /// reaction, a room no longer made) changes its count.
     static let expectationCounts: [CorpusRow: Int] = [
-        .cast: 7, .aliceDirect: 5, .bobDirect: 7, .designReview: 27, .polls: 5, .glassExperiments: 4, .community: 6, .spaces: 20, .invites: 2,
-        .accountData: 1, .upgrade: 1, .announcements: 2, .knock: 1, .undecryptable: 1, .heldRooms: 4,
+        .cast: 12, .aliceDirect: 6, .bobDirect: 7, .designReview: 41, .polls: 5, .glassExperiments: 5, .community: 7, .spaces: 21, .invites: 3,
+        .accountData: 4, .upgrade: 1, .announcements: 2, .knock: 1, .undecryptable: 1, .heldRooms: 4,
     ]
 
     /// Every row the corpus builds reaches Fabric's store: rooms under their names, encryption as each row says, the DMs
-    /// listed as direct, every person under their own name, the peers' messages, relations and polls decrypted by
-    /// Fabric's device, Noor's own sends and the refused one, spaces, invites, removals and bans, the upgrade's
+    /// listed as direct, every person under their own name with the photographed people's photos, the peers' messages,
+    /// relations, polls, photos, files and sticker decrypted by Fabric's device, Noor's own sends, reactions, Hide Alerts
+    /// and recent emoji and the refused send, the enabled sticker pack, spaces and invites with their photos, removals
+    /// and bans, the upgrade's
     /// successor and the read-only room's power levels, and the directory's listings on the world; the corpus's settle
     /// fails at rest when any expectation is still unmet, so a render can never pass on absent data. Each of 5.2's 24
     /// rows is either built or names what it waits for (`DesignCorpus.owedRows`).

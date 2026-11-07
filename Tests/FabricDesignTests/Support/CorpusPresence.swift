@@ -2,6 +2,8 @@ import FabricAccount
 import FabricAppRole
 import FabricCore
 import FabricE2EE
+import FabricJSON
+import FabricNotify
 import FabricStore
 import FabricSync
 import FabricTestHarness
@@ -116,6 +118,24 @@ enum CorpusPresence {
                 return false
             }
             return summary.successor == successor
+        case .memberPhoto(let user, let room):
+            guard case .content(let member) = try facts.state("m.room.member", stateKey: user.rawValue, of: room, in: snapshot) else {
+                return false
+            }
+            return ((try? member.decodeIfPresent(String.self, at: "avatar_url")) ?? nil)?.hasPrefix("mxc://") == true
+        case .roomPhoto(let room):
+            guard case .summarised(let summary) = try RoomSummaryRead.summary(of: room, in: snapshot) else {
+                return false
+            }
+            return summary.avatar != nil
+        case .recentEmoji(let count):
+            return try RecentEmojiOrder.read(in: snapshot).recent.count == count
+        case .packEnabled(let room, let stateKey):
+            return try ImagePacks.available(in: room, in: snapshot).packs.contains { pack in
+                pack.id.room == room && pack.id.stateKey == stateKey && pack.source == .enabledGlobally
+            }
+        case .alertsHidden(let room):
+            return try NotificationRulesReading.room(room, of: account, in: snapshot).alertsHidden
         }
     }
 
