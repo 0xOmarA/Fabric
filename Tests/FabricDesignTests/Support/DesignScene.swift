@@ -240,13 +240,26 @@ final class DesignScene {
             case .resting:
                 break
             }
-            guard let next = time.nextDeadline, passed + next.after <= Self.restPatience else {
+            guard let next = time.nextDeadline, passed + max(next.after, .zero) <= Self.restPatience else {
                 throw DesignSceneFailure.rested(what, report: await restReport())
             }
-            passed += next.after
-            await time.advance(by: next.after)
+            /* A deadline the clock already reached (none should be parked) wakes without moving the clock and never
+               lengthens the patience. */
+            let step = max(next.after, .zero)
+            passed += step
+            await move(by: step, because: "settle \(what): next deadline \(next)")
         }
         throw DesignSceneFailure.rested(what, report: "more than \(Self.restDeadlines) deadlines: \(await restReport())")
+    }
+
+    /// Every move of the scene's clock, oldest first: where the continuous clock stood, how far it moved and why, so a
+    /// corpus that finds the clock past its next instant names the move that took it there.
+    private(set) var moves: [ClockMove] = []
+
+    /// Moves the clock awake by `duration` for `reason`, recording the move.
+    private func move(by duration: Duration, because reason: String) async {
+        moves.append(ClockMove(from: time.continuous.now.offset, by: duration, reason: reason))
+        await time.advance(by: duration)
     }
 
     /// What the scene waits for at rest: the clock's report, the requests each world holds parked, and each registered
@@ -274,12 +287,13 @@ final class DesignScene {
     /// rest: every timer that came due ran, and nothing was answered empty, since the worlds' long polls wait for a
     /// stimulus.
     func advance(by duration: Duration) async {
-        await time.advance(by: duration)
+        await move(by: duration, because: "advance")
         await rest()
     }
 
     /// Spends `duration` with the Mac asleep (only the continuous clock moves), then lets the composition come to rest.
     func sleepMachine(for duration: Duration) async {
+        moves.append(ClockMove(from: time.continuous.now.offset, by: duration, reason: "machine asleep"))
         await time.sleepMachine(for: duration)
         await rest()
     }
@@ -619,4 +633,19 @@ struct PresentedDirectory {
     let window: NSWindow
     /// The form's offer for the room.
     let offer: DirectoryOffer
+}
+
+/// One move of a scene's clock.
+struct ClockMove: CustomStringConvertible {
+    /// Where the continuous clock stood.
+    let from: Duration
+    /// How far it moved.
+    let by: Duration
+    /// Why.
+    let reason: String
+
+    /// One line.
+    var description: String {
+        "\(from) + \(by): \(reason)"
+    }
 }

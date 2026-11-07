@@ -453,7 +453,7 @@ final class DesignCorpus {
     func at(_ instant: Duration) async throws {
         let now = scene.time.continuous.now.offset
         guard instant >= now else {
-            throw CorpusFailure.world("the corpus moved back in time to \(instant) from \(now)")
+            throw CorpusFailure.world("the corpus moved back in time to \(instant) from \(now); the clock's last moves: \(scene.moves.suffix(12))")
         }
         let gap = instant - now
         if gap > Self.awakeGap {
