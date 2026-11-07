@@ -77,9 +77,20 @@ extension ModelState {
         return .ok(.members([]))
     }
 
-    /// The `ephemeral` member of `room`'s joined section for `user` with the receipts written after `since` (every
-    /// current one for an initial `/sync`), a private one only to its own user; `nil` when there is none.
+    /// The `ephemeral` member of `room`'s joined section for `user`: the `m.receipt` event with the receipts written
+    /// after `since` (every current one for an initial `/sync`), a private one only to its own user, then the `m.typing`
+    /// event when the room's typing changed after `since` (`typingEvent(of:after:)`), in tuwunel's order; `nil` when
+    /// there is neither.
     func ephemeral(of room: String, after since: Int?, for user: String) -> ModelMember? {
+        let events = [receiptEvent(of: room, after: since, for: user), typingEvent(of: room, after: since)].compactMap { $0 }
+        guard !events.isEmpty else {
+            return nil
+        }
+        return ModelMember("ephemeral", .members([ModelMember("events", .array(events))]))
+    }
+
+    /// The `m.receipt` event of `room` for `user` with the receipts written after `since`; `nil` when there is none.
+    private func receiptEvent(of room: String, after since: Int?, for user: String) -> JSONValue? {
         let written = receipts.filter { receipt in
             receipt.room == room && receipt.position > (since ?? 0) && (receipt.type != "m.read.private" || receipt.user == user)
         }
@@ -112,8 +123,7 @@ extension ModelState {
                                 }))
                     }))
         }
-        let event: JSONValue = .members([ModelMember("content", .members(content)), ModelMember("type", "m.receipt")])
-        return ModelMember("ephemeral", .members([ModelMember("events", .array([event]))]))
+        return .members([ModelMember("content", .members(content)), ModelMember("type", "m.receipt")])
     }
 }
 

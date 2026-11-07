@@ -35,19 +35,50 @@ package final class ServerModel: Sendable {
 
     /// A model of a server called `serverName` whose registration-token stage takes `registrationToken`, added to
     /// `server` as routes; every `/sync` gives at most the last `timelineLimit` events of a room.
-    package init(
+    package convenience init(
         server: MemoryHomeserver, serverName: String = "example.org",
         registrationToken: String = "model-registration-token", guests: GuestRegistration = .allowed,
         timelineLimit: Int = 10
     ) {
-        self.server = server
-        state = ModelStore(
-            ModelState(
+        self.init(
+            server: server,
+            state: ModelState(
                 serverName: serverName, registrationToken: registrationToken, guestRegistration: guests,
                 timelineLimit: max(timelineLimit, 1)))
-        for route in Self.routes(state) {
+    }
+
+    /// A model holding `state`, added to `server` as routes.
+    private init(server: MemoryHomeserver, state: ModelState) {
+        self.server = server
+        self.state = ModelStore(state)
+        for route in Self.routes(self.state) {
             server.addRoute(route)
         }
+    }
+
+    // MARK: Forks
+
+    /// A model holding a copy of this one's world as it stands now, added to `server` as routes: a suite builds one
+    /// world per test process and each test forks it (DESIGN.md 5.2, `DesignCorpusTemplate`), instead of registering and
+    /// seeding again. The copy is the whole model state: the users and their devices with their tokens (revoked ones
+    /// stay revoked), device keys, one-time and fallback keys and to-device queues; the cross-signing keys and device-list
+    /// changes; the rooms with every event (redactions applied) and the stream position, so a `since` the parent issued
+    /// reads the fork's stream from there; sent transactions, account data (tags included), receipts and typing; the
+    /// `RequestSender` bindings and open user-interactive sessions; and the rules (server name, registration token, guest
+    /// registration and gate, guest upgrade emulation, timeline limit, held syncs). Identifiers continue from the
+    /// parent's counters, so a fork and its parent mint the same next IDs, each in its own world. Every value is copied,
+    /// so nothing written to one ever shows in the other. Not copied: an upgrade answer held back, which answers a request
+    /// the parent's server holds, and the guest gate's refusal count (`guestRequestsRefused`), which starts at 0.
+    ///
+    /// `server` is usually the parent server's fork (`MemoryHomeserver.fork(time:)`), whose scripts and rules it copied;
+    /// the fork's routes are added after the ones `server` already has.
+    package func fork(onto server: MemoryHomeserver) -> ServerModel {
+        let copy = state.withLock { state -> ModelState in
+            var copy = state
+            copy.forkReset()
+            return copy
+        }
+        return ServerModel(server: server, state: copy)
     }
 
     // MARK: Accounts
@@ -299,6 +330,12 @@ package final class ServerModel: Sendable {
                 }
                 return .answer(.response(try state.join(request.segments[1], by: try device(), now: now)))
             },
+            route("model.knock", .post, prefix: client + "knock/") { state, request, device, now throws(ModelRefusal) in
+                guard request.matches(["knock", nil]) else {
+                    return .pass
+                }
+                return .answer(.response(try state.knock(request.segments[1], request, by: try device(), now: now)))
+            },
             route("model.rooms", .post, prefix: client + "rooms/") { state, request, device, now throws(ModelRefusal) in
                 switch (request.segments.count, request.segments.last) {
                 case (3, "join"): .answer(.response(try state.join(request.segments[1], by: try device(), now: now)))
@@ -307,6 +344,8 @@ package final class ServerModel: Sendable {
                     .answer(.response(try state.invite(request.segments[1], request, by: try device(), now: now)))
                 case (3, "kick"):
                     .answer(.response(try state.kick(request.segments[1], request, by: try device(), now: now)))
+                case (3, "upgrade"):
+                    .answer(.response(try state.upgrade(request.segments[1], request, by: try device(), now: now)))
                 case (5, _) where request.matches(["rooms", nil, "receipt", nil, nil]):
                     .answer(
                         .response(
@@ -331,6 +370,13 @@ package final class ServerModel: Sendable {
                             try state.putState(
                                 segments[1], type: segments[3], stateKey: segments.count == 5 ? segments[4] : "", request,
                                 by: try device(), now: now)))
+                }
+                if request.matches(["rooms", nil, "typing", nil]) {
+                    return .answer(
+                        .response(try state.setTyping(segments[1], user: segments[3], request, by: try device(), now: now)))
+                }
+                if request.matches(["rooms", nil, "redact", nil, nil]) {
+                    return .answer(.response(try state.redact(segments[1], eventId: segments[3], request, by: try device(), now: now)))
                 }
                 return .pass
             },
@@ -357,7 +403,7 @@ package final class ServerModel: Sendable {
             route("model.joinedRooms", .get, exact: client + "joined_rooms") { state, _, device, _ throws(ModelRefusal) in
                 .answer(.response(state.joinedRooms(of: try device())))
             },
-            route("model.sync", .get, exact: client + "sync") { state, request, device, _ throws(ModelRefusal) in
+            route("model.sync", .get, exact: client + "sync") { state, request, device, now throws(ModelRefusal) in
                 let since = request.query("since")
                 let position = since.flatMap(ModelState.position(of:))
                 if since != nil, position == nil {
@@ -369,7 +415,7 @@ package final class ServerModel: Sendable {
                 guard !state.heldSyncs.contains(caller) else {
                     return .park
                 }
-                guard let answer = state.sync(for: caller, since: position, rooms: ModelState.roomFilter(of: request.request)) else {
+                guard let answer = state.sync(for: caller, since: position, rooms: ModelState.roomFilter(of: request.request), now: now) else {
                     return .pass
                 }
                 return .answer(.response(answer))
@@ -413,7 +459,16 @@ package final class ServerModel: Sendable {
                             try state.putAccountData(
                                 request, user: segments[1], room: segments[3], type: segments[5], by: try device())))
                 }
+                if request.matches(["user", nil, "rooms", nil, "tags", nil]) {
+                    return .answer(.response(try state.putTag(segments[5], room: segments[3], request, by: try device())))
+                }
                 return .pass
+            },
+            route("model.tags", .delete, prefix: client + "user/") { state, request, device, _ throws(ModelRefusal) in
+                guard request.matches(["user", nil, "rooms", nil, "tags", nil]) else {
+                    return .pass
+                }
+                return .answer(.response(state.deleteTag(request.segments[5], room: request.segments[3], by: try device())))
             },
             route("model.accountData", .get, prefix: client + "user/") { state, request, device, _ throws(ModelRefusal) in
                 let segments = request.segments
@@ -426,6 +481,9 @@ package final class ServerModel: Sendable {
                         .response(
                             try state.getAccountData(
                                 user: segments[1], room: segments[3], type: segments[5], by: try device())))
+                }
+                if request.matches(["user", nil, "rooms", nil, "tags"]) {
+                    return .answer(.response(state.getTags(room: segments[3], by: try device())))
                 }
                 return .pass
             },
@@ -577,7 +635,7 @@ extension ModelState {
                 continue
             }
             guard let device = try? device(of: parked.request.caller), !heldSyncs.contains(device),
-                let answer = sync(for: device, since: since, rooms: ModelState.roomFilter(of: parked.request))
+                let answer = sync(for: device, since: since, rooms: ModelState.roomFilter(of: parked.request), now: context.now)
             else {
                 continue
             }

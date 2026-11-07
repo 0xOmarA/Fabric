@@ -10,8 +10,8 @@ import Testing
 /// Every rule `ServerModel` (FabricTestServer's stateful routes) follows, checked once against tuwunel in plain HTTP
 /// (docs/TESTING.md 2, "Servers"; run-17 F-PEER): each test runs one scenario on the model and on a `ServerFarm`
 /// tenant and expects the same facts from both, written out, so a model that drifts from tuwunel, or a tuwunel that
-/// changes, fails here and nowhere else. `InProcessPeer` is checked the same way: two peers exchange keys and messages
-/// through tuwunel with the counts they get from the model.
+/// changes, fails here and nowhere else. `InProcessPeer` is checked the same way: two peers exchange keys and messages,
+/// verify each other by SAS and share a held room key through tuwunel with the outcome they get from the model.
 ///
 /// Facts never hold IDs or tokens, only what the rule decides: statuses, error codes, equalities and labels.
 struct FakeServerModelInteropTests {
@@ -733,6 +733,28 @@ struct FakeServerModelInteropTests {
             "bodies: m1,m2,m3,m4,m5,m6,m7,m8,m9,m10",
             "receiver: decrypted 10, failures 0, room keys 2, olm sessions 1, waiting 0",
             "sender: megolm sessions 2, room keys sent 2, olm sessions 1, one-time keys claimed 1, rejected devices 0",
+        ]
+        #expect(model == expected)
+        #expect(real == expected)
+    }
+
+    /// Two in-process peers verify each other by SAS over to-device and one holds a room key back, through tuwunel with
+    /// the outcome they get through the model: both flows end verified with the other's device key and the same codes,
+    /// each peer sent and handled five verification messages, and the two held messages wait until the held key is
+    /// shared, then decrypt.
+    @Test func inProcessPeersVerifyBySasAndShareAHeldKeyAsThroughTuwunel() async throws {
+        // Arrange
+        let tuwunel = try await TuwunelRuleServer.make(guests: false)
+
+        // Act
+        let model = try await Self.peerSasFacts(on: ModelRuleServer())
+        let real = try await Self.peerSasFacts(on: tuwunel)
+
+        // Assert
+        let expected = [
+            "alice verified bob's device key: true", "bob verified alice's device key: true", "codes match: true",
+            "verification messages: sent 5 and 5, handled 5 and 5, ignored 0 and 0",
+            "held: decrypted 0 and waiting 2 before the share, 1 payload shared, decrypted 2 and waiting 0 after it",
         ]
         #expect(model == expected)
         #expect(real == expected)
@@ -1774,6 +1796,61 @@ struct FakeServerModelInteropTests {
                 + "olm sessions \(received.olmSessionsCreated), waiting \(received.waiting)",
             "sender: megolm sessions \(sent.megolmSessionsCreated), room keys sent \(sent.roomKeysSent), olm sessions \(sent.olmSessionsCreated), "
                 + "one-time keys claimed \(sent.oneTimeKeysClaimed), rejected devices \(sent.rejectedDevices)",
+        ]
+    }
+
+    /// Alice's peer requests verification of Bob's and starts SAS once he is ready; both confirm. Then she sends two
+    /// messages into their encrypted room holding the key back, Bob syncs, she shares the key and Bob syncs again.
+    static func peerSasFacts(on server: some RuleServer) async throws -> [String] {
+        let aliceAccount = try await server.user("alice")
+        let bobAccount = try await server.user("bob")
+        let alice = try InProcessPeer(connection: server.connection(for: aliceAccount), credentials: try Self.credentials(aliceAccount))
+        let bob = try InProcessPeer(connection: server.connection(for: bobAccount), credentials: try Self.credentials(bobAccount))
+        try await alice.uploadKeys(oneTimeKeys: 3)
+        try await bob.uploadKeys(oneTimeKeys: 3)
+        let room = try await alice.createRoom(inviting: [bob.userId])
+        try await bob.sync()
+        try await bob.join(room)
+        try await bob.sync()
+        try await alice.sync()
+        let id = try await alice.requestVerification(of: bob.userId, device: bob.deviceId, at: ServerInstant(milliseconds: 1_700_000_000_000))
+        try await bob.sync()
+        try await bob.acceptVerification(id)
+        try await alice.sync()
+        try await alice.startSas(id)
+        for peer in [bob, alice, bob, alice] {
+            try await peer.sync()
+        }
+        let aliceCodes = await alice.verification(id)?.phase
+        let bobCodes = await bob.verification(id)?.phase
+        try await alice.confirmSas(id)
+        try await bob.confirmSas(id)
+        for peer in [alice, bob, alice] {
+            try await peer.sync()
+        }
+        try await alice.send(text: "held 1", in: room, roomKey: .held)
+        try await alice.send(text: "held 2", in: room, roomKey: .held)
+        try await bob.sync()
+        let before = await bob.counts
+        let shared = try await alice.shareHeldRoomKeys(in: room)
+        try await bob.sync()
+        let after = await bob.counts
+        let counts = [await alice.counts, after]
+        let aliceVerified = await alice.verification(id)?.phase == .verified(PeerSasVerified(deviceKey: bob.signingKey, masterKey: nil))
+        let bobVerified = await bob.verification(id)?.phase == .verified(PeerSasVerified(deviceKey: alice.signingKey, masterKey: nil))
+        let codesMatch = { () -> Bool in
+            guard case .comparing(let codes) = aliceCodes, codes.decimals != nil, codes.emoji != nil else {
+                return false
+            }
+            return bobCodes == .comparing(codes)
+        }()
+        return [
+            "alice verified bob's device key: \(aliceVerified)", "bob verified alice's device key: \(bobVerified)", "codes match: \(codesMatch)",
+            "verification messages: sent \(counts[0].verificationSent) and \(counts[1].verificationSent), handled "
+                + "\(counts[0].verificationReceived) and \(counts[1].verificationReceived), ignored \(counts[0].verificationIgnored) and "
+                + "\(counts[1].verificationIgnored)",
+            "held: decrypted \(before.decrypted) and waiting \(before.waiting) before the share, \(shared) payload shared, decrypted "
+                + "\(after.decrypted &- before.decrypted) and waiting \(after.waiting) after it",
         ]
     }
 
