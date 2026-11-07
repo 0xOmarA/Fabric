@@ -5482,6 +5482,16 @@ one fault-proxy profile.
    bundles first: parallel `swift test` calls would wait on the build folder's
    lock, and one call runs its bundles one after another, so `unit` took the sum
    of their times (698 s in the baseline, 84% of it in six bundles). Each
+   bundle runs in a numbered place (0 to the width less one), whose number a
+   FIFO holds while the place is free: the runner reads a number and prints
+   `<Bundle> takes place N` before it starts the bundle, and the bundle prints
+   `<Bundle> gives back place N` when its call ended and only then writes the
+   number back, so the runner waits on the bundles and never on a clock, the
+   lines come out in the order the places changed hands, and a stuck run shows
+   which bundles hold the places. Only the running bundles hold the FIFO's
+   write end, so a run whose running bundles all ended without giving their
+   places back fails, naming the bundles it never started, instead of waiting
+   for good. Each
    bundle's call gets the suite's one selection and the extra arguments in the
    helper's spelling (`--repeat-until` and `--skip` as they are,
    `--maximum-repetitions` as `--repetitions`: the helper ignores an argument

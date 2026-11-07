@@ -35,7 +35,10 @@
 #                targets another suite runs whole, NON_UNIT_BUNDLES; a bundle of the build folder that no current target
 #                has is left out and named, and a target without a bundle fails the run) is its own test process,
 #                launched directly through SwiftPM's swiftpm-testing-helper as `swift test` launches it, at most
-#                FABRIC_UNIT_BUNDLE_WIDTH (4) at a time, the bundles of UNIT_LONG_BUNDLES first: parallel `swift test`
+#                FABRIC_UNIT_BUNDLE_WIDTH (4) at a time, each in a numbered place (0 to the width less one; stderr
+#                says `<Bundle> takes place N` and `<Bundle> gives back place N`, so a stuck run shows which bundles
+#                hold the places, and a run whose running bundles all ended without giving their places back fails
+#                instead of waiting for good), the bundles of UNIT_LONG_BUNDLES first: parallel `swift test`
 #                calls would wait on the build folder's lock, and one call runs its bundles one after another, so the
 #                suite took the sum of their times. Every bundle's call gets the suite's one selection (UNIT_SKIPS ANDed
 #                with the caller's --filter, as `narrow` builds it) and the extra arguments in the helper's spelling
@@ -558,62 +561,89 @@ testing_helper_setup() {
     )
 }
 
-# unit_bundles_run LABEL: the unit suite as one test process per bundle (see `unit` in the header), at most
-# UNIT_BUNDLE_WIDTH at once: a FIFO holds one token per free place, a bundle starts once it took one and gives it back
-# when it ended, so the runner waits on the bundles themselves and never on a clock. Each bundle's call is
-# `run_call LABEL-<Bundle>` of the helper with the suite's selection (NARROWED, set by `swift_test`) and the extra
-# arguments in the helper's spelling (HELPER_ARGUMENTS, set by `unit_bundles_apply`), listed in a manifest of its own that joins STREAMS in launch order once all ended. Then merges the bundles' logs, in launch order, into <run>/swift-test-LABEL.log, prints it and names each
-# failed bundle; fails when a bundle failed or none was found.
+# unit_bundles_run LABEL: the unit suite as one test process per bundle (see `unit` in the header), each in one of the
+# numbered places 0 to UNIT_BUNDLE_WIDTH-1 (no more places than bundles, so filling the FIFO takes a few bytes), so at
+# most UNIT_BUNDLE_WIDTH run at once. A FIFO holds the number of every free place. The runner reads one and prints
+# `test.sh: LABEL: <Bundle> takes place N` before it starts the bundle; when the bundle's call ended, the bundle prints
+# `test.sh: LABEL: <Bundle> gives back place N` and only then writes N back. So the runner waits on the bundles
+# themselves and never on a clock, the take and give-back lines come out in causal order (a place is given back before
+# it is taken again), and a person reading a stuck run sees which bundles hold the places. While bundles run the runner
+# holds only the FIFO's read end and each running bundle a write end of its own, so when every running bundle ended
+# without giving its place back the read finds the FIFO's end instead of waiting for good: the run then fails and names
+# the bundles it never started. Each bundle's call is `run_call LABEL-<Bundle>` of the helper with the suite's
+# selection (NARROWED, set by `swift_test`) and the extra arguments in the helper's spelling (HELPER_ARGUMENTS, set by
+# `unit_bundles_apply`), listed in a manifest of its own that joins STREAMS in launch order once all ended. Then merges
+# the started bundles' logs, in launch order, into <run>/swift-test-LABEL.log, prints it and names each failed bundle;
+# fails when a bundle failed or never started, or none was found.
 unit_bundles_run() {
-    local label="$1" bundles=() bundle executable pids=() index status=0 failed=() slots="$RUN_TMP/unit-slots" place
+    local label="$1" bundles=() bundle executable pids=() started=() unstarted=() index status=0 failed=()
+    local places="$RUN_TMP/unit-places" place fill count
     unit_bundles || return 1
     bundles=(${UNIT_BUNDLES[@]+"${UNIT_BUNDLES[@]}"})
     [[ ${#bundles[@]} -gt 0 ]] || { echo "test.sh: $label: no unit test bundle in $BIN_PATH" >&2; return 1; }
     testing_helper_setup || return 1
-    rm -f "$slots"
-    mkfifo "$slots" || { echo "test.sh: cannot make $slots" >&2; return 1; }
-    exec 7<>"$slots"
-    rm -f "$slots"
-    for ((place = 0; place < UNIT_BUNDLE_WIDTH; place++)); do echo >&7; done
+    rm -f "$places"
+    mkfifo "$places" || { echo "test.sh: cannot make $places" >&2; return 1; }
+    # The read and write opening (6) lets the read end (7) open at once; the runner keeps no write end after the fill.
+    exec 6<>"$places" 7<"$places" || { rm -f "$places"; echo "test.sh: cannot open $places" >&2; return 1; }
+    count=$((UNIT_BUNDLE_WIDTH < ${#bundles[@]} ? UNIT_BUNDLE_WIDTH : ${#bundles[@]}))
+    for ((fill = 0; fill < count; fill++)); do echo "$fill" >&6; done
+    exec 6>&-
     echo "test.sh: $label: ${#bundles[@]} bundles, at most $UNIT_BUNDLE_WIDTH at a time" >&2
-    for bundle in "${bundles[@]}"; do
-        read -r -u 7 place
+    for index in "${!bundles[@]}"; do
+        bundle="${bundles[$index]}"
+        place=""
+        if ! read -r -u 7 place; then
+            unstarted=("${bundles[@]:index}")
+            echo "test.sh: $label: every running bundle ended without giving its place back; not started: ${unstarted[*]}" >&2
+            status=1
+            break
+        fi
+        echo "test.sh: $label: $bundle takes place $place" >&2
         executable="$BIN_PATH/$bundle.xctest/Contents/MacOS/$bundle"
+        # The bundle's own write end, opened by name while the runner holds the read end, so it opens at once.
+        exec 6>"$places"
         (
             STREAMS="$FABRIC_RUN_DIR/streams-$label-$bundle.tsv"
             run_call "$label-$bundle" "$WATCHDOG_SECONDS" bundle /usr/bin/env "${HELPER_ENVIRONMENT[@]}" "$TESTING_HELPER" \
                 --test-bundle-path "$executable" ${NARROWED[@]+"${NARROWED[@]}"} \
                 ${HELPER_ARGUMENTS[@]+"${HELPER_ARGUMENTS[@]}"} --event-stream-output-path "$FABRIC_RUN_DIR/events-$label-$bundle.jsonl" \
-                --xunit-output "$FABRIC_RUN_DIR/xunit-$label-$bundle.xml" "$executable" --testing-library swift-testing 7>&-
+                --xunit-output "$FABRIC_RUN_DIR/xunit-$label-$bundle.xml" "$executable" --testing-library swift-testing 6>&-
             ended=$?
             echo "test.sh: $label: $bundle exited $ended" >&2
-            echo >&7
+            echo "test.sh: $label: $bundle gives back place $place" >&2
+            echo "$place" >&6
             exit "$ended"
-        ) &
+        ) 7<&- &
         pids+=($!)
+        started+=("$bundle")
+        exec 6>&-
     done
+    rm -f "$places"
     for index in "${!pids[@]}"; do
-        wait "${pids[$index]}" || { status=1; failed+=("${bundles[$index]}"); }
+        wait "${pids[$index]}" || { status=1; failed+=("${started[$index]}"); }
     done
-    exec 7>&-
+    # The read end closes only now: a bundle that gave its place back after the last start must not write to a FIFO
+    # without a reader.
+    exec 7<&-
     # Each bundle listed its call in a manifest of its own, so no two bundles append to STREAMS at once.
-    for bundle in "${bundles[@]}"; do
+    for bundle in ${started[@]+"${started[@]}"}; do
         cat "$FABRIC_RUN_DIR/streams-$label-$bundle.tsv" >> "$STREAMS" 2>/dev/null \
             || { echo "test.sh: $label: $bundle listed no call" >&2; status=1; }
         rm -f "$FABRIC_RUN_DIR/streams-$label-$bundle.tsv"
     done
-    for bundle in "${bundles[@]}"; do
+    for bundle in ${started[@]+"${started[@]}"}; do
         echo "== $label-$bundle"
         cat "$FABRIC_RUN_DIR/swift-test-$label-$bundle.log" 2>/dev/null
     done > "$FABRIC_RUN_DIR/swift-test-$label.log"
     cat "$FABRIC_RUN_DIR/swift-test-$label.log"
     # A filter that matches nothing is announced, as for one `swift test` call: no bundle's stream started a test.
-    local started=no
-    for bundle in "${bundles[@]}"; do
-        grep -qs '"kind":"testStarted"' "$FABRIC_RUN_DIR/events-$label-$bundle.jsonl" && started=yes
+    local tested=no
+    for bundle in ${started[@]+"${started[@]}"}; do
+        grep -qs '"kind":"testStarted"' "$FABRIC_RUN_DIR/events-$label-$bundle.jsonl" && tested=yes
     done
-    [[ "$started" == yes ]] || echo "test.sh: NOTICE suite $label matched no tests" >&2
-    [[ $status -eq 0 ]] || echo "test.sh: $label: failed bundles: ${failed[*]}" >&2
+    [[ "$tested" == yes ]] || echo "test.sh: NOTICE suite $label matched no tests" >&2
+    [[ ${#failed[@]} -eq 0 ]] || echo "test.sh: $label: failed bundles: ${failed[*]}" >&2
     return $status
 }
 

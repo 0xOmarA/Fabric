@@ -172,10 +172,14 @@ struct RunnerUnitBundleTests {
         #expect(cost.standardError.contains("FLAKY RecorderBetaTests.SharedNameTests/same() (unit: passed 1 and failed 1 times)"))
     }
 
-    /// Two bundles run at once when the width allows it: the stand-in helpers of the first two bundles meet on a FIFO
-    /// (each one's opening waits for the other), so the run ends only because both ran together; the third bundle
-    /// starts once one of them gave its place back.
-    @Test func unitBundlesRunAtOnceUpToTheWidth() async throws {
+    /// The runner's take and give-back lines, replayed in the order it wrote them, show every bundle in a numbered place
+    /// within the width: at width 2 the first two bundles' stand-in helpers meet on a FIFO (each one's opening waits
+    /// for the other), so the run ends only because both ran together. Checked: every place taken is a number in
+    /// 0..<2; no line takes a place another bundle holds and no line gives back a place its bundle does not hold; each
+    /// bundle takes one place and gives back that same place once; Alpha and Beta hold different places; and Gamma
+    /// takes a place only after a bundle gave that place back. A bundle started without reading a place names an
+    /// empty place, and a third place in the FIFO lets Gamma take place 2 before any give-back.
+    @Test func unitBundlesTakeAndGiveBackNumberedPlacesWithinTheWidth() async throws {
         // Arrange
         let repository = try await RunnerStandIns.make()
         defer { try? FileManager.default.removeItem(at: repository.scratch) }
@@ -191,11 +195,47 @@ struct RunnerUnitBundleTests {
         // Act
         let result = try await Tooling.run(repository.runner, arguments: ["unit"], environment: environment)
         let launched = try repository.lines(of: repository.helperLog).compactMap { $0.components(separatedBy: "\t").first }
+        let replay = PlaceReplay(standardError: result.standardError, label: "unit", width: 2)
 
         // Assert
         #expect(result.status == 0, "\(result.standardError)")
         #expect(launched.sorted() == bundles)
         #expect(result.standardError.contains("test.sh: unit: 3 bundles, at most 2 at a time"))
+        #expect(replay.placesOutsideTheWidth.isEmpty, "\(result.standardError)")
+        #expect(replay.takesOfAHeldPlace.isEmpty, "\(result.standardError)")
+        #expect(replay.giveBacksOfAPlaceNotHeld.isEmpty, "\(result.standardError)")
+        for bundle in bundles {
+            #expect(replay.places(takenBy: bundle).count == 1, "\(bundle): \(result.standardError)")
+            #expect(replay.places(givenBackBy: bundle) == replay.places(takenBy: bundle), "\(bundle): \(result.standardError)")
+        }
+        #expect(replay.places(takenBy: "RecorderAlphaTests") != replay.places(takenBy: "RecorderBetaTests"))
+        #expect(replay.takesAPlaceGivenBackBefore("RecorderGammaTests"), "\(result.standardError)")
+    }
+
+    /// A run whose running bundles all ended without giving their places back (each bundle's shell killed before it
+    /// could) fails at once instead of waiting for good on a place that never comes back: it names the bundles it never
+    /// started and never launches them.
+    @Test func aRunWhoseRunningBundlesAllEndWithoutGivingTheirPlacesBackFailsAndNamesTheUnstarted() async throws {
+        // Arrange
+        let repository = try await RunnerStandIns.make()
+        defer { try? FileManager.default.removeItem(at: repository.scratch) }
+        let bin = try UnitBundles.make(in: repository, named: ["RecorderAlphaTests", "RecorderBetaTests", "RecorderGammaTests"])
+        let runner = repository.runner.path(percentEncoded: false)
+        let environment = UnitBundles.environment(of: repository, bin: bin, width: 2).merging([
+            "FAKE_HELPER_ENDS_BUNDLE_RecorderAlphaTests": runner, "FAKE_HELPER_ENDS_BUNDLE_RecorderBetaTests": runner,
+        ]) { _, new in new }
+
+        // Act
+        let result = try await Tooling.run(repository.runner, arguments: ["unit"], environment: environment)
+        let launched = try repository.lines(of: repository.helperLog).compactMap { $0.components(separatedBy: "\t").first }
+
+        // Assert
+        #expect(result.status == 1)
+        #expect(launched.sorted() == ["RecorderAlphaTests", "RecorderBetaTests"])
+        #expect(result.standardError.contains(
+            "test.sh: unit: every running bundle ended without giving its place back; not started: RecorderGammaTests\n"),
+            "\(result.standardError)")
+        #expect(!result.standardError.contains("RecorderGammaTests takes place"))
     }
 
     /// The report's unit total is the time the bundles took together, not the sum of their own times: two bundles that
@@ -395,6 +435,88 @@ struct SuiteTotals: Decodable {
     let streams: [Call]
     /// The totals the report states against scripts/test-budgets.txt.
     let totals: [Total]
+}
+
+/// One line in which the runner says a unit bundle took a numbered place or gave it back.
+struct PlaceEvent: Equatable, Sendable {
+    /// Whether the line takes a place or gives one back.
+    enum Kind: Equatable, Sendable {
+        /// `<Bundle> takes place N`, written before the bundle starts.
+        case take
+        /// `<Bundle> gives back place N`, written after the bundle's call ended and before the place goes back.
+        case giveBack
+    }
+
+    /// What the line says the bundle did.
+    let kind: Kind
+    /// The bundle's name.
+    let bundle: String
+    /// The place as the line prints it: a number in a correct run, empty when a bundle started without reading one.
+    let place: String
+}
+
+/// The take and give-back lines of one unit run, replayed in the order the runner wrote them: each take line is written
+/// after its place was read from the runner's FIFO and each give-back line before the place is written back, so on a
+/// correct runner the order of the lines is the order in which places changed hands.
+struct PlaceReplay {
+    /// Every take and give-back line, in the order the run wrote them.
+    let events: [PlaceEvent]
+    /// The take lines whose place is no number in 0..<width.
+    let placesOutsideTheWidth: [PlaceEvent]
+    /// The take lines that name a place another bundle held at that point of the replay.
+    let takesOfAHeldPlace: [PlaceEvent]
+    /// The give-back lines whose bundle did not hold that place at that point of the replay.
+    let giveBacksOfAPlaceNotHeld: [PlaceEvent]
+
+    /// Reads the lines `test.sh: <label>: <Bundle> takes place N` and `... gives back place N` of `standardError` and
+    /// replays them against the places 0..<width.
+    init(standardError: String, label: String, width: Int) {
+        let prefix = "test.sh: \(label): "
+        var events: [PlaceEvent] = []
+        for line in standardError.components(separatedBy: "\n") where line.hasPrefix(prefix) {
+            let rest = line.dropFirst(prefix.count)
+            if let match = rest.wholeMatch(of: #/(\S+) takes place (.*)/#) {
+                events.append(PlaceEvent(kind: .take, bundle: String(match.output.1), place: String(match.output.2)))
+            } else if let match = rest.wholeMatch(of: #/(\S+) gives back place (.*)/#) {
+                events.append(PlaceEvent(kind: .giveBack, bundle: String(match.output.1), place: String(match.output.2)))
+            }
+        }
+        var held: [String: String] = [:]
+        var outside: [PlaceEvent] = []
+        var takenWhileHeld: [PlaceEvent] = []
+        var givenBackUnheld: [PlaceEvent] = []
+        for event in events {
+            switch event.kind {
+            case .take:
+                if !(Int(event.place).map { (0..<width).contains($0) } ?? false) { outside.append(event) }
+                if held[event.place] != nil { takenWhileHeld.append(event) }
+                held[event.place] = event.bundle
+            case .giveBack:
+                if held[event.place] != event.bundle { givenBackUnheld.append(event) }
+                held[event.place] = nil
+            }
+        }
+        self.events = events
+        placesOutsideTheWidth = outside
+        takesOfAHeldPlace = takenWhileHeld
+        giveBacksOfAPlaceNotHeld = givenBackUnheld
+    }
+
+    /// The places `bundle` took, in order.
+    func places(takenBy bundle: String) -> [String] {
+        events.filter { $0.kind == .take && $0.bundle == bundle }.map(\.place)
+    }
+
+    /// The places `bundle` gave back, in order.
+    func places(givenBackBy bundle: String) -> [String] {
+        events.filter { $0.kind == .giveBack && $0.bundle == bundle }.map(\.place)
+    }
+
+    /// Whether `bundle`'s first take names a place that another bundle gave back earlier in the run.
+    func takesAPlaceGivenBackBefore(_ bundle: String) -> Bool {
+        guard let take = events.firstIndex(where: { $0.kind == .take && $0.bundle == bundle }) else { return false }
+        return events[..<take].contains { $0.kind == .giveBack && $0.bundle != bundle && $0.place == events[take].place }
+    }
 }
 
 /// A stand-in build folder of test bundles for the runner's unit suite, and the package whose test targets they are.

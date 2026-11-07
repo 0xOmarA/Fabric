@@ -57,6 +57,10 @@ import Foundation
 /// `FAKE_HELPER_STATUS_<bundle>` (default 0). For a meeting of two bundles, the one whose `FAKE_HELPER_SIGNALS_<bundle>`
 /// names a FIFO writes a line into it and the one whose `FAKE_HELPER_AWAITS_<bundle>` names it reads that line, both
 /// before writing their streams: a FIFO's opening waits for the other end, so both return only when both run at once.
+/// A bundle whose `FAKE_HELPER_ENDS_BUNDLE_<bundle>` names the runner's path ends its bundle as a kill would, before it
+/// can give its place back: right after recording its call, the stand-in sends `SIGKILL` to every process between
+/// itself and the runner (the topmost of its ancestors whose command line holds that path), its watchdog and the
+/// bundle's shells, and exits; it exits 125 when it finds no such runner.
 ///
 /// With `FAKE_SWIFT_HANGS` set, `swift test` is a test process that never exits (run-17 package E-WATCHDOG): it records
 /// its pid in `hangLog`, copies the per-bundle streams of the folder `FAKE_SWIFT_HANG_STREAMS` into a
@@ -332,7 +336,20 @@ struct RunnerStandIns {
             done
             perl -e 'open(my $log, ">>", shift) or exit 1; syswrite($log, join("\\t", @ARGV) . "\\n")' "$HELPER_LOG" "$bundle" "$*"
             signals="FAKE_HELPER_SIGNALS_$bundle"; awaits="FAKE_HELPER_AWAITS_$bundle"
-            events="FAKE_HELPER_EVENTS_$bundle"; status="FAKE_HELPER_STATUS_$bundle"
+            events="FAKE_HELPER_EVENTS_$bundle"; status="FAKE_HELPER_STATUS_$bundle"; ends="FAKE_HELPER_ENDS_BUNDLE_$bundle"
+            if [[ -n "${!ends-}" ]]; then
+                chain=(); pid="$PPID"
+                while [[ "$pid" -gt 1 ]]; do
+                    chain+=("$pid"); pid="$(ps -o ppid= -p "$pid" | tr -d ' ')"
+                done
+                runner=-1
+                for index in "${!chain[@]}"; do
+                    [[ "$(ps -ww -o command= -p "${chain[$index]}")" == *"${!ends}"* ]] && runner="$index"
+                done
+                [[ "$runner" -gt 0 ]] || exit 125
+                kill -KILL "${chain[@]:0:runner}"
+                exit 0
+            fi
             [[ -n "${!signals-}" ]] && echo started > "${!signals}"
             [[ -n "${!awaits-}" ]] && read -r _ < "${!awaits}"
             if [[ -n "$stream" && -n "${!events-}" ]]; then
