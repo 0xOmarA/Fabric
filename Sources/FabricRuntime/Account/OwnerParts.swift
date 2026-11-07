@@ -77,7 +77,10 @@ struct OwnerParts: Sendable {
         }
     }
 
-    /// Builds every owner component over `writer` (PN 1.3.2 `acquiring → owning`).
+    /// Builds every owner component over `writer` (PN 1.3.2 `acquiring → owning`). The agent's crash-loop start is
+    /// recorded only once every step that can fail has passed and before the first request (PN 1.10.2): a start that
+    /// fails here did not die, the coordinator tries it again on the backoff, and counting it would raise
+    /// `catchUpKeepsFailing` after three such retries (CR-W13-163).
     static func build(
         context: AccountContext, environment: RuntimeEnvironment, composition: AccountComposition, writer: FencedWriter, feed: ChangeFeed,
         identity: BoundIdentity, conditions: ProcessConditions, crashLoop: CrashLoopTracking
@@ -111,7 +114,6 @@ struct OwnerParts: Sendable {
             throw .composition(error)
         }
         try await firstTransaction(context: context, environment: environment, writer: writer, assembly: assembly, retired: retired)
-        try await crashLoop.ownershipStarted(context.key, readers: readers)
         let reconciler = PresentationReconciler(
             parts: ReconcilerParts(
                 account: context.key, presenter: environment.presenter, authorization: environment.authorization, ledger: composition.ledger,
@@ -125,6 +127,7 @@ struct OwnerParts: Sendable {
         } catch {
             throw .store(error)
         }
+        try await crashLoop.ownershipStarted(context.key, readers: readers)
         let refresher: RefresherStanding
         do {
             refresher = .running(
