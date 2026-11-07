@@ -341,7 +341,8 @@ These decisions are binding. Where DESIGN.md or the research notes say otherwise
       most 3 at once (start spacing kept); the W13.1 priority floors are gone; filtered test runs are admitted up to load 28
       and unit runs up to 24; full integration, interop and ui runs (class `suite`) and system runs (class `system`) up to
       load 20, at most 2 of each class at once. No gating work uses the quiet class. Reason: the overhaul's many builders need short filtered runs to start
-      at once, and full legacy suites must not crowd them out.
+      at once, and full legacy suites must not crowd them out. On 2026-11-07 E-QUEUE (BB CR-W13-160) reduced the queue to a
+      throughput limit: the load limits, the quiet class and the `suite` and `system` classes are gone (docs/TESTING.md section 6).
     - **Every change is checked by tier** (`docs/TESTING.md` section 6 and PLAN section 0, "Checks and merging"): T0 for
       docs, T1 while building, T2 once per round by the verifier, T3 at landing, with the overhaul's transition rule until
       it exits. The overhaul exits after 10 green `all` runs on one tree (PLAN section 0, "Overhaul exit").
