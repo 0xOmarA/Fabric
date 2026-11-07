@@ -16,7 +16,7 @@ import Testing
 /// The scene's account is `@me:fabric.test` on the base URL `https://offline.invalid`, the shape of a delegated server;
 /// the wire records each URL and credential exactly as the coordinator built them.
 @MainActor
-@Suite(.serialized, .scratchDirectory, .timeLimit(.minutes(1)))
+@Suite(.serialized, .scratchDirectory)
 struct SupportContactsCompositionTests {
     /// The support read goes to `https://fabric.test/.well-known/matrix/support` with no `Authorization`, and the
     /// contacts it answers come back.

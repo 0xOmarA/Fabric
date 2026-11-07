@@ -13,7 +13,7 @@ import Testing
 /// sender's stored messages and shows them again when the list lifts the ignore, which also queues a refresh of the
 /// room's state. Weaker oracle: the `/sync` answers are scripted as a spec-following server sends them.
 @MainActor
-@Suite(.serialized, .scratchDirectory, .timeLimit(.minutes(2)))
+@Suite(.serialized, .scratchDirectory)
 struct IgnoredUsersCompositionTests {
     /// The room, which Alice and the account's user are joined to.
     static let room = try! RoomId("!room0:fabric.test")

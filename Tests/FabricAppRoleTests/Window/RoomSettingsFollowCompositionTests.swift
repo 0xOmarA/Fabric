@@ -430,18 +430,15 @@ struct RoomSettingsFollowCompositionTests {
 
     /// Returns once the lease's own import passes ran (`AccountRuntime.importPassEnds` counts both): `probe`, recorded
     /// before the launch, was imported by the first, and the second, which found the inbox without its row, pruned its
-    /// tombstone. With nothing else recorded since, the importer then waits for its next wakeup. The store is read once
-    /// both passes ended, so an import that left no row of the probe, or a second pass that left its tombstone, fails the
-    /// test at once. The probe's row is the one `RoomAdminKind` keeps once it succeeded (`keepForDisplay`), so whatever
+    /// tombstone. With nothing else recorded since, the importer then waits for its next wakeup. The wait for the two
+    /// passes is the scene's, so a runtime whose `importPassEnds` stops counting the lease's passes fails the test once
+    /// the scene rests. The store is read once both passes ended, so an import that left no row of the probe, or a second
+    /// pass that left its tombstone, fails the test at once. The probe's row is the one `RoomAdminKind` keeps once it succeeded (`keepForDisplay`), so whatever
     /// the probe's request did meanwhile, its row is there.
     static func untilTheLeasesImportPassesRan(probe: Command, in open: OpenWindow) async throws {
         let runtime = try #require(await open.session.surface.owner.runtime())
         let passes = runtime.importPassEnds
-        var ended = passes.generation
-        while ended < 2, !Task.isCancelled {
-            await passes.wait(since: ended)
-            ended = passes.generation
-        }
+        await open.scene.settle { passes.generation >= 2 }
         let intent = IntentID(probe.id)
         let (stored, tombstones) = try await open.scene.read(open.account.key) { snapshot throws(StoreFailure) -> (Bool, Int64) in
             let header = try IntentRecords.header(of: intent, in: snapshot)

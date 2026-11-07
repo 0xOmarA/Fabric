@@ -17,7 +17,7 @@ import Testing
 /// as ciphertext and sent as media messages (read back from the store as the owner's intents and from the staging
 /// folder).
 @MainActor
-@Suite(.serialized, .scratchDirectory, .timeLimit(.minutes(2)))
+@Suite(.serialized, .scratchDirectory)
 struct MediaCompositionTests {
     /// The image rows of the shown room register their interest with the account's media repository, which asks the
     /// homeserver for the thumbnail.

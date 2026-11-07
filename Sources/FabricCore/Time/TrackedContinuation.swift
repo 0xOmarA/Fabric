@@ -19,6 +19,28 @@ package enum TrackedContinuation {
         try await parked(.tracked, body)
     }
 
+    /// `wait(_:)` that also ends, with `cancelled`, when the waiting task is cancelled (CR-W13-152): for a wait on a
+    /// signal that may never come for this caller, such as a component's "everything settled" hook, so cancelling the
+    /// caller always ends the wait. A task cancelled before it waits returns `cancelled` without running `body` or
+    /// parking; once cancelled, a later resumption of the resumer `body` kept does nothing.
+    package static func wait<Value: Sendable>(
+        endingOnCancelWith cancelled: Value, _ body: (TrackedResumer<Value, Never>) -> Void
+    ) async -> Value {
+        let slot = CancellableWaitSlot<Value>()
+        return await withTaskCancellationHandler {
+            await wait { (resumer: TrackedResumer<Value, Never>) in
+                switch slot.arm(resumer) {
+                case .armed:
+                    body(resumer)
+                case .cancelledFirst:
+                    resumer.resume(returning: cancelled)
+                }
+            }
+        } onCancel: {
+            slot.cancel()?.resume(returning: cancelled)
+        }
+    }
+
     /// The shared wait of `TrackedContinuation` and `ExternalWait`.
     static func parked<Value: Sendable, Failure: Error>(
         _ origin: WaitOrigin, _ body: (TrackedResumer<Value, Failure>) -> Void
@@ -52,6 +74,60 @@ package enum ExternalWait {
     ) async throws(Failure) -> Value {
         try await TrackedContinuation.parked(.external(source), body)
     }
+}
+
+/// The resumer of one `TrackedContinuation.wait(endingOnCancelWith:_:)`, shared by the waiting task and its cancellation
+/// handler, which may run on any thread and before the task armed its wait.
+private final class CancellableWaitSlot<Value: Sendable>: Sendable {
+    /// Where the wait stands.
+    private let state = Mutex(CancellableWaitState<Value>.idle)
+
+    /// A wait neither armed nor cancelled.
+    init() {}
+
+    /// Keeps `resumer` for a cancellation to come; `cancelledFirst` when the task was cancelled before it armed.
+    func arm(_ resumer: TrackedResumer<Value, Never>) -> CancellableWaitArming {
+        state.withLock { state -> CancellableWaitArming in
+            switch state {
+            case .idle:
+                state = .armed(resumer)
+                return .armed
+            case .armed:
+                return .armed
+            case .cancelled:
+                return .cancelledFirst
+            }
+        }
+    }
+
+    /// Marks the wait cancelled; the resumer to end it with, when the task had armed it.
+    func cancel() -> TrackedResumer<Value, Never>? {
+        state.withLock { state -> TrackedResumer<Value, Never>? in
+            defer { state = .cancelled }
+            switch state {
+            case .armed(let resumer): return resumer
+            case .idle, .cancelled: return nil
+            }
+        }
+    }
+}
+
+/// Where one cancellable wait stands.
+private enum CancellableWaitState<Value: Sendable> {
+    /// Neither armed nor cancelled.
+    case idle
+    /// Armed with the resumer a cancellation ends it with.
+    case armed(TrackedResumer<Value, Never>)
+    /// Cancelled; arming now ends the wait at once.
+    case cancelled
+}
+
+/// What arming a cancellable wait found.
+private enum CancellableWaitArming {
+    /// The wait is armed; `body` hands its resumer to the waker.
+    case armed
+    /// The task was cancelled first; the wait ends at once.
+    case cancelledFirst
 }
 
 /// Where a parked wait's wake comes from.

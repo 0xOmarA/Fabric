@@ -12,7 +12,6 @@ import FabricTestScratchTesting
 import FabricUI
 import FabricWork
 import Foundation
-import Observation
 import Testing
 
 /// New Room through the production composition (W12.1, W12.2; R023, R052, R058, R060, owner decisions 3 and 15): the
@@ -49,37 +48,36 @@ struct RoomCreationCompositionTests {
         }
     }
 
-    /// Submits `spec` through the window's creator and returns as soon as the creator answers (a refusal before
-    /// queueing) or a new creation intent is in the store (the creation was queued; the creator would wait for a server
-    /// the scene does not have, so it is cancelled). Both are read from events, never from a clock: the creator's answer,
-    /// and every commit the window's feed carries, subscribed to before the submission.
-    static func submit(_ spec: CreateRoomSpec, through open: OpenWindow) async throws -> CreatorAnswer {
+    /// Submits `spec` through the window's creator, run as an operation of the scene (`AppScene.begin(_:_:)`), and
+    /// returns as soon as the creator answers (a refusal before queueing) or a new creation intent is in the store (the
+    /// creation was queued; the creator would wait for a server the scene does not answer, so it is cancelled, and its
+    /// end is awaited through the scene too). Both are read by the scene's wait, now, at every commit of the window's feed
+    /// and at rest (`AppScene.committed(feed:_:)`), never from a clock; `nil` once the scene came to rest with neither,
+    /// where the wait recorded its issue.
+    static func submit(
+        _ spec: CreateRoomSpec, through open: OpenWindow, sourceLocation: SourceLocation = #_sourceLocation
+    ) async throws -> CreatorAnswer? {
         let creator = open.session.surface.forms.creator
-        let subscription = open.session.surface.feed.subscribeToEveryCommit()
-        let before = try await open.scene.intentKinds(of: open.account.key).filter { $0 == CreateRoomKind.id.rawValue }.count
-        let (answers, continuation) = AsyncStream<CreatorAnswer>.makeStream()
-        let creating = Task {
-            _ = continuation.yield(.answered(await creator.create(spec)))
-        }
-        let watching = Task {
-            var wakeups = subscription.wakeups.makeAsyncIterator()
-            while await wakeups.next() != nil {
-                _ = subscription.drain()
-                let kinds = (try? await open.scene.intentKinds(of: open.account.key)) ?? []
-                if kinds.filter({ $0 == CreateRoomKind.id.rawValue }).count > before {
-                    _ = continuation.yield(.queued)
-                    return
-                }
+        let scene = open.scene
+        let before = try await Self.creations(in: open)
+        let creating = scene.begin("test.createRoom") { await creator.create(spec) }
+        let answer = await scene.committed(feed: open.session.surface.feed, sourceLocation: sourceLocation) { () async -> CreatorAnswer? in
+            if let outcome = creating.value {
+                return .answered(outcome)
             }
+            guard let now = try? await Self.creations(in: open), now > before else {
+                return nil
+            }
+            return .queued
         }
-        var iterator = answers.makeAsyncIterator()
-        let answer = await iterator.next()
         creating.cancel()
-        watching.cancel()
-        await creating.value
-        await watching.value
-        continuation.finish()
-        return answer ?? .answered(.failed(.connection(.cancelled)))
+        _ = await scene.result(of: creating, sourceLocation: sourceLocation)
+        return answer
+    }
+
+    /// How many creation intents the account's store holds, live or ended.
+    static func creations(in open: OpenWindow) async throws -> Int {
+        try await open.scene.intentKinds(of: open.account.key).filter { $0 == CreateRoomKind.id.rawValue }.count
     }
 
     /// A private encrypted room and a public space submitted through the window's creator record the request of their
@@ -126,7 +124,7 @@ struct RoomCreationCompositionTests {
         // Act
         let answer = try await Self.submit(spec, through: open)
         guard answer == .queued else {
-            Issue.record("the creation was answered \(answer)")
+            Issue.record("the creation was answered \(String(describing: answer))")
             await open.close()
             return
         }
@@ -170,7 +168,7 @@ struct RoomCreationCompositionTests {
         // Assert
         #expect(restricted == .answered(.refused(.versionNotOffered)))
         guard case .answered(.refused(.placement(.belowChildLevel(.belowLevel(let required))))) = club else {
-            Issue.record("the room in the club was \(club)")
+            Issue.record("the room in the club was \(String(describing: club))")
             return
         }
         #expect(required.level == 50)
@@ -201,8 +199,9 @@ struct RoomCreationCompositionTests {
 
     /// Server facts the owning runtime records while the window is open move the session's offer with them: a server
     /// that creates rooms in version 6 only starts listing version 12, so the session and the next File › New Room
-    /// form offer co-creators and a space-members rule without the window being opened again. The wait is woken by the
-    /// session's capabilities, which the same read of the stored facts updates just before the offer.
+    /// form offer co-creators and a space-members rule without the window being opened again. The scene's wait reads the
+    /// session's capabilities, which the same read of the stored facts updates in the main-actor turn that updates the
+    /// offer, and fails once the scene comes to rest without them.
     @Test func creationOfferFollowsServerFactsRecordedWhileTheWindowIsOpen() async throws {
         // Arrange
         let open = try await Self.launch(capabilities: Self.old)
@@ -212,11 +211,10 @@ struct RoomCreationCompositionTests {
         let before = open.session.creationOffer
 
         // Act
-        let changes = Self.changes(of: open.session.capabilities)
         _ = try await owner.writer.write(.commandImport(TraceID.random()), context: AppScene.context) { txn throws(StoreFailure) in
             try ServerFactsRecord.record(newer, in: &txn)
         }
-        await Self.until(changes, of: open.session.capabilities) { $0.versions == newer.versions }
+        await open.scene.settle { open.session.capabilities.current.versions == newer.versions }
         let after = open.session.creationOffer
         open.window.perform(.newRoom)
         let form = open.window.form?.kind
@@ -238,37 +236,6 @@ struct RoomCreationCompositionTests {
             versions: .known(SupportedVersions(versions: versions)),
             capabilities: .known(try ServerCapabilities(json: try JSONDocument.parse(Array(capabilities.utf8)).root)),
             mediaConfig: .unknown(.notYetLoaded), authMetadata: .unknown(.notYetLoaded), refreshedAt: try CommitSeq(2))
-    }
-
-    /// A stream that yields each time `capabilities` change, observed from the moment of the call, so a change made right
-    /// after it is never missed.
-    static func changes(of capabilities: LiveCapabilities) -> AsyncStream<Void> {
-        let (stream, continuation) = AsyncStream<Void>.makeStream()
-        observe(capabilities, into: continuation)
-        return stream
-    }
-
-    /// Yields to `continuation` at the next change of `capabilities` and observes them again.
-    static func observe(_ capabilities: LiveCapabilities, into continuation: AsyncStream<Void>.Continuation) {
-        withObservationTracking {
-            _ = capabilities.current
-        } onChange: {
-            Task { @MainActor in
-                _ = continuation.yield()
-                observe(capabilities, into: continuation)
-            }
-        }
-    }
-
-    /// Returns once `capabilities` satisfy `done`, woken only by `changes`; the session updates its creation offer in
-    /// the same main-actor turn as its capabilities, so the offer is current when this returns.
-    static func until(_ changes: AsyncStream<Void>, of capabilities: LiveCapabilities, _ done: (AccountCapabilities) -> Bool) async {
-        var wakeups = changes.makeAsyncIterator()
-        while !done(capabilities.current) {
-            guard await wakeups.next() != nil else {
-                return
-            }
-        }
     }
 }
 

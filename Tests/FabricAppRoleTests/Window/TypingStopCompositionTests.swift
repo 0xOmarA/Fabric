@@ -27,7 +27,7 @@ struct TypingStopCompositionTests {
         let clock = ManualTimeSource()
         let open = try await OpenWindow.launch(rooms: 1, time: clock, syncJitter: .none)
         let room = open.rooms[0]
-        open.session.open(room, origin: .keyboard)
+        await open.openRoom(room)
         let composer = try #require(open.window.pane.composer)
         composer.textView.insertText("h", replacementRange: NSRange(location: NSNotFound, length: 0))
         let typing = try await open.scene.waitForTypingState(.typing, of: room, account: open.account.key, feed: open.session.surface.feed)
@@ -55,14 +55,17 @@ struct TypingStopCompositionTests {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 2)
         let first = open.rooms[0]
-        open.session.open(first, origin: .keyboard)
+        await open.openRoom(first)
         let composer = try #require(open.window.pane.composer)
         composer.textView.insertText("half a thought", replacementRange: NSRange(location: NSNotFound, length: 0))
         let typing = try await open.scene.waitForTypingState(.typing, of: first, account: open.account.key, feed: open.session.surface.feed)
 
         // Act
-        open.session.open(open.rooms[1], origin: .keyboard)
-        await open.session.composing.recorded()
+        let session = open.session
+        await open.scene.settled {
+            session.open(open.rooms[1], origin: .keyboard)
+            await session.composing.recorded()
+        }
         let stopped = try await open.scene.recordedTypingState(of: first, account: open.account.key)
         await open.close()
 
@@ -77,7 +80,7 @@ struct TypingStopCompositionTests {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         let room = open.rooms[0]
-        open.session.open(room, origin: .keyboard)
+        await open.openRoom(room)
         let composer = try #require(open.window.pane.composer)
         composer.textView.insertText("on my way", replacementRange: NSRange(location: NSNotFound, length: 0))
         let typing = try await open.scene.waitForTypingState(.typing, of: room, account: open.account.key, feed: open.session.surface.feed)
@@ -85,7 +88,7 @@ struct TypingStopCompositionTests {
 
         // Act
         open.window.window?.close()
-        await session.composing.recorded()
+        await open.scene.settled { await session.composing.recorded() }
         let stopped = try await open.scene.recordedTypingState(of: room, account: open.account.key)
         await open.close()
 
@@ -101,7 +104,7 @@ struct TypingStopCompositionTests {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         let room = open.rooms[0]
-        open.session.open(room, origin: .keyboard)
+        await open.openRoom(room)
         let composer = try #require(open.window.pane.composer)
         composer.textView.insertText("on my way", replacementRange: NSRange(location: NSNotFound, length: 0))
         let typing = try await open.scene.waitForTypingState(.typing, of: room, account: open.account.key, feed: open.session.surface.feed)
