@@ -290,6 +290,23 @@ final class HeldTransport: HTTPTransport {
         await waiter.settle(until: { self.count >= requests }, sourceLocation: sourceLocation)
     }
 
+    /// Reports `percent` of the body of every `method` request held now whose path starts with `prefix` as sent, oldest
+    /// first, before returning (`TransportObserver.transportSent(totalBytes:)`): what URL loading reports while an
+    /// upload's body leaves and the server has not answered yet. The totals reported, one per request.
+    @discardableResult
+    func reportSent(percent: Int, of method: HTTPMethod, pathPrefix prefix: String) -> [Int64] {
+        let requests = state.withLock { $0.held.requests(keyPrefix: "\(method) \(prefix)") }
+        let totals = requests.map { request -> Int64 in
+            let total = Int64(request.body.count) * Int64(percent) / 100
+            request.observer.transportSent(totalBytes: total)
+            return total
+        }
+        if !requests.isEmpty {
+            arrived.notify()
+        }
+        return totals
+    }
+
     /// Fails every request held now as not connected, in arrival order, before returning; the number failed. A test
     /// that takes the network away fails what is in flight here.
     @discardableResult
@@ -615,6 +632,11 @@ private struct HeldRequests {
     /// The methods and paths of the requests held, oldest first.
     var keys: [String] {
         order.compactMap { requests[$0]?.key }
+    }
+
+    /// The requests held whose method and path start with `prefix`, oldest first, left held.
+    func requests(keyPrefix prefix: String) -> [HeldRequest] {
+        order.compactMap { requests[$0] }.filter { $0.key.hasPrefix(prefix) }
     }
 
     /// Removes and returns the request of `ticket`, if it is still held.
