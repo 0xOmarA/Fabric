@@ -25,8 +25,14 @@ struct ServerDateSender: RequestSender {
 
     /// A sender over `base` whose clock measures elapsed time on `time`'s continuous clock, which only the test moves.
     init(base: any RequestSender, time: TestTimeSource) {
+        self.init(base: base, clock: ObservedHomeserverClock(continuous: time.continuous))
+    }
+
+    /// A sender over `base` feeding `clock`, which an owner keeps across the senders it builds (`EngineOwner.parts`
+    /// wraps whichever sender a test passes), so every answer of the owner reaches the one clock its components read.
+    init(base: any RequestSender, clock: ObservedHomeserverClock) {
         self.base = base
-        clock = ObservedHomeserverClock(continuous: time.continuous)
+        self.clock = clock
     }
 
     /// Sends, then records the answer's `Date`.

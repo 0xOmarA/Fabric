@@ -46,7 +46,7 @@ struct SyncEngineEvictionTests {
             let sessions = try await owner.read { snapshot throws(StoreFailure) in try snapshot.query(EvictionTestCount.sessions, NoBindings()).first ?? 0 }
             let keyRequests = try await owner.read { snapshot throws(StoreFailure) in try snapshot.query(EvictionTestCount.keyRequests, NoBindings()).first ?? 0 }
             let job = AccountCompaction.job(
-                account: fixture.alice, decryption: owner.crypto.decryption, clock: LocalHomeserverClock(),
+                account: fixture.alice, decryption: owner.crypto.decryption, clock: owner.homeserverClock,
                 checkpointer: WALCheckpointer(store: fixture.store, profile: .host),
                 policy: CompactionPolicy.standard.lowered(keptNewestEvents: Self.kept, evictableRooms: .every, budget: .fixed(try FabricSync.StoreBytes(1))))
             try await EvictionPages.drain(job, owner: owner)
