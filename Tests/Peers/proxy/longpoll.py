@@ -2,12 +2,15 @@
 
 A listener opened with ``long_poll: virtual`` answers a ``GET /sync`` that carries a ``timeout`` above zero itself:
 
-* It asks the server with the same query but a long upstream ``timeout`` (``UPSTREAM_TIMEOUT_MILLISECONDS``), so the
-  server answers at once when something for the user arrives and otherwise holds the request.
-* An answer with news for the user (``has_news``) to the client's own ``since`` goes to the client as it is. An empty
-  one (the server's own timeout, or a wakeup with nothing for this user) is swallowed and the server is asked again
-  from its ``next_batch``; after ``EMPTY_ANSWER_LIMIT`` empty answers in one long poll the listener stops asking (a
-  server that answers every long poll at once must not make it ask in a loop) and only waits for the timeout.
+* It first asks the server with the client's query and ``timeout=0``: an answer with news for the user
+  (``has_news``), or an error, goes to the client as it is (news the server already had when the request came).
+* After an empty one it asks the server with the same query but a long upstream ``timeout``
+  (``UPSTREAM_TIMEOUT_MILLISECONDS``), so the server answers at once when something for the user arrives and
+  otherwise holds the request.
+* An answer with news to the client's own ``since`` goes to the client as it is. An empty one (the server's own
+  timeout, or a wakeup with nothing for this user) is swallowed and the server is asked again from its
+  ``next_batch``; after ``EMPTY_ANSWER_LIMIT`` empty answers in one long poll the listener stops asking (a server
+  that answers every long poll at once must not make it ask in a loop) and only waits for the timeout.
 * News from such a later token is not passed on: the listener asks the server once more from the client's ``since``
   with ``timeout=0`` and passes that answer on. A swallowed answer may have passed over an event the server had not
   finished writing when it built it (its ``next_batch`` counts the event, its rooms do not show it yet), and the
@@ -40,7 +43,12 @@ chose away would make the user online again. Until something else chooses, the l
 
 So the number of ``/sync`` requests a client makes depends only on its own events and the test's advances: another
 tenant's activity on a shared server can neither end a long poll early nor change the token it returns. While it
-waits for the timeout the request is a sleeper on the listener's clock, so it counts as parked.
+waits for the timeout the request is a sleeper on the listener's clock, and it counts as parked (``Park``) only from
+the moment the server answered an ask of it with no news: an answer the server gives a request it has news for is on
+its way to the listener a while after the request came, so a long poll counted as parked from its start would let a
+settle end with news that already existed still in transit (found in CR-W13-161, changed in CR-W13-165). Its
+deadline is taken when the request comes (after any request delay or freeze), so an advance while the first ask is
+out still counts.
 
 A request without ``since`` (an initial sync) is handled the same way, except that the listener asks again without
 ``since`` too (an answer from a token would not be the initial sync the client asked for) and its last answer keeps the
@@ -69,6 +77,32 @@ QUIET_MEMBERS = {
 }
 # Top-level members whose news is an ``events`` list.
 EVENT_MEMBERS = {"presence", "account_data", "to_device"}
+
+
+class Park:
+    """Whether a virtual long poll is parked: waiting on something only the test ends. That holds from the moment the
+    server answered one of its asks with no news (``no_news``) until an ask answers with news or an error (``ended``):
+    in between, only a write after that answer (the test's stimulus) or the clock reaching the poll's deadline ends it.
+    Before the server's first answer it does not hold, since the server may already be sending news. ``notify`` wakes
+    the listener's waiting commands at each change."""
+
+    def __init__(self, notify):
+        self._told_no_news = False
+        self._notify = notify
+
+    def holds(self):
+        """Whether the server's last answer to the long poll said it had no news, with no answer since."""
+        return self._told_no_news
+
+    def no_news(self):
+        """The server answered an ask with nothing for the client: the long poll is parked from now on."""
+        self._told_no_news = True
+        self._notify()
+
+    def ended(self):
+        """An ask answered with news or an error: the long poll goes on to answer the client and is no longer parked."""
+        self._told_no_news = False
+        self._notify()
 
 
 def timeout_of(method, path, query):

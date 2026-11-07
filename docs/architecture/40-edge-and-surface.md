@@ -4912,7 +4912,9 @@ before the handler returns) and, among them, its **parked** ones: waiting on
 what only the test ends (a sleep on the virtual clock until its deadline comes,
 a hold until it is released, a frozen request until the thaw, a black hole), so
 right after an advance or a release the requests it woke count as open and not
-parked. An open request whose client closed its connection is **abandoned**:
+parked. A virtual long poll's timer is a sleeper from the request's start (its
+deadline is among the clock's) but counts as parked only while the server's last
+answer to the poll said it had no news (`longpoll.Park`, CR-W13-165). An open request whose client closed its connection is **abandoned**:
 the handler is never cancelled (a forwarded request still reaches the server),
 so it stays open, and parked while what parks it lasts, until that ends it.
 `pending()` reports the three with the virtual clock's next deadline and
@@ -4964,8 +4966,11 @@ no other test reaches, an exclusive `TuwunelInstance` or a `CannedUpstream`;
 the default of `FaultProxy.start` and `ProxyHost.open`), `.virtual` (every
 tenant's listener unless it opts out, `TestTenant.proxy(clock:longPoll:)`) or
 `.realLongPoll(reason:)` (a tenant's opt-out, allowlisted by lint L24). A
-virtual long poll (a `GET /sync` with `timeout` above zero, `longpoll.py`) asks
-the server with the client's query and a 90 s timeout; an answer with news (an
+virtual long poll (a `GET /sync` with `timeout` above zero, `longpoll.py`) first asks
+the server with the client's query and `timeout=0`: an answer with news, or an
+error, goes to the client at once (news the server had when the request came).
+After an empty one it asks the server with the client's query and a 90 s
+timeout; an answer with news (an
 `events` list with an item anywhere in a room, presence, account data or
 to-device events, changed or left device lists, or any other member the
 listener does not know) to the client's own `since` goes to the client at
@@ -5005,7 +5010,13 @@ online again (`longpoll.PresenceChoices`). Such an answer is asked again with th
 client's own query and `timeout=0`, at most eight times, and the first answer
 that is not torn is passed on (CR-W13-86). A `rewrite` rule the test removes
 (`removeRule`, `clearRules`) rewrites no answer from then on, also not one of a
-request it matched while it was there and that is still in flight. While it waits for the timeout the request is parked. So a
+request it matched while it was there and that is still in flight. While it waits for the timeout the request is parked
+from the moment the server answered an ask of it with no news (the first,
+`timeout=0` ask or a swallowed one) until an ask answers with news: before that
+answer the server may already be sending news no clock or release of the test
+ends, so a settle that read the poll as parked from its start could end with
+that news in transit (CR-W13-161 found Alice's own device-list changes from her
+sign-in answering her parked poll so; CR-W13-165). So a
 client's `/sync` count depends only on its own events and the test's advances,
 whatever other tenants of the server do (tuwunel 1.9.3 ended no long poll early
 for them in the probe of 1.13.1, but nothing holds it to that). A
@@ -5770,7 +5781,12 @@ the host goes through (`--homeserver`). One `Timeline`
   request on its way to the listener or an answer on its way to the host makes
   the two sides disagree; either ends without a clock moving, so the next round
   reads both again, and an answer tuwunel gives a parked long poll between two
-  advances is consumed before any clock moves. A parked request its host
+  advances is consumed before any clock moves. A listener counts a virtual long
+  poll as parked only once tuwunel answered it with no news (1.13.3,
+  CR-W13-165), so news tuwunel had before a settle is never on its way while the
+  settle reads the poll as parked: a poll parked after a settle is answered only
+  by a write after it, the test's stimulus, whose answer a test waits for at the
+  listener (`finishedLog`) before it settles again. A parked request its host
   cancelled (a yield cancels a byte-less long poll) counts on
   neither side: the host no longer has it on the wire and the listener counts
   it abandoned until its own timer ends it, so the handover settles at once.
@@ -5803,7 +5819,8 @@ lone advances and relayed signals, never gating. The system suite takes no
 
 The settle protocol in one line: a `ProcessRig` is settled when each host's
 `exchangesInFlight` equals the requests its listener holds open and parked on
-the virtual clock and nothing moved across a round. A response tuwunel
+the virtual clock (a virtual long poll only once tuwunel said it has no news)
+and nothing moved across a round. A response tuwunel
 delivers is a stimulus like a test's action: the timeline consumes it before
 any clock moves, so no deadline fires while a real answer is on its way.
 

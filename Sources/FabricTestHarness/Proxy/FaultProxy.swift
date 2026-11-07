@@ -471,10 +471,12 @@ package enum LongPollMode: Sendable, Equatable {
     /// Forwarded as they are and ended by the server, and counted: for an upstream no other test reaches (an exclusive
     /// `TuwunelInstance`, a `CannedUpstream`), where only the test's own events end one.
     case upstream
-    /// Ended on the listener's clock: the server is asked with a long timeout, an answer with news goes to the client
-    /// at once, an empty one is swallowed and the server asked again, and when the clock reaches the request's timeout
-    /// the client gets the server's `timeout=0` answer, an empty one with `next_batch` equal to its `since`. While it
-    /// waits for the timeout the request is parked.
+    /// Ended on the listener's clock: the server is asked first with `timeout=0`, and an answer with news goes to the
+    /// client at once; after an empty one it is asked with a long timeout, an answer with news goes to the client at
+    /// once, an empty one is swallowed and the server asked again, and when the clock reaches the request's timeout
+    /// the client gets the server's `timeout=0` answer, an empty one with `next_batch` equal to its `since`. The
+    /// request counts as parked only while the server's last answer to it said it had no news, so news the server had
+    /// when the request came is never in transit while a settle reads the request as parked (CR-W13-165).
     case virtual
     /// Forwarded to a shared server, which ends them: the listener refuses its `counters()`
     /// (`CounterpartFailure.Kind.syncCountsRefused`). Lint L24 allowlists every use; `reason` says why the test needs

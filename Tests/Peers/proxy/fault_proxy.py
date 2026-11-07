@@ -33,8 +33,10 @@ on the clock (``rules.py``).
 **Open and parked requests.** A listener counts the requests it has received and not yet fully written back (open)
 and, among them, those parked: waiting on something only the test ends (a sleep on the virtual clock, a hold, a black
 hole, a frozen listener). A request waiting for its upstream, reading its body or writing its answer is open but not
-parked. ``await_parked`` answers once every open request is parked, which is when nothing more happens at the proxy
-until the test moves the clock or releases something (the settle condition of ProcessRig, docs/TESTING.md 2). The
+parked; a virtual long poll is parked only once the server answered an ask of it with no news (``longpoll.Park``),
+since until then the server may already be sending news. ``await_parked`` answers once every open request is parked,
+which is when nothing more happens at the proxy until the test moves the clock or releases something (the settle
+condition of ProcessRig, docs/TESTING.md 2). The
 pending state also carries ``received``, the log's next index: a request that arrived and finished between two
 readings leaves ``open`` as it was but moves it, so the timeline that compares two readings sees it. ``abandoned``
 counts the open requests whose client closed its connection: a parked request stays open and parked until what parks
@@ -319,13 +321,15 @@ class Listener:
     #
     # A request is parked from the moment it waits on something only the test ends until the test ended it, not until
     # its task next runs: a sleeper on the virtual clock counts while its deadline has not come, a hold until it is
-    # released, a frozen request until the thaw, a black hole until the listener closes. So right after an advance or
-    # a release, the requests it woke count as open and not parked, and ``await_parked`` waits for them to reach their
-    # next park or to finish instead of answering with the state before they moved.
+    # released, a frozen request until the thaw, a black hole until the listener closes. A virtual long poll counts
+    # only while the server's last answer to it said it had no news (``longpoll.Park``): before that answer the server
+    # may already be sending news, which no clock or release of the test ends. So right after an advance or a release,
+    # the requests it woke count as open and not parked, and ``await_parked`` waits for them to reach their next park
+    # or to finish instead of answering with the state before they moved.
 
     @property
     def parked(self):
-        sleeping = len(self.clock.waiting())
+        sleeping = self.clock.parked()
         return sleeping + sum(1 for holds in self._parks.values() if holds())
 
     @contextlib.contextmanager
@@ -343,9 +347,10 @@ class Listener:
     async def sleep(self, seconds):
         await self.sleep_until(self.clock.now() + seconds)
 
-    async def sleep_until(self, deadline):
-        """Waits on the listener's clock; a sleeper on the virtual clock is parked until its deadline comes."""
-        await self.clock.sleep_until(deadline)
+    async def sleep_until(self, deadline, parks=None):
+        """Waits on the listener's clock; a sleeper on the virtual clock is parked until its deadline comes, or, with
+        ``parks``, while ``parks()`` holds (the virtual long poll's timer: ``longpoll.Park``)."""
+        await self.clock.sleep_until(deadline, parks)
 
     async def _gate(self):
         """Waits, parked, while the listener is frozen."""
@@ -582,18 +587,31 @@ class Listener:
 
     async def _long_poll(self, request, context, body, target, timeout):
         """Answers a ``/sync`` long poll of ``timeout`` milliseconds on the listener's clock (``longpoll.py``): asks the
-        server with a long upstream timeout, passes on an answer with news to the client's own ``since``, swallows an
-        empty one and asks again from its ``next_batch`` (an initial sync asks again as one); news from such a later
-        token, or the clock moving ``timeout`` past the moment the long poll began, makes it ask once more from the
-        client's ``since`` with ``timeout=0`` and pass that answer on, an empty one with ``next_batch`` set to the
-        client's ``since``."""
+        server with ``timeout=0`` and passes on an answer with news or an error; after an empty one, asks it with a
+        long upstream timeout, passes on an answer with news to the client's own ``since``, swallows an empty one and
+        asks again from its ``next_batch`` (an initial sync asks again as one); news from such a later token, or the
+        clock moving ``timeout`` past the moment the long poll began, makes it ask once more from the client's
+        ``since`` with ``timeout=0`` and pass that answer on, an empty one with ``next_batch`` set to the client's
+        ``since``. The request counts as parked only while the server's last answer said it had no news
+        (``longpoll.Park``), so news the server had when the request came is never counted as parked while it is on
+        its way."""
         since = context.query.get("since")
-        # The deadline is taken now, not when the timer's task first runs: an advance in between must count.
-        timer = asyncio.ensure_future(self.sleep_until(self.clock.now() + timeout / 1000))
+        park = longpoll.Park(self.changes.notify)
+        # The deadline is taken now, not when the timer's task first runs: an advance in between must count. The timer
+        # is a sleeper from now on (its deadline is among the clock's), parked only while ``park`` holds.
+        timer = asyncio.ensure_future(self.sleep_until(self.clock.now() + timeout / 1000, parks=park.holds))
         asked = since
         news_after_swallowing = False
         try:
+            query = longpoll.upstream_query(context.query, since, 0, self.presence.current(context))
+            status, headers, payload = await self._forward(request, context, body, target, query=query)
+            document = longpoll.document_of(status, payload)
+            if document is None or longpoll.has_news(document):
+                return await self._untorn(request, context, body, target, status, headers, payload)
+            park.no_news()
             for _ in range(longpoll.EMPTY_ANSWER_LIMIT):
+                if timer.done():
+                    break
                 query = longpoll.upstream_query(
                     context.query, asked, longpoll.UPSTREAM_TIMEOUT_MILLISECONDS, self.presence.current(context))
                 ask = asyncio.ensure_future(self._forward(request, context, body, target, query=query))
@@ -608,6 +626,7 @@ class Listener:
                 status, headers, payload = ask.result()
                 document = longpoll.document_of(status, payload)
                 if document is None or longpoll.has_news(document):
+                    park.ended()
                     if asked == since:
                         return await self._untorn(request, context, body, target, status, headers, payload)
                     # An answer the listener swallowed may have passed over an event the server had not finished

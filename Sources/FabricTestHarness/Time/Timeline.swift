@@ -29,9 +29,12 @@
 /// A request in transit counts at its host and not yet at its listener; an answer in transit has left the listener
 /// and still counts at its host. Either ends on its own without any clock moving, so the next round reads both sides
 /// again (each read answers at once when its condition holds, or waits for it); a response tuwunel delivers between two
-/// advances is such a stimulus, and the host consumes it before the timeline moves a clock. Once a round is settled,
-/// nothing moves until the test or the next advance acts, except tuwunel answering a parked long poll later than its
-/// write: the next `settle`, which every advance step begins with, consumes that answer too, and a long poll's end at
+/// advances is such a stimulus, and the host consumes it before the timeline moves a clock. A listener counts a virtual
+/// long poll as parked only once tuwunel answered it with no news (an ask with `timeout=0` first, CR-W13-165), so news
+/// tuwunel already had is never on its way while a round reads the poll as parked. Once a round is settled, nothing
+/// moves until the test or the next advance acts, except tuwunel answering a parked long poll later than a write the
+/// test made after the settle: a test waits for that poll's answer at the listener (`FaultProxy.finishedLog`) before
+/// it settles again, the next `settle`, which every advance step begins with, consumes it, and a long poll's end at
 /// the listener asks tuwunel once more, so the answer is never lost.
 ///
 /// **Advancing.** `advance(by:)` moves every clock in one global order of deadlines. Each step goes to the earliest
