@@ -34,6 +34,9 @@ struct EngineOwner: Sendable {
     let own: OwnDevice
     /// DC's projections as registered.
     let projections: [any Projection]
+    /// The homeserver's time as the owner's sync answers show it (`ServerDateSender`): `parts` feeds it every answer's
+    /// `Date`, and the components that read the homeserver's time read it, never this Mac's clock.
+    let homeserverClock: ObservedHomeserverClock
 
     /// Builds the owner's parts over `lease`, with EI asking `relevance` which waiting events would notify and
     /// `membership` whether Alice could see an event when it was sent, and decrypting at most `inline` waiting events
@@ -74,7 +77,7 @@ struct EngineOwner: Sendable {
         return EngineOwner(
             fixture: fixture, writer: writer, readers: readers, feed: feed, kinds: kinds,
             crypto: CryptoIngest(device: own, creator: IntentCreator(kinds: kinds), sources: sources, consumers: [], keyBackup: .ignored, inlineBudget: inline),
-            own: own, projections: projections)
+            own: own, projections: projections, homeserverClock: ObservedHomeserverClock(continuous: net.clocks.continuous))
     }
 
     /// Writes the identity binding and Alice's Olm account the first time the store is owned.
@@ -107,12 +110,13 @@ struct EngineOwner: Sendable {
         time: TimeSource? = nil, budget: SegmentBudget = .standard, bootstrapSpill: SpillThreshold = .standard
     ) -> SyncEngineParts {
         SyncEngineParts(
-            store: fixture.store, writer: writer, readers: readers, sender: CoordinatorSends(base: sender ?? fixture.net.coordinator),
+            store: fixture.store, writer: writer, readers: readers,
+            sender: CoordinatorSends(base: ServerDateSender(base: sender ?? fixture.net.coordinator, clock: homeserverClock)),
             bytes: CoordinatorBytes(coordinator: fixture.net.coordinator), crypto: crypto,
             verification: VerificationService(
-                device: own, creator: IntentCreator(kinds: kinds), clock: LocalHomeserverClock(), room: UnavailableRoomTransport(),
+                device: own, creator: IntentCreator(kinds: kinds), clock: homeserverClock, room: UnavailableRoomTransport(),
                 release: BlockedSendRelease(
-                    context: EncryptionContext(device: own, facts: DCRoomFacts(account: fixture.alice), policy: FixedSharingPolicy(.crossSignedOrIdentityless), homeserverClock: LocalHomeserverClock(),
+                    context: EncryptionContext(device: own, facts: DCRoomFacts(account: fixture.alice), policy: FixedSharingPolicy(.crossSignedOrIdentityless), homeserverClock: homeserverClock,
                         time: fixture.net.clocks.timeSource), kinds: kinds)),
             kinds: kinds, user: fixture.alice, role: role,
             time: time ?? fixture.net.clocks.timeSource, observer: observer, ephemeral: ephemeral, jitter: .none, budget: budget,
