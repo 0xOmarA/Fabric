@@ -35,6 +35,8 @@ final class MCPScenario: Sendable {
     private let app: Mutex<ProcessRigHost?>
     /// How many clients the scenario approved, which numbers their identities.
     private let approved = Mutex(0)
+    /// How many of the world's scratch rooms cases took.
+    private let scratchTaken = Mutex(0)
 
     /// A scenario's parts.
     private init(
@@ -51,6 +53,11 @@ final class MCPScenario: Sendable {
     /// Runs `body` on a fresh scenario: agent access turned on as Settings writes it, the agent host serving `catalog`,
     /// alice signed in and the rest of the standard world built at the server, and under `.app` an app host running
     /// that owns alice's account; the rig is settled before `body` runs.
+    ///
+    /// The world is built at the server before the owning host's first sync reads it: under `.app` the app host
+    /// launches after it, and under `.agent` the agent host that signed alice in quits and another starts, so no room of
+    /// the world is still on its way to the owner when `body` runs (a settle cannot see news tuwunel has not answered a
+    /// long poll with yet).
     ///
     /// By default alice signs in through the agent host first, so the agent has read the homeserver's clock (a `Date`)
     /// while it owned the account: an agent process that never owned an account has no estimate of that server's
@@ -74,8 +81,11 @@ final class MCPScenario: Sendable {
                 try await rig.settle()
                 running = try await rig.launch(.app)
             case (.throughAgent, .agent):
+                let signingIn = try await rig.launch(.agent, arguments: catalog.arguments)
+                world = try await StandardWorld.build(on: rig, through: signingIn)
+                try await rig.settle()
+                try await signingIn.quit()
                 agent = try await rig.launch(.agent, arguments: catalog.arguments)
-                world = try await StandardWorld.build(on: rig, through: agent)
                 running = nil
             case (.throughApp, _):
                 let app = try await rig.launch(.app)
@@ -123,6 +133,31 @@ final class MCPScenario: Sendable {
         return client
     }
 
+    /// A scratch room of the world no earlier call took (agent access 17.3's pool): alice created it, so she holds
+    /// every power, and bob has joined it, so a case that writes disturbs no other case.
+    func scratchRoom() throws -> RoomId {
+        let index = scratchTaken.withLock { taken in
+            defer { taken += 1 }
+            return taken
+        }
+        guard index < world.scratchRooms.count else {
+            throw MCPScenarioFailure.scratchRoomsTaken(world.scratchRooms.count)
+        }
+        return world.scratchRooms[index]
+    }
+
+    /// The membership of `user` in `room` as alice reads the room's state at the server, `nil` when the room has no
+    /// member event of the user.
+    func membership(of user: UserId, in room: RoomId) async throws -> String? {
+        let response = try await rig.tenant.request(
+            RawAdminRequest(method: .get, path: "/_matrix/client/v3/rooms/\(room.rawValue)/state"), as: world.alice.user
+        ).requiring(status: 200..<300, path: "state")
+        let member = try response.document().root.elements().first { event in
+            (try? event.decode(String.self, at: "type")) == "m.room.member" && (try? event.decode(String.self, at: "state_key")) == user.rawValue
+        }
+        return try member?.member("content").decode(String.self, at: "membership")
+    }
+
     /// The agent host that serves the clients now.
     var agent: ProcessRigHost {
         serving.withLock { $0.host }
@@ -163,6 +198,22 @@ final class MCPScenario: Sendable {
         try await withApp { app in
             try await Self.answer(step, allow: allow, on: world.alice.key, through: app)
         }
+        try await rig.settle()
+    }
+
+    /// Answers `step` as `answerStep(_:allow:)` does, under `.app`, and returns once the app host consumed the news the
+    /// allowed command made at the server (a member or state event the kind's status waits to see): the app's long poll
+    /// parked before the answer is the one that news answers, since nothing else changes at the server meanwhile, so the
+    /// wait ends on that answer and never on time.
+    func answerStepAndReadItsNews(_ step: String) async throws {
+        guard let running = app.withLock({ $0 }) else {
+            throw MCPScenarioFailure.noRunningApp
+        }
+        try await rig.settle()
+        let poll = try await running.parkedPoll()
+        try await Self.answer(step, allow: true, on: world.alice.key, through: running)
+        try await rig.settle()
+        try await running.waitForAnswer(to: poll)
         try await rig.settle()
     }
 
@@ -272,22 +323,34 @@ enum ServedCatalog: Sendable {
 }
 
 /// The world a scenario starts with (agent access 17.3): alice signed in through a host, and, built at the server as the
-/// counterpart's side, bob (a tenant user) and a plain room both have joined. It records
-/// every identifier it made, so oracles compare.
+/// counterpart's side, bob and carol (tenant users), a plain room bob created and both joined, and a pool of scratch
+/// rooms alice created and bob joined, for cases that write. It records every identifier it made, so oracles compare.
 struct StandardWorld: Sendable {
     /// Alice's account, signed in on the rig's root.
     let alice: SystemAccount
-    /// Bob, who shares the plain room with alice.
+    /// Bob, who shares the plain room and the scratch rooms with alice.
     let bob: TestAccount
-    /// The plain (unencrypted) room alice and bob have joined.
+    /// Carol, who shares no room with alice.
+    let carol: TestAccount
+    /// The plain (unencrypted) room bob created and alice joined, where alice holds no power.
     let plainRoom: RoomId
+    /// Rooms alice created and bob joined, each handed to one case (`MCPScenario.scratchRoom()`).
+    let scratchRooms: [RoomId]
+
+    /// How many scratch rooms a world holds.
+    static let scratchRoomCount = 2
 
     /// Signs alice in through `host` and builds the rest at the server.
     static func build(on rig: ProcessRig, through host: ProcessRigHost) async throws -> StandardWorld {
         let alice = try await rig.signIn("alice", through: host)
         let bob = try await rig.tenant.registerUser(prefix: "bob")
+        let carol = try await rig.tenant.registerUser(prefix: "carol")
         let plainRoom = try await rig.room(createdBy: bob, joining: [alice.user])
-        return StandardWorld(alice: alice, bob: bob, plainRoom: plainRoom)
+        var scratchRooms: [RoomId] = []
+        for _ in 0..<scratchRoomCount {
+            scratchRooms.append(try await rig.room(createdBy: alice.user, joining: [bob]))
+        }
+        return StandardWorld(alice: alice, bob: bob, carol: carol, plainRoom: plainRoom, scratchRooms: scratchRooms)
     }
 }
 
@@ -319,6 +382,8 @@ enum MCPScenarioFailure: Error, Equatable {
     case firstCallNotRefused(String)
     /// The test needs the app host running, and the scenario's owner is the agent.
     case noRunningApp
+    /// Every scratch room of the world was taken; how many it holds.
+    case scratchRoomsTaken(Int)
 }
 
 /// Signals nobody hears: the scenario writes the preference as the app would, before any host listens.

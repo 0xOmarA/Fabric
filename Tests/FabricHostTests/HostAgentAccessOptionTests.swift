@@ -57,7 +57,7 @@ struct HostAgentAccessOptionTests {
     }
 
     /// `fixtures` serves production's entries followed by every fixture's, so a fixture host lists each production tool
-    /// and `fixture_device_preference` after them, and takes a port and the lifted limits as `on` does.
+    /// and every fixture after them in `FixtureCatalog`'s order, and takes a port and the lifted limits as `on` does.
     @Test func agentAccessFixturesServesProductionThenTheFixtures() throws {
         // Arrange
         let arguments = ["--agent-access", "fixtures", "--access-port", "any", "--rate-limits", "lifted"]
@@ -69,7 +69,11 @@ struct HostAgentAccessOptionTests {
 
         // Assert
         #expect(choice == .on(port: .anyFree, rates: .lifted, catalog: .withFixtures))
-        #expect(served == production + ["fixture_numbers", "fixture_fail", "fixture_step", "fixture_misclassed", "fixture_device_preference"])
+        #expect(
+            served == production + [
+                "fixture_numbers", "fixture_fail", "fixture_step", "fixture_misclassed", "fixture_device_preference", "fixture_whoami",
+                "fixture_gated", "fixture_room_gated", "fixture_moderate",
+            ])
     }
 
     /// A listener on `any` binds a real loopback port and answers it, which `accessListening` reports.

@@ -9,8 +9,12 @@ enum ToolCaseIndex {
         CancelOperationToolTests.self,
         FixtureDevicePreferenceToolTests.self,
         FixtureFailToolTests.self,
+        FixtureGatedToolTests.self,
         FixtureMisclassedToolTests.self,
+        FixtureModerateToolTests.self,
         FixtureNumbersToolTests.self,
+        FixtureRoomGatedToolTests.self,
+        FixtureWhoamiToolTests.self,
         GetOperationToolTests.self,
     ]
     /// The types that declare a read model's leak probe.

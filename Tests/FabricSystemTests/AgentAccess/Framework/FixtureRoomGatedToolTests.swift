@@ -1,0 +1,101 @@
+import FabricCore
+import FabricJSON
+import FabricTestHarness
+import FabricTestScratchTesting
+import Testing
+
+/// `fixture_room_gated` (agent access 7.9, 5.6) through the production composition serving the fixture catalog: each
+/// `RoomGate` case is checked at call time against the room's facts as alice's store holds them, a case that holds
+/// answers `alreadyDone` with the gate and submits nothing, one that fails is refused with its fact, and `send_state`
+/// sets the fixture state event once the user allows its step.
+@Suite(.scratchDirectory, .serialized)
+struct FixtureRoomGatedToolTests {
+    /// In the plain room bob created, alice may send messages and invite (the spec's default invite level is 0):
+    /// `send_event` and `power_invite` answer `alreadyDone` with their gate, and `membership` (invited only) is refused as
+    /// `not_in_conversation`, since alice has joined; nothing is stored.
+    @Test func heldGateCasesAnswerAlreadyDoneInThePlainRoom() async throws {
+        try await MCPScenario.with(catalog: .withFixtures) { kit in
+            // Arrange
+            let client = try await kit.client(.readAndSend)
+            let room = JSONValue.string(kit.world.plainRoom.rawValue)
+
+            // Act
+            let send = try await client.callTool("fixture_room_gated", arguments: ["conversation": room, "gate": "send_event"])
+            let invite = try await client.callTool("fixture_room_gated", arguments: ["conversation": room, "gate": "power_invite"])
+            let invitedOnly = ToolCallAnswer(try await client.callTool("fixture_room_gated", arguments: ["conversation": room, "gate": "membership"]))
+            let operations = try await kit.agentOperationTools()
+            try await client.disconnect()
+            await client.stop()
+
+            // Assert
+            #expect(try send.member("structured").decode(Bool.self, at: "already_done"))
+            #expect(try send.member("structured").member("outcome").decode(String.self, at: "gate") == "send_event")
+            #expect(try invite.member("structured").member("outcome").decode(String.self, at: "gate") == "power_invite")
+            #expect(invitedOnly == ToolCallAnswer(isError: true, leadingCode: "not_in_conversation"))
+            #expect(operations.isEmpty)
+        }
+    }
+
+    /// In the plain room alice holds no kick, ban or redact power, so each of those cases is refused as
+    /// `not_permitted_in_conversation` and nothing is stored.
+    @Test func powerCasesAreRefusedWithoutThePower() async throws {
+        try await MCPScenario.with(catalog: .withFixtures) { kit in
+            // Arrange
+            let client = try await kit.client(.readAndSend)
+            let room = JSONValue.string(kit.world.plainRoom.rawValue)
+
+            // Act
+            var refused: [ToolCallAnswer] = []
+            for power in ["power_kick", "power_ban", "power_redact"] {
+                refused.append(ToolCallAnswer(try await client.callTool("fixture_room_gated", arguments: ["conversation": room, "gate": .string(power)])))
+            }
+            let operations = try await kit.agentOperationTools()
+            try await client.disconnect()
+            await client.stop()
+
+            // Assert
+            #expect(refused == Array(repeating: ToolCallAnswer(isError: true, leadingCode: "not_permitted_in_conversation"), count: 3))
+            #expect(operations.isEmpty)
+        }
+    }
+
+    /// In a scratch room alice created, `power_kick` holds; `send_state` waits for its step, and once allowed the
+    /// fixture state event is in the room's state at the server and the operation reads `succeeded` with that event.
+    @Test func sendStateSetsTheFixtureStateOnceAllowed() async throws {
+        try await MCPScenario.with(catalog: .withFixtures) { kit in
+            // Arrange
+            let client = try await kit.client(.readAndSend)
+            let room = try kit.scratchRoom()
+
+            // Act
+            let kick = try await client.callTool("fixture_room_gated", arguments: ["conversation": .string(room.rawValue), "gate": "power_kick"])
+            let call = try await client.callTool(
+                "fixture_room_gated", arguments: ["conversation": .string(room.rawValue), "gate": "send_state", "wait_seconds": 0])
+            try await kit.settle()
+            let steps = try kit.postedSteps()
+            for step in steps {
+                try await kit.answerStepAndReadItsNews(step)
+            }
+            let operation = try call.member("structured").decode(String.self, at: "operation")
+            let report = try await client.callTool("get_operation", arguments: ["operation": .string(operation)]).member("structured")
+            let state = try await kit.rig.state(of: room, as: kit.world.alice.user).filter { $0.type == "app.fabric.fixture" }
+            try await client.disconnect()
+            await client.stop()
+
+            // Assert
+            #expect(try kick.member("structured").decode(Bool.self, at: "already_done"))
+            #expect(steps.count == 1)
+            #expect(try report.decode(String.self, at: "state") == "succeeded")
+            #expect(try [report.member("outcome").decode(String.self, at: "event_id")] == state.map(\.event))
+        }
+    }
+}
+
+/// What the generic tests need to call `fixture_room_gated` (agent access 17.4): `send_state` in a scratch room, the
+/// only case that writes, whose effect is the fixture state event.
+extension FixtureRoomGatedToolTests: ToolCaseProvider {
+    /// The fixture state in a scratch room.
+    static let toolCase = ToolCase(
+        "fixture_room_gated", arguments: ["conversation": .room(.scratch), "gate": .literal("send_state")],
+        effect: .stateEvent("app.fabric.fixture", in: .scratch))
+}

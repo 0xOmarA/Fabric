@@ -3535,7 +3535,10 @@ over `RoomGate`: `membership` (`.membership([.invited])`), `send_event` (`.sendE
 other case answers `alreadyDone` with the fact it was gated on and submits nothing, so the `membership([.invited])`
 case works in a room alice is only invited to and AA-G6's "working when true" holds for each. AA-T16 fails when an
 `AccountGate` or `RoomGate` case is declared by no fixture, so a new gate case comes with its fixture declaration and
-witness. `fixture_device_preference {}` returns `BackgroundDeliveryPreference` through `QueryContext.device` (6.0),
+witness. As built (W12.7f, CR-W12-110 (10)): `AccountGate` has the one case `.action`, so `fixture_gated` declares
+`action` only, and `RoomGate` has no room-version case, so `fixture_room_gated` declares `membership`, `send_event`,
+`send_state` and the four power cases; `send_state` waits for a Fabric-side step, since `app.fabric.fixture` acts in
+`moderation`; and `fixture_whoami` answers the resolved account without `from_server`. `fixture_device_preference {}` returns `BackgroundDeliveryPreference` through `QueryContext.device` (6.0),
 which the app host flips. `fixture_tally {}` reads `FixtureRoomTally`, a test-only `AgentReadable` model in
 `FabricAgentAccessFixtures` that counts the unread messages of each room the grant shows, through `AccountReads.read`;
 its leak probe is declared in `fixture_tally`'s scenario file, not in the kit, which proves that a read model's probe

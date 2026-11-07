@@ -8,6 +8,7 @@ package enum FixtureCatalog {
     /// The fixture tools, event kinds and resources, in listing order.
     package static let entries: [AccessCatalogEntry] = [
         .tool(FixtureNumbers.self), .tool(FixtureFail.self), .tool(FixtureStep.self), .tool(FixtureMisclassed.self),
-        .tool(FixtureDevicePreference.self),
+        .tool(FixtureDevicePreference.self), .tool(FixtureWhoami.self), .tool(FixtureGated.self), .tool(FixtureRoomGated.self),
+        .tool(FixtureModerate.self),
     ]
 }
