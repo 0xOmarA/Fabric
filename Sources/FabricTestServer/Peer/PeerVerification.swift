@@ -320,7 +320,8 @@ extension InProcessPeer {
             keys.append(ModelMember("ed25519:" + masterKey, .string(masterKey)))
         }
         let macs = keys.map { key in
-            ModelMember(key.key, .string(Sas.mac(session.secret, method: .hkdfHmacSha256V2, context: context, keyId: key.key, key: key.value.textValue ?? "")))
+            let mac = Sas.mac(session.secret, method: .hkdfHmacSha256V2, context: context, keyId: key.key, key: key.value.textValue ?? "")
+            return ModelMember(key.key, .string(mac))
         }
         let list = Sas.keyListMac(session.secret, method: .hkdfHmacSha256V2, context: context, keyIds: keys.map(\.key))
         return verificationContent(in: flow.id, [ModelMember("keys", .string(list)), ModelMember("mac", .members(macs))])

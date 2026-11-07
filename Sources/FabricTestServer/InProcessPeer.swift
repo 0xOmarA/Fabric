@@ -27,8 +27,8 @@ extension MemoryHomeserver: PeerConnection {}
 /// memberships, then each room's events, decrypting Megolm events with the sessions it holds; an event whose key has
 /// not arrived waits and is decrypted when the key comes. It keeps its one-time keys at the target `uploadKeys` set.
 /// An event's `m.relates_to` travels in the cleartext of its `m.room.encrypted` content, never in the payload. A send
-/// with `.held` goes out in a new session whose key no device gets until `shareHeldRoomKey(in:)`, so a test makes an
-/// event whose key arrives after it.
+/// with `.held` goes out in a session whose key no device gets until `shareHeldRoomKeys(in:)`, so a test makes an event
+/// whose key arrives after it.
 ///
 /// It publishes cross-signing identities (`publishCrossSigning`, a new one replacing the last: an identity reset) and
 /// runs SAS verification (`m.sas.v1` by to-device, `PeerVerification.swift`) in either role: it requests or answers a
@@ -353,10 +353,11 @@ package actor InProcessPeer {
 
     /// Sends an event of `type` with `content` to `room`: Megolm-encrypted in an encrypted room, after sharing the
     /// session's key with every joined device that lacks it, or, with `.held`, in a session whose key waits for
-    /// `shareHeldRoomKey(in:)` (`PeerRoomKeyDelivery`). An encrypted event carries the content's `m.relates_to` in its
-    /// cleartext and not in the encrypted payload, as the spec's "Relationships" section has clients send relations (a
-    /// thread reply stays visible to the server and to a client's thread placement before decryption, and a client
-    /// aggregates a reaction it cannot decrypt yet). `.held` in a room that is not encrypted is `notEncrypted`.
+    /// `shareHeldRoomKeys(in:)` (`PeerRoomKeyDelivery`). An encrypted event carries the content's `m.relates_to` in its
+    /// cleartext and not in the encrypted payload, as the spec's "Forming relationships between events" has clients
+    /// send relations (a thread reply stays visible to the server and to a client's thread placement before
+    /// decryption, and a client aggregates a reaction it cannot decrypt yet). `.held` in a room that is not encrypted is
+    /// `notEncrypted`.
     @discardableResult
     package func send(_ content: JSONValue, type: String, in room: RoomId, roomKey: PeerRoomKeyDelivery = .beforeSending)
         async throws(PeerError) -> EventId
