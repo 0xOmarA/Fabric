@@ -15,8 +15,9 @@ import FabricWork
 import Testing
 
 /// A guest verifies another person's device by comparing emoji (EI 1.24, 1.36, ES 1.4.7): `m.sas.v1` only, by to-device
-/// messages while the two share no direct chat and in the direct chat once the guest joined one, never posted into a
-/// group room, and with no signature upload. A guest and a member, each owned by its own production `ProcessRuntime`
+/// messages while the two share no direct chat, never posted into a group room, and with no signature upload. The flow
+/// in a direct chat the two joined is `FabricIntegrationTests.GuestDirectChatVerificationTests`' (its encrypted chat
+/// takes longer than a unit test may). A guest and a member, each owned by its own production `ProcessRuntime`
 /// (the guest's of `GuestWorld`, the member's a second process environment on the same server and clock), share
 /// Hosty's encrypted group room; every step goes through the production verification commands and every read follows
 /// an idle settle (`GuestWorld.settle()`), which also waits out the Keychain lane an encrypted send's custody mirror
@@ -79,41 +80,6 @@ struct GuestVerificationTests {
 
         // Assert
         #expect(end.transports == [.toDevice, .toDevice])
-        #expect(end.decimals.count == 2)
-        #expect(end.decimals[0] != nil)
-        #expect(end.decimals[0] == end.decimals[1])
-        #expect(end.verified == [true, true])
-        #expect(pin == .verified)
-        #expect(GuestVerificationPair.signingUploads(in: requests) == [])
-        #expect(pair.groupSends(in: requests) == [])
-        #expect(unlisted == [])
-    }
-}
-
-extension GuestVerificationTests {
-    /// The member opens a direct chat with the guest, which the guest joins, and starts a verification with the guest:
-    /// with the member as initiator the request goes into that chat and the guest's `ready` offers only `m.sas.v1` (the
-    /// member's flow reads it as the methods the guest offered); with the guest as initiator its request goes into the
-    /// chat too. Both sides show the same three numbers and end verified, the guest holding the member's master key
-    /// verified locally (a held verification, EI 1.23). The guest's device uploads no signature, sends
-    /// nothing into the group room, and every request it sends is on the spec's guest list for v1.19.
-    @Test(arguments: [GuestVerificationSide.member, .guest])
-    func inTheirDirectChatARequestGoesIntoTheChatAndTheGuestOffersSasOnly(_ initiator: GuestVerificationSide) async throws {
-        // Arrange
-        let pair = try await GuestVerificationPair.start()
-        let direct = try await pair.openDirectChat()
-        let start = pair.world.server.exchanges.count
-
-        // Act
-        let end = try await pair.verify(initiatedBy: initiator)
-        let requests = pair.world.guestRequests(from: start)
-        let pin = try await pair.guestPinOfMember()
-        await pair.end()
-        let unlisted = try GuestRequestJudge.unlisted(requests, advertising: SpecVersion(major: 1, minor: 19))
-
-        // Assert
-        #expect(end.transports == [.inRoom(direct), .inRoom(direct)])
-        #expect(end.guestMethods == [.sasV1])
         #expect(end.decimals.count == 2)
         #expect(end.decimals[0] != nil)
         #expect(end.decimals[0] == end.decimals[1])
@@ -339,50 +305,6 @@ struct GuestVerificationPair: Sendable {
         return found
     }
 
-    /// The member opens a direct chat with the guest (`sync.openDM`), the guest joins it from its invite (the room the
-    /// member's store lists as its direct chat with the guest), and both stores list it as their joined direct chat with
-    /// the other; returns the room.
-    func openDirectChat() async throws -> RoomId {
-        try await submitAsMember(OpenDMCommand(user: world.guest.userId), lane: .independent)
-        guard let invited = try await directChat(of: .member, presence: .joinedOrInvited) else {
-            throw GuestVerificationError.noDirectChat(invited: nil, guest: nil, member: nil)
-        }
-        try await guestLaunch.join(invited)
-        let guestChat = try await directChat(of: .guest, presence: .joined)
-        let memberChat = try await directChat(of: .member, presence: .joined)
-        guard guestChat == invited, memberChat == invited else {
-            throw GuestVerificationError.noDirectChat(invited: invited, guest: guestChat, member: memberChat)
-        }
-        return invited
-    }
-
-    /// `side`'s direct chat with the other side among its rooms of `presence`, as the verification transport looks it up.
-    private func directChat(of side: GuestVerificationSide, presence: DirectRoomPresence) async throws -> RoomId? {
-        let owner: AccountRuntime
-        let own: UserId
-        let other: UserId
-        switch side {
-        case .guest:
-            owner = try await guestLaunch.owner()
-            own = world.guest.userId
-            other = member.userId
-        case .member:
-            guard let found = await memberRuntime.coordinator.runtime(of: memberKey) else {
-                throw GuestWorldError.notOwned
-            }
-            owner = found
-            own = member.userId
-            other = world.guest.userId
-        }
-        let lookup = try await owner.readers.read { snapshot throws(StoreFailure) in
-            try DirectRooms.existing(with: other, account: own, presence: presence, in: snapshot)
-        }.value
-        guard case .existing(let room) = lookup else {
-            return nil
-        }
-        return room
-    }
-
     /// The three numbers a comparing flow shows.
     static func decimals(of flow: FlowSummary) -> [Int]? {
         guard case .sasComparing(let display) = flow.phase, let decimals = display.codes.decimals else {
@@ -424,7 +346,4 @@ enum GuestVerificationError: Error, Equatable {
     case flowGone
     /// The flow stood at this phase once the world was idle, short of the one the step needs.
     case notReached(VerificationPhase)
-    /// The guest and the member hold no direct chat with each other: the guest's invited one, and each side's joined
-    /// one, as far as each was found.
-    case noDirectChat(invited: RoomId?, guest: RoomId?, member: RoomId?)
 }
