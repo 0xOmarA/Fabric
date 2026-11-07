@@ -40,6 +40,52 @@ struct LintAgentAccessRuleTests {
             ])
     }
 
+    /// L31 (AA-L1) in a file that declares several tools: each tool's scenario file is checked against the wire name
+    /// declared in that tool's own body or in an extension of it, never against another tool's or a nested type's, so
+    /// a scenario file that calls only its neighbour's name is a finding and the others are not.
+    @Test func eachToolOfAFileIsCheckedAgainstItsOwnWireName() async throws {
+        // Arrange
+        let root = try LintRoot.make()
+        try root.write(
+            "Sources/FabricAgentAccess/Tools/Pairs.swift",
+            """
+            enum DeltaTool: QueryTool {
+                struct Input {
+                    static let name: ToolName = "delta_input"
+                }
+
+                static let name: ToolName = "delta_tool"
+            }
+
+            enum EpsilonTool: CommandTool {
+            }
+
+            extension EpsilonTool {
+                static let name: ToolName = "epsilon_tool"
+            }
+
+            enum ZetaTool: PagedTool {
+                static let name: ToolName = "zeta_tool"
+            }
+
+            """)
+        for (suite, call) in [("DeltaToolToolTests", "delta_tool"), ("EpsilonToolToolTests", "epsilon_tool"), ("ZetaToolToolTests", "delta_tool")] {
+            try root.write(
+                "Tests/FabricSystemTests/AgentAccess/Tools/\(suite).swift",
+                "struct \(suite) {\n    let call = \"\(call)\"\n}\n\nextension \(suite): ToolCaseProvider {\n}\n")
+        }
+
+        // Act
+        let result = try await root.lint(["--rules", "L31"])
+
+        // Assert
+        #expect(result.status == 1)
+        #expect(
+            Self.lines(result.standardOutput) == [
+                "L31 Tests/FabricSystemTests/AgentAccess/Tools/ZetaToolToolTests.swift:1: ZetaToolToolTests never calls `zeta_tool` by its wire name (agent access 17.4, AA-L1)"
+            ])
+    }
+
     /// L32 (AA-L2): a reveal in a tool body and a FabricAgentAccess file other than `Wire/TextValues.swift` on the reveal
     /// allowlist are findings; the edge text values' own entry, another target's entry and a reveal named in a comment
     /// are not.

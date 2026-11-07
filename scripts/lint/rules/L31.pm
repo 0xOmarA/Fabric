@@ -4,8 +4,10 @@
 # in the catalog, L38), `Tests/FabricSystemTests/AgentAccess/Tools/<Type>ToolTests.swift` exists, names the tool's
 # wire name (its `static let name: ToolName = "..."`) in a string literal, which is how a test calls it, and registers
 # its `ToolCase` (`extension <Type>ToolTests: ToolCaseProvider` or `struct <Type>ToolTests: ToolCaseProvider`), the
-# only test data the generic tests need from it. A tool's file and its scenario file are matched by type name, so the
-# rule sees the whole tree whichever files changed.
+# only test data the generic tests need from it. A tool's wire name is the one declared directly in its own body or in
+# an extension of it, never in a nested type, so in a file that declares several tools each scenario file is checked
+# against its own tool's name. A tool's file and its scenario file are matched by type name, so the rule sees the
+# whole tree whichever files changed.
 package Lint::Rule::L31;
 
 use strict;
@@ -15,10 +17,44 @@ use warnings;
 my $TOOL = qr/^\s*(?:package |public |internal )?(?:enum|struct)\s+([A-Za-z_][A-Za-z0-9_]*)\s*:(?:[^{]*[\s,])?\s*(?:QueryTool|PagedTool|CommandTool|OperationTool)(?:[\s,{].*)?$/a;
 # The wire name's declaration.
 my $NAME = qr/static\s+(?:let|var)\s+name\s*:\s*ToolName\s*=\s*"([a-z][a-z0-9_]*)"/a;
+# The head of the wire name's declaration in the code view, where the literal's contents are blanked.
+my $NAME_HEAD = qr/static\s+(?:let|var)\s+name\s*:\s*ToolName\s*=/a;
+# A type or extension, whose body may declare a tool's wire name.
+my $SCOPE = qr/(?<![A-Za-z0-9_.])(?:struct|enum|class|actor|extension)\s+([A-Za-z_][A-Za-z0-9_]*)/a;
 # Every string literal of a line.
 my $LITERAL = qr/"([a-z][a-z0-9_]*)"/a;
 my $TOOLS = qr{^Sources/FabricAgentAccess/Tools/[^/]+\.swift\z};
 my $SCENARIOS = qr{^Tests/FabricSystemTests/AgentAccess/Tools/([A-Za-z_][A-Za-z0-9_]*)\.swift\z};
+
+# wire_names($file, $full): each type's wire name, keyed by the type, from the first `static let name: ToolName`
+# whose innermost enclosing body is that type's own or an extension's of it.
+sub wire_names {
+    my ($file, $full) = @_;
+    my $text = Lint::SwiftText::text($file);
+    my $string = $text->{text};
+    my @scopes;
+    while ($string =~ /$SCOPE/g) {
+        my ($type, $after) = ($1, pos($string));
+        my $open = Lint::SwiftText::body_open($string, $after);
+        push @scopes, [$type, $open, Lint::SwiftText::matching($string, $open)] if defined $open;
+        pos($string) = $after;
+    }
+    my $code = Lint::SwiftText::code($file);
+    my %wires;
+    for my $index (0 .. $#$full) {
+        next unless $full->[$index] =~ $NAME;
+        my $wire = $1;
+        next unless $code->[$index] =~ $NAME_HEAD;
+        my $offset = $text->{starts}[$index] + $-[0];
+        my $owner;
+        for my $scope (@scopes) {
+            next unless $scope->[1] < $offset && $offset < $scope->[2];
+            $owner = $scope if !$owner || $scope->[1] > $owner->[1];
+        }
+        $wires{ $owner->[0] } //= $wire if $owner;
+    }
+    return \%wires;
+}
 
 return {
     id => 'L31',
@@ -33,13 +69,14 @@ return {
         my $rel = $file->rel;
         my $full = Lint::SwiftText::full($file);
         if ($rel =~ $TOOLS) {
-            my (@tools, $wire);
+            my @tools;
             for my $index (0 .. $#$full) {
                 push @tools, [$index + 1, $1] if $full->[$index] =~ $TOOL;
-                $wire //= $1 if $full->[$index] =~ $NAME;
             }
             return ([]) unless @tools;
-            return ([], { kind => 'tools', tools => \@tools, wire => $wire });
+            my $wires = wire_names($file, $full);
+            $_->[2] = $wires->{ $_->[1] } for @tools;
+            return ([], { kind => 'tools', tools => \@tools });
         }
         my ($suite) = $rel =~ $SCENARIOS;
         my (%literals, $registers);
@@ -70,7 +107,7 @@ return {
                         path => $rel, symbol => $type };
                     next;
                 }
-                my $wire = $value->{wire};
+                my $wire = $tool->[2];
                 if (!defined $wire || !$found->[1]{literals}{$wire}) {
                     my $named = defined $wire ? "`$wire`" : 'it (the tool declares no wire name)';
                     push @findings, { text => Lint::finding('L31', $scenario, 1, "$suite never calls $named by its wire name (agent access 17.4, AA-L1)"),
