@@ -5889,7 +5889,15 @@ Both sides act on the task that hands a request over or answers it, so nothing
 is in transit at rest; a difference is a request FabricNet started that never
 reached the server, or an answer that never reached FabricNet, and the settle
 (or the advance it belongs to) throws `RigFailure.exchangesUnmatched` naming
-each such member. The rig checks itself: once a settle
+each such member. A member's own settle (`RigHost.settle()`, which `abandon()`
+and `bringToEnd(.leave)` use, and `HostPair`'s `present(on:)` before it moves
+the member's clock and its settle around a cut) holds the rule for that member
+alone, once the member and the server's activity are quiet and while the
+member's activity reading stays the same: other members and the server's clock
+may act beside it, and an answer handed back on their task leaves FabricNet's
+count before the wire's (`MemoryTransport` lets a request go only once
+FabricNet heard its reply), so only more on the member's wire than the server
+holds is a breach. The rig checks itself: once a settle
 or an advance returned, nothing may happen until the next stimulus the rig
 sees (its own entry points, and every answer, update or peer request the
 server reports through `observeStimuli` before it acts); a request on the
@@ -5901,13 +5909,23 @@ activity does not track, never a reason to settle again (`HostRigTests`,
 
 The line tests of one host (FabricHostTests) hold the same rest rule: a
 composed host (`ComposedHost`) and a rig member (`MemberRig`) keep the
-`MemoryTransport` their coordinator sends through, and every rest the harness
-reaches for a test (a `settle` or `advanceClock` line that answered `ok`, a
-settle or advance through `ComposedHost.quiescence`, the settle after a quit)
-compares the host's `net.inFlight` with that transport's `heldByServers`; a
+`MemoryTransport` their coordinator sends through, and these rests compare the
+host's `net.inFlight` with that transport's `heldByServers`: a `settle` or
+`advanceClock` line that answered `ok` (`RunningHost.send`,
+`StartedMember.send`), a settle or advance through `ComposedHost.quiescence`,
+a quit (`RunningHost.quit()`) and the settle after a quit a test drives itself
+(`ComposedHost.settleAfterQuit`, `StartedMember.settleAfterQuit`); a
 difference records an issue at the test's call, or throws
 `ComposedHostFailure.exchangesUnmatched` from `ComposedQuiescence`
-(`HostRestRule`, `HostRestRuleTests`; CR-W13-168).
+(`HostRestRule`, `HostRestRuleTests`; CR-W13-168). The crash matrices' Mac
+holds it at every round of a process's settle and of its quit, over every
+process of the incarnation (`LifecycleProcess.settle(until:)`, `quit()`,
+`LifecycleFailure.exchangesUnmatched`). These, HostRig's rests above and the
+app scene's waits (1.13.5) are the rests the rule covers (CR-W13-168's closed
+list); a clock a test moves straight on `ManualTimeSource`, or an activity it
+awaits straight on `Activity.quiescent()`, is checked only at the next of
+them, and the fixtures over tuwunel or nio rest beside a real socket, which
+only the process rig's timeline compares.
 
 A
 `ProcessRig` takes a `ServerFarm` tenant of the test's configuration (for a
