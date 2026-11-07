@@ -215,16 +215,92 @@ final class MCPScenario: Sendable {
     /// allowed command made at the server (a member or state event the kind's status waits to see): the app's long poll
     /// parked before the answer is the one that news answers, since nothing else changes at the server meanwhile, so the
     /// wait ends on that answer and never on time.
+    ///
+    /// It waits for that news only once the settle after the answer shows the server accepted a state-changing request
+    /// of the app's: when the command was never sent, or the server refused it, no news comes and the poll would stay
+    /// parked, so the helper fails at once with what the listener saw instead of blocking until the MCP peer's read
+    /// timeout.
     func answerStepAndReadItsNews(_ step: String) async throws {
         guard let running = app.withLock({ $0 }) else {
             throw MCPScenarioFailure.noRunningApp
         }
         try await rig.settle()
         let poll = try await running.parkedPoll()
+        let mark = try await running.listener.logMark()
         try await Self.answer(step, allow: true, on: world.alice.key, through: running)
+        try await rig.settle()
+        let writes = try await running.listener.finishedLog(since: mark) { $0.method != "GET" && $0.path != SystemSync.path }
+        guard writes.contains(where: { (200..<300).contains($0.status ?? 0) }) else {
+            throw MCPScenarioFailure.noAcceptedRequest(writes.map { "\($0.method) \($0.path) \($0.status.map(String.init) ?? "-")" })
+        }
+        try await running.waitForAnswer(to: poll)
+        try await rig.settle()
+    }
+
+    /// Makes `change` at the server (as a counterpart would, never through a host) and returns once the app host
+    /// consumed its news, under `.app`: the app's long poll parked before the change is the one its news answers. A
+    /// change the server refuses throws from `change` itself, so nothing waits on news that cannot come.
+    func atServer(_ change: () async throws -> Void) async throws {
+        guard let running = app.withLock({ $0 }) else {
+            throw MCPScenarioFailure.noRunningApp
+        }
+        try await rig.settle()
+        let poll = try await running.parkedPoll()
+        try await change()
         try await rig.settle()
         try await running.waitForAnswer(to: poll)
         try await rig.settle()
+    }
+
+    /// Where each running host's listener log stands now, so `stateChangingRequests(since:)` reads only what came after.
+    func requestMark() async throws -> RequestMark {
+        var marks: [String: Int] = [:]
+        for host in runningHosts() {
+            marks[host.name] = try await host.listener.logMark()
+        }
+        return RequestMark(byHost: marks)
+    }
+
+    /// Every state-changing request (any method but `GET`, `/sync` excepted) that alice's running hosts sent since `mark`,
+    /// as `"<method> <path>"`, once each finished: "no request" in a test is this list being empty. A host launched after
+    /// the mark counts from its first request.
+    func stateChangingRequests(since mark: RequestMark) async throws -> [String] {
+        var requests: [String] = []
+        for host in runningHosts() {
+            let entries = try await host.listener.finishedLog(since: mark.byHost[host.name] ?? 0) { $0.method != "GET" && $0.path != SystemSync.path }
+            requests += entries.map { "\($0.method) \($0.path)" }
+        }
+        return requests
+    }
+
+    /// The hosts running now: the serving agent and, while it runs, the app.
+    private func runningHosts() -> [ProcessRigHost] {
+        [agent] + (app.withLock { $0 }.map { [$0] } ?? [])
+    }
+
+    /// The member events of `user` in `room`, oldest first, each as its `membership`, as alice reads the room's newest
+    /// 100 events at the server: "changes exactly once" in a test is one more entry than before.
+    func memberEvents(of user: UserId, in room: RoomId) async throws -> [String] {
+        let response = try await rig.tenant.request(
+            RawAdminRequest(method: .get, path: "/_matrix/client/v3/rooms/\(room.rawValue)/messages", query: ["dir": "b", "limit": "100"]),
+            as: world.alice.user
+        ).requiring(status: 200..<300, path: "messages")
+        let chunk = try response.document().root.member("chunk").elements()
+        return chunk.reversed().compactMap { event in
+            guard (try? event.decode(String.self, at: "type")) == "m.room.member", (try? event.decode(String.self, at: "state_key")) == user.rawValue else {
+                return nil
+            }
+            return try? event.member("content").decode(String.self, at: "membership")
+        }
+    }
+
+    /// Whether alice's store holds `room`'s complete member list, as the owning host's `room` probe reads its coverage
+    /// (DC 9.3): the skeleton and snapshot syncs lazy-load members, so a room nobody asked the members of reads partial.
+    func memberListIsComplete(in room: RoomId) async throws -> Bool {
+        let owner = app.withLock { $0 } ?? agent
+        let answer = try await owner.command("probe", ["probe": "room", "room": .string(room.rawValue), "account": .string(world.alice.key.rawValue)])
+        let coverage = try answer.decode(String.self, at: "coverage")
+        return coverage.hasPrefix("\(MemberCoverage.complete.rawValue)|")
     }
 
     /// Records the answer to `step` through the running app host and returns before anything acts on it, so a test can
@@ -333,17 +409,21 @@ enum ServedCatalog: Sendable {
 }
 
 /// The world a scenario starts with (agent access 17.3): alice signed in through a host, and, built at the server as the
-/// counterpart's side, bob and carol (tenant users), a plain room bob created and both joined, and a pool of scratch
-/// rooms alice created and bob joined, for cases that write. It records every identifier it made, so oracles compare.
+/// counterpart's side, bob and carol (tenant users), a plain room bob created and both joined, a room bob created whose
+/// power levels separate the moderation powers, and a pool of scratch rooms alice created and bob joined, for cases
+/// that write. It records every identifier it made, so oracles compare.
 struct StandardWorld: Sendable {
     /// Alice's account, signed in on the rig's root.
     let alice: SystemAccount
-    /// Bob, who shares the plain room and the scratch rooms with alice.
+    /// Bob, who shares the plain room, the separated room and the scratch rooms with alice.
     let bob: TestAccount
-    /// Carol, who shares no room with alice.
+    /// Carol, who shares only the separated room with alice.
     let carol: TestAccount
     /// The plain (unencrypted) room bob created and alice joined, where alice holds no power.
     let plainRoom: RoomId
+    /// A room bob created, alice and carol joined, whose power levels separate the powers (`SeparatedPowers`): alice holds
+    /// the middle level, at which she may invite and kick and may not ban or redact.
+    let separatedRoom: RoomId
     /// Rooms alice created and bob joined, each handed to one case (`MCPScenario.scratchRoom()`).
     let scratchRooms: [RoomId]
 
@@ -356,11 +436,54 @@ struct StandardWorld: Sendable {
         let bob = try await rig.tenant.registerUser(prefix: "bob")
         let carol = try await rig.tenant.registerUser(prefix: "carol")
         let plainRoom = try await rig.room(createdBy: bob, joining: [alice.user])
+        let separatedRoom = try await SeparatedPowers.room(on: rig, createdBy: bob, alice: alice.user, carol: carol)
         var scratchRooms: [RoomId] = []
         for _ in 0..<scratchRoomCount {
             scratchRooms.append(try await rig.room(createdBy: alice.user, joining: [bob]))
         }
-        return StandardWorld(alice: alice, bob: bob, carol: carol, plainRoom: plainRoom, scratchRooms: scratchRooms)
+        return StandardWorld(alice: alice, bob: bob, carol: carol, plainRoom: plainRoom, separatedRoom: separatedRoom, scratchRooms: scratchRooms)
+    }
+}
+
+/// The separated room's power levels (agent access 7.9, AA-S30): bob the creator (above every level in room version 12,
+/// which keeps creators out of `users`), alice 50; invite 0 and kick 50, at or below alice's level; ban and redact 75,
+/// above it. So each `RoomGate.power` action holds or is refused by its own key, and a
+/// gate that reads the wrong key gives the wrong answer for at least one of them.
+enum SeparatedPowers {
+    /// Alice's level.
+    static let alice: Int64 = 50
+    /// The `invite` level.
+    static let invite: Int64 = 0
+    /// The `kick` level.
+    static let kick: Int64 = 50
+    /// The `ban` level.
+    static let ban: Int64 = 75
+    /// The `redact` level.
+    static let redact: Int64 = 75
+
+    /// The room: bob creates it with these levels and invites alice and carol, who join.
+    static func room(on rig: ProcessRig, createdBy bob: TestAccount, alice: TestAccount, carol: TestAccount) async throws -> RoomId {
+        let levels: JSONValue = [
+            "users": .object(JSONObject(members: [JSONObject.Member(key: JSONKey(alice.userID.rawValue), value: .number(JSONNumber(Self.alice)))])),
+            "invite": .number(JSONNumber(invite)), "kick": .number(JSONNumber(kick)), "ban": .number(JSONNumber(ban)),
+            "redact": .number(JSONNumber(redact)),
+        ]
+        let created = try await rig.tenant.request(
+            RawAdminRequest(
+                method: .post, path: "/_matrix/client/v3/createRoom",
+                body: [
+                    "name": .string(rig.tenant.name("Separated room")), "invite": [.string(alice.userID.rawValue), .string(carol.userID.rawValue)],
+                    "power_level_content_override": levels,
+                ]),
+            as: bob
+        ).requiring(status: 200..<300, path: "createRoom")
+        let room = try created.document().root.decode(RoomId.self, at: "room_id")
+        await rig.tenant.claim(room)
+        for member in [alice, carol] {
+            _ = try await rig.tenant.request(RawAdminRequest(method: .post, path: "/_matrix/client/v3/join/\(room.rawValue)", body: [:]), as: member)
+                .requiring(status: 200..<300, path: "join")
+        }
+        return room
     }
 }
 
@@ -386,7 +509,33 @@ struct ToolCallAnswer: Sendable, Equatable {
     }
 }
 
-/// Why a scenario could not be set up.
+/// A refused call's `app.fabric/error` object as the SDK hands it over in the result's `_meta` (agent access 10.1): the
+/// code and the gate's fact (`power:ban:75/50`), so a test pins which fact refused it, not only the code.
+struct ToolCallRefusal: Sendable, Equatable {
+    /// The error code.
+    let code: String
+    /// The gate fact, `nil` when the error names none.
+    let fact: String?
+
+    /// The refusal a test expects.
+    init(code: String, fact: String?) {
+        self.code = code
+        self.fact = fact
+    }
+
+    /// The refusal of the SDK's `call_tool` result; `nil` for a result that is no error or carries no error object.
+    init?(_ result: JSONView) {
+        guard (try? result.decode(Bool.self, at: "is_error")) == true, let error = try? result.member("meta").member("app.fabric/error"),
+            let code = try? error.decode(String.self, at: "code")
+        else {
+            return nil
+        }
+        self.code = code
+        fact = try? error.decode(String.self, at: "fact")
+    }
+}
+
+/// Why a scenario could not be set up or driven.
 enum MCPScenarioFailure: Error, Equatable {
     /// A new client's first call was not refused as unapproved; its code.
     case firstCallNotRefused(String)
@@ -394,6 +543,15 @@ enum MCPScenarioFailure: Error, Equatable {
     case noRunningApp
     /// Every scratch room of the world was taken; how many it holds.
     case scratchRoomsTaken(Int)
+    /// After an Allow the server accepted no state-changing request of the app's, so no news can come; what the app's
+    /// listener logged instead (method, path, status).
+    case noAcceptedRequest([String])
+}
+
+/// Where each host's listener log stood when a test took the mark, by host name (`MCPScenario.requestMark()`).
+struct RequestMark: Sendable {
+    /// The next log index of each host's listener.
+    let byHost: [String: Int]
 }
 
 /// Signals nobody hears: the scenario writes the preference as the app would, before any host listens.

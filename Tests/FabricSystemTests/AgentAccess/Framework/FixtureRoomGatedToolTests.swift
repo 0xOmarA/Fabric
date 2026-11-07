@@ -6,8 +6,9 @@ import Testing
 
 /// `fixture_room_gated` (agent access 7.9, 5.6) through the production composition serving the fixture catalog: each
 /// `RoomGate` case is checked at call time against the room's facts as alice's store holds them, a case that holds
-/// answers `alreadyDone` with the gate and submits nothing, one that fails is refused with its fact, and `send_state`
-/// sets the fixture state event once the user allows its step.
+/// answers `alreadyDone` with the gate and submits nothing, one that fails is refused with the fact of its own key, and
+/// `send_state` sets the fixture state event once the user allows its step. Every call passes `wait_seconds: 0`, so a
+/// fault ends a test at once rather than at the MCP peer's read timeout.
 @Suite(.scratchDirectory, .serialized)
 struct FixtureRoomGatedToolTests {
     /// In the plain room bob created, alice may send messages and invite (the spec's default invite level is 0):
@@ -20,9 +21,10 @@ struct FixtureRoomGatedToolTests {
             let room = JSONValue.string(kit.world.plainRoom.rawValue)
 
             // Act
-            let send = try await client.callTool("fixture_room_gated", arguments: ["conversation": room, "gate": "send_event"])
-            let invite = try await client.callTool("fixture_room_gated", arguments: ["conversation": room, "gate": "power_invite"])
-            let invitedOnly = ToolCallAnswer(try await client.callTool("fixture_room_gated", arguments: ["conversation": room, "gate": "membership"]))
+            let send = try await client.callTool("fixture_room_gated", arguments: ["conversation": room, "gate": "send_event", "wait_seconds": 0])
+            let invite = try await client.callTool("fixture_room_gated", arguments: ["conversation": room, "gate": "power_invite", "wait_seconds": 0])
+            let invitedOnly = ToolCallAnswer(
+                try await client.callTool("fixture_room_gated", arguments: ["conversation": room, "gate": "membership", "wait_seconds": 0]))
             let operations = try await kit.agentOperationTools()
             try await client.disconnect()
             await client.stop()
@@ -36,8 +38,8 @@ struct FixtureRoomGatedToolTests {
         }
     }
 
-    /// In the plain room alice holds no kick, ban or redact power, so each of those cases is refused as
-    /// `not_permitted_in_conversation` and nothing is stored.
+    /// In the plain room alice's level is 0 and kick, ban and redact need the default 50, so each of those cases is
+    /// refused as `not_permitted_in_conversation` with the fact of its own key, and nothing is stored.
     @Test func powerCasesAreRefusedWithoutThePower() async throws {
         try await MCPScenario.with(catalog: .withFixtures) { kit in
             // Arrange
@@ -45,16 +47,55 @@ struct FixtureRoomGatedToolTests {
             let room = JSONValue.string(kit.world.plainRoom.rawValue)
 
             // Act
-            var refused: [ToolCallAnswer] = []
+            var refused: [ToolCallRefusal?] = []
             for power in ["power_kick", "power_ban", "power_redact"] {
-                refused.append(ToolCallAnswer(try await client.callTool("fixture_room_gated", arguments: ["conversation": room, "gate": .string(power)])))
+                refused.append(
+                    ToolCallRefusal(
+                        try await client.callTool("fixture_room_gated", arguments: ["conversation": room, "gate": .string(power), "wait_seconds": 0])))
             }
             let operations = try await kit.agentOperationTools()
             try await client.disconnect()
             await client.stop()
 
             // Assert
-            #expect(refused == Array(repeating: ToolCallAnswer(isError: true, leadingCode: "not_permitted_in_conversation"), count: 3))
+            #expect(
+                refused == ["kick", "ban", "redact"].map { ToolCallRefusal(code: "not_permitted_in_conversation", fact: "power:\($0):50/0") })
+            #expect(operations.isEmpty)
+        }
+    }
+
+    /// In the separated room alice holds 50: `power_invite` (0) and `power_kick` (50) hold and answer `alreadyDone` with
+    /// their gate, while `power_ban` and `power_redact` (75) are refused with `power:ban:75/50` and `power:redact:75/50`.
+    /// Each case reads its own key, so a gate that reads another's gives the wrong answer here.
+    @Test func eachPowerCaseHoldsOrIsRefusedByItsOwnKey() async throws {
+        try await MCPScenario.with(catalog: .withFixtures) { kit in
+            // Arrange
+            let client = try await kit.client(.readAndSend)
+            let room = JSONValue.string(kit.world.separatedRoom.rawValue)
+
+            // Act
+            var held: [String] = []
+            for power in ["power_invite", "power_kick"] {
+                let answer = try await client.callTool("fixture_room_gated", arguments: ["conversation": room, "gate": .string(power), "wait_seconds": 0])
+                held.append(try answer.member("structured").member("outcome").decode(String.self, at: "gate"))
+            }
+            var refused: [ToolCallRefusal?] = []
+            for power in ["power_ban", "power_redact"] {
+                refused.append(
+                    ToolCallRefusal(
+                        try await client.callTool("fixture_room_gated", arguments: ["conversation": room, "gate": .string(power), "wait_seconds": 0])))
+            }
+            let operations = try await kit.agentOperationTools()
+            try await client.disconnect()
+            await client.stop()
+
+            // Assert
+            #expect(held == ["power_invite", "power_kick"])
+            #expect(
+                refused == [
+                    ToolCallRefusal(code: "not_permitted_in_conversation", fact: "power:ban:\(SeparatedPowers.ban)/\(SeparatedPowers.alice)"),
+                    ToolCallRefusal(code: "not_permitted_in_conversation", fact: "power:redact:\(SeparatedPowers.redact)/\(SeparatedPowers.alice)"),
+                ])
             #expect(operations.isEmpty)
         }
     }
@@ -68,7 +109,7 @@ struct FixtureRoomGatedToolTests {
             let room = try kit.scratchRoom()
 
             // Act
-            let kick = try await client.callTool("fixture_room_gated", arguments: ["conversation": .string(room.rawValue), "gate": "power_kick"])
+            let kick = try await client.callTool("fixture_room_gated", arguments: ["conversation": .string(room.rawValue), "gate": "power_kick", "wait_seconds": 0])
             let call = try await client.callTool(
                 "fixture_room_gated", arguments: ["conversation": .string(room.rawValue), "gate": "send_state", "wait_seconds": 0])
             try await kit.settle()

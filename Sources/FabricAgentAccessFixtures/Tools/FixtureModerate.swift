@@ -1,17 +1,21 @@
 internal import FabricAgentAccess
-internal import FabricCore
-internal import FabricMCP
+package import FabricCore
+package import FabricMCP
 internal import FabricRuntime
 internal import FabricStore
-internal import FabricSync
+package import FabricSync
 internal import FabricWork
 
 /// `fixture_moderate {conversation, person, action}` (agent access 7, 7.4, 4.2 rule 4): a command tool of class
 /// `moderation` that plans `MembershipCommand` `.invite`, `.kick`, `.ban` or `.unban` of the person behind a Fabric-side
 /// step whose sheet draws the value's own Fabric line (the kind's preview), gated by a choice over `action` on the power
 /// the value needs (`unban` needs the ban power) with the account joined. When the requested state already holds (the
-/// person already invited, gone, banned or not banned, as the store's member list shows) it answers `alreadyDone` with
-/// no step and no request, so a second identical call adds nothing (AA-G4). Its outcome is `sync.membership`'s
+/// person already invited, gone, banned or not banned) it answers `alreadyDone` with no step and no request, so a
+/// second identical call adds nothing (AA-G4), and the outcome names the membership that holds, not the one the value
+/// leads to (an unban of a joined person is `join`). Whether it holds comes from the person's member record, or from
+/// the record's absence only when the store's member list is complete: the skeleton and snapshot syncs lazy-load
+/// members, so under partial coverage a missing record says nothing, and the step and the command go ahead for the
+/// server's answer to settle (`FixtureModeration.standing(of:in:)`). Its outcome after a change is `sync.membership`'s
 /// `{room, person, membership}` success, so every moderation value of the kind is driven before a real tool needs it.
 enum FixtureModerate: CommandTool {
     /// The conversation, the person and the change.
@@ -71,8 +75,8 @@ enum FixtureModerate: CommandTool {
                 ])),
     ])
 
-    /// `alreadyDone` when the person's membership is already what the value leads to; otherwise the step, then the
-    /// value.
+    /// `alreadyDone` with the membership that holds when the member list shows the state holding; otherwise the step,
+    /// then the value.
     static func plan(_ input: Input, _ context: CommandContext) async throws(ToolError) -> CommandPlan<Outcome> {
         let account = try context.reads.account()
         let room = try await account.visibleRoom(input.conversation, in: [.joined])
@@ -83,12 +87,13 @@ enum FixtureModerate: CommandTool {
         } catch {
             throw ToolError(store: error)
         }
-        let current = members.members.first { $0.user == input.person }?.membership
-        if input.action.holds(current) {
-            return .alreadyDone(Outcome(conversation: room.id, person: input.person, membership: input.action.leadsTo))
+        switch input.action.standing(of: input.person, in: members) {
+        case .holds(let membership):
+            return .alreadyDone(Outcome(conversation: room.id, person: input.person, membership: membership))
+        case .needsChange:
+            let command = MembershipCommand(room: room.id, action: input.action.value(of: input.person))
+            return .afterFabricStep(try Self.step(person: input.person, room: room.id), try context.drafts.prepare(command, in: room))
         }
-        let command = MembershipCommand(room: room.id, action: input.action.value(of: input.person))
-        return .afterFabricStep(try Self.step(person: input.person, room: room.id), try context.drafts.prepare(command, in: room))
     }
 
     /// The membership the kind's registered success holds.
@@ -112,7 +117,7 @@ enum FixtureModerate: CommandTool {
 
 /// The moderation values of `sync.membership` (agent access 7.4), one per `MembershipAction` case that targets another
 /// person.
-enum FixtureModeration: String, SchemaEnum, Hashable {
+package enum FixtureModeration: String, SchemaEnum, Hashable {
     /// Invite the person.
     case invite
     /// Remove the person.
@@ -132,30 +137,50 @@ enum FixtureModeration: String, SchemaEnum, Hashable {
         }
     }
 
-    /// The membership the value leads to.
-    var leadsTo: FixtureMembershipValue {
-        switch self {
-        case .invite: .invite
-        case .kick, .unban: .leave
-        case .ban: .ban
+    /// Whether the value's state already holds for `person` as `members` shows it (agent access 7.4), and if so the
+    /// membership that holds: the person's member record decides when the list has one; a missing record means `leave`
+    /// only when the list is complete, and under partial coverage (lazy-loaded members) it decides nothing, so the
+    /// change goes ahead and the server's answer settles it. A record whose membership the spec does not define decides
+    /// nothing either.
+    package func standing(of person: UserId, in members: MemberSet) -> ModerationStanding {
+        let current: FixtureMembershipValue
+        if let record = members.members.first(where: { $0.user == person }) {
+            guard let known = FixtureMembershipValue(record.membership) else {
+                return .needsChange
+            }
+            current = known
+        } else {
+            guard case .complete = members.completeness else {
+                return .needsChange
+            }
+            current = .leave
         }
+        return holds(current) ? .holds(current) : .needsChange
     }
 
-    /// Whether the person's stored membership (`nil`: the store knows no member event of the person) already is what
-    /// the value leads to: invited (or joined, which an invitation cannot reach) for an invite; gone for a kick; banned
-    /// for a ban; not banned for an unban.
-    func holds(_ membership: Membership?) -> Bool {
+    /// Whether `membership` already is what the value asks for: invited (or joined, which an invitation cannot reach)
+    /// for an invite; gone (left or banned) for a kick; banned for a ban; anything but banned for an unban.
+    private func holds(_ membership: FixtureMembershipValue) -> Bool {
         switch self {
         case .invite: membership == .invite || membership == .join
-        case .kick: membership == nil || membership == .leave || membership == .ban
+        case .kick: membership == .leave || membership == .ban
         case .ban: membership == .ban
         case .unban: membership != .ban
         }
     }
 }
 
+/// What the member list says about a moderation value (agent access 7.4): the state holds already, with the membership
+/// that holds, or the change goes ahead.
+package enum ModerationStanding: Sendable, Hashable {
+    /// The state holds; the person's membership now, which the `alreadyDone` outcome reports.
+    case holds(FixtureMembershipValue)
+    /// It does not hold, or the list cannot say: the step, then the command, whose answer at the server settles it.
+    case needsChange
+}
+
 /// The spec's `m.room.member` values a fixture's outcome names (agent access 6.3's membership success).
-enum FixtureMembershipValue: String, SchemaEnum, Hashable {
+package enum FixtureMembershipValue: String, SchemaEnum, Hashable {
     /// `join`.
     case join
     /// `leave`.
@@ -175,6 +200,18 @@ enum FixtureMembershipValue: String, SchemaEnum, Hashable {
         case .knock: self = .knock
         case .invite: self = .invite
         case .ban: self = .ban
+        }
+    }
+
+    /// The value of a stored member record's membership; `nil` for one the spec does not define.
+    init?(_ membership: Membership) {
+        switch membership {
+        case .join: self = .join
+        case .leave: self = .leave
+        case .knock: self = .knock
+        case .invite: self = .invite
+        case .ban: self = .ban
+        case .unknown: return nil
         }
     }
 }

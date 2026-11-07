@@ -235,6 +235,7 @@ class Peer:
             "is_error": bool(result.is_error),
             "structured": result.structured_content,
             "content": [block.model_dump(by_alias=True, exclude_none=True) for block in result.content],
+            "meta": result.meta,
         }
 
     async def cmd_list_resources(self, args):

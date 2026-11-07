@@ -1,3 +1,4 @@
+import FabricCore
 import FabricJSON
 import FabricStore
 import FabricTestStore
@@ -10,6 +11,16 @@ import FabricTestStore
 protocol ToolCaseProvider: SendableMetatype {
     /// The tool's case.
     static var toolCase: ToolCase { get }
+    /// Every case of the tool the generic tests run, `toolCase` first; a tool with several values a case must reach
+    /// (`fixture_moderate`'s four moderation values, AA-G23) lists one per value.
+    static var toolCases: [ToolCase] { get }
+}
+
+extension ToolCaseProvider {
+    /// One case: the tool's `toolCase`.
+    static var toolCases: [ToolCase] {
+        [toolCase]
+    }
 }
 
 /// A read model's leak probe, declared beside the first scenario test that reads the model, never in `Support/`
@@ -39,13 +50,41 @@ struct ToolCase: Sendable {
     let arguments: [String: ToolArgument]
     /// What a person would see when the call acted.
     let effect: EffectProbe
+    /// Setup the world roles do not give, run before the case's call over the rooms its arguments were bound to (a
+    /// person banned first, so an unban acts); `nil` for none.
+    let setup: CaseSetup?
 
     /// The case of `tool`; with no arguments and the default probe it is the explicit "all synthesised" case.
-    init(_ tool: String, arguments: [String: ToolArgument] = [:], effect: EffectProbe = .proxyLog) {
+    init(_ tool: String, arguments: [String: ToolArgument] = [:], effect: EffectProbe = .proxyLog, setup: CaseSetup? = nil) {
         self.tool = tool
         self.arguments = arguments
         self.effect = effect
+        self.setup = setup
     }
+}
+
+/// A case's setup (agent access 17.4): an async closure over the kit's world API and the rooms the case's arguments
+/// were bound to.
+typealias CaseSetup = @Sendable (MCPScenario, BoundRooms) async throws -> Void
+
+/// The rooms a case's room roles were bound to when it runs, so its setup acts in the same scratch room as its call.
+struct BoundRooms: Sendable {
+    /// The room each role was bound to.
+    let byRole: [WorldRoom: RoomId]
+
+    /// The room `role` was bound to; a role the case's arguments never named is a broken case.
+    func room(_ role: WorldRoom) throws -> RoomId {
+        guard let room = byRole[role] else {
+            throw ToolCaseFailure.roleNotBound(role)
+        }
+        return room
+    }
+}
+
+/// Why a case could not run.
+enum ToolCaseFailure: Error, Equatable {
+    /// A setup asked for a room role the case's arguments did not bind.
+    case roleNotBound(WorldRoom)
 }
 
 /// One symbolic argument (agent access 17.4), bound to the world when a test runs.
