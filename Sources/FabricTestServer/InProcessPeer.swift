@@ -31,9 +31,9 @@ extension MemoryHomeserver: PeerConnection {}
 /// event whose key arrives after it.
 ///
 /// It publishes cross-signing identities (`publishCrossSigning`, a new one replacing the last: an identity reset) and
-/// runs SAS verification (`m.sas.v1` by to-device, `PeerVerification.swift`) in both directions: it requests and
-/// starts, or it accepts a request and the other device's start; it agrees on `curve25519-hkdf-sha256` and the v2 MAC
-/// only, and MACs its device key and its published master key, so the other device can verify both.
+/// runs SAS verification (`m.sas.v1` by to-device, `PeerVerification.swift`) in either role: it requests or answers a
+/// request, and starts or accepts the other device's start; it agrees on `curve25519-hkdf-sha256` and the v2 MAC only,
+/// and MACs its device key and its published master key, so the other device can verify both.
 ///
 /// Every step is counted (`PeerCounts`), so a test asserts exact numbers: sessions made, keys shared, held and
 /// received, one-time keys claimed, events decrypted, failures, replays and verification messages. The peer writes the
@@ -1107,8 +1107,9 @@ package struct PeerCounts: Sendable, Equatable {
     package var verificationSent = 0
     /// `m.key.verification.*` messages received and handled in a flow (or opening one).
     package var verificationReceived = 0
-    /// `m.key.verification.*` messages received that named no flow of the peer's or came from a device the flow is not
-    /// with; the peer answered the ones the spec has it answer with `m.unknown_transaction`.
+    /// `m.key.verification.*` messages received that named no flow of the peer's, came from a user the flow is not
+    /// with, or came after the flow ended; the peer answers none of them (a to-device envelope names no device to
+    /// answer).
     package var verificationIgnored = 0
 
     /// No counts.

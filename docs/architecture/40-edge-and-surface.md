@@ -5327,10 +5327,15 @@ upgrading server are opt-in emulations ported from the proxy's
 once against a `ServerFarm` tenant in plain HTTP. The counterpart device is
 `InProcessPeer`, on FabricCrypto: it uploads signed keys, shares one Megolm
 session per room (rotated on demand) over Olm with every joined device whose
-keys are self-signed, decrypts with exact counts and runs through the model
-or, in that interop suite, through tuwunel; a fork of it (`fork(over:)`, its
-state copied, its counts at zero) talks to another connection, so a crash
-matrix judges every case with the peer its seed made (CR-W13-80).
+keys are self-signed, or holds a session's key back until the test shares it
+(`.held`, `shareHeldRoomKeys(in:)`), sends relations in the cleartext of an
+encrypted event, publishes and replaces a cross-signing identity, runs SAS
+verification by to-device message with the v2 MAC over its device and master
+keys as requester or responder, starter or accepter (CR-W13-166), decrypts with
+exact counts and runs through the model or, in that interop suite, through
+tuwunel; a fork of it (`fork(over:)`, its state copied, its counts at zero)
+talks to another connection, so a crash matrix judges every case with the peer
+its seed made (CR-W13-80).
 
 The app role's scene (`AppScene`, FabricAppRoleTests' support, CR-W13-91)
 composes the production app in process over a scratch root cloned from a
