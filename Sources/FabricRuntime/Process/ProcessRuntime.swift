@@ -250,7 +250,9 @@ package actor ProcessRuntime {
                 await yieldUnownableAccounts()
                 await coordinator.changedAll()
                 accountsChanged.notify()
-            case .agentStatusChanged, .activationRequested, .sealingAccessRequested, .logExportRequested, .agentAccessChanged:
+            case .agentAccessChanged:
+                await coordinator.agentAccessChanged()
+            case .agentStatusChanged, .activationRequested, .sealingAccessRequested, .logExportRequested:
                 break
             }
         }

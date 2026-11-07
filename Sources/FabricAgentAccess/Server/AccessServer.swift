@@ -10,8 +10,8 @@ internal import FabricWork
 /// gate facts, the rate limiter and the command gateway. It looks a connection's grants up from its measured principal
 /// at every request, so a revocation reaches the next request without the protocol layer knowing grants exist. Steps 1
 /// to 5 run here; steps 6 to 15 in the tool's typed pipeline (`CallPipeline`), which reads the facts that choose the
-/// offered accounts only at step 8. No composition builds one
-/// yet: only the framework tests do, until `AgentAccess.compose` lands in W12.7e (CR-W12-102 (4)).
+/// offered accounts only at step 8. Only `AgentAccess.compose` and the framework
+/// tests build one.
 package actor AccessServer: MCPHandler {
     /// The most requests in flight per connection, waits not counted (12.2).
     package static let maximumInFlightPerConnection = 8
@@ -34,6 +34,8 @@ package actor AccessServer: MCPHandler {
     private let records: AccessRecords
     /// The event hub: every route's one reader of the arrival journal (8.4).
     private let events: EventHub
+    /// Where each read of the catalog is counted (`accessWork`, 17.3).
+    private let work: AccessWork
     /// Calls in flight per connection.
     private var inFlight: [Int: Int] = [:]
     /// Calls in flight in the process.
@@ -42,21 +44,24 @@ package actor AccessServer: MCPHandler {
     /// A server; `activity` holds the process awake for each call (`AssertedWork.agentAccessCall`, never during a wait),
     /// `demand` learns the accounts each call is for (2.4) and `confirmations` holds this agent start's epoch and used
     /// set (4.7), `files` serves step 11 (7.7), and `records` holds step 2's unapproved bucket and request recording and
-    /// step 16's activity recorder (4.4, 11), and `events` the hub the waits and push routes read (8.4 to 8.6).
+    /// step 16's activity recorder (4.4, 11), `events` the hub the waits and push routes read (8.4 to 8.6), and
+    /// `device` this Mac's preferences a body may read (5.4); each read of the catalog is counted in `work`.
     package init(
         catalog: AccessCatalog, grants: any GrantDirectory, facts: any AccountFactsSource, limiter: AccessRateLimiter, info: ServerInfo,
         commands: CommandGateway, activity: any ActivityAssertions, demand: AccessDemand, confirmations: ConfirmationLedger, files: FileServices,
-        records: AccessRecords, events: EventHub
+        records: AccessRecords, events: EventHub, device: DeviceReads, work: AccessWork = AccessWork()
     ) {
         self.records = records
         self.events = events
+        self.work = work
         self.catalog = catalog
         self.grants = grants
         self.facts = facts
         self.limiter = limiter
         self.info = info
         services = CallServices(
-            gateway: commands, activity: activity, reporters: catalog.reporters, demand: demand, confirmations: confirmations, files: files)
+            gateway: commands, activity: activity, reporters: catalog.reporters, demand: demand, confirmations: confirmations, files: files,
+            device: device, events: events)
     }
 
     /// Server info and the constant instructions.
@@ -71,6 +76,7 @@ package actor AccessServer: MCPHandler {
         guard page.cursor == nil else {
             throw MCPFault(code: .invalidParams, message: "Invalid cursor.")
         }
+        work.catalogRead()
         guard case .approved(let client) = await grants.standing(of: peer.principal) else {
             return ToolListing(tools: catalog.descriptors.map { $0.listed(narrowingAccountTo: nil) }, next: nil)
         }
@@ -94,6 +100,7 @@ package actor AccessServer: MCPHandler {
     /// Steps 1 to 16 of one call (5.9), the error it answered kept in `audit` for a resource read's mapping (10.1).
     private func dispatch(_ call: ToolCall, for peer: PeerContext, audit: CallAudit) async -> CallOutcome {
         // Step 1: the name.
+        work.catalogRead()
         guard let tool = catalog.tool(named: ToolName(wire: call.name)) else {
             return .fault(MCPFault(code: .invalidParams, message: "Unknown tool."))
         }
@@ -206,8 +213,60 @@ package actor AccessServer: MCPHandler {
     /// is withdrawn, so a later Allow submits nothing, and each listening client whose listing changed is told (4.4
     /// step 6).
     package func accessChanged() async throws(ToolError) {
+        await events.accessChanged()
         await announceListingChanges()
+        await endHiddenSubscriptions()
         try await services.gateway.withdrawStepsAfterAccessChange()
+    }
+
+    /// The subscriptions a narrowing hid (4.6): each subscribed URI the client's grant showed at the last change and
+    /// now hides (its account no longer covered, its conversation hidden) gets one final `resources/updated` and then no
+    /// more; a read of it then answers like an unknown resource, since every read resolves its account and conversation
+    /// under the current grant. A URI the grant never showed (subscribed before approval, or another person's) keeps
+    /// waiting for a grant that covers it.
+    private func endHiddenSubscriptions() async {
+        let feeds = services.gateway.steps.elicitations.feeds
+        for feed in feeds.open {
+            guard case .only(let uris) = feed.interest.resources else {
+                continue
+            }
+            let standing = await grants.standing(of: feed.principal)
+            let shown = await shownURIs(uris, to: standing)
+            let earlier = feeds.replaceShown(shown, of: feed.id)
+            for uri in earlier.subtracting(shown) {
+                _ = feeds.endSubscription(uri, on: feed.id)
+            }
+        }
+    }
+
+    /// The URIs of `uris` that `standing` shows.
+    private func shownURIs(_ uris: [String], to standing: ClientStanding) async -> Set<String> {
+        var shown: Set<String> = []
+        for uri in uris where !(await hides(standing, uri: uri)) {
+            shown.insert(uri)
+        }
+        return shown
+    }
+
+    /// Whether `standing` hides resource `uri`: no approval, no grant on the account the URI names, or a conversation
+    /// the grant does not show. A URI of no template names nothing a grant could hide, and is left to answer unknown.
+    private func hides(_ standing: ClientStanding, uri: String) async -> Bool {
+        guard let matched = Self.match(uri, in: catalog.resources) else {
+            return false
+        }
+        guard case .approved(let client) = standing else {
+            return true
+        }
+        guard let user = matched.values["account"] else {
+            return false
+        }
+        guard let grant = client.grants.first(where: { $0.user.rawValue == user }) else {
+            return true
+        }
+        guard let conversation = matched.values["conversation"], let room = try? RoomId(conversation) else {
+            return false
+        }
+        return !(await events.visible(room, to: client.key, on: grant.account))
     }
 
     /// The resource listing (9): only account-level resources, once or per granted account, each named only by the
@@ -216,6 +275,7 @@ package actor AccessServer: MCPHandler {
         guard page.cursor == nil else {
             throw MCPFault(code: .invalidParams, message: "Invalid cursor.")
         }
+        work.catalogRead()
         guard case .approved(let client) = await grants.standing(of: peer.principal) else {
             return ResourceListing(resources: [], next: nil)
         }
@@ -244,6 +304,7 @@ package actor AccessServer: MCPHandler {
         guard page.cursor == nil else {
             throw MCPFault(code: .invalidParams, message: "Invalid cursor.")
         }
+        work.catalogRead()
         return ResourceTemplateListing(templates: catalog.resources.map(\.templateObject), next: nil)
     }
 
@@ -252,6 +313,7 @@ package actor AccessServer: MCPHandler {
     /// gates, scope, audit, rate class and result budget; a failure answers the fixed JSON-RPC code of its `ToolError`
     /// for the request's era. A URI of no template reads as unknown.
     package func readResource(_ read: ResourceReadRequest, for peer: PeerContext) async -> ReadOutcome {
+        work.catalogRead()
         guard let matched = Self.match(read.uri, in: catalog.resources) else {
             guard case .approved = await grants.standing(of: peer.principal) else {
                 return await refusedRead(read, for: peer)
@@ -331,6 +393,9 @@ package actor AccessServer: MCPHandler {
         let opened = feeds.open(on: peer.connection, principal: peer.principal, interest: interest)
         let standing = await grants.standing(of: peer.principal)
         _ = feeds.setListing(Self.listingKey(of: standing), of: opened.id)
+        if case .only(let uris) = interest.resources {
+            _ = feeds.replaceShown(await shownURIs(uris, to: standing), of: opened.id)
+        }
         if case .approved(let client) = standing {
             await events.startPushing(client.grants.map(\.account))
         }

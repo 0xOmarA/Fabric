@@ -39,6 +39,44 @@ import Testing
         #expect(try await readableRows(ownerInbox).isEmpty)
     }
 
+    /// An imported agent-access command keeps its origin beside its payload, and a command withdrawn before import keeps
+    /// the origin its inbox row carried, so its client still reads its end once the intent and the row are gone
+    /// (agent access 4.3, 6.3; CR-W12-109); a command of another origin keeps nothing.
+    @Test func agentCommandsKeepTheirOriginsWhetherImportedOrWithdrawn() async throws {
+        // Arrange
+        let fixture = try await WorkFixture.fresh()
+        let origin = try OriginCase.agentAccess.origin()
+        let inbox = try await fixture.inbox()
+        let submitter = InboxCommandSubmitter(inbox: inbox, account: fixture.account, role: .agent, signals: SilentSignals(), localImports: ImportTrigger())
+        let room = try TestRooms.r()
+        let blocker = try Command(FutureCommand(room: room, body: "holds the lane"), lane: .serial(.room(room)), origin: .ui)
+        let withdrawn = try Command(SendCommand(room: room, body: "withdrawn", txnId: .generate()), lane: .serial(.room(room)), origin: origin)
+        let imported = try Command(SendCommand(room: try TestRooms.s(), body: "imported", txnId: .generate()), lane: .independent, origin: origin)
+        let user = try Command(SendCommand(room: try TestRooms.s(), body: "user", txnId: .generate()), lane: .independent, origin: .ui)
+        let withdrawal = try Command(WithdrawCommand(target: withdrawn.id), lane: .independent, origin: origin)
+        for command in [blocker, withdrawn, imported, user, withdrawal] {
+            _ = try await submitter.submit(command)
+        }
+        let owner = try await fixture.owner()
+        let importer = CommandImporter(
+            inbox: inbox, writer: owner.writer, handlers: try TestRegistry.handlers(kinds: try TestRegistry.kinds(server: FakeServer())),
+            time: ManualTimeSource().timeSource)
+
+        // Act
+        _ = try await importer.importPending()
+        let kept = try await owner.readers.read { snapshot throws(StoreFailure) in
+            try [withdrawn.id, imported.id, user.id].map { id throws(StoreFailure) -> CommandOrigin? in
+                guard case .found(let command) = try AgentCommands.payload(of: id, in: snapshot) else {
+                    return nil
+                }
+                return command.origin
+            }
+        }.value
+
+        // Assert
+        #expect(kept == [origin, origin, nil])
+    }
+
     /// An older owner leaves a command of an unknown kind in the inbox with no tombstone and holds its lane:
     /// the known send behind it in room R waits in order, the send in room S is imported. A newer owner then
     /// imports both R rows in their order (BB-A30 unit variant; the two-build system variant runs in W10.3).

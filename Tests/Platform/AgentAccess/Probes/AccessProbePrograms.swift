@@ -46,6 +46,12 @@ enum AccessProbePrograms {
         return binary
     }
 
+    /// The name claimer (AA-P3): `name-claimer NAME` checks in for the Mach service `NAME` as a same-user process
+    /// that launchd did not start for it would, and prints `claim <kern_return_t>`.
+    static func nameClaimer() throws(PlatformCheckError) -> URL {
+        try compileC(nameClaimerSource, named: "name-claimer")
+    }
+
     /// The peak footprint tool.
     static func peakFootprint() throws(PlatformCheckError) -> URL {
         try compileC(peakSource, named: "peak-footprint")
@@ -94,9 +100,11 @@ enum AccessProbePrograms {
 
     /// The forging client's main. Arguments: `--service S`, `--parent own|orphaned|pid:N` (the hello's `parent`:
     /// the real one, the one it had before it was orphaned, or any pid), `--extra` (extra hello members claiming a
-    /// test identity), `--after-parent-exec` (wait until the parent `exec`s), `--stay` (keep the connection after
-    /// the answer until the agent closes it). It sends one modern `tools/list` and prints `answer <line>`,
-    /// `close <reason>`, `unavailable`, `unverified` or `ended` on stdout.
+    /// test identity), `--after-parent-exec PATH` (wait, on the kernel's exec event and not on a clock, until the parent
+    /// runs `PATH`), `--require R` (the code signing requirement on the listener, as the bridge sets its own, so a
+    /// listener that fails it reads `unverified`), `--stay` (keep the connection after the answer until the agent
+    /// closes it). It sends one modern `tools/list` and prints `answer <line>`, `close <reason>`, `unavailable`,
+    /// `unverified` or `ended` on stdout.
     private static let forgingClientSource = #"""
         import Darwin
         import Foundation
@@ -107,7 +115,8 @@ enum AccessProbePrograms {
                 var service = ""
                 var parentMode = "own"
                 var extra = false
-                var afterParentExec = false
+                var execTarget = ""
+                var requirement = ""
                 var stay = false
                 var arguments = CommandLine.arguments.dropFirst().makeIterator()
                 while let argument = arguments.next() {
@@ -115,18 +124,15 @@ enum AccessProbePrograms {
                     case "--service": service = arguments.next() ?? ""
                     case "--parent": parentMode = arguments.next() ?? "own"
                     case "--extra": extra = true
-                    case "--after-parent-exec": afterParentExec = true
+                    case "--after-parent-exec": execTarget = arguments.next() ?? ""
+                    case "--require": requirement = arguments.next() ?? ""
                     case "--stay": stay = true
                     default: exit(64)
                     }
                 }
                 let launchedBy = getppid()
-                if afterParentExec {
-                    let before = executablePath(of: launchedBy)
-                    let deadline = Date().addingTimeInterval(10)
-                    while executablePath(of: launchedBy) == before, Date() < deadline {
-                        usleep(5_000)
-                    }
+                if !execTarget.isEmpty {
+                    awaitExec(of: launchedBy, into: execTarget)
                 }
                 let declared: Int32
                 if parentMode == "orphaned" {
@@ -141,7 +147,7 @@ enum AccessProbePrograms {
                     declared = launchedBy
                 }
                 report("hello parent=\(declared) real=\(getppid()) pid=\(getpid())")
-                let connection = ProbeConnection(service: service)
+                let connection = ProbeConnection(service: service, requirement: requirement)
                 let ping = connection.ping()
                 guard ping == "answered" else {
                     report(ping)
@@ -173,6 +179,36 @@ enum AccessProbePrograms {
 
             static func report(_ text: String) {
                 FileHandle.standardOutput.write(Data((text + "\n").utf8))
+            }
+
+            /// Returns once `pid` runs `target`: the exec event is registered first, then the path is read, so an exec
+            /// before the registration is seen in the path and one after it wakes the wait; no clock is involved.
+            static func awaitExec(of pid: Int32, into target: String) {
+                let queue = kqueue()
+                guard queue >= 0 else {
+                    exit(71)
+                }
+                defer { close(queue) }
+                var change = kevent(
+                    ident: UInt(pid), filter: Int16(EVFILT_PROC), flags: UInt16(EV_ADD | EV_ONESHOT), fflags: UInt32(NOTE_EXEC) | UInt32(NOTE_EXIT), data: 0,
+                    udata: nil)
+                guard kevent(queue, &change, 1, nil, 0, nil) == 0 else {
+                    exit(71)
+                }
+                while resolved(executablePath(of: pid)) != resolved(target) {
+                    var event = kevent()
+                    guard kevent(queue, nil, 0, &event, 1, nil) == 1, event.fflags & UInt32(NOTE_EXIT) == 0 else {
+                        report("ended")
+                        exit(0)
+                    }
+                    guard kevent(queue, &change, 1, nil, 0, nil) == 0 else {
+                        exit(71)
+                    }
+                }
+            }
+
+            static func resolved(_ path: String) -> String {
+                URL(fileURLWithPath: path).resolvingSymlinksInPath().path
             }
 
             static func executablePath(of pid: Int32) -> String {
@@ -220,9 +256,12 @@ enum AccessProbePrograms {
             private var ready: [AgentFrame] = []
             private var ended = false
 
-            init(service: String) {
+            init(service: String, requirement: String) {
                 connection = NSXPCConnection(machServiceName: service, options: [])
                 connection.remoteObjectInterface = AgentAccessInterfaces.agentEnd()
+                if !requirement.isEmpty {
+                    connection.setCodeSigningRequirement(requirement)
+                }
                 let lock = lock
                 connection.invalidationHandler = { [weak self] in
                     lock.lock()
@@ -334,6 +373,22 @@ enum AccessProbePrograms {
                 return 72;
             }
             return 64;
+        }
+        """#
+
+    /// The name claimer: `name-claimer NAME` asks the bootstrap server to check it in for `NAME`, which launchd allows
+    /// only to the job whose plist declares the name.
+    private static let nameClaimerSource = #"""
+        #include <mach/mach.h>
+        #include <servers/bootstrap.h>
+        #include <stdio.h>
+
+        int main(int argc, char **argv) {
+            if (argc != 2) return 64;
+            mach_port_t port = MACH_PORT_NULL;
+            kern_return_t claimed = bootstrap_check_in(bootstrap_port, argv[1], &port);
+            printf("claim %d\n", (int)claimed);
+            return claimed == KERN_SUCCESS ? 0 : 1;
         }
         """#
 

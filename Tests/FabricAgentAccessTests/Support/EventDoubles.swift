@@ -107,19 +107,31 @@ final class MemoryIgnored: IgnoredSenders {
     }
 }
 
-/// Every room visible but the hidden ones.
+/// Every room visible but the hidden ones, on every account but the uncovered ones.
 final class MemoryVisibility: EventVisibility {
     /// The hidden rooms.
     private let hidden = Mutex<Set<RoomId>>([])
+    /// The accounts no grant covers.
+    private let uncovered = Mutex<Set<AccountKey>>([])
 
     /// Hides `room` from every grant.
     func hide(_ room: RoomId) {
         hidden.withLock { _ = $0.insert(room) }
     }
 
+    /// Takes `account` out of every grant.
+    func uncover(_ account: AccountKey) {
+        uncovered.withLock { _ = $0.insert(account) }
+    }
+
     /// Whether `room` is visible.
     func roomVisible(_ room: RoomId, to client: ClientKey, on account: AccountKey) async -> Bool {
-        !hidden.withLock { $0.contains(room) }
+        !hidden.withLock { $0.contains(room) } && !uncovered.withLock { $0.contains(account) }
+    }
+
+    /// Whether `account` is covered.
+    func covers(_ account: AccountKey, for client: ClientKey) async -> Bool {
+        !uncovered.withLock { $0.contains(account) }
     }
 }
 

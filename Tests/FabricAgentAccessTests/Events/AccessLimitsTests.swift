@@ -211,7 +211,7 @@ extension AccessLimitsTests {
             client: otherClient, account: AccessWorld.aliceKey, user: AccessWorld.alice, scope: .read, consentedClasses: [], generation: 1)
         var standings: [String: ClientStanding] = [
             "approved": AccessWorld.approved([AccessWorld.grant(AccessWorld.alice, key: AccessWorld.aliceKey, scope: .read)]),
-            "other": .approved(try #require(ApprovedClient(key: otherClient, grants: [other]))),
+            "other": .approved(try #require(ApprovedClient(key: otherClient, grants: [other], name: "Test Client"))),
             "denied": .denied(ClientKey(sha256Digest: Array(repeating: 40, count: 32))),
         ]
         for index in 0..<6 {

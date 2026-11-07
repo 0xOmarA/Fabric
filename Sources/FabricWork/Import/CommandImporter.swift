@@ -201,6 +201,7 @@ package actor CommandImporter {
                 }
                 try txn.execute(TombstoneStatement.insert, target.bytes, effect: .bookkeeping)
                 try WithdrawnCommands.mark(target, in: &txn)
+                try Self.keepWithdrawn(target, among: entries, in: &txn)
                 tombstoned.insert(target.bytes)
                 Log.intents.notice("command \(target.description, privacy: .public) withdrawn before import")
             }
@@ -243,7 +244,7 @@ package actor CommandImporter {
         if row.kind.rawValue == WithdrawCommand.kind.rawValue {
             try txn.execute(TombstoneStatement.insert, row.id.bytes, effect: .bookkeeping)
             if let envelope = try? CommandEnvelope.decode(row.envelope), case .agentAccess = envelope.origin {
-                try Self.keep(row, payload: envelope.payload, in: &txn)
+                try Self.keep(row, payload: envelope.payload, origin: envelope.origin, in: &txn)
             }
             return .imported
         }
@@ -277,7 +278,7 @@ package actor CommandImporter {
                 }
                 try txn.execute(TombstoneStatement.insert, row.id.bytes, effect: .bookkeeping)
                 if case .agentAccess = envelope.origin {
-                    try Self.keep(row, payload: envelope.payload, in: &txn)
+                    try Self.keep(row, payload: envelope.payload, origin: envelope.origin, in: &txn)
                 }
                 return .imported
             }
@@ -293,10 +294,10 @@ package actor CommandImporter {
 }
 
 extension CommandImporter {
-    /// Keeps the payload of an imported agent-access command, which its status is read from once its intent is gone
-    /// (`AgentCommands`); the handler already decoded it, so a payload that does not re-encode is a fault, logged, and
-    /// leaves the command's later status `unknown`.
-    private static func keep(_ row: InboxRow, payload: JSONView, in txn: inout WriteTransaction) throws(StoreFailure) {
+    /// Keeps the payload and origin of an imported (or withdrawn) agent-access command, which its status and its client
+    /// are read from once its intent is gone (`AgentCommands`); the handler already decoded it, so a payload that does
+    /// not re-encode is a fault, logged, and leaves the command's later status `unknown`.
+    private static func keep(_ row: InboxRow, payload: JSONView, origin: CommandOrigin, in txn: inout WriteTransaction) throws(StoreFailure) {
         let value: JSONValue
         do throws(JSONDecodingError) {
             value = try payload.value()
@@ -304,7 +305,20 @@ extension CommandImporter {
             Log.intents.fault("command \(row.id.description, privacy: .public): its payload could not be kept: \(String(describing: error), privacy: .public)")
             return
         }
-        try AgentCommands.record(row.id, kind: row.kind, payload: value, in: &txn)
+        try AgentCommands.record(row.id, kind: row.kind, payload: value, origin: origin, in: &txn)
+    }
+}
+
+extension CommandImporter {
+    /// Keeps the payload and origin of withdrawn command `target` when it is an agent-access command on this page, so
+    /// its client still reads its end once the inbox row is gone (CR-W12-109).
+    private static func keepWithdrawn(_ target: CommandID, among entries: [InboxEntry], in txn: inout WriteTransaction) throws(StoreFailure) {
+        for case .readable(let row) in entries where row.id == target {
+            if let envelope = try? CommandEnvelope.decode(row.envelope), case .agentAccess = envelope.origin {
+                try keep(row, payload: envelope.payload, origin: envelope.origin, in: &txn)
+            }
+            return
+        }
     }
 }
 

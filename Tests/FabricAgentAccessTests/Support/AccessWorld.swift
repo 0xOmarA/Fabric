@@ -100,7 +100,7 @@ enum AccessWorld {
 
     /// An approved standing with `grants`.
     static func approved(_ grants: [AccessGrant]) -> ClientStanding {
-        guard let client = ApprovedClient(key: client, grants: grants) else {
+        guard let client = ApprovedClient(key: client, grants: grants, name: "Test Client") else {
             return .notApproved(client)
         }
         return .approved(client)

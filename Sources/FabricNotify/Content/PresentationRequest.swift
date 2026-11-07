@@ -106,6 +106,16 @@ package enum NotificationCategory: String, Sendable, Equatable, CaseIterable {
     case health
     /// No actions.
     case unsupportedCall
+    /// Agent access: an app asks to be approved (agent access 4.4 step 3; CR-W14-29); no actions, a click opens the
+    /// approval sheet.
+    case agentRequest = "fab1.a.request"
+    /// Agent access: a Fabric-side step only the user can answer (4.7); no actions, a click opens the step sheet.
+    case agentStep = "fab1.a.step"
+    /// Agent access: an agent's operation waits for the user (4.7); no actions, a click opens the destination's sheet.
+    case agentAttention = "fab1.a.attention"
+    /// Agent access: an agent sent a message ("Notify me when it sends", 4.2); no actions, a click opens the
+    /// conversation.
+    case agentSent = "fab1.a.sent"
 }
 
 /// The sound a notification plays.
