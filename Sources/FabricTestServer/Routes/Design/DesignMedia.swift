@@ -61,13 +61,13 @@ package final class DesignMedia: Sendable {
     func routes() -> [MemoryRoute] {
         let media = "/_matrix/client/v1/media/"
         return [
-            MemoryRoute("design.mediaCreate", serving: RequestPattern(.post, "/_matrix/media/v1/create")) { [self] _, context in
+            MemoryRoute("design.mediaCreate", serving: RequestPattern(.post, CreateContent().path.encoded)) { [self] _, context in
                 .answer(.response(create(at: context.now)))
             },
-            MemoryRoute("design.mediaUpload", serving: RequestPattern(.put, pathPrefix: "/_matrix/media/v3/upload/")) { [self] request, _ in
+            MemoryRoute("design.mediaUpload", serving: RequestPattern(.put, pathPrefix: APIBase.mediaV3.prefix + "/upload/")) { [self] request, _ in
                 .answer(.response(upload(request)))
             },
-            MemoryRoute("design.mediaLegacy", serving: RequestPattern(.get, pathPrefix: "/_matrix/media/v3/")) { [self] request, _ in
+            MemoryRoute("design.mediaLegacy", serving: RequestPattern(.get, pathPrefix: APIBase.mediaV3.prefix + "/")) { [self] request, _ in
                 .answer(.response(legacy(request)))
             },
             MemoryRoute("design.mediaDownload", serving: RequestPattern(.get, pathPrefix: media + "download/")) { [self] request, _ in
