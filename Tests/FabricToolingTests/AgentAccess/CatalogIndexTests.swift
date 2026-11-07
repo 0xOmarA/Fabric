@@ -37,7 +37,7 @@ struct CatalogIndexTests {
     }
 
     /// `--check` passes on the checked-in index and fails, naming the file, once a tool file is added without
-    /// regenerating: lint AA-L8's comparison.
+    /// regenerating: lint L38's comparison.
     @Test func checkModeFailsWhenTheIndexIsStale() async throws {
         // Arrange
         let source = try Self.sourceCopy()
@@ -56,7 +56,7 @@ struct CatalogIndexTests {
         #expect(stale.standardError.contains("ProductionCatalogIndex.swift differs from the tool files"))
     }
 
-    /// The checked-in index is what the script writes from the repository's own tool files (lint AA-L8's catalog half).
+    /// The checked-in index is what the script writes from the repository's own tool files (lint L38's catalog half).
     @Test func checkedInIndexMatchesTheToolFiles() async throws {
         // Arrange
         let script = Tooling.script("generate-catalog-index.sh")

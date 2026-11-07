@@ -3,7 +3,7 @@
 # files (agent access 5.8): every `enum` or `struct` in Sources/FabricAgentAccess/Tools/*.swift that conforms to
 # QueryTool, PagedTool, CommandTool or the framework's OperationTool, every AccessEventKind in Events/Kinds/*.swift and every AccessResource in
 # Resources/Production/*.swift, each group sorted by type name. A tool's file is its whole registration: nobody edits
-# the index by hand, and lint AA-L8 fails when the checked-in index differs from what this script writes.
+# the index by hand, and lint L38 fails when the checked-in index differs from what this script writes.
 #
 # Usage: scripts/generate-catalog-index.sh [--source DIR] [--check]
 #
