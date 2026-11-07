@@ -256,29 +256,3 @@ struct CallVariant: Sendable {
     /// `party_id`, absent in v0.
     let party: String?
 }
-
-/// An event as the owner's store numbers it: its room's and its own integer.
-struct StoredSubject: Sendable, Equatable {
-    /// The room integer.
-    let room: Int64
-    /// The event integer.
-    let event: Int64
-}
-
-extension CenterAdd {
-    /// Whether the add is the notification of the event `subject` (an individual notification or its placeholder).
-    func names(event subject: StoredSubject) -> Bool {
-        guard case .event(let room, let event) = try? request.identifier.parts.subject else {
-            return false
-        }
-        return room.value == subject.room && event.value == subject.event
-    }
-
-    /// Whether the add is the ring of the invite `subject`.
-    func names(invite subject: StoredSubject) -> Bool {
-        guard case .ring(let room, let invite) = try? request.identifier.parts.subject else {
-            return false
-        }
-        return room.value == subject.room && invite.value == subject.event
-    }
-}

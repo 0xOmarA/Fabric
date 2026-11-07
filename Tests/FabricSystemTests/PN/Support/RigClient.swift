@@ -254,13 +254,6 @@ extension RigTexts {
     }
 }
 
-extension SystemHost {
-    /// `showRoom(_:rows:account:thread:liveEdge:)` for a scenario account (the guest suites' processes).
-    func showRoom(_ room: RoomId, rows: [EventId], account: SystemAccount, thread: EventId? = nil, liveEdge: String = "visible") async throws {
-        try await showRoom(room, rows: rows, account: account.key, thread: thread, liveEdge: liveEdge)
-    }
-}
-
 /// Event ages as a real server reports them.
 enum RigAges {
     /// Every event of a `/sync` and of a room read (`/messages`, `/context`) gets `unsigned.age` from the server's

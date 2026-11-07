@@ -3,8 +3,8 @@ import FabricJSON
 import FabricTestHarness
 import Foundation
 
-// What is left of the PN-S25 twin support once PN-S25 moved to the in-process rig: the decrypted-event wait that
-// `SystemScenario` suites outside PN still use (the identity operations and the opt-in app-role suites).
+// What is left of the PN-S25 twin support once PN-S25 moved to the in-process rig: the decrypted-event wait that the
+// opt-in app-role suite (`AppRoleGuiTests`, on `SystemScenario`) still uses.
 
 extension SystemScenario {
     /// Waits until every one of `events` is decrypted in `account`'s store, read through `host`.

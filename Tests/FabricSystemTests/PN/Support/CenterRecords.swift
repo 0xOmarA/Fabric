@@ -51,11 +51,6 @@ struct CenterRecords: Sendable {
         try state().delivered.contains { $0.request.text.contains(text) }
     }
 
-    /// The identifiers presenters removed so far, oldest first.
-    func removals() throws -> [NotificationIdentifier] {
-        try state().removals
-    }
-
     /// The presenter labels that removed `identifier`, oldest first.
     func removers(of identifier: NotificationIdentifier) throws -> [String] {
         try journal().compactMap { entry in

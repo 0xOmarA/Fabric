@@ -9,12 +9,8 @@ enum RegistryRows {
     /// which this build reads as `AccountStage.unknown`.
     static let newerBuildStage: Int64 = 99
 
-    /// Sets `account`'s `stage` to `code` with no payload, advancing `stage_seq` as every transition does.
-    static func setStage(_ code: Int64, of account: AccountKey, in scenario: SystemScenario) throws {
-        try setStage(code, of: account, registry: scenario.root.appending(path: "registry.sqlite", directoryHint: .notDirectory))
-    }
-
-    /// `setStage(_:of:in:)` on the registry file `registry` (a rig root's).
+    /// Sets `account`'s `stage` in the registry file `registry` (a rig root's) to `code` with no payload, advancing
+    /// `stage_seq` as every transition does.
     static func setStage(_ code: Int64, of account: AccountKey, registry: URL) throws {
         let write = Process()
         write.executableURL = URL(filePath: "/usr/bin/sqlite3")
