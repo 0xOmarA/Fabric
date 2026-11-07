@@ -352,10 +352,13 @@ struct AgentAccessCompositionTests {
         #expect(refused[member: "result"][member: "_meta"][member: "app.fabric/error"][member: "retry_after_seconds"] == 1)
     }
 
-    /// A fixture host's list methods page at the size its catalog names (agent access 7.1, CR-W12-112): over the host's
-    /// own parts for `--agent-access fixtures`' catalog, a client's `tools/list` answers the catalog's first eight tools
-    /// with a cursor, and that cursor answers the rest with none; a composition that left the fixture host at
-    /// production's 50 answers every tool on the first page and fails here.
+    /// The fixture catalog's list methods page at the size its `HostAccessCatalog` names (agent access 7.1,
+    /// CR-W12-112), checked through the host's parts: `HostAgentAccessServer.parts` given `HostAccessCatalog.withFixtures`'
+    /// entries and page size answers a client's `tools/list` with the catalog's first eight tools and a cursor, and that
+    /// cursor with the rest and none. A `withFixtures` that named production's 50, or parts that dropped the size they
+    /// are given, list every tool on the first page and fail here. The test passes the size to the parts itself, as
+    /// `HostMember` does, so it does not cover `HostMember` passing it: `FixtureNumbersToolTests/toolsListItselfPagesAtEight`
+    /// does, over a running `FabricHost --agent-access fixtures`.
     @Test func fixtureCatalogListsToolsInPagesOfItsConfiguredSize() async throws {
         // Arrange
         let world = try await CompositionWorld.start(named: "composition-paging")
