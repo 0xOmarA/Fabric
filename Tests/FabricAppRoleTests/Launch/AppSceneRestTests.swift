@@ -300,7 +300,8 @@ struct AppSceneRestTests {
 
 /// A gate between a scene's process and its wire that no activity tracks: it holds every request for one path until
 /// `open()`, which hands them on from the calling task, standing for a hand-off FabricNet's activity does not count (a
-/// callback, a detached task). Requests for other paths, and every request once it is open, go straight on.
+/// callback, a detached task). Requests for other paths, and every request once it is open, go straight on. This
+/// target does not link FabricTestDoubles, so it keeps its own copy of `HandOffGate`.
 private final class SceneHandOffGate: Sendable {
     /// The path it holds while closed.
     private let path: String

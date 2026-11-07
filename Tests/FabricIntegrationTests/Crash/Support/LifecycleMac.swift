@@ -151,8 +151,13 @@ final class LifecycleMac: Sendable {
     }
 
     /// The environment of a process of `role` over the root, as its composition root builds it, reporting its
-    /// registry's commits to the ledger and its launch's creation recovery to `recoveries`.
-    func environment(role: RuntimeRole, signals: LoopbackSignals, recoveries: ResolutionLog) async throws -> LifecycleProcessParts {
+    /// registry's commits to the ledger and its launch's creation recovery to `recoveries`. Its coordinator sends through
+    /// what `handOff` makes of its wire to the server: the wire itself unless a test of the rest rule puts a gate
+    /// between them (`HandOffGate`); the rest rule counts the wire's own held requests either way.
+    func environment(
+        role: RuntimeRole, signals: LoopbackSignals, recoveries: ResolutionLog,
+        handOff: @Sendable (any HTTPTransport) -> any HTTPTransport = { $0 }
+    ) async throws -> LifecycleProcessParts {
         let source = time.timeSource
         let writer: RegistryWriter =
             switch role.behaviour {
@@ -169,7 +174,7 @@ final class LifecycleMac: Sendable {
         let coordinator = RequestCoordinator(
             configuration: CoordinatorConfiguration(
                 accounts: AnyAccountAt(homeserver: try HomeserverURL(validating: Self.homeserver)), credentials: credentials,
-                transport: transport, time: source, spill: .memoryOnly))
+                transport: handOff(transport), time: source, spill: .memoryOnly))
         let presenter = RecordingPresenter(center: SharedNotificationCenter(), build: BuildStamp(bytes: [9, 1]), label: "app")
         let board = HealthBoard()
         let environment = RuntimeEnvironment(
@@ -280,16 +285,30 @@ struct LifecycleWire: Sendable {
     /// Its wire to the Mac's server.
     let transport: MemoryTransport
 
-    /// The rest rule's failure for a process of `role` read now, `nil` when the exchanges on the wire are exactly the
-    /// requests the server holds of the wire.
-    func unmatched(of role: RuntimeRole) -> String? {
-        let onTheWire = coordinator.exchangesInFlight
-        let held = transport.heldByServers
-        guard onTheWire != held else {
-            return nil
-        }
-        return "the Mac came to rest with \(onTheWire) exchanges of \(role) on the wire and \(held) held by the server: a request "
-            + "between FabricNet and the server that no tracked task waits for (CR-W13-168)"
+    /// The exchanges of a process of `role` on the wire and the requests the server holds of the wire, read now.
+    func exchanges(of role: RuntimeRole) -> LifecycleExchanges {
+        LifecycleExchanges(role: role, onTheWire: coordinator.exchangesInFlight, heldByServer: transport.heldByServers)
+    }
+}
+
+/// One process's exchanges on the wire and the requests the server holds of its wire, as the rest rule compares them
+/// (CR-W13-168): at a rest of the Mac the two are equal.
+struct LifecycleExchanges: Sendable, Equatable, CustomStringConvertible {
+    /// The process's role.
+    let role: RuntimeRole
+    /// The exchanges its coordinator has on the wire.
+    let onTheWire: Int
+    /// Its wire's requests the server received and has not answered back.
+    let heldByServer: Int
+
+    /// Whether every exchange on the wire is a request the server holds, and the other way round.
+    var isMatched: Bool {
+        onTheWire == heldByServer
+    }
+
+    /// `app: 5 on the wire, 4 held by the server`, for a failure's message.
+    var description: String {
+        "\(role): \(onTheWire) on the wire, \(heldByServer) held by the server"
     }
 }
 
@@ -331,17 +350,24 @@ struct LifecycleIncarnation: Sendable {
 
     /// Launches a process of `role`: its environment and its runtime, started after its ownership watch began. Its quit
     /// and then the close of its registry connections are the incarnation's end actions (the close is added first, so it
-    /// runs after the quit), so a killed process's runtime ends with the incarnation and gives its descriptors back.
-    func launch(_ role: RuntimeRole) async throws -> LifecycleProcess {
-        try await launch(role, on: mac)
+    /// runs after the quit), so a killed process's runtime ends with the incarnation and gives its descriptors back. Its
+    /// coordinator sends through what `handOff` makes of its wire (`LifecycleMac.environment`).
+    func launch(
+        _ role: RuntimeRole, through handOff: @escaping @Sendable (any HTTPTransport) -> any HTTPTransport = { $0 }
+    ) async throws -> LifecycleProcess {
+        try await launch(role, on: mac, through: handOff)
     }
 
     /// `launch(_:)` of a process of `role` on `other`, a Mac sharing this Mac's server and clock
     /// (`LifecycleMac.init(sharingServerOf:)`): its environment is `other`'s, its quit and its connections' close are this
     /// incarnation's end actions, so another person's app runs beside this Mac's processes for the incarnation's life.
-    func launch(_ role: RuntimeRole, on other: LifecycleMac) async throws -> LifecycleProcess {
+    /// Its coordinator sends through what `handOff` makes of its wire.
+    func launch(
+        _ role: RuntimeRole, on other: LifecycleMac, through handOff: @escaping @Sendable (any HTTPTransport) -> any HTTPTransport = { $0 }
+    ) async throws -> LifecycleProcess {
         let recoveries = ResolutionLog()
-        let parts = try await other.environment(role: role, signals: LoopbackSignals(platform: CountingSignals()), recoveries: recoveries)
+        let parts = try await other.environment(
+            role: role, signals: LoopbackSignals(platform: CountingSignals()), recoveries: recoveries, handOff: handOff)
         closeAtTheEnd(parts)
         let runtime = try ProcessRuntime(environment: parts.environment, agentStatus: .none, logouts: parts.logouts)
         let log = OwningWatch(runtime.coordinator, activity: mac.time.activity)
@@ -417,6 +443,11 @@ final class LifecycleProcess: Sendable {
         environment.registry
     }
 
+    /// Its exchanges on the wire and the requests the server holds of its wire now, as the rest rule compares them.
+    var exchanges: LifecycleExchanges {
+        wire.exchanges(of: environment.role)
+    }
+
     /// The guest upgrade of this process, answering the model's registration-token stage and opening no browser.
     var upgrade: FabricRuntime.GuestUpgrade {
         runtime.guestUpgrade(authenticator: NoBrowserSheet())
@@ -431,7 +462,8 @@ final class LifecycleProcess: Sendable {
     /// and the round repeats. The clock never moves more than `LifecycleMac.timeBound` in one call: past it, or with no
     /// deadline left, the process is stuck, which throws with the clock's report. Each round's rest also needs the rest
     /// rule (`LifecycleWire`, CR-W13-168): the process's exchanges on the wire are exactly the requests the server holds of
-    /// its wire, else the settle throws rather than move the clock past a request still on its way.
+    /// its wire, else the settle throws `LifecycleFailure.exchangesUnmatched` rather than move the clock past a request
+    /// still on its way.
     func settle() async throws {
         try await settle { true }
     }
@@ -442,8 +474,9 @@ final class LifecycleProcess: Sendable {
         var advanced = Duration.zero
         while true {
             await quiet("the settle of \(environment.role)")
-            if let unmatched = wire.unmatched(of: environment.role) {
-                throw LifecycleFailure.unexpected("\(unmatched): \(time.report)")
+            let reading = exchanges
+            guard reading.isMatched else {
+                throw LifecycleFailure.exchangesUnmatched(reading, report: "\(time.report)")
             }
             let ownable = try await registry.accounts().filter(\.stage.isOwnable).map(\.key)
             let undecided = ownable.filter { account in
@@ -866,6 +899,11 @@ enum LifecycleFailure: Error {
     case noRow(AccountKey)
     /// A step the scenario needs did not happen.
     case unexpected(String)
+    /// The Mac came to rest with these exchanges of a process on the wire and a different number of its requests held
+    /// by the server (the rest rule, CR-W13-168): a request between FabricNet and the server, or an answer between the
+    /// server and FabricNet, that no tracked task waits for. The settle stops there instead of moving the clock past it;
+    /// `report` is the clock's report then.
+    case exchangesUnmatched(LifecycleExchanges, report: String)
 }
 
 /// Every ownership state of every account in one process, from a coordinator's change stream, from the moment the watch
