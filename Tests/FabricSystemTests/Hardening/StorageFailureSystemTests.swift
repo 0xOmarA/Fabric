@@ -102,7 +102,13 @@ enum StoreFailureRun {
         let before = try FailureFiles.digests(names, in: directory, root: rig.root)
         let owner: RigHost
         if let standingBy {
+            // The standing agent wakes once the app's `app.lock` is let go, which no settle waits for (a member standing
+            // by on a lock counts as settled), so its report is waited for as an event.
             owner = standingBy
+            _ = try await owner.next(event: "health") { data in
+                (try? data.decode(String.self, at: "account")) == account.key.rawValue
+                    && (try? data.decode(String.self, at: "health"))?.contains(failure.health[0]) == true
+            }
         } else {
             owner = try await rig.launch(.agent)
         }

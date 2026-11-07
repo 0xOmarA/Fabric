@@ -144,8 +144,10 @@ struct HostControlLineSystemTests {
     /// preference reaches the running agent through the root's files and signals alone, the agent reports `dormant`
     /// once and stops, as the agent whose job the app unregisters ends (F-PN4): its run ends as a quit once the app it
     /// stood by for has gone, and it never takes the account back. A process exits while it stands by on `app.lock`; a
-    /// rig member's run returns only once that wait ends, so the app quits before the end is read (after a settle, so a
-    /// run that did not end shows as none), and an agent that ignored the preference would own the account then.
+    /// rig member's run returns only once that wait ends, so the app quits first; the wait that follows ends at the
+    /// agent's end or at an `owning` of the account above the app's generation, whichever comes first (a settle would
+    /// end while the lock changes hands, before the agent wakes), so an agent that ignored the preference owns the
+    /// account then and fails it.
     @Test func backgroundDeliveryOffEndsARunningAgentHost() async throws {
         try await HostRig.with(named: "end-line") { rig in
             // Arrange
@@ -164,15 +166,14 @@ struct HostControlLineSystemTests {
             try await rig.time.settle()
             let dormant = agent.events(named: "dormant").count
             try await app.quit()
-            try await rig.time.settle()
+            let ownedAgain = try? await agent.waitForOwning(account.key, after: appGeneration)
             let end = agent.ending
-            let ownedAgain = agent.ownership(of: account.key).filter { $0.state == "owning" && ($0.generation ?? 0) > appGeneration }
 
             // Assert
             #expect(dormantBefore == 0)
             #expect(dormant == 1)
+            #expect(ownedAgain == nil)
             #expect(end == .quit)
-            #expect(ownedAgain.isEmpty)
         }
     }
 
