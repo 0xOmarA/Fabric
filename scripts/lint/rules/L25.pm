@@ -38,8 +38,9 @@
 # - `opt-in:` a check of an opt-in suite (platform, gui), which drives the real system and never runs in a gating run.
 # - `real-process:` a test whose subject is a real process ending (a measured parent's exit), not a store's crash.
 #
-# Migration debt in scripts/debt/L25.txt names its owning package first; the packages that port or delete those
-# tests zero it.
+# L25's migration debt is paid: scripts/debt/L25.txt holds only its header, and as debt only shrinks
+# (`scripts/lint.sh --gate`) no entry can come back, so every kill or process-wide arming in test code is either
+# allowlisted with its tag or a finding.
 package Lint::Rule::L25;
 
 use strict;
@@ -47,9 +48,10 @@ use warnings;
 use Lint::SwiftText;
 use Lint::Tags;
 
-# The packages that may own L25 debt: the unfinished ports and deletions of the suites that still kill processes or
-# arm crash points process-wide. A package that lands leaves this list, so `--debt-owner` never names a finished one.
-our @OWNERS = qw(I-GUEST I-SYNC-ENGINE P-LATENCY-UI S-PORT-PN S-PORT-REST S-REAL-PROCESS);
+# The packages that may own L25 debt: the unfinished ports that once had suites killing processes or arming crash
+# points process-wide. None owns an entry now; the list stays so a debt line's owner is still judged. A package that
+# lands leaves this list, so `--debt-owner` never names a finished one.
+our @OWNERS = qw(I-SYNC-ENGINE P-LATENCY-UI S-REAL-PROCESS);
 
 # The file that declares the store kinds whose real kills the allowlist counts.
 our $STORE_KINDS = 'Sources/FabricStore/Files/StoreFileKind.swift';

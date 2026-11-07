@@ -115,20 +115,20 @@ struct LintTrackingRuleTests {
         #expect(unowned.isEmpty)
     }
 
-    /// L25's debt (process kills and process-wide crash arming) is owned only by the packages that still have to port
-    /// it: I-SYNC-ENGINE converts EncryptedSendTests' arming with its engine-gate cluster and I-GUEST the guest
-    /// upgrade's salvage hold, while I-SEND-DOCS and CR-LIFECYCLE have landed, so naming them would point
-    /// `--debt-owner` at a package that never clears its entry.
-    @Test func killDebtIsOwnedOnlyByUnfinishedPorts() throws {
+    /// L25's debt (process kills and process-wide crash arming) is paid: the packages that held it (S-PORT-PN,
+    /// S-PORT-REST, I-GUEST) ported or deleted the tests it named and left the owners, so no entry is left and the
+    /// owners are only the packages still unfinished. Debt only shrinks (`scripts/lint.sh --gate`), so a returning
+    /// entry, or a landed package kept as an owner that would point `--debt-owner` at a finished one, fails here.
+    @Test func killDebtIsPaidAndOwnedOnlyByUnfinishedPorts() throws {
         // Arrange
-        let expected: Set<String> = ["I-GUEST", "I-SYNC-ENGINE", "P-LATENCY-UI", "S-PORT-PN", "S-PORT-REST", "S-REAL-PROCESS"]
+        let expected: Set<String> = ["I-SYNC-ENGINE", "P-LATENCY-UI", "S-REAL-PROCESS"]
 
         // Act
         let list = try RepositoryDebtList(rule: "L25", root: Tooling.repositoryRoot)
 
         // Assert
         #expect(list.owners == expected)
-        #expect(!list.entries.isEmpty)
+        #expect(list.entries.isEmpty)
         #expect(list.unownedEntries.isEmpty)
     }
 

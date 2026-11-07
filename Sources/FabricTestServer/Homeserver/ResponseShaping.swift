@@ -1,9 +1,9 @@
 import FabricAPI
 import FabricCore
-import FabricJSON
+package import FabricJSON
 
 /// A rewrite of the answers to some requests, as a homeserver with that quirk would give them (`MemoryHomeserver.shape`):
-/// scripted `unsigned.age`, optional fields left out, lazy-loaded members, no `Date` header. A test that depends on a
+/// scripted `unsigned.age`, optional fields left out, lazy-loaded members, no `Date` header or a shifted one. A test that depends on a
 /// server quirk runs its quirk cases on the memory homeserver with these instead of a proxy profile in front of
 /// tuwunel (docs/TESTING.md 2, "Servers"). Shaping applies to JSON bodies only and runs when the answer is delivered,
 /// so an age read from the server clock is the age at that instant.
@@ -12,11 +12,21 @@ package enum ResponseShaping: Sendable, Equatable {
     case unsignedAge(AgeScript)
     /// Every member the path reaches is removed: an optional field a minimal server leaves out.
     case removing(JSONPath)
+    /// Every member the path reaches is set to the value, added to each object the path's last key is looked up in
+    /// that lacks it: a field a server fills with its own figures (`unread_notifications`), which a client must not
+    /// trust over its own.
+    case setting(JSONPath, JSONValue)
     /// The `state` of each joined room in a `/sync` body keeps only the `m.room.member` events of senders in that room's
     /// timeline, as a server applying `lazy_load_members` sends it whatever the filter asked.
     case lazyMembers
     /// No `Date` header: the client learns nothing of the server's clock.
     case withoutDate
+    /// The `Date` header reads the server clock moved by the duration, as a homeserver whose wall clock was stepped (or
+    /// runs skewed) while the clients' clocks stay put: the client learns of a homeserver time that moved ahead without
+    /// any time passing for it, so only a deadline on the homeserver's clock can follow it. The server's own clock, its
+    /// long polls and the body's stamps and ages stay unshifted. Shifts of several matching rules add up; `withoutDate`
+    /// wins over any shift.
+    case shiftingDate(Duration)
 }
 
 /// How shaping sets `unsigned.age`.
@@ -58,8 +68,9 @@ enum Shaper {
         switch shaping {
         case .unsignedAge(let script): events(in: value) { setAge(of: $0, script, now: now) }
         case .removing(let path): removing(path.steps[...], from: value)
+        case .setting(let path, let new): setting(path.steps[...], to: new, in: value)
         case .lazyMembers: lazyMembers(in: value)
-        case .withoutDate: value
+        case .withoutDate, .shiftingDate: value
         }
     }
 
@@ -155,6 +166,30 @@ enum Shaper {
                 return .array([])
             }
             return .array(elements.map { removing(rest, from: $0) })
+        case (.key, _), (.each, _):
+            return value
+        }
+    }
+
+    /// `value` with the members `steps` reach set to `new`: the last step's key is added to each object it is looked up
+    /// in, while every earlier step only follows what is there. A last step of `each` sets every member or element.
+    private static func setting(_ steps: ArraySlice<JSONPathStep>, to new: JSONValue, in value: JSONValue) -> JSONValue {
+        guard let step = steps.first else {
+            return new
+        }
+        let rest = steps.dropFirst()
+        switch (step, value) {
+        case (.key(let key), .object(var object)):
+            if let member = object[JSONKey(key)] {
+                object[JSONKey(key)] = setting(rest, to: new, in: member)
+            } else if rest.isEmpty {
+                object[JSONKey(key)] = new
+            }
+            return .object(object)
+        case (.each, .object(let object)):
+            return .object(JSONObject(members: object.members.map { .init(key: $0.key, value: setting(rest, to: new, in: $0.value)) }))
+        case (.each, .array(let elements)):
+            return .array(elements.map { setting(rest, to: new, in: $0) })
         case (.key, _), (.each, _):
             return value
         }

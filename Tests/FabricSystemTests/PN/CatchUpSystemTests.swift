@@ -10,50 +10,43 @@ import FabricTestServer
 import Foundation
 import Testing
 
-/// Catch-up episodes, gap fills and their limits (PN 1.3.4, 1.7.5, 1.7.7; PN-S51; C5, C53): what an owner presents
-/// after a time nobody observed, checked against nio's sends and the ledger's own rows. PN-S51 runs a `FabricHost`
-/// against tuwunel; the night scenarios (PN-S5, PN-S6 to PN-S6c, PN-S43, PN-S52) are `CatchUpRigTests`, on the
-/// in-process rig with the night crossed by advancing its clocks.
-@Suite(.serialized, .scratchDirectory)
+/// The stream reset of PN's catch-up (PN 1.3.4, 1.7.5; PN-S51; C5) on the in-process `HostRig`: bob and the account's
+/// other device are in-process peers of the rig's server, the time the agent hears nothing is its `/sync`s held at the
+/// server (`RigNight`), and the reset is the server's answer to the held continuation.
+@Suite(.scratchDirectory)
 struct CatchUpSystemTests {
-
-    /// PN-S51: while the agent owns and is offline, nio sends three DMs and the second session reads the first two; the
-    /// server then answers the agent's next continuation with `M_UNKNOWN_POS`: the resync skeleton (one latest event per
-    /// room, with receipts) yields exactly one notification, for the unread third DM, and none for the two read ones.
+    /// PN-S51: while the agent owns and hears nothing, bob sends three direct messages and the other device reads the
+    /// first two; the server then answers the agent's held continuation with `M_UNKNOWN_POS`: the resync skeleton (the
+    /// rooms' latest events, with receipts) yields exactly one notification, for the unread third message, and none
+    /// for the two read ones; a later message is notified as usual.
     @Test func streamResetSkeletonNotifiesNewestUnreadOnly() async throws {
-        try await SystemScenario.with { scenario in
+        try await HostRig.with(named: "s51-reset") { rig in
             // Arrange
-            let agent = try await scenario.launch(.agent)
-            let account = try await scenario.signedIn("reset", through: agent)
-            let bob = try await scenario.peer("bob")
-            let room = try await scenario.sharedRoom(account, with: bob, encryption: .plain)
-            let flushRoom = try await scenario.sharedRoom(account, with: bob, encryption: .plain)
-            let center = CenterRecords(file: scenario.center)
-            let second = try await SecondSession.login(account.user, in: scenario)
-            let offline = try await Offline.begin(scenario, account: account, through: agent) { try await bob.sendText("flush-s51", to: flushRoom) }
-            let addsBefore = try center.adds().count
-            try await bob.sendText("dm-1-s51", to: room)
-            let second2 = try await bob.sendText("dm-2-s51", to: room)
-            try await bob.sendText("dm-3-s51", to: room)
-            try await second.receipt(second2, in: room)
-            try await scenario.proxy.addRule(
-                SystemSync.continuation, .replace(ReplacementResponse(status: 400, body: .json(["errcode": "M_UNKNOWN_POS", "error": "Unknown position"])), forward: .never),
-                times: 1)
+            let catchUp = try await CatchUpRig.make(in: rig, role: .agent)
+            let rooms = try await catchUp.pairRooms(2)
+            let night = try await RigNight.begin(catchUp, flush: rooms[1], rest: .awake)
+            let addsBefore = try rig.center.adds().count
+            try await catchUp.bob.send(text: "dm-1-s51", in: rooms[0])
+            let read = try await catchUp.bob.send(text: "dm-2-s51", in: rooms[0])
+            try await catchUp.bob.send(text: "dm-3-s51", in: rooms[0])
+            try await catchUp.readElsewhere(read, in: rooms[0])
 
             // Act
-            try await offline.end(waking: [agent])
-            let posted = try await center.waitForEvents(["dm-3-s51"])
-            try await bob.sendText("marker-s51", to: room)
-            try await center.waitForEvents(["marker-s51"])
-            let resetAdds = try center.adds().dropFirst(addsBefore).filter { add in
-                add.kind == .event && !add.text.contains("marker-s51") && !add.text.contains("flush-s51")
-            }
+            let reset = rig.server.answer(.sync, with: .matrixError(status: 400, errcode: "M_UNKNOWN_POS", message: "Unknown position"))
+            try await night.end(after: .seconds(5), rest: .awake)
+            let resetAdds = Array(try rig.center.adds().dropFirst(addsBefore)).of(.event).excluding("flush")
+            try await catchUp.bob.send(text: "marker-s51", in: rooms[0])
+            try await catchUp.settlePresented()
+            let posted = try catchUp.eventAdds(byText: ["dm-1-s51", "dm-2-s51", "dm-3-s51", "marker-s51"])
 
             // Assert
+            #expect(reset != nil)
+            #expect(resetAdds.count == 1)
+            #expect(resetAdds.first?.text.contains("dm-3-s51") == true)
             #expect(posted["dm-3-s51"]?.count == 1)
-            #expect(resetAdds.count == 1, "adds after the reset: \(resetAdds.map { "\($0.request.identifier), sound \($0.request.sound), \($0.request.content)" })")
-            #expect(try center.eventAdds(containing: "dm-1-s51").isEmpty)
-            #expect(try center.eventAdds(containing: "dm-2-s51").isEmpty)
+            #expect(posted["marker-s51"]?.count == 1)
+            #expect(posted["dm-1-s51"] == nil)
+            #expect(posted["dm-2-s51"] == nil)
         }
     }
 }
@@ -405,38 +398,6 @@ enum ArrivalCode {
     static let live: Int64 = 1
     /// `catchUp`.
     static let catchUp: Int64 = 2
-}
-
-extension SystemScenario {
-    /// Waits until `host` holds the user's join of each of `rooms`, each with at least two members.
-    func waitForJoined(_ rooms: [RoomId], account: SystemAccount, through host: SystemHost) async throws {
-        try await eventually("\(rooms.count) rooms are joined", timeout: .seconds(60), interval: .milliseconds(200)) {
-            for room in rooms {
-                guard await host.holdsJoin(of: room, account: account, members: 2) else {
-                    return false
-                }
-            }
-            return true
-        }
-    }
-}
-
-extension SystemHost {
-    /// Whether this host holds the user's join of `room` with at least `members` joined members: the user's own
-    /// membership is `join` and its member rows or the server's `m.joined_member_count` count that many. A lazy server
-    /// withholds the member events of members who sent nothing in the batch, the user's own included (DC 6.10, the
-    /// sweep's `lazy-everywhere`), so the member rows alone never show such a join, while the section of the response
-    /// still says the user joined.
-    func holdsJoin(of room: RoomId, account: SystemAccount, members: Int64) async -> Bool {
-        guard let state = try? await probe("room", account: account.key, room: room),
-            (try? state.decode(Int64.self, at: "own")) == OwnMembershipCode.joined
-        else {
-            return false
-        }
-        let rows = (try? state.decode(Int64.self, at: "joined")) ?? 0
-        let server = (try? state.decode(Int64.self, at: "serverJoined")) ?? 0
-        return max(rows, server) >= members
-    }
 }
 
 /// `room_meta.own_membership` codes (DC 9.1, `OwnMembership`).
