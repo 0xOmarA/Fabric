@@ -56,18 +56,21 @@ struct RunnerSuiteSelectionTests {
     ])
     func targetSuiteRunsTestsNamedForABudgetWithTheOthers(target: TargetSuite) async throws {
         // Arrange
+        /* The design suite runs the suites its shards name (scripts/design-shards.txt, W14.17), so its two tests are in
+           shard suites; every other target suite selects its whole module. */
+        let sharded = target.suite == "design"
         let plain = TestID(
-            module: target.module, suites: ["ReconcilerOrderTests"],
+            module: target.module, suites: [sharded ? "DesignSceneTests" : "ReconcilerOrderTests"],
             function: "addsPendingRowsRingFirst()", file: "ReconcilerOrderTests.swift")
         let budgetNamed = TestID(
-            module: target.module, suites: ["ReconcilerBudgetCountTests"],
+            module: target.module, suites: [sharded ? "DesignCorpusTests" : "ReconcilerBudgetCountTests"],
             function: "reconcilerPassStepsStayWithinTheBudgetRows()", file: "ReconcilerBudgetCountTests.swift")
 
         // Act
-        let selection = try await RunnerSelection.of(target.suite)
+        let selections = try await RunnerCalls.printed(target.suite).map { try SwiftTestingSelection(words: $0.arguments) }
 
         // Assert
-        #expect([plain, budgetNamed].filter(selection.selects) == [plain, budgetNamed])
+        #expect([plain, budgetNamed].filter { test in selections.contains { $0.selects(test) } } == [plain, budgetNamed])
     }
 
     /// No call of any suite selects or skips by the word Budget (run-17 E-RUNNER-FINAL): the word names no suite of
