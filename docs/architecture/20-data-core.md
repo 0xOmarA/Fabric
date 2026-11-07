@@ -1471,13 +1471,18 @@ request to it (a connect timeout, a refusal, a reset, a DNS or TLS failure, a fi
 `serverUnreachable` after two in a row while the path is satisfied, `online` at any HTTP answer (CR-W13-169). So each
 lease's `AccountFreshness` (FabricRuntime, PN 1.3.5) folds the engine's reports, its health, its committed units, the
 process's path (`ProcessConditions`) and the coordinator's connectivity of the account's homeserver
-(`RuntimeNetwork.connectivity`) into one `StreamStanding`: `noPath` with no satisfied path, and after the path returns
-until the engine reports again or commits a unit of a server answer (the reconnect follows the network epoch 2 s
-later); `serverUnreachable` while the coordinator says so, or the engine backs off from fast connection failures;
-otherwise `answering` with the engine's last report, or `serverTrouble` beside it while the engine's health is
-`serverTrouble` (three `/sync` answers in a row that were 5xx, rate limits or a 4xx with no narrower meaning: any HTTP
-answer proves the homeserver reachable, so an answer is never `offline`). Both offline standings read `offline` in
-every list and timeline; unreadable responses and a resource limit are answers, shown by the health surfaces. The lease
+(`RuntimeNetwork.connectivity`) into one `StreamStanding`: `noPath` with no satisfied path, and from the coordinator's
+`pathUnsatisfied` through the `unknown` of the path's return until its next answer (the reconnect follows the network
+epoch 2 s later), read in the coordinator's own order, since the lease's two followers may deliver the path and the
+connectivity in either order; `serverUnreachable` while the coordinator says so, or while the engine backs off from
+fast connection failures with no sign of an answer since (the coordinator's `online`, a health the engine reports, a
+committed unit, the engine's next report); otherwise `answering` with the engine's last report, or `serverTrouble`
+beside it while the engine's health is `serverTrouble` (three `/sync` answers in a row that were 5xx, rate limits or a
+4xx with no narrower meaning). Any HTTP answer proves the homeserver reachable, so an answer is never `offline`, the
+first after an outage included: a 503 after a lost path or after fast connection failures shows the engine's last
+report, and server trouble beside it from the third (CR-W13-169). The answering standings carry `ReachableFreshness`,
+every `StreamFreshness` but `offline`, so only the two offline standings can read it; both read `offline` in every
+list and timeline; unreadable responses and a resource limit are answers, shown by the health surfaces. The lease
 outlives its engine runs (a watchdog restart, a loop restarted after `sessionEnded` or `storageUnavailable` builds a new
 engine), so each run reports its health from scratch: once per change, and `healthy` as soon as it has indexed a server
 answer, before any of its units commits, whatever an earlier run reported. A run after one that left server trouble
@@ -1505,7 +1510,7 @@ Sync-specific interpretation of `NetworkFailure` (on top of backbone 5.1):
 
 | Response | Decision |
 |----------|----------|
-| `connectivity` | Retry at once: with no satisfied path the coordinator's gate holds the request instead of failing it (ES 1.3.1). From the third in a row that returned within a second, back off under `RetryProfile.userVisible`, `blocked(.offline)`, so a connection that fails at once never spins. No health: the coordinator counts each failure toward the homeserver's `serverUnreachable` (ES 1.3.7), which the lease shows as `offline` (CR-W13-169). |
+| `connectivity` | Retry at once: with no satisfied path the coordinator's gate holds the request instead of failing it (ES 1.3.1). From the third in a row that returned within a second, back off under `RetryProfile.userVisible`, `blocked(.offline)`, so a connection that fails at once never spins. No health: the coordinator counts each failure toward the homeserver's `serverUnreachable` (ES 1.3.7), which the lease shows as `offline` until the coordinator's next HTTP answer; the lease ends the engine's own `offline` at any sign of an answer, a 503 included (CR-W13-169). |
 | `serverUnavailable`, `rateLimited`, 404 or 405 without a Matrix body (a proxy misconfiguration) | Retry under `RetryProfile.userVisible`; health `serverTrouble` after 3 attempts in a row, attached only to those backoffs, the streak ended by an indexed answer; never terminal, never `offline`: the homeserver answered (C52, server report mode 5; ES 1.3.7; CR-W13-169). |
 | `outcomeUnknown` | Never for `/sync`, a read, whose lost answer is `connectivity(.lostAfterSend)`; backed off under `RetryProfile.userVisible` with no health. |
 | `protocolViolation` (2xx, document not parseable) | Retry with backoff; after 5 identical failures `SyncHealth.unreadableResponses`, keep retrying at the cap (backbone 2.7). |

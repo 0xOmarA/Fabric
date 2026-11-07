@@ -1334,10 +1334,15 @@ Each account's lease follows its homeserver's state
 `serverUnreachable` makes the account's stream standing `serverUnreachable`,
 so every list and timeline reads `offline` and the footer says "Can't reach
 example.org · Fabric will keep trying" (1.8.3, DESIGN 3.20.2), until the next
-HTTP answer. Server trouble is the sync engine's `SyncHealth.serverTrouble`
-(three `/sync` answers in a row that were 5xx, rate limits or a 4xx with no
-narrower meaning, DC 6.3), shown beside the stream's freshness, never as
-offline (CR-W13-169).
+HTTP answer; `pathUnsatisfied`, and the `unknown` after it until the next
+answer, make it `noPath` ("Offline · Fabric will reconnect"). The lease reads
+these in the order the coordinator published them, so a reconnect's first
+answer ends the offline whichever of its two followers (the process's path and
+this connectivity) runs ahead. Server trouble is the sync engine's
+`SyncHealth.serverTrouble` (three `/sync` answers in a row that were 5xx, rate
+limits or a 4xx with no narrower meaning, DC 6.3), shown beside the stream's
+freshness, never as offline, the answers right after an outage included
+(CR-W13-169).
 
 Network epochs (attacks R1-P11, R2-PERFORMANCE-03, R3-PERFORMANCE-01). `NetworkEpoch` increments
 for one of three causes:
@@ -3550,7 +3555,9 @@ shown, is logged and counted in `ActivationStatistics.refusedURLs`.
   (`freshness(of:)`), and which the footer and the list's server-trouble mark
   read whole (`standing(of:)`): `answering(freshness)`; `serverTrouble(freshness)`,
   the homeserver answering with errors, never offline, which W14.4's grey
-  triangle and the footer show beside the freshness; `serverUnreachable`, no
+  triangle and the footer show beside the freshness (both carry
+  `ReachableFreshness`: `live`, `catchingUp` or `neverLoaded`, never
+  `offline`); `serverUnreachable`, no
   answer while the network is up, `offline` with "Can't reach example.org ·
   Fabric will keep trying" (DESIGN 3.20.2, surface map 21); and `noPath`,
   `offline` with "Offline · Fabric will reconnect". The board reports facts at

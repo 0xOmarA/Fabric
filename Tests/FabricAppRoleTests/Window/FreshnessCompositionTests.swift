@@ -24,8 +24,8 @@ import Testing
 @Suite(.scratchDirectory)
 struct FreshnessCompositionTests {
     /// One account through every transition: `neverLoaded` while its first sync is pending, `live` once it is applied,
-    /// offline for no path when the Mac loses it, still so when the path returns until the reconnect's answer is applied
-    /// (2 s later, the coordinator's network epoch), `live` again, server trouble beside `live` once three syncs in a
+    /// offline for no path when the Mac loses it, still so when the path returns until the coordinator hears the
+    /// reconnect's answer (2 s later, the coordinator's network epoch), `live` again, server trouble beside `live` once three syncs in a
     /// row are answered 503 (an answer is never offline, ES 1.3.7), and `live` once a sync is applied again; the room
     /// list's model and status line show the board's freshness.
     @Test func accountGoesFromLoadingToLiveNoPathReconnectingAndServerTroubleAndBack() async throws {
