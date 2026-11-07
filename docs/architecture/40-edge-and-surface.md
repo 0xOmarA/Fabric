@@ -5367,11 +5367,27 @@ next probe, so the test advances to it rather than by a delay from where the
 clock stands after the short timers its waits let run), `begin(_:_:)` and `result(of:)` for a composition call the
 test lets run while it acts (a plain `Task` is untracked, so the scene could rest
 and fail before it ran), which the test may cancel (`SceneOperation.cancel()`) as
-a user leaving the call's wait, and the wire's and milestones' own waits. A form
+a user leaving the call's wait, and the wire's and milestones' own waits. A
+scene that rests before a `settled(_:)` operation returned records the failure,
+cancels the operation and awaits its end, so an operation run there ends on
+cancellation: the composer's `sendsSettled()` and `autocompleteSettled()` and
+`ComposingCommands.recorded()` wait through
+`TrackedContinuation.wait(endingOnCancelWith:_:)` (CR-W13-152). A
+composition call that returns its own outcome is awaited directly only when the
+script answers every request it makes beforehand, since a request it did not
+script stays held until the watchdog (docs/TESTING.md 2 "Waiting"). The few
+window waits that still read the store through a plain
+`CommitWait.until(feed:_:)`, with no rest end of their own, are named there
+too. A form
 sheet's model counts its tasks in the activity of the task that built it, so a
 test presses the button that opens a form inside `settled(_:)`: a form opened
 from the test's own task does its work untracked, and the scene could rest before
-an invitation or a report it sent was even queued. A double that
+an invitation or a report it sent was even queued. The search pane's model is
+built the same way, so Edit › Search All Rooms runs inside `settled(_:)` too, and
+its query and server-search tasks keep the scene busy until their answer is
+applied. The hand frame source has no wait of its own: a panel whose rows need
+frames is awaited through `settle(until:)`, which runs the window's frames while
+the scheduler asks for them and fails at rest. A double that
 holds the writer's queue (a migration chunk held in its transaction) starts only
 after `rest()`, which settles to rest and returns how it ended: a task that awaits
 the writer behind the held chunk is neither parked nor running, so the scene
@@ -5379,7 +5395,19 @@ could never rest while it waits. A test's sheet that waits for the test's answer
 parks at the sheet's own external wait (`ui.uiaStage`) and answers what the test
 chose for the user (`ParkedSheet`), a cancel or a password, when the test answers
 it or the moment the operation asking it is cancelled (a password typed just as
-the device was removed, which the operation must not apply). A quit settles
+the device was removed, which the operation must not apply). A window's wiring
+test runs on a bench whose account another process keeps (`WindowBench`, the
+account's lease held by a foreign holder from before the launch): the window,
+its session and the account's inbox are the production ones, nothing imports
+what the window recorded, and the test reads the inbox's commands once the
+scene rests, so their number is exact (none after a cancelled question, one
+after a confirmed one); what the owner does with a command is the owner's
+tests' and one production-composition test per chain. Owner work a test drives
+waits for the acquisition first (`waitUntilOwned()`); behaviour before it runs
+behind a held acquisition, released by the test or ended by advancing exactly
+`OwnerAccess.ownerWait`. The standing bar's Accept and Decline run on a task
+root of their own (`AccountSession.standingActionsSettled()`), so a test waits
+for each answer to end however it ended (CR-W13-139). A quit settles
 until the run ends, passing the teardown's deadlines. The perf scenarios'
 readings are the scene's clock, so a scenario's counts and the figures its
 pauses decide are exact.
