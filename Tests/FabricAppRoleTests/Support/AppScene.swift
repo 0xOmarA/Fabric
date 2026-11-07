@@ -383,7 +383,8 @@ final class AppScene {
     /// Runs `operation` (a call into the composition the test awaits, such as a settings backend's read) as a tracked task
     /// of the scene's clock and settles until it returned, so an operation that waits for a request nobody answers fails
     /// at rest like any `settle`; its value. A settle that ends short of the answer has recorded its issue, and the
-    /// operation is cancelled.
+    /// operation is cancelled and awaited, so it must end on cancellation (the composer's, completion's and typing
+    /// hooks do, CR-W13-152); a call that ignores cancellation goes through `begin(_:_:)` and `result(of:)` instead.
     @discardableResult
     func settled<Value: Sendable>(
         sourceLocation: SourceLocation = #_sourceLocation, _ operation: @escaping @MainActor () async -> Value

@@ -336,17 +336,8 @@ extension RoomPaneController: ComposerHost {
         guard let model = timeline.model else {
             return .none
         }
-        for item in timeline.displayed.reversed() {
-            guard case .message(let message) = item.content, message.header.authorship == .own,
-                TimelineRowAction.available(
-                    for: item, capabilities: model.capabilities.current, room: .read(model.roomCapabilities.current), thread: model.key.thread
-                ).contains(.edit)
-            else {
-                continue
-            }
-            return .message(EditableMessage(event: message.header.event, document: message.document, mentions: message.mentions))
-        }
-        return .none
+        return NewestOwnMessage.lookup(
+            in: timeline.displayed, capabilities: model.capabilities.current, room: .read(model.roomCapabilities.current), thread: model.key.thread)
     }
 
     /// A slash command that is not a message goes to the window, for the room of the composer it was typed in.

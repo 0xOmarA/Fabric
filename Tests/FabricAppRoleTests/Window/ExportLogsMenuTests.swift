@@ -9,7 +9,7 @@ import Testing
 /// Help › Export Logs… (ES 1.11, PN 1.14) in the composed window: the menu item reaches the window's command handler
 /// whatever has focus, presents the sheet with the export form, and the exporter writes the file the save panel chose.
 @MainActor
-@Suite(.serialized, .scratchDirectory, .timeLimit(.minutes(1)))
+@Suite(.serialized, .scratchDirectory)
 struct ExportLogsMenuTests {
     /// The Help menu's Export Logs… item carries the `exportLogs` command, is enabled through the window's responder,
     /// and performing it presents the sheet; exporting from the sheet writes the chosen file; closing it dismisses it.

@@ -165,8 +165,9 @@ struct RoomSettingsAdminCompositionTests {
     /// The account's room-admin commands and shared-document edits in the order the owner imported them, read once the
     /// store holds the intent `outcome` queued, or shows that the owner imported its command without one, so a command
     /// whose import recorded nothing is missing from the list instead of being waited for
-    /// (`RoomSettingsFollowCompositionTests.importStanding(of:readers:inbox:)`), now or after the commit that imports it;
-    /// none when it queued nothing.
+    /// (`RoomSettingsFollowCompositionTests.importStanding(of:readers:inbox:)`), now, after the commit that imports it or
+    /// at rest (`AppScene.committed(feed:_:)`); none when it queued nothing, or when the scene came to rest with the
+    /// command still in the inbox, where the wait recorded its issue.
     static func addressWork(importedThrough outcome: AdminEditOutcome, in open: OpenWindow) async throws -> [AddressWork] {
         guard case .queued(let change) = outcome else {
             return []
@@ -174,7 +175,7 @@ struct RoomSettingsAdminCompositionTests {
         let last = change.intent
         let readers = try open.scene.readers(of: open.account.key)
         let inbox = try await RoomSettingsFollowCompositionTests.inbox(of: open)
-        let imported = await CommitWait.until(feed: open.session.surface.feed) { () async -> Bool? in
+        let imported = await open.scene.committed(feed: open.session.surface.feed) { () async -> Bool? in
             await RoomSettingsFollowCompositionTests.importStanding(of: last, readers: readers, inbox: inbox)
         }
         guard imported != nil else {
@@ -351,15 +352,16 @@ extension OpenWindow {
         try #require(try await everyRecordedCommandImported() == true)
     }
 
-    /// How the probe of `untilEveryRecordedCommandIsImported()` was imported, read now and after each commit of the
-    /// window's feed: `true` with its row stored, `false` without one (`importStanding(of:readers:inbox:)`), `nil` when
-    /// the waiting task was cancelled first.
-    func everyRecordedCommandImported() async throws -> Bool? {
+    /// How the probe of `untilEveryRecordedCommandIsImported()` was imported, read now, after each commit of the
+    /// window's feed and at rest (`AppScene.committed(feed:_:)`): `true` with its row stored, `false` without one
+    /// (`importStanding(of:readers:inbox:)`); `nil` when the scene came to rest with the probe still in the inbox, where
+    /// the wait recorded its issue, or when the waiting task was cancelled first, where it recorded none.
+    func everyRecordedCommandImported(sourceLocation: SourceLocation = #_sourceLocation) async throws -> Bool? {
         let probe = try Command(RoomAdminCommand(.setDirectoryVisibility(rooms[0], .listed)), lane: .independent, origin: .ui)
         let readers = try scene.readers(of: account.key)
         let inbox = try await RoomSettingsFollowCompositionTests.inbox(of: self)
         let intent = IntentID(try await session.surface.commands.submit(probe).id)
-        return await CommitWait.until(feed: session.surface.feed) { () async -> Bool? in
+        return await scene.committed(feed: session.surface.feed, sourceLocation: sourceLocation) { () async -> Bool? in
             await RoomSettingsFollowCompositionTests.importStanding(of: intent, readers: readers, inbox: inbox)
         }
     }
@@ -369,7 +371,9 @@ extension OpenWindow {
     /// recorded by then was imported (`everyRecordedCommandImported()`), what `read` finds then, whatever it is. So work
     /// that refused, or a command imported without a row, ends the wait with that read for the test's expectations
     /// instead of leaving it waiting for a row that cannot come, and work that never ends (it follows a request nobody
-    /// answers) leaves the commits to end it.
+    /// answers) leaves the commits to end it. The read at the commits is a plain `CommitWait.until(feed:_:)`, raced
+    /// against that end, which runs through the scene: `ended` settles it, and the probe's import is read through
+    /// `AppScene.committed(feed:_:)`, so when neither comes the scene's rest ends the race failed.
     func recorded<Value: Sendable>(
         _ read: @escaping @Sendable () async throws -> Value, until found: @escaping @Sendable (Value) -> Bool,
         orOnceEnded ended: @escaping @MainActor @Sendable () async -> Void

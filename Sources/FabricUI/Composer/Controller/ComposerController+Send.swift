@@ -41,12 +41,13 @@ extension ComposerController {
         return true
     }
 
-    /// Waits until every send has its outcome (tests and the quit path wait on this real signal).
+    /// Waits until every send has its outcome (tests and the quit path wait on this real signal), or until the waiting
+    /// task is cancelled: a send whose outcome never comes then leaves a cancelled waiter free to go on (CR-W13-152).
     package func sendsSettled() async {
         guard sendsInFlight > 0 else {
             return
         }
-        await TrackedContinuation.wait { (resumer: TrackedResumer<Void, Never>) in
+        await TrackedContinuation.wait(endingOnCancelWith: ()) { (resumer: TrackedResumer<Void, Never>) in
             settleWaiters.append(resumer)
         }
     }
