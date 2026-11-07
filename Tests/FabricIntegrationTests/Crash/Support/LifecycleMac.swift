@@ -505,12 +505,14 @@ final class LifecycleProcess: Sendable {
         return try await driven("test.listSessions") { await sessions.list() }
     }
 
-    /// Runs `work` as the window's call does, from a task outside the Mac's tracked activity, and settles until it
-    /// ended, so whatever it waits for that only time moves (the owner's server facts, a backoff) moves on the clock; a
-    /// `work` that never ends throws as stuck instead of hanging the test.
+    /// Runs `work`, a call the window makes, as a tracked task of the Mac's clock (as `AppScene.settled(_:)` runs one) and
+    /// settles until it ended, so whatever it waits for that only time moves (the owner's server facts, a backoff) moves
+    /// on the clock; a `work` that never ends throws as stuck instead of hanging the test. A task outside the tracked
+    /// activity would let a settle read the Mac at rest while the call ran, even while it was handing its request to the
+    /// server, which the rest rule then finds (CR-W13-168).
     func driven<Value: Sendable>(_ label: String, _ work: @escaping @Sendable () async -> Value) async throws -> Value {
         let ended = RunFinished()
-        let task = Activity.untracked.root(label) {
+        let task = time.activity.root(label) {
             let value = await work()
             ended.mark()
             return value
