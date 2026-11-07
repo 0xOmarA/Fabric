@@ -21,13 +21,13 @@ import Testing
 struct CorpusStateRenders {
     /// The states the window draws, each with the parts its scene seeds and the surface its renders belong to.
     nonisolated static let states: [CorpusStateRender] = [
-        CorpusStateRender(state: .heldSend, parts: [.row(.delays)], surface: "s8", name: "row-17-pending-send"),
-        CorpusStateRender(state: .pacedUpload, parts: [.row(.delays)], surface: "s8", name: "row-17-upload-held"),
-        CorpusStateRender(state: .aclJoin, parts: [], surface: "s15", name: "row-18-join-refused"),
-        CorpusStateRender(state: .remoteDirectory, parts: [], surface: "s15", name: "row-18-directory-failed"),
-        CorpusStateRender(state: .serverNotice, parts: [.row(.health)], surface: "s3", name: "row-19-server-notice"),
-        CorpusStateRender(state: .storageFull, parts: [.row(.health)], surface: "s3", name: "row-19-storage-full"),
-        CorpusStateRender(state: .softLogout, parts: [.row(.health)], surface: "s3", name: "row-19-soft-logout"),
+        CorpusStateRender(state: .heldSend, parts: [.row(.delays)], skipping: [], surface: "s8", name: "row-17-pending-send"),
+        CorpusStateRender(state: .pacedUpload, parts: [.row(.delays)], skipping: [], surface: "s8", name: "row-17-upload-held"),
+        CorpusStateRender(state: .aclJoin, parts: [], skipping: [], surface: "s15", name: "row-18-join-refused"),
+        CorpusStateRender(state: .remoteDirectory, parts: [], skipping: [], surface: "s15", name: "row-18-directory-failed"),
+        CorpusStateRender(state: .serverNotice, parts: [.row(.health)], skipping: [.catchUp], surface: "s3", name: "row-19-server-notice"),
+        CorpusStateRender(state: .storageFull, parts: [.row(.health)], skipping: [.catchUp], surface: "s3", name: "row-19-storage-full"),
+        CorpusStateRender(state: .softLogout, parts: [.row(.health)], skipping: [.catchUp], surface: "s3", name: "row-19-soft-logout"),
     ]
 
     /// The fewest pixels (at scale 2) a banner changes: a line of text is thousands.
@@ -50,7 +50,7 @@ struct CorpusStateRenders {
         let run = try await DesignScene.run(storage: .needed(by: render.parts + [.row(render.state.row)])) { scene in
             let session = try await scene.signIn()
             let corpus = DesignCorpus(scene: scene, session: session)
-            _ = try await corpus.seed(parts: render.parts, entering: false)
+            _ = try await corpus.seed(parts: render.parts, entering: false, skipping: render.skipping)
             var before: [RenderOutput] = []
             let entry = try await corpus.enter(render.state) { window in
                 for appearance in RenderSet.a.appearances {
@@ -151,6 +151,9 @@ struct CorpusStateRender: Sendable, CustomTestStringConvertible {
     let state: CorpusState
     /// The parts its scene seeds before entering it.
     let parts: [CorpusPart]
+    /// The parts of those rows the render reads nothing of, left out so its scene seeds only what it draws: row 19's
+    /// banners and notice need neither the catch-up's 3,204 messages nor its gap.
+    let skipping: Set<RowPart>
     /// The surface its renders belong to.
     let surface: String
     /// The render's state name.

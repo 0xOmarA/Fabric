@@ -28,7 +28,7 @@ extension DesignCorpus {
     static let catchUpCount = 3_204
 
     /// Row 19's steps: the notices room and Status Feed on Monday, the notice on Tuesday, the catch-up just before the
-    /// renders' "now".
+    /// renders' "now" unless the seeding skips it.
     func healthSteps() -> [CorpusStep] {
         let setUp = action(at: CorpusTime.monday(hour: 16, minute: 30)) { corpus in
             let world = corpus.scene.worlds.org
@@ -66,7 +66,7 @@ extension DesignCorpus {
         let catchUp = action(at: CorpusTime.wednesday(hour: 9, minute: 55)) { corpus in
             try await corpus.catchUp()
         }
-        return [setUp, notice, catchUp]
+        return skipped.contains(.catchUp) ? [setUp, notice] : [setUp, notice, catchUp]
     }
 
     /// The catch-up: the world holds every sync of Fabric's devices, Release Bot sends `catchUpCount` messages into
