@@ -58,7 +58,12 @@ out (one answered meanwhile may be missing from it; for the first ask, no write 
 while it is parked ends the park and makes the listener ask the server again with the client's query and
 ``timeout=0``: an answer with news goes to the client as it is, an empty one parks the poll again (CR-W13-165). The
 long upstream ask stays out meanwhile. So while a settle reads every open request parked, no answer with news is on
-its way to a parked poll for a write any listener of the tenant carried or the test noted.
+its way to a parked poll for a write any listener of the tenant carried or the test noted. Any news counts, presence
+included: tuwunel 1.9.3 wakes no long poll for presence alone, but the listener answers as a server that wakes one for
+every kind of news. Not counted: a write a counterpart makes at the server on its own, and the presence refresh
+tuwunel makes at a ``/sync`` of the listener's own once the user's presence is 30 s old in real time
+(``maybe_ping_presence``): counting the listener's own asks would make two parked polls ask again for each other
+without end.
 
 A request without ``since`` (an initial sync) is handled the same way, except that the listener asks again without
 ``since`` too (an answer from a token would not be the initial sync the client asked for) and its last answer keeps the
