@@ -14,7 +14,9 @@ internal import Observation
 /// live end, then moves it, so far rows leave memory without leaving the store (timeline mode 13, C77). A gap at the
 /// top asks DC's pagination controller for history, one request at a time; the page arrives as a commit and the
 /// window updates through the per-frame pipeline like any other change. Echoes come from the outgoing repository and
-/// render after the live end, keeping their transaction identity until the placed event replaces them (DC 7.7). A
+/// render after the live end, keeping their transaction identity until the placed event replaces them (DC 7.7); an
+/// uploading echo's phase is live, the bytes its row records plus what the process's transfer board counts of its files
+/// (`UploadProgressSource`, `LiveUploadCounts`; ES 1.3.8, CR-W13-162), followed only while it uploads. A
 /// reply whose target the store lacks quotes a placeholder, and the model asks the account's `EventLoader` for the
 /// target once per window (DC 8.6, 8.8); the fetched event arrives as a commit and the quote resolves at the next
 /// frame, as does a remembered `notFound` or `forbidden`. A window focused on an event (a permalink, a search result)
