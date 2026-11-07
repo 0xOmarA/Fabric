@@ -4341,6 +4341,22 @@ its row.
 | AA-B12 | No time-driven growth: 4 clients looping `wait_for_events` and reads: nothing the agent holds grows with time | `nothingGrowsOverSimulatedHoursOfWaitsAndReads` (W12.8): the loop on the manual clock over n and 10n simulated hours leaves the same `census`, used-token table, activity rows (capped, 11) and journal rows (20,000 at most, 8.2) | `AgentAccessReportTests` (`access.footprintOverTime`: the footprint at the start and the end of the report run) |
 | AA-B13 | The resident agent where there was none before: `serving(.onDemand)` with no client for a user with background delivery off, and `serving(.noAccounts)` before the first sign-in and after the last logout, each against the same state with agent access off (no agent process at all): the cost of default-on, stated in BB 9.1 beside AA-B1 | `residentAgentWithoutDemandCostsNoAccountWork` (W12.7f): in both standings over two simulated hours the agent owns no account, so it makes no request and its clock has no sleeper per account, and its `census` holds nothing per account | `AgentAccessReportTests` (`access.resident`: footprint, wakeups and CPU of both cases, A/B against no agent process) |
 
+As built (W12.7f, CR-W12-112): `Counts/AgentAccessIdleCountTests` holds AA-B1 and AA-B13 and runs the agent in the
+test process (`HostRig`, the production `HostMember` on the manual clocks), so the sleepers compare by label, as a
+set (two sleepers due at one instant wake in registration order, which varies); agent access adds exactly four
+process-long tasks to an idle agent with no client, the same with no account, one it owns and one it does not, and
+AA-B13 compares each standing with the same state under `--agent-access off`. `Counts/AgentAccessConnectionCountTests`
+holds AA-B2's first leg (in `HostRig`, four clients approved through an app member and connected through the shipped
+relay), its second leg (`serving(.onDemand)` with delivery off and four approved clients connected: one client's call
+makes the agent own alice's account, which shows the grants and the demand path are live, and once the call window and
+the linger have passed, two simulated hours bring no request and no owned account) and AA-B11, whose scales are two and four connections, since each connection is an SDK peer and a relay
+process (connect, discover and `tools/list`: the same census entries and the same catalog and grant-set reads per two
+connections, no statement on an account store, the idle census again once they close). AA-B3 and AA-B4 wait for
+`wait_for_events` (W12.8) and `fixture_upload`. `Reports/AgentAccessReportTests` reports `access.idle` (CPU over 10
+minutes and the footprint, A/B against `--agent-access off`, which is AA-P16's footprint A/B), `access.connectedIdle`,
+`access.connect` (16 connections) and `access.resident`; it runs only in `scripts/test.sh report`.
+`AgentAccessGuiReportTests` and AA-GUI1 are not built yet.
+
 REQUIREMENTS "Agent access" and owner decision 17 item 6 state the cost while no client is connected as these
 accepted figures, not as zero; per case:
 
@@ -5012,6 +5028,15 @@ they claim.
 | AA-G21 | `filesFromThisMacNeedTheUsersAllow` (tools that take files): a path in a hidden folder, under `~/Library`, under Fabric's data root and outside the home folder is refused with `file_not_allowed` and the relay read nothing; an ordinary path answers waiting for the `file_from_this_mac` step with nothing read; Don't Allow leaves nothing read or sent; Allow reads once and the tool's effect happens once; a file changed after the Allow is refused; with the grant's option off an ordinary path is read at once and the refused locations are still refused; base64 never asks | host `bridgeTransfers`, proxy log, nio |
 | AA-G22 | `accountWideReadsNeverShowHiddenRooms` (every `AgentReadable` type the seam vends, through its leak probe): with encrypted conversations excluded, in a world whose hidden encrypted rooms hold unread messages, mentions, members and names, no output names a hidden room, its name or a member only it has, and every count equals the count over visible rooms | the leak probes the generated index collects, SDK |
 | AA-G23 | `operationStatusMatchesTheIntent` (× `MCPOwner`, every registered kind a catalog tool or fixture prepares, and every value of it that a `ToolCase` reaches, which for `sync.membership` is all of them through `fixture_moderate` and `fixture_membership`): at each change of the intent, `OperationStatusReader` read from the non-owning process gives the state, result and failure reason that the intent committed | host `probe agentOperations`, the owner's intent rows |
+
+As built (CR-W12-112): AA-G1, AA-G3, AA-G4 and AA-G5 run over the registered cases (`Generic/`). AA-G3 derives each
+malformation from the listed schema and the case's bound arguments; since the rate bucket of a tool's class is taken
+before decoding (5.9 steps 5 and 6), its calls go out from a fresh approved client every four calls, under the
+smallest burst. AA-G5 checks the Read Only listing, `scope_insufficient` for a send tool and `client_not_approved` for
+an unapproved client, with nothing sent; its request-row and account-independent-listing legs are still owed, as are
+AA-G2 and AA-G6 to AA-G23. AA-I4 `pagingCoversEveryItemOnce` (`Framework/AgentAccessPagingTests.swift`) reads the first
+page of `tools/list` and of `fixture_numbers`, restarts the agent and follows both cursors to the end (the MCP peer's
+`list_tools_page` reads one page).
 
 Unit twins in `FabricAgentAccessTests` run without a server: AA-T8 (catalog rules), AA-T16 (every gate case has a
 witness, every event kind a trigger, every leaf type a synthesis rule, every `AgentReadable` type a leak probe in the

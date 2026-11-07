@@ -59,6 +59,17 @@ package struct MCPClientPeer: Sendable {
         try await peer.send("list_tools")
     }
 
+    /// One page of `tools/list` from `cursor` (`nil`: the first page), as the SDK read it: the page's tool names and its
+    /// `nextCursor` (agent access 7.1, AA-I4).
+    package func toolsPage(cursor: String?) async throws(HarnessFailure) -> MCPToolsPage {
+        var arguments: JSONObject = [:]
+        if let cursor {
+            arguments["cursor"] = .string(cursor)
+        }
+        let page = try await peer.send("list_tools_page", .object(arguments))
+        return MCPToolsPage(tools: (try? page.decode([String].self, at: "tools")) ?? [], nextCursor: try? page.decode(String.self, at: "next_cursor"))
+    }
+
     /// Calls a tool with a payload of `payloadBytes` characters.
     package func callTool(_ name: String, payloadBytes: Int) async throws(HarnessFailure) -> JSONView {
         try await peer.send("call_tool", ["name": .string(name), "payload_bytes": .number(JSONNumber(payloadBytes))])
@@ -94,6 +105,20 @@ package struct MCPClientPeer: Sendable {
     /// Stops the peer.
     package func stop() async {
         await peer.stop()
+    }
+}
+
+/// One page of `tools/list` as a client read it.
+package struct MCPToolsPage: Sendable, Hashable {
+    /// The page's tool names, in listing order.
+    package let tools: [String]
+    /// The cursor of the next page, `nil` on the last.
+    package let nextCursor: String?
+
+    /// A page.
+    package init(tools: [String], nextCursor: String?) {
+        self.tools = tools
+        self.nextCursor = nextCursor
     }
 }
 

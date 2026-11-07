@@ -11,7 +11,7 @@ With --schema-dir, every message the server writes is validated against the offi
 revision (the pinned copies in .tools/mcp-spec); a violation is a schema_violation event and is counted in
 schema_report, which tests read at teardown.
 
-Commands: connect, list_tools, call_tool, list_resources, list_resource_templates, read_resource, status,
+Commands: connect, list_tools, list_tools_page, call_tool, list_resources, list_resource_templates, read_resource, status,
 schema_report, disconnect.
 """
 
@@ -254,6 +254,11 @@ class Peer:
             "invalid_names": [tool.name for tool in tools if not validate_tool_name(tool.name).is_valid],
             "raw": LISTING_LINES[start:],
         }
+
+    async def cmd_list_tools_page(self, args):
+        """One page of tools/list from `cursor` (none: the first), as the SDK read it: its names and its nextCursor."""
+        result = await self.client.list_tools(cursor=args.get("cursor"))
+        return {"tools": [tool.name for tool in result.tools], "next_cursor": result.next_cursor}
 
     async def cmd_call_tool(self, args):
         arguments = args.get("arguments", {})

@@ -126,6 +126,33 @@ struct AgentReadModelTests {
         #expect(read.capabilities.sendState(try EventType("m.room.name"), stateKey: "") != direct[1].capabilities.sendState(try EventType("m.room.name"), stateKey: ""))
     }
 
+    /// The facts repository reads a state event's content only from its own room (agent access 7.9, CR-W12-112): the
+    /// second room holds the fixture state, so its repository reads that content; the first room's repository reads no
+    /// content for the same type, which the first room never had.
+    @Test func roomFactsRepositoryReadsStateContentOfItsOwnRoom() async throws {
+        // Arrange
+        let harness = try await SendHarness.make(binding: .bound)
+        let first = SendHarness.room
+        let second = try RoomId("!other:example.org")
+        let fixture = try RoomEvents.state("app.fabric.fixture", "", #"{"marker":"fixture"}"#, id: "$fixture-other", in: second)
+        try await harness.join(second, state: try Self.otherState(of: second) + [fixture])
+        let type = try EventType("app.fabric.fixture")
+
+        // Act
+        let own = try await RoomFactsRepository(scope: Self.scope(harness), room: VisibleRoom(resolvedByGrant: second)).stateContent(of: type, at: StateKey(""))
+        let other = try await RoomFactsRepository(scope: Self.scope(harness), room: VisibleRoom(resolvedByGrant: first)).stateContent(of: type, at: StateKey(""))
+
+        // Assert
+        guard case .known(let content) = own else {
+            Issue.record("the second room's fixture state read as \(own)")
+            return
+        }
+        #expect(content == ["marker": "fixture"])
+        if case .known = other {
+            Issue.record("the first room read another room's state: \(other)")
+        }
+    }
+
     /// Two joined rooms, each with a message, its edit and a thread reply, and Alice named differently in each: the
     /// relations repository built for the first room reads the first message's effective content (the edit) and thread
     /// summary (the reply), an event of the second room reads as not in the room, and the summary repository reads

@@ -570,8 +570,8 @@ struct RequestMark: Sendable {
     let byHost: [String: Int]
 }
 
-/// Signals nobody hears: the scenario writes the preference as the app would, before any host listens.
-private final class SilentSignals: ProcessSignals {
+/// Signals nobody hears: a scenario writes a device preference as the app would, before any host listens.
+final class SilentSignals: ProcessSignals {
     /// Posts nothing.
     func post(_ signal: FabricStore.ProcessSignal) {}
 
