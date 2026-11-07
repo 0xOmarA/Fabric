@@ -2,6 +2,7 @@ internal import FabricAccount
 package import FabricCore
 package import FabricMCP
 package import FabricRuntime
+internal import FabricStore
 
 /// The user ID of each account a grant names (agent access 4.3): the registry's rows. The agent's composition backs it
 /// with FabricAccount's registry (W12.7e); an account the registry no longer holds has none, and its grant is not in
@@ -39,12 +40,15 @@ package struct RegistryGrantDirectory: GrantDirectory {
     private let users: any GrantedAccountUsers
     /// Identities a test composition adds to the custom-scheme URL list (AA-P17); empty in production.
     private let extraURLIdentities: Set<String>
+    /// Where each read of the grant set is counted (`accessWork`, 17.3).
+    private let work: AccessWork
 
-    /// A directory over `grants` and `users`.
-    package init(grants: AgentAccessGrants, users: any GrantedAccountUsers, extraURLIdentities: Set<String> = []) {
+    /// A directory over `grants` and `users`, counting its grant-set reads in `work`.
+    package init(grants: AgentAccessGrants, users: any GrantedAccountUsers, extraURLIdentities: Set<String> = [], work: AccessWork = AccessWork()) {
         self.grants = grants
         self.users = users
         self.extraURLIdentities = extraURLIdentities
+        self.work = work
     }
 
     /// The standing of the client `principal` measures.
@@ -53,6 +57,7 @@ package struct RegistryGrantDirectory: GrantDirectory {
             return .unidentifiable
         }
         let key = client.key
+        work.grantSetRead()
         guard case .verified(let set) = await grants.current(), let record = set.clients[key] else {
             return .notApproved(key)
         }
@@ -69,7 +74,7 @@ package struct RegistryGrantDirectory: GrantDirectory {
             }
             guard
                 let approved = ApprovedClient(
-                    key: key, grants: held,
+                    key: key, grants: held, name: SheetText.name(record.identity.displayName),
                     elicitation: InteractionQuirks.rendersElicitation(client.code) ? .rendersWhatItDeclares : .ignoresElicitation,
                     stepURLs: InteractionQuirks.opensCustomSchemeURL(client.code, adding: extraURLIdentities) ? .opensCustomSchemes : .refusesCustomSchemes)
             else {
@@ -80,9 +85,10 @@ package struct RegistryGrantDirectory: GrantDirectory {
     }
 
     /// The server's form of a verified grant.
-    static func grant(_ grant: VerifiedGrant, user: UserId) -> AccessGrant {
+    package static func grant(_ grant: VerifiedGrant, user: UserId) -> AccessGrant {
         AccessGrant(
             client: grant.client, account: grant.account, user: user, scope: grant.body.scope, consentedClasses: grant.body.consentedClasses,
-            generation: grant.generation, files: grant.body.options.files == .ask ? .askEachTime : .sendWithoutAsking)
+            generation: grant.generation, files: grant.body.options.files == .ask ? .askEachTime : .sendWithoutAsking,
+            rooms: grant.body.options.encrypted == .included ? .everyRoom : .unencryptedOnly)
     }
 }

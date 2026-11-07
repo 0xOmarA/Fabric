@@ -21,6 +21,14 @@ package enum MigrationJobLookup: Sendable, Hashable {
     case running(MigrationJobProgress)
     /// The job has no row: it finished (or this store never needed it).
     case complete
+
+    /// The rows the lookup read, for the store's read tally (`StoreReadWork`).
+    var rowsRead: Int {
+        switch self {
+        case .running: 1
+        case .complete: 0
+        }
+    }
 }
 
 /// What running one chunk of a data migration did.
@@ -38,12 +46,12 @@ package enum DataMigrationChunkOutcome: Sendable, Hashable {
 extension ReadTransaction {
     /// The job's row in this snapshot.
     package func migrationJob(_ job: DataMigrationJobID) throws(StoreFailure) -> MigrationJobLookup {
-        try MigrationJobs.lookup(job, on: connection)
+        try counted(rows: \.rowsRead) { connection throws(StoreFailure) in try MigrationJobs.lookup(job, on: connection) }
     }
 
     /// Every running data migration in this snapshot, in job order.
     package func runningMigrationJobs() throws(StoreFailure) -> [MigrationJobProgress] {
-        try StatementRunner.rows(MigrationJobListQuery.all, NoBindings(), on: connection)
+        try query(MigrationJobListQuery.all, NoBindings())
     }
 }
 

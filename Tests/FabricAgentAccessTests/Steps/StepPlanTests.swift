@@ -26,7 +26,7 @@ struct StepPlanTests {
     /// `urls` says, with the allow check reading alice's grant.
     private static func server(_ world: CommandWorld, urls: StepURLRendering = .refusesCustomSchemes) throws -> AccessServer {
         world.steps.grants.grant(grant)
-        let client = try #require(ApprovedClient(key: AccessWorld.client, grants: [grant], stepURLs: urls))
+        let client = try #require(ApprovedClient(key: AccessWorld.client, grants: [grant], name: "Test Client", stepURLs: urls))
         return world.server(
             try AccessCatalog.production().adding(
                 try AccessCatalog {
@@ -104,6 +104,27 @@ struct StepPlanTests {
         #expect(first.handle == second.handle)
         #expect(world.alice.submitted.isEmpty)
         await world.finish()
+    }
+
+    /// A stored step posts one `fab1.a.step` notice (2.7, 4.7) naming the step, its account, the client's measured name
+    /// and the step's activation token, so the sheet opens from it; a retry that joins the step posts no second one.
+    @Test func storedStepPostsItsNoticeOnceWithItsActivationToken() async throws {
+        // Arrange
+        let world = CommandWorld()
+        let server = try Self.server(world)
+
+        // Act
+        _ = await server.callTool(try AccessWorld.call("step_probe", Self.arguments("converse"), line: 1), for: AccessWorld.peer())
+        _ = await server.callTool(try AccessWorld.call("step_probe", Self.arguments("converse"), line: 2), for: AccessWorld.peer())
+        let row = try #require(await world.steps.store.all.first)
+        let token = StepSealer.activationToken(of: row.id, keys: try await FixedKeys().keys(for: row.account))
+        await world.finish()
+
+        // Assert
+        #expect(
+            world.notices.posted == [
+                .step(AccessStepNotice(step: row.id, account: AccessWorld.aliceKey, client: "Test Client", token: try ActivationToken(bytes: token)))
+            ])
     }
 
     /// Once the user allows the step and the allow check passes, reading the operation submits the sealed command once,

@@ -9,7 +9,7 @@ package import FabricCore
 /// `baseDigest`, so a change to the strings without running `scripts/gen-strings.rb` fails.
 package enum L10nStamp {
     /// The lower-case hexadecimal SHA-256 of `Localization/en.strings`.
-    package static let baseDigest = "a53c892ebca0aade40fe0e5e8fbc5c8f3375eefa74aa8c75ca78717d9a2730b3"
+    package static let baseDigest = "f77d2a39e1a33bda31b60208468326b403bb6c8c23843c391812352e421e27a2"
 }
 
 /// Every localisable string, one case per key of `Localization/en.strings`.
@@ -100,6 +100,27 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// Body of the notification that tells the user new messages cannot be delivered while the background agent is paused.
     case healthNoticeAgentPaused
+
+    /// Title of the notice that a signed or platform app asks to use Fabric through agent access (agent access 4.4 step 3); the argument is the measured display name, never what the app calls itself.
+    case agentRequestTitle
+
+    /// Title of the notice that an unsigned program asks to use Fabric through agent access (agent access 4.4 step 3); its own name and icon are never shown.
+    case agentRequestUnsignedTitle
+
+    /// Body of the agent-access request notice: where to review it and the request code the app also tells its user.
+    case agentRequestBody
+
+    /// Title of the notice that an app's action waits for the user's answer in Fabric's step sheet (agent access 4.7).
+    case agentStepTitle
+
+    /// Body of the agent-access step notice.
+    case agentStepBody
+
+    /// Body of the notice that an app's operation waits for the user in Fabric (agent access 4.7).
+    case agentAttentionBody
+
+    /// Body of the optional notice that an app sent a message in a conversation (agent access 4.2, "Notify me when it sends").
+    case agentSentBody
 
     /// Title of a room named after its members when more members exist than the names shown: the joined names, then the count of the others.
     case roomTitleNamesAndOthers
@@ -1153,6 +1174,43 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .healthNoticeAgentPaused:
             L10nTemplate(segments: [
                 .literal("Fabric can't deliver new messages while it's closed. Open Fabric to fix this."),
+            ])
+        case .agentRequestTitle:
+            L10nTemplate(segments: [
+                .literal("“"),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("” wants to use Fabric"),
+            ])
+        case .agentRequestUnsignedTitle:
+            L10nTemplate(segments: [
+                .literal("An unsigned program wants to use Fabric"),
+            ])
+        case .agentRequestBody:
+            L10nTemplate(segments: [
+                .literal("Review the request in Fabric. Code "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("."),
+            ])
+        case .agentStepTitle:
+            L10nTemplate(segments: [
+                .literal("“"),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("” needs your answer"),
+            ])
+        case .agentStepBody:
+            L10nTemplate(segments: [
+                .literal("Review the request in Fabric before anything happens."),
+            ])
+        case .agentAttentionBody:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("'s request needs you in Fabric"),
+            ])
+        case .agentSentBody:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" sent a message in "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
             ])
         case .roomTitleNamesAndOthers:
             L10nTemplate(segments: [
@@ -2732,6 +2790,68 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func healthNoticeAgentPaused(resolver: L10nResolver = .main) -> String {
         resolver.render(.healthNoticeAgentPaused, arguments: [])
+    }
+
+    /// Title of the notice that a signed or platform app asks to use Fabric through agent access (agent access 4.4 step 3); the argument is the measured display name, never what the app calls itself.
+    ///
+    /// - Parameters:
+    ///   - client: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentRequestTitle(client: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentRequestTitle, arguments: [.plain(client)])
+    }
+
+    /// Title of the notice that an unsigned program asks to use Fabric through agent access (agent access 4.4 step 3); its own name and icon are never shown.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentRequestUnsignedTitle(resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentRequestUnsignedTitle, arguments: [])
+    }
+
+    /// Body of the agent-access request notice: where to review it and the request code the app also tells its user.
+    ///
+    /// - Parameters:
+    ///   - code: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentRequestBody(code: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentRequestBody, arguments: [.plain(code)])
+    }
+
+    /// Title of the notice that an app's action waits for the user's answer in Fabric's step sheet (agent access 4.7).
+    ///
+    /// - Parameters:
+    ///   - client: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentStepTitle(client: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentStepTitle, arguments: [.plain(client)])
+    }
+
+    /// Body of the agent-access step notice.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentStepBody(resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentStepBody, arguments: [])
+    }
+
+    /// Body of the notice that an app's operation waits for the user in Fabric (agent access 4.7).
+    ///
+    /// - Parameters:
+    ///   - client: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentAttentionBody(client: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentAttentionBody, arguments: [.plain(client)])
+    }
+
+    /// Body of the optional notice that an app sent a message in a conversation (agent access 4.2, "Notify me when it sends").
+    ///
+    /// - Parameters:
+    ///   - client: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - room: User text for `%2$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentSentBody(client: String, room: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentSentBody, arguments: [.plain(client), .user(room)])
     }
 
     /// Title of a room named after its members when more members exist than the names shown: the joined names, then the count of the others.

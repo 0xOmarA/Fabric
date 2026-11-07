@@ -627,9 +627,22 @@ package struct AgentAccessParts: Sendable {
 /// The agent-access server as it ships.
 package enum AgentAccess {
     /// Builds the server; it does no work until `run()` and holds nothing per account until a request needs it.
-    package static func compose(_ parts: AgentAccessParts) throws(CatalogFailure) -> AccessServer
+    package static func compose(_ parts: AgentAccessParts) throws(CatalogFailure) -> AgentAccessService
 }
 ```
+
+As built (CR-W12-109): `AgentAccessParts` carries the catalog's entries (production's, plus the fixtures' in the test host),
+so `compose` builds and checks the catalog and a 5.8 failure throws there; the registry's `agent_access` module
+(`AgentAccessRegistry`) in place of the account registry, which `ProcessAccess` already holds; the demand as an
+`AccessDemandSink` (the lifecycle's `demandChanged` event in the agent, `HostDemand` in the host), since `compose` builds
+`AccessDemand` itself over the production operations source; and the running build, the registered command kinds and
+the rate mode (`standard`, or `lifted` for `--rate-limits lifted`). `compose` returns `AgentAccessService`, whose `run()`
+subscribes the process signals first (so a change another process posts during the start-up work is handled after it),
+publishes the catalog summary, starts the activity log, applies pending control requests, serves the listener through
+`MCPServer` with `ConnectionBounds` chained into its admission, relays each account's change source to the event hub and
+the operation follow-ups, and on every `agentAccessChanged` re-reads the grants, records approval events, applies control
+requests, withdraws refused steps, refollows the granted accounts' demand and tells listening clients their listing
+changed; `accountsChanged` re-signs the request rows. The handler is `service.server`.
 
 `ProcessAccess` replaces `EpisodeAccounts` and moves from FabricAgentRole to FabricRuntime so `FabricHost` builds the
 same object (CR-W12-53). It forwards to the newest episode, as `EpisodeAccounts` does, and adds what tools need: the
@@ -1438,7 +1451,7 @@ contradict owner decision 17's answer A. So:
 | `access_control` | same module | app only | the module's generation; `clear_activity_before` and `forget_all` requests, each with one MAC per account it covers; step answers the app received (`step_id`, answer, MAC; an answer does not move the generation, since it changes no grant, CR-W12-108). The agent acts on no row whose MAC does not verify (11). |
 | `access_request` | `agent.sqlite` | agent | the measured `ClientCode`, host kind, display name, the signer's team name and icon path, declared name, request code, first and last seen, prompt counters, and one MAC per registered account (below); at most 64 rows, oldest last-seen evicted first (12.2) |
 | `access_step` | `agent.sqlite` | agent | Fabric-side steps (4.7): `step_id`, client, account, step kind, the tool and the call's argument digest (so a repeated call joins a pending step), the `CommandID` derived from the step id (so `get_operation` finds a step before its command exists), state (`pending`, `allowed`, `refused`, `withdrawn`, `done`, `expired`, moved only by compare-and-set), the sealed `{step, action, activation token hash}` with associated data `agent|access_step|body|<step_id><client_key><account_key><step kind>`, and the expiry as a `ServerInstant` on the account's homeserver clock (BB Law 14); closed rows past the newest 1,024 are trimmed (CR-W12-107) |
-| `access_catalog` | `agent.sqlite` | agent | the catalog summary the running agent publishes at start, in one transaction: the catalog's digest and build, and per tool its name, title, action classes, whether it takes files and whether it is a command tool; the app reads it for the sheet's sentence, `consentedClasses`, the file option, "New abilities to review" and the activity pane's titles |
+| `access_catalog`, `access_catalog_tool` | `agent.sqlite` (version 5, CR-W12-109) | agent | the catalog summary the running agent publishes at start, in one transaction: the catalog's digest and build (`access_catalog`), and per tool, in listing order, its name, title, action classes, whether it takes files and whether it is a command tool (`access_catalog_tool`); the app reads it for the sheet's sentence, `consentedClasses`, the file option, "New abilities to review" and the activity pane's titles |
 | `access_operation` | `agent.sqlite` | agent | `operation_id` (= `CommandID`), account, tool: an index that names the tool for `get_operation`, the newest 4,096 kept by insertion order (no row holds a time, BB Law 14); ownership comes from the command's origin in the inbox, the import tombstone or the intent, not from this row (4.8, 11) |
 | Keychain item `agent-access.grant-anchor` | the login Keychain, access limited to Fabric's designated requirement (EI's custody rules) | app only | per account with grant rows, `{current, next}`: HMAC-SHA256 under the account's anchor key (HKDF-SHA256 from the account's sealing key, info `fabric.agentAccess.grantAnchor.v1`) over the sorted list of `(client_key, account_key, generation)` of that account's grant rows |
 | `access_quota`, `access_activity`, `access_control_applied` | `agent.sqlite` | agent | daily quotas (12.1), the activity log (11), the ids of control requests already applied (11) |
@@ -1941,7 +1954,9 @@ emoji comparison of a verification. These are framework work now, not per tool:
 
 Sealing uses a per-account key derived with HKDF-SHA256 from the account's sealing key, info
 `fabric.agentAccess.token.v1`; the agent already holds that key to read the store, so no key is new and tokens survive
-restarts. The other agent-access keys are derived the same way, each with its own info string so no key serves two
+restarts. As built (CR-W12-109), the HKDF input of the token, command and step keys is a 32-byte HMAC-SHA256 code under
+the account's `agentAccessServer` key (`fabric.agentAccess.server.v1`) over the store's identity, so the sealing key's
+bytes never leave FabricStore. The other agent-access keys are derived the same way, each with its own info string so no key serves two
 purposes: `fabric.agentAccess.command.v1` (request ids, 6.3), `fabric.agentAccess.grantAnchor.v1` (4.3),
 `fabric.agentAccess.control.v1` (step answers and control rows, 4.7, 11), `fabric.agentAccess.request.v1` (request
 rows, 4.3), `fabric.agentAccess.step.v1` (step bodies, step ids from request ids and step activation tokens, 4.7,
@@ -2801,10 +2816,11 @@ package protocol AgentRoomReadable: Sendable {
 }
 
 extension AccountReads {
-    /// Any account-wide engine read model by type (`ConversationListing`, `PeopleDirectoryCache`).
-    package func read<R: AgentReadable>(_ type: R.Type) -> R
+    /// Any account-wide engine read model by type (`ConversationListing`, `PeopleDirectoryCache`); async because the
+    /// account's readers are opened through `ProcessAccess` whoever owns it (6.1, CR-W12-109).
+    package func read<R: AgentReadable>(_ type: R.Type) async throws(ToolError) -> R
     /// Any room-scoped engine read model by type (`TimelineWindows`, `RoomSettingsStates`, `RoomPowerLevelsRead`).
-    package func room<R: AgentRoomReadable>(_ type: R.Type, in room: VisibleRoom) -> R
+    package func room<R: AgentRoomReadable>(_ type: R.Type, in room: VisibleRoom) async throws(ToolError) -> R
     /// The grant's one room resolver (4.10); `VisibleRoom` has no other initialiser.
     package func visibleRoom(_ ref: ConversationRef, in memberships: Set<OwnMembership>) async throws(ToolError) -> VisibleRoom
 }
@@ -4817,7 +4833,7 @@ try await MCPScenario.with(owner: .app, era: .modern, fixtures: .off) { kit in
   `arrivalJournal` and `parkedAgentWork` and the test-only control line `setAccessDemand {accounts}`, which feeds
   `ServingStanding` the demand `AccessDemand` will publish, so W12.11's own system checks run before W12.7 exists;
   W12.7e everything else below, except `--agent-access fixtures` and `--registrations fixtures`, which come with
-  W12.7f's fixtures (CR-W12-105). The options: `--agent-access off|on|fixtures`, `--access-port <port>`, `--mcp-relay
+  W12.7f's fixtures (CR-W12-105). The options: `--agent-access off|on|fixtures`, `--access-port <port>|any` (`any`: a port the system picks, named in `accessListening`), `--mcp-relay
   --port <port> --client-identity <name>`, `--registrations fixtures`, `--rate-limits lifted` (AA-B8 only); control
   lines
   `approveAgentClient {client, scope, accounts, options}`, `denyAgentClient`, `setAgentClientScope`,

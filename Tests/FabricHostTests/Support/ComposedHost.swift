@@ -64,14 +64,22 @@ struct ComposedHost {
         let runtime = try ProcessRuntime(environment: environment.runtime, agentStatus: environment.agentStatus, logouts: environment.logouts)
         let access = ProcessAccess(initial: runtime)
         await access.switchTo(ProcessAccess.Episode(runtime: runtime))
+        let controller = await self.controller(runtime: runtime, access: access, demand: HostDemand())
+        let task = environment.time.source.activity.root("test.host.runtime") { await runtime.run() }
+        return RunningHost(controller: controller, runtime: runtime, task: task, lines: lines, time: environment.time)
+    }
+}
+
+extension ComposedHost {
+    /// The host's control lines over `runtime` and `access`, with `demand` as the demand its agent-access server
+    /// publishes and `serving` the handle the server is attached to, as `HostMember` composes them.
+    func controller(runtime: ProcessRuntime, access: ProcessAccess, demand: HostDemand, serving: HostAccessServing = HostAccessServing()) async -> HostController {
         let surface = await HostSurface(
             routing: .ui(HostNavigation(output: HostOutput(sink: lines))), accounts: access, role: environment.options.role,
             idle: environment.idle, time: environment.time.source, output: HostOutput(sink: lines))
-        let controller = HostController(
-            environment: environment, runtime: runtime, output: HostOutput(sink: lines), surface: surface, quit: { await runtime.quit(.terminating) },
-            start: {}, demand: HostDemand(), standing: nil)
-        let task = environment.time.source.activity.root("test.host.runtime") { await runtime.run() }
-        return RunningHost(controller: controller, runtime: runtime, task: task, lines: lines, time: environment.time)
+        return HostController(
+            environment: environment, runtime: runtime, access: access, output: HostOutput(sink: lines), surface: surface,
+            quit: { await runtime.quit(.terminating) }, start: {}, demand: demand, standing: nil, serving: serving)
     }
 }
 

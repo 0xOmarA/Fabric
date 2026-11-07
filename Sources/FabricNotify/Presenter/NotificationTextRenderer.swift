@@ -1,4 +1,4 @@
-internal import FabricCore
+package import FabricCore
 package import FabricStrings
 internal import FabricSync
 internal import FabricVoIP
@@ -153,8 +153,8 @@ package struct RenderedNotificationText: Sendable, Equatable {
     }
 }
 
-/// How room labels become titles.
-private enum RoomLabelText {
+/// How room labels become titles, and the user text agent access's send notice names a room by.
+package enum RoomLabelText {
     /// A template that is one text argument: the argument isolated, nothing else.
     static let alone = L10nTemplate(segments: [.placeholder(L10nPlaceholder(position: .p1, kind: .text))])
 
@@ -185,7 +185,7 @@ private enum RoomLabelText {
 
     /// The room's label as user text: the name, the heroes or former members joined by ", " with the count of
     /// further members, the inviter, or the alias or room ID.
-    static func userText(_ room: RoomLabel) -> UserText {
+    package static func userText(_ room: RoomLabel) -> UserText {
         switch room.name {
         case .named(let name): name
         case .alias(let alias): UserText(alias.rawValue)

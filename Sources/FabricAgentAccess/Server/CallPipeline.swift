@@ -118,7 +118,7 @@ enum CallPipeline {
                 let identity: CallIdentity =
                     fileStep.map { CallIdentity.step($0.command) } ?? call.framework.clientRequestID.map(CallIdentity.request) ?? invocation.line
                 let commandCall = CommandCall(
-                    client: invocation.client.key, grant: grant, tool: Tool.name, classes: classes, rate: Tool.rate, digest: digest, identity: identity,
+                    client: invocation.client.key, clientName: invocation.client.name, grant: grant, tool: Tool.name, classes: classes, rate: Tool.rate, digest: digest, identity: identity,
                     followUp: FollowUp(wait: wait, progress: CallProgress(reporter: invocation.progress)))
                 switch plan {
                 case .alreadyDone(let outcome):
@@ -143,7 +143,7 @@ enum CallPipeline {
                 invocation.audit.operation(started.record.command)
                 let record = try await invocation.services.gateway.follow(started)
                 report = try await asserted(Tool.self, invocation) { () async throws(ToolError) -> Tool.Output in
-                    try await reportOf(Tool.self, record, grant: grant, keys: invocation.services.gateway.keys)
+                    try await reportOf(Tool.self, record, grant: grant, gateway: invocation.services.gateway)
                 }
             case .stepped(let stored):
                 return try await stepAnswer(Tool.self, stored.row, invocation, tokens: tokens, digest: digest, grant: grant, wait: wait)
@@ -190,7 +190,8 @@ enum CallPipeline {
             return .taken(StagedFiles.none(), step: nil)
         }
         let intake = FileIntakeCall(
-            client: invocation.client.key, grant: grant, tool: Tool.name, actionClass: Tool.actionClass, room: call.context.gatedRoom,
+            client: invocation.client.key, clientName: invocation.client.name, grant: grant, tool: Tool.name, actionClass: Tool.actionClass,
+            room: call.context.gatedRoom,
             connection: invocation.connection, wait: wait)
         return try await FileIntakeStep.run(fields, call: intake, gateway: invocation.services.gateway, services: invocation.services.files)
     }
@@ -280,7 +281,7 @@ enum CallPipeline {
     ) async throws(ToolError) -> ToolResultBody {
         let gateway = invocation.services.gateway
         let record = try await gateway.operation(row.command, account: row.account, client: invocation.client.key)
-        let report = try await reportOf(Tool.self, record, grant: grant, keys: gateway.keys)
+        let report = try await reportOf(Tool.self, record, grant: grant, gateway: gateway)
         return try encode(Tool.Output.shape.encode(report))
     }
 
@@ -301,12 +302,12 @@ enum CallPipeline {
 
     /// The report of `record`, a command `Tool` started, with its outcome rebuilt by the tool's `outcome(of:)`.
     static func reportOf<Tool: CommandTool>(
-        _ tool: Tool.Type, _ record: OperationRecord, grant: AccessGrant, keys: any AccessKeySource
+        _ tool: Tool.Type, _ record: OperationRecord, grant: AccessGrant, gateway: CommandGateway
     ) async throws(ToolError) -> OperationReport<Tool.Outcome> {
         guard case .agentAccess(let origin) = record.origin else {
             throw .operationNotFound
         }
-        let context = OutcomeContext(reads: AccountReads(grant: grant), client: origin.client, keys: keys)
+        let context = OutcomeContext(reads: AccountReads(grant: grant, source: gateway.reads), client: origin.client, keys: gateway.keys)
         return try await OperationReports.report(OperationHandle(record.command), tool: Tool.name, status: record.status) {
             success async throws(ToolError) -> Tool.Outcome in
             try await Tool.outcome(of: FinishedOperation(id: record.command, origin: origin, account: grant.account, success: success), context)
@@ -389,9 +390,10 @@ enum CallPipeline {
         let raisedCommands: RaisedCommands? =
             if let submitter, let raise = raises.first { RaisedCommands(submitter: submitter, actionClass: raise.actionClass) } else { nil }
         let context = QueryContext(
-            client: invocation.client, resolved: accounts.resolved.map(AccountReads.init(grant:)),
-            accounts: accounts.grants.map(AccountReads.init(grant:)), gatedRooms: rooms, budget: .full,
+            client: invocation.client, device: invocation.services.device, resolved: accounts.resolved.map { AccountReads(grant: $0, source: invocation.services.gateway.reads) },
+            accounts: accounts.grants.map { AccountReads(grant: $0, source: invocation.services.gateway.reads) }, gatedRooms: rooms, budget: .full,
             progress: CallProgress(reporter: invocation.progress), local: LocalCommands(submitter: submitter), raised: raisedCommands,
+            events: EventReads(hub: invocation.services.events, client: invocation.client.key, connection: invocation.connection, accounts: accounts.grants),
             keys: invocation.services.gateway.keys)
         return PreparedCall(input: input, framework: frameworkValues, accounts: accounts, context: context)
     }
