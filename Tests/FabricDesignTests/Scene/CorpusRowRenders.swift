@@ -13,7 +13,8 @@ import Testing
 /// rendered in light and in dark (one case per row) into the run folder `scripts/design-renders.sh` names (the scratch
 /// folder otherwise), for the critic and the cost report. Row 1 renders Design Review, whose members carry the cast's
 /// names, beside the list's DM with Alice, whose row draws her photo (today's transcript draws no sender photos); row 14's room is only in the directory, so its render is the directory form (File › Join Room)
-/// searched for it; the rows `DesignCorpus.owedRows` names wait for what it says.
+/// searched for it; row 24 signs in as the guest in its scene; the rows `DesignCorpus.owedRows` names wait for what it
+/// says.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct CorpusRowRenders {
@@ -34,6 +35,7 @@ struct CorpusRowRenders {
         CorpusRowRender(row: .knock, room: .knockClub, surface: "s15", state: "row-14-knock"),
         CorpusRowRender(row: .undecryptable, room: .designReview, surface: "s8", state: "row-15-undecryptable"),
         CorpusRowRender(row: .heldRooms, room: .oldOffice, surface: "s15", state: "row-22-held-rooms"),
+        CorpusRowRender(row: .guest, room: .openLounge, surface: "s8", state: "row-24-guest"),
     ]
 
     /// The row's conversation renders in light and in dark as sRGB pictures of real content (many colours, no flat
@@ -50,8 +52,15 @@ struct CorpusRowRenders {
 
         // Act
         let run = try await DesignScene.run { scene in
-            let session = try await scene.signIn()
-            let manifest = try await DesignCorpus(scene: scene, session: session).seed([render.row])
+            let manifest: CorpusManifest
+            let session: AccountSession
+            if render.row == .guest {
+                session = try await scene.signInAsGuest(named: DesignCorpus.guestName)
+                manifest = try await DesignCorpus(scene: scene, session: session).seedGuest()
+            } else {
+                session = try await scene.signIn()
+                manifest = try await DesignCorpus(scene: scene, session: session).seed([render.row])
+            }
             let room = try #require(manifest.rooms[render.room])
             var outputs: [RenderOutput] = []
             switch render.presentation {
@@ -146,6 +155,7 @@ struct CorpusRowRender: Sendable, CustomTestStringConvertible {
         case .announcements: "Announcements"
         case .oldOffice: "Old Office"
         case .knockClub: "Knock Club"
+        case .openLounge: "Open Lounge"
         default: "\(room)"
         }
     }
@@ -163,6 +173,7 @@ struct CorpusRowRender: Sendable, CustomTestStringConvertible {
         case .researchRoom, .oldOffice: []
         case .oldProject: ["Moving to the new room."]
         case .announcements: ["The office is closed on Friday."]
+        case .openLounge: ["Welcome! Guests can read and chat here."]
         default: [expectedName]
         }
     }

@@ -227,6 +227,8 @@ package enum CorpusRoom: Hashable, Sendable {
     case spamHub
     /// Row 22: a room Noor left.
     case leftRoom
+    /// Row 24's room that lets guests join.
+    case openLounge
 }
 
 /// What Fabric's store must hold after sync for a row to count as seeded (DESIGN.md 5.2:

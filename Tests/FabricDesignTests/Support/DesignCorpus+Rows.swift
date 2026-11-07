@@ -35,7 +35,6 @@ extension DesignCorpus {
         .signInVariants: "OAuth, SSO, registration with a token and the guest (row 21's render-time states)",
         .heldRooms: "nothing",
         .calls: "ScriptedCallMedia's call events",
-        .guest: "a guest sign-in",
     ]
 
     // MARK: Row 3

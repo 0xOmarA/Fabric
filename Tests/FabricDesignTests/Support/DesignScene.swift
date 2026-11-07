@@ -169,6 +169,36 @@ final class DesignScene {
         return session
     }
 
+    /// Launches the app role and continues as a guest on `example.org` through the window's sign-in form ("Continue as
+    /// Guest", ES 1.4.7) with the name `name`, then settles until the window shows the guest account (row 24). The
+    /// guest uploads no keys a peer waits for: row 24's room is not encrypted.
+    func signInAsGuest(named name: String) async throws -> AccountSession {
+        launch()
+        let composition = composition
+        try await settle("the sign-in form") { [milestones] in milestones.index(of: "firstFrame") != nil && composition.signIn != nil }
+        guard let form = composition.signIn else {
+            throw DesignSceneFailure.noSignInForm
+        }
+        form.model.submitServer(worlds.org.baseURL)
+        try await settle("the server's sign-in methods") {
+            if case .choosing = form.model.state { true } else { false }
+        }
+        form.model.continueAsGuest(name: name)
+        try await settle("the signed-in guest") { composition.window?.session != nil }
+        guard let session = composition.window?.session else {
+            throw DesignSceneFailure.notSignedIn
+        }
+        return session
+    }
+
+    /// Whether every account the registry holds signed in as a guest (`AccessProfile`'s guest access, EI 1.36).
+    func everyAccountIsAGuest() async -> Bool {
+        guard let process = composition.process, let rows = try? await process.registry.accounts(), !rows.isEmpty else {
+            return false
+        }
+        return rows.allSatisfy { $0.access == .guest }
+    }
+
     /// The main window.
     var window: NSWindow? {
         composition.window?.window

@@ -24,9 +24,10 @@ import Foundation
 /// to the renders' "now", Wednesday 10:00. Each row records what Fabric's store must hold afterwards in `manifest`.
 ///
 /// `builtRows` lists the rows the corpus builds. A row the in-process worlds cannot make yet, or the part of a built row
-/// they cannot (row 10's tags need the tags API, rows 16, 17, 19 to 21, 23 and 24 their own surfaces' doubles, row 4's
+/// they cannot (row 10's tags need the tags API, rows 16, 17, 19 to 21 and 23 their own surfaces' doubles, row 4's
 /// peer relations the peer's cleartext `m.relates_to`), is listed in `owedRows` with what it waits for, so
-/// `designCorpusSeedsEveryListedState` reads which rows a run covers from one place. Photos, files, stickers and
+/// `designCorpusSeedsEveryListedState` reads which rows a run covers from one place. Row 24's guest is the account of a
+/// scene of its own (`ownSceneRows`, `seedGuest()`). Photos, files, stickers and
 /// previews are hosted on their sender's world (`DesignCorpus+Media.swift`).
 @MainActor
 final class DesignCorpus {
@@ -35,6 +36,9 @@ final class DesignCorpus {
         .cast, .aliceDirect, .bobDirect, .designReview, .polls, .glassExperiments, .community, .spaces, .invites, .accountData, .upgrade,
         .announcements, .knock, .undecryptable, .heldRooms,
     ]
+
+    /// The rows built in a scene of their own, whose account is not Noor (row 24's guest, `seedGuest()`).
+    static let ownSceneRows: [CorpusRow] = [.guest]
 
     /// The scene.
     let scene: DesignScene

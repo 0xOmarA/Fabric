@@ -39,8 +39,30 @@ struct DesignCorpusTests {
         // Assert
         #expect(run.value.0.rows == rows.sorted(), "\(run.value.0.rows)")
         #expect(run.value.1.isEmpty, "\(run.value.1)")
-        #expect(Set(rows).union(DesignCorpus.owedRows.keys) == Set(CorpusRow.allCases))
+        #expect(Set(rows).union(DesignCorpus.ownSceneRows).union(DesignCorpus.owedRows.keys) == Set(CorpusRow.allCases))
         #expect(rows.count == 15, "\(rows)")
         #expect(run.value.0.expectations.mapValues(\.count) == Self.expectationCounts, "\(run.value.0.expectations.mapValues(\.count))")
+    }
+
+    /// Row 24: a guest signed in through the window's "Continue as Guest" on `example.org` joins Sam's Open Lounge, which
+    /// lets guests join, through the window's room actions; Fabric's store holds the room under its name, unencrypted,
+    /// with its guest access, Sam under his name and his welcome, and the registry holds the account as a guest's.
+    @Test
+    func designCorpusSeedsTheGuestRowInItsOwnScene() async throws {
+        // Arrange
+        let name = DesignCorpus.guestName
+
+        // Act
+        let run = try await DesignScene.run { scene in
+            let session = try await scene.signInAsGuest(named: name)
+            let manifest = try await DesignCorpus(scene: scene, session: session).seedGuest()
+            return (manifest, try await CorpusPresence.unmet(manifest, in: session, worlds: scene.worlds), await scene.everyAccountIsAGuest())
+        }
+
+        // Assert
+        #expect(run.value.0.rows == [.guest])
+        #expect(run.value.0.expectations[.guest]?.count == 5)
+        #expect(run.value.1.isEmpty, "\(run.value.1)")
+        #expect(run.value.2)
     }
 }
