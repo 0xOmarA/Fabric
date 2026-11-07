@@ -58,13 +58,6 @@ struct RigCallRoom: Sendable {
     }
 }
 
-extension StoreRows {
-    /// The store of `account` in `rig`'s root.
-    init(_ account: RigAccount, in rig: HostRig) {
-        file = rig.root.appending(path: "accounts/\(account.key.rawValue)/store.sqlite", directoryHint: .notDirectory)
-    }
-}
-
 extension RigHost {
     /// Delivers the response `action` to the notification of `add`, as the platform hands it to this member's delegate:
     /// the identifier, the category and the activation URL from the notification's `userInfo`; returns the outcome.

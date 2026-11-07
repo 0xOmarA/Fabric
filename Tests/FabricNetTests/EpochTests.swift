@@ -186,6 +186,43 @@ struct EpochTests {
         #expect(first?.total == 4_096)
         #expect(first?.trace.id == options.trace)
     }
+
+    /// A request that ends without a response byte publishes no total under its trace, so the first total a subscriber
+    /// sees is the next attempt's. A cancelled byte-less `/sync` used to publish a final total of 0, which the sync
+    /// engine forwarded as received bytes: the watchdog took every restart of a silent long poll for progress and never
+    /// reported `syncStalled` (PN 1.10.2, backbone 6.4).
+    @Test func bytelessRequestThatEndsPublishesNoTotal() async throws {
+        // Arrange
+        let fixture = try CoordinatorFixture()
+        let options = fixture.options()
+        let counts = fixture.coordinator.progress.receivedBytes(of: options.trace)
+        let byteless = fixture.call { () throws(NetworkFailure) in
+            try await fixture.coordinator.send(Sync(serverTimeout: .zero, profile: .computed(attempt: 0)), scope: fixture.scope, options: options)
+        }
+        _ = await fixture.transport.next()
+        await fixture.settle()
+
+        // Act
+        _ = await fixture.coordinator.cancelRequestsWithoutResponseBytes(of: fixture.account, in: .sync)
+        _ = await byteless.value
+        let first = fixture.start("test.firstTotal") { () -> Int? in
+            var iterator = counts.makeAsyncIterator()
+            return await iterator.next()?.total
+        }
+        await fixture.settle()
+        let flowing = fixture.call { () throws(NetworkFailure) in
+            try await fixture.coordinator.send(Sync(serverTimeout: .zero, profile: .computed(attempt: 1)), scope: fixture.scope, options: options)
+        }
+        let exchange = await fixture.transport.next()
+        exchange.head()
+        exchange.bytes(512)
+        let firstTotal = await first.value
+        exchange.respond(status: 200, body: "{}")
+        _ = await flowing.value
+
+        // Assert
+        #expect(firstTotal == 512)
+    }
 }
 
 /// What the wake test saw.

@@ -562,6 +562,29 @@ struct MemoryHomeserverTests {
                 + #"{"type":"m.room.name","state_key":""}]},"timeline":{"events":[{"type":"m.room.message","sender":"@a"}]}}}}}"#)
     }
 
+    /// `stopShaping` ends the shaping rules of its match only: the answer after it is whole, while a rule of another
+    /// match still shapes its answers.
+    @Test func stopShapingEndsOnlyTheRulesOfItsMatch() async throws {
+        // Arrange
+        let server = MemoryHomeserver(time: ManualTimeSource())
+        let other = RequestPattern(.get, "/_matrix/client/v3/other")
+        server.answerAlways(.sync, with: .response(.ok(["next_batch": "s2", "extra": 1])))
+        server.answerAlways(other, with: .response(.ok(["extra": 1, "kept": 2])))
+        server.shape(.sync, .removing(JSONPath(.key("extra"))))
+        server.shape(other, .removing(JSONPath(.key("extra"))))
+        let shaped = await server.exchange(Self.longPoll(since: "s1", timeoutMilliseconds: 0))
+
+        // Act
+        server.stopShaping(.sync)
+        let whole = await server.exchange(Self.longPoll(since: "s1", timeoutMilliseconds: 0))
+        let stillShaped = await server.exchange(ServerRequest(.get, "/_matrix/client/v3/other"))
+
+        // Assert
+        #expect(Self.text(of: shaped) == #"{"next_batch":"s2"}"#)
+        #expect(Self.text(of: whole) == #"{"next_batch":"s2","extra":1}"#)
+        #expect(Self.text(of: stillShaped) == #"{"kept":2}"#)
+    }
+
     /// Answers carry the server clock's `Date`, as header text and as the server instant, unless shaped without one.
     @Test func answersCarryTheServerClocksDateUnlessShapedWithout() async throws {
         // Arrange
@@ -584,6 +607,39 @@ struct MemoryHomeserverTests {
         #expect(Self.response(of: dated)?.headers.fields.contains(dateField) == true)
         #expect(Self.response(of: undated)?.serverDate == .unknown(.notReportedByServer))
         #expect(Self.response(of: undated)?.headers.fields.map(\.name) == ["Content-Type"])
+    }
+
+    /// A `Date` shift moves the header and the server instant of the answers it shapes ahead of the server clock, the
+    /// shifts of two matching rules adding up, while other answers and the server clock stay unshifted and an answer
+    /// also shaped without a `Date` carries none.
+    @Test func shiftedDateRunsAheadOfTheServerClockOnlyInTheShapedAnswers() async throws {
+        // Arrange
+        let time = ManualTimeSource()
+        let server = MemoryHomeserver(time: time)
+        let shifted = RequestPattern(.get, "/_matrix/client/v3/shifted")
+        let bare = RequestPattern(.get, "/_matrix/client/v3/bare")
+        server.answerAlways(Self.versionsMatch, with: .response(.ok(["versions": []])))
+        server.answerAlways(shifted, with: .response(.ok([:])))
+        server.answerAlways(bare, with: .response(.ok([:])))
+        server.shape(shifted, .shiftingDate(.seconds(600)))
+        server.shape(shifted, .shiftingDate(.seconds(60)))
+        server.shape(bare, .shiftingDate(.seconds(600)))
+        server.shape(bare, .withoutDate)
+        await time.advance(by: .seconds(1))
+
+        // Act
+        let moved = await server.exchange(ServerRequest(.get, "/_matrix/client/v3/shifted"))
+        let plain = await server.exchange(Self.versions)
+        let undated = await server.exchange(ServerRequest(.get, "/_matrix/client/v3/bare"))
+
+        // Assert
+        let start = MemoryHomeserver.defaultEpoch.advanced(by: .seconds(1))
+        #expect(Self.response(of: moved)?.serverDate == .known(start.advanced(by: .seconds(660))))
+        #expect(Self.response(of: moved)?.headers.fields.contains(ResponseHeaders.Field(name: "Date", value: "Mon, 26 Oct 2026 09:11:01 GMT")) == true)
+        #expect(Self.response(of: plain)?.serverDate == .known(start))
+        #expect(Self.response(of: undated)?.serverDate == .unknown(.notReportedByServer))
+        #expect(Self.response(of: undated)?.headers.fields.map(\.name) == ["Content-Type"])
+        #expect(server.now == start)
     }
 
     /// The `Date` text is IMF-fixdate for instants across centuries, leap days and the epoch's own day.
@@ -847,6 +903,32 @@ struct MemoryHomeserverTests {
 
         // Assert
         #expect(Self.text(of: reply) == #"{"map":{},"list":[],"kept":"k"}"#)
+    }
+
+    /// Setting a path adds its last key to every joined room that lacks it and replaces it in a room that has it, and
+    /// leaves a body the path does not reach as it was.
+    @Test func settingAPathAddsOrReplacesWhatItReachesInEveryRoom() async {
+        // Arrange
+        let server = MemoryHomeserver(time: ManualTimeSource())
+        let counts: JSONValue = ["notification_count": 99, "highlight_count": 42]
+        let body: JSONValue = [
+            "next_batch": "s2",
+            "rooms": ["join": ["!a": ["unread_notifications": ["notification_count": 1]], "!b": ["timeline": ["events": []]]]],
+        ]
+        server.shape(.sync, .setting(JSONPath(.key("rooms"), .key("join"), .each, .key("unread_notifications")), counts))
+        server.enqueue(.response(.ok(body)), for: .sync)
+        server.enqueue(.response(.ok(["next_batch": "s3"])), for: .sync)
+
+        // Act
+        let rooms = await server.exchange(Self.longPoll(since: "s1", timeoutMilliseconds: 0))
+        let none = await server.exchange(Self.longPoll(since: "s2", timeoutMilliseconds: 0))
+
+        // Assert
+        #expect(
+            Self.text(of: rooms)
+                == #"{"next_batch":"s2","rooms":{"join":{"!a":{"unread_notifications":{"notification_count":99,"highlight_count":42}},"#
+                + #""!b":{"timeline":{"events":[]},"unread_notifications":{"notification_count":99,"highlight_count":42}}}}}"#)
+        #expect(Self.text(of: none) == #"{"next_batch":"s3"}"#)
     }
 
     /// The sender stamps `receivedAt` on the caller's clock, not the server's: a component on its own source finds its

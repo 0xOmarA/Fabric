@@ -5,8 +5,7 @@ import FabricTestDoubles
 import FabricTestHarness
 import Foundation
 
-/// Delivery health as PN's scenarios observe it (PN 1.10): the notices in the shared center and each host's `health`
-/// events.
+/// Delivery health as PN's scenarios observe it (PN 1.10): the notices in the shared center.
 extension CenterRecords {
     /// The health notices added so far (identifier prefix `fab1.h.`), with the problem code their tag carries, oldest
     /// first.
@@ -18,14 +17,6 @@ extension CenterRecords {
             return HealthNoticeAdd(add: add, problem: tag.problem.rawValue)
         }
     }
-
-    /// Waits for a health notice whose problem code starts with `problem`; returns it.
-    @discardableResult
-    func waitForHealthNotice(_ problem: String, timeout: Duration = .seconds(90)) async throws -> HealthNoticeAdd {
-        try await eventuallyFinds("a \(problem) health notice", timeout: timeout, interval: .milliseconds(200)) {
-            try healthNotices().first { $0.problem.hasPrefix(problem) }
-        }
-    }
 }
 
 /// One health notice add.
@@ -34,58 +25,4 @@ struct HealthNoticeAdd: Sendable {
     let add: CenterAdd
     /// The problem code of its tag.
     let problem: String
-}
-
-extension SystemHost {
-    /// The `health` events of `account` so far, as their text.
-    func healthStates(of account: AccountKey) -> [String] {
-        channel.events(named: "health").compactMap { event in
-            guard (try? event.data.decode(String.self, at: "account")) == account.rawValue else {
-                return nil
-            }
-            return try? event.data.decode(String.self, at: "health")
-        }
-    }
-
-    /// Waits for a `health` event of `account` whose text contains `fragment`.
-    func waitForHealth(_ fragment: String, of account: AccountKey, timeout: Duration = .seconds(90)) async throws {
-        try await eventually("\(controller.process.name) reports \(fragment)", timeout: timeout, interval: .milliseconds(100)) {
-            healthStates(of: account).contains { $0.contains(fragment) }
-        }
-    }
-
-    /// Waits until a reconciler pass that began after the first `mark` `activity` events (`HostActivity`) has ended.
-    /// Passes never overlap and a pass reads the store after it began, so every commit and wake signalled before that
-    /// pass began has been handled by its end. A signal that lands while it runs schedules one more pass, so its end
-    /// does not show the reconciler idle: `waitForSettledReconciler(of:clear:)` does.
-    func waitForReconcilerPass(after mark: Int, timeout: Duration = .seconds(60)) async throws {
-        try await eventually("\(controller.process.name) runs a reconciler pass to its end", timeout: timeout, interval: .milliseconds(20)) {
-            let passes = channel.events(named: "activity").dropFirst(mark).filter { (try? $0.data.decode(String.self, at: "work")) == "reconcilerPass" }
-            let states = passes.map { (try? $0.data.decode(String.self, at: "state")) ?? "" }
-            guard let begun = states.firstIndex(of: "begun") else {
-                return false
-            }
-            return states[begun...].contains("ended")
-        }
-    }
-}
-
-extension SystemHost {
-    /// Delivers the response `action` (with `text` for a reply) to the notification of `add`, as the platform hands it
-    /// to this host's delegate: the identifier, the category and the activation URL from the notification's `userInfo`.
-    @discardableResult
-    func respond(to add: CenterAdd, action: String, text: String? = nil) async throws -> String {
-        var arguments: [JSONObject.Member] = [
-            JSONObject.Member(key: "identifier", value: .string(add.request.identifier.rawValue)),
-            JSONObject.Member(key: "category", value: .string(add.request.category.rawValue)), JSONObject.Member(key: "action", value: .string(action)),
-            JSONObject.Member(key: "activation", value: .string(add.request.activation.text)),
-        ]
-        if let text {
-            arguments.append(JSONObject.Member(key: "text", value: .string(text)))
-        }
-        return try await command("respond", .object(JSONObject(members: arguments))).decode(String.self, at: "outcome")
-    }
-}
-
-extension SystemScenario {
 }
