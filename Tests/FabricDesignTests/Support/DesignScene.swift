@@ -204,6 +204,20 @@ final class DesignScene {
         return session
     }
 
+    /// The users of the accounts the registry holds that the runtime owns.
+    func ownedAccounts() async -> [UserId] {
+        guard let process = composition.process, let rows = try? await process.registry.accounts() else {
+            return []
+        }
+        var owned: [UserId] = []
+        for row in rows {
+            if case .owning = await process.runtime.coordinator.state(of: row.key) {
+                owned.append(row.userId)
+            }
+        }
+        return owned
+    }
+
     /// Whether every account the registry holds signed in as a guest (`AccessProfile`'s guest access, EI 1.36).
     func everyAccountIsAGuest() async -> Bool {
         guard let process = composition.process, let rows = try? await process.registry.accounts(), !rows.isEmpty else {

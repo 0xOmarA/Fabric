@@ -299,6 +299,9 @@ package enum CorpusExpectation: Sendable, Equatable {
     /// The composer's draft store holds a draft of the room's main timeline (row 10); read from the UI store, not the
     /// account's.
     case draft(RoomId)
+    /// The account registry holds a signed-in account of `user`, which the runtime owns (row 1); read from the
+    /// registry, not a store.
+    case account(UserId)
 }
 
 /// What a corpus build seeded: the people, the rooms, and per row what Fabric's store must hold.

@@ -91,6 +91,7 @@ final class DesignCorpus {
         manifest.people[.noor] = try UserId(CorpusPerson.noor.userID)
         if rows.contains(.cast) {
             try await seedCast()
+            try await signInFurtherAccounts()
         }
         var steps: [CorpusStep] = []
         for row in Self.builtRows where rows.contains(row) {

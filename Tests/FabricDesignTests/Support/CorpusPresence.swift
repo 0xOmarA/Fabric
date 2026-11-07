@@ -26,6 +26,13 @@ enum CorpusPresence {
         var unmet: [CorpusRow: [CorpusExpectation]] = [:]
         for row in manifest.rows {
             for expectation in manifest.expectations[row] ?? [] {
+                if case .account(let user) = expectation {
+                    if await scene.ownedAccounts().contains(user) {
+                        continue
+                    }
+                    unmet[row, default: []].append(expectation)
+                    continue
+                }
                 if case .draft(let room) = expectation {
                     let key = DraftKey(account: surface.key, room: room, thread: .main)
                     if let drafts = scene.drafts, case .saved = try await drafts.draft(for: key) {
@@ -152,7 +159,7 @@ enum CorpusPresence {
                 return false
             }
             return summary.tags.entries.contains { $0.name.wireValue == tag && $0.order == order }
-        case .draft:
+        case .draft, .account:
             return false
         }
     }
