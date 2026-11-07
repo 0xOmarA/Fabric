@@ -23,7 +23,9 @@ internal import os
 /// the homeserver's time: `resumeRings` continues each ring with at least 10 s left or ends it as `expired`
 /// (PN 1.9 "Owner change"). There is no `RingAlerter`: a re-alert is a ledger decision the reconciler adds after
 /// reading the delivered list, so the reconciler stays the only component that ever adds (round 3:
-/// R3-NOTIFICATIONS-05). Each deadline fires at most once per lease (a candidate the ledger leaves waiting, such as
+/// R3-NOTIFICATIONS-05). A verification alert's expiry is placed on the continuous clock anew at every pass from the
+/// homeserver's time then, so a `Date` that moved the homeserver's time ahead brings it nearer (CR-W13-158). Each
+/// deadline fires at most once per lease (a candidate the ledger leaves waiting, such as
 /// one whose envelope is silent, is not retried), re-alerts excepted, which repeat while the ring rings.
 ///
 /// ```swift
@@ -223,7 +225,10 @@ package actor LedgerDeadlines {
                     schedule[.ringReAlert(room: room, callId: callId)] = .due(DueReading(clock: .awake, reading: awakeNow + Self.reAlertInterval))
                 }
             case .alertExpiry(let key) where phase == .resumed:
-                if schedule[deadline] == nil || schedule[deadline] == .awaitingHomeserverTime {
+                // Placed anew at every pass: a later `Date` that put the homeserver's time ahead of the estimate the
+                // last placement used brings the expiry nearer, so the alert is withdrawn by the homeserver's clock and
+                // not by this process's (an estimate never moves back, so the placement never moves later).
+                if schedule[deadline] != .fired {
                     schedule[deadline] = standing(until: state.alerts.first { $0.key == key.bytes }?.expiresAt)
                 }
             case .decryptionGrace, .contextGrace, .updateGrace, .ringEnd, .ringReAlert, .alertExpiry:

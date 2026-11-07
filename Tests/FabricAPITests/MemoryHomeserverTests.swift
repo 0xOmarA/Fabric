@@ -609,6 +609,39 @@ struct MemoryHomeserverTests {
         #expect(Self.response(of: undated)?.headers.fields.map(\.name) == ["Content-Type"])
     }
 
+    /// A `Date` shift moves the header and the server instant of the answers it shapes ahead of the server clock, the
+    /// shifts of two matching rules adding up, while other answers and the server clock stay unshifted and an answer
+    /// also shaped without a `Date` carries none.
+    @Test func shiftedDateRunsAheadOfTheServerClockOnlyInTheShapedAnswers() async throws {
+        // Arrange
+        let time = ManualTimeSource()
+        let server = MemoryHomeserver(time: time)
+        let shifted = RequestPattern(.get, "/_matrix/client/v3/shifted")
+        let bare = RequestPattern(.get, "/_matrix/client/v3/bare")
+        server.answerAlways(Self.versionsMatch, with: .response(.ok(["versions": []])))
+        server.answerAlways(shifted, with: .response(.ok([:])))
+        server.answerAlways(bare, with: .response(.ok([:])))
+        server.shape(shifted, .shiftingDate(.seconds(600)))
+        server.shape(shifted, .shiftingDate(.seconds(60)))
+        server.shape(bare, .shiftingDate(.seconds(600)))
+        server.shape(bare, .withoutDate)
+        await time.advance(by: .seconds(1))
+
+        // Act
+        let moved = await server.exchange(ServerRequest(.get, "/_matrix/client/v3/shifted"))
+        let plain = await server.exchange(Self.versions)
+        let undated = await server.exchange(ServerRequest(.get, "/_matrix/client/v3/bare"))
+
+        // Assert
+        let start = MemoryHomeserver.defaultEpoch.advanced(by: .seconds(1))
+        #expect(Self.response(of: moved)?.serverDate == .known(start.advanced(by: .seconds(660))))
+        #expect(Self.response(of: moved)?.headers.fields.contains(ResponseHeaders.Field(name: "Date", value: "Mon, 26 Oct 2026 09:11:01 GMT")) == true)
+        #expect(Self.response(of: plain)?.serverDate == .known(start))
+        #expect(Self.response(of: undated)?.serverDate == .unknown(.notReportedByServer))
+        #expect(Self.response(of: undated)?.headers.fields.map(\.name) == ["Content-Type"])
+        #expect(server.now == start)
+    }
+
     /// The `Date` text is IMF-fixdate for instants across centuries, leap days and the epoch's own day.
     @Test func dateTextIsIMFFixdate() {
         // Arrange

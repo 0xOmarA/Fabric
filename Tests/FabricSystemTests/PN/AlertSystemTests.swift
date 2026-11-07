@@ -14,14 +14,16 @@ import Testing
 /// sources, 1.8.7; PN-S49, PN-S50; EI multi-process 13; EI S9; attack R1-B10) on the in-process `HostRig`: the account's
 /// other device (`CatchUpRig.otherDevice`) publishes the user's cross-signing identity and signs itself with it, so its
 /// requests come from a cross-signed own device (EI 1.24); bob is an `InProcessPeer` that encrypts with Megolm. Every
-/// read follows a settle, and the homeserver-clock deadlines are crossed by advancing the rig's clocks.
+/// read follows a settle, and the homeserver-clock deadlines are crossed by shifting the server's `Date` header.
 @Suite(.scratchDirectory)
 struct AlertSystemTests {
     /// PN-S49, with only the agent running. `cancelled`: the user's other device asks to verify: one
     /// `verificationRequest` alert; Verify on it asks for the flow's activation; the device cancels and the alert is
-    /// withdrawn. `expired`: the same request, then eleven minutes pass on every clock: the alert is withdrawn by its
-    /// homeserver-clock deadline. `inRoom`: bob sends an in-room request addressed to the user in their DM: exactly one
-    /// notification, the alert, and none for the request event; bob's cancel withdraws it. `inRoomFromTheFuture`: the
+    /// withdrawn. `expired`: the same request, then the server's `Date` header jumps eleven minutes ahead on the sync
+    /// that brings bob's next message while no clock of the agent moves: only the alert's own deadline on the
+    /// homeserver clock (`notify_alert.expires_at`, PN 1.7.3) can withdraw it, and it does. `inRoom`: bob sends an
+    /// in-room request addressed to the user in their DM: exactly one notification, the alert, and none for the request
+    /// event; bob's cancel withdraws it. `inRoomFromTheFuture`: the
     /// same request served with an `origin_server_ts` ten minutes ahead of the homeserver clock (a hostile or skewed
     /// server, EI S9: more than 5 minutes ahead is ignored): no alert and no notification at all.
     @Test(arguments: VerificationCase.allCases)
@@ -154,7 +156,7 @@ enum VerificationCase: String, Sendable, CaseIterable, CustomTestStringConvertib
 
     /// How far ahead of the homeserver clock `inRoomFromTheFuture`'s request is stamped.
     static let futureShift = Duration.seconds(600)
-    /// Eleven minutes: past the 10-minute life of a verification request (EI 1.24).
+    /// Eleven minutes, the `Date` shift of `expired`: past the 10-minute life of a verification request (EI 1.24).
     static let expiry = Duration.seconds(660)
 
     /// Whether Verify is pressed (and an activation expected).
@@ -189,7 +191,7 @@ enum VerificationCase: String, Sendable, CaseIterable, CustomTestStringConvertib
                 activated = !(agent.events(named: "launch") + agent.events(named: "activation")).isEmpty
                 try await device.cancelVerification(transaction: "s49-\(rawValue)")
             } else {
-                try await rig.time.advance(by: Self.expiry)
+                rig.server.shape(.sync, .shiftingDate(Self.expiry))
                 try await catchUp.bob.send(text: "tick-s49", in: room)
             }
             try await catchUp.settlePresented()

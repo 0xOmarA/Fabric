@@ -3,7 +3,7 @@ import FabricCore
 package import FabricJSON
 
 /// A rewrite of the answers to some requests, as a homeserver with that quirk would give them (`MemoryHomeserver.shape`):
-/// scripted `unsigned.age`, optional fields left out, lazy-loaded members, no `Date` header. A test that depends on a
+/// scripted `unsigned.age`, optional fields left out, lazy-loaded members, no `Date` header or a shifted one. A test that depends on a
 /// server quirk runs its quirk cases on the memory homeserver with these instead of a proxy profile in front of
 /// tuwunel (docs/TESTING.md 2, "Servers"). Shaping applies to JSON bodies only and runs when the answer is delivered,
 /// so an age read from the server clock is the age at that instant.
@@ -21,6 +21,12 @@ package enum ResponseShaping: Sendable, Equatable {
     case lazyMembers
     /// No `Date` header: the client learns nothing of the server's clock.
     case withoutDate
+    /// The `Date` header reads the server clock moved by the duration, as a homeserver whose wall clock was stepped (or
+    /// runs skewed) while the clients' clocks stay put: the client learns of a homeserver time that moved ahead without
+    /// any time passing for it, so only a deadline on the homeserver's clock can follow it. The server's own clock, its
+    /// long polls and the body's stamps and ages stay unshifted. Shifts of several matching rules add up; `withoutDate`
+    /// wins over any shift.
+    case shiftingDate(Duration)
 }
 
 /// How shaping sets `unsigned.age`.
@@ -64,7 +70,7 @@ enum Shaper {
         case .removing(let path): removing(path.steps[...], from: value)
         case .setting(let path, let new): setting(path.steps[...], to: new, in: value)
         case .lazyMembers: lazyMembers(in: value)
-        case .withoutDate: value
+        case .withoutDate, .shiftingDate: value
         }
     }
 

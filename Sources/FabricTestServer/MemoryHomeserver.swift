@@ -382,13 +382,16 @@ package final class MemoryHomeserver: Sendable {
             contentType = type
         }
         let dated = !applying.contains(.withoutDate)
+        let date = applying.reduce(serverNow) { date, shaping in
+            if case .shiftingDate(let shift) = shaping { date.advanced(by: shift) } else { date }
+        }
         var fields = [ResponseHeaders.Field(name: "Content-Type", value: contentType)]
         if dated {
-            fields.append(ResponseHeaders.Field(name: "Date", value: HTTPDateText.format(serverNow)))
+            fields.append(ResponseHeaders.Field(name: "Date", value: HTTPDateText.format(date)))
         }
         return DeliveredAnswer(
             status: response.status, headers: ResponseHeaders(fields: fields + response.headers), body: body,
-            serverDate: dated ? .known(serverNow) : .unknown(.notReportedByServer))
+            serverDate: dated ? .known(date) : .unknown(.notReportedByServer))
     }
 
     /// Hands `value`, the reply to the paced request of `ticket` (exchange `exchange`), to `reply`: a failure or
