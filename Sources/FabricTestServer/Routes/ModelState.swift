@@ -144,7 +144,9 @@ struct EventRecord {
     /// absent for every other event.
     var redacts: String? = nil
     /// The redaction event that redacted this one, as `unsigned.redacted_because` gives it; absent while the event is
-    /// whole.
+    /// whole. Once set it is all of the event's `unsigned`: tuwunel's redaction replaces the stored `unsigned` with
+    /// `{redacted_because}`, dropping the `transaction_id` its send stored there, and the spec's redaction algorithm keeps
+    /// no `unsigned` either.
     private(set) var redactedBecause: JSONValue? = nil
 
     /// Replaces the content with `kept`, what the redaction algorithm keeps of it, and records `redaction` as the
@@ -155,7 +157,8 @@ struct EventRecord {
     }
 
     /// The event as `/sync` gives it, without `room_id` (the spec's `ClientEventWithoutRoomID`); `transaction_id` goes
-    /// to every device of the sender, as tuwunel does.
+    /// to every device of the sender while the event is whole, as tuwunel does, so a sender never matches its local
+    /// echo to an event already redacted.
     func clientEvent(for user: String) -> JSONValue {
         clientEvent(for: user, room: nil)
     }
@@ -186,8 +189,7 @@ struct EventRecord {
         var unsigned: [ModelMember] = []
         if let redactedBecause {
             unsigned.append(ModelMember("redacted_because", redactedBecause))
-        }
-        if let transaction, transaction.device.user == user {
+        } else if let transaction, transaction.device.user == user {
             unsigned.append(ModelMember("transaction_id", .string(transaction.id)))
         }
         if !unsigned.isEmpty {

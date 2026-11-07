@@ -79,7 +79,8 @@ struct ServerModelRoomActionTests {
     }
 
     /// Alice redacts her topic and Bob his message: the topic state reads `{}`, and Bob's initial `/sync` and a
-    /// `/messages` page give his message with empty content and the redaction in `unsigned.redacted_because`.
+    /// `/messages` page give his message with empty content and an `unsigned` holding the redaction in
+    /// `redacted_because` and nothing else, so no `transaction_id` for Bob's own device any more.
     @Test func aRedactedEventIsRedactedInStateSyncAndHistory() async throws {
         // Arrange
         let world = try await ModelWorld.make(time: ManualTimeSource())
@@ -101,7 +102,9 @@ struct ServerModelRoomActionTests {
         #expect(state.json == [:])
         #expect(inSync?.field("content") == [:])
         #expect(inSync?.field("unsigned")?.field("redacted_because")?.field("event_id") == redaction.json?.field("event_id"))
+        #expect(inSync?.field("unsigned")?.objectMembers?.map(\.key.rawValue) == ["redacted_because"])
         #expect(inPage?.field("content") == [:])
+        #expect(inPage?.field("unsigned")?.objectMembers?.map(\.key.rawValue) == ["redacted_because"])
         #expect(inPage?.field("unsigned")?.field("redacted_because")?.field("content")?.field("reason") == "typo")
     }
 

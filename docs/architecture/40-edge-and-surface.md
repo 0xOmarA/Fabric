@@ -5293,7 +5293,8 @@ published as tuwunel publishes them (`/keys/device_signing/upload`,
 `/keys/signatures/upload`, both answered in `/keys/query`; CR-W13-129), account data and a `/sync` built
 from one stream, answered on arrival so a write answers the parked `/sync` it
 concerns. Where tuwunel and the spec differ the model follows tuwunel (room
-version 12, `transaction_id` to every device of the sender, a room joined
+version 12, `transaction_id` to every device of the sender until the event
+is redacted, a room joined
 since the last `/sync` given only the events since, every `/sync` window
 at most a room's last ten events (a left room's ending at the leave),
 `limited` with the state a skipped gap changed, state read by a member and
@@ -5328,8 +5329,10 @@ next `/sync` and dropped once the server's wall clock passes its deadline when
 a `/sync` reads the room; redactions by tuwunel's `user_can_redact` (the
 `redact` level for another's event, the `m.room.redaction` level for one's
 own, never `m.room.create` or `m.room.server_acl`), applying the room
-version's redaction algorithm with `unsigned.redacted_because`, with
-`redacts` at the top level and in the content, whether through `/redact`
+version's redaction algorithm with `unsigned.redacted_because`, which is then
+all of the redacted event's `unsigned` (no `transaction_id` for its sender any
+more, as tuwunel replaces the stored `unsigned` and the spec's algorithm keeps
+none), with `redacts` at the top level and in the content, whether through `/redact`
 (as tuwunel, no transaction idempotency and no `transaction_id`) or as an
 `m.room.redaction` sent through `/send` with `redacts` in its content (a
 guest's way, EI S13; idempotent per device with its `transaction_id`, as any
@@ -5342,8 +5345,9 @@ knocker's own leave (a leave event), a room or alias the server does not
 hold 404; an invite's stripped state taken from the room's state just before
 the invite, as tuwunel stores it with the invite, so a later change of the
 room does not show in it; room upgrades by a user reaching
-the tombstone's level, tombstoning the old room, raising its `events_default`
-and `invite` to 50 and making a successor whose create names its predecessor
+the tombstone's level, tombstoning the old room, setting its `events_default`
+and `invite` to the greater of 50 and its `users_default` + 1 (tuwunel's
+lockdown) and making a successor whose create names its predecessor
 (the latest event too before version 12), with the old room's transferable
 state, space links and the creator's power moved as tuwunel moves them; and
 `createRoom`'s `room_version` among tuwunel's served versions 3 to 12, room
@@ -5370,7 +5374,7 @@ state copied, its counts at zero) talks to another connection, so a crash
 matrix judges every case with the peer its seed made (CR-W13-80). Worlds fork
 the same way (CR-W13-167): `MemoryHomeserver.fork(time:)` copies a server's
 scripts and rules onto a new clock whose wall clock continues from the
-parent's, without its log, parked requests or routes (a route's closure holds
+parent's (also when that clock has already moved), without its log, parked requests or routes (a route's closure holds
 its owner's state), and `ServerModel.fork(onto:)` copies the model's whole
 state and rules (every value, so nothing written to one shows in the other)
 and adds its routes to that server, so a suite builds one world per process,

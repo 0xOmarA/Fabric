@@ -33,7 +33,8 @@ extension FakeServerModelInteropTests {
     }
 
     /// Redaction: a sender redacts its own message, which keeps no content and names the redaction in
-    /// `unsigned.redacted_because`; the redaction carries `redacts` at the top level and in its content with the reason,
+    /// `unsigned.redacted_because`, and gives the sender no `transaction_id` any more, in `/messages` or an initial
+    /// `/sync`, so a client cannot match its local echo to a redacted event; the redaction carries `redacts` at the top level and in its content with the reason,
     /// and no `transaction_id`; the same transaction again writes another redaction; a member without the power cannot
     /// redact another's message or an unknown event, the creator can; nobody redacts `m.room.create`; a redacted member
     /// event keeps its membership; a user who is not joined is 403 `M_FORBIDDEN`, and a room the server does not hold
@@ -51,6 +52,7 @@ extension FakeServerModelInteropTests {
         // Assert
         let expected = [
             "own message: 200", "redacted content: none", "redacted because names the redaction: true",
+            "redacted event transaction id for the sender: messages none, initial sync none",
             "redaction: redacts true, content redacts true, reason oops, transaction id none",
             "same transaction again: 200, another event true", "another's message by a member: 403 M_FORBIDDEN",
             "another's message by the creator: 200", "unknown event by a member: 403 M_FORBIDDEN", "unknown event by the creator: 200",
@@ -260,6 +262,17 @@ extension FakeServerModelInteropTests {
         facts.append("redacted content: " + (content.isEmpty ? "none" : content))
         let because = redacted?.field("unsigned")?.field("redacted_because")?.field("event_id")?.textValue
         facts.append("redacted because names the redaction: \(because == redactionId)")
+        func ownTransaction(in events: JSONValue?) -> String {
+            guard let own = events?.arrayElements?.first(where: { $0.field("event_id")?.textValue == mine }) else {
+                return "missing"
+            }
+            return own.field("unsigned")?.field("transaction_id")?.textValue ?? "none"
+        }
+        let bobPage = try await server.call(.get, "\(roomPath)/messages", query: ["dir": "b", "limit": "50"], body: nil, as: bob)
+        let bobInitial = try await server.sync(bob, since: nil).json.field("rooms")?.field("join")?.field(room)?.field("timeline")
+        facts.append(
+            "redacted event transaction id for the sender: messages \(ownTransaction(in: bobPage.json.field("chunk"))), "
+                + "initial sync \(ownTransaction(in: bobInitial?.field("events")))")
         let timeline = try await server.sync(bob, since: bobSince).json.field("rooms")?.field("join")?.field(room)?.field("timeline")
         let redaction = timeline?.field("events")?.arrayElements?.first { $0.field("event_id")?.textValue == redactionId }
         facts.append(

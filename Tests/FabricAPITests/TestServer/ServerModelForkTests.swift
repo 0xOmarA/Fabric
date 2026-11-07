@@ -233,6 +233,29 @@ struct ServerModelForkTests {
         #expect(forkPollParked == 1)
     }
 
+    /// A fork onto a clock that has already moved continues the parent's wall clock all the same (DESIGN.md 5.2 forks onto
+    /// a scene's clock): with the parent's clock at 90 s and the fork's at 30 s, the fork reads the parent's `now`, and
+    /// 5 s more on the fork's clock are 5 s more on its wall clock while the parent's stays where it was.
+    @Test func aForkOntoAClockThatHasMovedContinuesTheParentsWallClock() async throws {
+        // Arrange
+        let time = ManualTimeSource()
+        let server = MemoryHomeserver(time: time)
+        await time.advance(by: .seconds(90))
+        let forkTime = ManualTimeSource()
+        await forkTime.advance(by: .seconds(30))
+
+        // Act
+        let fork = server.fork(time: forkTime)
+        let atFork = fork.now
+        await forkTime.advance(by: .seconds(5))
+        let later = fork.now
+
+        // Assert
+        #expect(atFork == server.now)
+        #expect(later == server.now.advanced(by: .seconds(5)))
+        #expect(server.now == server.epoch.advanced(by: .seconds(90)))
+    }
+
     /// The server's other scripts, each set on the parent before the fork, act on the fork too, and ending one on either
     /// side leaves the other's: the queued answer the fork uses up still answers the parent's next request; the shaping
     /// the parent ends still shapes the fork's answers; of a pacing with one answer left (the parent paced one of two),
