@@ -4,6 +4,7 @@ import FabricTestHarness
 import FabricTestScratch
 import FabricTestScratchTesting
 import Foundation
+import Synchronization
 import Testing
 
 /// `ProcessRig`'s own checks (docs/TESTING.md 2 "Processes"; PN 4.4; ES 1.13.8): real `FabricHost` processes on
@@ -108,6 +109,99 @@ struct ProcessRigTests {
             #expect(syncs.map(\.progress) == [.finished, .finished, .finished, .inFlight])
             #expect(stored.contains(message.rawValue))
         }
+    }
+
+    /// The host limit counts the hosts running at once: the agent owns, and three apps launch one after another, each
+    /// owning with the next generation and quitting, the agent owning again with the next one after each. The third app
+    /// is the rig's fourth launch, which a limit of three on launches would refuse, while never more than two hosts run.
+    @Test func hostsThatQuitNoLongerCountTowardsTheRunningLimit() async throws {
+        try await ProcessRig.with { rig in
+            // Arrange
+            let agent = try await rig.launch(.agent)
+            let account = try await rig.signIn("alice", through: agent)
+            var generations = [try await agent.waitForOwning(account.key)]
+            try await rig.settle()
+
+            // Act
+            for _ in 0..<3 {
+                let app = try await rig.launch(.app)
+                try await rig.settle()
+                generations.append(try await app.waitForOwning(account.key, after: generations.last))
+                try await app.quit()
+                generations.append(try await agent.waitForOwning(account.key, after: generations.last))
+                try await rig.settle()
+            }
+            let first = try #require(generations.first)
+
+            // Assert
+            #expect(rig.launched.count == 4)
+            #expect(rig.launched.filter { !$0.system.hasExited }.count == 1)
+            #expect(generations == Array(first...(first + 6)))
+        }
+    }
+
+    /// A rig over a server of its own takes only a configuration the farm refuses to share: asked for the standard
+    /// configuration it throws `shareableConfiguration` and never runs its body, so a test that a tenant serves cannot
+    /// start a server of its own through it.
+    @Test func ownedServerRigRefusesAConfigurationTheFarmShares() async {
+        // Arrange
+        let variant = InstanceVariant(suite: "system", configuration: .standard)
+        let ran = Mutex(false)
+
+        // Act
+        let failure = await #expect(throws: ProcessRigFailure.self) {
+            try await OwnedServerProcessRig.with(variant: variant) { _ in
+                ran.withLock { $0 = true }
+            }
+        }
+
+        // Assert
+        #expect(failure == .shareableConfiguration)
+        #expect(!ran.withLock { $0 })
+    }
+
+    /// A rig over a server of its own, of a configuration the farm refuses to share (the real media rate limit), runs
+    /// its hosts as a tenant's rig does: the agent signs in a user of that server, owns, and settles with its long poll
+    /// parked at its listener; a message bob sends there answers the poll, and once the rig settled the agent's store
+    /// holds the message once.
+    @Test func ownedServerRigCarriesTheHostsRequestsToItsServer() async throws {
+        try await OwnedServerProcessRig.with(variant: InstanceVariant(suite: "system", media: .createRateLimited)) { rig in
+            // Arrange
+            let bob = try await rig.instance.registerUser(prefix: "bob")
+            let alice = try await rig.instance.registerUser(prefix: "alice")
+            let room = try await OwnedRigRooms.room(createdBy: bob, joinedBy: alice, on: rig)
+            let agent = try await rig.launch(.agent)
+            let account = try await rig.signIn(alice, through: agent)
+            _ = try await agent.waitForOwning(account.key)
+            try await rig.settle()
+            let poll = try await agent.parkedPoll()
+
+            // Act
+            let message = try await rig.send("m.room.message", ["msgtype": "m.text", "body": "owned"], to: room, as: bob)
+            try await agent.waitForAnswer(to: poll)
+            try await rig.settle()
+            let stored = try await agent.eventStates([message], account: account.key)
+
+            // Assert
+            #expect(stored.map(\.event) == [message.rawValue])
+            #expect(stored.map(\.placements) == [1])
+        }
+    }
+}
+
+/// Rooms the owned-server rig's check makes directly at its server.
+private enum OwnedRigRooms {
+    /// A room `creator` creates on `rig`'s server with `member` invited, and `member` joins.
+    static func room(createdBy creator: TestAccount, joinedBy member: TestAccount, on rig: OwnedServerProcessRig) async throws -> RoomId {
+        let created = try await rig.instance.request(
+            RawAdminRequest(
+                method: .post, path: "/_matrix/client/v3/createRoom", body: ["name": "Owned", "invite": [.string(member.userID.rawValue)]]),
+            as: creator
+        ).requiring(status: 200..<300, path: "createRoom")
+        let room = try created.document().root.decode(RoomId.self, at: "room_id")
+        _ = try await rig.instance.request(RawAdminRequest(method: .post, path: "/_matrix/client/v3/join/\(room.rawValue)", body: [:]), as: member)
+            .requiring(status: 200..<300, path: "join")
+        return room
     }
 }
 

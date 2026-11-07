@@ -59,6 +59,7 @@ Tests/FabricSystemTests/Backbone/Support/DatabaseWriteLock.swift:values  # oracl
 Tests/FabricSystemTests/Backbone/Support/DatabaseWriteLock.swift:writeIsRefused  # real-process: a second sqlite3 process is refused the write lock a frozen host holds
 Tests/FabricSystemTests/Hardening/StorageFailureSystemTests.swift:raiseMinimumWriterBuild  # oracle: the system's sqlite3 stamps a newer build's schema while no host holds the store
 Tests/FabricSystemTests/PN/Support/RegistryRows.swift:setStage  # oracle: the system's sqlite3 writes a registry stage this build does not know
+Tests/FabricSystemTests/Rig/Support/OwnedServerProcessRig.swift:with  # own-server: the process rig over a configuration the farm cannot share (the large account's prebuilt database of the report suites LargeCatchUpReportTests and WakeToLiveReportTests)
 Tests/FabricTestScratchTests/ScratchProcessTests.swift:firstUseInAFreshProcessSweepsWhatADeadProcessLeftInItsPrivateRoot  # tooling: the scratch facility's sweep in a fresh exit-test process
 Tests/FabricTestScratchTests/ScratchProcessTests.swift:normalExitDeletesTheProcessFolder  # tooling: the scratch facility's cleanup at a normal process exit
 Tests/FabricTestScratchTests/ScratchSweepTests.swift:childKilledFromAnotherThreadDiesOfTheSignalInsteadOfExitingNormally  # tooling: the scratch facility's kill stand-in dies of its signal

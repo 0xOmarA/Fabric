@@ -5743,8 +5743,12 @@ activity does not track, never a reason to settle again (`HostRigTests`,
 `RigTimeTests`).
 
 A
-`ProcessRig` takes a `ServerFarm` tenant of the test's configuration and runs
-at most three hosts, each with `--clock manual --signals relay`, the rig's
+`ProcessRig` takes a `ServerFarm` tenant of the test's configuration (for a
+configuration the farm refuses to share, the large account's prebuilt database
+of the ES-B18/B19 and BB-A22 report suites, `OwnedServerProcessRig` runs the
+same rig over a server of its own, whose listeners forward every token) and
+runs at most three hosts at once (one that quit or was killed no longer
+counts), each with `--clock manual --signals relay`, the rig's
 shared epoch (`--clock-epoch`: the epoch plus the rig's time at the host's
 launch, so every host's receipts compare as one machine's) and a listener of
 its own on the tenant (virtual clock, virtual long polls) that every request of
