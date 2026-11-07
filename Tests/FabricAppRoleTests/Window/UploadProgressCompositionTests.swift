@@ -22,8 +22,9 @@ import Testing
 /// (`HeldTransport.reportSent`), and an image's file and thumbnail are staged as the composer's preparer leaves them,
 /// with sizes of the test's choosing.
 ///
-/// No wait has a clock or a time limit: each waits at the scene's rest for the window's model or the wire. The one clock
-/// move is the board's 100 ms between two publications of one file, on the scene's clock. A thumbnail's answer follows
+/// No wait has a clock or a time limit: each waits at the scene's rest for the window's model or the wire, and a wait for
+/// rest alone (`rest()`) must end `.resting`, so a rest the rest rule refuses (`exchangesUnmatched`, CR-W13-168) fails
+/// the test there. The one clock move is the board's 100 ms between two publications of one file, on the scene's clock. A thumbnail's answer follows
 /// its reported count with no clock move between, as the board publishes an upload's answer bytes only when due.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
@@ -99,20 +100,22 @@ struct UploadProgressCompositionTests {
         await open.scene.settle { Self.shownDone(in: open) == 400 }
         let tasks = open.scene.system.census.counter(CensusName("tasks.modelTasks"))
         let model = try #require(open.window.timeline.model)
-        _ = await open.scene.rest()
+        let restWhileHeld = await open.scene.rest()
         let whileHeld = tasks.current
         let modelWhileHeld = model.runningTasks
 
         // Act
         open.scene.transport.answer(.put, pathPrefix: Self.uploadPrefix, status: 200, body: "{}")
         await open.scene.settle { if case .sent = Self.shownPhase(in: open) { true } else { false } }
-        _ = await open.scene.rest()
+        let restAfterSent = await open.scene.rest()
         let afterSent = tasks.current
         let modelAfterSent = model.runningTasks
         await open.close()
 
         // Assert
         #expect(outcome == .sent)
+        #expect(restWhileHeld == .resting)
+        #expect(restAfterSent == .resting)
         #expect(whileHeld - afterSent == 2)
         #expect(modelWhileHeld - modelAfterSent == 2)
     }
@@ -138,7 +141,7 @@ struct UploadProgressCompositionTests {
         let shownWhileThumbnailUploads = Self.shownPhase(in: open)
         open.scene.transport.answer(.put, pathPrefix: Self.thumbnailPath, status: 200, body: "{}")
         await open.scene.transport.waitForRequests(1, .put, prefix: Self.filePath)
-        _ = await open.scene.rest()
+        let restOnceThumbnailIsUp = await open.scene.rest()
         let shownOnceThumbnailIsUp = Self.shownPhase(in: open)
         let recordedOnceThumbnailIsUp = try await Self.recordedPhase(in: open, room: room)
         let fortyPercent = open.scene.transport.reportSent(percent: 40, of: .put, pathPrefix: Self.filePath)
@@ -152,6 +155,7 @@ struct UploadProgressCompositionTests {
         // Assert
         #expect(halfThumbnail == [100])
         #expect(shownWhileThumbnailUploads == .uploading(done: 100, total: 1_200))
+        #expect(restOnceThumbnailIsUp == .resting)
         #expect(recordedOnceThumbnailIsUp == .uploading(done: 200, total: 1_200))
         #expect(shownOnceThumbnailIsUp == .uploading(done: 200, total: 1_200))
         #expect(fortyPercent == [400])
@@ -179,7 +183,7 @@ struct UploadProgressCompositionTests {
         // Act
         open.scene.transport.answer(.put, pathPrefix: Self.thumbnailPath, status: 413, body: #"{"errcode":"M_TOO_LARGE","error":"too large"}"#)
         await open.scene.transport.waitForRequests(1, .put, prefix: Self.filePath)
-        _ = await open.scene.rest()
+        let restOnceRefused = await open.scene.rest()
         let shownOnceRefused = Self.shownPhase(in: open)
         let recordedOnceRefused = try await Self.recordedPhase(in: open, room: room)
         let fortyPercent = open.scene.transport.reportSent(percent: 40, of: .put, pathPrefix: Self.filePath)
@@ -193,6 +197,7 @@ struct UploadProgressCompositionTests {
         // Assert
         #expect(halfThumbnail == [100])
         #expect(shownWhileThumbnailUploads == .uploading(done: 100, total: 1_200))
+        #expect(restOnceRefused == .resting)
         #expect(recordedOnceRefused == .uploading(done: 0, total: 1_000))
         #expect(shownOnceRefused == .uploading(done: 0, total: 1_000))
         #expect(fortyPercent == [400])

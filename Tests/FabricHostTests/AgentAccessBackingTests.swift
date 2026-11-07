@@ -63,7 +63,7 @@ struct AgentAccessBackingTests {
         let sink = PublishedDemand()
         let demand = AccessDemand(time: manual.timeSource, operations: source, sink: sink)
         let relaying = manual.activity.root("test.relays") { await relays.run(access: access, activity: manual.activity) { _ in } }
-        let quiescence = try #require(host.environment.quiescence)
+        let quiescence = try host.quiescence
 
         // Act
         _ = try await operations.submit(command)
@@ -83,7 +83,7 @@ struct AgentAccessBackingTests {
         await runtime.quit(.terminating)
         await running.value
         await relaying.value
-        await manual.settle()
+        await host.settleAfterQuit()
 
         // Assert
         guard case .found(let waiting) = queued, case .found(let finished) = ended else {
@@ -153,7 +153,7 @@ extension AgentAccessBackingTests {
             }
         }
         let running = manual.activity.root("test.runtime") { await world.runtime.run() }
-        let quiescence = try #require(host.environment.quiescence)
+        let quiescence = try host.quiescence
 
         // Act
         _ = try await operations.submit(command)
@@ -180,7 +180,7 @@ extension AgentAccessBackingTests {
         await running.value
         await relaying.value
         await following.value
-        await manual.settle()
+        await host.settleAfterQuit()
 
         // Assert
         guard case .found(let live) = imported, case .found(let ended) = finished else {
@@ -210,7 +210,7 @@ extension AgentAccessBackingTests {
         // Arrange
         let host = try await ComposedHost.build(named: "backing-lookup", HostSettleTests.manualApp)
         let manual = try host.manual
-        let quiescence = try #require(host.environment.quiescence)
+        let quiescence = try host.quiescence
         let world = try await BackingWorld.provisioned(host)
         let owner = OwnerAfterFirstRead(runtime: world.runtime, activity: manual.activity, quiescence: quiescence)
         let source = ProcessOperationsSource(
@@ -226,7 +226,7 @@ extension AgentAccessBackingTests {
         let firstReads = owner.firstReads
         await world.runtime.quit(.terminating)
         await owner.stopped()
-        await manual.settle()
+        await host.settleAfterQuit()
 
         // Assert
         #expect(firstReads == 1)
@@ -329,13 +329,13 @@ private final class OwnerAfterFirstRead: Sendable {
     private let runtime: ProcessRuntime
     /// The activity the runtime's task is tracked in.
     private let activity: Activity
-    /// The host's settle.
-    private let quiescence: HostQuiescence
+    /// The host's settle, held to the rest rule.
+    private let quiescence: ComposedQuiescence
     /// The calls so far and the runtime's task.
     private let state = Mutex(OwnerRun())
 
     /// An owner of `runtime`, tracked in `activity`, settled by `quiescence`.
-    init(runtime: ProcessRuntime, activity: Activity, quiescence: HostQuiescence) {
+    init(runtime: ProcessRuntime, activity: Activity, quiescence: ComposedQuiescence) {
         self.runtime = runtime
         self.activity = activity
         self.quiescence = quiescence

@@ -40,7 +40,7 @@ struct ArrivalJournalAcquisitionTests {
         }.value
         await episode.runtime.quit(.terminating)
         await episode.running.value
-        await world.manual.settle()
+        await world.host.settleAfterQuit()
 
         // Assert
         #expect(rows.map { JournalEntry(source: $0.source, type: $0.type) } == [JournalEntry(source: .accountData, type: "org.fabric.test.arrival")])

@@ -256,7 +256,7 @@ struct YieldingCarryRound: Sendable {
             try await InterruptedUpgrade.markRead(newer, in: room, as: guest.key, app: first)
             let newerPosition = try await HeldReadPosition.read(at: newer, of: guest.key, in: first)
             let interrupted = try await InterruptedUpgrade.interrupt(guest, waking: room, bob: bob, in: first, on: mac)
-            await first.quit()
+            try await first.quit()
             let previousOwner = try await YieldingGuestOwner.take(guest.key, in: try await life.heldApp().environment)
             try await previousOwner.commit(olderPosition, in: room, at: mac.time.timeSource)
             let app = try await life.launch(.app)
@@ -272,7 +272,7 @@ struct YieldingCarryRound: Sendable {
                 return !carried.isEmpty && !InterruptedUpgrade.receipts(in: mac.server.exchanges).isEmpty
             }
             let carried = try await InterruptedUpgrade.carried(into: member, in: app)
-            await app.quit()
+            try await app.quit()
             return YieldingCarryRound(
                 interrupted: interrupted, carriedWhileHeld: carriedWhileHeld, receiptsWhileHeld: receiptsWhileHeld, carried: carried,
                 receipts: InterruptedUpgrade.receipts(in: mac.server.exchanges).map(\.target), newerReceipt: "\(room.rawValue) \(newer.rawValue)",
@@ -364,7 +364,7 @@ struct ReplacingSignInRound: Sendable {
             let decryptedInNewStore = try await Self.decrypted(secret, in: member, app: app)
             let rows = try await app.registry.accounts()
             let receipts = InterruptedUpgrade.receipts(in: mac.server.exchanges)
-            await app.quit()
+            try await app.quit()
             return ReplacingSignInRound(
                 decryptedByGuest: decryptedByGuest, interruptedJournal: journal, replacing: rows.first { $0.key == member },
                 guestStage: rows.first { $0.key == guest.key }?.stage,

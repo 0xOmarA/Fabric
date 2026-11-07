@@ -259,10 +259,12 @@ extension CompositionWorld {
         ).current()
     }
 
-    /// Stops the runtime of a world that never served agent access.
-    func stopRuntime() async {
+    /// Stops the runtime of a world that never served agent access and settles after the quit under the rest rule
+    /// (`ComposedHost.settleAfterQuit`): every exchange the quit left on the wire is a request the server still holds,
+    /// else an issue at `sourceLocation`, the test's call.
+    func stopRuntime(sourceLocation: SourceLocation = #_sourceLocation) async {
         await runtime.quit(.terminating)
         await running.value
-        await manual.settle()
+        await host.settleAfterQuit(sourceLocation: sourceLocation)
     }
 }

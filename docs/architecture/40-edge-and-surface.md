@@ -999,7 +999,9 @@ record     breaker and negative-cache updates; connectivity model; one log line;
 Every wait in the pipeline is one a manual clock can see (backbone 3.7,
 CR-W13-40): the admission gates wait on the coordinator's `WakeSignal`, raced
 against a pause's or breaker's end by `OpenedClock.wait(until:or:since:)`; a
-slot wait is a `TrackedContinuation` granted by the release; a caller on the
+slot wait is a `TrackedContinuation` granted by the release; the exchange is
+started on the transport by the calling task itself, after it joined the
+in-flight table and before the caller parks (CR-W13-168), and a caller on the
 wire waits for the transport's completion as an `ExternalWait` on
 `net.exchange`, with the deadline watch beside it as the tracked child
 `net.exchange.deadlines`, and the completion counts its callers busy, then
@@ -5492,12 +5494,20 @@ short timers run (deadlines within a second of the wait on the scene's own clock
 half a second on a clock the test passes in, such as the commit signal's 100 ms
 window) and otherwise fails there with the clock's report and
 the held requests; a backoff, a timeout or a schedule is the test's to advance.
+A rest also needs the rest rule (CR-W13-168): the exchanges the process has on
+the wire (`net.inFlight` of its census) equal the requests the wire holds (the
+held wire's held requests, or those the scene's `MemoryHomeserver` received and
+has not answered back), read once the main queue drained; a rest that finds
+them differ ends the wait `exchangesUnmatched` with both counts, without moving
+the clock, since a request is on its way that no tracked task waits for. A test
+of the rule puts its own gate between the process and the wire
+(`AppScene(handOff:)`).
 A client that asks for a frame at every frame while the rest of the composition
 rests fails a wait after 1,000 such frames (a perf run's `run(until:)` after
 100,000), never running frames until the runner's watchdog.
 `settleEnding(until:)` is the same wait recording nothing: it returns how the
 wait ended (`SceneSettleEnd`: held, cancelled, at rest, framing at rest, past
-its deadlines), and `failure(of:)` the issue `settle` records for that end, so
+its deadlines, exchanges unmatched), and `failure(of:)` the issue `settle` records for that end, so
 the scene's own tests check a wait that fails at rest without a recorded known
 issue, which would end a `--repeat-until fail` run after its first repetition.
 Every wait a test makes goes through the scene: `settled(_:)` for an awaited
@@ -5532,7 +5542,9 @@ the scheduler asks for them and fails at rest. A double that
 holds the writer's queue (a migration chunk held in its transaction) starts only
 after `rest()`, which settles to rest and returns how it ended: a task that awaits
 the writer behind the held chunk is neither parked nor running, so the scene
-could never rest while it waits. A test's sheet that waits for the test's answer
+could never rest while it waits. A test expects that end to be `.resting`
+rather than discard it, so a rest the rest rule ends `exchangesUnmatched`
+(CR-W13-168) fails the test there. A test's sheet that waits for the test's answer
 parks at the sheet's own external wait (`ui.uiaStage`) and answers what the test
 chose for the user (`ParkedSheet`), a cancel or a password, when the test answers
 it or the moment the operation asking it is cancelled (a password typed just as
@@ -5868,7 +5880,24 @@ settles everything and repeats (the server first on a tie, then members in
 launch order; `.reverse` the other way); `sleepMachine(for:)` moves the
 members' continuous clocks while the server runs on; a paused member's
 wakeups are held until it resumes. `settle()` returns once every member and
-the server are quiescent at one moment. The rig checks itself: once a settle
+the server are quiescent at one moment and the rest rule holds (CR-W13-168): a
+member is settled while its requests are on the wire, so each member's
+exchanges on the wire (`net.inFlight`) must be exactly the requests the server
+holds of it, counted by the member's `MemoryTransport` from the server's
+receipt of a request to its reply (`heldByServers`, `RigHost.exchanges`).
+Both sides act on the task that hands a request over or answers it, so nothing
+is in transit at rest; a difference is a request FabricNet started that never
+reached the server, or an answer that never reached FabricNet, and the settle
+(or the advance it belongs to) throws `RigFailure.exchangesUnmatched` naming
+each such member. A member's own settle (`RigHost.settle()`, which `abandon()`
+and `bringToEnd(.leave)` use, and `HostPair`'s `present(on:)` before it moves
+the member's clock and its settle around a cut) holds the rule for that member
+alone, once the member and the server's activity are quiet and while the
+member's activity reading stays the same: other members and the server's clock
+may act beside it, and an answer handed back on their task leaves FabricNet's
+count before the wire's (`MemoryTransport` lets a request go only once
+FabricNet heard its reply), so only more on the member's wire than the server
+holds is a breach. The rig checks itself: once a settle
 or an advance returned, nothing may happen until the next stimulus the rig
 sees (its own entry points, and every answer, update or peer request the
 server reports through `observeStimuli` before it acts); a request on the
@@ -5877,6 +5906,26 @@ wire, a crash point reached or a task that ran before one is a
 fail with `RigFailure.activityAfterSettle`, since it shows a wait the
 activity does not track, never a reason to settle again (`HostRigTests`,
 `RigTimeTests`).
+
+The line tests of one host (FabricHostTests) hold the same rest rule: a
+composed host (`ComposedHost`) and a rig member (`MemberRig`) keep the
+`MemoryTransport` their coordinator sends through, and these rests compare the
+host's `net.inFlight` with that transport's `heldByServers`: a `settle` or
+`advanceClock` line that answered `ok` (`RunningHost.send`,
+`StartedMember.send`), a settle or advance through `ComposedHost.quiescence`,
+a quit (`RunningHost.quit()`) and the settle after a quit a test drives itself
+(`ComposedHost.settleAfterQuit`, `StartedMember.settleAfterQuit`); a
+difference records an issue at the test's call, or throws
+`ComposedHostFailure.exchangesUnmatched` from `ComposedQuiescence`
+(`HostRestRule`, `HostRestRuleTests`; CR-W13-168). The crash matrices' Mac
+holds it at every round of a process's settle and of its quit, over every
+process of the incarnation (`LifecycleProcess.settle(until:)`, `quit()`,
+`LifecycleFailure.exchangesUnmatched`). These, HostRig's rests above and the
+app scene's waits (1.13.5) are the rests the rule covers (CR-W13-168's closed
+list); a clock a test moves straight on `ManualTimeSource`, or an activity it
+awaits straight on `Activity.quiescent()`, is checked only at the next of
+them, and the fixtures over tuwunel or nio rest beside a real socket, which
+only the process rig's timeline compares.
 
 A
 `ProcessRig` takes a `ServerFarm` tenant of the test's configuration (for a
@@ -5950,7 +5999,18 @@ to it was built after every write counted so far, the writes the test made
 straight at tuwunel noted at the settle's start) and nothing moved across a
 round. A response tuwunel
 delivers is a stimulus like a test's action: the timeline consumes it before
-any clock moves, so no deadline fires while a real answer is on its way.
+any clock moves, so no deadline fires while a real answer is on its way. This
+is the rest rule of the in-process rigs (CR-W13-168) on a wire with a socket in
+it: a host's coordinator hands each request to URL loading on the calling task
+before the caller parks (BB 3.7), so a host that answered `settle` has started
+every exchange it counts, and a difference from its listener is a request or an
+answer in the socket, which ends on its own. The timeline therefore does not
+fail on a difference: it reads both sides again, round after round, because a
+bound on a real socket would need real time, which no test waits on. A
+difference that never closes (a request that never reaches the socket) leaves
+the settle reading again until the runner's no-progress watchdog stops the run,
+and the watchdog's report names the waits still pending then (1.13.6 step 4c).
+The in-process rigs, with nothing in between, fail at once instead.
 
 #### 1.13.9 Interface tests
 
