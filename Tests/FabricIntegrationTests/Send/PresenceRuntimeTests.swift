@@ -4,9 +4,11 @@ import FabricJSON
 import FabricRuntime
 import FabricStore
 import FabricSync
+import FabricTestDoubles
 import FabricTestHarness
 import FabricTestStore
 import FabricTestScratchTesting
+import FabricTestTime
 import FabricWork
 import Foundation
 import Testing
@@ -27,6 +29,11 @@ struct PresenceRuntimeTests {
     /// Choosing `unavailable` once the account's sync settled sends exactly one presence `PUT` with the account's own
     /// token, answered 200, leaves no live `sync.presence` intent behind, and tuwunel then reports the user
     /// `unavailable`. Every wait is an event: the proxy's black hole and finished log, and the owner's commits.
+    ///
+    /// The test never moves the scenario's clocks, and the swallowed continuation keeps the work from going idle, so
+    /// a `PUT` that failed transiently would leave its intent asleep on its retry timer for good: the settlement wait
+    /// then fails the test at once (`PresenceRuntimeWaitFailure.retrying`). One that failed for good is dropped like a
+    /// sent one (`PublishPresenceKind.failing`), so the wait returns `.gone` and the `PUT` and server expectations fail.
     @Test
     func chosenPresenceSubmittedToTheRuntimeIsPutToTuwunel() async throws {
         try await RuntimeScenario.with { scenario in
@@ -101,32 +108,99 @@ extension RuntimeScenario {
 
     /// Waits until the store holds `choice` as the user's chosen presence (the import of its command writes it with the
     /// command's `sync.presence` intent) and `owner` has no live `sync.presence` intent left, read at the owner's commits;
-    /// returns how the command's intent `intent` settled (`.gone` once its row is deleted).
+    /// returns how the command's intent `intent` settled (`.gone` once its row is deleted, as it is when its `PUT` was
+    /// answered or failed for good). An intent that backs off never settles, since the test never moves `clocks` and the
+    /// swallowed continuation keeps the work from going idle, so the wait races a retry watch (`endingAtRetry(_:at:_:)`)
+    /// and fails at once with `PresenceRuntimeWaitFailure.retrying` when the `PUT` failed transiently.
     func presenceIntentSettled(_ intent: IntentID, choosing choice: OwnPresence, _ owner: AccountRuntime) async throws -> IntentSettlement {
+        let what = "the presence intent settles"
         let readers = owner.readers
         let feed = owner.feed
-        let settled = await PendingWaits.shared.awaiting("the presence intent settles") {
-            await CommitWait.until(feed: feed) { () async -> Result<IntentSettlement, StoreFailure>? in
-                do throws(StoreFailure) {
-                    return try await readers.read { snapshot throws(StoreFailure) -> IntentSettlement? in
-                        guard try PresenceOutbox.chosen(in: snapshot) == choice, try snapshot.query(LiveIntentsOfKind.live, PublishPresenceKind.id.rawValue).isEmpty
-                        else {
-                            return nil
-                        }
-                        switch try IntentRecords.header(of: intent, in: snapshot) {
-                        case .found(let header): return IntentSettlement(header.state)
-                        case .noRow: return .gone
-                        }
-                    }.value.map { .success($0) }
-                } catch {
-                    return .failure(error)
+        return try await endingAtRetry(what, at: feed) {
+            let settled = await PendingWaits.shared.awaiting(what) {
+                await CommitWait.until(feed: feed) { () async -> Result<IntentSettlement, StoreFailure>? in
+                    do throws(StoreFailure) {
+                        return try await readers.read { snapshot throws(StoreFailure) -> IntentSettlement? in
+                            guard try PresenceOutbox.chosen(in: snapshot) == choice,
+                                try snapshot.query(LiveIntentsOfKind.live, PublishPresenceKind.id.rawValue).isEmpty
+                            else {
+                                return nil
+                            }
+                            switch try IntentRecords.header(of: intent, in: snapshot) {
+                            case .found(let header): return IntentSettlement(header.state)
+                            case .noRow: return .gone
+                            }
+                        }.value.map { .success($0) }
+                    } catch {
+                        return .failure(error)
+                    }
                 }
             }
+            guard let settled else {
+                throw PresenceRuntimeWaitFailure.feedEnded(what)
+            }
+            return try settled.get()
         }
-        guard let settled else {
-            throw PresenceRuntimeWaitFailure.feedEnded("the presence intent settles")
+    }
+
+    /// Runs `wait` against a watch of the runtime's intent engines: when, at a commit of `feed` once the work has reached
+    /// its next waits (`Activity.quiescent()`, which returns while requests are on the wire, the swallowed continuation
+    /// among them), an intent sleeps its retry timer (`work.intent.retryTimer`), the call ends at once with
+    /// `PresenceRuntimeWaitFailure.retrying`, the way `SendOwner`'s send waits end. The presence test expects no retry and
+    /// never moves `clocks`, so nothing else would end `wait` before the runner's watchdog. A watch that ends at idle or
+    /// cancelled leaves `wait` to decide; whichever side decides, the other is cancelled.
+    private func endingAtRetry<Value: Sendable>(
+        _ what: String, at feed: ChangeFeed, _ wait: @escaping @Sendable () async throws -> Value
+    ) async throws -> Value {
+        let clocks = self.clocks
+        let ended = await withTaskGroup(of: PresenceRetryRace<Value>.self, returning: PresenceRetryRace<Value>.self) { group in
+            group.addTask {
+                do {
+                    return .ended(.success(try await wait()))
+                } catch {
+                    return .ended(.failure(error))
+                }
+            }
+            group.addTask {
+                do throws(CommitWaitFailure<Never>) {
+                    return .retrying(
+                        try await CommitWait.until(feed: feed, idle: clocks.activity) { () async throws(Never) -> Duration? in
+                            await clocks.activity.quiescent()
+                            return Self.retryDelay(on: clocks)
+                        })
+                } catch {
+                    return .quiet
+                }
+            }
+            while let next = await group.next() {
+                switch next {
+                case .quiet:
+                    continue
+                case .ended, .retrying:
+                    group.cancelAll()
+                    return next
+                }
+            }
+            return .quiet
         }
-        return try settled.get()
+        switch ended {
+        case .ended(.success(let value)):
+            return value
+        case .ended(.failure(let failure)):
+            throw failure
+        case .retrying(let delay):
+            throw PresenceRuntimeWaitFailure.retrying(what, after: delay)
+        case .quiet:
+            throw EngineCommitWaitFailure.stoppedWaiting(what)
+        }
+    }
+
+    /// How far `clocks` must move to wake the first intent retry timer asleep on them (`work.intent.retryTimer`), `nil`
+    /// when none sleeps. The sync engine's request deadlines sleep on the same clocks, so only that label counts.
+    private static func retryDelay(on clocks: TestTimeSource) -> Duration? {
+        clocks.sleepers.first { $0.label == "work.intent.retryTimer" }.map { sleeper in
+            sleeper.deadline - clocks.clock(of: sleeper.clock).now.offset
+        }
     }
 
     /// The rooms `device`'s user has joined, as tuwunel lists them.
@@ -165,4 +239,17 @@ extension RuntimeScenario {
 enum PresenceRuntimeWaitFailure: Error {
     /// The owner's change feed ended before the store showed `what`.
     case feedEnded(String)
+    /// An intent of the runtime sleeps its retry timer, due after this much more of the scenario's clocks, which the
+    /// test never moves: the wait for `what` would otherwise last until the runner's watchdog.
+    case retrying(String, after: Duration)
+}
+
+/// How one side of `RuntimeScenario.endingAtRetry(_:at:_:)` ended.
+private enum PresenceRetryRace<Value: Sendable>: Sendable {
+    /// The wait ended so.
+    case ended(Result<Value, any Error>)
+    /// An intent sleeps its retry timer, due after this much more of the scenario's clocks.
+    case retrying(Duration)
+    /// The watch ended without finding one (idle, or cancelled): the wait decides.
+    case quiet
 }
