@@ -181,6 +181,18 @@ enum CorpusPresence {
             return summary.tags.entries.contains { $0.name.wireValue == tag && $0.order == order }
         case .identityChanged(let user):
             return try TrustGraph.userIdentity(of: user, in: snapshot) == .changedUnacknowledged
+        case .summarised(let rooms, let spaces):
+            for room in rooms {
+                guard case .summarised = try RoomSummaryRead.summary(of: room, in: snapshot) else {
+                    return false
+                }
+            }
+            for space in spaces {
+                guard case .summarised(let summary) = try RoomSummaryRead.summary(of: space, in: snapshot), summary.kind == .space else {
+                    return false
+                }
+            }
+            return true
         case .draft, .account, .blockedSend, .ownDeviceUnverified:
             return false
         }

@@ -547,6 +547,9 @@ package enum CorpusExpectation: Sendable, Equatable {
     /// Fabric's account publishes a cross-signing identity that has not verified this device (row 19's "This Mac isn't
     /// verified").
     case ownDeviceUnverified
+    /// Every one of `rooms` is summarised in Fabric's store, and every one of `spaces` as a space (row 20's large
+    /// account, read in one snapshot).
+    case summarised(rooms: [RoomId], spaces: [RoomId])
 }
 
 /// What a corpus build seeded: the people, the rooms, and per row what Fabric's store must hold.

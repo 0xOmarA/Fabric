@@ -93,7 +93,10 @@ struct DesignCorpusScriptInteropTests {
             await world.media(path, query: query, as: scripted)
         }
 
+        let signInProblems = try await Self.signInSpecProblems(of: DesignScriptWorld(), icon: world.routes.media.hostIcon(image, contentType: "image/png", fileName: "github.png"))
+
         // Assert
+        #expect(signInProblems.isEmpty, "\(signInProblems)")
         #expect(fromWorld == fromTuwunel)
         #expect(fromTuwunel.count == Self.requestCount)
         #expect(worldFederation == tuwunelFederation)
@@ -104,12 +107,12 @@ struct DesignCorpusScriptInteropTests {
     }
 
     /// The number of requests `shapes` sends.
-    static let requestCount = 28
+    static let requestCount = 31
 
     /// The members whose scalar values are part of the shape: what Fabric's gates read to decide what to offer.
     static let gatedValues: Set<String> = [
         "capabilities", "flows", "m.upload.size", "unstable_features", "join_rule", "world_readable", "guest_can_join", "num_joined_members",
-        "enabled", "default", "rule_id", "actions",
+        "enabled", "default", "rule_id", "actions", "valid", "available",
     ]
     /// The members whose lists of strings are part of the shape: the spec versions.
     static let gatedLists: Set<String> = ["versions"]
@@ -135,6 +138,9 @@ struct DesignCorpusScriptInteropTests {
                 "password login", .post, client + "v3/login",
                 body: ["type": "m.login.password", "identifier": ["type": "m.id.user", "user": .string(user)], "password": .string(password)]),
             ScriptedRequest("reset probe", .post, client + "v3/account/password", body: ["new_password": "probe-placeholder"]),
+            ScriptedRequest("username free", .get, client + "v3/register/available", query: ["username": "free-\(directoryTerm)"]),
+            ScriptedRequest("token validity", .get, client + "v1/register/m.login.registration_token/validity", query: ["token": "not-a-registration-token"]),
+            ScriptedRequest("username taken", .get, client + "v3/register/available", query: ["username": String(user.dropFirst().prefix { $0 != ":" })]),
             ScriptedRequest("capabilities", .get, client + "v3/capabilities", signedIn: true),
             ScriptedRequest("media config", .get, client + "v1/media/config", signedIn: true),
             ScriptedRequest("key backup", .get, client + "v3/room_keys/version", signedIn: true),
@@ -287,6 +293,118 @@ extension DesignCorpusScriptInteropTests {
     }
 }
 
+extension DesignCorpusScriptInteropTests {
+    /// Row 21's single sign-on and OAuth answers, which tuwunel serves no counterpart of (no identity provider and no
+    /// authorisation server on a tenant), checked against the spec in `.tools/matrix-spec` (CR-W14-61): the `m.login.sso`
+    /// flow and its providers against `sso_login_flow.yaml`'s required members and properties, the server metadata
+    /// against `oauth_server_metadata.yaml`'s required members, the client registration's answer against the spec's
+    /// "Client registration" (201, the `client_id` and every registered value), and the token endpoint's answer against
+    /// the members of the spec's sample response. The problems; empty when every answer matches.
+    static func signInSpecProblems(of world: DesignScriptWorld, icon: String) async throws -> [String] {
+        let spec = try SpecSchemas()
+        var problems: [String] = []
+        world.routes.offer(.singleSignOn([DesignIdentityProvider(id: "oidc-github", name: "GitHub", brand: "github", icon: icon)]))
+        let flows = await world.call(ScriptedRequest("login flows", .get, "/_matrix/client/v3/login"), as: nil).json.field("flows")?.arrayElements ?? []
+        let sso = flows.first { $0.field("type")?.textValue == "m.login.sso" }
+        let flowRequired = try spec.required(in: "definitions/sso_login_flow.yaml", containing: "type")
+        let providerRequired = try spec.required(in: "definitions/sso_login_flow.yaml", containing: "id")
+        let providerProperties = try spec.properties(in: "definitions/sso_login_flow.yaml", after: "title: IdP")
+        problems += flowRequired.filter { sso?.field($0) == nil }.map { "sso flow lacks \($0)" }
+        for provider in sso?.field("identity_providers")?.arrayElements ?? [] {
+            let members = Set(provider.objectMembers?.map(\.key.rawValue) ?? [])
+            problems += providerRequired.filter { !members.contains($0) }.map { "provider lacks \($0)" }
+            problems += members.subtracting(providerProperties).sorted().map { "provider has \($0), which the schema does not list" }
+        }
+        if sso?.field("identity_providers")?.arrayElements?.isEmpty != false {
+            problems.append("no provider listed")
+        }
+        world.routes.offer(.oauth)
+        let metadata = await world.call(ScriptedRequest("auth metadata", .get, "/_matrix/client/v1/auth_metadata"), as: nil)
+        problems += try spec.required(in: "oauth_server_metadata.yaml", containing: "issuer").filter { metadata.json.field($0) == nil }.map { "metadata lacks \($0)" }
+        let registration: JSONValue = ["client_name": "Fabric", "redirect_uris": ["org.example.fabric:/oauth/callback"], "token_endpoint_auth_method": "none"]
+        let registered = await world.call(ScriptedRequest("register", .post, "/oauth/register", body: registration), as: nil)
+        if registered.status != 201 || registered.json.field("client_id")?.textValue == nil {
+            problems.append("registration answered \(registered.status) \(registered.json)")
+        }
+        problems += (registration.objectMembers ?? []).filter { registered.json.field($0.key.rawValue) != $0.value }.map { "registration does not echo \($0.key.rawValue)" }
+        let user = try UserId("@design:fabric.test")
+        _ = try world.register("design", password: "design-password")
+        guard let code = world.routes.authorize(user, scope: "urn:matrix:client:api:* urn:matrix:client:device:DESIGNDEV1") else {
+            return problems + ["no code for a device scope"]
+        }
+        let token = await world.form(.post, "/oauth/token", ["grant_type": "authorization_code", "code": code, "redirect_uri": "org.example.fabric:/oauth/callback"])
+        let sample: Set<String> = ["access_token", "token_type", "expires_in", "refresh_token", "scope"]
+        let answered = Set(token.json.objectMembers?.map(\.key.rawValue) ?? [])
+        if token.status != 200 || answered != sample || token.json.field("token_type")?.textValue != "Bearer" {
+            problems.append("token answered \(token.status) with \(answered.sorted())")
+        }
+        let reused = await world.form(.post, "/oauth/token", ["grant_type": "authorization_code", "code": code])
+        if reused.status != 400 {
+            problems.append("a used code was exchanged again: \(reused.status)")
+        }
+        return problems
+    }
+}
+
+/// The spec's OpenAPI files in `.tools/matrix-spec/data/api/client-server`, read as text: the `required` lists and the
+/// property names the sign-in checks compare with, without a YAML parser.
+struct SpecSchemas {
+    /// The folder of the client-server API's files.
+    let folder: URL
+
+    /// The spec beside this worktree.
+    init() throws {
+        folder = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appending(path: ".tools/matrix-spec/data/api/client-server", directoryHint: .isDirectory)
+    }
+
+    /// The lines of `file`.
+    private func lines(of file: String) throws -> [Substring] {
+        try String(contentsOf: folder.appending(path: file), encoding: .utf8).split(separator: "\n", omittingEmptySubsequences: false)
+    }
+
+    /// The first `required` list of `file` that holds `member`, written inline (`required: ['a', 'b']`) or as a block.
+    func required(in file: String, containing member: String) throws -> [String] {
+        let lines = try lines(of: file)
+        for (index, line) in lines.enumerated() where line.trimmingCharacters(in: .whitespaces).hasPrefix("required:") {
+            let rest = line.split(separator: ":", maxSplits: 1).last.map(String.init) ?? ""
+            let list: [String]
+            if rest.contains("[") {
+                list = rest.split(whereSeparator: { "[],' ".contains($0) }).map(String.init)
+            } else {
+                list = lines[(index + 1)...].prefix { $0.trimmingCharacters(in: .whitespaces).hasPrefix("- ") }
+                    .map { $0.trimmingCharacters(in: .whitespaces).dropFirst(2).trimmingCharacters(in: .whitespaces) }
+            }
+            if list.contains(member) {
+                return list
+            }
+        }
+        return []
+    }
+
+    /// The names of the properties of the first `properties:` after the line holding `marker`: the keys one level in.
+    func properties(in file: String, after marker: String) throws -> Set<String> {
+        let lines = try lines(of: file)
+        guard let start = lines.firstIndex(where: { $0.contains(marker) }),
+            let header = lines[start...].firstIndex(where: { $0.trimmingCharacters(in: .whitespaces) == "properties:" })
+        else {
+            return []
+        }
+        let depth = lines[header].prefix { $0 == " " }.count + 2
+        var names: Set<String> = []
+        for line in lines[(header + 1)...] {
+            let indent = line.prefix { $0 == " " }.count
+            if !line.trimmingCharacters(in: .whitespaces).isEmpty && indent < depth {
+                break
+            }
+            if indent == depth, line.hasSuffix(":") {
+                names.insert(line.trimmingCharacters(in: .whitespaces).dropLast().description)
+            }
+        }
+        return names
+    }
+}
+
 /// One design world as the corpus's scene has it: a `MemoryHomeserver` with `ServerModel`'s routes and the scripted
 /// `DesignRoutes`, reached in plain client-API requests.
 final class DesignScriptWorld: Sendable {
@@ -317,6 +435,16 @@ final class DesignScriptWorld: Sendable {
         }
         let headers = Dictionary(answer.headers.fields.map { ($0.name.lowercased(), $0.value) }, uniquingKeysWith: { _, last in last })
         return MediaAnswer(status: answer.status, headers: headers, body: answer.body)
+    }
+
+    /// Sends one form-encoded `POST` to `path` with `members`.
+    func form(_ method: FabricAPI.HTTPMethod, _ path: String, _ members: [String: String]) async -> RuleAnswer {
+        let text = members.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? $0.value)" }
+        let request = ServerRequest(method, path, body: .bytes(Array(text.joined(separator: "&").utf8)), caller: .anonymous)
+        guard case .answered(let answer) = await server.exchange(request) else {
+            return RuleAnswer(status: 0, json: .null)
+        }
+        return RuleAnswer(status: answer.status, json: (try? JSONDocument.parse(answer.body).root.value()) ?? .null)
     }
 
     /// Sends one request, as `account` when given.

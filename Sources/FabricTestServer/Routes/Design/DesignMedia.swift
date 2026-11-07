@@ -26,6 +26,8 @@ package final class DesignMedia: Sendable {
     private let held = Mutex<[String: HeldMedia]>([:])
     /// The media IDs `create` reserved and no upload filled yet.
     private let reserved = Mutex<Set<String>>([])
+    /// The media IDs of identity provider pictures, which the unauthenticated endpoints still serve.
+    private let icons = Mutex<Set<String>>([])
 
     /// How long a reserved media ID stays usable.
     static let reservation = Duration.seconds(86_400)
@@ -46,7 +48,16 @@ package final class DesignMedia: Sendable {
         return "mxc://\(serverName)/\(id)"
     }
 
-    /// The routes: the reservation and the upload, the original and the thumbnail.
+    /// Holds `bytes` of `contentType` as an identity provider's picture (row 21's single sign-on): served like any
+    /// upload and also on the deprecated unauthenticated endpoints, which the spec asks a server to keep serving IdP
+    /// icons on after it freezes them for everything else (content repository, "Client behaviour"); the URI.
+    package func hostIcon(_ bytes: [UInt8], contentType: String, fileName: String) -> String {
+        let uri = host(bytes, contentType: contentType, fileName: fileName)
+        icons.withLock { _ = $0.insert(String(uri.split(separator: "/").last ?? "")) }
+        return uri
+    }
+
+    /// The routes: the reservation and the upload, the original and the thumbnail, and the frozen unauthenticated reads.
     func routes() -> [MemoryRoute] {
         let media = "/_matrix/client/v1/media/"
         return [
@@ -56,6 +67,9 @@ package final class DesignMedia: Sendable {
             MemoryRoute("design.mediaUpload", serving: RequestPattern(.put, pathPrefix: "/_matrix/media/v3/upload/")) { [self] request, _ in
                 .answer(.response(upload(request)))
             },
+            MemoryRoute("design.mediaLegacy", serving: RequestPattern(.get, pathPrefix: "/_matrix/media/v3/")) { [self] request, _ in
+                .answer(.response(legacy(request)))
+            },
             MemoryRoute("design.mediaDownload", serving: RequestPattern(.get, pathPrefix: media + "download/")) { [self] request, _ in
                 .answer(.response(download(request)))
             },
@@ -63,6 +77,21 @@ package final class DesignMedia: Sendable {
                 .answer(.response(download(request)))
             },
         ]
+    }
+
+    /// A read on the deprecated unauthenticated endpoints (`/_matrix/media/v3/download` or `thumbnail`): an identity
+    /// provider's picture as the authenticated routes serve it, anything else 404 `M_NOT_FOUND`, as a server that froze
+    /// unauthenticated media answers it.
+    private func legacy(_ request: ServerRequest) -> ServerResponse {
+        let segments = request.path.split(separator: "/", omittingEmptySubsequences: true).map(String.init)
+        guard segments.count >= 6, ["download", "thumbnail"].contains(segments[3]), segments[4] == serverName, icons.withLock({ $0.contains(segments[5]) }),
+            let media = held.withLock({ $0[segments[5]] })
+        else {
+            return .matrixError(status: 404, errcode: "M_NOT_FOUND", message: "Media not found.")
+        }
+        return ServerResponse(
+            status: 200, headers: [ResponseHeaders.Field(name: "Content-Disposition", value: "\(media.disposition); filename=\"\(media.fileName)\"")],
+            body: .bytes(media.bytes, contentType: media.contentType))
     }
 
     /// Reserves a media ID: its URI and when it expires unused, a day after `now`.

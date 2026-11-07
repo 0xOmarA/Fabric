@@ -67,10 +67,13 @@ final class DesignWorld: Sendable {
     init(name: String, time: ManualTimeSource) {
         self.name = name
         server = MemoryHomeserver(time: time)
-        model = ServerModel(server: server, serverName: name, timelineLimit: 50)
-        routes = DesignRoutes(server: server, model: model, serverName: name)
+        model = ServerModel(server: server, serverName: name, registrationToken: Self.registrationToken, timelineLimit: 50)
+        routes = DesignRoutes(server: server, model: model, serverName: name, registrationToken: Self.registrationToken)
         server.setLongPolls(.parkUntilAnswered)
     }
+
+    /// The token the world's registration-token stage takes (row 21).
+    static let registrationToken = "design-registration-token"
 
     /// The homeserver's base URL, `https://<name>`.
     var baseURL: String { "https://\(name)" }

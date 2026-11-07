@@ -31,8 +31,8 @@ package final class DesignRoutes: Sendable {
     /// The user each issued token signs in as, by token text: the first devices `register` made and the devices logins
     /// added, so a signed-in read the routes answer per account (the push rules) knows whose it is.
     private let tokens = Mutex<[String: String]>([:])
-    /// The devices password logins added, by user ID, oldest first: Fabric's own devices, which the corpus holds the
-    /// syncs of for row 19's catch-up.
+    /// The devices Fabric signed in (a password or login-token login, or the OAuth server's tokens), by user ID, oldest
+    /// first, each with its latest token: Fabric's own devices, which the corpus holds the syncs of for row 19's catch-up.
     private let loggedIn = Mutex<[String: [ModelAccount]]>([:])
     /// The rooms listed in the directory, in listing order.
     private let directory = Mutex<[DirectoryEntry]>([])
@@ -44,12 +44,20 @@ package final class DesignRoutes: Sendable {
     private let pushRules = DesignPushRules()
     /// Each person's room tags, which Fabric's room actions read and write.
     private let tags = DesignTags()
+    /// How people sign in, and what single sign-on and the OAuth server issued (row 21).
+    private let signIn: DesignSignIn
 
-    /// The routes for `serverName`, added to `server` before the model's own (so they answer first where both would).
-    package init(server: MemoryHomeserver, model: ServerModel, serverName: String) {
+    /// The token the model's registration-token stage takes, which the validity check answers for.
+    private let registrationToken: String
+
+    /// The routes for `serverName`, added to `server` before the model's own (so they answer first where both would);
+    /// `registrationToken` is the one `model` was made with.
+    package init(server: MemoryHomeserver, model: ServerModel, serverName: String, registrationToken: String = "model-registration-token") {
         self.serverName = serverName
+        self.registrationToken = registrationToken
         self.model = model
         media = DesignMedia(serverName: serverName)
+        signIn = DesignSignIn(serverName: serverName)
         let caller: @Sendable (ServerRequest) -> String? = { [self] request in user(of: request) }
         for route in routes() + media.routes() + pushRules.routes(user: caller) + tags.routes(user: caller) {
             server.addRoute(route)
@@ -65,9 +73,26 @@ package final class DesignRoutes: Sendable {
         return account
     }
 
-    /// The devices `user` signed in with a password, oldest first.
+    /// The devices Fabric signed `user` in on, oldest first.
     package func loggedInDevices(of user: UserId) -> [ModelAccount] {
         loggedIn.withLock { $0[user.rawValue] ?? [] }
+    }
+
+    /// Offers `method` for signing in from now on (row 21's scenes): the login flows and the OAuth server metadata answer
+    /// it.
+    package func offer(_ method: DesignSignInMethod) {
+        signIn.offer(method)
+    }
+
+    /// A login token for `user`, as single sign-on's provider hands one to the browser's callback.
+    package func issueLoginToken(for user: UserId) -> String {
+        signIn.issueLoginToken(for: user)
+    }
+
+    /// An authorisation code for `user` on the device `scope` names, as the OAuth server's authorisation page hands one
+    /// to the browser's callback; nil when the scope names no device.
+    package func authorize(_ user: UserId, scope: String) -> String? {
+        signIn.authorize(user, scope: scope)
     }
 
     /// Lists `entry` in the room directory.
@@ -144,11 +169,6 @@ package final class DesignRoutes: Sendable {
         "unstable_features": [:],
     ]
 
-    /// The login flows tuwunel lists: the password, the token (which a signed-out client may ask a signed-in session
-    /// for, `get_login_token`) and the application service login.
-    package static let loginFlows: JSONValue = [
-        "flows": [["type": "m.login.password"], ["type": "m.login.token", "get_login_token": true], ["type": "m.login.application_service"]]
-    ]
 
     /// The capabilities tuwunel answers: password and profile changes, login tokens, room versions 6 to 12 stable (3 to
     /// 5 unstable) with 12 by default, and its two vendor flags, both off.
@@ -247,14 +267,32 @@ package final class DesignRoutes: Sendable {
             MemoryRoute("design.versions", serving: RequestPattern(.get, client + "versions")) { _, _ in
                 .answer(.response(.ok(Self.versions)))
             },
-            MemoryRoute("design.authMetadata", serving: RequestPattern(.get, client + "v1/auth_metadata")) { _, _ in
-                .answer(.response(.matrixError(status: 404, errcode: "M_UNRECOGNIZED", message: "M_UNRECOGNIZED: Not Found")))
+            MemoryRoute("design.authMetadata", serving: RequestPattern(.get, client + "v1/auth_metadata")) { [signIn] _, _ in
+                guard let metadata = signIn.authMetadata else {
+                    return .answer(.response(.matrixError(status: 404, errcode: "M_UNRECOGNIZED", message: "M_UNRECOGNIZED: Not Found")))
+                }
+                return .answer(.response(.ok(metadata)))
             },
-            MemoryRoute("design.loginFlows", serving: RequestPattern(.get, client + "v3/login")) { _, _ in
-                .answer(.response(.ok(Self.loginFlows)))
+            MemoryRoute("design.loginFlows", serving: RequestPattern(.get, client + "v3/login")) { [signIn] _, _ in
+                .answer(.response(.ok(signIn.loginFlows)))
+            },
+            MemoryRoute("design.oauthRegister", serving: RequestPattern(.post, "/oauth/register")) { [signIn] request, _ in
+                .answer(.response(signIn.registerClient(request)))
+            },
+            MemoryRoute("design.oauthToken", serving: RequestPattern(.post, "/oauth/token")) { [self] request, _ in
+                .answer(.response(signIn.token(request) { grant, previous in tokened(grant, previous: previous) }))
+            },
+            MemoryRoute("design.oauthRevoke", serving: RequestPattern(.post, "/oauth/revoke")) { _, _ in
+                .answer(.response(.ok([:])))
             },
             MemoryRoute("design.login", serving: RequestPattern(.post, client + "v3/login")) { [self] request, _ in
                 .answer(.response(login(request)))
+            },
+            MemoryRoute("design.tokenValidity", serving: RequestPattern(.get, client + "v1/register/m.login.registration_token/validity")) { [self] request, _ in
+                .answer(.response(.ok(["valid": .bool(request.queryValue("token") == registrationToken)])))
+            },
+            MemoryRoute("design.usernameAvailable", serving: RequestPattern(.get, client + "v3/register/available")) { [self] request, _ in
+                .answer(.response(available(request)))
             },
             MemoryRoute("design.passwordReset", serving: RequestPattern(.post, client + "v3/account/password")) { request, _ in
                 guard case .anonymous = request.caller else {
@@ -295,10 +333,46 @@ package final class DesignRoutes: Sendable {
         ]
     }
 
-    /// The answer to a password `/login`: a new device of the person the identifier names, or tuwunel's 403
-    /// `M_FORBIDDEN` for an unknown user or a wrong password.
+    /// The device of `grant` on the model, made with the device ID the OAuth scope named, or re-tokened from `previous`
+    /// on a refresh; its token signs the person's requests from now on.
+    private func tokened(_ grant: DesignGrant, previous: ModelAccount?) -> ModelAccount? {
+        let named = previous ?? ModelAccount(userId: grant.user, deviceId: grant.device, accessToken: AccessToken("design-oauth-unissued"), kind: .full)
+        guard let device = try? model.signInAgain(named) else {
+            return nil
+        }
+        signedIn(device)
+        return device
+    }
+
+    /// Records `device`'s token as its user's and the device as signed in by Fabric, replacing the device's earlier
+    /// token (an OAuth refresh).
+    private func signedIn(_ device: ModelAccount) {
+        tokens.withLock { $0[device.accessToken.revealForAuthorizationHeader()] = device.userId.rawValue }
+        loggedIn.withLock { loggedIn in
+            var devices = loggedIn[device.userId.rawValue, default: []]
+            if let index = devices.firstIndex(where: { $0.deviceId == device.deviceId }) {
+                devices[index] = device
+            } else {
+                devices.append(device)
+            }
+            loggedIn[device.userId.rawValue] = devices
+        }
+    }
+
+    /// The answer to a `/login`: with a password, a new device of the person the identifier names, or tuwunel's 403
+    /// `M_FORBIDDEN` for an unknown user or a wrong password; with `m.login.token`, a new device of the user single
+    /// sign-on issued the token for, or 403 for a token never issued or used already.
     private func login(_ request: ServerRequest) -> ServerResponse {
         let forbidden = ServerResponse.matrixError(status: 403, errcode: "M_FORBIDDEN", message: "Wrong username or password.")
+        if case .value(let body) = ModelRequest(request)?.json, body["type"]?.string == "m.login.token" {
+            guard let token = body["token"]?.string, let user = signIn.redeemLoginToken(token),
+                let person = people.withLock({ $0.values.first { $0.account.userId == user } }), let device = try? model.addDevice(for: person.account)
+            else {
+                return .matrixError(status: 403, errcode: "M_FORBIDDEN", message: "Invalid login token.")
+            }
+            signedIn(device)
+            return Self.loginAnswer(device, serverName: serverName)
+        }
         guard case .value(let body) = ModelRequest(request)?.json, let user = Self.user(in: body), let password = body["password"]?.string
         else {
             return .matrixError(status: 400, errcode: "M_BAD_JSON", message: "Missing identifier or password.")
@@ -313,12 +387,28 @@ package final class DesignRoutes: Sendable {
         } catch {
             return forbidden
         }
-        tokens.withLock { $0[device.accessToken.revealForAuthorizationHeader()] = device.userId.rawValue }
-        loggedIn.withLock { $0[device.userId.rawValue, default: []].append(device) }
-        return .ok([
+        signedIn(device)
+        return Self.loginAnswer(device, serverName: serverName)
+    }
+
+    /// A login's answer for `device`.
+    private static func loginAnswer(_ device: ModelAccount, serverName: String) -> ServerResponse {
+        .ok([
             "user_id": .string(device.userId.rawValue), "access_token": .string(device.accessToken.revealForAuthorizationHeader()),
             "home_server": .string(serverName), "device_id": .string(device.deviceId.rawValue),
         ])
+    }
+
+    /// The answer to `GET /register/available`: available for a valid localpart no user holds, else tuwunel's 400
+    /// `M_USER_IN_USE` or `M_INVALID_USERNAME`.
+    private func available(_ request: ServerRequest) -> ServerResponse {
+        guard let name = request.queryValue("username"), !name.isEmpty, let user = try? UserId("@\(name.lowercased()):\(serverName)") else {
+            return .matrixError(status: 400, errcode: "M_INVALID_USERNAME", message: "Username is invalid.")
+        }
+        guard model.devices(of: user).isEmpty else {
+            return .matrixError(status: 400, errcode: "M_USER_IN_USE", message: "Desired user ID is already taken.")
+        }
+        return .ok(["available": true])
     }
 
     /// The user a login body names: `identifier.user` of an `m.id.user` identifier, or the deprecated top-level `user`.

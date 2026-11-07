@@ -155,7 +155,7 @@ final class DesignScene {
     }
 
     /// Launches the app role as `applicationWillFinishLaunching` does, its run a tracked task of the scene's clock.
-    private func launch() {
+    func launch() {
         composition.prepareWindow()
         let composition = composition
         let system = system
