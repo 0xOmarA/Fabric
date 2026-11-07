@@ -152,7 +152,7 @@ extension InProcessPeer {
             try opening(kind, content, from: sender, id: id)
             return
         }
-        guard flow.otherUser == sender else {
+        guard flow.otherUser == sender, !flow.stage.hasEnded else {
             counts.verificationIgnored &+= 1
             return
         }
@@ -178,11 +178,10 @@ extension InProcessPeer {
         verificationFlows.append(PeerSasFlow(id: id, otherUser: sender, otherDevice: device, ephemeral: try ephemeralKey(), stage: stage))
     }
 
-    /// Moves `flow` on with a message of `kind` the other device sent in it.
+    /// Moves `flow`, which has not ended, on with a message of `kind` the other device sent in it. A message after the
+    /// end never comes here: `receiveVerification(_:)` counts it as ignored, and not as handled too.
     private func advance(_ flow: PeerSasFlow, _ kind: String, _ content: JSONValue) async throws(PeerError) {
         switch (flow.stage, kind) {
-        case (.verified, _), (.cancelled, _):
-            counts.verificationIgnored &+= 1
         case (_, "cancel"):
             let code = content.field("code")?.textValue ?? ""
             setStage(.cancelled(PeerSasCancellation(code: code, by: .other)), of: flow.id)
@@ -605,6 +604,15 @@ enum PeerSasStage: Sendable {
     case verified(PeerSasVerified)
     /// Cancelled.
     case cancelled(PeerSasCancellation)
+
+    /// Whether the flow ended, verified or cancelled: a message after the end is ignored, not handled.
+    var hasEnded: Bool {
+        switch self {
+        case .verified, .cancelled: true
+        case .requestSent, .requestReceived, .ready, .startReceived, .startSent, .acceptSent, .keySent, .comparing, .macSent, .awaitingDone:
+            false
+        }
+    }
 
     /// The phase a test reads.
     var phase: PeerSasPhase {

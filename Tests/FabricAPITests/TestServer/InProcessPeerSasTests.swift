@@ -68,7 +68,8 @@ struct InProcessPeerSasTests {
 
     /// Bob confirms and his MAC is on its way when Alice's user says the codes differ: Alice's flow ends cancelled by
     /// her with `m.mismatched_sas`, Bob's ends cancelled by the other side with that code, Bob's MAC reaching Alice
-    /// after the end is ignored, and cancelling the ended flow again is refused.
+    /// after the end is counted as ignored and not as handled (she handled only his ready, accept and key), and
+    /// cancelling the ended flow again is refused.
     @Test func cancellingEndsTheFlowOnBothSidesAndAMessageAfterTheEndIsIgnored() async throws {
         // Arrange
         let world = try await PeerWorld.make()
@@ -86,7 +87,44 @@ struct InProcessPeerSasTests {
         #expect(await world.alice.verification(id)?.phase == .cancelled(ended))
         #expect(await world.bob.verification(id)?.phase == .cancelled(PeerSasCancellation(code: "m.mismatched_sas", by: .other)))
         #expect(await world.alice.counts.verificationIgnored == 1)
+        #expect(await world.alice.counts.verificationReceived == 3)
         #expect(again == .verification(.outOfStep(.cancelled(ended))))
+    }
+
+    /// Alice queried Bob's keys before he had an identity (her message to the room shared its key with him), and Bob
+    /// publishes one after he answered her request. Whether Alice starts (after the sync that brought his device-list
+    /// change) or Bob does (his start comes in the same sync as the change), Alice queries Bob again before she fixes
+    /// his keys, so her flow ends verified with his new master key instead of cancelling his MAC of it.
+    @Test(arguments: [PeerSasStarter.requester, .responder])
+    func keysQueriedBeforeTheOtherUserPublishedAnIdentityAreQueriedAgainSoTheFlowVerifiesHisNewMasterKey(_ starter: PeerSasStarter) async throws {
+        // Arrange
+        let world = try await PeerWorld.make()
+        try await world.alice.send(text: "before Bob's identity", in: world.room)
+        let id = try await world.alice.requestVerification(of: world.bob.userId, device: world.bobAccount.deviceId, at: world.server.now)
+        try await world.bob.sync()
+        try await world.bob.acceptVerification(id)
+        let bobMaster = try await InProcessPeerTests.publishIdentity(of: world.bob)
+        let (first, second) = starter == .requester ? (world.alice, world.bob) : (world.bob, world.alice)
+        let aliceQueriesBefore = Self.keyQueries(by: world.aliceAccount, in: world)
+
+        // Act
+        if starter == .requester {
+            try await world.alice.sync()
+        }
+        try await first.startSas(id)
+        for peer in [second, first, second, first] {
+            try await peer.sync()
+        }
+        try await world.alice.confirmSas(id)
+        try await world.bob.confirmSas(id)
+        for peer in [world.alice, world.bob, world.alice] {
+            try await peer.sync()
+        }
+
+        // Assert
+        #expect(bobMaster != nil)
+        #expect(Self.keyQueries(by: world.aliceAccount, in: world) == aliceQueriesBefore &+ 1)
+        #expect(await world.alice.verification(id)?.phase == .verified(PeerSasVerified(deviceKey: world.bob.signingKey, masterKey: bobMaster)))
     }
 
     /// Bob's hand commits in its accept to another key than the one its key message sends: Alice checks the commitment
@@ -195,6 +233,11 @@ struct InProcessPeerSasTests {
         world.server.count(
             matching: RequestPattern(
                 .put, pathPrefix: "/_matrix/client/v3/sendToDevice/m.key.verification.accept/", caller: .only(.bearer(account.accessToken))))
+    }
+
+    /// How many `POST /keys/query` `account` sent.
+    static func keyQueries(by account: ModelAccount, in world: PeerWorld) -> Int {
+        world.server.count(matching: RequestPattern(.post, "/_matrix/client/v3/keys/query", caller: .only(.bearer(account.accessToken))))
     }
 
     /// Whether `phase` shows codes to compare.
