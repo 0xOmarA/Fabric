@@ -340,6 +340,98 @@ package actor InProcessPeer {
 
     // MARK: Sharing
 
+    /// Shares `room`'s history with `invitee` as the spec's "Sharing room keys for past messages" describes it, but
+    /// without its cross-signing check, as an older or non-conforming client sends it: the room's outbound session,
+    /// exported at index 0 with the peer's claimed signing key, is the one entry of a bundle `{"room_keys": [...]}`, which
+    /// is encrypted as an attachment (AES-CTR, SHA-256 over the ciphertext) and uploaded through the legacy direct upload;
+    /// `m.room_key_bundle` `{room_id, file}` then goes over Olm to every device of `invitee`
+    /// whose keys are self-signed, in one `sendToDevice`. Returns the upload's `content_uri`. A room with no outbound
+    /// session yet (nothing sent) is `unknownRoom`.
+    @discardableResult
+    package func shareHistory(of room: RoomId, with invitee: UserId) async throws(PeerError) -> String {
+        guard let outbound = rooms[room.rawValue]?.outbound, let copy = inbound[outbound.session.sessionId.value] else {
+            throw .unknownRoom
+        }
+        let exported: String
+        do {
+            exported = try PeerSecrets.exportedKeyText(copy.session)
+        } catch {
+            throw .crypto("session export: \(error)")
+        }
+        let entry: JSONValue = .members([
+            ModelMember("algorithm", "m.megolm.v1.aes-sha2"), ModelMember("room_id", .string(room.rawValue)),
+            ModelMember("sender_claimed_keys", .members([ModelMember("ed25519", .string(signingKey))])),
+            ModelMember("sender_key", .string(identityKey)), ModelMember("session_id", .string(outbound.session.sessionId.value)),
+            ModelMember("session_key", .string(exported)),
+        ])
+        let plaintext = JSONValue.members([ModelMember("room_keys", .array([entry]))]).encoded()
+        let ciphertext: [UInt8]
+        let encryption: AttachmentEncryption
+        do {
+            var encryptor = try AttachmentEncryptor()
+            ciphertext = try encryptor.encrypt(plaintext)
+            encryption = encryptor.finish()
+        } catch {
+            throw .crypto("bundle attachment: \(error)")
+        }
+        let uri = try await upload(ciphertext)
+        let file: JSONValue = .members([
+            ModelMember("hashes", .members([ModelMember("sha256", .string(encryption.sha256Base64))])), ModelMember("iv", .string(encryption.ivBase64)),
+            ModelMember(
+                "key",
+                .members([
+                    ModelMember("alg", "A256CTR"), ModelMember("ext", .bool(true)), ModelMember("k", .string(PeerSecrets.jwkText(encryption.key))),
+                    ModelMember("key_ops", ["encrypt", "decrypt"]), ModelMember("kty", "oct"),
+                ])),
+            ModelMember("url", .string(uri)), ModelMember("v", "v2"),
+        ])
+        try await queryDevices([invitee.rawValue])
+        let targets = (devices[invitee.rawValue] ?? [:]).values.sorted { $0.deviceId < $1.deviceId }
+        try await establishSessions(with: targets.filter { olmSessions[$0.identityKey] == nil })
+        let notice: JSONValue = .members([ModelMember("file", file), ModelMember("room_id", .string(room.rawValue))])
+        var messages: [ModelMember] = []
+        for target in targets {
+            guard let encrypted = try encryptOlm(type: "m.room_key_bundle", content: notice, to: target) else {
+                continue
+            }
+            messages.append(ModelMember(target.deviceId, encrypted))
+        }
+        guard !messages.isEmpty else {
+            return uri
+        }
+        let body: JSONValue = .members([ModelMember("messages", .members([ModelMember(invitee.rawValue, .members(messages))]))])
+        _ = try await call(.put, "sendToDevice/m.room.encrypted/\(nextTransaction())", body: body)
+        counts.bundlesSent &+= messages.count
+        return uri
+    }
+
+    /// Uploads `bytes` through the legacy direct upload as this device: the request takes the path
+    /// `MediaLocator.uploadDirect` renders (for an origin the connection, not the address, carries) and the bytes go in
+    /// its body, never through a staged file. Returns the answer's `content_uri`.
+    private func upload(_ bytes: [UInt8]) async throws(PeerError) -> String {
+        let origin: HomeserverURL
+        do {
+            origin = try HomeserverURL(validating: "https://memory.invalid")
+        } catch {
+            throw .unrenderable("the upload's origin: \(error)")
+        }
+        let placeholder = StagedFile(url: URL(filePath: "/dev/null"), byteCount: UInt64(bytes.count))
+        let endpoint = ServerRequest(MediaLocator(generation: .legacy).uploadDirect(placeholder, .serverChoice), scope: .anonymous(origin))
+        let request = ServerRequest(endpoint.method, endpoint.path, query: endpoint.query, body: .bytes(bytes), caller: .bearer(accessToken))
+        counts.requests &+= 1
+        switch await connection.exchange(request) {
+        case .failed(let fault):
+            throw .transport(fault)
+        case .refused:
+            throw .cancelled
+        case .answered(let answer):
+            guard (200..<300).contains(answer.status), let uri = try? JSONDocument.parse(answer.body).root.decode(String.self, at: "content_uri") else {
+                throw .refused(status: answer.status, errcode: nil)
+            }
+            return uri
+        }
+    }
+
     /// The room's outbound session, made when there is none, after its key went to every joined device lacking it.
     private func shareRoomKey(_ room: String) async throws(PeerError) -> MegolmOutboundState {
         if rooms[room]?.outbound == nil {
@@ -786,6 +878,8 @@ package struct PeerCounts: Sendable, Equatable {
     package var requests = 0
     /// Megolm events encrypted.
     package var messagesEncrypted = 0
+    /// `m.room_key_bundle` notices sent, one per device.
+    package var bundlesSent = 0
     /// Outbound Megolm sessions started.
     package var megolmSessionsCreated = 0
     /// `m.room_key` payloads sent, one per device per session.
@@ -831,6 +925,8 @@ package enum PeerError: Error, Sendable, Equatable {
     case crypto(String)
     /// The peer does not know the room.
     case unknownRoom
+    /// The peer could not render a request: the reason.
+    case unrenderable(String)
 }
 
 /// One event of a room as a peer saw it.
