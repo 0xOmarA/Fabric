@@ -14,9 +14,10 @@ import Testing
 /// `RuntimeUnit` with one signed-in account, every clock one `ManualTimeSource` the test alone moves, and the backoff
 /// jitter fixed, so the first retry comes exactly 2 s after the failure. One read or store open fails in-process (the
 /// account's registry row through `AccountSetFaults`, the custody check's binding read through `BindingFaults`, the
-/// lease's first store write through a test-VFS I/O error); the account must be owned once the backoff passed, with no
-/// safety pass, no registry change and no other signal. A refusal that no wait resolves (a corrupt store) is not read
-/// again before a change.
+/// lease's first store write through a test-VFS I/O error, the agent owner's inbox open through a folder where its file
+/// goes); the account must be owned once the backoff passed, with no safety pass, no registry change and no other
+/// signal, and an agent's owner start that failed in the process is never counted as a crash loop. A refusal that no
+/// wait resolves (a corrupt store or projection, an unavailable sealing key) is not read again before a change.
 @Suite(.scratchDirectory)
 struct OwnershipRetryTests {
     /// The first backoff of the `mustSucceed` profile with the jitter fixed at 1 (backbone 4.6: 1 s × 2¹).
@@ -146,14 +147,58 @@ struct OwnershipRetryTests {
         #expect(state == .observing(.blocked(.custody)))
     }
 
-    /// The custody check finds the store's binding unreadable because the store is corrupt: a damaged file is no
-    /// transient failure (backbone 5.2: `corrupt` on a `salvageReadOnly` store is `storageFatal`), so the account waits
-    /// on custody and the binding is not read again for the whole time before the first safety pass.
-    @Test(arguments: [RuntimeRole.app, .agent])
-    func aCorruptStoreFoundByTheCustodyCheckIsNotCheckedAgainBeforeSomethingChanges(role: RuntimeRole) async throws {
+    /// The agent's owner keeps failing to start after the lease, the schema steps and the first transaction passed: a
+    /// folder stands where the account's inbox file goes, so each inbox open fails `io`. The process never dies, so
+    /// none of these starts counts toward the crash loop (PN 1.10.2): the attempt is retried at 2 s, 6 s and 14 s and
+    /// waits on the failed start each time, never as `catchUpKeepsFailing`, with `agent.sqlite` holding no count. Once
+    /// the folder is gone, the fifth attempt comes after the fourth failure's 16 s backoff, owns the account, and is
+    /// the one start counted.
+    @Test
+    func anAgentWhoseOwnerKeepsFailingToStartCountsNoCrashLoopAndOwnsOnceTheInboxOpens() async throws {
+        // Arrange
+        let rig = try await RetryRig.start(role: .agent, store: .inboxObstructed, status: .written)
+        let fifthBackoff = Self.firstBackoff * 8
+
+        // Act
+        await rig.rest()
+        var states = [await rig.state()]
+        var shown = [await rig.unit.environment.board.report(of: .ownership, account: rig.account)]
+        for backoff in [Self.firstBackoff, Self.firstBackoff * 2, Self.firstBackoff * 4] {
+            await rig.time.advance(by: backoff)
+            await rig.rest()
+            states.append(await rig.state())
+            shown.append(await rig.unit.environment.board.report(of: .ownership, account: rig.account))
+        }
+        let countedWhileFailing = try await rig.catchUpRecord()
+        try rig.removeObstacle()
+        await rig.time.advance(by: fifthBackoff - .milliseconds(1))
+        await rig.rest()
+        let justBeforeTheFifthAttempt = await rig.state()
+        await rig.time.advance(by: .milliseconds(1))
+        await rig.rest()
+        let owned = await rig.state()
+        let countedOnceOwned = try await rig.catchUpRecord()
+        await rig.quit()
+
+        // Assert
+        #expect(states == Array(repeating: .observing(.blocked(.composition)), count: 4))
+        #expect(shown == Array(repeating: .problem(.storageUnavailable(.unavailable)), count: 4))
+        #expect(countedWhileFailing == .none)
+        #expect(justBeforeTheFifthAttempt == .observing(.blocked(.composition)))
+        #expect(owned.isOwning, "after the fifth attempt: \(owned)")
+        #expect(countedOnceOwned.starts == 1)
+    }
+
+    /// The custody check finds the store's binding unreadable with a failure that time alone does not end (backbone
+    /// 5.2): a corrupt store (`storageFatal` on a `salvageReadOnly` store), a corrupt projection (only an owner rebuilds
+    /// it, and none exists before the start) or an unavailable sealing key (its unlock, wake or answer wakes the loop,
+    /// EI 1.6). The account waits on custody and the binding is not read again for the whole time before the first
+    /// safety pass.
+    @Test(arguments: [RuntimeRole.app, .agent], OwnershipRetryTests.failuresNoWaitEnds)
+    func aBindingReadFailureThatTimeDoesNotEndIsNotReadAgainBeforeSomethingChanges(role: RuntimeRole, failure: StoreFailure) async throws {
         // Arrange
         let bindings = BindingFaults()
-        bindings.failRead(1, with: .corrupt)
+        bindings.failRead(1, with: failure)
         let rig = try await RetryRig.start(role: role, bindings: bindings)
 
         // Act
@@ -170,6 +215,9 @@ struct OwnershipRetryTests {
         #expect(stillBlocked == blocked)
         #expect(reads == 1)
     }
+
+    /// The store failures a backoff never retries: only a change ends their wait.
+    static let failuresNoWaitEnds: [StoreFailure] = [.corrupt, .corruptProjection(ProjectionName("RoomSummary")), .sealingKeyUnavailable(.locked)]
 }
 
 /// Which of the coordinator's two reads of an account's registry row fails.
@@ -194,6 +242,41 @@ private enum StoreFault {
     case none
     /// The first counted write, truncate, sync or delete of the store's folder after launch fails with its I/O error.
     case ioErrorAtFirstWrite
+    /// A folder stands where the account's inbox file goes, so every open of the inbox fails as an open of a file that
+    /// cannot be opened (`io`) until the test removes it; the account store itself opens and writes as usual.
+    case inboxObstructed
+}
+
+/// Whether the rig's process writes the agent's `agent.sqlite`.
+private enum StatusFile {
+    /// It keeps none: no crash-loop count and no notices.
+    case none
+    /// It writes one, as the production agent does: the crash-loop count and the health notices.
+    case written
+}
+
+/// The rig's `agent.sqlite`, when its process writes one.
+private enum KeptStatus {
+    /// The process keeps none.
+    case none
+    /// The process writes this one.
+    case kept(AgentStatusStore)
+}
+
+/// A rig asked for what it was not set up with.
+private enum RigMisuse: Error {
+    /// The process keeps no `agent.sqlite`.
+    case noStatusFile
+}
+
+extension CatchUpRecord {
+    /// The ownerships counted toward the crash loop: none without a count.
+    fileprivate var starts: Int {
+        switch self {
+        case .none: 0
+        case .counting(let count): count.starts
+        }
+    }
 }
 
 /// The test-VFS world the rig keeps registered while it runs (a world is registered only while someone holds it).
@@ -243,12 +326,15 @@ private struct RetryRig {
     let passes: CountingSafetyPasses
     /// The world over the store's folder, while a fault needs one.
     let world: HeldWorld
+    /// The agent's `agent.sqlite`, when the process writes one.
+    let status: KeptStatus
 
     /// Signs an account in for a process of `role` whose account set and rows are read as `accountSet` says, whose
-    /// custody checks read bindings from `bindings`, and whose store meets `store`, and launches the process.
+    /// custody checks read bindings from `bindings`, whose store meets `store` and which writes `agent.sqlite` as
+    /// `status` says, and launches the process.
     static func start(
         role: RuntimeRole, accountSet: UnitAccountSet = .registry, bindings: any BindingSource = StoreBindingReader(profile: .host),
-        store: StoreFault = .none
+        store: StoreFault = .none, status: StatusFile = .none
     ) async throws -> RetryRig {
         let time = ManualTimeSource()
         let passes = CountingSafetyPasses()
@@ -266,10 +352,37 @@ private struct RetryRig {
             let folder = try TestStorage.world(at: StoreLocation(root: unit.paths, account: registered.key).paths.directory)
             folder.arm([SQLiteFaultRule(at: .first, .ioError)])
             world = .held(folder)
+        case .inboxObstructed:
+            try InboxObstacle(of: StoreLocation(root: unit.paths, account: registered.key).paths).place()
+            world = .none
         }
-        let runtime = try unit.processRuntime()
+        let kept: KeptStatus
+        let runtime: ProcessRuntime
+        switch status {
+        case .none:
+            kept = .none
+            runtime = try unit.processRuntime()
+        case .written:
+            let file = try await AgentStatusStore.open(unit.paths, profile: .host)
+            kept = .kept(file)
+            runtime = try unit.processRuntime(agentStatus: .writing(file))
+        }
         let running = time.activity.root("test.runtime") { await runtime.run() }
-        return RetryRig(time: time, unit: unit, account: registered.key, runtime: runtime, running: running, passes: passes, world: world)
+        return RetryRig(
+            time: time, unit: unit, account: registered.key, runtime: runtime, running: running, passes: passes, world: world, status: kept)
+    }
+
+    /// Removes the folder `StoreFault.inboxObstructed` put where the inbox file goes, so the next open creates the file.
+    func removeObstacle() throws {
+        try InboxObstacle(of: StoreLocation(root: unit.paths, account: account).paths).remove()
+    }
+
+    /// The account's crash-loop count in the process's `agent.sqlite`.
+    func catchUpRecord() async throws -> CatchUpRecord {
+        guard case .kept(let file) = status else {
+            throw RigMisuse.noStatusFile
+        }
+        return try await file.catchUpRecord(of: account)
     }
 
     /// Lets the process come to rest after the failed attempt, moves the clock to 1 ms before the first backoff and then

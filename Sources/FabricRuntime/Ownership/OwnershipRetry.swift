@@ -12,19 +12,30 @@ enum WaitCause: Sendable, Equatable {
     /// Only a change ends the wait.
     case condition
     /// A read or store open failed with this class; `RetryPolicy` decides whether a backoff tries again (the
-    /// transient classes) or only a change does (`storageFatal`, `ownershipLost`, `localFault`).
+    /// transient classes) or only a change does (`localFault`).
     case failure(FailureClass)
 }
 
 extension WaitCause {
-    /// The cause of an account-store failure, classed under the store's `salvageReadOnly` policy (backbone 2.4, 5.2):
-    /// `busy`, `io` and a full disk are retried, a corrupt store or a newer schema waits for a change.
+    /// The cause of an account-store failure (backbone 5.2). Only `busy`, `io` and a full disk pass with time alone,
+    /// so only they carry their class to the backoff (`storageTransient`, `storageFull`). Every other failure waits
+    /// for a change: an unavailable sealing key for the unlock, wake or answer that brings it back (5.2's row, EI 1.6),
+    /// a corrupt projection for an owner that rebuilds it (no owner exists before the start, so a backoff would only
+    /// fail again), a corrupt store or a newer schema for a repair or an update, a fence or a local fault for a change
+    /// of what the attempt read.
     init(store failure: StoreFailure) {
-        self = .failure(failure.failureClass(under: .salvageReadOnly))
+        switch failure {
+        case .busy, .io, .diskFull:
+            self = .failure(failure.failureClass(under: .salvageReadOnly))
+        case .sealingKeyUnavailable, .corruptProjection, .corrupt, .schemaTooNew, .fenced, .positionMoved, .corruptRow, .constraint,
+            .projectionOrder:
+            self = .condition
+        }
     }
 
-    /// The cause of a failed registry read: a store failure's class under the registry's `salvageReadOnly` policy; any
-    /// other registry failure belongs to the write path, so a read that returns one is a local fault.
+    /// The cause of a failed registry read: a store failure's cause as for an account store (the registry is salvaged
+    /// read-only too, backbone 2.4); any other registry failure belongs to the write path, so a read that returns one
+    /// is a local fault.
     init(registry failure: RegistryFailure) {
         guard case .store(let store) = failure else {
             self = .failure(.localFault)
