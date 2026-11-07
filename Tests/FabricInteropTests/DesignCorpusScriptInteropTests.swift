@@ -301,7 +301,7 @@ extension DesignCorpusScriptInteropTests {
     /// "Client registration" (201, the `client_id` and every registered value), and the token endpoint's answer against
     /// the members of the spec's sample response. The problems; empty when every answer matches.
     static func signInSpecProblems(of world: DesignScriptWorld, icon: String) async throws -> [String] {
-        let spec = try SpecSchemas()
+        let spec = SpecSchemas()
         var problems: [String] = []
         world.routes.offer(.singleSignOn([DesignIdentityProvider(id: "oidc-github", name: "GitHub", brand: "github", icon: icon)]))
         let flows = await world.call(ScriptedRequest("login flows", .get, "/_matrix/client/v3/login"), as: nil).json.field("flows")?.arrayElements ?? []
@@ -347,24 +347,31 @@ extension DesignCorpusScriptInteropTests {
 }
 
 /// The spec's OpenAPI files in `.tools/matrix-spec/data/api/client-server`, read as text: the `required` lists and the
-/// property names the sign-in checks compare with, without a YAML parser.
+/// property names the sign-in checks compare with, without a YAML parser. A list or property block that is not where
+/// a check looks fails the read instead of answering empty, so a spec file that moves or renames it can never make a
+/// check pass with nothing checked.
 struct SpecSchemas {
     /// The folder of the client-server API's files.
     let folder: URL
 
     /// The spec beside this worktree.
-    init() throws {
+    init() {
         folder = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
             .appending(path: ".tools/matrix-spec/data/api/client-server", directoryHint: .isDirectory)
     }
 
     /// The lines of `file`.
-    private func lines(of file: String) throws -> [Substring] {
-        try String(contentsOf: folder.appending(path: file), encoding: .utf8).split(separator: "\n", omittingEmptySubsequences: false)
+    private func lines(of file: String) throws(SpecSchemaFailure) -> [Substring] {
+        do {
+            return try String(contentsOf: folder.appending(path: file), encoding: .utf8).split(separator: "\n", omittingEmptySubsequences: false)
+        } catch {
+            throw .unreadable(file)
+        }
     }
 
-    /// The first `required` list of `file` that holds `member`, written inline (`required: ['a', 'b']`) or as a block.
-    func required(in file: String, containing member: String) throws -> [String] {
+    /// The first `required` list of `file` that holds `member`, written inline (`required: ['a', 'b']`) or as a block;
+    /// it fails when no list holds `member`, since an empty list would check nothing.
+    func required(in file: String, containing member: String) throws(SpecSchemaFailure) -> [String] {
         let lines = try lines(of: file)
         for (index, line) in lines.enumerated() where line.trimmingCharacters(in: .whitespaces).hasPrefix("required:") {
             let rest = line.split(separator: ":", maxSplits: 1).last.map(String.init) ?? ""
@@ -379,16 +386,17 @@ struct SpecSchemas {
                 return list
             }
         }
-        return []
+        throw .noRequiredList(file: file, member: member)
     }
 
-    /// The names of the properties of the first `properties:` after the line holding `marker`: the keys one level in.
-    func properties(in file: String, after marker: String) throws -> Set<String> {
+    /// The names of the properties of the first `properties:` after the line holding `marker`: the keys one level in;
+    /// it fails when there are none, since an empty set would check nothing.
+    func properties(in file: String, after marker: String) throws(SpecSchemaFailure) -> Set<String> {
         let lines = try lines(of: file)
         guard let start = lines.firstIndex(where: { $0.contains(marker) }),
             let header = lines[start...].firstIndex(where: { $0.trimmingCharacters(in: .whitespaces) == "properties:" })
         else {
-            return []
+            throw .noProperties(file: file, marker: marker)
         }
         let depth = lines[header].prefix { $0 == " " }.count + 2
         var names: Set<String> = []
@@ -401,8 +409,21 @@ struct SpecSchemas {
                 names.insert(line.trimmingCharacters(in: .whitespaces).dropLast().description)
             }
         }
+        guard !names.isEmpty else {
+            throw .noProperties(file: file, marker: marker)
+        }
         return names
     }
+}
+
+/// Why the spec's schemas could not give a check what it compares with.
+enum SpecSchemaFailure: Error, Equatable {
+    /// The file could not be read.
+    case unreadable(String)
+    /// No `required` list of the file holds the member.
+    case noRequiredList(file: String, member: String)
+    /// No property is listed under the first `properties:` after the marker.
+    case noProperties(file: String, marker: String)
 }
 
 /// One design world as the corpus's scene has it: a `MemoryHomeserver` with `ServerModel`'s routes and the scripted

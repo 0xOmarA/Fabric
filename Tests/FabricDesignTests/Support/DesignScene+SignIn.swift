@@ -13,8 +13,10 @@ import Foundation
 /// sign-on with two providers whose pictures the world's media serves, and registration with a token through the
 /// model's `m.login.registration_token` stage. Each ends with the window showing the signed-in account.
 extension DesignScene {
-    /// The identity providers row 21's single sign-on lists: localpart, name and brand.
-    nonisolated static let providers: [(id: String, name: String, brand: String)] = [("oidc-github", "GitHub", "github"), ("oidc-gitlab", "GitLab", "gitlab")]
+    /// The identity providers row 21's single sign-on lists.
+    nonisolated static let providers = [
+        SignOnProvider(id: "oidc-github", name: "GitHub", brand: "github"), SignOnProvider(id: "oidc-gitlab", name: "GitLab", brand: "gitlab"),
+    ]
 
     /// The account row 21's registration creates.
     nonisolated static let registeredLocalpart = "noor.haddad"
@@ -142,4 +144,14 @@ extension DesignScene {
         stages.submitRegistrationToken(DesignWorld.registrationToken)
         return try await signedIn()
     }
+}
+
+/// One identity provider row 21's single sign-on lists: its ID, the name the form shows and its brand.
+struct SignOnProvider: Sendable {
+    /// The provider's ID.
+    let id: String
+    /// The name the form shows.
+    let name: String
+    /// The brand, which names its picture.
+    let brand: String
 }

@@ -13,35 +13,33 @@ import Testing
 /// The self-test renders of the corpus's render-time states (DESIGN.md 4.3, W14.17's row; 5.2 rows 17 to 19): each
 /// state entered in a scene of its own over the parts it needs, rendered in light and in dark while it holds, with every
 /// audit's findings written beside the renders, then left again. Each case asserts what only its state draws, read from
-/// the render: its words among the text runs, or, for a banner or a form's notice, the drawing it added to a render of
-/// the same window taken just before the state.
+/// the render: its words among the text runs, a banner's drawing against a render of the same window taken just before
+/// the state, or a SwiftUI form's notice read from the picture's own pixels (`RenderedWords`), which the picture just
+/// before the state does not hold.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct CorpusStateRenders {
-    /// The states the window draws, each with the parts its scene seeds and the surface its renders belong to. Row 18's
-    /// directory-form states are not rendered here: an offscreen SwiftUI form sometimes draws its previous state when
-    /// rendered right after its model changed (its hosting view updates on a turn of the run loop, which the scene does
-    /// not drive), so a render of its notice is not deterministic; `designCorpusSeedsEveryListedState` checks that the
-    /// form selects each, and the harness's flush of hosted SwiftUI before a render is owed (W14.17's next round).
+    /// The states the window draws, each with the parts its scene seeds and the surface its renders belong to.
     nonisolated static let states: [CorpusStateRender] = [
         CorpusStateRender(state: .heldSend, parts: [.row(.delays)], surface: "s8", name: "row-17-pending-send"),
         CorpusStateRender(state: .pacedUpload, parts: [.row(.delays)], surface: "s8", name: "row-17-upload-held"),
+        CorpusStateRender(state: .aclJoin, parts: [], surface: "s15", name: "row-18-join-refused"),
+        CorpusStateRender(state: .remoteDirectory, parts: [], surface: "s15", name: "row-18-directory-failed"),
         CorpusStateRender(state: .serverNotice, parts: [.row(.health)], surface: "s3", name: "row-19-server-notice"),
         CorpusStateRender(state: .storageFull, parts: [.row(.health)], surface: "s3", name: "row-19-storage-full"),
         CorpusStateRender(state: .softLogout, parts: [.row(.health)], surface: "s3", name: "row-19-soft-logout"),
     ]
 
-    /// The fewest pixels (at scale 2) a banner or a notice changes: a line of text is thousands.
+    /// The fewest pixels (at scale 2) a banner changes: a line of text is thousands.
     static let drawnPixels = 400
-    /// The height of a form's foot, in points, where its notice row is drawn below the results and above the padding.
-    static let noticeFoot = 100.0
 
     /// The state's window renders in light and in dark as an sRGB picture of real drawing and draws the state: a state
     /// drawn in words has them among the render's text runs, labels and the timeline rows' drawn lines (Fabric's own
     /// copy, "Sending…" for a pending row); a banner's host view is shown with a frame, and the pixels inside it changed
-    /// against a render of the same window just before the state; a form's notice is drawn when the form's picture
-    /// differs from the same form without it just before (a SwiftUI form leaves no text runs a sidecar can read). A
-    /// window that draws no banner or notice fails each.
+    /// against a render of the same window just before the state; a form's notice (row 18's refused join and failed
+    /// directory, in the directory form) is read from the render's pixels, and the render of the same form just before
+    /// the state does not hold it. A window that draws no banner or notice, or a form drawn as it was before its model
+    /// changed, fails each.
     @Test(arguments: CorpusStateRenders.states)
     func corpusStateRendersReadThePicture(_ render: CorpusStateRender) async throws {
         // Arrange
@@ -71,6 +69,7 @@ struct CorpusStateRenders {
             try await entry.withdraw()
             return StateRun(before: before, after: after, rowLines: rowLines, drawn: entry.drawn)
         }
+        let words = try await StateWords.read(run.value)
 
         // Assert
         #expect(run.value.after.map(\.sidecar.render.appearance) == RenderSet.a.appearances)
@@ -78,19 +77,20 @@ struct CorpusStateRenders {
             let picture = PixelSummary(output.criticPixels)
             #expect(PNGPixels.isSRGB(output.png))
             #expect(picture.distinctColours > 16, "\(output.sidecar.render): \(picture)")
-            let problems = Self.problems(of: output, at: index, in: run.value)
+            let problems = Self.problems(of: output, at: index, in: run.value, words: words)
             #expect(problems.isEmpty, "\(output.sidecar.render): \(problems)")
         }
     }
 
-    /// What `output`, the render of appearance `index`, fails to draw of the state, against the other renders of `run`.
-    static func problems(of output: RenderOutput, at index: Int, in run: StateRun) -> [String] {
+    /// What `output`, the render of appearance `index`, fails to draw of the state, against the other renders of `run`
+    /// and the words read from each.
+    static func problems(of output: RenderOutput, at index: Int, in run: StateRun, words: StateWords) -> [String] {
         let before = run.before.indices.contains(index) ? run.before[index] : nil
         switch run.drawn {
-        case .text(let words):
+        case .text(let expected):
             let texts = RenderedTranscript.drawn(in: output.sidecar) + (run.rowLines.indices.contains(index) ? run.rowLines[index] : [])
-            let missing = words.filter { word in !texts.contains { $0.contains(word) } }
-            return (words.isEmpty ? ["the state names no words"] : []) + missing.map { "\($0) not drawn in \(texts)" }
+            let missing = expected.filter { word in !texts.contains { $0.contains(word) } }
+            return (expected.isEmpty ? ["the state names no words"] : []) + missing.map { "\($0) not drawn in \(texts)" }
         case .banner:
             guard let before else {
                 return ["no render before the state"]
@@ -102,19 +102,46 @@ struct CorpusStateRenders {
             let changed = PixelChange.changed(from: before.criticPixels, to: output.criticPixels, in: host.frame)
             return changed >= drawnPixels ? [] : ["the banner's region \(host.frame) changed \(changed) pixels"]
         case .formNotice(let notice):
-            guard let before, !notice.isEmpty else {
+            let read = words.after.indices.contains(index) ? words.after[index] : []
+            let earlier = words.before.indices.contains(index) ? words.before[index] : nil
+            guard !notice.isEmpty, let earlier else {
                 return ["no render of the form before its notice \(notice)"]
             }
-            /* The form ends with its notice under the results, so the notice's band is the form's foot; whatever else an
-               action changes (a selected row, the results) lies above it. */
-            let pixels = output.criticPixels
-            let scale = Double(max(pixels.scale, 1))
-            let foot = DesignRect(x: 0, y: Double(pixels.height) / scale - noticeFoot, width: Double(pixels.width) / scale, height: noticeFoot)
-            let changed = PixelChange.changed(from: before.criticPixels, to: pixels, in: foot)
-            return changed >= drawnPixels ? [] : ["the form's foot \(foot) changed \(changed) pixels for its notice \(notice)"]
-        case .prompt(let words):
-            return ["a prompt is not drawn in a render: \(words)"]
+            var problems: [String] = []
+            if !RenderedWords.contains(notice, in: read) {
+                problems.append("the notice \(notice) is not read in the form's picture \(read)")
+            }
+            if RenderedWords.contains(notice, in: earlier) {
+                problems.append("the notice \(notice) is read in the form's picture before the state \(earlier)")
+            }
+            return problems
+        case .prompt(let expected):
+            return ["a prompt is not drawn in a render: \(expected)"]
         }
+    }
+}
+
+/// The words read from a state's renders that draw a form's notice, one list per render; none for other states.
+struct StateWords {
+    /// The words of each render before the state.
+    let before: [[String]]
+    /// The words of each render in the state.
+    let after: [[String]]
+
+    /// The words of `run`'s renders, read only when the state is a form's notice.
+    static func read(_ run: StateRun) async throws(RenderedWordsFailure) -> StateWords {
+        guard case .formNotice = run.drawn else {
+            return StateWords(before: [], after: [])
+        }
+        var before: [[String]] = []
+        for output in run.before {
+            before.append(try await RenderedWords.lines(in: output.png))
+        }
+        var after: [[String]] = []
+        for output in run.after {
+            after.append(try await RenderedWords.lines(in: output.png))
+        }
+        return StateWords(before: before, after: after)
     }
 }
 
@@ -133,8 +160,8 @@ struct CorpusStateRender: Sendable, CustomTestStringConvertible {
     var testDescription: String { name }
 }
 
-/// A state's renders: the window just before a banner or notice state (a form showing another notice), the window in
-/// the state, the timeline rows' drawn lines at each render, and how the state is drawn; one of each per appearance.
+/// A state's renders: the window just before a banner or a form's notice, the window in the state, the timeline rows'
+/// drawn lines at each render, and how the state is drawn; one of each per appearance.
 struct StateRun {
     /// The renders before the state.
     let before: [RenderOutput]

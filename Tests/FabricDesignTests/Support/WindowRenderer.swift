@@ -4,6 +4,7 @@ import FabricJSON
 import FabricTestHarness
 import Foundation
 import ImageIO
+import QuartzCore
 
 /// Renders a window offscreen into an sRGB PNG at 2x with its sidecar (DESIGN.md 5.4 steps 4 to 7): it sets the
 /// window's appearance and size explicitly, lays it out, renders the frame view (`contentView.superview`, so the
@@ -18,15 +19,17 @@ enum WindowRenderer {
     /// The pixels per point of every render.
     static let scale = 2
 
-    /// Renders `window` as `request` says and writes the PNG and sidecar into `run`.
+    /// Renders `window` as `request` says and writes the PNG and sidecar into `run`. A window whose content sizes it (a
+    /// SwiftUI form in its `NSHostingController`, which fits the window to the form as it does on screen) renders at
+    /// the size the form takes once settled, and the key it writes records that size, so a form's render never depends
+    /// on whether its controller had resized the window yet.
     static func render(_ window: NSWindow, _ request: RenderRequest, into run: RenderRunFolder) throws(RenderFailure) -> RenderOutput {
         guard !window.isVisible else {
             throw .windowShown
         }
         RenderProcess.prepare()
-        let key = request.key
-        window.appearance = NSAppearance(named: RenderAppearance.name(for: key.appearance, contrast: key.contrast))
-        let size = NSSize(width: key.size.width, height: key.size.height)
+        window.appearance = NSAppearance(named: RenderAppearance.name(for: request.key.appearance, contrast: request.key.contrast))
+        let size = NSSize(width: request.key.size.width, height: request.key.size.height)
         if window.frame.size != size {
             window.setFrame(NSRect(origin: window.frame.origin, size: size), display: false)
         }
@@ -34,6 +37,7 @@ enum WindowRenderer {
             throw .noContent
         }
         settle(window, frameView)
+        let key = try drawnKey(request.key, of: window)
         let liveEdges = WindowFacts.scrollEdges(of: window)
         let forced = WindowFacts.forceHard(liveEdges)
         defer { WindowFacts.restore(forced) }
@@ -83,11 +87,32 @@ enum WindowRenderer {
         return RenderOutput(png: png, sidecarURL: sidecarURL, sidecar: sidecar, pixels: pixels, criticPixels: critic, accessibility: accessibility)
     }
 
+    /// `key` with the size `window` has once settled: the requested size, or the size a form fitted its window to.
+    static func drawnKey(_ key: RenderKey, of window: NSWindow) throws(RenderFailure) -> RenderKey {
+        let drawn = DesignSize(width: Int(window.frame.width.rounded()), height: Int(window.frame.height.rounded()))
+        guard drawn != key.size else {
+            return key
+        }
+        do {
+            return try RenderKey(surface: key.surface, state: key.state, appearance: key.appearance, contrast: key.contrast, size: drawn, variant: key.variant)
+        } catch {
+            throw .noContent
+        }
+    }
+
     /// The window corner the critic pass clips to: the compact toolbar's 20 pt (DESIGN.md 2.12 SM52, 5.4's artefacts).
     static let windowCorner: CGFloat = 20
 
-    /// Lays the window out and displays what changed, so the views the snapshot reads have their final frames.
+    /// Applies what the window's models hold, lays the window out and displays what changed, so the views the snapshot
+    /// reads have their final frames and draw their models' current state (DESIGN.md 5.4 steps 3 and 4).
+    ///
+    /// Hosted SwiftUI applies a model change when Core Animation commits its transaction: a hosting view whose model
+    /// changes while a transaction is open (one the last render or layout began, in the same turn of the main run loop)
+    /// redraws only at that commit, which the run loop makes when it next goes idle. The scene never waits for the run
+    /// loop, so a render taken before that commit drew the form's previous state (row 18's directory form, about one run
+    /// in 16). Committing the transaction here runs SwiftUI's update first, on this call, whatever the run loop did.
     static func settle(_ window: NSWindow, _ frameView: NSView) {
+        CATransaction.flush()
         window.layoutIfNeeded()
         frameView.layoutSubtreeIfNeeded()
         frameView.displayIfNeeded()

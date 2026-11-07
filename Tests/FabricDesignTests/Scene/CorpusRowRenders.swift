@@ -15,8 +15,8 @@ import Testing
 /// names (the scratch folder otherwise), with every audit's findings written beside them (5.4 step 7) for the critic
 /// and the cost report. Row 1 renders Design Review beside the list's DM with Alice, whose row draws her photo (today's
 /// transcript draws no sender photos); row 14's room is only in the directory, so its render is the directory form
-/// (File › Join Room) searched for it; row 24 signs in as the guest in its scene; what `RowPart.coverage` owes
-/// waits for its owner.
+/// (File › Join Room) searched for it, whose SwiftUI rows are read from the picture's pixels (`RenderedWords`); row 24
+/// signs in as the guest in its scene; what `RowPart.coverage` owes waits for its owner.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct CorpusRowRenders {
@@ -51,7 +51,9 @@ struct CorpusRowRenders {
     /// messages, that room's own words among them (the list pane and the shell alone pass the other checks, so only
     /// these fail when the room is not shown). Every media read was answered 200, each medium the row's room shows was
     /// read by its own ID, and the row's own content is drawn: what only that row seeds, so a case passes only on its
-    /// own row's data. Each render's audits are written to `findings/<surface>-<state>.json`.
+    /// own row's data. Row 14's directory form is read from its picture: the room's name and its Ask to Join button are
+    /// words of the render, so a form drawn empty, stale or offering Join fails. Each render's audits are written to
+    /// `findings/<surface>-<state>.json`.
     @Test(arguments: CorpusRowRenders.rows)
     func corpusRowRendersInBothAppearances(_ render: CorpusRowRender) async throws {
         // Arrange
@@ -95,6 +97,12 @@ struct CorpusRowRenders {
                 outputs: outputs, manifest: manifest, mediaReads: scene.mediaReads(), directoryOffer: offer,
                 findings: folder.url.appending(path: "findings/\(render.surface)-\(render.state).json"))
         }
+        var formWords: [[String]] = []
+        if case .directory = render.presentation {
+            for output in run.value.outputs {
+                formWords.append(try await RenderedWords.lines(in: output.png))
+            }
+        }
 
         // Assert
         #expect(run.value.outputs.map(\.sidecar.render.appearance) == RenderSet.a.appearances)
@@ -103,15 +111,19 @@ struct CorpusRowRenders {
         if case .directory = render.presentation {
             #expect(run.value.directoryOffer == .askToJoin)
         }
-        for output in run.value.outputs {
+        for (index, output) in run.value.outputs.enumerated() {
             let picture = PixelSummary(output.criticPixels)
             #expect(PNGPixels.isSRGB(output.png))
             #expect(picture.distinctColours > 64, "\(output.sidecar.render): \(picture)")
             switch render.presentation {
             case .directory:
-                /* A form on its plain background: the directory's SwiftUI rows leave no text runs in the sidecar, so the
-                   form's listing is checked through its model above, and the picture only has to hold drawing. */
+                /* A form on its plain background: the directory's SwiftUI rows leave no text runs in the sidecar, so its
+                   listing and its offer are read from the picture. */
                 #expect(picture.shareOfMostCommonColour < 0.99, "\(output.sidecar.render): \(picture)")
+                let words = formWords.indices.contains(index) ? formWords[index] : []
+                let name = CorpusRoomText.name(of: render.room)
+                #expect(RenderedWords.contains(name, in: words), "\(output.sidecar.render): \(name) not read in \(words)")
+                #expect(RenderedWords.contains(RoomCopy.askToJoinButton, in: words), "\(output.sidecar.render): no Ask to Join in \(words)")
             case .listRow:
                 #expect(picture.shareOfMostCommonColour < 0.95, "\(output.sidecar.render): \(picture)")
                 let name = CorpusRoomText.name(of: render.room)
@@ -215,7 +227,10 @@ enum RowContent: Sendable {
 
     /// Ben's toolbar message's reactions, by key: Ava's, Maya's, Priya's, Alice's and Noor's thumbs, three hearts, two
     /// party poppers, eyes and a laugh.
-    static let toolbarReactions: [(key: String, count: Int)] = [("👍", 5), ("❤️", 3), ("🎉", 2), ("👀", 1), ("😂", 1)]
+    static let toolbarReactions = [
+        ReactionCount(key: "👍", count: 5), ReactionCount(key: "❤️", count: 3), ReactionCount(key: "🎉", count: 2), ReactionCount(key: "👀", count: 1),
+        ReactionCount(key: "😂", count: 1),
+    ]
 
     /// What is missing from `sidecar`: empty when the row's own content is drawn.
     func problems(in sidecar: RenderSidecar) -> [String] {
@@ -291,4 +306,12 @@ struct CorpusRowRun {
     let directoryOffer: DirectoryOffer?
     /// The findings file the renders' audits were written to.
     let findings: URL
+}
+
+/// One reaction key of a message and how many people reacted with it.
+struct ReactionCount: Sendable {
+    /// The key.
+    let key: String
+    /// How many reacted with it.
+    let count: Int
 }
