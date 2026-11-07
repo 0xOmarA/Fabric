@@ -4599,7 +4599,7 @@ outcome depends on how long a run took. `media_rc_create_*` is per user and stay
 | `turn: .configured(ttl:)` | `turn_uris` (one valid, one `stun:host:3478?transport=udp`), `turn_secret`, `turn_ttl` | TURN suite (E11, V8) |
 | `media: .uploadLimit(bytes)` | `max_request_size` | C91 size check |
 | `media: .createRateLimited` | `media_rc_create_per_second = 1`, `media_rc_create_burst_count = 1` | real 429 with retry delay (E11) |
-| `media: .legacyReadsAllowed` | `allow_legacy_media = true` in place of the base `false` | a guest on a server advertising less than v1.12 reads media through the legacy reads, which carry no token (1.2.7): the guest history-bundle download still owed by run-17 I-GUEST (`scripts/test-verdicts.txt`) |
+| `media: .legacyReadsAllowed` | `allow_legacy_media = true` in place of the base `false` | the token-less legacy reads: `GuestServerInteropTests/tuwunelServesTheLegacyTokenlessDownloadAndAcceptsAGuestsRedactionThroughSend` (tuwunel serves a member's upload through the legacy download without a token, the read a guest on a server advertising less than v1.12 uses, 1.2.7) and `ProviderPictureIntegrationTests` (identity provider pictures fetched without a token); the guest's history-bundle download itself runs in process on `MemoryHomeserver` (`GuestHistoryBundleTests`) |
 | `previews: .localFixtures` | `ip_range_denylist = []`, `url_preview_domain_explicit_allowlist = ["127.0.0.1"]` | URL preview suite |
 | `bundling: .editsAndReferences` | `bundle_edit_relations`, `bundle_reference_relations` | relations (DC) |
 | `guests: .allowed` | `allow_guest_registration = true` | guest sign-in (`guestSignInBehavesAgainstTuwunel`) and the guest suites of PLAN W12.4 (EI 1.36) |
