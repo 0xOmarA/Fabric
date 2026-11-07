@@ -130,6 +130,40 @@ struct FixtureRoomGatedToolTests {
             #expect(try [report.member("outcome").decode(String.self, at: "event_id")] == state.map(\.event))
         }
     }
+
+    /// Once the fixture state holds its content, `send_state` again answers `already_done` from the stored state: no
+    /// step is posted, no state-changing request is sent and the room holds still one fixture state event, as the
+    /// tool's `reachesState` effect (idempotent) promises.
+    @Test func sendStateOnceHeldIsAlreadyDoneWithoutAStep() async throws {
+        try await MCPScenario.with(catalog: .withFixtures) { kit in
+            // Arrange
+            let client = try await kit.client(.readAndSend)
+            let room = try kit.scratchRoom()
+            let arguments: JSONObject = ["conversation": .string(room.rawValue), "gate": "send_state", "wait_seconds": 0]
+            _ = try await client.callTool("fixture_room_gated", arguments: arguments)
+            try await kit.settle()
+            for step in try kit.postedSteps() {
+                try await kit.answerStepAndReadItsNews(step)
+            }
+            let steps = try kit.postedSteps()
+            let mark = try await kit.requestMark()
+
+            // Act
+            let again = try await client.callTool("fixture_room_gated", arguments: arguments).member("structured")
+            try await kit.settle()
+            let stepsAfter = try kit.postedSteps()
+            let requests = try await kit.stateChangingRequests(since: mark)
+            let events = try await kit.roomEvents(in: room).filter { $0.type == "app.fabric.fixture" }
+            try await client.disconnect()
+            await client.stop()
+
+            // Assert
+            #expect(try again.decode(Bool.self, at: "already_done"))
+            #expect(stepsAfter == steps)
+            #expect(requests.isEmpty)
+            #expect(events == [ServerEvent(type: "app.fabric.fixture", isState: true)])
+        }
+    }
 }
 
 /// What the generic tests need to call `fixture_room_gated` (agent access 17.4): `send_state` in a scratch room, the

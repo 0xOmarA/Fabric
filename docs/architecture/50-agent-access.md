@@ -3547,7 +3547,9 @@ over `RoomGate`: `membership` (`.membership([.invited])`), `send_event` (`.sendE
 (`.sendState(app.fabric.fixture)`, which nio raises and lowers), `power_invite`, `power_kick`, `power_ban` and
 `power_redact` (`.power(.invite)` and so on, whose levels nio raises above alice's and lowers again) and
 `room_version` (`.roomVersion(.knock)`, which nio's rooms at version 7 and 6 make true and false). Only the
-`send_state` case writes anything: it sets the fixture state event, which the `.stateEvent` probe observes; every
+`send_state` case writes anything: it sets the fixture state event, which the `.stateEvent` probe observes, and answers
+`alreadyDone` once the room's stored state holds the fixture's content (`RoomFactsRepository.stateContent(of:at:)`,
+CR-W12-112), as its `reachesState` effect promises AA-G4; every
 other case answers `alreadyDone` with the fact it was gated on and submits nothing, so the `membership([.invited])`
 case works in a room alice is only invited to and AA-G6's "working when true" holds for each. AA-T16 fails when an
 `AccountGate` or `RoomGate` case is declared by no fixture, so a new gate case comes with its fixture declaration and
@@ -4935,6 +4937,15 @@ extension RenameConversationToolTests: ToolCaseProvider {
   of 17.5 collects both kinds of declaration.
 - Lint AA-L1 fails when a catalog tool has no such file, the file never calls it by name, or it registers no
   `ToolCase` (an empty one, all synthesised, is allowed and explicit).
+- As built (CR-W12-112): `GenericCases.all` joins the generated index's providers with their `toolCases`;
+  `MCPScenario.bind(_:for:)` binds the roles the standard world builds so far (`.room(.plain)`, `.room(.scratch)`,
+  `.person(.bob)`, `.person(.carol)`, literals), synthesises each required member a case does not register from the
+  listed schema (`ArgumentSynthesis`: an enum's first value, an integer's minimum, `false`, an operation handle's
+  grammar), adds `wait_seconds: 0` where the tool takes it and runs the case's `setup`; a role, leaf or probe the kit
+  does not build yet stops the case with `CaseRunFailure` naming it, never a guess. The step driver allows every step a
+  call posts through `answerAgentStep` and returns once the app consumed the news the command made. `.stateEvent` and
+  `.message` read the room's newest events at the server; `.media` and `.toDevice` wait for the fixtures that use them.
+  `GenericKitTests` shows the kit failing on a broken probe and on a member with no rule.
 
 ### 17.5 The generic tests
 

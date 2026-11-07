@@ -73,18 +73,31 @@ enum FixtureRoomGated: CommandTool {
                 ]))
     }
 
-    /// `send_state`: the step, then the fixture state event; every other case: `alreadyDone` with the gate.
+    /// `send_state`: `alreadyDone` when the room's fixture state already holds the fixture's content, as its declared
+    /// `reachesState` effect promises (AA-G4), else the step, then the fixture state event; every other case:
+    /// `alreadyDone` with the gate.
     static func plan(_ input: Input, _ context: CommandContext) async throws(ToolError) -> CommandPlan<Outcome> {
         guard case .sendState = input.gate else {
             return .alreadyDone(Outcome(gate: input.gate, event: nil))
         }
-        let room = try await context.reads.account().visibleRoom(input.conversation, in: [.joined])
+        let account = try context.reads.account()
+        let room = try await account.visibleRoom(input.conversation, in: [.joined])
         let content = JSONObject(members: [JSONObject.Member(key: "marker", value: "fixture")])
         let type: EventType
         do {
             type = try FixtureRoomGate.stateType()
         } catch {
             throw .internalFault(FaultReference.logged("app.fabric.fixture is not an event type"))
+        }
+        let facts = try await account.room(RoomFactsRepository.self, in: room)
+        let held: Knowledge<JSONValue>
+        do throws(StoreFailure) {
+            held = try await facts.stateContent(of: type, at: StateKey(""))
+        } catch {
+            throw ToolError(store: error)
+        }
+        if case .known(.object(let current)) = held, current == content {
+            return .alreadyDone(Outcome(gate: .sendState, event: nil))
         }
         let command = SetStateCommand(room: room.id, eventType: type, stateKey: StateKey(""), content: content)
         return .afterFabricStep(try Self.step(room: room.id), try context.drafts.prepare(command, in: room))
