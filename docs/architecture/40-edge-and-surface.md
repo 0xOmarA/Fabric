@@ -1434,10 +1434,17 @@ package protocol TransferSender: Sendable {
   otherwise it restarts (tuwunel has no Range support, E11).
 - Progress: `TransferProgressBoard` (a `Mutex`-guarded map plus
   `bufferingNewest(1)` streams) publishes `TransferProgress` at most 10 times a
-  second per transfer, keyed by `TransferID` (intent ID plus part). The same
-  board publishes received-byte counts for every `/sync` request keyed by its
-  `RequestTrace`, which the sync engine forwards to the supervisor as liveness
-  (backbone 6.4, attack R1-P2). Progress is never persisted; after a restart the
+  second per transfer, keyed by `TransferID` (the owning work plus part: an
+  outgoing item's transaction ID, `TransferID.outgoing`, or a media key). The
+  same board publishes received-byte counts for every `/sync` request keyed by
+  its `RequestTrace`, which the sync engine forwards to the supervisor as
+  liveness (backbone 6.4, attack R1-P2). The window's timeline follows each
+  uploading echo's two files on the process's board (`UploadProgressSource`,
+  adapted by FabricAppRole's `BoardUploadProgress`; CR-W13-162), so the echo's
+  `uploading(done, total)` is live: the bytes its row records plus the counts of
+  the files the row has not recorded yet (`LiveUploadCounts`). Only the
+  uploading process counts; while another process owns the account, the echo
+  shows the recorded figure. Progress is never persisted; after a restart the
   UI shows "resuming" until bytes flow.
 - Memory is O(chunk): URLSession streams from and to files (MEM-05).
 
@@ -2375,7 +2382,11 @@ server anyway, and the launch sweep removes a file left by a kill). The
 decision is the event's one decision (C94); the preparer never makes it. The
 intent survives restarts and handovers, is ordered in the room lane, and is
 cancellable at every stage (cancel removes the echo and aborts the transfer).
-Progress comes from `TransferProgressBoard` by intent ID.
+Progress comes from `TransferProgressBoard` by the item's transaction ID
+(`TransferID.outgoing`): the window's `TimelineModel` follows the uploading
+echo's files there and shows the live figure in the echo's phase, which the
+media's progress bar [C42] and the composer's upload row [C56] draw
+(1.3.8, CR-W13-162).
 
 Local echo media (MEDIA-10): the echo renders from the staged ciphertext
 through `AttachmentReader` with the plan's key (in memory in the producing

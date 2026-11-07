@@ -23,7 +23,7 @@ package enum OutgoingPhase: Sendable, Equatable {
     /// Waiting for prerequisites (DC 12.4) with the one currently unmet.
     case waiting(Prerequisite)
     /// Uploading media; bytes done of total (coarse: written when a file starts and ends; live progress comes
-    /// from the transfer board).
+    /// from the transfer board under `TransferID.outgoing`, which the window's echo of the item follows).
     case uploading(done: Int64, total: Int64)
     /// Encrypted or frozen; request in flight or about to be.
     case sending
