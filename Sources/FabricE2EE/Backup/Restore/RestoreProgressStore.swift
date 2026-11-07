@@ -34,6 +34,12 @@ package enum RestoreProgressStore {
         try source.query(SeededProbe.probe, version.rawValue).first ?? 0 > 0
     }
 
+    /// Whether the store knows any room, so that a seed writes at least one row (`seed(_:in:)` creates one per room the
+    /// store knows, and a version is seeded once it has a row).
+    package static func hasRoomsToSeed<Source: CryptoStateSource & ~Copyable>(in source: borrowing Source) throws(StoreFailure) -> Bool {
+        try source.query(KnownRoomProbe.probe, NoBindings()).first ?? 0 > 0
+    }
+
     /// The pending room with the newest activity.
     package static func nextPending<Source: CryptoStateSource & ~Copyable>(_ version: BackupVersion, in source: borrowing Source)
         throws(StoreFailure) -> PendingRestoreRoom?
@@ -191,6 +197,23 @@ private enum VersionRowsDelete: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "DELETE FROM restore_progress WHERE version = ?1" }
+
+    /// `e2ee`.
+    var module: SchemaModuleID { .e2ee }
+}
+
+/// Whether the store knows any room.
+private enum KnownRoomProbe: StoreQuery {
+    /// The probe.
+    case probe
+
+    /// No bindings.
+    typealias Bindings = NoBindings
+    /// 1 when a room is known.
+    typealias Row = Int64
+
+    /// The SQL.
+    var sql: StaticString { "SELECT EXISTS (SELECT 1 FROM room_ref)" }
 
     /// `e2ee`.
     var module: SchemaModuleID { .e2ee }

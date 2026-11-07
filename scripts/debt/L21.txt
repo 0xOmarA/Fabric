@@ -2,24 +2,4 @@
 # from the findings on develop. One `path:symbol  # OWNER: why` per line; the owning package converts or deletes
 # the code and deletes the entry. `scripts/lint.sh --gate` refuses an entry develop does not have.
 Tests/FabricIntegrationTests/ViewModels/PacedFramesTests.swift:PacedFramesTests  # I-QUIRKS: per-test time limit; the watchdog is the hang guard
-Tests/FabricSystemTests/Backbone/CommandKindsSystemTests.swift:unknownCommandKindWaitsInInboxAndRunsAfterUpdate  # S-PORT-REST: per-test time limit; the watchdog is the hang guard
-Tests/FabricSystemTests/Backbone/HostControlLineSystemTests.swift:deviceDeliveryLineWritesOnlyTheLocalPreference  # S-PORT-REST: per-test time limit; the watchdog is the hang guard
-Tests/FabricSystemTests/Backbone/HostControlLineSystemTests.swift:identityLineSetsUpRecoveryAndAnswersTheNotedKeyAfterARestart  # S-PORT-REST: per-test time limit; the watchdog is the hang guard
-Tests/FabricSystemTests/Backbone/HostControlLineSystemTests.swift:logoutLineRunsTheJournalToTheWipe  # S-PORT-REST: per-test time limit; the watchdog is the hang guard
-Tests/FabricSystemTests/Backbone/HostControlLineSystemTests.swift:paginateLineFillsTheVisibleGap  # S-PORT-REST: per-test time limit; the watchdog is the hang guard
-Tests/FabricSystemTests/Backbone/HostControlLineSystemTests.swift:provisionWithRefreshTokenSchedulesTheRefreshAtHalfLife  # S-PORT-REST: per-test time limit; the watchdog is the hang guard
-Tests/FabricSystemTests/Backbone/HostControlLineSystemTests.swift:pruneLineDeletesTerminalRowsAtLoweredRetention  # S-PORT-REST: per-test time limit; the watchdog is the hang guard
-Tests/FabricSystemTests/Backbone/HostControlLineSystemTests.swift:repairLineRunsTheRoomRepair  # S-PORT-REST: per-test time limit; the watchdog is the hang guard
-Tests/FabricSystemTests/Backbone/IdentityCustodySystemTests.swift:deletedStoreNeverReusesDeviceIdentity  # S-PORT-REST: per-test time limit; the watchdog is the hang guard
-Tests/FabricSystemTests/Backbone/IdentityCustodySystemTests.swift:sameBootDirectoryRestoreIsRetiredBeforeAnyOutboundUseSystem  # S-PORT-REST: per-test time limit; the watchdog is the hang guard
-Tests/FabricSystemTests/Backbone/KeyDeliverySystemTests.swift:handoverDuringHeldClaimSendsDecryptableEvent  # CR-CRYPTO: per-test time limit; the watchdog is the hang guard
-Tests/FabricSystemTests/Backbone/ProxyOracleSystemTests.swift:keysFirstRewriteMovesTheNamedSectionsToTheFrontOfASyncBody  # S-PORT-REST: per-test time limit; the watchdog is the hang guard
-Tests/FabricSystemTests/Backbone/ProxyOracleSystemTests.swift:throttledBodyCutByItsClientLogsOnlyTheBytesSent  # S-PORT-REST: per-test time limit; the watchdog is the hang guard
-Tests/FabricSystemTests/Backbone/ResumableWorkSystemTests.swift:bootstrapChunkInterruptedByAcquisitionReRunsFromPending  # S-PORT-REST: per-test time limit; the watchdog is the hang guard
-Tests/FabricSystemTests/EI/AccountStoreSwapSystemTests.swift:swappedAccountStoreRefused  # S-PORT-REST: per-test time limit; the watchdog is the hang guard
-Tests/FabricSystemTests/EI/IdentityOperationSystemTests.swift:allSessionsReachBackupIncludingAgentOnly  # S-PORT-REST: per-test time limit; the watchdog is the hang guard
-Tests/FabricSystemTests/EI/IdentityOperationSystemTests.swift:freshAccountBootstrapsCrossSigningWithoutTheUser  # S-PORT-REST: per-test time limit; the watchdog is the hang guard
-Tests/FabricSystemTests/EI/IdentityOperationSystemTests.swift:resetWithServerOnlyKeysRestoresFirstOrNamesCount  # S-PORT-REST: per-test time limit; the watchdog is the hang guard
-Tests/FabricSystemTests/EI/IdentityOperationSystemTests.swift:simultaneousBackupEnableYieldsOneVersion  # S-PORT-REST: per-test time limit; the watchdog is the hang guard
-Tests/FabricSystemTests/Guests/GuestVerificationSystemTests.swift:upgradeOntoAnotherDeviceSignsTheGuestsVerifications  # S-PORT-REST: per-test time limit; the watchdog is the hang guard
 Tests/FabricSystemTests/PN/ParkedSecurityHeadSystemTests.swift:parkedAccountSecurityHeadNeverBlocksOutboundCrypto  # S-IDLE-RESIDUE: per-test time limit; the watchdog is the hang guard
