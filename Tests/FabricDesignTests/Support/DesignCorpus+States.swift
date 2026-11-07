@@ -6,6 +6,7 @@ import FabricPresentation
 import FabricTestHarness
 import FabricTestServer
 import FabricUI
+import FabricWork
 import Foundation
 
 /// The render-time states of DESIGN.md 5.2 (rows 17 to 19, 21 and 23): states a render makes rather than data the store
@@ -88,8 +89,9 @@ extension DesignCorpus {
         }
         directory.model.join(listed)
         let model = directory.model
+        /* Refused as the ACL refuses it, M_FORBIDDEN: a join refused for any other reason is not this state. */
         try await scene.settle("the directory form saying the join was refused") {
-            if case .joinRefused = model.state.notice { true } else { false }
+            if case .joinRefused(let refusal) = model.state.notice, case .rejected(let code) = refusal.reason { code.rawValue == "M_FORBIDDEN" } else { false }
         }
         return CorpusStateEntry(
             window: directory.window, selection: .joinRefused, words: model.state.notice.map { [RoomCopy.notice($0)] } ?? [],
