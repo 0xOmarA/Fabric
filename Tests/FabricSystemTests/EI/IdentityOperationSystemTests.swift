@@ -125,6 +125,7 @@ struct IdentityOperationSystemTests {
             try await HandoverCryptoPeer.with(in: rig) { bob in
                 // Arrange
                 let agent = try await rig.launch(.agent)
+                try await rig.settle()
                 let app = try await rig.launch(.app)
                 let account = try await rig.signIn("backupall", through: app)
                 let appGeneration = try await app.waitForOwning(account.key)

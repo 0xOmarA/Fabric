@@ -752,8 +752,8 @@ struct MemoryHomeserverTests {
         server.hold(Self.versionsMatch)
         server.hold(.sync)
         let held = time.activity.root("held") { await server.exchange(Self.versions) }
-        let poll = time.activity.root("poll") { await server.exchange(Self.longPoll(since: "h1")) }
         _ = await server.awaitRequest(Self.versionsMatch)
+        let poll = time.activity.root("poll") { await server.exchange(Self.longPoll(since: "h1")) }
         _ = await server.awaitRequest(.sync)
         await time.settle()
 

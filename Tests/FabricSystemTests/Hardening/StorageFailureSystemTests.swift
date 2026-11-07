@@ -75,6 +75,7 @@ enum StoreFailureRun {
         if failure == .keyUnavailable {
             let agent = try await rig.launch(.agent)
             try await agent.command("keychain", ["state": "locked"])
+            try await rig.time.settle()
             standingBy = agent
         }
         let app = try await rig.launch(.app)

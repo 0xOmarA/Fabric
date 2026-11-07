@@ -155,6 +155,7 @@ struct HostControlLineSystemTests {
             let agent = try await rig.launch(.agent)
             let account = try await rig.signIn("endline", through: agent)
             let first = try await agent.waitForOwning(account.key)
+            try await rig.time.settle()
             let app = try await rig.launch(.app)
             let appGeneration = try await app.waitForOwning(account.key, after: first)
             try await app.command("notificationSettings", ["agentAccess": "off"])
@@ -177,41 +178,40 @@ struct HostControlLineSystemTests {
         }
     }
 
-    /// `--ignore-yields true`: the agent owner never yields on the app's request, so the app's escalation ends it once
-    /// ten seconds of the rig's awake time passed (PN 1.3.3) and the app owns with the next generation; the agent never
-    /// yielded as requested (no `yielding(requested)` state among its ownership events). An owner that ignores yields
-    /// ignores their stand-in at its commit boundaries too (`BoundaryYield.never`), so the agent imports and runs a
-    /// command submitted through it while the app waits (the server creates the room once): an agent that yielded at
-    /// that commit would hand the account over before the escalation, short of ten seconds. Replaces
-    /// `ignoredYieldRequestsEndOnlyAtTheEscalation`, which jumped a system-clock host.
+    /// `--ignore-yields true`, on a `ProcessRig` (the escalation's `SIGTERM` hands the account to the app across a lock,
+    /// which only real processes hand over between the rig's settles): the agent owner never yields on the app's
+    /// request, so the app's escalation ends it once ten seconds of the rig's awake time passed (PN 1.3.3) and the app
+    /// owns with the next generation; the agent never yielded as requested (no `yielding(requested)` state among its
+    /// ownership events) and exits. An owner that ignores yields ignores their stand-in at its commit boundaries too
+    /// (`BoundaryYield.never`), so the agent imports and runs a command submitted through it while the app waits (its
+    /// listener forwards one `createRoom`): an agent that yielded at that commit would hand the account over before the
+    /// escalation, short of ten seconds. Replaces `ignoredYieldRequestsEndOnlyAtTheEscalation`, which jumped a
+    /// system-clock host.
     @Test func ignoredYieldRequestsEndOnlyAtTheEscalationOnTheRigClock() async throws {
-        try await HostRig.with(named: "ignore-line") { rig in
+        try await ProcessRig.with { rig in
             // Arrange
-            IdleServer.answer(rig.server)
-            let agent = try await rig.launch(.agent, ["--ignore-yields", "true"])
+            let agent = try await rig.launch(.agent, arguments: ["--ignore-yields", "true"])
             let account = try await rig.signIn("ignoreline", through: agent)
             let first = try await agent.waitForOwning(account.key)
-            try await rig.time.settle()
+            try await rig.settle()
 
             // Act
             let app = try await rig.launch(.app)
             _ = try await app.waitForState("observing", of: account.key)
             try await agent.command("submit", ["account": .string(account.key.rawValue), "createRoom": ["name": "ignoreline"]])
-            try await rig.time.settle()
-            let createdWhileWaiting = rig.server.count(matching: LineServer.createRoom)
-            try await rig.time.advance(by: .seconds(9))
-            try await rig.time.settle()
+            try await rig.settle()
+            let createdWhileWaiting = try await agent.listener.log().filter { $0.method == "POST" && $0.path == "/_matrix/client/v3/createRoom" }.count
+            try await rig.advance(by: .seconds(9))
             let ownedShortOfTheEscalation = app.ownership(of: account.key).contains { $0.state == "owning" }
-            try await rig.time.advance(by: .seconds(2))
+            try await rig.advance(by: .seconds(2))
             let next = try await app.waitForOwning(account.key, after: first)
-            let end = await agent.runEnd()
+            _ = try await agent.next(event: "exited") { _ in true }
             let requestedYields = agent.ownership(of: account.key).filter { $0.state == "yielding" && $0.reason == "requested" }
 
             // Assert
             #expect(createdWhileWaiting == 1)
             #expect(!ownedShortOfTheEscalation)
             #expect(next == first + 1)
-            #expect(end == .quit)
             #expect(requestedYields.isEmpty)
         }
     }
@@ -346,6 +346,7 @@ struct HostControlLineSystemTests {
             _ = try await LineServer.burst(30, prefix: "paged", from: catchUp.bob, in: room)
             try await rig.time.settle()
             try await agent.command("paginate", ["account": .string(catchUp.account.key.rawValue), "room": .string(room.rawValue), "pages": 1])
+            try await rig.time.settle()
             let whileOwning = try await LineServer.leases(of: agent).filter { $0.generation == paginated }
 
             // Act

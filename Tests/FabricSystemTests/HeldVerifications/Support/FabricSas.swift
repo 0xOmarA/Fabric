@@ -67,11 +67,12 @@ enum FabricSas {
 
 extension ProcessRig {
     /// The first value `reading` finds, each round after a settle of the rig: when a round finds none, it waits until
-    /// tuwunel answered the long poll one of `hosts` has parked at its listener (the news the next round reads), and
-    /// fails when none of them has a long poll parked, since nothing would then bring the news. Event-driven, with no
-    /// deadline; `what` names the wait in the failure.
+    /// tuwunel answered the long poll one of `hosts` has parked at its listener (the news the next round reads); when
+    /// none of them has a long poll parked (a host waiting out a delay of its own), it moves the rig's clocks to the
+    /// nearest deadline the hosts report; it fails when there is neither, or after `convergeRounds` rounds. Event-driven
+    /// and on the rig's clocks, with no wall-clock deadline; `what` names the wait in the failure.
     func converge<Value: Sendable>(_ what: String, hosts: [ProcessRigHost], _ reading: () async throws -> Value?) async throws -> Value {
-        while true {
+        for _ in 0..<Self.convergeRounds {
             try await settle()
             if let value = try await reading() {
                 return value
@@ -83,7 +84,17 @@ extension ProcessRig {
                 }
             }
             guard !parked.isEmpty else {
-                throw HarnessFailure.malformed(what: what, reason: "not reached, and no host has a long poll parked for the news")
+                var nearest: Int64?
+                for host in hosts {
+                    if let deadline = try? await host.command("clock").decode(Int64.self, at: "nextDeadline") {
+                        nearest = min(nearest ?? deadline, deadline)
+                    }
+                }
+                guard let nearest else {
+                    throw HarnessFailure.malformed(what: what, reason: "not reached, and no host has a long poll parked or a deadline")
+                }
+                try await advance(by: .milliseconds(max(nearest, 1)))
+                continue
             }
             try await withThrowingTaskGroup(of: Void.self) { group in
                 for entry in parked {
@@ -93,7 +104,12 @@ extension ProcessRig {
                 group.cancelAll()
             }
         }
+        throw HarnessFailure.malformed(what: what, reason: "not reached after \(Self.convergeRounds) rounds")
     }
+
+    /// The most rounds `converge` takes: a reading that more news or deadlines than this do not bring about is a defect
+    /// to report, not to wait out.
+    static let convergeRounds = 200
 }
 
 /// A host's long poll parked at its listener.
