@@ -20,6 +20,9 @@ extension DesignCorpus {
         case .remoteAliasJoin: try await enterRemoteAliasJoin()
         case .aclJoin: try await enterACLJoin()
         case .remoteDirectory: try await enterRemoteDirectory()
+        case .serverNotice: try await enterServerNotice()
+        case .storageFull: try await enterStorageFull()
+        case .softLogout: try await enterSoftLogout()
         }
     }
 
@@ -141,11 +144,18 @@ enum CorpusState: String, CaseIterable, Sendable {
     case aclJoin
     /// Row 18: `example.net`'s directory while it is unreachable.
     case remoteDirectory
+    /// Row 19: the pinned server notice.
+    case serverNotice
+    /// Row 19: the account store's disk full.
+    case storageFull
+    /// Row 19: a soft logout; entered last, since the account stays signed out softly.
+    case softLogout
 
     /// The row the state belongs to.
     var row: CorpusRow {
         switch self {
         case .remoteAliasJoin, .aclJoin, .remoteDirectory: .federation
+        case .serverNotice, .storageFull, .softLogout: .health
         }
     }
 
@@ -155,6 +165,9 @@ enum CorpusState: String, CaseIterable, Sendable {
         case .remoteAliasJoin: .aliasNotFound
         case .aclJoin: .joinRefused
         case .remoteDirectory: .directoryFailed
+        case .serverNotice: .serverNoticeShown
+        case .storageFull: .storageBanner
+        case .softLogout: .reauthentication
         }
     }
 }

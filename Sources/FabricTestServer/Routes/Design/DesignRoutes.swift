@@ -31,6 +31,9 @@ package final class DesignRoutes: Sendable {
     /// The user each issued token signs in as, by token text: the first devices `register` made and the devices logins
     /// added, so a signed-in read the routes answer per account (the push rules) knows whose it is.
     private let tokens = Mutex<[String: String]>([:])
+    /// The devices password logins added, by user ID, oldest first: Fabric's own devices, which the corpus holds the
+    /// syncs of for row 19's catch-up.
+    private let loggedIn = Mutex<[String: [ModelAccount]]>([:])
     /// The rooms listed in the directory, in listing order.
     private let directory = Mutex<[DirectoryEntry]>([])
     /// The OpenGraph answers, by URL.
@@ -60,6 +63,11 @@ package final class DesignRoutes: Sendable {
         people.withLock { $0[localpart] = DesignPerson(account: account, password: password, displayName: displayName, avatar: nil) }
         tokens.withLock { $0[account.accessToken.revealForAuthorizationHeader()] = account.userId.rawValue }
         return account
+    }
+
+    /// The devices `user` signed in with a password, oldest first.
+    package func loggedInDevices(of user: UserId) -> [ModelAccount] {
+        loggedIn.withLock { $0[user.rawValue] ?? [] }
     }
 
     /// Lists `entry` in the room directory.
@@ -306,6 +314,7 @@ package final class DesignRoutes: Sendable {
             return forbidden
         }
         tokens.withLock { $0[device.accessToken.revealForAuthorizationHeader()] = device.userId.rawValue }
+        loggedIn.withLock { $0[device.userId.rawValue, default: []].append(device) }
         return .ok([
             "user_id": .string(device.userId.rawValue), "access_token": .string(device.accessToken.revealForAuthorizationHeader()),
             "home_server": .string(serverName), "device_id": .string(device.deviceId.rawValue),

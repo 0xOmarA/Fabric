@@ -32,7 +32,7 @@ final class DesignCorpus {
     /// The rows this corpus builds.
     static let builtRows: [CorpusRow] = [
         .cast, .aliceDirect, .bobDirect, .designReview, .polls, .glassExperiments, .community, .spaces, .invites, .tags, .accountData, .upgrade,
-        .announcements, .knock, .undecryptable, .federation, .heldRooms,
+        .announcements, .knock, .undecryptable, .federation, .health, .heldRooms,
     ]
 
     /// The rows built in a scene of their own, whose account is not Noor (row 24's guest, `seedGuest()`).
@@ -64,6 +64,8 @@ final class DesignCorpus {
     var fileSeed: UInt64 = 0
     /// The URIs of the sticker pack's images (row 11).
     var stickers: [String] = []
+    /// The server's notices account (row 19), once registered.
+    var noticesAccount: ModelAccount?
 
     /// A corpus over `scene`, acting as Noor through `session`.
     init(scene: DesignScene, session: AccountSession) {
@@ -74,14 +76,15 @@ final class DesignCorpus {
 
     /// Seeds whole `rows` (Design Review's three parts for row 4) and what they build on; the manifest.
     func seed(_ rows: [CorpusRow] = DesignCorpus.builtRows) async throws -> CorpusManifest {
-        try await seed(parts: rows.map(CorpusPart.row))
+        try await seed(parts: rows.map(CorpusPart.row), entering: true)
     }
 
     /// Seeds `asked` and the parts they build on, and settles until Fabric's store holds every expectation; the
     /// manifest. People are registered when a row first needs them, and row 1 registers the whole cast. Each row first
     /// makes its room on Monday morning; then every row's events are replayed in one time order, so the worlds' clock
-    /// only moves forward and each event carries its own instant.
-    func seed(parts asked: [CorpusPart]) async throws -> CorpusManifest {
+    /// only moves forward and each event carries its own instant. With `states`, each render-time row's states are
+    /// entered and left once the store holds the rest (`checkStates(of:)`); a render enters the one it draws itself.
+    func seed(parts asked: [CorpusPart], entering states: Bool = true) async throws -> CorpusManifest {
         let selection = CorpusSelection(asked)
         let rows = selection.rows
         try await shareKeysWithPeopleWithoutCrossSigning()
@@ -107,6 +110,7 @@ final class DesignCorpus {
             case .knock: steps += knockSteps()
             case .undecryptable: steps += undecryptableSteps()
             case .heldRooms: steps += heldRoomSteps()
+            case .health: steps += healthSteps()
             default: break
             }
         }
@@ -137,7 +141,7 @@ final class DesignCorpus {
             /* At rest with a row short: name what Fabric's store lacks, which the clock's report does not. */
             throw CorpusFailure.unmet("\(try await CorpusPresence.unmet(manifest, in: session, scene: scene))")
         }
-        for row in Self.builtRows where rows.contains(row) && row.isRenderTimeState {
+        for row in Self.builtRows where states && rows.contains(row) && row.isRenderTimeState {
             try await checkStates(of: row)
         }
         return self.manifest

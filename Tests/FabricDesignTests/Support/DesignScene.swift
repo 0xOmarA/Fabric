@@ -7,11 +7,13 @@ import FabricNet
 import FabricNotify
 import FabricPresentation
 import FabricRuntime
+import FabricSQLite
 import FabricStore
 import FabricSync
 import FabricTestHarness
 import FabricTestScratch
 import FabricTestServer
+import FabricTestStore
 import FabricTestTime
 import FabricUI
 import Foundation
@@ -81,9 +83,14 @@ final class DesignScene {
     /// The most frames one wait runs in a row while the composition is otherwise at rest.
     nonisolated static let restFrames = 1_000
 
+    /// The test file system's world over every account store the app opens, for a scene composed with faultable
+    /// storage (row 19's full disk): faults are armed on it, never on a disk image.
+    let storage: SQLiteTestWorld?
+
     /// The scene's parts, composed but not launched, on a fresh clock whose worlds start at the corpus's first instant
-    /// (`MemoryHomeserver.defaultEpoch`, Monday 2026-10-26 09:00 UTC), posting through `presenter`.
-    private init(presenter: DesignScenePresenter) throws {
+    /// (`MemoryHomeserver.defaultEpoch`, Monday 2026-10-26 09:00 UTC), posting through `presenter`, with the account
+    /// stores on the test file system when `storage` asks for it.
+    private init(presenter: DesignScenePresenter, storage kind: DesignSceneStorage) throws {
         RenderProcess.prepare()
         let time = ManualTimeSource()
         self.time = time
@@ -92,6 +99,10 @@ final class DesignScene {
         frames = HandFrames(wake: wake)
         let root = try TestScratch.newFolder(named: "design-app-root")
         paths = FabricPaths(root: root, cachesRoot: root.appending(path: "Caches", directoryHint: .isDirectory))
+        switch kind {
+        case .plain: storage = nil
+        case .faultable: storage = try TestStorage.world(at: paths.accounts)
+        }
         namespace = KeychainNamespace.testRun("w1417-\(UUID().uuidString.prefix(8))")
         let exportFile = try TestScratch.newFolder(named: "design-export").appending(path: "fabric-logs.txt")
         let notifications: any NotificationPresenter =
@@ -119,12 +130,14 @@ final class DesignScene {
 
     /// Composes a scene with `presenter`, runs `body`, then quits the app and shuts the worlds down whatever `body` did;
     /// the body's value and how the scene ended.
-    static func run<Value>(presenter: DesignScenePresenter = .quiet, _ body: (DesignScene) async throws -> Value) async throws -> DesignRun<Value> {
+    static func run<Value>(
+        presenter: DesignScenePresenter = .quiet, storage: DesignSceneStorage = .plain, _ body: (DesignScene) async throws -> Value
+    ) async throws -> DesignRun<Value> {
         let outcome: Result<Value, any Error>
         let ending: DesignSceneEnding
         do {
             /* The scene's scope ends with this block, so nothing of this function keeps its app alive past it. */
-            let scene = try DesignScene(presenter: presenter)
+            let scene = try DesignScene(presenter: presenter, storage: storage)
             do {
                 outcome = .success(try await body(scene))
             } catch {
@@ -608,6 +621,19 @@ enum DesignScenePresenter {
     case quiet
     /// Denied in System Settings: the health tier "notifications not authorized".
     case denied
+}
+
+/// Where a scene's account stores live.
+enum DesignSceneStorage: Sendable {
+    /// The scratch folder's own file system.
+    case plain
+    /// The test file system's world over the accounts folder, on which row 19 arms a full disk.
+    case faultable
+
+    /// The storage the corpus `parts` need: faultable for row 19's health states, plain otherwise.
+    static func needed(by parts: [CorpusPart]) -> DesignSceneStorage {
+        CorpusSelection(parts).rows.contains(.health) ? .faultable : .plain
+    }
 }
 
 /// Why a scene could not reach a state.

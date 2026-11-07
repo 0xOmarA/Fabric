@@ -235,6 +235,10 @@ package enum CorpusRoom: Hashable, Sendable {
     case releasePlanning
     /// Row 10: room `index` (0 or 1) of the user tag `u.Projects`.
     case project(Int)
+    /// Row 19: the server-notices room.
+    case serverNotices
+    /// Row 19: "Status Feed", where the catch-up lands.
+    case statusFeed
 }
 
 /// What Fabric's store must hold after sync for a row to count as seeded (DESIGN.md 5.2:
@@ -338,6 +342,12 @@ package enum CorpusWindowState: Sendable, Equatable, CustomStringConvertible {
     case joinRefused
     /// Row 18: the directory form said a server's directory could not be listed.
     case directoryFailed
+    /// Row 19: the window holds the pinned server notice.
+    case serverNoticeShown
+    /// Row 19: the storage banner of a full disk.
+    case storageBanner
+    /// Row 19: the re-authentication tier of a soft logout.
+    case reauthentication
 
     /// The state's name.
     package var description: String {
@@ -345,6 +355,9 @@ package enum CorpusWindowState: Sendable, Equatable, CustomStringConvertible {
         case .aliasNotFound: "aliasNotFound"
         case .joinRefused: "joinRefused"
         case .directoryFailed: "directoryFailed"
+        case .serverNoticeShown: "serverNoticeShown"
+        case .storageBanner: "storageBanner"
+        case .reauthentication: "reauthentication"
         }
     }
 }

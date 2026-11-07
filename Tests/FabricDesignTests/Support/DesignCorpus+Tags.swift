@@ -114,12 +114,14 @@ extension DesignCorpus {
             body: world.routes.currentTags(of: noor, in: room))
     }
 
-    /// Noor's corpus device tags `room` with `tag` at `order` through the tags API, and the corpus publishes the tags.
-    func noorDeviceTags(_ room: RoomId, with tag: String, order: String) async throws {
+    /// Noor's corpus device tags `room` with `tag` at `order` (none when nil) through the tags API, and the corpus
+    /// publishes the tags.
+    func noorDeviceTags(_ room: RoomId, with tag: String, order: String?) async throws {
         let noor = try user(.noor)
+        let content = try order.map { [JSONObject.Member(key: "order", value: .number(try JSONNumber($0)))] } ?? []
         _ = try await request(
             scene.noorAccount, on: scene.worlds.org, .put, "user/\(Self.segment(noor.rawValue))/rooms/\(Self.segment(room.rawValue))/tags/\(Self.segment(tag))",
-            body: .object(JSONObject(members: [JSONObject.Member(key: "order", value: .number(try JSONNumber(order)))])))
+            body: .object(JSONObject(members: content)))
         try await publishTags(of: room, once: tag)
     }
 

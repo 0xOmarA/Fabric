@@ -20,6 +20,9 @@ struct CorpusStateRenders {
     nonisolated static let states: [CorpusStateRender] = [
         CorpusStateRender(state: .aclJoin, parts: [], surface: "s15", name: "row-18-join-refused"),
         CorpusStateRender(state: .remoteDirectory, parts: [], surface: "s15", name: "row-18-directory-failed"),
+        CorpusStateRender(state: .serverNotice, parts: [.row(.health)], surface: "s3", name: "row-19-server-notice"),
+        CorpusStateRender(state: .storageFull, parts: [.row(.health)], surface: "s3", name: "row-19-storage-full"),
+        CorpusStateRender(state: .softLogout, parts: [.row(.health)], surface: "s3", name: "row-19-soft-logout"),
     ]
 
     /// The state's window renders in light and in dark as an sRGB picture of real drawing, and shows the state's own
@@ -31,10 +34,10 @@ struct CorpusStateRenders {
         let folder = try DesignRenders.folder(named: "corpus-states")
 
         // Act
-        let run = try await DesignScene.run { scene in
+        let run = try await DesignScene.run(storage: .needed(by: render.parts + [.row(render.state.row)])) { scene in
             let session = try await scene.signIn()
             let corpus = DesignCorpus(scene: scene, session: session)
-            _ = try await corpus.seed(parts: render.parts)
+            _ = try await corpus.seed(parts: render.parts, entering: false)
             let entry = try await corpus.enter(render.state)
             var renders: [StateRender] = []
             for appearance in RenderSet.a.appearances {
