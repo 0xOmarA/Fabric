@@ -2,25 +2,4 @@
 # from the findings on develop. One `path:symbol  # OWNER: why` per line; the owning package converts or deletes
 # the code and deletes the entry. `scripts/lint.sh --gate` refuses an entry develop does not have.
 Tests/FabricIntegrationTests/ViewModels/PacedFramesTests.swift:PacedFramesTests  # I-QUIRKS: per-test time limit; the watchdog is the hang guard
-Tests/FabricSystemTests/PN/AlertSystemTests.swift:agentOnlyKeyVerificationAndReplyVisibleInAppWithoutRestart  # S-IDLE-RESIDUE: per-test time limit; the watchdog is the hang guard
-Tests/FabricSystemTests/PN/AlertSystemTests.swift:blockedNotificationReplyRaisesNotSentAlert  # S-IDLE-RESIDUE: per-test time limit; the watchdog is the hang guard
-Tests/FabricSystemTests/PN/AlertSystemTests.swift:verificationRequestWhileAppClosedIsNotified  # S-IDLE-RESIDUE: per-test time limit; the watchdog is the hang guard
-Tests/FabricSystemTests/PN/DismissalSystemTests.swift:inviteNotifiesOnceFromStrippedStateWithoutFetch  # S-IDLE-RESIDUE: per-test time limit; the watchdog is the hang guard
-Tests/FabricSystemTests/PN/FocusReceiptSystemTests.swift:focusedRoomAtLiveEdgeIsSuppressedOtherwisePosted  # S-IDLE-RESIDUE: per-test time limit; the watchdog is the hang guard
-Tests/FabricSystemTests/PN/FocusReceiptSystemTests.swift:receiptsOnlyAfterAttentiveDisplay  # S-IDLE-RESIDUE: per-test time limit; the watchdog is the hang guard
-Tests/FabricSystemTests/PN/HealthSystemTests.swift:agentNeverCreatesAStoreOrADevice  # S-IDLE-RESIDUE: per-test time limit; the watchdog is the hang guard
-Tests/FabricSystemTests/PN/HealthSystemTests.swift:unavailableSealingKeyInTheAgentNeverWritesAndIsVisible  # S-IDLE-RESIDUE: per-test time limit; the watchdog is the hang guard
-Tests/FabricSystemTests/PN/LifecycleSystemTests.swift:logoutRemovesEveryNotificationOfTheAccount  # S-PORT-PN: per-test time limit; the watchdog is the hang guard
-Tests/FabricSystemTests/PN/LifecycleSystemTests.swift:notificationResponseIsHandledWhicheverRoleReceivesIt  # S-PORT-PN: per-test time limit; the watchdog is the hang guard
-Tests/FabricSystemTests/PN/LifecycleSystemTests.swift:prefixSweepCleansADeletedStoreAndNeverAnUnknownStage  # S-PORT-PN: per-test time limit; the watchdog is the hang guard
 Tests/FabricSystemTests/PN/ParkedSecurityHeadSystemTests.swift:parkedAccountSecurityHeadNeverBlocksOutboundCrypto  # S-IDLE-RESIDUE: per-test time limit; the watchdog is the hang guard
-Tests/FabricSystemTests/PN/PlacementRaceSystemTests.swift:evictedAndRepaginatedHistoryNeverNotifies  # S-IDLE-RESIDUE: per-test time limit; the watchdog is the hang guard
-Tests/FabricSystemTests/PN/PushRuleSystemTests.swift:masterRuleAndDeviceSwitchShowOffWithoutWritingRules  # S-IDLE-RESIDUE: per-test time limit; the watchdog is the hang guard
-Tests/FabricSystemTests/PN/PushRuleSystemTests.swift:mentionsOnlyEncryptedRoomMatchesTuwunelOnThePlaintextTwin  # S-IDLE-RESIDUE: per-test time limit; the watchdog is the hang guard
-Tests/FabricSystemTests/PN/PushRuleSystemTests.swift:oneSoundPerBatchAndQuietEventsNeverAlertAgain  # S-IDLE-RESIDUE: per-test time limit; the watchdog is the hang guard
-Tests/FabricSystemTests/PN/PushRuleSystemTests.swift:ruleChangeInTheSameBatchAppliesAndMalformedRuleIsSkipped  # S-IDLE-RESIDUE: per-test time limit; the watchdog is the hang guard
-Tests/FabricSystemTests/PN/ReadElsewhereSystemTests.swift:localCountsIgnoreInjectedServerCounts  # S-IDLE-RESIDUE: per-test time limit; the watchdog is the hang guard
-Tests/FabricSystemTests/PN/ReadElsewhereSystemTests.swift:receiptBeforeEventAndOlderReceiptsNeverMoveBack  # S-IDLE-RESIDUE: per-test time limit; the watchdog is the hang guard
-Tests/FabricSystemTests/PN/ReadElsewhereSystemTests.swift:redactionWithdrawsAndEditUpdatesInPlace  # S-IDLE-RESIDUE: per-test time limit; the watchdog is the hang guard
-Tests/FabricSystemTests/PN/ReadElsewhereSystemTests.swift:threadReplyGroupedAndQuickReplyCarriesThread  # S-IDLE-RESIDUE: per-test time limit; the watchdog is the hang guard
-Tests/FabricSystemTests/PN/StoreDamageSystemTests.swift:corruptAccountStoreBecomesHealthAndLosesNothing  # S-IDLE-RESIDUE: per-test time limit; the watchdog is the hang guard

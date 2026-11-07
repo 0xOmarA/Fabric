@@ -12,7 +12,9 @@ import FabricJSON
 ///   `user_signing_keys` for the caller's own user only.
 /// - `POST /keys/device_signing/upload` publishes the user's cross-signing keys while the user has none, or again with
 ///   the same master key, without user-interactive authentication (a device-list change of the user); replacing a
-///   published master key asks for the password stage (401 with a session), which the model never completes.
+///   published master key asks for the password stage (401 with a session) unless the upload carries an `auth` of type
+///   `m.login.password`, which the model takes as the stage completed (it keeps no passwords), as a peer replacing its
+///   user's identity sends it.
 /// - `POST /keys/signatures/upload` adds each signature to the device keys or cross-signing key it names (a device ID,
 ///   or the key's public key) and is a device-list change of the signed user; it answers no failures.
 /// - `POST /keys/claim` hands out the first one-time key of the algorithm in key-ID order and deletes it; with none
@@ -89,7 +91,7 @@ extension ModelState {
         let body = try request.requireJSON()
         var record = crossSigning[device.user] ?? CrossSigningRecord()
         if let published = record.master, let uploaded = body.field("master_key"),
-            Self.publicKey(of: uploaded) != Self.publicKey(of: published)
+            Self.publicKey(of: uploaded) != Self.publicKey(of: published), body.field("auth")?.field("type")?.textValue != "m.login.password"
         {
             let flows: JSONValue = .array([.members([ModelMember("stages", .array([.string("m.login.password")]))])])
             return .json(
