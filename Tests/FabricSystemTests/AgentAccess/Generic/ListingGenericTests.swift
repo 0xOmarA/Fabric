@@ -11,7 +11,8 @@ import Testing
 /// catalog's tools that scope admits (alice's full account holds every account gate the catalog declares, and room
 /// gates count as holding when listing, 5.6), in catalog order; each tool carries the annotations its effect derives
 /// (5.7), never hand-written ones; every name passes the SDK's own `validate_tool_name`; and a second connection of the
-/// same client receives the listing byte for byte.
+/// same client receives the listing byte for byte. The fixture host pages its listings at 8 (7.1), so a listing of more
+/// tools spans pages and the SDK's own pagination reads each one.
 @Suite(.scratchDirectory, .serialized)
 struct ListingGenericTests {
     /// The listing of each era and scope equals the catalog's tools of that scope, in catalog order, with each tool's
@@ -39,6 +40,7 @@ struct ListingGenericTests {
             #expect(try ListedHints.of(first) == admitted.map { ListedHints(derivedFrom: $0) })
             #expect(try second.decode([String].self, at: "raw") == first.decode([String].self, at: "raw"))
             #expect(try first.decode([String].self, at: "raw").count == first.decode(Int.self, at: "pages"))
+            #expect(try first.decode(Int.self, at: "pages") == (admitted.count + 7) / 8)
         }
     }
 }

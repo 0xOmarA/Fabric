@@ -1943,7 +1943,8 @@ emoji comparison of a verification. These are framework work now, not per tool:
 
 | Value | Form | Bound to | Lifetime |
 |-------|------|----------|----------|
-| Page cursor (lists, directory pages, timelines) | `c1.` + base64url AES-GCM | client, account, tool, store identity | until its store position is gone (`cursor_expired`); survives agent restarts |
+| Page cursor (directory pages, timelines) | `c1.` + base64url AES-GCM | client, account, tool, store identity | until its store position is gone (`cursor_expired`); survives agent restarts |
+| List cursor (`tools/list`, `resources/list`, `resources/templates/list`) | `l1.` + base64url of the offset and a 16-byte SHA-256 digest (7.1, CR-W12-112) | list, client (none for templates), offset, the whole listing | until the client's listing changes; survives agent restarts |
 | Event cursor | `e1.` + one sealed part per account | client, account, `events`, store identity, journal epoch | until the journal epoch changes (`cursor_expired`) |
 | Operation handle | `op_` + base64url of the `CommandID` | the client in the command's `.agentAccess(client)` origin, read from the inbox row, the import tombstone or the intent; the account | while the intent row exists (DC keeps finished intents 7 days); then `operation_not_found` |
 | Media handle | sealed (account, event ID, which file, encryption info) | client, account; each read resolves the event's room through `visibleRoom` under the current grant (4.6) | until the event is redacted or evicted, or its room is hidden from the grant |
@@ -3192,12 +3193,23 @@ proves the generic tests themselves.
 - `PagedTool` (5.3): the body reads one page from the engine's own continuation (`RoomListCursor`, `WindowCursor`,
   `PublicRoomsPage.next`); the framework adds `cursor` and `limit`, seals the position with the query's filters and the
   store identity (4.8), and stops a page early at the result budget, returning the cursor of the last item kept.
-- `tools/list` and `resources/list` page with the spec's `nextCursor` at 50 entries, sealed the same way; an invalid
-  list cursor is `-32602`, an invalid tool cursor `cursor_invalid`, a cursor whose position is gone `cursor_expired`.
+- `tools/list`, `resources/list` and `resources/templates/list` page with the spec's `nextCursor` at 50 entries
+  (`ListPaging`, FabricMCP). As built (CR-W12-112), a list cursor is not sealed under an account key, since a listing
+  spans every granted account and is served before any grant exists: it is `l1.` and base64url of the next entry's
+  offset and the first 16 bytes of SHA-256 over the list, the client's key, that offset and every listed entry's wire
+  object in order. It carries only an offset into a listing its client already reads, so a digest is all it needs: a
+  tampered cursor, another client's, another list's, or one into a listing that changed since (a grant narrowed an
+  `account` enum, and `list_changed` went out) is `-32602`, and the same listing gives the same cursors after an agent
+  restart. The templates' cursors bind no client, since every client reads the same templates. An invalid tool cursor
+  is `cursor_invalid`, a cursor whose position is gone `cursor_expired`.
 - A tool that needs two cursors (`read_messages`) seals its own positions through `context.tokens` with the same codec.
-- Fixture `fixture_numbers {from, count}` pages a deterministic sequence. Tests: every number once across pages; stable
-  across an agent restart; tampered, foreign-client and foreign-tool cursors refused; a page trimmed by the budget;
-  `tools/list` itself paged (`--agent-access fixtures` lowers its page size to 8).
+- Fixture `fixture_numbers {from, count, repeats}` pages a deterministic sequence; `repeats` (default 0) lists each
+  number that many times again in its item, so a few items pass the result budget (CR-W12-112). Tests: every number
+  once across pages; stable across an agent restart; tampered, foreign-client and foreign-tool cursors refused; a page
+  trimmed by the budget; `tools/list` itself paged (`--agent-access fixtures` lowers its page size to 8, through
+  `AgentAccessParts.listPageSize`). As built, the foreign-tool leg is `PageTests.tokenIsBoundToClientAccountAndTool`'s
+  unit check until a second paged tool exists (`list_conversations`, W12.8), whose scenario file then sends it
+  `fixture_numbers`' cursor.
 
 ### 7.2 Durable commands
 

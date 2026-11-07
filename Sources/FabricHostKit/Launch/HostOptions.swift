@@ -3,6 +3,7 @@ internal import FabricAgentAccessFixtures
 internal import FabricCore
 internal import FabricAPI
 internal import FabricNet
+internal import FabricMCP
 internal import FabricMCPRelay
 internal import FabricNotify
 internal import FabricRuntime
@@ -408,6 +409,15 @@ enum HostAccessCatalog: Sendable, Equatable {
         switch self {
         case .production: AccessCatalog.productionEntries
         case .withFixtures: AccessCatalog.productionEntries + FixtureCatalog.entries
+        }
+    }
+
+    /// The entries of one page of the list methods (agent access 7.1): the agent's 50 for production's catalog, 8 for
+    /// the fixtures', so their listing spans several pages and AA-G1 reads it over every page.
+    var listPageSize: ListPageSize {
+        switch self {
+        case .production: .standard
+        case .withFixtures: .fixtureCatalog
         }
     }
 }

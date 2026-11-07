@@ -274,7 +274,8 @@ final class HostMember: Sendable {
                 let serving = serving
                 group.addTask("host.agentAccess") {
                     await HostAgentAccessServer.run(
-                        port: port, rates: rates, catalog: catalog.entries, environment: environment, access: access, demand: demand,
+                        port: port, rates: rates, catalog: catalog.entries, listPageSize: catalog.listPageSize, environment: environment, access: access,
+                        demand: demand,
                         serving: serving, output: output)
                     return .helper
                 }

@@ -46,13 +46,17 @@ package struct AgentAccessParts: Sendable {
     package let kinds: RegisteredKinds
     /// The rate limits: `standard`, or `lifted` for the counted benchmark only (`--rate-limits lifted`, AA-B8).
     package let rates: RateLimitMode
+    /// The entries of one page of the list methods: `standard` (50) as the agent ships, `fixtureCatalog` (8) in the
+    /// test host serving the fixtures (7.1).
+    package let listPageSize: ListPageSize
 
     /// Parts from their values.
     package init(
         catalog: [AccessCatalogEntry], listener: any MCPListener, accounts: ProcessAccess, accessRegistry: AgentAccessRegistry,
         devicePreferences: DevicePreferences, agentStore: AgentStatusStore, grantAnchor: any GrantAnchorReading, notices: any AgentAccessNotices,
         demand: any AccessDemandSink, signals: any ProcessSignals,
-        clock: TimeSource, activity: any ActivityAssertions, build: BuildStamp, kinds: RegisteredKinds, rates: RateLimitMode
+        clock: TimeSource, activity: any ActivityAssertions, build: BuildStamp, kinds: RegisteredKinds, rates: RateLimitMode,
+        listPageSize: ListPageSize
     ) {
         self.catalog = catalog
         self.listener = listener
@@ -69,6 +73,7 @@ package struct AgentAccessParts: Sendable {
         self.build = build
         self.kinds = kinds
         self.rates = rates
+        self.listPageSize = listPageSize
     }
 }
 
@@ -128,7 +133,8 @@ package enum AgentAccess {
         let server = AccessServer(
             catalog: catalog, grants: directory, facts: sources, limiter: limiter, info: ServerInfo(name: "fabric", title: "Fabric", version: Self.version),
             commands: gateway, activity: parts.activity, demand: demand, confirmations: ConfirmationLedger(epoch: AgentStartEpoch(time: time), time: time),
-            files: files, records: records, events: events, device: DeviceReads(source: parts.devicePreferences), work: work)
+            files: files, records: records, events: events, device: DeviceReads(source: parts.devicePreferences), work: work,
+            listPageSize: parts.listPageSize)
         let approvals = ApprovalEventRecorder(
             store: parts.agentStore,
             serverTime: { account in
