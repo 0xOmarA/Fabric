@@ -47,6 +47,10 @@ nonisolated package struct AppProcess: Sendable {
     /// The one restriction board of the composition (CR-W12-72): every session model and health banner reads it. It
     /// starts from the registry's stored locks, read here before the first frame.
     package let restrictions: RestrictionBoard
+    /// The one freshness board of the composition (ES 1.8.3, CR-W13-164): the runtime's environment reports every owned
+    /// account's stream freshness to it (`RuntimeEnvironment.freshness`), the composition seeds each opened account
+    /// from its store, and every room list and timeline reads it.
+    package let freshness: FreshnessBoard
     /// The runtime's restriction reports, subscribed before the runtime runs, which the composition hands to the board
     /// (`followRestrictions()`) while the runtime runs.
     private let restrictionSignals: TrackedStream<AccountRestrictionSignal>
@@ -79,7 +83,8 @@ nonisolated package struct AppProcess: Sendable {
         } catch {
             throw .store(error)
         }
-        let environment = Self.environment(system: system, signals: signals, registry: registry)
+        let freshness = FreshnessBoard()
+        let environment = Self.environment(system: system, signals: signals, registry: registry, freshness: freshness)
         let restrictionSignals = environment.restrictions.signals()
         let restrictions = RestrictionBoard(stored: await Self.storedLocks(in: registry))
         let runtime: ProcessRuntime
@@ -91,7 +96,7 @@ nonisolated package struct AppProcess: Sendable {
         return AppProcess(
             system: system, signals: signals, registry: registry, preferences: preferences, logouts: logouts, agentStore: agentStore,
             uiState: uiState, sealing: sealing, environment: environment, runtime: runtime, media: SharedMedia(census: environment.resources),
-            restrictions: restrictions, restrictionSignals: restrictionSignals)
+            restrictions: restrictions, freshness: freshness, restrictionSignals: restrictionSignals)
     }
 
     /// Hands the runtime's restriction reports to the board until the calling task is cancelled.
@@ -124,8 +129,11 @@ nonisolated package struct AppProcess: Sendable {
     }
 
     /// The runtime's environment in role `.app`: the same `RuntimeEnvironment` the agent and the test host fill, with
-    /// the app's attention source and the holder probe for the escalation.
-    private static func environment(system: AppSystem, signals: LoopbackSignals, registry: AccountRegistry) -> RuntimeEnvironment {
+    /// the app's attention source, the holder probe for the escalation and `freshness`, the board every owner reports
+    /// its stream's freshness to.
+    private static func environment(
+        system: AppSystem, signals: LoopbackSignals, registry: AccountRegistry, freshness: FreshnessBoard
+    ) -> RuntimeEnvironment {
         let credentials = CredentialStore(registry: registry)
         let coordinator = RequestCoordinator(
             configuration: CoordinatorConfiguration(
@@ -141,7 +149,7 @@ nonisolated package struct AppProcess: Sendable {
             renderer: NotificationTextRenderer(resolver: .main), vocabulary: vocabulary, temporary: .current,
             deliveredList: .shared, probe: system.probe, resources: system.census,
             migrations: system.migrations, syncJitter: system.syncJitter,
-            grantPresence: RegistryGrantPresence(paths: system.paths, profile: .app))
+            grantPresence: RegistryGrantPresence(paths: system.paths, profile: .app), freshness: freshness)
     }
 
     /// The localised words projections insert into previews and notification texts.

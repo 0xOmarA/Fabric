@@ -222,16 +222,18 @@ extension SyncEngine {
     }
 
     /// The bookkeeping after a response's final unit committed: the spill file goes, typing and presence are
-    /// published, the receipt is remembered for the next observation window, and the guard counts.
+    /// published, the receipt is remembered for the next observation window, the guard counts, and the stream is
+    /// `live`: whatever the request (the skeleton, the immediate request after an acquisition, a wake or a reconnect, a
+    /// long poll), its whole answer is applied, so the stored position is the server's latest answer (DC 6.3; reported
+    /// only after long polls before CR-W13-164, which left a caught-up account `catchingUp` until its first long poll
+    /// returned, up to 30 s on a quiet account).
     private func finishResponse(cursor: SegmentCursor, plan: RequestPlan, receivedAt: ContinuousClock.Instant, elapsed: Duration) {
         Self.deleteSpill(parts.store.paths)
         parts.ephemeral.record(typing: cursor.typing, presence: cursor.head.presence, receivedAt: receivedAt)
         lastReceipt = ObservedReceipt(token: cursor.head.nextBatch, at: receivedAt)
         let idle = plan.planned.since == cursor.head.nextBatch && cursor.isEmptyResponse && plan.isLongPoll && elapsed < .seconds(1)
         nonAdvancing = idle ? nonAdvancing + 1 : 0
-        if plan.isLongPoll {
-            report(freshness: .live)
-        }
+        report(freshness: .live)
     }
 
     /// The observation window of a response to `plan` received at `receivedAt` (backbone 2.3, BB CR-W13-4): continuous

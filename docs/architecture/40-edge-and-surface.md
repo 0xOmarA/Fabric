@@ -3516,7 +3516,17 @@ shown, is logged and counted in `ActivationStatistics.refusedURLs`.
   The resulting diff is applied at a later frame. One application per model per
   frame, so a catch-up of 300 commits is one update (BB-A8).
 - Every list and timeline model carries DC's `ViewFreshness` (`live`,
-  `catchingUp`, `offline`, `neverLoaded`) and renders it (STARTUP-06).
+  `catchingUp`, `offline`, `neverLoaded`; `StreamFreshness` in code) and
+  renders it (STARTUP-06). The models read the app's one `FreshnessBoard`,
+  which `AppProcess` hands to the runtime as `RuntimeEnvironment.freshness`:
+  each owner's `AccountFreshness` reports the sync engine's freshness with the
+  process's path and the server's reach folded in (DC 6.3 "Who reports
+  freshness"), and the composition seeds each opened account from its store
+  before the first frame (`StoredStream`), so a loaded account reads
+  `catchingUp`, never stored data shown as live, until its owner has applied
+  a response (CR-W13-164). The board reports facts at once; a line that waits
+  before it shows (the footer's offline line, 3 s after the network goes,
+  DESIGN 3.20.2) applies its own delay.
 
 #### 1.8.4 Room list
 

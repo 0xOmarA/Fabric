@@ -61,10 +61,17 @@ package enum StorageHealth: Sendable, Equatable {
 
 /// Freshness of the store relative to the server, shown with every list and timeline (DC 6.3; timeline mode 11,
 /// STARTUP-06).
+///
+/// The engine reports `neverLoaded` before each request until the skeleton's final segment commits, `catchingUp` from
+/// the start of a run over a loaded store and while a response after a gap is applied, `live` once a response is
+/// applied in full, and `offline` when its requests find no usable path. The account runtime adds what the engine
+/// cannot see (FabricRuntime `FreshnessFacts`): the process's path, whose loss holds requests at the coordinator's gate
+/// without failing them, and an unreachable server; it reports the result to the app's freshness board (CR-W13-164).
 package enum StreamFreshness: Sendable, Equatable {
-    /// The last request completed within twice the poll deadline and the position is current.
+    /// A response was applied in full, so the stored position is the server's latest answer; long polls keep it so.
     case live
-    /// Batches are being applied after a gap in ownership or wakefulness, since this commit.
+    /// Not yet current, since this commit: an engine run over a loaded store has not applied its first response yet,
+    /// or the units of a response after a gap in ownership or wakefulness are being applied.
     case catchingUp(since: CommitSeq)
     /// No satisfied path, or the server is unreachable.
     case offline
@@ -98,7 +105,8 @@ package enum SyncProgress: Sendable, Equatable {
 }
 
 /// Where the engine reports its activity, health, freshness and progress (PN's supervisor and watchdog, presentation);
-/// FabricRuntime adapts it to the supervisor's `LivenessReporter` (backbone 6.4).
+/// FabricRuntime adapts it to the supervisor's `LivenessReporter` (backbone 6.4) and its freshness, health and commits
+/// to the lease's `AccountFreshness`, which feeds the app's freshness board (CR-W13-164).
 package protocol SyncObserver: Sendable {
     /// The engine's activity changed.
     func activity(_ activity: SyncActivity)

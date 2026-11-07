@@ -80,9 +80,7 @@ package actor SyncEngine {
                 try await loseContinuity(.filterChanged)
                 continue
             }
-            if case .neverLoaded = snapshot.freshness {
-                report(freshness: .neverLoaded)
-            }
+            reportStored(snapshot.stream)
             let plan = timing.plan(
                 snapshot.position, lifecycle: snapshot.lifecycle, role: parts.role, chosen: snapshot.presence, issuedAt: snapshot.commit)
             parts.observer.activity(.polling(plan.phase))
@@ -192,6 +190,17 @@ package actor SyncEngine {
         parts.observer.health(health)
     }
 
+    /// Reports what the store shows before a request (DC 6.3): `neverLoaded` at every request until the skeleton's final
+    /// segment commits, and for a loaded store, before this run reported anything, `catchingUp` since the snapshot's
+    /// commit, because a new run (an acquisition, or the watchdog's restart of a silent loop) has not yet heard from the
+    /// server and the stored position may be stale (STARTUP-06). The first applied response reports `live`.
+    private func reportStored(_ stream: StoredStream) {
+        switch (stream, reportedFreshness) {
+        case (.neverLoaded, _), (.loaded, .unreported): report(freshness: stream.freshness)
+        case (.loaded, .reported): break
+        }
+    }
+
     /// Reports `freshness` when it changed.
     func report(freshness: StreamFreshness) {
         guard reportedFreshness != .reported(freshness) else {
@@ -238,12 +247,9 @@ struct PositionSnapshot {
         }
     }
 
-    /// The freshness the snapshot alone shows.
-    var freshness: StreamFreshness? {
-        switch (position, lifecycle) {
-        case (.notStarted, _), (_, .awaitingFirstSync), (_, .creating): .neverLoaded
-        case (.stored, .initialized), (.stored, .retired): nil
-        }
+    /// What the snapshot alone shows of the stream.
+    var stream: StoredStream {
+        StoredStream(position: position, lifecycle: lifecycle, commit: commit)
     }
 }
 

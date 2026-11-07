@@ -1443,9 +1443,10 @@ package enum SyncBlocker: Sendable, Equatable {
 
 /// Freshness of the store relative to the server, shown with every list and timeline (timeline mode 11, STARTUP-06).
 package enum StreamFreshness: Sendable, Equatable {
-    /// The last request completed within twice the poll deadline and the position is current.
+    /// A response was applied in full, so the stored position is the server's latest answer.
     case live
-    /// Batches are being applied after a gap in ownership or wakefulness.
+    /// Not yet current: an engine run over a loaded store has not applied its first response yet, or the units of a
+    /// response after a gap in ownership or wakefulness are being applied.
     case catchingUp(since: CommitSeq)
     /// No satisfied path, or the server is unreachable.
     case offline
@@ -1453,6 +1454,24 @@ package enum StreamFreshness: Sendable, Equatable {
     case neverLoaded
 }
 ```
+
+Who reports freshness (CR-W13-164). The engine reports `neverLoaded` before each request until the skeleton's
+final segment commits; for a loaded store, `catchingUp(since:)` the snapshot's commit at the start of each run (an
+acquisition, or the watchdog's restart of a silent loop), since nothing yet says the stored position is current;
+`catchingUp(since:)` the commit at issue while a response with a catch-up window is applied (`continuous` beyond
+twice the poll timeout plus 15 s, or `unobserved`); `live` once any response is applied in full, whatever its request
+(the skeleton, the immediate request after an acquisition, a wake or a reconnect, or a long poll); and `offline` when
+it backs off blocked on no usable path. The engine cannot see the two other causes of `offline`: with no satisfied
+path its request waits at the coordinator's connectivity gate without failing (ES 1.3.1), and an unreachable server
+is its health (`serverUnreachable`). So each lease's `AccountFreshness` (FabricRuntime, PN 1.3.5) folds the engine's
+reports, its health, its committed units and the process's path (`ProcessConditions`) into one value: no satisfied
+path or an unreachable server is `offline` whatever the engine said last; after the path returns the stream stays
+`offline` until the engine reports again or commits a unit of a server answer (the reconnect follows the network
+epoch 2 s later); unreadable responses and a resource limit are answers, shown by the health surfaces, not
+`offline`. It reports each change to the environment's `FreshnessReporting`: the app's `FreshnessBoard`
+(FabricPresentation, ES 1.8.3), nobody in the agent and the test host. Before the first frame the app composition
+seeds each opened account with what its store alone shows (`StoredStream`: `neverLoaded`, or `catchingUp` since the
+commit it read), never over a value the runtime already reported, so a launch never shows stored data as current.
 
 Loop, one iteration:
 
