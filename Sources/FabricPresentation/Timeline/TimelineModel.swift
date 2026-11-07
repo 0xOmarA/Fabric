@@ -233,9 +233,9 @@ package final class TimelineModel: Observable {
         query.statistics
     }
 
-    /// The tasks the model owns (tests check none outlives it).
+    /// The tasks the model owns, the followers of its uploading echoes included (tests check none outlives it).
     package var runningTasks: Int {
-        tasks.count + query.runningTasks
+        uploads.values.reduce(tasks.count + query.runningTasks) { $0 + $1.followers.count }
     }
 
     /// The tasks the model's rows query owns: its listener and any running read.
