@@ -18,7 +18,9 @@ import Testing
 struct CallCorpusRenders {
     /// Alice's call window, then the main window with the capsule, the in-call item and the mirror, in light and dark: the
     /// call window reads Alice's name and her call's controls in `call-controls` or `call-audio-controls`, the capsule
-    /// sits 16 pt from the card's trailing edge in `call-capsule`, the mirror 8 pt after the rail in `ring-mirror`.
+    /// sits 16 pt from the card's trailing edge in `call-capsule`, the mirror 8 pt after the rail in `ring-mirror`. The
+    /// main window renders are written beside Slack's main window while a huddle's window is hidden, with its docked bar
+    /// and green header button (`huddles/038`, light; `huddles/032`, dark).
     @Test func rowTwentyThreeRendersTheCallSurfacesOverAlicesCall() async throws {
         // Arrange
         let folder = try DesignRenders.folder(named: "calls")
@@ -54,8 +56,6 @@ struct CallCorpusRenders {
                 outputs.append(try await scene.render(RenderRequest(key: key), into: folder))
             }
             _ = try DesignAudits.write(outputs, surface: "s25-row23", context: .other, into: folder)
-            // Beside Slack's main window while a huddle's window is hidden: its docked bar and green header button
-            // (`huddles/038`, light; `huddles/032`, dark).
             for output in outputs.suffix(2) {
                 let light = output.sidecar.render.appearance == .light
                 try CallReplica.sideBySide(

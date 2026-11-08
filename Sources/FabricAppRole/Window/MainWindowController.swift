@@ -248,6 +248,11 @@ package final class MainWindowController: NSWindowController {
         window.delegate = router
         router.closing = { [weak self] in
             self?.session?.composing.releaseAll()
+            // The ring mirrors leave the closing window for the screen's corner (3.25.3).
+            self?.placeRingMirrors(at: .screen)
+        }
+        router.moved = { [weak self] in
+            self?.placeRingMirrors()
         }
         menuBar.facts = self
         focus.register(toolbar.search.searchField, as: .searchField, in: window)
@@ -258,7 +263,6 @@ package final class MainWindowController: NSWindowController {
             self?.answerHiddenKey(event) ?? .notHandled
         }
         configureShell()
-        followWindowForRings()
         fullScreenObservation = NotificationObservation(
             center: .default, names: [NSWindow.didEnterFullScreenNotification, NSWindow.didExitFullScreenNotification], object: window,
             delivery: .duringPost

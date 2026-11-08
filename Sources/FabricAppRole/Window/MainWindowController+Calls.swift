@@ -108,19 +108,6 @@ extension MainWindowController {
         }
     }
 
-    /// Follows this window for the ring mirrors of every signed-in account (3.25.3): minimising, bringing back, closing
-    /// and a change of Space place them again, at the screen's corner while the window is hidden.
-    func followWindowForRings() {
-        guard let window else {
-            return
-        }
-        let center = NotificationCenter.default
-        for name in [NSWindow.didMiniaturizeNotification, NSWindow.didDeminiaturizeNotification, NSWindow.didChangeOcclusionStateNotification] {
-            center.addObserver(self, selector: #selector(windowMovedForRings(_:)), name: name, object: window)
-        }
-        center.addObserver(self, selector: #selector(windowClosingForRings(_:)), name: NSWindow.willCloseNotification, object: window)
-    }
-
     /// Places every account's ring mirror where the window now lets it sit.
     func placeRingMirrors(at anchor: RingMirrorAnchor? = nil) {
         var sessions = openedSessions()
@@ -130,16 +117,6 @@ extension MainWindowController {
         for session in sessions {
             session.calls.coordinator.placeRings(at: anchor)
         }
-    }
-
-    /// The window was minimised, brought back or covered: the mirrors follow it.
-    @objc private func windowMovedForRings(_ notification: Notification) {
-        placeRingMirrors()
-    }
-
-    /// The window is closing: the mirrors move to the screen's corner.
-    @objc private func windowClosingForRings(_ notification: Notification) {
-        placeRingMirrors(at: .screen)
     }
 
     /// A notification's call action: the room is shown, then the call window opens, or the call is answered or declined.
