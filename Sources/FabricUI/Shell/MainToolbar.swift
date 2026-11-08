@@ -36,10 +36,12 @@ package final class MainToolbar: NSObject, NSToolbarDelegate {
     package private(set) var searchScope = ToolbarSearchScope.account
     /// The placeholder naming the account [S19].
     private var accountPlaceholder = ""
-    /// While the window's account is locked the search field and Back and Forward are disabled ([S20]).
+    /// While the window's account is locked the search field and Back and Forward are disabled ([S20]), the field drawn
+    /// at the system's disabled opacity.
     package var isLocked = false {
         didSet {
             search.searchField.isEnabled = !isLocked
+            search.searchField.alphaValue = isLocked ? RailView.lockedAlpha : 1
             applyNavigation()
         }
     }
@@ -253,7 +255,7 @@ nonisolated package enum InCallItem: Sendable, Equatable {
 
 /// The in-call item's content (3.25.2): a 14 pt `phone.fill` or `video.fill` and, 6 pt after it, the label in 13 pt
 /// Semibold with tabular digits, 12 pt from each side of the 28 pt capsule the toolbar draws in `callActive` around it.
-/// The label is white, as on the system's prominent items. VoiceOver reads "Call with Ava Chen" and the label as its
+/// The label is white, as on the system's prominent items. VoiceOver reads "Call with Ava Chen" and the spoken label as its
 /// value, which changes each second without being announced.
 package final class InCallItemButton: NSButton {
     /// The capsule's height.
@@ -293,7 +295,8 @@ package final class InCallItemButton: NSButton {
             string: " " + content.title, attributes: [.font: Self.font, .foregroundColor: FabricColor.color(.onPrimary), .kern: 0])
         toolTip = content.toolTip
         setAccessibilityLabel(content.accessibilityLabel)
-        setAccessibilityValue(content.title)
+        setAccessibilityValue(content.accessibilityValue())
+        isEnabled = content.isEnabled
         invalidateIntrinsicContentSize()
     }
 

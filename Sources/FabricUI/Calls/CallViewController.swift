@@ -32,6 +32,20 @@ package final class CallViewController: NSViewController {
     private let labels: any CallLabels
     /// What the name capsule's press asks for: the call's conversation in the main window.
     private let showConversation: (RoomId) -> Void
+    /// Where the screen recording alert shows.
+    private let alerts: any CallAlertPresenting
+    /// Where a failure text is announced.
+    private let poster: any AccessibilityPosting = SystemAccessibilityPoster()
+    /// The clock a failure text's 3 s run on; without one the text stays until the next failure or press.
+    private let clock: OpenedClock?
+    /// The tracked activity of the failure text's 3 s, so a test reads the text right after moving the clock.
+    private let activity: Activity?
+    /// The share the screen share control started or stopped and is waiting for (3.25.5's temporary state).
+    package private(set) var shareProgress: ShareProgress?
+    /// The failure text shown for 3 s in the status line or the name capsule (3.25.5), and which showing it is.
+    package private(set) var failureText: String?
+    /// Counts the failure texts shown, so the end of an older one's 3 s leaves a newer one in place.
+    private var failureCount = 0
     /// The tasks a press starts; they end with the window.
     private let tasks = ModelTasks()
     /// The root view, which lays the window out.
@@ -94,7 +108,8 @@ package final class CallViewController: NSViewController {
     /// A controller for `content`; presses go to `actions`, and the name capsule's press to `showConversation`.
     package init(
         content: CallWindowContent, actions: any CallActions, surfaces: any CallVideoSurfaces, deviceMenu: CallDeviceMenu,
-        menus: any MenuPresenting, labels: any CallLabels, showConversation: @escaping (RoomId) -> Void = { _ in }
+        menus: any MenuPresenting, labels: any CallLabels, alerts: any CallAlertPresenting = RecordedCallAlerts(), time: TimeSource? = nil,
+        showConversation: @escaping (RoomId) -> Void = { _ in }
     ) {
         self.content = content
         self.actions = actions
@@ -102,6 +117,9 @@ package final class CallViewController: NSViewController {
         self.deviceMenu = deviceMenu
         self.menus = menus
         self.labels = labels
+        self.alerts = alerts
+        clock = time.map { OpenedClock.continuous(of: $0) }
+        activity = time?.activity
         self.showConversation = showConversation
         super.init(nibName: nil, bundle: nil)
     }
@@ -306,8 +324,16 @@ package final class CallViewController: NSViewController {
                 tasks.spawn { await actions.turnOnCamera(in: room) }
             }
         case .screenShare:
+            guard shareProgress == nil else {
+                return
+            }
             let sharing = facts.streams.sharing
-            tasks.spawn { await actions.setSharing(!sharing, in: room) }
+            shareProgress = sharing ? .stopping : .starting
+            show(content)
+            tasks.spawn { [weak self] in
+                let outcome = await actions.setSharing(!sharing, in: room)
+                self?.shareEnded(outcome)
+            }
         case .hangUp:
             tasks.spawn { await actions.hangUp(in: room) }
         case .answer:
@@ -325,6 +351,56 @@ package final class CallViewController: NSViewController {
         }
     }
 
+    /// The share the screen share control asked for ended: the control is enabled again, and a refusal by the system's
+    /// privacy setting shows the System Settings alert, any other failure "Couldn't share your screen" (3.25.6).
+    private func shareEnded(_ outcome: ShareChange) {
+        shareProgress = nil
+        switch outcome {
+        case .done, .cancelled: break
+        case .refusedAccess: alerts.screenAccessRefused(on: FormKit.window(of: stage))
+        case .failed: showFailure(CallStrings.shareFailed)
+        }
+        show(content)
+    }
+
+    /// Shows `text` for 3 s in the audio window's status line or the video window's name capsule; a second failure
+    /// within the 3 s replaces the text and restarts them (3.25.5). It is announced once.
+    package func showFailure(_ text: String) {
+        failureCount += 1
+        let count = failureCount
+        failureText = text
+        if isViewLoaded {
+            show(content)
+            poster.announce(text, from: stage)
+        }
+        guard let clock, let activity else {
+            return
+        }
+        let until = clock.now.advanced(by: Self.failureShown)
+        tasks.spawn(tracked: activity, "calls.failureText") { [weak self] in
+            do {
+                try await clock.sleep(until: until)
+            } catch {
+                return
+            }
+            self?.failureEnded(count)
+        }
+    }
+
+    /// How long a failure text shows.
+    package static let failureShown = Duration.seconds(3)
+
+    /// The 3 s of failure `count` ended: the text goes unless a newer failure replaced it.
+    private func failureEnded(_ count: Int) {
+        guard count == failureCount else {
+            return
+        }
+        failureText = nil
+        if isViewLoaded {
+            show(content)
+        }
+    }
+
     /// The name capsule's press: the call's conversation in the main window.
     private func openConversation() {
         showConversation(content.facts.room)
@@ -338,6 +414,16 @@ package final class CallViewController: NSViewController {
         let room = content.facts.room
         let actions = actions
         tasks.spawn { await actions.setHold(!hold.resumes, in: room) }
+    }
+
+    /// The screen share control as the content draws it, disabled with its action's text while a share it started or
+    /// stopped is under way; a stop already reads off, since the share ended on this Mac at once (3.25.6).
+    private func sharingState(_ state: CallControlState) -> CallControlState {
+        switch shareProgress {
+        case .none: state
+        case .starting: CallControlState(control: .screenShare, availability: .unavailable(.startingShare), reading: state.reading)
+        case .stopping: CallControlState(control: .screenShare, availability: .unavailable(.stoppingShare), reading: .off)
+        }
     }
 
     /// The peer's name.
@@ -358,13 +444,14 @@ package final class CallViewController: NSViewController {
         stage.setAccessibilityLabel(CallStrings.windowTitle(with: name))
         avatar.show(face)
         nameLabel.stringValue = name.revealForDisplay()
-        statusLabel.stringValue = content.statusLine.text(name: name)
-        nameCapsule.show(content.nameCapsule.text(name: name), face: face)
+        let failure = layout == .ended ? nil : failureText
+        statusLabel.stringValue = video ? content.statusLine.text(name: name) : failure ?? content.statusLine.text(name: name)
+        nameCapsule.show(video ? failure ?? content.nameCapsule.text(name: name) : content.nameCapsule.text(name: name), face: face)
         for control in [CallControl.microphone, .camera, .screenShare, .more] {
             guard let circle = circles[control] else {
                 continue
             }
-            let state = content.state(of: control)
+            let state = control == .screenShare ? content.state(of: control).map(sharingState) : content.state(of: control)
             if let state {
                 circle.apply(state)
                 circle.style = video ? .clear : .regular
@@ -386,7 +473,7 @@ package final class CallViewController: NSViewController {
         rowHost.identifier = video ? CallRegion.controls : CallRegion.audioControls
         GlassPresence.set(rowHost, shown: layout != .ended && (!video || controlsShown), in: stage)
         GlassPresence.set(endedHost, shown: layout == .ended, in: stage)
-        GlassPresence.set(nameHost, shown: video && controlsShown, in: stage)
+        GlassPresence.set(nameHost, shown: video && (controlsShown || failure != nil), in: stage)
         topScrim.isHidden = !video || !controlsShown
         bottomScrim.isHidden = !video || !controlsShown
         nameLabel.isHidden = video
@@ -566,4 +653,12 @@ final class CallStageView: NSView {
         super.layout()
         onLayout()
     }
+}
+
+/// A share the call window's screen share control is waiting for (DESIGN.md 3.25.5, 3.25.6).
+nonisolated package enum ShareProgress: Sendable, Equatable {
+    /// The picker shows or the share is being added: "Starting screen sharing…".
+    case starting
+    /// The share stopped on this Mac and is being removed from the call: "Stopping screen sharing…".
+    case stopping
 }

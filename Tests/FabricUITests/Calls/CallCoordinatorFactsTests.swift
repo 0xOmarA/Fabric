@@ -218,6 +218,26 @@ import Testing
         #expect(title == text)
     }
 
+    /// VoiceOver reads the in-call item's value in words (3.25.2): "Join", "Calling", "Connecting", the duration as
+    /// minutes and seconds, "On hold"; offline only Join is disabled, since every other label sends nothing.
+    @Test func inCallItemSpeaksItsValueAndDisablesJoinOffline() {
+        // Arrange
+        let room = CallIDs.room("spoken")
+        let locale = Locale(identifier: "en_US")
+        let labels: [InCallLabel] = [.join, .calling, .connecting, .duration(.seconds(724)), .duration(.seconds(3_729)), .onHold]
+        let items = labels.map { InCallItemContent(room: room, label: $0, picture: .audioOnly, peer: UserText("Ava Chen")) }
+
+        // Act
+        let values = items.map { $0.accessibilityValue(locale: locale) }
+        let offline = items.map { $0.offline(true).isEnabled }
+        let online = items.map { $0.offline(false).isEnabled }
+
+        // Assert
+        #expect(values == ["Join", "Calling", "Connecting", "12 minutes, 4 seconds", "1 hour, 2 minutes, 9 seconds", "On hold"])
+        #expect(offline == [false, true, true, true, true, true])
+        #expect(online == [true, true, true, true, true, true])
+    }
+
     /// A room-facts reading that returns after its ring ended without a window is dropped: the room stays forgotten, so
     /// the next call there shows no mirror until its own reading, which the coordinator asks for as it starts following
     /// the call.

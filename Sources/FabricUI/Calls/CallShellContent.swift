@@ -1,4 +1,5 @@
 package import FabricCore
+package import Foundation
 package import FabricVoIP
 
 /// What the [In-call item] reads (DESIGN.md 3.25.2): the call it follows, its label, its glyph and what a press does.
@@ -18,6 +19,9 @@ nonisolated package struct InCallItemContent: Sendable, Equatable {
     package let picture: CallPicture
     /// The peer's name, for the tooltip and the accessibility label.
     package let peer: UserText
+    /// Whether a press does something: Join answers nothing offline, since no answer can be sent; every other label
+    /// sends nothing, so it stays enabled offline (3.25.1, 3.25.2).
+    package private(set) var isEnabled = true
 
     /// The item of the call in `room` reading `label`, with `picture`'s glyph, naming `peer`.
     package init(room: RoomId, label: InCallLabel, picture: CallPicture, peer: UserText) {
@@ -62,9 +66,28 @@ nonisolated package struct InCallItemContent: Sendable, Equatable {
         }
     }
 
-    /// The accessibility label, "Call with Ava Chen"; the value is `title`.
+    /// The accessibility label, "Call with Ava Chen".
     package var accessibilityLabel: String {
         CallStrings.inCallLabel(peer)
+    }
+
+    /// The accessibility value: "Join", "Calling", "Connecting", the duration in words ("12 minutes, 4 seconds") or "On
+    /// hold". It changes each second and is never announced.
+    package func accessibilityValue(locale: Locale = .current) -> String {
+        switch label {
+        case .join: CallStrings.inCallJoin
+        case .calling: CallStrings.inCallValueCalling
+        case .connecting: CallStrings.inCallValueConnecting
+        case .duration(let duration): CallDurationText.spoken(duration, locale: locale)
+        case .onHold: CallStrings.onHold
+        }
+    }
+
+    /// This item with Join disabled while `offline`.
+    package func offline(_ offline: Bool) -> InCallItemContent {
+        var item = self
+        item.isEnabled = !(offline && press == .answer)
+        return item
     }
 }
 

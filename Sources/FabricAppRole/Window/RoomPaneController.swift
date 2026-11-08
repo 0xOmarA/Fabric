@@ -232,6 +232,7 @@ package final class RoomPaneController: NSViewController {
     /// card's trailing edge, 8 pt above the composer or the bar in its place (16 pt above the card's bottom edge without
     /// one), with 44 pt kept free under the newest message while it shows, so no row lies under it.
     package func showCallCapsule(_ content: CallCapsuleContent?, onPress: @escaping (CallControl) -> Void) {
+        callCapsule?.onPress = onPress
         guard content != capsuleContent else {
             return
         }

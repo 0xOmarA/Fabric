@@ -313,6 +313,33 @@
 /* Help text of an ended call window's Call Back while another call of the account rings or is under way. */
 "callAnotherCallReason" = "You're in another call";
 
+/* Help text of the call window's screen share control while the share it started is being added to the call. */
+"callShareStarting" = "Starting screen sharing…";
+
+/* Help text of the call window's screen share control while the share it stopped is being removed from the call. */
+"callShareStopping" = "Stopping screen sharing…";
+
+/* The failure text of a screen share that could not start: the picker could not be shown, capture or the negotiation failed. */
+"callShareFailed" = "Couldn't share your screen";
+
+/* Title of the alert shown when macOS's privacy setting refuses Fabric screen recording. */
+"callScreenAccessTitle" = "Fabric can't share your screen";
+
+/* Informative text of the alert shown when macOS's privacy setting refuses Fabric screen recording. */
+"callScreenAccessDetail" = "Allow Fabric in System Settings › Privacy & Security › Screen & System Audio Recording.";
+
+/* The default button of the screen recording alert: opens the Screen & System Audio Recording settings. */
+"callOpenSystemSettings" = "Open System Settings";
+
+/* The button that closes the screen recording alert without opening System Settings. */
+"callScreenAccessCancel" = "Cancel";
+
+/* VoiceOver's value of the toolbar's in-call item while the call rings for the peer. */
+"callInCallValueCalling" = "Calling";
+
+/* VoiceOver's value of the toolbar's in-call item while the call connects. */
+"callInCallValueConnecting" = "Connecting";
+
 /* Tooltip of the call window's name capsule, which opens the call's conversation. */
 "callShowConversation" = "Show Conversation";
 

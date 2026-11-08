@@ -9,7 +9,7 @@ package import FabricCore
 /// `baseDigest`, so a change to the strings without running `scripts/gen-strings.rb` fails.
 package enum L10nStamp {
     /// The lower-case hexadecimal SHA-256 of `Localization/en.strings`.
-    package static let baseDigest = "8f002a03c7c23d06edec1b9cac95559919094ba54c966f0473411d1ed8833ffe"
+    package static let baseDigest = "fa67aac0002cd0af02cae66079747932920e6b7e53233bf1095bbab533e0ce6a"
 }
 
 /// Every localisable string, one case per key of `Localization/en.strings`.
@@ -280,6 +280,33 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// Help text of an ended call window's Call Back while another call of the account rings or is under way.
     case callAnotherCallReason
+
+    /// Help text of the call window's screen share control while the share it started is being added to the call.
+    case callShareStarting
+
+    /// Help text of the call window's screen share control while the share it stopped is being removed from the call.
+    case callShareStopping
+
+    /// The failure text of a screen share that could not start: the picker could not be shown, capture or the negotiation failed.
+    case callShareFailed
+
+    /// Title of the alert shown when macOS's privacy setting refuses Fabric screen recording.
+    case callScreenAccessTitle
+
+    /// Informative text of the alert shown when macOS's privacy setting refuses Fabric screen recording.
+    case callScreenAccessDetail
+
+    /// The default button of the screen recording alert: opens the Screen & System Audio Recording settings.
+    case callOpenSystemSettings
+
+    /// The button that closes the screen recording alert without opening System Settings.
+    case callScreenAccessCancel
+
+    /// VoiceOver's value of the toolbar's in-call item while the call rings for the peer.
+    case callInCallValueCalling
+
+    /// VoiceOver's value of the toolbar's in-call item while the call connects.
+    case callInCallValueConnecting
 
     /// Tooltip of the call window's name capsule, which opens the call's conversation.
     case callShowConversation
@@ -2641,6 +2668,42 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .callAnotherCallReason:
             L10nTemplate(segments: [
                 .literal("You're in another call"),
+            ])
+        case .callShareStarting:
+            L10nTemplate(segments: [
+                .literal("Starting screen sharing…"),
+            ])
+        case .callShareStopping:
+            L10nTemplate(segments: [
+                .literal("Stopping screen sharing…"),
+            ])
+        case .callShareFailed:
+            L10nTemplate(segments: [
+                .literal("Couldn't share your screen"),
+            ])
+        case .callScreenAccessTitle:
+            L10nTemplate(segments: [
+                .literal("Fabric can't share your screen"),
+            ])
+        case .callScreenAccessDetail:
+            L10nTemplate(segments: [
+                .literal("Allow Fabric in System Settings › Privacy & Security › Screen & System Audio Recording."),
+            ])
+        case .callOpenSystemSettings:
+            L10nTemplate(segments: [
+                .literal("Open System Settings"),
+            ])
+        case .callScreenAccessCancel:
+            L10nTemplate(segments: [
+                .literal("Cancel"),
+            ])
+        case .callInCallValueCalling:
+            L10nTemplate(segments: [
+                .literal("Calling"),
+            ])
+        case .callInCallValueConnecting:
+            L10nTemplate(segments: [
+                .literal("Connecting"),
             ])
         case .callShowConversation:
             L10nTemplate(segments: [
@@ -6244,6 +6307,78 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func callAnotherCallReason(resolver: L10nResolver = .main) -> String {
         resolver.render(.callAnotherCallReason, arguments: [])
+    }
+
+    /// Help text of the call window's screen share control while the share it started is being added to the call.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callShareStarting(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callShareStarting, arguments: [])
+    }
+
+    /// Help text of the call window's screen share control while the share it stopped is being removed from the call.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callShareStopping(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callShareStopping, arguments: [])
+    }
+
+    /// The failure text of a screen share that could not start: the picker could not be shown, capture or the negotiation failed.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callShareFailed(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callShareFailed, arguments: [])
+    }
+
+    /// Title of the alert shown when macOS's privacy setting refuses Fabric screen recording.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callScreenAccessTitle(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callScreenAccessTitle, arguments: [])
+    }
+
+    /// Informative text of the alert shown when macOS's privacy setting refuses Fabric screen recording.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callScreenAccessDetail(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callScreenAccessDetail, arguments: [])
+    }
+
+    /// The default button of the screen recording alert: opens the Screen & System Audio Recording settings.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callOpenSystemSettings(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callOpenSystemSettings, arguments: [])
+    }
+
+    /// The button that closes the screen recording alert without opening System Settings.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callScreenAccessCancel(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callScreenAccessCancel, arguments: [])
+    }
+
+    /// VoiceOver's value of the toolbar's in-call item while the call rings for the peer.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callInCallValueCalling(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callInCallValueCalling, arguments: [])
+    }
+
+    /// VoiceOver's value of the toolbar's in-call item while the call connects.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callInCallValueConnecting(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callInCallValueConnecting, arguments: [])
     }
 
     /// Tooltip of the call window's name capsule, which opens the call's conversation.

@@ -1019,6 +1019,8 @@ final class ScriptedScreenPicker: ScreenSharePicking {
     private let screens: PickedScreens
     /// What the next pick answers: a choice registered under this ID, or nil for the user closing the picker.
     var choice: String? = "window-1"
+    /// Whether the picker cannot be shown (`ScreenPick.unavailable`), whatever `choice` says.
+    var unavailable = false
     /// How many times the picker was shown.
     private(set) var shown = 0
     /// The selections the picker returned, in order.
@@ -1032,6 +1034,9 @@ final class ScriptedScreenPicker: ScreenSharePicking {
     /// Counts the showing and answers with the test's choice.
     func pick() async -> ScreenPick {
         shown += 1
+        if unavailable {
+            return .unavailable
+        }
         guard let choice else {
             return .cancelled
         }
@@ -1103,9 +1108,19 @@ final class ScriptedCallEngine: CallMediaEngine {
         state.withLock { $0.addedVideos }
     }
 
-    /// Creates a session.
+    /// How the next sessions' capture is refused, none by default: the privacy setting's `permissionDenied(.screen)`
+    /// for a call placed by sharing, for one.
+    var prepareRefusal: CallMediaFailure? {
+        get { state.withLock { $0.prepareRefusal } }
+        set { state.withLock { $0.prepareRefusal = newValue } }
+    }
+
+    /// Creates a session, or refuses its capture as `prepareRefusal` says.
     func prepare(_ request: MediaSessionRequest) async throws(CallMediaFailure) -> MediaSessionID {
-        state.withLock { state in
+        if let refusal = state.withLock({ $0.prepareRefusal }) {
+            throw refusal
+        }
+        return state.withLock { state in
             let session = MediaSessionID(UInt64(state.prepared.count + 1))
             state.prepared.append(session)
             state.plans.append(request.capture)
@@ -1136,12 +1151,23 @@ final class ScriptedCallEngine: CallMediaEngine {
         state.withLock { $0.holds.append(change) }
     }
 
-    /// Records the video asked for. A camera is added at once; a screen is refused as `noDevice(.screen)`, since this
-    /// engine holds no picked content, as the real engine refuses a selection it holds none for.
+    /// How a screen added during a call is refused: `noDevice(.screen)` unless a test sets another failure, such as the
+    /// privacy setting's `permissionDenied(.screen)`.
+    var screenRefusal: CallMediaFailure {
+        get { state.withLock { $0.screenRefusal } }
+        set { state.withLock { $0.screenRefusal = newValue } }
+    }
+
+    /// Records the video asked for. A camera is added at once; a screen is refused as `screenRefusal`, by default
+    /// `noDevice(.screen)`, since this engine holds no picked content, as the real engine refuses a selection it holds
+    /// none for.
     func addVideo(_ session: MediaSessionID, _ video: AddedVideo) async throws(CallMediaFailure) {
-        state.withLock { $0.addedVideos.append(video) }
+        let refusal = state.withLock { state in
+            state.addedVideos.append(video)
+            return state.screenRefusal
+        }
         if case .screen = video.source {
-            throw .noDevice(.screen)
+            throw refusal
         }
     }
 
@@ -1192,6 +1218,10 @@ private struct ScriptedEngineRecord: Sendable {
     var holds: [HoldChange] = []
     /// Videos asked to be added, in order.
     var addedVideos: [AddedVideo] = []
+    /// How a screen added during a call is refused.
+    var screenRefusal = CallMediaFailure.noDevice(.screen)
+    /// How a new session's capture is refused, if at all.
+    var prepareRefusal: CallMediaFailure?
 }
 
 /// One screen the scripted engine was asked to share again: the media session and the selection.

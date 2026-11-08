@@ -47,6 +47,144 @@ struct CallShellCompositionTests {
         #expect(added == [AddedVideo(stream: LocalStream.screenShareID, source: .screen(ScreenShareSelection(contentID: "window-7")))])
     }
 
+    /// A share in the call window that fails says so (3.25.5, 3.25.6): with the picker unable to show, and with the
+    /// chosen window's capture failing, the audio window's status line reads "Couldn't share your screen" for 3 s on the
+    /// scene's clock, then the call's duration again; no alert is asked for, and the control is enabled again.
+    @Test func failedShareSaysCouldntShareYourScreen() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        let calls = open.session.calls
+        let room = open.rooms[0]
+        let picker = open.scene.callMedia.picker
+        try await Self.connect(in: open)
+        await open.scene.settle { calls.coordinator.window(for: room)?.callViewController.content.state(of: .screenShare)?.isEnabled == true }
+        let controller = try #require(calls.coordinator.window(for: room)?.callViewController)
+        let control = try #require(controller.button(for: .screenShare))
+        let alerts = try #require(calls.coordinator.alerts as? RecordedCallAlerts)
+        picker.unavailable = true
+
+        // Act
+        control.performClick(nil)
+        await open.scene.settle { controller.failureText != nil }
+        let unavailable = controller.statusText
+        picker.unavailable = false
+        await open.scene.time.advance(by: .seconds(3))
+        await open.scene.settle { controller.failureText == nil }
+        let afterThree = controller.statusText
+        control.performClick(nil)
+        await open.scene.settle { controller.failureText != nil }
+        let captureFailed = (text: controller.statusText, enabled: controller.content.state(of: .screenShare)?.isEnabled == true && control.isEnabled)
+        await calls.registry.hangUp(in: room)
+        await open.close()
+
+        // Assert
+        #expect(unavailable == "Couldn't share your screen")
+        #expect(afterThree != "Couldn't share your screen" && !afterThree.isEmpty)
+        #expect(captureFailed.text == "Couldn't share your screen")
+        #expect(captureFailed.enabled)
+        #expect(alerts.screenAccessRefusals == 0)
+    }
+
+    /// When the system's privacy setting refuses the capture (ScreenCaptureKit's user-declined error), the call window
+    /// asks for the System Settings alert once and shows no failure text (3.25.6); the call goes on as it was.
+    @Test func refusedScreenCaptureShowsSystemSettingsAlert() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        let calls = open.session.calls
+        let room = open.rooms[0]
+        try await Self.connect(in: open)
+        await open.scene.settle { calls.coordinator.window(for: room)?.callViewController.content.state(of: .screenShare)?.isEnabled == true }
+        let controller = try #require(calls.coordinator.window(for: room)?.callViewController)
+        let control = try #require(controller.button(for: .screenShare))
+        let alerts = try #require(calls.coordinator.alerts as? RecordedCallAlerts)
+        open.scene.callMedia.engine.screenRefusal = .permissionDenied(.screen)
+
+        // Act
+        control.performClick(nil)
+        await open.scene.settle { alerts.screenAccessRefusals == 1 && controller.shareProgress == nil }
+        let failure = controller.failureText
+        let live = calls.live[room] != nil
+        await calls.registry.hangUp(in: room)
+        await open.close()
+
+        // Assert
+        #expect(alerts.screenAccessRefusals == 1)
+        #expect(failure == nil)
+        #expect(live)
+    }
+
+    /// Conversation › Share My Screen… is enabled in a one-to-one conversation with no call and places a call sharing
+    /// the picked window (3.25.6, CR-W14-24). Before the invite, a picker that cannot be shown tells the user "Couldn't
+    /// share your screen" and the privacy setting's refusal asks to open System Settings; neither places a call, and a
+    /// closed picker asks nothing.
+    @Test func shareMyScreenPlacesACallSharingThePickedWindow() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        let calls = open.session.calls
+        let room = open.rooms[0]
+        let picker = open.scene.callMedia.picker
+        let engine = open.scene.callMedia.engine
+        let prompts = open.scene.prompts
+        open.session.open(room, origin: .keyboard)
+        await open.scene.settle { open.window.canPerform(.shareMyScreen) }
+        prompts.confirmation = .cancelled
+
+        // Act
+        picker.choice = nil
+        open.window.perform(.shareMyScreen)
+        await open.scene.settle { picker.shown == 1 }
+        picker.unavailable = true
+        open.window.perform(.shareMyScreen)
+        await open.scene.settle { prompts.informations.count == 1 }
+        picker.unavailable = false
+        picker.choice = "window-3"
+        engine.prepareRefusal = .permissionDenied(.screen)
+        open.window.perform(.shareMyScreen)
+        await open.scene.settle { prompts.confirmations.count == 1 }
+        let placedBeforeShare = calls.live[room] != nil
+        engine.prepareRefusal = nil
+        open.window.perform(.shareMyScreen)
+        await open.scene.settle { calls.live[room] != nil }
+        let plan = engine.plans.last
+        await calls.registry.hangUp(in: room)
+        await open.close()
+
+        // Assert
+        #expect(prompts.informations == ["Couldn't share your screen"])
+        #expect(prompts.confirmations.map(\.message) == ["Fabric can't share your screen"])
+        #expect(prompts.confirmations.map(\.confirmTitle) == ["Open System Settings"])
+        #expect(!placedBeforeShare)
+        #expect(plan == CapturePlan(audio: .microphone, video: .screen(ScreenShareSelection(contentID: "window-3"))))
+    }
+
+    /// The capsule's presses follow the account the window shows (3.25.2): when the window draws the capsule again for
+    /// another account's call (an account switch with each account's call window hidden), its End and mute go to the
+    /// presses handed with the new content, never to the account that first showed it.
+    @Test func callCapsulePressesFollowTheShownAccount() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        let pane = open.window.pane
+        let room = open.rooms[0]
+        var first: [CallControl] = []
+        var second: [CallControl] = []
+        let ava = CallCapsuleContent(room: room, name: UserText("Ava Chen"), face: .defaultAvatar(userID: "@ava:fabric.test"), microphone: .unmuted, held: false, duration: "1:02")
+        let ben = CallCapsuleContent(room: room, name: UserText("Ben Ortiz"), face: .defaultAvatar(userID: "@ben:fabric.test"), microphone: .unmuted, held: false, duration: "0:12")
+        pane.showCallCapsule(ava) { first.append($0) }
+
+        // Act
+        pane.showCallCapsule(ben) { second.append($0) }
+        pane.callCapsule?.endButton.performClick(nil)
+        pane.callCapsule?.muteButton.performClick(nil)
+        pane.showCallCapsule(ben) { first.append($0) }
+        pane.callCapsule?.endButton.performClick(nil)
+        pane.showCallCapsule(nil) { _ in }
+        await open.close()
+
+        // Assert
+        #expect(second == [.hangUp, .microphone])
+        #expect(first == [.hangUp])
+    }
+
     /// The toolbar's in-call item follows the call: "Join" with `phone.fill` while Alice's call rings for the user, and
     /// pressing it answers through the production registry; "Connecting…" until ICE connects; then the duration on the
     /// scene's clock, ticking each second with no new snapshot; and gone the moment the call ends while the ended window
@@ -158,6 +296,36 @@ struct CallShellCompositionTests {
         #expect(origin.x == 80)
         #expect(origin.y == list.minY + 8)
         #expect(panel.panel.frame.size == RingMirrorView.size)
+    }
+
+    /// The ring mirror follows the main window while the call rings (3.25.3): when the window closes it leaves the window
+    /// for the screen's corner instead of going with it, and when the window comes back it returns to the foot of the
+    /// list pane.
+    @Test func ringMirrorFollowsTheMainWindow() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        let calls = open.session.calls
+        let room = open.rooms[0]
+        let window = try #require(open.window.window)
+        await calls.registry.receive(try Self.aliceInvite(), in: room, age: .unknown(.notReportedByServer), sinceReceipt: .zero, joinRule: .notPublic)
+        await open.scene.settle { calls.coordinator.ringPanel(for: room) != nil }
+        let panel = try #require(calls.coordinator.ringPanel(for: room))
+        let atFirst = panel.host === window
+
+        // Act
+        NotificationCenter.default.post(name: NSWindow.willCloseNotification, object: window)
+        let whileClosed = panel.host
+        NotificationCenter.default.post(name: NSWindow.didDeminiaturizeNotification, object: window)
+        let back = panel.host === window
+        let origin = window.convertPoint(fromScreen: panel.panel.frame.origin)
+        await calls.registry.hangUp(in: room)
+        await open.close()
+
+        // Assert
+        #expect(atFirst)
+        #expect(whileClosed == nil)
+        #expect(back)
+        #expect(origin.x == 80)
     }
 
     /// Where the room's power levels refuse the user `m.call.answer`, the shown conversation's header does not offer Join

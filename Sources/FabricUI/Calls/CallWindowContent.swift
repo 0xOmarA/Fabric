@@ -1,5 +1,6 @@
 package import FabricCore
 package import FabricVoIP
+package import Foundation
 
 /// Everything the call window draws for one call, computed from `CallFacts` as a pure function (DESIGN.md 3.25.4 to
 /// 3.25.10).
@@ -344,6 +345,14 @@ nonisolated package enum CallDurationText {
             return "\(minutes):\(twoDigits(seconds))"
         }
         return "\(hours):\(twoDigits(minutes)):\(twoDigits(seconds))"
+    }
+
+    /// `duration` in words for VoiceOver, rounded down to the second: "12 minutes, 4 seconds", "1 hour, 2 minutes, 9
+    /// seconds", "42 seconds"; zero units are left out.
+    package static func spoken(_ duration: Duration, locale: Locale) -> String {
+        let total = max(0, duration.components.seconds)
+        let whole = Duration.seconds(total)
+        return whole.formatted(.units(allowed: [.hours, .minutes, .seconds], width: .wide, zeroValueUnits: .hide).locale(locale))
     }
 
     /// `value` with a leading zero under ten.

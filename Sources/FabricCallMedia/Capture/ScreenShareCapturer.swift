@@ -73,6 +73,7 @@ final class ScreenShareCapturer: NSObject {
             throw ScreenCaptureRefusal.failure(for: error)
         }
         self.stream = .running(stream)
+        SCContentSharingPicker.shared.isActive = true
     }
 
     /// Captures `filter` from now on: the running stream, if any, stops, and a new one starts on the same source.
@@ -83,12 +84,13 @@ final class ScreenShareCapturer: NSObject {
         try await start()
     }
 
-    /// Stops the stream.
+    /// Stops the stream, and with it the system's picker's activity, since one call shares at most one screen.
     func stop() async {
         guard case .running(let stream) = stream else {
             return
         }
         self.stream = .stopped
+        SCContentSharingPicker.shared.isActive = false
         do {
             try await stream.stopCapture()
         } catch {
@@ -150,6 +152,7 @@ extension ScreenShareCapturer {
             return
         }
         stream = .stopped
+        SCContentSharingPicker.shared.isActive = false
         report(.screenShareStopped)
     }
 }

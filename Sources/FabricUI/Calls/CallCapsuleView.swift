@@ -48,8 +48,13 @@ package final class CallCapsuleView: NSView {
     /// End.
     package let endButton: CallGlassButton
     /// What a press asks for: `.more` stands for the avatar (show the call window), `.microphone` for mute, `.hangUp`
-    /// for End.
-    private let onPress: (CallControl) -> Void
+    /// for End. The window hands the capsule the shown account's presses each time it draws it, so after an account
+    /// switch the capsule acts on the call it shows.
+    package var onPress: (CallControl) -> Void {
+        didSet {
+            endButton.onPress = onPress
+        }
+    }
 
     /// A capsule naming the peer `name` with `face`, its microphone `microphone`, mute disabled while `held`; presses go
     /// to `onPress`.

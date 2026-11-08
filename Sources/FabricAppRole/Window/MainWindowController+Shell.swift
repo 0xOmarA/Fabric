@@ -38,7 +38,8 @@ extension MainWindowController: MenuBarFacts {
     package var menuFacts: WindowMenuFacts {
         let router = router
         return WindowMenuFacts(
-            capabilities: session?.capabilities.current ?? .member, conversation: conversation, calls: callActivity, connection: .online,
+            capabilities: session?.capabilities.current ?? .member, conversation: conversation, calls: callActivity,
+            connection: session?.health.isOffline == true ? .offline : .online,
             registered: { action in router.isRegistered(action) })
     }
 
@@ -75,7 +76,8 @@ extension MainWindowController: MenuBarFacts {
     /// Shows the in-call item and the call capsule for the account's calls now.
     private func applyCallSurfaces() {
         let calls = session?.calls
-        let item: InCallItem = calls?.coordinator.inCallItem.map(InCallItem.shown) ?? .none
+        let offline = session?.health.isOffline == true
+        let item: InCallItem = calls?.coordinator.inCallItem.map { InCallItem.shown($0.offline(offline)) } ?? .none
         if case .hidden = toolbar.state {
         } else {
             toolbar.apply(.shown(call: item))
@@ -104,7 +106,10 @@ extension MainWindowController: MenuBarFacts {
         shell.view.layoutSubtreeIfNeeded()
         let rail = shell.rail.convert(shell.rail.bounds, to: nil)
         let split = shell.split.view.convert(shell.split.view.bounds, to: nil)
-        return .window(window, origin: RingMirrorAnchor.listPaneFoot(railTrailing: rail.maxX, footerTop: split.minY))
+        let footer = windowHealth.footer
+        let shown = !footer.lines.isEmpty && !footer.isHiddenOrHasHiddenAncestor && footer.isDescendant(of: shell.view)
+        let footerTop = shown ? footer.convert(footer.bounds, to: nil).maxY : split.minY
+        return .window(window, origin: RingMirrorAnchor.listPaneFoot(railTrailing: rail.maxX, footerTop: footerTop))
     }
 
     /// The header's facts of the shown conversation, once read.
@@ -690,11 +695,23 @@ extension MainWindowController: MenuBarFacts {
         toolbar.isLocked = isLocked
         shell.rail.isLocked = isLocked
         session?.rail.isEnabled = !isLocked
+        // No view is chosen while the lock hides the list (3.20.6); the list's view comes back with it.
+        if isLocked {
+            shell.rail.choose(nil)
+        } else {
+            followListScope()
+        }
     }
 
     /// A rail tab was clicked: it chooses the list's view as its View menu item does; a view no responder answers yet
-    /// (Mentions, until W14.4's view) beeps and leaves the tabs as they are.
+    /// (Mentions, until W14.4's view) beeps and leaves the tabs as they are. The Home tab gives back the scope Home had
+    /// (3.5.6), while View › Home goes to the whole account (3.5.1), so the tab does not go through the menu's action.
     private func chooseRailTab(_ tab: RailTab) {
+        if tab == .home, let session {
+            session.chooseView(.home)
+            followListScope()
+            return
+        }
         let action: FabricMenuAction =
             switch tab {
             case .home: .showMessagesScope

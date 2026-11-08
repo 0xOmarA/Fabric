@@ -19,7 +19,9 @@ nonisolated package enum ScreenPick: Sendable, Equatable {
 /// Share My Screen and the restart of a call placed by sharing.
 ///
 /// Choosing content in the system's picker is the consent to capture it, so nothing asks for the Screen & System Audio
-/// Recording permission first. The chosen filter is registered with the engine on the main actor
+/// Recording permission first. The picker is active only while a pick waits or a share runs: a closed or failed pick
+/// deactivates it, and so does the capture's end (`ScreenShareCapturer.stop()`). While a share runs, the picker stays this
+/// object's observer, so content the user changes from the system's menu bar item reaches the running stream (3.25.6). The chosen filter is registered with the engine on the main actor
 /// (`registerScreenContent`) and the pick returns the selection that names it. One pick waits at a time; the picker's
 /// observer callbacks may arrive on any thread: a choice is handed to the main thread with the filter, a cancel or a
 /// failure ends the wait through its resumer at once.
@@ -47,15 +49,25 @@ package final class SystemScreenPicker: NSObject, SCContentSharingPickerObserver
             return .unavailable
         }
         let picker = SCContentSharingPicker.shared
-        picker.add(self)
+        if !observing {
+            picker.add(self)
+            observing = true
+        }
         picker.isActive = true
         let answer = await ExternalWait.wait(on: "calls.screenPicker") { (resumer: TrackedResumer<ScreenPick, Never>) in
             waiting.withLock { $0 = resumer }
             picker.present()
         }
-        picker.remove(self)
+        switch answer {
+        case .picked: break
+        case .cancelled, .unavailable: picker.isActive = false
+        }
         return answer
     }
+
+    /// Whether this object observes the system's picker; it stays the observer once it is, for the running stream's
+    /// updates.
+    private var observing = false
 
     /// The user's choice, on the main thread: registered with the engine, then the waiting pick ends with it.
     @objc private func picked(_ filter: SCContentFilter) {
@@ -70,12 +82,18 @@ package final class SystemScreenPicker: NSObject, SCContentSharingPickerObserver
         end(.cancelled)
     }
 
-    /// The user chose content for a new share (a running stream's own updates are the capturer's).
+    /// The user chose content for a new share, or changed the running share's content from the system's menu bar item:
+    /// the running stream captures the new content at once.
     nonisolated package func contentSharingPicker(_ picker: SCContentSharingPicker, didUpdateWith filter: SCContentFilter, for stream: SCStream?) {
-        guard stream == nil else {
+        guard let stream else {
+            performSelector(onMainThread: #selector(picked(_:)), with: filter, waitUntilDone: false)
             return
         }
-        performSelector(onMainThread: #selector(picked(_:)), with: filter, waitUntilDone: false)
+        stream.updateContentFilter(filter) { error in
+            if let error {
+                Log.voip.notice("the shared content could not change: \(String(describing: error), privacy: .public)")
+            }
+        }
     }
 
     /// The system could not show the picker.

@@ -84,9 +84,13 @@ final class RecordingActions: CallActions {
         sink.yield(.turnOnCamera(room))
     }
 
-    /// Records a share starting or stopping.
-    func setSharing(_ sharing: Bool, in room: RoomId) async {
+    /// How every share request ends, as the app's picker and share would end it.
+    var shareAnswer = ShareChange.done
+
+    /// Records a share starting or stopping and answers `shareAnswer`.
+    func setSharing(_ sharing: Bool, in room: RoomId) async -> ShareChange {
         sink.yield(.setSharing(sharing, room))
+        return shareAnswer
     }
 
     /// Records Call Back.
@@ -164,9 +168,10 @@ final class CompletingActions: CallActions {
     }
 
     /// Starts or stops a share through `inner`, then records it.
-    func setSharing(_ sharing: Bool, in room: RoomId) async {
-        await inner.setSharing(sharing, in: room)
+    func setSharing(_ sharing: Bool, in room: RoomId) async -> ShareChange {
+        let outcome = await inner.setSharing(sharing, in: room)
         sink.yield(.setSharing(sharing, room))
+        return outcome
     }
 
     /// Calls back through `inner`, then records it.

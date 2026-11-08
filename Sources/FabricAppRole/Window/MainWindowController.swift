@@ -258,6 +258,7 @@ package final class MainWindowController: NSWindowController {
             self?.answerHiddenKey(event) ?? .notHandled
         }
         configureShell()
+        followWindowForRings()
         fullScreenObservation = NotificationObservation(
             center: .default, names: [NSWindow.didEnterFullScreenNotification, NSWindow.didExitFullScreenNotification], object: window,
             delivery: .duringPost

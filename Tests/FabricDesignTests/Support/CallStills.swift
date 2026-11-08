@@ -142,7 +142,7 @@ struct InertCallActions: CallActions {
     /// Nothing.
     func turnOnCamera(in room: RoomId) async {}
     /// Nothing.
-    func setSharing(_ sharing: Bool, in room: RoomId) async {}
+    func setSharing(_ sharing: Bool, in room: RoomId) async -> ShareChange { .done }
     /// Nothing.
     func callBack(in room: RoomId) async {}
 }

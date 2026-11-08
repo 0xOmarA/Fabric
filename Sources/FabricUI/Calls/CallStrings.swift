@@ -87,6 +87,24 @@ nonisolated enum CallStrings {
     static var availableOnConnect: String { L10n.callAvailableOnConnect() }
     /// The help text of Call Back while another call of the account rings or is under way.
     static var anotherCallReason: String { L10n.callAnotherCallReason() }
+    /// Help text of the screen share control while a share starts.
+    static var shareStarting: String { L10n.callShareStarting() }
+    /// Help text of the screen share control while a share stops.
+    static var shareStopping: String { L10n.callShareStopping() }
+    /// The failure text of a share that could not start.
+    static var shareFailed: String { L10n.callShareFailed() }
+    /// The screen recording alert's title.
+    static var screenAccessTitle: String { L10n.callScreenAccessTitle() }
+    /// The screen recording alert's informative text.
+    static var screenAccessDetail: String { L10n.callScreenAccessDetail() }
+    /// The screen recording alert's default button.
+    static var openSystemSettings: String { L10n.callOpenSystemSettings() }
+    /// The screen recording alert's other button.
+    static var screenAccessCancel: String { L10n.callScreenAccessCancel() }
+    /// The in-call item's VoiceOver value while the call rings for the peer.
+    static var inCallValueCalling: String { L10n.callInCallValueCalling() }
+    /// The in-call item's VoiceOver value while the call connects.
+    static var inCallValueConnecting: String { L10n.callInCallValueConnecting() }
     /// The name capsule's tooltip.
     static var showConversation: String { L10n.callShowConversation() }
     /// The tooltip of what brings the call window back.
