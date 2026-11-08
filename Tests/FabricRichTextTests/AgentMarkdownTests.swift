@@ -77,12 +77,13 @@ struct AgentMarkdownTests {
     }
 
     /// A member's ID is a pill wherever it stands among many other `@` words, and the longer of two member IDs that
-    /// share a start wins where it is written: the lookup at each `@` tries the members' lengths, longest first.
+    /// may both end at one place wins where it is written (`@bob:10.0.0` ends before the `.1` of `@bob:10.0.0.1`): the
+    /// lookup at each `@` tries the members' lengths, longest first.
     @Test func longestMemberIDWinsAmongManyAtWords() throws {
         // Arrange
-        let short = try UserId("@bob:example.org")
-        let long = try UserId("@bob:example.org.uk")
-        let text = UserText(String(repeating: "@x ", count: 200) + "@bob:example.org.uk and @bob:example.org")
+        let short = try UserId("@bob:10.0.0")
+        let long = try UserId("@bob:10.0.0.1")
+        let text = UserText(String(repeating: "@x ", count: 200) + "@bob:10.0.0.1 and @bob:10.0.0")
 
         // Act
         let document = AgentMarkdown.document(markdown: text, members: [short, long])
@@ -93,7 +94,7 @@ struct AgentMarkdownTests {
             return
         }
         let pills = inlines.compactMap { inline -> UserId? in
-            guard case .mention(.user(let user), _) = inline else {
+            guard case .mention(.user(let user), _, _) = inline else {
                 return nil
             }
             return user

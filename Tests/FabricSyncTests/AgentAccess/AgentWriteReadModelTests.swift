@@ -1,4 +1,6 @@
 import FabricCore
+import FabricJSON
+import FabricProtocol
 import FabricStore
 @testable import FabricSync
 import FabricTestScratchTesting

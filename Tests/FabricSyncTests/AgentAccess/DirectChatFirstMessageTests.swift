@@ -242,8 +242,8 @@ struct DirectChatFirstMessageTests {
             return payload.key
         }
         let created = try #require(key)
-        let createState = try ScriptedSendServer.path(
-            of: GetRoomStateWithKey(roomId: Self.chat, eventType: try EventType("m.room.create"), stateKey: StateKey(""), format: nil))
+        let createType = try EventType("m.room.create")
+        let createState = ScriptedSendServer.path(of: GetRoomStateWithKey(roomId: Self.chat, eventType: createType, stateKey: StateKey(""), format: nil))
         harness.server.script("GET " + ScriptedSendServer.path(of: GetJoinedRooms()), first: [.json(#"{"joined_rooms":["\#(Self.chat.rawValue)"]}"#)])
         harness.server.script("GET " + createState, first: [.json(#"{"creator":"@me:example.org","app.fabric.idempotency_key":"\#(created)"}"#)])
         _ = try await harness.settle(IntentID(id))
