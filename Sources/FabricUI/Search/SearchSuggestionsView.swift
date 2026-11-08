@@ -339,7 +339,7 @@ final class SearchSuggestionRowView: NSView {
             tiled = true
             glyph.image = FabricSymbol.image(SymbolUse(conversation.mark == .privateRoom ? .lock : .number, 11, .semibold))
         case .person(let user):
-            avatar.show(.personMonogram(userID: user.rawValue, name: conversation.name))
+            avatar.show(.defaultAvatar(userID: user.rawValue))
         case .space:
             avatar.show(.roomMonogram(roomID: conversation.room.rawValue, name: conversation.name))
         }
@@ -442,7 +442,7 @@ package final class SuggestionPhotosView: NSView {
             tile.setAccessibilityLabel(L10n.searchPhotoFrom(sender: UserText(photo.sender.name)))
             let avatar = AvatarView(side: 20, surface: .card)
             if let user = photo.sender.user {
-                avatar.show(.personMonogram(userID: user.rawValue, name: photo.sender.name))
+                avatar.show(.defaultAvatar(userID: user.rawValue))
             }
             addSubview(tile)
             addSubview(avatar)

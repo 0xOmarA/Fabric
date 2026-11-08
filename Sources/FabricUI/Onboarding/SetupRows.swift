@@ -155,9 +155,9 @@ struct SetupRowBuilder {
             image.imageScaling = .scaleNone
             view = image
             side = SetupText.headerSymbolSide
-        case .avatar(let user, let name):
+        case .avatar(let user, _):
             let avatar = AvatarView(side: 64, surface: .card, contrast: contrast)
-            avatar.show(.personMonogram(userID: user, name: name))
+            avatar.show(.defaultAvatar(userID: user))
             view = avatar
             side = 64
         }

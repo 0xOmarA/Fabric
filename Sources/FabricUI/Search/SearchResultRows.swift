@@ -304,7 +304,7 @@ final class SearchConversationRowView: SearchRowView {
             glyph.contentTintColor = FabricColor.color(.bodyText)
         case .person(let user):
             tile.isHidden = true
-            avatar.show(.personMonogram(userID: user.rawValue, name: conversation.name))
+            avatar.show(.defaultAvatar(userID: user.rawValue))
         case .space:
             tile.isHidden = true
             avatar.show(.roomMonogram(roomID: conversation.room.rawValue, name: conversation.name))
@@ -419,7 +419,7 @@ package final class SearchMessageCardView: SearchRowView {
         chip.addSubview(chipGlobe)
         chip.addSubview(chipText)
         if let user = card.sender.user {
-            avatar.show(.personMonogram(userID: user.rawValue, name: card.sender.name))
+            avatar.show(.defaultAvatar(userID: user.rawValue))
         }
         name.stringValue = card.sender.name
         name.textColor = FabricColor.color(.nameText)
@@ -536,7 +536,7 @@ final class SearchVisualsRowView: SearchRowView {
             tile.addSubview(glyph)
             let avatar = AvatarView(side: 20, surface: .card)
             if let user = file.sender.user {
-                avatar.show(.personMonogram(userID: user.rawValue, name: file.sender.name))
+                avatar.show(.defaultAvatar(userID: user.rawValue))
             }
             addSubview(tile)
             addSubview(avatar)
