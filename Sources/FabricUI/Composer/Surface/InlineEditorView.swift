@@ -41,6 +41,8 @@ package final class InlineEditorView: ComposerFlippedView {
     package static let buttonSpacing: CGFloat = 10
     /// Emoji's trailing inset in the band.
     package static let bandTrailing: CGFloat = 8
+    /// Aa's and Emoji's symbol size: Slack's smaller glyphs in the edit box (Emoji's ink 12 pt across, Aa's 8.5 pt tall).
+    package static let toolSymbol: CGFloat = 12
 
     /// The edit composer shown.
     package let composer: ComposerController
@@ -56,10 +58,10 @@ package final class InlineEditorView: ComposerFlippedView {
     package private(set) lazy var formattingRow = ComposerFormattingRow(target: self, action: #selector(formatCell(_:)), style: .edit)
     /// Aa: shows or hides the formatting cells, as the conversation's Aa does; pressed while they show.
     package let formattingButton = ComposerSymbolButton(
-        symbol: SymbolUse(.textformat, ComposerSurfaceView.toolSymbol), tint: .composerGlyph, label: L10n.composerFormatting(), tooltip: L10n.composerHideFormatting())
+        symbol: SymbolUse(.textformat, InlineEditorView.toolSymbol), tint: .composerGlyph, label: L10n.composerFormatting(), tooltip: L10n.composerHideFormatting())
     /// Emoji.
     package let emojiButton = ComposerSymbolButton(
-        symbol: SymbolUse(.fabricFaceSmiling, ComposerSurfaceView.toolSymbol), tint: .composerGlyph, label: L10n.composerEmoji())
+        symbol: SymbolUse(.fabricFaceSmiling, InlineEditorView.toolSymbol), tint: .composerGlyph, label: L10n.composerEmoji())
     /// Cancel: leaves the message as it was.
     package let cancelButton = InlineEditorButton(title: L10n.composerEditCancel(), style: .outlined)
     /// Save Changes: sends the edit, as Return does.

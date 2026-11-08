@@ -173,17 +173,20 @@ package final class ComposerFormattingRow: ComposerBandView {
         package let band: ColourRole?
         /// A pressed cell's fill.
         package let pressed: ColourRole
+        /// The glyphs' size as a share of the message box's bar's.
+        package let glyphScale: CGFloat
 
         /// The message box's bar.
         package static let bar = Style(
             formats: ComposerFormattingRow.items, groupStarts: ComposerFormattingRow.groupStarts, leading: ComposerLayout.formattingLeading,
             cell: CGSize(width: ComposerLayout.cell, height: ComposerLayout.cell), gap: ComposerLayout.cellGap, ruleGap: ComposerLayout.formattingRuleGap,
-            band: .composerBand, pressed: .glassFill)
+            band: .composerBand, pressed: .glassFill, glyphScale: 1)
         /// The edit box's cells (`composer/047`): 26 x 24 pt cells 2.5 pt apart from 6 pt in, no rules, Slack's order there
-        /// (Bold, Italic, Underline, Strikethrough, Inline Code, Numbered List, Bulleted List, Quote, Code Block).
+        /// (Bold, Italic, Underline, Strikethrough, Inline Code, Numbered List, Bulleted List, Quote, Code Block), and
+        /// Slack's smaller glyphs there, about two thirds of the bar's (Bold's ink 8.5 pt tall against 13).
         package static let edit = Style(
             formats: [.bold, .italic, .underline, .strikethrough, .inlineCode, .numberedList, .bulletedList, .quote, .codeBlock], groupStarts: [], leading: 6,
-            cell: CGSize(width: 26, height: 24), gap: 2.5, ruleGap: 0, band: nil, pressed: .composerCellPressed)
+            cell: CGSize(width: 26, height: 24), gap: 2.5, ruleGap: 0, band: nil, pressed: .composerCellPressed, glyphScale: 0.66)
     }
 
     /// The row's style.
@@ -228,10 +231,15 @@ package final class ComposerFormattingRow: ComposerBandView {
                 separators.append(line)
                 addSubview(line)
             }
-            let symbol = SymbolUse(item.symbol, item.cellSize)
+            let symbol = SymbolUse(item.symbol, (item.cellSize * style.glyphScale).rounded())
             let cell = ComposerSymbolButton(symbol: symbol, tint: .composerFormatGlyph, label: item.label)
             if let drawn = ComposerFormatGlyph.image(for: item) {
-                cell.image = drawn
+                if style.glyphScale != 1, let scaled = drawn.copy() as? NSImage {
+                    scaled.size = CGSize(width: drawn.size.width * style.glyphScale, height: drawn.size.height * style.glyphScale)
+                    cell.image = scaled
+                } else {
+                    cell.image = drawn
+                }
             }
             cell.pressedFill = style.pressed
             cell.tag = index

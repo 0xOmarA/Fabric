@@ -121,8 +121,9 @@ struct InlineEditorTests {
     }
 
     /// The band is one grey (`composer/047`): only the band fills it, the cells lie on it with no fill and no rules of their
-    /// own, in Slack's order there (code before the lists) from 6 pt in, 26 x 24 pt and 2.5 pt apart; Aa shows Slack's
-    /// pressed fill while the cells show, with no underline, and the row tint is Slack's neutral grey.
+    /// own, in Slack's order there (code before the lists) from 6 pt in, 26 x 24 pt and 2.5 pt apart, their glyphs and
+    /// Aa's and Emoji's about two thirds of the message box's; Aa shows Slack's pressed fill while the cells show, with no
+    /// underline.
     @Test func editorBandIsOneGreyWithSlacksCellsAndPressedAa() throws {
         // Arrange
         let fixture = ComposerControllerFixture()
@@ -136,6 +137,11 @@ struct InlineEditorTests {
         let row = view.formattingRow
         let shown = (aa: view.formattingButton.isOn, fill: view.formattingButton.pressedFill, underlined: view.formattingButton.isUnderlined)
         let cells = row.cells.map(\.frame)
+        let bar = ComposerFormattingRow(target: nil, action: #selector(NSResponder.selectAll(_:)))
+        let barHeights = Dictionary(uniqueKeysWithValues: zip(bar.formats, bar.cells.map { $0.image?.size.height ?? 0 }))
+        let shares = zip(row.formats, row.cells).map { ($1.image?.size.height ?? 0) / max(barHeights[$0] ?? 1, 1) }
+        let boxTools = [SymbolName.textformat, .fabricFaceSmiling].map { FabricSymbol.image(SymbolUse($0, ComposerSurfaceView.toolSymbol))?.size.height ?? 1 }
+        let tools = zip([view.formattingButton, view.emojiButton], boxTools).map { ($0.image?.size.height ?? 0) / $1 }
         let rules = row.subviews.filter { !($0 is NSButton) && !$0.isHidden }
         formatting.shown = false
         view.layoutSubtreeIfNeeded()
@@ -148,6 +154,8 @@ struct InlineEditorTests {
         #expect(cells.first?.minX == 6 && cells.allSatisfy { $0.size == CGSize(width: 26, height: 24) })
         #expect(zip(cells, cells.dropFirst()).allSatisfy { abs($1.minX - $0.maxX - 2.5) < 0.001 }, "\(cells)")
         #expect(row.cells.allSatisfy { $0.pressedFill == .composerCellPressed })
+        #expect(shares.allSatisfy { (0.6...0.72).contains($0) }, "\(shares)")
+        #expect(tools.allSatisfy { (0.65...0.8).contains($0) }, "\(tools)")
         #expect(shown.aa && shown.fill == .composerCellPressed && !shown.underlined)
         #expect(!hidden.aa && hidden.row)
     }
