@@ -12863,16 +12863,17 @@ Bold) with the close × at the top trailing corner, 24 pt padding, and a footer 
 opens the same sheet in space mode, titled "Create Space". Return presses the step's primary button and Escape or ×
 closes the sheet, sending nothing.
 
-- Step 1, Name: "Name" in 14 pt Semibold ([C69]'s label) over a 36 pt field (radius 8, 1 pt `controlEdge`, the
+- Step 1, Name: "Name" in 15 pt Bold (Slack's dialog label, `channel-management/005`) over a 36 pt field (radius 8, 1 pt `controlEdge`, the
   `focusRing` while focused, placeholder "e.g. Design Review", in space mode "e.g. Fabric Design"); 16 pt; "Topic"
   over a field two lines tall (56 pt) that grows to four. Both may stay empty. Footer: Next in `primaryGreen`.
 - Step 2, Who can join: under the title, the join-rule glyph of the chosen rule and the name in 13 pt `metaText`
-  (`channel-management/006`, `007`), absent when the name is empty. "Who can join" in 14 pt Semibold over the
-  join-rule radio list (below). Then, for rooms only, the encryption row: `checkmark.shield` at 14 pt, "End-to-end
-  encryption" in 14 pt Bold with "Can't be turned off later." under it in 12.5 pt `metaText`, and an `NSSwitch` at the
+  (`channel-management/006`, `007`), absent when the name is empty. "Who can join" in 15 pt Bold over the
+  join-rule radio list (below; each choice's label and description in 15 pt, 4 pt apart, as Slack's visibility list).
+  Then, for rooms only, the encryption row: `checkmark.shield` at 14 pt, "End-to-end encryption" in 15 pt Bold with
+  "Can't be turned off later." under it in 13 pt `metaText`, and an `NSSwitch` at the
   trailing end, on by default. A space carries no messages, so space mode has no encryption row. Then, under its gate,
   the "Add to Design Team" switch row (below). Footer: Back (outlined) and Next.
-- Step 3, People: "People" in 14 pt Semibold over the people token field inside a bordered 36 pt box (radius 8,
+- Step 3, People: "People" in 15 pt Bold over the people token field inside a bordered 36 pt box (radius 8,
   growing to four lines), placeholder "Name, Matrix ID or email address" ("Name or Matrix ID" for a guest), with the
   suggestions of 3.17.1 attached under it. The co-creator footer shows here (below). Footer: Back and Create in
   `primaryGreen`. Create is enabled with no one chosen.

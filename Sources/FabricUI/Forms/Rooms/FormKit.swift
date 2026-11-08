@@ -10,19 +10,26 @@ package import AppKit
 /// ```
 @MainActor
 package enum FormKit {
-    /// A field's label above it: 14 pt Semibold ([C69]).
+    /// A field's label above it: 15 pt Bold, as Slack's dialogs label their fields and lists ("Name", "Visibility",
+    /// `channel-management/005`, `006`).
     package static var fieldLabelFont: NSFont {
-        FabricFont.font(size: 14, weight: .semibold, design: .standard)
+        FabricFont.font(size: 15, weight: .bold, design: .standard)
     }
 
-    /// A row's help line: 12.5 pt.
+    /// A row's help line: 13 pt, Slack's helper under a field (`channel-management/005`).
     package static var helpFont: NSFont {
-        FabricFont.font(size: 12.5, weight: .regular, design: .standard)
+        FabricFont.font(size: 13, weight: .regular, design: .standard)
     }
 
-    /// Body text in a sheet: 14 pt.
+    /// Body text in a sheet: 15 pt, Slack's dialog text.
     package static var bodyFont: NSFont {
-        FabricFont.font(size: 14, weight: .regular, design: .standard)
+        FabricFont.font(size: 15, weight: .regular, design: .standard)
+    }
+
+    /// A choice's description under its label: 15 pt, as Slack's "Can only be viewed or joined by invitation"
+    /// (`channel-management/006`).
+    package static var descriptionFont: NSFont {
+        FabricFont.font(size: 15, weight: .regular, design: .standard)
     }
 
     /// Secondary text: 13 pt.
@@ -476,7 +483,7 @@ package final class FormTextBox: FormSurfaceView, NSTextFieldDelegate {
 }
 
 /// One choice of a radio list ([C69], Slack's visibility list `channel-management/006`): the system radio button, the
-/// label in 14 pt `bodyText` and a 12.5 pt `metaText` line under it aligned with the label.
+/// label in 15 pt `bodyText` and a 15 pt `metaText` line under it aligned with the label.
 package final class FormChoiceRow: NSView {
     /// The radio button.
     package let radio: NSButton
@@ -493,7 +500,7 @@ package final class FormChoiceRow: NSView {
         radio.state = selected ? .on : .off
         radio.setAccessibilityLabel(line.map { "\(title), \($0)" } ?? title)
         label = FormKit.label(title, font: FormKit.bodyFont, ink: .bodyText)
-        self.line = line.map { FormKit.label($0, font: FormKit.helpFont, ink: .metaText, lines: 2) }
+        self.line = line.map { FormKit.label($0, font: FormKit.descriptionFont, ink: .metaText, lines: 2) }
         super.init(frame: .zero)
         translatesAutoresizingMaskIntoConstraints = false
         radio.translatesAutoresizingMaskIntoConstraints = false
@@ -525,7 +532,7 @@ package final class FormChoiceRow: NSView {
     }
 }
 
-/// A switch row (Slack's settings switch, [C69]): a leading symbol, the title in 14 pt Bold with a 12.5 pt `metaText`
+/// A switch row (Slack's settings switch, [C69]): a leading symbol, the title in 15 pt Bold with a 13 pt `metaText`
 /// line under it, and an `NSSwitch` at the trailing end.
 package final class FormSwitchRow: NSView {
     /// The switch.
@@ -539,7 +546,7 @@ package final class FormSwitchRow: NSView {
         toggle.controlSize = .small
         toggle.translatesAutoresizingMaskIntoConstraints = false
         toggle.setAccessibilityLabel(title)
-        let titleLabel = FormKit.label(title, font: FabricFont.font(size: 14, weight: .bold, design: .standard), ink: .bodyText)
+        let titleLabel = FormKit.label(title, font: FormKit.fieldLabelFont, ink: .bodyText)
         let text = FormKit.column([titleLabel] + [line.map { FormKit.label($0, font: FormKit.helpFont, ink: .metaText, lines: 2) }].compactMap { $0 }, spacing: 2)
         addSubview(text)
         addSubview(toggle)

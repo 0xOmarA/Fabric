@@ -267,7 +267,8 @@ package final class CreateRoomSheetController: FormSheetController {
         for (index, choice) in choices.enumerated() {
             choice.radio.tag = index
         }
-        let list = FormKit.column(choices, spacing: 10)
+        /* Slack's visibility choices sit 24 pt apart (`channel-management/006`): 4 pt under each choice's last line. */
+        let list = FormKit.column(choices, spacing: 4)
         var body: [NSView] = [FormKit.column([FormKit.label(FormsCopy.whoCanJoin, font: FormKit.fieldLabelFont, ink: .bodyText), list], spacing: 10)]
         if draft.rule.asks {
             body.append(FormKit.label(FormsCopy.requestsLine, font: FormKit.helpFont, ink: .metaText, lines: 2))

@@ -112,6 +112,43 @@ struct SettingsRenders {
         #expect(run.value.1.count == 2)
     }
 
+    /// Account Information with Show when I'm online turned off (3.24.14's render of the state): the checkbox off, the
+    /// Status field disabled and its help line under it, the whole form, light and dark.
+    @Test func statusHelpShowsWhileOnlineIsOff() async throws {
+        // Arrange
+        let folder = try DesignRenders.folder(named: "settings")
+
+        // Act
+        let run = try await DesignScene.run { scene in
+            let session = try await scene.signIn()
+            let key = session.surface.key
+            await Self.answerAccountReads(of: session, in: scene)
+            let pane = SettingsPane.account(key, tab: .accountInformation)
+            let window = try await Self.open(pane, in: scene)
+            let panes = try #require(scene.composition.window?.settings?.panes)
+            _ = panes.view(for: pane)
+            let form = try #require(panes.accountModels(key)?.form)
+            try await scene.settle("the presence choice") { form.facts.showOnline != nil }
+            await scene.operate("scene.showOffline") { form.perform(.showOnline(false)) }
+            try await scene.settle("the checkbox off") { form.facts.showOnline == false }
+            var outputs: [RenderOutput] = []
+            for appearance in RenderSet.a.appearances {
+                let renderKey = try RenderKey(surface: "s24", state: "account-information-offline-whole", appearance: appearance, size: Self.wholeForm)
+                outputs.append(try await scene.render(RenderRequest(key: renderKey), of: window, into: folder))
+            }
+            return (outputs, form.facts.showOnline)
+        }
+
+        // Assert
+        let (outputs, showOnline) = run.value
+        #expect(showOnline == false)
+        #expect(outputs.count == 2)
+        for output in outputs {
+            let lines = try await RenderedWords.lines(in: output.png)
+            #expect(RenderedWords.contains("status only while Show when", in: lines), "\(lines)")
+        }
+    }
+
     /// Opens Settings on `pane` through the window inside a scene operation; the Settings window, never shown.
     static func open(_ pane: SettingsPane, in scene: DesignScene) async throws -> NSWindow {
         let controller = try #require(scene.composition.window)
