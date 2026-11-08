@@ -115,7 +115,7 @@ struct ComposerSurfaceBehaviourTests {
     @Test func replyInThreadFromTheConversationNamesTheThread() throws {
         // Arrange
         let fixture = ComposerControllerFixture()
-        let surface = ComposerSurfaceTests.surface(fixture)
+        let surface = ComposerSurfaceTests.surface(fixture, formatting: false)
         let root = try EventId("$root")
         let ava = UserText("Ava Chen")
         surface.replyPreview = { event in event == root ? ComposerReplyPreview(sender: ava, quote: "Can we settle the rail order?") : .waiting }
@@ -198,7 +198,7 @@ struct ComposerSurfaceBehaviourTests {
     @Test func noticeRowGoesWhenTheTextIsEdited() async {
         // Arrange
         let fixture = ComposerControllerFixture()
-        let surface = ComposerSurfaceTests.surface(fixture)
+        let surface = ComposerSurfaceTests.surface(fixture, formatting: false)
         fixture.type("/invite nobody")
         fixture.pressReturn()
         await fixture.controller.sendsSettled()
@@ -247,8 +247,8 @@ struct ComposerSurfaceBehaviourTests {
         }
     }
 
-    /// The formatting row's symbols dim while the text field lacks the focus; with it, a pressed cell's symbol is in
-    /// the label colour and the others in the secondary colour.
+    /// The formatting bar's symbols grey while the text field lacks the focus, as Slack greys its bar; with it, a pressed
+    /// cell's symbol is in the text colour and the others in the bar's glyph colour.
     @Test func formattingRowDimsWithoutTheFocus() {
         // Arrange
         let fixture = ComposerControllerFixture()
@@ -269,8 +269,8 @@ struct ComposerSurfaceBehaviourTests {
         window.close()
 
         // Assert
-        #expect(focused == [.glassLabel] + Array(repeating: ColourRole.glassSecondary, count: ComposerFormattingRow.items.count - 1))
-        #expect(unfocused == Array(repeating: ColourRole.disabledGlyph, count: ComposerFormattingRow.items.count))
+        #expect(focused == [.composerText] + Array(repeating: ColourRole.composerFormatGlyph, count: ComposerFormattingRow.items.count - 1))
+        #expect(unfocused == Array(repeating: ColourRole.composerGlyphIdle, count: ComposerFormattingRow.items.count))
         #expect(surface.formattingRow.cells[0].isOn)
     }
 

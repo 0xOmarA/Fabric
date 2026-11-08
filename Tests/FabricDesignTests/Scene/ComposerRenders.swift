@@ -52,7 +52,6 @@ struct ComposerRenders {
                 composer.textView.toggleComposerBold(nil)
             }
             outputs += try await Self.renderBoth("formatting", in: scene, window: window, into: folder)
-            await scene.operate("scene.formattingOff") { window.pane.composerSurface.setFormattingShown(false) }
             await Self.clear(in: scene, window: window)
             let replied = try #require(window.pane.timeline.displayed.last { item in
                 if case .message = item.content { return true }
@@ -239,19 +238,19 @@ struct ComposerRenders {
         var problems: [String] = []
         switch render.state {
         case "empty":
-            if height != 44 { problems.append("height \(height)") }
+            if height != 118 { problems.append("height \(height)") }
             if !drawn.contains(where: { text in text.hasPrefix("Message") && text.contains("Design Review") && !text.contains("not encrypted") }) {
                 problems.append("no placeholder naming Design Review in \(drawn)")
             }
             if render.tinted { problems.append("Send tinted while empty") }
         case "one-line":
-            if height != 44 { problems.append("height \(height)") }
+            if height != 118 { problems.append("height \(height)") }
             if !render.tinted { problems.append("Send untinted with text") }
-            if !drawn.contains(where: { text in text.contains("to send") }) { problems.append("no Return hint in \(drawn)") }
+            if !drawn.contains(where: { text in text.contains("to add a new line") }) { problems.append("no new-line hint in \(drawn)") }
         case "two-rows", "formatting", "reply", "notice", "chips":
-            if height < 84 { problems.append("height \(height) is not two rows") }
+            if height <= 118 { problems.append("height \(height) does not grow past one line") }
         case "thread-reply":
-            if height < 84 { problems.append("height \(height) is not two rows") }
+            if height <= 118 { problems.append("height \(height) has no reply row") }
             if !drawn.contains(where: { text in text.hasPrefix("Replying in thread to") }) { problems.append("no thread row in \(drawn)") }
             if !drawn.contains(where: { text in text.hasPrefix("Reply…") }) { problems.append("no Reply… placeholder in \(drawn)") }
         case "not-encrypted":
