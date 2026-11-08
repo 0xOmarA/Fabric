@@ -48,7 +48,7 @@ nonisolated package enum TextRole: String, CaseIterable, Sendable {
     case localNoticeTitle
     /// localNoticeDetail: 13 regular, line height 18 ([C47]).
     case localNoticeDetail
-    /// fileName (over media): 12.5 regular, one line, line height 18 ([C42]).
+    /// fileName (over media): 13 regular, one line, line height 18 ([C42]; Slack's file label, `rich-content/035`).
     case fileName
     /// fileCardTitle: 15 bold, one line ([C42]).
     case fileCardTitle
@@ -100,7 +100,7 @@ nonisolated package enum TextRole: String, CaseIterable, Sendable {
     case returnHint
     /// barText (join and replacement bars): 13 regular, two lines ([C60]).
     case barText
-    /// introTitle: 22 heavy, two lines, line height 28 ([Dir 7]; [SM57]).
+    /// introTitle: 21 black, two lines, line height 28 ([Dir 7]; [SM57]; Slack's DM intro, `owner/02`).
     case introTitle
     /// introBody: 13 regular, three lines, line height 19 ([Dir 7]).
     case introBody
@@ -323,7 +323,7 @@ nonisolated package enum TextRole: String, CaseIterable, Sendable {
         case .localNoticeLabel: TextStyle(12, .regular, scaling: .transcript, lines: .atMost(1))
         case .localNoticeTitle: TextStyle(15, .bold, scaling: .transcript, lines: .atMost(2))
         case .localNoticeDetail: TextStyle(13, .regular, scaling: .transcript, lineHeight: .exact(18))
-        case .fileName: TextStyle(12.5, .regular, scaling: .transcript, lines: .atMost(1), lineHeight: .exact(18))
+        case .fileName: TextStyle(13, .regular, scaling: .transcript, lines: .atMost(1), lineHeight: .exact(18))
         case .fileCardTitle: TextStyle(15, .bold, scaling: .transcript, lines: .atMost(1))
         case .fileCardDetail: TextStyle(12.5, .regular, scaling: .transcript, lines: .atMost(1))
         case .linkPreviewSite: TextStyle(12, .bold, scaling: .transcript, lines: .atMost(1))
@@ -349,7 +349,7 @@ nonisolated package enum TextRole: String, CaseIterable, Sendable {
         case .typingLine: TextStyle(12, .regular, scaling: .transcript, lines: .atMost(1))
         case .returnHint: TextStyle(12, .regular, scaling: .transcript, lines: .atMost(1))
         case .barText: TextStyle(13, .regular, scaling: .transcript, lines: .atMost(2))
-        case .introTitle: TextStyle(22, .heavy, lines: .atMost(2), lineHeight: .exact(28))
+        case .introTitle: TextStyle(21, .black, lines: .atMost(2), lineHeight: .exact(28))
         case .introBody: TextStyle(13, .regular, lines: .atMost(3), lineHeight: .exact(19))
         case .introEncryption: TextStyle(13, .regular, lines: .atMost(1))
         case .headerTitle: TextStyle(18, .black, lines: .atMost(1))
