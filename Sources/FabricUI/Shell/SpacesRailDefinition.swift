@@ -1,24 +1,31 @@
 package import FabricCore
+internal import FabricNotify
 package import FabricPresentation
 package import FabricStore
 package import FabricSync
 package import Foundation
 
 /// The spaces rail's live query (ES 1.8.2, DC 9.6): the joined top-level spaces in room-list order (spaces that are
-/// not a displayed child of another joined space), each with its title and avatar, read in one snapshot.
+/// not a displayed child of another joined space), each with its title, avatar and mark (DESIGN.md 3.5.3), read in one
+/// snapshot.
 ///
-/// It listens to summaries, the space graph and the list order, so a new space, a renamed one or a space moved under
-/// another reaches the rail at the next frame.
+/// It listens to summaries, the space graph, the list order, the unread counts and the push rules, so a new space, a
+/// renamed one, a space moved under another or a room of a space turning unread reaches the rail at the next frame.
 nonisolated package struct SpacesRailDefinition: LiveQueryDefinition {
     /// The most spaces the rail shows.
     package static let limit = 200
+    /// The account whose push rules decide which rooms have their alerts hidden (they raise no mark); nil reads every
+    /// room's alerts as shown.
+    private let account: UserId?
 
-    /// The definition.
-    package init() {}
+    /// The definition for `account`.
+    package init(account: UserId? = nil) {
+        self.account = account
+    }
 
     /// The projections a rail item is made of.
     package var interest: Set<InputKind> {
-        [.summary, .spaceGraph, .roomListOrder]
+        [.summary, .spaceGraph, .roomListOrder, .unreadCounts, .pushRules]
     }
 
     /// Any change of those projections concerns the rail.
@@ -26,15 +33,33 @@ nonisolated package struct SpacesRailDefinition: LiveQueryDefinition {
         ChangeMatch.touches(changes, kinds: interest)
     }
 
-    /// The top-level spaces with their summaries.
+    /// The top-level spaces with their summaries and marks.
     package func read(_ parameters: SpacesRailParameters, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> [SpaceRailEntry] {
         let rows = try snapshot.query(TopLevelSpacesQuery.page, Int64(Self.limit))
         var entries: [SpaceRailEntry] = []
         entries.reserveCapacity(rows.count)
         for row in rows {
-            entries.append(SpaceRailEntry(space: row.room, summary: try RoomSummaryRead.summary(of: row.room, in: snapshot)))
+            entries.append(
+                SpaceRailEntry(space: row.room, summary: try RoomSummaryRead.summary(of: row.room, in: snapshot), mark: try mark(of: row.nid, in: snapshot)))
         }
         return entries
+    }
+
+    /// A space's mark (3.5.3): the number of its rooms with a highlight, else a dot while one of its rooms is unread
+    /// with alerts on (a notification count, a highlight or marked unread); rooms with alerts hidden raise neither.
+    private func mark(of space: Int64, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> SpaceTileMark {
+        let unread = try snapshot.query(SpaceUnreadRoomsQuery.rooms, space)
+        guard !unread.isEmpty else {
+            return .none
+        }
+        let hidden: Set<RoomId> =
+            if let account {
+                try NotificationRulesReading.roomsWithAlertsHidden(unread.map(\.room), account: account, in: snapshot)
+            } else {
+                []
+            }
+        let shown = unread.filter { !hidden.contains($0.room) }
+        return SpaceTileMark(mentionedRooms: shown.count { $0.highlight > 0 }, unreadRooms: shown.count)
     }
 
     /// The rail's items and their diff from what the rail shows.
@@ -43,7 +68,7 @@ nonisolated package struct SpacesRailDefinition: LiveQueryDefinition {
             guard case .summarised(let summary) = entry.summary else {
                 return nil
             }
-            return SpaceRailItem(id: entry.space, title: RoomTitle(summary.displayName, locale: parameters.locale), avatar: summary.avatar)
+            return SpaceRailItem(id: entry.space, title: RoomTitle(summary.displayName, locale: parameters.locale), avatar: summary.avatar, mark: entry.mark)
         }
         let diff: ListDiff =
             switch prior {
@@ -71,6 +96,31 @@ nonisolated package struct SpaceRailEntry: Sendable {
     package let space: RoomId
     /// Its summary.
     package let summary: RoomSummaryLookup
+    /// Its mark.
+    package var mark = SpaceTileMark.none
+}
+
+/// What a space tile marks (DESIGN.md 3.5.3, C31), as Slack's workspace switcher marks a workspace (shell/020): the
+/// number of the space's rooms with a highlight; else a dot while one of its rooms is unread with alerts on; else
+/// nothing.
+nonisolated package enum SpaceTileMark: Sendable, Hashable {
+    /// Nothing unread.
+    case none
+    /// A room of the space is unread with alerts on.
+    case dot
+    /// This many rooms of the space carry a highlight.
+    case mentions(Int)
+
+    /// The mark of a space with `mentionedRooms` rooms carrying a highlight among `unreadRooms` unread with alerts on.
+    package init(mentionedRooms: Int, unreadRooms: Int) {
+        if mentionedRooms > 0 {
+            self = .mentions(mentionedRooms)
+        } else if unreadRooms > 0 {
+            self = .dot
+        } else {
+            self = .none
+        }
+    }
 }
 
 /// One space as the rail shows it.
@@ -81,12 +131,15 @@ nonisolated package struct SpaceRailItem: Sendable, Identifiable, Equatable {
     package let title: RoomTitle
     /// Its photo, if it has one.
     package let avatar: MxcUri?
+    /// Its mark.
+    package let mark: SpaceTileMark
 
-    /// The space `id` titled `title`, with its photo `avatar`.
-    package init(id: RoomId, title: RoomTitle, avatar: MxcUri? = nil) {
+    /// The space `id` titled `title`, with its photo `avatar` and its mark.
+    package init(id: RoomId, title: RoomTitle, avatar: MxcUri? = nil, mark: SpaceTileMark = .none) {
         self.id = id
         self.title = title
         self.avatar = avatar
+        self.mark = mark
     }
 }
 
@@ -98,10 +151,12 @@ nonisolated package struct SpacesRailOutput: Sendable {
     package let diff: ListDiff
 }
 
-/// One top-level space's room ID.
+/// One top-level space's room ID and room integer.
 nonisolated struct TopLevelSpaceRow: Sendable, SQLRowDecodable {
     /// The space.
     let room: RoomId
+    /// Its room integer.
+    let nid: Int64
 
     /// Decodes the room ID; one that no longer validates is a corrupt row.
     init(row: borrowing RowCursor) throws(StoreFailure) {
@@ -111,7 +166,56 @@ nonisolated struct TopLevelSpaceRow: Sendable, SQLRowDecodable {
         } catch {
             throw row.failure(0, .outOfRange)
         }
+        nid = try row.int64(1)
     }
+}
+
+/// One unread room of a space: its room ID and highlight count.
+nonisolated struct SpaceUnreadRoomRow: Sendable, SQLRowDecodable {
+    /// The room.
+    let room: RoomId
+    /// Its highlight count.
+    let highlight: Int64
+
+    /// Decodes the row; a room ID that no longer validates is a corrupt row.
+    init(row: borrowing RowCursor) throws(StoreFailure) {
+        let text = try row.text(0)
+        do {
+            room = try RoomId(text)
+        } catch {
+            throw row.failure(0, .outOfRange)
+        }
+        highlight = try row.int64(1)
+    }
+}
+
+/// The listed rooms inside a space (its closure, subspaces' rooms included) that are unread with alerts on before the
+/// push rules are applied: a notification count, a highlight or marked unread, as the Unread filter counts them.
+nonisolated enum SpaceUnreadRoomsQuery: StoreQuery {
+    /// The rooms.
+    case rooms
+
+    /// The space's room integer.
+    typealias Bindings = Int64
+    /// One room.
+    typealias Row = SpaceUnreadRoomRow
+
+    /// The SQL.
+    var sql: StaticString {
+        """
+        SELECT r.room_id, u.highlight
+        FROM space_closure AS c
+        JOIN room_list_entry AS e ON e.room_nid = c.room_nid
+        JOIN room_ref AS r ON r.room_nid = c.room_nid
+        JOIN room_unread AS u ON u.room_nid = c.room_nid AND u.thread = 1 AND u.root_nid = -1
+        WHERE c.space_nid = ?1 AND c.room_nid <> ?1 AND (u.notify > 0 OR u.highlight > 0 OR u.marked_unread = 2)
+        """
+    }
+
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
+    /// The rail reads it at frames that concern it.
+    var heat: StatementHeat { .hot }
 }
 
 /// The joined top-level spaces in list order: listed rooms whose summary kind is a space and that no other space's
@@ -128,7 +232,7 @@ nonisolated enum TopLevelSpacesQuery: StoreQuery {
     /// The SQL.
     var sql: StaticString {
         """
-        SELECT r.room_id
+        SELECT r.room_id, e.room_nid
         FROM room_list_entry AS e
         JOIN room_summary AS s ON s.room_nid = e.room_nid
         JOIN room_ref AS r ON r.room_nid = e.room_nid

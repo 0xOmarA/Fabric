@@ -91,6 +91,21 @@ package final class RailTileButton: NSButton {
     private let letter = NSTextField(labelWithString: "")
     /// The chosen space's ring, its inner edge 2 pt outside the tile.
     private let ring = CAShapeLayer()
+    /// A space tile's unread dot, Slack's workspace dot over its top trailing corner.
+    private let markDot = CAShapeLayer()
+    /// A space tile's mention count, at its top trailing corner.
+    private var markPill: CountPillView?
+    /// What a space tile marks (3.5.3): its rooms with mentions, else a dot while one is unread with alerts on.
+    package var spaceMark = SpaceTileMark.none {
+        didSet {
+            guard spaceMark != oldValue else {
+                return
+            }
+            applyMark()
+        }
+    }
+    /// The space's name, which the tile's label leads with.
+    private var spaceName = ""
 
     /// A tile of `kind`.
     package init(kind: RailTileKind) {
@@ -129,6 +144,8 @@ package final class RailTileButton: NSButton {
         ring.fillColor = nil
         ring.lineWidth = 2
         layer?.addSublayer(ring)
+        markDot.isHidden = true
+        layer?.addSublayer(markDot)
         switch kind {
         case .tab: identifier = ShellIdentifier.railTab
         case .space: identifier = ShellIdentifier.railSpace
@@ -182,7 +199,8 @@ package final class RailTileButton: NSButton {
         spaceFace = .monogram(initials, hue: hue.name)
         face.contents = MonogramRenderer.image(initials, hue: hue, side: bounds.width)
         toolTip = label
-        setAccessibilityLabel(label)
+        spaceName = label
+        applyMark()
     }
 
     /// Shows a space's photo in place of its monogram.
@@ -191,10 +209,69 @@ package final class RailTileButton: NSButton {
         face.contents = photo
     }
 
+    /// The unread dot's diameter on a space tile: Slack's switcher dot (shell/020, 14 px at 2x).
+    package static let spaceDot: CGFloat = 7
+    /// How far the dot's centre lies outside the tile's trailing edge and above its top (shell/020).
+    package static let spaceDotOffset = CGPoint(x: 1.25, y: 1.75)
+
+    /// The unread dot's frame on a space tile, in the tile's coordinates (tests read it back): its centre just outside
+    /// the top trailing corner, beyond the rounded corner, as Slack's; nil while the tile shows no dot.
+    package var markDotFrame: CGRect? {
+        guard case .dot = spaceMark else {
+            return nil
+        }
+        let centre = CGPoint(x: bounds.maxX + Self.spaceDotOffset.x, y: isFlipped ? bounds.minY - Self.spaceDotOffset.y : bounds.maxY + Self.spaceDotOffset.y)
+        return CGRect(x: centre.x - Self.spaceDot / 2, y: centre.y - Self.spaceDot / 2, width: Self.spaceDot, height: Self.spaceDot)
+    }
+
+    /// The mention count drawn on a space tile, nil without one (tests read it back).
+    package var markCount: Int? {
+        guard let markPill, !markPill.isHidden else {
+            return nil
+        }
+        return markPill.count
+    }
+
+    /// Shows the space's mark and names it in the tile's label.
+    private func applyMark() {
+        guard case .space = kind else {
+            return
+        }
+        switch spaceMark {
+        case .none:
+            markPill?.isHidden = true
+            setAccessibilityLabel(spaceName)
+        case .dot:
+            markPill?.isHidden = true
+            setAccessibilityLabel([spaceName, L10n.a11yUnreadQuiet()].joined(separator: ", "))
+        case .mentions(let count):
+            if markPill == nil {
+                let pill = CountPillView(style: .rail, count: count)
+                addSubview(pill)
+                markPill = pill
+            }
+            markPill?.show(.count(count))
+            markPill?.isHidden = false
+            setAccessibilityLabel([spaceName, L10n.a11yMentionCount(count: CountFormatter.text(of: .exact(count), locale: .autoupdatingCurrent))].joined(separator: ", "))
+        }
+        needsLayout = true
+        refresh()
+    }
+
     /// Lays out the letter and the ring: the chosen space's 2 pt ring 2 pt outside the tile, concentric with its corner
     /// (`railRingRadius` is the ring's outer radius).
     override package func layout() {
         super.layout()
+        if let markDotFrame {
+            markDot.frame = bounds
+            markDot.path = Shapes.ellipse(markDotFrame)
+        }
+        if let markPill, !markPill.isHidden {
+            // The count's centre 2 pt inside the tile's top trailing corner on each axis (C29).
+            let size = markPill.fittingSize
+            let top = isFlipped ? bounds.minY + 2 - size.height / 2 : bounds.maxY - 2 - size.height / 2
+            markPill.frame = CGRect(x: bounds.maxX - 2 - size.width / 2, y: top, width: size.width, height: size.height).integral
+        }
         letter.sizeToFit()
         letter.frame = CGRect(x: 0, y: (bounds.height - letter.frame.height) / 2, width: bounds.width, height: letter.frame.height)
         face.frame = bounds
@@ -236,6 +313,8 @@ package final class RailTileButton: NSButton {
                 image = nil
                 layer?.backgroundColor = nil
                 ring.strokeColor = isChosen ? FabricColor.color(.railRing).cgColor : nil
+                markDot.fillColor = FabricColor.color(.railDot).cgColor
+                markDot.isHidden = markDotFrame == nil
             case .create:
                 image = FabricSymbol.image(SymbolUse(.plus, 15, .medium))
                 contentTintColor = FabricColor.color(.railGlyph)
