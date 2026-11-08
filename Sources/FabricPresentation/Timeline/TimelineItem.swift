@@ -77,6 +77,27 @@ nonisolated package enum TimelineItemContent: Sendable, Equatable {
             .none
         }
     }
+
+    /// The content with `reply` as its reply mark; content of a kind that never replies stays as it is.
+    package func replacingReply(_ reply: ReplyMark) -> TimelineItemContent {
+        switch self {
+        case .message(var item):
+            item.reply = reply
+            return .message(item)
+        case .media(var item):
+            item.reply = reply
+            return .media(item)
+        case .location(var item):
+            item.reply = reply
+            return .location(item)
+        case .poll(var item):
+            item.reply = reply
+            return .poll(item)
+        case .call, .verificationRequest, .stateChange, .collapsedRun, .redacted, .awaitingDecryption, .undecryptable, .unsupported, .gap,
+            .boundary, .daySeparator, .readMarker, .outgoing:
+            return self
+        }
+    }
 }
 
 /// An outgoing item as its echo row shows it (DC 7.7, 12.3): it keeps its transaction identity from the user's
@@ -253,7 +274,7 @@ nonisolated package struct MessageItem: Sendable, Equatable {
     /// it adds (ES 1.7.6).
     package let mentions: DocumentMentions
     /// The event it replies to.
-    package let reply: ReplyMark
+    package var reply: ReplyMark
     /// Which of its pills name the account's user and whether the push rules highlighted it (A123).
     package let mentionsOfYou: MentionsOfYou
 }
@@ -350,6 +371,20 @@ nonisolated package struct ReplyQuote: Sendable, Equatable {
     package let event: EventId
     /// What the store holds of it.
     package let target: ReferencedEvent
+    /// The root of the thread the target is a reply in, nil when it is in the main timeline or not stored: Show
+    /// Original opens the thread card at a target inside a thread (DESIGN.md 3.9).
+    package let thread: EventId?
+    /// Whether the target is the row directly above the reply in the list shown, where only the context shows and no
+    /// quote (C52); set by `ReplyAdjacency` over the rows a card shows.
+    package var originalAbove: Bool
+
+    /// The quote of `event`, held as `target`, inside `thread`'s thread when it names one.
+    package init(event: EventId, target: ReferencedEvent, thread: EventId? = nil, originalAbove: Bool = false) {
+        self.event = event
+        self.target = target
+        self.thread = thread
+        self.originalAbove = originalAbove
+    }
 }
 
 /// How an event another row refers to shows (DC 8.5, 8.6): a reply's target, a thread's root.
@@ -400,7 +435,7 @@ nonisolated package struct MediaItem: Sendable, Equatable {
     /// `body`, with its formatted form preferred; read from the shown revision, so an edited caption shows.
     package let caption: MessageCaption?
     /// The event it replies to (a reply may be any event type since v1.3, `rich_replies.md`).
-    package let reply: ReplyMark
+    package var reply: ReplyMark
     /// Which of the caption's pills name the account's user and whether the push rules highlighted the event.
     package let mentionsOfYou: MentionsOfYou
 }
@@ -436,7 +471,7 @@ nonisolated package struct LocationItem: Sendable, Equatable {
     /// The `geo:` URI.
     package let geoUri: String
     /// The event it replies to.
-    package let reply: ReplyMark
+    package var reply: ReplyMark
 }
 
 /// A call event.
@@ -487,7 +522,7 @@ nonisolated package struct PollItem: Sendable, Equatable {
     /// The question's text.
     package let question: UserText
     /// The event it replies to.
-    package let reply: ReplyMark
+    package var reply: ReplyMark
 }
 
 /// A state change.

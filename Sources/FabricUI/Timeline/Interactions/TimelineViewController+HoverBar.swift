@@ -154,9 +154,8 @@ extension TimelineViewController {
         guard let model else {
             return
         }
-        if case .showOriginal(let event) = interaction, let index = displayed.firstIndex(where: { $0.id == .item(.event(event)) }) {
-            table.scrollRowToVisible(index)
-            table.selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false)
+        if case .showOriginal(let event) = interaction, displayed.contains(where: { $0.id == .item(.event(event)) }) {
+            reveal(event)
             return
         }
         environment.actions.interact(interaction, on: item, in: model.key, anchor: anchor)

@@ -20,6 +20,8 @@ nonisolated package enum TimelineRowMetrics {
     package static let headerHeight: CGFloat = 18
     /// A one-line row: state changes, placeholders, calls, collapsed runs.
     package static let compactHeight: CGFloat = 26
+    /// The top of a one-line row's line.
+    package static let compactLineTop: CGFloat = 4
     /// A gap row with its button.
     package static let gapHeight: CGFloat = 40
     /// A day separator.
@@ -49,6 +51,19 @@ nonisolated package enum TimelineRowMetrics {
         }
     }
 
+    /// Whether `item`'s row draws its reply context and quote, reaction pills and replies bar (DESIGN.md C49, C52, C53):
+    /// messages and media, and the one-line rows that may answer, be reacted to or root a thread: locations and polls
+    /// (C52: replies of every content kind carry the context and quote), and a removed message, whose removal row keeps a
+    /// root's replies bar (3.9, "Root removed").
+    package static func drawsInteractions(_ item: TimelineItem) -> Bool {
+        switch item.content {
+        case .message, .media, .location, .poll, .redacted: true
+        case .outgoing, .call, .verificationRequest, .stateChange, .collapsedRun, .awaitingDecryption, .undecryptable, .unsupported, .gap,
+            .boundary, .daySeparator, .readMarker:
+            false
+        }
+    }
+
     /// The height of `item`'s row whose text, if it carries any, is `textHeight` tall in a text column `textWidth`
     /// wide: a rich reply's quote, the reaction pills (wrapping in the column) and the replies bar add their lines
     /// (`RowInteractionsLayout`, DESIGN.md C49, C52, C53).
@@ -60,7 +75,7 @@ nonisolated package enum TimelineRowMetrics {
             return verticalPadding * 2 + headerHeight + CGFloat(textHeight)
         case .media(let box):
             return verticalPadding * 2 + headerHeight + CGFloat(box.height) + interactions(of: item, textWidth: textWidth)
-        case .compact: return compactHeight
+        case .compact: return compactHeight + (drawsInteractions(item) ? interactions(of: item, textWidth: textWidth) : 0)
         case .gap: return gapHeight
         case .daySeparator: return daySeparatorHeight
         case .readMarker: return readMarkerHeight

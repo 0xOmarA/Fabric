@@ -353,13 +353,14 @@ extension MainWindowController: MenuCommandHandling {
     }
 
     /// View › Threads: the shown room's threads, with the server's thread list fetched through the lease; choosing one
-    /// shows it in the timeline.
+    /// opens it in the thread card, which takes the list's place beside the conversation (DESIGN.md 3.9).
     private func showThreads() {
         guard let session, let room = session.shownRoom else {
             return
         }
-        let threads = ThreadListViewController(scheduler: scheduler, locale: parts.locale) { [weak session] root in
-            session?.show(room, anchor: .liveEnd, thread: .thread(root: root))
+        let conversation = TimelineKey(account: session.surface.key, room: room, thread: .main)
+        let threads = ThreadListViewController(scheduler: scheduler, locale: parts.locale) { [weak self] root in
+            self?.openThread(root, in: conversation)
         }
         threads.show(
             ThreadListModel(

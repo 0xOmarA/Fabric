@@ -51,11 +51,12 @@ nonisolated package enum RowInteractionsLayout {
         return height
     }
 
-    /// The height the reply quote takes above the body: none for a row that is no rich reply.
+    /// The height the reply quote takes above the body: none for a row that is no rich reply, or whose original is the
+    /// row directly above, where only the context shows (C52).
     package static func quoteHeight(of reply: ReplyMark) -> CGFloat {
         switch reply {
         case .none: 0
-        case .to: quoteHeight + quoteBelow
+        case .to(let quote): quote.originalAbove ? 0 : quoteHeight + quoteBelow
         }
     }
 

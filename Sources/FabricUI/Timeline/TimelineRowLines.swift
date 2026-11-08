@@ -28,10 +28,14 @@ nonisolated package enum TimelineRowLines {
         case .compact:
             let summary = TimelineText.summary(of: item.content, context: context)
             let time = TimelineRowHeader.header(of: item.content)?.time ?? ""
-            let frame = NSRect(x: inset, y: 4, width: max(textWidth - timeWidth, 0), height: 18)
+            let top = TimelineRowMetrics.compactLineTop
+            let height = TimelineRowMetrics.headerHeight
+            let frame = NSRect(x: inset, y: top, width: max(textWidth - timeWidth, 0), height: height)
             return [
                 RowLine(text: summary, frame: frame, style: .summary),
-                RowLine(text: time, frame: NSRect(x: inset + textWidth - timeWidth, y: 4, width: timeWidth, height: 18), style: .secondary, alignment: .trailing),
+                RowLine(
+                    text: time, frame: NSRect(x: inset + textWidth - timeWidth, y: top, width: timeWidth, height: height), style: .secondary,
+                    alignment: .trailing),
             ]
         case .gap:
             let summary = TimelineText.summary(of: item.content, context: context)

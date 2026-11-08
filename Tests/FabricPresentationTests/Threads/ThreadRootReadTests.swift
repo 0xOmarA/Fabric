@@ -88,6 +88,64 @@ struct ThreadRootReadTests {
         await store.release()
     }
 
+    /// A removed thread root keeps its thread: in the conversation its removal row carries the replies (the only way into
+    /// them, since the conversation hides thread replies), and so does the card's root (DESIGN.md 3.9, "Root removed").
+    @Test func removedRootKeepsItsRepliesInBothCards() async throws {
+        // Arrange
+        let store = try await PresentationStore.make()
+        try await store.join(Self.room, name: "Root", members: [PresentationStore.alice, PresentationStore.bob])
+        try await store.sync([
+            TestMessage("$root", in: Self.room, from: PresentationStore.alice, body: "where should we meet?", at: 1_700_000_000_000),
+            Self.reply("$r1", from: PresentationStore.bob, at: 1_700_000_060_000),
+            TestMessage.redaction("$remove", of: "$root", in: Self.room, at: 1_700_000_140_000),
+        ])
+        let frames = TestFrames()
+        let conversation = TimelineModel(context: store.timelineContext(frames: frames), room: Self.room, thread: .main)
+        let thread = TimelineModel(context: store.timelineContext(frames: frames), room: Self.room, thread: .thread(root: try EventId("$root")))
+
+        // Act
+        await frames.run { conversation.statistics.applications == 1 && thread.statistics.applications == 1 }
+        let row = conversation.rows.first { $0.id == .item(.event(try! EventId("$root"))) }
+        let cardRoot: TimelineItem? = if case .read(let item) = thread.threadRoot { item } else { nil }
+        await store.release()
+
+        // Assert
+        guard case .redacted(let header)? = row?.content, case .redacted(let cardHeader)? = cardRoot?.content else {
+            Issue.record("the removed root shows as \(String(describing: row)) and \(String(describing: cardRoot))")
+            return
+        }
+        #expect(header.thread == .root(replies: .exact(1), participation: .no))
+        #expect(cardHeader.thread == .root(replies: .exact(1), participation: .no))
+    }
+
+    /// A rich reply's quote names the thread its original is a reply in, so Show Original opens the thread card at it; a
+    /// quote of the root, which is in the conversation, names none (DESIGN.md 3.9).
+    @Test func quoteOfAThreadReplyNamesItsThread() async throws {
+        // Arrange
+        let store = try await PresentationStore.make()
+        try await store.join(Self.room, name: "Root", members: [PresentationStore.alice, PresentationStore.bob])
+        try await store.sync([
+            TestMessage("$root", in: Self.room, from: PresentationStore.alice, body: "where should we meet?", at: 1_700_000_000_000),
+            Self.reply("$r1", from: PresentationStore.bob, at: 1_700_000_060_000),
+            Self.richReply("$toReply", to: "$r1", at: 1_700_000_070_000),
+            Self.richReply("$toRoot", to: "$root", at: 1_700_000_080_000),
+        ])
+        let frames = TestFrames()
+        let model = TimelineModel(context: store.timelineContext(frames: frames), room: Self.room, thread: .main)
+
+        // Act
+        await frames.run { model.statistics.applications == 1 }
+        let toReply = Self.quote(of: "$toReply", in: model)
+        let toRoot = Self.quote(of: "$toRoot", in: model)
+        await store.release()
+
+        // Assert
+        #expect(toReply?.event == (try EventId("$r1")))
+        #expect(toReply?.thread == (try EventId("$root")))
+        #expect(toRoot != nil)
+        #expect(toRoot?.thread == nil)
+    }
+
     /// A reply of `sender` in the thread of `$root`.
     nonisolated static func reply(_ id: String, from sender: UserId, at timestamp: Int64) -> TestMessage {
         TestMessage(

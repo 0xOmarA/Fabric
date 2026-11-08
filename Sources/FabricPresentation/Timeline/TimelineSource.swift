@@ -485,7 +485,10 @@ nonisolated struct SourceEventReader {
         if Self.isCallInvite(columns, decryption: decryption.source) {
             ignoredRing = try IgnoredRings.reason(of: nid, in: snapshot)
         }
-        let thread = rowRelations ? try RelationsRead.threadSummary(of: columns.id, in: snapshot) : .noReplies
+        // A removed root keeps its thread: its removal row keeps the replies bar, the only way into the replies the
+        // conversation hides (DESIGN.md 3.9, "Root removed").
+        let removedRow = depth.isRow && columns.redaction != .none
+        let thread = rowRelations || removedRow ? try RelationsRead.threadSummary(of: columns.id, in: snapshot) : .noReplies
         var repliers: ThreadRepliers?
         if case .summary = thread {
             repliers = try ThreadRepliersRead.repliers(of: nid.value, in: room, names: &names, snapshot: snapshot)

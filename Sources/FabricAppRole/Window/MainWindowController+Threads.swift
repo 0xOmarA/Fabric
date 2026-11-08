@@ -49,8 +49,23 @@ extension MainWindowController {
         case .openThread:
             openThread(event, in: timeline)
         case .showOriginal(let original):
-            session.show(timeline.room, anchor: .around(original), thread: .main)
+            showOriginal(original, of: item, in: timeline)
         }
+    }
+
+    /// Show Original on a reply `item` of `timeline` whose original neither card shows: an original inside a thread
+    /// opens the thread card at it, since the conversation hides thread replies; any other centres the conversation on
+    /// it (DESIGN.md 3.9).
+    private func showOriginal(_ original: EventId, of item: TimelineItem, in timeline: TimelineKey) {
+        guard let session else {
+            return
+        }
+        guard case .to(let quote) = item.content.reply, quote.event == original, let root = quote.thread else {
+            session.show(timeline.room, anchor: .around(original), thread: .main)
+            return
+        }
+        openThread(root, in: TimelineKey(account: timeline.account, room: timeline.room, thread: .main))
+        threadCard.timeline.reveal(original)
     }
 
     /// Opens the thread of `root` in the thread card beside the conversation, replacing the thread shown, with focus in

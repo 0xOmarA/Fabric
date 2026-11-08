@@ -51,6 +51,9 @@ extension TimelineViewController {
             newMessagesPill.isHidden = false
         }
         announce(arrivals)
+        if let pendingReveal {
+            reveal(pendingReveal)
+        }
         viewportChanged()
     }
 

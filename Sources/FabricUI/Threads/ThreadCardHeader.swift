@@ -152,6 +152,11 @@ package final class ThreadCardHeader: NSView {
 /// the root; the thread window reads it beside its rows in the same snapshot, so its reactions, reply count, edits and
 /// removal show as they happen. Before that first read the root the card was opened from shows, so the card never opens
 /// on replies without the message they answer.
+///
+/// Under the root's "N replies" divider the card shows the replies and nothing before them, as Slack's thread pane does
+/// (`threads/001`): no gap row for the thread's start not read yet, whose replies load as the card's top is reached, and
+/// no day separator before the first reply. Loading shows no spinner (DESIGN.md 3.9, "Loading a thread"), and an offline
+/// card shows its cached replies right under the root.
 nonisolated package enum ThreadCardRows {
     /// The root the card shows: the thread window's once it has read, else the one the card was opened from.
     package static func root(_ read: ThreadRootRead, opening: TimelineItem?) -> TimelineItem? {
@@ -161,11 +166,18 @@ nonisolated package enum ThreadCardRows {
         }
     }
 
-    /// `rows` with `root` first when they do not hold it.
+    /// `root` first, then the thread's `rows` from its first reply on: the gaps and the day separator before it go.
     package static func rows(_ rows: [TimelineItem], root: TimelineItem?) -> [TimelineItem] {
-        guard let root, !rows.contains(where: { $0.id == root.id }) else {
-            return rows
+        let replies = rows.filter { $0.id != root?.id }
+        let first = replies.firstIndex { !leadsTheReplies($0) } ?? replies.endIndex
+        return (root.map { [$0] } ?? []) + replies[first...]
+    }
+
+    /// Whether `item` is a row the card leaves out before the first reply: a gap or a day separator.
+    private static func leadsTheReplies(_ item: TimelineItem) -> Bool {
+        switch item.content {
+        case .gap, .daySeparator: true
+        default: false
         }
-        return [root] + rows
     }
 }

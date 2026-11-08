@@ -10,15 +10,11 @@ extension TimelineRowView {
     func configureInteractions(_ configuration: TimelineRowConfiguration) {
         let item = configuration.item
         let header = TimelineRowHeader.header(of: item.content)
-        let interactive: Bool =
-            switch TimelineRowMetrics.kind(of: item) {
-            case .message, .media: true
-            case .echo, .compact, .gap, .daySeparator, .readMarker: false
-            }
+        let interactive = TimelineRowMetrics.drawsInteractions(item)
         if interactive, case .to(let quote) = item.content.reply {
             let words = ReplyQuoteText.of(quote, context: configuration.context)
             replyContext.show(words)
-            replyQuote.show(words)
+            replyQuote.show(quote.originalAbove ? nil : words)
         } else {
             replyContext.show(nil)
             replyQuote.show(nil)
@@ -39,13 +35,13 @@ extension TimelineRowView {
         }
     }
 
-    /// Frames the interaction views: the context after the sender's name, the quote under the name row, the pills and
-    /// the replies bar under the body.
-    func layoutInteractions(nameTop: CGFloat, bodyBottom: CGFloat, textWidth: CGFloat, item: TimelineItem) {
+    /// Frames the interaction views: the context after the sender's name (a one-line row's line), the quote under the
+    /// name row, the pills and the replies bar under the body.
+    func layoutInteractions(nameTop: CGFloat, bodyBottom: CGFloat, textWidth: CGFloat, configuration: TimelineRowConfiguration) {
+        let item = configuration.item
         let inset = TimelineRowMetrics.leadingInset
-        if !replyContext.isHidden, let header = TimelineRowHeader.header(of: item.content) {
-            let sender = TimelineText.sender(header.senderLabel).revealForDisplay()
-            let nameWidth = ceil((sender as NSString).size(withAttributes: [.font: NSFont.boldSystemFont(ofSize: NSFont.systemFontSize)]).width)
+        if !replyContext.isHidden, let lead = Self.leadingText(of: configuration) {
+            let nameWidth = ceil((lead.text as NSString).size(withAttributes: [.font: lead.font]).width)
             let x = inset + nameWidth + FabricMetric[.timeToContext]
             let available = max(textWidth - TimelineRowLines.timeWidth - (x - inset), 0)
             replyContext.frame = CGRect(x: x, y: nameTop, width: min(replyContext.fittingWidth, available), height: TimelineRowMetrics.headerHeight)
@@ -68,12 +64,24 @@ extension TimelineRowView {
         }
     }
 
+    /// The text the reply context follows and its font: a message's sender, or a one-line row's line.
+    private static func leadingText(of configuration: TimelineRowConfiguration) -> (text: String, font: NSFont)? {
+        let item = configuration.item
+        if TimelineRowMetrics.kind(of: item) == .compact {
+            return (TimelineText.summary(of: item.content, context: configuration.context), NSFont.systemFont(ofSize: NSFont.systemFontSize))
+        }
+        guard let header = TimelineRowHeader.header(of: item.content) else {
+            return nil
+        }
+        return (TimelineText.sender(header.senderLabel).revealForDisplay(), NSFont.boldSystemFont(ofSize: NSFont.systemFontSize))
+    }
+
     /// Hands `interaction` to the timeline.
     func interact(_ interaction: RowInteraction, anchor: NSView?) {
         guard let configuration else {
             return
         }
-        configuration.handler.interact(interaction, on: configuration.item, anchor: anchor)
+        configuration.handler?.interact(interaction, on: configuration.item, anchor: anchor)
     }
 
     /// The reply's context or quote was clicked: the timeline scrolls to the original and flashes it; a reply to someone
@@ -85,10 +93,10 @@ extension TimelineRowView {
         interact(.showOriginal(quote.event), anchor: nil)
     }
 
-    /// The quote of the row's rich reply when it leads to its original: a reply row shown with its context, whose original
-    /// is not from someone the account blocked.
+    /// The quote of the row's rich reply when it leads to its original: a reply row shown with its context (with or
+    /// without the quote line), whose original is not from someone the account blocked.
     var openableQuote: ReplyQuote? {
-        guard let configuration, case .to(let quote) = configuration.item.content.reply, let words = replyQuote.words, words.opensOriginal else {
+        guard let configuration, case .to(let quote) = configuration.item.content.reply, let words = replyContext.words, words.opensOriginal else {
             return nil
         }
         return quote

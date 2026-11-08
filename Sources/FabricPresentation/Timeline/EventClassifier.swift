@@ -220,8 +220,17 @@ nonisolated struct EventClassifier {
     private func reply(of event: SourceEvent) -> ReplyMark {
         switch event.reply {
         case .none: .none
-        case .to(let target, let source): .to(ReplyQuote(event: target, target: referenced(source)))
+        case .to(let target, let source): .to(ReplyQuote(event: target, target: referenced(source), thread: Self.threadRoot(of: source)))
         }
+    }
+
+    /// The root of the thread a stored reply target is a reply in; nil for the main timeline, an assignment still
+    /// waiting on its related event, and a target not stored or hidden.
+    private static func threadRoot(of source: ReferencedSource) -> EventId? {
+        guard case .stored(let original) = source, case .thread(let root) = original.assignment else {
+            return nil
+        }
+        return root
     }
 
     /// The message item of the shown revision `shown`, with its document and the mentions it makes.

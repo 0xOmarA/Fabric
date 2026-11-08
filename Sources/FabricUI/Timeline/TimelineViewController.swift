@@ -82,6 +82,9 @@ package final class TimelineViewController: NSViewController, FrameClient {
     var olderAsked = AskedAt.never
     /// The update at which newer rows were last asked for.
     var newerAsked = AskedAt.never
+    /// The event Show Original asked this timeline to bring into view while its rows did not hold it yet; each update
+    /// looks for it again and asks for older rows until it shows or none are left.
+    package private(set) var pendingReveal: EventId?
     /// Where gaps inside the window are filled from: the account's pagination controller.
     var history: (any PaginationRequesting)?
     /// The timeline's own requests for gaps inside the window, by gap.
@@ -174,6 +177,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
             heights = [:]
             visibility.reset()
             focus = .none
+            pendingReveal = nil
             olderAsked = .never
             newerAsked = .never
             table.reloadData()
@@ -190,6 +194,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
         heights = [:]
         visibility.reset()
         focus = .none
+        pendingReveal = nil
         environment.media?.releaseAll()
         environment.inlineImages?.releaseAll()
         table.reloadData()
@@ -261,12 +266,12 @@ package final class TimelineViewController: NSViewController, FrameClient {
             _ = model.freshness
             _ = model.capabilities.current
             _ = model.roomCapabilities.current
-            let root: TimelineItem? =
+            let rows: [TimelineItem] =
                 switch model.thread {
-                case .thread: ThreadCardRows.root(model.threadRoot, opening: threadRoot)
-                case .main: nil
+                case .thread: ThreadCardRows.rows(model.rows, root: ThreadCardRows.root(model.threadRoot, opening: threadRoot))
+                case .main: model.rows
                 }
-            return ThreadCardRows.rows(model.rows, root: root)
+            return ReplyAdjacency.marked(rows)
         } onChange: { [weak self] in
             MainActor.assumeIsolated {
                 self?.requestFrame()
@@ -339,6 +344,20 @@ package final class TimelineViewController: NSViewController, FrameClient {
             item: item, prepared: environment.textLayout.preparedText(of: item, in: model.key, width: width),
             textHeight: environment.textLayout.textHeight(of: item, in: model.key, width: width) ?? 0,
             image: environment.media?.image(for: item.id), context: rowContext, handler: self)
+    }
+
+    /// Scrolls to `event` and selects it, as Show Original does (DESIGN.md 3.9); while the rows do not hold it yet, it is
+    /// kept and the next updates look for it again, asking for older rows (a thread card opens at its newest replies)
+    /// until it shows or the timeline has none older.
+    package func reveal(_ event: EventId) {
+        guard let index = displayed.firstIndex(where: { $0.id == .item(.event(event)) }) else {
+            pendingReveal = event
+            model?.loadOlder()
+            return
+        }
+        pendingReveal = nil
+        table.scrollRowToVisible(index)
+        table.selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false)
     }
 
     /// Shows the newest rows (the pill, Jump to Latest).

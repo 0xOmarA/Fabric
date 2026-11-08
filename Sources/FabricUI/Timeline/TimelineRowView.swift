@@ -176,17 +176,20 @@ package final class TimelineRowView: NSTableRowView {
         let item = configuration.item
         lines.frame = bounds
         lines.show(TimelineRowLines.lines(for: item, width: width, height: bounds.height, context: configuration.context))
-        let nameTop = TimelineRowMetrics.verticalPadding
+        let kind = TimelineRowMetrics.kind(of: item)
+        // A one-line row's line stands where a message's name row does: the context follows it, the quote and the
+        // lines under the body follow it.
+        let nameTop = kind == .compact ? TimelineRowMetrics.compactLineTop : TimelineRowMetrics.verticalPadding
         let quote = RowInteractionsLayout.quoteHeight(of: item.content.reply)
         let contentTop = nameTop + TimelineRowMetrics.headerHeight + quote
-        let textHeight = CGFloat(configuration.prepared?.size.height ?? configuration.textHeight)
+        let textHeight = kind == .compact ? 0 : CGFloat(configuration.prepared?.size.height ?? configuration.textHeight)
         messageText.frame = NSRect(x: TimelineRowMetrics.leadingInset, y: contentTop, width: textWidth, height: textHeight)
         var bodyBottom = contentTop + textHeight
-        if case .media(let box) = TimelineRowMetrics.kind(of: item) {
+        if case .media(let box) = kind {
             media.frame = NSRect(x: TimelineRowMetrics.leadingInset, y: contentTop, width: CGFloat(box.width), height: CGFloat(box.height))
             bodyBottom = contentTop + CGFloat(box.height)
         }
-        layoutInteractions(nameTop: nameTop, bodyBottom: bodyBottom, textWidth: textWidth, item: item)
+        layoutInteractions(nameTop: nameTop, bodyBottom: bodyBottom, textWidth: textWidth, configuration: configuration)
         let buttonSize = gapButton.fittingSize
         gapButton.frame = NSRect(
             x: (width - buttonSize.width) / 2, y: (bounds.height - buttonSize.height) / 2, width: buttonSize.width, height: buttonSize.height)
@@ -217,7 +220,7 @@ package final class TimelineRowView: NSTableRowView {
         didSet {
             needsDisplay = true
             if isSelected != oldValue, tableKeyboardFocus == .focused {
-                configuration?.handler.hoverChanged(self, hovering: isSelected)
+                configuration?.handler?.hoverChanged(self, hovering: isSelected)
             }
         }
     }
@@ -277,7 +280,7 @@ package final class TimelineRowView: NSTableRowView {
         self.hovering = hovering
         needsDisplay = true
         pills.showAddPill(hovering)
-        configuration?.handler.hoverChanged(self, hovering: hovering)
+        configuration?.handler?.hoverChanged(self, hovering: hovering)
     }
 
     /// The row's actions as a context menu.
