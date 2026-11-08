@@ -37,6 +37,7 @@ my %FRAMEWORKS = (
     FabricMCP => "$COMMON CryptoKit",
     FabricMCPTesting => "$COMMON CryptoKit",
     FabricMCPBridge => "$COMMON Security Dispatch",
+    FabricAgentAccessFixtures => "$COMMON",
     FabricHostKit => "$COMMON Network",
     FabricHost => "$COMMON",
 );

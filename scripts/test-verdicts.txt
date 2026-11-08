@@ -14,7 +14,9 @@
 #
 # <first commit> is the develop commit the verdict was reached on (for the run-17 deletions, the baseline e15803ce).
 # A line becomes replaced-by only when the replacement, under a new name, has passed admission and its mutation proof;
-# until then it names the package that owes the replacement. A test whose replacement covers only part of it stays
+# until then it names the package that owes the replacement, or, for a replacement in an opt-in suite that no agent
+# runs (the platform suite), the owner run that owes its run and mutation proof, as PLAN names it (OWNER-AA-PLATFORM
+# below wave 12's table, for one). A test whose replacement covers only part of it stays
 # pending for the rest: its line names the package and the part still owed, then the part already replaced; when the
 # rest checked something deleted with its code, that part is retired instead of pending. A deleted
 # test's name is never reused. A line is reported-by when the test only measured a figure, which a non-gating `*ReportTests` suite now writes into the release
@@ -731,6 +733,11 @@ FabricHostTests.FootprintHighWaterTests/readingTheProcessFootprintFoldsItIntoThe
 FabricIntegrationTests.ProcessFootprintHighWaterTests/readingTheProcessFootprintFoldsItIntoTheProcessMark | footprint-reading | 89edae0d | replaced-by FabricIntegrationTests.ProcessFootprintHighWaterTests/kernelFiguresAreFoldedIntoTheGivenMark, FabricIntegrationTests.ProcessFootprintReportTests/lifetimeMaximumReportOfAFreedPeak
 FabricIntegrationTests.ProcessFootprintTests/lifetimeMaximumKeepsAPeakThatWasFreedAgain | footprint-reading | 89edae0d | reported-by FabricIntegrationTests.ProcessFootprintReportTests/lifetimeMaximumReportOfAFreedPeak
 FabricPlatformChecks.PlatformChecks/Footprint/skeletonHeadlessRoleKeepsMappedFrameworkDirtyMemoryUnderThreeMegabytes | footprint-reading | 89edae0d | replaced-by FabricPlatformChecks.PlatformChecks/SkeletonFootprintReportTests/headlessSkeletonReportsItsMappedFrameworkMemory
+FabricPlatformChecks.PlatformChecks/AgentAccessBridgeBudget/bridgeStaysSmallFastAndExitsOnStdinEnd | footprint-reading | 027cf7be | pending OWNER-AA-PLATFORM (the owner's opt-in platform run passing its replacements and their mutation proof; written as FabricPlatformChecks.PlatformChecks/AgentAccessBridgeChecks/bridgeRelaysEveryRequestAndExitsOnStdinEnd and FabricPlatformChecks.PlatformChecks/AgentAccessBridgeReportTests/bridgeReportsItsFootprintRoundTripAndExit)
+FabricPlatformChecks.PlatformChecks/AgentAccessBridgeBudget/bridgeExitsWithinAHundredMillisecondsOfASignal | stopwatch-budget | 027cf7be | pending OWNER-AA-PLATFORM (the owner's opt-in platform run passing its replacements and their mutation proof; written as FabricPlatformChecks.PlatformChecks/AgentAccessBridgeChecks/bridgeExitsOnASignal and FabricPlatformChecks.PlatformChecks/AgentAccessBridgeReportTests/bridgeReportsItsExitAfterASignal)
+FabricPlatformChecks.PlatformChecks/AgentAccessBridgeBudget/bridgeExitsWhenItsParentExits | merged | 027cf7be | pending OWNER-AA-PLATFORM (the owner's opt-in platform run passing its replacement and its mutation proof; written as FabricPlatformChecks.PlatformChecks/AgentAccessBridgeChecks/bridgeExitsOnceItsParentHasExited)
+FabricPlatformChecks.PlatformChecks/AgentAccessProbes/idleListenerCostsNothing | footprint-reading | 027cf7be | pending OWNER-AA-PLATFORM (the owner's opt-in platform run passing its replacement and its mutation proof; written as FabricPlatformChecks.PlatformChecks/AgentAccessProbes/idleListenerAddsNoWakeupOrThread)
+FabricToolingTests.CatalogIndexTests/checkedInIndexMatchesTheToolFiles | merged | 786db703 | replaced-by FabricToolingTests.LintGeneratedIndexRuleTests/aFileAddedWithoutRegeneratingIsAFindingOfItsIndex
 FabricSystemTests.ProxyOracleSystemTests/throttledBodyCutByItsClientLogsOnlyTheBytesSent | wall-clock-wait | 59bb31c2 | replaced-by FabricIntegrationTests.FaultProxyFaultTests/throttledBodyArrivesWholeButSlowly
 FabricSystemTests.ProxyOracleSystemTests/keysFirstRewriteMovesTheNamedSectionsToTheFrontOfASyncBody | wall-clock-wait | 59bb31c2 | replaced-by FabricIntegrationTests.FaultProxyFaultTests/keysFirstRewriteMovesTheNamedKeysAheadOfTheOthersInTheirOrder
 FabricToolingTests.RunnerSuiteSelectionTests/targetSuiteLeavesItsWallClockSuitesToBench | reversed-behaviour | a3beb564 | replaced-by FabricToolingTests.RunnerSuiteSelectionTests/targetSuiteRunsTestsNamedForABudgetWithTheOthers
@@ -739,3 +746,10 @@ FabricToolingTests.RunnerSuiteSelectionTests/designSuiteRunsTheDesignTargetAndLe
 FabricToolingTests.RunnerScratchPathTests/benchSuiteRunsTheWallClockSuitesFromATestableReleaseBuild | reversed-behaviour | a3beb564 | replaced-by FabricToolingTests.RunnerScratchPathTests/reportRunsTheReportSuitesFromATestableReleaseBuildThenTheBenchReport
 FabricSystemTests.RigTimeTests/aRequestLeavingThroughAnUntrackedWaitAfterASettleFailsTheRigAtOnce | reversed-behaviour | 9a0714d1 | replaced-by FabricSystemTests.RigTimeTests/aRequestHeldBetweenAMembersCoordinatorAndTheServerFailsTheRigsRest, FabricSystemTests.RigTimeTests/aRequestOnAMembersWireAfterASettleWithNoStimulusFailsTheRigAtOnce
 FabricSystemTests.RigTimeTests/aRequestAfterAServerStimulusIsNoViolation | reversed-behaviour | 9a0714d1 | replaced-by FabricSystemTests.RigTimeTests/aRequestOnAMembersWireAfterAServerStimulusIsNoViolation
+FabricIntegrationTests.HarnessSupportTests/eventuallyFindsReturnsTheValueOnceItAppears | dead-support | 8f046f44 | retired
+FabricIntegrationTests.HarnessSupportTests/eventuallyFailsWithTheNameOfTheConditionOnTimeout | dead-support | 8f046f44 | retired
+FabricIntegrationTests.HarnessSupportTests/withinDeadlineFailsAtTheDeadlineWhileItsBodyIgnoresCancellation | dead-support | 8f046f44 | retired
+FabricIntegrationTests.HarnessSupportTests/withinDeadlineEndsOnCancellationWhileItsBodyIgnoresIt | dead-support | 8f046f44 | retired
+FabricIntegrationTests.HarnessSupportTests/withinDeadlineReturnsTheValueOfABodyThatEnds | dead-support | 8f046f44 | retired
+FabricIntegrationTests.PacedFramesTests/cancelledDriveEndsAtOnce | dead-support | 8f046f44 | retired
+FabricIntegrationTests.PacedFramesTests/driveEndsAtItsDeadline | dead-support | 8f046f44 | retired

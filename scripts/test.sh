@@ -1137,6 +1137,15 @@ SWIFT_FLAGS=("${FABRIC_DEBUG_SWIFT_FLAGS[@]}")
 # Accessibility grant stops the run at once with the owner's one-time step.
 [[ "$SUITE" == platform ]] && driver_start
 
+# Agent access's generated indexes follow their files before anything is built (agent access 5.8, 17.5): the
+# production catalog's from the tool files and the generic tests' from the scenario files, so a tool or scenario file
+# added without regenerating is in the build that tests it; lint L38 compares the checked-in indexes. A repository
+# without a generator (the runner's own throwaway repositories) has nothing to regenerate.
+for generator in generate-catalog-index.sh generate-tool-case-index.sh; do
+    [[ -f "$SCRIPT_DIR/$generator" ]] || continue
+    /bin/bash "$SCRIPT_DIR/$generator" || fail "scripts/$generator failed"
+done
+
 # `report` alone needs only its release build (`run_suite report`), so it skips the debug one.
 if [[ "$SUITE" != report ]]; then
     (cd "$REPO_ROOT" && swift build --build-tests "${SWIFT_FLAGS[@]}") || fail "swift build failed"
