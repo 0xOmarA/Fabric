@@ -20,7 +20,7 @@ internal import os
 /// |---------|--------------|--------|
 /// | New Message, New Group or Room, Browse Public Rooms, Search, Show Details | an account is shown and not locked | the person prompt and `sync.openDM`; the create-room and directory forms; the search pane; the switcher; the inspector shown or hidden |
 /// | Threads, Members, Room Info, Mark as Read, Leave, Jump to First Unread | a room is shown (and, for the three that open the right card, the account is not locked) | the inspector's thread list, member list or room settings; `sync.markRoomRead`; `sync.membership` leave after confirming; the timeline at the first unread event |
-/// | Reply, Reply in Thread, React | the selected timeline row offers it | the composer's reply; a reaction chosen from the quick reactions |
+/// | Reply, Reply in Thread, React | the selected timeline row offers it and the account is not locked (the row is under the locked page, DESIGN.md 3.20.6) | the composer's reply; a reaction chosen from the quick reactions |
 /// | Back, Forward | the history has a room that way | the room shown before or after |
 /// | Previous/Next Room, Previous/Next Unread | the list has such a room that way | that room, focus kept in the list |
 /// | Space 1 to 9 | the rail has that many spaces | the list filtered to the space |
@@ -71,11 +71,11 @@ extension MainWindowController: MenuCommandHandling {
         case .space(let slot):
             (session?.rail.displayed.count ?? 0) >= slot.rawValue
         case .reply:
-            selectedRowOffers(.reply)
+            lockedSlots.state == .active && selectedRowOffers(.reply)
         case .replyInThread:
-            selectedRowOffers(.replyInThread)
+            lockedSlots.state == .active && selectedRowOffers(.replyInThread)
         case .react:
-            selectedRowOffers(.react)
+            lockedSlots.state == .active && selectedRowOffers(.react)
         case .startVoiceCall, .startVideoCall, .shareMyScreen, .showCallWindow:
             canPerformCall(command)
         case .togglePin, .toggleLowPriority, .toggleAlerts:

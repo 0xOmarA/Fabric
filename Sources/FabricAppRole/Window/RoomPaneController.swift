@@ -252,7 +252,14 @@ extension RoomPaneController: TimelineActionHandling {
     /// Copy puts the message's text on the pasteboard and Copy Link the event's matrix.to link; React, Delete and View
     /// Source go to the window, which asks or reads the store first; Load Missing goes back to the timeline, which loads
     /// a gap's history itself.
+    ///
+    /// A row the window does not draw takes no action: under a locked account's page (DESIGN.md 3.20.6) the timeline
+    /// keeps its rows and its selection, and a reply begun or a reaction chosen there would be queued from the locked
+    /// page and sent once the lock lifts.
     package func perform(_ action: TimelineRowAction, on item: TimelineItem, in timeline: TimelineKey) {
+        guard !self.timeline.view.isHiddenOrHasHiddenAncestor else {
+            return
+        }
         switch action {
         case .loadMissing:
             self.timeline.perform(.loadMissing, on: item)

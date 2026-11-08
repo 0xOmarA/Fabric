@@ -45,13 +45,17 @@ package struct InterfaceParts {
     package let systemSettings: any SystemSettingsOpening
     /// The Mac's time zone and its changes, which Settings' own profile keeps a shared `m.tz` current from.
     package let timeZone: SystemTimeZone
+    /// Where the window's VoiceOver notifications and announcements go (ES 1.8.9): the system's accessibility clients in
+    /// production, a recorder in tests, which count what a screen reader would have spoken (DESIGN.md 3.20.7).
+    package let poster: any AccessibilityPosting
 
-    /// Parts from their values.
+    /// Parts from their values; the window posts to the system's accessibility clients unless `poster` says otherwise.
     package init(
         frames: any FrameSourceMaking, presentation: SurfacePresentation, exporter: any LogExporting, chooser: any FileChoosing,
         activator: any ApplicationActivating, recording: any LaunchRecording, time: TimeSource, clock: any InstantClock, locale: Locale,
         webSessions: any WebAuthSessionStarting, prompts: any WindowPrompting, preferences: any WindowPreferences,
-        calls: any CallMediaMaking, systemSettings: any SystemSettingsOpening, timeZone: SystemTimeZone
+        calls: any CallMediaMaking, systemSettings: any SystemSettingsOpening, timeZone: SystemTimeZone,
+        poster: any AccessibilityPosting = SystemAccessibilityPoster()
     ) {
         self.frames = frames
         self.presentation = presentation
@@ -68,6 +72,7 @@ package struct InterfaceParts {
         self.calls = calls
         self.systemSettings = systemSettings
         self.timeZone = timeZone
+        self.poster = poster
     }
 
     /// Whether call windows and ring panels go on screen.

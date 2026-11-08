@@ -186,7 +186,7 @@ package final class MainWindowController: NSWindowController {
         scheduler = FrameScheduler(source: parts.frames.makeSource(for: content))
         let forwarder = attention
         publisher = AttentionPublisher(scheduler: scheduler, clock: parts.clock, sink: forwarder)
-        let poster = SystemAccessibilityPoster()
+        let poster = parts.poster
         let focusCoordinator = focus
         let layout = TimelineTextLayout(
             heights: HeightCache(), prepared: PreparedTextCache(), names: NoMentionNames(),
@@ -311,7 +311,7 @@ package final class MainWindowController: NSWindowController {
     /// The parts every account session of this window uses.
     package func services(drafts: any DraftStoring, selection: SelectionStore, freshness: FreshnessBoard) -> SessionServices {
         SessionServices(
-            scheduler: scheduler, timeline: timeline, pane: pane, focus: focus, poster: SystemAccessibilityPoster(), clock: parts.clock,
+            scheduler: scheduler, timeline: timeline, pane: pane, focus: focus, poster: parts.poster, clock: parts.clock,
             locale: parts.locale, freshness: freshness, warm: WarmTimelines(), drafts: drafts, selection: selection, recording: parts.recording,
             downloadLimit: downloadLimit, presentation: parts.presentation, visited: { [weak self] entry in self?.histories[entry.account, default: NavigationHistory()].visit(entry) },
             inform: { [weak self] message in self?.parts.prompts.inform(message, on: self?.window) })

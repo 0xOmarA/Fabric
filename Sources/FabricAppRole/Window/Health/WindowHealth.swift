@@ -42,11 +42,14 @@ package final class WindowHealth {
     private let tasks = ModelTasks()
     /// The locked state last applied to the shown session, with the reason its views show; none until applied.
     private var locked: LockedViewsState?
+    /// Where the card's and the locked page's announcements go (3.20.7).
+    private let poster: any AccessibilityPosting
 
     /// The window's health over `window`.
     package init(window: MainWindowController) {
         self.window = window
-        card = HealthBannerView(actions: relay, poster: SystemAccessibilityPoster())
+        poster = window.parts.poster
+        card = HealthBannerView(actions: relay, poster: poster)
         footer = HealthLinesView(actions: relay, options: window.shell.options)
         cardController = HealthCardController(host: card)
         footerController = HealthLinesViewController(footer: footer)
@@ -187,10 +190,15 @@ package final class WindowHealth {
 
     /// Shows or takes away the locked views (3.20.6), and the shell's controls the lock disables, from the restriction
     /// board's fact: once for each state of each shown session.
+    ///
+    /// A lock that arrives is announced once, with the page's title (3.20.7): the list and the conversation vanish for a
+    /// VoiceOver user too, and no card speaks, since a locked account shows none. A new reason for the same lock redraws
+    /// the page and says nothing more; a lock that lifts and comes back is a new lock and is announced again.
     private func apply(_ state: LockedViewsState) {
         guard state != locked, let window else {
             return
         }
+        let arriving = if case .some(.locked) = locked { false } else { true }
         locked = state
         switch state {
         case .active:
@@ -206,6 +214,9 @@ package final class WindowHealth {
             window.applyLock(.locked)
             window.closeRightCardForLock()
             window.refreshShell()
+            if arriving {
+                poster.announce(page.headlineLabel.stringValue, from: page)
+            }
         }
     }
 }

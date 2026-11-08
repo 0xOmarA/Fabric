@@ -117,20 +117,97 @@ struct LockedWindowTests {
         }
         _ = try await open.scene.settled(throwing: { try await registry.transition(key, from: row.sequence, to: .softLoggedOut(.serverRequested)) })
         await open.scene.settle { health.selection == .banner(.session(.softLoggedOut)) }
+        let rested = await open.scene.rest()
         let before = window.lockedSlots.state
 
         // Act
         process.restrictions.apply(.restricted(key, .locked, reason: nil))
-        await open.scene.settle { window.lockedSlots.state == .locked }
+        await open.scene.run(until: { window.lockedSlots.state == .locked }, passingAtMost: 0)
         let after = window.lockedSlots.state
         let drawn = Self.drawnUnderTheLock(in: window)
         await open.close()
 
         // Assert
+        #expect(rested == .resting)
         #expect(before == .active)
         #expect(after == .locked)
         #expect(drawn == [])
     }
+
+    /// While the account is locked, the timeline under the locked page takes no row command, though it keeps its rows and
+    /// its selection: Reply, Reply in Thread and React are disabled with a message row selected, and the row's own Reply
+    /// and React (as its menu carries them out) begin no reply, ask for no reaction and give the hidden composer no focus,
+    /// so nothing typed on the locked page is queued to be sent once the lock lifts (DESIGN.md 3.20.6).
+    @Test func lockedWindowTakesNoRowCommands() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1, messages: 2)
+        let window = open.window
+        let process = try #require(open.composition.process)
+        try await open.showRoomWithRows(open.rooms[0])
+        open.selectFirstMessage()
+        let row = window.timeline.table.selectedRow
+        let item = try #require(window.timeline.displayed.indices.contains(row) ? window.timeline.displayed[row] : nil)
+        let timeline = try #require(window.timeline.model?.key)
+        let commands: [MenuCommand] = [.reply, .replyInThread, .react]
+        let enabledBefore = commands.filter(window.canPerform)
+        process.restrictions.apply(.restricted(open.account.key, .locked, reason: nil))
+        await open.scene.settle { window.lockedSlots.state == .locked }
+
+        // Act
+        let selectedUnderTheLock = window.timeline.table.selectedRow
+        let enabledLocked = commands.filter(window.canPerform)
+        window.pane.perform(.reply, on: item, in: timeline)
+        window.pane.perform(.replyInThread, on: item, in: timeline)
+        window.pane.perform(.react, on: item, in: timeline)
+        let reply = window.pane.composer?.replyState
+        let composerFocused = window.window?.firstResponder === window.pane.composer?.textView
+        let reactionPrompts = open.scene.prompts.reactionChoices
+        await open.close()
+
+        // Assert
+        #expect(enabledBefore.contains(.reply) && enabledBefore.contains(.react))
+        #expect(selectedUnderTheLock == row)
+        #expect(enabledLocked == [])
+        #expect(reply == ReplyState.none)
+        #expect(!composerFocused)
+        #expect(reactionPrompts == [])
+    }
+
+    /// A lock is announced to VoiceOver once, with the locked page's title, as the list and the conversation give way to
+    /// the locked views (DESIGN.md 3.20.7): the server's reason arriving for the same lock says nothing more, and a lock
+    /// that lifts and comes back is announced again.
+    @Test func lockIsAnnouncedOnceWithThePageTitle() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1)
+        let window = open.window
+        let process = try #require(open.composition.process)
+        let key = open.account.key
+        let spoken = open.scene.announcements
+        _ = await open.scene.rest()
+        let before = spoken.spoken.count
+
+        // Act
+        process.restrictions.apply(.restricted(key, .locked, reason: nil))
+        await open.scene.settle { window.lockedSlots.state == .locked }
+        let afterLock = Array(spoken.spoken.dropFirst(before))
+        process.restrictions.apply(.restricted(key, .locked, reason: UserText(Self.reason)))
+        await open.scene.settle { (window.lockedSlots.views?.pane as? FullPageStateView)?.sentenceLabels.count == 2 }
+        let afterReason = Array(spoken.spoken.dropFirst(before))
+        process.restrictions.apply(.lifted(key))
+        await open.scene.settle { window.lockedSlots.state == .active }
+        process.restrictions.apply(.restricted(key, .locked, reason: nil))
+        await open.scene.settle { window.lockedSlots.state == .locked }
+        let locks = spoken.spoken.dropFirst(before).filter { $0 == Self.lockedTitle }
+        await open.close()
+
+        // Assert
+        #expect(afterLock == [Self.lockedTitle])
+        #expect(afterReason == [Self.lockedTitle])
+        #expect(locks.count == 2)
+    }
+
+    /// The locked page's title (DESIGN.md 3.20.6).
+    static let lockedTitle = "Your Account Is Locked"
 
     /// The type names of the views under the list pane and the conversation pane that are drawn (neither hidden nor under
     /// a hidden view), the locked stand-ins left out.

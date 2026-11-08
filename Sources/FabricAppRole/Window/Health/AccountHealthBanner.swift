@@ -63,19 +63,12 @@ package final class AccountHealthBanner {
 
     /// The banner of `account` over `inputs`, its identity from the overview `security` gives, its button carried out
     /// by `actions`.
-    ///
-    /// The presentation starts from the lock the composition's restriction board holds for the account, which it reads
-    /// from the registry before the first frame, so a window showing a locked account after a relaunch is locked from
-    /// its first frame ([S20], DESIGN.md 3.3.5) rather than once the session's registry read lands.
     package init(account: AccountKey, inputs: HealthInputs, security: @escaping () -> SecurityModel, actions: any BannerActions) {
         self.account = account
         self.inputs = inputs
         securitySource = security
         self.actions = actions
         model = HealthBannerModel(time: inputs.time)
-        if case .restricted(.locked, _) = inputs.restrictions.report(of: account) {
-            presentation = .restricted(.locked)
-        }
     }
 
     /// Starts following the account's facts.
@@ -208,12 +201,19 @@ package final class AccountHealthBanner {
         refresh()
     }
 
+    /// The session's fact before its first registry read: the lock the composition's restriction board holds for the
+    /// account, which it reads from the registry before the first frame, so a locked account is locked from the first
+    /// frame after a relaunch ([S20], DESIGN.md 3.3.5, 3.20.6), and active otherwise.
+    private var loadingFact: SessionPresentation {
+        if case .restricted(.locked, _) = inputs.restrictions.report(of: account) { .restricted(.locked) } else { .active }
+    }
+
     /// Hands the current facts to the model and tells the session when the selected banner changed.
     private func refresh() {
         let sessionFact: SessionPresentation =
             switch session?.state {
             case .some(.account(let presentation)): presentation
-            case .some(.loading), .none: presentation
+            case .some(.loading), .none: loadingFact
             case .some(.notRegistered), .some(.registryUnreadable): .active
             }
         let identity: OwnIdentityState =
