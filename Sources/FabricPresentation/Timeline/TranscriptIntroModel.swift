@@ -72,13 +72,30 @@ package final class TranscriptIntroModel: Observable {
     private let subscription: ChangeSubscription
     /// The facts shown now.
     private var stored = TranscriptIntroState.unknown
+    /// The read the listener repeats.
+    private let reading: IntroRead
+    /// Whether the listener runs.
+    private var listening = ReadStart.whenAsked
 
-    /// The intro of `room`, its title in `locale`, read through `reader` and woken by `feed`.
-    package init(room: RoomId, locale: Locale, reader: any SnapshotReading, feed: ChangeFeed) {
+    /// The intro of `room`, its title in `locale`, read through `reader` and woken by `feed`, from now or, with `start`
+    /// `.whenAsked`, from the first `start()`.
+    package init(room: RoomId, locale: Locale, reader: any SnapshotReading, feed: ChangeFeed, start: ReadStart = .atOnce) {
         tasks = ModelTasks(census: feed.census)
         subscription = feed.subscribe([.summary])
+        reading = IntroRead(room: room, locale: locale, reader: reader)
+        if start == .atOnce {
+            self.start()
+        }
+    }
+
+    /// Starts reading, once: the timeline asks when its first rows show (ES-B3).
+    package func start() {
+        guard listening == .whenAsked else {
+            return
+        }
+        listening = .atOnce
         let wakeups = subscription.wakeups
-        let reading = IntroRead(room: room, locale: locale, reader: reader)
+        let reading = reading
         tasks.spawn { [weak self] in
             self?.apply(await reading.current())
             for await _ in wakeups {
@@ -103,6 +120,15 @@ package final class TranscriptIntroModel: Observable {
             stored = state
         }
     }
+}
+
+/// When a model beside the timeline's rows starts reading: at once, or when the timeline asks, once its first rows show,
+/// so a cold room's first rows wait for no read but the window's (ES-B3).
+package enum ReadStart: Sendable, Equatable {
+    /// At once.
+    case atOnce
+    /// At the first `start()`.
+    case whenAsked
 }
 
 /// Reads the intro's facts in one snapshot, off the main actor.

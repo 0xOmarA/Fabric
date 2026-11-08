@@ -26,8 +26,8 @@ struct TranscriptRowTests {
         // Arrange
         let rows = TranscriptRuns.placed([try Self.message("$1", from: Self.alice, at: 0), try Self.message("$2", from: Self.alice, at: 30)])
         let context = Self.context()
-        let first = TimelineRowMetrics.height(of: rows[0], textHeight: 18)
-        let continuation = TimelineRowMetrics.height(of: rows[1], textHeight: 18)
+        let first = TimelineRowMetrics.height(of: rows[0], textHeight: 18, textWidth: 600)
+        let continuation = TimelineRowMetrics.height(of: rows[1], textHeight: 18, textWidth: 600)
 
         // Act
         let head = TimelineRowLines.drawing(for: rows[0], width: 900, height: first, context: context, reveal: .resting)

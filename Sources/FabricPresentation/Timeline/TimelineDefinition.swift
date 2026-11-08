@@ -73,9 +73,14 @@ nonisolated package struct TimelineDefinition: LiveQueryDefinition {
             case .nothingShown: .inserting(count: items.count)
             case .shown(let shown): ListDiffer.diff(from: shown.items, to: items)
             }
+        let ownLabel: SenderLabel =
+            switch page.ownName {
+            case .named(let name): .named(name)
+            case .notNamed: .userId(account)
+            }
         return TimelineOutput(
             items: items, diff: diff, liveEdge: page.liveEdge, older: Self.older(of: page, rows: parameters.rows),
-            cursors: page.rows.map(\.cursor), focused: page.focused)
+            cursors: page.rows.map(\.cursor), focused: page.focused, own: OwnSender(user: account, label: ownLabel))
     }
 
     /// What lies before the window's first row.
@@ -167,6 +172,8 @@ nonisolated package struct TimelineOutput: Sendable {
     /// The placed event a window around an event centres: the anchor's event, or the original when the anchor is an
     /// edit (DC 7.5); `nil` for other anchors and for an event the store has not placed.
     package let focused: EventId?
+    /// The account as its echoes name it: its user and its label in the room now.
+    package var own: OwnSender? = nil
 }
 
 /// What lies before a window's first row.

@@ -1041,6 +1041,18 @@
 /* Failure line under a message Fabric held back before sending it (DESIGN 3.12). */
 "timelineNotSent" = "Not sent";
 
+/* Failure line under a message the trust policy held back because one person's identity changed (DESIGN 3.12.2). */
+/* @args person:user */
+"timelineNotSentNewDeviceOne" = "Not sent · %1$@ has a new device";
+
+/* Failure line under a message the trust policy held back because two people's identities changed (DESIGN 3.12.2). */
+/* @args first:user, second:user */
+"timelineNotSentNewDeviceTwo" = "Not sent · %1$@ and %2$@ have new devices";
+
+/* Failure line under a message the trust policy held back because three or more people's identities changed (DESIGN 3.12.2). */
+/* @args count:int */
+"timelineNotSentNewDeviceMany" = "Not sent · %1$d people have new devices";
+
 /* Failure line under a message or file larger than the server accepts (DESIGN 3.12). */
 "timelineNotSentTooLarge" = "Not sent · Too large";
 
@@ -1058,6 +1070,9 @@
 
 /* Status line under the account's newest message while Fabric prepares the conversation's encryption (DESIGN 3.12). */
 "timelineWaitingKeys" = "Waiting for encryption keys";
+
+/* Status line under the account's newest message while the account is suspended; it sends by itself when the suspension lifts (DESIGN 3.12.2). */
+"timelineWaitingSuspended" = "Waiting · Account suspended";
 
 /* Status line under the account's newest message while the keychain can't be written (DESIGN 3.12). */
 "timelineWaitingKeychain" = "Waiting for the keychain";

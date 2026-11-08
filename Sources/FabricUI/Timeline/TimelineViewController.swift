@@ -42,6 +42,9 @@ package final class TimelineViewController: NSViewController, FrameClient {
     let newMessagesPill = NewMessagesCapsule(count: 1)
     /// How many messages arrived below while the list was away from the live end.
     var unseenBelow = 0
+    /// Whether the rows shown reach the live end, so rows appended after them are messages that arrived, not a page of
+    /// history loaded forward.
+    var shownReachLiveEnd = false
     /// The tasks the controller owns: layout and preparation jobs, media states, counted in the environment's census (the
     /// window's, over the process's activity), so on a manual clock a layout job a frame started keeps the clock's rest
     /// waiting until it handed its rows back, whichever task built the window.
@@ -165,6 +168,8 @@ package final class TimelineViewController: NSViewController, FrameClient {
             focus = .none
             olderAsked = .never
             newerAsked = .never
+            shownReachLiveEnd = false
+            hideJumpPill()
             table.reloadData()
         }
         requestFrame()
@@ -211,11 +216,11 @@ package final class TimelineViewController: NSViewController, FrameClient {
         guard let model else {
             return
         }
-        let target = observedRows(of: model)
+        let (target, today) = observedRows(of: model)
         let context = TimelineRowContext(
             backward: model.backward, gaps: gapRequests, freshness: model.freshness, names: environment.textLayout.mentionNames,
             locale: environment.locale, capabilities: model.capabilities.current, room: .read(model.roomCapabilities.current),
-            thread: model.key.thread, today: environment.today.today(), readers: model.readers.summary,
+            thread: model.key.thread, today: today, readers: model.readers.summary,
             intro: Self.intro(model.intro?.state ?? .unknown, among: target))
         guard let width = layoutWidth else {
             return
@@ -244,8 +249,9 @@ package final class TimelineViewController: NSViewController, FrameClient {
         environment.scheduler.requestFrame(for: self)
     }
 
-    /// The model's rows, read under observation so the next change asks for a frame.
-    private func observedRows(of model: TimelineModel) -> [TimelineItem] {
+    /// The model's rows and the current day, read under observation so the next change of either (an observable day
+    /// reader moves at midnight) asks for a frame.
+    private func observedRows(of model: TimelineModel) -> ([TimelineItem], TranscriptToday) {
         withObservationTracking {
             _ = model.backward
             _ = model.freshness
@@ -253,7 +259,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
             _ = model.roomCapabilities.current
             _ = model.readers.summary
             _ = model.intro?.state
-            return model.rows
+            return (model.rows, environment.today.today())
         } onChange: { [weak self] in
             MainActor.assumeIsolated {
                 self?.requestFrame()
@@ -313,7 +319,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
     /// The height of `item`'s row at `width`.
     func height(of item: TimelineItem, width: LayoutWidth, key: TimelineKey) -> CGFloat {
         let text = environment.textLayout.textHeight(of: item, in: key, width: width) ?? 0
-        return TimelineRowMetrics.height(of: item, textHeight: text)
+        return TimelineRowMetrics.height(of: item, textHeight: text, textWidth: CGFloat(width.points))
     }
 
     /// The configuration of the row at `index`.

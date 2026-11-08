@@ -101,6 +101,7 @@ nonisolated struct LiveUploadCounts: Sendable, Hashable {
 nonisolated extension OutgoingEchoItem {
     /// The same echo uploading with `figure`: what its row shows while the board counts its files' bytes.
     func showing(_ figure: UploadBytes) -> OutgoingEchoItem {
-        OutgoingEchoItem(transaction: transaction, kind: kind, body: body, phase: .uploading(done: figure.done, total: figure.total), queue: queue)
+        OutgoingEchoItem(
+            transaction: transaction, kind: kind, body: body, phase: .uploading(done: figure.done, total: figure.total), queue: queue, stamp: stamp, heldBy: heldBy)
     }
 }

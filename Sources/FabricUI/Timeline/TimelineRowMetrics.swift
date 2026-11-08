@@ -46,8 +46,10 @@ nonisolated package enum TimelineRowMetrics {
     package static let mediaAbove: CGFloat = 4
     /// Space above the reactions line.
     package static let reactionsAbove: CGFloat = 6
-    /// The reactions line: one row of 24 pt pills.
+    /// One line of 24 pt reaction pills.
     package static let reactionsHeight: CGFloat = 24
+    /// Between two lines of reaction pills.
+    package static let reactionLineGap: CGFloat = 4
     /// Space above the replies bar.
     package static let threadAbove: CGFloat = 4
     /// The replies bar.
@@ -125,17 +127,23 @@ nonisolated package enum TimelineRowMetrics {
         }
     }
 
-    /// The height of `item`'s row whose text, if it carries any, is `textHeight` tall.
-    package static func height(of item: TimelineItem, textHeight: Double) -> CGFloat {
+    /// The height of reaction pills on `lines` lines.
+    package static func reactionsHeight(lines: Int) -> CGFloat {
+        lines > 0 ? CGFloat(lines) * reactionsHeight + CGFloat(lines - 1) * reactionLineGap : 0
+    }
+
+    /// The height of `item`'s row whose text, if it carries any, is `textHeight` tall in a text column of `textWidth`
+    /// (the reaction pills wrap at it).
+    package static func height(of item: TimelineItem, textHeight: Double, textWidth: CGFloat) -> CGFloat {
         switch kind(of: item) {
         case .message, .echo:
-            return eventHeight(of: item, body: CGFloat(textHeight))
+            return eventHeight(of: item, body: CGFloat(textHeight), textWidth: textWidth)
         case .notice:
-            return eventHeight(of: item, body: noticeHeight)
+            return eventHeight(of: item, body: noticeHeight, textWidth: textWidth)
         case .media(let box):
-            return eventHeight(of: item, body: fileNameLine(of: item) + mediaAbove + fitted(box).height)
+            return eventHeight(of: item, body: fileNameLine(of: item) + mediaAbove + fitted(box).height, textWidth: textWidth)
         case .file:
-            return eventHeight(of: item, body: mediaAbove + fileCardHeight)
+            return eventHeight(of: item, body: mediaAbove + fileCardHeight, textWidth: textWidth)
         case .compact: return compactHeight
         case .intro: return introHeight
         case .gap: return gapHeight
@@ -146,8 +154,8 @@ nonisolated package enum TimelineRowMetrics {
 
     /// The height of a message row whose body is `body` tall: the top of its content, the body, the blocks under it
     /// and the bottom space; a run's first row is at least as tall as its avatar.
-    private static func eventHeight(of item: TimelineItem, body: CGFloat) -> CGFloat {
-        let blocks = blocksHeight(of: item)
+    private static func eventHeight(of item: TimelineItem, body: CGFloat, textWidth: CGFloat) -> CGFloat {
+        let blocks = blocksHeight(of: item, textWidth: textWidth)
         let height = contentTop(of: item) + body + blocks + runBottom
         switch item.placement.run {
         case .first: return max(height, runTop + avatarSide + runBottom)
@@ -161,18 +169,19 @@ nonisolated package enum TimelineRowMetrics {
         guard case .outgoing(let echo) = item.content else {
             return false
         }
-        return SendingState(echo.phase).isFailure
+        return SendingState(echo).isFailure
     }
 
-    /// The height of the blocks under a message's body: the replies bar, the reactions and the reserved status line.
-    package static func blocksHeight(of item: TimelineItem) -> CGFloat {
+    /// The height of the blocks under a message's body in a text column of `textWidth`: the replies bar, the reactions
+    /// on as many lines as they wrap to, and the reserved status line.
+    package static func blocksHeight(of item: TimelineItem, textWidth: CGFloat) -> CGFloat {
         let header = TimelineRowHeader.header(of: item.content)
         var height: CGFloat = 0
         if case .root? = header?.thread {
             height += threadAbove + threadHeight
         }
         if let header, !header.reactions.isEmpty {
-            height += reactionsAbove + reactionsHeight
+            height += reactionsAbove + reactionsHeight(lines: TimelineRowLines.reactionPills(header.reactions, textWidth: textWidth).lines)
         }
         if item.placement.statusLine == .reserved || failed(item) {
             height += statusAbove + statusHeight

@@ -213,19 +213,10 @@ package final class MessageTextView: NSView, NSServicesMenuRequestor {
         for rect in decoration.rects {
             switch decoration.kind {
             case .codeBlock:
-                let path = NSBezierPath(roundedRect: rect.cgRect, xRadius: 6, yRadius: 6)
-                path.fill()
-                FabricColor.color(.codeBlockEdge).setStroke()
-                let edge = NSBezierPath(roundedRect: rect.cgRect.insetBy(dx: 0.5, dy: 0.5), xRadius: 5.5, yRadius: 5.5)
-                edge.lineWidth = 1
-                edge.stroke()
-            case .inlineCode:
-                NSBezierPath(roundedRect: rect.cgRect, xRadius: 3, yRadius: 3).fill()
-                FabricColor.color(.inlineCodeEdge).setStroke()
-                let edge = NSBezierPath(roundedRect: rect.cgRect.insetBy(dx: 0.5, dy: 0.5), xRadius: 2.5, yRadius: 2.5)
-                edge.lineWidth = 1
-                edge.stroke()
-            case .pill, .highlight, .spoiler, .inlineImage:
+                // Fill only: the block's rectangle starts at its first glyph (the text layout gives code no inset), so
+                // an edge stroked on it would cut the glyphs at the leading side.
+                NSBezierPath(roundedRect: rect.cgRect, xRadius: 6, yRadius: 6).fill()
+            case .pill, .inlineCode, .highlight, .spoiler, .inlineImage:
                 NSBezierPath(roundedRect: rect.cgRect, xRadius: 3, yRadius: 3).fill()
             case .quoteBar:
                 NSBezierPath(roundedRect: rect.cgRect, xRadius: rect.cgRect.width / 2, yRadius: rect.cgRect.width / 2).fill()

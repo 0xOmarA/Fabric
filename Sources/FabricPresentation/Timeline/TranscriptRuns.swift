@@ -26,8 +26,8 @@ nonisolated package enum StatusLineSlot: Sendable, Hashable {
     case reserved
 }
 
-/// The account's user and label as its newest placed event in the window names them, which an echo row starting a
-/// run shows in its name row and avatar.
+/// The account's user and its label in the room, which an echo row starting a run shows in its name row and avatar, so
+/// the row keeps its name and colour when the placed event replaces it.
 nonisolated package struct OwnSender: Sendable, Hashable {
     /// The account's user ID.
     package let user: UserId
@@ -39,6 +39,16 @@ nonisolated package struct OwnSender: Sendable, Hashable {
         self.user = user
         self.label = label
     }
+}
+
+/// Whether a list's newest own message reserves the status line [C48]: only a window that reaches the live end holds
+/// the account's newest own message, so a window of older history (a permalink, a search hit, Jump to Date) reserves
+/// none, and no row of it moves its slot or shows "Delivered" for a message others have read since.
+nonisolated package enum StatusLinePlacement: Sendable, Hashable {
+    /// The newest own message in the list reserves the line.
+    case newestOwn
+    /// No row reserves it.
+    case none
 }
 
 /// What a row's place among its neighbours decides: its run position, the status line slot and, for an echo, the
@@ -63,17 +73,21 @@ nonisolated package struct RowPlacement: Sendable, Hashable {
 /// Groups a list of rows into runs (DESIGN C40): consecutive messages from one sender (by user ID), each sent less than
 /// `interval` after the previous one, with nothing between them. Day dividers, the New line, system rows, gaps and every
 /// other non-message row break a run; so do a rich reply and a message whose authenticity draws a shield (3.8.1), which
-/// always start one. The newest own message reserves the status line [C48].
+/// always start one. An echo runs by the instant the timeline first showed it, which stands in for its
+/// `origin_server_ts`, so it groups as its placed event will. In a list that reaches the live end, the newest own
+/// message reserves the status line [C48].
 ///
 /// ```swift
 /// let rows = TranscriptRuns.placed(model.rows)
 /// rows[3].placement.run      // .continuation when row 2 is the same sender's message 40 s earlier
 /// ```
 nonisolated package enum TranscriptRuns {
-    /// `rows` with each row's placement set.
-    package static func placed(_ rows: [TimelineItem], interval: Duration = TranscriptRules.runInterval) -> [TimelineItem] {
-        let own = ownSender(in: rows)
-        let newestOwn = rows.lastIndex(where: isOwnMessage)
+    /// `rows` with each row's placement set; echoes name `own`, or the account as its newest event in `rows` names it.
+    package static func placed(
+        _ rows: [TimelineItem], own: OwnSender? = nil, statusLine: StatusLinePlacement = .newestOwn, interval: Duration = TranscriptRules.runInterval
+    ) -> [TimelineItem] {
+        let own = own ?? ownSender(in: rows)
+        let newestOwn = statusLine == .newestOwn ? rows.lastIndex(where: isOwnMessage) : nil
         var previous: RunMember?
         var result = rows
         for index in result.indices {
@@ -99,7 +113,8 @@ nonisolated package enum TranscriptRuns {
         RunMember(item).map { $0.sender == .own } ?? false
     }
 
-    /// The account's user and label from its newest placed event in `rows`.
+    /// The account's user and label from its newest placed event in `rows`, for a list read without the window's own
+    /// label.
     private static func ownSender(in rows: [TimelineItem]) -> OwnSender? {
         for item in rows.reversed() {
             if let header = TimelineBuilder.header(of: item.content), header.authorship == .own {
@@ -122,7 +137,7 @@ nonisolated private struct RunMember {
 
     /// Who sent it.
     let sender: Sender
-    /// `origin_server_ts`, or nil for an echo, which follows the account's previous message.
+    /// `origin_server_ts`; for an echo the instant the timeline first showed it, nil when unknown.
     let timestamp: ServerInstant?
     /// Whether it starts a run whatever precedes it.
     let startsRun: Bool
@@ -130,9 +145,9 @@ nonisolated private struct RunMember {
     /// The run member of `item`, or nil when the row is not a message and so breaks any run.
     init?(_ item: TimelineItem) {
         switch item.content {
-        case .outgoing:
+        case .outgoing(let echo):
             sender = .own
-            timestamp = nil
+            timestamp = echo.stamp?.instant
             startsRun = false
         case .message, .media, .location, .poll, .awaitingDecryption, .undecryptable, .unsupported:
             guard let header = TimelineBuilder.header(of: item.content) else {
@@ -146,13 +161,11 @@ nonisolated private struct RunMember {
         }
     }
 
-    /// Whether this member continues a run whose previous member is `previous`.
+    /// Whether this member continues a run whose previous member is `previous`: same sender, less than `interval` later.
+    /// A member whose time is unknown starts a run, since nothing shows it belongs to the one above.
     func continues(_ previous: RunMember, interval: Duration) -> Bool {
-        guard !startsRun, sender == previous.sender else {
+        guard !startsRun, sender == previous.sender, let timestamp, let earlier = previous.timestamp else {
             return false
-        }
-        guard let timestamp, let earlier = previous.timestamp else {
-            return true
         }
         let apart = timestamp.milliseconds - earlier.milliseconds
         let limit = interval.components.seconds * 1_000

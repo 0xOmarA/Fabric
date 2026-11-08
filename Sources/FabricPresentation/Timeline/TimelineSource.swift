@@ -24,6 +24,8 @@ nonisolated package struct TimelinePage: Sendable {
     /// The event a window around an event centres, when it is placed: the anchor's event, or the original when the
     /// anchor is an edit (DC 7.5); `nil` for every other anchor.
     package let focused: EventId?
+    /// The account's own name in the room, read with the rows, which its echoes' name rows show (DESIGN C40).
+    package var ownName: MemberNameLookup = .notNamed
 }
 
 /// One row of a page.
@@ -255,7 +257,7 @@ nonisolated struct TimelineSnapshot {
             }
         return TimelinePage(
             rows: rows, liveEdge: liveEdge, readPosition: readPosition, room: parameters.room, serverNotices: try ServerNoticeRoom.of(roomNid, in: snapshot),
-            focused: focused)
+            focused: focused, ownName: try names.name(of: account, in: parameters.room, snapshot: snapshot))
     }
 
     /// A thread page: the newest rows of the thread's order.
@@ -286,7 +288,9 @@ nonisolated struct TimelineSnapshot {
             case .interned(let roomNid): try ServerNoticeRoom.of(roomNid, in: snapshot)
             case .notInterned: .untagged
             }
-        return TimelinePage(rows: rows, liveEdge: .notAtLiveEnd, readPosition: .none, room: parameters.room, serverNotices: serverNotices, focused: nil)
+        return TimelinePage(
+            rows: rows, liveEdge: .notAtLiveEnd, readPosition: .none, room: parameters.room, serverNotices: serverNotices, focused: nil,
+            ownName: try names.name(of: account, in: parameters.room, snapshot: snapshot))
     }
 
     /// `content` with the pending redaction of its event, when `redactions` holds one.

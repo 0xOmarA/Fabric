@@ -31,14 +31,33 @@ package final class ReadersSummaryModel: Observable {
     private var storedApplications: UInt64 = 0
     /// Tests waiting for a number of applications.
     private var waiters: [ReadersWaiter] = []
+    /// The read the listener repeats.
+    private let reading: ReadersRead
+    /// Whether the listener runs.
+    private var listening = ReadStart.whenAsked
 
     /// The readers of the newest own message of `room`'s `thread` for `account`, read through `readers` and woken by
-    /// `feed`.
-    package init(room: RoomId, thread: ThreadSelection, account: UserId, readers: any SnapshotReading, feed: ChangeFeed) {
+    /// `feed`, from now or, with `start` `.whenAsked`, from the first `start()`.
+    package init(
+        room: RoomId, thread: ThreadSelection, account: UserId, readers: any SnapshotReading, feed: ChangeFeed, start: ReadStart = .atOnce
+    ) {
         tasks = ModelTasks(census: feed.census)
         subscription = feed.subscribe([.othersReceipts, .timeline, .membership, .summary])
+        reading = ReadersRead(room: room, thread: thread, account: account, readers: readers)
+        if start == .atOnce {
+            self.start()
+        }
+    }
+
+    /// Starts reading, once: the timeline asks when its first rows show, so a cold room's first rows wait for no read
+    /// but the window's (ES-B3).
+    package func start() {
+        guard listening == .whenAsked else {
+            return
+        }
+        listening = .atOnce
         let wakeups = subscription.wakeups
-        let reading = ReadersRead(room: room, thread: thread, account: account, readers: readers)
+        let reading = reading
         tasks.spawn { [weak self] in
             self?.apply(await reading.current())
             for await _ in wakeups {

@@ -104,6 +104,27 @@ nonisolated package struct OutgoingEchoItem: Sendable, Equatable {
     package let phase: OutgoingPhase
     /// Where its queue stands.
     package let queue: OutgoingQueueState
+    /// When the timeline first showed it, which runs it with the rows above (DESIGN C40) and gives its name row a time;
+    /// nil until the model stamps it.
+    package var stamp: EchoStamp? = nil
+    /// While the trust policy blocks it, the names of the people whose changed identity holds it back, which its failure
+    /// line names (DESIGN 3.12.2); empty otherwise, or while they are not known.
+    package var heldBy: [UserText] = []
+}
+
+/// When a timeline first showed an echo: the instant, which stands in for its `origin_server_ts` until the server places
+/// it, and that instant as the name row shows it.
+nonisolated package struct EchoStamp: Sendable, Hashable {
+    /// The instant.
+    package let instant: ServerInstant
+    /// The time as shown.
+    package let time: String
+
+    /// A stamp from its parts.
+    package init(instant: ServerInstant, time: String) {
+        self.instant = instant
+        self.time = time
+    }
 }
 
 /// What every event row shows besides its content.

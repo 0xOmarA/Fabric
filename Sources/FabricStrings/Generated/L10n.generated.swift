@@ -9,7 +9,7 @@ package import FabricCore
 /// `baseDigest`, so a change to the strings without running `scripts/gen-strings.rb` fails.
 package enum L10nStamp {
     /// The lower-case hexadecimal SHA-256 of `Localization/en.strings`.
-    package static let baseDigest = "61ce5021fa3ec807ed2cc67416a7e320eb1d8c318effce4902afa3efae6b7dc9"
+    package static let baseDigest = "f5cbda04f81bcb9aee65a06cb0fd970446bd99b970ecf29f1c505ef91ece7764"
 }
 
 /// Every localisable string, one case per key of `Localization/en.strings`.
@@ -989,6 +989,15 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Failure line under a message Fabric held back before sending it (DESIGN 3.12).
     case timelineNotSent
 
+    /// Failure line under a message the trust policy held back because one person's identity changed (DESIGN 3.12.2).
+    case timelineNotSentNewDeviceOne
+
+    /// Failure line under a message the trust policy held back because two people's identities changed (DESIGN 3.12.2).
+    case timelineNotSentNewDeviceTwo
+
+    /// Failure line under a message the trust policy held back because three or more people's identities changed (DESIGN 3.12.2).
+    case timelineNotSentNewDeviceMany
+
     /// Failure line under a message or file larger than the server accepts (DESIGN 3.12).
     case timelineNotSentTooLarge
 
@@ -1006,6 +1015,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// Status line under the account's newest message while Fabric prepares the conversation's encryption (DESIGN 3.12).
     case timelineWaitingKeys
+
+    /// Status line under the account's newest message while the account is suspended; it sends by itself when the suspension lifts (DESIGN 3.12.2).
+    case timelineWaitingSuspended
 
     /// Status line under the account's newest message while the keychain can't be written (DESIGN 3.12).
     case timelineWaitingKeychain
@@ -2773,6 +2785,26 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("Not sent"),
             ])
+        case .timelineNotSentNewDeviceOne:
+            L10nTemplate(segments: [
+                .literal("Not sent · "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" has a new device"),
+            ])
+        case .timelineNotSentNewDeviceTwo:
+            L10nTemplate(segments: [
+                .literal("Not sent · "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" and "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+                .literal(" have new devices"),
+            ])
+        case .timelineNotSentNewDeviceMany:
+            L10nTemplate(segments: [
+                .literal("Not sent · "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                .literal(" people have new devices"),
+            ])
         case .timelineNotSentTooLarge:
             L10nTemplate(segments: [
                 .literal("Not sent · Too large"),
@@ -2796,6 +2828,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .timelineWaitingKeys:
             L10nTemplate(segments: [
                 .literal("Waiting for encryption keys"),
+            ])
+        case .timelineWaitingSuspended:
+            L10nTemplate(segments: [
+                .literal("Waiting · Account suspended"),
             ])
         case .timelineWaitingKeychain:
             L10nTemplate(segments: [
@@ -6073,6 +6109,34 @@ package enum L10n {
         resolver.render(.timelineNotSent, arguments: [])
     }
 
+    /// Failure line under a message the trust policy held back because one person's identity changed (DESIGN 3.12.2).
+    ///
+    /// - Parameters:
+    ///   - person: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineNotSentNewDeviceOne(person: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineNotSentNewDeviceOne, arguments: [.user(person)])
+    }
+
+    /// Failure line under a message the trust policy held back because two people's identities changed (DESIGN 3.12.2).
+    ///
+    /// - Parameters:
+    ///   - first: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - second: User text for `%2$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineNotSentNewDeviceTwo(first: UserText, second: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineNotSentNewDeviceTwo, arguments: [.user(first), .user(second)])
+    }
+
+    /// Failure line under a message the trust policy held back because three or more people's identities changed (DESIGN 3.12.2).
+    ///
+    /// - Parameters:
+    ///   - count: The integer for `%1$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineNotSentNewDeviceMany(count: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineNotSentNewDeviceMany, arguments: [.integer(count)])
+    }
+
     /// Failure line under a message or file larger than the server accepts (DESIGN 3.12).
     ///
     /// - Parameters:
@@ -6119,6 +6183,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func timelineWaitingKeys(resolver: L10nResolver = .main) -> String {
         resolver.render(.timelineWaitingKeys, arguments: [])
+    }
+
+    /// Status line under the account's newest message while the account is suspended; it sends by itself when the suspension lifts (DESIGN 3.12.2).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineWaitingSuspended(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineWaitingSuspended, arguments: [])
     }
 
     /// Status line under the account's newest message while the keychain can't be written (DESIGN 3.12).

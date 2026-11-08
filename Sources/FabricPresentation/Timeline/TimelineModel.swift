@@ -110,6 +110,17 @@ package final class TimelineModel: Observable {
     private var threadStart = ThreadStartRequest.notAsked
     /// The formatter, whose calendar turns a day into the instant a jump to date asks for.
     private let formatter: TimeFormatter
+    /// The clock a new echo is stamped with.
+    private let echoClock: any EchoClock
+    /// Each echo's stamp, from the read that first found it, so it keeps its place and time until the placed event
+    /// replaces it.
+    private var echoStamps: [TransactionId: EchoStamp] = [:]
+    /// Who the trust policy holds this room's sends back for, read while an echo is blocked by it.
+    private var heldBy: [UserText] = []
+    /// The account's user, which a trust-policy read leaves out.
+    private let ownUser: UserId
+    /// The store's readers, for the trust-policy read.
+    private let reader: any SnapshotReading
 
     /// The timeline of `room` in `context`'s account, starting at `anchor`.
     package init(context: TimelineContext, room: RoomId, thread: ThreadSelection, anchor: TimelineAnchor = .liveEnd) {
@@ -121,8 +132,14 @@ package final class TimelineModel: Observable {
         capabilities = context.capabilities
         roomCapabilities = RoomCapabilitiesModel(
             room: room, own: context.ownUser, reader: context.reader, feed: context.feed, scheduler: context.scheduler)
-        readers = ReadersSummaryModel(room: room, thread: thread, account: context.ownUser, readers: context.reader, feed: context.feed)
-        intro = thread == .main ? TranscriptIntroModel(room: room, locale: context.formatter.locale, reader: context.reader, feed: context.feed) : nil
+        readers = ReadersSummaryModel(
+            room: room, thread: thread, account: context.ownUser, readers: context.reader, feed: context.feed, start: .whenAsked)
+        intro =
+            thread == .main
+            ? TranscriptIntroModel(room: room, locale: context.formatter.locale, reader: context.reader, feed: context.feed, start: .whenAsked) : nil
+        echoClock = context.clock
+        ownUser = context.ownUser
+        reader = context.reader
         pagination = context.pagination
         events = context.events
         echoSource = context.echoes
@@ -175,18 +192,68 @@ package final class TimelineModel: Observable {
     }
 
     /// The rows the table shows: the window, then the echoes when the window ends at the live end, each placed in its
-    /// sender's run (`TranscriptRuns`, DESIGN C40).
+    /// sender's run (`TranscriptRuns`, DESIGN C40). An echo of a day the window does not end on gets that day's divider
+    /// before it, as its placed event will. Only a window that reaches the live end holds the account's newest own
+    /// message, so only there does a row reserve the status line [C48].
     package var rows: [TimelineItem] {
-        guard case .loaded(let loaded) = content else {
+        switch content {
+        case .loaded(let loaded):
+            let output = loaded.output
+            guard Self.reachesLiveEnd(output.liveEdge) else {
+                return TranscriptRuns.placed(output.items, own: output.own, statusLine: .none)
+            }
+            let placed = Set(output.items.map(\.id))
+            let shown = echoes.filter { !Self.isPlaced($0, among: placed) }
+            return TranscriptRuns.placed(output.items + Self.dated(shown, after: output.items, formatter: formatter), own: output.own)
+        case .failedKeeping(let loaded, _):
+            let output = loaded.output
+            return TranscriptRuns.placed(output.items, own: output.own, statusLine: Self.reachesLiveEnd(output.liveEdge) ? .newestOwn : .none)
+        case .loading, .failed:
             return TranscriptRuns.placed(content.items)
         }
-        switch loaded.output.liveEdge {
-        case .continuous, .gapAtEnd, .sealed:
-            let placed = Set(loaded.output.items.map(\.id))
-            return TranscriptRuns.placed(loaded.output.items + echoes.filter { !Self.isPlaced($0, among: placed) })
-        case .notAtLiveEnd:
-            return TranscriptRuns.placed(loaded.output.items)
+    }
+
+    /// Whether the window shown reaches the live end, so rows that appear after its last row arrived (the jump pill
+    /// counts them) rather than came with a page of history loaded forward.
+    package var reachesLiveEnd: Bool {
+        switch content {
+        case .loaded(let loaded), .failedKeeping(let loaded, _): Self.reachesLiveEnd(loaded.output.liveEdge)
+        case .loading, .failed: false
         }
+    }
+
+    /// Whether a window whose live end stands at `edge` ends at the live end.
+    private static func reachesLiveEnd(_ edge: LiveEdgeState) -> Bool {
+        switch edge {
+        case .continuous, .gapAtEnd, .sealed: true
+        case .notAtLiveEnd: false
+        }
+    }
+
+    /// `echoes` after `rows`, each first echo of a day other than the last dated row's preceded by that day's divider
+    /// (DESIGN C45: every day has a divider), anchored on the echo.
+    private static func dated(_ echoes: [TimelineItem], after rows: [TimelineItem], formatter: TimeFormatter) -> [TimelineItem] {
+        var lastDay = rows.lazy.reversed().compactMap { TimelineBuilder.header(of: $0.content)?.timestamp }.first.flatMap { try? formatter.dayStamp(of: $0) }
+        var result: [TimelineItem] = []
+        result.reserveCapacity(echoes.count + 1)
+        for echo in echoes {
+            if case .outgoing(let item) = echo.content, let stamp = item.stamp, let day = try? formatter.dayStamp(of: stamp.instant), day != lastDay {
+                lastDay = day
+                result.append(
+                    TimelineItem(
+                        id: .daySeparator(day, before: .outgoing(item.transaction)),
+                        content: .daySeparator(DaySeparatorItem(day: day, text: formatter.day(of: stamp.instant)))))
+            }
+            result.append(echo)
+        }
+        return result
+    }
+
+    /// The timeline's first rows are on screen: the status line's readers and the intro start reading now, so a cold
+    /// room's first rows wait for no read but the window's (ES-B3). Later calls do nothing.
+    package func rowsShown() {
+        readers.start()
+        intro?.start()
     }
 
     /// Whether an echo's event is already a row of the window (sent and placed, its row not yet reconciled).
@@ -640,7 +707,8 @@ package final class TimelineModel: Observable {
         }
     }
 
-    /// Reads the echoes and shows them unless a later read was shown first.
+    /// Reads the echoes and shows them unless a later read was shown first; while one is blocked by the trust policy,
+    /// reads who it waits for too.
     private func refreshEchoes() async {
         lastEchoRead &+= 1
         let number = lastEchoRead
@@ -650,13 +718,27 @@ package final class TimelineModel: Observable {
         } catch {
             return
         }
+        let records = items.filter(isInThisTimeline).compactMap(Self.echo)
+        let held = records.contains { $0.phase == .blocked(.trustPolicy) } ? await HeldSendNames(room: room, account: ownUser, reader: reader).current() : []
         guard number > shownEchoRead else {
             return
         }
         shownEchoRead = number
-        recordedEchoes = items.filter(isInThisTimeline).compactMap(Self.echo)
+        recordedEchoes = records
+        heldBy = held
+        stampEchoes()
         followUploads()
         showEchoes()
+    }
+
+    /// Stamps each echo the read found for the first time with the clock's time, and forgets the stamps of echoes gone.
+    private func stampEchoes() {
+        let now = echoClock.now()
+        var stamps: [TransactionId: EchoStamp] = [:]
+        for echo in recordedEchoes {
+            stamps[echo.transaction] = echoStamps[echo.transaction] ?? EchoStamp(instant: now, time: formatter.time(of: now))
+        }
+        echoStamps = stamps
     }
 
     /// Follows the transfer board for each echo uploading now and lets go of the others (ES 1.3.8, DESIGN 3.12.1): an
@@ -708,7 +790,10 @@ package final class TimelineModel: Observable {
 
     /// Shows the recorded echoes, each uploading one with its live figure, when the rows changed.
     private func showEchoes() {
-        let rows = recordedEchoes.map { echo -> TimelineItem in
+        let rows = recordedEchoes.map { recorded -> TimelineItem in
+            var echo = recorded
+            echo.stamp = echoStamps[echo.transaction]
+            echo.heldBy = echo.phase == .blocked(.trustPolicy) ? heldBy : []
             let shown = uploads[echo.transaction].map { echo.showing($0.counts.shown) } ?? echo
             return TimelineItem(id: .item(.outgoing(echo.transaction)), content: .outgoing(shown))
         }
@@ -902,14 +987,18 @@ package struct TimelineContext {
     package let capabilities: LiveCapabilities
     /// Where the echoes' uploads count their bytes: the process's transfer board in the app's composition.
     package let uploads: any UploadProgressSource
+    /// The clock a new echo is stamped with: the system's wall clock unless a test gives its own.
+    package let clock: any EchoClock
 
     /// A context from its parts; a full account's unless `capabilities` says otherwise, and with no live upload counts
     /// (the echoes show the figures their rows record) unless `uploads` gives the process's board.
     package init(
         account: AccountKey, ownUser: UserId, ownDevice: DeviceId, reader: any SnapshotReading, feed: ChangeFeed, scheduler: any FrameScheduling,
         pagination: any PaginationRequesting, events: any EventFetching, echoes: any EchoSource, freshness: FreshnessBoard, warm: WarmTimelines,
-        formatter: TimeFormatter, capabilities: LiveCapabilities = LiveCapabilities(.member), uploads: any UploadProgressSource = NoUploadProgress()
+        formatter: TimeFormatter, capabilities: LiveCapabilities = LiveCapabilities(.member), uploads: any UploadProgressSource = NoUploadProgress(),
+        clock: any EchoClock = SystemEchoClock()
     ) {
+        self.clock = clock
         self.capabilities = capabilities
         self.uploads = uploads
         self.account = account
@@ -924,6 +1013,24 @@ package struct TimelineContext {
         self.freshness = freshness
         self.warm = warm
         self.formatter = formatter
+    }
+}
+
+/// Where a timeline reads the time it stamps a new echo with (DESIGN C40): the instant stands in for the echo's
+/// `origin_server_ts`, so the echo runs with the rows above it, and gets its day's divider, as its placed event will.
+package protocol EchoClock: Sendable {
+    /// The current time.
+    func now() -> ServerInstant
+}
+
+/// The system's wall clock, the app's echo clock.
+nonisolated package struct SystemEchoClock: EchoClock {
+    /// The clock.
+    package init() {}
+
+    /// The current wall-clock time in milliseconds since the Unix epoch.
+    package func now() -> ServerInstant {
+        ServerInstant(milliseconds: Int64((Date().timeIntervalSince1970 * 1_000).rounded()))
     }
 }
 
