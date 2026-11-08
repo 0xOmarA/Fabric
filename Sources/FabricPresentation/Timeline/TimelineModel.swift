@@ -371,6 +371,29 @@ package final class TimelineModel: Observable {
         }
     }
 
+    /// Whether `loadOlder()` can still bring older rows into the window: while the first read runs, or the window has a
+    /// gap to fill, room to grow, or a main-timeline row to move back from. False once it holds the timeline's first row,
+    /// after a failed read, and for a thread window that already holds as many rows as a window holds (a thread reads its
+    /// newest rows only), so whatever waits for an older row knows it will not come.
+    package var canLoadOlder: Bool {
+        let loaded: LoadedTimeline
+        switch storedContent {
+        case .loading: return true
+        case .failed, .failedKeeping: return false
+        case .loaded(let window): loaded = window
+        }
+        switch loaded.output.older {
+        case .gap:
+            return true
+        case .stored where query.parameters.rows != .maximum && query.parameters.anchor == .liveEnd:
+            return true
+        case .stored:
+            return Self.mainCursor(in: loaded.output.cursors, at: TimelineRows.maximum.value - TimelineRows.page.value) != nil
+        case .boundary, .nothingStored:
+            return false
+        }
+    }
+
     /// The view's bottom came near the window's bottom while the window does not reach the live end: move the window
     /// toward newer rows.
     package func loadNewer() {

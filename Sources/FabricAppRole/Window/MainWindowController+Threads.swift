@@ -1,6 +1,7 @@
 package import AppKit
 package import FabricCore
 package import FabricPresentation
+internal import FabricStore
 internal import FabricSync
 internal import FabricUI
 
@@ -26,6 +27,9 @@ extension MainWindowController {
         }
         threadCard.onMore = { [weak self] anchor in
             self?.showThreadRootMenu(from: anchor)
+        }
+        threadCard.timeline.onOriginalUnreachable = { [weak self] _ in
+            self?.parts.prompts.inform(AppCopy.originalUnreachable, on: self?.window)
         }
     }
 
@@ -54,25 +58,132 @@ extension MainWindowController {
     }
 
     /// Show Original on a reply `item` of `timeline` whose original neither card shows: an original inside a thread
-    /// opens the thread card at it, since the conversation hides thread replies; any other centres the conversation on
-    /// it (DESIGN.md 3.9).
+    /// opens the thread card at it, since the conversation hides thread replies; any other is opened as a link to it
+    /// would be (`showEvent`), which finds a thread the quote did not know of, the original not being stored yet
+    /// (DESIGN.md 3.9).
     private func showOriginal(_ original: EventId, of item: TimelineItem, in timeline: TimelineKey) {
-        guard let session else {
-            return
-        }
         guard case .to(let quote) = item.content.reply, quote.event == original, let root = quote.thread else {
-            session.show(timeline.room, anchor: .around(original), thread: .main)
+            showEvent(original, in: timeline.room, of: timeline.account, thread: .main)
             return
         }
-        openThread(root, in: TimelineKey(account: timeline.account, room: timeline.room, thread: .main))
-        threadCard.timeline.showOriginal(original)
+        openThreadEvent(original, root: root, in: TimelineKey(account: timeline.account, room: timeline.room, thread: .main))
+    }
+
+    /// Opens `event` of `room` of `account`: a notification, a search result, a permalink (DESIGN.md 3.8.6, 3.9). An
+    /// event in a thread shows the conversation around the thread's root with the thread card open at the event, since
+    /// the conversation hides thread replies; any other event centres the conversation on it. A thread `thread` names
+    /// is taken as it is; for `.main` the store says where the event sits, and an event it does not hold yet is looked
+    /// at again once the conversation's focus has placed it.
+    func showEvent(_ event: EventId, in room: RoomId, of account: AccountKey, thread: ThreadSelection) {
+        let record = NavigationRecord.event(account, room, event)
+        if case .thread(let root) = thread {
+            showThreadEvent(event, root: root, in: room, of: account, record: record)
+            return
+        }
+        tasks.spawn { [weak self] in
+            await self?.showStoredEvent(event, in: room, of: account)
+        }
+    }
+
+    /// `showEvent` for an event whose thread the caller does not know: returns once the window shows the event's room.
+    func showStoredEvent(_ event: EventId, in room: RoomId, of account: AccountKey) async {
+        let record = NavigationRecord.event(account, room, event)
+        guard let session = await session(of: account) else {
+            Log.ui.notice("an event's destination named an account whose store cannot be read")
+            return
+        }
+        let readers = session.surface.readers
+        switch await Self.placement(of: event, readers: readers) {
+        case .thread(let root):
+            showThreadEvent(event, root: root, in: room, of: account, record: record)
+        case .main:
+            show(room, of: account, anchor: .around(event), thread: .main, record: record)
+        case .notStored:
+            show(room, of: account, anchor: .around(event), thread: .main, record: record) { [weak self] _ in
+                guard let self, let model = self.timeline.model, model.room == room else {
+                    return
+                }
+                self.openThreadOncePlaced(model: model, readers: readers, account: account)
+            }
+        }
+    }
+
+    /// Shows the conversation of `room` around `root` and opens its thread in the card at `event`.
+    private func showThreadEvent(_ event: EventId, root: EventId, in room: RoomId, of account: AccountKey, record: NavigationRecord) {
+        show(room, of: account, anchor: .around(root), thread: .main, record: record) { [weak self] _ in
+            self?.openThreadEvent(event, root: root, in: TimelineKey(account: account, room: room, thread: .main))
+        }
+    }
+
+    /// Opens the thread of `root` in the card and brings `event` into view there.
+    private func openThreadEvent(_ event: EventId, root: EventId, in conversation: TimelineKey) {
+        openThread(root, in: conversation)
+        guard event != root, case .thread(let room, let shown) = inspector.content, room == conversation.room, shown == root else {
+            return
+        }
+        threadCard.timeline.showOriginal(event)
+    }
+
+    /// Once the conversation's `model` placed the event it is focused on (DC 7.5 fetched it), opens the event's thread
+    /// when it is a thread reply, which the conversation would hide; stops when the focus failed or the window moved on.
+    private func openThreadOncePlaced(model: TimelineModel, readers: ReaderPool, account: AccountKey) {
+        guard timeline.model === model else {
+            return
+        }
+        switch model.focus {
+        case .placing, .waitingForOwner:
+            _ = withObservationTracking {
+                model.focus
+            } onChange: { [weak self] in
+                MainActor.assumeIsolated {
+                    self?.tasks.onNextTurn { [weak self] in
+                        self?.openThreadOncePlaced(model: model, readers: readers, account: account)
+                    }
+                }
+            }
+        case .placed(let event):
+            tasks.spawn { [weak self] in
+                guard case .thread(let root) = await Self.placement(of: event, readers: readers), let self, self.timeline.model === model,
+                    let session = self.session, session.surface.key == account
+                else {
+                    return
+                }
+                session.show(model.room, anchor: .around(root), thread: .main)
+                self.openThreadEvent(event, root: root, in: TimelineKey(account: account, room: model.room, thread: .main))
+            }
+        case .none, .notFound, .forbidden, .unavailable, .storeFailed:
+            return
+        }
+    }
+
+    /// Where the store places `event`: in the main timeline, in a thread, or nowhere yet. An event waiting for what it
+    /// relates to, and a store that cannot be read, count as the main timeline, which the conversation's focus then shows.
+    nonisolated private static func placement(of event: EventId, readers: ReaderPool) async -> EventPlacement {
+        do {
+            return try await readers.read { snapshot throws(StoreFailure) -> EventPlacement in
+                switch try RelationsRead.threadAssignment(of: event, in: snapshot) {
+                case .thread(let root): .thread(root: root)
+                case .main, .unresolved: .main
+                case .notComputed: .notStored
+                }
+            }.value
+        } catch {
+            Log.ui.error("an event's thread could not be read: \(String(describing: error), privacy: .public)")
+            return .main
+        }
     }
 
     /// Opens the thread of `root` in the thread card beside the conversation, replacing the thread shown, with focus in
     /// its composer; below 1100 pt of window width the split collapses the list pane (3.3.3).
+    /// A thread of a room the window does not show (a Threads list left open after choosing another conversation) first
+    /// shows that room, so the card never sits beside another room's conversation.
     package func openThread(_ root: EventId, in timeline: TimelineKey) {
         guard let session, session.surface.key == timeline.account else {
             return
+        }
+        if session.shownRoom != timeline.room {
+            session.show(timeline.room, anchor: .liveEnd, thread: .main)
+            parts.recording.record(.navigated(.room(timeline.account, timeline.room)))
         }
         if case .thread(let room, let shown) = inspector.content, room == timeline.room, shown == root, split.isRightCardShown {
             threadCard.focusComposer()
@@ -87,12 +198,9 @@ extension MainWindowController {
             } else {
                 ""
             }
-        let kind: ThreadRoomKind =
-            switch header.content?.kind {
-            case .publicRoom?: .channel
-            case .privateRoom?, .person?, nil: .privateRoom
-            }
-        let content = ThreadCardContent(room: timeline.room, root: root, roomName: header.content?.name ?? "", kind: kind, repliesWords: replies)
+        let named = shownFacts?.room == timeline.room ? header.content : nil
+        let content = ThreadCardContent(
+            room: timeline.room, root: root, roomName: named?.name ?? "", kind: Self.threadRoomKind(named?.kind), repliesWords: replies)
         threadCard.show(content, root: rootItem, model: thread.model, history: session.surface.pagination, composer: thread.composer)
         inspector.show(.thread(timeline.room, root: root), controller: threadCard)
         sideCard.slots.fill(.header, with: threadCard.headerSlot)
@@ -130,6 +238,23 @@ extension MainWindowController {
         inspector.clear()
     }
 
+    /// Names the open thread's room in the card's header from the conversation header's `content` of `room`, once the
+    /// room's facts are read: a card opened before them (a notification switching rooms) is named then.
+    func retitleThreadCard(from content: ConversationHeaderContent, of room: RoomId) {
+        guard case .thread(let threadRoom, _) = inspector.content, threadRoom == room else {
+            return
+        }
+        threadCard.retitle(roomName: content.name, kind: Self.threadRoomKind(content.kind))
+    }
+
+    /// The glyph of the thread card's header for a conversation header's kind; unknown reads as private.
+    private static func threadRoomKind(_ kind: HeaderKind?) -> ThreadRoomKind {
+        switch kind {
+        case .publicRoom?: .channel
+        case .privateRoom?, .person?, nil: .privateRoom
+        }
+    }
+
     /// Closes the thread card when the conversation shown is not the thread's room any more.
     func closeThreadOutsideShownRoom() {
         guard case .thread(let room, _) = inspector.content, session?.shownRoom != room else {
@@ -154,4 +279,14 @@ extension MainWindowController {
         }
         return threadCard.timeline.messageMenu(of: .item(.event(root)))
     }
+}
+
+/// Where the store places an event (`RelationsRead.threadAssignment`).
+private enum EventPlacement {
+    /// The main timeline.
+    case main
+    /// The thread of this root.
+    case thread(root: EventId)
+    /// The store does not hold the event yet.
+    case notStored
 }

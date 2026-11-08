@@ -231,6 +231,9 @@ final class HoverCellButton: NSButton {
         }
         contentTintColor = FabricColor.color(.glassLabel)
         setAccessibilityLabel(name)
+        /* The cell is the element VoiceOver reads. Over a system symbol it falls back to the symbol's own description,
+           but a custom symbol (Add Reaction's) has none, and the control's label does not reach the cell. */
+        self.cell?.setAccessibilityLabel(name)
     }
 
     /// Views are built in code only.

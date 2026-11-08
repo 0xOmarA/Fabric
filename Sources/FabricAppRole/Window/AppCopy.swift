@@ -88,6 +88,8 @@ nonisolated package enum AppCopy {
     package static let threadRootLoading = "Loading message…"
     /// A thread whose root the server does not have.
     package static let threadRootNotFound = "Message not found"
+    /// Show Original's message is further back in the thread than the thread card reads.
+    package static let originalUnreachable = "Fabric couldn't find this message in the thread."
     /// A thread whose root the server refused to give.
     package static let threadRootForbidden = "You can't see this message"
     /// A thread whose root's fetch keeps failing; it is retried.
