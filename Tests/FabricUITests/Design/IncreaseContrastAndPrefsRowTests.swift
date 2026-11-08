@@ -189,26 +189,24 @@ struct IncreaseContrastAndPrefsRowTests {
         #expect(PrefsSliderRow.letterSizes == [11, 17])
     }
 
-    /// C69's button row: push buttons at the large control size and their natural width, 8 pt apart: the row is as
-    /// wide as its two large buttons alone plus 8, never full width, and as tall as one large button plus the row's
-    /// 10 pt under it.
-    @Test func buttonRowSetsLargeButtonsEightPointsApart() {
+    /// C69's button row: Slack's Preferences buttons (`preferences/045`) at their natural width, 8 pt apart: the row is
+    /// as wide as its two buttons alone plus 8, never full width, and as tall as one 36 pt button plus the row's 10 pt
+    /// under it.
+    @Test func buttonRowSetsSlacksButtonsEightPointsApart() {
         // Arrange
         let titles = ["Export Keys…", "Import Keys…"]
 
         // Act
         let row = Self.host(PrefsButtonRow(titles.map { PrefsButton($0) {} }), in: .light)
-        let alone = titles.map { title in Self.host(Button(title) {}.controlSize(.large).fixedSize(), in: .light) }
-        let regular = Self.host(Button(titles[0]) {}.controlSize(.regular).fixedSize(), in: .light)
+        let alone = titles.map { title in Self.host(Button(title) {}.buttonStyle(PrefsButtonStyle()).fixedSize(), in: .light) }
         let rowSize = row.view.fittingSize
         let sizes = alone.map(\.view.fittingSize)
-        let regularSize = regular.view.fittingSize
-        ([row, regular] + alone).forEach { $0.window.close() }
+        ([row] + alone).forEach { $0.window.close() }
 
         // Assert
         #expect(abs(rowSize.width - (sizes[0].width + sizes[1].width + 8)) < 0.5, "\(rowSize) from \(sizes)")
-        #expect(abs(rowSize.height - (sizes[0].height + 10)) < 0.5, "\(rowSize) from \(sizes)")
-        #expect(sizes[0].height > regularSize.height, "large \(sizes[0].height), regular \(regularSize.height)")
+        #expect(abs(rowSize.height - (PrefsButtonStyle.height + 10)) < 0.5, "\(rowSize) from \(sizes)")
+        #expect(sizes.allSatisfy { abs($0.height - PrefsButtonStyle.height) < 0.5 }, "\(sizes)")
     }
 
     /// C69's banner row: a C37 banner card as wide as the measure and as tall as its words need there, made in the
