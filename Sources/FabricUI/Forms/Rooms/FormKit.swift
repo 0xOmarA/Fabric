@@ -88,6 +88,13 @@ package enum FormKit {
         return button
     }
 
+    /// The window showing `view`, found among the app's windows (a view's own `window` is an unowned reference).
+    package static func window(of view: NSView) -> NSWindow? {
+        NSApp?.windows.first { window in
+            window.contentView.map { view.isDescendant(of: $0) } ?? false
+        }
+    }
+
     /// A vertical stack of `views`, leading-aligned, `spacing` apart.
     package static func column(_ views: [NSView], spacing: CGFloat) -> NSStackView {
         let stack = NSStackView(views: views)
@@ -732,18 +739,15 @@ package class FormSheetController: NSViewController {
         preferredContentSize = sheet.fittingSize
         if let firstResponder, let window = hostWindow {
             window.makeFirstResponder(firstResponder)
+            if let field = firstResponder as? NSTextField, let editor = field.currentEditor() {
+                editor.selectedRange = NSRange(location: (field.stringValue as NSString).length, length: 0)
+            }
         }
     }
 
-    /// The window showing the sheet, found among the app's windows (a view's own `window` is an unowned reference).
+    /// The window showing the sheet.
     package var hostWindow: NSWindow? {
-        guard isViewLoaded else {
-            return nil
-        }
-        let root = view
-        return NSApp?.windows.first { window in
-            window.contentView.map { root.isDescendant(of: $0) } ?? false
-        }
+        isViewLoaded ? FormKit.window(of: view) : nil
     }
 
     /// The close × was pressed.

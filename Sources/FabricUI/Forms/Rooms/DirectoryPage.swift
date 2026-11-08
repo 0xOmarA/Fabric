@@ -239,17 +239,15 @@ package final class DirectoryPageController: NSViewController {
         column.arrangedSubviews.forEach { $0.removeFromSuperview() }
         var views: [NSView] = []
         if state.activity == .searching && state.rooms.isEmpty {
-            views.append(container(rows: (0..<6).map { _ in SkeletonRowView() }))
+            views.append(Self.container(rows: (0..<6).map { _ in SkeletonRowView() }))
         } else if !state.rooms.isEmpty {
             var rows: [NSView] = state.rooms.map { room in
-                let row = DirectoryRowView(room: room, offer: model.offer(for: room), joining: state.activity == .joining(room.id), canView: openPreview != nil)
-                row.target = self
-                return row
+                DirectoryRows.row(room: room, offer: model.offer(for: room), joining: state.activity == .joining(room.id), page: self)
             }
             if state.activity == .loadingMore {
                 rows += (0..<3).map { _ in SkeletonRowView() }
             }
-            let list = container(rows: rows)
+            let list = Self.container(rows: rows)
             list.setAccessibilityLabel(FormsCopy.publicRoomsOn(server))
             views.append(list)
             if state.hasMore && state.activity != .loadingMore {
@@ -281,7 +279,7 @@ package final class DirectoryPageController: NSViewController {
     }
 
     /// One bordered container of `rows`, hairlines between them ([C67] radius 10, `hairline` edge).
-    private func container(rows: [NSView]) -> NSView {
+    package static func container(rows: [NSView]) -> NSView {
         let box = FormSurfaceView(fill: .cardBackground, edge: .hairline, radius: 10)
         box.setAccessibilityElement(true)
         box.setAccessibilityRole(.list)
@@ -390,66 +388,69 @@ fileprivate final class DirectoryRowButton: FormButton {
     var room: PublicRoomSummary?
 }
 
-/// One directory row (3.16.1): a 36 pt rounded-square avatar, the join-rule glyph and the name in 14 pt Bold, a 13 pt
-/// `metaText` line with Joined, the member count and the topic, a 12.5 pt caption line when the outcome has one, and
-/// View and the outcome button at the trailing end; `rowHover` while hovered.
-private final class DirectoryRowView: FormSurfaceView {
-    /// The page the buttons report to.
-    weak var target: DirectoryPageController? {
-        didSet {
-            for button in buttons {
-                button.target = target
-                button.action = #selector(DirectoryPageController.outcomePressed(_:))
-            }
-        }
-    }
-    /// The row's buttons.
-    private var buttons: [DirectoryRowButton] = []
+/// What one room row of the directory or the space browser shows (3.16.1).
+@MainActor
+package struct RoomRowContent {
+    /// The room's ID, which colours its monogram.
+    package let id: String
+    /// The name.
+    package let name: String
+    /// The join-rule glyph.
+    package let glyph: SymbolName
+    /// The joined member count.
+    package let memberCount: Int
+    /// The topic, when it has one.
+    package let topic: String?
+    /// Whether the account has joined it.
+    package let joined: Bool
+    /// The caption of line 3, when the outcome has one.
+    package let caption: String?
+    /// The trailing buttons and indicators, leading to trailing.
+    package let trailing: [NSView]
 
-    /// A row for `room` offering `offer`.
-    init(room: PublicRoomSummary, offer: DirectoryOffer, joining: Bool, canView: Bool) {
+    /// Content of its parts.
+    package init(id: String, name: String, glyph: SymbolName, memberCount: Int, topic: String?, joined: Bool, caption: String?, trailing: [NSView]) {
+        self.id = id
+        self.name = name
+        self.glyph = glyph
+        self.memberCount = memberCount
+        self.topic = topic
+        self.joined = joined
+        self.caption = caption
+        self.trailing = trailing
+    }
+}
+
+/// One room row (3.16.1): a 36 pt rounded-square avatar, the join-rule glyph and the name in 14 pt Bold, a 13 pt
+/// `metaText` line with Joined, the member count and the topic, a 12.5 pt caption line when the outcome has one, and
+/// the buttons at the trailing end; `rowHover` while hovered. 64 pt, 82 pt with a caption.
+package final class RoomRowView: FormSurfaceView {
+    /// A row showing `content`.
+    package init(_ content: RoomRowContent) {
         super.init(fill: nil, edge: nil, radius: 0)
-        let name = room.name?.revealForDisplay() ?? room.alias?.rawValue ?? room.id.rawValue
-        let glyph = FormKit.symbol(JoinRuleGlyph.of(room.joinRule), size: 12.5, weight: .semibold, ink: .metaText)
-        let title = FormKit.label(name, font: FabricFont.font(size: 14, weight: .bold, design: .standard), ink: .bodyText)
+        let glyph = FormKit.symbol(content.glyph, size: 12.5, weight: .semibold, ink: .metaText)
+        let title = FormKit.label(content.name, font: FabricFont.font(size: 14, weight: .bold, design: .standard), ink: .bodyText)
         let line1 = FormKit.row([glyph, title], spacing: 4)
         var parts: [(String, NSFont, ColourRole)] = []
         let meta = FormKit.metaFont
-        if offer == .joined {
+        if content.joined {
             parts.append(("\u{2713} ", meta, .primaryGreen))
             parts.append(("\(FormsCopy.joined) \u{00B7} ", meta, .metaText))
         }
-        parts.append((FormsCopy.members(room.memberCount), meta, .metaText))
-        if let topic = room.topic?.revealForDisplay(), !topic.isEmpty {
+        parts.append((FormsCopy.members(content.memberCount), meta, .metaText))
+        if let topic = content.topic, !topic.isEmpty {
             parts.append((" \u{00B7} \(topic)", meta, .metaText))
         }
         let line2 = FormKit.label(parts: parts)
         var lines: [NSView] = [line1, line2]
-        if let caption = Self.caption(offer) {
+        if let caption = content.caption {
             lines.append(FormKit.label(caption, font: FormKit.helpFont, ink: .metaText))
         }
         let text = FormKit.column(lines, spacing: 3)
         let avatar = AvatarView(side: 36, surface: .card)
-        avatar.show(.roomMonogram(roomID: room.id.rawValue, name: name))
+        avatar.show(.roomMonogram(roomID: content.id, name: content.name))
         avatar.translatesAutoresizingMaskIntoConstraints = false
-        var trailing: [NSView] = []
-        if room.worldReadable, canView {
-            trailing.append(button(FormsCopy.view, kind: .view, room: room))
-        }
-        if joining {
-            let spinner = NSProgressIndicator()
-            spinner.style = .spinning
-            spinner.controlSize = .small
-            spinner.translatesAutoresizingMaskIntoConstraints = false
-            trailing.append(spinner)
-        } else {
-            switch offer {
-            case .join: trailing.append(button(FormsCopy.join, kind: .join, room: room))
-            case .askToJoin: trailing.append(button(FormsCopy.askToJoin, kind: .askToJoin, room: room))
-            case .joined, .requestSent, .needsInvitation, .needsFullAccount: break
-            }
-        }
-        let end = FormKit.row(trailing, spacing: 8)
+        let end = FormKit.row(content.trailing, spacing: 8)
         for view in [avatar, text, end] as [NSView] {
             addSubview(view)
         }
@@ -469,14 +470,58 @@ private final class DirectoryRowView: FormSurfaceView {
         addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeInActiveApp, .inVisibleRect], owner: self))
         setAccessibilityElement(true)
         setAccessibilityRole(.row)
-        setAccessibilityLabel(
-            [name, room.joinRule == nil || room.joinRule == .public ? "public room" : "private room", FormsCopy.members(room.memberCount)]
-                .joined(separator: ", "))
+        let kind = content.glyph == .number ? "public room" : "private room"
+        setAccessibilityLabel(([content.name, kind, FormsCopy.members(content.memberCount)] + [content.topic, content.caption].compactMap { $0 }).joined(separator: ", "))
     }
 
     /// Rows are never decoded from archives.
-    required init?(coder: NSCoder) {
+    package required init?(coder: NSCoder) {
         nil
+    }
+
+    /// Hover fills the row.
+    override package func mouseEntered(with event: NSEvent) {
+        fill = .rowHover
+    }
+
+    /// Hover ends.
+    override package func mouseExited(with event: NSEvent) {
+        fill = nil
+    }
+
+    /// An outlined row button, 28 pt.
+    package static func button(_ title: String, style: ContentButtonStyle = .outlined) -> FormButton {
+        FormKit.button(title, style: style)
+    }
+}
+
+/// Builds the directory's rows.
+@MainActor
+private enum DirectoryRows {
+    /// The row of `room` offering `offer`, its buttons reporting to `page`.
+    static func row(room: PublicRoomSummary, offer: DirectoryOffer, joining: Bool, page: DirectoryPageController) -> RoomRowView {
+        let name = room.name?.revealForDisplay() ?? room.alias?.rawValue ?? room.id.rawValue
+        var trailing: [NSView] = []
+        if room.worldReadable, page.openPreview != nil {
+            trailing.append(button(FormsCopy.view, kind: .view, room: room, page: page))
+        }
+        if joining {
+            let spinner = NSProgressIndicator()
+            spinner.style = .spinning
+            spinner.controlSize = .small
+            spinner.translatesAutoresizingMaskIntoConstraints = false
+            trailing.append(spinner)
+        } else {
+            switch offer {
+            case .join: trailing.append(button(FormsCopy.join, kind: .join, room: room, page: page))
+            case .askToJoin: trailing.append(button(FormsCopy.askToJoin, kind: .askToJoin, room: room, page: page))
+            case .joined, .requestSent, .needsInvitation, .needsFullAccount: break
+            }
+        }
+        return RoomRowView(
+            RoomRowContent(
+                id: room.id.rawValue, name: name, glyph: JoinRuleGlyph.of(room.joinRule), memberCount: room.memberCount,
+                topic: room.topic?.revealForDisplay(), joined: offer == .joined, caption: caption(offer), trailing: trailing))
     }
 
     /// The caption of line 3, nil where the outcome has none.
@@ -489,8 +534,8 @@ private final class DirectoryRowView: FormSurfaceView {
         }
     }
 
-    /// An outlined row button.
-    private func button(_ title: String, kind: DirectoryRowButton.Kind, room: PublicRoomSummary) -> DirectoryRowButton {
+    /// An outlined button of `kind` for `room`.
+    static func button(_ title: String, kind: DirectoryRowButton.Kind, room: PublicRoomSummary, page: DirectoryPageController) -> DirectoryRowButton {
         let button = DirectoryRowButton(title: title, style: .outlined)
         button.translatesAutoresizingMaskIntoConstraints = false
         NSLayoutConstraint.activate([
@@ -499,26 +544,17 @@ private final class DirectoryRowView: FormSurfaceView {
         ])
         button.kind = kind
         button.room = room
-        buttons.append(button)
+        button.target = page
+        button.action = #selector(DirectoryPageController.outcomePressed(_:))
         return button
-    }
-
-    /// Hover fills the row.
-    override func mouseEntered(with event: NSEvent) {
-        fill = .rowHover
-    }
-
-    /// Hover ends.
-    override func mouseExited(with event: NSEvent) {
-        fill = nil
     }
 }
 
 /// A skeleton row of the loading state ([C38]): a 36 pt rounded block and two 8 pt bars at 40 and 70 percent of the
 /// text column, in `skeleton`, never shimmering.
-private final class SkeletonRowView: NSView {
+package final class SkeletonRowView: NSView {
     /// A 64 pt skeleton row.
-    init() {
+    package init() {
         super.init(frame: .zero)
         translatesAutoresizingMaskIntoConstraints = false
         let block = FormSurfaceView(fill: .skeleton, edge: nil, radius: 8)
@@ -550,7 +586,7 @@ private final class SkeletonRowView: NSView {
     }
 
     /// Rows are never decoded from archives.
-    required init?(coder: NSCoder) {
+    package required init?(coder: NSCoder) {
         nil
     }
 }

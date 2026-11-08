@@ -91,7 +91,7 @@ package enum FormHosting {
 
     /// The room settings form.
     package static func roomSettings(_ model: RoomSettingsModel) -> NSViewController {
-        NSHostingController(rootView: RoomSettingsView(model: model))
+        RoomSettingsTabController(model: model)
     }
 
     /// The room directory.
@@ -101,7 +101,7 @@ package enum FormHosting {
 
     /// The space explorer.
     package static func spaceExplorer(_ model: SpaceExplorerModel) -> NSViewController {
-        NSHostingController(rootView: SpaceExplorerView(model: model))
+        SpaceBrowserPageController(model: model, spaceName: "", topic: nil, placement: .window(CGSize(width: 820, height: 640)))
     }
 
     /// The report form.

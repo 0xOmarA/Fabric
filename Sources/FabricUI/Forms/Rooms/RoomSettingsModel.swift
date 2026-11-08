@@ -282,6 +282,11 @@ package final class RoomSettingsModel: StateModel<RoomSettingsState> {
         runner.runningTasks
     }
 
+    /// The settings as last read, which the Settings tab shows and its edits start from.
+    package var settingsShown: RoomSettings {
+        current
+    }
+
     /// The rules the form's picker lists for a room whose rule is `current`: the version's rules that need no list of
     /// rooms, `restricted` and `knock_restricted` with `current`'s rooms when it has some (switching between the two
     /// keeps the list), and `current` itself when the version's list lacks it, so it is shown as it is.

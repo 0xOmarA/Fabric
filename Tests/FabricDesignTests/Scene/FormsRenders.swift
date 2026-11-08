@@ -187,6 +187,107 @@ struct FormsRenders {
             }
         }
     }
+
+    /// The Settings tab (3.18) for an admin of an encrypted knock room and for a member who can change nothing, and the
+    /// stacked Name and Photo, Who Can Join and Who Can Read History sheets, light and dark; each render reads its
+    /// groups, rows and buttons.
+    @Test func roomSettingsTabAndItsSheetsRender() async throws {
+        // Arrange
+        let folder = try DesignRenders.folder(named: "forms")
+        let room = FormsRenderFixtures.room("!design:example.org")
+        let settings = RoomSettings(
+            name: "Design Review", topic: "Weekly critique of the window shell and its cards", joinRule: .knock, history: .shared, encrypted: true, guests: .notAllowed)
+        let plain = RoomSettings(name: "Board", topic: "", joinRule: .invite, history: .joined, encrypted: false, guests: .notAllowed)
+        let guest = LiveCapabilities(AccountCapabilities(access: .guest, versions: .unknown(.notYetLoaded)))
+        let rules: [JoinRuleKind] = [.invite, .knock, .publicRoom]
+        var outputs: [(RenderOutput, [String])] = []
+
+        // Act
+        for appearance in RenderSet.a.appearances {
+            for (state, shown, capabilities) in [("settings-admin", settings, LiveCapabilities(.member)), ("settings-read-only", plain, guest)] {
+                let model = RoomSettingsModel(
+                    room: room, settings: shown, joinRules: rules, editor: FormsRenderFixtures.Editor(), capabilities: capabilities, time: ManualTimeSource().timeSource)
+                let tab = RoomSettingsTabController(model: model)
+                let window = FormsRenderFixtures.sheetWindow(tab)
+                let words =
+                    state == "settings-admin"
+                    ? ["General", "Access", "History", "Encryption", "Advanced", "Edit", "People Who Ask to Join", "Everything", "Internal ID"]
+                    : ["General", "Add a topic", "Only admins can change this.", "Not encrypted", "Since They Joined"]
+                let key = try RenderKey(surface: "s18", state: state, appearance: appearance, size: DesignSize(width: 560, height: 820))
+                outputs.append((try WindowRenderer.render(window, RenderRequest(key: key), into: folder), words))
+            }
+            let model = RoomSettingsModel(
+                room: room, settings: settings, joinRules: rules, editor: FormsRenderFixtures.Editor(), time: ManualTimeSource().timeSource)
+            let sheets: [(String, SettingsEditSheet.Kind, RoomSettings, [String])] = [
+                ("name-and-photo", .name, settings, ["Name and Photo", "Edit", "Save Changes", "Cancel"]),
+                ("who-can-join", .joinRule, settings.with(joinRule: .publicRoom), ["Who Can Join", "Only Invited People", "People Who Ask to Join", "Anyone"]),
+                ("who-can-read-history", .history, settings.with(history: .joined), ["Who Can Read History", "Since They Joined", "New members can't read"]),
+            ]
+            for (state, kind, draft, words) in sheets {
+                let sheet = SettingsEditSheet(model: model, kind: kind)
+                let window = FormsRenderFixtures.sheetWindow(sheet)
+                sheet.prefill(draft)
+                let key = try RenderKey(surface: "s18", state: state, appearance: appearance)
+                outputs.append((try WindowRenderer.render(window, RenderRequest(key: key), into: folder), words))
+            }
+        }
+
+        // Assert
+        #expect(outputs.count == 10)
+        for (output, words) in outputs {
+            let lines = try await RenderedWords.lines(in: output.png)
+            for word in words {
+                #expect(RenderedWords.contains(word, in: lines), "\(word) not read in \(output.png.lastPathComponent): \(lines)")
+            }
+        }
+    }
+
+    /// The space browser as a page in the conversation card (3.16.3): Fabric Design's children with joined and
+    /// joinable rows and the footer's Join All, and an empty space, light and dark.
+    @Test func spaceBrowserRendersInTheConversationCard() async throws {
+        // Arrange
+        let folder = try DesignRenders.folder(named: "forms")
+        let children = FormsRenderFixtures.spaceChildren()
+        let cases: [(state: String, children: [SpaceChild], words: [String])] = [
+            ("space-browser", children, ["Conversations in Fabric Design", "Everything about Fabric's design", "Fabric Design", "Joined", "Join All"]),
+            ("space-browser-empty", [], ["No Conversations", "Conversations added to Fabric Design appear here."]),
+        ]
+
+        // Act
+        let run = try await DesignScene.run { scene in
+            let session = try await scene.signIn()
+            _ = try await DesignCorpus(scene: scene, session: session).seed(parts: ShellRenders.parts)
+            let window = try #require(scene.composition.window)
+            var outputs: [(RenderOutput, [String])] = []
+            for entry in cases {
+                let model = SpaceExplorerModel(
+                    space: FormsRenderFixtures.room("!fabric:example.org"), browser: FormsRenderFixtures.Space(children: entry.children), time: scene.time.timeSource)
+                await scene.operate("scene.browseSpace") {
+                    let page = SpaceBrowserPageController(model: model, spaceName: "Fabric Design", topic: "Everything about Fabric's design")
+                    window.slots.fill(.overlay, with: page)
+                }
+                await model.settled()
+                for appearance in RenderSet.a.appearances {
+                    try await ShellRenders.appear(appearance, in: scene)
+                    let key = try RenderKey(surface: "s16", state: entry.state, appearance: appearance)
+                    outputs.append((try await scene.render(RenderRequest(key: key), into: folder), entry.words))
+                }
+                await scene.operate("scene.closeSpace") {
+                    window.slots.clear(.overlay)
+                }
+            }
+            return outputs
+        }
+
+        // Assert
+        #expect(run.value.count == cases.count * 2)
+        for (output, words) in run.value {
+            let lines = try await RenderedWords.lines(in: output.png)
+            for word in words {
+                #expect(RenderedWords.contains(word, in: lines), "\(word) not read in \(output.png.lastPathComponent): \(lines)")
+            }
+        }
+    }
 }
 
 /// The doubles and the window the form renders use.
@@ -260,6 +361,40 @@ enum FormsRenderFixtures {
         /// Joined, or knocked for a knock room.
         func join(_ room: PublicRoomSummary, as action: DirectoryJoinAction, via server: ServerName?, reason: StatedReason) async -> DirectoryJoinAnswer {
             action == .knock ? .knocked : .joined
+        }
+    }
+
+    /// Applies every change.
+    struct Editor: RoomSettingsEditing {
+        /// Applied.
+        func apply(_ change: RoomSettingChange, in room: RoomId) async -> RoomSettingOutcome {
+            .applied
+        }
+    }
+
+    /// The children of the space browser's render.
+    static func spaceChildren() -> [SpaceChild] {
+        [
+            SpaceChild(id: room("!review:example.org"), name: UserText("Design Review"), topic: UserText("Weekly critique of the shell"), memberCount: 24, isSpace: false, joined: true),
+            SpaceChild(id: room("!tokens:example.org"), name: UserText("Tokens"), topic: UserText("Colour, type and spacing roles"), memberCount: 11, isSpace: false, joined: false),
+            SpaceChild(id: room("!motion:example.org"), name: UserText("Motion"), topic: UserText("Springs, fades and the slide"), memberCount: 8, isSpace: false, joined: false),
+            SpaceChild(id: room("!research:example.org"), name: UserText("Research"), topic: nil, memberCount: 132, isSpace: false, joined: true),
+        ]
+    }
+
+    /// A space whose hierarchy is `children`, one page; joins succeed.
+    struct Space: SpaceBrowsing {
+        /// The children.
+        let children: [SpaceChild]
+
+        /// One page.
+        func children(of space: RoomId, after: String?) async -> SpaceChildrenAnswer {
+            .page(SpaceChildrenPage(children: children, nextBatch: nil))
+        }
+
+        /// Joined.
+        func join(_ child: SpaceChild) async -> JoinAnswer {
+            .joined
         }
     }
 

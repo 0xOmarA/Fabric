@@ -260,6 +260,8 @@ nonisolated package enum FormsCopy {
 
     /// Join All.
     package static let joinAll = "Join All"
+    /// The space browser's title while the space's name is not known.
+    package static let conversationsTitle = "Conversations"
     /// Add Conversations….
     package static let addConversations = "Add Conversations…"
     /// The empty space's title.

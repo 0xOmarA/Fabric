@@ -1,0 +1,313 @@
+package import AppKit
+internal import FabricCore
+
+/// The space browser (DESIGN.md 3.16.3): a page titled "Conversations in Fabric Design" with the space's topic in the
+/// header's second row, the space's children as directory rows under a collapsible group named after the space, and a
+/// footer band with Join All while some row offers Join.
+///
+/// ```swift
+/// let page = SpaceBrowserPageController(model: model, space: "Fabric Design", topic: "Everything about the design")
+/// ```
+package final class SpaceBrowserPageController: NSViewController {
+    /// The model.
+    package let model: SpaceExplorerModel
+    /// The space's name.
+    package let spaceName: String
+    /// The space's topic or main address, when it has one.
+    package let topic: String?
+    /// How the page sits.
+    package let placement: DirectoryPlacement
+    /// Closes the page.
+    package var close: (() -> Void)?
+    /// The groups' column.
+    private let column = FormKit.column([], spacing: 12)
+    /// The footer band.
+    private let band = FormSurfaceView(fill: .cardBackground, edge: nil, radius: 0)
+    /// Join All.
+    private let joinAll = FormKit.button(FormsCopy.joinAll, style: .green)
+    /// Whether the group is collapsed.
+    private var collapsed = false
+    /// Follows the model.
+    private var follower: FormFollower?
+    /// The state last drawn.
+    private var drawn: SpaceExplorerState?
+
+    /// A page browsing `model`'s space named `spaceName` with `topic`.
+    package init(model: SpaceExplorerModel, spaceName: String, topic: String?, placement: DirectoryPlacement = .page) {
+        self.model = model
+        self.spaceName = spaceName
+        self.topic = topic
+        self.placement = placement
+        super.init(nibName: nil, bundle: nil)
+    }
+
+    /// Controllers are built in code only.
+    package required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// The header, the scrolling groups and the footer band.
+    override package func loadView() {
+        let root = FormSurfaceView(fill: .cardBackground, edge: nil, radius: 0)
+        root.translatesAutoresizingMaskIntoConstraints = placement == .page
+        let header = makeHeader()
+        let scroll = NSScrollView()
+        scroll.translatesAutoresizingMaskIntoConstraints = false
+        scroll.drawsBackground = false
+        scroll.hasVerticalScroller = true
+        scroll.autohidesScrollers = true
+        let document = SpaceDocumentView()
+        document.translatesAutoresizingMaskIntoConstraints = false
+        scroll.documentView = document
+        document.addSubview(column)
+        let rule = HairlineView()
+        joinAll.target = self
+        joinAll.action = #selector(joinAllPressed)
+        band.addSubview(rule)
+        band.addSubview(joinAll)
+        for view in [header, scroll, band] as [NSView] {
+            root.addSubview(view)
+        }
+        let clip = scroll.contentView
+        NSLayoutConstraint.activate([
+            header.topAnchor.constraint(equalTo: root.topAnchor),
+            header.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+            header.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+            scroll.topAnchor.constraint(equalTo: header.bottomAnchor),
+            scroll.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+            scroll.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+            scroll.bottomAnchor.constraint(equalTo: band.topAnchor),
+            band.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+            band.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+            band.bottomAnchor.constraint(equalTo: root.bottomAnchor),
+            band.heightAnchor.constraint(equalToConstant: 56),
+            rule.topAnchor.constraint(equalTo: band.topAnchor),
+            rule.leadingAnchor.constraint(equalTo: band.leadingAnchor),
+            rule.trailingAnchor.constraint(equalTo: band.trailingAnchor),
+            joinAll.centerYAnchor.constraint(equalTo: band.centerYAnchor),
+            joinAll.trailingAnchor.constraint(equalTo: column.trailingAnchor),
+            document.leadingAnchor.constraint(equalTo: clip.leadingAnchor),
+            document.trailingAnchor.constraint(equalTo: clip.trailingAnchor),
+            document.topAnchor.constraint(equalTo: clip.topAnchor),
+            column.topAnchor.constraint(equalTo: document.topAnchor, constant: 16),
+            column.bottomAnchor.constraint(equalTo: document.bottomAnchor, constant: -16),
+            column.centerXAnchor.constraint(equalTo: document.centerXAnchor),
+            column.widthAnchor.constraint(lessThanOrEqualToConstant: 760),
+            column.leadingAnchor.constraint(greaterThanOrEqualTo: document.leadingAnchor, constant: 20),
+        ])
+        let wide = column.widthAnchor.constraint(equalTo: document.widthAnchor, constant: -40)
+        wide.priority = .defaultHigh
+        wide.isActive = true
+        if case .window(let size) = placement {
+            root.widthAnchor.constraint(equalToConstant: size.width).isActive = true
+            root.heightAnchor.constraint(equalToConstant: size.height).isActive = true
+        }
+        view = root
+    }
+
+    /// Follows the model, and as a page loads the first page (in a window of its own its presenter loads it).
+    override package func viewDidLoad() {
+        super.viewDidLoad()
+        follower = FormFollower(host: view) { [weak self] in
+            guard let self else {
+                return
+            }
+            self.draw(self.model.state)
+        }
+        follower?.update()
+        if placement == .page, case .idle = model.state.activity, model.state.children.isEmpty {
+            model.load()
+        }
+    }
+
+    /// Applies the model's state in the constraint pass.
+    override package func updateViewConstraints() {
+        follower?.update()
+        super.updateViewConstraints()
+    }
+
+    /// The 78 pt header: the title and the close button, then the topic.
+    private func makeHeader() -> NSView {
+        let header = FormSurfaceView(fill: nil, edge: nil, radius: 0)
+        let title = FormKit.label(spaceName.isEmpty ? FormsCopy.conversationsTitle : FormsCopy.conversationsIn(spaceName), font: FabricFont.font(.headerTitle), ink: .nameText)
+        let closeButton = FormButton(symbol: SymbolUse(.xmark, 13, .semibold), label: FormsCopy.close, ink: .metaText)
+        closeButton.translatesAutoresizingMaskIntoConstraints = false
+        closeButton.target = self
+        closeButton.action = #selector(closePressed)
+        let subtitle = FormKit.label(topic ?? "", font: FormKit.metaFont, ink: .metaText)
+        let rule = HairlineView()
+        for view in [title, closeButton, subtitle, rule] as [NSView] {
+            header.addSubview(view)
+        }
+        NSLayoutConstraint.activate([
+            header.heightAnchor.constraint(equalToConstant: 78),
+            title.leadingAnchor.constraint(equalTo: header.leadingAnchor, constant: 20),
+            title.centerYAnchor.constraint(equalTo: header.topAnchor, constant: 22),
+            title.trailingAnchor.constraint(lessThanOrEqualTo: closeButton.leadingAnchor, constant: -12),
+            closeButton.widthAnchor.constraint(equalToConstant: 28),
+            closeButton.heightAnchor.constraint(equalToConstant: 28),
+            closeButton.trailingAnchor.constraint(equalTo: header.trailingAnchor, constant: -12),
+            closeButton.centerYAnchor.constraint(equalTo: title.centerYAnchor),
+            subtitle.leadingAnchor.constraint(equalTo: title.leadingAnchor),
+            subtitle.trailingAnchor.constraint(lessThanOrEqualTo: header.trailingAnchor, constant: -20),
+            subtitle.centerYAnchor.constraint(equalTo: header.topAnchor, constant: 61),
+            rule.leadingAnchor.constraint(equalTo: header.leadingAnchor),
+            rule.trailingAnchor.constraint(equalTo: header.trailingAnchor),
+            rule.bottomAnchor.constraint(equalTo: header.bottomAnchor),
+        ])
+        return header
+    }
+
+    /// Draws `state`: the group of rows, skeletons, the empty state or a notice, and the footer.
+    private func draw(_ state: SpaceExplorerState) {
+        guard state != drawn else {
+            return
+        }
+        drawn = state
+        column.arrangedSubviews.forEach { $0.removeFromSuperview() }
+        var views: [NSView] = []
+        let joinable = state.children.filter { !$0.joined && !state.joined.contains($0.id) }
+        if state.activity == .loading && state.children.isEmpty {
+            views.append(DirectoryPageController.container(rows: (0..<6).map { _ in SkeletonRowView() }))
+        } else if state.children.isEmpty, state.notice == nil {
+            let empty = FormKit.column(
+                [
+                    FormKit.label(FormsCopy.noConversations, font: FabricFont.font(.emptyTitle), ink: .bodyText),
+                    FormKit.label(FormsCopy.conversationsAddedTo(spaceName), font: FabricFont.font(.emptyBody), ink: .metaText),
+                ], spacing: 4)
+            empty.alignment = .centerX
+            empty.edgeInsets = NSEdgeInsets(top: 32, left: 0, bottom: 0, right: 0)
+            views.append(empty)
+        } else if !state.children.isEmpty {
+            views.append(groupHeader(spaceName.isEmpty ? FormsCopy.conversationsTitle : spaceName, count: state.children.count))
+            if !collapsed {
+                var rows: [NSView] = state.children.map { row($0, state: state) }
+                if state.activity == .loading {
+                    rows += (0..<3).map { _ in SkeletonRowView() }
+                }
+                views.append(DirectoryPageController.container(rows: rows))
+            }
+        }
+        if let notice = state.notice {
+            views.append(FormWeatherLine(RoomCopy.notice(notice)))
+        }
+        for item in views {
+            column.addArrangedSubview(item)
+            if !(item is FormWeatherLine) {
+                item.widthAnchor.constraint(equalTo: column.widthAnchor).isActive = true
+            }
+        }
+        band.isHidden = joinable.isEmpty
+        joinAll.isEnabled = !joinable.isEmpty && state.activity == .idle
+    }
+
+    /// The group's header ([C33]): a 9.5 pt chevron and the space's name in 13 pt Semibold, 28 pt; a click collapses it.
+    private func groupHeader(_ title: String, count: Int) -> NSView {
+        let chevron = FormKit.symbol(collapsed ? .chevronRight : .chevronDown, size: 9.5, weight: .semibold, ink: .metaText)
+        let label = FormKit.label(title, font: FabricFont.font(size: 13, weight: .semibold, design: .standard), ink: .bodyText)
+        let row = FormKit.row([chevron, label], spacing: 6)
+        let button = GroupHeaderView(row: row)
+        button.onClick = { [weak self] in
+            guard let self else {
+                return
+            }
+            self.collapsed.toggle()
+            self.drawn = nil
+            self.draw(self.model.state)
+        }
+        button.setAccessibilityLabel("\(title), \(collapsed ? "collapsed" : "expanded")")
+        return button
+    }
+
+    /// The row of `child`.
+    private func row(_ child: SpaceChild, state: SpaceExplorerState) -> RoomRowView {
+        let joined = child.joined || state.joined.contains(child.id)
+        var trailing: [NSView] = []
+        if state.activity == .joining(child.id) {
+            let spinner = NSProgressIndicator()
+            spinner.style = .spinning
+            spinner.controlSize = .small
+            spinner.translatesAutoresizingMaskIntoConstraints = false
+            trailing.append(spinner)
+        } else if !joined {
+            let join = SpaceRowButton(title: FormsCopy.join, style: .outlined)
+            join.translatesAutoresizingMaskIntoConstraints = false
+            join.heightAnchor.constraint(equalToConstant: 28).isActive = true
+            join.child = child
+            join.target = self
+            join.action = #selector(joinPressed(_:))
+            trailing.append(join)
+        }
+        let name = child.name?.revealForDisplay() ?? child.id.rawValue
+        return RoomRowView(
+            RoomRowContent(
+                id: child.id.rawValue, name: name, glyph: .number, memberCount: child.memberCount, topic: child.topic?.revealForDisplay(), joined: joined,
+                caption: nil, trailing: trailing))
+    }
+
+    /// A row's Join was pressed.
+    @objc private func joinPressed(_ sender: SpaceRowButton) {
+        if let child = sender.child {
+            model.join(child)
+        }
+    }
+
+    /// Join All was pressed.
+    @objc private func joinAllPressed() {
+        model.joinAll()
+    }
+
+    /// The close button was pressed.
+    @objc private func closePressed() {
+        close?()
+    }
+
+    /// Escape closes the page.
+    override package func cancelOperation(_ sender: Any?) {
+        close?()
+    }
+}
+
+/// A row's Join, holding its child.
+private final class SpaceRowButton: FormButton {
+    /// The child it joins.
+    var child: SpaceChild?
+}
+
+/// A collapsible group header.
+private final class GroupHeaderView: NSView {
+    /// Called on a click.
+    var onClick: (() -> Void)?
+
+    /// A 28 pt header holding `row`.
+    init(row: NSView) {
+        super.init(frame: .zero)
+        translatesAutoresizingMaskIntoConstraints = false
+        addSubview(row)
+        NSLayoutConstraint.activate([
+            heightAnchor.constraint(equalToConstant: 28),
+            row.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 4),
+            row.centerYAnchor.constraint(equalTo: centerYAnchor),
+        ])
+        setAccessibilityElement(true)
+        setAccessibilityRole(.disclosureTriangle)
+    }
+
+    /// Headers are never decoded from archives.
+    required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// A click collapses or expands the group.
+    override func mouseDown(with event: NSEvent) {
+        onClick?()
+    }
+}
+
+/// The scroll view's flipped document.
+private final class SpaceDocumentView: NSView {
+    /// Top-left coordinates.
+    override var isFlipped: Bool {
+        true
+    }
+}
