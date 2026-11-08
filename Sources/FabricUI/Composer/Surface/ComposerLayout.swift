@@ -1,3 +1,4 @@
+internal import CoreGraphics
 package import Foundation
 
 /// A band across the top of the message box (DESIGN.md 3.11.8), in the order they stack: the context rows Slack attaches
@@ -101,6 +102,12 @@ nonisolated package enum ComposerLayout {
     package static let sendTrailing: CGFloat = 6
     /// Send's corner radius.
     package static let sendRadius: CGFloat = 4
+    /// The new-line hint's words end this far inside Send's trailing edge (Slack's).
+    package static let hintInsideSend: CGFloat = 1.5
+    /// The new-line hint's baseline under the box's bottom edge (Slack's).
+    package static let hintBaseline: CGFloat = 16.5
+    /// A label draws its words this far inside its frame's leading and trailing edges.
+    package static let labelPadding: CGFloat = 2
     /// The last text line above the chip band, and the chip band above the tool row.
     package static let textAboveChips: CGFloat = 8
     /// A chip's height.
@@ -115,6 +122,17 @@ nonisolated package enum ComposerLayout {
     /// The text area's width in a box `glassWidth` wide.
     package static func textWidth(glassWidth: CGFloat) -> CGFloat {
         max(glassWidth - 2 * textInset, 0)
+    }
+
+    /// The new-line hint label's frame in the strip, for a label `width` wide (its words plus the label's padding) under a
+    /// box `glassWidth` wide set in by `sideInset`: the words end `hintInsideSend` inside Send's trailing edge, and the
+    /// label's first baseline, its font's `ascender` under its top, falls `hintBaseline` under the box; `lineHeight` is
+    /// the font's ascender less its descender.
+    package static func hintFrame(width: CGFloat, glassWidth: CGFloat, ascender: CGFloat, lineHeight: CGFloat) -> CGRect {
+        let wordsEnd = sideInset + glassWidth - sendTrailing - hintInsideSend
+        let stripTop = bottomInset - stripBottom - stripHeight
+        let top = (hintBaseline - stripTop - ascender).rounded()
+        return CGRect(x: wordsEnd + labelPadding - width, y: top, width: width, height: lineHeight.rounded(.up))
     }
 
     /// Send's leading edge.

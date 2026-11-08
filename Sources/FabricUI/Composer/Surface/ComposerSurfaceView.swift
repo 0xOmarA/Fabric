@@ -243,7 +243,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     private func buildStrip() {
         strip.identifier = NSUserInterfaceItemIdentifier("fabric.part.typing-strip")
         typingLine.lineBreakMode = .byTruncatingTail
-        typingLine.font = FabricFont.font(.returnHint)
+        typingLine.font = FabricFont.font(.typingLine)
         typingLine.textColor = FabricColor.color(.metaText)
         returnHint.lineBreakMode = .byClipping
         returnHint.setAccessibilityElement(false)
@@ -541,13 +541,14 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         chips.forEach(chipDocument.addSubview)
     }
 
-    /// The new-line hint with its key name bold in `bodyText`, as Slack writes "**Shift + Return** to add a new line".
-    private static func hintText(_ hint: ReturnHint) -> NSAttributedString {
+    /// The new-line hint as Slack writes it, "**Shift + Return** to add a new line": the whole line in the role's one grey,
+    /// the key name bold.
+    package static func hintText(_ hint: ReturnHint) -> NSAttributedString {
         let font = FabricFont.font(.returnHint)
-        let text = NSMutableAttributedString(string: hint.text, attributes: [.font: font, .foregroundColor: FabricColor.color(.metaText)])
+        let text = NSMutableAttributedString(string: hint.text, attributes: [.font: font, .foregroundColor: FabricColor.color(.composerGlyph)])
         let bold = FabricFont.font(size: font.pointSize, weight: .bold, design: .standard)
         for range in hint.keyRanges {
-            text.addAttributes([.font: bold, .foregroundColor: FabricColor.color(.bodyText)], range: range)
+            text.addAttribute(.font, value: bold, range: range)
         }
         return text
     }
@@ -775,8 +776,9 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         }
     }
 
-    /// The typing line from the box's leading edge; the new-line hint ending at the box's trailing edge, shown while there
-    /// is text Return would send and hidden when it would come within 16 pt of the typing line.
+    /// The typing line from the box's leading edge; the new-line hint, shown while there is text Return would send and
+    /// hidden when it would come within 16 pt of the typing line, placed as Slack places it: its words end 1.5 pt inside
+    /// Send's trailing edge and sit on a baseline 16.5 pt under the box (`composer/022`, `composer/034`).
     private func layoutStrip(width: CGFloat) {
         let inner = max(width - 2 * ComposerLayout.sideInset, 0)
         let typingWidth = min(typingWidth, inner)
@@ -785,7 +787,8 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         let sendability = sendability
         let showsHint = sendability.sends && sendability.hasText && (typingWidth == 0 || typingWidth + 16 + hintWidth <= inner)
         returnHint.isHidden = !showsHint
-        returnHint.frame = CGRect(x: width - ComposerLayout.sideInset - hintWidth, y: 0, width: hintWidth, height: ComposerLayout.stripHeight)
+        let font = FabricFont.font(.returnHint)
+        returnHint.frame = ComposerLayout.hintFrame(width: hintWidth, glassWidth: inner, ascender: font.ascender, lineHeight: font.ascender - font.descender)
     }
 
     // MARK: Actions

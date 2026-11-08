@@ -46,8 +46,89 @@ struct ComposerSlackLookTests {
         #expect(tabbed.ring && tabbed.edge == .composerEdgeFocused)
         #expect(!left.ring && left.edge == .composerEdge)
         #expect(!clicked.ring && clicked.edge == .composerEdgeFocused)
-        #expect(surface.focusRing.frame == surface.glassContainer.frame.insetBy(dx: -3, dy: -3))
+        #expect(surface.focusRing.frame == surface.glassContainer.frame.insetBy(dx: -4, dy: -4))
         #expect(ComposerFocusSource.isKeyboard(Self.tab) && !ComposerFocusSource.isKeyboard(Self.click) && !ComposerFocusSource.isKeyboard(nil))
+    }
+
+    /// The ring is Slack's own sky blue whatever the system accent (`composer/051`): the 1 pt line on the box's edge is
+    /// #46CFE7 and the 4 pt halo outside it the same blue at a third (over white or black, each channel about a third of
+    /// the way to the blue), in light and dark.
+    @Test func focusRingIsSlacksSkyBlueWhateverTheAccent() throws {
+        // Arrange
+        let backdrop = Backdrop(frame: CGRect(x: 0, y: 0, width: 200, height: 100))
+        let ring = ComposerFocusRingView(frame: backdrop.bounds)
+        backdrop.addSubview(ring)
+        var drawn: [(line: Int, halo: Int)] = []
+
+        // Act
+        for (name, fill) in [(NSAppearance.Name.aqua, NSColor.white), (.darkAqua, .black)] {
+            backdrop.appearance = NSAppearance(named: name)
+            backdrop.fill = fill
+            let rep = try #require(backdrop.bitmapImageRepForCachingDisplay(in: backdrop.bounds))
+            backdrop.cacheDisplay(in: backdrop.bounds, to: rep)
+            let scale = CGFloat(rep.pixelsWide) / backdrop.bounds.width
+            let line = try #require(rep.colorAt(x: Int((ComposerFocusRingView.halo + 0.5) * scale), y: Int(50 * scale)))
+            let halo = try #require(rep.colorAt(x: Int(2 * scale), y: Int(50 * scale)))
+            drawn.append((Self.hex(line), Self.hex(halo)))
+        }
+
+        // Assert
+        #expect(ComposerFocusRingView.halo == 4)
+        let found = drawn.map { "line \(String($0.line, radix: 16)) halo \(String($0.halo, radix: 16))" }
+        #expect(Self.near(drawn[0].line, 0x46CFE7) && Self.near(drawn[1].line, 0x46CFE7), "\(found)")
+        #expect(Self.share(of: drawn[0].halo, from: 0xFFFFFF, to: 0x46CFE7).allSatisfy { (0.25...0.42).contains($0) }, "\(found)")
+        #expect(Self.share(of: drawn[1].halo, from: 0x000000, to: 0x46CFE7).allSatisfy { (0.25...0.42).contains($0) }, "\(found)")
+    }
+
+    /// The new-line hint as Slack draws it under the box while there is text (`composer/022`, `composer/034`): 10.5 pt,
+    /// the whole line in one grey with "Shift + Return" bold, its words about 145 pt long, ending 1.5 pt inside Send's
+    /// trailing edge, on a baseline 16.5 pt under the box.
+    @Test func newLineHintIsSlacksSizeGreyAndPlace() throws {
+        // Arrange
+        let fixture = ComposerControllerFixture()
+        let surface = ComposerSurfaceTests.surface(fixture)
+
+        // Act
+        fixture.controller.textView.insertText("hello", replacementRange: NSRange(location: 0, length: 0))
+        ComposerSurfaceTests.lay(surface)
+        let text = surface.returnHint.attributedStringValue
+        let attributed = try AttributedString(text, including: \.appKit)
+        let runs = attributed.runs
+        let colours = Set(runs.map { String(describing: $0.appKit.foregroundColor) })
+        let boldRun = runs.filter { $0.appKit.font?.fontDescriptor.symbolicTraits.contains(.bold) == true }.map { String(attributed[$0.range].characters) }.joined()
+        let font = try #require(runs.last?.appKit.font)
+        let glass = surface.glassContainer.frame
+        let hint = surface.returnHint.frame.offsetBy(dx: surface.strip.frame.minX, dy: surface.strip.frame.minY)
+        let sendEnd = glass.minX + surface.sendButton.frame.maxX
+
+        // Assert
+        #expect(!surface.returnHint.isHidden)
+        #expect(font.pointSize == 10.5)
+        #expect(colours == [String(describing: Optional(FabricColor.color(.composerGlyph)))])
+        #expect(boldRun == "Shift + Return")
+        #expect(abs(text.size().width - 145.6) < 1.5)
+        #expect(abs(hint.maxX - ComposerLayout.labelPadding - (sendEnd - 1.5)) < 1)
+        #expect(abs(hint.minY + font.ascender - (glass.maxY + 16.5)) <= 0.5)
+    }
+
+    /// A colour's 24-bit sRGB value.
+    static func hex(_ colour: NSColor) -> Int {
+        let srgb = colour.usingColorSpace(.sRGB) ?? colour
+        return [srgb.redComponent, srgb.greenComponent, srgb.blueComponent].reduce(0) { $0 << 8 | Int(($1 * 255).rounded()) }
+    }
+
+    /// How far `colour` lies from `base` towards `target` in each channel that differs by more than 40, as a share of the
+    /// way.
+    static func share(of colour: Int, from base: Int, to target: Int) -> [Double] {
+        [16, 8, 0].compactMap { shift in
+            let start = Double((base >> shift) & 0xFF), end = Double((target >> shift) & 0xFF), value = Double((colour >> shift) & 0xFF)
+            return abs(end - start) > 40 ? (value - start) / (end - start) : nil
+        }
+    }
+
+    /// Whether two 24-bit colours are within 3 of each other in every channel.
+    static func near(_ lhs: Int, _ rhs: Int) -> Bool {
+        [16, 8, 0].allSatisfy { abs(((lhs >> $0) & 0xFF) - ((rhs >> $0) & 0xFF)) <= 3 }
     }
 
     /// In the narrowest thread card's box (280 pt) the bar shows Bold to Bulleted List and a More cell, as Slack's thread
@@ -138,5 +219,17 @@ struct ComposerSlackLookTests {
         #expect(editing.enabled == Array(repeating: false, count: 6))
         #expect(tools.map(\.tint) == Array(repeating: ColourRole.composerGlyph, count: 5))
         #expect(tools.map(\.isEnabled) == Array(repeating: true, count: 5))
+    }
+}
+
+/// A view filled with one colour, behind what a test draws.
+private final class Backdrop: NSView {
+    /// The fill.
+    var fill = NSColor.white
+
+    /// Fills the bounds.
+    override func draw(_ dirtyRect: NSRect) {
+        fill.setFill()
+        bounds.fill()
     }
 }

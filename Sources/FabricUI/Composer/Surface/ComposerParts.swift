@@ -250,31 +250,30 @@ package final class ComposerEdgeView: ComposerFillView {
     }
 }
 
-/// Slack's keyboard focus ring round the message box (`composer/051`): a 1 pt line in `focusRing` along the box's edge
-/// and a 3 pt halo of it at 35 percent outside, following the box's radius. It shows only while the field has the
-/// focus from the keyboard.
+/// Slack's keyboard focus ring round the message box (`composer/051`): a 1 pt `composerFocusRing` line along the box's
+/// edge and a 4 pt `composerFocusHalo` outside, following the box's radius. It shows only while the field has the focus
+/// from the keyboard.
 package final class ComposerFocusRingView: ComposerFlippedView {
-    /// The halo's width outside the box.
-    package static let halo: CGFloat = 3
+    /// The halo's width outside the box: Slack's 4 pt.
+    package static let halo: CGFloat = 4
 
     /// Clicks pass to the box.
     override package func hitTest(_ point: NSPoint) -> NSView? {
         nil
     }
 
-    /// The halo, then the line on the box's edge.
+    /// The halo, then the line on the box's edge, in Slack's own sky blue whatever the system accent (`composer/051`).
     override package func draw(_ dirtyRect: NSRect) {
-        let colour = FabricColor.color(.focusRing)
         let box = bounds.insetBy(dx: Self.halo, dy: Self.halo)
         let halo = NSBezierPath(
             roundedRect: box.insetBy(dx: -Self.halo / 2, dy: -Self.halo / 2), xRadius: ComposerLayout.radius + Self.halo / 2,
             yRadius: ComposerLayout.radius + Self.halo / 2)
         halo.lineWidth = Self.halo
-        colour.withAlphaComponent(0.35).setStroke()
+        FabricColor.color(.composerFocusHalo).setStroke()
         halo.stroke()
         let line = NSBezierPath(roundedRect: box.insetBy(dx: 0.5, dy: 0.5), xRadius: ComposerLayout.radius - 0.5, yRadius: ComposerLayout.radius - 0.5)
         line.lineWidth = 1
-        colour.setStroke()
+        FabricColor.color(.composerFocusRing).setStroke()
         line.stroke()
     }
 }
