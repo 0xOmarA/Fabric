@@ -327,8 +327,8 @@ struct ComposerSurfaceBehaviourTests {
         #expect(surface.chips.map(\.content.name) == ["a.pdf", "c.pdf"])
     }
 
-    /// Mention types "@" at the caret, with a space before it after a word; Commands puts "/" at the message's start
-    /// once.
+    /// Mention types "@" at the caret, with a space before it after a word; Commands types "/" in an empty box once, and
+    /// as Slack's it is greyed and does nothing while the box holds text.
     @Test func mentionAndCommandsTypeTheirTriggers() {
         // Arrange
         let empty = ComposerControllerFixture()
@@ -341,7 +341,11 @@ struct ComposerSurfaceBehaviourTests {
         spaced.type("hi ")
         let command = ComposerControllerFixture()
         let commandSurface = ComposerSurfaceTests.surface(command)
-        command.type("hello")
+        let texted = ComposerControllerFixture()
+        let textedSurface = ComposerSurfaceTests.surface(texted)
+        let emptyCommands = (enabled: commandSurface.commandsButton.isEnabled, tint: commandSurface.commandsButton.tint)
+        texted.type("hello")
+        let textCommands = (enabled: textedSurface.commandsButton.isEnabled, tint: textedSurface.commandsButton.tint)
 
         // Act
         emptySurface.mentionButton.performClick(nil)
@@ -349,12 +353,16 @@ struct ComposerSurfaceBehaviourTests {
         spacedSurface.mentionButton.performClick(nil)
         commandSurface.commandsButton.performClick(nil)
         commandSurface.commandsButton.performClick(nil)
+        textedSurface.commandsButton.performClick(nil)
 
         // Assert
         #expect(empty.controller.textView.string == "@")
         #expect(word.controller.textView.string == "hi @")
         #expect(spaced.controller.textView.string == "hi @")
-        #expect(command.controller.textView.string == "/hello")
+        #expect(command.controller.textView.string == "/")
+        #expect(emptyCommands.enabled && emptyCommands.tint == .composerGlyph)
+        #expect(!textCommands.enabled && textCommands.tint == .composerGlyphIdle)
+        #expect(texted.controller.textView.string == "hello")
     }
 
     /// Send loses its tint and the Return hint goes while the window is not key, and both come back when it is key

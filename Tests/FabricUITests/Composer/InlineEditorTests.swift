@@ -87,9 +87,9 @@ struct InlineEditorTests {
         #expect(ends == ["unchanged", "escaped"])
     }
 
-    /// Slack's box: the text 9 pt from the top over the 36 pt band of cells, Aa and Emoji at the band's trailing end;
-    /// Cancel 12 pt under the box in line with the text, Save Changes 10 pt after it, both 28 pt tall; Save Changes
-    /// is disabled while the text is empty.
+    /// Slack's box (`composer/047`): the text 9 pt from the top and 9 pt in, over the 33 pt band, Aa and Emoji at the
+    /// band's trailing end 8 pt apart; Cancel 12 pt under the box just after the text's leading edge, Save Changes 10 pt
+    /// after it, both 28 pt tall; Save Changes is disabled while the text is empty.
     @Test func editorDrawsSlacksBoxAndButtons() throws {
         // Arrange
         let fixture = ComposerControllerFixture()
@@ -100,19 +100,78 @@ struct InlineEditorTests {
         view.frame = CGRect(x: 0, y: 0, width: 500, height: view.height(cardHeight: 700))
         view.layoutSubtreeIfNeeded()
         let filled = view.saveButton.isEnabled
+        let text = editor.composer.textView.enclosingScrollView?.frame
         editor.composer.textView.selectAll(nil)
         editor.composer.textView.deleteBackward(nil)
         let emptied = view.saveButton.isEnabled
 
         // Assert
         let box = view.boxHeight(cardHeight: 700)
-        #expect(abs(box - 76) < 0.001, "\(box)")
-        #expect(abs(view.frame.height - 116) < 0.001, "\(view.frame.height)")
-        #expect(view.edge.frame == CGRect(x: 0, y: 0, width: 500, height: 76))
-        #expect(view.emojiButton.frame.maxX == 500 - 8 && view.formattingButton.frame.maxX == view.emojiButton.frame.minX - 4)
-        #expect(view.cancelButton.frame.minX == ComposerLayout.textInset && view.cancelButton.frame.minY == 88 && view.cancelButton.frame.height == 28)
-        #expect(view.saveButton.frame.minX == view.cancelButton.frame.maxX + 10 && view.saveButton.frame.minY == 88)
+        #expect(abs(box - 73) < 0.001, "\(box)")
+        #expect(abs(view.frame.height - 113) < 0.001, "\(view.frame.height)")
+        #expect(view.edge.frame == CGRect(x: 0, y: 0, width: 500, height: 73) && view.edge.radius == 6 && view.box.radius == 6)
+        #expect(text?.minX == 9 && text?.minY == 9 && text?.width == 482)
+        #expect(view.band.frame == CGRect(x: 0, y: 40, width: 500, height: 33))
+        #expect(view.emojiButton.frame.maxX == 500 - 8 && view.formattingButton.frame.maxX == view.emojiButton.frame.minX - 8)
+        #expect(view.emojiButton.frame.size == CGSize(width: 26, height: 24) && view.formattingButton.frame.size == CGSize(width: 26, height: 24))
+        #expect(view.cancelButton.frame.minX == 10 && view.cancelButton.frame.minY == 85 && view.cancelButton.frame.height == 28)
+        #expect(view.saveButton.frame.minX == view.cancelButton.frame.maxX + 10 && view.saveButton.frame.minY == 85)
         #expect(view.cancelButton.title == "Cancel" && view.saveButton.title == "Save Changes")
         #expect(filled && !emptied)
+    }
+
+    /// The band is one grey (`composer/047`): only the band fills it, the cells lie on it with no fill and no rules of their
+    /// own, in Slack's order there (code before the lists) from 6 pt in, 26 x 24 pt and 2.5 pt apart; Aa shows Slack's
+    /// pressed fill while the cells show, with no underline, and the row tint is Slack's neutral grey.
+    @Test func editorBandIsOneGreyWithSlacksCellsAndPressedAa() throws {
+        // Arrange
+        let fixture = ComposerControllerFixture()
+        let formatting = ComposerFormattingPreference()
+        let editor = InlineEditor(message: try Self.message(), from: fixture.controller, formatting: formatting)
+        let view = editor.view
+        view.frame = CGRect(x: 0, y: 0, width: 500, height: view.height(cardHeight: 700))
+
+        // Act
+        view.layoutSubtreeIfNeeded()
+        let row = view.formattingRow
+        let shown = (aa: view.formattingButton.isOn, fill: view.formattingButton.pressedFill, underlined: view.formattingButton.isUnderlined)
+        let cells = row.cells.map(\.frame)
+        let rules = row.subviews.filter { !($0 is NSButton) && !$0.isHidden }
+        formatting.shown = false
+        view.layoutSubtreeIfNeeded()
+        let hidden = (aa: view.formattingButton.isOn, row: row.isHidden)
+
+        // Assert
+        #expect(view.band.fill == .composerEditBand && row.fill == nil && view.box.fill == .composerEditFill)
+        #expect(row.formats == [.bold, .italic, .underline, .strikethrough, .inlineCode, .numberedList, .bulletedList, .quote, .codeBlock])
+        #expect(rules.isEmpty, "\(rules)")
+        #expect(cells.first?.minX == 6 && cells.allSatisfy { $0.size == CGSize(width: 26, height: 24) })
+        #expect(zip(cells, cells.dropFirst()).allSatisfy { abs($1.minX - $0.maxX - 2.5) < 0.001 }, "\(cells)")
+        #expect(row.cells.allSatisfy { $0.pressedFill == .composerCellPressed })
+        #expect(shown.aa && shown.fill == .composerCellPressed && !shown.underlined)
+        #expect(!hidden.aa && hidden.row)
+    }
+
+    /// With the focus in the editor its cells' glyphs are Slack's dark focused grey, and without it they grey; the box's
+    /// edge stays Slack's light edge either way.
+    @Test func focusedEditorDarkensItsCellsAndKeepsItsLightEdge() throws {
+        // Arrange
+        let fixture = ComposerControllerFixture()
+        let editor = InlineEditor(message: try Self.message(), from: fixture.controller, formatting: ComposerFormattingPreference())
+        let view = editor.view
+        let window = ComposerSurfaceBehaviourTests.window()
+        view.frame = CGRect(x: 0, y: 0, width: 500, height: view.height(cardHeight: 700))
+        window.contentView?.addSubview(view)
+
+        // Act
+        window.makeFirstResponder(editor.composer.textView)
+        let focused = (tints: view.formattingRow.cells.map(\.tint), edge: view.edge.edge, state: view.textFocused)
+        window.makeFirstResponder(nil)
+        let unfocused = (tints: view.formattingRow.cells.map(\.tint), edge: view.edge.edge, state: view.textFocused)
+        window.close()
+
+        // Assert
+        #expect(focused.state && focused.tints.allSatisfy { $0 == .composerFormatGlyph } && focused.edge == .composerEditEdge, "\(focused)")
+        #expect(!unfocused.state && unfocused.tints.allSatisfy { $0 == .composerGlyphIdle } && unfocused.edge == .composerEditEdge, "\(unfocused)")
     }
 }

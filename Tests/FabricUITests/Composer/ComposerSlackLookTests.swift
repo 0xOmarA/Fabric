@@ -17,8 +17,9 @@ struct ComposerSlackLookTests {
     static let click = NSEvent.mouseEvent(
         with: .leftMouseDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)
 
-    /// Focus from Tab draws Slack's ring round the box and the darker edge; leaving the field takes both away; a click
-    /// into the field darkens the edge only.
+    /// Focus from Tab draws Slack's ring round the box: its halo outside and its sky blue line as the box's own edge, inside
+    /// the glass where the glass never covers it; leaving the field takes both away; a click into the field darkens the
+    /// edge only.
     @Test func keyboardFocusDrawsTheRingAndAClickOnlyTheEdge() {
         // Arrange
         let fixture = ComposerControllerFixture()
@@ -43,7 +44,8 @@ struct ComposerSlackLookTests {
         window.close()
 
         // Assert
-        #expect(tabbed.ring && tabbed.edge == .composerEdgeFocused)
+        #expect(tabbed.ring && tabbed.edge == .composerFocusRing)
+        #expect(surface.glass.contentView?.subviews.contains { $0 === surface.edge } == true)
         #expect(!left.ring && left.edge == .composerEdge)
         #expect(!clicked.ring && clicked.edge == .composerEdgeFocused)
         #expect(surface.focusRing.frame == surface.glassContainer.frame.insetBy(dx: -4, dy: -4))
@@ -51,14 +53,19 @@ struct ComposerSlackLookTests {
     }
 
     /// The ring is Slack's own sky blue whatever the system accent (`composer/051`): the 1 pt line on the box's edge is
-    /// #46CFE7 and the 4 pt halo outside it the same blue at a third (over white or black, each channel about a third of
-    /// the way to the blue), in light and dark.
+    /// #46CFE7, the 4 pt halo outside it the same blue at a third (over white or black, each channel about a third of
+    /// the way to the blue), and nothing of the ring inside the box, in light and dark.
     @Test func focusRingIsSlacksSkyBlueWhateverTheAccent() throws {
         // Arrange
         let backdrop = Backdrop(frame: CGRect(x: 0, y: 0, width: 200, height: 100))
         let ring = ComposerFocusRingView(frame: backdrop.bounds)
+        let edge = ComposerEdgeView()
+        edge.frame = backdrop.bounds.insetBy(dx: ComposerFocusRingView.halo, dy: ComposerFocusRingView.halo)
+        edge.focused = true
+        edge.ring = true
         backdrop.addSubview(ring)
-        var drawn: [(line: Int, halo: Int)] = []
+        backdrop.addSubview(edge)
+        var drawn: [(line: Int, halo: Int, inside: Int)] = []
 
         // Act
         for (name, fill) in [(NSAppearance.Name.aqua, NSColor.white), (.darkAqua, .black)] {
@@ -69,15 +76,17 @@ struct ComposerSlackLookTests {
             let scale = CGFloat(rep.pixelsWide) / backdrop.bounds.width
             let line = try #require(rep.colorAt(x: Int((ComposerFocusRingView.halo + 0.5) * scale), y: Int(50 * scale)))
             let halo = try #require(rep.colorAt(x: Int(2 * scale), y: Int(50 * scale)))
-            drawn.append((Self.hex(line), Self.hex(halo)))
+            let inside = try #require(rep.colorAt(x: Int((ComposerFocusRingView.halo + 2) * scale), y: Int(50 * scale)))
+            drawn.append((Self.hex(line), Self.hex(halo), Self.hex(inside)))
         }
 
         // Assert
         #expect(ComposerFocusRingView.halo == 4)
-        let found = drawn.map { "line \(String($0.line, radix: 16)) halo \(String($0.halo, radix: 16))" }
+        let found = drawn.map { "line \(String($0.line, radix: 16)) halo \(String($0.halo, radix: 16)) inside \(String($0.inside, radix: 16))" }
         #expect(Self.near(drawn[0].line, 0x46CFE7) && Self.near(drawn[1].line, 0x46CFE7), "\(found)")
         #expect(Self.share(of: drawn[0].halo, from: 0xFFFFFF, to: 0x46CFE7).allSatisfy { (0.25...0.42).contains($0) }, "\(found)")
         #expect(Self.share(of: drawn[1].halo, from: 0x000000, to: 0x46CFE7).allSatisfy { (0.25...0.42).contains($0) }, "\(found)")
+        #expect(drawn[0].inside == 0xFFFFFF && drawn[1].inside == 0x000000, "\(found)")
     }
 
     /// The new-line hint as Slack draws it under the box while there is text (`composer/022`, `composer/034`): 10.5 pt,

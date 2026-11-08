@@ -1,9 +1,15 @@
 package import AppKit
 internal import FabricStrings
 
-/// Slack's edit in place (DESIGN.md C61, `composer/047`): a small message box in the edited row, as wide as the message's
-/// text column, holding the message's text, with its formatting cells, Aa and Emoji in a band along the box's bottom;
-/// under the box, in line with the text, Cancel and Save Changes. The conversation's box stays live under the list.
+/// Slack's edit in place (DESIGN.md C61, `composer/047`): a small message box in the edited row, running across the
+/// message's text column to the pane's trailing margin, holding the message's text, with its formatting cells, Aa and
+/// Emoji in a band along the box's bottom; under the box, in line with the text, Cancel and Save Changes. The
+/// conversation's box stays live under the list.
+///
+/// The box is Slack's: `composerEditFill` with a light `composerEditEdge` that stays light while the box has the focus,
+/// a 6 pt radius, the text 9 pt in, and a 33 pt `composerEditBand` holding the cells in Slack's order there (no rules,
+/// code before the lists) with Aa pressed while they show. The cells' glyphs are dark while the text has the focus and
+/// grey without it, as the message box's bar is.
 ///
 /// The view draws an edit composer (`ComposerController.makeEditor(for:)`) and asks `InlineEditor` to save or cancel; it
 /// sizes itself with `height(cardHeight:)`, growing a line at a time up to 40 percent of the card and then scrolling.
@@ -15,30 +21,40 @@ internal import FabricStrings
 package final class InlineEditorView: ComposerFlippedView {
     /// The text from the box's top edge, and the last line above the band.
     package static let textTop: CGFloat = 9
-    /// The band along the box's bottom: formatting cells, Aa and Emoji (Slack's 35 pt).
-    package static let bandHeight: CGFloat = 36
+    /// The text from the box's leading and trailing edges.
+    package static let textInset: CGFloat = 9
+    /// The box's corner radius, Slack's 6 pt.
+    package static let radius: CGFloat = 6
+    /// The band along the box's bottom: formatting cells, Aa and Emoji (Slack's 33 pt).
+    package static let bandHeight: CGFloat = 33
+    /// Aa's and Emoji's cells, as the formatting cells.
+    package static let cell = ComposerFormattingRow.Style.edit.cell
+    /// Between Aa and Emoji, and between the formatting cells and Aa.
+    package static let toolGap: CGFloat = 8
     /// The box's bottom to the buttons' top.
     package static let buttonsGap: CGFloat = 12
+    /// The buttons' leading edge, just after the text's, as Slack places Cancel.
+    package static let buttonsLeading: CGFloat = 10
     /// The buttons' height, Slack's small button.
     package static let buttonHeight: CGFloat = 28
     /// Between Cancel and Save Changes.
     package static let buttonSpacing: CGFloat = 10
-    /// The right-hand cells' trailing inset in the band.
+    /// Emoji's trailing inset in the band.
     package static let bandTrailing: CGFloat = 8
 
     /// The edit composer shown.
     package let composer: ComposerController
     /// The box's fill.
-    private let box = ComposerFillView(fill: .cardBackground, radius: ComposerLayout.radius)
-    /// The box's edge, darker while the field has the focus.
+    package let box = ComposerFillView(fill: .composerEditFill, radius: InlineEditorView.radius)
+    /// The box's edge, which Slack keeps light whether or not the box has the focus.
     package let edge = ComposerEdgeView()
     /// The text area.
     private let textScroll = NSScrollView()
-    /// The band along the box's bottom.
-    private let band = ComposerBandView(ruled: false)
-    /// The formatting cells, from the band's leading edge.
-    package private(set) lazy var formattingRow = ComposerFormattingRow(target: self, action: #selector(formatCell(_:)))
-    /// Aa: shows or hides the formatting cells, as the conversation's Aa does.
+    /// The band along the box's bottom, the one fill under its cells.
+    package let band = ComposerFillView(fill: .composerEditBand, radius: 0)
+    /// The formatting cells, from the band's leading edge, drawn on the band without a fill of their own.
+    package private(set) lazy var formattingRow = ComposerFormattingRow(target: self, action: #selector(formatCell(_:)), style: .edit)
+    /// Aa: shows or hides the formatting cells, as the conversation's Aa does; pressed while they show.
     package let formattingButton = ComposerSymbolButton(
         symbol: SymbolUse(.textformat, ComposerSurfaceView.toolSymbol), tint: .composerGlyph, label: L10n.composerFormatting(), tooltip: L10n.composerHideFormatting())
     /// Emoji.
@@ -61,7 +77,7 @@ package final class InlineEditorView: ComposerFlippedView {
     /// The card's height the view was last sized for, which caps its growth.
     private var cardHeight: CGFloat = 700
     /// Whether the field has the keyboard focus.
-    private var textFocused = false
+    package private(set) var textFocused = false
 
     /// A view drawing `composer`, following `formatting`.
     package init(composer: ComposerController, formatting: ComposerFormattingPreference = .shared) {
@@ -85,6 +101,9 @@ package final class InlineEditorView: ComposerFlippedView {
     private func build() {
         box.layer?.masksToBounds = true
         addSubview(box)
+        edge.radius = Self.radius
+        edge.roles = (.composerEditEdge, .composerEditEdge)
+        formattingButton.pressedFill = .composerCellPressed
         textScroll.drawsBackground = false
         textScroll.hasVerticalScroller = true
         textScroll.autohidesScrollers = true
@@ -130,7 +149,7 @@ package final class InlineEditorView: ComposerFlippedView {
         guard let text = composer.textView.storage, text.length > 0 else {
             return 1
         }
-        let width = max(bounds.width - 2 * ComposerLayout.textInset, 1)
+        let width = max(bounds.width - 2 * Self.textInset, 1)
         let height = text.boundingRect(with: CGSize(width: width, height: 100_000), options: [.usesLineFragmentOrigin, .usesFontLeading]).height
         let trailingBreak = text.string.last?.isNewline == true ? 1 : 0
         return max(Int((height / ComposerLayout.lineHeight - 0.01).rounded(.up)) + trailingBreak, 1)
@@ -163,7 +182,7 @@ package final class InlineEditorView: ComposerFlippedView {
         box.frame = CGRect(x: 0, y: 0, width: width, height: boxHeight)
         edge.frame = box.frame
         let textHeight = boxHeight - 2 * Self.textTop - Self.bandHeight
-        textScroll.frame = CGRect(x: ComposerLayout.textInset, y: Self.textTop, width: max(width - 2 * ComposerLayout.textInset, 0), height: textHeight)
+        textScroll.frame = CGRect(x: Self.textInset, y: Self.textTop, width: max(width - 2 * Self.textInset, 0), height: textHeight)
         let view = composer.textView
         if view.frame.width != textScroll.contentSize.width {
             view.frame.size.width = textScroll.contentSize.width
@@ -173,22 +192,23 @@ package final class InlineEditorView: ComposerFlippedView {
             view.frame.size.height = textHeight
         }
         band.frame = CGRect(x: 0, y: boxHeight - Self.bandHeight, width: width, height: Self.bandHeight)
-        let cell = ComposerLayout.cell
-        let centre = Self.bandHeight / 2 - cell / 2
-        emojiButton.frame = CGRect(x: width - Self.bandTrailing - cell, y: centre, width: cell, height: cell)
-        formattingButton.frame = CGRect(x: emojiButton.frame.minX - ComposerLayout.cellGap - cell, y: centre, width: cell, height: cell)
-        formattingRow.frame = CGRect(x: 0, y: 0, width: max(formattingButton.frame.minX - ComposerLayout.cellGap, 0), height: Self.bandHeight)
+        let cell = Self.cell
+        let centre = ((Self.bandHeight - cell.height) / 2).rounded(.down)
+        emojiButton.frame = CGRect(x: width - Self.bandTrailing - cell.width, y: centre, width: cell.width, height: cell.height)
+        formattingButton.frame = CGRect(x: emojiButton.frame.minX - Self.toolGap - cell.width, y: centre, width: cell.width, height: cell.height)
+        formattingRow.frame = CGRect(x: 0, y: 0, width: max(formattingButton.frame.minX - Self.toolGap, 0), height: Self.bandHeight)
         formattingRow.isHidden = !formatting.shown
         let buttonsTop = boxHeight + Self.buttonsGap
         let cancel = cancelButton.fittingWidth
-        cancelButton.frame = CGRect(x: ComposerLayout.textInset, y: buttonsTop, width: cancel, height: Self.buttonHeight)
+        cancelButton.frame = CGRect(x: Self.buttonsLeading, y: buttonsTop, width: cancel, height: Self.buttonHeight)
         saveButton.frame = CGRect(x: cancelButton.frame.maxX + Self.buttonSpacing, y: buttonsTop, width: saveButton.fittingWidth, height: Self.buttonHeight)
     }
 
-    /// Redraws the focus, the pressed cells, Aa's underline and Save Changes' state.
+    /// Redraws the cells for the focus and the selection, Aa's pressed fill and Save Changes' state.
     package func refresh() {
         edge.focused = textFocused
-        formattingButton.isUnderlined = formatting.shown
+        formattingButton.isOn = formatting.shown
+        formattingButton.setAccessibilityValue(formatting.shown ? "shown" : "hidden")
         formattingButton.toolTip = formatting.shown ? L10n.composerHideFormatting() : L10n.composerShowFormatting()
         if formatting.shown {
             formattingRow.show(active: composer.textView.formatsCoveringSelection(), focused: textFocused)
@@ -205,11 +225,11 @@ package final class InlineEditorView: ComposerFlippedView {
 
     /// A formatting cell does what its Format menu item does.
     @objc private func formatCell(_ sender: NSButton) {
-        guard ComposerFormattingRow.items.indices.contains(sender.tag) else {
+        guard formattingRow.formats.indices.contains(sender.tag) else {
             return
         }
         composer.window?.makeFirstResponder(composer.textView)
-        composer.textView.applyFormat(ComposerFormattingRow.items[sender.tag], sender: sender)
+        composer.textView.applyFormat(formattingRow.formats[sender.tag], sender: sender)
         refresh()
     }
 

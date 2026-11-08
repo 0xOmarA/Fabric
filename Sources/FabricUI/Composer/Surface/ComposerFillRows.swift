@@ -151,7 +151,43 @@ package final class ComposerReplyRow: ComposerBandView {
 /// `composerFormatGlyph` and a format covering the selection shows its cell pressed in `composerText`; without the
 /// focus every glyph greys to `composerGlyphIdle`, as Slack greys its bar. Cells that don't fit the box's width go into
 /// a "More Formatting" menu at the bar's end.
+///
+/// The edit box's cells (C61, `composer/047`) are the same row in its `edit` style: no band of its own (the edit box's
+/// band holds it), Slack's smaller cells closer together, no rules, and Slack's order there, code before the lists.
 package final class ComposerFormattingRow: ComposerBandView {
+    /// How a row draws and orders its cells.
+    package struct Style: Sendable {
+        /// The cells' formats, in order.
+        package let formats: [ComposerFormat]
+        /// Where each group starts in `formats`; a rule stands before each.
+        package let groupStarts: Set<Int>
+        /// The first cell's leading edge.
+        package let leading: CGFloat
+        /// A cell's size.
+        package let cell: CGSize
+        /// Between cells of one group.
+        package let gap: CGFloat
+        /// The space either side of a rule.
+        package let ruleGap: CGFloat
+        /// The row's band, or `nil` where the row lies on a band of its host's.
+        package let band: ColourRole?
+        /// A pressed cell's fill.
+        package let pressed: ColourRole
+
+        /// The message box's bar.
+        package static let bar = Style(
+            formats: ComposerFormattingRow.items, groupStarts: ComposerFormattingRow.groupStarts, leading: ComposerLayout.formattingLeading,
+            cell: CGSize(width: ComposerLayout.cell, height: ComposerLayout.cell), gap: ComposerLayout.cellGap, ruleGap: ComposerLayout.formattingRuleGap,
+            band: .composerBand, pressed: .glassFill)
+        /// The edit box's cells (`composer/047`): 26 x 24 pt cells 2.5 pt apart from 6 pt in, no rules, Slack's order there
+        /// (Bold, Italic, Underline, Strikethrough, Inline Code, Numbered List, Bulleted List, Quote, Code Block).
+        package static let edit = Style(
+            formats: [.bold, .italic, .underline, .strikethrough, .inlineCode, .numberedList, .bulletedList, .quote, .codeBlock], groupStarts: [], leading: 6,
+            cell: CGSize(width: 26, height: 24), gap: 2.5, ruleGap: 0, band: nil, pressed: .composerCellPressed)
+    }
+
+    /// The row's style.
+    package let style: Style
     /// The cells, in order.
     package private(set) var cells: [ComposerSymbolButton] = []
     /// The formats shown pressed.
@@ -166,20 +202,28 @@ package final class ComposerFormattingRow: ComposerBandView {
     private weak var target: AnyObject?
     /// The cells' action.
     private let action: Selector
-    /// Where each group starts in `cells`.
+    /// Where each group starts in the message box's bar.
     package static let groupStarts: Set<Int> = [4, 7]
 
-    /// The bar's cells and what each does, in Slack's order.
+    /// The message box's bar's cells and what each does, in Slack's order.
     package static let items: [ComposerFormat] = [.bold, .italic, .underline, .strikethrough, .link, .numberedList, .bulletedList, .quote, .inlineCode, .codeBlock]
 
-    /// A bar whose cells send their actions to `target`.
-    package init(target: AnyObject?, action: Selector) {
+    /// The formats of the row's cells, in order; a cell's tag is its index here.
+    package var formats: [ComposerFormat] {
+        style.formats
+    }
+
+    /// A row in `style` whose cells send their actions to `target`.
+    package init(target: AnyObject?, action: Selector, style: Style = .bar) {
         self.target = target
         self.action = action
+        self.style = style
+        shownCount = style.formats.count
         more = ComposerSymbolButton(symbol: SymbolUse(.ellipsis, 15), tint: .composerFormatGlyph, label: L10n.composerFormatting())
         super.init(ruled: false)
-        for (index, item) in Self.items.enumerated() {
-            if Self.groupStarts.contains(index) {
+        fill = style.band
+        for (index, item) in style.formats.enumerated() {
+            if style.groupStarts.contains(index) {
                 let line = ComposerFillView(fill: .composerEdge, radius: 0)
                 separators.append(line)
                 addSubview(line)
@@ -189,6 +233,7 @@ package final class ComposerFormattingRow: ComposerBandView {
             if let drawn = ComposerFormatGlyph.image(for: item) {
                 cell.image = drawn
             }
+            cell.pressedFill = style.pressed
             cell.tag = index
             cell.target = target
             cell.action = action
@@ -211,7 +256,7 @@ package final class ComposerFormattingRow: ComposerBandView {
         self.active = active
         self.focused = focused
         for (index, cell) in cells.enumerated() {
-            let on = active.contains(Self.items[index])
+            let on = active.contains(style.formats[index])
             cell.isOn = on
             cell.tint = focused ? (on ? .composerText : .composerFormatGlyph) : .composerGlyphIdle
             cell.setAccessibilityValue(on ? "on" : "off")
@@ -219,45 +264,46 @@ package final class ComposerFormattingRow: ComposerBandView {
         more.tint = focused ? .composerFormatGlyph : .composerGlyphIdle
     }
 
-    /// The cells shown in the bar; the rest wait in the "More Formatting" menu.
-    package private(set) var shownCount = items.count
+    /// The cells shown in the row; the rest wait in the "More Formatting" menu.
+    package private(set) var shownCount: Int
 
-    /// Slack's cells from 8 pt in, 4 pt apart, a rule with 6 pt either side between groups; the cells past the box's
+    /// The style's cells from its leading edge, a rule with its gap either side between groups; the cells past the row's
     /// width give way to the "More Formatting" cell.
     override package func layout() {
         super.layout()
+        let size = style.cell
         let places = ComposerLayout.cells(
-            count: cells.count, groupStarts: Self.groupStarts, leading: ComposerLayout.formattingLeading, ruleGap: ComposerLayout.formattingRuleGap)
-        let limit = bounds.width - ComposerLayout.formattingLeading
+            count: cells.count, groupStarts: style.groupStarts, leading: style.leading, ruleGap: style.ruleGap, width: size.width, gap: style.gap)
+        let limit = bounds.width - style.leading
         var shown = cells.count
-        if let last = places.cells.last, last + ComposerLayout.cell > limit {
-            shown = places.cells.firstIndex { $0 + ComposerLayout.cell > limit - ComposerLayout.cell - ComposerLayout.cellGap } ?? cells.count
+        if let last = places.cells.last, last + size.width > limit {
+            shown = places.cells.firstIndex { $0 + size.width > limit - size.width - style.gap } ?? cells.count
         }
         shownCount = shown
-        let centre = bounds.height / 2 + 0.5
+        let centre = bounds.height / 2 + (style.band == nil ? 0 : 0.5)
         for (index, cell) in cells.enumerated() {
             cell.isHidden = index >= shown
-            cell.frame = CGRect(x: places.cells[index], y: centre - ComposerLayout.cell / 2, width: ComposerLayout.cell, height: ComposerLayout.cell)
+            cell.frame = CGRect(x: places.cells[index], y: centre - size.height / 2, width: size.width, height: size.height)
         }
-        let starts = Self.groupStarts.sorted()
+        let starts = style.groupStarts.sorted()
         for (index, separator) in separators.enumerated() {
             separator.isHidden = starts[index] >= shown
             separator.frame = CGRect(
                 x: places.rules[index], y: centre - ComposerLayout.rule.height / 2, width: ComposerLayout.rule.width, height: ComposerLayout.rule.height)
         }
         more.isHidden = shown == cells.count
-        let moreX = shown < cells.count ? (shown > 0 ? places.cells[shown - 1] + ComposerLayout.cell + ComposerLayout.cellGap : ComposerLayout.formattingLeading) : 0
-        more.frame = CGRect(x: moreX, y: centre - ComposerLayout.cell / 2, width: ComposerLayout.cell, height: ComposerLayout.cell)
+        let moreX = shown < cells.count ? (shown > 0 ? places.cells[shown - 1] + size.width + style.gap : style.leading) : 0
+        more.frame = CGRect(x: moreX, y: centre - size.height / 2, width: size.width, height: size.height)
     }
 
     /// The menu of the items that don't fit, each doing what its cell does.
     package func moreMenu() -> NSMenu {
         let menu = NSMenu()
         for index in shownCount..<cells.count {
-            let item = NSMenuItem(title: Self.items[index].label, action: action, keyEquivalent: "")
+            let item = NSMenuItem(title: style.formats[index].label, action: action, keyEquivalent: "")
             item.target = target
             item.tag = index
-            item.image = FabricSymbol.image(SymbolUse(Self.items[index].symbol, 15))
+            item.image = FabricSymbol.image(SymbolUse(style.formats[index].symbol, 15))
             menu.addItem(item)
         }
         return menu

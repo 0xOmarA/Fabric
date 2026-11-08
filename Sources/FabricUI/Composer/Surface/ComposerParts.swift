@@ -79,6 +79,10 @@ package final class ComposerSymbolButton: NSButton {
     }
     /// The pressed fill's corner radius.
     package var pressedRadius: CGFloat = 4
+    /// The pressed fill's colour role.
+    package var pressedFill: ColourRole = .glassFill {
+        didSet { needsDisplay = true }
+    }
     /// The underline.
     private let underline = ComposerFillView(fill: .composerGlyph, radius: 0)
 
@@ -123,7 +127,7 @@ package final class ComposerSymbolButton: NSButton {
         }
         layer.cornerRadius = pressedRadius
         effectiveAppearance.performAsCurrentDrawingAppearance {
-            layer.backgroundColor = isOn ? FabricColor.color(.glassFill).cgColor : nil
+            layer.backgroundColor = isOn ? FabricColor.color(pressedFill).cgColor : nil
         }
     }
 
@@ -226,12 +230,22 @@ package final class ComposerSendButton: NSButton {
     }
 }
 
-/// The message box's 1 pt edge at its 8 pt radius, drawn over everything inside the glass: `composerEdge`, and Slack's
-/// darker `composerEdgeFocused` while the field has the keyboard focus. It takes no clicks.
+/// The message box's 1 pt edge at its 8 pt radius, drawn over everything inside the glass: `composerEdge`, Slack's
+/// darker `composerEdgeFocused` while the field has the keyboard focus, and Slack's sky blue focus ring line
+/// (`composerFocusRing`, `composer/051`) while the focus came from the keyboard. The line lies inside the glass, so the
+/// glass never draws over it; the ring's halo lies outside the box (`ComposerFocusRingView`). It takes no clicks.
 package final class ComposerEdgeView: ComposerFillView {
     /// Whether the field has the keyboard focus.
     package var focused = false {
-        didSet { edge = focused ? .composerEdgeFocused : .composerEdge }
+        didSet { refreshEdge() }
+    }
+    /// Whether the focus came from the keyboard, which draws the focus ring's line.
+    package var ring = false {
+        didSet { refreshEdge() }
+    }
+    /// The edge's role at rest and while the field has the focus.
+    package var roles: (resting: ColourRole, focused: ColourRole) = (.composerEdge, .composerEdgeFocused) {
+        didSet { refreshEdge() }
     }
 
     /// An edge for an unfocused field.
@@ -248,11 +262,19 @@ package final class ComposerEdgeView: ComposerFillView {
     override package func hitTest(_ point: NSPoint) -> NSView? {
         nil
     }
+
+    /// The edge's role for the focus.
+    private func refreshEdge() {
+        let role: ColourRole = ring ? .composerFocusRing : focused ? roles.focused : roles.resting
+        if edge != role {
+            edge = role
+        }
+    }
 }
 
-/// Slack's keyboard focus ring round the message box (`composer/051`): a 1 pt `composerFocusRing` line along the box's
-/// edge and a 4 pt `composerFocusHalo` outside, following the box's radius. It shows only while the field has the focus
-/// from the keyboard.
+/// The halo of Slack's keyboard focus ring round the message box (`composer/051`): 4 pt of `composerFocusHalo` outside
+/// the box only, following the box's radius; the ring's 1 pt line is the box's edge (`ComposerEdgeView.ring`). It shows
+/// only while the field has the focus from the keyboard.
 package final class ComposerFocusRingView: ComposerFlippedView {
     /// The halo's width outside the box: Slack's 4 pt.
     package static let halo: CGFloat = 4
@@ -262,7 +284,7 @@ package final class ComposerFocusRingView: ComposerFlippedView {
         nil
     }
 
-    /// The halo, then the line on the box's edge, in Slack's own sky blue whatever the system accent (`composer/051`).
+    /// The halo, from the box's edge outward, in Slack's own sky blue whatever the system accent (`composer/051`).
     override package func draw(_ dirtyRect: NSRect) {
         let box = bounds.insetBy(dx: Self.halo, dy: Self.halo)
         let halo = NSBezierPath(
@@ -271,10 +293,6 @@ package final class ComposerFocusRingView: ComposerFlippedView {
         halo.lineWidth = Self.halo
         FabricColor.color(.composerFocusHalo).setStroke()
         halo.stroke()
-        let line = NSBezierPath(roundedRect: box.insetBy(dx: 0.5, dy: 0.5), xRadius: ComposerLayout.radius - 0.5, yRadius: ComposerLayout.radius - 0.5)
-        line.lineWidth = 1
-        FabricColor.color(.composerFocusRing).setStroke()
-        line.stroke()
     }
 }
 

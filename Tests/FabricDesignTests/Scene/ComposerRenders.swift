@@ -182,8 +182,8 @@ struct ComposerRenders {
     }
 
     /// Slack's edit in place and keyboard focus ring (DESIGN.md C61, C55), light and dark: with "half a thought" in the
-    /// box, Noor's newest message edited in its row with Cancel and Save Changes under its box while the box keeps the
-    /// draft and its tinted Send; the box focused from the keyboard with Slack's sky blue ring; and in the thread card,
+    /// box, Noor's newest message edited in its row with Cancel and Save Changes under its box, the editor focused, while
+    /// the box keeps the draft and its tinted Send; the box focused from the keyboard with Slack's sky blue ring; and in the thread card,
     /// Noor's reply edited in place and the card's box replying to Ben's reply.
     @Test func composerRendersEditsAndTheFocusRing() async throws {
         // Arrange
@@ -251,11 +251,13 @@ struct ComposerRenders {
             switch render.state {
             case "edit":
                 #expect(render.editing && render.draft == "half a thought" && render.tinted, "\(name)")
+                #expect(render.editorFocused, "\(name): the first responder is \(render.responder)")
                 #expect(drawn.contains("Save Changes") && drawn.contains("Cancel"), "\(name): \(drawn)")
             case "focus-ring":
                 #expect(render.ring, "\(name)")
             case "thread-edit":
                 #expect(render.threadEditing && drawn.contains("Save Changes"), "\(name): \(drawn)")
+                #expect(render.editorFocused, "\(name): the first responder is \(render.responder)")
             default:
                 #expect(drawn.contains { $0.hasPrefix("Replying to") } || drawn.contains { $0.hasPrefix("Reply…") }, "\(name): \(drawn)")
             }
@@ -278,10 +280,14 @@ struct ComposerRenders {
             let key = try RenderKey(surface: "s11", state: state, appearance: appearance)
             let output = try await scene.render(RenderRequest(key: key), into: folder)
             let surface = window.pane.composerSurface
+            let editor = window.pane.inlineEditor ?? window.threadCard.inlineEditor
+            let responder = window.window?.firstResponder
+            let editorFocused = editor.map { responder === $0.composer.textView && $0.view.textFocused } ?? false
             outputs.append(
                 ComposerStateRender(
                     state: state, output: output, editing: window.pane.inlineEditor != nil, threadEditing: window.threadCard.inlineEditor != nil,
-                    draft: window.pane.composer?.textView.string ?? "", tinted: surface.sendButton.isTinted, ring: !surface.focusRing.isHidden))
+                    draft: window.pane.composer?.textView.string ?? "", tinted: surface.sendButton.isTinted, ring: !surface.focusRing.isHidden,
+                    editorFocused: editorFocused, responder: responder.map { String(describing: Swift.type(of: $0)) } ?? "none"))
         }
         return outputs
     }
@@ -424,4 +430,8 @@ struct ComposerStateRender {
     let tinted: Bool
     /// Whether the conversation box's focus ring showed.
     let ring: Bool
+    /// Whether the edit's text had the keyboard focus, as the editor drew it, when rendered.
+    let editorFocused: Bool
+    /// The window's first responder when rendered, for a failure's message.
+    let responder: String
 }

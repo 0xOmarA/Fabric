@@ -146,9 +146,11 @@ nonisolated package enum ComposerLayout {
         cells(count: 5, groupStarts: [4], leading: plusLeading, ruleGap: toolRuleGap)
     }
 
-    /// The leading edges of `count` cells starting at `leading`, `cellGap` apart, with a rule `ruleGap` either side before
-    /// each cell index in `groupStarts`.
-    package static func cells(count: Int, groupStarts: Set<Int>, leading: CGFloat, ruleGap: CGFloat) -> (cells: [CGFloat], rules: [CGFloat]) {
+    /// The leading edges of `count` cells `width` wide starting at `leading`, `gap` apart, with a rule `ruleGap` either
+    /// side before each cell index in `groupStarts`.
+    package static func cells(
+        count: Int, groupStarts: Set<Int>, leading: CGFloat, ruleGap: CGFloat, width: CGFloat = cell, gap: CGFloat = cellGap
+    ) -> (cells: [CGFloat], rules: [CGFloat]) {
         var x = leading
         var cells: [CGFloat] = []
         var rules: [CGFloat] = []
@@ -159,11 +161,11 @@ nonisolated package enum ComposerLayout {
                     rules.append(rule)
                     x = rule + Self.rule.width + ruleGap
                 } else {
-                    x += cellGap
+                    x += gap
                 }
             }
             cells.append(x)
-            x += cell
+            x += width
         }
         return (cells, rules)
     }

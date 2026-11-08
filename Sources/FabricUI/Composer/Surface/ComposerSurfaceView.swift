@@ -459,6 +459,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
             textFocused = composer.window?.firstResponder === composer.textView
         }
         refreshFormatting()
+        refreshCommands()
         formattingButton.isUnderlined = formattingShown
         formattingButton.toolTip = formattingShown ? L10n.composerHideFormatting() : L10n.composerShowFormatting()
         formattingButton.setAccessibilityValue(formattingShown ? "shown" : "hidden")
@@ -493,6 +494,17 @@ package final class ComposerSurfaceView: ComposerFlippedView {
             return
         }
         formattingRow.show(active: view.formatsCoveringSelection(), focused: textFocused)
+    }
+
+    /// Commands, as Slack's: offered in an empty box, and greyed and disabled once the box holds anything, since a
+    /// command starts a message (`composer/022`, `023`, `024`, `034`).
+    private func refreshCommands() {
+        let empty = composer?.textView.string.isEmpty ?? true
+        guard commandsButton.isEnabled != empty else {
+            return
+        }
+        commandsButton.isEnabled = empty
+        commandsButton.tint = empty ? .composerGlyph : .composerGlyphIdle
     }
 
     /// The placeholder hides as soon as the storage holds anything, a composition's marked text included.
@@ -600,6 +612,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         edge.frame = CGRect(origin: .zero, size: glassFrame.size)
         focusRing.frame = glassFrame.insetBy(dx: -ComposerFocusRingView.halo, dy: -ComposerFocusRingView.halo)
         focusRing.isHidden = !(keyboardFocused && textFocused) || replacement != nil
+        edge.ring = !focusRing.isHidden
         strip.frame = CGRect(
             x: 0, y: bounds.height - ComposerLayout.stripBottom - ComposerLayout.stripHeight, width: width, height: ComposerLayout.stripHeight)
         let tools: [NSView] = [textScroll, plusDisc, plusButton, formattingButton, emojiButton, mentionButton, toolRule, commandsButton, sendButton]
@@ -876,11 +889,11 @@ package final class ComposerSurfaceView: ComposerFlippedView {
 
     /// A formatting cell does what its Format menu item does.
     @objc private func formatCell(_ sender: NSButton) {
-        guard let view = composer?.textView, ComposerFormattingRow.items.indices.contains(sender.tag) else {
+        guard let view = composer?.textView, formattingRow.formats.indices.contains(sender.tag) else {
             return
         }
         composer?.window?.makeFirstResponder(view)
-        view.applyFormat(ComposerFormattingRow.items[sender.tag], sender: sender)
+        view.applyFormat(formattingRow.formats[sender.tag], sender: sender)
         refreshFormatting()
     }
 
@@ -902,6 +915,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         view.contentChanged = { [weak self] in
             self?.refreshPlaceholderVisibility()
             self?.refreshFormatting()
+            self?.refreshCommands()
         }
         textObservers = [
             NotificationObservation(center: .default, names: [NSTextView.didChangeSelectionNotification], object: view, delivery: .duringPost) { [weak self] in
