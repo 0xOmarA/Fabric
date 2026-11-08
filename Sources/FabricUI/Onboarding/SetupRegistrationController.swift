@@ -113,7 +113,7 @@ package final class SetupRegistrationController: NSViewController {
     }
 
     /// Continue registers with what was typed; Back and Cancel leave registration.
-    private func perform(_ action: SetupAction) {
+    package func perform(_ action: SetupAction) {
         switch action {
         case .register:
             model.register(

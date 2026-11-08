@@ -494,7 +494,8 @@ struct SignInModelTests {
     }
 
     /// A server without the OAuth API whose `m.login.sso` prefers OAuth offers only that single sign-on, as the spec asks
-    /// of an OAuth 2.0 aware client: no password form, no legacy registration and no guest.
+    /// of an OAuth 2.0 aware client: no password form, no legacy registration and no guest; Create Account… opens the
+    /// server's own registration page (`/login/sso/redirect` with `action=register`, DESIGN 3.22.5 route 2).
     @Test func legacyServerWhoseSingleSignOnPrefersOAuthOffersOnlyThatFlow() {
         // Arrange
         let profile = AuthFixtures.legacyProfile([LoginFlow(type: .password), AuthFixtures.ssoPreferringOAuth, LoginFlow(type: .token)])
@@ -506,7 +507,7 @@ struct SignInModelTests {
         #expect(options.singleSignOn == [.homeserverChoice])
         #expect(!options.password)
         #expect(options.oauth == nil)
-        #expect(options.accountCreation == nil)
+        #expect(options.accountCreation == .singleSignOn)
         #expect(!options.guest)
         #expect(options.controls == [.singleSignOn(.homeserverChoice)])
     }
