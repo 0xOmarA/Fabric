@@ -222,7 +222,9 @@ package final class PrefsSelectButton: NSPopUpButton {
 
     /// The widest item's title, the insets and the chevron.
     override package var intrinsicContentSize: NSSize {
+        /// The title's attributes.
         let attributes = Self.attributes(contrast: contrast)
+        /// The widest item's title.
         let widest = itemTitles.map { NSAttributedString(string: $0, attributes: attributes).size().width }.max() ?? 0
         return NSSize(width: (widest + 3 * Self.inset + Self.chevron.pointSize).rounded(.up), height: Self.height)
     }
@@ -322,6 +324,7 @@ package struct PrefsFieldChrome: ViewModifier {
     }
 }
 
+/// Slack's input chrome on any view (C69).
 extension View {
     /// Slack's input chrome around a text or secure field, focused or not (C69).
     package func prefsField(focused: Bool) -> some View {

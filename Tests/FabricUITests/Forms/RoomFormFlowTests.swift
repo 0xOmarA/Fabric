@@ -451,15 +451,18 @@ struct RoomFormFlowTests {
 
     /// The space browser's second header row (3.16.3) shows the space's topic, and its main address when it has none.
     @Test func spaceBrowserHeaderShowsTheAddressWithoutATopic() {
+        // Arrange
+        let address = "#design:example.org"
+
         // Act
-        let withTopic = SpaceBrowserPageController.secondRow(topic: "Everything about design", address: "#design:example.org")
-        let withoutTopic = SpaceBrowserPageController.secondRow(topic: nil, address: "#design:example.org")
-        let emptyTopic = SpaceBrowserPageController.secondRow(topic: "", address: "#design:example.org")
+        let withTopic = SpaceBrowserPageController.secondRow(topic: "Everything about design", address: address)
+        let withoutTopic = SpaceBrowserPageController.secondRow(topic: nil, address: address)
+        let emptyTopic = SpaceBrowserPageController.secondRow(topic: "", address: address)
         let neither = SpaceBrowserPageController.secondRow(topic: nil, address: nil)
 
         // Assert
         #expect(withTopic == "Everything about design")
-        #expect(withoutTopic == "#design:example.org" && emptyTopic == "#design:example.org")
+        #expect(withoutTopic == address && emptyTopic == address)
         #expect(neither.isEmpty)
     }
 

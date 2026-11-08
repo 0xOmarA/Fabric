@@ -1,5 +1,6 @@
 package import AppKit
 internal import FabricCore
+internal import FabricPresentation
 internal import FabricAccount
 package import Foundation
 
@@ -579,7 +580,9 @@ package final class SettingsEditSheet: FormSheetController {
     /// the sheet; nil when the file is not a picture Image I/O can read. Tests answer with a picture or with none.
     package var readPhoto: @Sendable (URL) async -> CGImage? = { url in await SettingsEditSheet.picture(at: url) }
     /// The read of the chosen file while it runs.
-    private var photoRead: Task<Void, Never>?
+    private let photoReads = ModelTasks(census: .standalone())
+    /// The newest read's number: a read a newer choice replaced is dropped when it ends.
+    private var photoAttempt = 0
     /// The chosen file's picture, decoded once when it was chosen, so drawing the sheet again reads nothing.
     private var chosenPicture: CGImage?
     /// Why the last chosen file was not taken, shown under the photo until another file is chosen.
@@ -717,7 +720,7 @@ package final class SettingsEditSheet: FormSheetController {
 
     /// Waits for the chosen file's read, when one runs.
     package func photoSettled() async {
-        await photoRead?.value
+        await photoReads.settled()
     }
 
     /// The picture of the chosen photo, nil while none is chosen.
@@ -748,14 +751,16 @@ package final class SettingsEditSheet: FormSheetController {
             return
         }
         keepTypedName()
-        photoRead?.cancel()
+        photoAttempt += 1
+        let attempt = photoAttempt
         let read = readPhoto
-        photoRead = Task { [weak self] in
+        photoReads.cancelAll()
+        photoReads.spawn { [weak self] in
             let picture = await read(file)
-            guard !Task.isCancelled else {
+            guard let self, self.photoAttempt == attempt else {
                 return
             }
-            self?.take(picture, from: file)
+            self.take(picture, from: file)
         }
     }
 
