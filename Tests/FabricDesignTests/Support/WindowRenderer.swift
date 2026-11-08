@@ -48,6 +48,10 @@ enum WindowRenderer {
         let dark = key.appearance == .dark
         let toolbar: ToolbarKind = window.toolbarStyle == .preference ? .preferencePanes : .standard
         let passes = try GlassEmulation.render(frameView: frameView, contentView: contentView, toolbar: toolbar, dark: dark, scale: scale)
+        if GlassFrameBackground.isNeeded(by: window) {
+            GlassFrameBackground.underpaint(passes.plain, appearance: window.effectiveAppearance)
+            GlassFrameBackground.underpaint(passes.critic, appearance: window.effectiveAppearance)
+        }
         WindowCorners.clear(passes.critic, radius: windowCorner)
         guard let srgb = passes.critic.converting(to: .sRGB, renderingIntent: .default),
             let plain = passes.plain.converting(to: .sRGB, renderingIntent: .default)?.cgImage
@@ -329,6 +333,35 @@ enum WindowCorners {
         outside.append(NSBezierPath(roundedRect: bounds, xRadius: radius, yRadius: radius).reversed)
         context.compositingOperation = .clear
         outside.fill()
+        NSGraphicsContext.restoreGraphicsState()
+    }
+}
+
+/// The background of a window whose frame the system draws as glass (an alert, `NSGlassContentFrameView`): the window
+/// is not opaque and its background colour is clear, and the glass is a layer an offscreen snapshot leaves empty, so the
+/// render would show the alert's text and buttons over nothing, white on white in dark. The render puts the window
+/// background the system's glass shows over a plain desktop, the appearance's `windowBackgroundColor`, under the
+/// window's own pixels.
+@MainActor
+enum GlassFrameBackground {
+    /// Whether `window` draws no background of its own offscreen.
+    static func isNeeded(by window: NSWindow) -> Bool {
+        !window.isOpaque && window.backgroundColor.alphaComponent == 0
+    }
+
+    /// Fills `rep` with the window background of `appearance` and draws its pixels back over it.
+    static func underpaint(_ rep: NSBitmapImageRep, appearance: NSAppearance) {
+        guard let drawn = (rep.copy() as? NSBitmapImageRep)?.cgImage, let context = NSGraphicsContext(bitmapImageRep: rep) else {
+            return
+        }
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = context
+        let bounds = NSRect(origin: .zero, size: rep.size)
+        appearance.performAsCurrentDrawingAppearance {
+            NSColor.windowBackgroundColor.setFill()
+            bounds.fill()
+        }
+        NSImage(cgImage: drawn, size: rep.size).draw(in: bounds, from: .zero, operation: .sourceOver, fraction: 1)
         NSGraphicsContext.restoreGraphicsState()
     }
 }

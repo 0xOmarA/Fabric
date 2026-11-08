@@ -1252,6 +1252,29 @@ final class RecordedSettingsPanes: SystemSettingsOpening {
     }
 }
 
+/// Records what the window would have handed VoiceOver instead of posting it: the announcements a screen reader would
+/// speak, in order, and the number of notifications (ES 1.8.9; DESIGN.md 3.20.7's accessibility recorder).
+@MainActor
+final class RecordedAnnouncements: AccessibilityPosting {
+    /// The texts announced, in order.
+    private(set) var spoken: [String] = []
+    /// The notifications posted.
+    private(set) var notifications = 0
+
+    /// Nothing recorded yet.
+    init() {}
+
+    /// Counts the notification.
+    func post(_ notification: NSAccessibility.Notification, for element: any NSAccessibilityElementProtocol) {
+        notifications += 1
+    }
+
+    /// Records `text`.
+    func announce(_ text: String, from element: any NSAccessibilityElementProtocol) {
+        spoken.append(text)
+    }
+}
+
 /// The operating system's events as a test posts them (PN 1.3.6): what the process sees of the network path, so a test
 /// takes the Mac offline and back without a real interface changing. A new subscriber first hears the path last
 /// posted, as `NWPathMonitor` reports its current status first.

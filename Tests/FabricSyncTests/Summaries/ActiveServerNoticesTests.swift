@@ -29,7 +29,7 @@ struct ActiveServerNoticesTests {
         #expect(notices.notices == [
             ActiveServerNotice(
                 room: Self.room, event: try EventId("$limit"), body: UserText("Monthly active user limit reached"), noticeType: .usageLimitReached,
-                adminContact: "mailto:admin@example.org", limitType: .monthlyActiveUser)
+                adminContact: "mailto:admin@example.org", limitType: .monthlyActiveUser, originServerTimestamp: 1_700_000_000_000)
         ])
         #expect(notices.missing.isEmpty)
     }

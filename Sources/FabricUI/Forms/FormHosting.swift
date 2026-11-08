@@ -34,16 +34,6 @@ package enum FormHosting {
         NSHostingController(rootView: UIAStageView(model: model).padding(24).frame(width: 440))
     }
 
-    /// The health banner above the timeline.
-    package static func healthBanner(_ model: HealthBannerModel, actions: any BannerActions) -> NSViewController {
-        NSHostingController(rootView: HealthBannerView(model: model, actions: actions))
-    }
-
-    /// The quit sheet.
-    package static func quitSheet(_ model: QuitSheetModel) -> NSViewController {
-        NSHostingController(rootView: QuitSheetView(model: model))
-    }
-
     /// Settings → Notifications.
     package static func notificationSettings(_ model: NotificationSettingsModel, actions: any BannerActions) -> NSViewController {
         NSHostingController(rootView: NotificationSettingsView(model: model, actions: actions, accountPicker: nil).padding(32))
