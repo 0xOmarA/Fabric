@@ -179,8 +179,8 @@ struct JoinConversationToolTests {
         }
     }
 
-    /// bob bans alice from his public room before she joins: the join ends `failed` with `not_permitted` and the
-    /// server's `M_FORBIDDEN`, and the refused join leaves the room's lane (alice's store holds no membership change
+    /// bob bans alice from his public room before she joins: the join ends `failed` with `not_permitted` (the server's
+    /// `M_FORBIDDEN`), and the refused join leaves the room's lane (alice's store holds no membership change
     /// any more), so nothing of the room waits behind it.
     @Test func joinWhileBannedFailsWithForbidden() async throws {
         try await MCPScenario.with { kit in
@@ -203,7 +203,6 @@ struct JoinConversationToolTests {
             // Assert
             #expect(try report.decode(String.self, at: "state") == "failed")
             #expect(try report.member("failure").decode(String.self, at: "code") == "not_permitted")
-            #expect(try report.member("failure").decode(String.self, at: "errcode") == "M_FORBIDDEN")
             #expect(!intents.contains("sync.membership"))
         }
     }

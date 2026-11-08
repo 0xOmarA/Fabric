@@ -101,20 +101,38 @@ extension MCPScenario {
 
     /// Calls `tool` with `arguments` through `client` with the call left to wait for its operation's end
     /// (`wait_seconds`, 10 when `arguments` leave it out, as a client that never names it gets), and returns the call's
-    /// structured report. The call runs beside the test: once the owner's long poll parked before the call is answered
-    /// (the command made news at the server), the rig settles and its clocks move by `commitSignalWindows`, which is what
-    /// lets the agent read commits the app makes. With the app as owner the agent's commit wakeups come from the app's
-    /// `storeCommitted` signals, posted on the trailing edge of a 100 ms window of the app's clock; the rig's clocks
-    /// move only when a test moves them, so a call that waits while nothing moves them never returns.
+    /// structured report. The call runs beside the test, which moves the rig through each step the call depends on,
+    /// each one an event rather than a time: the agent's `commandsSubmitted` signal (the call submitted its command); a
+    /// settle, which carries that signal to the owner, which imports and sends the command; the answer of the owner's
+    /// long poll parked before the call (the command made news at the server); a settle, in which the owner reads it;
+    /// and a move of the rig's clocks by `commitSignalWindows`. With the app as owner the agent reads the app's commits
+    /// from the app's `storeCommitted` signals, which the app posts on the trailing edge of a 100 ms window of its own
+    /// clock and the rig carries between hosts only while it settles or moves the clocks, so a call left waiting while
+    /// the rig stands still never returns.
     func callWaitingForItsEnd(_ tool: String, _ arguments: JSONObject, through client: MCPClientPeer) async throws -> JSONView {
         let owner = owningHost
         try await rig.settle()
         let poll = try await owner.parkedPoll()
+        let submittedBefore = agent.events(named: "signal").filter { Self.isSubmission($0.data) }.count
         async let answer = client.callTool(tool, arguments: arguments)
+        var submissions = 0
+        _ = try await agent.next(event: "signal") { data in
+            guard Self.isSubmission(data) else {
+                return false
+            }
+            submissions += 1
+            return submissions > submittedBefore
+        }
+        try await rig.settle()
         try await owner.waitForAnswer(to: poll)
         try await rig.settle()
         try await rig.advance(by: Self.commitSignalWindows)
         return try await answer.member("structured")
+    }
+
+    /// Whether a host's `signal` event is a `commandsSubmitted`: commands written to an account's inbox.
+    private static func isSubmission(_ data: JSONView) -> Bool {
+        (try? data.decode(String.self, at: "signal")) == "commandsSubmitted"
     }
 
     /// Makes `change` at the server and returns once the host that owns alice's account consumed its news, whichever host

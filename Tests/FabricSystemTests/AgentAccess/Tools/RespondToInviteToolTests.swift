@@ -90,9 +90,9 @@ struct RespondToInviteToolTests {
         }
     }
 
-    /// With no invitation pending the answer says so, whichever way the call answers: accepting the plain room alice
-    /// joined and declining a scratch room she left are both `no_pending_invite`, while a room ID her store does not hold
-    /// is `conversation_not_found`; alice's hosts send nothing.
+    /// With no invitation pending the answer says so: accepting the plain room alice joined, and declining it, are both
+    /// `no_pending_invite`, while a room ID her store does not hold is `conversation_not_found`, as is a scratch room she
+    /// left (the grant's resolver shows no room the user left, to any tool); alice's hosts send nothing.
     @Test func respondingToAMissingInvitationSaysSo() async throws {
         try await MCPScenario.with { kit in
             // Arrange
@@ -108,6 +108,8 @@ struct RespondToInviteToolTests {
             // Act
             let joined = try await client.callTool(
                 "respond_to_invite", arguments: ["conversation": .string(kit.world.plainRoom.rawValue), "response": "accept", "wait_seconds": 0])
+            let declinedJoined = try await client.callTool(
+                "respond_to_invite", arguments: ["conversation": .string(kit.world.plainRoom.rawValue), "response": "decline", "wait_seconds": 0])
             let wasLeft = try await client.callTool("respond_to_invite", arguments: ["conversation": .string(left.rawValue), "response": "decline", "wait_seconds": 0])
             let never = try await client.callTool("respond_to_invite", arguments: ["conversation": .string(unknown), "response": "accept", "wait_seconds": 0])
             try await kit.settle()
@@ -117,7 +119,8 @@ struct RespondToInviteToolTests {
 
             // Assert
             #expect(ToolCallAnswer(joined) == ToolCallAnswer(isError: true, leadingCode: "no_pending_invite"))
-            #expect(ToolCallAnswer(wasLeft) == ToolCallAnswer(isError: true, leadingCode: "no_pending_invite"))
+            #expect(ToolCallAnswer(declinedJoined) == ToolCallAnswer(isError: true, leadingCode: "no_pending_invite"))
+            #expect(ToolCallAnswer(wasLeft) == ToolCallAnswer(isError: true, leadingCode: "conversation_not_found"))
             #expect(ToolCallAnswer(never) == ToolCallAnswer(isError: true, leadingCode: "conversation_not_found"))
             #expect(requests.isEmpty)
         }
