@@ -42,15 +42,16 @@ package final class SearchModel: Observable {
     private var storedState = SearchState.idle
     /// Answers that arrived for an older query and were not shown.
     private var storedDiscarded = 0
-    /// Whether the server answered a search as not searching (`ServerSearchFailure.unrecognized`): the offer stays gone
-    /// for this model's account until Fabric relaunches (DESIGN.md 3.6.4).
-    private var serverUnsupported = false
+    /// Whether the account's server answered a search as not searching, shared by every model of the account.
+    private let support: ServerSearchSupport
 
-    /// A search over `session`, searching older history through `server`, its tasks counted in `census`.
-    package init(session: any SearchQuerying, server: SearchServerSide, census: ResourceCensus = .standalone()) {
+    /// A search over `session`, searching older history through `server`, its tasks counted in `census`; `support` is the
+    /// account's, so a server that does not search stays so for every later model of the account.
+    package init(session: any SearchQuerying, server: SearchServerSide, support: ServerSearchSupport = ServerSearchSupport(), census: ResourceCensus = .standalone()) {
         tasks = ModelTasks(census: census)
         self.session = session
         self.server = server
+        self.support = support
     }
 
     /// What the field shows.
@@ -211,7 +212,7 @@ package final class SearchModel: Observable {
             setState(.results(shown.replacing(server: .finished)))
         case .failed(let pager, .unrecognized):
             serverRun = ServerRun(sequence: query.sequence, pager: pager)
-            serverUnsupported = true
+            support.markUnsupported()
             setState(.results(shown.replacing(server: .unsupported)))
         case .failed(let pager, let failure):
             serverRun = ServerRun(sequence: query.sequence, pager: pager)
@@ -229,7 +230,7 @@ package final class SearchModel: Observable {
         guard case .available = server, !page.serverRooms.isEmpty else {
             return .notOffered
         }
-        return serverUnsupported ? .unsupported : .offered
+        return support.unsupported ? .unsupported : .offered
     }
 
     /// Replaces the state.
@@ -237,6 +238,23 @@ package final class SearchModel: Observable {
         registrar.withMutation(of: self, keyPath: \.state) {
             storedState = state
         }
+    }
+}
+
+/// Whether an account's server searches (DESIGN.md 3.6.4): once it answers a search as not searching
+/// (`ServerSearchFailure.unrecognized`: `M_UNRECOGNIZED`, a 404 or 405 with no body, a 501), the server row is gone for
+/// that account until Fabric relaunches. The account's session keeps one, and every search model of the account shares
+/// it, so switching to another account and back does not offer the server search again.
+package final class ServerSearchSupport {
+    /// Whether the server answered a search as not searching.
+    package private(set) var unsupported = false
+
+    /// A server not yet known not to search.
+    package init() {}
+
+    /// The server answered a search as not searching.
+    package func markUnsupported() {
+        unsupported = true
     }
 }
 

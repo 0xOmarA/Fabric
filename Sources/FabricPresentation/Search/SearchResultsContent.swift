@@ -131,15 +131,20 @@ nonisolated package struct SearchMessageCard: Sendable, Equatable {
     package let onServer: Bool
     /// The words the card marks: the query's terms for a local hit, the server's highlights for a server hit.
     package let marks: [String]
+    /// The timeline the event is in: a thread reply opens in its thread's view, as a notification of it does.
+    package let thread: ThreadSelection
 
     /// A card of these facts.
-    package init(hit: SearchHit, context: SearchCardContext, sender: SearchSender, time: String, onServer: Bool, marks: [String]) {
+    package init(
+        hit: SearchHit, context: SearchCardContext, sender: SearchSender, time: String, onServer: Bool, marks: [String], thread: ThreadSelection = .main
+    ) {
         self.hit = hit
         self.context = context
         self.sender = sender
         self.time = time
         self.onServer = onServer
         self.marks = marks
+        self.thread = thread
     }
 
     /// The words `hit` marks for `query`: the server's highlights when the server listed them, else the query's terms.
@@ -171,12 +176,16 @@ nonisolated package struct SearchFileResult: Sendable, Equatable {
     package let date: String
     /// The media item, whose thumbnail a photo or video shows.
     package let media: MediaItem?
+    /// The timeline the event is in: a file sent in a thread opens in its thread's view.
+    package let thread: ThreadSelection
 
     /// A file of these facts.
     package init(
-        event: EventId, room: RoomId, name: String, kind: SearchFileKind, sender: SearchSender, roomName: String, date: String, media: MediaItem? = nil
+        event: EventId, room: RoomId, name: String, kind: SearchFileKind, sender: SearchSender, roomName: String, date: String, media: MediaItem? = nil,
+        thread: ThreadSelection = .main
     ) {
         self.media = media
+        self.thread = thread
         self.event = event
         self.room = room
         self.name = name

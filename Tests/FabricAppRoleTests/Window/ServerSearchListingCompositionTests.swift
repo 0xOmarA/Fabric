@@ -156,16 +156,21 @@ struct ServerSearchListingCompositionTests {
         #expect(filter == [rooms[2].rawValue])
     }
 
-    /// A homeserver without `POST /search` (404 `M_UNRECOGNIZED`) ends the server search as unsupported, not as a
-    /// failure a retry could cure: the results card's server row goes, its footnote says the server does not search, and
-    /// the next query offers no server search (DESIGN.md 3.6.4).
-    @Test func serverThatDoesNotSearchHidesTheRowAndSaysSo() async throws {
+    /// A homeserver without `POST /search` ends the server search as unsupported, not as a failure a retry could cure,
+    /// whether it answers 404 `M_UNRECOGNIZED` or 405 with no body: the results card's server row goes, its footnote
+    /// says the server does not search, the next query offers no server search, and neither does the account's next
+    /// search after the window shows the account again (an account switch builds a new search), until Fabric relaunches
+    /// (DESIGN.md 3.6.4).
+    @Test(arguments: [
+        UnsupportedAnswer(status: 404, body: #"{"errcode":"M_UNRECOGNIZED","error":"Unrecognized request"}"#), UnsupportedAnswer(status: 405, body: ""),
+    ])
+    func serverThatDoesNotSearchHidesTheRowAndSaysSo(_ answer: UnsupportedAnswer) async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1) { scene, account in
             try await scene.sync(
                 [SceneMessage.text("$new:fabric.test", in: Self.room, body: "budget note", at: 1_700_000_200_000)], in: account.key,
                 history: .gapAbove("t-older"))
-            scene.transport.answer(.post, Self.searchPath, status: 404, body: #"{"errcode":"M_UNRECOGNIZED","error":"Unrecognized request"}"#)
+            scene.transport.answer(.post, Self.searchPath, status: answer.status, body: answer.body)
         }
         await open.waitUntilOwned()
         let model = try await Self.searchPane(of: open, for: "budget")
@@ -182,6 +187,11 @@ struct ServerSearchListingCompositionTests {
         await open.scene.settled { open.window.search?.search(for: "note") }
         await Self.untilResults(of: model, in: open) { $0.query.text.revealForDisplay() == "note" }
         let next = Self.results(of: model)?.server
+        await open.scene.settled { open.window.show(session: open.session) }
+        let again = try await Self.searchPane(of: open, for: "budget")
+        await Self.untilResults(of: again, in: open) { _ in true }
+        let afterSwitch = Self.results(of: again)?.server
+        let requests = open.scene.transport.count(.post, Self.searchPath)
         await open.close()
 
         // Assert
@@ -189,6 +199,9 @@ struct ServerSearchListingCompositionTests {
         #expect(server?.row == nil)
         #expect(words == "\u{2068}fabric.test\u{2069} doesn't search older messages.")
         #expect(next == .unsupported)
+        #expect(again !== model)
+        #expect(afterSwitch == .unsupported)
+        #expect(requests == 1)
     }
 
     /// The pane Edit › Search All Rooms shows, its search started for `text`; its model is the one the window composed.
@@ -281,4 +294,17 @@ enum EncryptionRowRemoval: StoreStatement {
     var sql: StaticString { "DELETE FROM room_encryption WHERE room_nid = ?" }
     /// `sync`.
     var module: SchemaModuleID { .sync }
+}
+
+/// A homeserver's answer to `POST /search` that says it does not search.
+struct UnsupportedAnswer: Sendable, CustomTestStringConvertible {
+    /// The status.
+    let status: Int
+    /// The body, empty for none.
+    let body: String
+
+    /// The status, as the test's case name.
+    var testDescription: String {
+        "\(status)"
+    }
 }

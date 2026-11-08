@@ -35,8 +35,13 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
     package var describer: (any SearchResultsDescribing)?
     /// The account's most recently opened conversations, newest first.
     package var recents: () -> [RoomId] = { [] }
-    /// Whether "Message @user:server" is offered for a user (a guest with no direct conversation with them is not).
+    /// Whether "Message @user:server" is offered for any user: the account can start a direct conversation (a guest
+    /// cannot, DC 9.10).
     package var canMessage: (UserId) -> Bool = { _ in true }
+    /// Whether the account has a direct conversation with a user, read off the main actor when `canMessage` refuses the
+    /// user: a guest is offered "Message @user:server" only for a person it already has a direct conversation with
+    /// (3.6.2, 3.13.3).
+    package var directConversationExists: ((UserId) async -> Bool)?
     /// Return on the query row: search `text` in the scope.
     package var onSubmit: (String, SearchScopeChoice) -> Void = { _, _ in }
     /// A conversation suggestion was chosen.
@@ -47,6 +52,8 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
     package var onMessage: (UserId) -> Void = { _ in }
     /// Escape: the field is cleared; the results close.
     package var onEscape: () -> Void = {}
+    /// Focus entered the field from this responder (nil when unknown), which Escape gives focus back to.
+    package var focusEntered: (NSResponder?) -> Void = { _ in }
     /// The texts the typed rows were asked for, in order (tests read that each keystroke asked).
     package private(set) var matchRequests: [String] = []
     /// What the panel shows.
@@ -55,6 +62,12 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
     }
     /// Whether the field has focus.
     package private(set) var focused = false
+    /// The responder that held focus before the field took it, which Escape gives focus back to (3.6.6).
+    package private(set) weak var returnResponder: NSResponder?
+    /// The answers of `directConversationExists`, by user.
+    private var directAnswers: [UserId: Bool] = [:]
+    /// The users whose direct conversation is being looked up.
+    private var directAsked: Set<UserId> = []
     /// The view the panel sits in.
     private weak var host: NSView?
     /// The window the field is in.
@@ -92,9 +105,10 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
     package func attach(to window: NSWindow, host: NSView) {
         self.host = host
         self.window = window
-        responderObservation = window.observe(\.firstResponder, options: [.new]) { [weak self] window, _ in
+        responderObservation = window.observe(\.firstResponder, options: [.old, .new]) { [weak self] window, change in
+            let previous = change.oldValue.flatMap { $0 }
             MainActor.assumeIsolated {
-                self?.firstResponderChanged(window.firstResponder)
+                self?.firstResponderChanged(window.firstResponder, from: previous)
             }
         }
     }
@@ -120,8 +134,15 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
 
     /// Reads whether the field has focus now: a command that focused it calls this, as the window's own focus changes
     /// do.
-    package func noteFocus() {
-        firstResponderChanged(window?.firstResponder)
+    package func noteFocus(from previous: NSResponder? = nil) {
+        firstResponderChanged(window?.firstResponder, from: previous)
+    }
+
+    /// Forgets the account's answers: another account's search starts with none.
+    package func forgetAccount() {
+        directAnswers = [:]
+        directAsked = []
+        returnResponder = nil
     }
 
     /// The results card's scope control chose `choice`.
@@ -162,8 +183,36 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
         let matched = matches.text == text ? matches.value : []
         let content = SearchSuggestionRules.content(
             text: text, scoped: scope != .everywhere, recents: recentConversations, photos: [], photosExpanded: false, matches: matched,
-            canMessage: canMessage)
+            canMessage: { [weak self] user in self?.offersMessage(to: user) ?? false })
         show(content)
+    }
+
+    /// Whether "Message `user`" is offered now: always when the account can start a direct conversation, else only once
+    /// the lookup found one with them (asked here the first time).
+    private func offersMessage(to user: UserId) -> Bool {
+        if canMessage(user) {
+            return true
+        }
+        guard let directConversationExists else {
+            return false
+        }
+        if let answer = directAnswers[user] {
+            return answer
+        }
+        if directAsked.insert(user).inserted {
+            tasks.spawn { [weak self] in
+                let exists = await directConversationExists(user)
+                self?.directAnswered(exists, for: user)
+            }
+        }
+        return false
+    }
+
+    /// Takes whether the account has a direct conversation with `user`.
+    private func directAnswered(_ exists: Bool, for user: UserId) {
+        directAsked.remove(user)
+        directAnswers[user] = exists
+        refresh()
     }
 
     // MARK: NSSearchFieldDelegate
@@ -288,18 +337,27 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
         refresh()
     }
 
-    /// The first responder changed: the field's focus shows the recents; any other responder closes the panel.
-    private func firstResponderChanged(_ responder: NSResponder?) {
-        let editing = (responder as? NSTextView).map { $0.delegate === field } ?? false
-        let now = responder === field || editing
+    /// The first responder changed from `previous`: the field's focus shows the recents and remembers where focus was;
+    /// any other responder closes the panel.
+    private func firstResponderChanged(_ responder: NSResponder?, from previous: NSResponder?) {
+        let now = isField(responder)
         guard now != focused else {
             return
         }
         focused = now
         if now {
+            if let previous, !isField(previous) {
+                returnResponder = previous
+                focusEntered(previous)
+            }
             readRecents()
         }
         refresh()
+    }
+
+    /// Whether `responder` is the field or its field editor.
+    private func isField(_ responder: NSResponder?) -> Bool {
+        responder === field || ((responder as? NSTextView).map { $0.delegate === field } ?? false)
     }
 
     /// Reads the recents' conversations.

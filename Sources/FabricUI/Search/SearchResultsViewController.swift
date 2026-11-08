@@ -36,12 +36,13 @@ package final class SearchResultsViewController: NSViewController, FrameClient {
     private let open: (Destination) -> Void
     /// Whether and how the account searches its server.
     package var server = SearchServerReach.guest
-    /// Whether the account is online.
+    /// Whether the account is online, read under observation at each frame: an observable source read here (the room
+    /// list's freshness) asks for a frame when it changes, so going offline or back online shows while results show.
     package var online: () -> Bool = { true }
     /// The wall clock the cards' times are relative to.
     package var now: () -> Date = { Date() }
-    /// Called when the scope control chooses a scope.
-    package var scopeChanged: (SearchScopeChoice) -> Void = { _ in }
+    /// Called when the scope control chooses a scope, with the scoped conversation's name (nil for everywhere).
+    package var scopeChanged: (SearchScopeChoice, String?) -> Void = { _, _ in }
     /// Called when a space result is chosen (3.6.5: search closes and the space's rail tile is chosen).
     package var spaceChosen: (RoomId) -> Void = { _ in }
     /// Return or a double-click on a result: it becomes the window's conversation and search closes.
@@ -86,6 +87,16 @@ package final class SearchResultsViewController: NSViewController, FrameClient {
     package private(set) var serverOffer = ServerSearchOffer.hidden
     /// The chosen result's event.
     package private(set) var chosen: EventId?
+    /// Whether the chosen result shows beside the results; false once the results replaced it again (Back below
+    /// 980 pt), so choosing it again opens it again.
+    package private(set) var chosenShown = false
+    /// The timeline the chosen event was opened in: a result opened before its card was described opens in the main
+    /// timeline, and opens again in its thread once the card says it is a thread reply.
+    private var chosenThread: ThreadSelection = .main
+    /// Whether the account was online at the last frame.
+    package private(set) var isOnline = true
+    /// Whether the list selects the chosen result's row again after a reload, which marks it rather than opening it.
+    private var reselecting = false
     /// The listing of the newest described hits.
     private var listing: (key: DescribedHits, value: SearchListing)?
     /// The hits a describe task is reading.
@@ -142,6 +153,7 @@ package final class SearchResultsViewController: NSViewController, FrameClient {
         table.delegate = self
         table.setAccessibilityLabel(L10n.searchResultsLabel())
         table.target = self
+        table.action = #selector(clicked(_:))
         table.doubleAction = #selector(openChosen(_:))
         scrollView.documentView = table
         scrollView.hasVerticalScroller = true
@@ -182,10 +194,11 @@ package final class SearchResultsViewController: NSViewController, FrameClient {
     }
 
     /// Searches `text` in `scope`: the model's query, and the conversations matching it when the scope is everywhere.
+    /// The list's selection goes with the old results, so the result at the same place in the new list can be chosen.
     package func search(_ text: String, scope: SearchScopeChoice) {
         query = text
         self.scope = scope
-        chosen = nil
+        clearChoice()
         model?.query(text, scope: scope.scope)
         header.show(title: SearchWords.title(query: text))
         header.showScope(conversation: scopeConversation?.name, scoped: scope != .everywhere)
@@ -211,13 +224,66 @@ package final class SearchResultsViewController: NSViewController, FrameClient {
     }
 
     /// Chooses the result of `event` and opens it beside the card; a hit whose card is still being described opens at
-    /// once and is marked chosen when its card shows.
+    /// once and is marked chosen when its card shows. A result already chosen opens again when the results replaced it.
     package func choose(_ event: EventId) {
-        if let row = items.firstIndex(where: { if case .message(let card) = $0 { card.hit.event == event } else { false } }) {
-            table.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
+        if let row = items.firstIndex(where: { Self.event(of: $0) == event }) {
+            choose(row: row)
         } else if let hit = displayed.first(where: { $0.hit.event == event })?.hit {
             chosen = event
+            chosenThread = .main
+            chosenShown = true
             open(.event(account, hit.room, hit.event, .main))
+        }
+    }
+
+    /// The results show again in place of the chosen result's conversation (Back below 980 pt): choosing it again opens
+    /// it again.
+    package func resultsReturned() {
+        chosenShown = false
+    }
+
+    /// Chooses the result in `row`: a row not selected is selected, which opens it; the selected row opens again unless
+    /// it shows beside the results.
+    private func choose(row: Int) {
+        guard items.indices.contains(row), tableView(table, shouldSelectRow: row) else {
+            return
+        }
+        guard table.selectedRow == row else {
+            table.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
+            return
+        }
+        if !chosenShown {
+            open(item: items[row])
+            markChosen()
+        }
+    }
+
+    /// A click on a row: one that changed the selection opened it already; a click on the selected row opens it again
+    /// when the results replaced it.
+    @objc private func clicked(_ sender: Any?) {
+        let row = table.clickedRow
+        guard row >= 0, row == table.selectedRow else {
+            return
+        }
+        choose(row: row)
+    }
+
+    /// Forgets the chosen result and the list's selection.
+    private func clearChoice() {
+        chosen = nil
+        chosenShown = false
+        chosenThread = .main
+        if table.selectedRow >= 0 {
+            table.deselectAll(nil)
+        }
+    }
+
+    /// The event of a message card or a document row.
+    private static func event(of item: SearchListItem) -> EventId? {
+        switch item {
+        case .message(let card): card.hit.event
+        case .document(let file): file.event
+        default: nil
         }
     }
 
@@ -232,13 +298,15 @@ package final class SearchResultsViewController: NSViewController, FrameClient {
         guard let model else {
             return
         }
-        let state = withObservationTracking {
-            model.state
+        let online = online
+        let (state, isOnline) = withObservationTracking {
+            (model.state, online())
         } onChange: { [weak self] in
             MainActor.assumeIsolated {
                 self?.requestFrame()
             }
         }
+        self.isOnline = isOnline
         displayed = Self.rows(of: state)
         statusText = Self.status(of: state)
         serverOffer = Self.serverOffer(of: state)
@@ -262,8 +330,8 @@ package final class SearchResultsViewController: NSViewController, FrameClient {
         case .failed:
             phase = .failed
         case .results(let results):
-            if let listing, listing.key.sequence == results.query.sequence {
-                phase = .listed(listing.value.cards, results.server)
+            if let listing = current(listing) {
+                phase = .listed(listing.cards, results.server)
             } else if describer == nil {
                 phase = .listed(Self.plainCards(of: results, query: query), results.server)
             } else {
@@ -280,9 +348,12 @@ package final class SearchResultsViewController: NSViewController, FrameClient {
             if case .results(let results) = state {
                 results.coverage.values.filter { $0.indexing > 0 || $0.waitingForKeys > 0 }.count
             } else { 0 }
+        // The files and the scope's encryption come from the newest query's listing only: while a new query loads, or
+        // when the local index failed, the previous query's files and note are not shown.
+        let described = current(listing)
         let input = SearchResultsInput(
-            query: query, phase: phase, conversations: matches, files: listing?.value.files ?? [],
-            encryptedInScope: listing?.value.encryptedInScope ?? false, indexing: indexing, online: online(), server: server)
+            query: query, phase: phase, conversations: matches, files: described?.files ?? [], encryptedInScope: described?.encryptedInScope ?? false,
+            indexing: indexing, online: isOnline, server: server)
         let content = SearchResultsContent(input)
         self.content = content
         header.show(counts: content.counts)
@@ -294,15 +365,31 @@ package final class SearchResultsViewController: NSViewController, FrameClient {
         show(content.items(for: selectedTab))
     }
 
-    /// Shows `rows`, reloading the list when they changed.
+    /// The listing of the newest query, when it is described.
+    private func current(_ listing: (key: DescribedHits, value: SearchListing)?) -> SearchListing? {
+        guard let listing, case .results(let results) = model?.state, listing.key.sequence == results.query.sequence else {
+            return nil
+        }
+        return listing.value
+    }
+
+    /// Shows `rows`, reloading the list when they changed; the chosen result's row stays selected, and no other row
+    /// is (the table keeps its selected indexes across a reload, which would leave a stale row selected).
     private func show(_ rows: [SearchListItem]) {
         guard rows != items else {
             return
         }
         items = rows
         table.reloadData()
-        if let chosen, let row = items.firstIndex(where: { if case .message(let card) = $0 { card.hit.event == chosen } else { false } }) {
+        if let chosen, let row = items.firstIndex(where: { Self.event(of: $0) == chosen }) {
+            reselecting = true
             table.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
+            reselecting = false
+            if table.selectedRow == row, case .message(let card) = items[row], card.thread != chosenThread, chosenShown {
+                open(item: items[row])
+            }
+        } else if table.selectedRow >= 0 {
+            table.deselectAll(nil)
         }
     }
 
@@ -402,25 +489,27 @@ package final class SearchResultsViewController: NSViewController, FrameClient {
         pressServerRow()
     }
 
-    /// The scope control chose segment `index`.
+    /// The scope control chose segment `index`: the field names the scope searched, the conversation the control
+    /// offers, whichever conversation shows beside the results.
     private func chooseScope(_ index: Int) {
         let choice: SearchScopeChoice = index == 1 ? scopeConversation.map { .conversation($0.room) } ?? .everywhere : .everywhere
         guard choice != scope else {
             return
         }
-        scopeChanged(choice)
+        scopeChanged(choice, choice == .everywhere ? nil : scopeConversation?.name)
         search(query, scope: choice)
     }
 
-    /// A double-click or Return makes the chosen result the window's conversation at that event.
+    /// A double-click or Return makes the chosen result the window's conversation at that event, in its thread for a
+    /// thread reply.
     @objc private func openChosen(_ sender: Any?) {
         let row = table.clickedRow >= 0 ? table.clickedRow : table.selectedRow
         guard items.indices.contains(row) else {
             return
         }
         switch items[row] {
-        case .message(let card): committed(.event(account, card.hit.room, card.hit.event, .main))
-        case .document(let file): committed(.event(account, file.room, file.event, .main))
+        case .message(let card): committed(.event(account, card.hit.room, card.hit.event, card.thread))
+        case .document(let file): committed(.event(account, file.room, file.event, file.thread))
         case .conversation(let conversation): committed(.room(account, .room(conversation.room), via: []))
         default: break
         }
@@ -441,14 +530,20 @@ package final class SearchResultsViewController: NSViewController, FrameClient {
         switch item {
         case .message(let card):
             chosen = card.hit.event
-            open(.event(account, card.hit.room, card.hit.event, .main))
+            chosenThread = card.thread
+            chosenShown = true
+            open(.event(account, card.hit.room, card.hit.event, card.thread))
         case .document(let file):
             chosen = file.event
-            open(.event(account, file.room, file.event, .main))
+            chosenThread = file.thread
+            chosenShown = true
+            open(.event(account, file.room, file.event, file.thread))
         case .conversation(let conversation):
             if conversation.mark == .space {
                 spaceChosen(conversation.room)
             } else {
+                chosen = nil
+                chosenShown = true
                 open(.room(account, .room(conversation.room), via: []))
             }
         default:
@@ -576,14 +671,18 @@ extension SearchResultsViewController: NSTableViewDataSource, NSTableViewDelegat
         }
     }
 
-    /// Choosing a result opens it beside the card and marks it chosen.
+    /// Choosing a result opens it beside the card and marks it chosen. The chosen result selected again after a reload
+    /// is only marked, unless its card now says it is a thread reply opened in the main timeline: it opens in its thread.
     package func tableViewSelectionDidChange(_ notification: Notification) {
         let row = table.selectedRow
         guard items.indices.contains(row) else {
             return
         }
         let item = items[row]
-        if case .message(let card) = item, card.hit.event == chosen {
+        if reselecting {
+            if case .message(let card) = item, card.thread != chosenThread, chosenShown {
+                open(item: item)
+            }
             markChosen()
             return
         }

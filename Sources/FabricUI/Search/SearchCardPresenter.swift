@@ -40,7 +40,9 @@ nonisolated package enum SearchLayout {
 /// Puts the results card into the window's split view, between the list pane and the conversation card, and takes it
 /// out again (3.6.3): the thread card and the profile panel close while the results are open and come back as they were
 /// when search closes. Below 980 pt the results card replaces the conversation card, and a chosen result replaces the
-/// results.
+/// results. The card's width follows the content area: the window's owner calls `followLayout()` from the split
+/// view's one layout hook, so a resize, a list pane collapsing or expanding, or crossing 980 pt arranges the cards
+/// again. The presenter never wraps that hook itself: a window builds a presenter per account shown.
 ///
 /// ```swift
 /// let presenter = SearchCardPresenter(split: shell.split, results: results, options: .shared)
@@ -63,6 +65,8 @@ package final class SearchCardPresenter {
     package private(set) var arrangement = SearchArrangement.beside
     /// Whether a result is chosen.
     package private(set) var chosen = false
+    /// The results card's width applied last, the field beside it included.
+    package private(set) var appliedWidth: CGFloat = 0
 
     /// A presenter of `results` in `split`.
     package init(split: MainSplitViewController, results: SearchResultsViewController, options: DisplayOptionsSource) {
@@ -72,24 +76,31 @@ package final class SearchCardPresenter {
         item.canCollapse = true
         item.titlebarSeparatorStyle = .none
         item.holdingPriority = NSLayoutConstraint.Priority(260)
-        let placeCards = split.layoutChanged
-        split.layoutChanged = { [weak self] in
-            placeCards()
-            self?.followWindowWidth()
-        }
     }
 
-    /// Follows the window's width at each layout of the split view: crossing 980 pt stacks or unstacks the cards. The
+    /// Follows the split view's layout: crossing 980 pt stacks or unstacks the cards, and a change of the content
+    /// area's width (a window resize, the list pane collapsing or expanding) gives the results card its new width. The
     /// change waits for the next layout pass instead of laying out inside this one.
-    private func followWindowWidth() {
+    package func followLayout() {
         let width = split.windowWidth
-        guard isOpen, width > 0,
-            SearchLayout.arrangement(windowWidth: width, chosen: chosen) != arrangement
-                || ShellRootController.layout(width: width, fullScreen: false) != host.layout
-        else {
+        guard isOpen, width > 0 else {
+            return
+        }
+        let arrangement = SearchLayout.arrangement(windowWidth: width, chosen: chosen)
+        let layout = ShellRootController.layout(width: width, fullScreen: false)
+        let resized = arrangement == .beside && abs(cardWidth(for: layout) - appliedWidth) >= 0.5
+        guard arrangement != self.arrangement || layout != host.layout || resized else {
             return
         }
         arrange(windowWidth: width, now: false)
+    }
+
+    /// The results card's width in the content area now, with the field beside it in `layout`.
+    private func cardWidth(for layout: CardLayout) -> CGFloat {
+        let gap = layout == .edgeToEdge ? 0 : SearchLayout.gap
+        let listWidth = split.listItem.isCollapsed ? 0 : split.listItem.viewController.view.frame.width
+        let content = max(split.splitView.bounds.width - listWidth, 0)
+        return SearchLayout.cardWidth(contentArea: content) + gap
     }
 
     /// Opens the results card in a window `width` wide.
@@ -140,16 +151,17 @@ package final class SearchCardPresenter {
         host.layout = ShellRootController.layout(width: width, fullScreen: false)
         let gap = host.layout == .edgeToEdge ? 0 : SearchLayout.gap
         let listWidth = split.listItem.isCollapsed ? 0 : split.listItem.viewController.view.frame.width
-        let content = max(split.splitView.bounds.width - listWidth, 0)
-        let cardWidth = SearchLayout.cardWidth(contentArea: content) + gap
+        let cardWidth = cardWidth(for: host.layout)
         switch arrangement {
         case .beside:
             split.conversationItem.isCollapsed = false
             item.isCollapsed = false
             item.minimumThickness = cardWidth
             item.maximumThickness = cardWidth
+            appliedWidth = cardWidth
             host.trailingInset = 0
         case .resultsOnly:
+            appliedWidth = 0
             split.conversationItem.canCollapse = true
             split.conversationItem.isCollapsed = true
             item.isCollapsed = false
@@ -157,6 +169,7 @@ package final class SearchCardPresenter {
             item.maximumThickness = NSSplitViewItem.unspecifiedDimension
             host.trailingInset = gap
         case .conversationOnly:
+            appliedWidth = 0
             split.conversationItem.isCollapsed = false
             item.isCollapsed = true
         }

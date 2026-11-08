@@ -133,6 +133,9 @@ package final class MainWindowController: NSWindowController {
     var settingsPending = false
     /// The sessions the composition opened, for the panes that cover every opened account (the media caches).
     package var openedSessions: () -> [AccountSession] = { [] }
+    /// The users of every account signed in on this Mac (the registry's ownable accounts), opened or not, which the
+    /// search field's placeholder reads (3.6.1).
+    package var signedInUsers: () async -> [UserId] = { [] }
     /// Opens the session of another account for a navigation.
     package var openAccount: (AccountKey) async -> AccountSession? = { _ in nil }
     /// Window-tracking and input monitors of the attention publisher.
@@ -210,6 +213,13 @@ package final class MainWindowController: NSWindowController {
         menuBar.facts = self
         focus.register(toolbar.search.searchField, as: .searchField, in: window)
         searchField.attach(to: window, host: shell.field)
+        // The one hook of the split view's layout the results card follows; each account's presenter is reached through
+        // `search`, so switching accounts adds nothing to the hook.
+        let placeCards = split.layoutChanged
+        split.layoutChanged = { [weak self] in
+            placeCards()
+            self?.search?.presenter.followLayout()
+        }
         let find = SearchMenuResponder(canFind: { [weak self] in self?.session?.shownRoom != nil }) { [weak self] in
             self?.findInConversation()
         }

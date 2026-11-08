@@ -111,6 +111,7 @@ nonisolated package struct StoreSearchDescriber: SearchResultsDescribing {
                         continue
                     }
                     let sender = SearchSender(user: event.sender, name: Self.name(of: event))
+                    let thread = Self.thread(of: event.assignment)
                     let classifier = EventClassifier(account: own.user, thread: .main, serverNotices: .untagged, formatter: formatter)
                     if case .shown(.media(let media)) = classifier.referenced(.stored(event)) {
                         let kind: SearchFileKind = media.kind == .image || media.kind == .video ? .visual : .document
@@ -118,13 +119,13 @@ nonisolated package struct StoreSearchDescriber: SearchResultsDescribing {
                         files.append(
                             SearchFileResult(
                                 event: hit.event, room: hit.room, name: name, kind: kind, sender: sender, roomName: room.name,
-                                date: style.listTime(of: event.timestamp, now: now), media: media))
+                                date: style.listTime(of: event.timestamp, now: now), media: media, thread: thread))
                         continue
                     }
                     cards.append(
                         SearchMessageCard(
                             hit: hit, context: Self.context(of: room, assignment: event.assignment), sender: sender, time: time,
-                            onServer: sources[hit.event] == .server, marks: SearchMessageCard.marks(of: hit, query: query)))
+                            onServer: sources[hit.event] == .server, marks: SearchMessageCard.marks(of: hit, query: query), thread: thread))
                 }
                 let encrypted: Bool
                 switch scope {
@@ -176,6 +177,14 @@ nonisolated package struct StoreSearchDescriber: SearchResultsDescribing {
         case .named(let name): name.revealForDisplay()
         case .notNamed: event.sender.rawValue
         }
+    }
+
+    /// The timeline an event of `assignment` opens in: its thread's view for a thread reply, else the main timeline.
+    static func thread(of assignment: ThreadAssignmentRead) -> ThreadSelection {
+        if case .thread(let root) = assignment {
+            return .thread(root: root)
+        }
+        return .main
     }
 
     /// The context line of a hit in `room`.

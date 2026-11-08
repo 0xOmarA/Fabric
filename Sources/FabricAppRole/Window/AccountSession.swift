@@ -79,6 +79,9 @@ package final class AccountSession {
     package let composing: ComposingCommands
     /// The account's active server notices, followed once the session watches (DC 9.11; W14.13, W14.8).
     package let serverNotices: AccountServerNotices
+    /// Whether the account's server searches: once it answered a search as not searching, every later search of the
+    /// account offers no server search until Fabric relaunches (DESIGN.md 3.6.4).
+    package let serverSearchSupport = ServerSearchSupport()
     /// The gallery windows open, by room.
     package var galleries: [RoomId: GalleryWindowController] = [:]
     /// Who a call in the shown room would go to, once read.
