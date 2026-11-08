@@ -184,22 +184,45 @@ struct WindowHeaderTests {
         #expect(second.1)
     }
 
-    /// The header's menu holds the Conversation menu's items, titled, keyed and shown as the menu bar's are.
-    @Test func headerMenuMatchesTheConversationMenu() async throws {
+    /// The header's ⋯ menu holds the Conversation menu's row items, Copy Link, Jump to Date…, Verify… and the leave or
+    /// held item, each shown exactly when the menu bar shows it with its title, key and action, for a member and a guest,
+    /// over a joined and a held conversation; it adds exactly Conversation Details… and Find in Conversation.
+    @Test(arguments: [TokenAccess.member, .guest])
+    func headerMenuMatchesTheConversationMenu(_ access: TokenAccess) async throws {
         // Arrange
-        let open = try await OpenWindow.launch(rooms: 1)
-        try await open.showHeader(of: open.rooms[0])
-        let bar = open.items(of: try open.conversationMenu())
+        let open = try await OpenWindow.launch(rooms: 2, access: access) { scene, account in
+            try await scene.leave(try RoomId("!room1:fabric.test"), sender: AppScene.alice, reason: nil, in: account.key)
+        }
+        let subset = [
+            FabricMenuAction.togglePin, .toggleRead, .toggleLowPriority, .copyConversationLink, .jumpToDate, .verifyPerson, .leaveConversation,
+            .forgetConversation, .removeFromList,
+        ].map(\.selector)
+        func describe(_ items: [NSMenuItem]) -> [String] {
+            items.filter { !$0.isHidden && $0.action.map(subset.contains) == true }.map { "\($0.title) \($0.keyEquivalent) \($0.action.map(NSStringFromSelector) ?? "")" }
+                .sorted()
+        }
 
         // Act
-        let header = try #require(open.window.header.headerMenu())
-        let shown = header.items.filter { !$0.isHidden && !$0.isSeparatorItem }
+        var readings: [(header: [String], bar: [String], extras: [String], tags: Bool, barTags: Bool)] = []
+        for (room, expecting) in [(open.rooms[0], ShownExpectation.joined), (open.rooms[1], .held)] {
+            try await open.show(room, expecting: expecting)
+            let header = try #require(open.window.headerMenu())
+            let bar = try open.conversationMenu().items
+            let shown = header.items.filter { !$0.isHidden && !$0.isSeparatorItem }
+            let extras = shown.filter { $0.submenu == nil && $0.action.map(subset.contains) != true }.map(\.title)
+            readings.append(
+                (describe(header.items), describe(bar), extras, shown.contains { $0.submenu != nil },
+                 bar.contains { $0.identifier == FabricMenuBar.tagsIdentifier && !$0.isHidden }))
+        }
         await open.close()
 
         // Assert
-        #expect(shown.map(\.title) == bar.titles)
-        #expect(shown.map(\.keyEquivalent) == bar.items.filter { !$0.isHidden }.map(\.keyEquivalent))
-        #expect(shown.map(\.action) == bar.items.filter { !$0.isHidden }.map(\.action))
+        for reading in readings {
+            #expect(reading.header == reading.bar)
+            #expect(reading.extras == ["Conversation Details…", "Find in Conversation"])
+            #expect(reading.tags == reading.barTags)
+        }
+        #expect(readings.first?.header.isEmpty == false)
     }
 
     /// Where the placing fact holds (two joined members) the header shows the call split button, ready, its segment the

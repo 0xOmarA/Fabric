@@ -843,6 +843,9 @@
 /* The "Not encrypted" badge after a conversation's name in its header. */
 "headerNotEncrypted" = "Not encrypted";
 
+/* The header menu's first item, which opens the conversation's details (View > Show Details). */
+"headerConversationDetails" = "Conversation Details…";
+
 /* Tooltip of the conversation header's star while the conversation is not a favourite. */
 "headerAddToFavourites" = "Add to Favourites";
 

@@ -9,7 +9,7 @@ package import FabricCore
 /// `baseDigest`, so a change to the strings without running `scripts/gen-strings.rb` fails.
 package enum L10nStamp {
     /// The lower-case hexadecimal SHA-256 of `Localization/en.strings`.
-    package static let baseDigest = "c16ddc5558f2a48754142c705aaeff56289a125b7311f3fc1b022b0ef544ad8d"
+    package static let baseDigest = "0822eed0883e4a7ce4154bf2440331e33c69453aaddd3420e3e8a86d284efa1f"
 }
 
 /// Every localisable string, one case per key of `Localization/en.strings`.
@@ -811,6 +811,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// The "Not encrypted" badge after a conversation's name in its header.
     case headerNotEncrypted
+
+    /// The header menu's first item, which opens the conversation's details (View > Show Details).
+    case headerConversationDetails
 
     /// Tooltip of the conversation header's star while the conversation is not a favourite.
     case headerAddToFavourites
@@ -2509,6 +2512,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .headerNotEncrypted:
             L10nTemplate(segments: [
                 .literal("Not encrypted"),
+            ])
+        case .headerConversationDetails:
+            L10nTemplate(segments: [
+                .literal("Conversation Details…"),
             ])
         case .headerAddToFavourites:
             L10nTemplate(segments: [
@@ -5586,6 +5593,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func headerNotEncrypted(resolver: L10nResolver = .main) -> String {
         resolver.render(.headerNotEncrypted, arguments: [])
+    }
+
+    /// The header menu's first item, which opens the conversation's details (View > Show Details).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func headerConversationDetails(resolver: L10nResolver = .main) -> String {
+        resolver.render(.headerConversationDetails, arguments: [])
     }
 
     /// Tooltip of the conversation header's star while the conversation is not a favourite.
