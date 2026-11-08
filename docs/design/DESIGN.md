@@ -1427,7 +1427,7 @@ Density rules:
 | `dropTargetRadius` | 8 | a section's drop-target block, inset 4 | [C33] |
 | `headerButtonRadius` | 6 | the header's star button and title button hover fills; a header capsule cell's hover is a 24 pt circle | [C35] |
 | `tabUnderlineRadius` | 1 | the 2 pt selected-tab underline | [C35] |
-| `composerRadius` | 8 | the composer, the inline editor and the join and replacement bars, at every height: Slack's box (3.11.0) | [C55], [C61] |
+| `composerRadius` | 8 | the composer and the join and replacement bars, at every height: Slack's box (3.11.0); the inline editor's box is Slack's smaller 6 (`composer/047`) | [C55], [C61] |
 | `composerFillRadius` | 0 | the bands inside the composer, square, clipped by the box's corners | [C56] |
 | `hoverCellRadius` | 15.5 | hover and pressed fills of the hover bar's 31 pt cells, 2.5 pt inside the 36 pt bar (18 − 2.5) | [C51]; 2.5 `hoverBar` |
 | `mediaRadius` | 8 | images, video, file cards, link previews, polls and photo-group cells, with their 1 pt `hairline` edge | [C42], [C43], [C44] |
@@ -6496,11 +6496,11 @@ Additions of CR-W14-22:
 #### C61 Edit in place and edit history (owner W14.6; replaces C26)
 
 ```
-      ╭────╮ ╭──────────────────────────────────────────────╮    row on rowHover; the box
+      ╭────╮ ╭──────────────────────────────────────────────╮    row on composerEditRow; the box
       │ BO │ │ Header against the aubergine field, light|    │    2 pt above the avatar,
-      ╰────╯ │ B I U S | 🔗 | 1. • | ❝ | </> ▢       Aa  ☺  │    radius 8, 36 pt band
+      ╰────╯ │ B I U S </> 1. • ❝ ▢                [Aa]  ☺  │    radius 6, 33 pt band
              ╰──────────────────────────────────────────────╯
-               ( Cancel )  ( ↵ Save Changes )                    12 pt below, in line with the text
+               ( Cancel )  ( ↵ Save Changes )                    12 pt below, just after the text
 ```
 
 - Start: Edit Message in the message menu [C65], ⌘E (Conversation > Edit
@@ -6508,17 +6508,26 @@ Additions of CR-W14-22:
   composer. Only the sender can edit, and [S8.5]'s gates for Edit apply
   (membership `join`, the send level of the type on the wire, not an
   upgraded room).
-- Look (Slack's `composer/047`): the row keeps its avatar and takes
-  `rowHover`; its name row and body give way to a small message box (`InlineEditorView`),
-  as Slack's does: `cardBackground` with the composer's 1 pt edge at radius 8, its top
-  2 pt above the avatar's, as wide as the text column; a `ComposerTextView` with
-  every ES 1.8.6 rule, the text 9 pt from the top and 13 pt from the sides, growing
-  a line at a time up to 40 percent of the card and then scrolling; a 36 pt
-  `composerBand` along the box's bottom with the formatting cells [C55] from its
-  leading edge and Aa and Emoji at its trailing end (Aa hides the cells). 12 pt
-  under the box, in line with the text, Cancel (outlined, `composerEdgeFocused`) and
+- Look (Slack's `composer/047`): the row keeps its avatar and takes Slack's neutral
+  `composerEditRow`; its name row and body give way to a small message box (`InlineEditorView`),
+  as Slack's does: `composerEditFill` with a 1 pt `composerEditEdge` at radius 6 that
+  stays light while the box has the focus, its top 2 pt above the avatar's, from the
+  text column to the pane's trailing margin; a `ComposerTextView` with every ES 1.8.6
+  rule, the text 9 pt from the top and 9 pt from the sides, growing a line at a time up
+  to 40 percent of the card and then scrolling; a 33 pt `composerEditBand`, the one fill
+  under the cells, along the box's bottom with the formatting cells in Slack's order
+  there and without rules (Bold, Italic, Underline, Strikethrough, Inline Code,
+  Numbered List, Bulleted List, Quote, Code Block: 26 x 24 pt cells 2.5 pt apart from
+  6 pt in, glyphs two thirds of [C55]'s, dark `composerFormatGlyph` while the text has
+  the focus and `composerGlyphIdle` without it) and Aa and Emoji 8 pt apart at its
+  trailing end, Aa pressed on `composerCellPressed` while the cells show (Aa hides
+  them). 12 pt under the box, 10 pt in, Cancel (outlined, `composerEdgeFocused`) and
   Save Changes (`primaryGreen`, `arrow.turn.down.left` before its title), Slack's
   28 pt buttons with 13 pt bold titles, 10 pt apart. The row ends 10 pt under them.
+  The list scrolls the least that shows the whole edited row when the edit opens and
+  each time it grows, and a list following the newest message keeps following it; an
+  editor whose row leaves the list for a moment (the rows measured again at a new
+  width or for a new appearance) takes the focus back with it.
   The edit has a composer of its own (`ComposerController.makeEditor(for:)`, a draft
   store that keeps nothing): the conversation's box stays live and keeps its draft,
   as Slack's does. Nothing else dims.
