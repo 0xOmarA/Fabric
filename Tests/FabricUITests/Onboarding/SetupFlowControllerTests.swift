@@ -264,6 +264,105 @@ struct SetupFlowControllerTests {
         #expect(flow.backend.calls == callsBefore, "\(flow.backend.calls)")
     }
 
+    /// Use a Sign-In Code…'s Continue stays pressable over the empty field (Slack's sign-in button, `states/003`): pressed
+    /// there it sends nothing and refuses the field with "Enter the sign-in code.", which goes when the user types.
+    @Test func signInCodeContinueOverAnEmptyFieldAsksForIt() async throws {
+        // Arrange
+        var script = ScriptedSignInBackend.Script()
+        script.discovery = { _ in .ready(AuthFixtures.legacyProfile([LoginFlow(type: .password), LoginFlow(type: .token, getLoginToken: true)])) }
+        let flow = SetupFlowHarness(script)
+        await Self.signedInTo("example.org", flow: flow)
+        flow.controller.perform(.openSignInCode)
+        let pressable = flow.controller.pageView.trailingButton?.isEnabled
+        let callsBefore = flow.backend.calls
+
+        // Act
+        flow.controller.perform(.submitSignInCode)
+        let refused = flow.controller.pageView.page
+        try flow.type("4", into: .signInCode)
+        let typing = flow.controller.pageView.page
+
+        // Assert
+        #expect(pressable == true)
+        #expect(refused.notice == .refusal(SetupCopy.enterSignInCode) && refused.refusedField == .signInCode, "\(String(describing: refused.notice))")
+        #expect(typing.notice == nil, "\(String(describing: typing.notice))")
+        #expect(flow.backend.calls == callsBefore, "\(flow.backend.calls)")
+    }
+
+    /// Forgot Password?'s Continue stays pressable over empty fields on every step: over the empty address it sends
+    /// nothing and refuses the address field; over an empty new password it changes nothing and refuses the new
+    /// password's field, under that field rather than at the page's foot.
+    @Test func resetContinueOverEmptyFieldsAsksForThem() async throws {
+        // Arrange
+        let link = ThreePidValidation(sid: "sid-1", clientSecret: "secret", submitURL: nil)
+        var script = ScriptedSignInBackend.Script()
+        script.discovery = { _ in .ready(Self.passwordServer) }
+        script.resetProbe = { _ in .offered(.email) }
+        script.resetRequest = { contact, hosts in .sent(PasswordResetSession(contact: contact, validation: link, hosts: hosts, interactiveSession: nil)) }
+        let flow = SetupFlowHarness(script)
+        await Self.signedInTo("example.org", flow: flow)
+        flow.controller.perform(.forgotPassword)
+        let contactPressable = flow.controller.pageView.trailingButton?.isEnabled
+
+        // Act
+        flow.controller.perform(.requestReset)
+        let noAddress = flow.controller.pageView.page
+        let requestsAfterEmpty = flow.backend.calls.filter { if case .resetRequest = $0 { true } else { false } }.count
+        flow.controller.edit(.resetContact, text: "noor@example.org")
+        let typed = flow.controller.pageView.page
+        flow.controller.perform(.requestReset)
+        await flow.settle()
+        flow.controller.perform(.submitResetCode)
+        await flow.settle()
+        let passwordPressable = flow.controller.pageView.trailingButton?.isEnabled
+        flow.controller.perform(.resetPassword)
+        await flow.settle()
+        let noPassword = flow.controller.pageView.page
+
+        // Assert
+        #expect(contactPressable == true)
+        #expect(noAddress.notice == .refusal(SetupCopy.enterEmail) && noAddress.refusedField == .resetContact, "\(String(describing: noAddress.notice))")
+        #expect(requestsAfterEmpty == 0)
+        #expect(typed.notice == nil, "\(String(describing: typed.notice))")
+        #expect(passwordPressable == true)
+        #expect(noPassword.notice == .refusal(SetupCopy.enterNewPassword) && noPassword.refusedField == .newPassword, "\(Self.kinds(noPassword))")
+        #expect(!flow.backend.calls.contains { if case .reset = $0 { true } else { false } }, "\(flow.backend.calls)")
+    }
+
+    /// The texted code's Continue stays pressable over the empty field: pressed there it sends no code and refuses the
+    /// field with "Enter the code.".
+    @Test func resetCodeContinueOverAnEmptyFieldAsksForIt() async throws {
+        // Arrange
+        let texted = ThreePidValidation(sid: "sid-2", clientSecret: "secret", submitURL: try EndpointURL("https://example.org/submit"))
+        var script = ScriptedSignInBackend.Script()
+        script.discovery = { _ in .ready(Self.passwordServer) }
+        script.resetProbe = { _ in .offered(.phone) }
+        script.resetRequest = { contact, hosts in .sent(PasswordResetSession(contact: contact, validation: texted, hosts: hosts, interactiveSession: nil)) }
+        let flow = SetupFlowHarness(script)
+        await Self.signedInTo("example.org", flow: flow)
+        flow.controller.perform(.forgotPassword)
+        flow.controller.edit(.resetContact, text: "07700 900123")
+        flow.controller.perform(.requestReset)
+        await flow.settle()
+        let pressable = flow.controller.pageView.trailingButton?.isEnabled
+
+        // Act
+        flow.controller.perform(.submitResetCode)
+        await flow.settle()
+        let refused = flow.controller.pageView.page
+
+        // Assert
+        #expect(refused.title == SetupCopy.enterTheCode)
+        #expect(pressable == true)
+        #expect(refused.notice == .refusal(AuthCopy.validationCodeProblem(.empty)) && refused.refusedField == .code, "\(String(describing: refused.notice))")
+        #expect(!flow.backend.calls.contains { if case .resetCode = $0 { true } else { false } }, "\(flow.backend.calls)")
+    }
+
+    /// The part kinds of `page`, for a failure message.
+    static func kinds(_ page: SetupPage) -> [String] {
+        SetupPagesTests.kinds(page)
+    }
+
     /// Tab from a button of the page (3.22.5) moves to the page's next control in reading order and Shift-Tab back, in a
     /// window that never recalculates its key-view loop; with Keyboard Navigation off, Tab stops only at the fields, so
     /// from the password it goes round to the account, past Continue and the links under it.
@@ -541,8 +640,8 @@ struct SetupFlowControllerTests {
         #expect(flow.backend.calls.filter { $0 == .reset(Self.strongPassword, .signOut) }.count == 2)
     }
 
-    /// The Create Account page keeps the user name field being edited while Continue comes on, registers what was typed,
-    /// and Back leaves registration.
+    /// The Create Account page keeps the user name field being edited, registers what was typed, and Back leaves
+    /// registration; Continue is pressable before anything is typed, as Slack's sign-up button is.
     @Test func createAccountPageRegistersWhatWasTypedAndBackLeaves() async throws {
         // Arrange
         let backend = ScriptedSignInBackend(ScriptedSignInBackend.Script())
@@ -567,11 +666,45 @@ struct SetupFlowControllerTests {
         controller.perform(.back)
 
         // Assert
-        #expect(continuesBefore == false)
+        #expect(continuesBefore == true)
         #expect(editing)
         #expect(continues == true)
         #expect(backend.calls.contains(.register("noor")))
         #expect(left == 1)
+        window.close()
+    }
+}
+
+extension SetupFlowControllerTests {
+    /// Create Account's Continue stays pressable over empty fields (Slack's sign-up page, `states/003`): over an empty
+    /// user name it registers nothing and refuses the user name's field; with a name but no password it refuses the new
+    /// password's field; each refusal sits under the field it concerns.
+    @Test func createAccountContinueOverEmptyFieldsAsksForThem() async throws {
+        // Arrange
+        let backend = ScriptedSignInBackend(ScriptedSignInBackend.Script())
+        let model = RegistrationModel(
+            backend: backend, accounts: ScriptedAccountCompletion(.success(Self.account)), hosts: AuthFixtures.hosts, stages: UIAStageModel(),
+            deviceName: "Fabric")
+        let controller = SetupRegistrationController(model: model, server: "example.org", appIcon: nil) {}
+        let window = SetupFlowHarness.window(showing: controller.view)
+        let pressable = controller.pageView.trailingButton?.isEnabled
+
+        // Act
+        controller.perform(.register)
+        await model.settled()
+        controller.view.layoutSubtreeIfNeeded()
+        let noName = controller.pageView.page
+        controller.pageView.onEdit(.userName, "noor")
+        controller.perform(.register)
+        await model.settled()
+        controller.view.layoutSubtreeIfNeeded()
+        let noPassword = controller.pageView.page
+
+        // Assert
+        #expect(pressable == true)
+        #expect(noName.notice == .refusal(AuthCopy.registrationProblem(.nameEmpty)) && noName.refusedField == .userName, "\(Self.kinds(noName))")
+        #expect(noPassword.notice == .refusal(AuthCopy.registrationProblem(.passwordEmpty)) && noPassword.refusedField == .newPassword, "\(Self.kinds(noPassword))")
+        #expect(!backend.calls.contains { if case .register = $0 { true } else { false } }, "\(backend.calls)")
         window.close()
     }
 }
@@ -622,9 +755,9 @@ final class SetupFlowHarness {
         controller.view.layoutSubtreeIfNeeded()
     }
 
-    /// The region pop-up the page shows.
+    /// The region pop-up the page shows, in its Slack select.
     var regionPopUp: NSPopUpButton? {
-        controller.pageView.column.subviews.lazy.compactMap { $0 as? NSPopUpButton }.first
+        controller.pageView.column.subviews.lazy.compactMap { ($0 as? SetupSelectBox)?.popUp }.first
     }
 
     /// Types `text` into the page's field `id`, focusing it first when it is not being edited.

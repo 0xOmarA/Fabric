@@ -133,6 +133,10 @@ nonisolated package enum SetupCopy {
     }
     /// A refused code.
     package static let signInCodeRefused = "This code is incorrect or has expired."
+    /// Continue over an empty sign-in code.
+    package static let enterSignInCode = "Enter the sign-in code."
+    /// The terms row's checkbox, before the policy's name.
+    package static let agreePrefix = "I agree to the"
 
     /// The guest page's title.
     package static let guestTitle = "Join as a Guest"

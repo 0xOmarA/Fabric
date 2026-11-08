@@ -29,8 +29,10 @@ enum SetupRowKind: Equatable {
     case other
     /// A 13 pt `metaText` line.
     case line
-    /// The notice slot.
+    /// The notice slot: a status line.
     case notice
+    /// A field's error or weather line, Slack's field error line (`states/030`).
+    case fieldLine
     /// The callout, Slack's yellow note, with its pointer up at the field.
     case callout
     /// The device grant's QR code.
@@ -47,6 +49,8 @@ enum SetupRowKind: Equatable {
     case primary
     /// The leading button at the column's foot.
     case leading
+    /// An onboarding step's buttons on one row: the primary, the methods and the leading button.
+    case buttons
 
     /// The space above a row of this kind under a row of `previous`, measured on Slack's sign-in page (`states/002` at
     /// 2x): 19 pt from a field's 46 pt box to the primary, 20 pt from a link, 16 pt between stacked fields and between provider buttons, the "OR"
@@ -57,6 +61,7 @@ enum SetupRowKind: Equatable {
         case (.header, .kicker), (.header, .title): 24
         case (.kicker, .title): 8
         case (.title, .body): 5
+        case (.field, .fieldLine), (.popUp, .fieldLine): Self.fieldLineGap
         case (.title, .spinner), (.body, .spinner): 24
         case (.title, .centredLink), (.body, .centredLink): 16
         case (.body, .field): 34
@@ -77,12 +82,32 @@ enum SetupRowKind: Equatable {
         case (_, .other): 12
         case (_, .leading): 16
         case (_, .notice), (.notice, _): 12
+        case (_, .fieldLine), (.fieldLine, _): 16
         case (.field, .field): 16
         case (.field, .line): 8
         case (.qrCode, .grantCode): 16
         case (.grantCode, _): 16
         case (.recoveryKey, _): 16
         case (_, .checkbox), (.checkbox, _): 16
+        default: 16
+        }
+    }
+
+    /// The space between a field's box and its error or weather line, so the line's capitals start 12.5 pt under the
+    /// box as Slack's do (`states/030` at 2x).
+    static let fieldLineGap: CGFloat = 7
+
+    /// The space above a row of this kind under a row of `previous` on an onboarding step, measured on Slack's step
+    /// (`states/012` at 1x): the kicker's capitals 46 pt over the title's, the lead's capitals 29 pt under the title's
+    /// baseline, and the next part 30 pt under the lead's baseline.
+    func stepGap(after previous: SetupRowKind?) -> CGFloat {
+        switch (previous, self) {
+        case (nil, _): 0
+        case (.kicker, .title): 28
+        case (.title, .body): 11
+        case (.body, _): 27
+        case (.title, _): 32
+        case (_, .buttons): 32
         default: 16
         }
     }
@@ -142,7 +167,10 @@ struct SetupRowBuilder {
     /// its input (before the "OR" divider and the provider buttons, as Slack's Continue sits under its field, or last when
     /// nothing follows it), and `leading` at the foot.
     func rows(primary: SetupPrimaryButton? = nil, leading: SetupQuietButton? = nil) -> [SetupRow] {
-        var rows: [SetupRow] = [header]
+        if page.layout == .step {
+            return stepRows(primary: primary, leading: leading)
+        }
+        var rows: [SetupRow] = page.header == .none ? [] : [header]
         if let kicker = page.kicker {
             rows.append(textRow(.kicker, SetupText.plain(kicker, font: SetupText.kickerFont, colour: .metaText, alignment: .center), lines: 1))
         }
@@ -185,11 +213,107 @@ struct SetupRowBuilder {
         return rows
     }
 
+    /// An onboarding step's rows (`SetupLayout.step`), Slack's step (`states/012`): the kicker, the title and the lead at
+    /// the leading edge, the parts but the methods at the column's width, and one row of buttons under them at the
+    /// leading edge: the primary, the methods as Slack's outlined step buttons, then the leading button.
+    private func stepRows(primary: SetupPrimaryButton?, leading: SetupQuietButton?) -> [SetupRow] {
+        var rows: [SetupRow] = []
+        if let kicker = page.kicker {
+            rows.append(textRow(.kicker, SetupText.plain(kicker, font: SetupText.kickerFont, colour: .metaText, alignment: .left), lines: 1))
+        }
+        let title = SetupLabel(SetupText.title(page.title, fitting: width, alignment: .left), lines: 2)
+        let titleHeight = title.height(forWidth: width)
+        rows.append(SetupRow(kind: .title, height: titleHeight, views: [title]) { frame in title.frame = frame })
+        if let body = page.body {
+            rows.append(textRow(.body, SetupText.stepBody(body), lines: 0))
+        }
+        var methods: [SetupMethodButton] = []
+        for part in page.parts {
+            if case .method(let method) = part {
+                methods.append(stepMethodButton(method))
+            } else if case .recoveryKey(let key) = part {
+                rows.append(recoveryKeyRow(key, leadingAligned: true))
+            } else if case .notice(let notice) = part {
+                rows.append(SetupNoticeRow.row(notice, centred: false, host: host))
+            } else {
+                rows.append(row(part))
+            }
+        }
+        let buttons: [NSButton] = (primary.map { [$0] } ?? []) + methods
+        if !buttons.isEmpty || leading != nil {
+            rows.append(buttonRow(buttons, leading: leading))
+        }
+        var previous: SetupRowKind?
+        for index in rows.indices {
+            rows[index].gap = rows[index].kind.stepGap(after: previous)
+            previous = rows[index].kind
+        }
+        return rows
+    }
+
+    /// A method as Slack's outlined step button, as wide as its content.
+    private func stepMethodButton(_ method: SetupMethod) -> SetupMethodButton {
+        let stepWidth = min(SetupMethodButton.stepWidth(of: method), width)
+        let button = SetupMethodButton(
+            method: method, contrast: contrast, width: stepWidth, cornerRadius: SetupMethodButton.step.radius, edgeLine: SetupMethodButton.step.edge)
+        button.isEnabled = !page.isBusy
+        host.bind(button, to: method.action)
+        button.frame.size = CGSize(width: stepWidth, height: button.fittedHeight)
+        return button
+    }
+
+    /// The space between two buttons of a step's row (gallery `02-desktop-onboarding/05`: Next to Copy Invite Link).
+    static let stepButtonGap: CGFloat = 20
+    /// How far the leading button's title starts after the button before it (gallery `02-desktop-onboarding/05`: "Skip
+    /// this step" 55 pt after Copy Invite Link).
+    static let stepSkipGap: CGFloat = 55
+
+    /// The step's button row: `buttons` (the primary at its step width, then the methods) left to right from the leading
+    /// edge, 20 pt apart, then `leading`'s title 55 pt after the last, each centred on the row's 44 pt line; a button
+    /// that would pass the column's end starts a new line 12 pt under.
+    private func buttonRow(_ buttons: [NSButton], leading: SetupQuietButton?) -> SetupRow {
+        var sizes = buttons.map { button -> CGSize in
+            if let primary = button as? SetupPrimaryButton {
+                primary.cornerRadius = SetupPrimaryButton.step.radius
+                return CGSize(width: min(primary.stepWidth, width), height: SetupPrimaryButton.height)
+            }
+            return button.frame.size
+        }
+        var all: [NSView] = buttons
+        var gaps = Array(repeating: Self.stepButtonGap, count: buttons.count)
+        if let leading {
+            all.append(leading)
+            let titleInset = ((leading.frame.width - leading.attributedTitle.size().width) / 2).rounded()
+            gaps.append(Self.stepSkipGap - titleInset)
+            sizes.append(leading.frame.size)
+        }
+        let lineHeight = SetupPrimaryButton.height
+        var origins: [CGPoint] = []
+        var x: CGFloat = 0
+        var line: CGFloat = 0
+        for (index, size) in sizes.enumerated() {
+            let gap = index == 0 ? 0 : gaps[index]
+            if index > 0, x + gap + size.width > width {
+                x = 0
+                line += 1
+            } else {
+                x += gap
+            }
+            origins.append(CGPoint(x: x, y: line * (lineHeight + 12) + ((lineHeight - size.height) / 2).rounded()))
+            x += size.width
+        }
+        let height = (line + 1) * lineHeight + line * 12
+        return SetupRow(kind: .buttons, height: height, views: all) { frame in
+            for (view, (origin, size)) in zip(all, zip(origins, sizes)) {
+                view.frame = CGRect(x: frame.minX + origin.x, y: frame.minY + origin.y, width: size.width, height: size.height)
+            }
+        }
+    }
+
     // MARK: Header and text
 
     /// The header, Slack's brand mark at the page's top (`states/001`: 30 pt tall, centred 38 pt down): the app icon at
-    /// 36 pt (its tile, inside the icon's margin, 30 pt), the server's 30 pt tile, a symbol, the success mark or the 32 pt
-    /// avatar, centred.
+    /// 36 pt (its tile, inside the icon's margin, 30 pt), the server's 30 pt tile or the success mark, centred.
     private var header: SetupRow {
         let view: NSView
         let side: CGFloat
@@ -203,12 +327,6 @@ struct SetupRowBuilder {
         case .serverTile(let server):
             view = SetupTileView(server: server, side: SetupTileView.headerSide)
             side = SetupTileView.headerSide
-        case .symbol(let name):
-            let image = NSImageView()
-            image.image = SetupText.headerSymbol(name, colour: FabricColor.color(.accent))
-            image.imageScaling = .scaleNone
-            view = image
-            side = SetupText.headerSymbolSide
         case .success:
             let image = NSImageView()
             image.image = FabricSymbol.image(SymbolUse(.checkmarkCircleFill, SetupText.headerSymbolSize))
@@ -216,11 +334,9 @@ struct SetupRowBuilder {
             image.imageScaling = .scaleNone
             view = image
             side = SetupText.headerSymbolSide
-        case .avatar(let user, _):
-            let avatar = AvatarView(side: 32, surface: .card, contrast: contrast)
-            avatar.show(.defaultAvatar(userID: user))
-            view = avatar
-            side = 32
+        case .none:
+            view = NSView()
+            side = 0
         }
         view.setAccessibilityElement(page.header.isNamed)
         if case .serverTile(let server) = page.header {
@@ -275,8 +391,8 @@ struct SetupRowBuilder {
         }
     }
 
-    /// A text field in Slack's 44 pt box at the column's width (`states/002`), with the server's name inside its
-    /// trailing end where the field has a suffix. The field is the page view's own, kept across pages, so only what
+    /// A text field in Slack's 46 pt box at the column's width (`states/002`), with its suffix in Bold straight after
+    /// what it holds where the field has one (`states/004`). The field is the page view's own, kept across pages, so only what
     /// differs is set: a field being edited keeps its editing. Its placeholder, in Slack's 18 pt `metaText`, is its
     /// accessibility label (3.22.2), set on the field and on its cell, which is the element VoiceOver reads.
     private func fieldRow(_ field: SetupField) -> SetupRow {
@@ -312,33 +428,22 @@ struct SetupRowBuilder {
         if view.contentType != field.contentType {
             view.contentType = field.contentType
         }
-        var views: [NSView] = [box]
-        let suffix = field.suffix.map { text in
-            SetupLabel(SetupText.plain(text, font: SetupText.fieldSuffixFont, colour: .nameText, alignment: .right), lines: 1)
-        }
-        if let suffix {
-            views.append(suffix)
-        }
-        box.trailingReserve = suffix.map { $0.fittingWidth + 8 } ?? 0
-        return SetupRow(kind: .field, height: SetupFieldBox.height, views: views) { frame in
+        box.suffix = field.suffix
+        return SetupRow(kind: .field, height: SetupFieldBox.height, views: [box]) { frame in
             box.frame = frame.insetBy(dx: -SetupFieldBox.outset, dy: -SetupFieldBox.outset)
-            if let suffix {
-                let size = suffix.height(forWidth: frame.width)
-                let suffixWidth = suffix.fittingWidth
-                suffix.frame = CGRect(x: frame.maxX - SetupFieldBox.textInset - suffixWidth, y: (frame.midY - size / 2).rounded(), width: suffixWidth, height: size)
-            }
         }
     }
 
-    /// The region pop-up under a field that reads as a phone number: the page view's one pop-up of every country,
-    /// showing `region`, or "Choose a Country or Region" while none is chosen.
+    /// The region pop-up under a field that reads as a phone number, in Slack's select (`SetupSelectBox`): the page
+    /// view's one pop-up of every country, showing `region`, or "Choose a Country or Region" while none is chosen.
     private func popUpRow(_ region: PhoneRegion?) -> SetupRow {
-        let popUp = host.regionPopUp(showing: region)
-        if popUp.isEnabled == page.isBusy {
-            popUp.isEnabled = !page.isBusy
+        let select = host.regionSelect(showing: region)
+        if select.popUp.isEnabled == page.isBusy {
+            select.popUp.isEnabled = !page.isBusy
+            select.needsLayout = true
         }
-        return SetupRow(kind: .popUp, height: SetupFieldBox.height, views: [popUp]) { frame in
-            popUp.frame = CGRect(x: frame.minX, y: frame.minY + 4, width: frame.width, height: frame.height - 8)
+        return SetupRow(kind: .popUp, height: SetupFieldBox.height, views: [select]) { frame in
+            select.frame = frame.insetBy(dx: -SetupFieldBox.outset, dy: -SetupFieldBox.outset)
         }
     }
 
@@ -502,34 +607,34 @@ struct SetupRowBuilder {
         }
     }
 
-    /// A terms row: the checkbox "I agree to the" and the policy's name 4 pt after it as a link.
+    /// A terms row: Slack's checkbox "I agree to the" and the policy's name 4 pt after it as a 15 pt link on the same
+    /// line.
     private func agreementRow(_ agreement: SetupAgreement) -> SetupRow {
-        let box = NSButton(checkboxWithTitle: "I agree to the", target: nil, action: nil)
-        box.controlSize = .large
-        box.state = agreement.isAgreed ? .on : .off
-        box.sizeToFit()
-        let link = linkButton(SetupLink(agreement.policyName, action: .learnMore(agreement.url)), font: SetupText.fieldFont)
-        let height = max(box.frame.height, link.intrinsicContentSize.height)
-        return SetupRow(kind: .checkbox, height: height, views: [box, link]) { frame in
-            box.frame.origin = CGPoint(x: frame.minX, y: frame.minY)
-            link.frame = CGRect(origin: CGPoint(x: box.frame.maxX + 4, y: frame.minY), size: link.intrinsicContentSize)
+        let box = SetupCheckboxButton(title: SetupCopy.agreePrefix, isOn: agreement.isAgreed, contrast: contrast)
+        box.isEnabled = !page.isBusy
+        let link = linkButton(SetupLink(agreement.policyName, action: .learnMore(agreement.url)), font: SetupText.lineFont)
+        let linkSize = link.intrinsicContentSize
+        let boxSize = box.intrinsicContentSize
+        return SetupRow(kind: .checkbox, height: boxSize.height, views: [box, link]) { frame in
+            box.frame = CGRect(origin: CGPoint(x: frame.minX, y: frame.minY), size: boxSize)
+            link.frame = CGRect(origin: CGPoint(x: box.frame.maxX + 4, y: (frame.minY + (boxSize.height - linkSize.height) / 2).rounded()), size: linkSize)
         }
     }
 
-    /// A checkbox at the column's leading edge.
+    /// Slack's checkbox (`SetupCheckboxButton`) at the column's leading edge.
     private func checkboxRow(_ checkbox: SetupCheckbox) -> SetupRow {
-        let box = NSButton(checkboxWithTitle: checkbox.title, target: nil, action: nil)
-        box.state = checkbox.isOn ? .on : .off
+        let box = SetupCheckboxButton(title: checkbox.title, isOn: checkbox.isOn, contrast: contrast)
         box.isEnabled = !page.isBusy
         host.bind(box, to: checkbox.action)
-        box.sizeToFit()
-        return SetupRow(kind: .checkbox, height: box.frame.height, views: [box]) { frame in
-            box.frame.origin = CGPoint(x: frame.minX, y: frame.minY)
+        let size = box.intrinsicContentSize
+        return SetupRow(kind: .checkbox, height: size.height, views: [box]) { frame in
+            box.frame = CGRect(origin: CGPoint(x: frame.minX, y: frame.minY), size: size)
         }
     }
 
-    /// The recovery key in groups of four on a `tileFill` plate, with Copy and Save to File… centred under it.
-    private func recoveryKeyRow(_ key: String) -> SetupRow {
+    /// The recovery key in groups of four on a `tileFill` plate, with Copy and Save to File… under it: centred on a
+    /// sign-in page, at the leading edge when `leadingAligned` (an onboarding step).
+    private func recoveryKeyRow(_ key: String, leadingAligned: Bool = false) -> SetupRow {
         let plate = SetupColumnView()
         host.fill(plate, with: .tileFill)
         plate.layer?.cornerRadius = 8
@@ -550,7 +655,7 @@ struct SetupRowBuilder {
             text.frame = CGRect(x: 16, y: 14, width: frame.width - 32, height: textHeight)
             let copyWidth = copy.intrinsicContentSize.width
             let saveWidth = save.intrinsicContentSize.width
-            let x = (frame.midX - (copyWidth + 8 + saveWidth) / 2).rounded()
+            let x = leadingAligned ? frame.minX : (frame.midX - (copyWidth + 8 + saveWidth) / 2).rounded()
             copy.frame = CGRect(x: x, y: plate.frame.maxY + 12, width: copyWidth, height: 28)
             save.frame = CGRect(x: x + copyWidth + 8, y: plate.frame.maxY + 12, width: saveWidth, height: 28)
         }

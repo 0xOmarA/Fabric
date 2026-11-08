@@ -7,8 +7,9 @@ internal import FabricMedia
 /// brand mark, its title free to run 600 pt wide as Slack's headline does. The page's primary is the aubergine button under
 /// its fields, the window's default button, and its leading button (Back, Cancel, Skip for Now) is Slack's quiet text
 /// button at the column's foot, which Escape presses; there is no footer bar. It draws exactly what its `SetupPage`
-/// holds; the column scrolls only when the page is taller than the window, and then opens at its top. Nothing in it is
-/// glass. The main window shows
+/// holds; the column scrolls only when the page is taller than the window, and then opens at its top. A first-run page
+/// (`SetupLayout.step`) is Slack's onboarding step instead: a 660 pt column 77 pt in from the leading edge, everything
+/// in it at its leading edge, and the buttons on one row under the parts. Nothing in it is glass. The main window shows
 /// the page over its whole content while no account is signed in; a narrower page keeps 20 pt beside the column.
 ///
 /// A page change keeps the text fields and the region pop-up the window made: the one being edited stays in the window
@@ -40,6 +41,13 @@ package final class SetupPageView: NSView {
     /// Where the title's line starts under the page's top, so its capitals start 95 pt down as Slack's headline does
     /// (`states/001`, gallery `02-desktop-onboarding/01`).
     package static let titleTop: CGFloat = 90
+    /// Where an onboarding step's title line starts, so its capitals start 125 pt down and the kicker's 79 pt down as
+    /// Slack's desktop onboarding step's (gallery `02-desktop-onboarding/05`, measured at its 1.39 px per pt).
+    package static let stepTitleTop: CGFloat = 120
+    /// An onboarding step's column: Slack's step measure (`states/012` at 1x: the field 660 pt wide).
+    package static let stepColumnWidth: CGFloat = 660
+    /// An onboarding step's column's leading inset.
+    package static let stepLeadingInset: CGFloat = 77
     /// The least space under the column's last row.
     package static let columnMargin: CGFloat = 32
     /// The least space beside the column on a page narrower than the column and these margins.
@@ -82,8 +90,8 @@ package final class SetupPageView: NSView {
     private var responderObservation: NSKeyValueObservation?
     /// The refused field that shakes at the next layout.
     private var shakesField: SetupFieldID?
-    /// The region pop-up, made once like the fields, with its target.
-    private var regionPopUpView: (popUp: NSPopUpButton, target: ClosureButtonTarget)?
+    /// The region select, made once like the fields, with its pop-up's target.
+    private var regionSelectView: (select: SetupSelectBox, target: ClosureButtonTarget)?
     /// The column's rows, top to bottom, from the last build.
     private var rows: [SetupRow] = []
     /// The width the rows were built at: the column's width at the page's width then.
@@ -172,6 +180,7 @@ package final class SetupPageView: NSView {
                 continue
             }
             view.stringValue = text
+            boxes[id]?.needsLayout = true
         }
     }
 
@@ -223,6 +232,8 @@ package final class SetupPageView: NSView {
         for (id, box) in boxes {
             box.look = look(of: id)
         }
+        regionSelectView?.select.look = selectLook
+        regionSelectView?.select.contrast = contrast
         if marksLayout {
             needsLayout = true
         }
@@ -319,11 +330,20 @@ package final class SetupPageView: NSView {
         return .focused
     }
 
+    /// How the region select is drawn: focused while its pop-up has the keyboard focus.
+    private var selectLook: SetupFieldBox.Look {
+        guard let popUp = regionSelectView?.select.popUp, hostWindow?.firstResponder === popUp else {
+            return .rest
+        }
+        return .focused
+    }
+
     /// Draws each box's focus as the window's first responder changes.
     private func updateLooks() {
         for (id, box) in boxes {
             box.look = look(of: id)
         }
+        regionSelectView?.select.look = selectLook
     }
 
     /// Makes `control` perform `action`.
@@ -365,20 +385,19 @@ package final class SetupPageView: NSView {
         fills.append((view, role))
     }
 
-    /// The region pop-up showing `region`, made once and kept so its menu of every region is built once and the pop-up
+    /// The region select showing `region`, made once and kept so its menu of every region is built once and the pop-up
     /// keeps its focus across page changes (DESIGN 3.22.2): each country by name, sorted, with "Choose a Country or
     /// Region" over them while none is chosen. Choosing one asks for `.chooseRegion`.
-    func regionPopUp(showing region: PhoneRegion?) -> NSPopUpButton {
-        let popUp = regionPopUpView?.popUp ?? makeRegionPopUp()
-        SetupRegions.select(region, in: popUp)
-        return popUp
+    func regionSelect(showing region: PhoneRegion?) -> SetupSelectBox {
+        let select = regionSelectView?.select ?? makeRegionSelect()
+        SetupRegions.select(region, in: select.popUp)
+        select.needsLayout = true
+        return select
     }
 
-    /// The region pop-up, its menu and its target.
-    private func makeRegionPopUp() -> NSPopUpButton {
-        let popUp = NSPopUpButton(frame: .zero, pullsDown: false)
-        popUp.controlSize = .extraLarge
-        popUp.font = SetupText.fieldFont
+    /// The region select, its pop-up's menu and its target.
+    private func makeRegionSelect() -> SetupSelectBox {
+        let popUp = SetupRegionPopUp()
         for (code, name) in SetupRegions.all() {
             popUp.addItem(withTitle: name)
             popUp.lastItem?.representedObject = code
@@ -393,8 +412,10 @@ package final class SetupPageView: NSView {
         }
         popUp.target = target
         popUp.action = #selector(ClosureButtonTarget.run(_:))
-        regionPopUpView = (popUp, target)
-        return popUp
+        let select = SetupSelectBox(popUp: popUp)
+        select.contrast = contrast
+        regionSelectView = (select, target)
+        return select
     }
 
     /// The text field `field` stands for, made once and kept so its text survives page changes.
@@ -431,9 +452,18 @@ package final class SetupPageView: NSView {
         rows.reduce(0) { $0 + $1.gap + $1.height }
     }
 
-    /// Where the column's first row, the header, starts: its centre `headerCentre` under the page's top.
+    /// Where the column's first row starts: on a sign-in page the header's centre `headerCentre` under the page's top
+    /// (or the title at `titleTop` with no header); on an onboarding step, so the title's line starts `stepTitleTop`
+    /// down.
     var columnTop: CGFloat {
-        (Self.headerCentre - (rows.first?.height ?? 0) / 2).rounded()
+        guard page.layout == .centred, rows.first?.kind == .header else {
+            let top = page.layout == .step ? Self.stepTitleTop : Self.titleTop
+            guard let title = rows.firstIndex(where: { $0.kind == .title }) else {
+                return top
+            }
+            return top - rows[..<title].reduce(0) { $0 + $1.gap + $1.height } - rows[title].gap
+        }
+        return (Self.headerCentre - (rows.first?.height ?? 0) / 2).rounded()
     }
 
     /// The height the column needs from the page's top: its top, its rows and the margin under them.
@@ -441,14 +471,28 @@ package final class SetupPageView: NSView {
         columnTop + columnHeight + Self.columnMargin
     }
 
-    /// The column's width at the page's width: 400 pt, or the page's width less 20 pt on each side when that is less.
+    /// The column's width at the page's width: 400 pt, or the page's width less 20 pt on each side when that is less; on
+    /// an onboarding step 660 pt from `stepLeading`, less when the page is narrower.
     package var fittedColumnWidth: CGFloat {
-        min(Self.columnWidth, max(0, bounds.width - 2 * Self.sideMargin))
+        if page.layout == .step {
+            return min(Self.stepColumnWidth, max(0, bounds.width - stepLeading - Self.sideMargin))
+        }
+        return min(Self.columnWidth, max(0, bounds.width - 2 * Self.sideMargin))
     }
 
-    /// The title's width at the page's width: 600 pt, or the page's width less 20 pt on each side when that is less.
+    /// The title's width at the page's width: 600 pt, or the page's width less 20 pt on each side when that is less; on
+    /// an onboarding step the column's.
     package var fittedTitleWidth: CGFloat {
-        min(Self.titleWidth, max(0, bounds.width - 2 * Self.sideMargin))
+        if page.layout == .step {
+            return fittedColumnWidth
+        }
+        return min(Self.titleWidth, max(0, bounds.width - 2 * Self.sideMargin))
+    }
+
+    /// Where an onboarding step's column starts: Slack's 77 pt from the page's leading edge (gallery
+    /// `02-desktop-onboarding/05`, `states/012`), or 20 pt on a page too narrow for it and 400 pt.
+    package var stepLeading: CGFloat {
+        bounds.width >= Self.stepLeadingInset + Self.columnWidth + Self.sideMargin ? Self.stepLeadingInset : Self.sideMargin
     }
 
     /// Frames the column from the page's top, in the scroll view when it overflows the page, which then opens at its top;
@@ -473,7 +517,7 @@ package final class SetupPageView: NSView {
         } else {
             column.frame = bounds
         }
-        placeRows(originX: ((bounds.width - rowWidth) / 2).rounded())
+        placeRows(originX: page.layout == .step ? stepLeading : ((bounds.width - rowWidth) / 2).rounded())
         focusIfPending()
         if scrollsToTop {
             scrollsToTop = false
@@ -671,6 +715,7 @@ extension SetupPageView: NSTextFieldDelegate {
         guard let view = notification.object as? NSTextField, let id = fields.first(where: { $0.value === view })?.key else {
             return
         }
+        boxes[id]?.needsLayout = true
         onEdit(id, view.stringValue)
     }
 

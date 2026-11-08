@@ -167,11 +167,14 @@ nonisolated package enum SetupPages {
         }
     }
 
-    /// Use a Sign-In Code…'s page (3.22.7).
+    /// Use a Sign-In Code…'s page (3.22.7). Continue stays pressable over the empty field, as Slack's sign-in button
+    /// does; pressed there it asks for the code (`SetupContext.unfilled`).
     static func signInCodePage(server: SetupServer, notice: SignInNotice?, busy: Bool, context: SetupContext) -> SetupPage {
         var parts: [SetupPart] = [.field(SetupField(.signInCode, placeholder: SetupCopy.signInCodeTitle, kind: .code))]
         if busy {
             parts.append(.notice(.status(AuthCopy.signingIn)))
+        } else if context.unfilled == .signInCode {
+            parts.append(.notice(.refusal(SetupCopy.enterSignInCode)))
         } else if notice == .signInCodeRejected {
             parts.append(.notice(.refusal(SetupCopy.signInCodeRefused)))
         } else if let notice {
@@ -180,8 +183,7 @@ nonisolated package enum SetupPages {
         return SetupPage(
             header: .serverTile(server), title: SetupCopy.signInCodeTitle,
             body: .text(SetupCopy.runs(SetupCopy.signInCodeBody(server.name), emphasising: server.name)), parts: parts,
-            footer: footer(busy: busy, primary: SetupFooterButton(SetupCopy.continueButton, action: .submitSignInCode, isEnabled: !busy && context.holdsText(.signInCode))),
-            isBusy: busy)
+            footer: footer(busy: busy, primary: SetupFooterButton(SetupCopy.continueButton, action: .submitSignInCode, isEnabled: !busy)), isBusy: busy)
     }
 
     /// Continue as Guest…'s page (3.22.11).
@@ -213,14 +215,19 @@ nonisolated package enum SetupPages {
         return SetupPage(header: header, title: SetupCopy.settingUp, parts: [.spinner], footer: .empty, isBusy: true)
     }
 
-    /// The Create Account page (3.22.6): the user name with the server inside its trailing end, the new password pair
-    /// and its help line, or the refusal of what was typed in the help line's place.
+    /// The Create Account page (3.22.6): the user name with the server straight after it, the new password pair and its
+    /// help line, or the refusal of what was typed under the field it concerns. Continue stays pressable over empty
+    /// fields, as Slack's sign-up button does (`states/003`); the registration form refuses an empty user name or
+    /// password under its field.
     package static func createAccountPage(server: SetupServer, problem: RegistrationProblem?, busy: Bool, context: SetupContext) -> SetupPage {
-        var parts: [SetupPart] = [
-            .field(SetupField(.userName, placeholder: SetupCopy.userNamePlaceholder, suffix: ":\(server.name)")),
-            .field(SetupField(.newPassword, placeholder: SetupCopy.passwordPlaceholder, kind: .secure)),
-        ]
+        var parts: [SetupPart] = [.field(SetupField(.userName, placeholder: SetupCopy.userNamePlaceholder, suffix: ":\(server.name)"))]
+        if problem == .nameEmpty {
+            parts.append(.notice(.refusal(AuthCopy.registrationProblem(.nameEmpty))))
+        }
+        parts.append(.field(SetupField(.newPassword, placeholder: SetupCopy.passwordPlaceholder, kind: .secure)))
         switch problem {
+        case .passwordEmpty?:
+            parts.append(.notice(.refusal(AuthCopy.registrationProblem(.passwordEmpty))))
         case .passwordWeak(let shortfall)?:
             parts.append(.notice(.refusal(SetupCopy.unmet(shortfall))))
         case .failed(.weakPassword)?:
@@ -232,21 +239,20 @@ nonisolated package enum SetupPages {
         switch problem {
         case .passwordsDiffer?:
             parts.append(.notice(.refusal(SetupCopy.passwordsDiffer)))
-        case .nameTaken?, .nameInvalid?, .connection?, .failed?, .nameEmpty?, .passwordEmpty?:
+        case .nameTaken?, .nameInvalid?, .connection?, .failed?:
             if let problem, problem != .failed(.weakPassword) {
                 parts.append(.notice(.weather(AuthCopy.registrationProblem(problem), [])))
             }
-        case .passwordWeak?, nil:
+        case .passwordWeak?, .nameEmpty?, .passwordEmpty?, nil:
             break
         }
         if busy {
             parts.append(.notice(.status(AuthCopy.registering)))
         }
-        let filled = context.holdsText(.userName) && context.holdsText(.newPassword) && context.holdsText(.verifyPassword)
         return SetupPage(
             header: .serverTile(server), title: SetupCopy.createAccountTitle,
             body: .text(SetupCopy.runs(SetupCopy.createAccountBody(server.name), emphasising: server.name)), parts: parts,
-            footer: footer(busy: busy, primary: SetupFooterButton(SetupCopy.continueButton, action: .register, isEnabled: !busy && filled)), isBusy: busy)
+            footer: footer(busy: busy, primary: SetupFooterButton(SetupCopy.continueButton, action: .register, isEnabled: !busy)), isBusy: busy)
     }
 
     /// A footer with Back (Cancel while busy) and `primary`.

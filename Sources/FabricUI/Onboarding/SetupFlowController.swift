@@ -149,6 +149,12 @@ package final class SetupFlowController: NSViewController {
         case .openSignInCode:
             show(.signInCode)
         case .submitSignInCode:
+            guard context.holdsText(.signInCode) else {
+                context.unfilled = .signInCode
+                pageView.show(page(for: model.state))
+                return
+            }
+            context.unfilled = nil
             attempt(action)
             model.signIn(code: context.values[.signInCode] ?? "")
         case .openGuest:
@@ -215,6 +221,12 @@ package final class SetupFlowController: NSViewController {
             guard let reset else {
                 return
             }
+            guard context.holdsText(.resetContact) else {
+                context.unfilled = .resetContact
+                pageView.show(page(for: model.state))
+                return
+            }
+            context.unfilled = nil
             let text = context.values[.resetContact] ?? ""
             if reset.media == .phone || (reset.media == .emailAndPhone && SignInIdentifier.readsAsNumber(text)) {
                 reset.request(phone: text, country: context.region?.code ?? "")
@@ -228,11 +240,12 @@ package final class SetupFlowController: NSViewController {
                 reset?.submit(code: context.values[.code] ?? "")
             }
         case .resetPassword:
-            resetMismatch = context.values[.newPassword] != context.values[.verifyPassword]
+            let typed = context.values[.newPassword] ?? ""
+            resetMismatch = !typed.isEmpty && typed != (context.values[.verifyPassword] ?? "")
             if resetMismatch {
                 pageView.show(page(for: model.state))
             } else {
-                reset?.reset(newPassword: context.values[.newPassword] ?? "", otherSessions: context.signsOutOtherDevices ? .signOut : .keep)
+                reset?.reset(newPassword: typed, otherSessions: context.signsOutOtherDevices ? .signOut : .keep)
             }
         case .resend:
             reset?.startOver()
@@ -284,6 +297,7 @@ package final class SetupFlowController: NSViewController {
     /// Shows `route`'s page of the method page's family.
     private func show(_ route: SetupRoute) {
         context.route = route
+        context.unfilled = nil
         refresh()
     }
 

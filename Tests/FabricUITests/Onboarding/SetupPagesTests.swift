@@ -138,8 +138,8 @@ struct SetupPagesTests {
     }
 
     /// Only what the user typed wrong is drawn in `inputError` (3.22.13, rubric 3.22.b): the wrong-password sentences,
-    /// the refused sign-in code, the unmet password parts, the server's weak-password sentence and the passwords that
-    /// differ; every server, network and limit notice is a grey weather line.
+    /// the refused sign-in code, an empty user name or password, the unmet password parts, the server's weak-password
+    /// sentence and the passwords that differ; every server, network and limit notice is a grey weather line.
     @Test func inputErrorsOnlyForWhatWasTyped() throws {
         // Arrange
         let options = Self.everyMethod()
@@ -169,7 +169,7 @@ struct SetupPagesTests {
         #expect(methods == [.wrongCredentials, .wrongCredentialsForNumber(UserNameHint(entry: "12345", serverName: "example.org"))])
         #expect(codes == [.signInCodeRejected])
         #expect(guests.isEmpty)
-        #expect(accounts == [.passwordWeak(shortfall), .passwordsDiffer, .failed(.weakPassword)])
+        #expect(accounts == [.nameEmpty, .passwordEmpty, .passwordWeak(shortfall), .passwordsDiffer, .failed(.weakPassword)])
     }
 
     /// The window's frames (3.22.1) with Slack's sign-in page in it (`states/001`, `states/002`): content 1280 × 800 pt,
@@ -220,7 +220,8 @@ struct SetupPagesTests {
 
     /// A field's box (3.22.2, 3.22.13) is Slack's 46 pt bordered box (`states/002`: edge rows 326 and 417 at 2x): at rest
     /// its edge is `controlEdge` with no halo; being edited, Slack's blue `link` edge with a halo of it at 30 percent;
-    /// under a refusal of what was typed into it, the edge and the halo are `inputError`.
+    /// under a refusal of what was typed into it, Slack's error edge `inputErrorEdge` (#CE365C) with a halo of it at 52
+    /// percent (#E598AB on white, `states/030`).
     @Test func fieldBoxDrawsEachLookInItsColour() throws {
         // Arrange
         let options = SignInOptions(AuthFixtures.legacyProfile([LoginFlow(type: .password)]))
@@ -243,14 +244,209 @@ struct SetupPagesTests {
 
         // Assert
         let light = DesignAppearance.light
-        let error = FabricColor.resolved(.inputError, in: light).color
+        let error = FabricColor.resolved(.inputErrorEdge, in: light).color
         let link = FabricColor.resolved(.link, in: light).color
         #expect(looks.refused == .refused && looks.edited == .focused && rest.look == .rest)
-        #expect(Self.same(refusedColours.edge, error) && Self.same(refusedColours.halo, error.withAlphaComponent(0.3)), "\(refusedColours)")
+        #expect(Self.near(Self.hex(refusedColours.edge), 0xCE365C), "\(refusedColours)")
+        #expect(Self.same(refusedColours.edge, error) && Self.same(refusedColours.halo, error.withAlphaComponent(0.52)), "\(refusedColours)")
         #expect(Self.same(editedColours.edge, link) && Self.same(editedColours.halo, link.withAlphaComponent(0.3)), "\(editedColours)")
         #expect(Self.same(rest.edge, FabricColor.resolved(.controlEdge, in: light).color) && rest.halo == nil, "\(rest)")
         #expect(password.boxFrame.height == 46 && edited.boxFrame.height == 46)
         window.close()
+    }
+
+    /// The first run of `string` with its AppKit attributes.
+    static func firstRun(of string: NSAttributedString) -> AttributedString.Runs.Run? {
+        (try? AttributedString(string, including: \.appKit))?.runs.first
+    }
+
+    /// `colour` as 0xRRGGBB in sRGB, its alpha ignored; 0 for none.
+    static func hex(_ colour: CGColor?) -> Int {
+        guard let colour, let drawn = NSColor(cgColor: colour)?.usingColorSpace(.sRGB) else {
+            return 0
+        }
+        return [drawn.redComponent, drawn.greenComponent, drawn.blueComponent].reduce(0) { ($0 << 8) | Int(($1 * 255).rounded()) }
+    }
+
+    /// A refusal under a field is Slack's field error line (`states/030` at 2x): the sentence in 13 pt Lato in
+    /// `inputError` (#B02B46 in light), its ink 17 pt in from the box's leading edge, with the outline triangle in the
+    /// same colour before it, inside the box's first 14 pt.
+    @Test func refusalIsSlacksFieldErrorLine() throws {
+        // Arrange
+        let options = SignInOptions(AuthFixtures.legacyProfile([LoginFlow(type: .password)]))
+        let typed = SetupContext(serverName: "example.org", values: [.server: "example.org", .account: "noor", .password: "secret"])
+        let refused = SetupPages.page(for: .choosing(options, .wrongCredentials), context: typed)
+        let view = SetupPageView(page: refused, appIcon: nil)
+        let window = SetupFlowHarness.window(showing: view)
+        window.appearance = NSAppearance(named: .aqua)
+
+        // Act
+        view.layoutSubtreeIfNeeded()
+        let box = try #require(view.box(of: .password)).boxFrame
+        let sentence = try #require(refused.notice?.sentence)
+        let label = try #require(view.column.subviews.lazy.compactMap { $0 as? SetupLabel }.first { $0.stringValue == sentence })
+        let font = try #require(Self.firstRun(of: label.attributedStringValue)?[AttributeScopes.AppKitAttributes.FontAttribute.self])
+        let ink = Self.firstRun(of: label.attributedStringValue)?[AttributeScopes.AppKitAttributes.ForegroundColorAttribute.self]
+        var lightInk: CGColor?
+        NSAppearance(named: .aqua)?.performAsCurrentDrawingAppearance { lightInk = ink?.cgColor }
+        let glyph = try #require(view.column.subviews.lazy.compactMap { $0 as? NSImageView }.first { $0.frame.minY >= box.maxY && $0.frame.maxY <= label.frame.maxY })
+
+        // Assert
+        #expect(font.pointSize == 13 && font.familyName == "Lato", "\(font)")
+        #expect(Self.near(Self.hex(lightInk), 0xB02B46), "\(String(describing: ink))")
+        #expect(abs(label.frame.minX + label.textInset - (box.minX + 17)) <= 0.5, "the sentence starts \(label.frame.minX + label.textInset - box.minX) pt in")
+        #expect(glyph.frame.minX >= box.minX && glyph.frame.maxX <= box.minX + 14, "\(glyph.frame) beside \(box)")
+        window.close()
+    }
+
+    /// The Create Account user name's suffix is Slack's (`states/004`): drawn in Bold straight after the placeholder
+    /// while the field is empty, and straight after what was typed once the user types, so it moves with the text.
+    @Test func userNameSuffixFollowsWhatWasTyped() throws {
+        // Arrange
+        let page = SetupPages.createAccountPage(server: SetupServer(name: "example.org"), problem: nil, busy: false, context: Self.named)
+        let view = SetupPageView(page: page, appIcon: nil)
+        let window = SetupFlowHarness.window(showing: view)
+        let box = try #require(view.box(of: .userName))
+        let field = box.field
+        let inset = SetupFieldBox.fieldTextInset(field)
+        let font = try #require(field.font)
+
+        // Act
+        view.layoutSubtreeIfNeeded()
+        let empty = try #require(box.suffixLabel)
+        let emptyInk = empty.frame.minX + empty.textInset
+        let placeholderEnd = field.frame.minX + inset + (field.placeholderAttributedString?.size().width ?? 0)
+        view.apply([.userName: "noor"])
+        view.layoutSubtreeIfNeeded()
+        let typedInk = empty.frame.minX + empty.textInset
+        let textEnd = field.frame.minX + inset + NSAttributedString(string: "noor", attributes: [.font: font]).size().width
+        let suffixFont = Self.firstRun(of: empty.attributedStringValue)?[AttributeScopes.AppKitAttributes.FontAttribute.self]
+
+        // Assert
+        #expect(empty.stringValue == ":example.org")
+        #expect(abs(emptyInk - placeholderEnd) <= 1, "the suffix starts \(emptyInk), the placeholder ends \(placeholderEnd)")
+        #expect(abs(typedInk - textEnd) <= 1, "the suffix starts \(typedInk), the typed text ends \(textEnd)")
+        #expect(typedInk < emptyInk - 20)
+        #expect(suffixFont.map { NSFontManager.shared.traits(of: $0).contains(.boldFontMask) } == true)
+        window.close()
+    }
+
+    /// The region pop-up is drawn as Slack's select (`preferences/007`, `preferences/010`): a field's 46 pt box at the
+    /// column's width with the field's edge, holding a borderless pop-up with no arrows of its own whose title starts where
+    /// a field's text does, and Slack's chevron at the box's trailing end.
+    @Test func regionPopUpIsSlacksSelect() throws {
+        // Arrange
+        var context = Self.named
+        context.values[.account] = "07700 900123"
+        context.region = PhoneRegion(code: "GB")
+        let page = SetupPages.page(for: .choosing(Self.everyMethod(), nil), context: context)
+        let view = SetupPageView(page: page, appIcon: nil)
+        let window = SetupFlowHarness.window(showing: view)
+        window.appearance = NSAppearance(named: .aqua)
+
+        // Act
+        view.layoutSubtreeIfNeeded()
+        let select = try #require(view.column.subviews.lazy.compactMap { $0 as? SetupSelectBox }.first)
+        let account = try #require(view.box(of: .account))
+        let chevron = select.convert(select.chevron.frame, to: view.column)
+        let popUp = select.popUp
+        let titleStart = select.convert(popUp.frame, to: view.column).minX + SetupSelectCell.titleInset
+
+        // Assert
+        #expect(select.boxFrame.size == CGSize(width: 400, height: 46) && select.boxFrame.minX == account.boxFrame.minX, "\(select.boxFrame)")
+        #expect(!popUp.isBordered && (popUp.cell as? NSPopUpButtonCell)?.arrowPosition == .noArrow)
+        #expect(popUp.titleOfSelectedItem == Locale.current.localizedString(forRegionCode: "GB"))
+        #expect(abs(chevron.maxX - (select.boxFrame.maxX - SetupSelectBox.chevronInset)) <= 0.5 && chevron.minY > select.boxFrame.minY && chevron.maxY < select.boxFrame.maxY, "\(chevron)")
+        #expect(abs(titleStart - (account.boxFrame.minX + SetupFieldBox.textInset)) <= 0.5, "\(titleStart)")
+        #expect(Self.same(select.edgeColour, FabricColor.resolved(.controlEdge, in: .light).color))
+        window.close()
+    }
+
+    /// "Sign out of your other devices" is Slack's checkbox (`states/030`): its title in 15 pt Lato beside a 13 pt
+    /// square, the square centred on the title's capitals, ticked while on; clicking it asks for the toggle.
+    @Test func signOutOthersIsSlacksCheckbox() throws {
+        // Arrange
+        let hosts = ValidationHosts(homeserver: try HomeserverURL(validating: "https://example.org"), identityServer: nil, issuer: nil)
+        let session = PasswordResetSession(
+            contact: .email("noor@example.org"), validation: ThreePidValidation(sid: "sid", clientSecret: "secret", submitURL: nil), hosts: hosts,
+            interactiveSession: nil)
+        let page = SetupResetPages.page(
+            .choosingPassword(session, nil), media: .email, server: SetupServer(name: "example.org"), context: Self.named, mismatch: false)
+        let view = SetupPageView(page: page, appIcon: nil)
+        let window = SetupFlowHarness.window(showing: view)
+        var actions: [SetupAction] = []
+        view.onAction = { actions.append($0) }
+
+        // Act
+        view.layoutSubtreeIfNeeded()
+        let box = try #require(view.column.subviews.lazy.compactMap { $0 as? SetupCheckboxButton }.first)
+        let font = try #require(Self.firstRun(of: box.attributedTitle)?[AttributeScopes.AppKitAttributes.FontAttribute.self])
+        let capsMiddle = box.baseline - font.capHeight / 2
+        box.performClick(nil)
+
+        // Assert
+        #expect(box.title == SetupCopy.signOutOthers)
+        #expect(font.familyName == "Lato" && font.pointSize == 15, "\(font)")
+        #expect(box.squareRect.size == CGSize(width: 13, height: 13))
+        #expect(abs(box.squareRect.midY - capsMiddle) <= 0.5, "\(box.squareRect) against capitals at \(capsMiddle)")
+        #expect(actions == [.toggleSignOutOthers])
+        window.close()
+    }
+
+    /// First run's pages are Slack's onboarding step (`states/012`, gallery `02-desktop-onboarding/05`): no header mark;
+    /// the kicker, title and lead at the column's leading edge 77 pt in, left-aligned, the title's line 120 pt down and
+    /// the kicker 28 pt over it; the primary 200 pt wide at the leading edge with the skip on the same row after it; the
+    /// verification methods on that row as Slack's outlined step buttons.
+    @Test func firstRunPagesAreSlacksOnboardingSteps() throws {
+        // Arrange
+        let plan = FirstRunPlan(user: "@noor:example.org", hasIdentityWithOtherDevices: true, hasRecovery: true)
+        var problems: [String] = []
+
+        // Act
+        for step in plan.steps {
+            let page = plan.page(step, recoveryKey: "EsTj 3yST y93F SLpB")
+            let view = SetupPageView(page: page, appIcon: nil)
+            let window = SetupFlowHarness.window(showing: view)
+            view.layoutSubtreeIfNeeded()
+            let labels = view.column.subviews.compactMap { $0 as? SetupLabel }
+            let title = labels.first { $0.stringValue == page.title }
+            if page.header != .none || view.column.subviews.contains(where: { $0 is SetupTileView || $0 is AvatarView }) {
+                problems.append("\(step): a header")
+            }
+            for label in labels where [page.title, page.kicker, page.body?.words].contains(label.stringValue) {
+                let alignment = Self.firstRun(of: label.attributedStringValue)?[AttributeScopes.AppKitAttributes.ParagraphStyleAttribute.self]?.alignment
+                if label.frame.minX != 77 || alignment != .left {
+                    problems.append("\(step): \(label.stringValue) at \(label.frame.minX), \(String(describing: alignment))")
+                }
+            }
+            if title?.frame.minY != 120 {
+                problems.append("\(step): title at \(String(describing: title?.frame))")
+            }
+            if let kicker = page.kicker, let label = labels.first(where: { $0.stringValue == kicker }), let title, title.frame.minY - label.frame.maxY != 28 {
+                problems.append("\(step): kicker \(label.frame) over \(title.frame)")
+            }
+            let primary = view.trailingButton?.frame
+            let skip = view.leadingButton?.frame
+            let methods = view.column.subviews.compactMap { $0 as? SetupMethodButton }.map(\.frame)
+            if let primary, primary.minX != 77 || primary.width < 200 || primary.height != 44 {
+                problems.append("\(step): primary \(primary)")
+            }
+            let row = [primary].compactMap { $0 } + methods
+            if let skip, let first = row.first, abs(skip.midY - first.midY) > 0.5 || skip.minX <= (row.last?.maxX ?? 0) {
+                problems.append("\(step): skip \(skip) beside \(row)")
+            }
+            if let first = row.first, first.minX != 77 {
+                problems.append("\(step): the row starts at \(first.minX)")
+            }
+            if methods.contains(where: { $0.width >= 400 || abs($0.midY - (row.first?.midY ?? 0)) > 0.5 }) {
+                problems.append("\(step): methods \(methods)")
+            }
+            window.close()
+        }
+
+        // Assert
+        #expect(problems.isEmpty, "\(problems)")
+        #expect(plan.page(.verify).methods.count == 2)
     }
 
     /// Whether `colour` is `expected` in sRGB, within rounding.

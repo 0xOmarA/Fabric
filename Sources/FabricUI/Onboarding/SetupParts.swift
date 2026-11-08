@@ -28,19 +28,18 @@ enum SetupText {
     static let grantCodeFont = FabricFont.font(size: 28, weight: .semibold, design: .monospacedDigits)
     /// The line height of 15 pt lines.
     static let lineHeight: CGFloat = 22
+    /// A field's error or weather line under it: 13 pt Regular, Slack's field error (`states/030` at 2x: 13 pt #B02B46).
+    static let fieldLineFont = FabricFont.font(size: 13, weight: .regular, design: .standard)
+    /// The line height of a field's line.
+    static let fieldLineHeight: CGFloat = 18
+    /// An onboarding step's lead: 15 pt Regular on 22, Slack's step lead (`states/012` at 1x: 15 pt, 22 pt lines; gallery
+    /// `06-guided-tutorial/01`).
+    static let stepBodyFont = FabricFont.font(size: 15, weight: .regular, design: .standard)
 
-    /// The header symbol's point size: the height of Slack's brand mark, which the header stands in for.
+    /// The success mark's point size: the height of Slack's brand mark, which the header stands in for.
     static let headerSymbolSize: CGFloat = 28
-    /// The square the header symbol is centred in.
+    /// The square the success mark is centred in.
     static let headerSymbolSide: CGFloat = 32
-
-    /// A header symbol at `fullPageSymbol`'s size, hierarchical in `colour`.
-    @MainActor
-    static func headerSymbol(_ name: SymbolName, colour: NSColor) -> NSImage? {
-        let configuration = NSImage.SymbolConfiguration(pointSize: headerSymbolSize, weight: .regular)
-            .applying(NSImage.SymbolConfiguration(hierarchicalColor: colour))
-        return FabricSymbol.image(SymbolUse(name, headerSymbolSize, rendering: .hierarchical))?.withSymbolConfiguration(configuration)
-    }
 
     /// `text` in `font` and `colour`, aligned.
     static func plain(_ text: String, font: NSFont, colour: ColourRole, alignment: NSTextAlignment, lineHeight: CGFloat? = nil) -> NSAttributedString {
@@ -59,17 +58,18 @@ enum SetupText {
         return [.font: font, .foregroundColor: FabricColor.color(colour), .paragraphStyle: paragraph]
     }
 
-    /// The title: `setupTitle` (26 pt Bold) in `nameText`, centred.
-    static func title(_ text: String) -> NSAttributedString {
-        NSAttributedString(string: text, attributes: titleAttributes)
+    /// The title: `setupTitle` (48 pt Black) in `nameText`, aligned as `alignment` says (centred on a sign-in page, at the
+    /// leading edge on an onboarding step).
+    static func title(_ text: String, alignment: NSTextAlignment = .center) -> NSAttributedString {
+        NSAttributedString(string: text, attributes: titleAttributes(alignment))
     }
 
-    /// The title's attributes: `setupTitle` in `nameText`, centred, wrapping at word boundaries.
-    private static var titleAttributes: [NSAttributedString.Key: Any] {
+    /// The title's attributes: `setupTitle` in `nameText`, aligned, wrapping at word boundaries.
+    private static func titleAttributes(_ alignment: NSTextAlignment) -> [NSAttributedString.Key: Any] {
         var attributes = FabricFont.attributes(.setupTitle)
         attributes[.foregroundColor] = FabricColor.color(.nameText)
         let paragraph = (attributes[.paragraphStyle] as? NSParagraphStyle)?.mutableCopy() as? NSMutableParagraphStyle ?? NSMutableParagraphStyle()
-        paragraph.alignment = .center
+        paragraph.alignment = alignment
         paragraph.lineBreakMode = .byWordWrapping
         attributes[.paragraphStyle] = paragraph
         return attributes
@@ -81,10 +81,10 @@ enum SetupText {
     /// The title at the largest size from `setupTitle`'s 26 pt down to 16 pt at which every word fits `width` and the
     /// whole fits two lines, so a long server name is never broken inside or cut off in the list pane; the 16 pt title
     /// when nothing larger fits. In the setup window's 360 pt column every title keeps its 26 pt.
-    static func title(_ text: String, fitting width: CGFloat) -> NSAttributedString {
-        let full = titleAttributes
+    static func title(_ text: String, fitting width: CGFloat, alignment: NSTextAlignment = .center) -> NSAttributedString {
+        let full = titleAttributes(alignment)
         guard let font = full[.font] as? NSFont else {
-            return title(text)
+            return title(text, alignment: alignment)
         }
         var size = font.pointSize.rounded(.down)
         var attributes = full
@@ -128,24 +128,33 @@ enum SetupText {
     /// with emphasised runs in Bold `nameText`, as Slack bolds "email address you use at work."; or the insecure-connection
     /// line with its outline triangle in `bannerWarningGlyph`.
     static func body(_ body: SetupBody) -> NSAttributedString {
-        let regular = FabricFont.font(.setupBody)
+        self.body(body, font: FabricFont.font(.setupBody), lineHeight: bodyLineHeight, alignment: .center)
+    }
+
+    /// An onboarding step's lead: 15 pt on 22 in `signInSecondaryText` at the leading edge, emphasised runs in Bold
+    /// `nameText`, as Slack's step lead (`states/012`).
+    static func stepBody(_ body: SetupBody) -> NSAttributedString {
+        self.body(body, font: stepBodyFont, lineHeight: lineHeight, alignment: .left)
+    }
+
+    /// `body` in `font` on `lineHeight`, aligned.
+    private static func body(_ body: SetupBody, font regular: NSFont, lineHeight: CGFloat, alignment: NSTextAlignment) -> NSAttributedString {
         let emphasis = FabricFont.font(size: regular.pointSize, weight: .bold, design: .standard)
-        let lineHeight = bodyLineHeight
         let text = NSMutableAttributedString()
         switch body {
         case .text(let runs):
             for run in runs {
                 text.append(
                     plain(
-                        run.text, font: run.isEmphasised ? emphasis : regular, colour: run.isEmphasised ? .nameText : .signInSecondaryText, alignment: .center,
+                        run.text, font: run.isEmphasised ? emphasis : regular, colour: run.isEmphasised ? .nameText : .signInSecondaryText, alignment: alignment,
                         lineHeight: lineHeight))
             }
         case .insecureWarning(let sentence):
             if let glyph = FabricSymbol.image(SymbolUse(.exclamationmarkTriangle, 18)) {
                 text.append(glyphString(glyph, colour: .bannerWarningGlyph, font: regular))
-                text.append(plain(" ", font: regular, colour: .signInSecondaryText, alignment: .center, lineHeight: lineHeight))
+                text.append(plain(" ", font: regular, colour: .signInSecondaryText, alignment: alignment, lineHeight: lineHeight))
             }
-            text.append(plain(sentence, font: regular, colour: .signInSecondaryText, alignment: .center, lineHeight: lineHeight))
+            text.append(plain(sentence, font: regular, colour: .signInSecondaryText, alignment: alignment, lineHeight: lineHeight))
         }
         return text
     }
@@ -267,19 +276,21 @@ enum SetupNoticeRow {
         }
     }
 
-    /// The outline triangle at 15 pt, 6 pt, then the sentence wrapping under its own first character, both in
-    /// `colour`, as Slack's field error line (`states/030`); links follow under it: Try Again as a regular push button,
-    /// others as link buttons.
+    /// The outline triangle, then the sentence wrapping under its own first character, both in `colour`: Slack's field
+    /// error line (`states/030` at 2x, measured from the box's edges): the triangle's ink 1.5 pt in from the box's leading
+    /// edge and 12 pt wide, sitting on the text's baseline; the sentence in 13 pt on 18 with its ink 17 pt in. Links
+    /// follow under it: Try Again as a regular push button, others as 13 pt link buttons.
     @MainActor
     private static func glyphLineRow(_ text: String, colour: ColourRole, links: [SetupLink], host: SetupPageView) -> SetupRow {
+        let font = SetupText.fieldLineFont
         let glyph = NSImageView()
-        glyph.image = FabricSymbol.image(SymbolUse(.exclamationmarkTriangle, 15))
+        glyph.image = FabricSymbol.image(SymbolUse(.exclamationmarkTriangle, glyphSize))
         glyph.contentTintColor = FabricColor.color(colour)
         glyph.imageScaling = .scaleNone
-        let label = SetupLabel(SetupText.plain(text, font: SetupText.lineFont, colour: colour, alignment: .left, lineHeight: SetupText.lineHeight))
-        let textX: CGFloat = 22
-        let textWidth = host.rowWidth - textX
-        let textHeight = max(SetupText.lineHeight, label.height(forWidth: textWidth))
+        let label = SetupLabel(SetupText.plain(text, font: font, colour: colour, alignment: .left, lineHeight: SetupText.fieldLineHeight))
+        let labelX = textInk - label.textInset
+        let textWidth = host.rowWidth - labelX
+        let textHeight = max(SetupText.fieldLineHeight, label.height(forWidth: textWidth))
         let buttons: [NSButton] = links.map { link in
             let button: NSButton
             if link.action == .tryAgain {
@@ -289,23 +300,42 @@ enum SetupNoticeRow {
             } else {
                 button = NSButton(title: link.title, target: nil, action: nil)
                 button.isBordered = false
-                button.attributedTitle = SetupText.plain(link.title, font: SetupText.lineFont, colour: .link, alignment: .left)
+                button.attributedTitle = SetupText.plain(link.title, font: font, colour: .link, alignment: .left)
             }
             button.isEnabled = link.isEnabled
             host.bind(button, to: link.action)
             button.sizeToFit()
             return button
         }
-        let origins = SetupButtonFlow.origins(of: buttons, from: textX, to: host.rowWidth, gap: 8, rowGap: 4)
+        let origins = SetupButtonFlow.origins(of: buttons, from: labelX, to: host.rowWidth, gap: 8, rowGap: 4)
         let height = textHeight + (buttons.isEmpty ? 0 : 8 + origins.height)
-        return SetupRow(kind: .notice, height: height, views: [glyph, label] + buttons) { frame in
-            let size = glyph.image?.size ?? CGSize(width: 13, height: 13)
-            glyph.frame = CGRect(x: frame.minX, y: frame.minY + (SetupText.lineHeight - size.height) / 2, width: size.width, height: size.height)
-            label.frame = CGRect(x: frame.minX + textX, y: frame.minY, width: textWidth, height: textHeight)
+        let baseline = baseline(of: font, lineHeight: SetupText.fieldLineHeight)
+        return SetupRow(kind: .fieldLine, height: height, views: [glyph, label] + buttons) { frame in
+            let size = glyph.image?.size ?? CGSize(width: 12, height: 11)
+            glyph.frame = CGRect(
+                x: frame.minX + glyphInk - glyphPadding.leading, y: (frame.minY + baseline - size.height + glyphPadding.bottom).rounded(), width: size.width,
+                height: size.height)
+            label.frame = CGRect(x: frame.minX + labelX, y: frame.minY, width: textWidth, height: textHeight)
             for (button, origin) in zip(buttons, origins.points) {
                 button.frame.origin = CGPoint(x: frame.minX + origin.x, y: frame.minY + textHeight + 8 + origin.y)
             }
         }
+    }
+
+    /// The triangle's point size, at which its ink is Slack's 12 pt wide.
+    static let glyphSize: CGFloat = 11
+    /// Where the triangle's ink starts, in from the box's leading edge.
+    static let glyphInk: CGFloat = 1.5
+    /// The clear space SF Symbols keeps beside the triangle's ink in its image, before it and under it (measured on the
+    /// renders at 2x), so the ink starts 1.5 pt in and stands on the baseline as Slack's.
+    static let glyphPadding = (leading: CGFloat(1), bottom: CGFloat(1))
+    /// Where the sentence's ink starts, in from the box's leading edge.
+    static let textInk: CGFloat = 17
+
+    /// The first line's baseline under the top of a label of `font` on `lineHeight`: TextKit puts a fixed line's extra
+    /// height above the font's ascender.
+    static func baseline(of font: NSFont, lineHeight: CGFloat) -> CGFloat {
+        lineHeight + font.descender
     }
 }
 
@@ -341,7 +371,8 @@ enum SetupButtonFlow {
 /// `onPrimary`; its image at 18 pt, 10 pt, then the label in 18 pt Bold, the pair centred on one line. In a narrow page
 /// the page's method titles step down together from 18 to 14 pt so they stay alike; a button whose image and title
 /// still do not fit drops its image, and a title that does not fit alone wraps onto lines the button grows to hold, so
-/// no label is ever cut. Never glass.
+/// no label is ever cut. On an onboarding step it is Slack's step button ("Copy Invite Link", gallery
+/// `02-desktop-onboarding/05`): as wide as its content and 16 pt on each side, radius 8, a 1 pt `controlEdge`. Never glass.
 package final class SetupMethodButton: NSButton {
     /// The button's height when its title takes one line.
     static let height: CGFloat = 44
@@ -349,6 +380,13 @@ package final class SetupMethodButton: NSButton {
     static let radius: CGFloat = 12
     /// The outlined form's edge.
     static let edgeWidth: CGFloat = 2
+    /// An onboarding step's button: its corner radius, its edge and the space beside its content.
+    static let step = (radius: CGFloat(8), edge: CGFloat(1), padding: CGFloat(16))
+
+    /// The width `method`'s step button takes: its image and title at 18 pt with 16 pt beside them.
+    static func stepWidth(of method: SetupMethod) -> CGFloat {
+        contentWidth(of: method, size: titleSizes[0], image: method.image != .none) + 2 * step.padding
+    }
     /// The least space between the content and each side edge.
     static let inset: CGFloat = 12
     /// The space above and below a title that wraps.
@@ -371,18 +409,28 @@ package final class SetupMethodButton: NSButton {
     let wraps: Bool
     /// The height the button takes: 36 pt, or what its wrapped lines need.
     let fittedHeight: CGFloat
-    /// The 1 pt `controlEdge`, inside the bounds.
+    /// The corner radius drawn: 12 pt, or a step button's 8 pt.
+    let cornerRadius: CGFloat
+    /// The outlined form's edge drawn: 2 pt, or a step button's 1 pt.
+    let edgeLine: CGFloat
+    /// The `controlEdge`, inside the bounds.
     private let edge = InsideEdgeLayer()
     /// Whether the pointer is over the button.
     private var isHovered = false {
         didSet { applyLook() }
     }
 
-    /// A button for `method`, `width` wide, its title at `titleSize` (`titleSize(for:width:)` of the page's methods).
-    init(method: SetupMethod, contrast: ContrastSetting, titleSize: CGFloat = SetupMethodButton.titleSizes[0], width: CGFloat = .greatestFiniteMagnitude) {
+    /// A button for `method`, `width` wide, its title at `titleSize` (`titleSize(for:width:)` of the page's methods),
+    /// with `cornerRadius` and an outlined edge of `edgeLine`.
+    init(
+        method: SetupMethod, contrast: ContrastSetting, titleSize: CGFloat = SetupMethodButton.titleSizes[0], width: CGFloat = .greatestFiniteMagnitude,
+        cornerRadius: CGFloat = SetupMethodButton.radius, edgeLine: CGFloat = SetupMethodButton.edgeWidth
+    ) {
         self.method = method
         self.contrast = contrast
         self.titleSize = titleSize
+        self.cornerRadius = cornerRadius
+        self.edgeLine = edgeLine
         let room = width - 2 * Self.inset
         showsImage = method.image != .none && Self.contentWidth(of: method, size: titleSize, image: true) <= room
         wraps = Self.contentWidth(of: method, size: titleSize, image: showsImage) > room
@@ -438,7 +486,7 @@ package final class SetupMethodButton: NSButton {
         let appearance = DesignAppearance(effectiveAppearance, contrast: contrast)
         let prominent = method.style == .prominent
         let fill: ColourRole = prominent ? .signInPrimary : isHovered ? .rowHover : .cardBackground
-        layer?.cornerRadius = Self.radius
+        layer?.cornerRadius = cornerRadius
         layer?.cornerCurve = .continuous
         layer?.backgroundColor = FabricColor.resolved(fill, in: appearance).color.cgColor
         if isHovered, !prominent {
@@ -446,7 +494,7 @@ package final class SetupMethodButton: NSButton {
             layer?.backgroundColor = base.blended(withFraction: 1, of: FabricColor.resolved(.rowHover, in: appearance).color)?.cgColor
         }
         edge.place(
-            in: bounds, radius: Self.radius, width: prominent ? 0 : Self.edgeWidth, colour: FabricColor.resolved(.controlEdge, in: appearance).color.cgColor)
+            in: bounds, radius: cornerRadius, width: prominent ? 0 : edgeLine, colour: FabricColor.resolved(.controlEdge, in: appearance).color.cgColor)
         let ink: ColourRole = prominent ? .onPrimary : .nameText
         let inkColour = FabricColor.resolved(ink, in: appearance).color.withAlphaComponent(isEnabled ? 1 : 0.45)
         attributedTitle = NSAttributedString(string: method.title, attributes: Self.titleAttributes(size: titleSize, colour: inkColour))
@@ -575,12 +623,72 @@ package final class SetupTileView: NSView {
     }
 }
 
-/// A text field in Slack's bordered box (DESIGN 3.22.2; `states/002` at 2x, `states/030` for a refusal): 46 pt, radius
-/// 12, `cardBackground` with a 1 pt `controlEdge`; while the field is being edited the edge turns `link`, Slack's focus
-/// blue, with a 4 pt halo of it at 30 percent outside the box, and while the page refuses what was typed into it the edge
-/// and the halo are `inputError`. The view is the box with the halo's 4 pt around it (`outset`), so the halo is drawn
-/// inside its bounds. The field itself is the page view's borderless `NSTextField`, inset 12 pt from each side of the
-/// box and centred vertically on its glyphs, so typed text survives a page change.
+/// The layers of Slack's bordered box (DESIGN 3.22.2; `states/002` at 2x, `states/030` for a refusal), which a field and
+/// the region select share: the `cardBackground` fill, radius 12, a 1 pt edge and a 4 pt halo outside it. At rest the
+/// edge is `controlEdge` with no halo; focused, Slack's blue `link` with a halo of it at 30 percent; refused, Slack's
+/// error edge `inputErrorEdge` with a halo of it at 52 percent (`states/030`: #CE365C under #E598AB).
+@MainActor
+final class SetupBoxLayers {
+    /// The halo around the box while focused or refused.
+    let halo = CALayer()
+    /// The box's fill.
+    let plate = CALayer()
+    /// The 1 pt edge, inside the box.
+    let edge = InsideEdgeLayer()
+
+    /// Adds the layers to `layer`, the halo under the fill under the edge.
+    func install(in layer: CALayer?) {
+        layer?.addSublayer(halo)
+        layer?.addSublayer(plate)
+        layer?.addSublayer(edge)
+    }
+
+    /// The colour the edge is stroked in now.
+    var edgeColour: CGColor? {
+        edge.isHidden ? nil : edge.strokeColor
+    }
+
+    /// The halo's colour now; nil while there is none.
+    var haloColour: CGColor? {
+        halo.isHidden || halo.borderWidth == 0 ? nil : halo.borderColor
+    }
+
+    /// Draws `look` for the box `box` in a view of `bounds`, in `appearance`.
+    func apply(_ look: SetupFieldBox.Look, box: CGRect, bounds: CGRect, appearance: DesignAppearance) {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        plate.frame = box
+        plate.cornerRadius = SetupFieldBox.radius
+        plate.cornerCurve = .continuous
+        plate.backgroundColor = FabricColor.resolved(.cardBackground, in: appearance).color.cgColor
+        CATransaction.commit()
+        let (role, opacity): (ColourRole, CGFloat) =
+            switch look {
+            case .rest: (.controlEdge, 0)
+            case .focused: (.link, SetupFieldBox.haloOpacity)
+            case .refused: (.inputErrorEdge, SetupFieldBox.refusedHaloOpacity)
+            }
+        let colour = FabricColor.resolved(role, in: appearance).color
+        edge.place(in: box, radius: SetupFieldBox.radius, width: 1, colour: colour.cgColor)
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        halo.frame = bounds
+        halo.cornerRadius = SetupFieldBox.radius + SetupFieldBox.haloWidth
+        halo.cornerCurve = .continuous
+        halo.borderWidth = SetupFieldBox.haloWidth
+        halo.borderColor = colour.withAlphaComponent(opacity).cgColor
+        halo.isHidden = look == .rest
+        CATransaction.commit()
+    }
+}
+
+/// A text field in Slack's bordered box (DESIGN 3.22.2; `states/002` at 2x, `states/030` for a refusal): 46 pt with the
+/// look of `SetupBoxLayers`. The view is the box with the halo's 4 pt around it (`outset`), so the halo is drawn inside
+/// its bounds. The field itself is the page view's borderless `NSTextField`, inset 12 pt from each side of the box and
+/// centred vertically on its glyphs, so typed text survives a page change. A suffix (Create Account's ":example.org")
+/// is drawn in Bold `nameText` straight after what the field holds, or after its placeholder while it is empty, in the
+/// same line, so it moves as the user types, as Slack's ".slack.com" does (`states/004`); a text too long for the box
+/// scrolls under the field and the suffix stays at the box's trailing end.
 package final class SetupFieldBox: NSView {
     /// How the box is drawn.
     package enum Look: Sendable, Equatable {
@@ -602,8 +710,10 @@ package final class SetupFieldBox: NSView {
     static let haloWidth: CGFloat = 4
     /// The room the view keeps around the box for the halo.
     static let outset: CGFloat = haloWidth
-    /// The halo's opacity.
+    /// The focus halo's opacity.
     static let haloOpacity: CGFloat = 0.3
+    /// The refused halo's opacity: `inputErrorEdge` at 52 percent is Slack's #E598AB on white.
+    static let refusedHaloOpacity: CGFloat = 0.52
     /// How far the text's line sits below the box's centre: Lato's line box puts its glyphs above the line's middle, and
     /// Slack's text is centred by its glyphs (measured on `states/002` at 2x).
     static let textDrop: CGFloat = 5
@@ -622,25 +732,25 @@ package final class SetupFieldBox: NSView {
     var contrast: ContrastSetting = .standard {
         didSet { applyLook() }
     }
-    /// Room kept free at the trailing end for a suffix drawn over the box.
-    var trailingReserve: CGFloat = 0 {
-        didSet { needsLayout = true }
+    /// The text drawn after the field's text, when the field has one.
+    var suffix: String? {
+        didSet {
+            if suffix != oldValue {
+                showSuffix()
+            }
+        }
     }
-    /// The 1 pt edge, inside the bounds.
-    private let edge = InsideEdgeLayer()
-    /// The 4 pt halo around the box while focused or refused, inside the view's bounds.
-    private let halo = CALayer()
-    /// The box's fill.
-    private let plate = CALayer()
+    /// The suffix's label, while there is a suffix.
+    package private(set) var suffixLabel: SetupLabel?
+    /// The fill, edge and halo.
+    private let layers = SetupBoxLayers()
 
     /// A box around `field`.
     init(field: NSTextField) {
         self.field = field
         super.init(frame: NSRect(x: 0, y: 0, width: 400 + 2 * Self.outset, height: Self.height + 2 * Self.outset))
         wantsLayer = true
-        layer?.addSublayer(halo)
-        layer?.addSublayer(plate)
-        layer?.addSublayer(edge)
+        layers.install(in: layer)
         field.isBezeled = false
         field.isBordered = false
         field.drawsBackground = false
@@ -671,23 +781,67 @@ package final class SetupFieldBox: NSView {
 
     /// The colour the edge is stroked in now.
     package var edgeColour: CGColor? {
-        edge.isHidden ? nil : edge.strokeColor
+        layers.edgeColour
     }
 
     /// The colour of the halo around the box now; nil while the box has none.
     package var haloColour: CGColor? {
-        halo.isHidden || halo.borderWidth == 0 ? nil : halo.borderColor
+        layers.haloColour
     }
 
-    /// Centres the field's line in the box.
+    /// Centres the field's line in the box, keeping the suffix's width free at its trailing end, and puts the suffix
+    /// straight after the field's text or placeholder.
     override package func layout() {
         super.layout()
         let box = boxRect
         let height = ceil(field.fittingSize.height)
+        let suffixWidth = suffixLabel?.fittingWidth ?? 0
         field.frame = CGRect(
             x: box.minX + Self.textInset, y: (box.minY + (box.height - height) / 2).rounded() + Self.textDrop,
-            width: max(0, box.width - 2 * Self.textInset - trailingReserve), height: height)
+            width: max(0, box.width - 2 * Self.textInset - suffixWidth), height: height)
+        if let suffixLabel {
+            let ink = field.frame.minX + Self.fieldTextInset(field) + min(shownTextWidth, field.frame.width - 2 * Self.fieldTextInset(field))
+            suffixLabel.frame = CGRect(x: (ink - suffixLabel.textInset).rounded(), y: field.frame.minY, width: suffixWidth, height: height)
+        }
         applyLook()
+    }
+
+    /// The width of what the field shows on its line: its text, or its placeholder while it is empty.
+    private var shownTextWidth: CGFloat {
+        let text = field.stringValue
+        if text.isEmpty {
+            return field.placeholderAttributedString?.size().width ?? 0
+        }
+        return NSAttributedString(string: text, attributes: [.font: field.font ?? SetupText.fieldFont]).size().width
+    }
+
+    /// How far a field's text starts in from its leading edge: the cell's inset and the text container's 2 pt line
+    /// fragment padding, as a label's.
+    static func fieldTextInset(_ field: NSTextField) -> CGFloat {
+        (field.cell?.drawingRect(forBounds: NSRect(x: 0, y: 0, width: 100, height: 100)).minX ?? 0) + 2
+    }
+
+    /// Makes, updates or removes the suffix's label: a single line drawn as the field draws its own (a wrapping label
+    /// sets Lato's line lower than a single-line field does).
+    private func showSuffix() {
+        guard let suffix else {
+            suffixLabel?.removeFromSuperview()
+            suffixLabel = nil
+            needsLayout = true
+            return
+        }
+        let text = SetupText.plain(suffix, font: SetupText.fieldSuffixFont, colour: .nameText, alignment: .left)
+        if let suffixLabel {
+            suffixLabel.attributedStringValue = text
+        } else {
+            let label = SetupLabel(text, lines: 1)
+            label.usesSingleLineMode = true
+            label.cell?.wraps = false
+            label.lineBreakMode = .byClipping
+            addSubview(label)
+            suffixLabel = label
+        }
+        needsLayout = true
     }
 
     /// Re-resolves the colours.
@@ -701,32 +855,276 @@ package final class SetupFieldBox: NSView {
         guard layer != nil else {
             return
         }
-        let appearance = DesignAppearance(effectiveAppearance, contrast: contrast)
-        let box = boxRect
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        plate.frame = box
-        plate.cornerRadius = Self.radius
-        plate.cornerCurve = .continuous
-        plate.backgroundColor = FabricColor.resolved(.cardBackground, in: appearance).color.cgColor
-        CATransaction.commit()
-        let role: ColourRole =
-            switch look {
-            case .rest: .controlEdge
-            case .focused: .link
-            case .refused: .inputError
+        layers.apply(look, box: boxRect, bounds: bounds, appearance: DesignAppearance(effectiveAppearance, contrast: contrast))
+    }
+}
+
+/// The region pop-up in Slack's select (DESIGN 3.22.2, 3.22.5; `preferences/007`, `preferences/010`, `preferences/026`):
+/// a field's box (`SetupBoxLayers`, 46 pt, focused while the pop-up has the keyboard focus) holding the borderless
+/// pop-up, the chosen country in 18 pt `nameText` where a field's text starts, and Slack's chevron in `nameText` at the
+/// box's trailing end (`preferences/007` at 2x: its ink 9 pt wide and 10.5 pt in from the edge). A click anywhere in the
+/// box opens the menu. The view is the box with the halo's 4 pt around it.
+package final class SetupSelectBox: NSView {
+    /// The chevron image's trailing edge from the box's: its ink ends 10.5 pt in, the image keeping 1.5 pt beside it.
+    static let chevronInset: CGFloat = 9
+    /// The chevron's point size, at which its ink is Slack's 9 pt wide.
+    static let chevronSize: CGFloat = 11
+    /// The pop-up inside.
+    package let popUp: NSPopUpButton
+    /// How the box is drawn now.
+    package var look: SetupFieldBox.Look = .rest {
+        didSet {
+            if look != oldValue {
+                applyLook()
             }
-        let colour = FabricColor.resolved(role, in: appearance).color
-        edge.place(in: box, radius: Self.radius, width: 1, colour: colour.cgColor)
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        halo.frame = bounds
-        halo.cornerRadius = Self.radius + Self.haloWidth
-        halo.cornerCurve = .continuous
-        halo.borderWidth = Self.haloWidth
-        halo.borderColor = colour.withAlphaComponent(Self.haloOpacity).cgColor
-        halo.isHidden = look == .rest
-        CATransaction.commit()
+        }
+    }
+    /// The display options' contrast.
+    var contrast: ContrastSetting = .standard {
+        didSet { applyLook() }
+    }
+    /// The chevron.
+    package let chevron = NSImageView()
+    /// The fill, edge and halo.
+    private let layers = SetupBoxLayers()
+
+    /// A box around `popUp`.
+    init(popUp: NSPopUpButton) {
+        self.popUp = popUp
+        super.init(frame: NSRect(x: 0, y: 0, width: 400 + 2 * SetupFieldBox.outset, height: SetupFieldBox.height + 2 * SetupFieldBox.outset))
+        wantsLayer = true
+        layers.install(in: layer)
+        chevron.image = FabricSymbol.image(SymbolUse(.chevronDown, Self.chevronSize, .medium))
+        chevron.contentTintColor = FabricColor.color(.nameText)
+        chevron.imageScaling = .scaleNone
+        chevron.setAccessibilityElement(false)
+        addSubview(chevron)
+        addSubview(popUp)
+        applyLook()
+    }
+
+    /// Boxes are built in code only.
+    package required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// Top-down coordinates.
+    override package var isFlipped: Bool {
+        true
+    }
+
+    /// The box's rectangle in the view, inside the halo's room.
+    var boxRect: CGRect {
+        bounds.insetBy(dx: SetupFieldBox.outset, dy: SetupFieldBox.outset)
+    }
+
+    /// The box's frame in the superview.
+    package var boxFrame: CGRect {
+        frame.insetBy(dx: SetupFieldBox.outset, dy: SetupFieldBox.outset)
+    }
+
+    /// The colour the edge is stroked in now.
+    package var edgeColour: CGColor? {
+        layers.edgeColour
+    }
+
+    /// Centres the pop-up's line in the box as a field's, its title where a field's text starts, and the chevron at the
+    /// trailing end.
+    override package func layout() {
+        super.layout()
+        let box = boxRect
+        let height = ceil(popUp.fittingSize.height)
+        let chevronSize = chevron.image?.size ?? CGSize(width: 12, height: 8)
+        chevron.frame = CGRect(
+            x: box.maxX - Self.chevronInset - chevronSize.width, y: (box.midY - chevronSize.height / 2).rounded(), width: chevronSize.width,
+            height: chevronSize.height)
+        popUp.frame = CGRect(
+            x: box.minX + SetupFieldBox.textInset - SetupSelectCell.titleInset, y: (box.minY + (box.height - height) / 2).rounded(),
+            width: max(0, chevron.frame.minX - 8 - box.minX - SetupFieldBox.textInset + SetupSelectCell.titleInset), height: height)
+        applyLook()
+    }
+
+    /// A click in the box opens the pop-up's menu.
+    override package func mouseDown(with event: NSEvent) {
+        guard popUp.isEnabled else {
+            return
+        }
+        popUp.performClick(nil)
+    }
+
+    /// Re-resolves the colours.
+    override package func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        applyLook()
+    }
+
+    /// The fill, the edge and the halo in the current appearance, the chevron dimmed with the pop-up.
+    private func applyLook() {
+        guard layer != nil else {
+            return
+        }
+        chevron.alphaValue = popUp.isEnabled ? 1 : 0.45
+        layers.apply(look, box: boxRect, bounds: bounds, appearance: DesignAppearance(effectiveAppearance, contrast: contrast))
+    }
+}
+
+/// The region select's pop-up: borderless, with no arrows of its own, its title in the select's 18 pt `nameText`.
+package final class SetupRegionPopUp: NSPopUpButton {
+    /// A pop-up of the select's look.
+    init() {
+        super.init(frame: .zero, pullsDown: false)
+        isBordered = false
+        (cell as? NSPopUpButtonCell)?.arrowPosition = .noArrow
+        focusRingType = .none
+        font = SetupText.fieldFont
+    }
+
+    /// Pop-ups are built in code only.
+    package required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// The cell that draws the title in `nameText`.
+    override package class var cellClass: AnyClass? {
+        get { SetupSelectCell.self }
+        set {}
+    }
+
+    /// Takes the keyboard focus as a bordered pop-up does, which AppKit refuses a borderless one; the page decides when
+    /// Tab stops here (`SetupPageView.moveFocus(from:forward:)`).
+    override package var acceptsFirstResponder: Bool {
+        isEnabled
+    }
+
+}
+
+/// The select's cell: AppKit draws a pop-up's title in `controlTextColor`; Slack's select draws it in its field text's
+/// ink, so the cell draws the title in `nameText` (dimmed while disabled).
+final class SetupSelectCell: NSPopUpButtonCell {
+    /// How far in from the cell's leading edge a borderless pop-up draws its title (measured on the renders at 2x), so
+    /// the title's ink starts where a field's text does.
+    static let titleInset: CGFloat = 7
+
+    /// Draws the title in `nameText`.
+    override func drawTitle(_ title: NSAttributedString, withFrame frame: NSRect, in controlView: NSView) -> NSRect {
+        let ink = FabricColor.resolved(.nameText, in: DesignAppearance(controlView.effectiveAppearance)).color.withAlphaComponent(isEnabled ? 1 : 0.45)
+        let drawn = NSMutableAttributedString(attributedString: title)
+        drawn.addAttribute(.foregroundColor, value: ink, range: NSRange(location: 0, length: drawn.length))
+        return super.drawTitle(drawn, withFrame: frame, in: controlView)
+    }
+}
+
+/// A checkbox of the setup window in Slack's look (DESIGN 3.22.8; `states/030` at 2x): a 13 pt square of radius 2 with a
+/// 1 pt `metaText` edge on `cardBackground`, filled `link` with an `onPrimary` tick while on, then 12 pt, then its title
+/// in 15 pt Lato `bodyText`, the square centred on the title's capitals. The view draws both from its state and its
+/// `attributedTitle`, so VoiceOver reads a checkbox with its title and value.
+package final class SetupCheckboxButton: NSButton {
+    /// The square's side.
+    static let side: CGFloat = 13
+    /// The square's corner radius.
+    static let radius: CGFloat = 2
+    /// The space between the square and the title.
+    static let gap: CGFloat = 12
+    /// The row's height: a 15 pt line.
+    static let rowHeight: CGFloat = SetupText.lineHeight
+    /// The display options' contrast.
+    let contrast: ContrastSetting
+
+    /// A checkbox titled `title`, ticked when `isOn`.
+    init(title: String, isOn: Bool, contrast: ContrastSetting) {
+        self.contrast = contrast
+        super.init(frame: .zero)
+        setButtonType(.switch)
+        isBordered = false
+        self.title = title
+        attributedTitle = SetupText.plain(title, font: SetupText.lineFont, colour: .bodyText, alignment: .left)
+        state = isOn ? .on : .off
+        setAccessibilityLabel(title)
+        frame.size = intrinsicContentSize
+    }
+
+    /// Buttons are built in code only.
+    package required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// Top-down coordinates.
+    override package var isFlipped: Bool {
+        true
+    }
+
+    /// The square, the gap and the title on one 22 pt line.
+    override package var intrinsicContentSize: NSSize {
+        NSSize(width: Self.side + Self.gap + attributedTitle.size().width.rounded(.up), height: Self.rowHeight)
+    }
+
+    /// Redraws on a change of state.
+    override package var state: NSControl.StateValue {
+        didSet { needsDisplay = true }
+    }
+
+    /// Dims while disabled.
+    override package var isEnabled: Bool {
+        didSet { alphaValue = isEnabled ? 1 : 0.45 }
+    }
+
+    /// Takes the keyboard focus as the system's checkbox does; the page decides when Tab stops here
+    /// (`SetupPageView.moveFocus(from:forward:)`).
+    override package var acceptsFirstResponder: Bool {
+        isEnabled
+    }
+
+    /// The title's baseline under the view's top: the line centred in the row.
+    var baseline: CGFloat {
+        let font = SetupText.lineFont
+        return ((Self.rowHeight - (font.ascender - font.descender)) / 2 + font.ascender).rounded()
+    }
+
+    /// The square, centred on the title's capitals.
+    package var squareRect: CGRect {
+        let capsMiddle = baseline - SetupText.lineFont.capHeight / 2
+        return CGRect(x: 0, y: (capsMiddle - Self.side / 2).rounded(), width: Self.side, height: Self.side)
+    }
+
+    /// Draws the square, its tick and the title.
+    override package func draw(_ dirtyRect: NSRect) {
+        let appearance = DesignAppearance(effectiveAppearance, contrast: contrast)
+        let square = squareRect
+        if state == .on {
+            FabricColor.resolved(.link, in: appearance).color.setFill()
+            NSBezierPath(roundedRect: square, xRadius: Self.radius, yRadius: Self.radius).fill()
+            let tick = NSBezierPath()
+            tick.move(to: CGPoint(x: square.minX + 3, y: square.minY + 6.8))
+            tick.line(to: CGPoint(x: square.minX + 5.4, y: square.minY + 9.2))
+            tick.line(to: CGPoint(x: square.minX + 10, y: square.minY + 4))
+            tick.lineWidth = 1.8
+            tick.lineCapStyle = .round
+            tick.lineJoinStyle = .round
+            FabricColor.resolved(.onPrimary, in: appearance).color.setStroke()
+            tick.stroke()
+        } else {
+            FabricColor.resolved(.cardBackground, in: appearance).color.setFill()
+            let inside = square.insetBy(dx: 0.5, dy: 0.5)
+            let path = NSBezierPath(roundedRect: inside, xRadius: Self.radius - 0.5, yRadius: Self.radius - 0.5)
+            path.fill()
+            path.lineWidth = 1
+            FabricColor.resolved(.metaText, in: appearance).color.setStroke()
+            path.stroke()
+        }
+        let font = SetupText.lineFont
+        let title = SetupText.plain(self.title, font: font, colour: .bodyText, alignment: .left)
+            .withColour(FabricColor.resolved(.bodyText, in: appearance).color)
+        title.draw(at: CGPoint(x: Self.side + Self.gap, y: baseline - font.ascender))
+    }
+
+    /// The focus ring follows the square.
+    override package func drawFocusRingMask() {
+        NSBezierPath(roundedRect: squareRect, xRadius: Self.radius, yRadius: Self.radius).fill()
+    }
+
+    /// The square's bounds, for the focus ring.
+    override package var focusRingMaskBounds: NSRect {
+        squareRect
     }
 }
 
@@ -734,14 +1132,27 @@ package final class SetupFieldBox: NSView {
 /// `02-desktop-onboarding/01`): the column's width, 44 pt, radius 12, filled `signInPrimary` with its title in 18 pt Bold
 /// `onPrimary`; while it cannot be pressed, Slack's disabled button (gallery `02-desktop-onboarding/04`): filled
 /// `signInPrimaryDisabled` with the title in `signInSecondaryText`, drawn as it is rather than dimmed by AppKit. It sits
-/// under the page's fields, is the window's default button and Return presses it. Never glass.
+/// under the page's fields, is the window's default button and Return presses it. On an onboarding step it is Slack's
+/// step primary ("Next", `states/012` at 1x: 200 × 44 pt; gallery `02-desktop-onboarding/05`: radius 8) at the leading
+/// edge, at least 200 pt wide and 30 pt beside a longer title. Never glass.
 package final class SetupPrimaryButton: NSButton {
     /// The button's height.
     static let height: CGFloat = 44
     /// The corner radius.
     static let radius: CGFloat = 12
+    /// An onboarding step's primary: its least width, the space beside a longer title and its corner radius.
+    static let step = (width: CGFloat(200), padding: CGFloat(30), radius: CGFloat(8))
     /// The display options' contrast.
     let contrast: ContrastSetting
+    /// The corner radius drawn: 12 pt, or a step's 8 pt.
+    var cornerRadius: CGFloat = SetupPrimaryButton.radius {
+        didSet { applyLook() }
+    }
+
+    /// The width the button takes on an onboarding step.
+    var stepWidth: CGFloat {
+        max(Self.step.width, (attributedTitle.size().width + 2 * Self.step.padding).rounded(.up))
+    }
 
     /// A primary titled `title`.
     init(title: String, contrast: ContrastSetting) {
@@ -782,7 +1193,7 @@ package final class SetupPrimaryButton: NSButton {
     /// The fill and the title in the current appearance.
     private func applyLook() {
         let appearance = DesignAppearance(effectiveAppearance, contrast: contrast)
-        layer?.cornerRadius = Self.radius
+        layer?.cornerRadius = cornerRadius
         layer?.cornerCurve = .continuous
         layer?.backgroundColor = FabricColor.resolved(isEnabled ? .signInPrimary : .signInPrimaryDisabled, in: appearance).color.cgColor
         let role: ColourRole = isEnabled ? .onPrimary : .signInSecondaryText
@@ -875,7 +1286,8 @@ package final class SetupCalloutPlate: NSView {
 }
 
 /// The page's leading button (Back, Cancel, Skip for Now, Not Now), Slack's quiet text button ("Skip this step",
-/// gallery `02-desktop-onboarding/05`): 15 pt Bold `metaText` with no bezel, centred under the primary; Escape presses it.
+/// gallery `02-desktop-onboarding/05`): 15 pt Bold `metaText` with no bezel, centred under the primary on a sign-in page
+/// and last on an onboarding step's button row; Escape presses it.
 package final class SetupQuietButton: NSButton {
     /// A quiet button titled `title`.
     init(title: String) {

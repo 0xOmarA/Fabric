@@ -145,6 +145,8 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
     case failure
     /// 2.6.10; used by refusals of input only: 3.22's notice slot and field lines, 3.23, and the 3.30 and 3.31 lines that point to 3.22; `inputErrorsOnlyForWhatWasTyped` (new role, 2.6.15)
     case inputError
+    /// 2.6.10; used by the edge of a field whose input was refused and its halo at 52 percent: 3.22's field boxes, Slack's field error (`states/030`) (new role, 2.6.15)
+    case inputErrorEdge
     /// 2.6.10; used by C28 and C29 presence on avatars in cards (message rows, the details pane's member list), 3.13 profile card and pane; `presenceAway` has the same values and is drawn as a 1.6 pt ring, so the shape, not the hue, tells them apart. List rows take `listPresence`; the own avatar on the rail (3.3) and marks on the pill take `presenceOnTheme`
     case presenceOnline
     /// 2.6.10; used by C28 and C29 presence on avatars in cards (message rows, the details pane's member list), 3.13 profile card and pane; `presenceAway` has the same values and is drawn as a 1.6 pt ring, so the shape, not the hue, tells them apart. List rows take `listPresence`; the own avatar on the rail (3.3) and marks on the pill take `presenceOnTheme`
@@ -258,7 +260,8 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
         case .destructive: ColourDefinition(.hex(0xBE1E2B), .hex(0xFF6961), .hex(0xA3121F), .hex(0xFF8A80))
         case .destructiveFill: ColourDefinition(.hex(0xBE1E2B), .hex(0xC4363B), .hex(0xA3121F), .hex(0xB0141F))
         case .failure: ColourDefinition(.hex(0xBE1E2B), .hex(0xFF6961), .hex(0xA3121F), .hex(0xFF8A80))
-        case .inputError: ColourDefinition(.hex(0xBE1E2B), .hex(0xFF6961), .hex(0xA3121F), .hex(0xFF8A80))
+        case .inputError: ColourDefinition(.hex(0xB02B46), .hex(0xF07A93), .hex(0x8E1F38), .hex(0xFF9EB3))
+        case .inputErrorEdge: ColourDefinition(.hex(0xCE365C), .hex(0xE0607E), .hex(0xA8203F), .hex(0xF07A96))
         case .presenceOnline: ColourDefinition(.hex(0x0A6E42), .hex(0x3DBB83), .hex(0x075A36), .hex(0x5FD39F))
         case .presenceAway: ColourDefinition(.role(.presenceOnline), .role(.presenceOnline), .role(.presenceOnline), .role(.presenceOnline))
         case .warningGlyph: ColourDefinition(.hex(0x8A6200), .hex(0xF2C15A), .hex(0x6B4C00), .hex(0xFFD27A))

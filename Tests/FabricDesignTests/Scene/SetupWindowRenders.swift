@@ -60,11 +60,11 @@ struct SetupWindowRenders {
         }
     }
 
-    /// Every first-run page renders light and dark: the kicker over the numbered pages, Done with the avatar.
+    /// Every first-run page renders light and dark as Slack's onboarding step: the kicker over the numbered pages.
     @Test func everyFirstRunPageRenders() async throws {
         // Arrange
         let folder = try DesignRenders.folder(named: "setup")
-        let plan = FirstRunPlan(user: "@noor:example.org", displayName: "Noor Haddad", hasIdentityWithOtherDevices: true, hasRecovery: false)
+        let plan = FirstRunPlan(user: "@noor:example.org", hasIdentityWithOtherDevices: true, hasRecovery: false)
         let pages = plan.steps.map { step in
             (Self.name(of: step), plan.page(step, recoveryKey: "EsTj 3yST y93F SLpB jJsz eAXc 2XzA ygD3 w69H fGaN TKBj jXEd"))
         }

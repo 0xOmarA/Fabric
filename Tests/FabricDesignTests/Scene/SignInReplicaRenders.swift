@@ -22,6 +22,8 @@ import Testing
 ///    providers named Google and Apple, after step 1 gave a Matrix ID. Fabric puts the password first and the providers
 ///    under "OR", as Slack's current pages do (`states/002`); the page is taller than the capture, so it is drawn 640 pt
 ///    tall and the side-by-side scales it to the capture's height.
+/// 4. Gallery `02-desktop-onboarding/05` and `states/012`: first run's pages as Slack's onboarding step.
+/// 5. `states/004`: Create Account's user name with its server straight after the placeholder.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct SignInReplicaRenders {
@@ -84,6 +86,59 @@ struct SignInReplicaRenders {
         #expect(render.methods.allSatisfy { $0.width == 400 && $0.height == 44 })
         #expect(render.methods.count == 2 && render.methods[1].minY - render.methods[0].maxY == 16)
         #expect(render.primary.maxY < (render.methods.first?.minY ?? 0))
+    }
+
+    /// Gallery `02-desktop-onboarding/05` (the 2026 desktop onboarding step, 1.39 px per pt, its window 1280 × 654 pt):
+    /// first run's Get Notified as Slack's step, the kicker standing where Slack's step bars stand.
+    @Test func onboardingStepDesktop() throws {
+        // Arrange
+        let folder = try DesignRenders.folder(named: "signin-replica")
+        let plan = FirstRunPlan(user: "@noor:example.org", hasIdentityWithOtherDevices: true, hasRecovery: false)
+        let page = plan.page(.notify)
+
+        // Act
+        let render = try Self.render(
+            page, state: "first-run-step-desktop", reference: "gallery-2026-11/02-desktop-onboarding/05-invite-teammates.png",
+            size: DesignSize(width: 1280, height: 654), into: folder)
+
+        // Assert
+        #expect(render.primary.minX == 77 && render.primary.height == 44 && render.primary.width >= 200, "\(render.primary)")
+        #expect(render.sideBySide.map { FileManager.default.fileExists(atPath: $0.path(percentEncoded: false)) } ?? true)
+    }
+
+    /// `states/012` (Slack's "Step 2 of 4" onboarding step, 1x): first run's Verify This Mac with its kicker, the methods
+    /// and the skip on the button row.
+    @Test func onboardingStepWithKicker() throws {
+        // Arrange
+        let folder = try DesignRenders.folder(named: "signin-replica")
+        let plan = FirstRunPlan(user: "@noor:example.org", hasIdentityWithOtherDevices: true, hasRecovery: true)
+        let page = plan.page(.verify)
+
+        // Act
+        let render = try Self.render(
+            page, state: "first-run-step-kicker", reference: "states/012-onboarding-profile-name-step-light.jpg", size: DesignSize(width: 994, height: 568),
+            into: folder)
+
+        // Assert
+        #expect(render.methods.count == 2 && render.methods.allSatisfy { $0.height == 44 && $0.minY == render.methods[0].minY }, "\(render.methods)")
+        #expect(render.methods.first?.minX == 77)
+    }
+
+    /// `states/004` ("Sign in to your workspace", 2x): Create Account's user name with its server straight after the
+    /// placeholder, focused, as Slack's ".slack.com" follows "your-workspace".
+    @Test func userNameWithSuffix() throws {
+        // Arrange
+        let folder = try DesignRenders.folder(named: "signin-replica")
+        let page = SetupPages.createAccountPage(server: SetupServer(name: "example.org"), problem: nil, busy: false, context: SetupContext(serverName: "example.org"))
+
+        // Act
+        let render = try Self.render(
+            page, state: "create-account-suffix", reference: "states/004-signin-workspace-url-already-signed-in-light.png",
+            size: DesignSize(width: 600, height: 490), focusing: .userName, into: folder)
+
+        // Assert
+        #expect(render.focused == .focused)
+        #expect(render.field.width == 400 && render.field.height == 46)
     }
 
     /// Renders `page` light at `size` in the production setup window, its fields holding `values` and `focusing` being
