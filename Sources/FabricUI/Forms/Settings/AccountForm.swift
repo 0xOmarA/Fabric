@@ -301,6 +301,8 @@ nonisolated package struct AccountFormFacts: Sendable, Equatable {
     /// Whether the card's Add Email or Phone Number pull-down is enabled (the server lets the account add addresses
     /// here, and Fabric is online); it is drawn under the card in every state.
     package var addsContacts: Bool
+    /// Whether a guest's Remove Guest Account… is disabled because its upgrade attempt runs ("Creating your account…").
+    package var removalBlocked: Bool
     /// How the password changes (full accounts).
     package var password: PasswordOffer?
     /// Whether Sign Out… (Remove Guest Account… for a guest) is offered.
@@ -320,9 +322,10 @@ nonisolated package struct AccountFormFacts: Sendable, Equatable {
     package init(
         account: SettingsAccount, server: String, displayName: String, nameEditable: Bool, showOnline: Bool?, shareTimeZone: Bool?, contacts: ContactsCard?,
         password: PasswordOffer?, signOut: Bool, createAccount: Bool, signOutAll: Bool, deactivate: Bool, status: String? = nil,
-        failure: AccountFormFailure? = nil, addsContacts: Bool = false
+        failure: AccountFormFailure? = nil, addsContacts: Bool = false, removalBlocked: Bool = false
     ) {
         self.addsContacts = addsContacts
+        self.removalBlocked = removalBlocked
         self.account = account
         self.server = server
         self.displayName = displayName
@@ -634,6 +637,10 @@ struct AccountInformationTab: View {
             if facts.signOut {
                 Button(facts.account.isGuest ? AccountFormCopy.removeGuest : AccountFormCopy.signOut) { model.perform(.signOut) }.buttonStyle(PrefsButtonStyle())
                     .accessibilityLabel(facts.account.isGuest ? AccountFormCopy.removeGuest : AccountFormCopy.signOut)
+                    .disabled(facts.removalBlocked)
+                if facts.removalBlocked {
+                    PrefsText(GuestCopy.creatingYourAccount, role: .prefsHelp, colour: .fixed(.metaText))
+                }
             }
             if facts.signOutAll {
                 Button(AccountFormCopy.signOutAll) { model.perform(.signOutAll) }.buttonStyle(PrefsButtonStyle()).accessibilityLabel(AccountFormCopy.signOutAll)

@@ -452,6 +452,34 @@ struct SettingsOpenersCompositionTests {
         #expect(calls.left == [key.rawValue + " leaving", key.rawValue + " staying", key.rawValue + " staying"])
     }
 
+    /// While a guest's upgrade attempt runs, Remove Guest Account… is disabled with "Creating your account…" (3.24.2);
+    /// once it ended, the button is offered again the next time Account Information draws.
+    @Test func removeGuestAccountIsDisabledWhileTheUpgradeRuns() async throws {
+        // Arrange
+        let (open, listing, parts) = try await Self.launch(benFirst: false, access: .guest)
+        let standing = GuestStandingScript()
+        standing.next = .unavailable
+        open.window.processParts = Self.parts(parts, listing: listing, guestRemoval: { _ in standing.next })
+        let key = open.account.key
+        open.window.openSettings(.account(key, tab: .accountInformation))
+        let panes = try #require(open.window.settings?.panes)
+
+        // Act
+        _ = panes.view(for: .account(key, tab: .accountInformation))
+        let form = try #require(panes.accountModels(key)?.form)
+        await open.scene.settle { form.facts.removalBlocked }
+        let whileRunning = form.facts.removalBlocked
+        standing.next = .guest(leaveConversations: .offered)
+        _ = panes.view(for: .account(key, tab: .accountInformation))
+        await open.scene.settle { !form.facts.removalBlocked }
+        let afterwards = form.facts.removalBlocked
+        await open.close()
+
+        // Assert
+        #expect(whileRunning)
+        #expect(!afterwards)
+    }
+
     /// A name the server refuses to change returns the field to the stored name and says why under it, with Try Again
     /// repeating the write.
     @Test func failedNameWriteRestoresTheRowAndSaysWhy() async throws {

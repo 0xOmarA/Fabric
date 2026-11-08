@@ -5,7 +5,7 @@ package import FabricCallMedia
 package import FabricCore
 package import FabricMedia
 internal import FabricNotify
-internal import FabricRuntime
+package import FabricRuntime
 internal import FabricStore
 package import FabricPresentation
 package import FabricUI
@@ -35,6 +35,8 @@ package final class SettingsAccountModels {
     private var formFailures = 0
     /// The validation of the address the add sheet is adding, once the server opened one.
     private var pendingContact: ContactValidation?
+    /// Whether a guest's upgrade attempt runs now, as last read, which disables Remove Guest Account….
+    private var upgradeRunning = false
     /// The form, once built.
     private var builtForm: AccountFormModel?
     /// Privacy & Security, once built.
@@ -122,6 +124,27 @@ package final class SettingsAccountModels {
     /// The form's facts now.
     private func refreshForm() {
         form.show(formFacts())
+    }
+
+    /// Reads again whether a guest's upgrade attempt runs (Account Information draws, Create Account… was pressed, the
+    /// accounts changed), so Remove Guest Account… is disabled while it does and offered again once it ended.
+    package func readUpgradeState() {
+        guard isGuest else {
+            return
+        }
+        let removal = parts.guestRemoval
+        let key = session.surface.key
+        tasks.spawn { [weak self] in
+            let confirmation = await removal(key)
+            guard let self else {
+                return
+            }
+            let running = confirmation == .unavailable
+            if running != upgradeRunning {
+                upgradeRunning = running
+                refreshForm()
+            }
+        }
     }
 
     /// Follows the account's capabilities: when its access changes (a guest's upgrade), the form, Privacy & Security and
@@ -249,7 +272,7 @@ package final class SettingsAccountModels {
             signOutAll: departures && actions.signOutEverywhere == .native,
             deactivate: departures && actions.deactivation != .unknown && Self.offered(actions.deactivation),
             status: guest ? nil : settings.presence.statusMessage, failure: formFailure,
-            addsContacts: !guest && Self.offered(settings.contacts.changes) && contacts != .loading)
+            addsContacts: !guest && Self.offered(settings.contacts.changes) && contacts != .loading, removalBlocked: guest && upgradeRunning)
     }
 
     /// How a full account changes its password (3.24.1): Change Password… on a legacy server that allows it, drawn
@@ -379,6 +402,7 @@ package final class SettingsAccountModels {
             parts.leaveAccount(session.surface.key, isGuest)
         case .createAccount:
             parts.guestUpgrades.present(for: session.surface.key)
+            readUpgradeState()
         case .manageAccount:
             if case .accountPage(let url) = settings.accountSecurity.actions.password {
                 parts.openURL(url)
@@ -754,6 +778,9 @@ package struct SettingsWindowParts {
     package let departures: AccountDepartureSlot
     /// W14.11's Create an Account sheet.
     package let guestUpgrades: GuestUpgradeSlot
+    /// What a guest's removal question would say now: `unavailable` while its upgrade attempt runs, when Remove Guest
+    /// Account… is disabled with "Creating your account…" (3.24.2).
+    package let guestRemoval: (AccountKey) async -> GuestRemovalConfirmation
 }
 
 /// Orders the answers of reads that can finish out of order (the ignore list is read at every account-data change and

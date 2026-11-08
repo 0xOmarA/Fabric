@@ -170,7 +170,7 @@ extension MainWindowController {
             },
             addAccount: process.addAccount,
             leaveAccount: { [weak self] account, guest in self?.askToLeave(account, guest: guest) },
-            departures: process.departures, guestUpgrades: process.guestUpgrades)
+            departures: process.departures, guestUpgrades: process.guestUpgrades, guestRemoval: process.guestRemoval)
     }
 
     /// The app-wide rows' values: the step nearest the window's text size, its download limit and the pinned camera.

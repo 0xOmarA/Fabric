@@ -329,7 +329,9 @@ package final class SettingsPanes {
                 return SettingsPaneViews.line(waitingLine(for: key))
             }
             switch tab {
-            case .accountInformation: return SettingsPaneViews.accountInformation(models.form, settings: settings)
+            case .accountInformation:
+                models.readUpgradeState()
+                return SettingsPaneViews.accountInformation(models.form, settings: settings)
             case .devices: return SettingsPaneViews.devices(models.session.settings.sessions, open: window.openURL)
             case .serverSettings: return SettingsPaneViews.serverSettings(models.form)
             }
