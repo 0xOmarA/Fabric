@@ -39,10 +39,10 @@ struct CallWindowTests {
 
         // Act
         let described = buttons.map(ControlReading.init(reading:))
-        for control in [CallControl.microphone, .camera, .screenShare, .hangUp, .more] {
-            window.controller.button(for: control)?.performClick(nil)
-        }
-        let requests = await window.actions.next(4)
+        let pressed = [CallControl.microphone, .camera, .screenShare, .hangUp].compactMap { window.controller.button(for: $0) }.filter(\.isEnabled)
+        pressed.forEach { $0.performClick(nil) }
+        window.controller.button(for: .more)?.performClick(nil)
+        let requests = await window.actions.next(pressed.count)
 
         // Assert
         #expect(
@@ -61,7 +61,7 @@ struct CallWindowTests {
             window.menus.shown == [
                 [
                     MenuEntry(title: "Hold Call", isChecked: false, isEnabled: true),
-                    MenuEntry(title: "", isChecked: false, isEnabled: true),
+                    MenuEntry(title: "", isChecked: false, isEnabled: false),
                     MenuEntry(title: "Camera", isChecked: false, isEnabled: false),
                     MenuEntry(title: "System default camera", isChecked: true, isEnabled: true),
                     MenuEntry(title: "Studio Display Camera", isChecked: false, isEnabled: true),

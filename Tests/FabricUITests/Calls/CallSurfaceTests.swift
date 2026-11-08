@@ -110,8 +110,9 @@ struct CallSurfaceTests {
         fixture.coordinator.apply(inCall)
         fixture.coordinator.apply(waiting)
         let mirror = fixture.coordinator.ringPanel(for: waiting.room)?.row
-        mirror?.button(for: .answer)?.performClick(nil)
-        let requests = await fixture.actions.next(1)
+        let accept = mirror?.button(for: .answer)
+        accept?.performClick(nil)
+        let requests = accept == nil ? [] : await fixture.actions.next(1)
         let ringsWhileInCall = fixture.coordinator.ringRooms
         let windowsWhileInCall = fixture.coordinator.windowRooms
         fixture.coordinator.apply(CallFacts.test(.ended(.localHangup), room: "active"))

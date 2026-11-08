@@ -118,7 +118,8 @@ final class CallPanel: NSPanel {
 
     /// The dark form of `appearance`: the high-contrast dark appearance for a high-contrast one, dark Aqua otherwise.
     static func dark(_ appearance: NSAppearance?) -> NSAppearance.Name {
-        let name = appearance?.name
-        return name == .accessibilityHighContrastAqua || name == .accessibilityHighContrastDarkAqua ? .accessibilityHighContrastDarkAqua : .darkAqua
+        let names: [NSAppearance.Name] = [.aqua, .darkAqua, .accessibilityHighContrastAqua, .accessibilityHighContrastDarkAqua]
+        let match = appearance?.bestMatch(from: names)
+        return match == .accessibilityHighContrastAqua || match == .accessibilityHighContrastDarkAqua ? .accessibilityHighContrastDarkAqua : .darkAqua
     }
 }
