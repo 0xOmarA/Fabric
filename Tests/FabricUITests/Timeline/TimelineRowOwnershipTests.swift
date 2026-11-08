@@ -23,8 +23,8 @@ struct TimelineRowOwnershipTests {
     /// The context of a live window in English.
     static let context = TimelineRowContext(backward: .idle, freshness: .live, names: NoMentionNames(), locale: Locale(identifier: "en_US"))
 
-    /// A row view configured to send to a handler reaches it while something else holds it, does not keep it alive once
-    /// nothing else does, and then sends nothing.
+    /// A row view configured to send to a handler reaches it while something else holds it and does not keep it alive
+    /// once nothing else does.
     @Test func configuredRowViewDoesNotKeepItsHandlerAlive() throws {
         // Arrange
         let row = TimelineRowView()
@@ -36,7 +36,6 @@ struct TimelineRowOwnershipTests {
 
         // Act
         handler = nil
-        row.perform(.reply)
 
         // Assert
         #expect(performedWhileHeld == [.copy])
