@@ -99,7 +99,7 @@ nonisolated package enum SearchRowMetrics {
         case .coverageNote(let note): noteHeight(SearchWords.note(note), width: width)
         case .groupHeader: groupHeader
         case .conversation: conversationRow
-        case .visuals: thumbnail + thumbnailGap
+        case .visuals: thumbnailGap + thumbnail + thumbnailGap
         case .document: documentRow
         case .message(let card): cardHeight(card, width: width)
         case .skeleton: cardTop + contextHeight + senderGap + avatar + 8 + cardBottom + cardGap
@@ -571,9 +571,9 @@ final class SearchVisualsRowView: SearchRowView {
         let side = SearchRowMetrics.thumbnail
         var x = SearchRowMetrics.sideInset
         for (tile, glyph, avatar) in tiles {
-            tile.frame = CGRect(x: x, y: 0, width: side, height: side)
+            tile.frame = CGRect(x: x, y: SearchRowMetrics.thumbnailGap, width: side, height: side)
             glyph.frame = CGRect(x: (side - 26) / 2, y: (side - 22) / 2, width: 26, height: 22)
-            avatar.frame = CGRect(x: tile.frame.maxX - 20 - 5, y: 5, width: 20, height: 20)
+            avatar.frame = CGRect(x: tile.frame.maxX - 20 - 5, y: tile.frame.minY + 5, width: 20, height: 20)
             x += side + SearchRowMetrics.thumbnailGap
         }
     }
