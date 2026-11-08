@@ -126,6 +126,38 @@ struct DetailsFormAndGatesCompositionTests {
         #expect(after.split == nil)
     }
 
+    /// The profile panel's call segment does what the header's does: it places a voice call to Carol, whose invite is
+    /// sent; the call that starts gives the header its in-call state, and the panel's split button takes the same.
+    @Test func profileCallPlacesTheCallAndTakesTheInCallState() async throws {
+        // Arrange
+        let direct = DetailsActionsCompositionTests.direct
+        let open = try await DetailsActionsCompositionTests.launchWithDirectChat()
+        let window = open.window
+        let session = open.session
+        try await open.show(direct)
+        await open.scene.settle { session.callPeer == .known(direct, .user(Self.carol)) && window.menuRules.callItem == .menu(.enabled) }
+        window.perform(.toggleInspector)
+        await open.commandsSettled()
+        let panel = try #require(window.details.panel)
+        let split = try #require(panel.body.callSplit)
+
+        // Act
+        split.call.performClick(nil)
+        try await open.scene.waitForIntent("sync.sendRoomEvent", of: open.account.key, feed: session.surface.feed)
+        await open.scene.settle { session.calls.live[direct] != nil }
+        await open.scene.settle { panel.content.call == window.menuRules.callItem }
+        let header = window.menuRules.callItem
+        let shown = panel.content.call
+        let chevronHidden = panel.body.callSplit?.chevron.isHidden
+        await open.close()
+
+        // Assert
+        #expect(header != .menu(.enabled))
+        #expect(header != .hidden)
+        #expect(shown == header)
+        #expect(chevronHidden == true)
+    }
+
     /// Where the account sends private receipts, a conversation never switched sends no typing notification and its
     /// Send Read Receipts reads off; while the account sends public ones, it sends them; turning the switch on sends
     /// them whatever the account chose.
