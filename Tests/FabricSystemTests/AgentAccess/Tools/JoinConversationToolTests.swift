@@ -1,5 +1,6 @@
 import FabricCore
 import FabricJSON
+import FabricRuntime
 import FabricTestHarness
 import FabricTestScratchTesting
 import Testing
@@ -52,13 +53,11 @@ struct JoinConversationToolTests {
             // Arrange
             let client = try await kit.client(.readAndSend)
             let alice = kit.world.alice.user.userID
-            var public_: RoomId?
+            let open = try await kit.createRoom(by: kit.world.bob, ["preset": "public_chat"])
             var invited: RoomId?
             try await kit.atServer {
-                public_ = try await kit.createRoom(by: kit.world.bob, ["preset": "public_chat"])
                 invited = try await kit.createRoom(by: kit.world.bob, ["invite": [.string(alice.rawValue)]])
             }
-            let open = try #require(public_)
             let invitation = try #require(invited)
             let server = kit.rig.tenant.serverName
             let marks = try await kit.listenerMarks()
@@ -87,21 +86,18 @@ struct JoinConversationToolTests {
     }
 
     /// With "Include encrypted conversations" off, a join of bob's public encrypted room succeeds, `joined`, without the
-    /// room's ID and with `hidden_by_grant: true`; bob reads alice joined.
+    /// room's ID and with `hidden_by_grant: true`; bob reads alice joined. The room is made at the server with no wait for
+    /// news: alice is not in it, so her app has none to read.
     @Test func joinOfAnEncryptedRoomIsHiddenByAGrantThatExcludesThem() async throws {
         try await MCPScenario.with { kit in
             // Arrange
             let client = try await kit.client(.readAndSend, encrypted: .excluded)
-            var created: RoomId?
-            try await kit.atServer {
-                created = try await kit.createRoom(
-                    by: kit.world.bob,
-                    [
-                        "preset": "public_chat",
-                        "initial_state": [["type": "m.room.encryption", "state_key": "", "content": ["algorithm": "m.megolm.v1.aes-sha2"]]],
-                    ])
-            }
-            let room = try #require(created)
+            let room = try await kit.createRoom(
+                by: kit.world.bob,
+                [
+                    "preset": "public_chat",
+                    "initial_state": [["type": "m.room.encryption", "state_key": "", "content": ["algorithm": "m.megolm.v1.aes-sha2"]]],
+                ])
 
             // Act
             let call = try await kit.callReadingItsNews("join_conversation", ["conversation": .string(room.rawValue)], through: client)

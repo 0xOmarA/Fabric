@@ -1,5 +1,6 @@
 import FabricCore
 import FabricJSON
+import FabricRuntime
 import FabricTestHarness
 import FabricTestScratchTesting
 import Testing
@@ -58,7 +59,8 @@ struct RespondToInviteToolTests {
 
     /// bob invites alice to an unencrypted room and turns encryption on before she answers, so her invitation's stripped
     /// state still shows no encryption: with "Include encrypted conversations" off, accepting succeeds, `joined`, without
-    /// the room's ID and with `hidden_by_grant: true`, and bob reads alice joined.
+    /// the room's ID and with `hidden_by_grant: true`, and bob reads alice joined. Turning encryption on makes no news
+    /// for an invited alice, so it is not waited on.
     @Test func acceptOfARoomThatTurnedEncryptedIsHiddenByAGrantThatExcludesThem() async throws {
         try await MCPScenario.with { kit in
             // Arrange
@@ -69,13 +71,10 @@ struct RespondToInviteToolTests {
                 created = try await kit.createRoom(by: kit.world.bob, ["invite": [.string(alice.rawValue)]])
             }
             let room = try #require(created)
-            try await kit.atServer {
-                _ = try await kit.rig.tenant.request(
-                    RawAdminRequest(
-                        method: .put, path: "/_matrix/client/v3/rooms/\(room.rawValue)/state/m.room.encryption/", body: ["algorithm": "m.megolm.v1.aes-sha2"]),
-                    as: kit.world.bob
-                ).requiring(status: 200..<300, path: "encryption")
-            }
+            _ = try await kit.rig.tenant.request(
+                RawAdminRequest(method: .put, path: "/_matrix/client/v3/rooms/\(room.rawValue)/state/m.room.encryption/", body: ["algorithm": "m.megolm.v1.aes-sha2"]),
+                as: kit.world.bob
+            ).requiring(status: 200..<300, path: "encryption")
 
             // Act
             let call = try await kit.callReadingItsNews("respond_to_invite", ["conversation": .string(room.rawValue), "response": "accept"], through: client)

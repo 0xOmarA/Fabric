@@ -54,6 +54,28 @@ struct AgentWriteReadModelTests {
         #expect(choice == .joined(chat))
     }
 
+    /// bob's pending direct invitation, whose stripped state names only the user's own invite, is the chat to accept
+    /// for a message to bob, and none for carol; once the grant leaves encrypted conversations out, an invitation whose
+    /// stripped state shows encryption is `hidden`.
+    @Test func directChatChoicesPickAPendingDirectInvitationFromThePerson() async throws {
+        // Arrange
+        let harness = try await SendHarness.make(projections: .relationsAndSummaries, binding: .bound)
+        let plain = try RoomId("!invited-dm:example.org")
+        let invite = #"{"type":"m.room.member","state_key":"@me:example.org","sender":"@bob:example.org","content":{"membership":"invite","is_direct":true}}"#
+        try await harness.invite(plain, stripped: [invite])
+
+        // Act
+        let toBob = try await DirectChatChoices(scope: Self.scope(harness, .unencryptedOnly)).choice(with: Self.bob)
+        let toCarol = try await DirectChatChoices(scope: Self.scope(harness, .unencryptedOnly)).choice(with: Self.carol)
+        try await harness.invite(plain, stripped: [invite, #"{"type":"m.room.encryption","state_key":"","sender":"@bob:example.org","content":{"algorithm":"m.megolm.v1.aes-sha2"}}"#])
+        let hidden = try await DirectChatChoices(scope: Self.scope(harness, .unencryptedOnly)).choice(with: Self.bob)
+
+        // Assert
+        #expect(toBob == .invited(plain))
+        #expect(toCarol == DirectChatChoice.none)
+        #expect(hidden == .hidden)
+    }
+
     /// The ignore list answers for the person on it and no one else.
     @Test func ignoredPeopleNameOnlyThePersonTheUserIgnores() async throws {
         // Arrange

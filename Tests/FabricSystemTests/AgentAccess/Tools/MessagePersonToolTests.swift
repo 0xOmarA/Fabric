@@ -1,5 +1,6 @@
 import FabricCore
 import FabricJSON
+import FabricRuntime
 import FabricNotify
 import FabricSync
 import FabricTestDoubles
@@ -75,20 +76,22 @@ struct MessagePersonToolTests {
     /// One client's message to carol creates the chat and another client's message reuses it; each call posts its send
     /// notice once its message reached the server, the creation's included ("Notify me when it sends" is on by
     /// default): two clients, so the 10-minute coalescing of one client's notices in one conversation does not merge them.
+    /// The agent owns the account, so each call waits for its operation's end (`wait_seconds`, which the operation's
+    /// last commit ends, never a timer).
     @Test func messagePersonPostsASendNoticeForANewChatAndForAReusedOne() async throws {
-        try await MCPScenario.with { kit in
+        try await MCPScenario.with(owner: .agent) { kit in
             // Arrange
             let first = try await kit.client(.readAndSend)
             let second = try await kit.client(.readAndSend)
             let person: JSONValue = .string(kit.world.carol.userID.rawValue)
 
             // Act
-            let creating = try await kit.callReadingItsNews("message_person", ["person": person, "markdown": "Hello carol"], through: first)
-            let created = try await kit.report(of: creating, through: first)
+            let created = try await first.callTool("message_person", arguments: ["person": person, "markdown": "Hello carol", "wait_seconds": 30])
+                .member("structured")
             try await kit.settle()
             let afterCreation = try kit.sentNotices()
-            let reusing = try await kit.callReadingItsNews("message_person", ["person": person, "markdown": "Hello again"], through: second)
-            let reused = try await kit.report(of: reusing, through: second)
+            let reused = try await second.callTool("message_person", arguments: ["person": person, "markdown": "Hello again", "wait_seconds": 30])
+                .member("structured")
             try await kit.settle()
             let afterReuse = try kit.sentNotices()
             for client in [first, second] {
@@ -97,7 +100,9 @@ struct MessagePersonToolTests {
             }
 
             // Assert
+            #expect(try created.decode(String.self, at: "state") == "succeeded")
             #expect(try created.member("outcome").decode(String.self, at: "chat") == "created")
+            #expect(try reused.decode(String.self, at: "state") == "succeeded")
             #expect(try reused.member("outcome").decode(String.self, at: "chat") == "existing")
             #expect(afterCreation.count == 1)
             #expect(afterReuse.count == 2)
@@ -198,7 +203,36 @@ struct MessagePersonToolTests {
         }
     }
 
-    /// With no message, a call to carol only opens the chat: `created`, with no event, carol invited to it, and no
+    /// Ten new chats in a day are allowed and the eleventh is `rate_limited`: each creation takes a token of the
+    /// `newConversation` class (10 a day) besides the send's. The rig's clocks move a minute before the eleventh call, so
+    /// the send bucket (10, refilled at 30 a minute) has tokens again and only the new-conversation charge refuses it.
+    @Test func eleventhNewConversationOfTheDayIsRateLimited() async throws {
+        try await MCPScenario.with { kit in
+            // Arrange
+            let client = try await kit.client(.readAndSend)
+            var people: [TestAccount] = []
+            for index in 0..<11 {
+                people.append(try await kit.rig.tenant.registerUser(prefix: "person\(index)"))
+            }
+
+            // Act
+            var first: [ToolCallAnswer] = []
+            for person in people.prefix(10) {
+                first.append(ToolCallAnswer(try await client.callTool("message_person", arguments: ["person": .string(person.userID.rawValue), "wait_seconds": 0])))
+            }
+            try await kit.rig.advance(by: .seconds(60))
+            let eleventh = try await client.callTool("message_person", arguments: ["person": .string(people[10].userID.rawValue), "wait_seconds": 0])
+            try await kit.settle()
+            try await client.disconnect()
+            await client.stop()
+
+            // Assert
+            #expect(first.filter(\.isError).isEmpty)
+            #expect(ToolCallAnswer(eleventh) == ToolCallAnswer(isError: true, leadingCode: "rate_limited"))
+        }
+    }
+
+    /// With no message, a call to carol only opens the chat    /// With no message, a call to carol only opens the chat: `created`, with no event, carol invited to it, and no
     /// message of alice's there.
     @Test func messagePersonWithoutAMessageOnlyOpensTheChat() async throws {
         try await MCPScenario.with { kit in
