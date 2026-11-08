@@ -63,6 +63,6 @@ extension AgentAccessParts {
         AgentAccessParts(
             catalog: catalog ?? self.catalog, listener: listener, accounts: accounts, accessRegistry: accessRegistry, devicePreferences: devicePreferences,
             agentStore: agentStore, grantAnchor: grantAnchor ?? self.grantAnchor, notices: notices, demand: demand, signals: signals ?? self.signals,
-            clock: clock, activity: activity, build: build, kinds: kinds ?? self.kinds, rates: rates)
+            clock: clock, activity: activity, build: build, kinds: kinds ?? self.kinds, rates: rates, listPageSize: listPageSize)
     }
 }

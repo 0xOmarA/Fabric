@@ -52,21 +52,6 @@ enum AccessProbePrograms {
         try compileC(nameClaimerSource, named: "name-claimer")
     }
 
-    /// The peak footprint tool.
-    static func peakFootprint() throws(PlatformCheckError) -> URL {
-        try compileC(peakSource, named: "peak-footprint")
-    }
-
-    /// The current and lifetime peak footprint of `pid`, in bytes.
-    static func footprint(of pid: Int32, tool: URL) throws(PlatformCheckError) -> Footprint {
-        let outcome = try Processes.run(tool, arguments: [String(pid)], timeout: .seconds(10))
-        let numbers = outcome.standardOutput.split(separator: " ").compactMap { Int64($0.trimmingCharacters(in: .whitespacesAndNewlines)) }
-        guard outcome.status == 0, numbers.count == 2 else {
-            throw .processFailed("peak-footprint \(pid) answered \(outcome.status): \(outcome.standardOutput)")
-        }
-        return Footprint(current: numbers[0], peak: numbers[1])
-    }
-
     /// The platform application the AA-P13 exec leg turns into: Apple's background-only Image Events, which shows
     /// nothing and does nothing unless scripted.
     static let platformApplication = URL(filePath: "/System/Library/CoreServices/Image Events.app/Contents/MacOS/Image Events")
@@ -84,8 +69,8 @@ enum AccessProbePrograms {
         return files
     }
 
-    /// Compiles one C source into the scratch scope.
-    private static func compileC(_ source: String, named name: String) throws(PlatformCheckError) -> URL {
+    /// Compiles one C source into the scratch scope (the report suite builds its footprint tool with it too).
+    static func compileC(_ source: String, named name: String) throws(PlatformCheckError) -> URL {
         let folder = try Repository.scratchFolder(named: name)
         let file = folder.appending(path: "\(name).c")
         let output = folder.appending(path: name)
@@ -391,30 +376,6 @@ enum AccessProbePrograms {
             return claimed == KERN_SUCCESS ? 0 : 1;
         }
         """#
-
-    /// The peak tool: `peak-footprint PID` prints the current and the lifetime peak physical footprint in bytes.
-    private static let peakSource = #"""
-        #include <libproc.h>
-        #include <stdio.h>
-        #include <stdlib.h>
-        #include <sys/resource.h>
-
-        int main(int argc, char **argv) {
-            if (argc != 2) return 64;
-            struct rusage_info_v4 info;
-            if (proc_pid_rusage(atoi(argv[1]), RUSAGE_INFO_V4, (rusage_info_t *)&info) != 0) return 69;
-            printf("%llu %llu\n", (unsigned long long)info.ri_phys_footprint, (unsigned long long)info.ri_lifetime_max_phys_footprint);
-            return 0;
-        }
-        """#
-}
-
-/// A process's footprint as the kernel counts it.
-struct Footprint: Sendable, Encodable {
-    /// Now, in bytes.
-    let current: Int64
-    /// The most it ever was, in bytes.
-    let peak: Int64
 }
 
 /// A program started by a platform leg whose stdout and stderr go to files the leg reads while it runs, because a

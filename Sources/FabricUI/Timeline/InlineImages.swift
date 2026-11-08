@@ -23,13 +23,18 @@ package protocol InlineImageSource: AnyObject {
 /// specification's permission to pause animations (`image_packs.md`: clients MAY pause animations) for every inline
 /// image, as the timeline's image rows do.
 ///
+/// A reading task holds the source only while it records its subscription, never across the read (C77, CR-W13-170):
+/// a task that held it there would keep the source, and so itself, alive after the window or session that owned the
+/// source let go. Once the owners let go, the source goes, its tasks are cancelled with it, and each gives its
+/// subscription back to the repository before it ends.
+///
 /// ```swift
 /// let images = RepositoryInlineImages(repository: surface.media.repository)
 /// let inline = TimelineInlineImages(source: images, scale: 2)
 /// ```
 package final class RepositoryInlineImages: InlineImageSource {
-    /// The repository.
-    private let repository: MediaRepository
+    /// The account's media repository (a counting wrapper in tests).
+    private let repository: any MediaFiles
     /// The consumer subscriptions are counted for.
     private let consumer = MediaConsumer()
     /// The reading tasks.
@@ -40,8 +45,14 @@ package final class RepositoryInlineImages: InlineImageSource {
     private var lastToken: UInt64 = 0
 
     /// A source over `repository`.
-    package init(repository: MediaRepository) {
+    package init(repository: any MediaFiles) {
         self.repository = repository
+    }
+
+    /// The reading tasks and the releases that end them still running (tests and diagnostics): none once every token
+    /// was released and the repository finished its streams.
+    package var tasksRunning: Int {
+        tasks.count
     }
 
     /// The request of an inline image shown `pixels` pixels on its longer side: the plain server thumbnail of the
@@ -69,21 +80,31 @@ package final class RepositoryInlineImages: InlineImageSource {
         let consumer = consumer
         tasks.spawn { [weak self] in
             let subscription = await repository.subscribe(request, for: consumer)
-            guard let self, case .pending = self.subscriptions[token] else {
-                await repository.release(subscription)
-                return
-            }
-            self.subscriptions[token] = .active(subscription)
-            for await state in subscription.states {
-                if case .ready(.still(let decoded)) = state {
-                    deliver(decoded.image)
-                }
-                if case .ready(.animated(let animated)) = state {
-                    deliver(animated.first.image)
+            if self?.activate(subscription, for: token) == true {
+                for await state in subscription.states {
+                    if case .ready(.still(let decoded)) = state {
+                        deliver(decoded.image)
+                    }
+                    if case .ready(.animated(let animated)) = state {
+                        deliver(animated.first.image)
+                    }
                 }
             }
+            // The read ended: the token was released (this second release does nothing), or the source went and
+            // cancelled the task, and nothing else gives the subscription back.
+            await repository.release(subscription)
         }
         return token
+    }
+
+    /// Records `subscription` as the one of `token` and answers whether the token still wants it: false when it was
+    /// released while the repository answered. A method, so the reading task holds the source for this call only.
+    private func activate(_ subscription: MediaSubscription, for token: MediaInterestToken) -> Bool {
+        guard case .pending = subscriptions[token] else {
+            return false
+        }
+        subscriptions[token] = .active(subscription)
+        return true
     }
 
     /// Releases the subscription of `token`.
@@ -186,6 +207,14 @@ package final class TimelineInlineImages {
     private func release(_ interest: HeldInlineImage) {
         statistics.releases += 1
         if case .issued(let issued) = interest {
+            source.release(issued)
+        }
+    }
+
+    /// A timeline that goes with its window (nothing stopped it first) gives its inline image interest back too, so no
+    /// interest outlives the window it served (C77, C78; CR-W13-170).
+    isolated deinit {
+        for case .issued(let issued) in held.values {
             source.release(issued)
         }
     }
