@@ -40,7 +40,7 @@ package final class SearchSuggestionsView: NSView {
     /// The rows' container.
     private let rowsView = FlippedClearView()
     /// The selectable rows' views, in order.
-    private var selectable: [SuggestionRowView] = []
+    private var selectable: [SearchSuggestionRowView] = []
     /// The Recent Photos row, while one shows.
     package private(set) var photosRow: SuggestionPhotosView?
     /// The Recent Photos header's Show More, while it shows.
@@ -127,7 +127,7 @@ package final class SearchSuggestionsView: NSView {
             if !recents.isEmpty {
                 add(SuggestionHeaderView(title: L10n.searchRecentConversations(), trailing: nil))
                 for conversation in recents {
-                    addSelectable(SuggestionRowView(conversation: conversation, query: ""))
+                    addSelectable(SearchSuggestionRowView(conversation: conversation, query: ""))
                 }
             }
             if !photos.isEmpty {
@@ -153,7 +153,7 @@ package final class SearchSuggestionsView: NSView {
                     add(SuggestionHeaderView(title: L10n.searchConversationsHeader(), trailing: nil))
                     conversationsHeaded = true
                 }
-                addSelectable(SuggestionRowView(suggestion: suggestion, query: query))
+                addSelectable(SearchSuggestionRowView(suggestion: suggestion, query: query))
             }
         }
         isHidden = rows.isEmpty
@@ -206,7 +206,7 @@ package final class SearchSuggestionsView: NSView {
     }
 
     /// Adds a selectable row.
-    private func addSelectable(_ row: SuggestionRowView) {
+    private func addSelectable(_ row: SearchSuggestionRowView) {
         let index = selectable.count
         row.pressed = { [weak self] in
             self?.clicked(index)
@@ -275,7 +275,7 @@ final class SuggestionHeaderView: NSView {
 
 /// One selectable row of the panel: a 20 pt avatar or glyph tile, or a symbol, then its words; the selected row takes the
 /// `accent` fill with white text.
-final class SuggestionRowView: NSView {
+final class SearchSuggestionRowView: NSView {
     /// The tile behind a glyph.
     private let tile = NSView()
     /// The glyph or symbol.
