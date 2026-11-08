@@ -45,12 +45,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
             guard bottomInset != oldValue, isViewLoaded else {
                 return
             }
-            let pinned = isPinnedToLiveEdge
-            view.needsLayout = true
-            view.layoutSubtreeIfNeeded()
-            if pinned {
-                scrollToLiveEdge()
-            }
+            relayOutKeepingThePin()
         }
     }
     /// The tasks the controller owns: layout and preparation jobs, media states, counted in the environment's census (the
@@ -163,6 +158,16 @@ package final class TimelineViewController: NSViewController, FrameClient {
             requestFrame()
         }
         widthMayHaveChanged()
+    }
+
+    /// Lays the scroll view out again for a new bottom inset; a view pinned to the newest row stays pinned.
+    private func relayOutKeepingThePin() {
+        let pinned = isPinnedToLiveEdge
+        view.needsLayout = true
+        view.layoutSubtreeIfNeeded()
+        if pinned {
+            scrollToLiveEdge()
+        }
     }
 
     /// Shows `model`'s timeline, replacing the one shown (whose media interest is released at once); a warm room's rows

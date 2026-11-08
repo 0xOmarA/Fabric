@@ -745,4 +745,5 @@ package protocol ScreenSharePicking: AnyObject {
     func pick() async -> ScreenPick
 }
 
+/// The app's picker over `SCContentSharingPicker` is the one the account's calls open.
 extension SystemScreenPicker: ScreenSharePicking {}

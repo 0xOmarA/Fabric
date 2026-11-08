@@ -272,7 +272,7 @@ package final class InCallItemButton: NSButton {
         isBordered = false
         imagePosition = .imageLeading
         imageHugsTitle = true
-        contentTintColor = .white
+        contentTintColor = FabricColor.color(.onPrimary)
         identifier = NSUserInterfaceItemIdentifier("fabric.toolbar.inCall.button")
         setButtonType(.momentaryPushIn)
     }
@@ -288,10 +288,9 @@ package final class InCallItemButton: NSButton {
             return
         }
         self.content = content
-        let font = FabricFont.font(size: 13, weight: .semibold, design: .monospacedDigits)
         image = FabricSymbol.image(SymbolUse(content.symbol, 14, .semibold))
         attributedTitle = NSAttributedString(
-            string: " " + content.title, attributes: [.font: font, .foregroundColor: NSColor.white, .kern: 0])
+            string: " " + content.title, attributes: [.font: Self.font, .foregroundColor: FabricColor.color(.onPrimary), .kern: 0])
         toolTip = content.toolTip
         setAccessibilityLabel(content.accessibilityLabel)
         setAccessibilityValue(content.title)
@@ -310,10 +309,18 @@ package final class InCallItemButton: NSButton {
 
     /// The glyph, the label and the padding, 28 pt high.
     override package var intrinsicContentSize: NSSize {
-        let font = FabricFont.font(size: 13, weight: .semibold, design: .monospacedDigits)
-        let label = ((content?.title ?? "") as NSString).size(withAttributes: [.font: font]).width
-        let glyph = image?.size.width ?? 14
-        return NSSize(width: (Self.padding * 2 + glyph + Self.spacing + label).rounded(.up), height: Self.height)
+        NSSize(width: width(), height: Self.height)
+    }
+
+    /// The label's font: 13 pt Semibold with tabular digits, so the duration keeps its width as it ticks.
+    private static var font: NSFont {
+        FabricFont.font(size: 13, weight: .semibold, design: .monospacedDigits)
+    }
+
+    /// The width of the padding, the glyph, the space and the label.
+    private func width() -> CGFloat {
+        let label = ((content?.title ?? "") as NSString).size(withAttributes: [.font: Self.font]).width
+        return (Self.padding * 2 + (image?.size.width ?? 14) + Self.spacing + label).rounded(.up)
     }
 }
 
