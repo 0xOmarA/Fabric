@@ -14,10 +14,10 @@ import Testing
 @Suite(.scratchDirectory)
 struct TimelineIdleHoldingTests {
     /// Accounts of 62 rooms with 110 messages in the open room and of 186 rooms with 330, every other room holding one
-    /// message: both list a first page of 60 rooms and open a window of 100 items (one page), with 8 model tasks (the
-    /// list's 2 and the timeline's 6, `FeedModelCensusTests`) and 6 feed subscriptions (the list's rows query, the
-    /// timeline's rows and capabilities queries, its echo listener, its readers' and its intro's listeners), every rows
-    /// query having read once, and both readings are equal.
+    /// message: both list a first page of 60 rooms and open a window of 100 items (one page), with 7 model tasks (the
+    /// list's 2 and the timeline's 5, `FeedModelCensusTests`) and 5 feed subscriptions (the list's rows query, the
+    /// timeline's rows and capabilities queries, its echo listener and its intro's listener), every rows query having
+    /// read once, and both readings are equal.
     @Test func idleListAndTimelineHoldOnePageEachForAnAccountThreeTimesLarger() async throws {
         // Arrange
         let accounts = [IdleAccount(rooms: 62, openRoomMessages: 110), IdleAccount(rooms: 186, openRoomMessages: 330)]
@@ -30,13 +30,13 @@ struct TimelineIdleHoldingTests {
 
         // Assert
         let expected = IdleReading(
-            listItems: RoomListModel.pageRows, timelineItems: TimelineRows.page.value, modelTasks: 8, feedSubscribers: 6, listReads: 1,
+            listItems: RoomListModel.pageRows, timelineItems: TimelineRows.page.value, modelTasks: 7, feedSubscribers: 5, listReads: 1,
             timelineReads: 1)
         #expect(readings == [expected, expected])
     }
 
     /// Seeds `account`, opens the room list and the busiest room until each has applied its first read and the view
-    /// said the timeline's rows are on screen (its readers and intro listeners start then), and reads what they hold.
+    /// said the timeline's rows are on screen (its intro listener starts then), and reads what they hold.
     private static func idle(_ account: IdleAccount) async throws -> IdleReading {
         let store = try await PresentationStore.make()
         let rooms = try (0..<account.rooms).map { try RoomId("!idle\($0):example.org") }

@@ -6,7 +6,8 @@ import CoreText
 /// runs only through a block with a stop pointer; strict memory safety refuses both outside an island. The sidecar
 /// records each view's next key view and the runs of text it draws (DESIGN.md 5.4 step 6), so these reads, and the one
 /// write a fixture makes to build a key-view loop, happen here and nowhere else; so do the glass pass's read of a view's
-/// window (`assign` too) and the side-by-side's bitmap context, whose initializer takes a data pointer.
+/// window (`assign` too), the side-by-side's and the menu pictures' bitmap contexts, whose initializer takes a data
+/// pointer, and the menu pictures' read of a title's paragraph style.
 @MainActor
 enum ViewTreeIsland {
     /// `view.nextKeyView`.
@@ -37,6 +38,15 @@ enum ViewTreeIsland {
         }
         return unsafe CGContext(
             data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0, space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+    }
+
+    /// The paragraph style of `string`'s first character, when it names one (`attribute(_:at:effectiveRange:)` takes a
+    /// range pointer, nil here).
+    static func paragraphStyle(of string: NSAttributedString) -> NSParagraphStyle? {
+        guard string.length > 0 else {
+            return nil
+        }
+        return unsafe string.attribute(.paragraphStyle, at: 0, effectiveRange: nil) as? NSParagraphStyle
     }
 
     /// The runs of `string` with their font and foreground colour.

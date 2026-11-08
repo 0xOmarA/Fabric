@@ -4,7 +4,7 @@ internal import FabricProtocol
 internal import FabricStore
 package import AppKit
 
-/// The geometry of transcript rows (DESIGN C40, C45, C46, C48; ES 1.8.5): every row's height follows from its kind,
+/// The geometry of transcript rows (DESIGN C40, C45, C46, 3.12; ES 1.8.5): every row's height follows from its kind,
 /// its place in its sender's run and, for text rows, the measured text height, so the table's `heightOfRow` is
 /// arithmetic over a cache lookup and the cell frames its subviews by hand with the same numbers.
 ///
@@ -12,8 +12,9 @@ package import AppKit
 /// the 36 pt avatar column, an 8 pt gap, then the text column, which starts 64 pt from the card's leading edge and
 /// stops 20 pt before the trailing edge, as wide as the card allows. Every message has 4 pt above and below its text;
 /// the first row of a run carries the 22 pt name row and the avatar 8 pt from its top, so a one-line message that starts
-/// a run is 52 pt tall and a one-line continuation 30 pt. The status line is reserved on the newest own message and
-/// typing lives outside the table, so neither ever changes a row's height (PERF-15).
+/// a run is 52 pt tall and a one-line continuation 30 pt. A sent or read message has nothing under it, as in Slack (its
+/// delivery and readers are in its More actions menu), and typing lives outside the table, so receipts and typing never
+/// change a row's height (PERF-15); only a message that fails to send grows by its failure line, once.
 nonisolated package enum TimelineRowMetrics {
     /// The card's leading edge to the avatar column.
     package static let leadingInset: CGFloat = 20
@@ -45,10 +46,10 @@ nonisolated package enum TimelineRowMetrics {
     package static let fileNameHeight: CGFloat = 18
     /// Space above media.
     package static let mediaAbove: CGFloat = 4
-    /// Space above the status line.
-    package static let statusAbove: CGFloat = 4
-    /// The status line.
-    package static let statusHeight: CGFloat = 16
+    /// Space above a failed message's line.
+    package static let failureAbove: CGFloat = 4
+    /// A failed message's line.
+    package static let failureHeight: CGFloat = 16
     /// A quiet system row: removals, calls, collapsed runs of membership changes: 8 pt above and below a 20 pt line
     /// (`messages/013`, `008`). A single room change is a sender row (`TimelineRowKind.roomChange`).
     package static let compactHeight: CGFloat = 36
@@ -216,15 +217,15 @@ nonisolated package enum TimelineRowMetrics {
     }
 
     /// The height of the blocks under a message's body in a text column of `textWidth`: the replies bar, the reactions
-    /// on as many lines as they wrap to, and the reserved status line.
+    /// on as many lines as they wrap to, and a failed message's line.
     package static func blocksHeight(of item: TimelineItem, textWidth: CGFloat) -> CGFloat {
         let header = TimelineRowHeader.header(of: item.content)
         var height: CGFloat = 0
         if drawsInteractions(item), let header {
             height += RowInteractionsLayout.footerHeight(of: header, textWidth: textWidth)
         }
-        if item.placement.statusLine == .reserved || failed(item) {
-            height += statusAbove + statusHeight
+        if failed(item) {
+            height += failureAbove + failureHeight
         }
         return height
     }

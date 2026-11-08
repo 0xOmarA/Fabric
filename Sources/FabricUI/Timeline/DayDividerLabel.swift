@@ -96,8 +96,8 @@ package final class ClockTranscriptDay: TranscriptDayReading, Observable {
 
 /// The words of a day divider's pill (DESIGN C45, D18): "Today", "Yesterday", the weekday, month and day within the
 /// current year, and the month, day and year before it, in the locale's calendar (a Persian or Buddhist calendar names
-/// its own months and years), the day an ordinal in English as Slack writes it ("Monday, October 26th", "October 26th,
-/// 2025"). Without a known day it is the separator's full date.
+/// its own months and years), the day an ordinal in English with the Gregorian calendar as Slack writes it ("Monday,
+/// October 26th", "October 26th, 2025"). Without a known day it is the separator's full date.
 ///
 /// ```swift
 /// DayDividerLabel.text(of: separator, today: .known(try DayStamp(year: 2026, month: 10, day: 28)), locale: locale)
@@ -118,8 +118,11 @@ nonisolated package enum DayDividerLabel {
         let calendar = shown(in: locale)
         let style = Date.FormatStyle(locale: locale, calendar: calendar, timeZone: calendar.timeZone)
         let thisYear = calendar.component(.year, from: day) == calendar.component(.year, from: now)
-        if locale.language.languageCode == .english, let ordinal = ordinal(calendar.component(.day, from: day), locale: locale) {
+        if locale.language.languageCode == .english, calendar.identifier == .gregorian,
+            let ordinal = ordinal(calendar.component(.day, from: day), locale: locale)
+        {
             // Slack's own English form (`messages/004`, `owner/02`): "Monday, February 23rd", "December 19th, 2024".
+            // Slack has no other calendar; a Persian or Buddhist one keeps the locale's own words.
             let month = day.formatted(style.month(.wide))
             if thisYear {
                 return "\(day.formatted(style.weekday(.wide))), \(month) \(ordinal)"

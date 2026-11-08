@@ -109,7 +109,7 @@ nonisolated package enum RowLineStyle: Equatable {
     case mention
     /// A link-coloured control: the replies count, the gap row's pill.
     case link
-    /// The status line.
+    /// A quiet one-line status in 12 pt `metaText`: the typing line.
     case status
     /// The file name line over media.
     case fileName

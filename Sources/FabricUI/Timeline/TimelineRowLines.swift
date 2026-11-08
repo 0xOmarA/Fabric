@@ -8,7 +8,7 @@ internal import FabricStore
 internal import FabricStrings
 internal import FabricSync
 
-/// What a transcript row draws besides its message text and media (DESIGN C40, C45, C46, C48): its short texts, its
+/// What a transcript row draws besides its message text and media (DESIGN C40, C45, C46, 3.12): its short texts, its
 /// marks, the avatar of a run's first row and where the media sits, framed with `TimelineRowMetrics` so they line up
 /// with the row's height.
 nonisolated package struct RowDrawing: Equatable {
@@ -20,7 +20,7 @@ nonisolated package struct RowDrawing: Equatable {
     package var avatar: RowAvatar?
     /// The conversation intro's avatar.
     package var introAvatar: IntroAvatar?
-    /// The controls of an unsent message's failure line (DESIGN 3.12.1).
+    /// The controls of a failed message's line (DESIGN 3.12.1).
     package var failure: FailureControls?
     /// The frame of a loading gap's spinner, beside its words (DESIGN 3.8.1).
     package var spinner: NSRect?
@@ -37,19 +37,20 @@ nonisolated package struct IntroProfileButton: Equatable {
     package let frame: NSRect
 }
 
-/// The controls of a failure line (DESIGN 3.12.1): the inline fix, the ellipsis button that opens the fix menu, and the
-/// glyph in the avatar column, which opens the same menu.
+/// The controls of a failed message's line, Slack's failed-message look (owner 2026-11-08): the one fix offered inline
+/// (Try Again where the row offers it), then Delete, as Slack offers retry and delete under a message that did not send,
+/// and the red glyph in the avatar column, a button that opens the fix menu with every fix and the full reason.
 nonisolated package struct FailureControls: Equatable {
     /// The one fix offered inline, when the row offers one.
     package let fix: InlineFix?
-    /// The 18 pt ellipsis button's frame.
-    package let more: NSRect
+    /// Delete, which removes the message that never left this Mac; absent only where the row cannot delete it.
+    package let delete: InlineFix?
     /// The glyph's frame, centred in the avatar column on the line.
     package let glyph: NSRect
 }
 
-/// The fix a failure line offers inline: its action, its words in 13 pt Semibold `accent`, and its frame 8 pt after the
-/// line's words.
+/// An action a failed message's line offers inline: its action, its words in 13 pt Semibold `accent`, and its frame
+/// after the line's words.
 nonisolated package struct InlineFix: Equatable {
     /// The action.
     package let action: TimelineRowAction
@@ -93,7 +94,9 @@ nonisolated package enum RowReveal: Sendable, Equatable {
     case revealed
 }
 
-/// The short texts and marks of a transcript row and where they sit (DESIGN C40, C45, C46, C48).
+/// The short texts and marks of a transcript row and where they sit (DESIGN C40, C45, C46, 3.12). A sent or read
+/// message shows nothing under it, as in Slack: its delivery and its readers are in its More actions menu
+/// (`MessageMenuReceipts`, owner 2026-11-08); only a failed message has a line under it.
 nonisolated package enum TimelineRowLines {
     /// The width of the gutter time, right-aligned to the avatar column's trailing edge.
     static let gutterTimeWidth: CGFloat = 48
@@ -123,7 +126,6 @@ nonisolated package enum TimelineRowLines {
                 textWidth: textWidth, reveal: reveal, locale: context.locale, into: &drawing)
             badges(of: item, header: header, into: &drawing)
             body(of: item, textWidth: textWidth, context: context, into: &drawing)
-            footer(rowHeight: height, textWidth: textWidth, status: statusText(of: item, header: header, context: context), into: &drawing)
             return drawing
         case .echo:
             guard case .outgoing(let echo) = item.content else {
@@ -134,19 +136,13 @@ nonisolated package enum TimelineRowLines {
             nameRow(
                 of: item, sender: sender, user: item.placement.ownSender?.user.rawValue ?? sender, time: echo.stamp?.time ?? "", textWidth: textWidth,
                 reveal: reveal, locale: context.locale, into: &drawing)
-            let state = SendingState(echo)
             if let media = echo.media {
                 echoMedia(media, of: item, name: echo.body?.revealForDisplay() ?? "", phase: echo.phase, rowHeight: height, textWidth: textWidth, into: &drawing)
             }
-            switch state {
-            case .quiet:
-                break
-            case .failure(let words):
+            // Slack's quiet sending look: a message on its way says nothing under it (its text greys after 2 s,
+            // `PendingLook`); only a failed one gets a line.
+            if case .failure(let words) = SendingState(echo) {
                 failureLine(words, fixes: SendingFixes.of(item), rowHeight: height, textWidth: textWidth, into: &drawing)
-            case .status(let words, let progress):
-                if item.placement.statusLine == .reserved {
-                    statusLine(words, progress: echo.media == nil ? progress : nil, rowHeight: height, textWidth: textWidth, into: &drawing)
-                }
             }
             return drawing
         case .roomChange:
@@ -387,34 +383,6 @@ nonisolated package enum TimelineRowLines {
         return NSRect(x: TimelineRowMetrics.textLeading, y: top, width: box.width, height: box.height)
     }
 
-    /// The status line under a message, placed from the row's bottom (the reaction pills and the replies bar are views
-    /// the row lays out, `RowInteractionsLayout`).
-    private static func footer(rowHeight: CGFloat, textWidth: CGFloat, status: String?, into drawing: inout RowDrawing) {
-        guard let status else {
-            return
-        }
-        let top = rowHeight - TimelineRowMetrics.runBottom - TimelineRowMetrics.statusHeight
-        drawing.lines.append(
-            RowLine(
-                text: status, frame: NSRect(x: TimelineRowMetrics.textLeading, y: top, width: textWidth, height: TimelineRowMetrics.statusHeight), style: .status))
-    }
-
-    /// The status line of an echo row, placed from the row's bottom: its words and, while it uploads, a 3 pt bar in
-    /// `accent` on a `tileFill` track after them (DESIGN C48, 3.12.1).
-    private static func statusLine(_ text: String, progress: Double?, rowHeight: CGFloat, textWidth: CGFloat, into drawing: inout RowDrawing) {
-        let top = rowHeight - TimelineRowMetrics.runBottom - TimelineRowMetrics.statusHeight
-        let leading = TimelineRowMetrics.textLeading
-        drawing.lines.append(RowLine(text: text, frame: NSRect(x: leading, y: top, width: textWidth, height: TimelineRowMetrics.statusHeight), style: .status))
-        guard let progress else {
-            return
-        }
-        let start = leading + ceil(measure(text, font: RowLineStyle.status.font)) + 8
-        let track = NSRect(x: start, y: top + (TimelineRowMetrics.statusHeight - 3) / 2, width: min(160, max(textWidth - (start - leading), 0)), height: 3)
-        drawing.marks.append(RowMark(frame: track, shape: .rounded(radius: 1.5, fill: .tileFill, edge: nil)))
-        drawing.marks.append(
-            RowMark(frame: NSRect(x: track.minX, y: track.minY, width: track.width * min(max(progress, 0), 1), height: 3), shape: .rounded(radius: 1.5, fill: .accent, edge: nil)))
-    }
-
     /// The media an echo reserves (DESIGN C42, 3.12.1): a picture's frame of its declared size under its file name, or a
     /// file's card naming the file as the placed row's will, placed from the row's bottom so the row keeps its height
     /// when the placed event replaces it; while it uploads, a 3 pt `accent` bar runs along the frame's bottom edge,
@@ -454,11 +422,12 @@ nonisolated package enum TimelineRowLines {
             RowMark(frame: NSRect(x: track.minX, y: track.minY, width: track.width * share, height: 3), shape: .rounded(radius: 1.5, fill: .accent, edge: nil)))
     }
 
-    /// The failure line under a message that was not sent (DESIGN 3.12.1), in the line's slot at the row's bottom: the
-    /// red glyph centred in the avatar column, the words in `failure`, then 8 pt after them the inline fix in `accent`
-    /// where the row offers one, and the ellipsis button that opens the fix menu.
+    /// The line under a message that was not sent, Slack's failed-message look with Fabric's facts (DESIGN 3.12.1, owner
+    /// 2026-11-08), in its slot at the row's bottom: the red glyph centred in the avatar column, the words in `failure`
+    /// ("Not delivered · Limit reached"), then 8 pt after them the inline fix in `accent` where the row offers one and
+    /// Delete, a quiet dot between the two.
     private static func failureLine(_ text: String, fixes: SendingFixes?, rowHeight: CGFloat, textWidth: CGFloat, into drawing: inout RowDrawing) {
-        let height = TimelineRowMetrics.statusHeight
+        let height = TimelineRowMetrics.failureHeight
         let top = rowHeight - TimelineRowMetrics.runBottom - height
         let leading = TimelineRowMetrics.textLeading
         let glyph = NSRect(x: TimelineRowMetrics.leadingInset, y: top + (height - 18) / 2, width: TimelineRowMetrics.avatarSide, height: 18)
@@ -466,62 +435,26 @@ nonisolated package enum TimelineRowLines {
         let font = RowLineStyle.failure.font
         let wordsWidth = min(ceil(measure(text, font: font)) + 1, textWidth)
         drawing.lines.append(RowLine(text: text, frame: NSRect(x: leading, y: top - 1, width: wordsWidth, height: height + 2), style: .failure))
-        var trailing = leading + wordsWidth
-        var fix: InlineFix?
-        if let action = fixes?.inline {
-            let title = action.title
-            let frame = NSRect(x: trailing + 8, y: top - 2.5, width: ceil(measure(title, font: font)) + 2, height: height + 2)
-            fix = InlineFix(action: action, title: title, frame: frame)
+        var trailing = leading + wordsWidth + 8
+        func inline(_ action: TimelineRowAction, title: String) -> InlineFix {
+            let frame = NSRect(x: trailing, y: top - 2.5, width: ceil(measure(title, font: font)) + 2, height: height + 2)
             trailing = frame.maxX
+            return InlineFix(action: action, title: title, frame: frame)
         }
-        let more = NSRect(x: trailing + 8, y: top + (height - 18) / 2, width: 18, height: 18)
-        drawing.failure = FailureControls(fix: fix, more: more, glyph: glyph)
+        let fix = fixes?.inline.map { inline($0, title: $0.title) }
+        var delete: InlineFix?
+        if fixes?.actions.contains(.deleteUnsent) == true {
+            if fix != nil {
+                let dot = "·"
+                let dotFont = RowLineStyle.secondary.font
+                let width = ceil(measure(dot, font: dotFont)) + 1
+                drawing.lines.append(RowLine(text: dot, frame: NSRect(x: trailing + 5, y: top, width: width, height: height), style: .secondary))
+                trailing += 5 + width + 5
+            }
+            delete = inline(.deleteUnsent, title: L10n.timelineFixDelete())
+        }
+        drawing.failure = FailureControls(fix: fix, delete: delete, glyph: glyph)
     }
-
-    /// The status line of a placed message (DESIGN C48, 3.10): on the newest own message, "Delivered" until someone
-    /// else's receipt reaches it, then "Read 9:41 AM" in a one-to-one conversation or the readers in a group; nothing
-    /// elsewhere.
-    package static func statusText(of item: TimelineItem, header: EventHeader, context: TimelineRowContext) -> String? {
-        guard item.placement.statusLine == .reserved else {
-            return nil
-        }
-        guard case .readers(let shown) = context.readers, shown.event == header.event, !shown.readers.isEmpty else {
-            return L10n.timelineDelivered()
-        }
-        switch shown.oneToOneReadTime {
-        case .readAt(let instant):
-            return L10n.timelineReadAt(time: TimeFormatter(calendar: .autoupdatingCurrent, locale: context.locale).time(of: instant))
-        case .readWithoutTime:
-            return L10n.timelineReadByOne(reader: readerName(shown.readers[0]))
-        case .notShown:
-            break
-        }
-        let names = shown.readers.map(readerName)
-        switch names.count {
-        case 1: return L10n.timelineReadByOne(reader: names[0])
-        case 2: return L10n.timelineReadByTwo(first: names[0], second: names[1])
-        case 3: return L10n.timelineReadByThree(first: names[0], second: names[1], third: names[2])
-        default: return L10n.timelineReadByMany(first: names[0], second: names[1], others: names.count - 2)
-        }
-    }
-
-    /// A reader as the status line names them: the short form of their name when it reads as a person's name, else the
-    /// name or the user ID (DESIGN C48).
-    private static func readerName(_ reader: NamedReader) -> UserText {
-        guard case .named(let name) = reader.name else {
-            return UserText(reader.reader.user.rawValue)
-        }
-        let full = name.revealForDisplay()
-        let formatter = PersonNameComponentsFormatter()
-        formatter.style = .short
-        guard let components = formatter.personNameComponents(from: full), components.givenName != nil else {
-            return name
-        }
-        let short = formatter.string(from: components)
-        return short.isEmpty ? name : UserText(short)
-    }
-
-
 
     // MARK: Other rows
 

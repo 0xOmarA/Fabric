@@ -5,7 +5,7 @@ internal import FabricStrings
 /// The message menu (DESIGN.md C65, Slack's More actions menu, `message-actions/015`): the row's actions in groups, in
 /// Slack's order, each with its 13.5 pt symbol and key equivalent, destructive items last in `destructive` ink. It is
 /// what More in the hover bar, a secondary click on a row and the thread card's ⋯ open. Actions the row does not offer
-/// are absent.
+/// are absent. Its last section, the message's delivery and who has seen it, is `MessageMenuReceipts`'.
 nonisolated package enum MessageMenu {
     /// One item of the menu.
     package struct Entry: Sendable, Equatable {
@@ -62,21 +62,39 @@ nonisolated package enum MessageMenu {
                 menu.addItem(.separator())
             }
             for entry in group {
-                let item = NSMenuItem(title: entry.title, action: selector, keyEquivalent: entry.key)
+                let item = styledItem(title: entry.title, symbol: entry.symbol, action: selector, key: entry.key)
                 item.keyEquivalentModifierMask = entry.modifiers
                 item.target = target
                 item.representedObject = box(entry.action)
-                item.image = FabricSymbol.image(SymbolUse(entry.symbol, 13.5))
-                if #available(macOS 27.0, *) {
-                    item.preferredImageVisibility = .visible
-                }
                 if entry.destructive {
-                    item.attributedTitle = NSAttributedString(
-                        string: entry.title, attributes: [.foregroundColor: FabricColor.color(.destructive), .font: FabricFont.font(size: 13.5, weight: .regular, design: .standard)])
+                    item.attributedTitle = NSAttributedString(string: entry.title, attributes: [.foregroundColor: FabricColor.color(.destructive), .font: font])
                 }
                 menu.addItem(item)
             }
         }
         return menu
+    }
+
+    /// The menu's title font, which its rows drawn with attributes use.
+    @MainActor
+    static var font: NSFont {
+        FabricFont.font(size: 13.5, weight: .regular, design: .standard)
+    }
+
+    /// The font of a row's quiet trailing words (the Seen by list's times, its "and 4 more").
+    @MainActor
+    static var hintFont: NSFont {
+        FabricFont.font(size: 13, weight: .regular, design: .standard)
+    }
+
+    /// A row of the menu as its other rows are drawn: `title` with its 13.5 pt `symbol` shown, sending `action`.
+    @MainActor
+    static func styledItem(title: String, symbol: SymbolName, action: Selector? = nil, key: String = "") -> NSMenuItem {
+        let item = NSMenuItem(title: title, action: action, keyEquivalent: key)
+        item.image = FabricSymbol.image(SymbolUse(symbol, 13.5))
+        if #available(macOS 27.0, *) {
+            item.preferredImageVisibility = .visible
+        }
+        return item
     }
 }

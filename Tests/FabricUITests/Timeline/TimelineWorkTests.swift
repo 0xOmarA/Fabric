@@ -81,7 +81,7 @@ struct TimelineWorkTests {
     }
 
     /// ES-B3: opening a room with empty caches makes two reads before its rows show (its window and its room's
-    /// capabilities; the status line's readers and the intro start once the rows are on screen) and lays out only that window, the same work for a room of 120 messages and one of 1,200: each of the window's 100 messages
+    /// capabilities; the intro starts once the rows are on screen) and lays out only that window, the same work for a room of 120 messages and one of 1,200: each of the window's 100 messages
     /// measured once off the main actor, the first screen's rows typeset once, no row measured on the main actor and no
     /// read on the main thread.
     @Test func coldRoomSwitchMakesTheSameTwoReadsAndLayoutWorkWhateverTheRoomsSize() async throws {

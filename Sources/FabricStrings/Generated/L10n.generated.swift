@@ -9,7 +9,7 @@ package import FabricCore
 /// `baseDigest`, so a change to the strings without running `scripts/gen-strings.rb` fails.
 package enum L10nStamp {
     /// The lower-case hexadecimal SHA-256 of `Localization/en.strings`.
-    package static let baseDigest = "832995655c2652737efc92d99ce002b7bd037ca4b12f507e7db24e3f609cd32f"
+    package static let baseDigest = "2a037f05869934aae67aef5dfb89421babe8326ffe00fdcda5da50f13b3f03a0"
 }
 
 /// Every localisable string, one case per key of `Localization/en.strings`.
@@ -1280,11 +1280,14 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Label of the read marker in the timeline: the messages below it are unread.
     case timelineReadMarker
 
-    /// Send state of the user's own message on its way.
+    /// Delivery row of the More actions menu on the account's own message while it is on its way (owner 2026-11-08).
     case timelineSending
 
-    /// Status line under the account's newest message once its server accepted it (DESIGN C48).
+    /// Delivery row of the More actions menu on the account's own message once its server accepted it, before the conversation shows the placed message (owner 2026-11-08).
     case timelineDelivered
+
+    /// Delivery row of the More actions menu on the account's own message: its server has it, and the time it took it (owner 2026-11-08).
+    case timelineDeliveredAt
 
     /// Label at the trailing end of the New line, the rule before the first unread message (DESIGN C45).
     case timelineNewLine
@@ -1294,21 +1297,6 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// Date divider label for the day before the current day (DESIGN C45).
     case timelineYesterday
-
-    /// Status line under the account's newest message in a one-to-one conversation once the other person read it; the argument is the time of their read receipt (DESIGN C48).
-    case timelineReadAt
-
-    /// Status line under the account's newest message once one person read it (DESIGN C48).
-    case timelineReadByOne
-
-    /// Status line under the account's newest message once two people read it (DESIGN C48).
-    case timelineReadByTwo
-
-    /// Status line under the account's newest message once three people read it (DESIGN C48).
-    case timelineReadByThree
-
-    /// Status line under the account's newest message once four or more people read it: the two newest readers and how many others (always two or more) (DESIGN C48).
-    case timelineReadByMany
 
     /// Failure line under a message the server refused or never answered (DESIGN 3.12).
     case timelineNotDelivered
@@ -1349,11 +1337,14 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Status line under the account's newest message while the keychain can't be written (DESIGN 3.12).
     case timelineWaitingKeychain
 
-    /// The failure line's inline fix and the fix menu's item that sends an unsent message again (DESIGN 3.12.2).
+    /// The failed message's inline fix and the fix menu's item that sends an unsent message again (DESIGN 3.12.2).
     case timelineFixTryAgain
 
     /// The fix menu's item that removes a message that never left this Mac (DESIGN 3.12.3).
     case timelineFixDeleteMessage
+
+    /// The failed message's inline action that removes it, as Slack offers Delete beside retry under a failed message (owner 2026-11-08).
+    case timelineFixDelete
 
     /// The failure line's inline fix and the fix menu's item that sends a too-long text message as a text file (DESIGN 3.12.2).
     case timelineFixSendAsFile
@@ -1370,10 +1361,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The fix menu's item that accepts the changed identities holding a message back, so it is sent (DESIGN 3.12.2).
     case timelineFixSendAnyway
 
-    /// The VoiceOver label of the failure line's ellipsis button, which opens the fix menu (DESIGN 3.12.5).
+    /// The VoiceOver label of the failed message's red glyph, a button that opens the fix menu (DESIGN 3.12.5).
     case timelineFixOptions
 
-    /// The help of the failure line's ellipsis button (DESIGN 3.12.5).
+    /// The help of the failed message's red glyph button (DESIGN 3.12.5).
     case timelineFixOptionsHelp
 
     /// The fix menu's first line for a text message longer than the server accepts (DESIGN 3.12.2).
@@ -1897,6 +1888,21 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// The message menu's destructive item that removes the account's own message for everyone (DESIGN.md C65).
     case actionsMenuUndoSend
+
+    /// The More actions menu's last row on any message: how many people other than the account have read up to or past it; it opens the list of who (owner 2026-11-08).
+    case actionsMenuSeenBy
+
+    /// The More actions menu's last row while it reads who has seen the message, before the count is known (owner 2026-11-08).
+    case actionsMenuSeenByReading
+
+    /// The More actions menu's last row when nobody other than the account has read up to the message yet; not clickable (owner 2026-11-08).
+    case actionsMenuNotSeenYet
+
+    /// The Seen by list's quiet last row when more people read the message than the list names (owner 2026-11-08).
+    case actionsMenuSeenByMore
+
+    /// VoiceOver label of one person in the Seen by list: their name and when they read the message (owner 2026-11-08).
+    case actionsMenuSeenByPerson
 
     /// Message action: reply.
     case actionReply
@@ -4230,6 +4236,11 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("Delivered"),
             ])
+        case .timelineDeliveredAt:
+            L10nTemplate(segments: [
+                .literal("Delivered "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
         case .timelineNewLine:
             L10nTemplate(segments: [
                 .literal("New"),
@@ -4241,42 +4252,6 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .timelineYesterday:
             L10nTemplate(segments: [
                 .literal("Yesterday"),
-            ])
-        case .timelineReadAt:
-            L10nTemplate(segments: [
-                .literal("Read "),
-                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
-            ])
-        case .timelineReadByOne:
-            L10nTemplate(segments: [
-                .literal("Read by "),
-                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
-            ])
-        case .timelineReadByTwo:
-            L10nTemplate(segments: [
-                .literal("Read by "),
-                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
-                .literal(" and "),
-                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
-            ])
-        case .timelineReadByThree:
-            L10nTemplate(segments: [
-                .literal("Read by "),
-                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
-                .literal(", "),
-                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
-                .literal(" and "),
-                .placeholder(L10nPlaceholder(position: .p3, kind: .text)),
-            ])
-        case .timelineReadByMany:
-            L10nTemplate(segments: [
-                .literal("Read by "),
-                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
-                .literal(", "),
-                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
-                .literal(" and "),
-                .placeholder(L10nPlaceholder(position: .p3, kind: .integer)),
-                .literal(" others"),
             ])
         case .timelineNotDelivered:
             L10nTemplate(segments: [
@@ -4345,6 +4320,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .timelineFixDeleteMessage:
             L10nTemplate(segments: [
                 .literal("Delete Message"),
+            ])
+        case .timelineFixDelete:
+            L10nTemplate(segments: [
+                .literal("Delete"),
             ])
         case .timelineFixSendAsFile:
             L10nTemplate(segments: [
@@ -5216,6 +5195,31 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .actionsMenuUndoSend:
             L10nTemplate(segments: [
                 .literal("Undo Send…"),
+            ])
+        case .actionsMenuSeenBy:
+            L10nTemplate(segments: [
+                .literal("Seen by "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+            ])
+        case .actionsMenuSeenByReading:
+            L10nTemplate(segments: [
+                .literal("Seen by"),
+            ])
+        case .actionsMenuNotSeenYet:
+            L10nTemplate(segments: [
+                .literal("Not seen yet"),
+            ])
+        case .actionsMenuSeenByMore:
+            L10nTemplate(segments: [
+                .literal("and "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                .literal(" more"),
+            ])
+        case .actionsMenuSeenByPerson:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(", "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
             ])
         case .actionReply:
             L10nTemplate(segments: [
@@ -9434,7 +9438,7 @@ package enum L10n {
         resolver.render(.timelineReadMarker, arguments: [])
     }
 
-    /// Send state of the user's own message on its way.
+    /// Delivery row of the More actions menu on the account's own message while it is on its way (owner 2026-11-08).
     ///
     /// - Parameters:
     ///   - resolver: The translations to use; the main bundle's by default.
@@ -9442,12 +9446,21 @@ package enum L10n {
         resolver.render(.timelineSending, arguments: [])
     }
 
-    /// Status line under the account's newest message once its server accepted it (DESIGN C48).
+    /// Delivery row of the More actions menu on the account's own message once its server accepted it, before the conversation shows the placed message (owner 2026-11-08).
     ///
     /// - Parameters:
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func timelineDelivered(resolver: L10nResolver = .main) -> String {
         resolver.render(.timelineDelivered, arguments: [])
+    }
+
+    /// Delivery row of the More actions menu on the account's own message: its server has it, and the time it took it (owner 2026-11-08).
+    ///
+    /// - Parameters:
+    ///   - time: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineDeliveredAt(time: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineDeliveredAt, arguments: [.plain(time)])
     }
 
     /// Label at the trailing end of the New line, the rule before the first unread message (DESIGN C45).
@@ -9472,56 +9485,6 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func timelineYesterday(resolver: L10nResolver = .main) -> String {
         resolver.render(.timelineYesterday, arguments: [])
-    }
-
-    /// Status line under the account's newest message in a one-to-one conversation once the other person read it; the argument is the time of their read receipt (DESIGN C48).
-    ///
-    /// - Parameters:
-    ///   - time: Text for `%1$@`, isolated for bidirectional rendering.
-    ///   - resolver: The translations to use; the main bundle's by default.
-    package static func timelineReadAt(time: String, resolver: L10nResolver = .main) -> String {
-        resolver.render(.timelineReadAt, arguments: [.plain(time)])
-    }
-
-    /// Status line under the account's newest message once one person read it (DESIGN C48).
-    ///
-    /// - Parameters:
-    ///   - reader: User text for `%1$@`, isolated for bidirectional rendering.
-    ///   - resolver: The translations to use; the main bundle's by default.
-    package static func timelineReadByOne(reader: UserText, resolver: L10nResolver = .main) -> String {
-        resolver.render(.timelineReadByOne, arguments: [.user(reader)])
-    }
-
-    /// Status line under the account's newest message once two people read it (DESIGN C48).
-    ///
-    /// - Parameters:
-    ///   - first: User text for `%1$@`, isolated for bidirectional rendering.
-    ///   - second: User text for `%2$@`, isolated for bidirectional rendering.
-    ///   - resolver: The translations to use; the main bundle's by default.
-    package static func timelineReadByTwo(first: UserText, second: UserText, resolver: L10nResolver = .main) -> String {
-        resolver.render(.timelineReadByTwo, arguments: [.user(first), .user(second)])
-    }
-
-    /// Status line under the account's newest message once three people read it (DESIGN C48).
-    ///
-    /// - Parameters:
-    ///   - first: User text for `%1$@`, isolated for bidirectional rendering.
-    ///   - second: User text for `%2$@`, isolated for bidirectional rendering.
-    ///   - third: User text for `%3$@`, isolated for bidirectional rendering.
-    ///   - resolver: The translations to use; the main bundle's by default.
-    package static func timelineReadByThree(first: UserText, second: UserText, third: UserText, resolver: L10nResolver = .main) -> String {
-        resolver.render(.timelineReadByThree, arguments: [.user(first), .user(second), .user(third)])
-    }
-
-    /// Status line under the account's newest message once four or more people read it: the two newest readers and how many others (always two or more) (DESIGN C48).
-    ///
-    /// - Parameters:
-    ///   - first: User text for `%1$@`, isolated for bidirectional rendering.
-    ///   - second: User text for `%2$@`, isolated for bidirectional rendering.
-    ///   - others: The integer for `%3$d`.
-    ///   - resolver: The translations to use; the main bundle's by default.
-    package static func timelineReadByMany(first: UserText, second: UserText, others: Int, resolver: L10nResolver = .main) -> String {
-        resolver.render(.timelineReadByMany, arguments: [.user(first), .user(second), .integer(others)])
     }
 
     /// Failure line under a message the server refused or never answered (DESIGN 3.12).
@@ -9632,7 +9595,7 @@ package enum L10n {
         resolver.render(.timelineWaitingKeychain, arguments: [])
     }
 
-    /// The failure line's inline fix and the fix menu's item that sends an unsent message again (DESIGN 3.12.2).
+    /// The failed message's inline fix and the fix menu's item that sends an unsent message again (DESIGN 3.12.2).
     ///
     /// - Parameters:
     ///   - resolver: The translations to use; the main bundle's by default.
@@ -9646,6 +9609,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func timelineFixDeleteMessage(resolver: L10nResolver = .main) -> String {
         resolver.render(.timelineFixDeleteMessage, arguments: [])
+    }
+
+    /// The failed message's inline action that removes it, as Slack offers Delete beside retry under a failed message (owner 2026-11-08).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineFixDelete(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineFixDelete, arguments: [])
     }
 
     /// The failure line's inline fix and the fix menu's item that sends a too-long text message as a text file (DESIGN 3.12.2).
@@ -9688,7 +9659,7 @@ package enum L10n {
         resolver.render(.timelineFixSendAnyway, arguments: [])
     }
 
-    /// The VoiceOver label of the failure line's ellipsis button, which opens the fix menu (DESIGN 3.12.5).
+    /// The VoiceOver label of the failed message's red glyph, a button that opens the fix menu (DESIGN 3.12.5).
     ///
     /// - Parameters:
     ///   - resolver: The translations to use; the main bundle's by default.
@@ -9696,7 +9667,7 @@ package enum L10n {
         resolver.render(.timelineFixOptions, arguments: [])
     }
 
-    /// The help of the failure line's ellipsis button (DESIGN 3.12.5).
+    /// The help of the failed message's red glyph button (DESIGN 3.12.5).
     ///
     /// - Parameters:
     ///   - resolver: The translations to use; the main bundle's by default.
@@ -11219,6 +11190,50 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func actionsMenuUndoSend(resolver: L10nResolver = .main) -> String {
         resolver.render(.actionsMenuUndoSend, arguments: [])
+    }
+
+    /// The More actions menu's last row on any message: how many people other than the account have read up to or past it; it opens the list of who (owner 2026-11-08).
+    ///
+    /// - Parameters:
+    ///   - count: The integer for `%1$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func actionsMenuSeenBy(count: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.actionsMenuSeenBy, arguments: [.integer(count)])
+    }
+
+    /// The More actions menu's last row while it reads who has seen the message, before the count is known (owner 2026-11-08).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func actionsMenuSeenByReading(resolver: L10nResolver = .main) -> String {
+        resolver.render(.actionsMenuSeenByReading, arguments: [])
+    }
+
+    /// The More actions menu's last row when nobody other than the account has read up to the message yet; not clickable (owner 2026-11-08).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func actionsMenuNotSeenYet(resolver: L10nResolver = .main) -> String {
+        resolver.render(.actionsMenuNotSeenYet, arguments: [])
+    }
+
+    /// The Seen by list's quiet last row when more people read the message than the list names (owner 2026-11-08).
+    ///
+    /// - Parameters:
+    ///   - count: The integer for `%1$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func actionsMenuSeenByMore(count: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.actionsMenuSeenByMore, arguments: [.integer(count)])
+    }
+
+    /// VoiceOver label of one person in the Seen by list: their name and when they read the message (owner 2026-11-08).
+    ///
+    /// - Parameters:
+    ///   - person: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - time: Text for `%2$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func actionsMenuSeenByPerson(person: UserText, time: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.actionsMenuSeenByPerson, arguments: [.user(person), .plain(time)])
     }
 
     /// Message action: reply.

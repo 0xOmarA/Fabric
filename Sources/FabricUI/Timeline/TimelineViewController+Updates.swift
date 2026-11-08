@@ -54,7 +54,7 @@ extension TimelineViewController {
             reconfigure(rows: IndexSet(integersIn: 0..<displayed.count))
         } else if contextChanged {
             reconfigureGapRows()
-            reconfigureStatusRows()
+            reconfigureIntro()
             if dayChanged {
                 reconfigureDayDividers()
             }
@@ -98,7 +98,7 @@ extension TimelineViewController {
             reconfigure(rows: IndexSet(integersIn: 0..<displayed.count))
         } else {
             reconfigureGapRows()
-            reconfigureStatusRows()
+            reconfigureIntro()
             if dayChanged {
                 reconfigureDayDividers()
             }
@@ -111,10 +111,10 @@ extension TimelineViewController {
         reconfigure(rows: IndexSet(displayed.indices.filter { if case .daySeparator = displayed[$0].content { true } else { false } }))
     }
 
-    /// Reconfigures the row that reserves the status line, whose readers may have changed (DESIGN C48): its height is
-    /// reserved, so nothing is laid out again (PERF-15).
-    func reconfigureStatusRows() {
-        reconfigure(rows: IndexSet(displayed.indices.filter { displayed[$0].placement.statusLine == .reserved || displayed[$0].content == .boundary(.roomStart) }))
+    /// Reconfigures the conversation intro at the top of history, whose facts may have changed (DESIGN 3.8.1): its height
+    /// is fixed, so nothing is laid out again.
+    func reconfigureIntro() {
+        reconfigure(rows: IndexSet(displayed.indices.filter { displayed[$0].content == .boundary(.roomStart) }))
     }
 
     /// Applies heights measured at a new width or in a new text style to every row in one anchored update.

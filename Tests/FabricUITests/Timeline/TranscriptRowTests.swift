@@ -11,8 +11,9 @@ import Testing
 
 @testable import FabricPresentation
 
-/// The transcript's rows as Slack draws them (DESIGN C40, C41, C45, C48): the avatar and name row of a run's first
-/// row, a continuation's gutter time, mentions of you, the day divider's words and the status line's readers.
+/// The transcript's rows as Slack draws them (DESIGN C40, C41, C45, 3.12): the avatar and name row of a run's first
+/// row, a continuation's gutter time, mentions of you, the day divider's words, nothing under a sent or read message and
+/// the failure line under a failed one.
 @MainActor
 struct TranscriptRowTests {
     /// The account.
@@ -149,40 +150,26 @@ struct TranscriptRowTests {
         #expect(buddhist == ["Yesterday", "Friday, November 6", "Sunday, March 1", "December 20, 2568 BE"])
     }
 
-    /// The newest own message's status line says "Delivered" until another person's receipt reaches it, then names the
-    /// readers: one, two, three, or the two newest and how many others; in a one-to-one conversation "Read" and the
-    /// time. Other messages have no status line.
-    @Test func statusLineShowsReadersFromOthersReceipts() throws {
+    /// A sent or read message shows nothing under it, as in Slack (owner 2026-11-08): the account's newest placed message
+    /// draws only its name row and is as tall as the same message from Alice; a message its server accepted that is not
+    /// placed yet, and one still sending after its first 2 s, draw only their name row too and are no taller.
+    @Test func sentAndReadMessagesShowNothingUnderThem() throws {
         // Arrange
-        let placed = TranscriptRuns.placed([try Self.message("$0", from: Self.alice, at: -10), try Self.message("$1", from: Self.me, at: 0)])
-        let row = try #require(placed.last)
-        let header = try #require(TimelineRowHeader.header(of: row.content))
-        let names = ["Ava Chen", "Ben Ortiz", "Chloé Moreau", "Maya Lindqvist", "Priya Nair", "Bob"]
-        let readers = try names.enumerated().map { index, name in
-            NamedReader(
-                reader: MessageReader(user: try UserId("@u\(index):fabric.test"), readAt: ServerInstant(milliseconds: 1_700_000_100_000)),
-                name: .named(UserText(name)))
-        }
-        func text(_ readers: [NamedReader], room: ReaderRoomSize = .group, event: EventId = header.event) -> String? {
-            TimelineRowLines.statusText(
-                of: row, header: header, context: Self.context(readers: .readers(ShownReaders(event: event, readers: readers, room: room))))
-                .map(Self.withoutIsolates)
-        }
+        let mine = TranscriptRuns.placed([try Self.message("$0", from: Self.alice, at: -10), try Self.message("$1", from: Self.me, at: 0)])[1]
+        let theirs = try Self.message("$2", from: Self.alice, at: 0)
+        let accepted = try Self.echo("sent", phase: .sent(try EventId("$sent")), at: 0)
+        let sending = try Self.echo("sending", phase: .sending, at: 0)
+        let rows = [mine, theirs, accepted, sending]
 
         // Act
-        let lines = (0...3).map { text(Array(readers.prefix($0))) } + [text(readers)]
-        let otherMessage = text(readers, event: try EventId("$elsewhere"))
-        let oneToOne = text(Array(readers.prefix(1)), room: .oneToOne)
-        let notNewest = TimelineRowLines.statusText(
-            of: TimelineItem(id: placed[0].id, content: placed[0].content), header: try #require(TimelineRowHeader.header(of: placed[0].content)),
-            context: Self.context())
+        let heights = rows.map { TimelineRowMetrics.height(of: $0, textHeight: 22, textWidth: 600) }
+        let words = zip(rows, heights).map { row, height in
+            TimelineRowLines.drawing(for: row, width: 900, height: height, context: Self.context(), reveal: .resting).lines.map(\.style)
+        }
 
         // Assert
-        #expect(lines == ["Delivered", "Read by Ava", "Read by Ava and Ben", "Read by Ava, Ben and Chloé", "Read by Ava, Ben and 4 others"])
-        #expect(otherMessage == "Delivered")
-        let time = TimeFormatter(calendar: .autoupdatingCurrent, locale: Self.locale).time(of: ServerInstant(milliseconds: 1_700_000_100_000))
-        #expect(oneToOne == "Read \(time)")
-        #expect(notNewest == nil)
+        #expect(heights == [52, 52, 52, 52])
+        #expect(words.allSatisfy { $0 == [.sender, .secondary] }, "\(words)")
     }
 
     /// The typing line names one or two people typing, says "Several people are typing…" for three or more, and hides
@@ -205,10 +192,11 @@ struct TranscriptRowTests {
         #expect(shown.map(\.1) == [true, false, false, false])
     }
 
-    /// Each sending state of DESIGN 3.12.2 reads its words from the phase and the queue: a send says nothing for its
-    /// first 2 s and "Sending…" after them, waits grey, a send parked while the account is suspended "Waiting · Account
-    /// suspended" and never red, an upload with its share, and every blocked or failed phase red with its reason; a
-    /// trust-policy block names the people it waits for, one or two by name and three or more by count.
+    /// Each sending state of DESIGN 3.12.2 reads its words from the phase and the queue, as the row's label and the
+    /// message's delivery row say them: a send says nothing for its first 2 s and "Sending…" after them, waits grey, a
+    /// send parked while the account is suspended "Waiting · Account suspended" and never red, an upload "Sending…", and
+    /// every blocked or failed phase red with its reason; a trust-policy block names the people it waits for, one or two
+    /// by name and three or more by count.
     @Test func sendingStatesFollowTheTable() throws {
         // Arrange
         let people = ["Ava Chen", "Ben Ortiz", "Chloé Moreau"].map(UserText.init)
@@ -236,7 +224,7 @@ struct TranscriptRowTests {
             echo.pendingLook = index == 0 ? .notYet : .shown
             switch SendingState(echo) {
             case .quiet: return "quiet"
-            case .status(let words, let progress): return "status " + Self.withoutIsolates(words) + (progress.map { " \($0)" } ?? "")
+            case .status(let words): return "status " + Self.withoutIsolates(words)
             case .failure(let words): return "failure " + Self.withoutIsolates(words)
             }
         }
@@ -244,7 +232,7 @@ struct TranscriptRowTests {
         // Assert
         #expect(
             shown == [
-                "quiet", "status Sending…", "status Waiting for encryption keys", "status Waiting · Account suspended", "status Sending… 0.4", "status Delivered",
+                "quiet", "status Sending…", "status Waiting for encryption keys", "status Waiting · Account suspended", "status Sending…", "status Delivered",
                 "failure Not sent", "failure Not sent · Ava Chen has a new device", "failure Not sent · Ava Chen and Ben Ortiz have new devices",
                 "failure Not sent · 3 people have new devices", "failure Not sent · Too large", "failure Not delivered",
                 "failure Not sent · You left this conversation", "failure Not sent · Encryption not supported",
@@ -272,9 +260,9 @@ struct TranscriptRowTests {
         #expect(late.allSatisfy { if case .status = $0 { true } else { false } })
     }
 
-    /// Of three own messages on their way, the middle one rejected: it grows by the failure line (22 pt) though it is
-    /// not the newest, draws the red glyph centred in the avatar column on the line and "Not delivered" in the text
-    /// column, while the newest keeps "Sending…" in its reserved slot and the oldest shows neither line.
+    /// Of three own messages on their way, the middle one rejected: it grows by the failure line (20 pt), draws the red
+    /// glyph centred in the avatar column on the line and "Not delivered" in the text column, while the two still sending
+    /// show no line under them, Slack's quiet sending look.
     @Test func failureLineUnderEveryFailedMessage() throws {
         // Arrange
         let rows = TranscriptRuns.placed([
@@ -294,11 +282,12 @@ struct TranscriptRowTests {
 
         // Assert
         #expect(rows.map(\.placement.run) == [.first, .continuation, .continuation])
-        #expect(heights[1] == TimelineRowMetrics.height(of: sending, textHeight: 18, textWidth: 600) + TimelineRowMetrics.statusAbove + TimelineRowMetrics.statusHeight)
+        #expect(heights[1] == TimelineRowMetrics.height(of: sending, textHeight: 18, textWidth: 600) + 20)
+        #expect(heights[2] == TimelineRowMetrics.height(of: sending, textHeight: 18, textWidth: 600))
         #expect(failure.text == "Not delivered")
         #expect(glyph.frame.midX == TimelineRowMetrics.leadingInset + TimelineRowMetrics.avatarSide / 2)
         #expect(abs(glyph.frame.midY - failure.frame.midY) <= 1)
-        #expect(drawings[2].lines.contains { $0.style == .status && $0.text == "Sending…" })
+        #expect(!drawings[2].lines.contains { $0.style == .status || $0.style == .failure })
         #expect(!drawings[0].lines.contains { $0.style == .status || $0.style == .failure })
     }
 
@@ -307,7 +296,7 @@ struct TranscriptRowTests {
     @Test func echoNameRowShowsTheAccountAndItsTime() throws {
         // Arrange
         var row = try Self.echo("t1", phase: .sending, at: 0)
-        row.placement = RowPlacement(run: .first, statusLine: .reserved, ownSender: OwnSender(user: Self.me, label: .named(UserText("Noor Haddad"))))
+        row.placement = RowPlacement(run: .first, ownSender: OwnSender(user: Self.me, label: .named(UserText("Noor Haddad"))))
 
         // Act
         let drawing = TimelineRowLines.drawing(for: row, width: 900, height: 80, context: Self.context(), reveal: .resting)
@@ -399,9 +388,9 @@ struct TranscriptRowTests {
         if case .rounded(_, let fill?, _) = mark.shape { fill } else { nil }
     }
 
-    /// A row context in en_US with `readers`.
-    static func context(readers: ReadersSummary = .noOwnMessage) -> TimelineRowContext {
-        TimelineRowContext(backward: .idle, freshness: .neverLoaded, names: NoMentionNames(), locale: locale, readers: readers)
+    /// A row context in en_US.
+    static func context() -> TimelineRowContext {
+        TimelineRowContext(backward: .idle, freshness: .neverLoaded, names: NoMentionNames(), locale: locale)
     }
 
     /// A text message of `event` from `sender`, `seconds` after a fixed instant, at 9:00 AM, with `reactions`.

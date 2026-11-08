@@ -8,10 +8,10 @@ import FabricUI
 import Foundation
 import Testing
 
-/// The transcript (DESIGN.md 3.8, C40 to C48) rendered over the design corpus through `DesignScene`, in light and dark
+/// The transcript (DESIGN.md 3.8, C40 to C47) rendered over the design corpus through `DesignScene`, in light and dark
 /// at 1440 x 900: Slack's message list of runs under one name and avatar with the time beside the name, day dividers
-/// with their pill, system rows with their symbol, media under its file name line, reaction pills, the replies bar
-/// and the status line under the newest own message.
+/// with their pill, system rows with their symbol, media under its file name line, reaction pills and the replies bar,
+/// with nothing under a sent or read message.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct TranscriptRenders {

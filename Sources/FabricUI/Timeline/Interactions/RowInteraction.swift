@@ -28,6 +28,8 @@ extension TimelineRowHandling {
     package func interact(_ interaction: RowInteraction, on item: TimelineItem, anchor: NSView?) {}
     /// The pointer entered or left `row`, or it became or stopped being keyboard-selected.
     package func hoverChanged(_ row: TimelineRowView, hovering: Bool) {}
+    /// The last section of `item`'s More actions menu; a handler that reads no store adds nothing.
+    package func addReceipts(to menu: NSMenu, for item: TimelineItem) {}
 }
 
 /// The hover bar's cells for one row (DESIGN.md C51): absent where the row does not offer the action (owner decision 15),
