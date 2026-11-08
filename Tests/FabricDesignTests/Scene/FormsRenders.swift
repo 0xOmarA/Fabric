@@ -1,4 +1,5 @@
 import AppKit
+import FabricAPI
 import FabricAppRole
 import FabricCore
 import FabricPresentation
@@ -22,8 +23,9 @@ struct FormsRenders {
     /// The space in the list's scope for the renders that open in a space.
     static let scope = ScopeSpace(id: FormsRenderFixtures.room("!design:example.org"), name: "Fabric Design", mayAddRooms: true)
 
-    /// New Group or Room: step 1 typed, step 2 in a space with the encryption and space switches, step 3 with chips,
-    /// a refused create, and space mode's step 2, light and dark; each render reads its step and its buttons.
+    /// New Group or Room: step 1 typed, step 2 in a space with the encryption and space switches, step 2 with Anyone
+    /// and its address field, step 3 with chips, a refused create, an address the server answers as taken, and space
+    /// mode's step 2, light and dark; each render reads its step and its buttons.
     @Test func newGroupSheetRendersEachStep() async throws {
         // Arrange
         let folder = try DesignRenders.folder(named: "forms")
@@ -34,8 +36,13 @@ struct FormsRenders {
         let cases: [(state: String, step: Int, context: NewRoomContext, outcome: RoomCreationOutcome?, words: [String])] = [
             ("new-group-step1", 1, NewRoomContext(), nil, ["New Group or Room", "Step 1 of 3", "Next", "Name"]),
             ("new-group-step2-space", 2, NewRoomContext(space: Self.scope), nil, ["Who can join", "People in Fabric Design", "Step 2 of 3", "Add to Fabric Design"]),
+            ("new-group-step2-address", 2, NewRoomContext(server: "example.org"), nil, ["Who can join", "Anyone", "Address", "#design-review:example.org"]),
             ("new-group-step3", 3, NewRoomContext(), nil, ["People", "Alice Chen", "Step 3 of 3", "Create"]),
             ("new-group-failed", 3, NewRoomContext(), .failed(.connection(.noAnswer)), ["Try Again", "Step 3 of 3"]),
+            (
+                "new-group-address-taken", 3, NewRoomContext(server: "example.org"), .failed(.connection(.refused(.roomInUse))),
+                ["That address is already taken.", "Change Address", "Step 3 of 3"]
+            ),
             ("create-space-step2", 2, NewRoomContext(isSpace: true), nil, ["Create Space", "Who can join", "Step 2 of 3"]),
         ]
         var outputs: [(RenderOutput, [String])] = []
@@ -53,6 +60,9 @@ struct FormsRenders {
                 draft.name = "Design Review"
                 draft.topic = "Reviews of the window shell and its cards"
                 draft.people = entry.outcome == nil ? people : Array(people.prefix(2))
+                if entry.state.contains("address") {
+                    draft.rule = .public
+                }
                 sheet.prefill(draft, step: entry.step, editing: entry.step == 1)
                 if entry.outcome != nil {
                     sheet.createPressed()
@@ -244,14 +254,18 @@ struct FormsRenders {
         }
     }
 
-    /// The space browser as a page in the conversation card (3.16.3): Fabric Design's children with joined and
-    /// joinable rows and the footer's Join All, and an empty space, light and dark.
+    /// The space browser as a page in the conversation card (3.16.3): Fabric Design's children with joined rows, rows
+    /// that offer Join, Ask to Join or say an invitation is needed, each with its join rule's glyph, and the footer's
+    /// Join All, and an empty space, light and dark.
     @Test func spaceBrowserRendersInTheConversationCard() async throws {
         // Arrange
         let folder = try DesignRenders.folder(named: "forms")
         let children = FormsRenderFixtures.spaceChildren()
         let cases: [(state: String, children: [SpaceChild], words: [String])] = [
-            ("space-browser", children, ["Conversations in Fabric Design", "Everything about Fabric's design", "Fabric Design", "Joined", "Join All"]),
+            (
+                "space-browser", children,
+                ["Conversations in Fabric Design", "Everything about Fabric's design", "Fabric Design", "Joined", "Ask to Join", "You need an invitation", "Join All"]
+            ),
             ("space-browser-empty", [], ["No Conversations", "Conversations added to Fabric Design appear here."]),
         ]
 
@@ -327,6 +341,36 @@ struct FormsRenders {
             }
             for word in absent {
                 #expect(!RenderedWords.contains(word, in: lines), "\(word) read in \(output.png.lastPathComponent): \(lines)")
+            }
+        }
+    }
+
+    /// Ask to Join's popover on a directory or space row (3.16.2): 300 pt, the request field and Send Request, empty and
+    /// with a message typed, light and dark (the popover's content, drawn in a window of its own).
+    @Test func askToJoinPopoverRenders() async throws {
+        // Arrange
+        let folder = try DesignRenders.folder(named: "forms")
+        var outputs: [(RenderOutput, [String])] = []
+
+        // Act
+        for appearance in RenderSet.a.appearances {
+            for (state, message) in [("ask-popover", ""), ("ask-popover-typed", "Hi, I climb on weekends")] {
+                let ask = AskToJoinPopoverController { _ in }
+                let window = FormsRenderFixtures.sheetWindow(ask)
+                ask.messageBox.text = message
+                ask.messageBox.showEditingLook(!message.isEmpty)
+                let key = try RenderKey(surface: "s16", state: state, appearance: appearance)
+                outputs.append((try WindowRenderer.render(window, RenderRequest(key: key), into: folder), message.isEmpty ? ["Add a message", "Send Request"] : ["Hi, I climb", "Send Request"]))
+            }
+        }
+
+        // Assert
+        #expect(outputs.count == 4)
+        for (output, words) in outputs {
+            #expect(output.sidecar.render.size.width == 300, "\(output.sidecar.render)")
+            let lines = try await RenderedWords.lines(in: output.png)
+            for word in words {
+                #expect(RenderedWords.contains(word, in: lines), "\(word) not read in \(output.png.lastPathComponent): \(lines)")
             }
         }
     }
@@ -419,7 +463,12 @@ enum FormsRenderFixtures {
         [
             SpaceChild(id: room("!review:example.org"), name: UserText("Design Review"), topic: UserText("Weekly critique of the shell"), memberCount: 24, isSpace: false, joined: true),
             SpaceChild(id: room("!tokens:example.org"), name: UserText("Tokens"), topic: UserText("Colour, type and spacing roles"), memberCount: 11, isSpace: false, joined: false),
-            SpaceChild(id: room("!motion:example.org"), name: UserText("Motion"), topic: UserText("Springs, fades and the slide"), memberCount: 8, isSpace: false, joined: false),
+            SpaceChild(
+                id: room("!motion:example.org"), name: UserText("Motion"), topic: UserText("Springs, fades and the slide"), memberCount: 8, isSpace: false, joined: false,
+                joinRule: .knock),
+            SpaceChild(
+                id: room("!board:example.org"), name: UserText("Board"), topic: UserText("Quarterly planning"), memberCount: 7, isSpace: false, joined: false,
+                joinRule: .invite),
             SpaceChild(id: room("!research:example.org"), name: UserText("Research"), topic: nil, memberCount: 132, isSpace: false, joined: true),
         ]
     }
