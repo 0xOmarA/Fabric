@@ -34,7 +34,7 @@ struct ShellRenders {
             for size in [DesignSize.standard, .small] {
                 for appearance in RenderSet.a.appearances {
                     try await Self.appear(appearance, in: scene)
-                    let key = try RenderKey(surface: "s3", state: "no-selection", appearance: appearance, size: size)
+                    let key = try RenderKey(surface: "s3", state: "shell-no-selection", appearance: appearance, size: size)
                     outputs.append(try await scene.render(RenderRequest(key: key), into: folder))
                 }
             }
@@ -68,23 +68,29 @@ struct ShellRenders {
             for size in DesignSize.setB {
                 for appearance in RenderSet.b.appearances {
                     try await Self.appear(appearance, in: scene)
-                    let key = try RenderKey(surface: "s3", state: "design-review", appearance: appearance, size: size)
+                    let key = try RenderKey(surface: "s3", state: "shell-design-review", appearance: appearance, size: size)
                     outputs.append(try await scene.render(RenderRequest(key: key, set: .b), into: folder))
                 }
             }
             for appearance in RenderSet.c.appearances {
                 try await Self.appear(appearance, contrast: .high, in: scene)
-                let key = try RenderKey(surface: "s3", state: "design-review", appearance: appearance, contrast: .high)
+                let key = try RenderKey(surface: "s3", state: "shell-design-review", appearance: appearance, contrast: .high)
                 outputs.append(try await scene.render(RenderRequest(key: key, set: .c), into: folder))
             }
             let window = try #require(scene.composition.window)
-            await scene.operate("scene.openRightCard") {
-                window.split.showRightCard(true)
-            }
             for size in [DesignSize.standard, DesignSize(width: 1099, height: 800)] {
+                // The card opens at the size it is rendered at, so below 1100 pt its opening collapses the list pane.
+                await scene.operate("scene.openRightCard") {
+                    window.split.showRightCard(false)
+                    if let frame = window.window?.frame {
+                        window.window?.setFrame(NSRect(origin: frame.origin, size: NSSize(width: size.width, height: size.height)), display: false)
+                    }
+                    window.window?.layoutIfNeeded()
+                    window.perform(.threads)
+                }
                 for appearance in RenderSet.a.appearances {
                     try await Self.appear(appearance, in: scene)
-                    let key = try RenderKey(surface: "s3", state: "right-card", appearance: appearance, size: size)
+                    let key = try RenderKey(surface: "s3", state: "shell-right-card", appearance: appearance, size: size)
                     outputs.append(try await scene.render(RenderRequest(key: key), into: folder))
                 }
             }
@@ -94,7 +100,7 @@ struct ShellRenders {
             }
             for appearance in RenderSet.a.appearances {
                 try await Self.appear(appearance, in: scene)
-                let key = try RenderKey(surface: "s3", state: "list-collapsed", appearance: appearance)
+                let key = try RenderKey(surface: "s3", state: "shell-list-collapsed", appearance: appearance)
                 outputs.append(try await scene.render(RenderRequest(key: key), into: folder))
             }
             let findings = try DesignAudits.write(outputs, surface: "s3-shell", context: .other, into: folder)

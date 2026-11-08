@@ -36,6 +36,7 @@ enum WindowRenderer {
         guard let frameView = FrameView.of(window), let contentView = window.contentView else {
             throw .noContent
         }
+        OverlayScrollers.apply(in: frameView)
         settle(window, frameView)
         let key = try drawnKey(request.key, of: window)
         let liveEdges = WindowFacts.scrollEdges(of: window)
@@ -253,6 +254,20 @@ enum RenderProcess {
         case notYet
         /// Applied.
         case done
+    }
+}
+
+/// Every scroll view of a render takes overlay scrollers, as on a Mac with a trackpad: the system's style follows the
+/// pointing devices of the machine that renders (a mouse gives legacy scrollers, a 17 pt track beside every list), and a
+/// render never depends on the machine. At rest an overlay scroller draws nothing.
+@MainActor
+enum OverlayScrollers {
+    /// Sets `.overlay` on every scroll view under `root`.
+    static func apply(in root: NSView) {
+        if let scroll = root as? NSScrollView, scroll.scrollerStyle != .overlay {
+            scroll.scrollerStyle = .overlay
+        }
+        root.subviews.forEach(apply)
     }
 }
 
