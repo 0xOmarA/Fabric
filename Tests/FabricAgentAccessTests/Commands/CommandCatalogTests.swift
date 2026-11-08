@@ -64,14 +64,19 @@ struct CommandCatalogTests {
     }
 
     /// The production catalog builds with the two framework tools, listed in the index's order, `get_operation` at
-    /// Read Only and `cancel_operation` at Read and Send, and with the writing tools of agent access 15, each at Read and
-    /// Send.
+    /// Read Only and `cancel_operation` at Read and Send, with the writing tools of agent access 15, each at Read and
+    /// Send, and with its reading tools, each at Read Only. Every tool is listed whatever its form: the writing tools are
+    /// command tools, so a listing of the operation tools alone holds none of them.
     @Test func productionCatalogHoldsTheFrameworkOperationTools() throws {
         // Arrange
         let catalog = try AccessCatalog.production()
         let writing = [
             "join_conversation:readAndSend", "message_person:readAndSend", "rename_conversation:readAndSend", "respond_to_invite:readAndSend",
             "send_message:readAndSend", "set_display_name:readAndSend",
+        ]
+        let reading = [
+            "get_conversation:read", "get_my_profile:read", "list_accounts:read", "list_conversations:read", "read_messages:read", "search_people:read",
+            "search_public_rooms:read", "wait_for_events:read",
         ]
 
         // Act
@@ -80,6 +85,7 @@ struct CommandCatalogTests {
         // Assert
         #expect(tools.filter { $0.hasPrefix("cancel_operation:") || $0.hasPrefix("get_operation:") } == ["cancel_operation:readAndSend", "get_operation:read"])
         #expect(tools.filter(writing.contains) == writing)
+        #expect(tools.filter(reading.contains) == reading)
     }
 
     /// The failure `build` throws, or `nil` when it builds.

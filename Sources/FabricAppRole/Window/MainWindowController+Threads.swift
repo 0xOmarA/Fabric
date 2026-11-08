@@ -71,7 +71,7 @@ extension MainWindowController {
     /// Opens the thread of `root` in the thread card beside the conversation, replacing the thread shown, with focus in
     /// its composer; below 1100 pt of window width the split collapses the list pane (3.3.3).
     package func openThread(_ root: EventId, in timeline: TimelineKey) {
-        guard let session, session.surface.key == timeline.account else {
+        guard let session, session.surface.key == timeline.account, lockedSlots.state == .active else {
             return
         }
         if case .thread(let room, let shown) = inspector.content, room == timeline.room, shown == root, split.isRightCardShown {

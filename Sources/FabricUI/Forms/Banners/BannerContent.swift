@@ -1,4 +1,6 @@
 internal import FabricAccount
+package import FabricCore
+package import Foundation
 internal import FabricNotify
 package import FabricPresentation
 package import FabricRuntime
@@ -18,6 +20,11 @@ nonisolated package enum BannerButton: Sendable, Equatable {
     case reauthenticate
     /// Opens the sheet of a retired session.
     case reviewRetiredSession
+    /// Opens the administrator contact a server sent (`admin_contact`), only ever a `mailto:` or `https:` URI
+    /// (DESIGN.md 3.20.5).
+    case contactAdministrator(URL)
+    /// Opens the server notices conversation at the notice (3.20.5's Show Notice).
+    case showNotice(room: RoomId, event: EventId)
 }
 
 /// How loudly a banner speaks.
@@ -65,7 +72,7 @@ nonisolated package struct BannerContent: Sendable, Equatable {
             button = nil
         case .identityChanged:
             severity = .attention
-            button = .showSettings(.security)
+            button = .showSettings(.privacyAndSecurity)
         }
     }
 

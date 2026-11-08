@@ -27,8 +27,11 @@ package final class TimelineRowView: NSTableRowView {
     private let gapButton = NSButton()
     /// The gap row's progress.
     private let spinner = GapSpinner()
-    /// The failure line's inline fix (DESIGN 3.12.1).
+    /// The failure line's inline fix (DESIGN 3.12.1); not an element of its own: VoiceOver reaches it through Options.
     private let fixButton = NSButton()
+    /// The failure line as one accessibility element, "Not delivered, <reason>", whose one child is the Options button
+    /// (DESIGN 3.12.5).
+    private let failureLine = NSAccessibilityElement()
     /// The failure line's ellipsis button, which opens the fix menu.
     private let moreButton = NSButton()
     /// The failure glyph in the avatar column, which opens the same menu.
@@ -90,6 +93,10 @@ package final class TimelineRowView: NSTableRowView {
         fixButton.isBordered = false
         fixButton.target = self
         fixButton.action = #selector(inlineFix(_:))
+        fixButton.setAccessibilityElement(false)
+        failureLine.setAccessibilityRole(.group)
+        failureLine.setAccessibilityParent(self)
+        failureLine.setAccessibilityChildren([moreButton])
         moreButton.isBordered = false
         moreButton.image = FabricSymbol.image(SymbolUse(.ellipsis, 13, .semibold))
         moreButton.imagePosition = .imageOnly
@@ -424,6 +431,14 @@ package final class TimelineRowView: NSTableRowView {
         moreButton.isHidden = false
         glyphButton.frame = controls.glyph
         glyphButton.isHidden = false
+        failureLine.setAccessibilityLabel(configuration.flatMap { TimelineRowDescription.failureLineLabel(of: $0.item) })
+        failureLine.setAccessibilityFrameInParentSpace(controls.glyph.union(controls.more).union(controls.fix?.frame ?? controls.more))
+        moreButton.setAccessibilityParent(failureLine)
+    }
+
+    /// The failure line's accessibility element, while the row shows one (tests read it).
+    package var failureLineElement: NSAccessibilityElement? {
+        moreButton.isHidden ? nil : failureLine
     }
 
     /// Forgets the item, its lines and its image before the row is reused for another item (ES 1.8.5); the media
@@ -548,14 +563,14 @@ package final class TimelineRowView: NSTableRowView {
         return actions
     }
 
-    /// The row's links and pills, and the gap button.
+    /// The row's links and pills, the gap button and the failure line.
     package override func accessibilityChildren() -> [Any]? {
         var children: [Any] = messageText.isHidden ? [] : messageText.regionElements(parent: self)
         if !gapButton.isHidden {
             children.append(gapButton)
         }
-        for button in [fixButton, moreButton] where !button.isHidden {
-            children.append(button)
+        if !moreButton.isHidden {
+            children.append(failureLine)
         }
         if !pills.isHidden {
             children.append(contentsOf: pills.buttons)

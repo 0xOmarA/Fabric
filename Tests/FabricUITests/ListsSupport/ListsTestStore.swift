@@ -111,6 +111,23 @@ struct ListsStore: Sendable {
         }
     }
 
+    /// Records the account's own knock on `room`, as a sync's `rooms.knock` section stores it.
+    @concurrent
+    func knock(_ room: RoomId) async throws {
+        let own = #"{"type":"m.room.member","state_key":"@me:example.org","sender":"@me:example.org","content":{"membership":"knock"}}"#
+        let events = [Decoded<StrippedStateEvent>.decode(from: try JSONDocument.parse(Array(own.utf8)).root)]
+        let delta = RoomDelta(
+            room: room, section: .knock(StrippedRoomState(events: events)), state: .after(StateBlock(events: []), scope: .delta),
+            timeline: TimelineBatch(events: [], limited: .notLimited, prevBatch: nil, requestedLimit: try TimelineLimit(20)), receipts: [],
+            accountData: [], hints: .none)
+        let ingest = RoomStateIngest(account: Self.me)
+        _ = try await writer.write(.commandImport(TraceID.random()), context: context) { txn throws(StoreFailure) in
+            _ = try txn.isolated(.room(delta.room)) { txn throws(StoreFailure) in
+                try ingest.apply(delta, from: .stream(.incremental(.unobserved)), in: &txn)
+            }
+        }
+    }
+
     /// Places `messages` at the live ends of their rooms in one live sync commit.
     @discardableResult
     @concurrent
@@ -227,9 +244,10 @@ struct ListsStore: Sendable {
                 in: room.room),
         ]
         for (index, child) in room.children.enumerated() {
+            let order = room.childOrders[child].map { #","order":"\#($0)""# } ?? ""
             state.append(
                 try event(
-                    #"{"event_id":"$\#(local)-child\#(index)","type":"m.space.child","state_key":"\#(child.rawValue)","sender":"@alice:example.org","origin_server_ts":1700000000000,"content":{"via":["example.org"]}}"#,
+                    #"{"event_id":"$\#(local)-child\#(index)","type":"m.space.child","state_key":"\#(child.rawValue)","sender":"@alice:example.org","origin_server_ts":1700000000000,"content":{"via":["example.org"]\#(order)}}"#,
                     in: room.room))
         }
         if let avatar = room.avatar {
@@ -281,6 +299,8 @@ struct ListsRoom: Sendable {
     let kind: ListsRoomKind
     /// The rooms a space names as its children.
     let children: [RoomId]
+    /// The `order` of a child's `m.space.child` event, by child; a child without one has none.
+    let childOrders: [RoomId: String]
     /// Whether the members arrive lazily loaded, which leaves the member list partial.
     let memberLoading: MemberLoading
     /// The media ID of the room's avatar on `example.org`, when it has one.
@@ -289,9 +309,10 @@ struct ListsRoom: Sendable {
     /// A room from its parts.
     init(
         room: RoomId, name: String, members: [UserId] = [], kind: ListsRoomKind = .room, children: [RoomId] = [], memberLoading: MemberLoading = .complete,
-        avatar: String? = nil
+        avatar: String? = nil, childOrders: [RoomId: String] = [:]
     ) {
         self.room = room
+        self.childOrders = childOrders
         self.name = name
         self.members = members
         self.kind = kind

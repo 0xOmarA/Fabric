@@ -148,17 +148,11 @@ extension MainWindowController {
         openDetails(of: space, in: session, shownOnly: false)
     }
 
-    /// The space tile's menu (3.13.1): Space Details…, which opens the space's details sheet.
-    func spaceMenu(_ space: RoomId) -> NSMenu {
-        let menu = NSMenu()
-        menu.addItem(DetailsMenuItem(title: L10n.menuSpaceDetails()) { [weak self] in self?.showSpaceDetails(space) })
-        return menu
-    }
-
     /// Reads `room`'s facts and opens its details in their form, a sheet on `tab` where it has one; with `shownOnly`,
-    /// only while `room` is still shown. Whatever was open closes first; the open holds a ticket, and shows nothing once
-    /// a later open or a close took another.
-    func openDetails(of room: RoomId, in session: AccountSession, shownOnly: Bool = true, tab: DetailsTab = .about) {
+    /// only while `room` is still shown; `then` runs on the sheet once it is open (the space menu's Add Conversations…).
+    /// Whatever was open closes first; the open holds a ticket, and shows nothing once a later open or a close took
+    /// another.
+    func openDetails(of room: RoomId, in session: AccountSession, shownOnly: Bool = true, tab: DetailsTab = .about, then command: DetailsCommand? = nil) {
         closeDetails()
         let ticket = details.ticket
         details.opening = room
@@ -187,6 +181,9 @@ extension MainWindowController {
                 return
             }
             self.openSheet(of: room, facts: facts, settings: settings, tab: tab, session: session)
+            if let command {
+                self.handleDetails(command, room: room)
+            }
         }
     }
 

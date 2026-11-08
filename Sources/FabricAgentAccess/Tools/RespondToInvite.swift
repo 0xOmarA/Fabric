@@ -9,8 +9,8 @@ internal import FabricWork
 /// `respond_to_invite` (agent access 15.11): accepts or declines a pending invitation with the membership commands the
 /// standing bar's Accept and Decline and the notification response router send: accept is `MembershipCommand`
 /// `.join(via: [])`, decline `.leave`, both on the room's lane and each marked as answering the invitation. A
-/// conversation the store holds with no pending invitation (joined; or left, removed or banned, which the grant's
-/// resolver names too: an invitation the user declined in Fabric, or one its sender withdrew) is `no_pending_invite`
+/// conversation the store holds with no pending invitation (joined, knocked, banned, or left: an invitation the user
+/// declined in Fabric, or one its sender withdrew), each of which the grant's resolver names, is `no_pending_invite`
 /// from the gate before anything is planned, and one it does not hold, or one the grant hides, `conversation_not_found`,
 /// so a repeated call changes nothing (an idempotent `reachesState`). With
 /// the grant's "Ask before joining conversations" on, accept waits for the user's Allow in the `joining` step

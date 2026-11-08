@@ -106,7 +106,7 @@ enum WindowGuestAction: CaseIterable, Sendable, CustomTestStringConvertible {
             let stored = try await open.session.surface.readers.read { snapshot throws(StoreFailure) in try LedgerPreferences.read(in: snapshot).delivery }.value
             return WindowGuestEffect(reached: stored == .off, detail: "the stored delivery is \(stored)")
         case .listDevices:
-            open.window.openSettings(.accounts)
+            open.window.openSettings(.account(try #require(open.window.session).surface.key, tab: .devices))
             let sessions = open.session.settings.sessions
             await open.scene.settle { sessions.state.listing != .loading }
             guard case .listed(let listed) = sessions.state.listing else {

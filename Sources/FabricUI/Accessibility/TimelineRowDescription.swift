@@ -31,6 +31,18 @@ package struct TimelineRowDescription {
         actions = TimelineRowAction.available(for: item, capabilities: context.capabilities, room: context.room, thread: context.thread)
     }
 
+    /// The failure line of an unsent message as VoiceOver hears it, one element (DESIGN 3.12.5): "Not delivered" or "Not
+    /// sent", then the reason sentence, as in "Not delivered, Your server didn't respond, so this message wasn't sent.";
+    /// nil for a row without a failure line.
+    package static func failureLineLabel(of item: TimelineItem) -> String? {
+        guard case .outgoing(let echo) = item.content, case .failure(let words) = SendingState(echo) else {
+            return nil
+        }
+        let head = words.hasPrefix(L10n.timelineNotSent()) ? L10n.timelineNotSent() : L10n.timelineNotDelivered()
+        let reason = SendingFixes.of(item)?.reasons.joined(separator: " ") ?? ""
+        return reason.isEmpty ? head : head + ", " + reason
+    }
+
     /// The words structure and spoilers are announced with.
     package static var vocabulary: ProjectionVocabulary {
         ProjectionVocabulary(

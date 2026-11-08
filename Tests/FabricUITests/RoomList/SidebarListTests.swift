@@ -193,6 +193,90 @@ struct SidebarListTests {
         #expect(weights == cases.map(\.2))
     }
 
+    /// A room the account asked to join (own membership `knock`) sits in Invitations after the invitations, whatever
+    /// the order it arrives in (3.4.3); it is Regular with no unread mark, no count and no dot even with counts, its
+    /// name followed by "Request sent" and its standard preview "Request sent", and "Request sent" spoken once.
+    /// It is not unread: the Unread filter and a collapsed Invitations section leave it out and keep the invitations.
+    @Test func knockedRoomsListAfterInvitations() throws {
+        // Arrange
+        let locale = Locale(identifier: "en_US_POSIX")
+        let knocked = try Self.item("Asked", section: .invites, badge: .notify(.exact(2)), standing: .knocked, preview: .requestSent)
+        let items = [knocked, try Self.item("Newer Invite", section: .invites), try Self.item("Older Invite", section: .invites), try Self.item("Plain")]
+        let row = RoomListRowView(frame: NSRect(x: 0, y: 0, width: 260, height: 64))
+
+        // Act
+        let home = SidebarLayout.rows(of: items, collapsed: [], selected: nil, filter: SidebarFilter())
+        let unread = SidebarLayout.rows(of: items, collapsed: [], selected: nil, filter: SidebarFilter(unread: true))
+        let collapsed = SidebarLayout.rows(of: items, collapsed: [.invitations], selected: nil, filter: SidebarFilter())
+        row.configure(knocked, density: .standard, locale: locale, avatars: RecordingRoomAvatars())
+        row.layoutSubtreeIfNeeded()
+
+        // Assert
+        #expect(Self.outline(home) == ["[Invitations]", "Newer Invite", "Older Invite", "Asked", "[Rooms]", "Plain"])
+        #expect(Self.outline(unread) == ["[Invitations]", "Newer Invite", "Older Invite"])
+        #expect(Self.outline(collapsed) == ["[Invitations]", "Newer Invite", "Older Invite", "[Rooms]", "Plain"])
+        #expect(row.nameWeight == .read && row.trailingDot == nil && row.partFrames.pill == nil)
+        #expect(RoomListText.suffix(of: knocked) == "Request sent")
+        #expect(row.previewLineFrames.map(\.text) == ["Request sent"])
+        #expect(RoomListText.accessibilityLabel(of: knocked, locale: locale).components(separatedBy: "Request sent").count == 2)
+    }
+
+    /// Bold means unread with alerts on (3.4.4, 3.5.3): a notification or highlight count above 0, or marked unread.
+    /// A quiet unread (new messages that do not notify) is Regular and a collapsed section leaves it out, as the rail's
+    /// counts do; the Unread filter still lists it.
+    @Test func quietUnreadRowsAreRegular() throws {
+        // Arrange
+        let quiet = try Self.item("Quiet", badge: .quiet)
+        let items = [quiet, try Self.item("Counted", badge: .notify(.exact(1))), try Self.item("Read")]
+        let row = RoomListRowView(frame: NSRect(x: 0, y: 0, width: 260, height: 28))
+
+        // Act
+        row.configure(quiet, density: .compact, locale: Locale(identifier: "en_US_POSIX"), avatars: RecordingRoomAvatars())
+        let collapsed = SidebarLayout.rows(of: items, collapsed: [.rooms], selected: nil, filter: SidebarFilter())
+        let unread = SidebarLayout.rows(of: items, collapsed: [], selected: nil, filter: SidebarFilter(unread: true))
+
+        // Assert
+        #expect(row.nameWeight == .read)
+        #expect(Self.outline(collapsed) == ["[Rooms]", "Counted"])
+        #expect(Self.outline(unread) == ["[Rooms]", "Quiet", "Counted"])
+    }
+
+    /// A section header is a disclosure VoiceOver can press: the press collapses or expands its section, as a click
+    /// does (3.4.10). The space button takes keyboard focus, and Space or Return opens its menu; a menu with nothing to
+    /// show is never opened.
+    @Test func sectionHeadersAndSpaceButtonAnswerVoiceOverAndKeys() throws {
+        // Arrange
+        let header = SidebarSectionHeaderView(frame: NSRect(x: 0, y: 0, width: 260, height: 28))
+        header.configure(SidebarHeader(section: .favourites, collapsed: false, first: true, count: 2))
+        var toggled: [SidebarSectionID] = []
+        header.onToggle = { toggled.append($0) }
+        let button = ListScopeButton(frame: NSRect(x: 0, y: 0, width: 120, height: 24))
+        var asked = 0
+        let hidden = NSMenuItem(title: "Browse", action: nil, keyEquivalent: "")
+        hidden.isHidden = true
+        let empty = NSMenu()
+        empty.addItem(hidden)
+        button.spaceMenu = {
+            asked += 1
+            return empty
+        }
+        let space = try #require(
+            NSEvent.keyEvent(
+                with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil, characters: " ",
+                charactersIgnoringModifiers: " ", isARepeat: false, keyCode: 49))
+
+        // Act
+        let pressed = header.accessibilityPerformPress()
+        button.keyDown(with: space)
+        let opened = button.accessibilityPerformPress()
+
+        // Assert
+        #expect(pressed && toggled == [.favourites])
+        #expect(header.accessibilityRole() == .disclosureTriangle)
+        #expect(button.acceptsFirstResponder)
+        #expect(asked == 2 && !opened)
+    }
+
     /// C34: a muted or held row draws everything but its count pill at `listMuted`, and at full opacity while selected;
     /// the row view itself never fades, so the selection pill keeps its colour. A muted mention's "@ 2" pill stays
     /// opaque; a row with alerts on draws at full opacity.

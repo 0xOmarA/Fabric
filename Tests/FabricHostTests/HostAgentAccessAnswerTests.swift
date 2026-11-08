@@ -221,13 +221,14 @@ struct HostAgentAccessAnswerTests {
     /// The `accessWork` probe (the acceptance test of W12.7e's row): a call of a tool reading one row of Alice's store
     /// reports one statement, that statement's steps (what `SELECT 1` takes on her store) and one row there and nothing
     /// in Bob's, and a `tools/list` reports one catalog read and one grant-set read and nothing from any store; each
-    /// reading counts since the probe's last read.
+    /// reading counts since the probe's last read. The catalog leaves out the account-gated tools, whose listing reads
+    /// the account's server facts from its store.
     @Test func accessWorkCountsStatementsRowsAndCatalogReads() async throws {
         // Arrange
         let world = try await CompositionWorld.start(named: "answers-access-work")
         let bob = try await world.provision("@bob:fabric.test", device: "BOBDEV")
         try await world.settle()
-        let serving = try await world.serve { $0.replacing(catalog: HostTestTools.entries) }
+        let serving = try await world.serve { $0.replacing(catalog: HostTestTools.entriesListedWithoutFacts) }
         let connection = try await world.approvedConnection(on: serving, scope: "read").client
         guard case .readers(let readers) = await world.access.readers(for: world.account) else {
             Issue.record("Alice's store has no readers")

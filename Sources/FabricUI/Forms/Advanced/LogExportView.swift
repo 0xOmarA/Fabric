@@ -7,7 +7,7 @@ nonisolated package enum LogExportCopy {
     /// The export button.
     package static let button = "Export Logs…"
     /// Explanation of what is exported.
-    package static let explanation = "Writes Fabric's log of the last 24 hours to a file you choose, with passwords, keys and tokens removed, so you can send it with a bug report."
+    package static let explanation = "Saves the last 24 hours of Fabric's logs to a file you choose. Recovery keys and tokens are removed first."
     /// Progress text.
     package static let exporting = "Writing the log…"
     /// The dismiss button.
@@ -26,38 +26,31 @@ nonisolated package enum LogExportCopy {
     }
 }
 
-/// Settings → Advanced → Export Logs: the button, its progress and its result.
+/// Settings › Advanced › Logs (3.24.12) in the Preferences rows: Export Logs… with its help line, then its progress
+/// and its result as a status line.
 ///
 /// ```swift
-/// LogExportView(model: export, chooser: PanelFileChooser())
+/// LogExportRows(model: export, chooser: PanelFileChooser())
 /// ```
-struct LogExportView: View {
+struct LogExportRows: View {
     /// The model whose state is shown.
     let model: LogExportModel
     /// Picks the file.
     let chooser: any FileChoosing
 
-    /// The pane.
+    /// The rows.
     var body: some View {
-        Form {
-            Section {
-                Text(LogExportCopy.explanation)
-                    .fixedSize(horizontal: false, vertical: true)
-                switch model.state {
-                case .idle:
-                    TextButton(title: LogExportCopy.button) { model.begin(chooser: chooser) }
-                case .exporting:
-                    BusyRow(text: LogExportCopy.exporting, cancelLabel: nil) {}
-                case .finished(let url, let result):
-                    if case .written = result {
-                        SuccessRow(text: LogExportCopy.result(result, file: url.lastPathComponent))
-                    } else {
-                        NoticeRow(text: LogExportCopy.result(result, file: url.lastPathComponent))
-                    }
-                    TextButton(title: LogExportCopy.done) { model.dismiss() }
-                }
+        VStack(alignment: .leading, spacing: 0) {
+            switch model.state {
+            case .idle:
+                PrefsButtonRow([PrefsButton(LogExportCopy.button) { model.begin(chooser: chooser) }])
+            case .exporting:
+                PrefsStatusLine(LogExportCopy.exporting).padding(.bottom, 10)
+            case .finished(let url, let result):
+                PrefsStatusLine(LogExportCopy.result(result, file: url.lastPathComponent), button: PrefsButton(LogExportCopy.done) { model.dismiss() })
+                    .padding(.bottom, 10)
             }
+            PrefsText(LogExportCopy.explanation, role: .prefsHelp, colour: .fixed(.metaText))
         }
-        .formStyle(.grouped)
     }
 }
