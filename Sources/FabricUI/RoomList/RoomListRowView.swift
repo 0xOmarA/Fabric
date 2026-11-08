@@ -1,6 +1,7 @@
 package import AppKit
 internal import FabricCore
 package import FabricPresentation
+internal import FabricProtocol
 internal import FabricStore
 internal import FabricSync
 
@@ -11,17 +12,18 @@ internal import FabricSync
 /// direct conversation's 20 pt avatar centred in the 20 pt column from x 20, the name from x 48, Regular when read,
 /// Black when unread, and the trailing slot (degraded, not delivered, then the count) ending 16 pt from the trailing
 /// edge. A row with alerts hidden is dimmed with `bell.slash` 10 pt after its name, as Slack's muted channels. The
-/// standard row is Slack's list with previews (its DMs list, sidebar/009): 92 pt, a 36 pt avatar at (16, 14), the name
-/// at x 60 with its time and count on its line at the trailing end, two lines of 15/20 preview under it, a hairline
-/// between rows, and full-width square selection and hover fills. The compact row's selection and hover pills fill the
+/// standard row is Slack's list with previews (its DMs list, sidebar/009 and 011): as tall as its preview
+/// (`StandardRowGeometry`), a 36 pt avatar at (16, 16), the name at x 60 with its 13 pt time and count on its line at
+/// the trailing end, up to two 15 pt preview lines on a 21 pt pitch under it, a hairline between rows, and full-width
+/// square selection and hover fills. The compact row's selection and hover pills fill the
 /// row's height, inset 8 pt from both sides, radius 6, in the list roles; nothing on the row is vibrant or glass (2.9.5).
 package final class RoomListRowView: NSTableRowView {
     /// The join-rule glyph of a compact room row.
     private let glyph = DecorativeImageView()
     /// The avatar: a direct conversation's in compact rows, every room's in standard rows.
     private var avatar = AvatarView(side: 20, surface: .listPane)
-    /// The compact row's group glyph, for a direct conversation with two or more others: Slack's group DM mark, the
-    /// first other member's avatar with the count (C34).
+    /// The group glyph, for a direct conversation with two or more others: Slack's group DM mark, the first other
+    /// member's avatar (their photo when they have one) with the count, at the row's avatar size (C34).
     private var countTile: GroupGlyphView?
     /// The name.
     private let name = RowLabel()
@@ -208,42 +210,46 @@ package final class RoomListRowView: NSTableRowView {
         if sideChanged {
             avatar.removeFromSuperview()
             avatar = AvatarView(side: Self.avatarSide(density: density, listSize: listSize), surface: .listPane)
+            avatar.presencePlacement = density == .compact ? .sidebarRow : .corner
             addSubview(avatar)
         }
         let leading = RowLeading(item)
-        if case .countTile(let count) = leading, density == .compact {
-            let side = FabricMetric.listRowAvatar(listSize)
+        var glyphMade = false
+        if case .countTile(let count) = leading {
+            let side = Self.avatarSide(density: density, listSize: listSize)
             if countTile?.side != side {
                 countTile?.removeFromSuperview()
                 let tile = GroupGlyphView(count: count, side: side)
                 addSubview(tile)
                 countTile = tile
+                glyphMade = true
             }
             countTile?.update(count: count)
-            countTile?.avatar.show(.defaultAvatar(userID: item.groupLead?.rawValue ?? item.id.rawValue))
             countTile?.isHidden = false
         } else {
             countTile?.isHidden = true
         }
         avatar.mark = leading == .serverNotices ? .badge(.seal) : .none
         showPresence(presence)
-        if sideChanged || previous?.id != item.id || previous?.avatar != item.avatar || previous?.title != item.title
-            || previous?.directPeer != item.directPeer
+        if sideChanged || glyphMade || previous?.id != item.id || previous?.avatar != item.avatar || previous?.title != item.title
+            || previous?.directPeer != item.directPeer || previous?.groupLead != item.groupLead || previous?.personAvatar != item.personAvatar
         {
             releaseAvatar()
             let title = RoomListText.title(item.title, locale: locale)
-            // A direct conversation shows its person's default avatar, the same as in their messages; the room ID only
-            // while the person is not known.
+            // A direct conversation shows its person's avatar, the same as in their messages: their photo, or their
+            // default avatar until it arrives or when they have none; the room ID only while the person is not known.
             let person = item.directPeer?.rawValue ?? item.id.rawValue
             avatar.show(item.directness == .direct ? .defaultAvatar(userID: person) : .roomMonogram(roomID: item.id.rawValue, name: title))
-            if case .media(let uri) = item.avatar, showsAvatar(of: item) {
-                let pixels = Int((avatar.side * Self.avatarScale).rounded())
+            countTile?.avatar.show(.defaultAvatar(userID: item.groupLead?.rawValue ?? item.id.rawValue))
+            if let photo = photo(of: item) {
+                let target = photo.inGroupGlyph ? countTile?.avatar : avatar
+                let pixels = Int(((target?.side ?? avatar.side) * Self.avatarScale).rounded())
                 let shown = item.id
-                let token = avatars.subscribe(uri, pixels: pixels) { [weak self] image in
+                let token = avatars.subscribe(photo.uri, pixels: pixels) { [weak self, weak target] image in
                     guard let self, self.item?.id == shown else {
                         return
                     }
-                    self.avatar.show(.photo(image))
+                    target?.show(.photo(image))
                 }
                 avatarImage = .subscribed(token, AvatarSourceReference(source: avatars))
             }
@@ -251,44 +257,77 @@ package final class RoomListRowView: NSTableRowView {
         restyle()
     }
 
+    /// The photo the row shows, and whether it goes in the group glyph: a one-to-one direct conversation's person's
+    /// photo (the room's own photo when the person has none), a group's first member's in its glyph, the server notices
+    /// room's, a space invitation's, and on standard rows a room's; nil for a compact room row, which keeps its glyph.
+    private func photo(of item: RoomListItem) -> (uri: MxcUri, inGroupGlyph: Bool)? {
+        let room: MxcUri? =
+            if case .media(let uri) = item.avatar {
+                uri
+            } else {
+                nil
+            }
+        switch RowLeading(item) {
+        case .person: return (item.personAvatar ?? room).map { ($0, false) }
+        case .countTile: return item.personAvatar.map { ($0, true) }
+        case .serverNotices, .space: return room.map { ($0, false) }
+        case .glyph: return density == .standard ? room.map { ($0, false) } : nil
+        }
+    }
+
     /// The avatar's side at a density and list size: C34's compact 20 pt (18 small, 24 large), the standard row's 36 pt.
     static func avatarSide(density: RoomListDensity, listSize: ListSize) -> CGFloat {
         switch density {
         case .compact: FabricMetric.listRowAvatar(listSize)
-        case .standard: 36
+        case .standard: StandardRowGeometry.avatarSide
         }
     }
 
-    /// Whether the row draws an avatar: always on standard rows; on compact rows a one-to-one direct conversation's,
-    /// the server notices room's and a space invitation's (rooms keep their glyph even with a photo, and a direct
-    /// conversation with two or more others shows its count tile, 3.4.4, C34).
+    /// Whether the row draws an avatar: a one-to-one direct conversation's, the server notices room's and a space
+    /// invitation's at every density, and on standard rows a room's; a compact room row keeps its glyph even with a
+    /// photo, and a direct conversation with two or more others shows its group glyph instead (3.4.4, C34).
     private func showsAvatar(of item: RoomListItem) -> Bool {
         switch RowLeading(item) {
         case .person, .serverNotices, .space: true
-        case .glyph, .countTile: density == .standard
+        case .glyph: density == .standard
+        case .countTile: false
         }
     }
 
-    /// Shows the person's presence on a one-to-one direct conversation's avatar, as Slack's DM rows (C29: `online`
-    /// fills, `unavailable` rings, offline or never received draws nothing); any other row keeps its mark.
+    /// Shows the person's presence on a one-to-one direct conversation's avatar, as Slack's DM rows; any other row
+    /// keeps its mark.
     package func showPresence(_ presence: PresenceSource?) {
         guard let item, RowLeading(item) == .person else {
             return
         }
-        avatar.mark = presence.flatMap(PresenceMark.init).map(AvatarMark.presence) ?? .none
+        avatar.mark = Self.presenceMark(presence).map(AvatarMark.presence) ?? .none
     }
 
-    /// What the compact row's leading slot shows (tests read it back): the glyph, an avatar, or the count tile.
+    /// The presence mark of a direct conversation's row, as Slack's DM rows draw it (owner-02, sidebar/009, 036, 056):
+    /// a person who is `online` fills; one who is `unavailable` or `offline` rings, as Slack rings everyone who is not
+    /// active. A person whose presence never arrived (a server with presence off), an unknown state and every row a
+    /// guest sees draw nothing: Fabric does not claim someone is away when it cannot know.
+    static func presenceMark(_ source: PresenceSource?) -> PresenceMark? {
+        guard let source else {
+            return nil
+        }
+        if case .person(.offline?) = source {
+            return .away
+        }
+        return PresenceMark(source)
+    }
+
+    /// What the row's leading slot shows (tests read it back): the glyph, an avatar, or the group glyph.
     package var leadingSlot: RowLeading? {
         item.map(RowLeading.init)
     }
 
-    /// The compact row's group glyph while it shows (tests read it back).
+    /// The row's group glyph while it shows (tests read it back).
     package var groupGlyph: GroupGlyphView? {
         countTile.flatMap { $0.isHidden ? nil : $0 }
     }
 
-    /// Whether the compact row shows its count tile, and the number it holds (tests read it back).
+    /// Whether the row shows its group glyph, and the number it holds (tests read it back).
     package var shownCountTile: Int? {
         countTile.flatMap { $0.isHidden ? nil : $0.count }
     }
@@ -339,13 +378,13 @@ package final class RoomListRowView: NSTableRowView {
         time.isHidden = time.stringValue.isEmpty
         // Slack's list bolds an unread conversation's time with its name.
         let unreadTime = weight == .unread && row == .unselected
-        time.font = FabricFont.font(size: 12, weight: unreadTime ? .bold : .regular, design: .standard)
+        time.font = FabricFont.font(size: StandardRowGeometry.timeSize, weight: unreadTime ? .bold : .regular, design: .standard)
         time.textColor = unreadTime ? FabricColor.resolved(.listTextUnread, in: appearance).color : meta
         previewText = density == .standard ? RoomListText.preview(item.preview) : ""
         preview.isHidden = previewText.isEmpty
         previewTail.isHidden = true
         for line in [preview, previewTail] {
-            line.font = FabricFont.font(size: Self.previewSize, weight: .regular, design: .standard)
+            line.font = FabricFont.font(size: StandardRowGeometry.previewSize, weight: .regular, design: .standard)
             line.textColor = FabricColor.resolved(row == .unselected ? .listText : Self.selectedTextRole(row), in: appearance).color
         }
         // Slack draws the glyph in the name's colour at one light weight, read or unread.
@@ -590,54 +629,46 @@ package final class RoomListRowView: NSTableRowView {
         muteMark.frame = NSRect(x: (x + Self.muteGap).rounded(), y: (centreY - image.size.height / 2).rounded(), width: image.size.width, height: image.size.height)
     }
 
-    /// The standard row, Slack's list with previews (sidebar/009): the 36 pt avatar at (16, 14); the name's text at x 60
-    /// on a line centred at y 24, with the trailing slot (the count last) ending 16 pt from the trailing edge and the
-    /// time before it, sharing the name's baseline; two 20 pt preview lines from y 36 across the row.
+    /// The standard row, Slack's list with previews (`StandardRowGeometry`): the 36 pt avatar at (16, 16); the name's
+    /// text at x 60 on a line centred at y 23 (on the avatar's centre when there is no preview), with the trailing slot
+    /// (the count last) ending 16 pt from the trailing edge and the 13 pt time before it, centred on the name's line;
+    /// the preview's 21 pt lines from y 35 across the row, as many as it needs, at most two.
     private func layoutStandard() {
         let side = avatar.side
-        let leading = Self.standardLeading
-        avatar.frame = NSRect(x: leading, y: Self.standardAvatarTop, width: side, height: side)
-        let textX = leading + side + 8
+        let leading = StandardRowGeometry.leading
+        avatar.frame = NSRect(x: leading, y: StandardRowGeometry.avatarTop, width: side, height: side)
+        countTile?.frame = NSRect(x: leading, y: StandardRowGeometry.avatarTop, width: side, height: side)
+        let textX = StandardRowGeometry.textX
         let labelX = textX - Self.labelPadding
         let trailingInset = FabricMetric[.listTrailingInset]
         let edge = bounds.width - trailingInset
         name.sizeToFit()
         suffix.sizeToFit()
         time.sizeToFit()
+        let font = preview.font ?? FabricFont.font(size: StandardRowGeometry.previewSize, weight: .regular, design: .standard)
+        let lines = PreviewLines.split(previewText, font: font, firstWidth: StandardRowGeometry.previewWidth(rowWidth: bounds.width, trailingInset: trailingInset))
         let lineHeight = name.frame.height
-        let nameTop = (Self.standardNameCentre - lineHeight / 2).rounded()
-        let slotStart = layoutTrailing(centreY: Self.standardNameCentre)
+        let nameCentre = lines.first.isEmpty ? StandardRowGeometry.avatarTop + side / 2 : StandardRowGeometry.nameCentre
+        let nameTop = (nameCentre - lineHeight / 2).rounded()
+        let slotStart = layoutTrailing(centreY: nameCentre)
         let timeEnd = slotStart < edge ? slotStart - 2 : edge + Self.labelPadding
-        time.frame.origin = NSPoint(x: timeEnd - time.frame.width, y: nameTop + lineHeight - time.frame.height - 1)
+        time.frame.origin = NSPoint(x: timeEnd - time.frame.width, y: (nameCentre - time.frame.height / 2).rounded())
         let nameEnd = time.isHidden ? timeEnd : time.frame.minX - 6
         let suffixWidth = suffix.isHidden ? 0 : suffix.frame.width + FabricMetric[.listSuffixGap]
         let muteWidth = muteMark.isHidden ? 0 : (muteMark.image?.size.width ?? 0) + Self.muteGap
         name.frame = NSRect(x: labelX, y: nameTop, width: min(name.frame.width, max(nameEnd - labelX - suffixWidth - muteWidth, 0)), height: lineHeight)
         suffix.frame.origin = NSPoint(x: name.frame.maxX + FabricMetric[.listSuffixGap], y: name.frame.maxY - suffix.frame.height - 0.5)
         layoutMuteMark(after: suffix.isHidden ? name.frame.maxX - Self.labelPadding : suffix.frame.maxX - Self.labelPadding, centreY: name.frame.midY)
-        let font = preview.font ?? FabricFont.font(size: Self.previewSize, weight: .regular, design: .standard)
-        let lines = PreviewLines.split(previewText, font: font, firstWidth: max(edge - textX, 0))
         preview.stringValue = lines.first
         previewTail.stringValue = lines.second ?? ""
         preview.isHidden = lines.first.isEmpty
         previewTail.isHidden = lines.second == nil
         let width = max(edge + Self.labelPadding - labelX, 0)
-        preview.frame = NSRect(x: labelX, y: Self.standardPreviewTop, width: width, height: Self.previewLineHeight)
-        previewTail.frame = NSRect(x: labelX, y: Self.standardPreviewTop + Self.previewLineHeight, width: width, height: Self.previewLineHeight)
+        let pitch = StandardRowGeometry.previewLineHeight
+        preview.frame = NSRect(x: labelX, y: StandardRowGeometry.previewTop, width: width, height: pitch)
+        previewTail.frame = NSRect(x: labelX, y: StandardRowGeometry.previewTop + pitch, width: width, height: pitch)
     }
 
-    /// The standard row's avatar from the leading edge (Slack's list with previews).
-    static let standardLeading: CGFloat = 16
-    /// The standard row's avatar from the row's top.
-    static let standardAvatarTop: CGFloat = 14
-    /// The centre of the standard row's name line.
-    static let standardNameCentre: CGFloat = 24
-    /// The top of the standard row's first preview line.
-    static let standardPreviewTop: CGFloat = 36
-    /// The preview's size (Slack's list: the body's 15 pt).
-    private static let previewSize: CGFloat = 15
-    /// The preview's line height (Slack's list: 15/20).
-    private static let previewLineHeight: CGFloat = 20
     /// The padding a label's cell keeps on each side of its text.
     private static let labelPadding: CGFloat = 2
 
@@ -901,16 +932,68 @@ struct AvatarSourceReference {
 
 /// How tall room rows are (ES 1.8.4; DESIGN.md 3.4.4).
 nonisolated package enum RoomListDensity: Sendable, Equatable {
-    /// 92 pt rows with the time and two preview lines, Slack's list with previews (Settings: Use Compact Rows off).
+    /// Slack's list with previews (Settings: Use Compact Rows off): each row as tall as its preview, 73 pt with one
+    /// line, 94 pt with two, 68 pt with none (`StandardRowGeometry`).
     case standard
     /// The default: 28 pt rows with the name alone (24 small, 32 large).
     case compact
 
-    /// The row height at `listSize`.
-    package func rowHeight(_ listSize: ListSize = .medium) -> CGFloat {
+    /// The height of a row at `listSize` whose preview lays out on `previewLines` lines (standard rows only).
+    package func rowHeight(_ listSize: ListSize = .medium, previewLines: Int = 0) -> CGFloat {
         switch self {
-        case .standard: 92
+        case .standard: StandardRowGeometry.height(previewLines: previewLines)
         case .compact: FabricMetric.listRowPitch(listSize)
         }
+    }
+}
+
+/// The standard row's geometry, Slack's list with previews measured at 1.5 px/pt (sidebar/011, sidebar/009): the 36 pt
+/// avatar 16 pt from the leading edge and the row's top; the name's text at x 60 on a line centred 23 pt from the top
+/// (its baseline at 28.7, as Slack's), the time in 13 pt on it at the trailing end; the preview in 15 pt on 21 pt lines
+/// from 35 pt down, at most two; the row ending 17 pt under its last line. A row with one line is 73 pt, Slack's 110 px;
+/// one with two 94 pt; one with no preview 68 pt, its name centred on the avatar, so no row keeps an empty band.
+nonisolated package enum StandardRowGeometry {
+    /// The avatar's side.
+    package static let avatarSide: CGFloat = 36
+    /// The avatar from the leading edge.
+    package static let leading: CGFloat = 16
+    /// The avatar from the row's top.
+    package static let avatarTop: CGFloat = 16
+    /// The text from the leading edge: 8 pt after the avatar.
+    package static let textX: CGFloat = leading + avatarSide + 8
+    /// The centre of the name line on a row with a preview.
+    package static let nameCentre: CGFloat = 23
+    /// The top of the first preview line.
+    package static let previewTop: CGFloat = 35
+    /// The preview's line pitch.
+    package static let previewLineHeight: CGFloat = 21
+    /// The preview's size (Slack's list: the body's 15 pt).
+    package static let previewSize: CGFloat = 15
+    /// The time's size (Slack's list: 13 pt).
+    package static let timeSize: CGFloat = 13
+    /// The space under the last preview line.
+    package static let bottom: CGFloat = 17
+
+    /// The height of a row whose preview lays out on `previewLines` lines (0, 1 or 2).
+    package static func height(previewLines: Int) -> CGFloat {
+        let lines = min(max(previewLines, 0), 2)
+        guard lines > 0 else {
+            return avatarTop * 2 + avatarSide
+        }
+        return previewTop + CGFloat(lines) * previewLineHeight + bottom
+    }
+
+    /// The width the first preview line may take in a row `rowWidth` wide: from the text's x to the trailing inset.
+    package static func previewWidth(rowWidth: CGFloat, trailingInset: CGFloat) -> CGFloat {
+        max(rowWidth - trailingInset - textX, 0)
+    }
+
+    /// How many lines `text` lays out on in `font` at `width`: none for no text, two at most (the second truncates).
+    package static func previewLines(_ text: String, font: NSFont, width: CGFloat) -> Int {
+        let lines = PreviewLines.split(text, font: font, firstWidth: width)
+        if lines.first.isEmpty {
+            return 0
+        }
+        return lines.second == nil ? 1 : 2
     }
 }

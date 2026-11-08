@@ -86,13 +86,21 @@ nonisolated package enum RoomListText {
         }
     }
 
-    /// A standard row's time (`RelativeTimeStyle.listTime`): the time today, "Yesterday", the weekday within six
-    /// days, then a short date; empty for a room never bumped.
+    /// A standard row's time, as Slack's list with previews writes it (sidebar/009): the time today ("5:41 PM"),
+    /// "Yesterday", the weekday within six days ("Tuesday"), then the month and day ("Apr 24"), with the year before this
+    /// one ("Apr 24, 2025"), in the locale's own order; empty for a room never bumped. Never a numeric date.
     package static func time(of item: RoomListItem, style: RelativeTimeStyle, now: Date) -> String {
         guard item.activity > 0 else {
             return ""
         }
-        return style.listTime(of: ServerInstant(milliseconds: item.activity), now: now)
+        let date = TimeFormatter.date(of: ServerInstant(milliseconds: item.activity))
+        let formatter = style.formatter
+        let format = Date.FormatStyle(locale: formatter.locale, calendar: formatter.calendar, timeZone: formatter.calendar.timeZone)
+        switch style.day(of: date, now: now) {
+        case .today, .yesterday, .thisWeek: return style.listTime(of: date, now: now)
+        case .thisYear: return date.formatted(format.month(.abbreviated).day())
+        case .earlier: return date.formatted(format.month(.abbreviated).day().year())
+        }
     }
 
     /// The list's status line for the account's freshness; nil while live.
