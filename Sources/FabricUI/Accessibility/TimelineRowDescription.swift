@@ -93,7 +93,7 @@ package struct TimelineRowDescription {
         case .failure(let words):
             let reason = fixes?.reasons.joined(separator: " ") ?? words
             return words.hasPrefix(L10n.timelineNotSent()) ? L10n.a11yNotSent(reason: reason) : L10n.a11yNotDelivered(reason: reason)
-        case .status(let words, _):
+        case .status(let words):
             if case .parked(.accountRestricted) = echo.queue, let reason = fixes?.reasons.first {
                 return reason
             }
@@ -136,8 +136,6 @@ nonisolated package struct TimelineRowContext: Equatable {
     package let thread: ThreadSelection
     /// The current local day, which day dividers name "Today" and "Yesterday" from (DESIGN C45).
     package let today: TranscriptToday
-    /// Who has read the account's newest own message, which its status line names (DESIGN C48).
-    package let readers: ReadersSummary
     /// The conversation intro's facts, which the row at the top of history shows (DESIGN 3.8.1).
     package let intro: TranscriptIntroState
 
@@ -147,9 +145,8 @@ nonisolated package struct TimelineRowContext: Equatable {
     package init(
         backward: PaginationActivity, gaps: [HistoryGap: PaginationActivity] = [:], freshness: StreamFreshness, names: any MentionNameLookup,
         locale: Locale, capabilities: AccountCapabilities = .member, room: RowRoomCapabilities = .notRead, thread: ThreadSelection = .main,
-        today: TranscriptToday = .unknown, readers: ReadersSummary = .noOwnMessage, intro: TranscriptIntroState = .unknown
+        today: TranscriptToday = .unknown, intro: TranscriptIntroState = .unknown
     ) {
-        self.readers = readers
         self.intro = intro
         self.capabilities = capabilities
         self.room = room
@@ -175,7 +172,7 @@ nonisolated package struct TimelineRowContext: Equatable {
     /// Two contexts are equal when what gap rows show is: requests and freshness (names and locale are fixed per
     /// window).
     package static func == (lhs: TimelineRowContext, rhs: TimelineRowContext) -> Bool {
-        guard lhs.freshness == rhs.freshness, lhs.capabilities == rhs.capabilities, lhs.room == rhs.room, lhs.thread == rhs.thread, lhs.today == rhs.today, lhs.readers == rhs.readers, lhs.intro == rhs.intro,
+        guard lhs.freshness == rhs.freshness, lhs.capabilities == rhs.capabilities, lhs.room == rhs.room, lhs.thread == rhs.thread, lhs.today == rhs.today, lhs.intro == rhs.intro,
             same(lhs.backward, rhs.backward),
             lhs.gaps.count == rhs.gaps.count
         else {

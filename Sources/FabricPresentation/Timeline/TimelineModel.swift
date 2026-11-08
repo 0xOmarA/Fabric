@@ -50,9 +50,9 @@ package final class TimelineModel: Observable {
     /// What the account may do in the room under its power rules (DC 9.7), which decides the actions that redact,
     /// send or moderate (owner decision 15).
     package let roomCapabilities: RoomCapabilitiesModel
-    /// Who has read the account's newest own message, which its status line names (DESIGN C48, 3.10); a value beside
-    /// the rows, so receipts never lay rows out again (PERF-15).
-    package let readers: ReadersSummaryModel
+    /// Who has read a message, read when its More actions menu opens (owner 2026-11-08: Seen by); never a value the rows
+    /// observe, so receipts never lay rows out again (PERF-15).
+    private let seenBy: MessageReadersReading
     /// The conversation intro's facts at the top of the main timeline's history (DESIGN 3.8.1); none in a thread.
     package let intro: TranscriptIntroModel?
     /// The window's live query.
@@ -108,8 +108,9 @@ package final class TimelineModel: Observable {
     private var dateJumps: UInt64 = 0
     /// Whether this thread view asked DC to seed and fill its thread's order.
     private var threadStart = ThreadStartRequest.notAsked
-    /// The formatter, whose calendar turns a day into the instant a jump to date asks for.
-    private let formatter: TimeFormatter
+    /// The formatter, whose calendar turns a day into the instant a jump to date asks for and in which the rows' times,
+    /// and the Seen by list's, are written.
+    package let formatter: TimeFormatter
     /// The clock a new echo is stamped with.
     private let echoClock: any EchoClock
     /// Each echo's stamp, from the read that first found it, so it keeps its place and time until the placed event
@@ -134,8 +135,7 @@ package final class TimelineModel: Observable {
         capabilities = context.capabilities
         roomCapabilities = RoomCapabilitiesModel(
             room: room, own: context.ownUser, reader: context.reader, feed: context.feed, scheduler: context.scheduler)
-        readers = ReadersSummaryModel(
-            room: room, thread: thread, account: context.ownUser, readers: context.reader, feed: context.feed, start: .whenAsked)
+        seenBy = MessageReadersReading(room: room, thread: thread, account: context.ownUser, readers: context.reader)
         intro =
             thread == .main
             ? TranscriptIntroModel(
@@ -195,35 +195,35 @@ package final class TimelineModel: Observable {
         return storedEchoes
     }
 
-    /// The rows the table shows: the window, then the echoes when the window ends at the live end, each placed in its
-    /// sender's run (`TranscriptRuns`, DESIGN C40). An echo of a day the window does not end on gets that day's divider
-    /// before it, as its placed event will. Only a window that holds the account's newest own message reserves the status
-    /// line [C48]: a main window that reaches the live end, or a thread's, which is always the thread's newest replies.
+    /// The rows the table shows: the window, then the echoes when the window holds the newest rows (a main window that
+    /// reaches the live end, or a thread's, which is always the thread's newest replies, `ThreadRowsQuery.latest`), each
+    /// placed in its sender's run (`TranscriptRuns`, DESIGN C40), so a reply on its way or failed shows in its thread as a
+    /// message does in the conversation. An echo of a day the window does not end on gets that day's divider before it,
+    /// as its placed event will.
     package var rows: [TimelineItem] {
         switch content {
         case .loaded(let loaded):
             let output = loaded.output
-            guard Self.reachesLiveEnd(output.liveEdge) else {
-                return TranscriptRuns.placed(output.items, own: output.own, statusLine: statusLine(at: output.liveEdge))
+            guard thread != .main || Self.reachesLiveEnd(output.liveEdge) else {
+                return TranscriptRuns.placed(output.items, own: output.own)
             }
             let placed = Set(output.items.map(\.id))
             let shown = echoes.filter { !Self.isPlaced($0, among: placed) }
             return TranscriptRuns.placed(output.items + Self.dated(shown, after: output.items, formatter: formatter), own: output.own)
         case .failedKeeping(let loaded, _):
             let output = loaded.output
-            return TranscriptRuns.placed(output.items, own: output.own, statusLine: statusLine(at: output.liveEdge))
+            return TranscriptRuns.placed(output.items, own: output.own)
         case .loading, .failed:
             return TranscriptRuns.placed(content.items)
         }
     }
 
-    /// Where a window whose live end stands at `edge` reserves the status line: on the newest own message when it holds
-    /// it (it reaches the live end, or it is a thread's page, `ThreadRowsQuery.latest`), nowhere in older history.
-    private func statusLine(at edge: LiveEdgeState) -> StatusLinePlacement {
-        switch thread {
-        case .thread: .newestOwn
-        case .main: Self.reachesLiveEnd(edge) ? .newestOwn : .none
-        }
+    /// Who has read `event` of this timeline up to or past it, newest receipt first, read from the store now: what the
+    /// Seen by row of a message's More actions menu lists when the menu opens (owner 2026-11-08). In a thread's view a
+    /// reply counts the thread's receipts and unthreaded ones, and the thread's root, a main-timeline event, counts the
+    /// main timeline's; `.unknown` when the store does not place the event in the room's live sequence.
+    package func readers(of event: EventId) async -> SeenBy {
+        await seenBy.readers(of: event)
     }
 
     /// Whether the window shown reaches the live end, so rows that appear after its last row arrived (the jump pill
@@ -266,10 +266,9 @@ package final class TimelineModel: Observable {
         return result
     }
 
-    /// The timeline's first rows are on screen: the status line's readers and the intro start reading now, so a cold
-    /// room's first rows wait for no read but the window's (ES-B3). Later calls do nothing.
+    /// The timeline's first rows are on screen: the intro starts reading now, so a cold room's first rows wait for no
+    /// read but the window's (ES-B3). Later calls do nothing.
     package func rowsShown() {
-        readers.start()
         intro?.start()
     }
 

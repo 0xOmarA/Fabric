@@ -35,7 +35,7 @@ struct CorpusStateRenders {
 
     /// The state's window renders in light and in dark as an sRGB picture of real drawing and draws the state: a state
     /// drawn in words has them among the render's text runs, labels and the timeline rows' drawn lines (Fabric's own
-    /// copy, "Sending…" for a pending row); a banner's host view is shown with a frame, and the pixels inside it changed
+    /// copy, the held message's text for a pending row); a banner's host view is shown with a frame, and the pixels inside it changed
     /// against a render of the same window just before the state; a form's notice (row 18's refused join and failed
     /// directory, in the directory form) is read from the render's pixels, and the render of the same form just before
     /// the state does not hold it. A window that draws no banner or notice, or a form drawn as it was before its model

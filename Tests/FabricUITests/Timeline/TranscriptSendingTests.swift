@@ -16,7 +16,7 @@ import Testing
 
 @testable import FabricPresentation
 
-/// An unsent message's row as DESIGN 3.12 draws it: the pending look after 2 s, the failure line's inline fix, ellipsis
+/// An unsent message's row as DESIGN 3.12 draws it: the pending look after 2 s, the failure line's inline fix, Delete
 /// and glyph with the fix menu, the label VoiceOver reads, and the upload bar on the media frame; the gap row's four
 /// states; the jump pills that point up (C62); and the day dividers' reader of the system's day (C45).
 @MainActor
@@ -78,12 +78,12 @@ struct TranscriptSendingTests {
     }
 
     /// The failure glyph sits centred in the 36 pt avatar column on the failure line's centre, under a run's first row's
-    /// avatar and in a continuation's empty gutter alike; the inline fix follows the words 8 pt after them and the
-    /// ellipsis button 8 pt after the fix.
+    /// avatar and in a continuation's empty gutter alike; the inline fix follows the words 8 pt after them, then a quiet
+    /// dot and Delete, Slack's retry and delete under a failed message.
     @Test func failureGlyphSitsInTheAvatarColumn() throws {
         // Arrange
         var first = try Self.echo("g1", phase: .failed(.noAnswer), pendingLook: .notYet)
-        first.placement = RowPlacement(run: .first, statusLine: .none, ownSender: OwnSender(user: Self.me, label: .named(UserText("Noor"))))
+        first.placement = RowPlacement(run: .first, ownSender: OwnSender(user: Self.me, label: .named(UserText("Noor"))))
         var continuation = first
         continuation.placement.run = .continuation
         let context = Self.context()
@@ -98,17 +98,21 @@ struct TranscriptSendingTests {
             let controls = try #require(drawing.failure)
             let words = try #require(drawing.lines.first { $0.style == .failure })
             let fix = try #require(controls.fix)
+            let delete = try #require(controls.delete)
+            let dot = try #require(drawing.lines.first { $0.text == "·" })
             #expect(controls.glyph.midX == TimelineRowMetrics.leadingInset + TimelineRowMetrics.avatarSide / 2)
             #expect(abs(controls.glyph.midY - words.frame.midY) <= 1)
             #expect(fix.title == "Try Again" && fix.frame.minX == words.frame.maxX + 8)
-            #expect(controls.more.minX == fix.frame.maxX + 8 && controls.more.width == 18)
+            #expect(dot.frame.minX == fix.frame.maxX + 5 && delete.frame.minX == dot.frame.maxX + 5)
+            #expect(delete.title == "Delete" && delete.action == .deleteUnsent)
         }
         #expect(drawings[0].avatar != nil && drawings[1].avatar == nil)
     }
 
-    /// A send the server never answered shows "Not delivered" with the inline Try Again and the ellipsis "Options"; its
-    /// fix menu (the ellipsis, the glyph and the context menu) opens with the reason, disabled, then Try Again, Delete
-    /// Message and Copy; Try Again and the menu's items reach the timeline with the row, as its VoiceOver actions do.
+    /// A send the server never answered shows "Not delivered" with the inline Try Again and Delete and the glyph button
+    /// "Options"; its fix menu (the glyph and the context menu) offers Try Again, Delete Message and Copy, then the last
+    /// section's delivery row, "Not delivered" with the reason under it, not clickable; the inline actions and the menu's
+    /// items reach the timeline with the row, as its VoiceOver actions do.
     @Test func gaveUpSendShowsNotDeliveredWithTryAgain() throws {
         // Arrange
         let row = try Self.echo("gave-up", phase: .failed(.noAnswer), pendingLook: .notYet)
@@ -119,6 +123,8 @@ struct TranscriptSendingTests {
         let words = view.drawnLines.first { $0.style == .failure }?.text
         let fix = view.inlineFixButton
         fix?.performClick(nil)
+        let delete = view.inlineDeleteButton
+        delete?.performClick(nil)
         let menu = try #require(view.fixMenu)
         let deleteItem = try #require(menu.items.firstIndex { $0.title == "Delete Message" })
         menu.performActionForItem(at: deleteItem)
@@ -127,11 +133,13 @@ struct TranscriptSendingTests {
         // Assert
         #expect(words == "Not delivered")
         #expect(fix?.title == "Try Again")
+        #expect(delete?.title == "Delete" && delete?.accessibilityLabel() == "Delete Message")
         #expect(view.fixOptionsButton?.accessibilityLabel() == "Options")
         #expect(view.fixOptionsButton?.accessibilityHelp() == "Shows ways to fix this message")
-        #expect(menu.items.map(\.title) == ["Your server didn't respond, so this message wasn't sent.", "", "Try Again", "Delete Message", "Copy"])
-        #expect(menu.items.first?.isEnabled == false)
-        #expect(handler.performed == [.tryAgain, .deleteUnsent])
+        #expect(menu.items.map(\.title) == ["Try Again", "Delete Message", "Copy", "", "Not delivered"])
+        #expect(menu.items.last?.subtitle == "Your server didn't respond, so this message wasn't sent.")
+        #expect(menu.items.last?.isEnabled == false)
+        #expect(handler.performed == [.tryAgain, .deleteUnsent, .deleteUnsent])
         #expect(handler.items.allSatisfy { $0 == row.id })
         #expect(custom == ["Try Again", "Delete Message", "Copy"])
     }
@@ -159,7 +167,7 @@ struct TranscriptSendingTests {
             ])
     }
 
-    /// A photo uploading while a later text message holds the status line still shows its share: the 3 pt `accent` bar
+    /// A photo uploading shows its share on the photo, not in a line under it: the 3 pt `accent` bar
     /// runs along the bottom of the photo's frame (fitted to 360 x 270 pt from its declared 1600 x 1200), as wide as 40
     /// percent of the frame inside its corners; the row is as tall as the placed photo's will be, and the bar goes once
     /// the upload ends. A file's echo is its card naming the file, with the bar along the card's bottom and no text row.
@@ -181,7 +189,6 @@ struct TranscriptSendingTests {
         let card = TimelineRowLines.drawing(for: file, width: 900, height: fileHeight, context: Self.context(), reveal: .resting)
 
         // Assert
-        #expect(uploading.placement.statusLine == .none)
         #expect(frame.size == CGSize(width: 360, height: 270))
         #expect(height == TimelineRowMetrics.height(of: plain, textHeight: 18, textWidth: 600) + TimelineRowMetrics.mediaAbove + 270)
         #expect(bar.height == 3 && bar.maxY == frame.maxY && bar.minX == frame.minX + 8)
@@ -299,7 +306,7 @@ struct TranscriptSendingTests {
         item.media = media
         item.stamp = EchoStamp(instant: ServerInstant(milliseconds: 1_700_000_000_000), time: "9:00 AM")
         var row = TimelineItem(id: .item(.outgoing(item.transaction)), content: .outgoing(item))
-        row.placement = RowPlacement(run: .first, statusLine: .none, ownSender: OwnSender(user: me, label: .named(UserText("Noor"))))
+        row.placement = RowPlacement(run: .first, ownSender: OwnSender(user: me, label: .named(UserText("Noor"))))
         return row
     }
 

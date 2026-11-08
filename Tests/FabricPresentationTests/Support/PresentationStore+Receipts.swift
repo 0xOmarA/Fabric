@@ -8,11 +8,13 @@ import FabricWork
 /// Receipts, the fully-read marker and the ignore list written through DC's production ingest, as a sync response
 /// delivers them.
 extension PresentationStore {
-    /// Stores `user`'s `m.read` receipt at `event` in `room`, unthreaded or in `thread` (`main` or a root's ID), with
-    /// `ts` `timestamp`.
-    func receipt(_ room: RoomId, from user: UserId, at event: String, thread: String? = nil, readAt timestamp: Int64 = 1_700_000_500_000) async throws {
+    /// Stores `user`'s receipt of `type` (`m.read` unless given) at `event` in `room`, unthreaded or in `thread` (`main`
+    /// or a root's ID), with `ts` `timestamp`.
+    func receipt(
+        _ room: RoomId, from user: UserId, at event: String, type: String = "m.read", thread: String? = nil, readAt timestamp: Int64 = 1_700_000_500_000
+    ) async throws {
         let threadMember = thread.map { ",\"thread_id\":\"\($0)\"" } ?? ""
-        let json = "{\"\(event)\":{\"m.read\":{\"\(user.rawValue)\":{\"ts\":\(timestamp)\(threadMember)}}}}"
+        let json = "{\"\(event)\":{\"\(type)\":{\"\(user.rawValue)\":{\"ts\":\(timestamp)\(threadMember)}}}}"
         let entries = ReceiptEntry.entries(of: try EventContentView(try JSONDocument.parse(Array(json.utf8)).root)).compactMap { decoded -> ReceiptEntry? in
             guard case .valid(let entry, _) = decoded else {
                 return nil

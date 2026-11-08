@@ -1308,11 +1308,15 @@
 /* Label of the read marker in the timeline: the messages below it are unread. */
 "timelineReadMarker" = "New messages";
 
-/* Send state of the user's own message on its way. */
+/* Delivery row of the More actions menu on the account's own message while it is on its way (owner 2026-11-08). */
 "timelineSending" = "Sending…";
 
-/* Status line under the account's newest message once its server accepted it (DESIGN C48). */
+/* Delivery row of the More actions menu on the account's own message once its server accepted it, before the conversation shows the placed message (owner 2026-11-08). */
 "timelineDelivered" = "Delivered";
+
+/* Delivery row of the More actions menu on the account's own message: its server has it, and the time it took it (owner 2026-11-08). */
+/* @args time:text */
+"timelineDeliveredAt" = "Delivered %1$@";
 
 /* Label at the trailing end of the New line, the rule before the first unread message (DESIGN C45). */
 "timelineNewLine" = "New";
@@ -1322,26 +1326,6 @@
 
 /* Date divider label for the day before the current day (DESIGN C45). */
 "timelineYesterday" = "Yesterday";
-
-/* Status line under the account's newest message in a one-to-one conversation once the other person read it; the argument is the time of their read receipt (DESIGN C48). */
-/* @args time:text */
-"timelineReadAt" = "Read %1$@";
-
-/* Status line under the account's newest message once one person read it (DESIGN C48). */
-/* @args reader:user */
-"timelineReadByOne" = "Read by %1$@";
-
-/* Status line under the account's newest message once two people read it (DESIGN C48). */
-/* @args first:user, second:user */
-"timelineReadByTwo" = "Read by %1$@ and %2$@";
-
-/* Status line under the account's newest message once three people read it (DESIGN C48). */
-/* @args first:user, second:user, third:user */
-"timelineReadByThree" = "Read by %1$@, %2$@ and %3$@";
-
-/* Status line under the account's newest message once four or more people read it: the two newest readers and how many others (always two or more) (DESIGN C48). */
-/* @args first:user, second:user, others:int */
-"timelineReadByMany" = "Read by %1$@, %2$@ and %3$d others";
 
 /* Failure line under a message the server refused or never answered (DESIGN 3.12). */
 "timelineNotDelivered" = "Not delivered";
@@ -1385,11 +1369,14 @@
 /* Status line under the account's newest message while the keychain can't be written (DESIGN 3.12). */
 "timelineWaitingKeychain" = "Waiting for the keychain";
 
-/* The failure line's inline fix and the fix menu's item that sends an unsent message again (DESIGN 3.12.2). */
+/* The failed message's inline fix and the fix menu's item that sends an unsent message again (DESIGN 3.12.2). */
 "timelineFixTryAgain" = "Try Again";
 
 /* The fix menu's item that removes a message that never left this Mac (DESIGN 3.12.3). */
 "timelineFixDeleteMessage" = "Delete Message";
+
+/* The failed message's inline action that removes it, as Slack offers Delete beside retry under a failed message (owner 2026-11-08). */
+"timelineFixDelete" = "Delete";
 
 /* The failure line's inline fix and the fix menu's item that sends a too-long text message as a text file (DESIGN 3.12.2). */
 "timelineFixSendAsFile" = "Send as File";
@@ -1400,10 +1387,10 @@
 /* The fix menu's item that writes to the administrator the server's limit error named (DESIGN 3.12.2). */
 "timelineFixContactAdministrator" = "Contact Administrator…";
 
-/* The VoiceOver label of the failure line's ellipsis button, which opens the fix menu (DESIGN 3.12.5). */
+/* The VoiceOver label of the failed message's red glyph, a button that opens the fix menu (DESIGN 3.12.5). */
 "timelineFixOptions" = "Options";
 
-/* The help of the failure line's ellipsis button (DESIGN 3.12.5). */
+/* The help of the failed message's red glyph button (DESIGN 3.12.5). */
 "timelineFixOptionsHelp" = "Shows ways to fix this message";
 
 /* The fix menu's first line for a text message longer than the server accepts (DESIGN 3.12.2). */
@@ -1901,6 +1888,24 @@
 
 /* The message menu's destructive item that removes the account's own message for everyone (DESIGN.md C65). */
 "actionsMenuUndoSend" = "Undo Send…";
+
+/* The More actions menu's last row on any message: how many people other than the account have read up to or past it; it opens the list of who (owner 2026-11-08). */
+/* @args count:int */
+"actionsMenuSeenBy" = "Seen by %1$d";
+
+/* The More actions menu's last row while it reads who has seen the message, before the count is known (owner 2026-11-08). */
+"actionsMenuSeenByReading" = "Seen by";
+
+/* The More actions menu's last row when nobody other than the account has read up to the message yet; not clickable (owner 2026-11-08). */
+"actionsMenuNotSeenYet" = "Not seen yet";
+
+/* The Seen by list's quiet last row when more people read the message than the list names (owner 2026-11-08). */
+/* @args count:int */
+"actionsMenuSeenByMore" = "and %1$d more";
+
+/* VoiceOver label of one person in the Seen by list: their name and when they read the message (owner 2026-11-08). */
+/* @args person:user, time:text */
+"actionsMenuSeenByPerson" = "%1$@, %2$@";
 
 /* Message action: reply. */
 "actionReply" = "Reply";

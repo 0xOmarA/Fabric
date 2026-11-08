@@ -1,6 +1,8 @@
 package import AppKit
 package import FabricPresentation
+internal import FabricRichText
 internal import FabricSync
+internal import FabricTextLayout
 
 /// The card's hover bar and the rows' interactions (DESIGN.md C51 to C54): the timeline places its one bar 18 pt above
 /// the hovered row's top and 18 pt inside the card's trailing edge (8 pt inside the row when the row is the first under
@@ -137,7 +139,41 @@ extension TimelineViewController {
             return nil
         }
         let actions = TimelineRowAction.available(for: item, capabilities: rowContext.capabilities, room: rowContext.room, thread: rowContext.thread)
-        return MessageMenu.menu(of: actions, target: self, selector: #selector(itemMenuAction(_:))) { ItemMenuChoice(action: $0, item: item) }
+        let menu = MessageMenu.menu(of: actions, target: self, selector: #selector(itemMenuAction(_:))) { ItemMenuChoice(action: $0, item: item) } ?? NSMenu()
+        addReceipts(to: menu, for: item)
+        return menu.items.isEmpty ? nil : menu
+    }
+
+    /// Adds the More actions menu's last section for `item` (owner 2026-11-08): the delivery row on the account's own
+    /// message, then the Seen by row, whose readers are read from the store now and filled in when the read lands (a
+    /// receipt that arrives while the menu stays open is not followed). The message's sender never counts as a reader.
+    package func addReceipts(to menu: NSMenu, for item: TimelineItem) {
+        let today = rowContext.today
+        let times = model?.formatter ?? .current
+        guard let section = MessageMenuReceipts.append(to: menu, item: item, times: times, today: today), section.seenBy != nil else {
+            return
+        }
+        guard let event = MessageMenuReceipts.seenEvent(of: item), let model else {
+            section.leaveOutSeenBy()
+            return
+        }
+        let sender = TimelineRowHeader.header(of: item.content)?.sender
+        tasks.spawn { [weak self] in
+            let read = await model.readers(of: event)
+            let seen = sender.map(read.excluding) ?? read
+            guard let self else {
+                return
+            }
+            section.fill(seen, times: times, today: today, target: self, selector: #selector(self.seenByPersonChosen(_:)))
+        }
+    }
+
+    /// A person of a Seen by list was chosen: their profile opens, as a click on their name in a message does.
+    @objc func seenByPersonChosen(_ sender: NSMenuItem) {
+        guard let person = sender.representedObject as? SeenByPerson else {
+            return
+        }
+        open(.mention(.user(person.user)))
     }
 
     /// An item of a menu `messageMenu(of:)` built was chosen.

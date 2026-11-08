@@ -91,9 +91,9 @@ struct TranscriptRunsTests {
         #expect(placed.map(\.placement.run) == [.first, .first])
     }
 
-    /// Only the newest own message reserves the status line, and an echo after it takes the reservation and the
-    /// account's label from the account's placed message.
-    @Test func newestOwnMessageReservesTheStatusLine() throws {
+    /// An echo after the account's placed messages takes the account's label from the newest of them and starts its own
+    /// run after another person's message.
+    @Test func echoTakesTheAccountsLabelFromItsPlacedMessage() throws {
         // Arrange
         let placedRows = [
             try Self.message("$1", from: Self.me, at: 0),
@@ -106,12 +106,10 @@ struct TranscriptRunsTests {
             content: .outgoing(OutgoingEchoItem(transaction: try TransactionId("t1"), kind: .message, body: UserText("Hi"), phase: .sending, queue: .waiting)))
 
         // Act
-        let withoutEcho = TranscriptRuns.placed(placedRows)
         let withEcho = TranscriptRuns.placed(placedRows + [echo])
 
         // Assert
-        #expect(withoutEcho.map(\.placement.statusLine) == [.none, .none, .reserved, .none])
-        #expect(withEcho.map(\.placement.statusLine) == [.none, .none, .none, .none, .reserved])
+        #expect(withEcho.dropLast().allSatisfy { $0.placement.ownSender == nil })
         #expect(withEcho.last?.placement.ownSender == OwnSender(user: Self.me, label: .named(UserText("Me"))))
         #expect(withEcho.last?.placement.run == .first)
     }
@@ -134,18 +132,16 @@ struct TranscriptRunsTests {
         #expect(unstamped.map(\.placement.run) == [.first, .first])
     }
 
-    /// A list placed for older history reserves no status line, whatever own messages it holds; the account's label
-    /// the caller gives names its echoes.
-    @Test func olderHistoryReservesNoStatusLine() throws {
+    /// The account's label the caller gives names the echoes, whatever the list's own messages say.
+    @Test func callersLabelNamesTheEchoes() throws {
         // Arrange
         let rows = [try Self.message("$1", from: Self.me, at: 0), try Self.message("$2", from: Self.alice, at: 10), try Self.echo("t1", at: 20)]
         let own = OwnSender(user: Self.me, label: .named(UserText("Noor")))
 
         // Act
-        let placed = TranscriptRuns.placed(rows, own: own, statusLine: .none)
+        let placed = TranscriptRuns.placed(rows, own: own)
 
         // Assert
-        #expect(placed.map(\.placement.statusLine) == [.none, .none, .none])
         #expect(placed.last?.placement.ownSender == own)
     }
 

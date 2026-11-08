@@ -29,9 +29,9 @@ package final class TimelineRowView: NSTableRowView {
     private let spinner = GapSpinner()
     /// The failure line's inline fix (DESIGN 3.12.1).
     private let fixButton = NSButton()
-    /// The failure line's ellipsis button, which opens the fix menu.
-    private let moreButton = NSButton()
-    /// The failure glyph in the avatar column, which opens the same menu.
+    /// The failure line's Delete, Slack's delete beside retry (owner 2026-11-08).
+    private let deleteButton = NSButton()
+    /// The failure glyph in the avatar column, which opens the fix menu.
     private let glyphButton = NSButton()
     /// The avatar of a run's first row.
     private let avatar = AvatarView(side: TimelineRowMetrics.avatarSide, surface: .card)
@@ -87,28 +87,24 @@ package final class TimelineRowView: NSTableRowView {
         clipsToBounds = false
         lines.clipsToBounds = false
         layerContentsRedrawPolicy = .onSetNeedsDisplay
-        for view in [lines, avatar, introAvatar, messageText, media, gapButton, spinner, fixButton, moreButton, glyphButton, replyContext, replyQuote, pills, repliesBar] as [NSView] {
+        for view in [lines, avatar, introAvatar, messageText, media, gapButton, spinner, fixButton, deleteButton, glyphButton, replyContext, replyQuote, pills, repliesBar] as [NSView] {
             addSubview(view)
         }
         fixButton.isBordered = false
         fixButton.target = self
         fixButton.action = #selector(inlineFix(_:))
-        moreButton.isBordered = false
-        moreButton.image = FabricSymbol.image(SymbolUse(.ellipsis, 13, .semibold))
-        moreButton.imagePosition = .imageOnly
-        moreButton.contentTintColor = FabricColor.color(.metaText)
-        moreButton.target = self
-        moreButton.action = #selector(showFixMenu(_:))
-        moreButton.setAccessibilityLabel(L10n.timelineFixOptions())
-        moreButton.toolTip = L10n.timelineFixOptionsHelp()
-        moreButton.setAccessibilityHelp(L10n.timelineFixOptionsHelp())
+        deleteButton.isBordered = false
+        deleteButton.target = self
+        deleteButton.action = #selector(inlineDelete(_:))
         glyphButton.isBordered = false
         glyphButton.isTransparent = true
         glyphButton.title = ""
         glyphButton.target = self
         glyphButton.action = #selector(showFixMenu(_:))
-        glyphButton.setAccessibilityElement(false)
-        for button in [fixButton, moreButton, glyphButton] {
+        glyphButton.setAccessibilityLabel(L10n.timelineFixOptions())
+        glyphButton.toolTip = L10n.timelineFixOptionsHelp()
+        glyphButton.setAccessibilityHelp(L10n.timelineFixOptionsHelp())
+        for button in [fixButton, deleteButton, glyphButton] {
             button.isHidden = true
         }
         gapButton.isBordered = false
@@ -192,28 +188,29 @@ package final class TimelineRowView: NSTableRowView {
         fixButton.isHidden ? nil : fixButton
     }
 
-    /// The failure line's ellipsis button, while it shows (tests read its accessibility).
-    package var fixOptionsButton: NSButton? {
-        moreButton.isHidden ? nil : moreButton
+    /// The failure line's Delete, while it shows (tests press it).
+    package var inlineDeleteButton: NSButton? {
+        deleteButton.isHidden ? nil : deleteButton
     }
 
-    /// The fix menu of an unsent message (DESIGN 3.12.3): its reasons, disabled, then its fixes, Delete Message and Copy;
-    /// nil on every other row.
+    /// The failure glyph's button, while it shows (tests read its accessibility and press it).
+    package var fixOptionsButton: NSButton? {
+        glyphButton.isHidden ? nil : glyphButton
+    }
+
+    /// The fix menu of an unsent message (DESIGN 3.12.3, owner 2026-11-08): its fixes, Delete Message and Copy, then the
+    /// More actions menu's last section, the delivery row with where it stands ("Not delivered · Limit reached") and the
+    /// full reason; nil on every other row.
     package var fixMenu: NSMenu? {
         guard let configuration, let fixes = SendingFixes.of(configuration.item) else {
             return nil
         }
         let menu = NSMenu()
         menu.autoenablesItems = false
-        for reason in fixes.reasons {
-            let line = NSMenuItem(title: reason, action: nil, keyEquivalent: "")
-            line.isEnabled = false
-            menu.addItem(line)
-        }
-        menu.addItem(.separator())
         for action in fixes.actions {
             menu.addItem(menuItem(for: action))
         }
+        MessageMenuReceipts.appendDelivery(of: configuration.item, to: menu)
         return menu
     }
 
@@ -375,25 +372,25 @@ package final class TimelineRowView: NSTableRowView {
         }
     }
 
-    /// Shows the failure line's inline fix, ellipsis button and glyph target where the drawing puts them, or hides them.
+    /// Shows the failure line's inline fix, its Delete and the glyph's button where the drawing puts them, or hides them.
     private func layoutFailure(_ controls: FailureControls?) {
         guard let controls else {
-            for button in [fixButton, moreButton, glyphButton] {
+            for button in [fixButton, deleteButton, glyphButton] {
                 button.isHidden = true
             }
             return
         }
-        if let fix = controls.fix {
-            fixButton.attributedTitle = NSAttributedString(
-                string: fix.title, attributes: [.font: RowLineStyle.failure.font, .foregroundColor: FabricColor.color(.accent)])
-            fixButton.setAccessibilityLabel(fix.title)
-            fixButton.frame = fix.frame
-            fixButton.isHidden = false
-        } else {
-            fixButton.isHidden = true
+        for (button, inline) in [(fixButton, controls.fix), (deleteButton, controls.delete)] {
+            guard let inline else {
+                button.isHidden = true
+                continue
+            }
+            button.attributedTitle = NSAttributedString(
+                string: inline.title, attributes: [.font: RowLineStyle.failure.font, .foregroundColor: FabricColor.color(.accent)])
+            button.setAccessibilityLabel(inline.action == .deleteUnsent ? L10n.timelineFixDeleteMessage() : inline.title)
+            button.frame = inline.frame
+            button.isHidden = false
         }
-        moreButton.frame = controls.more
-        moreButton.isHidden = false
         glyphButton.frame = controls.glyph
         glyphButton.isHidden = false
     }
@@ -468,7 +465,8 @@ package final class TimelineRowView: NSTableRowView {
         messageMenu()
     }
 
-    /// The message menu (C65): the row's actions in Slack's order, which the context menu and the hover bar's More open.
+    /// The message menu (C65): the row's actions in Slack's order, which the context menu and the hover bar's More open,
+    /// ending with the message's delivery and who has seen it (`MessageMenuReceipts`); an unsent message's is its fix menu.
     package func messageMenu() -> NSMenu? {
         guard let configuration else {
             return nil
@@ -478,7 +476,9 @@ package final class TimelineRowView: NSTableRowView {
         }
         let actions = TimelineRowAction.available(
             for: configuration.item, capabilities: configuration.context.capabilities, room: configuration.context.room, thread: configuration.context.thread)
-        return MessageMenu.menu(of: actions, target: self, selector: #selector(menuAction(_:))) { TimelineMenuAction(action: $0) }
+        let menu = MessageMenu.menu(of: actions, target: self, selector: #selector(menuAction(_:))) { TimelineMenuAction(action: $0) } ?? NSMenu()
+        configuration.handler?.addReceipts(to: menu, for: configuration.item)
+        return menu.items.isEmpty ? nil : menu
     }
 
     /// A menu item that performs `action` on the row.
@@ -524,7 +524,7 @@ package final class TimelineRowView: NSTableRowView {
         if !gapButton.isHidden {
             children.append(gapButton)
         }
-        for button in [fixButton, moreButton] where !button.isHidden {
+        for button in [glyphButton, fixButton, deleteButton] where !button.isHidden {
             children.append(button)
         }
         if !pills.isHidden {
@@ -609,7 +609,12 @@ package final class TimelineRowView: NSTableRowView {
         perform(action)
     }
 
-    /// The ellipsis button or the glyph was pressed: the fix menu opens under it.
+    /// Delete was pressed: the message that never left this Mac goes.
+    @objc private func inlineDelete(_ sender: Any?) {
+        perform(.deleteUnsent)
+    }
+
+    /// The glyph was pressed: the fix menu opens under it.
     @objc private func showFixMenu(_ sender: Any?) {
         guard let menu = fixMenu, let button = sender as? NSButton else {
             return
@@ -694,6 +699,9 @@ package protocol TimelineRowHandling: AnyObject {
     /// The pointer entered or left `row`, or it became or stopped being keyboard-selected: the timeline places its one
     /// hover bar over the row or takes it away (DESIGN.md C51).
     func hoverChanged(_ row: TimelineRowView, hovering: Bool)
+    /// Adds the last section of `item`'s More actions menu to `menu` as it opens (owner 2026-11-08): the delivery of the
+    /// account's own message and who has seen it, read from the store now.
+    func addReceipts(to menu: NSMenu, for item: TimelineItem)
 }
 
 /// Whether a row holds focus.

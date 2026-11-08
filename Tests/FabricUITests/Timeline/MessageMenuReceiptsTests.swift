@@ -1,0 +1,186 @@
+import AppKit
+import FabricAPI
+import FabricCore
+import FabricProtocol
+import FabricRichText
+import FabricStore
+import FabricSync
+import FabricTestScratchTesting
+import FabricWork
+import Foundation
+import Testing
+
+@testable import FabricPresentation
+@testable import FabricUI
+
+/// The More actions menu's last section (owner 2026-11-08): the delivery row on the account's own message and the Seen
+/// by row on every stored message, with its list of who has read it.
+@MainActor
+@Suite(.scratchDirectory)
+struct MessageMenuReceiptsTests {
+    /// The account.
+    static let me = try! UserId("@me:fabric.test")
+    /// Another member.
+    static let alice = try! UserId("@alice:fabric.test")
+
+    /// The delivery row says where the account's message stands: "Delivered" and its server's time on a placed message
+    /// (the row's time on the message's own day, the day and time on a later one),
+    /// "Sending…" from an echo's first moment, its wait, "Delivered" once its server accepted it, and its failure words
+    /// with the full reason under them; nothing on Alice's message or on the account's own removed message.
+    @Test func deliveryRowSaysWhereTheAccountsMessageStands() throws {
+        // Arrange
+        let limit = UserLimit(info: LimitInfo(text: "https://example.org/limits"), upgrade: .hard)
+        let rows = [
+            try Self.message("$mine", from: Self.me), try Self.message("$theirs", from: Self.alice), try Self.echo("quiet", phase: .sending),
+            try Self.echo("keys", phase: .waiting(.keyShares)), try Self.echo("sent", phase: .sent(try EventId("$sent"))),
+            try Self.echo("limit", phase: .failed(.userLimited(limit))),
+            TimelineItem(id: .item(.event(try EventId("$removed"))), content: .redacted(try Self.header("$removed", from: Self.me))),
+        ]
+
+        // Act
+        let rowsShown = rows.map { MessageMenuReceipts.delivery(of: $0, times: Self.listsTimes, today: .unknown) }
+        let sameDay = MessageMenuReceipts.delivery(of: rows[0], times: Self.listsTimes, today: .known(try DayStamp(year: 2023, month: 11, day: 14)))
+
+        // Assert
+        #expect(rowsShown.map { $0.map { Self.withoutIsolates($0.title) } } == [
+            "Delivered " + Self.listsTimes.moment(of: ServerInstant(milliseconds: 1_700_000_000_000)), nil, "Sending…", "Waiting for encryption keys", "Delivered", "Not delivered · Limit reached", nil,
+        ])
+        #expect(rowsShown.map { $0?.symbol } == [.checkmark, nil, .clock, .clock, .checkmark, .exclamationmarkCircle, nil])
+        #expect(rowsShown[5]?.detail.map(Self.withoutIsolates) == "You've reached a limit on your account at fabric.test.")
+        #expect(rowsShown[0]?.detail == nil)
+        #expect(sameDay.map { Self.withoutIsolates($0.title) } == "Delivered 9:00 AM")
+    }
+
+    /// Over a real store, the menu of the account's message ends, after a separator, with "Delivered" and its time, not
+    /// clickable, and "Seen by 2", whose list names Alice then Bob, newest receipt first, each with an avatar and their
+    /// time, never the account; Alice's message has no delivery row and its "Seen by 1" names Bob alone, leaving her out
+    /// as its sender. The thread card's ⋯ builds the same section.
+    @Test func seenByListsWhoReadTheMessageNewestFirst() async throws {
+        // Arrange
+        let store = try await ListsStore.make()
+        let room = try RoomId("!seen:example.org")
+        try await store.join(room, name: "Seen", members: [ListsStore.alice, ListsStore.bob])
+        try await store.sync([
+            ListsMessage("$a1", in: room, body: "first", at: 1_700_000_100_000),
+            ListsMessage("$m1", in: room, from: ListsStore.me, body: "mine", at: 1_700_000_101_000),
+            ListsMessage("$a2", in: room, body: "later", at: 1_700_000_102_000),
+        ])
+        try await store.receipt(room, from: ListsStore.bob, at: "$m1", readAt: 1_700_000_300_000)
+        try await store.receipt(room, from: ListsStore.alice, at: "$a2", readAt: 1_700_000_400_000)
+        try await store.receipt(room, from: ListsStore.me, at: "$a2", readAt: 1_700_000_500_000)
+        let window = TimelineWindow(store: store)
+        _ = await window.show(room)
+        let views = window.rowViews().values
+
+        // Act
+        let mine = try #require(views.first { $0.item?.id == .item(.event(try EventId("$m1"))) }?.messageMenu())
+        let theirs = try #require(views.first { $0.item?.id == .item(.event(try EventId("$a1"))) }?.messageMenu())
+        let card = try #require(window.timeline.messageMenu(of: .item(.event(try EventId("$m1")))))
+        await window.timeline.tasks.untilRunning(atMost: 0)
+
+        // Assert
+        let times = Self.listsTimes
+        let sent = times.moment(of: ServerInstant(milliseconds: 1_700_000_101_000))
+        let alice = times.moment(of: ServerInstant(milliseconds: 1_700_000_400_000))
+        let bob = times.moment(of: ServerInstant(milliseconds: 1_700_000_300_000))
+        let mineSection = Self.lastSection(of: mine)
+        #expect(mineSection.map { Self.withoutIsolates($0.title) } == ["Delivered \(sent)", "Seen by 2"])
+        #expect(mineSection.map(\.isEnabled) == [false, true])
+        let list = try #require(mineSection.last?.submenu)
+        #expect(list.items.map(\.title) == ["Alice\t\(alice)", "Bob\t\(bob)"])
+        #expect(list.items.allSatisfy { $0.image != nil && $0.isEnabled && $0.action != nil })
+        #expect(list.items.first?.accessibilityLabel().map(Self.withoutIsolates) == "Alice, \(alice)")
+        #expect(Self.lastSection(of: theirs).map(\.title) == ["Seen by 1"])
+        #expect(Self.lastSection(of: theirs).last?.submenu?.items.map(\.title) == ["Bob\t\(bob)"])
+        #expect(Self.lastSection(of: card).map(\.title) == mineSection.map(\.title))
+        window.close()
+        await store.release()
+    }
+
+    /// The list names at most 20 people, newest first, then counts the rest in a quiet row that is not clickable.
+    @Test func seenByNamesTwentyThenCountsTheRest() throws {
+        // Arrange
+        let readers = try (0..<23).map { index in
+            NamedReader(
+                reader: MessageReader(user: try UserId("@r\(index):fabric.test"), readAt: ServerInstant(milliseconds: 1_700_000_100_000)),
+                name: .named(UserText("Reader \(index)")))
+        }
+
+        // Act
+        let list = MessageMenuReceipts.list(of: readers, times: Self.listsTimes, today: .unknown, target: NSObject(), selector: #selector(NSObject.copy))
+
+        // Assert
+        #expect(list.items.count == 21)
+        #expect(list.items.prefix(20).allSatisfy { $0.isEnabled })
+        #expect(list.items.first?.title.hasPrefix("Reader 0\t") == true)
+        #expect(list.items.last?.title == "and 3 more")
+        #expect(list.items.last?.isEnabled == false)
+    }
+
+    /// While the read runs the row says "Seen by", not clickable; nobody having read the message makes it "Not seen
+    /// yet", still not clickable and with no list; a store that cannot say takes the row out, and with it the section's
+    /// separator when no delivery row stands before it.
+    @Test func seenByWaitsThenSaysNotSeenYetOrLeavesTheMenu() throws {
+        // Arrange
+        let mine = NSMenu()
+        mine.addItem(NSMenuItem(title: "Copy", action: nil, keyEquivalent: ""))
+        let theirs = NSMenu()
+        theirs.addItem(NSMenuItem(title: "Copy", action: nil, keyEquivalent: ""))
+        let day = TranscriptToday.known(try DayStamp(year: 2023, month: 11, day: 14))
+        let mineSection = try #require(MessageMenuReceipts.append(to: mine, item: try Self.message("$mine", from: Self.me), times: Self.listsTimes, today: day))
+        let theirsSection = try #require(MessageMenuReceipts.append(to: theirs, item: try Self.message("$theirs", from: Self.alice), times: Self.listsTimes, today: day))
+        let reading = (mine.items.last?.title, mine.items.last?.isEnabled)
+
+        // Act
+        mineSection.fill(.readers([]), times: Self.listsTimes, today: .unknown, target: NSObject(), selector: #selector(NSObject.copy))
+        theirsSection.fill(.unknown, times: Self.listsTimes, today: .unknown, target: NSObject(), selector: #selector(NSObject.copy))
+
+        // Assert
+        #expect(reading.0 == "Seen by" && reading.1 == false)
+        #expect(mine.items.map(\.title).map(Self.withoutIsolates) == ["Copy", "", "Delivered 9:00 AM", "Not seen yet"])
+        #expect(mine.items.last?.isEnabled == false && mine.items.last?.submenu == nil)
+        #expect(theirs.items.map(\.title) == ["Copy"])
+    }
+
+    /// The items of `menu` after its last separator.
+    static func lastSection(of menu: NSMenu) -> [NSMenuItem] {
+        guard let separator = menu.items.lastIndex(where: \.isSeparatorItem) else {
+            return []
+        }
+        return Array(menu.items[(separator + 1)...])
+    }
+
+    /// The formatter `TimelineWindow`'s models write times in: UTC, `en_US_POSIX`.
+    static var listsTimes: TimeFormatter {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC") ?? calendar.timeZone
+        return TimeFormatter(calendar: calendar, locale: Locale(identifier: "en_US_POSIX"))
+    }
+
+    /// A text message of `event` from `sender` at 9:00 AM.
+    static func message(_ event: String, from sender: UserId) throws -> TimelineItem {
+        let item = MessageItem(
+            header: try header(event, from: sender), style: .text, document: RichContent.document(plainBody: "text"),
+            mentions: DocumentMentions(users: [], room: .absent), reply: .none, mentionsOfYou: .unmentioned)
+        return TimelineItem(id: .item(.event(item.header.event)), content: .message(item))
+    }
+
+    /// The header of `event` from `sender` at 9:00 AM.
+    static func header(_ event: String, from sender: UserId) throws -> EventHeader {
+        EventHeader(
+            event: try EventId(event), sender: sender, senderLabel: .named(UserText(sender == me ? "Me" : "Alice")), authorship: sender == me ? .own : .others,
+            timestamp: ServerInstant(milliseconds: 1_700_000_000_000), time: "9:00 AM", edit: .unedited, reactions: [], thread: .none,
+            authenticity: .notEncrypted)
+    }
+
+    /// An own echo of transaction `id` in `phase`, with the account's label, on its first moment.
+    static func echo(_ id: String, phase: OutgoingPhase) throws -> TimelineItem {
+        let item = OutgoingEchoItem(transaction: try TransactionId(id), kind: .message, body: UserText("Hi"), phase: phase, queue: .waiting)
+        return TimelineItem(id: .item(.outgoing(item.transaction)), content: .outgoing(item), placement: RowPlacement(ownSender: OwnSender(user: me, label: .named(UserText("Me")))))
+    }
+
+    /// `text` without the bidirectional isolates the strings put around names and times.
+    static func withoutIsolates(_ text: String) -> String {
+        text.filter { $0 != "\u{2068}" && $0 != "\u{2069}" }
+    }
+}

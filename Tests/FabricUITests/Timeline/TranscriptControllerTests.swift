@@ -134,7 +134,6 @@ struct TranscriptControllerTests {
         let day = SteppedDay(.known(try DayStamp(year: 2023, month: 11, day: 14)))
         let window = TimelineWindow(store: store, today: day)
         let model = await window.show(room)
-        await model.readers.applied(atLeast: 1)
         await window.run { model.intro?.state != .unknown }
         await window.run { !window.frames.running }
         let before = Self.dividerWords(in: window)
@@ -155,7 +154,7 @@ struct TranscriptControllerTests {
     }
 
     /// A message on its way, shown a day after the room's last message, draws on the table after that message under its
-    /// own day's divider; in its first 2 s its status line says nothing (DESIGN 3.12.2).
+    /// own day's divider, with nothing under it (DESIGN 3.12.2).
     @Test func echoOfALaterDayShowsUnderItsDivider() async throws {
         // Arrange
         let store = try await ListsStore.make()
