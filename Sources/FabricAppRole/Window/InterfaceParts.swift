@@ -47,6 +47,8 @@ package struct InterfaceParts {
     package let timeZone: SystemTimeZone
     /// Each conversation's switches that are settings of this Mac: Send Read Receipts and Show Joins and Leaves.
     package let conversations: ConversationPreferences
+    /// Whether Fabric is the active application, which the ring mirror follows (DESIGN.md 3.25.3).
+    package let appActivity: any AppActivitySource
 
     /// Parts from their values.
     package init(
@@ -54,7 +56,7 @@ package struct InterfaceParts {
         activator: any ApplicationActivating, recording: any LaunchRecording, time: TimeSource, clock: any InstantClock, locale: Locale,
         webSessions: any WebAuthSessionStarting, prompts: any WindowPrompting, preferences: any WindowPreferences,
         calls: any CallMediaMaking, systemSettings: any SystemSettingsOpening, timeZone: SystemTimeZone,
-        conversations: ConversationPreferences = .memory()
+        conversations: ConversationPreferences = .memory(), appActivity: any AppActivitySource = ApplicationActivity()
     ) {
         self.frames = frames
         self.presentation = presentation
@@ -72,6 +74,7 @@ package struct InterfaceParts {
         self.systemSettings = systemSettings
         self.timeZone = timeZone
         self.conversations = conversations
+        self.appActivity = appActivity
     }
 
     /// Whether call windows and ring panels go on screen.
