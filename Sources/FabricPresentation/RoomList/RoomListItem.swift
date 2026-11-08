@@ -44,12 +44,16 @@ nonisolated package struct RoomListItem: Sendable, Identifiable, Equatable {
     /// For a room with no name whose title lists its other members, how many others it has (the names listed and the
     /// count after them); nil for a named room. A direct conversation with two or more shows the count tile (C34).
     package let otherMembers: Int?
+    /// The person of a one-to-one direct conversation (its one other joined or invited member), whose default avatar
+    /// the row shows so it matches theirs everywhere else (C28); nil for any other room.
+    package let directPeer: UserId?
 
     /// An item from its parts; the facts revision 3's rows add default to an ordinary joined room.
     package init(
         id: RoomId, section: ListSection, title: RoomTitle, avatar: RoomAvatar, preview: RoomPreview, badge: RoomBadge, directness: Directness,
         encryption: EncryptionDisplay, sendQueue: SendQueueState, health: SummaryHealth, kind: RoomKind = .room, access: RoomAccessGlyph = .closed,
-        alerts: RowAlerts = .shown, userTags: [RowUserTag] = [], activity: Int64 = 0, standing: RoomListStanding = .member, otherMembers: Int? = nil
+        alerts: RowAlerts = .shown, userTags: [RowUserTag] = [], activity: Int64 = 0, standing: RoomListStanding = .member, otherMembers: Int? = nil,
+        directPeer: UserId? = nil
     ) {
         self.id = id
         self.section = section
@@ -68,6 +72,7 @@ nonisolated package struct RoomListItem: Sendable, Identifiable, Equatable {
         self.activity = activity
         self.standing = standing
         self.otherMembers = otherMembers
+        self.directPeer = directPeer
     }
 }
 

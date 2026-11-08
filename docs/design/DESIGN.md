@@ -3191,7 +3191,9 @@ label colours only (2.9.7 rule 7).
   f8f8f8/868686, 868686/f8f8f8, ebfcfa/0bd4c4), the same in all four appearances: index = the high word of FNV-1a 64
   over the UTF-8 bytes of the full user ID times 26 (`MonogramHue.index(for:among:)`). The name never shows, so a
   rename changes nothing. Used wherever a person without a photo appears: messages, direct conversations in the list,
-  the header, member lists, the profile panel, the account tile and menus, mentions, typing, receipts and calls.
+  the header, member lists, the profile panel, the account tile and menus, mentions, typing, receipts and calls. A
+  direct conversation's list row and room intro take its person's user ID (its one other joined or invited member,
+  read from the store), so they match that person's messages; the room ID stands in only while no person is known.
   Slack's own picture files are never bundled. Checked by `defaultAvatarPairsAreSlacks`,
   `defaultAvatarPairIsStableAcrossRuns`, `defaultAvatarFigureMatchesSlacksPicture` (each measured row within 1.5 px)
   and `personAvatarShowsSlacksDefaultAvatar`.

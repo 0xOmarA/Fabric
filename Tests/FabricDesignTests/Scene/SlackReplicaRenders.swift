@@ -74,15 +74,19 @@ struct SlackReplicaRenders {
             try await world.reacts(arcadio, "\u{1F973}", to: thanks, in: direct)
             try await world.at(CorpusTime.tuesday(hour: 10, minute: 0))
             try await world.settle()
-            return try await world.render(capture, showing: direct, appearance: .light, into: folder)
+            return (try await world.render(capture, showing: direct, appearance: .light, into: folder), arcadio.account.userId)
         }
 
         // Assert
-        let problems = run.value.problems(expecting: capture.words)
+        let (render, arcadio) = run.value
+        let problems = render.problems(expecting: capture.words)
         #expect(problems.isEmpty, "\(problems)")
+        #expect(render.directRowAvatar == .defaultAvatar(userID: arcadio.rawValue), "the list row shows \(String(describing: render.directRowAvatar))")
+        #expect(render.introPerson == arcadio)
     }
 
-    /// The owner's dark capture of a direct conversation with its message box focused.
+    /// The owner's dark capture of a direct conversation with its message box focused; the list row and the intro show
+    /// the person's default avatar though they have sent nothing.
     @Test func ownerComposerDark() async throws {
         // Arrange
         let folder = try DesignRenders.folder(named: "replica")
@@ -102,13 +106,16 @@ struct SlackReplicaRenders {
             _ = try await world.ownSays("hey, i'm testing the trello app for slack", in: direct)
             try await world.at(CorpusTime.wednesday(hour: 10, minute: 0) + .seconds(86_400))
             try await world.settle()
-            return try await world.render(capture, showing: direct, appearance: .dark, focusing: true, into: folder)
+            return (try await world.render(capture, showing: direct, appearance: .dark, focusing: true, into: folder), colleague.account.userId)
         }
 
         // Assert
-        let problems = run.value.problems(expecting: capture.words)
+        let (render, colleague) = run.value
+        let problems = render.problems(expecting: capture.words)
         #expect(problems.isEmpty, "\(problems)")
-        #expect(run.value.composerFocused, "the first responder is \(run.value.firstResponder), not the message box")
+        #expect(render.composerFocused, "the first responder is \(render.firstResponder), not the message box")
+        #expect(render.directRowAvatar == .defaultAvatar(userID: colleague.rawValue), "the list row shows \(String(describing: render.directRowAvatar))")
+        #expect(render.introPerson == colleague)
     }
 
     /// The 2026 gallery's channel with the thread of its last message open.
@@ -395,9 +402,18 @@ final class ReplicaWorld {
         trace.append("after the render \(Self.responder(of: window))")
         let responder = window.window?.firstResponder
         let focused = responder.map { responder in window.pane.composer.map { responder === $0.textView } ?? false } ?? false
+        var rowAvatar: AvatarContent?
+        if let index = session.list.row(of: room), index < session.list.table.numberOfRows {
+            rowAvatar = (session.list.table.rowView(atRow: index, makeIfNecessary: false) as? RoomListRowView)?.avatarContent
+        }
+        var introPerson: UserId?
+        if case .known(let intro)? = window.timeline.model?.intro?.state {
+            introPerson = intro.person
+        }
         return ReplicaRender(
             output: output, sideBySide: wrote ? sideBySide : nil, threadRows: window.threadCard.timeline.displayed.count, composerFocused: focused,
-            firstResponder: trace.joined(separator: "; "), fontFindings: FontAudit.findings(in: output.sidecar))
+            firstResponder: trace.joined(separator: "; "), fontFindings: FontAudit.findings(in: output.sidecar), directRowAvatar: rowAvatar,
+            introPerson: introPerson)
     }
 
     /// The class of `window`'s first responder.
@@ -453,6 +469,10 @@ struct ReplicaRender {
     let firstResponder: String
     /// The text runs drawn outside Lato and Monaco (`fontsAreLatoOrMonaco`), reported for the area builders.
     let fontFindings: [DesignFinding]
+    /// What the shown conversation's list row draws as its avatar.
+    let directRowAvatar: AvatarContent?
+    /// The person the conversation intro's facts name, as read from the store.
+    let introPerson: UserId?
 
     /// What the render fails to show: the list's rows, the conversation table, the message box and each of `words`.
     func problems(expecting words: [String]) -> [String] {

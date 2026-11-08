@@ -99,6 +99,11 @@ package final class RoomListRowView: NSTableRowView {
         true
     }
 
+    /// What the row's avatar shows (tests and diagnostics).
+    package var avatarContent: AvatarContent {
+        avatar.content
+    }
+
     /// Whether the row shows the room's avatar image (tests and diagnostics).
     package var showsAvatarImage: Bool {
         if case .photo = avatar.content {
@@ -197,10 +202,15 @@ package final class RoomListRowView: NSTableRowView {
             countTile?.isHidden = true
         }
         avatar.mark = leading == .serverNotices ? .badge(.seal) : .none
-        if sideChanged || previous?.id != item.id || previous?.avatar != item.avatar || previous?.title != item.title {
+        if sideChanged || previous?.id != item.id || previous?.avatar != item.avatar || previous?.title != item.title
+            || previous?.directPeer != item.directPeer
+        {
             releaseAvatar()
             let title = RoomListText.title(item.title, locale: locale)
-            avatar.show(item.directness == .direct ? .defaultAvatar(userID: item.id.rawValue) : .roomMonogram(roomID: item.id.rawValue, name: title))
+            // A direct conversation shows its person's default avatar, the same as in their messages; the room ID only
+            // while the person is not known.
+            let person = item.directPeer?.rawValue ?? item.id.rawValue
+            avatar.show(item.directness == .direct ? .defaultAvatar(userID: person) : .roomMonogram(roomID: item.id.rawValue, name: title))
             if case .media(let uri) = item.avatar, showsAvatar(of: item) {
                 let pixels = Int((avatar.side * Self.avatarScale).rounded())
                 let shown = item.id
