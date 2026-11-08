@@ -270,7 +270,7 @@ struct SetupPagesTests {
 
     /// A refusal under a field is Slack's field error line (`states/030` at 2x): the sentence in 13 pt Lato in
     /// `inputError` (#B02B46 in light), its ink 17 pt in from the box's leading edge, with the outline triangle in the
-    /// same colour before it, inside the box's first 14 pt.
+    /// same colour before it, its ink 1.5 pt in.
     @Test func refusalIsSlacksFieldErrorLine() throws {
         // Arrange
         let options = SignInOptions(AuthFixtures.legacyProfile([LoginFlow(type: .password)]))
@@ -295,7 +295,8 @@ struct SetupPagesTests {
         #expect(font.pointSize == 13 && font.familyName == "Lato", "\(font)")
         #expect(Self.near(Self.hex(lightInk), 0xB02B46), "\(String(describing: ink))")
         #expect(abs(label.frame.minX + label.textInset - (box.minX + 17)) <= 0.5, "the sentence starts \(label.frame.minX + label.textInset - box.minX) pt in")
-        #expect(glyph.frame.minX >= box.minX && glyph.frame.maxX <= box.minX + 14, "\(glyph.frame) beside \(box)")
+        #expect(abs(glyph.frame.minX + SetupNoticeRow.glyphPadding.leading - (box.minX + 1.5)) <= 0.5, "\(glyph.frame) beside \(box)")
+        #expect(glyph.frame.maxX <= box.minX + 16, "\(glyph.frame) beside \(box)")
         window.close()
     }
 
