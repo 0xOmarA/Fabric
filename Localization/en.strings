@@ -900,10 +900,6 @@
 /* The profile menu's presence line while the user does not show as online. */
 "profileMenuOffline" = "Offline";
 
-/* Accessibility label of the rail's own avatar, which opens the profile menu. */
-/* @args name:user, presence:text */
-"railProfileLabel" = "%1$@, %2$@";
-
 /* The account menu's subtitle of a guest account: its user ID, then the word Guest. */
 /* @args user:text */
 "accountMenuGuestSubtitle" = "%1$@ · Guest";
