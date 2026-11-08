@@ -1,45 +1,48 @@
 package import AppKit
-package import FabricCore
-package import FabricCallMedia
-package import FabricMedia
+internal import FabricCallMedia
+internal import FabricCore
+internal import FabricMedia
 package import FabricPresentation
-package import FabricTextLayout
 package import FabricUI
 internal import FabricVoIP
+internal import Observation
+package import SwiftUI
 
-/// The Settings window (ES 1.8.11): FabricUI's settings root over a `SettingsModel`, every pane a view over its own
-/// subsystem's model.
+/// The Settings window (DESIGN.md 3.24, ES 1.8.11): Slack's Preferences layout as a macOS Settings window, the system
+/// sidebar with the account rows and the eight panes beside an opaque content column, 780 pt wide, its height kept.
 ///
-/// | Pane | Content |
+/// | Row | Content |
 /// |---|---|
-/// | Accounts | the shown account's sessions (`SessionsModel` over `DeviceSessions`) with its account-management links |
-/// | Notifications | `NotificationSettingsModel` over `NotificationSettingsBackend`, once the account's facts were read |
-/// | Security | `SecurityModel` and `SecurityActionModel` over `SecurityGateway` |
-/// | Appearance | the timeline's text size |
-/// | Media | the media caches' use and Clear Media Cache |
-/// | Calls | the camera of the next call and the capture permissions |
-/// | Storage | `StorageSettingsModel` over the damaged `ui.sqlite` files and the draft store |
-/// | Advanced | Export Logs |
+/// | an account | Account Information, Devices and Server Settings over the account's profile, presence and sessions |
+/// | Notifications | `NotificationSettingsModel` of the window's chosen account, once its facts were read |
+/// | Appearance, Messages & Media, Calls, Advanced | `SettingsLocalModel` over the window's preferences |
+/// | Privacy & Security | `PrivacyPaneModel` of the chosen account with its security models |
+/// | Agents | `AgentsPaneModel` over the agent-access preference |
+/// | Storage | the accounts' space and `StorageSettingsModel` over the damaged `ui.sqlite` files |
 ///
-/// An account's panes say that one must sign in while no account is shown. Each pane's controller is built once per
-/// shown account and kept while the window lives, so a pane keeps its state when the user switches panes; showing
-/// another account rebuilds the window's content.
+/// Each account's models are built once and kept while the window lives, so a pane keeps its state while the person
+/// switches rows.
 package final class SettingsWindowController: NSWindowController {
-    /// The settings model: the selected pane and whether the window is open.
+    /// The settings model: the chosen row and whether the window is open.
     package let model: SettingsModel
     /// Builds the panes.
     package let panes: SettingsPanes
+    /// The window's split.
+    package let split: SettingsSplitController
 
     /// A Settings window over `model` whose panes come from `panes`.
     package init(model: SettingsModel, panes: SettingsPanes) {
         self.model = model
         self.panes = panes
-        let window = NSWindow(contentViewController: Self.content(model: model, panes: panes))
-        window.title = AppCopy.settingsTitle
-        window.styleMask = [.titled, .closable, .resizable]
-        window.setFrameAutosaveName("FabricSettingsWindow")
-        window.isReleasedWhenClosed = false
+        split = SettingsSplitController(
+            model: model, content: SettingsColumnContent(pane: { [weak panes] pane in panes?.view(for: pane) ?? SettingsPaneViews.line(SettingsCopy.signInFirst) }, help: { anchor in
+                NSHelpManager.shared.openHelpAnchor(NSHelpManager.AnchorName(anchor), inBook: nil)
+            }),
+            addAccount: { [weak panes] in panes?.addAccount() })
+        let window = NSWindow(contentViewController: split)
+        Self.configure(window)
         super.init(window: window)
+        followTitle()
     }
 
     /// Controllers are built in code only.
@@ -47,167 +50,258 @@ package final class SettingsWindowController: NSWindowController {
         nil
     }
 
-    /// Shows the panes of `account` (nil: no account is shown).
-    package func show(account: AccountSettings?) {
-        guard panes.account !== account else {
-            return
-        }
-        panes.account = account
-        window?.contentViewController = Self.content(model: model, panes: panes)
+    /// 3.24's window: titled, closable, resizable in height only, the full-size content under a transparent titlebar,
+    /// no toolbar, minimise and zoom disabled, 780 by 640 pt, its frame autosaved.
+    static func configure(_ window: NSWindow) {
+        window.styleMask = [.titled, .closable, .resizable, .fullSizeContentView]
+        window.titlebarAppearsTransparent = true
+        window.titleVisibility = .hidden
+        window.titlebarSeparatorStyle = .none
+        window.toolbar = nil
+        window.isReleasedWhenClosed = false
+        window.collectionBehavior.insert(.fullScreenNone)
+        let width = SettingsColumnMetrics.windowWidth
+        window.contentMinSize = NSSize(width: width, height: SettingsColumnMetrics.minimumHeight)
+        window.contentMaxSize = NSSize(width: width, height: CGFloat.greatestFiniteMagnitude)
+        window.setContentSize(NSSize(width: width, height: SettingsColumnMetrics.windowHeight))
+        window.setFrameAutosaveName("FabricSettingsWindow")
+        window.standardWindowButton(.miniaturizeButton)?.isEnabled = false
+        window.standardWindowButton(.zoomButton)?.isEnabled = false
     }
 
-    /// The window's content over `panes`.
-    private static func content(model: SettingsModel, panes: SettingsPanes) -> NSViewController {
-        FormHosting.settings(model) { [weak panes] pane in
-            panes?.controller(for: pane) ?? PaneSlotController(text: AppCopy.paneNeedsAccount)
+    /// Keeps the window's title the chosen pane's name, which the Window menu, Mission Control and VoiceOver read; the
+    /// title is read again once each change of the model has landed.
+    private func followTitle() {
+        window?.title = withObservationTracking {
+            SettingsCopy.title(model.pane)
+        } onChange: { [weak self] in
+            MainActor.assumeIsolated {
+                self?.panes.later { self?.followTitle() }
+            }
         }
+    }
+
+    /// The window's accounts changed (sign-in, sign-out, a guest's upgrade, a new name): the pane list follows.
+    package func showAccounts() {
+        panes.showAccounts()
     }
 }
 
-/// The controllers of the Settings panes, built on first use and kept until the shown account changes.
+/// The models of the Settings panes, built on first use and kept while the window lives.
 package final class SettingsPanes {
     /// The window parts the panes act through.
     private let window: SettingsWindowParts
-    /// The shown account's panes; nil while no account is shown.
-    package var account: AccountSettings? {
-        didSet {
-            built = [:]
+    /// The window's navigation.
+    private let settings: SettingsModel
+    /// The app-wide rows.
+    package private(set) lazy var local = SettingsLocalModel(
+        values: window.preferences(),
+        actions: SettingsLocalActions(
+            write: { [weak self] values in self?.write(values) }, clearMediaCache: { [weak self] in self?.clearMediaCache() },
+            openPrivacySettings: { [weak self] pane in self?.openPrivacySettings(pane) }))
+    /// The agents pane.
+    package private(set) lazy var agents = AgentsPaneModel(facts: AgentsFacts(enabled: window.agentAccess(), apps: [], helperPath: window.helperPath)) {
+        [weak self] action in self?.perform(action)
+    }
+    /// The storage pane's damaged files, once the pane was built.
+    package private(set) var storageModel: StorageSettingsModel?
+    /// The log export of Advanced, once built.
+    private var logs: LogExportModel?
+    /// Each account's models.
+    private var accounts: [AccountKey: SettingsAccountModels] = [:]
+    /// The background reads.
+    private let tasks = ModelTasks()
+
+    /// Panes acting through `window` for `settings`.
+    package init(window: SettingsWindowParts, settings: SettingsModel) {
+        self.window = window
+        self.settings = settings
+        showAccounts()
+        measure()
+    }
+
+    /// Runs `work` after the current change of the model has landed.
+    func later(_ work: @escaping @MainActor () -> Void) {
+        tasks.spawn { work() }
+    }
+
+    /// The signed-in accounts in the registry's order, as the pane list's rows.
+    package func showAccounts() {
+        let rows = window.sessions().map { session in
+            SettingsAccount(
+                key: session.surface.key, userId: session.surface.account.userId, displayName: Self.displayName(of: session).map(UserText.init),
+                access: session.surface.account.access)
+        }
+        settings.showAccounts(rows)
+    }
+
+    /// Add Account…: the window's sign-in.
+    func addAccount() {
+        window.addAccount()
+    }
+
+    /// The rows of `pane`, read inside the column's body so the column follows every model it reads.
+    package func view(for pane: SettingsPane) -> AnyView {
+        switch pane {
+        case .account(let key, let tab):
+            guard let models = models(of: key) else {
+                return SettingsPaneViews.line(SettingsCopy.signInFirst)
+            }
+            switch tab {
+            case .accountInformation: return SettingsPaneViews.accountInformation(models.form)
+            case .devices: return SettingsPaneViews.devices(models.session.settings.sessions, open: window.openURL)
+            case .serverSettings: return SettingsPaneViews.serverSettings(models.form)
+            }
+        case .notifications:
+            guard let models = chosenModels() else {
+                return SettingsPaneViews.line(SettingsCopy.signInFirst)
+            }
+            guard let notifications = models.notifications else {
+                return SettingsPaneViews.line(models.notificationsLine)
+            }
+            return SettingsPaneViews.notifications(notifications, actions: window.bannerActions, settings: settings)
+        case .appearance:
+            return SettingsPaneViews.appearance(local)
+        case .messagesAndMedia:
+            return SettingsPaneViews.messagesAndMedia(local, everyAccountIsAGuest: !settings.accounts.isEmpty && settings.accounts.allSatisfy(\.isGuest))
+        case .calls:
+            return SettingsPaneViews.calls(local)
+        case .privacyAndSecurity:
+            guard let models = chosenModels() else {
+                return SettingsPaneViews.line(SettingsCopy.signInFirst)
+            }
+            return SettingsPaneViews.privacy(models.privacy, settings: settings, chooser: window.chooser)
+        case .agents:
+            return SettingsPaneViews.agents(agents)
+        case .storage:
+            return SettingsPaneViews.storage(storage(), accounts: settings.accounts.map { account in
+                StorageAccountFigures(account: account, used: accounts[account.key]?.used)
+            })
+        case .advanced:
+            return SettingsPaneViews.advanced(local, logs: logExport(), chooser: window.chooser)
         }
     }
-    /// The controllers built so far.
-    private var built: [SettingsPane: NSViewController] = [:]
-    /// The storage pane's model, once the pane was built.
-    package private(set) var storageModel: StorageSettingsModel?
 
-    /// Panes acting through `window`.
-    package init(window: SettingsWindowParts) {
-        self.window = window
+    /// The models of the window's chosen account.
+    private func chosenModels() -> SettingsAccountModels? {
+        settings.chosenAccount.flatMap { models(of: $0.key) }
     }
 
-    /// The controller of `pane`, built once.
-    package func controller(for pane: SettingsPane) -> NSViewController {
-        if let existing = built[pane] {
+    /// The models of `key`'s account, built the first time.
+    private func models(of key: AccountKey) -> SettingsAccountModels? {
+        if let existing = accounts[key] {
             return existing
         }
-        let made = make(pane)
-        built[pane] = made
+        guard let session = window.sessions().first(where: { $0.surface.key == key }) else {
+            return nil
+        }
+        let made = SettingsAccountModels(session: session, parts: window)
+        accounts[key] = made
+        made.start { [weak self] in self?.showAccounts() }
         return made
     }
 
-    /// Builds the controller of `pane`.
-    private func make(_ pane: SettingsPane) -> NSViewController {
-        switch pane {
-        case .accounts:
-            guard let account else {
-                return PaneSlotController(text: AppCopy.paneNeedsAccount)
+    /// The storage pane's damaged files' model.
+    private func storage() -> StorageSettingsModel {
+        if let storageModel {
+            return storageModel
+        }
+        let model = StorageSettingsModel(access: window.damagedFiles, drafts: window.drafts)
+        storageModel = model
+        model.load()
+        return model
+    }
+
+    /// The log export of Advanced.
+    private func logExport() -> LogExportModel {
+        if let logs {
+            return logs
+        }
+        let model = LogExportModel(exporter: window.exporter, time: window.time)
+        logs = model
+        return model
+    }
+
+    /// The app-wide rows changed: each goes to the window at once.
+    func write(_ values: SettingsPreferenceValues) {
+        window.keepPreferences(values)
+        for session in window.sessions() {
+            let cameras = window.cameras.cameras()
+            if let index = values.camera, cameras.indices.contains(index) {
+                session.calls.devices.select(.pinned(uniqueID: cameras[index].uniqueID))
+            } else {
+                session.calls.devices.select(.systemDefault)
             }
-            return sessionsSlot(of: account)
-        case .notifications:
-            guard let account else {
-                return PaneSlotController(text: AppCopy.paneNeedsAccount)
-            }
-            return notificationsSlot(of: account)
-        case .security:
-            guard let account else {
-                return PaneSlotController(text: AppCopy.paneNeedsAccount)
-            }
-            return FormHosting.securitySettings(overview: account.security, actions: account.securityActions, chooser: window.chooser)
-        case .appearance:
-            return AppearancePaneController(current: window.textSize(), apply: window.applyTextSize)
-        case .media:
-            return MediaPaneController(
-                caches: window.mediaCaches(), prompts: window.prompts, host: window.settingsWindow, limit: window.downloadLimit,
-                keepLimit: window.keepDownloadLimit)
-        case .calls:
-            guard let devices = window.callDevices() else {
-                return PaneSlotController(text: AppCopy.paneNeedsAccount)
-            }
-            return CallsPaneController(devices: devices, cameras: window.cameras.cameras(), access: window.captureAccess, systemSettings: window.systemSettings)
-        case .storage:
-            let model = StorageSettingsModel(access: window.damagedFiles, drafts: window.drafts)
-            storageModel = model
-            model.load()
-            return FormHosting.storage(model)
-        case .advanced:
-            return FormHosting.logExport(LogExportModel(exporter: window.exporter, time: window.time), chooser: window.chooser)
         }
     }
 
-    /// The sessions pane: the account's sessions, each other device's sign-out as the account's server allows it (the
-    /// model reads the server's policy with every list).
-    private func sessionsSlot(of account: AccountSettings) -> NSViewController {
-        let slot = PaneSlotController(text: "")
-        let opener = window.openURL
-        _ = slot.view
-        slot.show(form: FormHosting.sessions(account.sessions, open: { url in opener(url) }))
-        return slot
-    }
-
-    /// The notification pane's slot: a line while the account's facts are read, then the form.
-    private func notificationsSlot(of account: AccountSettings) -> NSViewController {
-        let slot = PaneSlotController(text: AppCopy.notificationsLoading)
-        let actions = window.bannerActions
-        let apply: (PaneSlotController, NotificationsPane) -> Void = { slot, state in
-            switch state {
-            case .notStarted, .loading: slot.show(text: AppCopy.notificationsLoading)
-            case .unreadable: slot.show(text: AppCopy.notificationsUnreadable)
-            case .ready(let model):
-                if slot.form == nil {
-                    slot.show(form: FormHosting.notificationSettings(model, actions: actions))
-                }
-            }
-        }
-        account.notificationsChanged = { [weak slot, weak account] in
-            guard let slot, let account else {
+    /// Clear Media Cache…: asks first, then clears every opened account's cache and measures again.
+    func clearMediaCache() {
+        window.prompts.confirm(AppCopy.clearMediaCacheQuestion, on: window.settingsWindow()) { [weak self] answer in
+            guard case .confirmed = answer, let self else {
                 return
             }
-            apply(slot, account.notifications)
+            let caches = window.mediaCaches()
+            tasks.spawn { [weak self] in
+                await SettingsMediaCache.clear(caches)
+                self?.measure()
+            }
         }
-        _ = slot.view
-        account.startNotifications()
-        apply(slot, account.notifications)
-        return slot
     }
-}
 
-/// What the Settings panes act through: the window's text size, the opened accounts' media caches and call devices, the
-/// panels, prompts and System Settings opener, the storage pane's file access and drafts, the log exporter, and the
-/// window's clocks its forms time their waits on.
-package struct SettingsWindowParts {
-    /// The text size now.
-    package let textSize: () -> TextSize
-    /// Applies a text size to the window.
-    package let applyTextSize: (TextSize) -> Void
-    /// The media caches of the opened accounts.
-    package let mediaCaches: () -> [DiskMediaCache]
-    /// The window's automatic download limit.
-    package let downloadLimit: AutomaticDownloadLimit
-    /// Keeps a chosen automatic download limit in the window's preferences.
-    package let keepDownloadLimit: (Int64) -> Void
-    /// The shown account's call devices.
-    package let callDevices: () -> CallDeviceChoice?
-    /// The connected cameras.
-    package let cameras: any CameraListing
-    /// The capture permissions.
-    package let captureAccess: any CaptureAccessProvider
-    /// Opens System Settings panes.
-    package let systemSettings: any SystemSettingsOpening
-    /// Asks the window's questions.
-    package let prompts: any WindowPrompting
-    /// The Settings window, which the panes' questions are asked on.
-    package let settingsWindow: () -> NSWindow?
-    /// The open and save panels.
-    package let chooser: any FileChoosing
-    /// Opens a web page (an account-management link) in the default browser.
-    package let openURL: (URL) -> Void
-    /// The banners' fixes, which the notification pane's buttons share.
-    package let bannerActions: any BannerActions
-    /// The damaged `ui.sqlite` files.
-    package let damagedFiles: any DamagedUIStateAccess
-    /// The draft store salvaged drafts go back into.
-    package let drafts: any DraftRestoring
-    /// Writes the log file of Export Logs.
-    package let exporter: any LogExporting
-    /// The role's clocks (`InterfaceParts.time`), which the Advanced pane's export times its wait on.
-    package let time: TimeSource
+    /// Opens a capture permission's pane in System Settings.
+    func openPrivacySettings(_ pane: CapturePrivacyPane) {
+        window.systemSettings.open(pane == .camera ? .cameraPrivacy : .microphonePrivacy)
+    }
+
+    /// The agents pane's rows.
+    func perform(_ action: AgentsAction) {
+        switch action {
+        case .enable(let on):
+            window.keepAgentAccess(on)
+            agents.show(AgentsFacts(enabled: on, apps: agents.facts.apps, helperPath: window.helperPath))
+        case .copySetup(let target):
+            window.copySetup(target)
+        }
+    }
+
+    /// Reads the cameras, the capture permissions and the media cache's use, without asking for any permission.
+    private func measure() {
+        let cameras = window.cameras.cameras().map(\.name)
+        let camera = Self.permission(window.captureAccess.authorization(for: .camera))
+        let microphone = Self.permission(window.captureAccess.authorization(for: .microphone))
+        local.show(SettingsMachineFacts(cameras: cameras, camera: camera, microphone: microphone, mediaCache: .measuring))
+        let caches = window.mediaCaches()
+        tasks.spawn { [weak self] in
+            var total: Int64 = 0
+            var failed = false
+            for cache in caches {
+                for pool in CachePool.allCases {
+                    do {
+                        total += try await cache.bytes(in: pool)
+                    } catch {
+                        failed = true
+                    }
+                }
+            }
+            self?.local.show(SettingsMachineFacts(cameras: cameras, camera: camera, microphone: microphone, mediaCache: failed ? .unreadable : .measured(total)))
+        }
+    }
+
+    /// A capture authorisation in the pane's words.
+    private static func permission(_ authorization: CaptureAuthorization) -> CapturePermissionState {
+        switch authorization {
+        case .authorized: .allowed
+        case .denied: .notAllowed
+        case .notDetermined: .notAsked
+        }
+    }
+
+    /// The display name an account's profile holds, once read.
+    private static func displayName(of session: AccountSession) -> String? {
+        if case .loaded(let profile) = session.settings.profile.profile {
+            return profile.displayName
+        }
+        return nil
+    }
 }

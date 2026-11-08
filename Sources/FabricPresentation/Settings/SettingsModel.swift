@@ -1,32 +1,82 @@
+package import FabricAccount
+package import FabricCore
 internal import Observation
 
-/// The Settings window's navigation (ES 1.8.11): which pane shows, reached from the menu, from a banner's action or
-/// from a `Destination.settings` (the background-delivery fix of a health banner, the notification's settings link).
+/// The Settings window's navigation (DESIGN.md 3.24, ES 1.8.11): which row of the pane list is chosen and on which tab
+/// each account opened last, the window's one chosen account that the Account pop-ups of Notifications and Privacy &
+/// Security show, the account rows of the pane list, its badges, and the row a destination asked to focus.
 ///
-/// The panes themselves are SwiftUI forms of FabricUI over the models of their subsystems (session, security,
-/// notifications); this model only remembers where the user is, so a destination that arrives while Settings is
-/// closed opens it on the right pane.
+/// Destinations arrive from the menu, a banner's action, a health line, a notification or the account menu, also while
+/// Settings is closed, so the model opens on the right pane before the window exists. The last chosen row and every
+/// account's last tab are kept in `SettingsMemory`, so they come back after a relaunch.
 ///
 /// ```swift
-/// if case .settings(let pane) = destination { settings.open(pane) }
+/// settings.showAccounts(rows)                    // the registry's order
+/// settings.open(.account(key, tab: .devices))    // the account menu's Settings… on Devices
+/// settings.chooseAccount(other)                  // the Account pop-up: the pane list follows
 /// ```
 package final class SettingsModel: Observable {
     /// Observation bookkeeping.
     private let registrar = ObservationRegistrar()
-    /// The pane shown.
+    /// Where the chosen row and the tabs are kept.
+    private let memory: any SettingsMemory
+    /// The chosen row of the pane list.
     private var storedPane: SettingsPane
+    /// The account rows, in the registry's order.
+    private var storedAccounts: [SettingsAccount] = []
+    /// The account last chosen in the pane list or a pop-up.
+    private var storedChosen: AccountKey?
+    /// The row a destination asked to focus, until the pane focused it.
+    private var storedFocus: SettingsFocus?
+    /// The pane list's badges.
+    private var storedBadges = SettingsBadges.none
     /// Whether the window is open.
     private var storedPresence = SettingsPresence.closed
 
-    /// Settings showing `pane` when first opened.
-    package init(pane: SettingsPane = .accounts) {
-        storedPane = pane
+    /// Settings over `memory`, opening on the row it kept, or on Notifications the first time.
+    package init(memory: any SettingsMemory = MemorySettingsMemory()) {
+        self.memory = memory
+        storedPane = memory.lastRow.map { row in Self.pane(of: row, memory: memory) } ?? .notifications
+        if case .account(let account, _) = storedPane {
+            storedChosen = account
+        }
     }
 
-    /// The pane shown.
+    /// The chosen pane, its tab included for an account row.
     package var pane: SettingsPane {
         registrar.access(self, keyPath: \.pane)
         return storedPane
+    }
+
+    /// The account rows of the pane list, in the registry's order.
+    package var accounts: [SettingsAccount] {
+        registrar.access(self, keyPath: \.accounts)
+        return storedAccounts
+    }
+
+    /// The window's chosen account (3.24, "Rows that belong to one account"): the account row last chosen in the pane
+    /// list or in an Account pop-up while it is still signed in, else the first account; none while no account is.
+    package var chosenAccount: SettingsAccount? {
+        registrar.access(self, keyPath: \.chosenAccount)
+        return storedAccounts.first { $0.key == storedChosen } ?? storedAccounts.first
+    }
+
+    /// Whether Notifications and Privacy & Security head their per-account part with the Account pop-up: only with two
+    /// or more accounts signed in.
+    package var showsAccountPopUp: Bool {
+        accounts.count >= 2
+    }
+
+    /// The row a destination asked to focus, until the pane reports it focused.
+    package var focus: SettingsFocus? {
+        registrar.access(self, keyPath: \.focus)
+        return storedFocus
+    }
+
+    /// The pane list's badges.
+    package var badges: SettingsBadges {
+        registrar.access(self, keyPath: \.badges)
+        return storedBadges
     }
 
     /// Whether the window is open.
@@ -35,18 +85,90 @@ package final class SettingsModel: Observable {
         return storedPresence
     }
 
-    /// Opens Settings on `pane`.
-    package func open(_ pane: SettingsPane) {
+    /// The tab `account`'s form opens on: the one it showed last, kept across relaunches, else Account Information.
+    package func tab(of account: AccountKey) -> AccountSettingsTab {
+        memory.tab(of: account) ?? .accountInformation
+    }
+
+    /// Opens Settings on `pane`, focusing `focus` once the pane shows. An account row's pane chooses its account.
+    package func open(_ pane: SettingsPane, focus: SettingsFocus? = nil) {
         select(pane)
+        registrar.withMutation(of: self, keyPath: \.focus) {
+            storedFocus = focus
+        }
         registrar.withMutation(of: self, keyPath: \.presence) {
             storedPresence = .open
         }
     }
 
-    /// Shows `pane` in the open window.
+    /// Opens Settings on the window's chosen account's row, on the tab it showed last: Settings… with no pane named, and
+    /// the openers whose fix lives in an account's form. With no account signed in it opens Notifications.
+    package func openAccounts(preferring shown: AccountKey?) {
+        let account = shown.flatMap { key in storedAccounts.first { $0.key == key } } ?? chosenAccount
+        open(account.map { .account($0.key, tab: tab(of: $0.key)) } ?? .notifications)
+    }
+
+    /// Shows `pane` in the open window. An account row chooses its account and keeps its tab for the next opening.
     package func select(_ pane: SettingsPane) {
+        if case .account(let account, let tab) = pane {
+            memory.remember(tab, of: account)
+            choose(account)
+        }
+        memory.lastRow = pane.row
         registrar.withMutation(of: self, keyPath: \.pane) {
             storedPane = pane
+        }
+    }
+
+    /// The pane list chose `row`: an account row opens on the tab its account showed last.
+    package func select(_ row: SettingsPaneRow) {
+        switch row {
+        case .account(let account): select(.account(account, tab: tab(of: account)))
+        case .pane(let kind): select(kind.pane)
+        }
+    }
+
+    /// The shown account's header chose `tab`; nothing changes while a pane other than an account's shows.
+    package func selectTab(_ tab: AccountSettingsTab) {
+        guard case .account(let account, _) = pane else {
+            return
+        }
+        select(.account(account, tab: tab))
+    }
+
+    /// An Account pop-up chose `account`: the window's chosen account, which the pane list's account row follows.
+    package func chooseAccount(_ account: AccountKey) {
+        choose(account)
+    }
+
+    /// The pane focused the row a destination named.
+    package func focusHandled() {
+        registrar.withMutation(of: self, keyPath: \.focus) {
+            storedFocus = nil
+        }
+    }
+
+    /// The signed-in accounts changed (sign-in, sign-out, a guest's upgrade, a new display name): the account rows follow
+    /// the registry's order, and a chosen account row whose account signed out gives way to the first account, or to
+    /// Notifications when none is left.
+    package func showAccounts(_ accounts: [SettingsAccount]) {
+        registrar.withMutation(of: self, keyPath: \.accounts) {
+            storedAccounts = accounts
+        }
+        registrar.withMutation(of: self, keyPath: \.chosenAccount) {}
+        guard case .account(let account, _) = storedPane, !accounts.contains(where: { $0.key == account }) else {
+            return
+        }
+        select(accounts.first.map { .account($0.key, tab: tab(of: $0.key)) } ?? .notifications)
+    }
+
+    /// The pane list's badges changed.
+    package func showBadges(_ badges: SettingsBadges) {
+        guard badges != storedBadges else {
+            return
+        }
+        registrar.withMutation(of: self, keyPath: \.badges) {
+            storedBadges = badges
         }
     }
 
@@ -56,6 +178,93 @@ package final class SettingsModel: Observable {
             storedPresence = .closed
         }
     }
+
+    /// Makes `account` the window's chosen account.
+    private func choose(_ account: AccountKey) {
+        guard storedChosen != account else {
+            return
+        }
+        registrar.withMutation(of: self, keyPath: \.chosenAccount) {
+            storedChosen = account
+        }
+    }
+
+    /// The pane a kept row opens: an account row on its kept tab.
+    private static func pane(of row: SettingsPaneRow, memory: any SettingsMemory) -> SettingsPane {
+        switch row {
+        case .account(let account): .account(account, tab: memory.tab(of: account) ?? .accountInformation)
+        case .pane(let kind): kind.pane
+        }
+    }
+}
+
+/// One signed-in account's row in the pane list (3.24): its key, user ID, display name and access, in the registry's
+/// order. A guest's second line reads "Guest" in place of the user ID.
+nonisolated package struct SettingsAccount: Sendable, Equatable {
+    /// The account.
+    package let key: AccountKey
+    /// Its user ID.
+    package let userId: UserId
+    /// Its display name, when it has one.
+    package let displayName: UserText?
+    /// Whether it is a full account or a guest.
+    package let access: AccountAccess
+
+    /// A row of its parts.
+    package init(key: AccountKey, userId: UserId, displayName: UserText?, access: AccountAccess) {
+        self.key = key
+        self.userId = userId
+        self.displayName = displayName
+        self.access = access
+    }
+
+    /// Whether the account is a guest (`guest_access.md`): its rows a guest cannot use are left out of every pane.
+    package var isGuest: Bool {
+        access == .guest
+    }
+}
+
+/// The badges of the pane list (3.24, `settingsNavBadgesFollowTheirFacts`): the Agents row's count of pending requests
+/// and the Privacy & Security row's dot while a signed-in full account's Mac is unverified. Nothing else has a badge.
+nonisolated package struct SettingsBadges: Sendable, Equatable {
+    /// The agent requests waiting for the user.
+    package let pendingAgentRequests: Int
+    /// Whether a signed-in full account's `SecurityOverview` reports this Mac unverified.
+    package let macUnverified: Bool
+
+    /// No request waits and every Mac is verified.
+    package static let none = SettingsBadges(pendingAgentRequests: 0, macUnverified: false)
+
+    /// Badges of their facts; a negative count is read as none.
+    package init(pendingAgentRequests: Int, macUnverified: Bool) {
+        self.pendingAgentRequests = max(0, pendingAgentRequests)
+        self.macUnverified = macUnverified
+    }
+
+    /// The badge `kind`'s row carries.
+    package func badge(of kind: SettingsPaneKind) -> SettingsBadge? {
+        switch kind {
+        case .agents: pendingAgentRequests > 0 ? .count(pendingAgentRequests) : nil
+        case .privacyAndSecurity: macUnverified ? .dot : nil
+        case .notifications, .appearance, .messagesAndMedia, .calls, .storage, .advanced: nil
+        }
+    }
+}
+
+/// A pane row's badge.
+nonisolated package enum SettingsBadge: Sendable, Equatable {
+    /// A count pill (C29).
+    case count(Int)
+    /// An 8 pt dot in `accent`.
+    case dot
+}
+
+/// A row a destination names, which the pane scrolls into view and focuses (3.24, `settingsDestinationsLandOnTheirRow`).
+nonisolated package enum SettingsFocus: Sendable, Equatable {
+    /// Account Information's Status field (the profile menu's Status…).
+    case statusField
+    /// Privacy & Security's This Mac row (3.14's Settings badge for an unverified Mac).
+    case thisMac
 }
 
 /// Whether the Settings window is open.
@@ -64,4 +273,85 @@ package enum SettingsPresence: Equatable {
     case closed
     /// Open.
     case open
+}
+
+/// Where the Settings window keeps the chosen row and each account's last tab, so they come back after a relaunch
+/// (3.24 "Restoration"). The app keeps them in its user defaults; tests keep them in memory.
+@MainActor
+package protocol SettingsMemory: AnyObject {
+    /// The row chosen last.
+    var lastRow: SettingsPaneRow? { get set }
+    /// The tab `account`'s form showed last.
+    func tab(of account: AccountKey) -> AccountSettingsTab?
+    /// `account`'s form now shows `tab`.
+    func remember(_ tab: AccountSettingsTab, of account: AccountKey)
+}
+
+/// The Settings memory of one process run, for tests and for a window without user defaults.
+package final class MemorySettingsMemory: SettingsMemory {
+    /// The row chosen last.
+    package var lastRow: SettingsPaneRow?
+    /// Each account's last tab.
+    private var tabs: [AccountKey: AccountSettingsTab] = [:]
+
+    /// An empty memory.
+    package init() {}
+
+    /// The tab `account` showed last.
+    package func tab(of account: AccountKey) -> AccountSettingsTab? {
+        tabs[account]
+    }
+
+    /// Keeps `tab` for `account`.
+    package func remember(_ tab: AccountSettingsTab, of account: AccountKey) {
+        tabs[account] = tab
+    }
+}
+
+/// The text codes the kept rows and tabs are stored as, so a value written by one build reads back in the next and an
+/// unknown code reads as nothing kept.
+nonisolated package enum SettingsMemoryCode {
+    /// The code of `row`: `account:<key>` or the pane's name.
+    package static func code(of row: SettingsPaneRow) -> String {
+        switch row {
+        case .account(let account): "account:" + account.rawValue
+        case .pane(let kind): code(of: kind)
+        }
+    }
+
+    /// The row `code` names, or nothing for a code this build does not know.
+    package static func row(_ code: String) -> SettingsPaneRow? {
+        if code.hasPrefix("account:") {
+            return (try? AccountKey(String(code.dropFirst("account:".count)))).map(SettingsPaneRow.account)
+        }
+        return SettingsPaneKind.allCases.first { self.code(of: $0) == code }.map(SettingsPaneRow.pane)
+    }
+
+    /// The code of `tab`.
+    package static func code(of tab: AccountSettingsTab) -> String {
+        switch tab {
+        case .accountInformation: "accountInformation"
+        case .devices: "devices"
+        case .serverSettings: "serverSettings"
+        }
+    }
+
+    /// The tab `code` names, or nothing for a code this build does not know.
+    package static func tab(_ code: String) -> AccountSettingsTab? {
+        AccountSettingsTab.allCases.first { self.code(of: $0) == code }
+    }
+
+    /// The code of a pane of the list.
+    private static func code(of kind: SettingsPaneKind) -> String {
+        switch kind {
+        case .notifications: "notifications"
+        case .appearance: "appearance"
+        case .messagesAndMedia: "messagesAndMedia"
+        case .calls: "calls"
+        case .privacyAndSecurity: "privacyAndSecurity"
+        case .agents: "agents"
+        case .storage: "storage"
+        case .advanced: "advanced"
+        }
+    }
 }

@@ -1,14 +1,14 @@
-internal import FabricPresentation
+internal import AppKit
 internal import FabricCore
 internal import FabricNotify
+internal import FabricPresentation
 internal import FabricRuntime
 internal import SwiftUI
 
-/// Settings → Notifications (ES 1.8.11, PN 1.12): the account's effective state in words, the switches that change it,
-/// keywords, and the background helper's status with the button that fixes it.
-///
-/// Every control shows the setting the app read back; while a change is in flight the controls wait, and a change that
-/// did not take effect says so under the form.
+/// Settings › Notifications (DESIGN.md 3.24.5, PN 1.12) in Slack's order: On this Mac (app-wide), then the chosen
+/// account's How to notify you, What to notify you about, Keywords and Conversations with their own setting. Every row
+/// shows what the app read back; while a change is in flight the rows wait, and a change that did not take effect says
+/// so under the pane.
 ///
 /// ```swift
 /// NotificationSettingsView(model: model, actions: appActions)
@@ -16,161 +16,217 @@ internal import SwiftUI
 struct NotificationSettingsView: View {
     /// The model whose state is shown.
     let model: NotificationSettingsModel
-    /// Where the helper's fix leads.
+    /// Where the helper's fix and the system's notification settings lead.
     let actions: any BannerActions
-    /// The new keyword.
-    @State private var keyword = ""
+    /// The Account pop-up, when two or more accounts are signed in.
+    let accountPicker: AnyView?
 
     /// The pane.
     var body: some View {
         let snapshot = model.state.snapshot
-        Form {
-            Section {
-                Text(NotificationCopy.state(snapshot.effective))
-                    .fixedSize(horizontal: false, vertical: true)
-                if snapshot.everythingOff {
-                    NoticeRow(text: NotificationCopy.everythingOff)
-                    button(NotificationCopy.turnEverythingBackOn) { model.apply(.rule(.disableEverythingOff)) }
-                        .gated(model.availability(of: .pushRules), .pushRules)
+        let full = model.availability(of: .pushRules) == .offered
+        VStack(alignment: .leading, spacing: 0) {
+            onThisMac(snapshot)
+            PrefsSectionDivider()
+            if let accountPicker {
+                accountPicker
+            }
+            if snapshot.everythingOff, full {
+                PrefsBannerRow(
+                    kind: .warning, text: BannerText(title: NotificationCopy.everythingOff, body: ""),
+                    action: StateAction(title: NotificationCopy.turnEverythingBackOn) { model.apply(.rule(.disableEverythingOff)) })
+            }
+            howToNotify(snapshot)
+            if full {
+                PrefsSectionDivider()
+                whatToNotify(snapshot)
+                PrefsSectionDivider()
+                PrefsSection(NotificationCopy.keywords, description: NotificationCopy.keywordsDescription) {
+                    KeywordTokenField(keywords: snapshot.keywords) { change in model.apply(.rule(change)) }
+                        .frame(width: PreferencesRows.measure, height: 28)
+                    PrefsText(NotificationCopy.keywordsHelp, role: .prefsHelp, colour: .fixed(.metaText)).padding(.top, 4).padding(.bottom, 10)
                 }
-            }
-            Section {
-                toggle(NotificationCopy.onThisMac, isOn: snapshot.deviceDelivery == .on) { model.apply(.deviceDelivery($0 ? .on : .off)) }
-                privacyPicker(snapshot)
-                Group {
-                    groupPicker(snapshot)
-                    toggle(NotificationCopy.directChats, isOn: snapshot.directChats == .on) { model.apply(.rule(.directChats($0 ? .on : .off))) }
-                    toggle(NotificationCopy.calls, isOn: snapshot.calls == .on) { model.apply(.rule(.calls($0 ? .on : .off))) }
-                    toggle(NotificationCopy.invites, isOn: snapshot.invites == .on) { model.apply(.rule(.invites($0 ? .on : .off))) }
+                if model.availability(of: .setRoomNotificationLevel) == .offered {
+                    PrefsSectionDivider()
+                    exceptions(snapshot.roomRules)
                 }
-                .gated(model.availability(of: .pushRules), .pushRules)
-            }
-            Section {
-                toggle(NotificationCopy.background, isOn: snapshot.background == .on) { model.apply(.backgroundDelivery($0 ? .on : .off)) }
-                Text(NotificationCopy.backgroundExplanation)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                helperLine(snapshot.agent)
-            }
-            Section {
-                keywordRows(snapshot.keywords)
-                    .gated(model.availability(of: .pushRules), .pushRules)
-            } header: {
-                Text(NotificationCopy.keywords)
-            }
-            if !snapshot.roomRules.isEmpty {
-                Section {
-                    ForEach(snapshot.roomRules, id: \.room) { entry in
-                        roomRow(entry)
-                    }
-                    .gated(model.availability(of: .setRoomNotificationLevel), .setRoomNotificationLevel)
-                } header: {
-                    Text(NotificationCopy.rooms)
-                }
+            } else {
+                PrefsSectionDivider()
+                PrefsText(NotificationCopy.guestLine, role: .prefsDescription, colour: .fixed(.metaText))
             }
             if let notice = model.state.notice {
-                NoticeRow(text: NotificationCopy.notice(notice))
+                PrefsText(NotificationCopy.notice(notice), role: .prefsDescription, colour: .fixed(.metaText)).padding(.top, 12)
             }
         }
-        .formStyle(.grouped)
         .disabled(model.state.pending != nil)
     }
 
-    /// One room with its own setting and the picker that changes it.
-    private func roomRow(_ entry: RoomRuleEntry) -> some View {
-        Picker(
-            selection: Binding(get: { entry.setting }, set: { model.apply(.rule(.room(entry.room, $0))) })
-        ) {
-            ForEach([RoomNotificationSetting.allMessages, .mentionsAndKeywords, .mute, .defaultSetting], id: \.self) { setting in
-                Text(NotificationCopy.roomSetting(setting)).tag(setting)
+    /// On this Mac: background delivery with the helper's state, its Login Items line, and the system's sounds and
+    /// banners.
+    private func onThisMac(_ snapshot: NotificationSettingsSnapshot) -> some View {
+        PrefsSection(NotificationCopy.onThisMacSection) {
+            PrefsCheckboxRow(
+                NotificationCopy.background, help: NotificationCopy.backgroundExplanation + " " + NotificationCopy.helper + ": " + NotificationCopy.agent(snapshot.agent),
+                isOn: Binding(get: { snapshot.background == .on }, set: { model.apply(.backgroundDelivery($0 ? .on : .off)) }))
+            if case .unavailable(let problem) = snapshot.agent, let fix = BannerContent.button(for: problem) {
+                PrefsStatusLine(BannerCopy.delivery(problem), button: PrefsButton(BannerCopy.label(of: fix) + "…") { actions.perform(fix) })
+                    .padding(.bottom, 10)
             }
-        } label: {
-            Text(entry.name?.revealForDisplay() ?? entry.room.rawValue)
+            PrefsStatusLine(NotificationCopy.soundsAndBanners, button: PrefsButton(NotificationCopy.openNotificationSettings) {
+                actions.perform(.openNotificationPermissionSettings)
+            })
         }
     }
 
-    /// The privacy picker.
-    private func privacyPicker(_ snapshot: NotificationSettingsSnapshot) -> some View {
-        Picker(
-            selection: Binding(get: { snapshot.privacy }, set: { model.apply(.privacy($0)) })
-        ) {
-            ForEach(NotificationPrivacy.allCases, id: \.self) { level in
-                Text(NotificationCopy.privacy(level)).tag(level)
+    /// How to notify you: the effective state, Notifications on this Mac and the preview choice.
+    private func howToNotify(_ snapshot: NotificationSettingsSnapshot) -> some View {
+        PrefsSection(NotificationCopy.howToNotify) {
+            PrefsText(NotificationCopy.state(snapshot.effective), role: .prefsDescription, colour: .fixed(.metaText)).padding(.bottom, 10)
+            PrefsCheckboxRow(
+                NotificationCopy.onThisMac, isOn: Binding(get: { snapshot.deviceDelivery == .on }, set: { model.apply(.deviceDelivery($0 ? .on : .off)) }))
+            PrefsRadioGroup(
+                NotificationCopy.privacy,
+                options: NotificationPrivacy.allCases.map { PrefsRadioOption(NotificationCopy.privacy($0), help: NotificationCopy.privacyHelp($0)) },
+                selection: Binding(
+                    get: { NotificationPrivacy.allCases.firstIndex(of: snapshot.privacy) ?? 0 },
+                    set: { model.apply(.privacy(NotificationPrivacy.allCases[$0])) }))
+        }
+    }
+
+    /// What to notify you about: the push-rule rows of PN 1.12.
+    private func whatToNotify(_ snapshot: NotificationSettingsSnapshot) -> some View {
+        PrefsSection(NotificationCopy.whatToNotify) {
+            PrefsRadioGroup(
+                NotificationCopy.groupRooms,
+                options: [PrefsRadioOption(NotificationCopy.groupRooms(.everyMessage)), PrefsRadioOption(NotificationCopy.groupRooms(.mentionsAndKeywordsOnly))],
+                selection: Binding(
+                    get: { snapshot.groupRooms == .everyMessage ? 0 : 1 },
+                    set: { model.apply(.rule(.groupRooms($0 == 0 ? .everyMessage : .mentionsAndKeywordsOnly))) }))
+            PrefsCheckboxRow(NotificationCopy.directChats, isOn: rule(snapshot.directChats) { .directChats($0) })
+            PrefsCheckboxRow(NotificationCopy.calls, isOn: rule(snapshot.calls) { .calls($0) })
+            PrefsCheckboxRow(NotificationCopy.invites, isOn: rule(snapshot.invites) { .invites($0) })
+        }
+    }
+
+    /// Conversations with their own setting: a list card, each row's pop-up and its remove button (Use Account
+    /// Default).
+    private func exceptions(_ rules: [RoomRuleEntry]) -> some View {
+        PrefsSection(NotificationCopy.rooms) {
+            PrefsListCard(
+                rows: rules.map(\.room.rawValue), empty: NotificationCopy.noRooms,
+                removal: PrefsRowRemoval(
+                    label: { _ in NotificationCopy.useAccountDefault },
+                    action: { id in
+                        if let entry = rules.first(where: { $0.room.rawValue == id }) {
+                            model.apply(.rule(.room(entry.room, .defaultSetting)))
+                        }
+                    })
+            ) { id in
+                if let entry = rules.first(where: { $0.room.rawValue == id }) {
+                    ExceptionRow(entry: entry) { model.apply(.rule(.room(entry.room, $0))) }
+                }
             }
-        } label: {
-            Text(NotificationCopy.privacy)
+            .padding(.bottom, 10)
         }
     }
 
-    /// The group rooms picker.
-    private func groupPicker(_ snapshot: NotificationSettingsSnapshot) -> some View {
-        Picker(
-            selection: Binding(get: { snapshot.groupRooms }, set: { model.apply(.rule(.groupRooms($0))) })
-        ) {
-            Text(NotificationCopy.groupRooms(.everyMessage)).tag(GroupRoomsSetting.everyMessage)
-            Text(NotificationCopy.groupRooms(.mentionsAndKeywordsOnly)).tag(GroupRoomsSetting.mentionsAndKeywordsOnly)
-        } label: {
-            Text(NotificationCopy.groupRooms)
+    /// A checkbox bound to a push rule's switch.
+    private func rule(_ current: SettingSwitch, _ change: @escaping (SettingSwitch) -> NotificationSettingChoice) -> Binding<Bool> {
+        Binding(get: { current == .on }, set: { model.apply(.rule(change($0 ? .on : .off))) })
+    }
+}
+
+/// One conversation of the exceptions card: its glyph, its name and the pop-up of its level.
+private struct ExceptionRow: View {
+    /// The conversation's rule.
+    let entry: RoomRuleEntry
+    /// Chooses a level.
+    let choose: (RoomNotificationSetting) -> Void
+
+    /// The levels, in the pop-up's order.
+    private static let levels: [RoomNotificationSetting] = [.allMessages, .mentionsAndKeywords, .mute, .defaultSetting]
+
+    /// The row.
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(nsImage: FabricSymbol.image(SymbolUse(.number, 13)) ?? NSImage()).renderingMode(.template)
+                .foregroundStyle(Color(nsColor: FabricColor.color(.metaText))).frame(width: 20, height: 20).accessibilityHidden(true)
+            PrefsText(entry.name?.revealForDisplay() ?? entry.room.rawValue, role: .prefsBody, colour: .fixed(.bodyText)).lineLimit(1)
+            Spacer(minLength: 8)
+            PopUpButton(
+                items: Self.levels.map(NotificationCopy.roomSetting),
+                selection: Binding(get: { Self.levels.firstIndex(of: entry.setting) ?? 0 }, set: { choose(Self.levels[$0]) })
+            )
+            .fixedSize().accessibilityLabel(entry.name?.revealForDisplay() ?? entry.room.rawValue)
+        }
+    }
+}
+
+/// The keywords' token field (3.24.5): one token per keyword content rule; a comma or Return adds the typed keyword,
+/// deleting a token removes its rule.
+struct KeywordTokenField: NSViewRepresentable {
+    /// The keywords the account's rules hold.
+    let keywords: [String]
+    /// Adds or removes a keyword.
+    let change: (NotificationSettingChoice) -> Void
+
+    /// The field.
+    func makeNSView(context: Context) -> NSTokenField {
+        let field = NSTokenField(frame: .zero)
+        field.tokenizingCharacterSet = CharacterSet(charactersIn: ",")
+        field.controlSize = .large
+        field.delegate = context.coordinator
+        field.setAccessibilityLabel(NotificationCopy.keywords)
+        return field
+    }
+
+    /// Shows the keywords unless the person is typing.
+    func updateNSView(_ field: NSTokenField, context: Context) {
+        context.coordinator.change = change
+        context.coordinator.keywords = keywords
+        if field.currentEditor() == nil {
+            field.objectValue = keywords
         }
     }
 
-    /// The background helper's status and its fix.
-    private func helperLine(_ line: AgentStatusLine) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            LabeledContent {
-                Text(NotificationCopy.agent(line))
-                    .fixedSize(horizontal: false, vertical: true)
-            } label: {
-                Text(NotificationCopy.helper)
+    /// The coordinator that turns token edits into rule changes.
+    func makeCoordinator() -> Coordinator {
+        Coordinator(keywords: keywords, change: change)
+    }
+
+    /// Turns token edits into rule changes.
+    @MainActor
+    final class Coordinator: NSObject, NSTokenFieldDelegate {
+        /// The keywords shown.
+        var keywords: [String]
+        /// Adds or removes a keyword.
+        var change: (NotificationSettingChoice) -> Void
+
+        /// A coordinator over `keywords`.
+        init(keywords: [String], change: @escaping (NotificationSettingChoice) -> Void) {
+            self.keywords = keywords
+            self.change = change
+        }
+
+        /// A new token adds its keyword.
+        func tokenField(_ tokenField: NSTokenField, shouldAdd tokens: [Any], at index: Int) -> [Any] {
+            for case let word as String in tokens {
+                let trimmed = word.trimmingCharacters(in: .whitespaces)
+                if !trimmed.isEmpty, !keywords.contains(trimmed) {
+                    change(.addKeyword(trimmed))
+                }
             }
-            if case .unavailable(let problem) = line, let fix = BannerContent.button(for: problem) {
-                button(BannerCopy.label(of: fix)) { actions.perform(fix) }
+            return tokens
+        }
+
+        /// A deleted token removes its keyword.
+        func controlTextDidChange(_ notification: Notification) {
+            guard let field = notification.object as? NSTokenField, let tokens = field.objectValue as? [String] else {
+                return
             }
-        }
-    }
-
-    /// The keywords with their remove buttons and the field that adds one.
-    @ViewBuilder private func keywordRows(_ keywords: [String]) -> some View {
-        ForEach(keywords, id: \.self) { word in
-            HStack {
-                Text(word)
-                Spacer()
-                button(NotificationCopy.remove) { model.apply(.rule(.removeKeyword(word))) }
+            for word in keywords where !tokens.contains(word) {
+                change(.removeKeyword(word))
             }
-        }
-        HStack {
-            TextField(NotificationCopy.newKeyword, text: $keyword)
-                .accessibilityLabel(NotificationCopy.newKeyword)
-                .onSubmit { add() }
-            button(NotificationCopy.add) { add() }
-                .disabled(keyword.trimmingCharacters(in: .whitespaces).isEmpty)
-        }
-    }
-
-    /// Adds the typed keyword.
-    private func add() {
-        let word = keyword.trimmingCharacters(in: .whitespaces)
-        guard !word.isEmpty else {
-            return
-        }
-        model.apply(.rule(.addKeyword(word)))
-        keyword = ""
-    }
-
-    /// A switch with a text label.
-    private func toggle(_ title: String, isOn: Bool, set: @escaping @MainActor (Bool) -> Void) -> some View {
-        Toggle(isOn: Binding(get: { isOn }, set: set)) {
-            Text(title)
-        }
-    }
-
-    /// A button with a text label.
-    private func button(_ title: String, action: @escaping () -> Void) -> some View {
-        Button {
-            action()
-        } label: {
-            Text(title)
         }
     }
 }

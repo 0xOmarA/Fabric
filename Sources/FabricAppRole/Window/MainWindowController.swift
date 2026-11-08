@@ -298,7 +298,7 @@ package final class MainWindowController: NSWindowController {
             focus.register(session.list.table, as: .roomList, in: window)
         }
         pane.showBanner(session.banner)
-        settings?.show(account: session.settings)
+        settings?.showAccounts()
         session.showNoRoom()
         presentVerifications(of: session)
         statistics.sessionsShown += 1
@@ -309,7 +309,7 @@ package final class MainWindowController: NSWindowController {
     package func showStatus(_ text: String) {
         session = nil
         shell.rail.showSpaces(nil)
-        settings?.show(account: nil)
+        settings?.showAccounts()
         inspector.clear()
         sidebar.showStatus(text)
         pane.showStatus(text)
@@ -325,7 +325,7 @@ package final class MainWindowController: NSWindowController {
     /// Shows `controller` (the sign-in form) in place of an account.
     package func showForm(_ controller: NSViewController) {
         session = nil
-        settings?.show(account: nil)
+        settings?.showAccounts()
         sidebar.showStatus("")
         sidebar.show(controller)
         pane.showStatus("")

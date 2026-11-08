@@ -8,13 +8,13 @@ internal import SwiftUI
 /// The sentences of Settings → Accounts → Sessions.
 nonisolated package enum SessionsCopy {
     /// Title of the section.
-    package static let title = "Sessions"
+    package static let title = "Devices"
     /// Marks the session this app runs as.
     package static let thisSession = "This Mac"
     /// Shown for a session without a name.
     package static let unnamed = "Unnamed session"
     /// The rename button.
-    package static let rename = "Rename"
+    package static let rename = "Rename…"
     /// The save button of a rename.
     package static let save = "Save"
     /// The sign-out button.
@@ -76,115 +76,126 @@ nonisolated package enum SessionsCopy {
     }
 }
 
-/// Settings → Accounts → Sessions: the list with rename, and for another device its sign-out where the server allows it
-/// (`SessionsModel.signOutRoute(for:)`): natively on a legacy server, the account page's link on an OAuth server, a
-/// line where it allows neither. W14.9 redraws this pane (DESIGN 3.24.3).
+/// An account's Devices tab (DESIGN.md 3.24.3): the devices in a list card, This Mac first, the chosen row in the
+/// system's selected-content fill; under the card Rename… and the chosen device's sign-out, as the server allows it.
 ///
 /// ```swift
-/// SessionsView(model: sessions, open: { NSWorkspace.shared.open($0) })
+/// SessionsView(model: sessions, open: { url in NSWorkspace.shared.open(url) })
 /// ```
 struct SessionsView: View {
     /// The model whose state is shown.
     let model: SessionsModel
-    /// Opens a link in the default browser.
+    /// Opens the server's account page.
     let open: (URL) -> Void
-    /// The session being renamed and its new name.
+    /// The chosen device.
+    @State private var chosen: DeviceId?
+    /// The device being renamed.
     @State private var renaming: DeviceId?
-    /// The new name.
+    /// The name being typed.
     @State private var newName = ""
+    /// The display options' contrast.
+    @Environment(\.fabricContrast) private var contrast
 
-    /// The pane.
+    /// The tab.
     var body: some View {
-        Form {
-            Section {
+        VStack(alignment: .leading, spacing: 0) {
+            PrefsSection(SessionsCopy.title) {
                 content
                 if let notice = model.state.notice {
-                    NoticeRow(text: SessionsCopy.notice(notice))
+                    PrefsText(SessionsCopy.notice(notice), role: .prefsHelp, colour: .fixed(.metaText)).padding(.top, 8)
                 }
-            } header: {
-                Text(SessionsCopy.title)
             }
         }
-        .formStyle(.grouped)
     }
 
-    /// The list, the progress or the confirmation.
+    /// The card, its buttons, or the state that stands in for them.
     @ViewBuilder private var content: some View {
         switch (model.state.activity, model.state.listing) {
         case (_, .loading):
-            BusyRow(text: SessionsCopy.loading, cancelLabel: nil) {}
+            PrefsStatusLine(SessionsCopy.loading)
         case (_, .failed(let notice)):
-            NoticeRow(text: AuthCopy.connection(notice))
-            TextButton(title: SessionsCopy.retry) { model.load() }
+            PrefsStatusLine(AuthCopy.connection(notice), button: PrefsButton(SessionsCopy.retry) { model.load() })
         case (.confirmingSignOut(let devices), .listed):
-            VStack(alignment: .leading, spacing: 8) {
-                NoticeRow(text: SessionsCopy.signOutWarning(count: devices.count))
-                HStack {
-                    TextButton(title: SessionsCopy.cancel) { model.cancelSignOut() }
-                    Spacer()
-                    TextButton(title: SessionsCopy.confirmSignOut) { model.confirmSignOut() }
-                }
-            }
-        case (.signingOut, .listed), (.renaming, .listed), (.decliningOldSessions, .listed):
-            BusyRow(text: SessionsCopy.working, cancelLabel: nil) {}
+            PrefsStatusLine(SessionsCopy.signOutWarning(count: devices.count))
+            PrefsButtonRow([PrefsButton(SessionsCopy.cancel) { model.cancelSignOut() }, PrefsButton(SessionsCopy.confirmSignOut) { model.confirmSignOut() }])
+                .padding(.top, 8)
+        case (.signingOut, .listed(let sessions)), (.renaming, .listed(let sessions)), (.decliningOldSessions, .listed(let sessions)):
+            card(sessions).disabled(true)
+            PrefsStatusLine(SessionsCopy.working).padding(.top, 8)
         case (.idle, .listed(let sessions)):
-            ForEach(sessions, id: \.id) { session in
-                row(session)
+            card(sessions)
+            buttons(sessions).padding(.top, PrefsListCard<EmptyView>.addGap)
+        }
+    }
+
+    /// The devices' card.
+    private func card(_ sessions: [DeviceSession]) -> some View {
+        let current = chosen ?? sessions.first?.id
+        return PrefsListCard(rows: sessions.map(\.id.rawValue), empty: SessionsCopy.loading) { id in
+            if let session = sessions.first(where: { $0.id.rawValue == id }) {
+                row(session, chosen: session.id == current)
             }
         }
     }
 
-    /// Another device's sign-out as the server allows it.
+    /// One device: its tile, its name over "This Mac" or its ID, the chosen row filled.
+    private func row(_ session: DeviceSession, chosen isChosen: Bool) -> some View {
+        HStack(spacing: 10) {
+            Image(nsImage: FabricSymbol.image(SymbolUse(session.isCurrent ? .laptopcomputer : .desktopcomputer, 18)) ?? NSImage()).renderingMode(.template)
+                .foregroundStyle(Color(nsColor: FabricColor.color(.fixed(.metaText), contrast: contrast))).frame(width: 28, height: 28).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 0) {
+                if renaming == session.id {
+                    TextField(SessionsCopy.nameField, text: $newName).textFieldStyle(.roundedBorder).accessibilityLabel(SessionsCopy.nameField)
+                        .onSubmit { commitRename(session.id) }.onExitCommand { renaming = nil }
+                } else {
+                    PrefsText(session.name?.revealForDisplay() ?? SessionsCopy.unnamed, role: .prefsLabel, colour: .fixed(.bodyText)).lineLimit(1)
+                }
+                PrefsText(caption(of: session), role: .prefsDescription, colour: .fixed(.metaText)).lineLimit(1)
+            }
+            Spacer(minLength: 0)
+        }
+        .frame(minHeight: 44)
+        .contentShape(Rectangle())
+        .onTapGesture { chosen = session.id }
+        .accessibilityAddTraits(isChosen ? [.isSelected, .isButton] : .isButton)
+    }
+
+    /// Rename… and the chosen device's sign-out, at their natural width, 8 pt apart.
+    @ViewBuilder private func buttons(_ sessions: [DeviceSession]) -> some View {
+        if let session = sessions.first(where: { $0.id == (chosen ?? sessions.first?.id) }) {
+            HStack(spacing: PrefsButtonRow.spacing) {
+                Button(SessionsCopy.rename) {
+                    newName = session.name?.revealForDisplay() ?? ""
+                    renaming = session.id
+                }
+                .controlSize(.large).accessibilityLabel(SessionsCopy.rename)
+                if !session.isCurrent {
+                    signOut(session)
+                }
+                if case .oldSessionOfThisMac = session.origin {
+                    Button(SessionsCopy.notNow) { model.declineOldSessions() }.controlSize(.large).accessibilityLabel(SessionsCopy.notNow)
+                }
+            }
+        }
+    }
+
+    /// The chosen device's sign-out: native on a legacy server, the account page's link on OAuth, or nothing.
     @ViewBuilder private func signOut(_ session: DeviceSession) -> some View {
         switch model.signOutRoute(for: session.id) {
         case .native:
-            TextButton(title: SessionsCopy.signOut) { model.requestSignOut(of: [session.id]) }
+            Button(SessionsCopy.signOut) { model.requestSignOut(of: [session.id]) }.controlSize(.large).accessibilityLabel(SessionsCopy.signOut)
                 .gated(model.availability(of: .removeOtherDevices), .removeOtherDevices)
         case .accountPage(let link):
-            TextButton(title: SessionsCopy.pageLink(link.action)) { open(link.url) }
+            Button(SessionsCopy.pageLink(link.action)) { open(link.url) }.controlSize(.large).accessibilityLabel(SessionsCopy.pageLink(link.action))
                 .gated(model.availability(of: .removeOtherDevices), .removeOtherDevices)
         case .unknown:
-            TextButton(title: SessionsCopy.signOut) {}
-                .disabled(true)
+            Button(SessionsCopy.signOut) {}.controlSize(.large).disabled(true).accessibilityLabel(SessionsCopy.signOut)
         case .unavailable:
             EmptyView()
         }
     }
 
-    /// One session.
-    private func row(_ session: DeviceSession) -> some View {
-        HStack {
-            VStack(alignment: .leading) {
-                if renaming == session.id {
-                    TextField(SessionsCopy.nameField, text: $newName)
-                        .accessibilityLabel(SessionsCopy.nameField)
-                        .onSubmit { commitRename(session.id) }
-                } else {
-                    Text(session.name?.revealForDisplay() ?? SessionsCopy.unnamed)
-                }
-                Text(caption(of: session))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-            Spacer()
-            if renaming == session.id {
-                TextButton(title: SessionsCopy.save) { commitRename(session.id) }
-            } else {
-                TextButton(title: SessionsCopy.rename) {
-                    newName = session.name?.revealForDisplay() ?? ""
-                    renaming = session.id
-                }
-                if !session.isCurrent {
-                    signOut(session)
-                }
-                if case .oldSessionOfThisMac = session.origin {
-                    TextButton(title: SessionsCopy.notNow) { model.declineOldSessions() }
-                }
-            }
-        }
-    }
-
-    /// The line under a session's name: this Mac, or the device ID (marked when it is an old session of this Mac).
+    /// "This Mac", the device's ID, or the old session's note.
     private func caption(of session: DeviceSession) -> String {
         if session.isCurrent {
             return SessionsCopy.thisSession
@@ -195,7 +206,7 @@ struct SessionsView: View {
         }
     }
 
-    /// Saves the new name.
+    /// Sends the typed name.
     private func commitRename(_ device: DeviceId) {
         model.rename(device, to: newName)
         renaming = nil

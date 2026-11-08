@@ -317,7 +317,13 @@ package final class AppComposition {
         }
         window.processParts = WindowProcessParts(
             bannerActions: actions, damagedFiles: FileDamagedUIStateAccess(root: process.system.paths.uiStore.deletingLastPathComponent()),
-            drafts: DraftStore(database: process.uiState.database), reauthentication: reauthentication)
+            drafts: DraftStore(database: process.uiState.database), reauthentication: reauthentication, devicePreferences: process.preferences,
+            addAccount: { [weak self, weak window] in
+                if let self, let window {
+                    self.presentSignIn(process, in: window)
+                }
+            },
+            accountFolder: { key in process.system.paths.account(key).directory })
     }
 
     /// The session of `account`, opened once: its surface over the process, its relay started in the running group, and

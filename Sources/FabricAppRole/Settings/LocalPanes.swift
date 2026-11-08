@@ -1,333 +1,336 @@
-internal import FabricPresentation
 package import AppKit
-internal import FabricCore
-package import FabricMedia
-package import FabricTextLayout
-package import FabricUI
-internal import FabricVoIP
+internal import FabricAccount
 package import FabricCallMedia
+package import FabricCore
+package import FabricMedia
+internal import FabricNotify
+package import FabricPresentation
+package import FabricUI
+internal import Observation
 internal import os
 
-/// Settings › Appearance (ES 1.8.11, 1.8.10 DESKTOP-08): the timeline's text size, the same setting View › Bigger,
-/// Smaller and Actual Size change, offered as one pop-up of the commands' steps. The colours follow the system
-/// appearance, so the pane offers no theme of its own.
-package final class AppearancePaneController: NSViewController {
-    /// The size pop-up.
-    package let sizes = NSPopUpButton(frame: .zero, pullsDown: false)
-    /// The size shown when the pane opened.
-    private let current: TextSize
-    /// Applies a chosen size to the window.
-    private let apply: (TextSize) -> Void
-
-    /// A pane showing `current`, applying a choice through `apply`.
-    package init(current: TextSize, apply: @escaping (TextSize) -> Void) {
-        self.current = current
-        self.apply = apply
-        super.init(nibName: nil, bundle: nil)
-    }
-
-    /// Controllers are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// The label and the pop-up of sizes.
-    package override func loadView() {
-        let container = NSView(frame: NSRect(x: 0, y: 0, width: 480, height: 200))
-        let label = NSTextField(labelWithString: AppCopy.textSizeLabel)
-        label.frame = NSRect(x: 24, y: 140, width: 160, height: 22)
-        for points in TextSizeSteps.points {
-            sizes.addItem(withTitle: AppCopy.points(points))
-        }
-        sizes.selectItem(at: TextSizeSteps.points.firstIndex { $0 >= current.points } ?? 0)
-        sizes.target = self
-        sizes.action = #selector(chooseSize(_:))
-        sizes.setAccessibilityLabel(AppCopy.textSizeLabel)
-        sizes.frame = NSRect(x: 190, y: 136, width: 140, height: 28)
-        container.addSubview(label)
-        container.addSubview(sizes)
-        view = container
-    }
-
-    /// The user chose a size.
-    @objc package func chooseSize(_ sender: Any?) {
-        let index = sizes.indexOfSelectedItem
-        guard TextSizeSteps.points.indices.contains(index), let size = try? TextSize(points: TextSizeSteps.points[index]) else {
-            return
-        }
-        apply(size)
-    }
-}
-
-/// Settings › Media (ES 1.8.11, 1.5.3, 1.5.6): how much the media cache of each opened account holds, Clear Media Cache,
-/// which asks first (only the confirmation constructs the consent the cache's deletion takes, backbone 5.4), and the
-/// automatic download limit of encrypted images and gallery pictures.
-package final class MediaPaneController: NSViewController {
-    /// The caches of the accounts the window opened.
-    private let caches: [DiskMediaCache]
-    /// Asks the confirmation.
-    private let prompts: any WindowPrompting
-    /// The window the confirmation is asked on (the Settings window).
-    private let host: () -> NSWindow?
-    /// The line of the cache's use.
-    package let usage = NSTextField(wrappingLabelWithString: AppCopy.mediaCacheMeasuring)
-    /// Clear Media Cache….
-    package let clearButton = NSButton(title: AppCopy.clearMediaCache, target: nil, action: nil)
-    /// The automatic download limit's pop-up.
-    package let limitPopUp = NSPopUpButton(frame: .zero, pullsDown: false)
-    /// The automatic download limit the window's rows and galleries fetch under.
-    private let limit: AutomaticDownloadLimit
-    /// Keeps a chosen limit in the window's preferences.
-    private let keepLimit: (Int64) -> Void
-    /// The limits the pop-up offers, in bytes: nothing automatically, 1 MiB (the default), 5 MiB and 20 MiB.
-    package static let limits: [Int64] = [0, 1_048_576, 5_242_880, 20_971_520]
-    /// The pane's reads and clears.
+/// One account's Settings models (3.24): its form (Account Information and Server Settings), Privacy & Security, its
+/// notification pane once the account's facts were read, and the space its store uses on this Mac. The form and the
+/// privacy pane follow the account's profile, presence, contacts and ignore list as they change.
+package final class SettingsAccountModels: Observable {
+    /// Observation bookkeeping.
+    private let registrar = ObservationRegistrar()
+    /// The account's session.
+    package let session: AccountSession
+    /// The window parts.
+    private let parts: SettingsWindowParts
+    /// The background reads.
     private let tasks = ModelTasks()
-    /// Counts for tests and diagnostics.
-    package private(set) var cleared = 0
+    /// The notification pane, once read.
+    private var storedNotifications: NotificationSettingsModel?
+    /// The notification pane's line while it is read or after it failed.
+    private var storedLine = AppCopy.notificationsLoading
+    /// The bytes the account's store uses, once measured.
+    private var storedUsed: Int64?
+    /// The blocked people, once read.
+    private var blocked: [BlockedPerson] = []
 
-    /// A pane over `caches`, confirming through `prompts` on the window `host` gives, choosing `limit` and keeping a
-    /// choice through `keepLimit`.
-    package init(
-        caches: [DiskMediaCache], prompts: any WindowPrompting, host: @escaping () -> NSWindow?, limit: AutomaticDownloadLimit,
-        keepLimit: @escaping (Int64) -> Void
-    ) {
-        self.caches = caches
-        self.prompts = prompts
-        self.host = host
-        self.limit = limit
-        self.keepLimit = keepLimit
-        super.init(nibName: nil, bundle: nil)
+    /// The form of Account Information and Server Settings.
+    package private(set) lazy var form = AccountFormModel(facts: formFacts()) { [weak self] action in self?.perform(action) }
+    /// Privacy & Security.
+    package private(set) lazy var privacy = PrivacyPaneModel(
+        facts: privacyFacts(), security: session.surface.account.access == .guest ? nil : session.settings.security,
+        securityActions: session.settings.securityActions
+    ) { [weak self] action in self?.perform(action) }
+
+    /// The models of `session`'s account acting through `parts`.
+    init(session: AccountSession, parts: SettingsWindowParts) {
+        self.session = session
+        self.parts = parts
     }
 
-    /// Controllers are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
+    /// The notification pane, once read.
+    package var notifications: NotificationSettingsModel? {
+        registrar.access(self, keyPath: \.notifications)
+        return storedNotifications
     }
 
-    /// The use line and the clear button.
-    package override func loadView() {
-        let container = NSView(frame: NSRect(x: 0, y: 0, width: 480, height: 200))
-        usage.frame = NSRect(x: 24, y: 120, width: 432, height: 44)
-        usage.autoresizingMask = [.width, .minYMargin]
-        clearButton.target = self
-        clearButton.action = #selector(clearCache(_:))
-        clearButton.setAccessibilityLabel(AppCopy.clearMediaCache)
-        clearButton.frame = NSRect(x: 20, y: 80, width: 200, height: 28)
-        clearButton.autoresizingMask = [.minYMargin]
-        let limitLabel = NSTextField(labelWithString: AppCopy.automaticDownloadLabel)
-        limitLabel.frame = NSRect(x: 24, y: 40, width: 220, height: 22)
-        for bytes in Self.limits {
-            limitPopUp.addItem(withTitle: AppCopy.automaticDownload(bytes))
+    /// The notification pane's line while it is read or after it failed.
+    package var notificationsLine: String {
+        registrar.access(self, keyPath: \.notificationsLine)
+        return storedLine
+    }
+
+    /// The bytes the account's store uses, once measured.
+    package var used: Int64? {
+        registrar.access(self, keyPath: \.used)
+        return storedUsed
+    }
+
+    /// Starts following the account's settings; `renamed` runs when the display name changes, so the pane list follows.
+    func start(renamed: @escaping @MainActor () -> Void) {
+        let settings = session.settings
+        settings.profile.changed = { [weak self] in
+            self?.refreshForm()
+            renamed()
         }
-        limitPopUp.selectItem(at: Self.limits.firstIndex(of: limit.bytes) ?? 1)
-        limitPopUp.target = self
-        limitPopUp.action = #selector(chooseLimit(_:))
-        limitPopUp.setAccessibilityLabel(AppCopy.automaticDownloadLabel)
-        limitPopUp.frame = NSRect(x: 250, y: 36, width: 200, height: 28)
-        container.addSubview(usage)
-        container.addSubview(clearButton)
-        container.addSubview(limitLabel)
-        container.addSubview(limitPopUp)
-        view = container
-        measure()
+        settings.presence.changed = { [weak self] in self?.refreshForm() }
+        settings.contacts.changed = { [weak self] in self?.refreshForm() }
+        settings.accountSecurity.changed = { [weak self] in self?.refreshForm() }
+        settings.presence.startFollowing()
+        settings.notificationsChanged = { [weak self] in self?.followNotifications() }
+        settings.startNotifications()
+        followNotifications()
+        tasks.spawn { [weak self] in
+            await settings.contacts.refresh()
+            await settings.accountSecurity.refresh()
+            await self?.readBlocked()
+            await self?.measure()
+        }
     }
 
-    /// The user chose an automatic download limit: rows and gallery cells asked for from now on fetch under it.
-    @objc package func chooseLimit(_ sender: Any?) {
-        let index = limitPopUp.indexOfSelectedItem
-        guard Self.limits.indices.contains(index) else {
+    /// The form's facts now.
+    private func refreshForm() {
+        form.show(formFacts())
+    }
+
+    /// The notification pane's state now.
+    private func followNotifications() {
+        let (model, line): (NotificationSettingsModel?, String) =
+            switch session.settings.notifications {
+            case .notStarted, .loading: (nil, AppCopy.notificationsLoading)
+            case .unreadable: (nil, AppCopy.notificationsUnreadable)
+            case .ready(let model): (model, "")
+            }
+        registrar.withMutation(of: self, keyPath: \.notifications) {
+            storedNotifications = model
+        }
+        registrar.withMutation(of: self, keyPath: \.notificationsLine) {
+            storedLine = line
+        }
+    }
+
+    /// Reads the ignore list.
+    private func readBlocked() async {
+        guard session.surface.account.access != .guest, let users = try? await session.surface.ignoredUsers.list() else {
             return
         }
-        limit.bytes = Self.limits[index]
-        keepLimit(Self.limits[index])
+        blocked = users.map { BlockedPerson(userId: $0.rawValue, name: nil) }.sorted { $0.userId < $1.userId }
+        privacy.show(privacyFacts())
     }
 
-    /// Reads every cache's use by pool and shows the total.
-    package func measure() {
-        let caches = caches
-        tasks.spawn { [weak self] in
-            var total: Int64 = 0
-            var failed = false
-            for cache in caches {
-                for pool in CachePool.allCases {
-                    do {
-                        total += try await cache.bytes(in: pool)
-                    } catch {
-                        failed = true
-                    }
+    /// Measures the account's folder on this Mac.
+    private func measure() async {
+        guard let folder = parts.accountFolder(session.surface.key) else {
+            return
+        }
+        let bytes = await Self.size(of: folder)
+        registrar.withMutation(of: self, keyPath: \.used) {
+            storedUsed = bytes
+        }
+    }
+
+    /// The bytes the files under `folder` take.
+    @concurrent private static func size(of folder: URL) async -> Int64 {
+        guard let walk = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: [.totalFileAllocatedSizeKey]) else {
+            return 0
+        }
+        var total: Int64 = 0
+        while let file = walk.nextObject() as? URL {
+            total += Int64((try? file.resourceValues(forKeys: [.totalFileAllocatedSizeKey]).totalFileAllocatedSize) ?? 0)
+        }
+        return total
+    }
+
+    /// The account's row.
+    private var account: SettingsAccount {
+        let surface = session.surface
+        let name: String? = if case .loaded(let profile) = session.settings.profile.profile { profile.displayName } else { nil }
+        return SettingsAccount(key: surface.key, userId: surface.account.userId, displayName: name.map(UserText.init), access: surface.account.access)
+    }
+
+    /// The server's name: the user ID's server part.
+    private var server: String {
+        let id = session.surface.account.userId.rawValue
+        return id.split(separator: ":", maxSplits: 1).last.map(String.init) ?? id
+    }
+
+    /// The form's facts from the account's settings.
+    private func formFacts() -> AccountFormFacts {
+        let settings = session.settings
+        let guest = session.surface.account.access == .guest
+        let account = self.account
+        let name = SettingsCopy.name(of: account)
+        let editable: Bool = if case .editable = settings.profile.editability.displayName { true } else { false }
+        let online: Bool? =
+            switch settings.presence.showOnline {
+            case .shown: true
+            case .hidden: false
+            case .notRead, .unreadable: nil
+            }
+        let zone: Bool? =
+            switch settings.profile.timeZoneSharing {
+            case .on: true
+            case .off: false
+            case .notOffered, .needsFullAccount: nil
+            }
+        let contacts: [String]? =
+            if guest {
+                nil
+            } else if case .loaded(let list) = settings.contacts.contacts {
+                list.map(\.address)
+            } else {
+                []
+            }
+        let actions = settings.accountSecurity.actions
+        let password: PasswordOffer? =
+            if guest {
+                nil
+            } else {
+                switch actions.password {
+                case .native: nil
+                case .accountPage: .accountPage
+                case .notOffered(.noAccountManagementPage): .noAccountPage
+                case .notOffered: .managed
+                case .needsFullAccount: nil
+                case .unknown: nil
                 }
             }
-            self?.usage.stringValue = failed ? AppCopy.mediaCacheUnreadable : AppCopy.mediaCacheUse(total)
+        let departures = parts.departures.isFilled && !guest
+        return AccountFormFacts(
+            account: account, server: server, displayName: name, nameEditable: editable, showOnline: online, shareTimeZone: guest ? nil : zone,
+            contacts: contacts, password: password, signOut: false, createAccount: false, signOutAll: departures && actions.signOutEverywhere == .native,
+            deactivate: departures && actions.deactivation != .unknown && Self.offered(actions.deactivation))
+    }
+
+    /// Whether an action is offered at all.
+    private static func offered(_ offer: AccountActionOffer) -> Bool {
+        switch offer {
+        case .native, .accountPage: true
+        case .notOffered, .needsFullAccount, .unknown: false
         }
     }
 
-    /// Clear Media Cache…: asks, then deletes every cached file of every opened account.
-    @objc package func clearCache(_ sender: Any?) {
-        prompts.confirm(AppCopy.clearMediaCacheQuestion, on: host()) { [weak self] answer in
-            guard case .confirmed = answer else {
+    /// Privacy & Security's facts.
+    private func privacyFacts() -> PrivacyFacts {
+        let guest = session.surface.account.access == .guest
+        return PrivacyFacts(account: account, server: server, allowInvitations: nil, blocked: guest ? nil : blocked, sharingPolicy: nil)
+    }
+
+    /// Carries out a form action.
+    private func perform(_ action: AccountFormAction) {
+        let settings = session.settings
+        switch action {
+        case .setName(let name):
+            tasks.spawn { _ = await settings.profile.setDisplayName(name) }
+        case .showOnline(let show):
+            tasks.spawn { _ = await settings.presence.setShowOnline(show) }
+        case .shareTimeZone(let share):
+            tasks.spawn { _ = await settings.profile.shareTimeZone(share ? .share : .stopSharing) }
+        case .manageAccount:
+            if case .accountPage(let url) = settings.accountSecurity.actions.password {
+                parts.openURL(url)
+            }
+        case .signOutAll:
+            parts.departures.present(.signOutOfAllDevices, for: session.surface.key)
+        case .deactivate:
+            parts.departures.present(.deactivate, for: session.surface.key)
+        case .signOut, .changePassword, .createAccount:
+            parts.accountAction(action, session.surface.key)
+        }
+    }
+
+    /// Carries out a privacy action.
+    private func perform(_ action: PrivacyAction) {
+        let backend = session.surface.ignoredUsers
+        let capabilities = session.capabilities.current
+        switch action {
+        case .unblock(let id):
+            guard let user = try? UserId(id) else {
                 return
             }
-            self?.clearConfirmed()
-        }
-    }
-
-    /// The user confirmed the deletion.
-    private func clearConfirmed() {
-        let consent = DestructiveConsent(confirming: .mediaCache)
-        let caches = caches
-        tasks.spawn { [weak self] in
-            for cache in caches {
-                do {
-                    try await cache.clear(consent)
-                } catch {
-                    Log.media.error("a media cache could not be cleared: \(String(describing: error), privacy: .public)")
-                }
+            blocked.removeAll { $0.userId == id }
+            privacy.show(privacyFacts())
+            tasks.spawn { [weak self] in
+                _ = await backend.unignore(user, capabilities: capabilities)
+                await self?.readBlocked()
             }
-            self?.cleared += 1
-            self?.measure()
+        case .block(let id):
+            guard let user = try? UserId(id) else {
+                return
+            }
+            tasks.spawn { [weak self] in
+                _ = await backend.ignore(user, capabilities: capabilities)
+                await self?.readBlocked()
+            }
+        case .allowInvitations, .sharingPolicy:
+            return
         }
     }
 }
 
-/// Settings › Calls (ES 1.8.11, 1.6.6): the camera the next call uses (audio follows the macOS defaults), and whether
-/// Fabric may use the camera and the microphone, with the button that opens the pane where the user changes that;
-/// reading the permission never asks for it.
-package final class CallsPaneController: NSViewController {
-    /// The account's camera choice.
-    private let devices: CallDeviceChoice
+/// What the Settings panes act through: the signed-in sessions, the window's preferences and their effects, the
+/// opened accounts' media caches, the cameras and capture permissions, the panels, prompts and System Settings opener,
+/// the storage pane's file access and drafts, the log exporter, the departure consent's slot and the window's clocks.
+@MainActor
+package struct SettingsWindowParts {
+    /// The signed-in accounts' sessions, in the registry's order.
+    package let sessions: () -> [AccountSession]
+    /// The app-wide rows' values now.
+    package let preferences: () -> SettingsPreferenceValues
+    /// Applies and keeps the app-wide rows' values.
+    package let keepPreferences: (SettingsPreferenceValues) -> Void
+    /// The media caches of the opened accounts.
+    package let mediaCaches: () -> [DiskMediaCache]
+    /// An account's folder on this Mac, when the process knows it.
+    package let accountFolder: (AccountKey) -> URL?
     /// The connected cameras.
-    private let cameras: [CameraDescription]
-    /// The permissions.
-    private let access: any CaptureAccessProvider
-    /// Opens the privacy panes.
-    private let systemSettings: any SystemSettingsOpening
-    /// The camera pop-up: the system default first, then each connected camera.
-    package let cameraPopUp = NSPopUpButton(frame: .zero, pullsDown: false)
-    /// The camera permission's line.
-    package let cameraAccess = NSTextField(labelWithString: "")
-    /// The microphone permission's line.
-    package let microphoneAccess = NSTextField(labelWithString: "")
-    /// Opens Privacy & Security › Camera.
-    package let cameraSettings = NSButton(title: AppCopy.openPrivacySettings, target: nil, action: nil)
-    /// Opens Privacy & Security › Microphone.
-    package let microphoneSettings = NSButton(title: AppCopy.openPrivacySettings, target: nil, action: nil)
-
-    /// A pane choosing among `cameras` for `devices`, reading `access`, opening panes through `systemSettings`.
-    package init(devices: CallDeviceChoice, cameras: [CameraDescription], access: any CaptureAccessProvider, systemSettings: any SystemSettingsOpening) {
-        self.devices = devices
-        self.cameras = cameras
-        self.access = access
-        self.systemSettings = systemSettings
-        super.init(nibName: nil, bundle: nil)
-    }
-
-    /// Controllers are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// The camera choice and the two permission lines.
-    package override func loadView() {
-        let container = NSView(frame: NSRect(x: 0, y: 0, width: 480, height: 220))
-        let label = NSTextField(labelWithString: AppCopy.cameraLabel)
-        label.frame = NSRect(x: 24, y: 172, width: 120, height: 22)
-        cameraPopUp.addItem(withTitle: AppCopy.systemDefaultCamera)
-        for camera in cameras {
-            cameraPopUp.addItem(withTitle: camera.name)
-        }
-        if case .pinned(uniqueID: let id) = devices.camera, let index = cameras.firstIndex(where: { $0.uniqueID == id }) {
-            cameraPopUp.selectItem(at: index + 1)
-        }
-        cameraPopUp.target = self
-        cameraPopUp.action = #selector(chooseCamera(_:))
-        cameraPopUp.setAccessibilityLabel(AppCopy.cameraLabel)
-        cameraPopUp.frame = NSRect(x: 150, y: 168, width: 240, height: 28)
-        cameraAccess.stringValue = AppCopy.access(.camera, access.authorization(for: .camera))
-        cameraAccess.frame = NSRect(x: 24, y: 120, width: 300, height: 22)
-        cameraSettings.target = self
-        cameraSettings.action = #selector(openCameraSettings(_:))
-        cameraSettings.frame = NSRect(x: 320, y: 116, width: 150, height: 28)
-        microphoneAccess.stringValue = AppCopy.access(.microphone, access.authorization(for: .microphone))
-        microphoneAccess.frame = NSRect(x: 24, y: 80, width: 300, height: 22)
-        microphoneSettings.target = self
-        microphoneSettings.action = #selector(openMicrophoneSettings(_:))
-        microphoneSettings.frame = NSRect(x: 320, y: 76, width: 150, height: 28)
-        [label, cameraPopUp, cameraAccess, cameraSettings, microphoneAccess, microphoneSettings].forEach(container.addSubview)
-        view = container
-    }
-
-    /// The user chose a camera for the next call.
-    @objc package func chooseCamera(_ sender: Any?) {
-        let index = cameraPopUp.indexOfSelectedItem
-        guard index > 0, cameras.indices.contains(index - 1) else {
-            devices.select(.systemDefault)
-            return
-        }
-        devices.select(.pinned(uniqueID: cameras[index - 1].uniqueID))
-    }
-
-    /// Opens Privacy & Security › Camera.
-    @objc package func openCameraSettings(_ sender: Any?) {
-        systemSettings.open(.cameraPrivacy)
-    }
-
-    /// Opens Privacy & Security › Microphone.
-    @objc package func openMicrophoneSettings(_ sender: Any?) {
-        systemSettings.open(.microphonePrivacy)
-    }
+    package let cameras: any CameraListing
+    /// The capture permissions.
+    package let captureAccess: any CaptureAccessProvider
+    /// Opens System Settings panes.
+    package let systemSettings: any SystemSettingsOpening
+    /// Asks the window's questions.
+    package let prompts: any WindowPrompting
+    /// The Settings window, which the panes' questions are asked on.
+    package let settingsWindow: () -> NSWindow?
+    /// The open and save panels.
+    package let chooser: any FileChoosing
+    /// Opens a web page (an account-management link) in the default browser.
+    package let openURL: (URL) -> Void
+    /// The banners' fixes, which the notification pane's buttons share.
+    package let bannerActions: any BannerActions
+    /// The damaged `ui.sqlite` files.
+    package let damagedFiles: any DamagedUIStateAccess
+    /// The draft store salvaged drafts go back into.
+    package let drafts: any DraftRestoring
+    /// Writes the log file of Export Logs.
+    package let exporter: any LogExporting
+    /// The role's clocks (`InterfaceParts.time`), which the Advanced pane's export times its wait on.
+    package let time: TimeSource
+    /// Whether agent access is on.
+    package let agentAccess: () -> Bool
+    /// Keeps the agent-access preference.
+    package let keepAgentAccess: (Bool) -> Void
+    /// This bundle's helper path.
+    package let helperPath: String
+    /// Copies a set-up for a target of the Agents pane.
+    package let copySetup: (Int) -> Void
+    /// Opens the window's sign-in for another account.
+    package let addAccount: () -> Void
+    /// The account actions whose sheets live with the main window (Change Password…, Create Account…).
+    package let accountAction: (AccountFormAction, AccountKey) -> Void
+    /// W14.13's departure consent.
+    package let departures: AccountDepartureSlot
 }
 
-/// A Settings pane whose content comes later or depends on an account: one line of state until the form is there.
-package final class PaneSlotController: NSViewController {
-    /// The line shown in place of the form.
-    package let line = NSTextField(wrappingLabelWithString: "")
-    /// The form, once shown.
-    package private(set) var form: NSViewController?
-
-    /// A slot showing `text`.
-    package init(text: String) {
-        line.stringValue = text
-        super.init(nibName: nil, bundle: nil)
-    }
-
-    /// Controllers are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// The line, filling the pane until a form replaces it.
-    package override func loadView() {
-        let container = NSView(frame: NSRect(x: 0, y: 0, width: 480, height: 400))
-        line.textColor = LegacyStyle.color(.secondaryLabel)
-        line.setAccessibilityRole(.staticText)
-        line.frame = NSRect(x: 24, y: 180, width: 432, height: 40)
-        line.autoresizingMask = [.width, .minYMargin, .maxYMargin]
-        container.addSubview(line)
-        view = container
-    }
-
-    /// Shows `text` instead of a form.
-    package func show(text: String) {
-        form?.view.removeFromSuperview()
-        form?.removeFromParent()
-        form = nil
-        line.stringValue = text
-        line.isHidden = false
-    }
-
-    /// Shows `controller` filling the pane.
-    package func show(form controller: NSViewController) {
-        guard form !== controller else {
-            return
+/// Clear Media Cache… once the person confirmed it (3.24.7): only that confirmation constructs the consent the deletion
+/// takes (ES 1.5.3, backbone 5.4).
+enum SettingsMediaCache {
+    /// Deletes every cached file of `caches`.
+    static func clear(_ caches: [DiskMediaCache]) async {
+        let consent = DestructiveConsent(confirming: .mediaCache)
+        for cache in caches {
+            do {
+                try await cache.clear(consent)
+            } catch {
+                Log.media.error("a media cache could not be cleared: \(String(describing: error), privacy: .public)")
+            }
         }
-        form?.view.removeFromSuperview()
-        form?.removeFromParent()
-        addChild(controller)
-        controller.view.frame = view.bounds
-        controller.view.autoresizingMask = [.width, .height]
-        view.addSubview(controller.view)
-        form = controller
-        line.isHidden = true
     }
 }

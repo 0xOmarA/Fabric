@@ -1,6 +1,7 @@
 package import FabricAPI
 package import FabricCore
 package import FabricRichText
+package import FabricRuntime
 
 /// Where navigation goes: parsed from `matrix:` URIs and matrix.to links, from notification activations, the dock
 /// menu and the menus (ES 1.8.2).
@@ -68,24 +69,97 @@ nonisolated package enum CallAction: Sendable, Hashable {
     case decline
 }
 
-/// The panes of Settings (ES 1.8.11).
-nonisolated package enum SettingsPane: Sendable, Hashable, CaseIterable {
-    /// Accounts and sessions.
-    case accounts
-    /// Notifications, with the background-delivery preference and the agent's status.
+/// What the Settings window shows (DESIGN.md 3.24's pane list, ES 1.8.11): one row per signed-in account, opened on
+/// one of its three tabs, then the eight panes. An account row names its account, so a destination such as the account
+/// menu's Settings… lands on that account and never on whichever account happens to be shown.
+nonisolated package enum SettingsPane: Sendable, Hashable {
+    /// A signed-in account's form on `tab` (revision 2's `.accounts`).
+    case account(AccountKey, tab: AccountSettingsTab)
+    /// Notifications: background delivery, how and about what the chosen account notifies, keywords, exceptions.
     case notifications
-    /// Recovery, backup, cross-signing, verification, key export and import.
-    case security
-    /// Appearance and text size.
+    /// Appearance: text size and the conversation list's density.
     case appearance
-    /// Media and previews, cache use and Clear Media Cache.
-    case media
-    /// Calls: devices and permissions.
+    /// Messages & Media (revision 2's `.media` and General's conversation rows).
+    case messagesAndMedia
+    /// Calls: the camera of the next call and the capture permissions.
     case calls
-    /// Storage: damaged files and their recovery.
+    /// Privacy & Security (revision 2's `.security`): invitations, blocked people and the encryption card.
+    case privacyAndSecurity
+    /// Agents, with the request a destination selects in the apps card (agent access 4.4), or none.
+    case agents(request: RequestCode?)
+    /// Storage: space per account and damaged interface data.
     case storage
-    /// Export Logs and developer options.
+    /// Advanced: input options, the developer toggle and Export Logs.
     case advanced
+
+    /// The row of the pane list this pane is drawn under: an account's row, or one of the eight panes.
+    package var row: SettingsPaneRow {
+        switch self {
+        case .account(let account, _): .account(account)
+        case .notifications: .pane(.notifications)
+        case .appearance: .pane(.appearance)
+        case .messagesAndMedia: .pane(.messagesAndMedia)
+        case .calls: .pane(.calls)
+        case .privacyAndSecurity: .pane(.privacyAndSecurity)
+        case .agents: .pane(.agents)
+        case .storage: .pane(.storage)
+        case .advanced: .pane(.advanced)
+        }
+    }
+}
+
+/// A selectable row of the Settings pane list (3.24): an account's row or one of the eight panes. "Add Account…" is a
+/// command row and is never selected, so it is no case here.
+nonisolated package enum SettingsPaneRow: Sendable, Hashable {
+    /// The row of a signed-in account.
+    case account(AccountKey)
+    /// One of the eight panes.
+    case pane(SettingsPaneKind)
+}
+
+/// The eight panes of the Settings pane list, in the list's fixed order (3.24, `settingsPaneListOrderIsFixed`): Agents
+/// follows Privacy & Security because approving apps is a privacy decision (owner decision 17, CR-W14-28).
+nonisolated package enum SettingsPaneKind: Sendable, Hashable, CaseIterable {
+    /// Notifications.
+    case notifications
+    /// Appearance.
+    case appearance
+    /// Messages & Media.
+    case messagesAndMedia
+    /// Calls.
+    case calls
+    /// Privacy & Security.
+    case privacyAndSecurity
+    /// Agents.
+    case agents
+    /// Storage.
+    case storage
+    /// Advanced.
+    case advanced
+
+    /// The pane this row opens, with no request selected on Agents.
+    package var pane: SettingsPane {
+        switch self {
+        case .notifications: .notifications
+        case .appearance: .appearance
+        case .messagesAndMedia: .messagesAndMedia
+        case .calls: .calls
+        case .privacyAndSecurity: .privacyAndSecurity
+        case .agents: .agents(request: nil)
+        case .storage: .storage
+        case .advanced: .advanced
+        }
+    }
+}
+
+/// The three tabs every account's form has (3.24.2 to 3.24.4), the same three for a guest.
+nonisolated package enum AccountSettingsTab: Sendable, Hashable, CaseIterable {
+    /// Profile, presence, time zone, email and phone, password and the account-ending group.
+    case accountInformation
+    /// The devices list, the sign-in code slot and old session data.
+    case devices
+    /// The server and the identity server.
+    case serverSettings
 }
 
 /// What a clicked link leads to.
