@@ -133,6 +133,9 @@ package final class RoomListViewController: NSViewController, FrameClient {
             self?.policy.keyboard = focus
             self?.focusChanged()
         }
+        table.onDisclosureKey = { [weak self] disclosure in
+            self?.disclose(disclosure) ?? false
+        }
         header.filter.target = self
         header.filter.action = #selector(showFilterMenu(_:))
         header.newMessage.target = self
@@ -197,6 +200,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
             return
         }
         self.model = model
+        model.setUnreadRows(needsUnreadRows)
         displayed = []
         rows = []
         pending = .none
@@ -215,6 +219,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
         if scope != self.scope {
             let viewChanged = (scope == .directMessages) != (self.scope == .directMessages)
             self.scope = scope
+            model.setUnreadRows(needsUnreadRows)
             header.show(headerContent)
             view.needsLayout = true
             if viewChanged {
@@ -331,6 +336,20 @@ package final class RoomListViewController: NSViewController, FrameClient {
         reloadRows()
     }
 
+    /// Left or Right in the list: collapses or expands the section of the selected row, keeping that row selected (a
+    /// collapsed section still lists it); false when there is no selected row or the section already is that way.
+    package func disclose(_ disclosure: SectionDisclosure) -> Bool {
+        let index = table.selectedRow
+        guard scope != .directMessages, rows.indices.contains(index), case .room(_, let section) = rows[index] else {
+            return false
+        }
+        guard collapsed.contains(section) == (disclosure == .expand) else {
+            return false
+        }
+        toggle(section)
+        return true
+    }
+
     /// Collapses or expands `section`.
     package func toggle(_ section: SidebarSectionID) {
         if collapsed.contains(section) {
@@ -338,7 +357,19 @@ package final class RoomListViewController: NSViewController, FrameClient {
         } else {
             collapsed.insert(section)
         }
+        model?.setUnreadRows(needsUnreadRows)
         reloadRows()
+    }
+
+    /// Whether the rows need the unread rooms past the model's page: the Unread filter is on, or a collapsed section
+    /// still lists its unread rows (3.4.3); in the whole account Low Priority's own rows are read apart, so it alone
+    /// collapsed needs none, and the DMs view has no sections.
+    private var needsUnreadRows: Bool {
+        switch scope {
+        case .directMessages: filter.unread
+        case .account: filter.unread || collapsed.contains { $0 != .lowPriority }
+        case .space: filter.unread || !collapsed.isEmpty
+        }
     }
 
     /// Sets the filter on top of the scope.
@@ -347,7 +378,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
             return
         }
         self.filter = filter
-        model?.setUnreadRows(filter.unread)
+        model?.setUnreadRows(needsUnreadRows)
         header.show(headerContent)
         reloadRows()
     }
@@ -740,6 +771,9 @@ extension RoomListViewController: NSTableViewDataSource, NSTableViewDelegate {
             let view =
                 tableView.makeView(withIdentifier: SidebarSectionHeaderView.reuseIdentifier, owner: nil) as? SidebarSectionHeaderView ?? SidebarSectionHeaderView()
             view.configure(header, listSize: environment.listSize)
+            view.onToggle = { [weak self] section in
+                self?.toggle(section)
+            }
             return view
         case .room(let item, _):
             let view = tableView.makeView(withIdentifier: RoomListRowView.reuseIdentifier, owner: nil) as? RoomListRowView ?? RoomListRowView()

@@ -58,6 +58,9 @@ package protocol WindowPreferences: AnyObject {
     /// The automatic download limit in bytes (Settings › Media, ES 1.5.6): a display setting, so it lives beside the text
     /// size and survives a damaged `ui.sqlite`.
     var automaticDownloadLimit: Int64 { get set }
+    /// Whether the conversation list's rows are compact (View › Use Compact Rows, DESIGN.md 3.4.4), the default; the
+    /// standard rows otherwise.
+    var compactRows: Bool { get set }
 }
 
 /// The running app's preferences in its user defaults.
@@ -74,6 +77,18 @@ package final class DefaultsWindowPreferences: WindowPreferences {
 
     /// The key of the automatic download limit, in bytes.
     private static let downloadLimitKey = "FabricAutomaticDownloadLimit"
+    /// The key of the row density: true for compact rows.
+    private static let compactRowsKey = "FabricCompactRows"
+
+    /// The stored density, compact when none is stored.
+    package var compactRows: Bool {
+        get {
+            defaults.object(forKey: Self.compactRowsKey) == nil ? true : defaults.bool(forKey: Self.compactRowsKey)
+        }
+        set {
+            defaults.set(newValue, forKey: Self.compactRowsKey)
+        }
+    }
 
     /// The stored automatic download limit, or 1 MiB when none or a negative one is stored.
     package var automaticDownloadLimit: Int64 {
@@ -116,6 +131,8 @@ package final class MemoryWindowPreferences: WindowPreferences {
     package let quitSuppression: any QuitPromptSuppression = MemoryQuitSuppression()
     /// The automatic download limit.
     package var automaticDownloadLimit = AutomaticDownloadLimit.standardBytes
+    /// Whether rows are compact.
+    package var compactRows = true
 
     /// Preferences starting at `textSize`.
     package init(textSize: TextSize = .standard) {

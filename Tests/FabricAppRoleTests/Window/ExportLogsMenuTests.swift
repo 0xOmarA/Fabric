@@ -38,17 +38,17 @@ struct ExportLogsMenuTests {
         #expect(window.statistics.exportSheetsPresented == 1)
     }
 
-    /// Report a Problem opens the same export sheet; an item no responder answers yet (View › Use Compact Rows) is
+    /// Report a Problem opens the same export sheet; an item no responder answers yet (View › Show Times) is
     /// disabled and does nothing when performed.
     @Test func reportAProblemExportsAndUnansweredItemsAreDisabled() async throws {
         // Arrange
         let scene = try AppScene()
         let window = MainWindowController(parts: scene.parts)
         let report = try #require(window.menuBar.helpMenu?.items.first { $0.action == FabricMenuAction.reportProblem.selector })
-        let compact = try #require(Self.items(of: window.menuBar.menu).first { $0.action == FabricMenuAction.toggleCompactRows.selector })
+        let compact = try #require(Self.items(of: window.menuBar.menu).first { $0.action == FabricMenuAction.toggleShowTimes.selector })
 
         // Act
-        let delivered = window.router.perform(.toggleCompactRows, sender: compact)
+        let delivered = window.router.perform(.toggleShowTimes, sender: compact)
         let presentedByUnanswered = window.statistics.exportSheetsPresented
         window.router.perform(.reportProblem, sender: report)
 

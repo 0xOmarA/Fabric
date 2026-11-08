@@ -34,6 +34,7 @@ nonisolated package enum RoomListText {
         case .media: L10n.roomPreviewAttachment()
         case .outgoing: L10n.timelineSending()
         case .invitation(let inviter): L10n.roomPreviewInvitation(inviter: inviter)
+        case .requestSent: L10n.listRowRequestSent()
         case .none: ""
         }
     }
@@ -70,17 +71,19 @@ nonisolated package enum RoomListText {
         case .healthy: break
         case .degraded: parts.append(L10n.a11yRepairing())
         }
-        let preview = preview(item.preview)
+        let preview = item.preview == .requestSent ? "" : preview(item.preview)
         if !preview.isEmpty {
             parts.append(preview)
         }
         return parts.joined(separator: ", ")
     }
 
-    /// The grey suffix after a held row's name ("removed", "banned"); nil for every other row.
+    /// The grey suffix after a held row's name ("removed", "banned") or a knocked row's ("Request sent"); nil for every
+    /// other row.
     package static func suffix(of item: RoomListItem) -> String? {
         switch item.standing {
         case .member: nil
+        case .knocked: L10n.listRowRequestSent()
         case .held(.removed): L10n.listRowRemoved()
         case .held(.banned): L10n.listRowBanned()
         }

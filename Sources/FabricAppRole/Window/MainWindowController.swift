@@ -381,6 +381,7 @@ package final class MainWindowController: NSWindowController {
         session.list.spaceMenu = { [weak self] space in
             self?.spaceMenu(of: space)
         }
+        applyRowDensity()
         showRail(of: session)
         clearInspector()
         if let window {

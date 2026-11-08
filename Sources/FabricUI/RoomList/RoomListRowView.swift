@@ -347,7 +347,7 @@ package final class RoomListRowView: NSTableRowView {
     /// The count a row shows (C29): its highlight count as "@ 2", otherwise its notification count; a row with
     /// alerts hidden shows only a highlight count (its other unread states are the hollow dot), a held row none.
     static func countMark(of item: RoomListItem) -> CountMark {
-        if case .held = item.standing {
+        guard item.standing == .member else {
             return .none
         }
         let mark = CountMark(item.badge)
@@ -368,9 +368,10 @@ package final class RoomListRowView: NSTableRowView {
         return item.alerts == .hidden
     }
 
-    /// The trailing dot of a row without a count: an invitation's 8 pt dot, or a muted unread room's hollow dot.
+    /// The trailing dot of a row without a count: an invitation's 8 pt dot, or a muted unread room's hollow dot; never
+    /// on a held or knocked row (3.4.4).
     static func dot(of item: RoomListItem) -> ListDot? {
-        if case .held = item.standing {
+        guard item.standing == .member else {
             return nil
         }
         if item.section == .invites {
@@ -623,16 +624,20 @@ nonisolated package enum RowNameWeight: Sendable, Equatable {
         }
     }
 
-    /// Whether a row reads Bold: unread with alerts on (a count, a quiet unread or marked unread) or an invitation;
-    /// never with alerts hidden or held.
+    /// Whether a row reads Bold: unread with alerts on (3.5.3: a notification or highlight count above 0, or marked
+    /// unread) or an invitation; never a quiet unread (unread messages that do not notify), so the rows agree with the
+    /// rail's counts; never with alerts hidden, held or knocked.
     static func isBold(_ item: RoomListItem) -> Bool {
-        if case .held = item.standing {
+        guard item.standing == .member, item.alerts == .shown else {
             return false
         }
-        guard item.alerts == .shown else {
-            return false
+        if item.section == .invites {
+            return true
         }
-        return SidebarLayout.isUnread(item)
+        switch item.badge {
+        case .highlight, .notify, .markedUnread: return true
+        case .quiet, .none, .notCounted: return false
+        }
     }
 
     /// The text role.

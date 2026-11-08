@@ -14,6 +14,8 @@ package final class SidebarSectionHeaderView: NSTableRowView {
     private let label = RowLabel()
     /// The header shown.
     package private(set) var header: SidebarHeader?
+    /// Collapses or expands the section: VoiceOver's press on the header (3.4.10), as a click on it does.
+    package var onToggle: (SidebarSectionID) -> Void = { _ in }
     /// The list size.
     private var listSize = ListSize.medium
     /// Whether the pointer is over the header.
@@ -169,11 +171,21 @@ package final class SidebarSectionHeaderView: NSTableRowView {
         needsDisplay = true
     }
 
+    /// VoiceOver's press collapses or expands the section.
+    package override func accessibilityPerformPress() -> Bool {
+        guard let header else {
+            return false
+        }
+        onToggle(header.section)
+        return true
+    }
+
     /// Forgets the header before reuse.
     package override func prepareForReuse() {
         super.prepareForReuse()
         header = nil
         hovered = false
+        onToggle = { _ in }
     }
 }
 
@@ -455,9 +467,38 @@ package final class ListScopeButton: NSView {
         _ = accessibilityPerformPress()
     }
 
-    /// Opens the space menu under the button (a click, or VoiceOver's press).
+    /// Takes keyboard focus from Tab and the key-view loop (3.4.10, C32), as the header's other buttons do.
+    package override var acceptsFirstResponder: Bool {
+        true
+    }
+
+    /// Space and Return open the space menu while the button has keyboard focus.
+    package override func keyDown(with event: NSEvent) {
+        switch event.charactersIgnoringModifiers {
+        case " ", "\r", "\u{3}": _ = accessibilityPerformPress()
+        default: super.keyDown(with: event)
+        }
+    }
+
+    /// The focus ring follows the button's rounded fill.
+    package override var focusRingMaskBounds: NSRect {
+        bounds
+    }
+
+    /// The focus ring's shape: the hover fill's rounded rectangle.
+    package override func drawFocusRingMask() {
+        let radius = RoomListRowView.pillRadius(.compact)
+        NSBezierPath(roundedRect: bounds, xRadius: radius, yRadius: radius).fill()
+    }
+
+    /// Opens the space menu under the button (a click, or VoiceOver's press); a menu with no item to show is not
+    /// opened.
     package override func accessibilityPerformPress() -> Bool {
         guard let menu = spaceMenu() else {
+            return false
+        }
+        menu.update()
+        guard menu.items.contains(where: { !$0.isHidden && !$0.isSeparatorItem }) else {
             return false
         }
         menu.popUp(positioning: nil, at: NSPoint(x: 0, y: bounds.height + 2), in: self)

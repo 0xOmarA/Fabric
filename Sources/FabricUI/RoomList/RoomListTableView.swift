@@ -8,6 +8,9 @@ package import AppKit
 package final class RoomListTableView: NSTableView {
     /// Told when the table gains or loses keyboard focus.
     package var onKeyboardFocus: (RowFocus) -> Void = { _ in }
+    /// Told of Left (collapse) and Right (expand) for the selected row's section (DESIGN.md 3.4.3, 3.4.10); answers
+    /// whether the key did something.
+    package var onDisclosureKey: (SectionDisclosure) -> Bool = { _ in false }
     /// Whether the table holds keyboard focus, tracked from its own responder calls.
     package private(set) var keyboardFocus = RowFocus.unfocused
 
@@ -58,6 +61,20 @@ package final class RoomListTableView: NSTableView {
         return views.keys.sorted().compactMap { views[$0] }
     }
 
+    /// Left collapses the selected row's section and Right expands it; every other key is the table's.
+    package override func keyDown(with event: NSEvent) {
+        let disclosure: SectionDisclosure? =
+            switch event.specialKey {
+            case .leftArrow?: .collapse
+            case .rightArrow?: .expand
+            default: nil
+            }
+        if let disclosure, event.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty, onDisclosureKey(disclosure) {
+            return
+        }
+        super.keyDown(with: event)
+    }
+
     /// Records keyboard focus arriving.
     package override func becomeFirstResponder() -> Bool {
         let accepted = super.becomeFirstResponder()
@@ -77,4 +94,12 @@ package final class RoomListTableView: NSTableView {
         }
         return accepted
     }
+}
+
+/// What Left and Right ask of a section from the keyboard.
+package enum SectionDisclosure: Sendable, Equatable {
+    /// Left: collapse it.
+    case collapse
+    /// Right: expand it.
+    case expand
 }
