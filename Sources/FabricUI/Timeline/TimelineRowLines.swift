@@ -463,7 +463,7 @@ nonisolated package enum TimelineRowLines {
         var fix: InlineFix?
         if let action = fixes?.inline {
             let title = action.title
-            let frame = NSRect(x: trailing + 8, y: top - 1, width: ceil(measure(title, font: font)) + 2, height: height + 2)
+            let frame = NSRect(x: trailing + 8, y: top - 2.5, width: ceil(measure(title, font: font)) + 2, height: height + 2)
             fix = InlineFix(action: action, title: title, frame: frame)
             trailing = frame.maxX
         }
