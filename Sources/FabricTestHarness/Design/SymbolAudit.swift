@@ -34,7 +34,8 @@ package enum SymbolAudit {
     /// The symbol names DESIGN.md 2.8's Symbol column lists, spelled as the table spells them. Kept equal to the table
     /// by `symbolTableMatchesDesignSectionTwoEight`, so the audit and the design cannot disagree on a symbol.
     package static let documented: Set<String> = [
-        "app.connected.to.app.below.fill", "archivebox", "arrow.clockwise", "arrow.down", "arrow.down.to.line",
+        "app.connected.to.app.below.fill", "archivebox", "arrow.down.right.and.arrow.up.left.square", "arrow.up.forward.square",
+        "arrow.up.left.and.arrow.down.right.square", "chevron.up", "display", "headphones", "paperplane", "arrow.clockwise", "arrow.down", "arrow.down.to.line",
         "arrow.turn.down.left", "arrow.up", "arrow.up.circle", "arrow.up.forward.app", "arrow.uturn.backward",
         "arrowshape.turn.up.left", "arrowshape.turn.up.right", "at", "bell", "bell.badge", "bell.fill", "bell.slash",
         "bell.slash.fill", "bold", "bubble.left", "bubble.left.and.bubble.right", "bubble.left.and.bubble.right.fill",
