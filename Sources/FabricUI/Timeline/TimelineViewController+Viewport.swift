@@ -180,7 +180,7 @@ extension TimelineViewController: TimelineRowHandling {
             }
             requestGap(gap.gap)
         case .reply, .react, .replyInThread, .edit, .copy, .copyLink, .delete, .viewSource, .tryAgain, .sendAsFile, .learnMore, .contactAdministrator,
-            .deleteUnsent:
+            .reviewDevices, .sendAnyway, .deleteUnsent:
             environment.actions.perform(action, on: item, in: model.key)
         }
     }

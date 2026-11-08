@@ -1,4 +1,5 @@
 internal import FabricAPI
+internal import FabricE2EE
 package import FabricCore
 internal import FabricJSON
 internal import FabricNotify
@@ -217,6 +218,21 @@ nonisolated package struct RoomActions: Sendable {
     /// server is left for a redaction.
     package func discardOutgoing(_ item: TransactionId, in room: RoomId) async throws(CommandSubmitFailure) {
         _ = try await commands.submit(try RoomCommands.command(CancelOutgoingCommand(room: room, item: item), lane: .independent))
+    }
+
+    /// Send Anyway on a message the trust policy holds back (DESIGN 3.12.2, C69): each of `users`, the people whose
+    /// changed identity holds it, has the change accepted (EI's `e2ee.pin` `acknowledgeChange`, the Security pane's
+    /// accept), and the transaction that accepts the last of them reopens the held sends of the room's lane (EI 1.18's
+    /// `BlockedSendRelease`), which go out in order without a retry. With no one named (the change was accepted or
+    /// verified meanwhile, or the room's members are not known), the held `item` runs again and decides afresh.
+    package func sendAnyway(_ item: TransactionId, in room: RoomId, accepting users: [UserId]) async throws(CommandSubmitFailure) {
+        guard !users.isEmpty else {
+            try await retryOutgoing(item, in: room)
+            return
+        }
+        for user in users {
+            _ = try await commands.submit(try RoomCommands.command(PinCommand(.acknowledgeChange, user: user), lane: .independent))
+        }
     }
 
     /// The account's reaction to `event` with the grouping key of `key`, read in one snapshot: the store's group (a

@@ -2,8 +2,10 @@ internal import AppKit
 internal import FabricCore
 internal import FabricPresentation
 internal import FabricRuntime
+internal import FabricStore
 internal import FabricSync
 internal import FabricUI
+internal import FabricWork
 internal import os
 
 /// The timeline row actions that need the store or a question (Delete, View Source) and the destinations that need the
@@ -64,6 +66,59 @@ extension MainWindowController {
         }
     }
 
+    /// Review Devices… on a message the trust policy holds back (DESIGN 3.12.2, C69): the profile of the first person
+    /// whose changed identity holds it, in the order its failure line names them, opens in the inspector with its Verify
+    /// (EI 1.24); verifying them releases the message, and the row then names whoever still holds it. A store that
+    /// cannot be read now is said; with no one holding it any more, nothing opens.
+    func reviewHeldDevices(of transaction: TransactionId, in timeline: TimelineKey) {
+        guard let session, session.surface.key == timeline.account else {
+            return
+        }
+        let held = HeldSendNames(room: timeline.room, account: session.surface.account.userId, reader: session.surface.readers)
+        tasks.spawn { [weak self] in
+            let people: [UserId]
+            do throws(StoreFailure) {
+                people = try await held.people()
+            } catch {
+                Log.ui.error("the people a held message waits for could not be read: \(String(describing: error), privacy: .public)")
+                self?.parts.prompts.inform(RoomAdminCopy.failure(.storage), on: self?.window)
+                return
+            }
+            guard let first = people.first else {
+                Log.ui.notice("Review Devices found no one holding the message back")
+                return
+            }
+            self?.statistics.heldDeviceReviews += 1
+            self?.showProfile(first, of: timeline.account)
+        }
+    }
+
+    /// Send Anyway on a message the trust policy holds back (DESIGN 3.12.2, EI 1.18): the changed identities of the
+    /// people holding it are accepted, which sends it and the messages queued behind it in order; one that cannot be
+    /// recorded is said, and the message stays held with its fixes.
+    func sendHeldAnyway(_ transaction: TransactionId, in timeline: TimelineKey) {
+        guard let session, session.surface.key == timeline.account else {
+            return
+        }
+        let held = HeldSendNames(room: timeline.room, account: session.surface.account.userId, reader: session.surface.readers)
+        let actions = session.actions
+        tasks.spawn { [weak self] in
+            do throws(StoreFailure) {
+                let people = try await held.people()
+                do throws(CommandSubmitFailure) {
+                    try await actions.sendAnyway(transaction, in: timeline.room, accepting: people)
+                    self?.statistics.heldSendsReleased += 1
+                } catch {
+                    Log.ui.error("Send Anyway could not be recorded: \(String(describing: error), privacy: .public)")
+                    self?.parts.prompts.inform(RoomAdminCopy.failure(.storage), on: self?.window)
+                }
+            } catch {
+                Log.ui.error("the people a held message waits for could not be read: \(String(describing: error), privacy: .public)")
+                self?.parts.prompts.inform(RoomAdminCopy.failure(.storage), on: self?.window)
+            }
+        }
+    }
+
     /// A row's View Source: the event's stored JSON in a window of its own.
     func showSource(of event: EventId, in timeline: TimelineKey) {
         guard let session, session.surface.key == timeline.account else {
@@ -92,9 +147,11 @@ extension MainWindowController {
             }
             switch await session.surface.links.state(of: link) {
             case .joined(let room):
-                let anchor: TimelineAnchor = link.event.map(TimelineAnchor.around) ?? .liveEnd
-                let record: NavigationRecord = link.event.map { NavigationRecord.event(account, room, $0) } ?? .room(account, room)
-                self.show(room, of: account, anchor: anchor, thread: .main, record: record)
+                if let event = link.event {
+                    await self.showStoredEvent(event, in: room, of: account)
+                } else {
+                    self.show(room, of: account, anchor: .liveEnd, thread: .main, record: .room(account, room))
+                }
             case .invited(let room):
                 self.show(room, of: account, anchor: .liveEnd, thread: .main, record: .room(account, room))
             case .notJoined(let room, let via):
@@ -162,7 +219,6 @@ extension MainWindowController {
         let links = session.surface.links
         let access = session.capabilities.current.tokenAccess
         let account = session.surface.key
-        let anchor: TimelineAnchor = event.map(TimelineAnchor.around) ?? .liveEnd
         let record: NavigationRecord = event.map { NavigationRecord.event(account, room, $0) } ?? .room(account, room)
         let question = Confirmation(message: AppCopy.joinQuestion, detail: AppCopy.joinDetail, confirmTitle: AppCopy.joinConfirm)
         parts.prompts.confirm(question, on: window) { [weak self] answer in
@@ -174,7 +230,11 @@ extension MainWindowController {
                 let end = await links.join(room, via: via, access: access)
                 switch end {
                 case .joined:
-                    self?.show(room, of: account, anchor: anchor, thread: .main, record: record)
+                    if let event {
+                        await self?.showStoredEvent(event, in: room, of: account)
+                    } else {
+                        self?.show(room, of: account, anchor: .liveEnd, thread: .main, record: record)
+                    }
                 case .refused(let refusal):
                     self?.parts.prompts.inform(GuestCopy.joinRefusal(refusal), on: self?.window)
                 case .notRecorded:
@@ -187,12 +247,25 @@ extension MainWindowController {
         }
     }
 
-    /// The session of `account`: the shown one, or the one opened for it.
-    private func session(of account: AccountKey) async -> AccountSession? {
+    /// The session of `account`: the shown one, or the one opened for it; nil for an account whose store cannot be read,
+    /// and for one not signed in on this Mac, which is refused and said so.
+    func session(of account: AccountKey) async -> AccountSession? {
         if let session, session.surface.key == account {
+            guard isSignedIn(account) else {
+                refuseSignedOut(account)
+                return nil
+            }
             return session
         }
-        return await openAccount(account)
+        switch await openAccount(account) {
+        case .opened(let opened):
+            return opened
+        case .notSignedIn:
+            refuseSignedOut(account)
+            return nil
+        case .unreadable:
+            return nil
+        }
     }
 
     /// Puts a View Source window on screen and keeps it until it closes.

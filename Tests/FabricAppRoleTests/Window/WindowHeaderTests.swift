@@ -400,6 +400,7 @@ struct WindowHeaderTests {
         let viewProfile = try #require(menu.items.first { $0.title == "View Profile" })
         let action = try #require(viewProfile.action)
         await open.scene.settled { _ = NSApplication.shared.sendAction(action, to: viewProfile.target, from: viewProfile) }
+        await open.commandsSettled()
         let shown = open.window.inspector.content
         await open.close()
 

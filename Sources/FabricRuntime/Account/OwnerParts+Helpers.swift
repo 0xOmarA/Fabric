@@ -21,9 +21,12 @@ extension OwnerParts {
     /// the refresh timer, the mirror's state for the custody, and the process's conditions and the account's credential
     /// generations for the work conditions. The lease's first `/sync` asks the server not to wait (`timeout = 0`), so a
     /// subscription taken inside a helper's task could miss the first commit or event of the lease. (The freshness's
-    /// path and connectivity followers and the sealing-key follower subscribe in their own tasks: each reads its
-    /// source's current value after subscribing, which loses nothing.) The lease builds the helpers before it starts
-    /// its sync loop, which takes the returned `built` and cannot be made without it.
+    /// path and connectivity followers, the sealing-key follower and the refresh timer's follower of the refresher's
+    /// schedules (`target.scheduleChanges()`, taken at the start of `ProactiveRefreshTimer.run`) subscribe in their own
+    /// tasks: each reads its source's current value after subscribing, the timer the token's `phase()` at every pass,
+    /// which loses nothing.) The lease builds the helpers before it starts its sync loop, which takes the returned
+    /// `built` and cannot be made without it. The ledger's deadline timer, a loop and not a helper, watches for the
+    /// lease's first final segment from when it is built (`LedgerDeadlines`).
     func helpers(
         teardown: @escaping @Sendable (TeardownRequest) -> Void, requested: @escaping @Sendable () -> TeardownRequest?
     ) -> LeaseHelpers {
@@ -117,8 +120,19 @@ extension OwnerParts {
         }
     }
 
-    /// Hands a system event to the lease's components (PN 1.3.6); a wake or an unlock retries an unavailable custody
-    /// mirror (EI 1.7: there is no timer loop).
+    /// The part of a system event the lease must handle before the network hears of it (PN 1.3.6; EI 1.10): a wake
+    /// arms the refresh timer's wait for the wake's first segment and publishes its `didWake` (`FirstSegmentWatch.woke()`).
+    /// The process calls it before it sends the wake to the network control, which restarts `/sync` at once: armed
+    /// later, the wait could miss a catch-up answered at once, and a token due after the wake would wait for the next
+    /// segment, up to one long poll.
+    func systemEventArriving(_ event: SystemEvent) {
+        if case .didWake = event {
+            firstSegments.woke()
+        }
+    }
+
+    /// Hands a system event to the lease's components (PN 1.3.6), after `systemEventArriving(_:)`; a wake or an unlock
+    /// retries an unavailable custody mirror (EI 1.7: there is no timer loop).
     func systemEvent(_ event: SystemEvent) async {
         switch event {
         case .didWake: await mirror.retry(after: .wake)
@@ -134,7 +148,6 @@ extension OwnerParts {
             refreshMoments.publish(.pathChanged)
         case .didWake:
             reconciler.wake(.wake)
-            firstSegments.woke()
         case .willSleep:
             refreshMoments.publish(.willSleep)
         case .sessionActive, .sessionInactive, .displaysAsleep, .displaysAwake:

@@ -175,6 +175,7 @@ extension MainWindowController: MenuBarFacts {
             name: name, room: room, me: me, facts: facts, capabilities: session.capabilities.current, call: menuRules.callItem, peer: presence,
             images: headerImages.images)
         header.show(content)
+        retitleThreadCard(from: content, of: room)
         pane.composerSurface.show(subject: ComposerSubject(header: content))
         conversationCard.showsHeader = true
         refreshProfileCall()
@@ -531,7 +532,15 @@ extension MainWindowController: MenuBarFacts {
         }
         let opener = openAccount
         tasks.spawn { [weak self] in
-            guard let opened = await opener(row.key) else {
+            let opened: AccountSession
+            switch await opener(row.key) {
+            case .opened(let session):
+                opened = session
+            case .notSignedIn:
+                self?.refuseSignedOut(row.key)
+                self?.statistics.accountSwitches += 1
+                return
+            case .unreadable:
                 Log.ui.notice("the account chosen in the account menu could not be opened")
                 self?.showStorePage(of: row.key)
                 self?.statistics.accountSwitches += 1

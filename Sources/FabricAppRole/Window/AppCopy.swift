@@ -17,6 +17,8 @@ nonisolated package enum AppCopy {
     package static let noRoomSelected = "No Conversation Selected"
     /// The pane while the account's store cannot be read (C81).
     package static let storeUnavailable = "Fabric can't read this account's messages right now. Your data is unchanged; check Settings › Storage."
+    /// A notification, link or menu named an account that is no longer signed in on this Mac (3.19).
+    package static let accountNotSignedIn = "That account is no longer signed in on this Mac, so Fabric can't open it."
     /// The store page's button, which opens Settings › Storage.
     package static let openStorageSettings = "Open Storage Settings…"
     /// The pane while the process could not be composed.
@@ -89,6 +91,8 @@ nonisolated package enum AppCopy {
     package static let threadRootLoading = "Loading message…"
     /// A thread whose root the server does not have.
     package static let threadRootNotFound = "Message not found"
+    /// Show Original's message is further back in the thread than the thread card reads.
+    package static let originalUnreachable = "Fabric couldn't find this message in the thread."
     /// A thread whose root the server refused to give.
     package static let threadRootForbidden = "You can't see this message"
     /// A thread whose root's fetch keeps failing; it is retried.
@@ -149,6 +153,9 @@ nonisolated package enum AppCopy {
 
     /// A file whose send could not be recorded.
     package static let fileNotRecorded = "Fabric couldn't save this file's message. Your file is unchanged; try again."
+    /// Send as File sent the file, but the unsent message it replaces could not be removed (DESIGN 3.12.3).
+    package static let replacedMessageNotDropped =
+        "Your file was sent, but Fabric couldn't remove the message it replaces. Choose Delete Message on that message to remove it."
 
     /// Why a file could not be sent.
     package static func fileNotSent(_ failure: MediaPreparationFailure) -> String {

@@ -286,7 +286,8 @@ package actor ProcessRuntime {
     }
 
     /// Feeds the operating-system events to the coordinator's network epochs, the work conditions, every owned
-    /// account and the waiting acquisitions (PN 1.3.6).
+    /// account and the waiting acquisitions (PN 1.3.6); each event reaches the owned accounts' first part before the
+    /// network control (`arrive(_:at:network:)`).
     private func handleSystemEvents() async {
         let observations = TrackedStream<NetworkObservation>.makeStream()
         let continuation = observations.continuation
@@ -296,10 +297,9 @@ package actor ProcessRuntime {
             for await event in environment.systemEvents.events() {
                 defer { notices.poke() }
                 conditions.record(event)
-                if let observation = event.networkObservation {
-                    continuation.yield(observation)
-                }
-                for runtime in await coordinator.ownedRuntimes() {
+                let owned = await coordinator.ownedRuntimes()
+                Self.arrive(event, at: owned) { continuation.yield($0) }
+                for runtime in owned {
                     await runtime.systemEvent(event)
                 }
                 switch event {
@@ -312,6 +312,20 @@ package actor ProcessRuntime {
             }
             continuation.finish()
             group.cancelAll()
+        }
+    }
+
+    /// Hands `event`'s first part to every account in `owned` (`AccountRuntime.systemEventArriving(_:)`: a wake arms
+    /// the account's wait for the wake's first segment), then its network observation, if it has one, to `network`, the
+    /// network control's feed. The control restarts `/sync` at a wake, and a catch-up answered at once can commit before
+    /// any later step of the event runs: armed after it, the wait would miss that segment, and a token due after the wake
+    /// would wait for the next one, up to one long poll.
+    static func arrive(_ event: SystemEvent, at owned: [AccountRuntime], network: (NetworkObservation) -> Void) {
+        for runtime in owned {
+            runtime.systemEventArriving(event)
+        }
+        if let observation = event.networkObservation {
+            network(observation)
         }
     }
 
