@@ -639,8 +639,20 @@ final class DesignScene {
         return PresentedDirectory(window: presented.window, model: model, offer: model.offer(for: listed))
     }
 
-    /// Renders `window` (a form the main window presented) as `request` says into `run`, once the composition rests.
+    /// Renders `window` (the main window, or a form it presented) as `request` says into `run`, once the composition
+    /// rests: the main window as `render(_:into:)` does; another window takes the request's appearance inside a scene
+    /// operation first, so what follows it is done before the wait, as for the main window.
     func render(_ request: RenderRequest, of window: NSWindow, into run: RenderRunFolder) async throws -> RenderOutput {
+        if window === self.window {
+            return try await render(request, into: run)
+        }
+        let appearance = NSAppearance(named: RenderAppearance.name(for: request.key.appearance, contrast: request.key.contrast))
+        if window.appearance?.name != appearance?.name {
+            await operate("scene.renderAppearance") {
+                window.appearance = appearance
+                window.layoutIfNeeded()
+            }
+        }
         await rest()
         return try WindowRenderer.render(window, request, into: run)
     }
