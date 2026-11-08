@@ -138,6 +138,17 @@ nonisolated package enum TimelineRowLines {
                 }
             }
             return drawing
+        case .roomChange:
+            // Slack's channel change (`messages/033`, `034`, the 2026 gallery's "joined #social."): the actor's name row;
+            // the sentence is the row's text, in grey.
+            guard let header = TimelineRowHeader.header(of: item.content) else {
+                return RowDrawing()
+            }
+            var drawing = RowDrawing()
+            nameRow(
+                of: item, sender: TimelineText.sender(header.senderLabel).revealForDisplay(), user: header.sender.rawValue, time: header.time,
+                textWidth: textWidth, reveal: reveal, locale: context.locale, into: &drawing)
+            return drawing
         case .compact:
             return systemRow(of: item, textWidth: textWidth, height: height, context: context)
         case .intro:
@@ -153,9 +164,10 @@ nonisolated package enum TimelineRowLines {
 
     // MARK: Message rows
 
-    /// The row tint of a message the account's push rules highlighted, on anyone else's message: the mention tint across
-    /// the row and its 3 pt bar at the leading edge (DESIGN C40, C41). The tint is opaque in light mode and covers the
-    /// row view's own hover fill, so a hovered or selected highlighted row draws `rowHover` over the tint here (3.8.1).
+    /// The row tint of a message the account's push rules highlighted, on anyone else's message (DESIGN C40, C41, brief
+    /// 3.8.2): Slack's pale yellow highlight across the row, as Slack draws a row it calls out (the open thread root in
+    /// the 2026 gallery), with no bar, which Slack never draws. The tint is opaque in light mode and covers the row view's
+    /// own hover fill, so a hovered or selected highlighted row draws `rowHover` over the tint here (3.8.1).
     ///
     /// The root of the thread open beside the conversation takes Slack's yellow highlight across the row, with no bar
     /// (`gallery-2026-11/…channel-thread`), over any mention tint.
@@ -175,7 +187,6 @@ nonisolated package enum TimelineRowLines {
         if reveal == .revealed {
             drawing.marks.append(RowMark(frame: row, shape: .rounded(radius: 0, fill: .rowHover, edge: nil)))
         }
-        drawing.marks.append(RowMark(frame: NSRect(x: 0, y: 0, width: 3, height: height), shape: .rounded(radius: 0, fill: .mentionBar, edge: nil)))
     }
 
     /// The authenticity shield in the name row's badge slot, 6 pt after the time (DESIGN 3.8.3): `exclamationmark.shield`
@@ -529,30 +540,10 @@ nonisolated package enum TimelineRowLines {
         (TimelineRowMetrics.compactHeight - compactLine) / 2
     }
 
-    /// The symbol a system row draws in its avatar column (DESIGN C46).
+    /// The symbol a system row draws in its avatar column (DESIGN C46); a room change is a sender row with its actor's
+    /// avatar instead (`TimelineRowKind.roomChange`).
     private static func systemSymbol(of content: TimelineItemContent) -> SymbolName? {
         switch content {
-        case .stateChange(let change):
-            switch change.change {
-            case .membership(let membership):
-                switch membership.kind {
-                case .joined, .invited, .knockAccepted, .unbanned, .thirdPartyInviteBound: .personBadgePlus
-                case .left, .declinedInvite, .inviteWithdrawn, .kicked, .banned, .kickedAndBanned, .knockDeclined, .knockWithdrawn: .personBadgeMinus
-                case .knocked, .knockedAgain: .handRaised
-                case .profileChanged: .pencil
-                case .other: .person2
-                }
-            case .roomName, .topic, .avatar: .pencil
-            case .encryptionEnabled: .checkmarkShield
-            case .created: .plus
-            case .joinRules, .historyVisibility, .canonicalAlias: .globe
-            case .powerLevels: .keyFill
-            case .pinnedEvents: .pin
-            case .tombstone: .arrowUpForwardApp
-            case .policyRule, .policyServer: .handRaised
-            case .serverACL: .serverRack
-            case .thirdPartyInvite, .thirdPartyInviteRevoked: .envelope
-            }
         case .collapsedRun: .person2
         case .call: .phone
         case .verificationRequest: .personBadgeShieldCheckmark
@@ -584,12 +575,18 @@ nonisolated package enum TimelineRowLines {
             RowLine(
                 text: title, frame: NSRect(x: leading + side + 15, y: avatarTop + (side - titleHeight) / 2, width: max(width - side - 15, 0), height: titleHeight),
                 style: .introTitle))
-        let sentence = intro.direct ? L10n.timelineIntroDirect(person: UserText(title)) : L10n.timelineIntroRoom(room: UserText(title))
         // The sentence's 22 pt line starts 20 pt under the avatar, its text on the body's baseline.
         let sentenceLine = avatarTop + side + 20
-        let bodyHeight = ceil(bodyFont.ascender - bodyFont.descender) + 1
-        drawing.lines.append(
-            RowLine(text: sentence, frame: NSRect(x: leading, y: top(of: bodyFont, onBaseline: sentenceLine + baseline(inLineOf: 22, font: bodyFont)), width: width, height: bodyHeight), style: .notice))
+        let sentenceTop = top(of: bodyFont, onBaseline: sentenceLine + baseline(inLineOf: 22, font: bodyFont))
+        if intro.direct {
+            introSentence(naming: title, x: leading, top: sentenceTop, width: width, into: &drawing)
+        } else {
+            let bodyHeight = ceil(bodyFont.ascender - bodyFont.descender) + 1
+            drawing.lines.append(
+                RowLine(
+                    text: L10n.timelineIntroRoom(room: UserText(title)), frame: NSRect(x: leading, y: sentenceTop, width: width, height: bodyHeight),
+                    style: .notice))
+        }
         let lineTop = sentenceLine + 22 + 6
         switch intro.encryption {
         case .encrypted, .notEncrypted:
@@ -606,6 +603,33 @@ nonisolated package enum TimelineRowLines {
             break
         }
         return drawing
+    }
+
+    /// A direct conversation's intro sentence as Slack writes it (`owner/02`, `messages/052`): "This conversation is just
+    /// between @The colleague and you.", the person named as a mention pill, in link blue on the blue pill fill, the
+    /// words around it in the body's colour, on one line from `x` whose text starts at `top`.
+    private static func introSentence(naming person: String, x: CGFloat, top: CGFloat, width: CGFloat, into drawing: inout RowDrawing) {
+        let name = "@" + person
+        let sentence = L10n.timelineIntroDirect(person: UserText(name))
+        let height = ceil(bodyFont.ascender - bodyFont.descender) + 1
+        guard let range = sentence.range(of: name) else {
+            drawing.lines.append(RowLine(text: sentence, frame: NSRect(x: x, y: top, width: width, height: height), style: .notice))
+            return
+        }
+        let before = String(sentence[..<range.lowerBound])
+        let after = String(sentence[range.upperBound...])
+        let beforeWidth = ceil(measure(before, font: bodyFont))
+        let nameWidth = min(ceil(measure(name, font: bodyFont)) + 1, max(width - beforeWidth, 0))
+        let nameX = x + beforeWidth
+        // Slack's pill: 2 pt of fill either side of the name, its 3 pt corners, from the line's ascender to its descender.
+        drawing.marks.append(
+            RowMark(
+                frame: NSRect(x: nameX - 2, y: top, width: nameWidth + 4, height: ceil(bodyFont.ascender - bodyFont.descender)),
+                shape: .rounded(radius: 3, fill: .mentionOtherFill, edge: nil)))
+        drawing.lines.append(RowLine(text: before, frame: NSRect(x: x, y: top, width: beforeWidth + 1, height: height), style: .notice))
+        drawing.lines.append(RowLine(text: name, frame: NSRect(x: nameX, y: top, width: nameWidth, height: height), style: .mention))
+        let afterX = nameX + nameWidth
+        drawing.lines.append(RowLine(text: after, frame: NSRect(x: afterX, y: top, width: max(x + width - afterX, 0), height: height), style: .notice))
     }
 
     /// The intro's title: the room's name, or the names the list joins for it.

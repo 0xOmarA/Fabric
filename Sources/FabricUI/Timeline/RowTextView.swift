@@ -104,6 +104,9 @@ nonisolated package enum RowLineStyle: Equatable {
     case placeholder
     /// A body the row draws itself in the body's style: a location, a poll's question.
     case notice
+    /// A person named as Slack's mention pill names them, in the body's size and the link colour (the DM intro's
+    /// "@The colleague", `owner/02`, `messages/052`).
+    case mention
     /// A link-coloured control: the replies count, the gap row's pill.
     case link
     /// The status line.
@@ -133,7 +136,7 @@ nonisolated package enum RowLineStyle: Equatable {
         case .separator: FabricFont.font(.datePill)
         case .marker: FabricFont.font(.newLabel)
         case .placeholder: FabricFont.font(.decryptionPlaceholder)
-        case .notice: FabricFont.font(.messageBody)
+        case .notice, .mention: FabricFont.font(.messageBody)
         case .link: FabricFont.font(.replyCount)
         case .status: FabricFont.font(.receiptLine)
         case .fileName: FabricFont.font(.fileName)
@@ -153,7 +156,7 @@ nonisolated package enum RowLineStyle: Equatable {
         case .separator: FabricColor.color(.bodyText)
         case .secondary, .gutterTime, .summary, .placeholder, .status, .fileName, .tombstone: FabricColor.color(.metaText)
         case .marker: FabricColor.color(.newLine)
-        case .link: FabricColor.color(.link)
+        case .link, .mention: FabricColor.color(.link)
         case .reaction: FabricColor.color(.reactionCountOther)
         case .ownReaction: FabricColor.color(.reactionCountOwn)
         case .failure: FabricColor.color(.failure)

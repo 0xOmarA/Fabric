@@ -232,9 +232,10 @@ package final class TimelineRowView: NSTableRowView {
         self.configuration = configuration
         let kind = TimelineRowMetrics.kind(of: configuration.item)
         identifier = kind.reuseIdentifier
-        messageText.isHidden = kind != .message && kind != .echo
+        messageText.isHidden = kind != .message && kind != .echo && kind != .roomChange
         messageText.ownMention = Self.ownMention(in: configuration.item)
-        messageText.textRole = Self.pendingLook(of: configuration.item) == .shown ? .metaText : .bodyText
+        // A room change's sentence is grey, as Slack's (`messages/034`); so is an echo's pending text (3.12.1).
+        messageText.textRole = kind == .roomChange || Self.pendingLook(of: configuration.item) == .shown ? .metaText : .bodyText
         messageText.show(configuration.prepared)
         if case .media(let box) = kind {
             media.isHidden = false
@@ -358,7 +359,7 @@ package final class TimelineRowView: NSTableRowView {
         }
         switch TimelineRowMetrics.kind(of: item) {
         case .message, .echo, .media, .file, .notice: return true
-        case .compact, .intro, .gap, .daySeparator, .readMarker: return false
+        case .roomChange, .compact, .intro, .gap, .daySeparator, .readMarker: return false
         }
     }
 

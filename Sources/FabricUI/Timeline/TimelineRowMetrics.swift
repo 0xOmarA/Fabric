@@ -49,8 +49,8 @@ nonisolated package enum TimelineRowMetrics {
     package static let statusAbove: CGFloat = 4
     /// The status line.
     package static let statusHeight: CGFloat = 16
-    /// A system row: state changes, removals, calls, collapsed runs. Slack's quiet "joined #channel." row: 8 pt above
-    /// and below a 20 pt line (`messages/013`, `008`).
+    /// A quiet system row: removals, calls, collapsed runs of membership changes: 8 pt above and below a 20 pt line
+    /// (`messages/013`, `008`). A single room change is a sender row (`TimelineRowKind.roomChange`).
     package static let compactHeight: CGFloat = 36
     /// A gap row with its pill.
     package static let gapHeight: CGFloat = 40
@@ -89,7 +89,8 @@ nonisolated package enum TimelineRowMetrics {
         case .daySeparator: .daySeparator
         case .readMarker: .readMarker
         case .boundary(.roomStart): .intro
-        case .call, .verificationRequest, .stateChange, .collapsedRun, .redacted, .boundary(.visibilityLimit): .compact
+        case .stateChange: .roomChange
+        case .call, .verificationRequest, .collapsedRun, .redacted, .boundary(.visibilityLimit): .compact
         }
     }
 
@@ -162,6 +163,8 @@ nonisolated package enum TimelineRowMetrics {
             return eventHeight(of: item, body: text + mediaAbove + echoMediaSize(of: media, textWidth: textWidth).height, textWidth: textWidth)
         case .notice:
             return eventHeight(of: item, body: noticeHeight, textWidth: textWidth)
+        case .roomChange:
+            return eventHeight(of: item, body: CGFloat(textHeight), textWidth: textWidth)
         case .media(let box):
             return eventHeight(of: item, body: fileNameLine(of: item) + mediaAbove + fitted(box).height, textWidth: textWidth)
         case .file:
@@ -243,7 +246,10 @@ nonisolated package enum TimelineRowKind: Hashable {
     case file
     /// A message whose one-line body the row draws: a decryption state, an unsupported event, a location or a poll.
     case notice
-    /// A system row.
+    /// A room change, as Slack draws one (`messages/029`, `033`, `034`): the actor's avatar, name and time, and the
+    /// change in grey at the body's size, wrapping as a message's text does.
+    case roomChange
+    /// A quiet system row: a collapsed run of membership changes, a call, a verification request, a removed message.
     case compact
     /// The conversation intro at the top of history.
     case intro
@@ -262,6 +268,7 @@ nonisolated package enum TimelineRowKind: Hashable {
         case .media: NSUserInterfaceItemIdentifier("timeline.media")
         case .file: NSUserInterfaceItemIdentifier("timeline.file")
         case .notice: NSUserInterfaceItemIdentifier("timeline.notice")
+        case .roomChange: NSUserInterfaceItemIdentifier("timeline.roomChange")
         case .compact: NSUserInterfaceItemIdentifier("timeline.compact")
         case .intro: NSUserInterfaceItemIdentifier("timeline.intro")
         case .gap: NSUserInterfaceItemIdentifier("timeline.gap")

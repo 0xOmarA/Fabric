@@ -9,7 +9,7 @@ package import FabricCore
 /// `baseDigest`, so a change to the strings without running `scripts/gen-strings.rb` fails.
 package enum L10nStamp {
     /// The lower-case hexadecimal SHA-256 of `Localization/en.strings`.
-    package static let baseDigest = "7cac5fbb36d366ffe3ca6b8c38422a7b251f6da846abf8801cbbd88f5dbabf6e"
+    package static let baseDigest = "0bf0871fa1e0c37841b914c64c16f3deef7312ca946056cc559dad6e602ca5e2"
 }
 
 /// Every localisable string, one case per key of `Localization/en.strings`.
@@ -1588,6 +1588,117 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// Timeline row of a third-party invitation being cancelled when its name is not known.
     case stateThirdPartyInviteRevokedUnnamed
+
+    /// A room change's sentence under the name of the person who made it, as Slack writes channel changes: the room's new name.
+    case eventRoomNamed
+
+    /// A room change's sentence under the name of the person who made it: the room's name was removed.
+    case eventRoomNameRemoved
+
+    /// A room change's sentence under the name of the person who made it: the new topic.
+    case eventTopicSet
+
+    /// A room change's sentence under the name of the person who made it: the topic was removed.
+    case eventTopicCleared
+
+    /// A room change's sentence under the name of the person who made it: the room's picture changed.
+    case eventAvatarChanged
+
+    /// A room change's sentence under the name of the person who made it: encryption was turned on.
+    case eventEncryptionEnabled
+
+    /// A room change's sentence under the name of the person who made it: the room was created.
+    case eventRoomCreated
+
+    /// A room change's sentence under the name of the person who made it: the join rules, history visibility, permissions or address changed.
+    case eventSettingsChanged
+
+    /// A room change's sentence under the name of the person who made it: the pinned messages changed.
+    case eventPinsChanged
+
+    /// A room change's sentence under the name of the person who made it: the room was replaced by a new one.
+    case eventRoomReplaced
+
+    /// A room change's sentence under the name of the person who made it: a moderation rule recommending a ban of the pattern named.
+    case eventPolicyRuleBan
+
+    /// A room change's sentence under the name of the person who made it: a moderation rule recommending that content matching the pattern be taken down.
+    case eventPolicyRuleTakedown
+
+    /// A room change's sentence under the name of the person who made it: a moderation rule with a recommendation Fabric does not know, the pattern and the recommendation as written.
+    case eventPolicyRuleOther
+
+    /// A room change's sentence under the name of the person who made it: a moderation rule was removed.
+    case eventPolicyRuleRemoved
+
+    /// A room change's sentence under the name of the person who made it: the room's policy server was set to the server named.
+    case eventPolicyServerSet
+
+    /// A room change's sentence under the name of the person who made it: the room's policy server was removed.
+    case eventPolicyServerRemoved
+
+    /// A room change's sentence under the name of the person who made it: the servers that may take part changed.
+    case eventServerACLChanged
+
+    /// A room change's sentence under the name of the person who made it: an invitation by a third-party identifier, with the name the invitation gives (never an address).
+    case eventThirdPartyInvite
+
+    /// A room change's sentence under the name of the person who made it: a third-party invitation was cancelled, with the name it had.
+    case eventThirdPartyInviteRevoked
+
+    /// A room change's sentence under the name of the person who made it: a third-party invitation whose name is not known was cancelled.
+    case eventThirdPartyInviteRevokedUnnamed
+
+    /// A membership change's sentence under the member's own name, as Slack writes a join.
+    case eventMemberJoined
+
+    /// A membership change's sentence under the member's own name: they left.
+    case eventMemberLeft
+
+    /// A membership change's sentence under the name of the person who invited the member.
+    case eventMemberInvited
+
+    /// A membership change's sentence under the member's own name: they declined their invitation.
+    case eventMemberDeclined
+
+    /// A membership change's sentence under the name of the person who withdrew the member's invitation.
+    case eventMemberInviteWithdrawn
+
+    /// A membership change's sentence under the name of the person who removed the member.
+    case eventMemberRemoved
+
+    /// A membership change's sentence under the name of the person who banned the member.
+    case eventMemberBanned
+
+    /// A membership change's sentence under the name of the person who unbanned the member.
+    case eventMemberUnbanned
+
+    /// A membership change's sentence under the name of the person who removed and banned the member in one step.
+    case eventMemberRemovedAndBanned
+
+    /// A membership change's sentence under the member's own name: they asked to join.
+    case eventMemberKnocked
+
+    /// A membership change's sentence under the member's own name: they asked again to join after an invitation.
+    case eventMemberKnockedAgain
+
+    /// A membership change's sentence under the name of the person who accepted the member's request to join with an invitation.
+    case eventMemberKnockAccepted
+
+    /// A membership change's sentence under the member's own name: they withdrew their request to join.
+    case eventMemberKnockWithdrawn
+
+    /// A membership change's sentence under the name of the person who declined the member's request to join.
+    case eventMemberKnockDeclined
+
+    /// A membership change's sentence under the member's own name: they changed their name or picture.
+    case eventMemberProfileChanged
+
+    /// A membership change Fabric does not know, under the member's own name.
+    case eventMemberChangedOwn
+
+    /// A membership change Fabric does not know, under the name of the person who made it about another member.
+    case eventMemberChanged
 
     /// VoiceOver announcement of one new message in the focused room.
     case announceNewMessage
@@ -4575,6 +4686,176 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" cancelled an invitation"),
+            ])
+        case .eventRoomNamed:
+            L10nTemplate(segments: [
+                .literal("named the room "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .eventRoomNameRemoved:
+            L10nTemplate(segments: [
+                .literal("removed the room name"),
+            ])
+        case .eventTopicSet:
+            L10nTemplate(segments: [
+                .literal("set the room topic: "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .eventTopicCleared:
+            L10nTemplate(segments: [
+                .literal("cleared the room topic"),
+            ])
+        case .eventAvatarChanged:
+            L10nTemplate(segments: [
+                .literal("changed the room picture"),
+            ])
+        case .eventEncryptionEnabled:
+            L10nTemplate(segments: [
+                .literal("turned on encryption"),
+            ])
+        case .eventRoomCreated:
+            L10nTemplate(segments: [
+                .literal("created the room"),
+            ])
+        case .eventSettingsChanged:
+            L10nTemplate(segments: [
+                .literal("changed the room settings"),
+            ])
+        case .eventPinsChanged:
+            L10nTemplate(segments: [
+                .literal("changed the pinned messages"),
+            ])
+        case .eventRoomReplaced:
+            L10nTemplate(segments: [
+                .literal("replaced this room with a new one"),
+            ])
+        case .eventPolicyRuleBan:
+            L10nTemplate(segments: [
+                .literal("added a rule to ban "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .eventPolicyRuleTakedown:
+            L10nTemplate(segments: [
+                .literal("added a rule to take down "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .eventPolicyRuleOther:
+            L10nTemplate(segments: [
+                .literal("added a rule for "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(": "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+            ])
+        case .eventPolicyRuleRemoved:
+            L10nTemplate(segments: [
+                .literal("removed a policy rule"),
+            ])
+        case .eventPolicyServerSet:
+            L10nTemplate(segments: [
+                .literal("set the room's policy server to "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .eventPolicyServerRemoved:
+            L10nTemplate(segments: [
+                .literal("removed the room's policy server"),
+            ])
+        case .eventServerACLChanged:
+            L10nTemplate(segments: [
+                .literal("changed which servers can take part"),
+            ])
+        case .eventThirdPartyInvite:
+            L10nTemplate(segments: [
+                .literal("invited "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .eventThirdPartyInviteRevoked:
+            L10nTemplate(segments: [
+                .literal("cancelled the invitation for "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .eventThirdPartyInviteRevokedUnnamed:
+            L10nTemplate(segments: [
+                .literal("cancelled an invitation"),
+            ])
+        case .eventMemberJoined:
+            L10nTemplate(segments: [
+                .literal("joined"),
+            ])
+        case .eventMemberLeft:
+            L10nTemplate(segments: [
+                .literal("left"),
+            ])
+        case .eventMemberInvited:
+            L10nTemplate(segments: [
+                .literal("invited "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .eventMemberDeclined:
+            L10nTemplate(segments: [
+                .literal("declined the invitation"),
+            ])
+        case .eventMemberInviteWithdrawn:
+            L10nTemplate(segments: [
+                .literal("withdrew the invitation for "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .eventMemberRemoved:
+            L10nTemplate(segments: [
+                .literal("removed "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .eventMemberBanned:
+            L10nTemplate(segments: [
+                .literal("banned "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .eventMemberUnbanned:
+            L10nTemplate(segments: [
+                .literal("unbanned "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .eventMemberRemovedAndBanned:
+            L10nTemplate(segments: [
+                .literal("removed and banned "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .eventMemberKnocked:
+            L10nTemplate(segments: [
+                .literal("asked to join"),
+            ])
+        case .eventMemberKnockedAgain:
+            L10nTemplate(segments: [
+                .literal("asked to join again"),
+            ])
+        case .eventMemberKnockAccepted:
+            L10nTemplate(segments: [
+                .literal("accepted "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("'s request to join"),
+            ])
+        case .eventMemberKnockWithdrawn:
+            L10nTemplate(segments: [
+                .literal("withdrew the request to join"),
+            ])
+        case .eventMemberKnockDeclined:
+            L10nTemplate(segments: [
+                .literal("declined "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("'s request to join"),
+            ])
+        case .eventMemberProfileChanged:
+            L10nTemplate(segments: [
+                .literal("changed their profile"),
+            ])
+        case .eventMemberChangedOwn:
+            L10nTemplate(segments: [
+                .literal("changed their membership"),
+            ])
+        case .eventMemberChanged:
+            L10nTemplate(segments: [
+                .literal("changed "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("'s membership"),
             ])
         case .announceNewMessage:
             L10nTemplate(segments: [
@@ -9918,6 +10199,320 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func stateThirdPartyInviteRevokedUnnamed(sender: UserText, resolver: L10nResolver = .main) -> String {
         resolver.render(.stateThirdPartyInviteRevokedUnnamed, arguments: [.user(sender)])
+    }
+
+    /// A room change's sentence under the name of the person who made it, as Slack writes channel changes: the room's new name.
+    ///
+    /// - Parameters:
+    ///   - name: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func eventRoomNamed(name: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.eventRoomNamed, arguments: [.user(name)])
+    }
+
+    /// A room change's sentence under the name of the person who made it: the room's name was removed.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func eventRoomNameRemoved(resolver: L10nResolver = .main) -> String {
+        resolver.render(.eventRoomNameRemoved, arguments: [])
+    }
+
+    /// A room change's sentence under the name of the person who made it: the new topic.
+    ///
+    /// - Parameters:
+    ///   - topic: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func eventTopicSet(topic: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.eventTopicSet, arguments: [.user(topic)])
+    }
+
+    /// A room change's sentence under the name of the person who made it: the topic was removed.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func eventTopicCleared(resolver: L10nResolver = .main) -> String {
+        resolver.render(.eventTopicCleared, arguments: [])
+    }
+
+    /// A room change's sentence under the name of the person who made it: the room's picture changed.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func eventAvatarChanged(resolver: L10nResolver = .main) -> String {
+        resolver.render(.eventAvatarChanged, arguments: [])
+    }
+
+    /// A room change's sentence under the name of the person who made it: encryption was turned on.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func eventEncryptionEnabled(resolver: L10nResolver = .main) -> String {
+        resolver.render(.eventEncryptionEnabled, arguments: [])
+    }
+
+    /// A room change's sentence under the name of the person who made it: the room was created.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func eventRoomCreated(resolver: L10nResolver = .main) -> String {
+        resolver.render(.eventRoomCreated, arguments: [])
+    }
+
+    /// A room change's sentence under the name of the person who made it: the join rules, history visibility, permissions or address changed.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func eventSettingsChanged(resolver: L10nResolver = .main) -> String {
+        resolver.render(.eventSettingsChanged, arguments: [])
+    }
+
+    /// A room change's sentence under the name of the person who made it: the pinned messages changed.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func eventPinsChanged(resolver: L10nResolver = .main) -> String {
+        resolver.render(.eventPinsChanged, arguments: [])
+    }
+
+    /// A room change's sentence under the name of the person who made it: the room was replaced by a new one.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func eventRoomReplaced(resolver: L10nResolver = .main) -> String {
+        resolver.render(.eventRoomReplaced, arguments: [])
+    }
+
+    /// A room change's sentence under the name of the person who made it: a moderation rule recommending a ban of the pattern named.
+    ///
+    /// - Parameters:
+    ///   - entity: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func eventPolicyRuleBan(entity: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.eventPolicyRuleBan, arguments: [.user(entity)])
+    }
+
+    /// A room change's sentence under the name of the person who made it: a moderation rule recommending that content matching the pattern be taken down.
+    ///
+    /// - Parameters:
+    ///   - entity: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func eventPolicyRuleTakedown(entity: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.eventPolicyRuleTakedown, arguments: [.user(entity)])
+    }
+
+    /// A room change's sentence under the name of the person who made it: a moderation rule with a recommendation Fabric does not know, the pattern and the recommendation as written.
+    ///
+    /// - Parameters:
+    ///   - entity: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - recommendation: User text for `%2$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func eventPolicyRuleOther(entity: UserText, recommendation: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.eventPolicyRuleOther, arguments: [.user(entity), .user(recommendation)])
+    }
+
+    /// A room change's sentence under the name of the person who made it: a moderation rule was removed.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func eventPolicyRuleRemoved(resolver: L10nResolver = .main) -> String {
+        resolver.render(.eventPolicyRuleRemoved, arguments: [])
+    }
+
+    /// A room change's sentence under the name of the person who made it: the room's policy server was set to the server named.
+    ///
+    /// - Parameters:
+    ///   - server: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func eventPolicyServerSet(server: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.eventPolicyServerSet, arguments: [.user(server)])
+    }
+
+    /// A room change's sentence under the name of the person who made it: the room's policy server was removed.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func eventPolicyServerRemoved(resolver: L10nResolver = .main) -> String {
+        resolver.render(.eventPolicyServerRemoved, arguments: [])
+    }
+
+    /// A room change's sentence under the name of the person who made it: the servers that may take part changed.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func eventServerACLChanged(resolver: L10nResolver = .main) -> String {
+        resolver.render(.eventServerACLChanged, arguments: [])
+    }
+
+    /// A room change's sentence under the name of the person who made it: an invitation by a third-party identifier, with the name the invitation gives (never an address).
+    ///
+    /// - Parameters:
+    ///   - invitee: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func eventThirdPartyInvite(invitee: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.eventThirdPartyInvite, arguments: [.user(invitee)])
+    }
+
+    /// A room change's sentence under the name of the person who made it: a third-party invitation was cancelled, with the name it had.
+    ///
+    /// - Parameters:
+    ///   - invitee: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func eventThirdPartyInviteRevoked(invitee: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.eventThirdPartyInviteRevoked, arguments: [.user(invitee)])
+    }
+
+    /// A room change's sentence under the name of the person who made it: a third-party invitation whose name is not known was cancelled.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func eventThirdPartyInviteRevokedUnnamed(resolver: L10nResolver = .main) -> String {
+        resolver.render(.eventThirdPartyInviteRevokedUnnamed, arguments: [])
+    }
+
+    /// A membership change's sentence under the member's own name, as Slack writes a join.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func eventMemberJoined(resolver: L10nResolver = .main) -> String {
+        resolver.render(.eventMemberJoined, arguments: [])
+    }
+
+    /// A membership change's sentence under the member's own name: they left.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func eventMemberLeft(resolver: L10nResolver = .main) -> String {
+        resolver.render(.eventMemberLeft, arguments: [])
+    }
+
+    /// A membership change's sentence under the name of the person who invited the member.
+    ///
+    /// - Parameters:
+    ///   - member: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func eventMemberInvited(member: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.eventMemberInvited, arguments: [.user(member)])
+    }
+
+    /// A membership change's sentence under the member's own name: they declined their invitation.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func eventMemberDeclined(resolver: L10nResolver = .main) -> String {
+        resolver.render(.eventMemberDeclined, arguments: [])
+    }
+
+    /// A membership change's sentence under the name of the person who withdrew the member's invitation.
+    ///
+    /// - Parameters:
+    ///   - member: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func eventMemberInviteWithdrawn(member: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.eventMemberInviteWithdrawn, arguments: [.user(member)])
+    }
+
+    /// A membership change's sentence under the name of the person who removed the member.
+    ///
+    /// - Parameters:
+    ///   - member: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func eventMemberRemoved(member: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.eventMemberRemoved, arguments: [.user(member)])
+    }
+
+    /// A membership change's sentence under the name of the person who banned the member.
+    ///
+    /// - Parameters:
+    ///   - member: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func eventMemberBanned(member: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.eventMemberBanned, arguments: [.user(member)])
+    }
+
+    /// A membership change's sentence under the name of the person who unbanned the member.
+    ///
+    /// - Parameters:
+    ///   - member: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func eventMemberUnbanned(member: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.eventMemberUnbanned, arguments: [.user(member)])
+    }
+
+    /// A membership change's sentence under the name of the person who removed and banned the member in one step.
+    ///
+    /// - Parameters:
+    ///   - member: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func eventMemberRemovedAndBanned(member: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.eventMemberRemovedAndBanned, arguments: [.user(member)])
+    }
+
+    /// A membership change's sentence under the member's own name: they asked to join.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func eventMemberKnocked(resolver: L10nResolver = .main) -> String {
+        resolver.render(.eventMemberKnocked, arguments: [])
+    }
+
+    /// A membership change's sentence under the member's own name: they asked again to join after an invitation.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func eventMemberKnockedAgain(resolver: L10nResolver = .main) -> String {
+        resolver.render(.eventMemberKnockedAgain, arguments: [])
+    }
+
+    /// A membership change's sentence under the name of the person who accepted the member's request to join with an invitation.
+    ///
+    /// - Parameters:
+    ///   - member: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func eventMemberKnockAccepted(member: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.eventMemberKnockAccepted, arguments: [.user(member)])
+    }
+
+    /// A membership change's sentence under the member's own name: they withdrew their request to join.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func eventMemberKnockWithdrawn(resolver: L10nResolver = .main) -> String {
+        resolver.render(.eventMemberKnockWithdrawn, arguments: [])
+    }
+
+    /// A membership change's sentence under the name of the person who declined the member's request to join.
+    ///
+    /// - Parameters:
+    ///   - member: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func eventMemberKnockDeclined(member: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.eventMemberKnockDeclined, arguments: [.user(member)])
+    }
+
+    /// A membership change's sentence under the member's own name: they changed their name or picture.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func eventMemberProfileChanged(resolver: L10nResolver = .main) -> String {
+        resolver.render(.eventMemberProfileChanged, arguments: [])
+    }
+
+    /// A membership change Fabric does not know, under the member's own name.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func eventMemberChangedOwn(resolver: L10nResolver = .main) -> String {
+        resolver.render(.eventMemberChangedOwn, arguments: [])
+    }
+
+    /// A membership change Fabric does not know, under the name of the person who made it about another member.
+    ///
+    /// - Parameters:
+    ///   - member: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func eventMemberChanged(member: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.eventMemberChanged, arguments: [.user(member)])
     }
 
     /// VoiceOver announcement of one new message in the focused room.

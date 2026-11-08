@@ -1732,6 +1732,134 @@
 /* @args sender:user */
 "stateThirdPartyInviteRevokedUnnamed" = "%1$@ cancelled an invitation";
 
+/* A room change's sentence under the name of the person who made it, as Slack writes channel changes: the room's new name. */
+/* @args name:user */
+"eventRoomNamed" = "named the room %1$@";
+
+/* A room change's sentence under the name of the person who made it: the room's name was removed. */
+"eventRoomNameRemoved" = "removed the room name";
+
+/* A room change's sentence under the name of the person who made it: the new topic. */
+/* @args topic:user */
+"eventTopicSet" = "set the room topic: %1$@";
+
+/* A room change's sentence under the name of the person who made it: the topic was removed. */
+"eventTopicCleared" = "cleared the room topic";
+
+/* A room change's sentence under the name of the person who made it: the room's picture changed. */
+"eventAvatarChanged" = "changed the room picture";
+
+/* A room change's sentence under the name of the person who made it: encryption was turned on. */
+"eventEncryptionEnabled" = "turned on encryption";
+
+/* A room change's sentence under the name of the person who made it: the room was created. */
+"eventRoomCreated" = "created the room";
+
+/* A room change's sentence under the name of the person who made it: the join rules, history visibility, permissions or address changed. */
+"eventSettingsChanged" = "changed the room settings";
+
+/* A room change's sentence under the name of the person who made it: the pinned messages changed. */
+"eventPinsChanged" = "changed the pinned messages";
+
+/* A room change's sentence under the name of the person who made it: the room was replaced by a new one. */
+"eventRoomReplaced" = "replaced this room with a new one";
+
+/* A room change's sentence under the name of the person who made it: a moderation rule recommending a ban of the pattern named. */
+/* @args entity:user */
+"eventPolicyRuleBan" = "added a rule to ban %1$@";
+
+/* A room change's sentence under the name of the person who made it: a moderation rule recommending that content matching the pattern be taken down. */
+/* @args entity:user */
+"eventPolicyRuleTakedown" = "added a rule to take down %1$@";
+
+/* A room change's sentence under the name of the person who made it: a moderation rule with a recommendation Fabric does not know, the pattern and the recommendation as written. */
+/* @args entity:user, recommendation:user */
+"eventPolicyRuleOther" = "added a rule for %1$@: %2$@";
+
+/* A room change's sentence under the name of the person who made it: a moderation rule was removed. */
+"eventPolicyRuleRemoved" = "removed a policy rule";
+
+/* A room change's sentence under the name of the person who made it: the room's policy server was set to the server named. */
+/* @args server:user */
+"eventPolicyServerSet" = "set the room's policy server to %1$@";
+
+/* A room change's sentence under the name of the person who made it: the room's policy server was removed. */
+"eventPolicyServerRemoved" = "removed the room's policy server";
+
+/* A room change's sentence under the name of the person who made it: the servers that may take part changed. */
+"eventServerACLChanged" = "changed which servers can take part";
+
+/* A room change's sentence under the name of the person who made it: an invitation by a third-party identifier, with the name the invitation gives (never an address). */
+/* @args invitee:user */
+"eventThirdPartyInvite" = "invited %1$@";
+
+/* A room change's sentence under the name of the person who made it: a third-party invitation was cancelled, with the name it had. */
+/* @args invitee:user */
+"eventThirdPartyInviteRevoked" = "cancelled the invitation for %1$@";
+
+/* A room change's sentence under the name of the person who made it: a third-party invitation whose name is not known was cancelled. */
+"eventThirdPartyInviteRevokedUnnamed" = "cancelled an invitation";
+
+/* A membership change's sentence under the member's own name, as Slack writes a join. */
+"eventMemberJoined" = "joined";
+
+/* A membership change's sentence under the member's own name: they left. */
+"eventMemberLeft" = "left";
+
+/* A membership change's sentence under the name of the person who invited the member. */
+/* @args member:user */
+"eventMemberInvited" = "invited %1$@";
+
+/* A membership change's sentence under the member's own name: they declined their invitation. */
+"eventMemberDeclined" = "declined the invitation";
+
+/* A membership change's sentence under the name of the person who withdrew the member's invitation. */
+/* @args member:user */
+"eventMemberInviteWithdrawn" = "withdrew the invitation for %1$@";
+
+/* A membership change's sentence under the name of the person who removed the member. */
+/* @args member:user */
+"eventMemberRemoved" = "removed %1$@";
+
+/* A membership change's sentence under the name of the person who banned the member. */
+/* @args member:user */
+"eventMemberBanned" = "banned %1$@";
+
+/* A membership change's sentence under the name of the person who unbanned the member. */
+/* @args member:user */
+"eventMemberUnbanned" = "unbanned %1$@";
+
+/* A membership change's sentence under the name of the person who removed and banned the member in one step. */
+/* @args member:user */
+"eventMemberRemovedAndBanned" = "removed and banned %1$@";
+
+/* A membership change's sentence under the member's own name: they asked to join. */
+"eventMemberKnocked" = "asked to join";
+
+/* A membership change's sentence under the member's own name: they asked again to join after an invitation. */
+"eventMemberKnockedAgain" = "asked to join again";
+
+/* A membership change's sentence under the name of the person who accepted the member's request to join with an invitation. */
+/* @args member:user */
+"eventMemberKnockAccepted" = "accepted %1$@'s request to join";
+
+/* A membership change's sentence under the member's own name: they withdrew their request to join. */
+"eventMemberKnockWithdrawn" = "withdrew the request to join";
+
+/* A membership change's sentence under the name of the person who declined the member's request to join. */
+/* @args member:user */
+"eventMemberKnockDeclined" = "declined %1$@'s request to join";
+
+/* A membership change's sentence under the member's own name: they changed their name or picture. */
+"eventMemberProfileChanged" = "changed their profile";
+
+/* A membership change Fabric does not know, under the member's own name. */
+"eventMemberChangedOwn" = "changed their membership";
+
+/* A membership change Fabric does not know, under the name of the person who made it about another member. */
+/* @args member:user */
+"eventMemberChanged" = "changed %1$@'s membership";
+
 /* VoiceOver announcement of one new message in the focused room. */
 /* @args sender:user */
 "announceNewMessage" = "New message from %1$@";

@@ -200,6 +200,82 @@ struct SlackTranscriptTests {
         #expect(row.textView.frame.height >= CGFloat(text.size.height))
     }
 
+    /// A room change is Slack's sender row (`messages/029`, `033`, `034`, the 2026 gallery's "joined #social."): the
+    /// actor's 36 pt avatar at Slack's inset, the bold name and the time on the name row, and the change without its
+    /// actor as the row's grey text, which wraps as a message's does; a one-line change is Slack's 52 pt. A run of
+    /// membership changes still folds into one quiet row.
+    @Test func roomChangeIsSlacksSenderRow() throws {
+        // Arrange
+        let header = try Self.header("$join")
+        let join = TimelineItem(
+            id: .item(.event(header.event)),
+            content: .stateChange(
+                StateChangeItem(
+                    header: header,
+                    change: .membership(MembershipChange(subject: TranscriptRowTests.alice, subjectName: UserText("Alice"), kind: .joined, reason: nil)))))
+        let topic = TimelineItem(
+            id: .item(.event(try EventId("$topic"))), content: .stateChange(StateChangeItem(header: try Self.header("$topic"), change: .topic(UserText("Launch week")))))
+        let run = TimelineItem(id: .readMarker, content: .collapsedRun(CollapsedRun(changes: [], hiddenEvents: 2)))
+        let layout = TimelineTextLayout(heights: HeightCache(), prepared: PreparedTextCache(), names: NoMentionNames(), style: .standard)
+        let width = try LayoutWidth(points: Double(TimelineRowMetrics.textWidth(inTableOf: Self.width)))
+        let row = TimelineRowView(frame: NSRect(x: 0, y: 0, width: Self.width, height: 52))
+        let handler = QuietRowHandler()
+
+        // Act
+        let drawing = TimelineRowLines.drawing(for: join, width: Self.width, height: 52, context: TranscriptRowTests.context(), reveal: .resting)
+        let joinText = layout.textRow(for: join, width: width)
+        let topicText = layout.textRow(for: topic, width: width)
+        row.configure(TimelineRowConfiguration(item: join, prepared: nil, textHeight: 22, image: nil, context: TranscriptRowTests.context(), handler: handler))
+        row.layoutSubtreeIfNeeded()
+
+        // Assert
+        #expect(TimelineRowMetrics.kind(of: join) == .roomChange)
+        #expect(TimelineRowMetrics.kind(of: run) == .compact)
+        #expect(TimelineRowMetrics.height(of: join, textHeight: 22, textWidth: 600) == 52)
+        #expect(TimelineRowMetrics.height(of: join, textHeight: 44, textWidth: 600) == 74)
+        #expect(drawing.avatar?.user == TranscriptRowTests.alice.rawValue)
+        #expect(drawing.avatar?.frame == NSRect(x: 20, y: 8, width: 36, height: 36))
+        #expect(drawing.lines.map(\.style) == [.sender, .secondary])
+        #expect(drawing.lines.first?.text == "Alice")
+        #expect(drawing.lines.first?.frame.minX == 64)
+        #expect(joinText?.document == RichContent.document(plainBody: L10n.eventMemberJoined()))
+        #expect(topicText?.document == RichContent.document(plainBody: L10n.eventTopicSet(topic: UserText("Launch week"))))
+        #expect(!row.textView.isHidden)
+        #expect(row.textView.textRole == .metaText)
+        #expect(row.showsAvatar)
+    }
+
+    /// A location row's body is the place in the sender's words, as a message's text; with none, the kind's name.
+    @Test func locationRowShowsTheSendersWords() throws {
+        // Arrange
+        let header = try Self.header("$place")
+        let named = TimelineItem(
+            id: .item(.event(header.event)), content: .location(LocationItem(header: header, body: UserText("Café on Rua Augusta"), geoUri: "geo:38.7,-9.1", reply: .none)))
+        let bare = TimelineItem(id: .item(.event(header.event)), content: .location(LocationItem(header: header, body: UserText(""), geoUri: "geo:38.7,-9.1", reply: .none)))
+
+        // Act
+        let words = TimelineRowLines.drawing(for: named, width: Self.width, height: 52, context: TranscriptRowTests.context(), reveal: .resting)
+        let fallback = TimelineRowLines.drawing(for: bare, width: Self.width, height: 52, context: TranscriptRowTests.context(), reveal: .resting)
+
+        // Assert
+        #expect(words.lines.filter { $0.style == .notice }.map(\.text) == ["Café on Rua Augusta"])
+        #expect(fallback.lines.filter { $0.style == .notice }.map(\.text) == [TimelineText.summary(of: bare.content, context: TranscriptRowTests.context())])
+    }
+
+    /// The Add Reaction pill's image cell, an accessibility element of its own, reads the pill's name now that the pill
+    /// shows at rest.
+    @Test func addReactionPillsCellIsNamed() throws {
+        // Arrange
+        let view = ReactionPillsView()
+
+        // Act
+        view.show([ReactionItem(key: "👍", count: 1, own: .none)], gating: ReactionGating(adding: .allowed, takingBack: .allowed), hovering: false)
+        let pill = try #require(view.subviews.compactMap { $0 as? NSButton }.first { !$0.isHidden && $0.accessibilityLabel() == L10n.actionsAddReaction() })
+
+        // Assert
+        #expect(pill.cell?.accessibilityLabel() == L10n.actionsAddReaction())
+    }
+
     /// A header of `event` from Alice, at 9:00 AM.
     static func header(_ event: String) throws -> EventHeader {
         EventHeader(

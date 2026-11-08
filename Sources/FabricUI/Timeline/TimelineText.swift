@@ -93,6 +93,68 @@ nonisolated package enum SenderText {
     }
 }
 
+/// A room change's sentence as Slack writes it under the name of the person who made it ("joined", "set the channel
+/// topic: …", `messages/029`, `034`): the change without its actor, whom the row's name row already shows. VoiceOver and
+/// the compact rows keep the whole sentence (`TimelineText.summary`).
+nonisolated package enum StateChangePredicate {
+    /// The sentence of `item` under its sender's name.
+    package static func text(of item: StateChangeItem) -> String {
+        switch item.change {
+        case .membership(let change): return membership(change, sender: item.header.sender)
+        case .roomName(.some(let name)): return L10n.eventRoomNamed(name: name)
+        case .roomName(.none): return L10n.eventRoomNameRemoved()
+        case .topic(.some(let topic)): return L10n.eventTopicSet(topic: topic)
+        case .topic(.none): return L10n.eventTopicCleared()
+        case .avatar: return L10n.eventAvatarChanged()
+        case .encryptionEnabled: return L10n.eventEncryptionEnabled()
+        case .created: return L10n.eventRoomCreated()
+        case .joinRules, .historyVisibility, .powerLevels, .canonicalAlias: return L10n.eventSettingsChanged()
+        case .pinnedEvents: return L10n.eventPinsChanged()
+        case .tombstone: return L10n.eventRoomReplaced()
+        case .policyRule(_, .removed): return L10n.eventPolicyRuleRemoved()
+        case .policyRule(_, .rule(let tile)):
+            let rule =
+                switch tile.recommendation {
+                case .ban: L10n.eventPolicyRuleBan(entity: tile.entity)
+                case .takedown: L10n.eventPolicyRuleTakedown(entity: tile.entity)
+                case .other(let recommendation): L10n.eventPolicyRuleOther(entity: tile.entity, recommendation: UserText(recommendation))
+                }
+            return tile.reason.map { L10n.statePolicyRuleWithReason(rule: rule, reason: $0) } ?? rule
+        case .policyServer(.some(let server)): return L10n.eventPolicyServerSet(server: server)
+        case .policyServer(.none): return L10n.eventPolicyServerRemoved()
+        case .serverACL: return L10n.eventServerACLChanged()
+        case .thirdPartyInvite(let invitee): return L10n.eventThirdPartyInvite(invitee: invitee)
+        case .thirdPartyInviteRevoked(.some(let invitee)): return L10n.eventThirdPartyInviteRevoked(invitee: invitee)
+        case .thirdPartyInviteRevoked(.none): return L10n.eventThirdPartyInviteRevokedUnnamed()
+        }
+    }
+
+    /// The sentence of one member's change under the name of `sender`, who made it: the member's own change says only
+    /// what they did; a change someone made about another member names that member.
+    private static func membership(_ change: MembershipChange, sender: UserId) -> String {
+        let member = change.subjectName ?? UserText(change.subject.rawValue)
+        return switch change.kind {
+        case .joined: L10n.eventMemberJoined()
+        case .left: L10n.eventMemberLeft()
+        case .invited: L10n.eventMemberInvited(member: member)
+        case .declinedInvite: L10n.eventMemberDeclined()
+        case .inviteWithdrawn: L10n.eventMemberInviteWithdrawn(member: member)
+        case .kicked: L10n.eventMemberRemoved(member: member)
+        case .banned: L10n.eventMemberBanned(member: member)
+        case .unbanned: L10n.eventMemberUnbanned(member: member)
+        case .kickedAndBanned: L10n.eventMemberRemovedAndBanned(member: member)
+        case .knocked: L10n.eventMemberKnocked()
+        case .knockedAgain: L10n.eventMemberKnockedAgain()
+        case .knockAccepted: L10n.eventMemberKnockAccepted(member: member)
+        case .knockWithdrawn: L10n.eventMemberKnockWithdrawn()
+        case .knockDeclined: L10n.eventMemberKnockDeclined(member: member)
+        case .thirdPartyInviteBound(let invitation): L10n.memberThirdPartyInviteBound(invitation: invitation, member: member)
+        case .profileChanged: L10n.eventMemberProfileChanged()
+        case .other: change.subject == sender ? L10n.eventMemberChangedOwn() : L10n.eventMemberChanged(member: member)
+        }
+    }
+}
+
 /// The one-line descriptions of state changes.
 nonisolated private enum StateChangeText {
     /// The line of `item`: who changed what.

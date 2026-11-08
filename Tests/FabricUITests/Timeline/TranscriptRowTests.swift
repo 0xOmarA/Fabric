@@ -59,10 +59,10 @@ struct TranscriptRowTests {
         #expect(TimelineRowMetrics.textWidth(inTableOf: 600) == CGFloat(516))
     }
 
-    /// A message the push rules highlighted takes the mention tint across the row and its bar at the leading edge; a
-    /// pill of the account's user without the highlight draws no tint, and the account's own messages never take it.
-    /// Hovered or selected, the highlighted row draws `rowHover` over its tint (the tint is opaque in light mode and
-    /// would hide the row view's own hover fill), under the bar.
+    /// A message the push rules highlighted takes Slack's pale yellow tint across the row and no bar, which Slack never
+    /// draws; a pill of the account's user without the highlight draws no tint, and the account's own messages never take
+    /// it. Hovered or selected, the highlighted row draws `rowHover` over its tint (the tint is opaque in light mode and
+    /// would hide the row view's own hover fill).
     @Test func highlightedMessageTakesTheMentionTint() throws {
         // Arrange
         let highlighted = try Self.message("$1", from: Self.alice, at: 0, mentions: MentionsOfYou(pills: .naming(Self.me), highlight: .highlighted))
@@ -77,10 +77,10 @@ struct TranscriptRowTests {
         let hovered = TimelineRowLines.drawing(for: highlighted, width: 900, height: 60, context: Self.context(), reveal: .revealed).marks.compactMap(Self.fill)
 
         // Assert
-        #expect(tints[0] == [.mentionRowTint, .mentionBar])
+        #expect(tints[0] == [.mentionRowTint])
         #expect(tints[1].isEmpty)
         #expect(tints[2].isEmpty)
-        #expect(hovered == [.mentionRowTint, .rowHover, .mentionBar])
+        #expect(hovered == [.mentionRowTint, .rowHover])
     }
 
     /// The day divider says "Today" and "Yesterday" from the current day, the weekday, month and day within its year,
@@ -257,7 +257,8 @@ struct TranscriptRowTests {
 
     /// The intro states the conversation's encryption once: the encrypted line with its shield, the not-encrypted
     /// line with the slashed shield, or no line while it is unknown; a one-to-one conversation's sentence names the
-    /// person, a room's names the room.
+    /// person as Slack's mention pill names them (`owner/02`: "@The colleague" in link blue on the blue pill fill, the
+    /// words around it in the body's colour), a room's names the room.
     @Test func introStatesEncryptionOnce() throws {
         // Arrange
         let room = try RoomId("!intro:fabric.test")
@@ -281,7 +282,13 @@ struct TranscriptRowTests {
         #expect(!unknown.lines.contains { statements.contains($0.text) })
         #expect(symbols == [[.checkmarkShield], [.shieldSlash], []])
         #expect(encrypted.lines.contains { $0.text == L10n.timelineIntroRoom(room: UserText("Design Review")) })
-        #expect(plain.lines.contains { $0.text == L10n.timelineIntroDirect(person: UserText("Design Review")) })
+        let sentence = plain.lines.filter { $0.style == .notice || $0.style == .mention }
+        let name = try #require(sentence.first { $0.style == .mention })
+        let pill = try #require(plain.marks.first { if case .rounded(_, .mentionOtherFill?, _) = $0.shape { true } else { false } })
+        #expect(sentence.map(\.text).joined() == L10n.timelineIntroDirect(person: UserText("@Design Review")))
+        #expect(name.text == "@Design Review")
+        #expect(pill.frame.minX < name.frame.minX && pill.frame.maxX > name.frame.minX + (name.text as NSString).size(withAttributes: [.font: name.style.font]).width)
+        #expect(sentence.map(\.frame.minX) == sentence.map(\.frame.minX).sorted())
         #expect(encrypted.introAvatar != nil)
     }
 
