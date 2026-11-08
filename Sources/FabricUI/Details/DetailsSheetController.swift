@@ -240,7 +240,7 @@ final class DetailsSheetRelay {
     }
 }
 
-/// A page pushed inside the details sheet: its title and its body.
+/// A page pushed inside the details sheet or the profile panel: its title and its body.
 package struct DetailsPage {
     /// The title the title row shows.
     package let title: String
@@ -248,12 +248,15 @@ package struct DetailsPage {
     package let body: NSView
     /// The person page's profile, which the window updates as the person's photo arrives; nil for other pages.
     package let profile: ProfileBodyView?
+    /// A page of cards (Encryption, Shared Conversations, Add Conversations…), which the window shows new cards in.
+    package let cards: DetailsCardsPageView?
 
     /// A page titled `title` showing `body`.
-    package init(title: String, body: NSView, profile: ProfileBodyView? = nil) {
+    package init(title: String, body: NSView, profile: ProfileBodyView? = nil, cards: DetailsCardsPageView? = nil) {
         self.title = title
         self.body = body
         self.profile = profile
+        self.cards = cards
     }
 
     /// The person page (3.13.3): `profile`'s body in a scroll view, its controls sending `command`.
@@ -262,6 +265,67 @@ package struct DetailsPage {
         let body = ProfileBodyView(content: profile, inset: DetailsMetrics.sideInset, command: command)
         let scroll = DetailsPageScrollView(body: body)
         return DetailsPage(title: L10n.detailsProfile(), body: scroll, profile: body)
+    }
+
+    /// A page titled `title` of `cards` with `inset` side insets, their controls sending `command`.
+    @MainActor
+    package static func cards(
+        title: String, cards: [DetailsCard], inset: CGFloat = DetailsMetrics.sideInset, command: @escaping @MainActor (DetailsCommand) -> Void
+    ) -> DetailsPage {
+        let page = DetailsCardsPageView(cards: cards, inset: inset, command: command)
+        return DetailsPage(title: title, body: page, cards: page)
+    }
+}
+
+/// A page of cards stacked as the About tab stacks them, scrolling under the title row.
+package final class DetailsCardsPageView: NSScrollView {
+    /// The cards shown.
+    package private(set) var cards: [DetailsCard]
+    /// Their views.
+    package private(set) var cardViews: [DetailsCardView] = []
+    /// The side insets.
+    private let inset: CGFloat
+    /// What the cards' controls ask.
+    private let command: @MainActor (DetailsCommand) -> Void
+
+    /// A page of `cards` with `inset` side insets, whose controls send `command`.
+    init(cards: [DetailsCard], inset: CGFloat, command: @escaping @MainActor (DetailsCommand) -> Void) {
+        self.cards = cards
+        self.inset = inset
+        self.command = command
+        super.init(frame: .zero)
+        hasVerticalScroller = true
+        drawsBackground = false
+        documentView = DetailsBodyView()
+        show(cards)
+    }
+
+    /// Pages are built in code only.
+    required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// Shows `cards` in place of the cards shown.
+    package func show(_ cards: [DetailsCard]) {
+        self.cards = cards
+        cardViews.forEach { $0.removeFromSuperview() }
+        cardViews = cards.map { DetailsCardView(card: $0, command: command) }
+        cardViews.forEach { documentView?.addSubview($0) }
+        tile()
+    }
+
+    /// Lays the cards out at the clip view's width, top to bottom.
+    override package func tile() {
+        super.tile()
+        let width = contentSize.width
+        let cardWidth = max(width - 2 * inset, 0)
+        var y = DetailsMetrics.bodyTop
+        for (index, card) in cardViews.enumerated() {
+            let height = card.height(forWidth: cardWidth)
+            card.frame = CGRect(x: inset, y: y, width: cardWidth, height: height)
+            y += height + (index < cardViews.count - 1 ? DetailsMetrics.cardGap : 0)
+        }
+        documentView?.frame = CGRect(x: 0, y: 0, width: width, height: max(y + DetailsMetrics.bodyFoot, contentSize.height))
     }
 }
 

@@ -148,6 +148,9 @@ package final class AccountSession {
         mediaOpener = MediaOpener(files: surface.media.repository)
         viewing = MediaViewing(opener: mediaOpener)
         composing = ComposingCommands(commands: surface.commands, capabilities: capabilities, time: surface.time)
+        let conversations = services.conversations
+        let key = surface.key
+        composing.sendsTyping = { room in conversations.value(.readReceipts, of: room, account: key) != false }
         serverNotices = AccountServerNotices(readers: surface.readers, feed: surface.feed, events: surface.events)
         verifications = AccountVerifications(
             device: OwnDevice(user: surface.account.userId, device: surface.account.deviceId, account: surface.key), readers: surface.readers,
@@ -358,7 +361,9 @@ package final class AccountSession {
     /// message's fallback names the thread's latest message (R086). The composer of the room shown before lets go of its
     /// room, so a typing notification it announced stops at once (ES 1.8.6 rule 11).
     package func show(_ room: RoomId, anchor: TimelineAnchor, thread: ThreadSelection) {
-        let model = TimelineModel(context: services.context(for: surface, capabilities: capabilities), room: room, thread: thread, anchor: anchor)
+        let model = TimelineModel(
+            context: services.context(for: surface, capabilities: capabilities), room: room, thread: thread, anchor: anchor,
+            churn: services.churn(of: room, account: surface.key))
         let composerModel = ComposerModel(
             room: room, own: surface.account.userId, timeline: thread, sender: surface.sends, fallback: StoredThreadFallback(readers: surface.readers),
             capabilities: capabilities, rules: .live(model.roomCapabilities))
@@ -588,13 +593,16 @@ package struct SessionServices {
     package let downloadLimit: AutomaticDownloadLimit
     /// Whether the composer's autocomplete popup goes on screen or is recorded off screen.
     package let presentation: SurfacePresentation
+    /// Each conversation's switches of this Mac: the timelines' churn and the composers' typing notifications follow them.
+    package let conversations: ConversationPreferences
 
     /// Parts from their values.
     package init(
         scheduler: any FrameScheduling, timeline: TimelineViewController, pane: RoomPaneController, focus: FocusCoordinator,
         poster: any AccessibilityPosting, clock: any InstantClock, locale: Locale, freshness: FreshnessBoard, warm: WarmTimelines,
         drafts: any DraftStoring, selection: SelectionStore, recording: any LaunchRecording, downloadLimit: AutomaticDownloadLimit,
-        presentation: SurfacePresentation, visited: @escaping (HistoryEntry) -> Void, inform: @escaping @MainActor (String) -> Void
+        presentation: SurfacePresentation, visited: @escaping (HistoryEntry) -> Void, inform: @escaping @MainActor (String) -> Void,
+        conversations: ConversationPreferences = .memory()
     ) {
         self.scheduler = scheduler
         self.timeline = timeline
@@ -612,6 +620,12 @@ package struct SessionServices {
         self.presentation = presentation
         self.visited = visited
         self.inform = inform
+        self.conversations = conversations
+    }
+
+    /// How `room` of `account` shows its churn: hidden where its Show Joins and Leaves is off.
+    func churn(of room: RoomId, account: AccountKey) -> TimelineChurn {
+        conversations.value(.joinsAndLeaves, of: room, account: account) == false ? .hidden : .folded
     }
 
     /// The timeline context of `surface`'s account, whose rows offer what `capabilities` allow and whose echoes follow

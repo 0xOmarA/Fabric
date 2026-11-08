@@ -397,6 +397,9 @@ extension MainWindowController: MenuBarFacts {
         spaces.spacesChanged = { [weak self] any in
             self?.shell.rail.hasSpaces = any
         }
+        spaces.spaceMenu = { [weak self] space in
+            self?.spaceMenu(space)
+        }
         session.filterChanged = { [weak self, weak session] in
             guard let self, let session, self.session === session else {
                 return
@@ -531,17 +534,10 @@ extension MainWindowController: MenuBarFacts {
         }
     }
 
-    /// The header's title: the conversation's details, the person's profile for a one-to-one conversation and the room's
-    /// details otherwise; it opens them and never closes the right card (3.7.1 item 4).
+    /// The header's title: the conversation's details in their form, the profile panel for a one-to-one conversation and
+    /// the details sheet otherwise (3.13.1); it opens them and never closes them (3.7.1 item 4).
     func showDetails() {
-        guard let session, session.shownRoom != nil else {
-            return
-        }
-        if case .person(let avatar) = header.content?.kind, case .personMonogram(let id, _) = avatar, let user = try? UserId(id) {
-            showProfile(user, of: session.surface.key)
-            return
-        }
-        showRoomInfo()
+        openConversationDetails()
     }
 
     /// Conversation › Add to Favourites or Remove from Favourites on the shown conversation, as the list row's item does

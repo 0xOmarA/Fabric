@@ -456,7 +456,7 @@ struct WindowCommandsTests {
         let forms = open.session.surface.forms
 
         // Act
-        open.window.perform(.roomInfo)
+        open.window.showRoomInfo()
         await open.commandsSettled()
         let content = open.window.inspector.content
         let reading = await forms.currentSettings(of: open.rooms[0])

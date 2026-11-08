@@ -9,7 +9,7 @@ package import FabricCore
 /// `baseDigest`, so a change to the strings without running `scripts/gen-strings.rb` fails.
 package enum L10nStamp {
     /// The lower-case hexadecimal SHA-256 of `Localization/en.strings`.
-    package static let baseDigest = "fb655aae41a8575ec646c42d1146a44a2f442b6cf640e669a94483fdba245b6a"
+    package static let baseDigest = "d141e4638a0cc69b5f496dcc714067c4d9a4b0b1909503a25e6db423fdf3ecd5"
 }
 
 /// Every localisable string, one case per key of `Localization/en.strings`.
@@ -1588,6 +1588,93 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// The profile's Local Time line.
     case detailsLocalTime
+
+    /// Title of the details page that explains a conversation's encryption.
+    case detailsEncryptionPage
+
+    /// The Encryption page's sentence under the Encrypted row.
+    case detailsEncryptedExplanation
+
+    /// The Encryption page's sentence when the conversation's history is shared with new members.
+    case detailsSharedHistoryExplanation
+
+    /// The Encryption page's row choosing who receives this conversation's message keys.
+    case detailsSendKeysTo
+
+    /// The key sharing item that follows the account's choice, naming that choice.
+    case detailsKeysUseDefault
+
+    /// The key sharing item that sends keys to devices their owners verified.
+    case detailsKeysVerifiedDevices
+
+    /// The key sharing item that also sends keys to people who have not set up verification.
+    case detailsKeysUnverifiedPeople
+
+    /// The key sharing item that sends keys only to people the user verified.
+    case detailsKeysVerifiedPeople
+
+    /// What sending keys to devices their owners verified means.
+    case detailsKeysVerifiedDevicesEffect
+
+    /// What also sending keys to people who don't verify means.
+    case detailsKeysUnverifiedPeopleEffect
+
+    /// What sending keys only to verified people means.
+    case detailsKeysVerifiedPeopleEffect
+
+    /// Caption of Shared Conversations while the list holds only what this Mac knows.
+    case detailsSharedOnThisMac
+
+    /// Caption of Shared Conversations when the server did not answer.
+    case detailsSharedServerFailed
+
+    /// Shared Conversations with nothing shared.
+    case detailsSharedNone
+
+    /// The action that asks the server for more of a list.
+    case detailsShowMore
+
+    /// The action that asks the server again after it did not answer.
+    case detailsTryAgain
+
+    /// Title of the space details page that adds the user's conversations to the space.
+    case detailsAddConversationsPage
+
+    /// Add Conversations with nothing left to add.
+    case detailsAddConversationsNone
+
+    /// The profile overflow menu item that copies the person's user ID.
+    case detailsCopyUserID
+
+    /// The profile overflow menu item that blocks the person.
+    case detailsBlockPerson
+
+    /// The profile overflow menu item that unblocks the person.
+    case detailsUnblockPerson
+
+    /// The profile overflow menu item that reports the person.
+    case detailsReportPerson
+
+    /// The question before blocking a person.
+    case detailsBlockQuestion
+
+    /// What blocking a person does.
+    case detailsBlockDetail
+
+    /// The button that blocks a person.
+    case detailsBlockConfirm
+
+    /// The question before forgetting a conversation the user is no longer in.
+    case detailsForgetQuestion
+
+    /// What forgetting a conversation does.
+    case detailsForgetDetail
+
+    /// The button that forgets a conversation.
+    case detailsForgetConfirm
+
+    /// The space tile's menu item that opens the space's details.
+    case menuSpaceDetails
 
     /// The English template of the key, parsed at generation time.
     package var base: L10nTemplate {
@@ -3852,6 +3939,131 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" local time"),
+            ])
+        case .detailsEncryptionPage:
+            L10nTemplate(segments: [
+                .literal("Encryption"),
+            ])
+        case .detailsEncryptedExplanation:
+            L10nTemplate(segments: [
+                .literal("Messages in this conversation are end-to-end encrypted."),
+            ])
+        case .detailsSharedHistoryExplanation:
+            L10nTemplate(segments: [
+                .literal("Messages sent now may be shared with people who join this conversation later, because its history is shared with new members."),
+            ])
+        case .detailsSendKeysTo:
+            L10nTemplate(segments: [
+                .literal("Send message keys to:"),
+            ])
+        case .detailsKeysUseDefault:
+            L10nTemplate(segments: [
+                .literal("Use Default ("),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(")"),
+            ])
+        case .detailsKeysVerifiedDevices:
+            L10nTemplate(segments: [
+                .literal("Devices Their Owners Verified"),
+            ])
+        case .detailsKeysUnverifiedPeople:
+            L10nTemplate(segments: [
+                .literal("Also People Who Don't Verify"),
+            ])
+        case .detailsKeysVerifiedPeople:
+            L10nTemplate(segments: [
+                .literal("Only People I've Verified"),
+            ])
+        case .detailsKeysVerifiedDevicesEffect:
+            L10nTemplate(segments: [
+                .literal("Devices their owners haven't verified can't read your new messages here."),
+            ])
+        case .detailsKeysUnverifiedPeopleEffect:
+            L10nTemplate(segments: [
+                .literal("People who haven't set up verification can read your new messages on any of their devices."),
+            ])
+        case .detailsKeysVerifiedPeopleEffect:
+            L10nTemplate(segments: [
+                .literal("Only people you've verified can read your new messages here."),
+            ])
+        case .detailsSharedOnThisMac:
+            L10nTemplate(segments: [
+                .literal("Showing conversations on this Mac."),
+            ])
+        case .detailsSharedServerFailed:
+            L10nTemplate(segments: [
+                .literal("Your server didn't list shared conversations; showing the ones on this Mac."),
+            ])
+        case .detailsSharedNone:
+            L10nTemplate(segments: [
+                .literal("You aren't in any conversation with this person."),
+            ])
+        case .detailsShowMore:
+            L10nTemplate(segments: [
+                .literal("Show More"),
+            ])
+        case .detailsTryAgain:
+            L10nTemplate(segments: [
+                .literal("Try Again"),
+            ])
+        case .detailsAddConversationsPage:
+            L10nTemplate(segments: [
+                .literal("Add Conversations"),
+            ])
+        case .detailsAddConversationsNone:
+            L10nTemplate(segments: [
+                .literal("Every conversation you're in is already in this space."),
+            ])
+        case .detailsCopyUserID:
+            L10nTemplate(segments: [
+                .literal("Copy User ID"),
+            ])
+        case .detailsBlockPerson:
+            L10nTemplate(segments: [
+                .literal("Block "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("…"),
+            ])
+        case .detailsUnblockPerson:
+            L10nTemplate(segments: [
+                .literal("Unblock "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .detailsReportPerson:
+            L10nTemplate(segments: [
+                .literal("Report…"),
+            ])
+        case .detailsBlockQuestion:
+            L10nTemplate(segments: [
+                .literal("Block "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("?"),
+            ])
+        case .detailsBlockDetail:
+            L10nTemplate(segments: [
+                .literal("You won't see their messages or invitations, and they aren't told."),
+            ])
+        case .detailsBlockConfirm:
+            L10nTemplate(segments: [
+                .literal("Block"),
+            ])
+        case .detailsForgetQuestion:
+            L10nTemplate(segments: [
+                .literal("Forget “"),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("”?"),
+            ])
+        case .detailsForgetDetail:
+            L10nTemplate(segments: [
+                .literal("Its messages are removed from this Mac and from your account. You can't undo this."),
+            ])
+        case .detailsForgetConfirm:
+            L10nTemplate(segments: [
+                .literal("Forget"),
+            ])
+        case .menuSpaceDetails:
+            L10nTemplate(segments: [
+                .literal("Space Details…"),
             ])
         }
     }
@@ -8195,5 +8407,242 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func detailsLocalTime(time: String, resolver: L10nResolver = .main) -> String {
         resolver.render(.detailsLocalTime, arguments: [.plain(time)])
+    }
+
+    /// Title of the details page that explains a conversation's encryption.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsEncryptionPage(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsEncryptionPage, arguments: [])
+    }
+
+    /// The Encryption page's sentence under the Encrypted row.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsEncryptedExplanation(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsEncryptedExplanation, arguments: [])
+    }
+
+    /// The Encryption page's sentence when the conversation's history is shared with new members.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsSharedHistoryExplanation(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsSharedHistoryExplanation, arguments: [])
+    }
+
+    /// The Encryption page's row choosing who receives this conversation's message keys.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsSendKeysTo(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsSendKeysTo, arguments: [])
+    }
+
+    /// The key sharing item that follows the account's choice, naming that choice.
+    ///
+    /// - Parameters:
+    ///   - policy: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsKeysUseDefault(policy: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsKeysUseDefault, arguments: [.plain(policy)])
+    }
+
+    /// The key sharing item that sends keys to devices their owners verified.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsKeysVerifiedDevices(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsKeysVerifiedDevices, arguments: [])
+    }
+
+    /// The key sharing item that also sends keys to people who have not set up verification.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsKeysUnverifiedPeople(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsKeysUnverifiedPeople, arguments: [])
+    }
+
+    /// The key sharing item that sends keys only to people the user verified.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsKeysVerifiedPeople(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsKeysVerifiedPeople, arguments: [])
+    }
+
+    /// What sending keys to devices their owners verified means.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsKeysVerifiedDevicesEffect(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsKeysVerifiedDevicesEffect, arguments: [])
+    }
+
+    /// What also sending keys to people who don't verify means.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsKeysUnverifiedPeopleEffect(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsKeysUnverifiedPeopleEffect, arguments: [])
+    }
+
+    /// What sending keys only to verified people means.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsKeysVerifiedPeopleEffect(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsKeysVerifiedPeopleEffect, arguments: [])
+    }
+
+    /// Caption of Shared Conversations while the list holds only what this Mac knows.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsSharedOnThisMac(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsSharedOnThisMac, arguments: [])
+    }
+
+    /// Caption of Shared Conversations when the server did not answer.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsSharedServerFailed(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsSharedServerFailed, arguments: [])
+    }
+
+    /// Shared Conversations with nothing shared.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsSharedNone(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsSharedNone, arguments: [])
+    }
+
+    /// The action that asks the server for more of a list.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsShowMore(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsShowMore, arguments: [])
+    }
+
+    /// The action that asks the server again after it did not answer.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsTryAgain(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsTryAgain, arguments: [])
+    }
+
+    /// Title of the space details page that adds the user's conversations to the space.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsAddConversationsPage(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsAddConversationsPage, arguments: [])
+    }
+
+    /// Add Conversations with nothing left to add.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsAddConversationsNone(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsAddConversationsNone, arguments: [])
+    }
+
+    /// The profile overflow menu item that copies the person's user ID.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsCopyUserID(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsCopyUserID, arguments: [])
+    }
+
+    /// The profile overflow menu item that blocks the person.
+    ///
+    /// - Parameters:
+    ///   - name: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsBlockPerson(name: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsBlockPerson, arguments: [.user(name)])
+    }
+
+    /// The profile overflow menu item that unblocks the person.
+    ///
+    /// - Parameters:
+    ///   - name: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsUnblockPerson(name: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsUnblockPerson, arguments: [.user(name)])
+    }
+
+    /// The profile overflow menu item that reports the person.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsReportPerson(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsReportPerson, arguments: [])
+    }
+
+    /// The question before blocking a person.
+    ///
+    /// - Parameters:
+    ///   - name: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsBlockQuestion(name: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsBlockQuestion, arguments: [.user(name)])
+    }
+
+    /// What blocking a person does.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsBlockDetail(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsBlockDetail, arguments: [])
+    }
+
+    /// The button that blocks a person.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsBlockConfirm(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsBlockConfirm, arguments: [])
+    }
+
+    /// The question before forgetting a conversation the user is no longer in.
+    ///
+    /// - Parameters:
+    ///   - name: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsForgetQuestion(name: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsForgetQuestion, arguments: [.plain(name)])
+    }
+
+    /// What forgetting a conversation does.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsForgetDetail(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsForgetDetail, arguments: [])
+    }
+
+    /// The button that forgets a conversation.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsForgetConfirm(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsForgetConfirm, arguments: [])
+    }
+
+    /// The space tile's menu item that opens the space's details.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuSpaceDetails(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuSpaceDetails, arguments: [])
     }
 }

@@ -48,7 +48,7 @@ struct RoomInfoAndTopicWiringTests {
         open.session.open(room, origin: .keyboard)
 
         // Act
-        open.window.perform(.roomInfo)
+        open.window.showRoomInfo()
         await open.commandsSettled()
         let settings = (open.window.inspector.shown as? RoomInfoController)?.settings
         await open.close()

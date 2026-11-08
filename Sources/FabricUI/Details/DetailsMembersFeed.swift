@@ -1,6 +1,7 @@
 package import FabricCore
 package import FabricPresentation
 package import FabricSync
+internal import FabricProtocol
 internal import FabricStore
 internal import FabricStrings
 internal import SwiftUI
@@ -22,6 +23,7 @@ package final class DetailsMembersFeed: FrameClient {
     package var facts: DetailsMemberFacts {
         didSet {
             if facts != oldValue {
+                model.lead(Self.privileged(facts))
                 requestFrame()
             }
         }
@@ -41,7 +43,28 @@ package final class DetailsMembersFeed: FrameClient {
         self.facts = facts
         self.scheduler = scheduler
         self.show = show
+        model.lead(Self.privileged(facts))
         requestFrame()
+    }
+
+    /// The members the joined group leads with wherever the list's pages reach (3.13.5): the creators and the users the
+    /// power levels name at the moderator level or above, creators and admins first, then moderators, each by user ID.
+    package static func privileged(_ facts: DetailsMemberFacts) -> [UserId] {
+        guard case .known(let power) = facts.capabilities.powerReading else {
+            return []
+        }
+        let named: Set<UserId> = Set(power.levels.users.keys).union(power.creators.users)
+        var ranked: [(user: UserId, rank: Int)] = []
+        for user in named {
+            let rank = rank(of: user, facts: facts)
+            if rank < 2 {
+                ranked.append((user, rank))
+            }
+        }
+        ranked.sort { left, right in
+            left.rank == right.rank ? left.user.rawValue < right.user.rawValue : left.rank < right.rank
+        }
+        return ranked.map(\.user)
     }
 
     /// Reads the model and hands on rows that differ from the last.
@@ -93,7 +116,9 @@ package final class DetailsMembersFeed: FrameClient {
         if case .partial = output.coverage { partial = true } else { partial = false }
         let items = output.items
         let members = items.map { member(of: $0, facts: facts) }
-        let joined = zip(items, members).filter { $0.0.membership == .join }.map(\.1)
+        let leading = output.leading.map { member(of: $0, facts: facts) }
+        let led = Set(leading.map(\.id))
+        let joined = leading + zip(items, members).filter { $0.0.membership == .join && !led.contains($0.0.id) }.map(\.1)
         let invited = zip(items, members).filter { $0.0.membership == .invite }.map(\.1)
         let knocking = output.knocking.filter { $0.membership == .knock }.map { member(of: $0, facts: facts) }
         let ranked = joined.enumerated().sorted { left, right in

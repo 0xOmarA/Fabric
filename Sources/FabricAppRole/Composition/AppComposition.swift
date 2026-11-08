@@ -129,7 +129,7 @@ package final class AppComposition {
         self.process = process
         composeProcessParts(process, in: window)
         await deferred.resolve(process.runtime.accounts)
-        let receipts = ReceiptGateDriver(idle: system.inputIdle, clock: parts.clock, sink: InboxReceipts(accounts: process.runtime.accounts))
+        let receipts = ReceiptGateDriver(idle: system.inputIdle, clock: parts.clock, sink: InboxReceipts(accounts: process.runtime.accounts, conversations: parts.conversations))
         window.attention.connect([process.environment.attention, receipts])
         window.publisher.observe(system.systemEvents)
         await showLaunchContent(process, in: window)

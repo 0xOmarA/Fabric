@@ -32,6 +32,8 @@ package final class ProfileBodyView: NSView {
     package private(set) var cardViews: [DetailsCardView] = []
     /// What the controls ask.
     private let command: @MainActor (DetailsCommand) -> Void
+    /// The overflow button's menu (Copy User ID, Block or Unblock, Report…), made when the button is clicked.
+    package var overflowMenu: (@MainActor () -> NSMenu?)?
 
     /// A body of `content` with `inset` side insets, its controls sending `command`.
     package init(content: ProfileContent, inset: CGFloat, command: @escaping @MainActor (DetailsCommand) -> Void) {
@@ -89,6 +91,7 @@ package final class ProfileBodyView: NSView {
                 pill = DetailsPillButton(symbol: .ellipsis, title: nil)
                 pill.setAccessibilityLabel(L10n.detailsMoreActions())
                 pill.toolTip = L10n.detailsMoreActions()
+                pill.action = #selector(overflowClicked(_:))
             }
             pill.target = self
             addSubview(pill)
@@ -288,6 +291,11 @@ package final class ProfileBodyView: NSView {
     @objc private func callClicked(_ sender: Any?) {
         command(.call)
     }
+
+    /// The overflow button: its menu under it, leading edges aligned.
+    @objc private func overflowClicked(_ sender: NSButton) {
+        overflowMenu?()?.popUp(positioning: nil, at: CGPoint(x: 0, y: sender.bounds.maxY + 4), in: sender)
+    }
 }
 
 /// The profile panel's 78 pt header (DESIGN.md 3.13.3): the 44 pt title row with "Profile" in 17 pt Bold (or a
@@ -297,6 +305,8 @@ package final class ProfileBodyView: NSView {
 package final class ProfilePanelHeaderView: NSView {
     /// The title.
     package let titleLabel = detailsLabel(L10n.detailsProfile(), font: DetailsType.panelTitle)
+    /// The back button, while a page is pushed.
+    package let back = NSButton()
     /// The close button inside its glass circle.
     package let close = NSButton()
     /// The 28 pt glass circle the close button sits in (2.9).
@@ -309,6 +319,8 @@ package final class ProfilePanelHeaderView: NSView {
     private let edge = CALayer()
     /// What close does.
     var onClose: (@MainActor () -> Void)?
+    /// What back does.
+    var onBack: (@MainActor () -> Void)?
 
     /// An empty header.
     init() {
@@ -326,7 +338,16 @@ package final class ProfilePanelHeaderView: NSView {
         let closeContent = NSView()
         closeContent.addSubview(close)
         closeGlass.contentView = closeContent
-        for view in [titleLabel, closeGlass, contextGlyph, contextLabel] {
+        back.isBordered = false
+        back.image = FabricSymbol.image(SymbolUse(.chevronLeft, 13, .semibold))
+        back.imagePosition = .imageOnly
+        back.title = ""
+        back.toolTip = L10n.detailsBack()
+        back.setAccessibilityLabel(L10n.detailsBack())
+        back.target = self
+        back.action = #selector(backClicked(_:))
+        back.isHidden = true
+        for view in [back, titleLabel, closeGlass, contextGlyph, contextLabel] {
             addSubview(view)
         }
         layer?.addSublayer(edge)
@@ -358,13 +379,23 @@ package final class ProfilePanelHeaderView: NSView {
         needsLayout = true
     }
 
+    /// Titles the header for a page titled `title` with its back button, or for the profile with none.
+    func showPage(_ title: String?) {
+        titleLabel.stringValue = title ?? L10n.detailsProfile()
+        back.isHidden = title == nil
+        needsLayout = true
+    }
+
     /// Lays the rows out and colours them.
     override package func layout() {
         super.layout()
         let width = bounds.width
         let titleCentre = DetailsMetrics.panelTitleRow / 2
+        let titleLeading: CGFloat = back.isHidden ? 16 : 12 + DetailsMetrics.closeSide + 4
+        back.frame = CGRect(x: 12, y: titleCentre - DetailsMetrics.closeSide / 2, width: DetailsMetrics.closeSide, height: DetailsMetrics.closeSide)
         titleLabel.sizeToFit()
-        titleLabel.frame = CGRect(x: 16, y: titleCentre - titleLabel.frame.height / 2, width: width - 16 - 56, height: titleLabel.frame.height)
+        titleLabel.frame = CGRect(
+            x: titleLeading, y: titleCentre - titleLabel.frame.height / 2, width: width - titleLeading - 56, height: titleLabel.frame.height)
         closeGlass.frame = CGRect(
             x: width - 12 - DetailsMetrics.closeSide, y: titleCentre - DetailsMetrics.closeSide / 2, width: DetailsMetrics.closeSide, height: DetailsMetrics.closeSide)
         close.frame = CGRect(x: 0, y: 0, width: DetailsMetrics.closeSide, height: DetailsMetrics.closeSide)
@@ -382,6 +413,7 @@ package final class ProfilePanelHeaderView: NSView {
         contextGlyph.contentTintColor = FabricColor.resolved(.metaText, in: appearance).color
         contextLabel.textColor = FabricColor.resolved(.metaText, in: appearance).color
         close.contentTintColor = FabricColor.resolved(.bodyText, in: appearance).color
+        back.contentTintColor = FabricColor.resolved(.bodyText, in: appearance).color
     }
 
     /// Colours follow the appearance.
@@ -393,6 +425,11 @@ package final class ProfilePanelHeaderView: NSView {
     /// Close.
     @objc private func closeClicked(_ sender: Any?) {
         onClose?()
+    }
+
+    /// Back.
+    @objc private func backClicked(_ sender: Any?) {
+        onBack?()
     }
 }
 
@@ -441,6 +478,8 @@ package final class ProfilePanelController: NSViewController {
     package let scrollView: NSScrollView
     /// The body.
     package let body: ProfileBodyView
+    /// The pages pushed over the profile (Encryption, Shared Conversations), innermost last.
+    package private(set) var pages: [DetailsPage] = []
     /// What the panel's controls ask.
     private let command: @MainActor (DetailsCommand) -> Void
 
@@ -454,6 +493,27 @@ package final class ProfilePanelController: NSViewController {
         super.init(nibName: nil, bundle: nil)
         header.onClose = { command(.close) }
         header.show(content.context)
+        header.onBack = { [weak self] in self?.pop() }
+    }
+
+    /// Pushes `page` over the profile: the header shows its title and the back button.
+    package func push(_ page: DetailsPage) {
+        (pages.last?.body ?? scrollView).isHidden = true
+        pages.append(page)
+        view.addSubview(page.body)
+        header.showPage(page.title)
+        view.needsLayout = true
+    }
+
+    /// Returns to what pushed the innermost page.
+    package func pop() {
+        guard let page = pages.popLast() else {
+            return
+        }
+        page.body.removeFromSuperview()
+        (pages.last?.body ?? scrollView).isHidden = false
+        header.showPage(pages.last?.title)
+        view.needsLayout = true
     }
 
     /// Controllers are built in code only.
@@ -498,6 +558,9 @@ package final class ProfilePanelController: NSViewController {
         }
         scrollView.frame = CGRect(x: 0, y: top, width: bounds.width, height: max(bounds.height - top, 0))
         scrollView.tile()
+        for page in pages {
+            page.body.frame = scrollView.frame
+        }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         view.layer?.backgroundColor = FabricColor.resolved(.cardBackground, in: DesignAppearance(view.effectiveAppearance)).color.cgColor

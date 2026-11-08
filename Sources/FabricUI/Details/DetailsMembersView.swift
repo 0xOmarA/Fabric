@@ -38,6 +38,8 @@ package final class DetailsMembersView: NSView {
     private var askedForMore = false
     /// The photos delivered so far, by URI, so a row made again shows its photo at once.
     private var photos: [MxcUri: CGImage] = [:]
+    /// The photo subscriptions of the rows the table holds, each released when its row leaves the table or the tab ends.
+    private var photoTokens: [ObjectIdentifier: MediaInterestToken] = [:]
     /// The pointer's tracking area.
     private var tracking: NSTrackingArea?
     /// Where the pointer was last seen over the tab, in the tab's coordinates, while it is over it.
@@ -256,11 +258,25 @@ extension DetailsMembersView: NSTableViewDataSource, NSTableViewDelegate {
 
     /// A row left the table: its photo subscription ends.
     package func tableView(_ tableView: NSTableView, didRemove rowView: NSTableRowView, forRow row: Int) {
-        guard let cell = rowView.view(atColumn: 0) as? DetailsMemberCell, let token = cell.photoToken else {
+        guard let cell = rowView.view(atColumn: 0) as? DetailsMemberCell, let token = photoTokens.removeValue(forKey: ObjectIdentifier(cell)) else {
             return
         }
-        cell.photoToken = nil
         avatars?.release(token)
+    }
+
+    /// The photo subscriptions the tab holds (tests and diagnostics).
+    package var photoSubscriptions: Int {
+        photoTokens.count
+    }
+
+    /// The tab ends (the sheet closes): every photo subscription its rows hold is released, which the table does not do
+    /// for the rows it holds when it goes away.
+    package func releasePhotos() {
+        let tokens = photoTokens.values
+        photoTokens = [:]
+        for token in tokens {
+            avatars?.release(token)
+        }
     }
 
     /// Typing a name selects the first match (AppKit type-select): a member's name, nothing for other rows.
@@ -287,7 +303,10 @@ extension DetailsMembersView {
         }
         let side = DetailsMetrics.memberAvatar
         let pixels = Int(max(convertToBacking(CGSize(width: side, height: side)).width, side * 2).rounded(.up))
-        cell.photoToken = avatars.subscribe(uri, pixels: pixels) { [weak self, weak cell] image in
+        if let earlier = photoTokens.removeValue(forKey: ObjectIdentifier(cell)) {
+            avatars.release(earlier)
+        }
+        photoTokens[ObjectIdentifier(cell)] = avatars.subscribe(uri, pixels: pixels) { [weak self, weak cell] image in
             self?.photos[uri] = image
             cell?.showPhoto(image)
         }
@@ -431,8 +450,6 @@ final class DetailsMemberCell: NSView {
     }
     /// What the ⋯ does.
     private let openMenu: @MainActor () -> Void
-    /// The subscription of the member's photo, while one is asked for.
-    var photoToken: MediaInterestToken?
 
     /// A row of `member` whose ⋯ calls `menu`.
     init(member: DetailsMember, menu: @escaping @MainActor () -> Void) {

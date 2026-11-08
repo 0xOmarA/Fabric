@@ -1,0 +1,532 @@
+internal import AppKit
+internal import FabricAccount
+internal import FabricCore
+internal import FabricE2EE
+internal import FabricNotify
+internal import FabricPresentation
+internal import FabricRichText
+internal import FabricStore
+internal import FabricStrings
+internal import FabricSync
+internal import FabricUI
+internal import FabricWork
+internal import Observation
+
+/// What the controls of the details do (DESIGN.md 3.13): each command of the sheet, the panel and the pages pushed over
+/// them, the person menus of the panel and the person page, and the pages themselves (Encryption, Shared Conversations,
+/// Add Conversations).
+extension MainWindowController {
+    /// Does what a control of the details asks; `person` is the person page's person, whose Message, Verify, Shared
+    /// Conversations and menu act on them rather than on the conversation's.
+    func handleDetails(_ command: DetailsCommand, room: RoomId, person: UserId? = nil) {
+        guard let session, details.room == room else {
+            closeDetails()
+            return
+        }
+        let peer = person ?? details.facts.flatMap(Self.directPeer(of:))
+        switch command {
+        case .close:
+            closeDetails()
+        case .back:
+            details.panel?.pop()
+        case .invitePeople:
+            presentInvite(to: room)
+        case .reportConversation:
+            presentReport(.room(room))
+        case .leave, .leaveSpace:
+            closeDetails()
+            confirmLeave(room, of: session)
+        case .forget:
+            closeDetails()
+            confirmForget(room, in: session)
+        case .favourite:
+            if session.shownRoom == room {
+                togglePin()
+            }
+        case .notificationLevel(let level):
+            chooseNotificationLevel(level, of: room, in: session)
+        case .toggle(let which, let isOn):
+            turn(which, to: isOn, of: room, in: session)
+        case .copyLink:
+            copyLink(of: room)
+        case .encryption:
+            pushEncryptionPage(of: room, in: session)
+        case .keySharing(let sharing):
+            chooseKeySharing(sharing, of: room, in: session)
+        case .verify:
+            if let peer {
+                if details.sheet != nil {
+                    closeDetails()
+                }
+                verify(peer, in: session)
+            }
+        case .message:
+            if let peer {
+                closeDetails()
+                openDirectMessage(with: peer, in: session)
+            }
+        case .call:
+            if session.shownRoom == room {
+                pressCall()
+            }
+        case .member(let user):
+            pushPersonPage(of: user, in: session)
+        case .editName, .editTopic:
+            details.sheet?.select(.settings)
+        case .sharedConversations:
+            if let peer {
+                pushSharedConversations(with: peer, of: room, in: session)
+            }
+        case .openConversation(let other):
+            closeDetails()
+            session.open(other, origin: .keyboard)
+        case .showMore:
+            details.shared?.model.loadMore()
+        case .tryAgain:
+            details.shared?.model.load()
+        case .browseConversations:
+            closeDetails()
+            presentSpaceExplorer(of: room)
+        case .addConversations:
+            pushAddConversations(to: room, in: session)
+        case .addConversation(let child):
+            addConversation(child, to: room, in: session)
+        case .removeFromList, .serverAdministration:
+            // No plan of the details offers these rows yet (3.13.16, 3.13.17's Remove from List…).
+            Log.ui.notice("a details control no row offers was chosen")
+        }
+    }
+
+    /// Writes the notification level chosen from the pill's menu or the Person kind's pop-up (3.13.4) for `room`: the
+    /// default removes the room's rules, Notify for Every Message writes the notifying room rule, Hide Alerts the
+    /// override; the level the room is at already writes nothing. The pill and the checkmark move on the echo.
+    private func chooseNotificationLevel(_ level: DetailsNotificationLevel, of room: RoomId, in session: AccountSession) {
+        guard let state = details.facts?.notifications, DetailsPlan.notifications(state).level != level else {
+            return
+        }
+        let setting = DetailsPlan.setting(for: level)
+        let alerts = session.alerts
+        tasks.spawn {
+            if case .failed(let failure) = await alerts.apply(.rule(.room(room, setting))) {
+                Log.ui.error("a notification level could not be recorded: \(String(describing: failure), privacy: .public)")
+            }
+        }
+    }
+
+    /// Turns a switch of `room` (3.13.2): Send Read Receipts off sends private receipts and no typing notifications from
+    /// then on, and stops a typing notification under way; Show Joins and Leaves off hides the churn of the room's
+    /// transcript at once. Both are settings of this Mac, kept per conversation; the details show the new value.
+    private func turn(_ toggle: DetailsToggle, to isOn: Bool, of room: RoomId, in session: AccountSession) {
+        let key = session.surface.key
+        switch toggle {
+        case .readReceipts:
+            parts.conversations.set(.readReceipts, of: room, account: key, to: isOn)
+            if !isOn {
+                session.composing.release(room)
+            }
+        case .showJoinsAndLeaves:
+            parts.conversations.set(.joinsAndLeaves, of: room, account: key, to: isOn)
+            if case .room(let shown, let model, _) = session.shown, shown == room {
+                model.showChurn(isOn ? .folded : .hidden)
+            }
+        }
+        redrawDetails(in: session)
+    }
+
+    /// The Address row's Copy Link: the conversation's link by its canonical alias (`Permalink.room`), as Copy Link to
+    /// Conversation copies it.
+    private func copyLink(of room: RoomId) {
+        guard let alias = details.facts?.alias.flatMap({ try? RoomAlias($0) }) else {
+            return
+        }
+        copy(Permalink.room(room, canonicalAlias: alias, via: []))
+    }
+
+    /// Puts `text` on the window's pasteboard.
+    private func copy(_ text: String) {
+        pane.pasteboard.clearContents()
+        pane.pasteboard.setString(text, forType: .string)
+    }
+
+    /// Pushes `page` in the open sheet, or over the open profile panel.
+    private func push(_ page: DetailsPage) {
+        if let sheet = details.sheet {
+            sheet.push(page)
+        } else {
+            details.panel?.push(page)
+        }
+    }
+
+    /// The side insets of a page pushed in the open details: the sheet's or the panel's.
+    private var pageInset: CGFloat {
+        details.sheet != nil ? DetailsMetrics.sideInset : DetailsMetrics.panelInset
+    }
+
+    /// The Encryption row of an encrypted conversation (3.13.15): the Encryption page, which follows the facts while it
+    /// is shown.
+    private func pushEncryptionPage(of room: RoomId, in session: AccountSession) {
+        guard let facts = details.facts else {
+            return
+        }
+        let page = DetailsPage.cards(
+            title: L10n.detailsEncryptionPage(), cards: DetailsPlan.encryptionCards(facts: facts, account: session.capabilities.current), inset: pageInset
+        ) { [weak self] command in
+            self?.handleDetails(command, room: room)
+        }
+        details.encryptionPage = page.cards
+        push(page)
+    }
+
+    /// "Send message keys to:" chose `sharing` for `room`, or Use Default (nil): records `setSharingPolicy` for the
+    /// conversation (EI 1.18), which applies to the messages sent from then on; the page moves on the echo.
+    private func chooseKeySharing(_ sharing: DetailsKeySharing?, of room: RoomId, in session: AccountSession) {
+        guard details.facts?.keySharing.room != sharing else {
+            return
+        }
+        let change: SharingPolicyChange = sharing.map { .roomOverride(room, DetailsKeySharingState.policy($0)) } ?? .clearRoomOverride(room)
+        let commands = session.surface.commands
+        tasks.spawn {
+            do {
+                _ = try await commands.submit(try Command(SharingPolicyCommand(change), lane: .independent, origin: .ui))
+            } catch {
+                Log.ui.error("a conversation's key sharing could not be recorded: \(String(describing: error), privacy: .public)")
+            }
+        }
+    }
+
+    /// Forget Conversation… on a conversation the account is no longer in (3.13.17): asks once, then forgets it through
+    /// `RoomActions.forget`; once the server agreed the conversation leaves the window.
+    private func confirmForget(_ room: RoomId, in session: AccountSession) {
+        let name = detailsName(of: room, facts: details.facts, in: session)
+        let question = Confirmation(message: L10n.detailsForgetQuestion(name: name), detail: L10n.detailsForgetDetail(), confirmTitle: L10n.detailsForgetConfirm())
+        parts.prompts.confirm(question, on: window) { [weak self, weak session] answer in
+            guard case .confirmed = answer, let session else {
+                return
+            }
+            let actions = session.actions
+            self?.tasks.spawn { [weak self, weak session] in
+                let end: CommandEnd
+                do {
+                    end = try await actions.forget(room)
+                } catch {
+                    Log.ui.error("a forget could not be recorded: \(String(describing: error), privacy: .public)")
+                    self?.parts.prompts.inform(RoomAdminCopy.failure(.storage), on: self?.window)
+                    return
+                }
+                switch end {
+                case .accepted:
+                    if let session, session.shownRoom == room {
+                        session.showNoRoom()
+                    }
+                case .failed(let failure):
+                    self?.parts.prompts.inform(RoomAdminCopy.failure(failure), on: self?.window)
+                case .withdrawn, .stoppedWaiting:
+                    break
+                }
+            }
+        }
+    }
+
+    /// Pushes `user`'s person page inside the sheet (3.13.3); its Message, Verify, Shared Conversations and menu act on
+    /// `user`.
+    func pushPersonPage(of user: UserId, in session: AccountSession) {
+        guard let sheet = details.sheet, let room = details.room else {
+            return
+        }
+        let member = details.feed?.shown?.groups.flatMap(\.members).first { $0.id == user }
+        let photo = member?.photo.flatMap { details.images[DetailsPhotoKey(uri: $0, size: .full)] }
+        let name = member?.name ?? user.rawValue
+        let profile = DetailsPlan.personPage(of: user, name: name, own: session.surface.account.userId, account: session.capabilities.current, photo: photo)
+        let page = DetailsPage.person(profile) { [weak self] command in self?.handleDetails(command, room: room, person: user) }
+        page.profile?.overflowMenu = { [weak self] in
+            self?.personMenu(of: user, in: room)
+        }
+        details.personPage = page.profile
+        sheet.push(page)
+        if let uri = member?.photo {
+            requestProfilePhoto(uri, in: session)
+        }
+    }
+
+    /// The ⋯ menu of a person's profile (3.13.3): Copy User ID, then Block or Unblock and Report…, each under its gate.
+    func personMenu(of user: UserId, in room: RoomId) -> NSMenu? {
+        guard let session, details.room == room else {
+            return nil
+        }
+        let account = session.capabilities.current
+        let name = personName(of: user)
+        let menu = NSMenu()
+        menu.addItem(DetailsMenuItem(title: L10n.detailsCopyUserID()) { [weak self] in self?.copy(user.rawValue) })
+        var items: [NSMenuItem] = []
+        if account.availability(of: .ignoreUser) == .offered, user != session.surface.account.userId {
+            if details.facts?.ignored.contains(user) == true {
+                items.append(DetailsMenuItem(title: L10n.detailsUnblockPerson(name: UserText(name))) { [weak self] in self?.unblock(user) })
+            } else {
+                items.append(DetailsMenuItem(title: L10n.detailsBlockPerson(name: UserText(name))) { [weak self] in self?.confirmBlock(user, name: name) })
+            }
+        }
+        if DetailsPlan.reportsUsers(account) {
+            items.append(DetailsMenuItem(title: L10n.detailsReportPerson()) { [weak self] in self?.presentReport(.user(user)) })
+        }
+        if !items.isEmpty {
+            menu.addItem(.separator())
+            items.forEach(menu.addItem)
+        }
+        return menu
+    }
+
+    /// A person's name as the open details show it: the member row's, the panel's, else the user ID.
+    private func personName(of user: UserId) -> String {
+        if let member = details.feed?.shown?.groups.flatMap(\.members).first(where: { $0.id == user }) {
+            return member.name
+        }
+        if let peer = details.facts?.peer, peer.user == user, let name = peer.name {
+            return name
+        }
+        return user.rawValue
+    }
+
+    /// Block…: asks once over the open details, then adds `user` to the account's ignored users (`ignore_users.md`); the
+    /// menu reads Unblock once the list comes back through sync.
+    private func confirmBlock(_ user: UserId, name: String) {
+        let question = Confirmation(
+            message: L10n.detailsBlockQuestion(name: UserText(name)), detail: L10n.detailsBlockDetail(), confirmTitle: L10n.detailsBlockConfirm())
+        parts.prompts.confirm(question, on: details.sheetWindow ?? window) { [weak self] answer in
+            guard case .confirmed = answer, let session = self?.session else {
+                return
+            }
+            let ignored = session.surface.ignoredUsers
+            let capabilities = session.capabilities.current
+            self?.tasks.spawn {
+                let outcome = await ignored.ignore(user, capabilities: capabilities)
+                if outcome != .recorded {
+                    Log.ui.notice("a block was not recorded: \(String(describing: outcome), privacy: .public)")
+                }
+            }
+        }
+    }
+
+    /// Unblock: removes `user` from the account's ignored users.
+    private func unblock(_ user: UserId) {
+        guard let session else {
+            return
+        }
+        let ignored = session.surface.ignoredUsers
+        let capabilities = session.capabilities.current
+        tasks.spawn {
+            let outcome = await ignored.unignore(user, capabilities: capabilities)
+            if outcome != .recorded {
+                Log.ui.notice("an unblock was not recorded: \(String(describing: outcome), privacy: .public)")
+            }
+        }
+    }
+
+    /// Shared Conversations of `person` (3.13.11): the page lists the store's conversations at once and the server's
+    /// pages as they arrive (`MutualRoomsModel`); a row opens its conversation.
+    private func pushSharedConversations(with person: UserId, of room: RoomId, in session: AccountSession) {
+        let page = DetailsPage.cards(title: L10n.detailsSharedConversations(), cards: [], inset: pageInset) { [weak self] command in
+            self?.handleDetails(command, room: room, person: person)
+        }
+        guard let cards = page.cards else {
+            return
+        }
+        let model = session.surface.makeMutualRooms(with: person, capabilities: session.capabilities.current)
+        details.shared = SharedConversationsFeed(model: model, page: cards, readers: session.surface.readers, locale: parts.locale)
+        push(page)
+    }
+
+    /// Add Conversations… of a space (3.13.2): a page of the account's conversations not in the space yet, read from the
+    /// store whatever the list shows; a row places its conversation in the space.
+    private func pushAddConversations(to space: RoomId, in session: AccountSession) {
+        guard let sheet = details.sheet else {
+            return
+        }
+        let page = DetailsPage.cards(title: L10n.detailsAddConversationsPage(), cards: []) { [weak self] command in
+            self?.handleDetails(command, room: space)
+        }
+        details.addPage = page.cards
+        sheet.push(page)
+        let readers = session.surface.readers
+        let locale = parts.locale
+        tasks.spawn { [weak self] in
+            let entries = await Self.addableConversations(to: space, readers: readers, locale: locale)
+            guard let self, self.details.room == space else {
+                return
+            }
+            self.details.addable = entries
+            self.details.addPage?.show(DetailsPlan.addConversationsCards(entries))
+        }
+    }
+
+    /// Places `child` in `space` (`SpacePlacement`); once queued, its row leaves the page; a refusal says why.
+    private func addConversation(_ child: RoomId, to space: RoomId, in session: AccountSession) {
+        let placement = session.surface.admin.spacePlacement
+        tasks.spawn { [weak self] in
+            let outcome = await placement.place(child, in: space)
+            guard let self else {
+                return
+            }
+            switch outcome {
+            case .queued:
+                guard self.details.room == space else {
+                    return
+                }
+                self.details.addable.removeAll { $0.room == child }
+                self.details.addPage?.show(DetailsPlan.addConversationsCards(self.details.addable))
+            case .refused(let refusal):
+                self.parts.prompts.inform(RoomCopy.placement(refusal), on: self.details.sheetWindow ?? self.window)
+            case .failed(let failure):
+                self.parts.prompts.inform(RoomAdminCopy.failure(failure), on: self.details.sheetWindow ?? self.window)
+            }
+        }
+    }
+
+    /// The conversations Add Conversations… offers for `space`: every joined conversation that is not a space and not one
+    /// of the space's children yet, by name.
+    nonisolated static func addableConversations(to space: RoomId, readers: ReaderPool, locale: Locale) async -> [DetailsConversationEntry] {
+        do {
+            let named = try await readers.read { snapshot throws(StoreFailure) -> [(RoomId, RoomDisplayName?)] in
+                let children = Set(try SpaceChildren.ordered(of: space, in: snapshot))
+                var found: [(RoomId, RoomDisplayName?)] = []
+                for room in try ConversationMenuReads.joinedRooms(in: snapshot) where room != space && !children.contains(room) {
+                    switch try RoomSummaryRead.summary(of: room, in: snapshot) {
+                    case .summarised(let summary) where summary.kind == .space: continue
+                    case .summarised(let summary): found.append((room, summary.displayName))
+                    case .notSummarised: found.append((room, nil))
+                    }
+                }
+                return found
+            }.value
+            return named.map { room, name in
+                DetailsConversationEntry(room: room, name: name.map { RoomListText.title(RoomTitle($0, locale: locale), locale: locale) } ?? room.rawValue)
+            }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        } catch {
+            Log.ui.error("a space's addable conversations could not be read: \(String(describing: error), privacy: .public)")
+            return []
+        }
+    }
+}
+
+/// Feeds the Shared Conversations page from its `MutualRoomsModel` (3.13.11): each change of the list is named from the
+/// store's summaries and shown as the page's cards, rows kept in the order the model shows them.
+@MainActor
+final class SharedConversationsFeed {
+    /// The list.
+    let model: MutualRoomsModel
+    /// The page, while pushed.
+    private weak var page: DetailsCardsPageView?
+    /// The account's store, which names the rows.
+    private let readers: ReaderPool
+    /// The locale names are formatted in.
+    private let locale: Locale
+    /// The reads.
+    private let tasks = ModelTasks()
+    /// The names read so far.
+    private var names: [RoomId: String] = [:]
+
+    /// Shows `model`'s list in `page`, naming it from `readers`; asks for the first page now.
+    init(model: MutualRoomsModel, page: DetailsCardsPageView, readers: ReaderPool, locale: Locale) {
+        self.model = model
+        self.page = page
+        self.readers = readers
+        self.locale = locale
+        follow()
+        model.load()
+    }
+
+    /// The rows shown (tests and diagnostics).
+    var shownRooms: [RoomId] {
+        guard case .shown(let list) = model.state else {
+            return []
+        }
+        return list.rooms.map(\.room)
+    }
+
+    /// Shows the list now and again at its next change.
+    private func follow() {
+        let state = withObservationTracking {
+            model.state
+        } onChange: { [weak self] in
+            MainActor.assumeIsolated {
+                self?.tasks.spawn { [weak self] in
+                    self?.follow()
+                }
+            }
+        }
+        guard case .shown(let list) = state else {
+            return
+        }
+        let unnamed = list.rooms.map(\.room).filter { names[$0] == nil }
+        guard unnamed.isEmpty else {
+            name(unnamed)
+            return
+        }
+        show(list)
+    }
+
+    /// Reads the names of `rooms`, then shows the list.
+    private func name(_ rooms: [RoomId]) {
+        let readers = readers
+        let locale = locale
+        tasks.spawn { [weak self] in
+            let named = await Self.names(of: rooms, readers: readers, locale: locale)
+            guard let self else {
+                return
+            }
+            self.names.merge(named) { first, _ in first }
+            if case .shown(let list) = self.model.state {
+                self.show(list)
+            }
+        }
+    }
+
+    /// Shows `list` as the page's cards.
+    private func show(_ list: MutualRoomsList) {
+        let rows = list.rooms.map { DetailsConversationEntry(room: $0.room, name: names[$0.room] ?? $0.room.rawValue) }
+        let more: Bool
+        if case .more = list.server { more = true } else { more = false }
+        page?.show(DetailsPlan.sharedCards(rows, more: more, caption: list.caption))
+    }
+
+    /// The names of `rooms` from their summaries as the list formats them; the room ID for one the store has not
+    /// summarised.
+    nonisolated private static func names(of rooms: [RoomId], readers: ReaderPool, locale: Locale) async -> [RoomId: String] {
+        let summaries = (try? await readers.read { snapshot throws(StoreFailure) -> [(RoomId, RoomDisplayName?)] in
+            try rooms.map { room throws(StoreFailure) in
+                switch try RoomSummaryRead.summary(of: room, in: snapshot) {
+                case .summarised(let summary): (room, summary.displayName)
+                case .notSummarised: (room, nil)
+                }
+            }
+        }.value) ?? []
+        var names: [RoomId: String] = [:]
+        for (room, name) in summaries {
+            names[room] = name.map { RoomListText.title(RoomTitle($0, locale: locale), locale: locale) } ?? room.rawValue
+        }
+        return names
+    }
+}
+
+/// A menu item that runs a closure: the items of the details' person menus and the space tile's menu.
+nonisolated final class DetailsMenuItem: NSMenuItem {
+    /// What choosing the item does.
+    private let run: @MainActor () -> Void
+
+    /// An item titled `title` running `run`.
+    init(title: String, run: @escaping @MainActor () -> Void) {
+        self.run = run
+        super.init(title: title, action: #selector(chosen(_:)), keyEquivalent: "")
+        target = self
+    }
+
+    /// Items are built in code only.
+    required init(coder: NSCoder) {
+        run = {}
+        super.init(coder: coder)
+    }
+
+    /// The item was chosen.
+    @MainActor @objc private func chosen(_ sender: Any?) {
+        run()
+    }
+}

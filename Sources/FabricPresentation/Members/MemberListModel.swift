@@ -98,7 +98,17 @@ package final class MemberListModel: Observable {
             return
         }
         let current = query.parameters
-        query.update(MemberListParameters(room: current.room, rows: current.rows.growing(by: Self.pageRows)))
+        query.update(MemberListParameters(room: current.room, rows: current.rows.growing(by: Self.pageRows), leading: current.leading))
+    }
+
+    /// The joined members the list leads with, read whatever page holds them (`MemberListOutput.leading`): the Members
+    /// tab's creators, admins and moderators, which the page's user-ID order would otherwise leave on a later page.
+    package func lead(_ users: [UserId]) {
+        let current = query.parameters
+        guard current.leading != users else {
+            return
+        }
+        query.update(MemberListParameters(room: current.room, rows: current.rows, leading: users))
     }
 
     /// Takes one application of the query.
@@ -170,12 +180,19 @@ nonisolated package struct MemberListDefinition: LiveQueryDefinition {
         let rows = try snapshot.query(MemberPageQuery.present, FabricStore.Parameters(nid.value, limit.probe))
         let page = Array(rows.prefix(limit.value))
         let knocking = try snapshot.query(MemberPageQuery.knocking, FabricStore.Parameters(nid.value, Int64(limit.value)))
+        var leading: [MemberListItem] = []
+        for user in parameters.leading {
+            if let row = try snapshot.query(MemberLeadQuery.joined, FabricStore.Parameters(nid.value, user.rawValue)).first {
+                leading.append(MemberListItem(row: row))
+            }
+        }
         let invited = try snapshot.query(MemberShareQuery.ofMembership, FabricStore.Parameters(nid.value, Membership.invite.rawValue)).first ?? 0
         let knocks = try snapshot.query(MemberShareQuery.ofMembership, FabricStore.Parameters(nid.value, Membership.knock.rawValue)).first ?? 0
         return MemberListPage(
             members: page.map { MemberListItem(row: $0) }, knocking: knocking.map { MemberListItem(row: $0) }, completeness: coverage.completeness,
             present: coverage.present.map(MemberCount.counted) ?? .notCounted, invited: Int(invited), knocks: Int(knocks),
-            more: rows.count > limit.value ? .available : .complete, pendingInvites: try PendingThirdPartyInvites.read(of: parameters.room, in: snapshot))
+            more: rows.count > limit.value ? .available : .complete, pendingInvites: try PendingThirdPartyInvites.read(of: parameters.room, in: snapshot),
+            leading: leading)
     }
 
     /// The items and their diff.
@@ -192,7 +209,7 @@ nonisolated package struct MemberListDefinition: LiveQueryDefinition {
             }
         return MemberListOutput(
             items: page.members, knocking: page.knocking, diff: diff, coverage: coverage, present: page.present, invited: page.invited, knocks: page.knocks,
-            more: page.more, pendingInvites: page.pendingInvites)
+            more: page.more, pendingInvites: page.pendingInvites, leading: page.leading)
     }
 }
 
@@ -202,6 +219,15 @@ nonisolated package struct MemberListParameters: Sendable, Equatable {
     package let room: RoomId
     /// How many members to read.
     package let rows: PageRows
+    /// The joined members read whatever page holds them.
+    package let leading: [UserId]
+
+    /// Parameters of `rows` members of `room`, besides the joined members of `leading`.
+    package init(room: RoomId, rows: PageRows, leading: [UserId] = []) {
+        self.room = room
+        self.rows = rows
+        self.leading = leading
+    }
 }
 
 /// One snapshot's members.
@@ -222,6 +248,8 @@ nonisolated package struct MemberListPage: Sendable {
     package let more: PageMore
     /// The room's pending third-party invitations.
     package let pendingInvites: PendingThirdPartyInvites
+    /// The joined members the parameters lead with, in their order, wherever the page reaches.
+    package var leading: [MemberListItem] = []
 }
 
 /// One member as the list shows it.
@@ -280,11 +308,14 @@ nonisolated package struct MemberListOutput: Sendable {
     package let more: PageMore
     /// The room's pending third-party invitations, for the Invited group.
     package let pendingInvites: PendingThirdPartyInvites
+    /// The joined members the list leads with (`MemberListModel.lead(_:)`), whether or not the page reached them; the
+    /// page holds them too when it reaches them.
+    package let leading: [MemberListItem]
 
     /// An output of these parts.
     package init(
         items: [MemberListItem], knocking: [MemberListItem] = [], diff: ListDiff, coverage: MemberListCoverage, present: MemberCount, invited: Int = 0,
-        knocks: Int = 0, more: PageMore, pendingInvites: PendingThirdPartyInvites
+        knocks: Int = 0, more: PageMore, pendingInvites: PendingThirdPartyInvites, leading: [MemberListItem] = []
     ) {
         self.items = items
         self.knocking = knocking
@@ -295,6 +326,7 @@ nonisolated package struct MemberListOutput: Sendable {
         self.knocks = knocks
         self.more = more
         self.pendingInvites = pendingInvites
+        self.leading = leading
     }
 }
 

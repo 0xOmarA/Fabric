@@ -106,8 +106,8 @@ package final class TimelineModel: Observable {
     /// The formatter, whose calendar turns a day into the instant a jump to date asks for.
     private let formatter: TimeFormatter
 
-    /// The timeline of `room` in `context`'s account, starting at `anchor`.
-    package init(context: TimelineContext, room: RoomId, thread: ThreadSelection, anchor: TimelineAnchor = .liveEnd) {
+    /// The timeline of `room` in `context`'s account, starting at `anchor`, its churn shown as `churn`.
+    package init(context: TimelineContext, room: RoomId, thread: ThreadSelection, anchor: TimelineAnchor = .liveEnd, churn: TimelineChurn = .folded) {
         tasks = ModelTasks(census: context.feed.census)
         census = context.feed.census
         account = context.account
@@ -128,13 +128,13 @@ package final class TimelineModel: Observable {
             storedFocus = .placing(event)
         }
         echoChanges = context.feed.subscribe([.outgoing])
-        let warmWindow = anchor == .liveEnd ? context.warm.window(for: TimelineKey(account: context.account, room: room, thread: thread)) : nil
+        let warmWindow = anchor == .liveEnd && churn == .folded ? context.warm.window(for: TimelineKey(account: context.account, room: room, thread: thread)) : nil
         if let warmWindow {
             storedContent = .loaded(warmWindow)
         }
         query = LiveQuery(
             definition: TimelineDefinition(own: context.own),
-            parameters: TimelineParameters(room: room, thread: thread, anchor: anchor, rows: .page, formatter: context.formatter),
+            parameters: TimelineParameters(room: room, thread: thread, anchor: anchor, rows: .page, formatter: context.formatter, churn: churn),
             reader: context.reader, feed: context.feed, scheduler: context.scheduler,
             shown: warmWindow.map { .shown($0.output) } ?? .nothingShown)
         query.start { [weak self] application in
@@ -280,6 +280,20 @@ package final class TimelineModel: Observable {
             return
         }
         query.update(query.parameters.moved(to: .after(cursor), rows: .maximum))
+    }
+
+    /// How the timeline shows the changes that fold into runs.
+    package var churn: TimelineChurn {
+        query.parameters.churn
+    }
+
+    /// Shows the changes that fold into runs as `churn` (the conversation's Show Joins and Leaves turned), reading the
+    /// window again where that changes it.
+    package func showChurn(_ churn: TimelineChurn) {
+        guard query.parameters.churn != churn else {
+            return
+        }
+        query.update(query.parameters.showing(churn))
     }
 
     /// Shows the newest rows again (Jump to Latest).

@@ -1707,3 +1707,95 @@
 /* The profile's Local Time line. */
 /* @args time:text */
 "detailsLocalTime" = "%1$@ local time";
+
+/* Title of the details page that explains a conversation's encryption. */
+"detailsEncryptionPage" = "Encryption";
+
+/* The Encryption page's sentence under the Encrypted row. */
+"detailsEncryptedExplanation" = "Messages in this conversation are end-to-end encrypted.";
+
+/* The Encryption page's sentence when the conversation's history is shared with new members. */
+"detailsSharedHistoryExplanation" = "Messages sent now may be shared with people who join this conversation later, because its history is shared with new members.";
+
+/* The Encryption page's row choosing who receives this conversation's message keys. */
+"detailsSendKeysTo" = "Send message keys to:";
+
+/* The key sharing item that follows the account's choice, naming that choice. */
+/* @args policy:text */
+"detailsKeysUseDefault" = "Use Default (%1$@)";
+
+/* The key sharing item that sends keys to devices their owners verified. */
+"detailsKeysVerifiedDevices" = "Devices Their Owners Verified";
+
+/* The key sharing item that also sends keys to people who have not set up verification. */
+"detailsKeysUnverifiedPeople" = "Also People Who Don't Verify";
+
+/* The key sharing item that sends keys only to people the user verified. */
+"detailsKeysVerifiedPeople" = "Only People I've Verified";
+
+/* What sending keys to devices their owners verified means. */
+"detailsKeysVerifiedDevicesEffect" = "Devices their owners haven't verified can't read your new messages here.";
+
+/* What also sending keys to people who don't verify means. */
+"detailsKeysUnverifiedPeopleEffect" = "People who haven't set up verification can read your new messages on any of their devices.";
+
+/* What sending keys only to verified people means. */
+"detailsKeysVerifiedPeopleEffect" = "Only people you've verified can read your new messages here.";
+
+/* Caption of Shared Conversations while the list holds only what this Mac knows. */
+"detailsSharedOnThisMac" = "Showing conversations on this Mac.";
+
+/* Caption of Shared Conversations when the server did not answer. */
+"detailsSharedServerFailed" = "Your server didn't list shared conversations; showing the ones on this Mac.";
+
+/* Shared Conversations with nothing shared. */
+"detailsSharedNone" = "You aren't in any conversation with this person.";
+
+/* The action that asks the server for more of a list. */
+"detailsShowMore" = "Show More";
+
+/* The action that asks the server again after it did not answer. */
+"detailsTryAgain" = "Try Again";
+
+/* Title of the space details page that adds the user's conversations to the space. */
+"detailsAddConversationsPage" = "Add Conversations";
+
+/* Add Conversations with nothing left to add. */
+"detailsAddConversationsNone" = "Every conversation you're in is already in this space.";
+
+/* The profile overflow menu item that copies the person's user ID. */
+"detailsCopyUserID" = "Copy User ID";
+
+/* The profile overflow menu item that blocks the person. */
+/* @args name:user */
+"detailsBlockPerson" = "Block %1$@…";
+
+/* The profile overflow menu item that unblocks the person. */
+/* @args name:user */
+"detailsUnblockPerson" = "Unblock %1$@";
+
+/* The profile overflow menu item that reports the person. */
+"detailsReportPerson" = "Report…";
+
+/* The question before blocking a person. */
+/* @args name:user */
+"detailsBlockQuestion" = "Block %1$@?";
+
+/* What blocking a person does. */
+"detailsBlockDetail" = "You won't see their messages or invitations, and they aren't told.";
+
+/* The button that blocks a person. */
+"detailsBlockConfirm" = "Block";
+
+/* The question before forgetting a conversation the user is no longer in. */
+/* @args name:text */
+"detailsForgetQuestion" = "Forget “%1$@”?";
+
+/* What forgetting a conversation does. */
+"detailsForgetDetail" = "Its messages are removed from this Mac and from your account. You can't undo this.";
+
+/* The button that forgets a conversation. */
+"detailsForgetConfirm" = "Forget";
+
+/* The space tile's menu item that opens the space's details. */
+"menuSpaceDetails" = "Space Details…";

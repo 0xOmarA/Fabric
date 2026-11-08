@@ -108,6 +108,42 @@ package enum ConversationMenuReads {
         return StoredHeaderFacts(topic: topic, access: access, joinedMembers: joined, joinedCount: count, encryption: encryption)
     }
 
+    /// The room's joined member count, counted without reading the member index's rows: the index's joined members, or
+    /// the server's `m.joined_member_count` while the index is partial (lazily loaded) and the server counted more.
+    package static func joinedCount<Store: UnreadReading & ~Copyable>(of room: RoomId, in store: borrowing Store) throws(StoreFailure) -> Int {
+        guard case .interned(let nid) = try store.lookup(room) else {
+            return 0
+        }
+        let indexed = Int(clamping: try store.query(MemberCountsQuery.byRoom, Parameters(nid)).first?.joined ?? 0)
+        if case .known(let meta) = try RoomMetaStore.presence(of: nid, in: store), case .complete = meta.memberCoverage {
+            return indexed
+        }
+        guard let hinted = try store.query(UnreadServerHintQuery.ofRoom, nid).first?.joined else {
+            return indexed
+        }
+        return max(Int(clamping: hinted), indexed)
+    }
+
+    /// Every room the account is joined to, whatever the list shows (Add Conversations… offers them all, 3.13.2).
+    package static func joinedRooms<Store: UnreadReading & ~Copyable>(in store: borrowing Store) throws(StoreFailure) -> [RoomId] {
+        try store.query(JoinedRoomIDsQuery.all, NoBindings()).compactMap { try? RoomId($0) }
+    }
+
+    /// The one joined member of `room` other than `user`, when the member index holds exactly one; read through the index
+    /// by membership, at most two rows, so a room of thousands costs what a room of two does.
+    package static func soleOtherJoined<Store: UnreadReading & ~Copyable>(in room: RoomId, besides user: UserId, in store: borrowing Store) throws(StoreFailure)
+        -> UserId?
+    {
+        guard case .interned(let nid) = try store.lookup(room) else {
+            return nil
+        }
+        let others = try store.query(OtherJoinedQuery.firstTwo, Parameters(nid, user.rawValue))
+        guard others.count == 1 else {
+            return nil
+        }
+        return try? UserId(others[0])
+    }
+
     /// The rooms of the account tagged `tag`, from every room's stored `m.tag`, whatever the list shows: Pin places a
     /// new favourite after all of them, hidden by the list's view or scope or beyond its first page included (3.4.5).
     package static func rooms<Store: UnreadReading & ~Copyable>(taggedWith tag: TagName, in store: borrowing Store) throws(StoreFailure) -> [RoomId] {
@@ -298,4 +334,36 @@ package enum CallPlacingRefusal: Sendable, Equatable {
     case notTwoMembers
     /// The user's power is below the level of the invite's type on the wire.
     case belowSendLevel
+}
+
+/// A room's joined members other than one user, at most two, through the member index by membership.
+private enum OtherJoinedQuery: StoreQuery {
+    /// The first two.
+    case firstTwo
+
+    /// The room and the user left out.
+    typealias Bindings = Parameters<RoomNid, String>
+    /// A member's user ID.
+    typealias Row = String
+
+    /// The SQL.
+    var sql: StaticString { "SELECT user_id FROM room_member WHERE room_nid = ?1 AND membership = 1 AND user_id != ?2 ORDER BY user_id LIMIT 2" }
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
+}
+
+/// The rooms the store holds as joined.
+private enum JoinedRoomIDsQuery: StoreQuery {
+    /// Every joined room.
+    case all
+
+    /// No parameters.
+    typealias Bindings = NoBindings
+    /// A room ID.
+    typealias Row = String
+
+    /// The SQL.
+    var sql: StaticString { "SELECT r.room_id FROM room_meta AS m JOIN room_ref AS r ON r.room_nid = m.room_nid WHERE m.own_membership = 1" }
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
 }

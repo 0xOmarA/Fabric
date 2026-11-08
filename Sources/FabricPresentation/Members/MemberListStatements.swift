@@ -49,6 +49,33 @@ nonisolated enum MemberPageQuery: StoreQuery {
     var heat: StatementHeat { .hot }
 }
 
+/// One joined member's row, for the members the list leads with whatever page holds them (the room's creators, admins
+/// and moderators). Seeks `room_member_by_membership` on the room, `join` and the user.
+nonisolated enum MemberLeadQuery: StoreQuery {
+    /// The member, while joined.
+    case joined
+
+    /// The room integer and the user ID.
+    typealias Bindings = Parameters<Int64, String>
+    /// The member.
+    typealias Row = MemberPageRow
+
+    /// The SQL.
+    var sql: StaticString {
+        """
+        SELECT m.user_id, m.membership, d.name, m.avatar_mxc
+        FROM room_member AS m
+        LEFT JOIN member_display AS d ON d.room_nid = m.room_nid AND d.user_nid = m.user_nid
+        WHERE m.room_nid = ?1 AND m.membership = 1 AND m.user_id = ?2
+        """
+    }
+
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
+    /// Runs at every member-list update, once per member led with.
+    var heat: StatementHeat { .hot }
+}
+
 /// How many of a room's members hold one membership: the invited and the knocking, which the Members tab counts in full
 /// while it pages through the joined. Seeks `room_member_by_membership`, so it reads only that membership's entries.
 nonisolated enum MemberShareQuery: StoreQuery {

@@ -56,6 +56,10 @@ nonisolated package enum DetailsMetrics {
     package static let groupHeader: CGFloat = 28
     /// A member's avatar and the Add People tile.
     package static let memberAvatar: CGFloat = 36
+    /// A conversation row's height (Shared Conversations, Add Conversations…).
+    package static let conversationRow: CGFloat = 32
+    /// A conversation row's avatar.
+    package static let conversationAvatar: CGFloat = 20
     /// The member row's hover ⋯ button.
     package static let memberMore: CGFloat = 26
     /// The profile panel's header, its hard edge at the bottom.
@@ -309,6 +313,28 @@ package final class DetailsRowView: NSView {
         case .action(let text, let glyph, _, _):
             title = detailsLabel(text, font: DetailsType.row)
             symbol = glyph.map { Self.glyph($0) }
+        case .choice(let choice):
+            title = detailsLabel(choice.title, font: DetailsType.row)
+            let button = NSPopUpButton(frame: .zero, pullsDown: false)
+            button.controlSize = .small
+            for (index, item) in choice.items.enumerated() {
+                let menuItem = NSMenuItem(title: item.title, action: nil, keyEquivalent: "")
+                menuItem.tag = index
+                button.menu?.addItem(menuItem)
+                if index == choice.separatorAfter {
+                    button.menu?.addItem(.separator())
+                }
+            }
+            button.select(button.menu?.items.first { $0.tag == choice.chosen && !$0.isSeparatorItem })
+            button.setAccessibilityLabel(choice.title)
+            popUp = button
+        case .note(let text):
+            title = detailsLabel(text, font: DetailsType.meta, lines: 0)
+        case .conversation(let conversation):
+            title = detailsLabel(conversation.name, font: DetailsType.row)
+            let view = AvatarView(side: DetailsMetrics.conversationAvatar, surface: .card)
+            view.show(conversation.avatar)
+            avatar = view
         }
         self.detail = detail
         self.subtitle = subtitle
@@ -328,7 +354,7 @@ package final class DetailsRowView: NSView {
         link?.action = #selector(linkClicked(_:))
         toggle?.target = self
         toggle?.action = #selector(toggled(_:))
-        for item in popUp?.menu?.items ?? [] {
+        for item in popUp?.menu?.items ?? [] where !item.isSeparatorItem {
             item.target = self
             item.action = #selector(levelChosen(_:))
         }
@@ -371,11 +397,18 @@ package final class DetailsRowView: NSView {
             setAccessibilityRole(.button)
             setAccessibilityLabel(text)
             subviews.forEach { $0.setAccessibilityElement(false) }
+        case .conversation(let conversation):
+            setAccessibilityElement(true)
+            setAccessibilityRole(.button)
+            setAccessibilityLabel(conversation.name)
+            subviews.forEach { $0.setAccessibilityElement(false) }
         case .label(let label):
             title.setAccessibilityElement(false)
             detail?.setAccessibilityLabel("\(label.label), \(label.value)")
-        case .toggle, .notificationLevel:
+        case .toggle, .notificationLevel, .choice:
             title.setAccessibilityElement(false)
+        case .note:
+            break
         }
     }
 
@@ -392,13 +425,21 @@ package final class DetailsRowView: NSView {
             return max(DetailsMetrics.labelRowMinimum, text.rounded(.up), avatarHeight)
         case .disclosure where subtitle != nil:
             return DetailsMetrics.subtitleRowOne
-        case .toggle, .disclosure, .notificationLevel, .staticValue, .action:
+        case .note:
+            let textHeight = title.sizeThatFits(CGSize(width: max(width - 2 * DetailsMetrics.rowInset, 40), height: .greatestFiniteMagnitude)).height
+            return (textHeight + 2 * DetailsMetrics.labelRowPadding).rounded(.up)
+        case .conversation:
+            return DetailsMetrics.conversationRow
+        case .toggle, .disclosure, .notificationLevel, .staticValue, .action, .choice:
             return DetailsMetrics.row
         }
     }
 
     /// The text column's leading edge: after the avatar or symbol where there is one.
     private var textLeading: CGFloat {
+        if case .conversation = row {
+            return DetailsMetrics.rowInset + DetailsMetrics.conversationAvatar + 10
+        }
         if avatar != nil {
             return DetailsMetrics.rowInset + DetailsMetrics.identityAvatar + 12
         }
@@ -438,6 +479,15 @@ package final class DetailsRowView: NSView {
                 let size = link.attributedTitle.size()
                 link.frame = CGRect(x: trailing - size.width.rounded(.up), y: DetailsMetrics.labelRowPadding, width: size.width.rounded(.up), height: labelHeight)
             }
+        case .note:
+            let textWidth = max(width - 2 * DetailsMetrics.rowInset, 40)
+            let textHeight = title.sizeThatFits(CGSize(width: textWidth, height: .greatestFiniteMagnitude)).height
+            title.frame = CGRect(x: DetailsMetrics.rowInset, y: DetailsMetrics.labelRowPadding, width: textWidth, height: textHeight)
+        case .conversation:
+            let side = DetailsMetrics.conversationAvatar
+            avatar?.frame = CGRect(x: DetailsMetrics.rowInset, y: ((height - side) / 2).rounded(), width: side, height: side)
+            title.sizeToFit()
+            title.frame = CGRect(x: leading, y: ((height - title.frame.height) / 2).rounded(), width: max(trailing - leading, 0), height: title.frame.height)
         default:
             var right = trailing
             if let chevron {
@@ -501,7 +551,9 @@ package final class DetailsRowView: NSView {
         case .staticValue, .disclosure:
             detail?.textColor = ink(.metaText)
             symbol?.contentTintColor = ink(.metaText)
-        case .toggle, .notificationLevel:
+        case .note:
+            title.textColor = ink(.metaText)
+        case .toggle, .notificationLevel, .choice, .conversation:
             break
         }
     }
@@ -535,7 +587,8 @@ package final class DetailsRowView: NSView {
         switch row {
         case .disclosure(let disclosure): disclosure.command
         case .action(_, _, _, let action): action
-        case .label, .toggle, .notificationLevel, .staticValue: nil
+        case .conversation(let conversation): conversation.command
+        case .label, .toggle, .notificationLevel, .staticValue, .choice, .note: nil
         }
     }
 
@@ -553,12 +606,16 @@ package final class DetailsRowView: NSView {
         }
     }
 
-    /// A notification level was chosen.
+    /// A notification level, or an item of a row of choices, was chosen.
     @objc private func levelChosen(_ sender: NSMenuItem) {
-        guard case .notificationLevel(_, _, let menu) = row, menu.levels.indices.contains(sender.tag) else {
+        switch row {
+        case .notificationLevel(_, _, let menu) where menu.levels.indices.contains(sender.tag):
+            command(.notificationLevel(menu.levels[sender.tag]))
+        case .choice(let choice) where choice.items.indices.contains(sender.tag):
+            command(choice.items[sender.tag].command)
+        default:
             return
         }
-        command(.notificationLevel(menu.levels[sender.tag]))
     }
 }
 

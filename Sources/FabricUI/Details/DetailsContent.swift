@@ -174,6 +174,12 @@ nonisolated package enum DetailsRow: Sendable, Hashable {
     case staticValue(symbol: SymbolName?, title: String, value: String?)
     /// A 44 pt row whose title is the action, in `link` or `destructive`.
     case action(title: String, symbol: SymbolName?, isDestructive: Bool, command: DetailsCommand)
+    /// A 44 pt row with a trailing pop-up of choices, the chosen one checked (the Encryption page's "Send message keys to:").
+    case choice(DetailsChoiceRow)
+    /// Sentences in 13 pt `metaText`, as many lines as they take.
+    case note(String)
+    /// A 32 pt conversation row: its 20 pt avatar and name; a click does its command.
+    case conversation(DetailsConversationRow)
 
     /// Whether the row is a subtitle row (3.13.2): a disclosure with a subtitle.
     var subtitle: String? {
@@ -242,6 +248,67 @@ nonisolated package struct DetailsDisclosureRow: Sendable, Hashable {
         self.subtitle = subtitle
         self.command = command
     }
+}
+
+/// A row of choices: its title and a pop-up of items, the chosen one checked.
+nonisolated package struct DetailsChoiceRow: Sendable, Hashable {
+    /// The title.
+    package let title: String
+    /// The items, top to bottom.
+    package let items: [DetailsChoiceItem]
+    /// The index of the chosen item.
+    package let chosen: Int
+    /// The index of the item a separator follows, if any.
+    package let separatorAfter: Int?
+
+    /// A row titled `title` offering `items`, `chosen` checked, a separator after `separatorAfter`.
+    package init(title: String, items: [DetailsChoiceItem], chosen: Int, separatorAfter: Int? = nil) {
+        self.title = title
+        self.items = items
+        self.chosen = chosen
+        self.separatorAfter = separatorAfter
+    }
+}
+
+/// One item of a row of choices.
+nonisolated package struct DetailsChoiceItem: Sendable, Hashable {
+    /// The words.
+    package let title: String
+    /// What choosing it does.
+    package let command: DetailsCommand
+
+    /// An item titled `title` doing `command`.
+    package init(title: String, command: DetailsCommand) {
+        self.title = title
+        self.command = command
+    }
+}
+
+/// A conversation row: the conversation's avatar and name, and what a click does.
+nonisolated package struct DetailsConversationRow: Sendable, Hashable {
+    /// The conversation's name.
+    package let name: String
+    /// Its 20 pt avatar.
+    package let avatar: AvatarContent
+    /// What a click or VoiceOver's press does.
+    package let command: DetailsCommand
+
+    /// A row of `name` with `avatar` doing `command`.
+    package init(name: String, avatar: AvatarContent, command: DetailsCommand) {
+        self.name = name
+        self.avatar = avatar
+        self.command = command
+    }
+}
+
+/// Who receives the room keys of messages sent from this Mac (EI 1.18): the Encryption page's "Send message keys to:".
+nonisolated package enum DetailsKeySharing: Sendable, Hashable, CaseIterable {
+    /// Devices their owners verified (`crossSignedOnly`), the account default.
+    case verifiedDevices
+    /// Also people who don't verify (`crossSignedOrIdentityless`).
+    case unverifiedPeople
+    /// Only people the user verified (`verifiedUsersOnly`).
+    case verifiedPeople
 }
 
 /// The switches of the details.
@@ -330,4 +397,14 @@ nonisolated package enum DetailsCommand: Sendable, Hashable {
     case call
     /// A member row: the person page.
     case member(UserId)
+    /// "Send message keys to:" chose a policy for the conversation; nil is Use Default.
+    case keySharing(DetailsKeySharing?)
+    /// A conversation row of Shared Conversations: open the conversation.
+    case openConversation(RoomId)
+    /// A conversation row of Add Conversations…: place the conversation in the space.
+    case addConversation(RoomId)
+    /// Show More at the end of a list the server pages.
+    case showMore
+    /// Try Again after the server did not answer.
+    case tryAgain
 }
