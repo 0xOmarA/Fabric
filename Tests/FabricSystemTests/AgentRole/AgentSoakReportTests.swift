@@ -50,7 +50,9 @@ enum AgentSoakReportRun {
             var generation = first
             for handover in 0..<plan.handovers {
                 let newest = try await traffic.send(perRoom: plan.perRoomPerHandover, label: "batch \(handover)")
-                try await scenario.waitForPlaced(newest, account: account, through: agent, timeout: .seconds(600))
+                try await soakWithin("batch \(handover) is placed", .seconds(600)) {
+                    try await scenario.waitForPlaced(newest, account: account, through: agent)
+                }
                 footprints.append(try await agent.footprintReading().bytes)
                 let app = try await scenario.launch(.app)
                 _ = try await app.waitForOwning(account.key)
@@ -62,8 +64,13 @@ enum AgentSoakReportRun {
                 generation = try await agent.waitForOwning(account.key, after: generation)
             }
             let settle = try await traffic.send(perRoom: 1, label: "settle")
-            try await scenario.waitForPlaced(settle, account: account, through: agent, timeout: .seconds(600))
-            try await CenterRecords(file: scenario.center).waitForEvents(traffic.rooms.indices.map { "settle room \($0) message 0" }, timeout: .seconds(120))
+            try await soakWithin("the settle batch is placed", .seconds(600)) {
+                try await scenario.waitForPlaced(settle, account: account, through: agent)
+            }
+            let texts = traffic.rooms.indices.map { "settle room \($0) message 0" }
+            try await soakWithin("the settle batch's notifications are posted", .seconds(120)) {
+                try await CenterRecords(file: scenario.center).waitForEvents(texts, postedBy: agent)
+            }
             let idle = try await IdleMeasurement.measure(agent.pid, proxy: scenario.proxy, for: plan.idle)
             return AgentSoakReport(footprints: footprints, idleCpuPartsPerMillion: Int64(idle.cpuShare * 1_000_000))
         }
@@ -181,8 +188,8 @@ enum SoakCatchUp {
     /// Grows the state while `app` owns the account and quits `app`; the agent's next `/sync` carries the growth.
     static func handBack(from app: SystemHost, traffic: SoakTraffic, plan: SoakPlan, scenario: SystemScenario) async throws {
         let rule = try await scenario.proxy.addRule(SystemSync.longPoll, .hold(name: hold, until: .release))
-        try await eventually("the app's long poll is held", timeout: .seconds(90), interval: .milliseconds(200)) {
-            try await scenario.proxy.pending().holds.contains(hold)
+        try await soakWithin("the app's long poll is held", .seconds(90)) {
+            try await scenario.proxy.awaitPending(.holdsNamed(hold), .atLeast(1))
         }
         try await traffic.fillState(count: plan.catchUpStateEvents, scenario: scenario)
         try await app.quit()
@@ -348,8 +355,10 @@ final class LeaseFaultCapture: Sendable {
                     "process == \"Fabric\" AND eventMessage CONTAINS \"outlived their lease\"",
                 ],
                 logFile: folder.appending(path: "lease-faults.log", directoryHint: .notDirectory), input: .lifeline, output: .lines))
-        try await eventually("log stream starts", timeout: .seconds(30)) {
-            !process.output.lines.isEmpty
+        try await soakWithin("log stream starts", .seconds(30)) {
+            guard case .found = await process.output.firstLine(where: { _ in true }) else {
+                throw AgentRigError.tool("log stream ended before it streamed its first line")
+            }
         }
         return LeaseFaultCapture(process: process)
     }
@@ -376,4 +385,59 @@ final class LeaseFaultCapture: Sendable {
         process.closeInput()
         _ = await process.exited()
     }
+}
+
+/// Runs `wait` and returns its value, failing with `HarnessFailure.timedOut` naming `what` once `limit` has passed on
+/// the continuous clock, whether or not `wait` has ended: the hang guard of the soak's event waits. The release report
+/// runs its suites outside the runner's no-progress watchdog (`scripts/test.sh report`) and without a time limit, so a
+/// wait with no deadline (a batch the agent never places while it keeps answering its long polls) would hang the run
+/// instead of failing it. `wait` runs in a task of its own that this never awaits: a task group would await a child that
+/// ignores cancellation past the deadline. At the deadline, or when the waiting task is cancelled, that task is
+/// cancelled and left to end on its own. The helper is this report file's own (private), so no test that gates can
+/// bound a wait with it.
+@discardableResult
+private func soakWithin<Value: Sendable>(
+    _ what: String, _ limit: Duration, _ wait: @escaping @Sendable () async throws -> Value
+) async throws -> Value {
+    /* The first settlement wins: a later one finds the one-element buffer full and is dropped. */
+    let (settlements, settle) = AsyncStream.makeStream(of: SoakSettlement<Value>.self, bufferingPolicy: .bufferingOldest(1))
+    let work = Task {
+        do {
+            settle.yield(.ended(.success(try await wait())))
+        } catch {
+            settle.yield(.ended(.failure(error)))
+        }
+    }
+    let timer = Task {
+        do {
+            try await ContinuousClock().sleep(for: limit)
+        } catch {
+            /* sleep only throws CancellationError: the wait settled before its deadline */
+            return
+        }
+        settle.yield(.passed)
+    }
+    defer {
+        work.cancel()
+        timer.cancel()
+        settle.finish()
+    }
+    var next = settlements.makeAsyncIterator()
+    switch await next.next() {
+    case .ended(let outcome):
+        return try outcome.get()
+    case .passed:
+        throw HarnessFailure.timedOut(what: what)
+    case nil:
+        /* The stream ends unsettled only when the waiting task is cancelled. */
+        throw HarnessFailure.timedOut(what: "\(what) (cancelled)")
+    }
+}
+
+/// How a bounded soak wait settled, whichever came first.
+private enum SoakSettlement<Value: Sendable>: Sendable {
+    /// The wait ended with this outcome.
+    case ended(Result<Value, any Error>)
+    /// The deadline passed first.
+    case passed
 }
