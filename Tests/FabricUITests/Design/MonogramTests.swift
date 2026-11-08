@@ -7,19 +7,19 @@ import FabricUI
 import Foundation
 import Testing
 
-/// Room and space monograms (DESIGN.md C28, 2.6.11, D35): the hue from the full Matrix ID by FNV-1a's top three bits,
-/// eight hues clear of each other and of the status colours, and the letter rules.
+/// Room and space monograms (DESIGN.md C28, 2.6.11, D35): the hue from the full Matrix ID by the top three bits of its
+/// finalised FNV-1a hash, eight hues clear of each other and of the status colours, and the letter rules.
 @Suite
 struct MonogramTests {
-    /// The vectors of 2.1 and C28 (recomputed for the top-three-bits rule, Appendix C.1 item 3): each ID's FNV-1a 64
-    /// hash and hue; the hash is a fixed function of the bytes, never Swift's per-process seeded `Hasher`, so the same
+    /// The vectors of 2.1 and C28 (recomputed for the finalised top-three-bits rule, Appendix C.1 item 3): each ID's
+    /// FNV-1a 64 hash and hue; the hash is a fixed function of the bytes, never Swift's per-process seeded `Hasher`, so the same
     /// table holds in every process; over 10,000 seeded synthetic user IDs every hue gets 0.85 to 1.15 of the mean.
     @Test func monogramHueIsStableAcrossRuns() {
         // Arrange
         let vectors: [(String, UInt64, Int)] = [
-            ("@ava:example.org", 0xA775_6381_DE0B_5587, 5), ("@ben:example.org", 0x112E_9CA0_FD48_2EF8, 0),
-            ("@noor:example.org", 0x426E_84E9_6036_CED5, 2), ("!design:example.org", 0x3CBF_F252_849B_2526, 1),
-            ("@élodie:example.net", 0xE859_1456_6D23_8711, 7),
+            ("@ava:example.org", 0xA775_6381_DE0B_5587, 2), ("@ben:example.org", 0x112E_9CA0_FD48_2EF8, 0),
+            ("@noor:example.org", 0x426E_84E9_6036_CED5, 7), ("!design:example.org", 0x3CBF_F252_849B_2526, 4),
+            ("@élodie:example.net", 0xE859_1456_6D23_8711, 2),
         ]
         var generator = SplitMix(seed: 7)
 
@@ -53,9 +53,23 @@ struct MonogramTests {
         let renamed = ids.map { MonogramPalette.hue(for: $0) }
 
         // Assert
-        #expect(indices == ids.map { Int(MonogramHue.fnv1a($0) >> 61) })
+        #expect(indices == ids.map { Int(MonogramHue.finalised(MonogramHue.fnv1a($0)) >> 61) })
         #expect(renamed.map(\.name) == indices.map { MonogramPalette.hues[$0].name })
         #expect(Set(indices).count >= 6, "\(indices)")
+    }
+
+    /// IDs that differ only in their last characters, as a server's sequential room IDs without a server name do,
+    /// spread over the hues: the sixteen rooms `!mroom1` to `!mroom16` take at least six of the eight, so a rail of
+    /// such spaces is never one colour (FNV-1a's top bits alone give every one of them hue 0).
+    @Test func monogramHueSpreadsIdsThatDifferOnlyAtTheEnd() {
+        // Arrange
+        let ids = (1...16).map { "!mroom\($0)" }
+
+        // Act
+        let hues = ids.map(MonogramHue.index(for:))
+
+        // Assert
+        #expect(Set(hues).count >= 6, "\(hues)")
     }
 
     /// 2.6.11: the eight hues are at least ΔE00 20 apart (orange and ochre the closest, 20.5), at least 12 from

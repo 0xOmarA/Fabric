@@ -10,8 +10,8 @@ import Testing
 @Suite
 struct SkeletonTintAndRowTests {
     /// C34's compact skeleton row (3.31.2): eight rows on the 28 pt pitch, each a 20 pt block at radius 5 centred in the
-    /// glyph column (x 15) and on the row, and one 8 pt bar at radius 4 from x 42, centred on the row, 42, 60, 45, 70
-    /// and 55 percent of the name column (the pane less 42 and the 16 pt trailing inset) in turn.
+    /// glyph column (x 20, Slack's) and on the row, and one 8 pt bar at radius 4 from x 48, centred on the row, 42, 60,
+    /// 45, 70 and 55 percent of the name column (the pane less 48 and the 16 pt trailing inset) in turn.
     @Test func listSkeletonIsEightCompactRowsOnTheRowPitch() {
         // Arrange
         let paneWidth: CGFloat = 260
@@ -22,11 +22,11 @@ struct SkeletonTintAndRowTests {
         let bars = stride(from: 1, to: shapes.count, by: 2).map { shapes[$0] }
 
         // Assert
-        let name: CGFloat = 260 - 42 - 16
+        let name: CGFloat = 260 - 48 - 16
         #expect(shapes.count == 16)
-        #expect(blocks.map(\.frame) == (0..<8).map { CGRect(x: 15, y: 4 + CGFloat($0) * 28, width: 20, height: 20) }, "\(blocks.map(\.frame))")
+        #expect(blocks.map(\.frame) == (0..<8).map { CGRect(x: 20, y: 4 + CGFloat($0) * 28, width: 20, height: 20) }, "\(blocks.map(\.frame))")
         #expect(blocks.allSatisfy { $0.radius == 5 })
-        #expect(bars.map(\.frame.minX) == Array(repeating: 42, count: 8) && bars.map(\.frame.minY) == (0..<8).map { 10 + CGFloat($0) * 28 })
+        #expect(bars.map(\.frame.minX) == Array(repeating: 48, count: 8) && bars.map(\.frame.minY) == (0..<8).map { 10 + CGFloat($0) * 28 })
         #expect(bars.map(\.frame.height) == Array(repeating: 8, count: 8) && bars.allSatisfy { $0.radius == 4 })
         #expect(bars.map(\.frame.width) == [0.42, 0.60, 0.45, 0.70, 0.55, 0.42, 0.60, 0.45].map { ($0 * name).rounded() }, "\(bars.map(\.frame.width))")
     }
@@ -41,23 +41,23 @@ struct SkeletonTintAndRowTests {
         let firstTwoBlocks = sizes.map { size in SkeletonView.listRows(paneWidth: 260, size: size, count: 2).filter { $0.frame.height != 8 } }
 
         // Assert
-        #expect(firstTwoBlocks[0].map(\.frame) == [CGRect(x: 16, y: 3, width: 18, height: 18), CGRect(x: 16, y: 27, width: 18, height: 18)], "\(firstTwoBlocks[0].map(\.frame))")
-        #expect(firstTwoBlocks[1].map(\.frame) == [CGRect(x: 13, y: 4, width: 24, height: 24), CGRect(x: 13, y: 36, width: 24, height: 24)], "\(firstTwoBlocks[1].map(\.frame))")
+        #expect(firstTwoBlocks[0].map(\.frame) == [CGRect(x: 21, y: 3, width: 18, height: 18), CGRect(x: 21, y: 27, width: 18, height: 18)], "\(firstTwoBlocks[0].map(\.frame))")
+        #expect(firstTwoBlocks[1].map(\.frame) == [CGRect(x: 18, y: 4, width: 24, height: 24), CGRect(x: 18, y: 36, width: 24, height: 24)], "\(firstTwoBlocks[1].map(\.frame))")
         #expect(firstTwoBlocks[1].allSatisfy { $0.radius == 6 })
     }
 
-    /// 3.5.10 and 3.31.2: while the space hierarchy loads, the rail shows two skeleton space tiles, 36 pt on the 48 pt
-    /// space pitch with C31's tile radius of 10 (not C28's 8 for a 36 pt avatar), drawn with continuous corners.
+    /// 3.5.10 and 3.31.2: while the space hierarchy loads, the rail shows two skeleton space tiles, Slack's workspace
+    /// switcher tiles: 32 pt on the 52 pt space pitch at radius 8, drawn with continuous corners.
     @Test func railSkeletonIsTwoSpaceTilesAtTheTilesRadius() {
         // Arrange
         let shapes = SkeletonView.railTiles
 
         // Act
-        let view = SkeletonView(shapes: shapes, surface: .field, label: "Loading", frame: CGRect(x: 0, y: 0, width: 36, height: 84))
+        let view = SkeletonView(shapes: shapes, surface: .field, label: "Loading", frame: CGRect(x: 0, y: 0, width: 32, height: 84))
 
         // Assert
-        #expect(shapes.map(\.frame) == [CGRect(x: 0, y: 0, width: 36, height: 36), CGRect(x: 0, y: 48, width: 36, height: 36)])
-        #expect(view.shapeLayers.map(\.cornerRadius) == [FabricMetric[.railTileRadius], FabricMetric[.railTileRadius]])
+        #expect(shapes.map(\.frame) == [CGRect(x: 0, y: 0, width: 32, height: 32), CGRect(x: 0, y: 52, width: 32, height: 32)])
+        #expect(view.shapeLayers.map(\.cornerRadius) == [8, 8])
         #expect(view.shapeLayers.allSatisfy { $0.cornerCurve == .continuous })
     }
 

@@ -450,8 +450,8 @@ struct GeometryPartsFixture {
             Self.view(2, 1, nil, .railTile, DesignRect(x: 18, y: 50, width: p.railTile + o, height: p.railTile), radius: p.railTileRadius + o),
             Self.view(3, 1, nil, .railTab, DesignRect(x: 18, y: 102, width: p.railTile, height: p.railTile)),
             Self.view(4, 1, nil, .railTab, DesignRect(x: 18, y: 102 + p.railTabPitch + o, width: p.railTile, height: p.railTile)),
-            Self.view(5, 1, nil, .railSpace, DesignRect(x: 18, y: 294, width: p.railTile, height: p.railTile)),
-            Self.view(6, 1, nil, .railSpace, DesignRect(x: 18, y: 294 + p.railSpacePitch + o, width: p.railTile, height: p.railTile)),
+            Self.view(5, 1, nil, .railSpace, DesignRect(x: 20, y: 298, width: p.railSpaceTile, height: p.railSpaceTile)),
+            Self.view(6, 1, nil, .railSpace, DesignRect(x: 20, y: 298 + p.railSpacePitch + o, width: p.railSpaceTile, height: p.railSpaceTile)),
             Self.view(7, 0, .listPane, nil, DesignRect(x: rail, y: 40, width: listWidth, height: 860)),
             Self.view(8, 7, nil, .listHeader, DesignRect(x: rail, y: 40, width: listWidth, height: p.listHeader + o)),
             Self.view(

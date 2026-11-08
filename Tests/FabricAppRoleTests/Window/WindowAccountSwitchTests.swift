@@ -295,6 +295,42 @@ struct WindowAccountSwitchTests {
         #expect(left.1 == "Search \u{2068}\(server)\u{2069}")
     }
 
+    /// The list header's scope name in the whole account opens the account menu, as Slack's workspace name opens its
+    /// workspace menu (owner-01, sidebar/025): the same items as the account tile's, for the window's account at
+    /// launch and for the account a switch brings in; choosing another account there switches the window. The profile
+    /// names both scene accounts "Noor Haddad"; the second account's session is not open at launch, so its item shows
+    /// its user ID until the switch opens it.
+    @Test func listHeadersScopeNameOpensTheAccountMenu() async throws {
+        // Arrange
+        let open = try await Self.launch { scene, _ in
+            scene.transport.answer(.get, Self.profilePath, status: 200, body: #"{"displayname":"Noor Haddad"}"#)
+        }
+        let window = open.window
+        let user = AppScene.me.rawValue
+        let first = open.session
+        func describe(_ menu: NSMenu?) -> [String] {
+            (menu?.items ?? []).map { $0.isSeparatorItem ? "-" : "\($0.title)|\($0.state == .on ? "on" : "off")" }
+        }
+        await open.scene.settle { first.ownName == UserText("Noor Haddad") }
+
+        // Act
+        let atLaunch = describe(open.session.list.header.scopeButton.scopeMenu())
+        let item = try #require(open.session.list.header.scopeButton.scopeMenu()?.items.first { $0.representedObject as? String == AppScene.secondAccount.rawValue })
+        let switches = window.statistics.accountSwitches
+        _ = NSApplication.shared.sendAction(try #require(item.action), to: item.target, from: item)
+        await open.scene.settle { window.statistics.accountSwitches == switches + 1 }
+        let second = open.session
+        await open.scene.settle { second.ownName == UserText("Noor Haddad") }
+        let afterSwitch = describe(second.list.header.scopeButton.scopeMenu())
+        let tile = describe(window.accountMenu())
+        await open.close()
+
+        // Assert
+        #expect(atLaunch == ["Noor Haddad|on", "\(user)|off", "-", "Add Account…|off", "Settings…|off"])
+        #expect(afterSwitch == ["Noor Haddad|off", "Noor Haddad|on", "-", "Add Account…|off", "Settings…|off"])
+        #expect(afterSwitch == tile)
+    }
+
     /// The path of the user's own profile, which both scene accounts share.
     static let profilePath = "/_matrix/client/v3/profile/@me:fabric.test"
 

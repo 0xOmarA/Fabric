@@ -38,7 +38,8 @@ struct SlackReplicaRenders {
     /// Fabric's rail and list together, in points: the width every capture's sidebar is scaled to.
     nonisolated static let fabricSidebarWidth = 332.0
 
-    /// The owner's light capture of a direct conversation, replayed with its people, messages and reactions.
+    /// The owner's light capture of a direct conversation, replayed with its people, messages and reactions; Slack shows
+    /// the three people active, so the server reports them online and each row and the header show the green dot.
     @Test func ownerDirectMessagesLight() async throws {
         // Arrange
         let folder = try DesignRenders.folder(named: "replica")
@@ -87,8 +88,9 @@ struct SlackReplicaRenders {
     }
 
     /// The owner's dark capture of a direct conversation with its message box focused; the list row and the intro show
-    /// the person's default avatar though they have sent nothing. Slack drew The colleague's default avatar in its
-    /// purple pair (ava_0019); the user ID `colleague8` picks the same pair, and the person is away, as Slack shows.
+    /// the person's default avatar though they have sent nothing, and the row and the header ring them, as Slack rings
+    /// someone who is not active (the server reports them away). Slack drew The colleague's default avatar in its
+    /// purple pair (ava_0019); the user ID `colleague8` picks the same pair.
     @Test func ownerComposerDark() async throws {
         // Arrange
         let folder = try DesignRenders.folder(named: "replica")

@@ -2,9 +2,9 @@ import AppKit
 import FabricUI
 import Testing
 
-/// The rail's space region fades its clipped edges over 12 pt (DESIGN.md 3.3.4): the bottom while tiles lie below the
-/// visible part, the top once tiles are scrolled past it, neither when every tile fits. The fades lie over the region's
-/// first and last 12 pt and take no clicks.
+/// The rail's space region fades its clipped edges over the half gap between tiles, 10 pt (DESIGN.md 3.3.4): the bottom
+/// while tiles lie below the visible part, the top once tiles are scrolled past it, neither when every tile fits. The
+/// fades lie over the region's first and last 10 pt and take no clicks.
 @MainActor
 struct RailFadeTests {
     /// A rail 860 pt tall (the window's 900 minus the band) hosting a region whose document is `documentHeight` tall.
@@ -42,8 +42,8 @@ struct RailFadeTests {
         #expect(middle == (top: false, bottom: false))
         #expect(atEnd == (top: false, bottom: true))
         #expect(fitting.topFade.isHidden && fitting.bottomFade.isHidden)
-        #expect(bottomFrame == CGRect(x: 0, y: regionFrame.maxY - 12, width: 72, height: 12))
-        #expect(topFrame == CGRect(x: 0, y: regionFrame.minY, width: 72, height: 12))
+        #expect(bottomFrame == CGRect(x: 0, y: regionFrame.maxY - 10, width: 72, height: 10))
+        #expect(topFrame == CGRect(x: 0, y: regionFrame.minY, width: 72, height: 10))
         #expect(rail.bottomFade.hitTest(NSPoint(x: 36, y: bottomFrame.midY)) == nil)
     }
 }

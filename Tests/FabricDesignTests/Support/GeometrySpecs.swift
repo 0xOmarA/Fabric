@@ -31,6 +31,7 @@ enum GeometrySpecs {
     static func parts(listSize: ListSize) -> GeometryPartSpec {
         GeometryPartSpec(
             railTile: value(.railTile), railTileRadius: value(.railTileRadius), railTabPitch: value(.railTabPitch), railSpacePitch: value(.railSpacePitch),
+            railSpaceTile: value(.railSpaceTile), railSpaceTileRadius: value(.railSpaceTileRadius),
             listWidth: range(.listWidth, from: 1, to: 2), listHeader: value(.listHeader), selectionInset: value(.listRowInset),
             selectionRadius: Double(FabricMetric.listValue(.listPillRadius, listSize)), sectionLabel: value(.listSectionLabel),
             cardRadius: value(.cardRadius), cardRadiusEdge: value(.cardRadiusEdge), readableMeasure: value(.readableMeasure), hoverBar: value(.hoverBar),

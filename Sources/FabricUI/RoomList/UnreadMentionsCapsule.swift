@@ -3,7 +3,7 @@ internal import FabricStrings
 
 /// Where the rows with an unread mention lie relative to the visible rows (DESIGN.md 3.4.8).
 nonisolated package enum UnreadMentionsDirection: Sendable, Equatable {
-    /// A row whose count carries "@" lies below the visible rows: "↓ Unread mentions".
+    /// A row with an unread mention lies below the visible rows: "↓ Unread mentions".
     case below
     /// Every such row lies above them: "↑ Unread mentions".
     case above

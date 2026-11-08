@@ -51,13 +51,13 @@ nonisolated package enum MetricToken: String, CaseIterable, Sendable {
     case listTitleBaseline
     /// 2.3: above every section header but the first
     case listSectionGap
-    /// 2.3: the section chevron's centre and the section label's leading edge; a section symbol sits at 30 with the label 8 after it
+    /// 2.3: the section caret's centre and the section label's leading edge, on the rows' glyph column and name
     case listChevronCentre
-    /// 2.3: the section chevron's centre and the section label's leading edge; a section symbol sits at 30 with the label 8 after it
+    /// 2.3: the section caret's centre and the section label's leading edge, on the rows' glyph column and name
     case listSectionLabel
     /// 2.3: the hover, selection and drop pills to both sides of the pane
     case listRowInset
-    /// 2.3: the leading slot's column; the name starts at 42
+    /// 2.3: the leading slot's column; the name starts at 48
     case listGlyphColumn
     /// 2.3: the trailing slot's end, and a count pill's trailing edge, to the pane's trailing edge
     case listTrailingInset
@@ -171,8 +171,10 @@ nonisolated package enum MetricToken: String, CaseIterable, Sendable {
     case cardRadiusEdge
     /// 2.4: every avatar, monogram and skeleton block
     case avatarRadius
-    /// 2.4: the account tile, rail tab tiles, space tiles, the own avatar in the rail, and their fills; the + is a circle
+    /// 2.4: the account tile, rail tab tiles, the own avatar in the rail, and their fills; the + is a circle
     case railTileRadius
+    /// 2.4: space tiles, Slack's workspace switcher tiles: the photo or monogram and its clip
+    case railSpaceTileRadius
     /// 2.4: the chosen space's 2 pt ring, its inner edge 2 pt outside the tile, concentric with it
     case railRingRadius
     /// 2.4: hover, selection and drop pills of list rows; section header hover; list header buttons and the scope button
@@ -233,13 +235,15 @@ nonisolated package enum MetricToken: String, CaseIterable, Sendable {
     case searchFieldWidth
     /// 2.5: on the field, outside the sidebar split item; every tile centred on x 36
     case railWidth
-    /// 2.5: the account tile, tab tiles, space tiles, the + circle and the own avatar
+    /// 2.5: the account tile, tab tiles, the + circle and the own avatar
     case railTile
+    /// 2.5: a space tile, as Slack's workspace switcher draws a workspace
+    case railSpaceTile
     /// 2.5: tab tiles at y 106, 174 and 242; tile 36, gap 3, an 11 pt label line, then the next tile
     case railTabPitch
     /// 2.5: absent when the account has no spaces
     case railHairline
-    /// 2.5: space tiles from y 319, in a region from y 313 to 12 above the +, scrolling with no scroller
+    /// 2.5: space tiles centred half a pitch into a region of whole pitches from y 309 (the first at y 319), so no tile is cut at rest; scrolling with no scroller
     case railSpacePitch
     /// 2.5: its centre 2 pt inside the tile's top trailing corner on each axis, with a 2 pt cut-out
     case railBadge
@@ -255,7 +259,7 @@ nonisolated package enum MetricToken: String, CaseIterable, Sendable {
     case listHeaderButton
     /// 2.5: compact rows, section headers, the "N more" row
     case listRowPitch
-    /// 2.5: the hover, selection and drop pill, 1 pt clear above and below
+    /// 2.5: the hover, selection and drop pill, the row's full height, as Slack's adjacent selected and hovered rows
     case listPill
     /// 2.5: DMs and people rows, the count tile
     case listRowAvatar
@@ -429,14 +433,14 @@ nonisolated package enum MetricToken: String, CaseIterable, Sendable {
         case .railSpaceFade: [12]
         case .railCreateFromBottom: [108]
         case .railAvatarFromBottom: [60]
-        case .listHeaderLeading: [16]
+        case .listHeaderLeading: [20]
         case .listHeaderTrailing: [12]
-        case .listTitleBaseline: [29]
-        case .listSectionGap: [6]
-        case .listChevronCentre: [20]
-        case .listSectionLabel: [30]
+        case .listTitleBaseline: [31]
+        case .listSectionGap: [10]
+        case .listChevronCentre: [30]
+        case .listSectionLabel: [48]
         case .listRowInset: [8]
-        case .listGlyphColumn: [16, 34]
+        case .listGlyphColumn: [20, 40]
         case .listTrailingInset: [16]
         case .listTrailingGap: [4]
         case .listSuffixGap: [6]
@@ -494,7 +498,8 @@ nonisolated package enum MetricToken: String, CaseIterable, Sendable {
         case .cardRadiusEdge: [0]
         case .avatarRadius: [3.5, 14, 4, 16, 4.5, 18, 5, 20, 6, 24, 7, 28, 7.5, 32, 8, 36, 9, 40, 12, 72, 14, 96, 0.5]
         case .railTileRadius: [9]
-        case .railRingRadius: [13]
+        case .railSpaceTileRadius: [8]
+        case .railRingRadius: [12]
         case .listPillRadius: [6, 8]
         case .dropTargetRadius: [8]
         case .headerButtonRadius: [6]
@@ -525,21 +530,22 @@ nonisolated package enum MetricToken: String, CaseIterable, Sendable {
         case .searchFieldWidth: [200, 680]
         case .railWidth: [72]
         case .railTile: [36]
+        case .railSpaceTile: [32]
         case .railTabPitch: [68]
         case .railHairline: [24, 1, 307]
-        case .railSpacePitch: [48]
+        case .railSpacePitch: [52]
         case .railBadge: [17, 17, 5]
         case .railDot: [10]
         case .railRing: [2]
         case .listWidth: [260, 200, 420, 56]
-        case .listHeader: [62, 46]
+        case .listHeader: [66, 50]
         case .listHeaderButton: [26, 24]
         case .listRowPitch: [28, 24, 32]
-        case .listPill: [2, 26, 28, 16]
+        case .listPill: [28, 28, 16]
         case .listRowAvatar: [20, 18, 24]
         case .listRoomGlyph: [14.5, 13, 16.5]
         case .listTrailingGlyph: [14, 12, 16]
-        case .listCountPill: [18, 18, 5.5, 16, 20]
+        case .listCountPill: [18, 18, 7, 16, 20]
         case .unreadDot: [6]
         case .invitationDot: [8]
         case .standardRow: [64, 36, 56, 32, 72, 40]
