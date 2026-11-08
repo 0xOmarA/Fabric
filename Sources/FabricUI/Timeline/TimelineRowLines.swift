@@ -66,6 +66,14 @@ nonisolated package struct RowAvatar: Equatable {
     package let frame: NSRect
 }
 
+/// Whether a row is the root of the thread open beside the conversation (Slack tints it while its thread is open).
+nonisolated package enum ThreadOpening: Sendable, Equatable {
+    /// It is not, or no thread is open.
+    case closed
+    /// Its thread is open in the thread card.
+    case openBeside
+}
+
 /// Whether a row shows the states that hover or keyboard selection reveal: a continuation's time in the gutter.
 nonisolated package enum RowReveal: Sendable, Equatable {
     /// At rest.
@@ -86,8 +94,11 @@ nonisolated package enum TimelineRowLines {
         drawing(for: item, width: width, height: height, context: context, reveal: .resting).lines
     }
 
-    /// Everything `item`'s row draws itself in a row of `width` and `height`.
-    package static func drawing(for item: TimelineItem, width: CGFloat, height: CGFloat, context: TimelineRowContext, reveal: RowReveal) -> RowDrawing {
+    /// Everything `item`'s row draws itself in a row of `width` and `height`; `thread` says whether the row is the root
+    /// of the thread open beside the conversation, which Slack tints.
+    package static func drawing(
+        for item: TimelineItem, width: CGFloat, height: CGFloat, context: TimelineRowContext, reveal: RowReveal, thread: ThreadOpening = .closed
+    ) -> RowDrawing {
         let textWidth = TimelineRowMetrics.textWidth(inTableOf: width)
         switch TimelineRowMetrics.kind(of: item) {
         case .message, .media, .file, .notice:
@@ -95,7 +106,7 @@ nonisolated package enum TimelineRowLines {
                 return RowDrawing()
             }
             var drawing = RowDrawing()
-            tint(of: item, width: width, height: height, reveal: reveal, into: &drawing)
+            tint(of: item, width: width, height: height, reveal: reveal, thread: thread, into: &drawing)
             nameRow(
                 of: item, sender: TimelineText.sender(header.senderLabel).revealForDisplay(), user: header.sender.rawValue, time: header.time,
                 textWidth: textWidth, reveal: reveal, locale: context.locale, into: &drawing)
@@ -145,11 +156,21 @@ nonisolated package enum TimelineRowLines {
     /// The row tint of a message the account's push rules highlighted, on anyone else's message: the mention tint across
     /// the row and its 3 pt bar at the leading edge (DESIGN C40, C41). The tint is opaque in light mode and covers the
     /// row view's own hover fill, so a hovered or selected highlighted row draws `rowHover` over the tint here (3.8.1).
-    private static func tint(of item: TimelineItem, width: CGFloat, height: CGFloat, reveal: RowReveal, into drawing: inout RowDrawing) {
+    ///
+    /// The root of the thread open beside the conversation takes Slack's yellow highlight across the row, with no bar
+    /// (`gallery-2026-11/…channel-thread`), over any mention tint.
+    private static func tint(of item: TimelineItem, width: CGFloat, height: CGFloat, reveal: RowReveal, thread: ThreadOpening, into drawing: inout RowDrawing) {
+        let row = NSRect(x: 0, y: 0, width: width, height: height)
+        if thread == .openBeside {
+            drawing.marks.append(RowMark(frame: row, shape: .rounded(radius: 0, fill: .threadRootTint, edge: nil)))
+            if reveal == .revealed {
+                drawing.marks.append(RowMark(frame: row, shape: .rounded(radius: 0, fill: .rowHover, edge: nil)))
+            }
+            return
+        }
         guard case .message(let message) = item.content, message.header.authorship == .others, message.mentionsOfYou.highlight == .highlighted else {
             return
         }
-        let row = NSRect(x: 0, y: 0, width: width, height: height)
         drawing.marks.append(RowMark(frame: row, shape: .rounded(radius: 0, fill: .mentionRowTint, edge: nil)))
         if reveal == .revealed {
             drawing.marks.append(RowMark(frame: row, shape: .rounded(radius: 0, fill: .rowHover, edge: nil)))

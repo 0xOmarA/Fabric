@@ -2,10 +2,10 @@ package import AppKit
 internal import FabricStrings
 package import FabricPresentation
 
-/// The thread card's header (DESIGN.md C54, Slack's thread pane header): 78 pt with a hard edge, so it lines up with the
-/// conversation's header. A 44 pt title row holds "Thread" in 17 pt Bold and, trailing, one 28 pt glass capsule with
-/// ⋯ and close in 30 pt cells; a 34 pt row holds the room's `number` or `lock` and its name in 12.5 pt `metaText`; a
-/// `hairline` runs under both.
+/// The thread card's header (DESIGN.md C54, Slack's thread pane header, `gallery-2026-11/…channel-thread`,
+/// `threads/002`): 78 pt with a hard edge, so it lines up with the conversation's header. Its 44 pt title row holds
+/// "Thread" in 18 pt Black, as the conversation's title, and, trailing, one 28 pt glass capsule with ⋯ and close in 30 pt
+/// cells; a `hairline` runs under it. Like Slack's, it names no room: the thread is the open conversation's.
 package final class ThreadCardHeader: NSView {
     /// The header's height.
     package static let height = FabricMetric[.headerHeight]
@@ -41,7 +41,7 @@ package final class ThreadCardHeader: NSView {
     package init() {
         super.init(frame: CGRect(x: 0, y: 0, width: 400, height: Self.height))
         wantsLayer = true
-        title.font = FabricFont.font(size: 17, weight: .bold, design: .standard)
+        title.font = FabricFont.font(.headerTitle)
         title.setAccessibilityRole(.staticText)
         roomName.font = FabricFont.font(.headerSubtitle)
         roomName.lineBreakMode = .byTruncatingTail
@@ -86,7 +86,7 @@ package final class ThreadCardHeader: NSView {
         true
     }
 
-    /// Shows the room of `content`.
+    /// Shows the header of `content`'s thread; the room's glyph and name stay hidden, as Slack's header shows neither.
     package func show(_ content: ThreadCardContent) {
         roomName.stringValue = content.roomName
         let symbol: SymbolName =
@@ -95,6 +95,8 @@ package final class ThreadCardHeader: NSView {
             case .privateRoom: .lock
             }
         glyph.image = FabricSymbol.image(SymbolUse(symbol, 12.5))
+        glyph.isHidden = true
+        roomName.isHidden = true
         needsLayout = true
     }
 

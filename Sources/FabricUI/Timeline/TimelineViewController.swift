@@ -66,6 +66,25 @@ package final class TimelineViewController: NSViewController, FrameClient {
     }
     /// The card's one hover bar (DESIGN.md C51), over the hovered or keyboard-selected message.
     package let hoverBar = TimelineHoverBar()
+    /// The sticky date pill over the top of the list (DESIGN C45): the topmost visible day's, once its divider scrolled
+    /// above the top.
+    package let stickyDate = StickyDatePillView()
+    /// The day separator whose pill sticks, whose row hides its own pill meanwhile.
+    var stuckSeparator: TimelineRowID?
+    /// The root of the thread open beside this conversation, whose row takes Slack's highlight while it is open; the
+    /// window sets it as it opens and closes the thread card.
+    package var openThreadRoot: EventId? {
+        didSet {
+            guard openThreadRoot != oldValue, isViewLoaded else {
+                return
+            }
+            for root in [oldValue, openThreadRoot].compactMap({ $0 }) {
+                if let row = index(of: .item(.event(root))), let rowView = table.rowView(atRow: row, makeIfNecessary: false) as? TimelineRowView {
+                    rowView.thread = root == openThreadRoot ? .openBeside : .closed
+                }
+            }
+        }
+    }
     /// The row the hover bar shows over, which survives a reload of the rows.
     var hoveredItem: TimelineRowID?
     /// The root a thread card was opened from, shown first until the thread window's first read gives the live root
@@ -173,6 +192,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
             self?.requestFrame()
         }
         container.addSubview(scrollView)
+        container.addSubview(stickyDate)
         installHoverBar(in: container)
         view = container
         scrollObservation = NotificationObservation(
@@ -198,6 +218,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
             scrollToLiveEdge()
         }
         layoutJumpPill()
+        placeStickyDate()
         if displayed.isEmpty, model != nil {
             requestFrame()
         }
@@ -563,13 +584,58 @@ package final class TimelineViewController: NSViewController, FrameClient {
         view.showImage(image)
     }
 
-    /// The clip view scrolled: visibility, history, preparation and media follow the viewport.
+    /// The clip view scrolled: visibility, history, preparation and media follow the viewport, and the sticky date pill.
     private func scrolled() {
         if isPinnedToLiveEdge {
             hideJumpPill()
         }
         placeHoverBar()
+        placeStickyDate()
         viewportChanged()
+    }
+
+    /// Places the sticky date pill for the topmost visible day, or hides it (DESIGN C45): it looks back from the first
+    /// visible row to that day's divider and on to the next day's, so the work is the day's rows, never the list's. The
+    /// divider's own row hides its pill while the sticky one shows its day.
+    func placeStickyDate() {
+        guard isViewLoaded else {
+            return
+        }
+        let visible = scrollView.contentView.documentVisibleRect
+        let first = table.rows(in: visible).location
+        var placed: (separator: Int, middle: CGFloat)?
+        if displayed.indices.contains(first), let separator = displayed[...first].lastIndex(where: Self.isDaySeparator) {
+            let next = displayed[(separator + 1)...].firstIndex(where: Self.isDaySeparator)
+            if let middle = StickyDatePlacement.middle(
+                separatorTop: table.rect(ofRow: separator).minY, nextSeparatorTop: next.map { table.rect(ofRow: $0).minY }, visibleTop: visible.minY)
+            {
+                placed = (separator, middle)
+            }
+        }
+        let height = TimelineRowMetrics.daySeparatorHeight + 8
+        let top = view.isFlipped ? scrollView.frame.minY : scrollView.frame.maxY - height
+        stickyDate.frame = NSRect(x: scrollView.frame.minX, y: top, width: scrollView.frame.width, height: height)
+        let stuck = placed.map { displayed[$0.separator].id }
+        if let placed, case .daySeparator(let separator) = displayed[placed.separator].content, abovePills == .none, newMessagesPill.isHidden {
+            stickyDate.show(DayDividerLabel.text(of: separator, today: rowContext.today, locale: rowContext.locale), middle: placed.middle)
+        } else {
+            stickyDate.show(nil, middle: 0)
+        }
+        let shown = stickyDate.isHidden ? nil : stuck
+        guard shown != stuckSeparator else {
+            return
+        }
+        for id in [stuckSeparator, shown].compactMap({ $0 }) {
+            if let row = index(of: id), let rowView = table.rowView(atRow: row, makeIfNecessary: false) as? TimelineRowView {
+                rowView.dividerPillHidden = id == shown
+            }
+        }
+        stuckSeparator = shown
+    }
+
+    /// Whether `item` is a day divider.
+    private static func isDaySeparator(_ item: TimelineItem) -> Bool {
+        if case .daySeparator = item.content { true } else { false }
     }
 }
 
@@ -597,6 +663,8 @@ extension TimelineViewController: NSTableViewDataSource, NSTableViewDelegate {
         let view = tableView.makeView(withIdentifier: identifier, owner: nil) as? TimelineRowView ?? TimelineRowView()
         view.textView.inlineImages = environment.inlineImages
         view.configure(configuration)
+        view.dividerPillHidden = configuration.item.id == stuckSeparator
+        view.thread = openThreadRoot.map { configuration.item.id == .item(.event($0)) } == true ? .openBeside : .closed
         view.tableKeyboardFocus = table.keyboardFocus
         statistics.rowConfigurations += 1
         return view

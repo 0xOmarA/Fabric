@@ -58,6 +58,22 @@ package final class TimelineRowView: NSTableRowView {
     private var accessibilityFocus = RowFocus.unfocused
     /// The hover tracking area.
     private var tracking: NSTrackingArea?
+    /// Whether the row's message roots the thread open beside the conversation, which tints the row.
+    package var thread = ThreadOpening.closed {
+        didSet {
+            if thread != oldValue {
+                needsLayout = true
+            }
+        }
+    }
+    /// Whether a day divider's row leaves its pill to the sticky one over the list (DESIGN C45), keeping its hairline.
+    package var dividerPillHidden = false {
+        didSet {
+            if dividerPillHidden != oldValue {
+                needsLayout = true
+            }
+        }
+    }
     /// Whether the table holds keyboard focus, which decides whether the selected row shows a focus ring.
     package var tableKeyboardFocus = RowFocus.unfocused {
         didSet { needsDisplay = true }
@@ -67,6 +83,9 @@ package final class TimelineRowView: NSTableRowView {
     package override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
         wantsLayer = true
+        // The New line's label overhangs its one-point row (Slack's rule takes no room between two messages).
+        clipsToBounds = false
+        lines.clipsToBounds = false
         layerContentsRedrawPolicy = .onSetNeedsDisplay
         for view in [lines, avatar, introAvatar, messageText, media, gapButton, spinner, fixButton, moreButton, glyphButton, replyContext, replyQuote, pills, repliesBar] as [NSView] {
             addSubview(view)
@@ -271,8 +290,12 @@ package final class TimelineRowView: NSTableRowView {
             lines.bounds = NSRect(origin: .zero, size: bounds.size)
         }
         let reveal: RowReveal = isSelected ? .revealed : hovered
-        let drawing = TimelineRowLines.drawing(for: item, width: width, height: bounds.height, context: configuration.context, reveal: reveal)
-        lines.show(drawing.lines, marks: drawing.marks)
+        let drawing = TimelineRowLines.drawing(for: item, width: width, height: bounds.height, context: configuration.context, reveal: reveal, thread: thread)
+        if dividerPillHidden, case .daySeparator = item.content {
+            lines.show([], marks: Array(drawing.marks.prefix(1)))
+        } else {
+            lines.show(drawing.lines, marks: drawing.marks)
+        }
         if let shown = drawing.avatar {
             avatar.isHidden = false
             avatar.show(.defaultAvatar(userID: shown.user))
@@ -376,6 +399,8 @@ package final class TimelineRowView: NSTableRowView {
     package override func prepareForReuse() {
         super.prepareForReuse()
         configuration = nil
+        dividerPillHidden = false
+        thread = .closed
         messageText.show(nil)
         media.show(box: nil, image: nil)
         accessibilityFocus = .unfocused
