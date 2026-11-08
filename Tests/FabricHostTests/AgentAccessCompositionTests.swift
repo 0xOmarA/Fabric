@@ -354,11 +354,11 @@ struct AgentAccessCompositionTests {
 
     /// The fixture catalog's list methods page at the size its `HostAccessCatalog` names (agent access 7.1,
     /// CR-W12-112), checked through the host's parts: `HostAgentAccessServer.parts` given `HostAccessCatalog.withFixtures`'
-    /// entries and page size answers a client's `tools/list` with the catalog's first eight tools and a cursor, and that
-    /// cursor with the rest and none. A `withFixtures` that named production's 50, or parts that dropped the size they
-    /// are given, list every tool on the first page and fail here. The test passes the size to the parts itself, as
-    /// `HostMember` does, so it does not cover `HostMember` passing it: `FixtureNumbersToolTests/toolsListItselfPagesAtEight`
-    /// does, over a running `FabricHost --agent-access fixtures`.
+    /// entries and page size answers a client's `tools/list` with the catalog's first eight tools and a cursor, and each
+    /// cursor with the next eight, the last page with the rest and none. A `withFixtures` that named production's 50, or
+    /// parts that dropped the size they are given, list every tool on the first page and fail here. The test passes the
+    /// size to the parts itself, as `HostMember` does, so it does not cover `HostMember` passing it:
+    /// `FixtureNumbersToolTests/toolsListItselfPagesAtEight` does, over a running `FabricHost --agent-access fixtures`.
     @Test func fixtureCatalogListsToolsInPagesOfItsConfiguredSize() async throws {
         // Arrange
         let world = try await CompositionWorld.start(named: "composition-paging")
@@ -368,20 +368,21 @@ struct AgentAccessCompositionTests {
         _ = await connection.initialize()
 
         // Act
-        let first = await connection.request(2, #"{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}"#)
-        guard case .string(let cursor) = first[member: "result"][member: "nextCursor"] else {
-            await world.stop(serving)
-            Issue.record("the first page of the fixture catalog's tools/list carried no cursor: \(first)")
-            return
+        var pages = [await connection.request(2, #"{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}"#)]
+        while case .string(let cursor) = pages[pages.count - 1][member: "result"][member: "nextCursor"], pages.count <= names.count {
+            let id = pages.count + 2
+            pages.append(await connection.request(id, #"{"jsonrpc":"2.0","id":\#(id),"method":"tools/list","params":{"cursor":"\#(cursor)"}}"#))
         }
-        let second = await connection.request(3, #"{"jsonrpc":"2.0","id":3,"method":"tools/list","params":{"cursor":"\#(cursor)"}}"#)
         await world.stop(serving)
 
         // Assert
+        let listed = pages.map(Self.toolNames)
         #expect(names.count > 8)
-        #expect(Self.toolNames(first) == Array(names.prefix(8)))
-        #expect(Self.toolNames(second) == Array(names.dropFirst(8)))
-        #expect(second[member: "result"][member: "nextCursor"] == .null)
+        #expect(listed.count == (names.count + 7) / 8)
+        #expect(listed.first == Array(names.prefix(8)))
+        #expect(listed.dropLast().allSatisfy { $0.count == 8 })
+        #expect(listed.flatMap { $0 } == names)
+        #expect(pages.last?[member: "result"][member: "nextCursor"] == .null)
     }
 
     /// The names of the tools a `tools/list` answer lists, in its order.
