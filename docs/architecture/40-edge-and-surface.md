@@ -5830,7 +5830,10 @@ on events and drive time through a `ManualTimeSource`; lint L17, L19 and L28
 polling helpers (`eventually(timeout:)`, CR-W0-13; `withinDeadline`, CR-W4-8)
 are deleted, and only the allowlisted report and opt-in files
 (`scripts/allow/L19.txt`) poll, each through a private helper of its own that
-no gating test can call; the harness's process and peer I/O
+no gating test can call; the report suites run outside the runner's hang guard,
+so each one that awaits an event with no end of its own bounds that wait with a
+private deadline helper (`soakWithin`, `bundledWithin`); the harness's process
+and peer I/O
 (`Sources/FabricTestHarness/Process`, `Peers`, the tuwunel launcher) uses
 neither: lines, answers, events and exits resume their waiters as they arrive,
 with no deadline (1.13.1, 1.13.2; CR-W13-22);
