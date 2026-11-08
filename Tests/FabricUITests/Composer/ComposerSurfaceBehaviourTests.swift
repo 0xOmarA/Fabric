@@ -1,0 +1,438 @@
+import AppKit
+import FabricAccount
+import FabricCore
+import FabricStore
+import FabricStrings
+import FabricSync
+import FabricTestScratchTesting
+import FabricUI
+import Testing
+@testable import FabricPresentation
+
+/// What the composer's surface does (DESIGN.md 3.11.7 to 3.11.9): the autocomplete panel's rows, the reply row's
+/// preview, video chips, the placeholder under a composition, the notice row, the formatting row, the Add menu, chip
+/// removal, Mention and Commands, and Send in a window that is not key.
+@MainActor
+struct ComposerSurfaceBehaviourTests {
+    /// A titled window `width` wide that is never ordered on screen.
+    static func window(width: CGFloat = 900) -> NSWindow {
+        let window = NSWindow(
+            contentRect: CGRect(x: 100, y: 100, width: width, height: 300), styleMask: [.titled], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        return window
+    }
+
+    /// The autocomplete panel sits 6 pt above the composer's glass and shows its rows on the panel: the list fills the
+    /// panel inside its 6 pt padding, both suggestions are in view and each row's title spans the row.
+    @Test func autocompletePanelShowsItsRowsOnThePanel() async throws {
+        // Arrange
+        let fixture = ComposerControllerFixture(suggestions: ListSuggestions(names: ["Alice", "Alfred", "Bob"]))
+        let window = Self.window()
+        fixture.controller.window = window
+        let surface = ComposerSurfaceTests.surface(fixture)
+        window.contentView?.addSubview(surface)
+        ComposerSurfaceTests.lay(surface)
+        let glass = try #require(surface.composerFrameOnScreen())
+
+        // Act
+        fixture.type("@al")
+        await fixture.controller.autocompleteSettled()
+        let panel = fixture.controller.autocompletePanel
+        let content = try #require(panel.contentView)
+        let list = try #require(content.subviews.compactMap { $0 as? NSScrollView }.first)
+        let table = try #require(list.documentView as? NSTableView)
+        let visible = list.contentView.documentVisibleRect
+        let cell = table.view(atColumn: 0, row: 0, makeIfNecessary: true)
+        let title = cell?.subviews.compactMap { $0 as? NSTextField }.first
+        window.close()
+
+        // Assert
+        #expect(panel.frame.minY == glass.maxY + 6)
+        #expect(panel.frame.minX >= glass.minX && panel.frame.maxX <= glass.maxX)
+        #expect(panel.frame.size == CGSize(width: 320, height: 2 * 32 + 12))
+        #expect(content.bounds.size == CGSize(width: 320, height: 76))
+        #expect(list.frame == CGRect(x: 0, y: 6, width: 320, height: 64))
+        #expect(table.numberOfRows == 2)
+        #expect(visible.contains(table.rect(ofRow: 0)) && visible.contains(table.rect(ofRow: 1)))
+        #expect(table.tableColumns.first.map { $0.width >= 300 } == true)
+        #expect(title?.stringValue == "Alice")
+        #expect(title?.frame.width == table.bounds.width - 24)
+    }
+
+    /// A reply started before the transcript shows its original waits, then names it as soon as the host says the
+    /// transcript changed, with no keystroke in between.
+    @Test func replyRowFollowsTheTranscript() throws {
+        // Arrange
+        let fixture = ComposerControllerFixture()
+        let surface = ComposerSurfaceTests.surface(fixture)
+        let shown = TranscriptBox()
+        surface.replyPreview = { event in shown.previews[event] ?? .waiting }
+        let event = try EventId("$late")
+        let arrived = ComposerReplyPreview(sender: UserText("Ava Chen"), quote: "Can we settle the rail order?")
+
+        // Act
+        fixture.controller.beginReply(to: event, thread: .main)
+        let waiting = surface.replyRow.preview
+        shown.previews[event] = arrived
+        surface.replyPreviewMayHaveChanged()
+
+        // Assert
+        #expect(waiting == .waiting)
+        #expect(surface.replyRow.preview == arrived)
+        #expect(surface.replyRow.accessibilityLabel()?.contains("Can we settle the rail order?") == true)
+    }
+
+    /// A video chip shows the video glyph at once (never a blank square) and its first frame with a play badge once
+    /// read; a video whose frame can't be read keeps its glyph. Photos and videos are both visual, only videos are
+    /// videos.
+    @Test func videoChipShowsItsGlyphThenItsFirstFrame() async throws {
+        // Arrange
+        let fixture = ComposerControllerFixture()
+        let surface = ComposerSurfaceTests.surface(fixture)
+        surface.chipImage = { _ in nil }
+        let frame = try #require(Self.frameImage())
+        let readable = URL(fileURLWithPath: "/tmp/clip.mov")
+        surface.videoFrame = { url in url == readable ? frame : nil }
+
+        // Act
+        fixture.controller.attach([.file(readable), .file(URL(fileURLWithPath: "/tmp/broken.mp4"))])
+        let chips = surface.chips
+        let before = chips.map { (glyph: $0.showsGlyph, thumbnail: $0.thumbnail == nil, badge: $0.showsPlayBadge) }
+        await surface.thumbnailsSettled()
+
+        // Assert
+        #expect(chips.count == 2)
+        #expect(chips.allSatisfy { $0.content.isVideo && $0.content.isVisual })
+        #expect(before.allSatisfy { $0.glyph && $0.thumbnail && !$0.badge })
+        #expect(!chips[0].showsGlyph && chips[0].thumbnail != nil && chips[0].showsPlayBadge)
+        #expect(chips[1].showsGlyph && chips[1].thumbnail == nil && !chips[1].showsPlayBadge)
+        #expect(ComposerChipContent.isVideo(URL(fileURLWithPath: "/tmp/shot.png")) == false)
+        #expect(ComposerChipContent.isVisual(URL(fileURLWithPath: "/tmp/shot.png")))
+    }
+
+    /// The placeholder hides as soon as an input method marks text in the empty composer, before anything is committed,
+    /// and comes back when the composition is cancelled.
+    @Test func placeholderHidesUnderMarkedText() {
+        // Arrange
+        let fixture = ComposerControllerFixture()
+        let surface = ComposerSurfaceTests.surface(fixture)
+        let view = fixture.controller.textView
+        let emptyShows = !surface.placeholderField.isHidden
+
+        // Act
+        view.setMarkedText("に", selectedRange: NSRange(location: 1, length: 0), replacementRange: NSRange(location: NSNotFound, length: 0))
+        let composing = surface.placeholderField.isHidden
+        ComposerSurfaceTests.lay(surface)
+        let composingAfterLayout = surface.placeholderField.isHidden
+        view.setMarkedText("", selectedRange: NSRange(location: 0, length: 0), replacementRange: NSRange(location: NSNotFound, length: 0))
+
+        // Assert
+        #expect(emptyShows)
+        #expect(composing)
+        #expect(composingAfterLayout)
+        #expect(!surface.placeholderField.isHidden)
+    }
+
+    /// The notice row goes as soon as the text it refers to is edited.
+    @Test func noticeRowGoesWhenTheTextIsEdited() async {
+        // Arrange
+        let fixture = ComposerControllerFixture()
+        let surface = ComposerSurfaceTests.surface(fixture)
+        fixture.type("/invite nobody")
+        fixture.pressReturn()
+        await fixture.controller.sendsSettled()
+        ComposerSurfaceTests.lay(surface)
+        let shown = (notice: fixture.controller.notice, rows: surface.fillRows, hidden: surface.noticeRow.isHidden)
+
+        // Act
+        fixture.type("x")
+        ComposerSurfaceTests.lay(surface)
+
+        // Assert
+        #expect(shown.notice == .invalidCommand("invite"))
+        #expect(shown.rows == [.notice(lines: 1)])
+        #expect(!shown.hidden)
+        #expect(fixture.controller.notice == nil)
+        #expect(surface.fillRows.isEmpty)
+        #expect(surface.noticeRow.isHidden)
+    }
+
+    /// Each formatting cell does what its Format menu item does to the selection (Add Link… asks for the address), and
+    /// the format it applied shows its cell pressed, alone.
+    @Test(arguments: ComposerFormat.allCases)
+    func formattingCellDoesWhatItsMenuItemDoes(format: ComposerFormat) throws {
+        // Arrange
+        let fixture = ComposerControllerFixture()
+        let surface = ComposerSurfaceTests.surface(fixture)
+        surface.setFormattingShown(true)
+        fixture.type("word")
+        let view = fixture.controller.textView
+        view.setSelectedRange(NSRange(location: 0, length: 4))
+        let index = try #require(ComposerFormattingRow.items.firstIndex(of: format))
+
+        // Act
+        surface.formattingRow.cells[index].performClick(nil)
+        let pressed = surface.formattingRow.cells.indices.filter { surface.formattingRow.cells[$0].isOn }
+
+        // Assert
+        if format == .link {
+            #expect(fixture.prompts.asked == ["link"])
+            #expect(view.formatsCoveringSelection().isEmpty)
+            #expect(pressed.isEmpty)
+        } else {
+            #expect(view.formatsCoveringSelection() == [format])
+            #expect(pressed == [index])
+            #expect(surface.formattingRow.active == [format])
+        }
+    }
+
+    /// The formatting row's symbols dim while the text field lacks the focus; with it, a pressed cell's symbol is in
+    /// the label colour and the others in the secondary colour.
+    @Test func formattingRowDimsWithoutTheFocus() {
+        // Arrange
+        let fixture = ComposerControllerFixture()
+        let window = Self.window()
+        fixture.controller.window = window
+        let surface = ComposerSurfaceTests.surface(fixture)
+        window.contentView?.addSubview(surface)
+        surface.setFormattingShown(true)
+        fixture.type("word")
+        fixture.controller.textView.setSelectedRange(NSRange(location: 0, length: 4))
+        fixture.controller.textView.toggleComposerBold(nil)
+
+        // Act
+        window.makeFirstResponder(fixture.controller.textView)
+        let focused = surface.formattingRow.cells.map(\.tint)
+        window.makeFirstResponder(nil)
+        let unfocused = surface.formattingRow.cells.map(\.tint)
+        window.close()
+
+        // Assert
+        #expect(focused == [.glassLabel] + Array(repeating: ColourRole.glassSecondary, count: ComposerFormattingRow.items.count - 1))
+        #expect(unfocused == Array(repeating: ColourRole.disabledGlyph, count: ComposerFormattingRow.items.count))
+        #expect(surface.formattingRow.cells[0].isOn)
+    }
+
+    /// The Add menu has Photos… (photos and videos) and Files…, whose chosen files become chips; a guest's Add menu
+    /// opens no panel and the host explains why, as it does for files handed to the composer directly.
+    @Test func addMenuChoosesPhotosOrFilesAndRefusesAGuest() {
+        // Arrange
+        let fixture = ComposerControllerFixture()
+        let surface = ComposerSurfaceTests.surface(fixture)
+        surface.chipImage = { _ in nil }
+        let chooser = ChooserRecord()
+        let photo = URL(fileURLWithPath: "/tmp/shot.png")
+        let file = URL(fileURLWithPath: "/tmp/spec.pdf")
+        surface.choose = { visual, _, chosen in
+            chooser.asked.append(visual)
+            chosen(visual ? [photo] : [file])
+        }
+        let guest = ComposerControllerFixture(capabilities: LiveCapabilities(AccountCapabilities(access: .guest, versions: .unknown(.notYetLoaded))))
+        let guestSurface = ComposerSurfaceTests.surface(guest)
+        let guestChooser = ChooserRecord()
+        guestSurface.choose = { visual, _, _ in guestChooser.asked.append(visual) }
+
+        // Act
+        let menu = surface.addMenu()
+        menu.performActionForItem(at: 0)
+        menu.performActionForItem(at: 1)
+        guestSurface.addMenu().performActionForItem(at: 0)
+        guest.controller.attach([.file(photo)])
+
+        // Assert
+        #expect(menu.items.map(\.title) == [L10n.composerAddPhotos(), L10n.composerAddFiles()])
+        #expect(chooser.asked == [true, false])
+        #expect(fixture.controller.attachments == [.file(photo), .file(file)])
+        #expect(surface.chips.map(\.content.name) == ["shot.png", "spec.pdf"])
+        #expect(guestChooser.asked.isEmpty)
+        #expect(guest.controller.attachments.isEmpty)
+        #expect(guest.host.requests == ["needsFullAccount", "needsFullAccount"])
+    }
+
+    /// A chip's remove button removes its own attachment and leaves the others in order.
+    @Test func chipRemoveTakesItsOwnAttachment() {
+        // Arrange
+        let fixture = ComposerControllerFixture()
+        let surface = ComposerSurfaceTests.surface(fixture)
+        surface.chipImage = { _ in nil }
+        let files = ["a.pdf", "b.pdf", "c.pdf"].map { URL(fileURLWithPath: "/tmp/\($0)") }
+        fixture.controller.attach(files.map { .file($0) })
+
+        // Act
+        surface.chips[1].remove.performClick(nil)
+
+        // Assert
+        #expect(fixture.controller.attachments == [.file(files[0]), .file(files[2])])
+        #expect(surface.chips.map(\.content.name) == ["a.pdf", "c.pdf"])
+    }
+
+    /// Mention types "@" at the caret, with a space before it after a word; Commands puts "/" at the message's start
+    /// once.
+    @Test func mentionAndCommandsTypeTheirTriggers() {
+        // Arrange
+        let empty = ComposerControllerFixture()
+        let emptySurface = ComposerSurfaceTests.surface(empty)
+        let word = ComposerControllerFixture()
+        let wordSurface = ComposerSurfaceTests.surface(word)
+        word.type("hi")
+        let spaced = ComposerControllerFixture()
+        let spacedSurface = ComposerSurfaceTests.surface(spaced)
+        spaced.type("hi ")
+        let command = ComposerControllerFixture()
+        let commandSurface = ComposerSurfaceTests.surface(command)
+        command.type("hello")
+
+        // Act
+        emptySurface.mentionButton.performClick(nil)
+        wordSurface.mentionButton.performClick(nil)
+        spacedSurface.mentionButton.performClick(nil)
+        commandSurface.commandsButton.performClick(nil)
+        commandSurface.commandsButton.performClick(nil)
+
+        // Assert
+        #expect(empty.controller.textView.string == "@")
+        #expect(word.controller.textView.string == "hi @")
+        #expect(spaced.controller.textView.string == "hi @")
+        #expect(command.controller.textView.string == "/hello")
+    }
+
+    /// Send loses its tint and the Return hint goes while the window is not key, and both come back when it is key
+    /// again; the text stays.
+    @Test func sendLosesItsTintWhileTheWindowIsNotKey() {
+        // Arrange
+        let fixture = ComposerControllerFixture()
+        let window = Self.window()
+        fixture.controller.window = window
+        let surface = ComposerSurfaceTests.surface(fixture)
+        fixture.type("hello")
+        ComposerSurfaceTests.lay(surface)
+        let key = (tinted: surface.sendButton.isTinted, hint: !surface.returnHint.isHidden)
+
+        // Act
+        NotificationCenter.default.post(name: NSWindow.didResignKeyNotification, object: window)
+        ComposerSurfaceTests.lay(surface)
+        let resigned = (tinted: surface.sendButton.isTinted, hint: !surface.returnHint.isHidden)
+        NotificationCenter.default.post(name: NSWindow.didBecomeKeyNotification, object: window)
+        ComposerSurfaceTests.lay(surface)
+        window.close()
+
+        // Assert
+        #expect(key.tinted && key.hint)
+        #expect(!resigned.tinted && !resigned.hint)
+        #expect(surface.sendButton.isTinted && !surface.returnHint.isHidden)
+        #expect(fixture.controller.textView.string == "hello")
+    }
+
+    /// A 4 x 4 grey image standing for a video's first frame.
+    static func frameImage() -> CGImage? {
+        let image = NSImage(size: CGSize(width: 4, height: 4), flipped: false) { rect in
+            NSColor.gray.setFill()
+            rect.fill()
+            return true
+        }
+        return image.tiffRepresentation.flatMap { NSBitmapImageRep(data: $0) }?.cgImage
+    }
+}
+
+/// The reply row's preview of the message replied to, from the card's transcript (DESIGN.md 3.11.8).
+@MainActor
+@Suite(.serialized, .scratchDirectory)
+struct ComposerReplyPreviewTests {
+    /// The reply row's preview of every row Reply is offered on: a message's first line, "Photo", "Location", the poll's
+    /// question, the transcript's words for a message it can't read yet, each with its sender; a message the transcript
+    /// doesn't show waits.
+    @Test func replyPreviewNamesEveryKindOfOriginal() async throws {
+        // Arrange
+        let room = try RoomId("!replies:example.org")
+        let store = try await ListsStore.make()
+        try await store.join(room, name: "Replies", members: [ListsStore.alice])
+        try await store.sync([
+            ListsMessage("$text", in: room, body: "Can we settle the rail order?\\nThen ship.", at: 1_700_000_100_000),
+            ListsMessage(
+                "$photo", in: room, from: ListsStore.alice, type: "m.room.message",
+                content: #"{"msgtype":"m.image","body":"shot.png","url":"mxc://example.org/shot"}"#, at: 1_700_000_101_000),
+            ListsMessage(
+                "$where", in: room, from: ListsStore.alice, type: "m.room.message",
+                content: #"{"msgtype":"m.location","body":"Office","geo_uri":"geo:51.5,-0.12"}"#, at: 1_700_000_102_000),
+            ListsMessage(
+                "$poll", in: room, from: ListsStore.alice, type: "m.poll.start",
+                content: #"{"m.text":"Where?","m.poll":{"kind":"m.disclosed","max_selections":1,"question":{"m.text":"Where?"},"answers":[{"m.id":"a","m.text":"Park"}]}}"#,
+                at: 1_700_000_103_000),
+            ListsMessage(
+                "$sealed", in: room, from: ListsStore.alice, type: "m.room.encrypted",
+                content: #"{"algorithm":"m.megolm.v1.aes-sha2","ciphertext":"AwgAEnAcipher","session_id":"never-shared","sender_key":"c2VuZGVya2V5","device_id":"ALICEDEV"}"#,
+                at: 1_700_000_104_000),
+        ])
+        let window = TimelineWindow(store: store)
+        _ = await window.show(room)
+        let items = window.timeline.displayed
+
+        // Act
+        let previews = try ["$text", "$photo", "$where", "$poll", "$sealed", "$missing"].map { ComposerReplyPreview.of(try EventId($0), in: items) }
+        window.close()
+        await store.release()
+
+        // Assert
+        let sender = previews[0].sender
+        #expect(sender != nil)
+        #expect(previews[0] == ComposerReplyPreview(sender: sender, quote: "Can we settle the rail order?"))
+        #expect(previews[1] == ComposerReplyPreview(sender: sender, quote: L10n.composerReplyPhoto()))
+        #expect(previews[2] == ComposerReplyPreview(sender: sender, quote: L10n.previewLocation()))
+        #expect(previews[3] == ComposerReplyPreview(sender: sender, quote: L10n.previewPoll(question: UserText("Where?"))))
+        #expect(previews[4].sender == sender)
+        #expect([L10n.timelineAwaitingDecryption(), L10n.timelineUndecryptable()].contains(previews[4].quote))
+        #expect(previews[5] == .waiting)
+    }
+}
+
+/// What the composer's upload row says of the card's own uploads (DESIGN.md 3.11.8).
+struct ComposerUploadsTests {
+    /// The echo of an own upload of `name` with `done` of `total` bytes sent, or queued when `done` is `nil`.
+    static func echo(_ transaction: String, _ name: String, done: Int64?, total: Int64) throws -> TimelineItem {
+        let id = try TransactionId(transaction)
+        let phase: OutgoingPhase = done.map { .uploading(done: $0, total: total) } ?? .queued
+        let echo = OutgoingEchoItem(transaction: id, kind: .media, body: UserText(name), phase: phase, queue: .waiting)
+        return TimelineItem(id: .item(.outgoing(id)), content: .outgoing(echo))
+    }
+
+    /// One upload is named with its share; three read "Uploading 3 files" with the share of all their bytes; queued
+    /// echoes and other rows count for nothing, and with no upload running there is no row.
+    @Test func uploadRowNamesOneFileOrCountsSeveralWithTheirCombinedShare() throws {
+        // Arrange
+        let one = [try Self.echo("t1", "design.pdf", done: 40, total: 100)]
+        let three = [
+            try Self.echo("t1", "design.pdf", done: 40, total: 100), try Self.echo("t2", "shot.png", done: 100, total: 100),
+            try Self.echo("t3", "clip.mov", done: 0, total: 200), try Self.echo("t4", "later.pdf", done: nil, total: 300),
+        ]
+        let idle = [try Self.echo("t4", "later.pdf", done: nil, total: 300)]
+
+        // Act
+        let single = ComposerUploads(items: one)
+        let several = ComposerUploads(items: three)
+        let none = ComposerUploads(items: idle)
+
+        // Assert
+        #expect(single?.label == L10n.composerUploadingOne(name: "design.pdf"))
+        #expect(single?.percentage == "40%")
+        #expect(several?.label == L10n.composerUploadingMany(count: 3))
+        #expect(several?.label.contains("3") == true)
+        #expect(several?.fraction == 140.0 / 400.0)
+        #expect(several?.percentage == "35%")
+        #expect(none == nil)
+        #expect(ComposerUploads(items: []) == nil)
+    }
+}
+
+/// What the transcript shows of each message, as a test sets it.
+@MainActor
+final class TranscriptBox {
+    /// The previews by event.
+    var previews: [EventId: ComposerReplyPreview] = [:]
+}
+
+/// What the file chooser was asked for.
+@MainActor
+final class ChooserRecord {
+    /// Whether each request was for photos and videos.
+    var asked: [Bool] = []
+}

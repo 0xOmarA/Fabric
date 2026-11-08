@@ -45,6 +45,9 @@ package final class ComposerTextView: NSTextView {
     package internal(set) var statistics = ComposerTypingStatistics()
     /// Hears the view gaining (`true`) or losing the keyboard focus (the formatting row dims without it).
     package var focusChanged: @MainActor (Bool) -> Void = { _ in }
+    /// Hears every change of the storage, an input method's marked text included (the placeholder hides under it),
+    /// which the controller only hears of once committed.
+    package var contentChanged: @MainActor () -> Void = {}
 
     /// A composer drawing with `typography`, on a TextKit 2 stack of its own.
     package init(typography: ComposerTypography) {
@@ -122,10 +125,23 @@ package final class ComposerTextView: NSTextView {
         react(toInserted: (string as? NSAttributedString)?.string ?? (string as? String) ?? "")
     }
 
+    /// Marks text for an input method's composition, and says the storage changed.
+    override package func setMarkedText(_ string: Any, selectedRange: NSRange, replacementRange: NSRange) {
+        super.setMarkedText(string, selectedRange: selectedRange, replacementRange: replacementRange)
+        contentChanged()
+    }
+
+    /// Ends the composition, and says the storage changed.
+    override package func unmarkText() {
+        super.unmarkText()
+        contentChanged()
+    }
+
     /// Reacts to a committed change that is not an insertion (a deletion, an autocorrection, a paste); nothing
     /// happens while text is marked or while the composer applies its own edit.
     override package func didChangeText() {
         super.didChangeText()
+        contentChanged()
         guard case .textSystem = editSource, insertionDepth == 0, !hasMarkedText() else {
             return
         }

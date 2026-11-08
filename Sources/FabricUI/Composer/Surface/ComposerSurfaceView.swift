@@ -209,6 +209,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
                 textScroll.documentView = nil
             }
             previous.textView.focusChanged = { _ in }
+            previous.textView.contentChanged = {}
         }
         self.composer = composer
         textObservers.forEach { $0.cancel() }
@@ -757,11 +758,11 @@ package final class ComposerSurfaceView: ComposerFlippedView {
             self?.textFocused = focused
             self?.refreshFormatting()
         }
+        view.contentChanged = { [weak self] in
+            self?.refreshPlaceholderVisibility()
+            self?.refreshFormatting()
+        }
         textObservers = [
-            NotificationObservation(center: .default, names: [NSText.didChangeNotification], object: view, delivery: .duringPost) { [weak self] in
-                self?.refreshPlaceholderVisibility()
-                self?.refreshFormatting()
-            },
             NotificationObservation(center: .default, names: [NSTextView.didChangeSelectionNotification], object: view, delivery: .duringPost) { [weak self] in
                 self?.refreshFormatting()
             },

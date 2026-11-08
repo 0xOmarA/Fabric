@@ -104,9 +104,11 @@ package final class RoomStandingBar: NSView, ComposerReplacementBar {
         return max(barWidth - Self.inset - trailing, 1)
     }
 
-    /// The caption's height at `width`.
+    /// The caption's height at `width`, wrapped at words: the field's own string carries its tail truncation, which
+    /// would measure every caption as one line.
     private func captionHeight(width: CGFloat) -> CGFloat {
-        line.attributedStringValue.boundingRect(with: CGSize(width: width, height: 1_000), options: [.usesLineFragmentOrigin]).height.rounded(.up)
+        let caption = NSAttributedString(string: line.stringValue, attributes: [.font: line.font ?? FabricFont.font(size: 14, weight: .regular, design: .standard)])
+        return caption.boundingRect(with: CGSize(width: width, height: 1_000), options: [.usesLineFragmentOrigin, .usesFontLeading]).height.rounded(.up)
     }
 
     /// The caption 12 pt in, vertically centred; the buttons on the trailing side, 8 pt apart, 12 pt from the edge.

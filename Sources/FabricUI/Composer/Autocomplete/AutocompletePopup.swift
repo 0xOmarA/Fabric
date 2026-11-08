@@ -106,14 +106,33 @@ final class AutocompletePopup: NSObject, NSTableViewDataSource, NSTableViewDeleg
 
     /// A suggestion's cell.
     func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
-        let cell = ComposerFlippedView()
-        let label = NSTextField(labelWithString: titles.indices.contains(row) ? titles[row] : "")
+        SuggestionCell(title: titles.indices.contains(row) ? titles[row] : "")
+    }
+}
+
+/// One suggestion's row: its title 12 pt in from either side, centred, laid out at whatever width the list gives it.
+final class SuggestionCell: NSView {
+    /// The title.
+    let label: NSTextField
+
+    /// A row showing `title`.
+    init(title: String) {
+        label = NSTextField(labelWithString: title)
+        super.init(frame: .zero)
         label.lineBreakMode = .byTruncatingTail
         label.font = FabricFont.font(size: 14, weight: .regular, design: .standard)
-        label.frame = CGRect(x: 12, y: (SuggestionPlacement.rowHeight - 18) / 2, width: max(tableView.bounds.width - 24, 0), height: 18)
-        label.autoresizingMask = [.width]
-        cell.addSubview(label)
-        return cell
+        addSubview(label)
+    }
+
+    /// Views are built in code only.
+    required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// The title across the row inside 12 pt insets.
+    override func layout() {
+        super.layout()
+        label.frame = CGRect(x: 12, y: (bounds.height - 18) / 2, width: max(bounds.width - 24, 0), height: 18)
     }
 }
 
