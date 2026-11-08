@@ -170,6 +170,32 @@ struct DetailsActionsCompositionTests {
         #expect(joinAgain)
     }
 
+    /// The switches of an account leave this Mac with the account: when the registry changes, an account it no longer
+    /// lists (removed after its sign-out) loses its conversations' switches, while the shown account keeps its own.
+    @Test func switchesLeaveWithTheirAccount() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        let process = try #require(open.composition.process)
+        let switches = open.window.parts.conversations
+        let room = open.rooms[0]
+        let removed = try AccountKey("cccccccccccccccccccccccccccccccc")
+        for account in [open.account.key, removed] {
+            switches.set(.readReceipts, of: room, account: account, to: false)
+            switches.set(.joinsAndLeaves, of: room, account: account, to: false)
+        }
+
+        // Act
+        process.signals.post(.accountsChanged)
+        await open.scene.settle { switches.value(.readReceipts, of: room, account: removed) == nil }
+        let own = [ConversationSwitch.readReceipts, .joinsAndLeaves].map { switches.value($0, of: room, account: open.account.key) }
+        let gone = [ConversationSwitch.readReceipts, .joinsAndLeaves].map { switches.value($0, of: room, account: removed) }
+        await open.close()
+
+        // Assert
+        #expect(own == [false, false])
+        #expect(gone == [nil, nil])
+    }
+
     /// In an encrypted room with a canonical alias: Copy Link puts the alias's link on the pasteboard; the Encryption row
     /// pushes the Encryption page, whose "Send message keys to:" reads Use Default and, once Only People I've Verified is
     /// chosen, reads that choice when the store has it.

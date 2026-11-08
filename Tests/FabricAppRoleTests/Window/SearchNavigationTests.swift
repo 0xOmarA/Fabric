@@ -21,7 +21,8 @@ struct SearchNavigationTests {
     /// results again with their query, tab and chosen result; Back again leaves them for the conversation search started
     /// from, as the history's Back (no new visit of it); Forward shows them again and Forward again the result, as a
     /// browser walks the same steps. A chosen result beside the results is no visit of Back's history and no choice of
-    /// the list pane, whose row stays the conversation search started from; Return's conversation is both.
+    /// the list pane, whose row stays the conversation search started from, nor the selection kept for the next launch;
+    /// Return's conversation is all three.
     @Test func returnOnAResultOpensItAndBackReturnsToResults() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 2, messages: 3)
@@ -38,9 +39,16 @@ struct SearchNavigationTests {
         await open.scene.settle { open.session.shownRoom == open.rooms[1] }
         let previewed = controller.history.entries.map(\.room)
         let previewRow = open.session.list.room(atRow: open.session.list.table.selectedRow)
+        let state = try #require(open.composition.process).uiState.database
+        let stored: () async -> StoredSelection? = { try? await SelectionStore(database: state).selection() }
+        let account = open.account.key
+        await open.scene.settle(untilAsync: { await stored() == open.session.keptSelection.map { .room(account, $0) } })
+        let keptAtPreview = await stored()
 
         // Act
         await open.scene.settled { search.results.insertNewline(nil) }
+        await open.scene.settle(untilAsync: { await stored() == open.session.keptSelection.map { .room(account, $0) } })
+        let keptAtReturn = await stored()
         let committed = (search.isOpen, open.session.shownRoom, controller.history.entries.map(\.room))
         let listRow = open.session.list.table.selectedRow
         let roomRow = open.session.list.row(of: open.rooms[1])
@@ -66,6 +74,8 @@ struct SearchNavigationTests {
         // Assert
         #expect(previewed == [open.rooms[0]])
         #expect(previewRow == open.rooms[0])
+        #expect(keptAtPreview == .room(account, open.rooms[0]))
+        #expect(keptAtReturn == .room(account, open.rooms[1]))
         #expect(committed.0 == false)
         #expect(committed.1 == open.rooms[1])
         #expect(committed.2 == [open.rooms[0], open.rooms[1]])

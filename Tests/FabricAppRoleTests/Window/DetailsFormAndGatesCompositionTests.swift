@@ -159,10 +159,11 @@ struct DetailsFormAndGatesCompositionTests {
         #expect(chevronHidden == true)
     }
 
-    /// The profile panel takes the thread card's slot (3.13.3): opened over an open thread in a window narrower than
-    /// 1100 pt it fills the right card and its header slot, the thread card lets go of the thread and the list pane
-    /// collapses; the draft typed in the thread's message box is kept, so the thread opened again shows it; opening the
-    /// thread closes the panel; and the panel closes when another conversation is selected.
+    /// The profile panel takes the thread card's slot (3.13.3): opened on its own in a window narrower than 1100 pt it
+    /// collapses the list pane, which its close brings back; opened over an open thread it fills the right card and its
+    /// header slot, the thread card lets go of the thread and the list pane stays collapsed; the draft typed in the
+    /// thread's message box is kept, so the thread opened again shows it; opening the thread closes the panel; and the
+    /// panel closes when another conversation is selected.
     @Test func profilePanelTakesTheThreadSlot() async throws {
         // Arrange
         let threads = ThreadCardCompositionTests.self
@@ -184,6 +185,14 @@ struct DetailsFormAndGatesCompositionTests {
         let shown = try #require(window.window)
         shown.setFrame(NSRect(x: 0, y: 0, width: 1_000, height: 800), display: false)
         shown.layoutIfNeeded()
+        try await open.showRoomWithRows(room)
+        let listBefore = window.split.listCollapse
+        window.perform(.toggleInspector)
+        await open.commandsSettled()
+        let alone = (form: window.details.form, thread: threads.cardIsOpen(open), list: window.split.listCollapse)
+        window.perform(.toggleInspector)
+        await open.commandsSettled()
+        let listAfterClose = window.split.listCollapse
         try await threads.openFromRepliesBar(open)
         let threadOpen = threads.cardIsOpen(open)
         let draft = "Meet at the station"
@@ -210,6 +219,11 @@ struct DetailsFormAndGatesCompositionTests {
         await open.close()
 
         // Assert
+        #expect(listBefore == .shown)
+        #expect(alone.form == .panel)
+        #expect(!alone.thread)
+        #expect(alone.list == .automatic)
+        #expect(listAfterClose == .shown)
         #expect(threadOpen)
         #expect(panel.form == .panel)
         #expect(panel.inspector == .profile(AppScene.alice))

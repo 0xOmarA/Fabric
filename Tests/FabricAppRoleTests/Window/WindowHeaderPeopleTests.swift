@@ -182,6 +182,40 @@ struct WindowHeaderPeopleTests {
                     count: 4, asked: 2))
     }
 
+    /// The header names a direct chat's person by the sync's sole-other rule, not by the members the store happens to
+    /// hold: a chat whose partial member list holds the user and Carol while the server counts three joined is a group
+    /// (the facepile, no person), and one whose list holds only the user while the server counts two and `m.heroes`
+    /// names Dave (his member event not stored) is Dave's one-to-one conversation, with his default avatar.
+    @Test func headerPersonFollowsTheSoleOtherRule() throws {
+        // Arrange
+        let room = try RoomId("!trio:fabric.test")
+        let carol = try UserId("@carol:fabric.test")
+        let dave = try UserId("@dave:fabric.test")
+        let trio = StoredHeaderFacts(
+            topic: nil, access: .restricted, joinedMembers: [AppScene.me, carol], joinedCount: 3, encryption: .encrypted,
+            profiles: [StoredHeaderMember(user: AppScene.me, name: "Me", avatar: nil), StoredHeaderMember(user: carol, name: "Carol", avatar: nil)],
+            soleOther: nil)
+        let unstored = StoredHeaderFacts(
+            topic: nil, access: .restricted, joinedMembers: [AppScene.me], joinedCount: 2, encryption: .encrypted,
+            profiles: [StoredHeaderMember(user: AppScene.me, name: "Me", avatar: nil)], soleOther: dave)
+        let joined = MenuConversation.joined(JoinedConversationFacts(tags: StoredRoomTags(names: []), placing: .refused(.notTwoMembers), alerts: .read(.alerting)))
+        func content(_ header: StoredHeaderFacts) -> ConversationHeaderContent {
+            MainWindowController.headerContent(
+                name: "Chat", room: room, me: AppScene.me, facts: ShownConversationFacts(room: room, menu: joined, header: header, name: nil, directness: .direct),
+                capabilities: .member, call: .hidden, peer: nil, images: [:])
+        }
+
+        // Act
+        let group = content(trio)
+        let person = content(unstored)
+
+        // Assert
+        #expect(group.kind == .privateRoom)
+        #expect(group.members?.count == 3)
+        #expect(person.kind == .person(.defaultAvatar(userID: dave.rawValue)))
+        #expect(person.members == nil)
+    }
+
     /// A one-pixel image.
     static func image() throws -> CGImage {
         let png = try #require(Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="))
