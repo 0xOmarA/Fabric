@@ -49,6 +49,81 @@ struct SecuritySettingsRowsTests {
         #expect(loading.link == nil)
     }
 
+    /// `recoveryRowFollowsThisMac`: the Recovery row beside the This Mac row. On a Mac that is not verified yet the two
+    /// backup verdicts (the verdict such a Mac gets whenever the account has a backup) wait for this Mac with no repair and
+    /// no Reset Key Backup…, and wait with it while it loads; on a verified Mac they keep their line, Enter Recovery Key…
+    /// and Reset Key Backup…. The identity-reset line offers Verify This Mac… only when a device can verify this Mac and
+    /// the This Mac row does not offer it already. Over every state and verdict, no control shows twice across the two
+    /// rows, Reset Key Backup… never shows beside an unverified Mac, and Verify This Mac… never shows without a verifier.
+    @Test func recoveryRowFollowsThisMac() throws {
+        // Arrange
+        let phone = try DeviceId("PHONE")
+        let change = IdentityChange(
+            previous: try Ed25519PublicKey(validating: [0x58] + Array(repeating: 0x66, count: 31)),
+            current: try Ed25519PublicKey(validating: [
+                0xd7, 0x5a, 0x98, 0x01, 0x82, 0xb1, 0x0a, 0xb7, 0xd5, 0x4b, 0xfe, 0xd3, 0xc9, 0x64, 0x07, 0x3a, 0x0e, 0xe1, 0x72, 0xf3, 0xda, 0xa6, 0x23,
+                0x25, 0xaf, 0x02, 0x1a, 0x68, 0xf7, 0x07, 0x51, 0x1a,
+            ]), previousStanding: .pinned)
+        let key = try SecretStorageKeyId("k1")
+        let identities: [(OwnIdentityState, [DeviceId])] = [
+            (.loading, []), (.noIdentity, []), (.verified, []), (.verified, [phone]), (.identityChanged(change), []), (.identityChanged(change), [phone]),
+            (.thisDeviceUnverified(VerificationOptions(verifiers: [phone], recovery: .configured)), [phone]),
+            (.thisDeviceUnverified(VerificationOptions(verifiers: [phone], recovery: .notConfigured)), [phone]),
+            (.thisDeviceUnverified(VerificationOptions(verifiers: [], recovery: .configured)), []),
+            (.thisDeviceUnverified(VerificationOptions(verifiers: [], recovery: .notConfigured)), []),
+        ]
+        let verdicts: [CryptoConfigurationVerdict] = [
+            .consistent, .backupDisabledByPreference, .noSecretStorage, .crossSigningMissingFromSecretStorage, .backupKeyMissingFromSecretStorage,
+            .secretEncryptedWithNonDefaultKey(.crossSigningMaster, key), .secretAlsoEncryptedUnderOtherKeys(.crossSigningMaster, [key]),
+            .backupKeyMismatchesBackupVersion, .backupUntrusted, .publicKeysNotPublished(try IntentID(bytes: Array(repeating: 7, count: 16))),
+            .privateKeysMismatchPublished([]),
+        ]
+        let unverifiedBoth = identities[6]
+        let unverifiedRecovery = identities[8]
+
+        // Act
+        let untrustedBoth = KeyStorageLine(.backupUntrusted, beside: unverifiedBoth.0, verifiers: unverifiedBoth.1)
+        let untrustedRecovery = KeyStorageLine(.backupUntrusted, beside: unverifiedRecovery.0, verifiers: unverifiedRecovery.1)
+        let mismatchChanged = KeyStorageLine(.backupKeyMismatchesBackupVersion, beside: .identityChanged(change), verifiers: [])
+        let untrustedLoading = KeyStorageLine(.backupUntrusted, beside: .loading, verifiers: [])
+        let untrustedVerified = KeyStorageLine(.backupUntrusted, beside: .verified, verifiers: [])
+        let resetNoVerifier = KeyStorageLine(.privateKeysMismatchPublished([]), beside: .identityChanged(change), verifiers: [])
+        let resetVerifier = KeyStorageLine(.privateKeysMismatchPublished([]), beside: .identityChanged(change), verifiers: [phone])
+        let resetUnverified = KeyStorageLine(.privateKeysMismatchPublished([]), beside: unverifiedBoth.0, verifiers: unverifiedBoth.1)
+        let consistentUnverified = KeyStorageLine(.consistent, beside: unverifiedBoth.0, verifiers: unverifiedBoth.1)
+        let consistentVerified = KeyStorageLine(.consistent, beside: .verified, verifiers: [])
+
+        // Assert
+        for line in [untrustedBoth, untrustedRecovery, mismatchChanged] {
+            #expect(line.sentence == "Key backup will work once this Mac is verified.")
+            #expect(line.fix == nil)
+            #expect(line.link == nil)
+        }
+        #expect(untrustedLoading.isLoading)
+        #expect(untrustedVerified == KeyStorageLine(.backupUntrusted))
+        #expect(untrustedVerified.fix == .enterRecoveryKey && untrustedVerified.link == .resetKeyBackup)
+        #expect(resetNoVerifier.sentence == "Your identity was reset on another device.")
+        #expect(resetNoVerifier.fix == nil)
+        #expect(resetVerifier.fix == .verifyThisMac)
+        #expect(resetUnverified.fix == nil)
+        #expect(consistentUnverified.fix == .changeRecoveryKey && consistentUnverified.link == nil)
+        #expect(consistentVerified.link == .enterRecoveryKey)
+        for (identity, verifiers) in identities {
+            for verdict in verdicts {
+                let thisMac = ThisMacRowContent(identity)
+                let line = KeyStorageLine(verdict, beside: identity, verifiers: verifiers)
+                let titles = [thisMac.button?.title].compactMap { $0 } + thisMac.links.map(\.title) + [line.fix?.title, line.link?.title].compactMap { $0 }
+                #expect(Set(titles).count == titles.count, "\(identity), \(verdict): \(titles)")
+                if case .thisDeviceUnverified = identity {
+                    #expect(line.link != .resetKeyBackup, "\(identity), \(verdict)")
+                }
+                if verifiers.isEmpty {
+                    #expect(!titles.contains("Verify This Mac…"), "\(identity), \(verdict)")
+                }
+            }
+        }
+    }
+
     /// `keyBackupCheckboxFollowsThePreference`: a stored `enabled` checks the box and a stored `disabled` clears it
     /// whatever the backup does; an unset choice checks it only while Fabric backs up; the help line always reports what
     /// the backup does, except after another device turned it off.

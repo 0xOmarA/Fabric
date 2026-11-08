@@ -150,7 +150,7 @@ package struct OwnerAssembly: Sendable {
             try kinds.register(
                 IdentityOperationsKind(
                     context: IdentityOperationContext(
-                        device: own, sender: sender, editing: SharedDocumentSecretEditor(editor: editor), backupJobs: BackupJobs(),
+                        device: own, sender: sender, editing: SharedDocumentSecretEditor(editor: editor, device: own.device), backupJobs: BackupJobs(),
                         progress: BackupRowWaiter(readers: lease.readers, feed: lease.feed, time: lease.time), creator: creator)))
             try kinds.register(ConfirmIdentityKind(marker: marker, retirements: RegistryRetirements(registry: lease.registry, account: context.key)))
             try AccountManagement.register(

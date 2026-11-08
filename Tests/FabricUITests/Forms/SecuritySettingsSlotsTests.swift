@@ -49,16 +49,28 @@ struct SecuritySettingsSlotsTests {
 
     /// The card's slots (3.24.6): a member account fills This Mac, Recovery and Key backup from the overview; without a
     /// full account those three report nothing; before the first read the rows wait. Enter Recovery Key… shows once: on
-    /// the This Mac row of an unverified Mac that offers it, otherwise as the Recovery row's link.
+    /// the This Mac row of an unverified Mac that offers it, otherwise as the Recovery row's link. An unverified Mac with
+    /// a backup on the server (whose verdict is `backupUntrusted`, nothing on it trusting the identity yet) offers the
+    /// recovery key once, on the This Mac row, and no Reset Key Backup…. The Key backup row reads who turned backup off.
     @Test func encryptionSlotsFollowTheAccount() throws {
         // Arrange
+        let phone = try DeviceId("PHONE")
         let overview = SecurityOverview(
             identity: .verified, recovery: .loaded(.configured), keyStorage: .backupUntrusted, flows: [],
-            backup: KeyBackupFacts(preference: .enabled, activity: .notBackingUp))
+            backup: KeyBackupFacts(choice: .enabled, activity: .notBackingUp))
         let unverified = SecurityOverview(
-            identity: .thisDeviceUnverified(VerificationOptions(verifiers: [try DeviceId("PHONE")], recovery: .configured)), recovery: .loaded(.configured),
-            keyStorage: .consistent, flows: [])
+            identity: .thisDeviceUnverified(VerificationOptions(verifiers: [phone], recovery: .configured)), recovery: .loaded(.configured),
+            keyStorage: .consistent, flows: [], verifiers: [phone])
         let verified = SecurityOverview(identity: .verified, recovery: .loaded(.configured), keyStorage: .consistent, flows: [])
+        let newSignIn = SecurityOverview(
+            identity: .thisDeviceUnverified(VerificationOptions(verifiers: [phone], recovery: .configured)), recovery: .loaded(.configured),
+            keyStorage: .backupUntrusted, flows: [], backup: KeyBackupFacts(choice: .enabled, activity: .notBackingUp), verifiers: [phone])
+        let alone = SecurityOverview(
+            identity: .thisDeviceUnverified(VerificationOptions(verifiers: [], recovery: .configured)), recovery: .loaded(.configured),
+            keyStorage: .backupUntrusted, flows: [])
+        let offElsewhere = SecurityOverview(
+            identity: .verified, recovery: .loaded(.configured), keyStorage: .backupDisabledByPreference, flows: [],
+            backup: KeyBackupFacts(choice: .disabled(.anotherDevice), activity: .notBackingUp))
 
         // Act
         let member = SecuritySettingsView.content(of: overview, fullAccount: true)
@@ -66,6 +78,9 @@ struct SecuritySettingsSlotsTests {
         let loading = SecuritySettingsView.content(of: nil, fullAccount: true)
         let once = SecuritySettingsView.content(of: unverified, fullAccount: true)
         let onRecovery = SecuritySettingsView.content(of: verified, fullAccount: true)
+        let signedIn = SecuritySettingsView.content(of: newSignIn, fullAccount: true)
+        let lone = SecuritySettingsView.content(of: alone, fullAccount: true)
+        let elsewhere = SecuritySettingsView.content(of: offElsewhere, fullAccount: true)
 
         // Assert
         #expect(member.thisMac == ThisMacRowContent(.verified))
@@ -78,6 +93,16 @@ struct SecuritySettingsSlotsTests {
         #expect(once.recovery?.fix == .changeRecoveryKey)
         #expect(once.recovery?.link == nil)
         #expect(onRecovery.recovery?.link == .enterRecoveryKey)
+        #expect(signedIn.thisMac?.button == .verifyWithAnotherDevice)
+        #expect(signedIn.thisMac?.links == [.enterRecoveryKey, .resetIdentity])
+        #expect(signedIn.recovery?.sentence == SecurityRowCopy.backupAwaitsThisMac)
+        #expect(signedIn.recovery?.fix == nil)
+        #expect(signedIn.recovery?.link == nil)
+        #expect(lone.thisMac?.button == .enterRecoveryKey)
+        #expect(lone.recovery?.fix == nil)
+        #expect(lone.recovery?.link == nil)
+        #expect(elsewhere.keyBackup?.isChecked == false)
+        #expect(elsewhere.keyBackup?.help == SecurityRowCopy.backupOffElsewhere)
     }
 
     /// Each security action spins the row it belongs to, so the right row shows the spinner.

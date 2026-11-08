@@ -1,3 +1,4 @@
+package import FabricCore
 package import FabricE2EE
 
 /// The This Mac row of Settings › Privacy & Security's encryption card (DESIGN.md 3.24.6, 3.14.11, 3.14.15): one status
@@ -86,8 +87,11 @@ nonisolated package enum ThisMacAction: Sendable, Equatable {
 /// verdict whose repair no action performs (`publicKeysNotPublished`, whose journal resumes by itself) offers no button.
 /// The switch is exhaustive over the verdict, so a new verdict cannot reach the pane without its line.
 ///
+/// The card shows the line beside the This Mac row (`init(_:beside:verifiers:)`), which fits the verdict's line to this
+/// Mac's standing; `init(_:)` is the verdict's line on its own.
+///
 /// ```swift
-/// let line = KeyStorageLine(overview.keyStorage)
+/// let line = KeyStorageLine(overview.keyStorage, beside: overview.identity, verifiers: overview.verifiers)
 /// Text(line.sentence)
 /// ```
 nonisolated package struct KeyStorageLine: Sendable, Equatable {
@@ -124,9 +128,36 @@ nonisolated package struct KeyStorageLine: Sendable, Equatable {
         }
     }
 
-    /// The line without its quiet link: the card drops Enter Recovery Key… here when the This Mac row offers it already.
-    package var withoutLink: KeyStorageLine {
-        KeyStorageLine(sentence, fix: fix, link: nil, isLoading: isLoading)
+    /// The line for `verdict` beside the This Mac row of `identity`, while `verifiers` (the account's other devices that
+    /// can verify this Mac) can verify it:
+    ///
+    /// - On a Mac that is not verified yet (unverified, or its own identity changed), the two backup verdicts are this
+    ///   Mac's standing, not the backup's: nothing on this Mac trusts the account's identity, so no backup signed by it
+    ///   can be trusted here. The line says the backup waits for this Mac, with no button and no Reset Key Backup…, so
+    ///   the user cannot delete a backup that is fine from a Mac that cannot judge it. Verifying this Mac (the This Mac
+    ///   row's job) settles it, and a backup still untrusted after that shows the verdict's own line. While this Mac's
+    ///   standing is read they wait with it.
+    /// - Verify This Mac… shows only when a device can verify this Mac (as on the This Mac row, 3.14.11); with none the
+    ///   identity-reset line has no button, and the This Mac row keeps the recovery key and Reset Identity….
+    /// - The row never repeats a way out the This Mac row offers: Enter Recovery Key… and Verify This Mac… show once,
+    ///   on the This Mac row.
+    package init(_ verdict: CryptoConfigurationVerdict, beside identity: OwnIdentityState, verifiers: [DeviceId]) {
+        let thisMac = ThisMacRowContent(identity)
+        let line: KeyStorageLine =
+            switch (verdict, identity) {
+            case (.backupUntrusted, .thisDeviceUnverified), (.backupUntrusted, .identityChanged), (.backupKeyMismatchesBackupVersion, .thisDeviceUnverified),
+                (.backupKeyMismatchesBackupVersion, .identityChanged):
+                KeyStorageLine(SecurityRowCopy.backupAwaitsThisMac, fix: nil)
+            case (.backupUntrusted, .loading), (.backupKeyMismatchesBackupVersion, .loading):
+                KeyStorageLine(.loading)
+            case (.privateKeysMismatchPublished, _) where verifiers.isEmpty:
+                KeyStorageLine(SecurityRowCopy.identityResetElsewhere, fix: nil)
+            default:
+                KeyStorageLine(verdict)
+            }
+        self.init(
+            line.sentence, fix: line.fix.flatMap { fix in fix.onThisMacRow.map(thisMac.offers) == true ? nil : fix },
+            link: line.link.flatMap { link in link.onThisMacRow.map(thisMac.offers) == true ? nil : link }, isLoading: line.isLoading)
     }
 
     /// A line from its parts.
@@ -168,6 +199,15 @@ nonisolated package enum KeyStorageFix: Sendable, Equatable {
         case .verifyThisMac: "Verify This Mac…"
         }
     }
+
+    /// The This Mac row's control that does the same, if one does: the Recovery row leaves it to that row.
+    var onThisMacRow: ThisMacAction? {
+        switch self {
+        case .enterRecoveryKey: .enterRecoveryKey
+        case .verifyThisMac: .verifyWithAnotherDevice
+        case .setUpRecovery, .changeRecoveryKey, .finishSettingUp, .updateRecovery, .removeOtherCopies: nil
+        }
+    }
 }
 
 /// The Recovery row's quiet link (3.14.12).
@@ -183,6 +223,14 @@ nonisolated package enum KeyStorageLink: Sendable, Equatable {
         switch self {
         case .resetKeyBackup: "Reset Key Backup…"
         case .enterRecoveryKey: "Enter Recovery Key…"
+        }
+    }
+
+    /// The This Mac row's control that does the same, if one does: the Recovery row leaves it to that row.
+    var onThisMacRow: ThisMacAction? {
+        switch self {
+        case .enterRecoveryKey: .enterRecoveryKey
+        case .resetKeyBackup: nil
         }
     }
 }
@@ -318,6 +366,8 @@ nonisolated package enum SecurityRowCopy {
     package static let recoveryOtherCopies = "Copies of your keys are also stored under another key."
     /// `backupKeyMismatchesBackupVersion`, `backupUntrusted`.
     package static let backupNotTrusted = "Key backup can't be trusted on this Mac."
+    /// `backupKeyMismatchesBackupVersion`, `backupUntrusted` on a Mac that is not verified yet.
+    package static let backupAwaitsThisMac = "Key backup will work once this Mac is verified."
     /// `publicKeysNotPublished`.
     package static let setupUnfinished = "Setting up encryption didn't finish."
     /// `privateKeysMismatchPublished`.

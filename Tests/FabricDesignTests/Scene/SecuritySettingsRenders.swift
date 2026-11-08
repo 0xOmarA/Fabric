@@ -20,20 +20,26 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct SecuritySettingsRenders {
-    /// The encryption card for an unverified Mac without recovery, a verified Mac with recovery and backup, an untrusted
-    /// backup, a backup in progress, and a guest; light and dark, with the unverified card also in Increase Contrast.
-    /// Every render draws the card's rows, and the unverified card reads its line and its fix.
+    /// The encryption card for an unverified Mac without recovery, a verified Mac with recovery and backup, an unverified
+    /// Mac with a server backup (the verdict such a Mac gets, `backupUntrusted`) with and without a device to verify it,
+    /// an untrusted backup on a verified Mac, a backup in progress, backup turned off on another device, an identity reset
+    /// elsewhere with no device left to verify, and a guest; light and dark, with the unverified card also in Increase
+    /// Contrast. Every render draws the card's rows, the unverified card reads its line and its fix, and an unverified
+    /// Mac's backup line offers no Reset Key Backup….
     @Test func encryptionCardRendersEachState() async throws {
         // Arrange
         let folder = try DesignRenders.folder(named: "security-settings")
         let states: [(String, SecurityEncryptionContent, SecuritySlot?)] = [
             ("encryption-unverified", Self.content(.thisDeviceUnverified(Self.options), .noSecretStorage, .unset, .notBackingUp), nil),
             ("encryption-verified", Self.content(.verified, .consistent, .enabled, .upToDate), nil),
-            ("encryption-unverified-every-way", Self.content(.thisDeviceUnverified(try Self.everyWay()), .consistent, .enabled, .notBackingUp), nil),
+            ("encryption-unverified-every-way", Self.content(.thisDeviceUnverified(try Self.everyWay()), .backupUntrusted, .enabled, .notBackingUp), nil),
+            ("encryption-unverified-recovery-only", Self.content(.thisDeviceUnverified(Self.options), .backupUntrusted, .unset, .notBackingUp), nil),
             ("encryption-unverified-no-way", Self.content(.thisDeviceUnverified(Self.noWay), .noSecretStorage, .unset, .notBackingUp), nil),
             ("encryption-identity-changed", Self.content(.identityChanged(try Self.change()), .consistent, .enabled, .upToDate), nil),
             ("encryption-backup-untrusted", Self.content(.verified, .backupUntrusted, .enabled, .notBackingUp), nil),
             ("encryption-backing-up", Self.content(.verified, .consistent, .unset, .backingUp(remaining: 120)), nil),
+            ("encryption-backup-off-elsewhere", Self.content(.verified, .backupDisabledByPreference, .disabled(.anotherDevice), .notBackingUp), nil),
+            ("encryption-identity-reset-no-verifier", Self.content(.identityChanged(try Self.change()), .privateKeysMismatchPublished([]), .enabled, .notBackingUp), nil),
             ("encryption-turning-on-backup", Self.content(.verified, .consistent, .unset, .notBackingUp), .keyBackup),
             ("encryption-guest", SecurityEncryptionContent(thisMac: nil, recovery: nil, keyBackup: nil), nil),
         ]
@@ -59,9 +65,15 @@ struct SecuritySettingsRenders {
         }
         _ = try DesignAudits.write(outputs, surface: "s14-settings", context: .other, into: folder)
         let words = try await RenderedWords.lines(in: outputs[0].png)
+        let light = { (state: String) in outputs[(states.firstIndex { $0.0 == state } ?? 0) * RenderSet.a.appearances.count].png }
+        let everyWay = try await RenderedWords.lines(in: light("encryption-unverified-every-way"))
+        let offElsewhere = try await RenderedWords.lines(in: light("encryption-backup-off-elsewhere"))
 
         // Assert
         #expect(outputs.count == states.count * 2 + 2)
+        #expect(RenderedWords.contains(SecurityRowCopy.backupAwaitsThisMac, in: everyWay), "\(everyWay)")
+        #expect(!RenderedWords.contains("Reset Key Backup", in: everyWay), "\(everyWay)")
+        #expect(RenderedWords.contains(SecurityRowCopy.backupOffElsewhere, in: offElsewhere), "\(offElsewhere)")
         for output in outputs {
             #expect(FileManager.default.fileExists(atPath: output.png.path))
         }
@@ -210,14 +222,14 @@ struct SecuritySettingsRenders {
     static func content(_ identity: OwnIdentityState, _ verdict: CryptoConfigurationVerdict, _ choice: KeyBackupChoice, _ activity: KeyBackupActivity)
         -> SecurityEncryptionContent
     {
-        let preference: FabricE2EE.BackupPreference =
-            switch choice {
-            case .unset: .unset
-            case .enabled: .enabled
-            case .disabled: .disabled
+        let verifiers: [DeviceId] =
+            switch identity {
+            case .thisDeviceUnverified(let options): options.verifiers
+            case .loading, .noIdentity, .verified, .identityChanged: []
             }
         let overview = SecurityOverview(
-            identity: identity, recovery: .loaded(.configured), keyStorage: verdict, flows: [], backup: KeyBackupFacts(preference: preference, activity: activity))
+            identity: identity, recovery: .loaded(.configured), keyStorage: verdict, flows: [], backup: KeyBackupFacts(choice: choice, activity: activity),
+            verifiers: verifiers)
         return SecurityEncryptionContent(overview, fullAccount: true)
     }
 

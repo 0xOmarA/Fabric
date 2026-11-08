@@ -20,8 +20,10 @@ nonisolated package struct SecurityEncryptionContent: Sendable, Equatable {
     }
 
     /// The card's rows for `overview` (nil while the first read runs); without a full account the This Mac, Recovery and
-    /// Key backup slots report nothing (3.24.6, guests have no secret storage or `room_keys`). Enter Recovery Key… shows
-    /// once: on the This Mac row when an unverified Mac offers it, otherwise as the Recovery row's link.
+    /// Key backup slots report nothing (3.24.6, guests have no secret storage or `room_keys`). The Recovery row is read
+    /// beside the This Mac row (`KeyStorageLine.init(_:beside:verifiers:)`): Enter Recovery Key… and Verify This Mac… show
+    /// once, Verify This Mac… only when a device can verify this Mac, and a backup that only looks untrusted because this
+    /// Mac is not verified yet offers no repair and no reset. The Key backup row reads the stored choice with who made it.
     package init(_ overview: SecurityOverview?, fullAccount: Bool) {
         guard fullAccount else {
             self.init(thisMac: nil, recovery: nil, keyBackup: nil)
@@ -32,11 +34,9 @@ nonisolated package struct SecurityEncryptionContent: Sendable, Equatable {
                 thisMac: ThisMacRowContent(.loading), recovery: KeyStorageLine(.loading), keyBackup: KeyBackupRowContent(choice: .unset, activity: .notBackingUp))
             return
         }
-        let thisMac = ThisMacRowContent(overview.identity)
-        let line = KeyStorageLine(overview.keyStorage)
         self.init(
-            thisMac: thisMac, recovery: thisMac.offers(.enterRecoveryKey) && line.link == .enterRecoveryKey ? line.withoutLink : line,
-            keyBackup: KeyBackupRowContent(choice: KeyBackupChoice(overview.backup.preference, disabledBy: .thisMac), activity: overview.backup.activity))
+            thisMac: ThisMacRowContent(overview.identity), recovery: KeyStorageLine(overview.keyStorage, beside: overview.identity, verifiers: overview.verifiers),
+            keyBackup: KeyBackupRowContent(choice: overview.backup.choice, activity: overview.backup.activity))
     }
 }
 
