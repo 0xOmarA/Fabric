@@ -5826,10 +5826,11 @@ run never starts a real one.
 Conventions: no polling and no real time (`docs/TESTING.md` 2): tests wait
 on events and drive time through a `ManualTimeSource`; lint L17, L19 and L28
 (BB 1.7, CR-W13-36) refuse sleeps, real clocks, `eventually`,
-`eventuallyFinds`, `withinDeadline` and `Task.yield()` loops, and the callers
-of the former polling helpers (`eventually(timeout:)`, CR-W0-13;
-`withinDeadline`, CR-W4-8) remain only as the sites listed in
-`scripts/debt/L19.txt`, which only shrinks; the harness's process and peer I/O
+`eventuallyFinds`, `withinDeadline` and `Task.yield()` loops; the former
+polling helpers (`eventually(timeout:)`, CR-W0-13; `withinDeadline`, CR-W4-8)
+are deleted, and only the allowlisted report and opt-in files
+(`scripts/allow/L19.txt`) poll, each through a private helper of its own that
+no gating test can call; the harness's process and peer I/O
 (`Sources/FabricTestHarness/Process`, `Peers`, the tuwunel launcher) uses
 neither: lines, answers, events and exits resume their waiters as they arrive,
 with no deadline (1.13.1, 1.13.2; CR-W13-22);
